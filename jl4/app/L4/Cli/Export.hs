@@ -836,7 +836,8 @@ exportBpmn opts tcRes = do
   emitArtifact opts (renderBpmn bx)
   -- The graph has forgotten the module, so the notes that need its binders
   -- (a TYPICALLY the process cannot carry) are added here, where both exist.
-  pure (foldl' (flip addNote) bx.bxFidelity (bpmnDefaultNotes tcRes.module' sg))
+  pure (foldl' (flip addNote) bx.bxFidelity
+    (bpmnDefaultNotes [ dep.module' | dep <- Rules.transitiveDependencies tcRes ] tcRes.module' sg))
 
 -- | Pick the one regulative rule to draw.
 --
