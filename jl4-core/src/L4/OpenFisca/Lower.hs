@@ -232,24 +232,35 @@ lowerOne ctx ef = mapLeft (LowerError fnName) $ do
   let withDefault what ty = \case
         Nothing -> Right (ty, Nothing)
         Just e  -> first ((what <> ": ") <>) (lowerDefault ctx ty e)
-      inputsFor e ri = sequence
-        [ do
-            ty0 <- first (fieldTypeMsg ri fi) fi.fiType
-            (ty, dflt) <- withDefault ("the field `" <> fi.fiL4 <> "`") ty0 fi.fiDefault
-            pure OFVariable
-              { varName    = fi.fiName
-              , varL4      = fi.fiL4
-              , varType    = ty
-              , varEntity  = e.entPy
-              , varEntKey  = e.entKey
-              , varPeriod  = ofPeriod
-              , varLabel   = fi.fiName
-              , varFormula = Nothing
-              , varDated   = []
-              , varDefault = dflt
-              }
-        | fi <- ri.riFields, fi.fiStored, isNothing fi.fiListElem
-        ]
+      inputsFor e ri = do
+        -- A @LIST OF R@ field is a role, not an input variable, so it never
+        -- reaches 'withDefault': this is where its default is decided. A role has
+        -- no default list. @EMPTY@ says what a role nobody fills already is, so it
+        -- is accepted; anything else would be lost, so it is refused.
+        forM_ [ (fi, d) | fi <- ri.riFields, isJust fi.fiListElem
+                        , Just d <- [fi.fiDefault], not (isEmptyList d) ] \(fi, d) ->
+          Left ("the field `" <> fi.fiL4 <> "` is a LIST OF records and carries TYPICALLY "
+                <> describeDefault (classifyDefault d) <> ", and OpenFisca turns it into a role, "
+                <> "which has no default list (only EMPTY, which is what a role nobody fills "
+                <> "already is, can be written there)")
+        sequence
+          [ do
+              ty0 <- first (fieldTypeMsg ri fi) fi.fiType
+              (ty, dflt) <- withDefault ("the field `" <> fi.fiL4 <> "`") ty0 fi.fiDefault
+              pure OFVariable
+                { varName    = fi.fiName
+                , varL4      = fi.fiL4
+                , varType    = ty
+                , varEntity  = e.entPy
+                , varEntKey  = e.entKey
+                , varPeriod  = ofPeriod
+                , varLabel   = fi.fiName
+                , varFormula = Nothing
+                , varDated   = []
+                , varDefault = dflt
+                }
+          | fi <- ri.riFields, fi.fiStored, isNothing fi.fiListElem
+          ]
       scalarInput g = do
         ty0 <- case givenType g of
           Nothing -> Left ("input `" <> givenText g <> "` has no declared type; declare it IS A NUMBER, BOOLEAN or STRING")
@@ -1492,6 +1503,12 @@ lowerDefault ctx ty e = case (classifyDefault e, ty) of
     , ec.ecClass == cls -> Right (OFEnum cls ec.ecMember, Nothing)
   (d, _) ->
     Left ("TYPICALLY " <> describeDefault d <> " has no OpenFisca value of this variable's type")
+
+-- | @EMPTY@, the one nullary list constructor.
+isEmptyList :: Expr Resolved -> Bool
+isEmptyList = \case
+  App _ r [] -> getUnique r == emptyUnique
+  _          -> False
 
 -- ---------------------------------------------------------------------------
 -- Types

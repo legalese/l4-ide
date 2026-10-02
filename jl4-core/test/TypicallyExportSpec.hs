@@ -225,6 +225,19 @@ conflictSrc = Text.unlines
   , "capped base rate MEANS (base * rate) - 1"
   ]
 
+-- | A household whose members are a role, with a default written on the field.
+listFieldSrc :: Text
+listFieldSrc = Text.unlines
+  [ "DECLARE Person HAS salary IS A NUMBER"
+  , "DECLARE Household HAS members IS A LIST OF Person TYPICALLY EMPTY"
+  , ""
+  , "@export Total"
+  , "GIVEN h IS A Household"
+  , "      period IS A STRING"
+  , "GIVETH A NUMBER"
+  , "`total` h period MEANS 1"
+  ]
+
 nothingDefaultSrc :: Text
 nothingDefaultSrc = Text.unlines
   [ "@export the scaled amount"
@@ -554,6 +567,15 @@ spec = do
     it "refuses a MAYBE input for its type, so a NOTHING default is never written as a value" $
       refuses (openFiscaOf nothingDefaultSrc)
         `shouldSatisfy` mentions "has type MAYBE OF NUMBER"
+
+    it "accepts TYPICALLY EMPTY on a LIST OF field: a role nobody fills is already empty" $
+      succeeds (openFiscaOf listFieldSrc)
+        `shouldBe` succeeds (openFiscaOf (Text.replace " TYPICALLY EMPTY" "" listFieldSrc))
+
+    it "refuses any other default on a LIST OF field, rather than dropping it" $
+      refuses (openFiscaRewritten
+                 (withDefaultsAs (const (Lit emptyAnno (NumericLit emptyAnno 1)))) listFieldSrc)
+        `shouldSatisfy` mentions "`members` is a LIST OF records and carries TYPICALLY 1"
 
     it "refuses two exported decisions that disagree about an input's default, and names both" $
       refuses (openFiscaOf conflictSrc)
