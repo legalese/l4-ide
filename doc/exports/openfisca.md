@@ -77,6 +77,44 @@ A decision reads it as `rate` (no input) or `rate OF period's year`.
 
 A **marginal-rate scale** is a `LIST` of brackets `(band OF threshold, rate)` in increasing threshold order, or a `BRANCH` of such lists by year, newest first, each list at least as long as the ones before it.
 
+## What `TYPICALLY` becomes
+
+OpenFisca gives every variable a default of its own when a simulation leaves it out: `0.0` for a number, `False` for a boolean, `''` for a string.
+An enum has none of its own, so the export writes the first member.
+A rule that says an input is _typically_ 3 must not be turned into one that says it is 0, so **this export maps every default**: a `TYPICALLY` on a stored record field or on a rule's own `GIVEN` becomes that input variable's `default_value`.
+
+```l4
+DECLARE Claimant HAS
+    income        IS A NUMBER
+    `hours a week` IS A NUMBER TYPICALLY 40
+
+GIVEN c IS A Claimant
+      rate IS A NUMBER TYPICALLY 3
+```
+
+```python
+class hours_a_week(Variable):
+    value_type = float
+    default_value = 40.0
+    …
+class rate(Variable):
+    value_type = float
+    default_value = 3.0
+    …
+```
+
+An enum default is the member you wrote (`TYPICALLY married` gives `default_value = Status.married`), not the first one declared.
+A simulation that supplies the input overrides the default.
+
+What it refuses, because there is nothing to put the default on:
+
+- **A default on the subject or on `period`.**
+  Those come from the simulation, not from an input variable.
+- **Two exported decisions that give one input different defaults.**
+  OpenFisca has one variable of that name and so one default; the export names both and stops rather than pick one.
+
+A `TYPICALLY` on a section `GIVEN` or an `ASSUME` never reaches this point: the export reads neither, and refuses a rule that does (`unbound reference`).
+
 ## What it refuses, and why
 
 Most of these used to compile and then either give a different answer from L4 or fail inside OpenFisca.
@@ -139,7 +177,7 @@ OpenFisca names are Python identifiers, so every L4 name is converted, and the c
   OpenFisca stores `value_type = float` as numpy **float32**, while L4 `NUMBER` is an exact rational.
   Results diverge past roughly seven significant digits — `16777217` comes back as `16777216.0` — and decimal round-off accumulates.
   For money in cents, large aggregates or high-precision rates, treat OpenFisca output as float32-approximate.
-- **An omitted enum input defaults to the first declared member.**
+- **An omitted enum input with no `TYPICALLY` defaults to the first declared member.**
   OpenFisca answers with that member when the input is absent, so order your `DECLARE … IS ONE OF` such that the first listed value is the safe one.
   This is a convention the export relies on, not something it checks.
 - **`np.where` evaluates both branches.**

@@ -31,12 +31,12 @@ exampleDir = "examples/openfisca"
 notOkDir   = exampleDir </> "not-ok"
 fxDir      = fixtureDir </> "openfisca"
 
--- | The ten examples, each with a golden under @expected/@ and a case of the
+-- | The eleven examples, each with a golden under @expected/@ and a case of the
 -- same name in @roundtrip_check.py@.
 examples :: [String]
 examples =
   [ "flat-tax", "benefit", "household", "scale", "roles", "housing", "dated"
-  , "agecheck", "incometax", "basic-income" ]
+  , "agecheck", "incometax", "basic-income", "defaults" ]
 
 -- | Constructs the export used to get wrong and now compiles correctly. Each
 -- has a golden under @fixtures/openfisca/expected/@ and a round-trip case.
@@ -108,6 +108,8 @@ refusals =
   , ("enum-result",                "the result type is the enum `Band`")
   , ("period-mismatch",            "is needed with two definition periods: MONTH and ETERNITY")
   , ("name-collision",             "both compile to the OpenFisca variable `foo_bar`")
+  -- TYPICALLY-ONE-BEHAVIOUR-SPEC T5: one variable has one default
+  , ("defaults-conflict",          "different TYPICALLY defaults (3 and 5)")
   , ("branch-misordered",          "dated-formula BRANCH arms must be in strictly-descending date order")
   -- adversarial review of the fixes for #473: more silent miscompiles and crashes
   , ("input-field-clash",          "the input `salary` and the field `salary` of `Person` both become the OpenFisca input variable `salary`")
@@ -168,6 +170,32 @@ spec bin = do
 
     it "fails on a file that does not typecheck" $
       expectFail bin ["export", "openfisca", errorFixture]
+
+    -- TYPICALLY-ONE-BEHAVIOUR-SPEC T5: OpenFisca gives every variable a default
+    -- of its own, so a TYPICALLY that is not written as `default_value` is
+    -- replaced by 0.0 / False / the first enum member. Mapping is mandatory.
+    it "maps a number, a boolean and an enum member, on a field and on a GIVEN" $ do
+      Output code sout _ <- runL4 bin ["export", "openfisca", exampleFile "defaults"]
+      code `shouldBe` ExitSuccess
+      -- record fields
+      sout `shouldSatisfy` ("default_value = 40.0" `isInfixOf`)
+      sout `shouldSatisfy` ("default_value = True" `isInfixOf`)
+      -- rule GIVENs
+      sout `shouldSatisfy` ("default_value = 3.0" `isInfixOf`)
+      -- an enum default is the member the source wrote, not the first declared
+      sout `shouldSatisfy` ("default_value = Status.married" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("default_value = Status.single" `isInfixOf`))
+
+    it "defines an input variable for a field that carries a TYPICALLY" $ do
+      Output code sout _ <- runL4 bin ["export", "openfisca", exampleFile "defaults"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("class hours_a_week(Variable):" `isInfixOf`)
+      sout `shouldSatisfy` ("class is_resident(Variable):" `isInfixOf`)
+
+    it "writes no default_value on a float input of a module with no TYPICALLY" $ do
+      Output code sout _ <- runL4 bin ["export", "openfisca", exampleFile "flat-tax"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` (not . ("default_value" `isInfixOf`))
 
   describe "l4 export openfisca refuses what it cannot compile faithfully" $
     forM_ refusals \(n, needle) ->
