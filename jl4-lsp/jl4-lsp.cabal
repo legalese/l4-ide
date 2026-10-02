@@ -180,6 +180,7 @@ test-suite jl4-lsp-test
     ImportDiagnosticSpec
     ImportUriSpec
     KeyEnvSharingSpec
+    InspectorTraceSpec
     LadderAtomIdSpec
     LadderCallExpansionSpec
     LadderTermKeySpec
