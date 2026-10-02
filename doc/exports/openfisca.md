@@ -115,6 +115,9 @@ What it refuses, because there is nothing to put the default on:
   `EMPTY` says what a role nobody fills already is, so it is accepted and changes nothing in the output.
 - **Two exported decisions that give one input different defaults.**
   OpenFisca has one variable of that name and so one default; the export names both and stops rather than pick one.
+  "Different" means different in OpenFisca, where a decision that writes no `TYPICALLY` gets OpenFisca's own default for the type:
+  `TYPICALLY 3` against none is refused (taking it would change what the undefaulted decision answers),
+  while `TYPICALLY 0` against none, `FALSE` against none, or an enum's first member against none is not, because the variable is the same either way.
 
 A `TYPICALLY` on a section `GIVEN` or an `ASSUME` never reaches this point: the export reads neither, and refuses a rule that does (`unbound reference`).
 

@@ -209,7 +209,8 @@ OpenFisca output as float32-approximate, not exact.
 - **`TYPICALLY` is the input's `default_value`** (checked).
   OpenFisca has a default for every variable (`0.0`, `False`, `''`), so a default left unwritten would be replaced by it.
   Every `TYPICALLY` on a stored record field or a rule's own `GIVEN` is written out (`defaults.l4`, `roundtrip_check.py defaults`).
-  A default on the subject or on `period` is refused, as are two decisions that disagree about one input's default.
+  A default on the subject or on `period` is refused, as are a default on a `LIST OF` field other than `EMPTY`,
+  and two decisions that disagree about one input's default (`TYPICALLY 3` against none is a disagreement; `TYPICALLY 0` against none is not, since OpenFisca's own default is already 0).
 - **Some names are recognised** (checked).
   `members of` must return every `LIST OF` field of the group; `period reaches` and `scale tax` must match their canonical definitions; `sum`, `map`, `count`, `any`, `all`, `max` and `min` must be the prelude's.
   A definition that differs is refused, naming the difference, rather than silently replaced by OpenFisca's meaning.

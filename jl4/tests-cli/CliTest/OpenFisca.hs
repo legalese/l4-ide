@@ -110,6 +110,7 @@ refusals =
   , ("name-collision",             "both compile to the OpenFisca variable `foo_bar`")
   -- TYPICALLY-ONE-BEHAVIOUR-SPEC T5: one variable has one default
   , ("defaults-conflict",          "different TYPICALLY defaults (3 and 5)")
+  , ("defaults-vs-none",           "different TYPICALLY defaults (3 and none, where none means that decision writes no TYPICALLY")
   , ("branch-misordered",          "dated-formula BRANCH arms must be in strictly-descending date order")
   -- adversarial review of the fixes for #473: more silent miscompiles and crashes
   , ("input-field-clash",          "the input `salary` and the field `salary` of `Person` both become the OpenFisca input variable `salary`")
