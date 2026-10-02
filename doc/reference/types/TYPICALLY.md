@@ -658,6 +658,22 @@ The service looks for each field that has a default as a key of the party or act
 So a record that has a `TYPICALLY` gets the `Missing required field` message above, naming a field the request did write, and a record that has no `TYPICALLY` at all gets a type error.
 When that message names a field you wrote, the cause is the shape, not a missing field: send the fields directly, as in the event above.
 
+## Beside an answer
+
+A plain `#EVAL` or `#ASSERT` has no trace, so it says which defaults it took in a line after its answer, one line for each:
+
+```text
+6
+NOTE: the rate took its default (declared at rates.l4:2:44-45)
+```
+
+The line says what the trace says, in the same words: the name, and where its default was written.
+The value is the one written there.
+A directive that supplies the value, such as `#EVAL doubled WITH `the rate` IS 5`, has no such line, and neither has one that never read the default.
+A `#EVALTRACE` shows the default in its trace and does not say it twice.
+`l4 run` prints the lines in its `Notes:` block, and in the `notes` of `l4 run --json`.
+`l4 batch` and the decision service say it in the answer's `presumed` list instead.
+
 ## Examples
 
 **Example file:** [typically-example.l4](typically-example.l4)
