@@ -1510,19 +1510,17 @@ requestPresumed fieldName inputs events =
   nubOrd (mapMaybe entry events)
  where
   entry p = case (p.origin, p.path) of
-    (FromDecode root, path) ->
-      Just ("JSONDECODE " <> root <> ": " <> renderPresumedPath path)
+    (FromDecode _, _) -> Just (presumedName fieldName p)
     -- A default a named application of the RULES took (W4, W5): no request
     -- could supply it, so the switch does not withdraw it and the answer
     -- rests on it, in either mode. Its binder is the callee's, not an input of
     -- the request, so it must not fall through to the case below, where a
     -- binder that shares an input's spelling would be listed as that input.
     -- Written @WITH scaled: rate@ (the application, then the input), as a
-    -- rules' own decode is written @JSONDECODE T: path@.
-    (FromNamedApp callee, path) ->
-      Just ("WITH " <> callee <> ": " <> renderPresumedPath path)
-    (_, n : rest)
-      | fieldName n `Set.member` inputs -> Just (renderPresumedPath (fieldName n : rest))
+    -- rules' own decode is written @JSONDECODE T: path@ ('presumedName').
+    (FromNamedApp _, _) -> Just (presumedName fieldName p)
+    (_, n : _)
+      | fieldName n `Set.member` inputs -> Just (presumedName fieldName p)
     _ -> Nothing
 
 -- | Build a minimal 'EvalState' and run an 'Eval' action against it, catching
