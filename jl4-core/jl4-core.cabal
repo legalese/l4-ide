@@ -376,6 +376,7 @@ test-suite jl4-core-test
     BudgetSpec
     JsonDecodeCostSpec
     SafetySpec
+    TypicallyExportSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:
