@@ -63,8 +63,8 @@ A `TYPICALLY` default becomes a docassemble `default:` — the question is still
 pre-filled with the typical answer, which the user can change. The report says so (`DA-TYPICALLY`,
 advisory): the screen is still submitted, so the value that arrives is user-confirmed, but a
 pre-filled widget biases the answer. This holds for a rule's own `GIVEN`, a section `GIVEN`, an
-`ASSUME`, a record field and a field of an alternative that carries data, whose follow-up question is
-pre-filled. A default it cannot pre-fill is never dropped: the module is refused, naming the rule,
+`ASSUME`, a record field and the field of a sum type's constructor (the follow-up question that
+appears when that constructor is chosen). A default it cannot pre-fill is never dropped: the module is refused, naming the rule,
 whichever export carries it (a non-default export does not escape this, because the refusal is
 whole-module like every other docassemble refusal). `TYPICALLY NOTHING` on a `MAYBE` is such a
 default, and the checker accepts it. Worth contrasting with [Blawx](blawx.md), which deliberately **drops** `TYPICALLY` rather than seeding it

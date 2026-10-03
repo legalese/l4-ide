@@ -108,6 +108,9 @@ A simulation that supplies the input overrides the default.
 
 What it refuses, because there is nothing to put the default on:
 
+- **A default on the field of a sum type's constructor.**
+  The export writes an enum as its members alone, so the constructor's field has no OpenFisca form, and neither has the default on it.
+  The module is refused, naming the field, even when no decision reads the type.
 - **A default on the subject or on `period`.**
   Those come from the simulation, not from an input variable.
 - **A default on a `LIST OF` field, other than `EMPTY`.**
