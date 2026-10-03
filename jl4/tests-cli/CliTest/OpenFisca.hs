@@ -175,7 +175,7 @@ spec bin = do
     -- TYPICALLY-ONE-BEHAVIOUR-SPEC T5: OpenFisca gives every variable a default
     -- of its own, so a TYPICALLY that is not written as `default_value` is
     -- replaced by 0.0 / False / the first enum member. Mapping is mandatory.
-    it "maps a number, a boolean and an enum member, on a field and on a GIVEN" $ do
+    it "maps a number and a boolean on a field and on a GIVEN, and an enum member on a GIVEN" $ do
       Output code sout _ <- runL4 bin ["export", "openfisca", exampleFile "defaults"]
       code `shouldBe` ExitSuccess
       -- record fields
