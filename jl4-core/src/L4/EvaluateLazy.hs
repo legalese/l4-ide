@@ -560,6 +560,10 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env) = 
     -- inside a JUST, or at the end of a list) is not in it, and its root would
     -- show the answer's head as though it were the answer.
     finalTrace = rootCarriesOutcome v <$> postprocessed
+    -- a trace cut off before it reached a default's step still shows the default,
+    -- except the fallback for a trace that could not be built: it stays the
+    -- fallback, which 'traceUnavailable' and @l4 trace@'s exit status read
+    shownTrace = (\ t -> if traceUnavailable t then t else completeDefaults valuedDefaults t) <$> finalTrace
     -- ... except the fallback for a trace that could not be built, whose only
     -- content is that it could not be: rewriting it leaves a node with no label
     -- and no reason, which reads as a trace of nothing.
@@ -653,7 +657,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env) = 
   shownLedger <- case disp of
     LedgerNotShown -> pure Nothing
     ShowLedger     -> Just <$> showStore directiveLedger
-  pure (MkEvalDirectiveResult r v' finalTrace directiveLedger directiveNotes directivePresumed shownLedger, steps)
+  pure (MkEvalDirectiveResult r v' shownTrace directiveLedger directiveNotes directivePresumed shownLedger, steps)
   where
     showStore :: LedgerStore -> Eval (LedgerStore' ShownValue)
     showStore store =
@@ -1089,8 +1093,8 @@ prettyNotes = foldMap (\ n -> "\nNOTE: " <> n)
 -- R8: "Every directive and trace output names each parameter that took its
 -- default", and its example is "alpha took its default 10". A traced directive
 -- has the event in its trace already, so it is not said twice; a default its
--- trace does not show (a truncated trace, or one that failed to post-process) is
--- still said here.
+-- trace does not show (one that failed to post-process, which leaves no step to
+-- hang an event on) is still said here.
 defaultNotes :: Maybe EvalTrace -> [Presumed] -> [Text]
 defaultNotes mtrace presumed = defaultNoteText <$> untracedDefaults mtrace presumed
 
