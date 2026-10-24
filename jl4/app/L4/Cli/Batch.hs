@@ -628,7 +628,7 @@ rowPresumed schema results =
 
 -- | Did this result go over a limit that stops the run (time or memory)?
 stoppedTheRun :: EvalDirectiveResult -> Bool
-stoppedTheRun (MkEvalDirectiveResult _ res _ _ _ _) = case res of
+stoppedTheRun (MkEvalDirectiveResult _ res _ _ _ _ _) = case res of
   Reduction (ReducedErrored exc) -> stops exc
   Assertion (Errored exc)        -> stops exc
   _                              -> False
@@ -641,7 +641,7 @@ stoppedTheRun (MkEvalDirectiveResult _ res _ _ _ _) = case res of
 -- | Pretty-printed exception messages for any @#EVAL@ result that reduced
 -- to an evaluation exception. An empty list means the row evaluated cleanly.
 resultExceptionMsgs :: EvalDirectiveResult -> [Text]
-resultExceptionMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
+resultExceptionMsgs (MkEvalDirectiveResult _ res _ _ _ _ _) = case res of
   Reduction (ReducedErrored exc) -> prettyEvalException exc
   Assertion (Errored exc)        -> prettyEvalException exc
   -- A refusal is deliberately NOT counted here: it is not an exception, and
@@ -660,7 +660,7 @@ resultExceptionMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
 -- any directive in the row that could not be decided. An empty list means
 -- every directive in the row was decided.
 resultUndeterminedMsgs :: EvalDirectiveResult -> [Text]
-resultUndeterminedMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
+resultUndeterminedMsgs (MkEvalDirectiveResult _ res _ _ _ _ _) = case res of
   Reduction (ReducedUndetermined ns) -> prettyUndetermined ns
   Assertion (Undetermined ns)        -> prettyUndetermined ns
   Reduction (ReducedErrored _)       -> []
@@ -675,7 +675,7 @@ resultUndeterminedMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
 -- | Refusal reasons for any directive in the row that REFUSED. An empty list
 -- means nothing in the row declined to answer.
 resultRefusalMsgs :: EvalDirectiveResult -> [Text]
-resultRefusalMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
+resultRefusalMsgs (MkEvalDirectiveResult _ res _ _ _ _ _) = case res of
   Reduction (ReducedRefused r) -> prettyRefusal r
   Assertion (Refused r)        -> prettyRefusal r
   Reduction (ReducedErrored _)       -> []
