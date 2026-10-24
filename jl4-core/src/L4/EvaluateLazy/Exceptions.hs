@@ -20,6 +20,7 @@ module L4.EvaluateLazy.Exceptions
 , maximumOpenObligations
 , maximumClosureApplications
 , maximumTracedClosureApplications
+, maximumDisplaySteps
 )
 where
 
@@ -102,6 +103,12 @@ data UserEvalException =
     -- (§4.5, build step 3). Never reported as such: the connective whose
     -- right operand ran out, or the directive boundary, rewrites it into
     -- 'Stuck' naming the inputs that started the count.
+  | DisplayBudgetExhausted
+    -- ^ forcing a ledger row's value for display took more machine steps
+    -- than 'maximumDisplaySteps' allows (LED, 2026-10-24). Raised only
+    -- inside the display pass of 'L4.EvaluateLazy.nfDirectiveWith', where
+    -- it is caught per row and shown in the row's value column; showing the
+    -- ledger must not change whether a run ends.
   | UserError Text -- ^ general user-facing error (e.g. missing TIMEZONE declaration)
   | ValueTooDeep
     -- ^ An @#ASSERT REFUSED@ of a value that goes deeper than a directive
@@ -143,6 +150,10 @@ evalExceptionCode = \ case
     -- rewritten into an undetermined outcome before it is reported, which
     -- is what eval/stuck reports
     RanOutOfSteps                -> "eval/stuck"
+    -- raised only inside the ledger display pass and caught per row there,
+    -- so no directive reports it (code decided by Claude 2026-12-02, pending
+    -- Meng's review)
+    DisplayBudgetExhausted       -> "eval/too-many-steps-to-show"
     UserError {}                 -> "eval/user-error"
     ValueTooDeep                 -> "eval/value-too-deep"
     -- codes decided by Claude 2026-11-22, pending Meng's review
@@ -341,6 +352,9 @@ prettyUserEvalException = \ case
   RanOutOfSteps ->
     [ "I gave up evaluating: working this out over an unknown took more than "
       <> Text.textShow maximumUnknownSteps <> " steps." ]
+  DisplayBudgetExhausted ->
+    [ "I gave up showing this value: working it out took more than "
+      <> Text.textShow maximumDisplaySteps <> " steps." ]
   UserError msg ->
     [ msg ]
   ValueTooDeep ->
@@ -448,6 +462,16 @@ maximumClosureApplications = 10_000_000
 -- 'L4.EvaluateLazy.withCountedBudgets'; @--max-steps@ sets both numbers.
 maximumTracedClosureApplications :: Int
 maximumTracedClosureApplications = 100_000
+-- | The step budget for forcing ONE ledger row's value for display (LED,
+-- 2026-10-24: showing the ledger must not change whether a run ends). A
+-- separate counter from 'maximumUnknownSteps', which belongs to the
+-- directive's own evaluation; this one is started and stopped around each
+-- row by the display pass. The size is assumed, not ruled. Measured on
+-- 2026-10-25 (`ok/ledger/record-diverging-value.l4`, an M-series Mac): a
+-- row that exhausts it costs about 0.3 s, and no row of the ledger corpus
+-- comes near it (a golden would show the budget wording if one did).
+maximumDisplaySteps :: Int
+maximumDisplaySteps = 1_000_000
 
 -- | Depth cutoff when converting WHNF results to normal form (deeper parts
 -- of the result are 'Omitted').
