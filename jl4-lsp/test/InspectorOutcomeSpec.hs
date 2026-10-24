@@ -17,7 +17,7 @@ import Language.LSP.Protocol.Types (Uri (..), toNormalizedUri)
 
 import qualified L4.EvaluateLazy as EL
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
-import L4.Evaluate.Ledger (LedgerStore' (..), emptyStore)
+import L4.Evaluate.Ledger (emptyStore)
 import LSP.L4.Inspector
   ( DirectiveResult (..)
   , DirectiveUpdateItem (..)
@@ -30,13 +30,13 @@ spec = describe "the Inspector on an #ASSERT" do
   let rng = MkSrcRange (MkSrcPos 1 1) (MkSrcPos 1 18) 17 (toNormalizedUri (Uri "file:///outcome.l4"))
       resultFor outcome =
         evalDirectiveToResult mempty "#ASSERT" rng
-          (EL.MkEvalDirectiveResult (Just rng) (EL.Assertion outcome) Nothing emptyStore [] [] (MkLedgerStore mempty mempty mempty))
+          (EL.MkEvalDirectiveResult (Just rng) (EL.Assertion outcome) Nothing emptyStore [] [] Nothing)
       evalResultFor value =
         evalDirectiveToResult mempty "#EVAL" rng
-          (EL.MkEvalDirectiveResult (Just rng) (EL.Reduction value) Nothing emptyStore [] [] (MkLedgerStore mempty mempty mempty))
+          (EL.MkEvalDirectiveResult (Just rng) (EL.Reduction value) Nothing emptyStore [] [] Nothing)
       updateItemFor value =
         evalDirectiveToUpdateItem mempty (\_ _ -> "")
-          (EL.MkEvalDirectiveResult (Just rng) value Nothing emptyStore [] [] (MkLedgerStore mempty mempty mempty))
+          (EL.MkEvalDirectiveResult (Just rng) value Nothing emptyStore [] [] Nothing)
       failedRefused = EL.FailsBecause "expected a refusal, but the expression produced a value"
       successKey v = case Aeson.toJSON v of
         Aeson.Object o -> KeyMap.lookup "success" o

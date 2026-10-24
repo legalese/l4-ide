@@ -264,7 +264,10 @@ l4Eval source =
           -- First, evaluate all imported modules to build up the evaluation environment
           -- safe mode = True; the counted budgets, as in every editor
           -- (smucclaw/l4-ide#1075, ruling L2)
-          evalConfig <- EL.withCountedBudgets <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+          evalConfig0 <- EL.withCountedBudgets <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+          -- This surface prints no ledger row (see 'evalResultToJson'), so it
+          -- does not force the rows for display. Assumed, not ruled.
+          let evalConfig = evalConfig0 { EL.ledgerDisplay = EL.LedgerNotShown }
           
           -- Evaluate each import and collect their environments
           -- We evaluate in order (dependencies first)
@@ -302,7 +305,9 @@ l4EvalDirective source line col directiveType =
       pure $ encodeJson $ Aeson.object
         [ "error" .= ("Parse/import errors prevent evaluation" :: Text) ]
     Right result -> do
-      evalConfig <- EL.withCountedBudgets <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+      evalConfig0 <- EL.withCountedBudgets <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+      -- Likewise no ledger row is printed here; see 'l4Eval'.
+      let evalConfig = evalConfig0 { EL.ledgerDisplay = EL.LedgerNotShown }
       importEnv <- evaluateImports evalConfig result.tcdResolvedImports
       (_env, results) <- EL.execEvalModuleWithEnv evalConfig result.tcdEntityInfo importEnv result.tcdModule
       let conFields = extractConstructorFieldNames result.tcdEntityInfo

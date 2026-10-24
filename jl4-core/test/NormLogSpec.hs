@@ -171,7 +171,7 @@ keyPrefix' = \case
 -- shown ledger as well, which is the one that prints.
 withoutNormLog :: EvalDirectiveResult -> EvalDirectiveResult
 withoutNormLog (MkEvalDirectiveResult a b c l d e s) =
-  MkEvalDirectiveResult a b c (l {normLedger = mempty}) d e (s {normLedger = mempty})
+  MkEvalDirectiveResult a b c (l {normLedger = mempty}) d e (fmap (\ st -> st {normLedger = mempty}) s)
 
 keyPrefix :: Text.Text -> Text.Text
 keyPrefix = Text.takeWhile (/= '&')
