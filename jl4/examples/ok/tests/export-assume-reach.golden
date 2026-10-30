@@ -1,0 +1,8 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+export-assume-reach.l4:24:1-34:
+  [export warning] `via` cannot be deployed, because it reaches the ASSUME `rate` through `scaled`.
+  @export takes only the ASSUMEs that its own body reads. Pass `rate` in as a GIVEN.
+export-assume-reach.l4:29:1-16:
+  4

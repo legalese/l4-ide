@@ -93,6 +93,17 @@ exportSource = T.unlines
   , "GIVEN n"
   , "GIVETH A BOOLEAN"
   , "`is it positive` MEANS n > 0"
+  , ""
+  , "ASSUME rate IS A NUMBER"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`scaled` n MEANS n TIMES rate"
+  , ""
+  , "@export Scale it"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`scale it` n MEANS `scaled` n"
   ]
 
 -- | A code that is a slug, with the link one formula gives.
@@ -237,7 +248,7 @@ spec = describe "diagnostic codes" do
       codes `shouldContain` ["import/self-import"]
 
   describe "exports" do
-    it "name what an @export cannot send, and the one input that has no written type" do
+    it "name what an @export cannot send, the ASSUME one reaches through a helper, and the one input that has no written type" do
       diags <- exportDiagnosticsOf exportSource
       forM_ diags \d -> d._source `shouldBe` Just "export"
       forM_ diags hasCodeAndLink
@@ -248,6 +259,7 @@ spec = describe "diagnostic codes" do
         , "check/export-deontic-type"
         , "check/export-function-input"
         , "check/export-function-input"
+        , "check/export-reaches-assume"
         , "lint/export-untyped-given"
         ]
 

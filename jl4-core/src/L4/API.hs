@@ -493,10 +493,11 @@ checkErrorToDiagnostic err =
 -- is not asked what its exports take and give back.
 exportErrorsOf :: TypeCheckWithDepsResult -> [Export.ExportError]
 exportErrorsOf result
-  | result.tcdSuccess = Export.checkExports (Shape.shapeEnvFromDeclares declares result.tcdEntityInfo) result.tcdModule
+  | result.tcdSuccess = Export.checkExports (Shape.shapeEnvFromDeclares declares result.tcdEntityInfo) imported result.tcdModule
   | otherwise = []
  where
-  declares = foldMap Shape.moduleDeclares (result.tcdModule : map (.riTypeChecked.program) result.tcdResolvedImports)
+  imported = map (.riTypeChecked.program) result.tcdResolvedImports
+  declares = foldMap Shape.moduleDeclares (result.tcdModule : imported)
 
 -- | Convert a problem with an @\@export@ to an LSP diagnostic, with the source
 -- the language server gives it.

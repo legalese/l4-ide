@@ -967,7 +967,7 @@ handlers evalConfig slots proofs recorder =
                       concatMap
                         (\tc ->
                           let env = Shape.shapeEnvFromDeclares shapeDeclares tc.entityInfo
-                              exportErrs = Export.checkExports env tc.module'
+                              exportErrs = Export.checkExports env (map (.module') uniqueTcs) tc.module'
                           in map (Inspector.exportedFunctionToSummary env)
                                ( Export.withoutRefused exportErrs
                                $ Export.enrichReturnTypes tc.entityInfo
