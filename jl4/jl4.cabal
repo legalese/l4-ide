@@ -204,6 +204,7 @@ test-suite l4-cli-test
     CliTest.JsonDecode
     CliTest.SiblingReads
     CliTest.WithOverride
+    CliTest.Extensions
     CliTest.OpenFisca
     CliTest.Prove
     CliTest.Yscript
@@ -216,6 +217,7 @@ test-suite l4-cli-test
     jl4-lsp:jl4-lsp,
     jl4-repl:jl4-repl
   build-depends:
+    jl4:l4-cli,
     aeson,
     bytestring,
     directory,
@@ -224,6 +226,7 @@ test-suite l4-cli-test
     http-types,
     jl4-core,
     lsp-types,
+    optparse-applicative,
     process,
     temporary,
     text,

@@ -83,6 +83,7 @@ import qualified CliTest.Deploy as Deploy
 import qualified CliTest.JsonDecode as JsonDecode
 import qualified CliTest.SiblingReads as SiblingReads
 import qualified CliTest.WithOverride as WithOverride
+import qualified CliTest.Extensions as Extensions
 import qualified CliTest.Docassemble as Docassemble
 import qualified CliTest.OpenFisca as OpenFisca
 import qualified CliTest.Prove as Prove
@@ -1133,8 +1134,13 @@ missingImportEntry = fixtureDir </> "imports-missing" </> "main.l4"
 -- Tests
 ----------------------------------------------------------------------------
 
+-- | Run the suite, or, when the probe variable is set, run as the probe that
+-- "CliTest.Extensions" spawns to test the extension hook.
 main :: IO ()
-main = do
+main = lookupEnv Extensions.probeEnv >>= maybe runSuite Extensions.probeMain
+
+runSuite :: IO ()
+runSuite = do
   bin <- locateL4Binary
   putStrLn ("Using l4 binary: " ++ bin)
   -- Sanity check fixtures exist (test suite must be run from repo root).
@@ -8697,6 +8703,7 @@ spec bin = do
   Budgets.spec bin
   JsonDecode.spec bin
   Prove.spec bin
+  Extensions.spec
   BuildVersion.spec bin
   BuildIdentity.spec
   Ledger.spec bin
