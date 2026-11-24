@@ -609,7 +609,21 @@ coverTargetWith ce t
             , rowArgsText = map (oneLine . prettyLayout . exactValue) args
             , rowAnswer = a, rowFromSolver = fromSolver })
           OverSteps -> noteStop ab >> pure TooLong
+          -- the decision raises an error at this witness (smucclaw/l4-ide#1096): the reason names the error and the input, and a
+          -- bucket with such a witness is undecided, as it was. That is not a witness left out for going over the step bound
+          Raised err -> pure (Failed ("L4 raises an error" <> maybe "" (" at " <>) (inputsText args) <> ": \"" <> err <> "\""))
           _ -> pure (Failed "L4 produced no Catala-renderable value at a witness")
+
+  paramNames = [ nameToText (getOriginal r) | (r, _) <- t.ctParams ]
+
+  -- The inputs of a witness, named, for a reason; 'Nothing' when the decision has none. A constructor value with more than
+  -- one argument is put in parentheses, so that its fields do not read as more inputs.
+  inputsText args
+    | null args = Nothing
+    | otherwise = Just (Text.intercalate ", " [ n <> " = " <> valueText v | (n, v) <- zip paramNames args ])
+  valueText v = case exactValue v of
+    e@(App _ _ (_ : _ : _)) -> "(" <> oneLine (prettyLayout e) <> ")"
+    e -> oneLine (prettyLayout e)
 
   -- A bucket's status from the answers at its witnesses. A witness whose answer was not worked out is left out of the
   -- bucket's list (decided by Claude 2026-12-22, pending Meng's review), and the bucket is witnessed by the others, with
@@ -717,6 +731,7 @@ coverTargetWith ce t
         case r1 of
           Value nf -> pure (maybe NoVec Vec (boolsOf nf))
           OverSteps -> noteStop sb >> pure Dropped
+          Raised _ -> pure NoVec
           NoValue -> pure NoVec
 
   -- The parameters bound to a candidate's values, around an expression, at
@@ -746,6 +761,8 @@ coverTargetWith ce t
         | Reduction (ReducedErrored exc) <- d.result, isJust ce.ceStepBound, isStepStop exc -> pure OverSteps
         | Reduction (ReducedErrored exc) <- d.result, isLimitStop exc ->
             throwIO (LimitStopped (Text.unwords (prettyEvalException exc)))
+        -- any other error is a raise: a stop at a limit has been thrown above, and is not "raises". A stack overflow is a raise
+        | Reduction (ReducedErrored exc) <- d.result -> pure (Raised (oneLine (Text.unwords (prettyEvalException exc))))
       _ -> pure NoValue
 
   isStepStop = \case
@@ -798,8 +815,10 @@ isOverSteps = \case
 -- | What the evaluator made of an expression.
 data Eval
   = Value NF
+  | Raised Text
+    -- ^ it raised an error, whose text this is
   | NoValue
-    -- ^ it raised, or did not reduce to a value
+    -- ^ it did not reduce to a value, and raised no error: a refusal, or an answer that waits on a value it was not given
   | OverSteps
     -- ^ it went over the step bound ('ceStepBound')
 
