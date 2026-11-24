@@ -24,14 +24,22 @@
 --   candidate realises one (that witness is replayed through the evaluator
 --   before it is used, and 'rowFromSolver' says where it came from).
 --
--- Candidates come from a fixed set ('sampleValues': each literal the cover
--- points reach, one either side of it, zero; both Booleans; every
--- constructor; for a DATE, the dates written as @DATE_FROM_DMY@ in the cover
--- points and in the rules they call, the day either side of each, and a fixed list about leap
--- days, the ends of months and years, and year 0 and before it), so the
--- witnesses among them do not depend on which solver, or which version of it,
--- is installed (the solver's own claims of 'Impossible', and the witnesses it
--- finds, do).
+-- Candidates come from a fixed set ('sampleValues': each number literal
+-- reached in lowering the cover points, the bodies of the rules they call
+-- included, one either side of it, and zero; both Booleans; every
+-- constructor, over its fields' samples, two levels deep; for a DATE, the
+-- dates written as @DATE_FROM_DMY@ in the cover points and in the rules they
+-- call, the day either side of each, and a fixed list about leap days, the
+-- ends of months and years, and year 0 and before it), combined by
+-- 'samplePointsUpTo', every combination up to 'candidateLimit' and a spread
+-- past it. A witness found among them does not depend on which solver, or
+-- which version of it, is installed; a bucket that no candidate realises
+-- takes the solver's model as its witness ('viaSolver'), and that one does,
+-- as do the solver's own claims of 'Impossible'.
+-- When some parameter's type has no sample within two levels (a record
+-- nested three deep), the candidate set is empty, for every parameter, and
+-- every witness is the solver's. (Corrected 2026-11-25; this said before
+-- that the witnesses never depend on the solver.)
 -- Which dates are read is 'ceReadDates': the standalone report reads a DATE and a day
 -- number, the Catala witness gate neither.
 --

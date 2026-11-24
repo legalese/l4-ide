@@ -31,7 +31,7 @@ Decision `before, or not before`  (branch-complements.l4:9:1-16:20)
 
 Decision `the same over numbers, with a date elsewhere`  (branch-complements.l4:18:1-26:20)
   Inputs: x, y, d
-  Inputs no condition reads (tried at one value only, so the answers below may vary with them): d
+  Inputs no condition reads (no bucket depends on them, so the answers below may vary with them): d
   Cover points (2):
     c0  x LESS THAN y  branch-complements.l4:24:8-21
     c1  x AT LEAST y   branch-complements.l4:25:8-20
