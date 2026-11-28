@@ -6,10 +6,10 @@
  * no NOT immediately round it draws a thick line along the TOP half of its border; a FALSE
  * leaf with a NOT immediately round it draws one along the BOTTOM half; a leaf that blocks
  * current (FALSE, or TRUE under a NOT) draws no thick line, bare or fine-dotted when
- * presumed, in its own ink; UNKNOWN keeps its thin border; and the other half has no line at
- * all. The wire from
- * a negated FALSE leaf to its NOT's bubble is drawn lit, at a lit wire's width and in the
- * box's own `dead` ink, so the current reaches the bubble and keeps going.
+ * presumed, in its own ink; UNKNOWN keeps its thin border; and the other half has no line
+ * at all. The wire from a negated FALSE leaf to its NOT's bubble is drawn lit, at a lit
+ * wire's width and in the box's own `dead` ink, so the current reaches the bubble and keeps
+ * going.
  *
  * One assertion per state per palette (light and dark), then the geometry, the thin half
  * being gone, the outline look, the ink palette, the click target and the wire.

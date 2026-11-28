@@ -8,10 +8,11 @@
  * that strokes wires. So a made circuit gives `wireMade`, a made circuit resting on
  * assumptions `wireMadeProvisional`, an incomplete one `wireClosed`, and a box the leader has
  * not reached `wireStreamer`. A box with no wire drawn into it (current display off, nothing
- * ending at its in-port) keeps `live`. One exception, decided by Claude 2026-11-28, pending
- * Meng's review (lands with this PR): where the wire into the box is an OPEN one (the leader is
- * unknown) the half is the streamer's slate and not the open wire's own grey, which is too
- * faint on the box's wash. The thick bottom half of a FALSE box under a NOT keeps
+ * ending at its in-port) keeps `live`. One exception, decided by Claude 2026-11-29, pending
+ * Meng's review (not landed until the PR that follows #899 merges): where the wire into the
+ * box is an OPEN one (the leader has not arrived and nothing beside the box is closed) the
+ * half is the streamer's slate and not the open wire's own grey, which is too faint on the
+ * box's wash. The thick bottom half of a FALSE box under a NOT keeps
  * the `dead` ink; a folded group's all-round border keeps `live` (plan A); the thin UNKNOWN
  * border, the wash and the outline look are unchanged.
  *
@@ -321,6 +322,11 @@ const draw = (body: IRExpr, vs: Partial<ViewSpec>): Scene =>
 const T = "TrueV" as UBoolValue;
 const F = "FalseV" as UBoolValue;
 const val = (...e: [NodeId, UBoolValue][]) => new Map<NodeId, UBoolValue>(e);
+/** A REAL presumption on these leaves: the value from `defaults`, provenance `default`. */
+const presumedAt = (...ids: NodeId[]) => ({
+  defaults: val(...ids.map((i): [NodeId, UBoolValue] => [i, T])),
+  provenance: new Map(ids.map((i) => [i, "default" as const])),
+});
 
 /* ------------------------------------------- a TRUE box fed only by an OPEN wire */
 
@@ -347,16 +353,13 @@ const contrast = (a: string, b: string) => {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 for (const [name, pal] of THEMES) {
-  // DESIGN §6's floor: the lowest contrast, against the box's own wash, of any ink a TRUE
-  // box's half line takes from a wire (`live` where no wire is drawn into the box included).
+  // DESIGN §6's floor: the lowest contrast, against the box's own wash, of the other inks a
+  // TRUE box's half line takes from a wire (`live` where no wire is drawn into the box
+  // included). The streamer's slate is left out of it, so that clearing it says something.
   const floor = Math.min(
-    ...[
-      pal.live,
-      pal.wireMade,
-      pal.wireClosed,
-      pal.wireMadeProvisional,
-      pal.wireStreamer,
-    ].map((ink) => contrast(ink, pal.liveFill)),
+    ...[pal.live, pal.wireMade, pal.wireClosed, pal.wireMadeProvisional].map(
+      (ink) => contrast(ink, pal.liveFill),
+    ),
   );
   const floorInk = [
     pal.live,
@@ -482,7 +485,7 @@ for (const [name, pal] of THEMES) {
     }
   });
 
-  test(`${name}: the open-wire case is the flow's, not the ink's: a closed or streamer wire is followed as before, and the strongest of an open and a closed wire wins`, () => {
+  test(`${name}: a closed or streamer wire is followed as before, and the strongest of an open and a closed wire wins`, () => {
     for (const [flow, ink] of [
       ["closed", pal.wireClosed],
       ["streamer", pal.wireStreamer],
@@ -498,6 +501,44 @@ for (const [name, pal] of THEMES) {
       pal,
     );
     assert.equal(half(both)["stroke"], pal.wireMade);
+  });
+
+  test(`${name}: an open wire does not mean the circuit is unmade: implies(a FALSE, b TRUE) draws the same open wire into b, and in a made circuit a TRUE box can be fed only by an open wire`, () => {
+    const boxOf = (sc: Scene, id: NodeId) =>
+      sc.prims.find((q) => q.kind === "box" && q.id === id) as BoxPrim;
+    const fedBy = (sc: Scene, svg: string, id: NodeId) => {
+      const b = boxOf(sc, id);
+      return wireDrawnInto(svg, { x: b.rect.x, y: b.rect.y + b.rect.h / 2 });
+    };
+    // the leader stops at a settled FALSE as it does at an unknown: the same open wire
+    const imp = draw(
+      {
+        $type: "Implies",
+        id: 1,
+        scope: leaf(2),
+        requirement: leaf(3),
+        seam: "IMPLIES",
+      },
+      { valuation: val([2, F], [3, T]) },
+    );
+    const isvg = sceneToSvg(imp, pal);
+    assert.ok(isOpenWire(fedBy(imp, isvg, 3)));
+    assert.equal(half(isvg, "3")["stroke"], pal.wireStreamer);
+    // OR[AND[q FALSE, OR[AND[y TRUE, z FALSE], w TRUE]], r TRUE]: made through r, and y (7) is
+    // TRUE yet fed only by an open wire; w (9) is fed by a streamer, and follows it
+    const sc = draw(
+      or(1, [
+        and(2, [leaf(5), or(3, [and(4, [leaf(7), leaf(8)]), leaf(9)])]),
+        leaf(10),
+      ]),
+      { valuation: val([5, F], [7, T], [8, F], [9, T], [10, T]) },
+    );
+    assert.equal(sc.complete, true, "the circuit is made");
+    const svg = sceneToSvg(sc, pal);
+    assert.ok(isOpenWire(fedBy(sc, svg, 7)), "y is fed by an open wire");
+    assert.equal(half(svg, "7")["stroke"], pal.wireStreamer);
+    assert.equal(half(svg, "9")["stroke"], fedBy(sc, svg, 9).stroke);
+    assert.equal(half(svg, "10")["stroke"], pal.wireMade);
   });
 
   test(`${name}: the open-wire case leaves the other lines alone: NOT(FALSE), a folded group, the thin UNKNOWN border, a blocking box, the outline look`, () => {
@@ -538,7 +579,7 @@ test("the ink theme asked for the weight look: a TRUE box fed by an open wire ta
 
 /**
  * Every TRUE top half equals the stroke of the wire the same SVG draws into its box, with the
- * one exception DESIGN §6 records (decided by Claude 2026-11-28, pending Meng's review): where
+ * one exception DESIGN §6 records (decided by Claude 2026-11-29, pending Meng's review): where
  * that wire is an OPEN one, the half is the streamer's slate. `opened` counts those boxes.
  */
 const everyHalfFollowsItsWire = (sc: Scene, pal: Palette) => {
@@ -624,14 +665,10 @@ for (const [name, pal] of THEMES) {
   });
 
   test(`${name}: what section 22 caps is the connector beside a presumed box, not the box: first on its rung and fed by the rail it keeps wireMadeProvisional, and the box after it is wireStreamer; in an OR the fan curve into it is capped`, () => {
-    const presumed = (...ids: NodeId[]) => ({
-      defaults: val(...ids.map((i): [NodeId, UBoolValue] => [i, T])),
-      provenance: new Map(ids.map((i) => [i, "default" as const])),
-    });
     // series, presumed box first: the rail into it is not capped, the connector after it is
     const first = draw(and(1, [leaf(2), leaf(3)]), {
       valuation: val([3, T]),
-      ...presumed(2),
+      ...presumedAt(2),
     });
     assert.equal(first.provisional, true);
     const f = everyHalfFollowsItsWire(first, pal);
@@ -640,11 +677,33 @@ for (const [name, pal] of THEMES) {
     // OR: the fan curve into the presumed box is capped, the one into the other TRUE box is not
     const fan = draw(or(1, [leaf(2), leaf(3), leaf(4)]), {
       valuation: val([3, T], [4, F]),
-      ...presumed(2),
+      ...presumedAt(2),
     });
     const o = everyHalfFollowsItsWire(fan, pal);
     assert.equal(half(o.svg, "2")["stroke"], pal.wireStreamer);
     assert.equal(half(o.svg, "3")["stroke"], pal.wireMadeProvisional);
+  });
+
+  test(`${name}: section 22 caps wider than the presumed box's own neighbours: any element of a series that conducts only on a presumption, a group holding one included, and the fan curve into an OR rung that does`, () => {
+    // OR[AND[a TRUE, p presumed], c FALSE]: a is not presumed, but the rung rests on a
+    // presumption, so the fan curve into it is capped and it draws slate, as p does
+    const fan = draw(or(1, [and(2, [leaf(3), leaf(4)]), leaf(5)]), {
+      valuation: val([3, T], [5, F]),
+      ...presumedAt(4),
+    });
+    assert.equal(fan.provisional, true);
+    const a = everyHalfFollowsItsWire(fan, pal);
+    assert.equal(half(a.svg, "3")["stroke"], pal.wireStreamer);
+    assert.equal(half(a.svg, "4")["stroke"], pal.wireStreamer);
+    // AND[OR[AND[a TRUE, p presumed], c], d TRUE]: d follows a group that rests on a
+    // presumption, so the connector into it is capped and it draws slate
+    const after = draw(
+      and(1, [or(2, [and(3, [leaf(4), leaf(5)]), leaf(6)]), leaf(7)]),
+      { valuation: val([4, T], [7, T]), ...presumedAt(5) },
+    );
+    assert.equal(after.provisional, true);
+    const b = everyHalfFollowsItsWire(after, pal);
+    assert.equal(half(b.svg, "7")["stroke"], pal.wireStreamer);
   });
 
   test(`${name}: current display off: no wire has a flow, so every TRUE half line keeps the live ink`, () => {

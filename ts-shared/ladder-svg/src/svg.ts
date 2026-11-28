@@ -24,8 +24,9 @@
  * A third, ruled the same day after Meng saw the pictures (DESIGN §6): the thick line of a
  * LEAF box is drawn on one half of its outline only, with nothing on the other half, so it
  * reads as current running through the box (see `BoxState`). A fourth, the same day: a TRUE
- * box's thick half is in the colour of the wire into the box, the streamer's where that wire
- * is an open one. A fifth, the same day: the NOT circle takes its wires' colours, its fill
+ * box's thick half is in the colour of the wire into the box (where that wire is an open one
+ * the streamer's, a decision of Claude's pending Meng's review: item 3 below). A fifth, the
+ * same day: the NOT circle takes its wires' colours, its fill
  * the colour of the wire into it and its ring that of the wire out of it, and the wire from
  * a FALSE negated leaf to its NOT is drawn lit in the box's own ink; these move the default
  * screen and dark output for every NOT drawn with current shown (see `BoxState`).
@@ -121,11 +122,12 @@ const THICK_STROKE = flowWidth("closed");
  *                 which the NOT turns into a conductor and which takes the BOTTOM half. A
  *                 leaf that BLOCKS (FALSE with no NOT, TRUE under a NOT) has no thick line:
  *                 it is bare, or fine-dotted when presumed, in its own ink, and a TRUE leaf
- *                 under a NOT keeps its pale green wash. An UNKNOWN leaf keeps the thin
+ *                 under a NOT keeps its green wash. An UNKNOWN leaf keeps the thin
  *                 border. The decision's own box (role `head`) is drawn exactly as a leaf
  *                 is. The thick half of a TRUE leaf takes the colour of the wire drawn into
  *                 the box (ruled by Meng, 2026-11-28: "a true box's border should use the
- *                 wire's colour, so the current reads as one colour"; see `wireEnds`). The
+ *                 wire's colour, so the current reads as one colour"; see `wireEnds`), except where that
+ *                 wire is open, item 3. The
  *                 wire from a negated leaf to its NOT's bubble is drawn at the stronger of
  *                 its own flow and `wire.onward`, so current is seen to reach the bubble and
  *                 keep going; when the leaf is FALSE that wire is in the box's own border
@@ -152,14 +154,16 @@ const THICK_STROKE = flowWidth("closed");
  *     under a NOT has the fine dotted border, in the `live` ink; the dots are scaled with
  *     the stroke.
  *  3. The thick half of a TRUE leaf is `live` only where no wire is drawn into the box, and
- *     where the wire into the box is an OPEN one (the leader is unknown) it is the
- *     streamer's slate, not the open wire's own grey, which is too faint on the box's wash.
+ *     where the wire into the box is an OPEN one (the leader has not arrived and nothing
+ *     beside the box is closed) it is the streamer's slate, not the open wire's own grey,
+ *     which is too faint on the box's wash (the open-wire exception: decided by Claude
+ *     2026-11-29, pending Meng's review).
  *     The other lines keep their state ink: the thin UNKNOWN border, the all-round border of
  *     a folded group (plan A, unsettled) and the thick bottom half of a FALSE leaf under a
  *     NOT, which is the `dead` ink, as is the wire from that box to its NOT.
  *  4. A folded placeholder follows the plan-A rule by its value; while unknown it keeps its
  *     bluish `placeholderFill`, which says "this is a fold", not a state.
- *  5. A TRUE leaf under a NOT keeps its own pale green wash.
+ *  5. A TRUE leaf under a NOT keeps its own green wash.
  */
 export type BoxState = "weight" | "outline";
 
@@ -348,7 +352,7 @@ function prim(
           // with no NOT round it, or FALSE under the NOT drawn immediately round it. One that
           // blocks has no thick line: it is bare, or has the fine dotted border of a
           // presumption, in its own ink (`dead` for a FALSE leaf, `live` for a TRUE leaf
-          // under a NOT, which also keeps its pale green wash).
+          // under a NOT, which also keeps its green wash).
           const conducts = p.negated ? p.state === "dead" : p.state === "live";
           const ink = strokeFor(p.state, pal);
           if (!conducts)
@@ -371,10 +375,11 @@ function prim(
           // `wireStreamer` where the leader has not arrived and the box conducts on its own.
           // A box with no wire drawn into it (current display off, or nothing ending at its
           // in-port) keeps `pal.live`.
-          // One exception, decided by Claude 2026-11-28, pending Meng's review (lands with
-          // this PR): where the wire into the box is an OPEN one (flow `open`: the leader
-          // is unknown, so the circuit is not made) the half takes the streamer's slate and
-          // not the open wire's own grey, which against the box's own pale-green wash is
+          // One exception, decided by Claude 2026-11-29, pending Meng's review (not landed
+          // until the PR that follows PR 899 merges): where the wire into the box is an OPEN
+          // one (flow `open`: the leader has not arrived and nothing beside the box is
+          // closed; the circuit may still be made elsewhere) the half takes the streamer's
+          // slate and not the open wire's own grey, which against the box's own green wash is
           // 1.25:1 on the light look and 1.50:1 on the dark one (`wireOpenPanel`, in a
           // diagram with panels: 2.31 and 1.95), a bar too faint to read as a line. The test
           // is the wire's flow, not its ink, so both open inks are caught. The streamer's
