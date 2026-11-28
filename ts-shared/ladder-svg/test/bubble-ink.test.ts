@@ -326,18 +326,27 @@ for (const [name, pal] of THEMES) {
     assert.equal(r.c.stroke, pal.wireMade);
   });
 
-  test(`${name}: a presumed NOT(FALSE) is the same`, () => {
+  test(`${name}: a presumed NOT(FALSE): the circuit rests on a presumption, so the ring is wireMadeProvisional and the fill is still the false box's colour`, () => {
     const a = leaf(2);
-    const r = follows(
-      draw(not(1, a), {
-        valuation: val([2, F]),
-        provenance: new Map([[2, "default" as const]]),
-      }),
+    // a REAL presumption: the value comes from `defaults` and its provenance is `default`
+    // (a value supplied as an answer, `valuation`, is not one, whatever tag it carries)
+    const sc = draw(not(1, a), {
+      defaults: val([2, F]),
+      provenance: new Map([[2, "default" as const]]),
+    });
+    assert.equal(sc.complete, true);
+    assert.equal(sc.provisional, true, "the making rests on the presumption");
+    assert.ok(
+      sc.prims.some((q) => q.kind === "box" && q.id === 2 && q.tentative),
+      "the leaf is drawn as a presumption",
     );
+    const r = follows(sc);
     assert.equal(r.c.fill, pal.dead);
+    assert.equal(r.c.stroke, pal.wireMadeProvisional);
+    assert.notEqual(r.c.stroke, pal.wireMade);
   });
 
-  test(`${name}: NOT(TRUE): the wire in is lit and the wire out is not, so the ring is the unlit wire's pale grey`, () => {
+  test(`${name}: NOT(TRUE): the wire in is lit and the wire out is not, so the ring is the unlit wire's faint grey`, () => {
     const a = leaf(2);
     const r = follows(draw(not(1, a), { valuation: val([2, T]) }));
     assert.equal(

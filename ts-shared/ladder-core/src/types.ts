@@ -384,8 +384,9 @@ export type ScenePrim =
        * bubble sits on the leaf's own output wire, so the leaf's value reaches the rest of
        * the circuit only through the inversion. Set by `layout` on that one case and absent
        * everywhere else (a leaf deeper inside a negated group, a folded group under a NOT,
-       * a NOT over a NOT), so a scene with no such NOT is exactly what it was. Nothing in
-       * the ASCII or Mermaid carriers reads it.
+       * the outer NOT of a double negation, which marks nothing: the inner NOT marks its
+       * own leaf), so a scene with no such NOT is exactly what it was. Nothing in the
+       * ASCII or Mermaid carriers reads it.
        */
       negated?: true;
       act?: ClickAct;

@@ -7,8 +7,8 @@
  * leaf with a NOT immediately round it draws one along the BOTTOM half; a leaf that blocks
  * current (FALSE, or TRUE under a NOT) draws no thick line and is shown the way a FALSE box
  * is; UNKNOWN keeps its thin border; and the other half has no line at all. The wire from
- * a negated FALSE leaf to its NOT's bubble is drawn live, so the current reaches the bubble
- * and keeps going.
+ * a negated FALSE leaf to its NOT's bubble is drawn lit, at a lit wire's width and in the
+ * box's own `dead` ink, so the current reaches the bubble and keeps going.
  *
  * One assertion per state per palette (light and dark), then the geometry, the thin half
  * being gone, the outline look, the ink palette, the click target and the wire.
@@ -130,7 +130,7 @@ const leaf = (c: (typeof CASES)[number], extra: Partial<BoxPrim> = {}) =>
 
 for (const [name, pal] of WEIGHT_THEMES) {
   for (const c of CASES) {
-    test(`${name}: ${c.name} ${c.thick ? `has a thick line on its ${c.thick} half only, and nothing on the other half` : "has no thick line, and is drawn as a FALSE box is"}`, () => {
+    test(`${name}: ${c.name} ${c.thick ? `has a thick line on its ${c.thick} half only, and nothing on the other half` : "has no thick line: it is bare, or fine-dotted when presumed, in its own ink"}`, () => {
       const svg = draw(leaf(c), pal);
       const e = edgesOf(svg);
       const r = rectOf(svg);
@@ -360,15 +360,15 @@ const MIXED: Scene = scene(
     onward: "closed",
   },
 );
-/** The scene as it was before the two fields existed. */
+/** The scene as it was before the three fields (`negated`, `onward`, `leaf`) existed. */
 const stripped = (sc: Scene): Scene =>
   JSON.parse(
     JSON.stringify(sc, (k, v) =>
-      k === "negated" || k === "onward" ? undefined : v,
+      k === "negated" || k === "onward" || k === "leaf" ? undefined : v,
     ),
   );
 
-test('{ boxState: "outline" } draws today\'s look on every palette: the two scene fields change nothing', () => {
+test('{ boxState: "outline" } draws today\'s look on every palette: the scene fields change nothing', () => {
   for (const pal of [SCREEN_PALETTE, DARK_PALETTE, INK_PALETTE]) {
     const svg = sceneToSvg(MIXED, pal, { boxState: "outline" });
     assert.equal(
@@ -432,7 +432,7 @@ const wireWidth = (sc: Scene, pal: Palette, opts = {}) =>
   Number(/stroke-width="([\d.]+)"/.exec(sceneToSvg(sc, pal, opts))![1]);
 
 for (const [name, pal] of WEIGHT_THEMES) {
-  test(`${name}: the wire from a negated FALSE leaf to its bubble is drawn live in the weight look, and open in the outline look`, () => {
+  test(`${name}: the wire from a negated FALSE leaf to its bubble is drawn at a lit wire's width in the weight look, and open in the outline look`, () => {
     const sc = wireScene("open", "closed");
     assert.equal(wireWidth(sc, pal), litWireWidth());
     assert.equal(
@@ -470,7 +470,7 @@ for (const [name, pal] of WEIGHT_THEMES) {
   });
 }
 
-test("the two scene fields change only the negated box, its wire and the NOT circle the wire runs into: in a real layout every other line is the same bytes", () => {
+test("the scene fields change only the negated box, its wire and the NOT circle the wire runs into: in a real layout every other line is the same bytes", () => {
   const a = { $type: "UBoolVar" as const, id: 2, label: "is a resident" };
   const b = { $type: "UBoolVar" as const, id: 4, label: "is on a watchlist" };
   const c = { $type: "UBoolVar" as const, id: 5, label: "pays the fee" };
@@ -515,7 +515,7 @@ test("the two scene fields change only the negated box, its wire and the NOT cir
   assert.equal(boxes, 1, "the NOT(FALSE) leaf: bottom half instead of nothing");
   assert.equal(wires, 1, "its wire to the bubble, and no other");
   // The NOT circle is drawn in the colours of the wires it sits between (bubble-ink.test.ts),
-  // and the wire into it is the one the two scene fields change, so its fill changes with it.
+  // and the wire into it is the one the scene fields change, so its fill changes with it.
   assert.equal(circles, 1, "the NOT circle, whose fill is that wire's stroke");
   assert.equal(
     JSON.stringify(sc),
@@ -687,7 +687,7 @@ for (const [name, pal] of WEIGHT_THEMES) {
       const dead = polylines(svg).filter((w) => w["stroke"] === pal.dead);
       assert.equal(dead.length, 1, `presumed ${presumed}`);
       assert.equal(Number(dead[0]!["stroke-width"]), litWireWidth());
-      // every other wire is what it is without the two fields
+      // every other wire is what it is without the scene fields
       const base = polylines(sceneToSvg(stripped(sc), pal));
       const now = polylines(svg);
       assert.equal(now.length, base.length);

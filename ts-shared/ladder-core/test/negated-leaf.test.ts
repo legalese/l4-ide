@@ -1,11 +1,13 @@
 /**
- * A NOT drawn IMMEDIATELY round a leaf marks that leaf (`box.negated`) and puts the flow of
- * what the NOT passes on (`wire.onward`) on the wire from the leaf to the bubble.
+ * A NOT drawn IMMEDIATELY round a leaf marks that leaf (`box.negated`), puts the flow of
+ * what the NOT passes on (`wire.onward`) on the wire from the leaf to the bubble, and names
+ * that leaf on the wire (`wire.leaf`).
  *
- * Both fields are additive and are set on that one case only. What this file defends, in
- * the order it would be dearest to find out later:
+ * The three fields are additive and are set on that one case only. What this file defends,
+ * in the order it would be dearest to find out later:
  *
- *   1. A scene with no NOT round a leaf is the scene it was: neither key appears anywhere.
+ *   1. A scene with no NOT round a leaf is the scene it was: none of the three keys appears
+ *      anywhere.
  *   2. "Immediately" is the NOT's own structure, not geometry: a leaf inside a negated
  *      AND / OR, a folded group under a NOT and a NOT over a NOT's negand are not marked,
  *      and the inner NOT of a double negation marks its own leaf.
@@ -83,7 +85,7 @@ test("a NOT drawn immediately round a leaf marks that leaf, and nothing else", (
   assert.equal(boxes(s).filter((x) => x.negated).length, 1);
 });
 
-test("a scene with no NOT round a leaf carries neither key: it is the scene it was", () => {
+test("a scene with no NOT round a leaf carries none of the three keys: it is the scene it was", () => {
   const a = leaf("a");
   const b = leaf("b");
   const c2 = leaf("c");
@@ -96,6 +98,8 @@ test("a scene with no NOT round a leaf carries neither key: it is the scene it w
     const json = JSON.stringify(s);
     assert.ok(!json.includes("negated"), `showCurrent ${showCurrent}`);
     assert.ok(!json.includes("onward"), `showCurrent ${showCurrent}`);
+    // `"leaf":` as a key; `"role":"leaf"` is a value and does not match
+    assert.ok(!json.includes('"leaf":'), `showCurrent ${showCurrent}`);
   }
 });
 
@@ -194,7 +198,7 @@ test("`onward` is the flow the NOT draws past its bubble: a streamer when the le
   assert.equal(outWire(s2, boxOf(s2, b.id)).onward, "closed");
 });
 
-test("the ASCII carrier ignores both fields", async () => {
+test("the ASCII carrier ignores all three fields", async () => {
   const { sceneToAscii, monoMetrics, ASCII_GEOMETRY } = await import(
     "../src/index.js"
   );
@@ -209,7 +213,7 @@ test("the ASCII carrier ignores both fields", async () => {
   const strip = (x: Scene): Scene =>
     JSON.parse(
       JSON.stringify(x, (k, val) =>
-        k === "negated" || k === "onward" ? undefined : val,
+        k === "negated" || k === "onward" || k === "leaf" ? undefined : val,
       ),
     );
   assert.equal(sceneToAscii(s), sceneToAscii(strip(s)));

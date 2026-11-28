@@ -25,7 +25,10 @@
  * LEAF box is drawn on one half of its outline only, with nothing on the other half, so it
  * reads as current running through the box (see `BoxState`). A fourth, the same day: a TRUE
  * box's thick half is in the colour of the wire into the box, the streamer's where that wire
- * is an open one.
+ * is an open one. A fifth, the same day: the NOT circle takes its wires' colours, its fill
+ * the colour of the wire into it and its ring that of the wire out of it, and the wire from
+ * a FALSE negated leaf to its NOT is drawn lit in the box's own ink; these move the default
+ * screen and dark output for every NOT drawn with current shown (see `BoxState`).
  */
 import type {
   Scene,
@@ -89,8 +92,8 @@ const BUBBLE_R = 5;
 /**
  * The ring of a NOT circle in the weight look: 2.4 px, thicker than today's 1.5 px outline
  * because a ring only a pixel and a half wide does not read as a second colour on a circle
- * 11.5 px across (checked at real size, 2026-11-28). It is drawn inside today's outer edge,
- * so the circle does not grow.
+ * 11.5 px across. It is drawn inside today's outer edge, so the circle does not grow.
+ * Decided by Claude 2026-11-28, pending Meng's review; not part of his ruling on the circle.
  */
 const RING_STROKE = 2.4;
 /** The border of a TRUE box in the `"weight"` look: as thick as a live current wire, read off the wire. */
@@ -100,24 +103,27 @@ const THICK_STROKE = flowWidth("closed");
  * What a box's OUTLINE says about its value. Ruled on 2026-11-28 (DESIGN §6): the light and
  * dark looks draw `"weight"`, and the ink look keeps the outline it had.
  *
- *  - `"weight"`   a TRUE box has a border as thick as a lit wire, an UNKNOWN box has the thin
- *                 border it has always had, a FALSE box has none. The pale washes stay, so a
- *                 FALSE box is still painted (never `fill="none"`) and still a click target.
- *                 On a LEAF box the thick line is drawn on one HALF of the outline only (the
- *                 half above, or below, the box's horizontal midline), so that it shows
- *                 current running through the box; the other half has no line. A leaf
- *                 CONDUCTS when it is TRUE with no NOT immediately round it (`box.negated`
- *                 absent), which takes the TOP half, or FALSE with a NOT immediately round it
- *                 (`box.negated`), which the NOT turns into a conductor and which takes the
- *                 BOTTOM half. A leaf that BLOCKS (FALSE with no NOT, TRUE under a NOT) has
- *                 no thick line and is drawn as a FALSE box is: no border, or the fine dotted
- *                 one of a presumption. A folded group (role `placeholder`) keeps the
- *                 thick line all round; the decision's own box (role `head`) is drawn exactly
- *                 as a leaf is. The wire from a negated leaf to its NOT's bubble is drawn at
- *                 the stronger of its own flow and `wire.onward`, so current is seen to
- *                 reach the bubble and keep going; when the leaf is FALSE that wire is in the
- *                 box's own border ink (`dead`), and the wire past the bubble is the live
- *                 wire's colour.
+ *  - `"weight"`   A folded group (role `placeholder`): TRUE has a border as thick as a lit
+ *                 wire all round, UNKNOWN has the thin border it has always had, FALSE has
+ *                 none. The pale washes stay, so a FALSE box is still painted (never
+ *                 `fill="none"`) and still a click target. A LEAF box is not drawn so: the
+ *                 thick line is drawn on one HALF of the outline only (the half above, or
+ *                 below, the box's horizontal midline), so that it shows current running
+ *                 through the box; the other half has no line. A leaf CONDUCTS when it is
+ *                 TRUE with no NOT immediately round it (`box.negated` absent), which takes
+ *                 the TOP half, or FALSE with a NOT immediately round it (`box.negated`),
+ *                 which the NOT turns into a conductor and which takes the BOTTOM half. A
+ *                 leaf that BLOCKS (FALSE with no NOT, TRUE under a NOT) has no thick line:
+ *                 it is bare, or fine-dotted when presumed, in its own ink, and a TRUE leaf
+ *                 under a NOT keeps its pale green wash. An UNKNOWN leaf keeps the thin
+ *                 border. The decision's own box (role `head`) is drawn exactly as a leaf
+ *                 is. The thick half of a TRUE leaf takes the colour of the wire drawn into
+ *                 the box (ruled by Meng, 2026-11-28: "a true box's border should use the
+ *                 wire's colour, so the current reads as one colour"; see `wireEnds`). The
+ *                 wire from a negated leaf to its NOT's bubble is drawn at the stronger of
+ *                 its own flow and `wire.onward`, so current is seen to reach the bubble and
+ *                 keep going; when the leaf is FALSE that wire is in the box's own border
+ *                 ink (`dead`), and the wire past the bubble is the live wire's colour.
  *  - `"outline"`  every box has a 1.5 border in its state's ink, over the state's wash: the
  *                 look before 2026-11-28.
  *
@@ -128,21 +134,22 @@ const THICK_STROKE = flowWidth("closed");
  *
  * The dashed ELIMINABLE ghost box and call panels are drawn as before in both looks, and a
  * presumed value (§22) keeps its dotted outline: a presumed-TRUE leaf has a dotted thick
- * half, a presumed-FALSE one the fine dotted border it had. Choices made by Claude on
- * 2026-11-27 and 2026-11-28, pending the owner's review, none part of the ruling:
+ * half, a presumed-FALSE one the fine dotted border it had. Decided by Claude 2026-11-28,
+ * pending Meng's review, none of it part of the ruling:
  *  1. The thick border is drawn INSIDE the rect (outer edge = the rect's edge), so ports,
  *     layout and `scene.size` are those of the outline look. A centred 3.4 would spill 1.7
  *     into the wires that meet the box.
  *  2. A TENTATIVE (§22) box keeps its fine dots: a presumed-FALSE box would otherwise lose
- *     a cue that it is a presumption (the tag is the other), so it keeps the dotted 1.5 border it had; a
- *     presumed-TRUE box is thick AND dotted, the dots scaled with the stroke.
- *  3. The thick half of a TRUE leaf takes the colour of the wire drawn into the box (ruled
- *     2026-11-28: "a true box's border should use the wire's colour, so the current reads
- *     as one colour"; see `wireEnds`), and `live` only where no wire is drawn into it,
- *     except that an OPEN wire into the box (the leader is unknown) gives the streamer's
- *     slate, not the open wire's own grey, which is too faint on the box's wash. The
- *     other lines keep their state ink: the thin UNKNOWN border, the all-round border of a
- *     folded group (plan A, unsettled) and the thick bottom half of a FALSE leaf under a
+ *     a cue that it is a presumption (the tag is the other), so it keeps the dotted 1.5
+ *     border it had; a presumed-TRUE folded group is thick AND dotted all round, a
+ *     presumed-TRUE leaf not under a NOT has a dotted thick half, and a presumed-TRUE leaf
+ *     under a NOT has the fine dotted border, in the `live` ink; the dots are scaled with
+ *     the stroke.
+ *  3. The thick half of a TRUE leaf is `live` only where no wire is drawn into the box, and
+ *     where the wire into the box is an OPEN one (the leader is unknown) it is the
+ *     streamer's slate, not the open wire's own grey, which is too faint on the box's wash.
+ *     The other lines keep their state ink: the thin UNKNOWN border, the all-round border of
+ *     a folded group (plan A, unsettled) and the thick bottom half of a FALSE leaf under a
  *     NOT, which is the `dead` ink, as is the wire from that box to its NOT.
  *  4. A folded placeholder follows the plan-A rule by its value; while unknown it keeps its
  *     bluish `placeholderFill`, which says "this is a fold", not a state.
@@ -333,8 +340,9 @@ function prim(
           // A leaf's thick line is one half of its outline, and the decision's own box (role
           // `head`) is drawn exactly like a leaf. A leaf conducts when it is TRUE
           // with no NOT round it, or FALSE under the NOT drawn immediately round it. One that
-          // blocks is a FALSE box as the weight look draws it: no border, or the fine dotted
-          // one of a presumption.
+          // blocks has no thick line: it is bare, or has the fine dotted border of a
+          // presumption, in its own ink (`dead` for a FALSE leaf, `live` for a TRUE leaf
+          // under a NOT, which also keeps its pale green wash).
           const conducts = p.negated ? p.state === "dead" : p.state === "live";
           const ink = strokeFor(p.state, pal);
           if (!conducts)
@@ -478,7 +486,8 @@ function prim(
         // represents the 'inner value' that gets transformed"): the FILL is the stroke of the
         // wire drawn into the circle, the RING the stroke of the wire drawn out of it, each as
         // `links.drawn` strokes that wire, so they cannot drift. A side with no wire drawn
-        // keeps today's colour (the value fill, `inverterStroke`); with neither side drawn
+        // keeps today's colour (the value fill, `inverterStroke`; decided by Claude
+        // 2026-11-28, pending Meng's review, not part of his ruling); with neither side drawn
         // (current display off) the circle is today's element, byte for byte, as it is in the
         // outline look and the ink theme.
         const win =
@@ -580,8 +589,11 @@ export function sceneToSvg(
   );
   const { w, h } = scene.size;
   const levels = scene.panelDepth ?? 0;
-  // ONE definition of how a wire is stroked: `prim` draws every wire with it, and a TRUE
-  // box's half line and a NOT circle read the strokes of the wires beside them from it.
+  // The ONE definition of the colour a flow is stroked in. `drawn` below calls it for every
+  // wire except the lifted wire out of a FALSE negated leaf, which it draws in `pal.dead`;
+  // `prim` draws every wire with `links.drawn`, and a TRUE box's half line and a NOT circle
+  // read the strokes of the wires beside them from it (a TRUE box fed only by an open wire
+  // takes the streamer's slate instead, see `prim`).
   const wireStroke = (f: Flow) =>
     flowStroke(f, pal, !!scene.complete, !!scene.provisional, levels > 0);
   // The wire from a negated leaf to its NOT's bubble carries what the NOT passes on, if
