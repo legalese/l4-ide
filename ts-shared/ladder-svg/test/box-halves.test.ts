@@ -470,7 +470,7 @@ for (const [name, pal] of WEIGHT_THEMES) {
   });
 }
 
-test("the two scene fields change only the negated box and its wire: in a real layout every other line is the same bytes", () => {
+test("the two scene fields change only the negated box, its wire and the NOT circle the wire runs into: in a real layout every other line is the same bytes", () => {
   const a = { $type: "UBoolVar" as const, id: 2, label: "is a resident" };
   const b = { $type: "UBoolVar" as const, id: 4, label: "is on a watchlist" };
   const c = { $type: "UBoolVar" as const, id: 5, label: "pays the fee" };
@@ -501,15 +501,22 @@ test("the two scene fields change only the negated box and its wire: in a real l
   assert.equal(l.length, base.length);
   let boxes = 0;
   let wires = 0;
+  let circles = 0;
   l.forEach((line, i) => {
     if (line === base[i]) return;
     if (line.startsWith("<rect data-fnid=")) boxes++;
     else if (line.startsWith("<polyline")) wires++;
+    else if (line.startsWith('<circle cx="')) circles++;
     else
-      assert.fail(`line ${i} changed and is neither a box nor a wire: ${line}`);
+      assert.fail(
+        `line ${i} changed and is neither a box, a wire nor the NOT circle: ${line}`,
+      );
   });
   assert.equal(boxes, 1, "the NOT(FALSE) leaf: bottom half instead of nothing");
   assert.equal(wires, 1, "its wire to the bubble, and no other");
+  // The NOT circle is drawn in the colours of the wires it sits between (bubble-ink.test.ts),
+  // and the wire into it is the one the two scene fields change, so its fill changes with it.
+  assert.equal(circles, 1, "the NOT circle, whose fill is that wire's stroke");
   assert.equal(
     JSON.stringify(sc),
     before,

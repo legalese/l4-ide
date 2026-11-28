@@ -83,6 +83,15 @@ const BOX_STROKE = 1.5;
 const TENT_DASH: readonly [number, number] = [1.5, 3];
 /** Corner radius of a box. */
 const BOX_RX = 7;
+/** Radius of a NOT circle, the layout's `NOT_R`: the wire into the circle ends, and the wire out starts, this far from its centre. */
+const BUBBLE_R = 5;
+/**
+ * The ring of a NOT circle in the weight look: 2.4 px, thicker than today's 1.5 px outline
+ * because a ring only a pixel and a half wide does not read as a second colour on a circle
+ * 11.5 px across (checked at real size, 2026-11-28). It is drawn inside today's outer edge,
+ * so the circle does not grow.
+ */
+const RING_STROKE = 2.4;
 /** The border of a TRUE box in the `"weight"` look: as thick as a live current wire, read off the wire. */
 const THICK_STROKE = flowWidth("closed");
 
@@ -128,7 +137,7 @@ const THICK_STROKE = flowWidth("closed");
  *     presumed-TRUE box is thick AND dotted, the dots scaled with the stroke.
  *  3. The thick half of a TRUE leaf takes the colour of the wire drawn into the box (ruled
  *     2026-11-28: "a true box's border should use the wire's colour, so the current reads
- *     as one colour"; see `flowInto`), and `live` only where no wire is drawn into it. The
+ *     as one colour"; see `wireEnds`), and `live` only where no wire is drawn into it. The
  *     other lines keep their state ink: the thin UNKNOWN border, the all-round border of a
  *     folded group (plan A, unsettled) and the thick bottom half of a FALSE leaf under a
  *     NOT, which is the `dead` ink, as is the wire from that box to its NOT.
@@ -200,48 +209,82 @@ const exhaustive = (_unhandled: never): string => "";
 const esc = (t: string) =>
   t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/** How a wire or curve is drawn: its flow (what sets its width) and its stroke. */
+interface Drawn {
+  flow: Flow;
+  ink: string;
+}
+type WireLike = Extract<ScenePrim, { kind: "wire" | "curve" }>;
 /**
- * The flow of the wire that ENDS at a point: how a box finds the wire that carries current
- * into it. Every wire and curve of the scene is indexed by its last point (a curve's `to`),
- * and a box's in-port is the middle of its left edge, where the layout joins the wire it
- * draws into that box (a series connector, a fan curve, the lane wire, the rail, the
- * panel stub; the layout builds each from the child's own `inPort`, so the two are the same
- * number). Only a wire with a `flow` counts: with current display off no wire has one.
- * When several end there, the strongest flow wins. Returns `undefined` when no wire with a
- * flow ends at the point.
+ * How the drawing finds the wires next to a box or a NOT circle. `drawn` is the one place that
+ * says how a wire or curve is stroked: `prim` draws every wire with it, and the box and the
+ * circle read their colours off it, so they cannot drift from the wires they sit between.
+ * `into` and `from` are the wire that ends, or starts, at a port: see `wireEnds`.
  */
-function flowInto(prims: readonly ScenePrim[]): (port: Pt) => Flow | undefined {
-  const byX = new Map<number, { y: number; x: number; flow: Flow }[]>();
-  const add = (pt: Pt, flow: Flow | undefined) => {
-    if (!flow) return;
+interface Links {
+  drawn(q: WireLike): Drawn | undefined;
+  into(port: Pt): Drawn | undefined;
+  from(port: Pt): Drawn | undefined;
+}
+
+/**
+ * Which drawn wire ENDS, or STARTS, at a point: how a box finds the wire that carries current
+ * into it, and a NOT circle the wires it sits between. Every wire and curve of the scene that
+ * is drawn in a flow is indexed by its last point (a curve's `to`) and by its first (`from`).
+ * A box's in-port is the middle of its left edge, and a circle's two ports are a radius to the
+ * left and right of its centre, where the layout joins the wires it draws there (it builds
+ * each from the child's own port, so the two are the same number). Only a wire with a flow
+ * counts: with current display off no wire has one. When several end (or start) at a point,
+ * the strongest flow wins. Returns `undefined` when no such wire is drawn.
+ */
+function wireEnds(
+  prims: readonly ScenePrim[],
+  drawn: (q: WireLike) => Drawn | undefined,
+): Pick<Links, "into" | "from"> {
+  interface At extends Drawn {
+    x: number;
+    y: number;
+  }
+  const mk = () => new Map<number, At[]>();
+  const ends = mk();
+  const starts = mk();
+  const add = (m: Map<number, At[]>, pt: Pt, d: Drawn | undefined) => {
+    if (!d) return;
     const k = Math.round(pt.x);
-    const g = byX.get(k);
-    const e = { x: pt.x, y: pt.y, flow };
+    const g = m.get(k);
+    const e = { x: pt.x, y: pt.y, ...d };
     if (g) g.push(e);
-    else byX.set(k, [e]);
+    else m.set(k, [e]);
   };
   for (const q of prims) {
-    if (q.kind === "wire" && q.path.length > 0)
-      add(q.path[q.path.length - 1]!, q.flow);
-    else if (q.kind === "curve") add(q.to, q.flow);
+    if (q.kind === "wire" && q.path.length > 0) {
+      const d = drawn(q);
+      add(ends, q.path[q.path.length - 1]!, d);
+      add(starts, q.path[0]!, d);
+    } else if (q.kind === "curve") {
+      const d = drawn(q);
+      add(ends, q.to, d);
+      add(starts, q.from, d);
+    }
   }
   const TOL = 0.01;
-  return (port) => {
-    let best: Flow | undefined;
+  const look = (m: Map<number, At[]>) => (port: Pt) => {
+    let best: Drawn | undefined;
     for (const k of [
       Math.round(port.x) - 1,
       Math.round(port.x),
       Math.round(port.x) + 1,
     ])
-      for (const e of byX.get(k) ?? [])
+      for (const e of m.get(k) ?? [])
         if (
           Math.abs(e.x - port.x) < TOL &&
           Math.abs(e.y - port.y) < TOL &&
-          (!best || FLOW_RANK[e.flow] >= FLOW_RANK[best])
+          (!best || FLOW_RANK[e.flow] >= FLOW_RANK[best.flow])
         )
-          best = e.flow;
+          best = e;
     return best;
   };
+  return { into: look(ends), from: look(starts) };
 }
 
 function prim(
@@ -250,11 +293,8 @@ function prim(
   complete = false,
   provisional = false,
   panelDepth = 0,
-  boxState: BoxState = "outline",
-  deadLeaves: ReadonlySet<NodeId> = new Set(),
-  wireStroke: (f: Flow) => string = (f) =>
-    flowStroke(f, pal, complete, provisional, panelDepth > 0),
-  flowIn: (port: Pt) => Flow | undefined = () => undefined,
+  boxState: BoxState,
+  links: Links,
 ): string {
   switch (p.kind) {
     case "panel":
@@ -307,14 +347,14 @@ function prim(
           // the colour of the wire that carries the current INTO the box (Meng, 2026-11-28:
           // "a true box's border should use the wire's colour, so the current reads as one
           // colour"). That is the wire the renderer draws ending at the box's in-port, in
-          // the stroke `wireStroke` gives it there, so the two cannot drift: `wireMade` in
+          // the stroke `links.drawn` gives it there, so the two cannot drift: `wireMade` in
           // a made circuit, `wireMadeProvisional` where the making rests on assumptions,
           // `wireClosed` where the circuit is not complete, `wireStreamer` where the leader
           // has not arrived and the box conducts on its own. A box with no wire drawn into
           // it (current display off, or nothing ending at its in-port) keeps `pal.live`.
           // The thick bottom half of a FALSE box under a NOT keeps the `dead` ink, as ruled.
-          const into = p.negated ? undefined : flowIn({ x, y: y + h / 2 });
-          const lineInk = into ? wireStroke(into) : ink;
+          const into = p.negated ? undefined : links.into({ x, y: y + h / 2 });
+          const lineInk = into ? into.ink : ink;
           return (
             rect(p.rect, BOX_RX, "") +
             `<path class="lad-box-edge" data-for="${p.id}" data-half="${half}" d="${halfPath(p.rect, half, THICK_STROKE)}" fill="none" stroke="${lineInk}" stroke-width="${THICK_STROKE}" stroke-linecap="butt"${dash(THICK_STROKE)} pointer-events="none"/>`
@@ -353,27 +393,9 @@ function prim(
         .map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
         .join(" ");
       const cls = `class="lad-wire${p.act ? " lad-clickable" : ""}"${actAttr(p.act)}`;
-      // The wire from a negated leaf to its NOT's bubble carries what the NOT passes on, if
-      // that is stronger than the leaf's own conduction (the weight look only). When the
-      // leaf is FALSE that wire is drawn in the leaf's own border ink, the `dead` ink, so
-      // the line out of the box and the thick half of its border are one colour (Meng,
-      // 2026-11-28); the wire past the bubble keeps the live wire's colour. The width is the
-      // lifted flow's: 3.4 px (a lit wire's) when the current has arrived at the NOT, 2.3 px
-      // (a streamer's) when an earlier box has stopped it and the NOT conducts on its own.
-      const lifted =
-        boxState === "weight" &&
-        p.onward &&
-        FLOW_RANK[p.onward] > FLOW_RANK[p.flow ?? "open"]
-          ? p.onward
-          : undefined;
-      const flow = lifted ?? p.flow;
-      if (flow) {
-        const ink =
-          lifted && p.leaf !== undefined && deadLeaves.has(p.leaf)
-            ? pal.dead
-            : wireStroke(flow);
-        return `<polyline ${cls} points="${d}" fill="none" stroke="${ink}" stroke-width="${flowWidth(flow)}"/>`;
-      }
+      const dw = links.drawn(p);
+      if (dw)
+        return `<polyline ${cls} points="${d}" fill="none" stroke="${dw.ink}" stroke-width="${flowWidth(dw.flow)}"/>`;
       const dash = p.state === "eliminable" ? ' stroke-dasharray="5 4"' : "";
       const col = p.role === "rail" ? pal.rail : strokeFor(p.state, pal);
       const op = p.state === "eliminable" ? ' opacity="0.9"' : "";
@@ -382,8 +404,9 @@ function prim(
     case "curve": {
       const d = `M ${p.from.x.toFixed(1)},${p.from.y.toFixed(1)} C ${p.c1.x.toFixed(1)},${p.c1.y.toFixed(1)} ${p.c2.x.toFixed(1)},${p.c2.y.toFixed(1)} ${p.to.x.toFixed(1)},${p.to.y.toFixed(1)}`;
       const cls = `class="lad-wire${p.act ? " lad-clickable" : ""}"${actAttr(p.act)}`;
-      if (p.flow)
-        return `<path ${cls} d="${d}" fill="none" stroke="${wireStroke(p.flow)}" stroke-width="${flowWidth(p.flow)}"/>`;
+      const dc = links.drawn(p);
+      if (dc)
+        return `<path ${cls} d="${d}" fill="none" stroke="${dc.ink}" stroke-width="${flowWidth(dc.flow)}"/>`;
       const dash = p.state === "eliminable" ? ' stroke-dasharray="5 4"' : "";
       const op = p.state === "eliminable" ? ' opacity="0.9"' : "";
       return `<path ${cls} d="${d}" fill="none" stroke="${strokeFor(p.state, pal)}" stroke-width="1.5"${dash}${op}/>`;
@@ -418,12 +441,43 @@ function prim(
       if (p.role === "changeover")
         // one pole, two throws — the requirement's verdict throws the blade
         return `<circle cx="${p.at.x.toFixed(1)}" cy="${p.at.y.toFixed(1)}" r="3" fill="${pal.glyphDot}"/>`;
-      if (p.role === "inverter")
+      if (p.role === "inverter") {
         // the NOT bubble — sits on the output wire (DESIGN §21), filled with the NOT's
         // OUTPUT value (Meng, 2026-10-05): green when the negand is false, red when it is
         // true, plain while unknown. Its own two fields, not `live`/`dead`, which are TEXT
         // inks and are neither green-and-red in dark nor distinguishable in ink.
-        return `<circle cx="${p.at.x.toFixed(1)}" cy="${p.at.y.toFixed(1)}" r="5" fill="${p.value === "TrueV" ? pal.inverterTrue : p.value === "FalseV" ? pal.inverterFalse : pal.inverterFill}" stroke="${pal.inverterStroke}" stroke-width="1.5"/>`;
+        const cx = p.at.x.toFixed(1);
+        const cy = p.at.y.toFixed(1);
+        const value =
+          p.value === "TrueV"
+            ? pal.inverterTrue
+            : p.value === "FalseV"
+              ? pal.inverterFalse
+              : pal.inverterFill;
+        // In the weight look the circle is drawn in the colours of the wires it sits between
+        // (Meng, 2026-11-28: "Fill in the incoming wire's colour, Ring in the outgoing wire's.
+        // because surrounding = encapsulation = function parens = ring; the inner colour
+        // represents the 'inner value' that gets transformed"): the FILL is the stroke of the
+        // wire drawn into the circle, the RING the stroke of the wire drawn out of it, each as
+        // `links.drawn` strokes that wire, so they cannot drift. A side with no wire drawn
+        // keeps today's colour (the value fill, `inverterStroke`); with neither side drawn
+        // (current display off) the circle is today's element, byte for byte, as it is in the
+        // outline look and the ink theme.
+        const win =
+          boxState === "weight"
+            ? links.into({ x: p.at.x - BUBBLE_R, y: p.at.y })
+            : undefined;
+        const wout =
+          boxState === "weight"
+            ? links.from({ x: p.at.x + BUBBLE_R, y: p.at.y })
+            : undefined;
+        if (!win && !wout)
+          return `<circle cx="${cx}" cy="${cy}" r="${BUBBLE_R}" fill="${value}" stroke="${pal.inverterStroke}" stroke-width="${BOX_STROKE}"/>`;
+        // the ring is RING_STROKE wide and drawn INSIDE today's outer edge: the circle's
+        // centre and outer radius (BUBBLE_R + BOX_STROKE / 2) are today's
+        const rr = +(BUBBLE_R + (BOX_STROKE - RING_STROKE) / 2).toFixed(2);
+        return `<circle cx="${cx}" cy="${cy}" r="${rr}" fill="${win ? win.ink : value}" stroke="${wout ? wout.ink : pal.inverterStroke}" stroke-width="${RING_STROKE}"/>`;
+      }
       if (p.role === "power-terminal")
         return `<circle cx="${p.at.x.toFixed(1)}" cy="${p.at.y.toFixed(1)}" r="3.5" fill="${pal.rail}"/>`;
       // A role added to `ScenePrim` without a branch here fails `tsc` at this line, and a
@@ -508,11 +562,37 @@ export function sceneToSvg(
   );
   const { w, h } = scene.size;
   const levels = scene.panelDepth ?? 0;
-  // ONE definition of a wire's stroke: the wire cases of `prim` draw with it, and a TRUE
-  // box's half line asks it for the stroke of the wire into the box
+  // ONE definition of how a wire is stroked: `prim` draws every wire with it, and a TRUE
+  // box's half line and a NOT circle read the strokes of the wires beside them from it.
   const wireStroke = (f: Flow) =>
     flowStroke(f, pal, !!scene.complete, !!scene.provisional, levels > 0);
-  const flowIn = flowInto(scene.prims);
+  // The wire from a negated leaf to its NOT's bubble carries what the NOT passes on, if
+  // that is stronger than the leaf's own conduction (the weight look only). When the
+  // leaf is FALSE that wire is drawn in the leaf's own border ink, the `dead` ink, so
+  // the line out of the box and the thick half of its border are one colour (Meng,
+  // 2026-11-28); the wire past the bubble keeps the live wire's colour. The width is the
+  // lifted flow's: 3.4 px (a lit wire's) when the current has arrived at the NOT, 2.3 px
+  // (a streamer's) when an earlier box has stopped it and the NOT conducts on its own.
+  const drawn = (q: WireLike): Drawn | undefined => {
+    if (q.kind === "curve")
+      return q.flow ? { flow: q.flow, ink: wireStroke(q.flow) } : undefined;
+    const lifted =
+      boxState === "weight" &&
+      q.onward &&
+      FLOW_RANK[q.onward] > FLOW_RANK[q.flow ?? "open"]
+        ? q.onward
+        : undefined;
+    const flow = lifted ?? q.flow;
+    if (!flow) return undefined;
+    return {
+      flow,
+      ink:
+        lifted && q.leaf !== undefined && deadLeaves.has(q.leaf)
+          ? pal.dead
+          : wireStroke(flow),
+    };
+  };
+  const links: Links = { drawn, ...wireEnds(scene.prims, drawn) };
   // Panels go behind everything, in emit order — and the layout emits an outer panel before
   // anything inside it, so the inner panels land on top of the outer ones.
   const ordered = levels
@@ -530,9 +610,7 @@ export function sceneToSvg(
         !!scene.provisional,
         levels,
         boxState,
-        deadLeaves,
-        wireStroke,
-        flowIn,
+        links,
       ),
     )
     .join("\n");
