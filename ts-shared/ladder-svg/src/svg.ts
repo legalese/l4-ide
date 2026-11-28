@@ -375,8 +375,8 @@ function prim(
           // `wireStreamer` where the leader has not arrived and the box conducts on its own.
           // A box with no wire drawn into it (current display off, or nothing ending at its
           // in-port) keeps `pal.live`.
-          // One exception, decided by Claude 2026-11-29, pending Meng's review (not landed
-          // until the PR that follows PR 899 merges): where the wire into the box is an OPEN
+          // One exception, decided by Claude 2026-11-29, pending Meng's review (landed in
+          // PR 901): where the wire into the box is an OPEN
           // one (flow `open`: the leader has not arrived and nothing beside the box is
           // closed; the circuit may still be made elsewhere) the half takes the streamer's
           // slate and not the open wire's own grey, which against the box's own green wash is

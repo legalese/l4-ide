@@ -9,7 +9,7 @@
  * assumptions `wireMadeProvisional`, an incomplete one `wireClosed`, and a box the leader has
  * not reached `wireStreamer`. A box with no wire drawn into it (current display off, nothing
  * ending at its in-port) keeps `live`. One exception, decided by Claude 2026-11-29, pending
- * Meng's review (not landed until the PR that follows #899 merges): where the wire into the
+ * Meng's review (landed in #901): where the wire into the
  * box is an OPEN one (the leader has not arrived and nothing beside the box is closed) the
  * half is the streamer's slate and not the open wire's own grey, which is too faint on the
  * box's wash. The thick bottom half of a FALSE box under a NOT keeps
