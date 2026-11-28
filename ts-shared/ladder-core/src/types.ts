@@ -379,6 +379,16 @@ export type ScenePrim =
       folded?: boolean;
       /** riding a TYPICALLY presumption (DESIGN §22) — render fine-dashed/tentative. */
       tentative?: boolean;
+      /**
+       * This leaf is the negand of a NOT drawn IMMEDIATELY round it (DESIGN §21): the NOT's
+       * bubble sits on the leaf's own output wire, so the leaf's value reaches the rest of
+       * the circuit only through the inversion. Set by `layout` on that one case and absent
+       * everywhere else (a leaf deeper inside a negated group, a folded group under a NOT,
+       * the outer NOT of a double negation, which marks nothing: the inner NOT marks its
+       * own leaf), so a scene with no such NOT is exactly what it was. Nothing in the
+       * ASCII or Mermaid carriers reads it.
+       */
+      negated?: true;
       act?: ClickAct;
     }
   | {
@@ -388,6 +398,21 @@ export type ScenePrim =
       state: State;
       act?: ClickAct;
       flow?: Flow;
+      /**
+       * Only on the wire from a negated leaf (`box.negated`) to its NOT's bubble: the flow of
+       * the wire on the far side of that bubble, i.e. what the NOT passes on. `flow` on this
+       * wire is the leaf's OWN conduction (so a false leaf under a NOT draws it `open`, as
+       * it always has); `onward` is the current that, through the NOT, reaches the bubble and
+       * keeps going. A renderer that wants to show the current arriving at the bubble draws
+       * the stronger of the two. Absent when current flow is off and everywhere else.
+       */
+      onward?: Flow;
+      /**
+       * Set together with `onward` and nowhere else: the id of the negated leaf this wire
+       * leaves, which is also the id of its box. It lets a renderer ask what the box says
+       * (its value, so its ink) when it draws the wire that carries the NOT's current on.
+       */
+      leaf?: NodeId;
     }
   /** cubic Bézier connector (DESIGN §17a) — the organic fan from a group's port to
    *  each rung, contrasting the rectilinear boxes. Horizontal tangents at both ends. */

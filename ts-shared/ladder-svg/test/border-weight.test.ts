@@ -11,6 +11,13 @@
  *
  * The thick width is never typed here: it is read off a rendered closed wire, so the claim
  * under test is "as thick as a lit wire", not "3.4".
+ *
+ * Meng's second ruling of 2026-11-28 (DESIGN §6) moved the thick line of a LEAF box to one
+ * half of its outline: the TOP half of a TRUE leaf. The claims below that said "TRUE has a
+ * border all round" are now claims about that half line (a `<path class="lad-box-edge">`
+ * beside the rect), and the claims about the rect itself (its place, size, wash and click
+ * target) are unchanged. `box-halves.test.ts` holds the rest of the halves rule. A folded
+ * group (role `placeholder`) keeps the thick line all round and is tested as before.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -61,6 +68,30 @@ const rectOf = (svg: string): Record<string, string> => {
   return Object.fromEntries(
     [...m[0].matchAll(/ ([\w-]+)="([^"]*)"/g)].map((a) => [a[1]!, a[2]!]),
   );
+};
+/** The half line a conducting leaf draws beside its rect. */
+const edgeOf = (svg: string): Record<string, string> => {
+  const m = /<path class="lad-box-edge"[^>]*\/>/.exec(svg);
+  assert.ok(m, `no half line in ${svg}`);
+  return Object.fromEntries(
+    [...m[0].matchAll(/ ([\w-]+)="([^"]*)"/g)].map((a) => [a[1]!, a[2]!]),
+  );
+};
+/** The end points of an absolute M/V/H/A path as the renderer writes it, and its arc radius. */
+const outlineOf = (d: string) => {
+  const t = d.split(" ");
+  const pts: { x: number; y: number }[] = [];
+  let [x, y, rr] = [NaN, NaN, NaN];
+  for (let i = 0; i < t.length; ) {
+    const c = t[i++]!;
+    if (c === "M") (x = +t[i++]!), (y = +t[i++]!);
+    else if (c === "V") y = +t[i++]!;
+    else if (c === "H") x = +t[i++]!;
+    else if (c === "A") (rr = +t[i]!), (i += 5), (x = +t[i++]!), (y = +t[i++]!);
+    else assert.fail(`unexpected path command ${c}`);
+    pts.push({ x, y });
+  }
+  return { pts, rr };
 };
 const draw = (p: ScenePrim, pal: Palette, boxState?: BoxState) =>
   sceneToSvg(scene(p), pal, boxState ? { boxState } : {});
@@ -140,10 +171,14 @@ test('"outline" is the look before 2026-11-28 on every palette: the state\'s ink
 /* ----------------------------------------------- one assertion per state per palette */
 
 for (const [name, pal] of WEIGHT_THEMES) {
-  test(`${name}: TRUE has a border as thick as a lit wire, in the live ink`, () => {
-    const r = rectOf(draw(box("live"), pal));
-    assert.equal(Number(r["stroke-width"]), litWireWidth());
-    assert.equal(r["stroke"], pal.live);
+  test(`${name}: TRUE has a line as thick as a lit wire on its top half, in the live ink`, () => {
+    const svg = draw(box("live"), pal);
+    const e = edgeOf(svg);
+    assert.equal(Number(e["stroke-width"]), litWireWidth());
+    assert.equal(e["stroke"], pal.live);
+    assert.equal(e["data-half"], "top");
+    // the rect is the wash and the click target, and carries no stroke of its own
+    assert.equal(rectOf(svg)["stroke"], undefined);
   });
 
   test(`${name}: UNKNOWN is exactly the thin border it has always had, byte for byte`, () => {
@@ -258,7 +293,7 @@ test("the ink fixture can tell the looks apart: it holds every state, and weight
 test("a caller's own palette, even one spread from ink, is not the ink theme", () => {
   const mine: Palette = { ...INK_PALETTE };
   assert.equal(
-    rectOf(draw(box("live"), mine))["stroke-width"],
+    edgeOf(draw(box("live"), mine))["stroke-width"],
     String(litWireWidth()),
   );
   assert.equal(
@@ -267,7 +302,7 @@ test("a caller's own palette, even one spread from ink, is not the ink theme", (
   );
   // and a caller can ask the ink palette for the weight look
   assert.equal(
-    rectOf(draw(box("live"), INK_PALETTE, "weight"))["stroke-width"],
+    edgeOf(draw(box("live"), INK_PALETTE, "weight"))["stroke-width"],
     String(litWireWidth()),
   );
 });
@@ -304,8 +339,8 @@ test("a tentative FALSE box keeps its fine dotted border; only that case", () =>
   }
 });
 
-test("a tentative TRUE box is thick and dotted, the dots scaled with the stroke", () => {
-  const r = rectOf(
+test("a tentative TRUE box has a thick and dotted top half, the dots scaled with the stroke", () => {
+  const r = edgeOf(
     draw(box("live", { tentative: true }), SCREEN_PALETTE, "weight"),
   );
   assert.equal(Number(r["stroke-width"]), litWireWidth());
@@ -317,19 +352,51 @@ test("a tentative TRUE box is thick and dotted, the dots scaled with the stroke"
 
 /* -------------------------------------------------------------------- geometry */
 
-test("the thick border is drawn INSIDE the rect: its outer edge is the rect's edge", () => {
+test("the thick line is drawn INSIDE the rect: its outer edge is the rect's edge", () => {
   for (const [name, pal] of WEIGHT_THEMES) {
+    const e = edgeOf(draw(box("live"), pal));
+    const sw = Number(e["stroke-width"]);
+    const { pts, rr } = outlineOf(e["d"]!);
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    // the painted band is [edge - sw/2, edge + sw/2] about the drawn path
+    assert.ok(
+      Math.abs(Math.min(...xs) - sw / 2 - RECT.x) < 0.06,
+      `${name}: left`,
+    );
+    assert.ok(
+      Math.abs(Math.max(...xs) + sw / 2 - (RECT.x + RECT.w)) < 0.06,
+      name,
+    );
+    assert.ok(
+      Math.abs(Math.min(...ys) - sw / 2 - RECT.y) < 0.06,
+      `${name}: top`,
+    );
+    // the top half ends at the box's horizontal midline, not below it
+    assert.equal(Math.max(...ys), RECT.y + RECT.h / 2, `${name}: midline`);
+    // and the corner keeps the OUTER radius of the outline look (7), not an inner one
+    assert.ok(Math.abs(rr + sw / 2 - 7) < 0.06, `${name}: outer radius`);
+    // the rect under it is the whole box, at the rect's own place and size
     const r = rectOf(draw(box("live"), pal));
+    assert.deepEqual(
+      [r["x"], r["y"], r["width"], r["height"], r["rx"]],
+      ["10.0", "20.0", "100.0", "30.0", "7"],
+    );
+  }
+});
+
+test("a folded group keeps the thick line ALL ROUND, inside the rect: the plan-A border", () => {
+  for (const [name, pal] of WEIGHT_THEMES) {
+    const r = rectOf(draw(box("live", { role: "placeholder" }), pal));
     const sw = Number(r["stroke-width"]);
     const [x, y, w, h, rx] = ["x", "y", "width", "height", "rx"].map((k) =>
       Number(r[k]),
     ) as [number, number, number, number, number];
-    // the painted band is [edge - sw/2, edge + sw/2] about the drawn path
+    assert.equal(sw, litWireWidth(), name);
     assert.ok(Math.abs(x - sw / 2 - RECT.x) < 0.06, `${name}: left edge`);
     assert.ok(Math.abs(y - sw / 2 - RECT.y) < 0.06, `${name}: top edge`);
     assert.ok(Math.abs(x + w + sw / 2 - (RECT.x + RECT.w)) < 0.06, name);
     assert.ok(Math.abs(y + h + sw / 2 - (RECT.y + RECT.h)) < 0.06, name);
-    // and the corner keeps the OUTER radius of the outline look (7), not an inner one
     assert.ok(Math.abs(rx + sw / 2 - 7) < 0.06, `${name}: outer radius`);
   }
 });
