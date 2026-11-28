@@ -8,13 +8,17 @@
  * that strokes wires. So a made circuit gives `wireMade`, a made circuit resting on
  * assumptions `wireMadeProvisional`, an incomplete one `wireClosed`, and a box the leader has
  * not reached `wireStreamer`. A box with no wire drawn into it (current display off, nothing
- * ending at its in-port) keeps `live`. The thick bottom half of a FALSE box under a NOT keeps
+ * ending at its in-port) keeps `live`. One exception, decided by Claude 2026-11-28, pending
+ * Meng's review (lands with this PR): where the wire into the box is an OPEN one (the leader is
+ * unknown) the half is the streamer's slate and not the open wire's own grey, which is too
+ * faint on the box's wash. The thick bottom half of a FALSE box under a NOT keeps
  * the `dead` ink; a folded group's all-round border keeps `live` (plan A); the thin UNKNOWN
  * border, the wash and the outline look are unchanged.
  *
  * Every assertion about colour here is made twice: against the palette field it should be,
  * and against the stroke of the wire in the SAME emitted SVG, found by where that wire ends,
- * so a renderer that coloured the box by one rule and the wire by another would fail.
+ * so a renderer that coloured the box by one rule and the wire by another would fail. The
+ * open-wire exception is the one place the two differ, and its tests say so.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -78,7 +82,11 @@ const wireInto = (
 ): ScenePrim => wireFrom([from, IN], flow);
 const scene = (
   prims: ScenePrim[],
-  flags: { complete?: boolean; provisional?: boolean } = {},
+  flags: {
+    complete?: boolean;
+    provisional?: boolean;
+    panelDepth?: number;
+  } = {},
 ): Scene => ({ size: { w: 400, h: 200 }, prims, ...flags });
 
 const attrs = (tag: string): Record<string, string> =>
@@ -107,14 +115,19 @@ const drawnWires = (svg: string) =>
     const [x, y] = end.split(",").map(Number) as [number, number];
     return { stroke: a["stroke"]!, width: Number(a["stroke-width"]), x, y };
   });
-/** The stroke of the wire the SVG draws into a point: the widest one ending there. */
-const strokeOfWireInto = (svg: string, p: { x: number; y: number }) => {
+/** The wire the SVG draws into a point: the widest one ending there. */
+const wireDrawnInto = (svg: string, p: { x: number; y: number }) => {
   const ends = drawnWires(svg).filter(
     (w) => Math.abs(w.x - p.x) < 0.06 && Math.abs(w.y - p.y) < 0.06,
   );
   assert.ok(ends.length > 0, `no wire ends at ${p.x},${p.y}`);
-  return ends.sort((a, b) => b.width - a.width)[0]!.stroke;
+  return ends.sort((a, b) => b.width - a.width)[0]!;
 };
+/** The stroke of the wire the SVG draws into a point. */
+const strokeOfWireInto = (svg: string, p: { x: number; y: number }) =>
+  wireDrawnInto(svg, p).stroke;
+/** The width an OPEN wire is drawn at: a closed one is 3.4 and a streamer 2.3, so only an open wire is under 2. */
+const isOpenWire = (w: { width: number }) => w.width < 2;
 
 /* ----------------------------------------------------------- one box, one wire into it */
 
@@ -305,10 +318,212 @@ const T = "TrueV" as UBoolValue;
 const F = "FalseV" as UBoolValue;
 const val = (...e: [NodeId, UBoolValue][]) => new Map<NodeId, UBoolValue>(e);
 
-/** Every TRUE top half equals the stroke of the wire the same SVG draws into its box. */
+/* ------------------------------------------- a TRUE box fed only by an OPEN wire */
+
+/** WCAG 2 relative luminance and contrast ratio of two `#rrggbb` colours. */
+const luminance = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (c: number) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return (
+    0.2126 * lin((n >> 16) & 255) +
+    0.7152 * lin((n >> 8) & 255) +
+    0.0722 * lin(n & 255)
+  );
+};
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [
+    number,
+    number,
+  ];
+  return (hi + 0.05) / (lo + 0.05);
+};
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+for (const [name, pal] of THEMES) {
+  // DESIGN §6's floor: the lowest contrast, against the box's own wash, of any ink a TRUE
+  // box's half line takes from a wire (`live` where no wire is drawn into the box included).
+  const floor = Math.min(
+    ...[
+      pal.live,
+      pal.wireMade,
+      pal.wireClosed,
+      pal.wireMadeProvisional,
+      pal.wireStreamer,
+    ].map((ink) => contrast(ink, pal.liveFill)),
+  );
+  const floorInk = [
+    pal.live,
+    pal.wireMade,
+    pal.wireClosed,
+    pal.wireMadeProvisional,
+  ].reduce((lo, ink) =>
+    contrast(ink, pal.liveFill) < contrast(lo, pal.liveFill) ? ink : lo,
+  );
+
+  test(`${name}: the contrast floor against the box's own wash is wireMadeProvisional's, as DESIGN §6 records; the streamer is above it and the open wires are below it`, () => {
+    assert.equal(floorInk, pal.wireMadeProvisional);
+    assert.equal(round2(floor), name === "screen" ? 2.82 : 3.02);
+    assert.ok(contrast(pal.wireStreamer, pal.liveFill) >= floor);
+    assert.equal(
+      round2(contrast(pal.wireStreamer, pal.liveFill)),
+      name === "screen" ? 3.45 : 4.84,
+    );
+    // why the open wire is not used: both of its inks are under the floor on this look
+    assert.ok(contrast(pal.wireOpen, pal.liveFill) < floor);
+    assert.ok(contrast(pal.wireOpenPanel, pal.liveFill) < floor);
+    assert.deepEqual(
+      [pal.wireOpen, pal.wireOpenPanel].map((ink) =>
+        round2(contrast(ink, pal.liveFill)),
+      ),
+      name === "screen" ? [1.25, 2.31] : [1.5, 1.95],
+    );
+  });
+
+  test(`${name}: implies(a UNKNOWN, b TRUE): the TRUE requirement box is fed only by an open wire, and its half line is the streamer's slate, not the open wire's grey`, () => {
+    const sc = draw(
+      {
+        $type: "Implies",
+        id: 1,
+        scope: leaf(2),
+        requirement: leaf(3),
+        seam: "IMPLIES",
+      },
+      { valuation: val([3, T]) },
+    );
+    const svg = sceneToSvg(sc, pal);
+    const b = sc.prims.find((q) => q.kind === "box" && q.id === 3) as BoxPrim;
+    assert.equal(b.state, "live");
+    // the instrument ran: the wire drawn into the box is the thin open one
+    const w = wireDrawnInto(svg, { x: b.rect.x, y: b.rect.y + b.rect.h / 2 });
+    assert.equal(w.stroke, pal.wireOpen);
+    assert.ok(isOpenWire(w), `the wire into the box is ${w.width} px`);
+    // and the half line is the streamer's
+    const h = half(svg, "3");
+    assert.equal(h["stroke"], pal.wireStreamer);
+    assert.notEqual(h["stroke"], pal.wireOpen);
+    assert.equal(Number(h["stroke-width"]), 3.4, "still the thick width");
+    assert.equal(h["data-half"], "top");
+    assert.ok(contrast(h["stroke"]!, pal.liveFill) >= floor);
+    // the wash is unchanged
+    assert.equal(rectOf(svg, "3")["fill"], pal.liveFill);
+  });
+
+  test(`${name}: implies(a TRUE, b TRUE): the same box under a closed wire is unchanged: wireClosed, as the circuit is not made`, () => {
+    const sc = draw(
+      {
+        $type: "Implies",
+        id: 1,
+        scope: leaf(2),
+        requirement: leaf(3),
+        seam: "IMPLIES",
+      },
+      { valuation: val([2, T], [3, T]) },
+    );
+    const svg = sceneToSvg(sc, pal);
+    for (const id of ["2", "3"]) {
+      const b = sc.prims.find(
+        (q) => q.kind === "box" && String(q.id) === id,
+      ) as BoxPrim;
+      const w = wireDrawnInto(svg, { x: b.rect.x, y: b.rect.y + b.rect.h / 2 });
+      assert.ok(!isOpenWire(w), `box ${id}: a lit wire runs into it`);
+      assert.equal(half(svg, id)["stroke"], w.stroke, `box ${id}`);
+      assert.equal(half(svg, id)["stroke"], pal.wireClosed, `box ${id}`);
+    }
+  });
+
+  test(`${name}: an open wire into a TRUE box, hand-built: the half is the streamer's slate, plain or presumed, with or without panels`, () => {
+    for (const tentative of [false, true]) {
+      // no panels: the wire is `wireOpen`
+      const plain = sceneToSvg(
+        scene([
+          box("live", tentative ? { tentative: true } : {}),
+          wireInto("open"),
+        ]),
+        pal,
+      );
+      assert.equal(strokeOfWireInto(plain, IN), pal.wireOpen);
+      assert.equal(half(plain)["stroke"], pal.wireStreamer);
+      assert.equal(Boolean(half(plain)["stroke-dasharray"]), tentative);
+      // panels drawn: the wire is `wireOpenPanel`, and the half is still the streamer's
+      const panelled = sceneToSvg(
+        scene(
+          [box("live", tentative ? { tentative: true } : {}), wireInto("open")],
+          { panelDepth: 1 },
+        ),
+        pal,
+      );
+      assert.equal(strokeOfWireInto(panelled, IN), pal.wireOpenPanel);
+      assert.equal(half(panelled)["stroke"], pal.wireStreamer);
+      assert.equal(Boolean(half(panelled)["stroke-dasharray"]), tentative);
+    }
+  });
+
+  test(`${name}: the open-wire case is the flow's, not the ink's: a closed or streamer wire is followed as before, and the strongest of an open and a closed wire wins`, () => {
+    for (const [flow, ink] of [
+      ["closed", pal.wireClosed],
+      ["streamer", pal.wireStreamer],
+    ] as const)
+      assert.equal(
+        half(sceneToSvg(scene([box("live"), wireInto(flow)]), pal))["stroke"],
+        ink,
+      );
+    const both = sceneToSvg(
+      scene([box("live"), wireInto("open"), wireInto("closed")], {
+        complete: true,
+      }),
+      pal,
+    );
+    assert.equal(half(both)["stroke"], pal.wireMade);
+  });
+
+  test(`${name}: the open-wire case leaves the other lines alone: NOT(FALSE), a folded group, the thin UNKNOWN border, a blocking box, the outline look`, () => {
+    const w = wireInto("open");
+    // FALSE under a NOT keeps the dead ink; the open wire does not matter to it
+    const nf = sceneToSvg(scene([box("dead", { negated: true }), w]), pal);
+    assert.equal(half(nf)["stroke"], pal.dead);
+    // a folded group keeps `live` all round
+    const ph = sceneToSvg(
+      scene([box("live", { role: "placeholder" }), w]),
+      pal,
+    );
+    assert.equal(rectOf(ph)["stroke"], pal.live);
+    // UNKNOWN keeps the thin inert border
+    const un = sceneToSvg(scene([box("inert"), w]), pal);
+    assert.equal(rectOf(un)["stroke"], pal.inert);
+    // the outline look has no half line, so no streamer ink either
+    const ol = sceneToSvg(scene([box("live"), w]), pal, {
+      boxState: "outline",
+    });
+    assert.equal(rectOf(ol)["stroke"], pal.live);
+    assert.ok(!ol.includes("lad-box-edge"));
+  });
+}
+
+test("the ink theme asked for the weight look: a TRUE box fed by an open wire takes the streamer's ink too", () => {
+  const w = sceneToSvg(scene([box("live"), wireInto("open")]), INK_PALETTE, {
+    boxState: "weight",
+  });
+  assert.equal(half(w)["stroke"], INK_PALETTE.wireStreamer);
+  // and by default the ink theme keeps the outline look, with no half line
+  assert.ok(
+    !sceneToSvg(scene([box("live"), wireInto("open")]), INK_PALETTE).includes(
+      "lad-box-edge",
+    ),
+  );
+});
+
+/**
+ * Every TRUE top half equals the stroke of the wire the same SVG draws into its box, with the
+ * one exception DESIGN §6 records (decided by Claude 2026-11-28, pending Meng's review): where
+ * that wire is an OPEN one, the half is the streamer's slate. `opened` counts those boxes.
+ */
 const everyHalfFollowsItsWire = (sc: Scene, pal: Palette) => {
   const svg = sceneToSvg(sc, pal);
   let n = 0;
+  let opened = 0;
   for (const p of sc.prims)
     if (
       p.kind === "box" &&
@@ -317,11 +532,15 @@ const everyHalfFollowsItsWire = (sc: Scene, pal: Palette) => {
       !p.negated
     ) {
       const h = half(svg, String(p.id));
-      assert.equal(
-        h["stroke"],
-        strokeOfWireInto(svg, { x: p.rect.x, y: p.rect.y + p.rect.h / 2 }),
-        `box ${p.id}`,
-      );
+      const w = wireDrawnInto(svg, { x: p.rect.x, y: p.rect.y + p.rect.h / 2 });
+      if (isOpenWire(w)) {
+        assert.ok(
+          w.stroke === pal.wireOpen || w.stroke === pal.wireOpenPanel,
+          `box ${p.id}: a thin wire into it is an open wire`,
+        );
+        assert.equal(h["stroke"], pal.wireStreamer, `box ${p.id} (open wire)`);
+        opened++;
+      } else assert.equal(h["stroke"], w.stroke, `box ${p.id}`);
       assert.notEqual(
         h["stroke"],
         pal.live,
@@ -329,7 +548,7 @@ const everyHalfFollowsItsWire = (sc: Scene, pal: Palette) => {
       );
       n++;
     }
-  return { svg, n };
+  return { svg, n, opened };
 };
 
 for (const [name, pal] of THEMES) {
@@ -485,4 +704,10 @@ for (const [name, pal] of THEMES)
         );
         const r = everyHalfFollowsItsWire(sc, pal);
         assert.ok(r.n >= 3, `${r.n} TRUE boxes checked`);
+        // in these call-panel layouts some TRUE box is fed only by an open wire (the panel
+        // variant, `wireOpenPanel`), so the open-wire exception is exercised, not skipped
+        assert.ok(
+          r.opened >= 1,
+          "a TRUE box fed only by an open wire is checked",
+        );
       });

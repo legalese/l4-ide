@@ -24,7 +24,8 @@
  * A third, ruled the same day after Meng saw the pictures (DESIGN §6): the thick line of a
  * LEAF box is drawn on one half of its outline only, with nothing on the other half, so it
  * reads as current running through the box (see `BoxState`). A fourth, the same day: a TRUE
- * box's thick half is in the colour of the wire into the box.
+ * box's thick half is in the colour of the wire into the box, the streamer's where that wire
+ * is an open one.
  */
 import type {
   Scene,
@@ -137,7 +138,9 @@ const THICK_STROKE = flowWidth("closed");
  *     presumed-TRUE box is thick AND dotted, the dots scaled with the stroke.
  *  3. The thick half of a TRUE leaf takes the colour of the wire drawn into the box (ruled
  *     2026-11-28: "a true box's border should use the wire's colour, so the current reads
- *     as one colour"; see `wireEnds`), and `live` only where no wire is drawn into it. The
+ *     as one colour"; see `wireEnds`), and `live` only where no wire is drawn into it,
+ *     except that an OPEN wire into the box (the leader is unknown) gives the streamer's
+ *     slate, not the open wire's own grey, which is too faint on the box's wash. The
  *     other lines keep their state ink: the thin UNKNOWN border, the all-round border of a
  *     folded group (plan A, unsettled) and the thick bottom half of a FALSE leaf under a
  *     NOT, which is the `dead` ink, as is the wire from that box to its NOT.
@@ -218,7 +221,8 @@ type WireLike = Extract<ScenePrim, { kind: "wire" | "curve" }>;
 /**
  * How the drawing finds the wires next to a box or a NOT circle. `drawn` is the one place that
  * says how a wire or curve is stroked: `prim` draws every wire with it, and the box and the
- * circle read their colours off it, so they cannot drift from the wires they sit between.
+ * circle read their colours off it, so they cannot drift from the wires they sit between (one
+ * deliberate exception: a TRUE box fed only by an open wire, see `prim`).
  * `into` and `from` are the wire that ends, or starts, at a port: see `wireEnds`.
  */
 interface Links {
@@ -347,14 +351,28 @@ function prim(
           // the colour of the wire that carries the current INTO the box (Meng, 2026-11-28:
           // "a true box's border should use the wire's colour, so the current reads as one
           // colour"). That is the wire the renderer draws ending at the box's in-port, in
-          // the stroke `links.drawn` gives it there, so the two cannot drift: `wireMade` in
-          // a made circuit, `wireMadeProvisional` where the making rests on assumptions,
-          // `wireClosed` where the circuit is not complete, `wireStreamer` where the leader
-          // has not arrived and the box conducts on its own. A box with no wire drawn into
-          // it (current display off, or nothing ending at its in-port) keeps `pal.live`.
+          // the stroke `links.drawn` gives it there, so the two cannot drift, save in the
+          // one case below: `wireMade` in a made circuit, `wireMadeProvisional` where the
+          // making rests on assumptions, `wireClosed` where the circuit is not complete,
+          // `wireStreamer` where the leader has not arrived and the box conducts on its own.
+          // A box with no wire drawn into it (current display off, or nothing ending at its
+          // in-port) keeps `pal.live`.
+          // One exception, decided by Claude 2026-11-28, pending Meng's review (lands with
+          // this PR): where the wire into the box is an OPEN one (flow `open`: the leader
+          // is unknown, so the circuit is not made) the half takes the streamer's slate and
+          // not the open wire's own grey, which against the box's own pale-green wash is
+          // 1.25:1 on the light look and 1.50:1 on the dark one (`wireOpenPanel`, in a
+          // diagram with panels: 2.31 and 1.95), a bar too faint to read as a line. The test
+          // is the wire's flow, not its ink, so both open inks are caught. The streamer's
+          // slate is what a box that conducts on its own already wears when the leader has
+          // not arrived (DESIGN section 6).
           // The thick bottom half of a FALSE box under a NOT keeps the `dead` ink, as ruled.
           const into = p.negated ? undefined : links.into({ x, y: y + h / 2 });
-          const lineInk = into ? into.ink : ink;
+          const lineInk = into
+            ? into.flow === "open"
+              ? flowStroke("streamer", pal)
+              : into.ink
+            : ink;
           return (
             rect(p.rect, BOX_RX, "") +
             `<path class="lad-box-edge" data-for="${p.id}" data-half="${half}" d="${halfPath(p.rect, half, THICK_STROKE)}" fill="none" stroke="${lineInk}" stroke-width="${THICK_STROKE}" stroke-linecap="butt"${dash(THICK_STROKE)} pointer-events="none"/>`
