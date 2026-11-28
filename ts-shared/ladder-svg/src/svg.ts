@@ -256,8 +256,9 @@ function prim(
           );
         }
         if (p.state === "live") {
-          // TRUE folded group or decision box: a border as thick as a lit wire all round,
-          // INSET so the outer edge is the rect's own
+          // TRUE folded group (role `placeholder`; the decision's own box and every leaf
+          // went through the halves branch above): a border as thick as a lit wire all
+          // round, INSET so the outer edge is the rect's own
           const i = THICK_STROKE / 2;
           return rect(
             { x: x + i, y: y + i, w: w - THICK_STROKE, h: h - THICK_STROKE },
@@ -291,7 +292,9 @@ function prim(
       // that is stronger than the leaf's own conduction (the weight look only). When the
       // leaf is FALSE that wire is drawn in the leaf's own border ink, the `dead` ink, so
       // the line out of the box and the thick half of its border are one colour (Meng,
-      // 2026-11-28); the wire past the bubble keeps the live wire's colour.
+      // 2026-11-28); the wire past the bubble keeps the live wire's colour. The width is the
+      // lifted flow's: 3.4 px (a lit wire's) when the current has arrived at the NOT, 2.3 px
+      // (a streamer's) when an earlier box has stopped it and the NOT conducts on its own.
       const lifted =
         boxState === "weight" &&
         p.onward &&

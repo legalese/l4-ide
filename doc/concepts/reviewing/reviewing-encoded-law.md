@@ -213,7 +213,7 @@ A detail worth having in mind when you review figures: until this weekend each r
 
 **Reading it:** current enters at the left rail; any one conducting path to the right rail makes the exception apply — four parallel rungs, a four-way OR. Conditions in _series_ along one rung would all have to hold (AND). The italic line above is the regulation's own chapeau; the italic `(1)`–`(4)` are the CFR's enumeration, and each box is the corpus's field name in current house style. This is verbatim tool output, regenerated 2026-08-03 — the figure is generated from the L4, so it cannot drift from the law.
 
-**In the interactive ladders of the web apps (the Reg CF wizard and the charge generator), a box shows its answer by how it is outlined.**
+**In the interactive ladders of the web apps (the Reg CF wizard and the charge generator) and the ladder visualiser, a box shows its answer by how it is outlined.**
 A thick line along the upper half of a box means the answer is yes, and the current runs through the box.
 A small circle on the right of a box is a NOT, which turns the answer round: a box with a NOT round it and the answer no has its thick line along the lower half, because the NOT lets the current pass, and the short line from that box to the circle is drawn in the same colour as that thick line.
 A box with a NOT round it and the answer yes has no thick line, because the NOT stops the current.
