@@ -6,8 +6,16 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flipIndex, flipKeyFor, flipMoves } from "../src/flip.js";
+import { readFileSync } from "node:fs";
+import {
+  flipGroups,
+  flipIndex,
+  flipKeyFor,
+  flipMoves,
+  invertFlip,
+} from "../src/flip.js";
 import type { Pos } from "../src/flip.js";
+import { sceneToSvg } from "../src/index.js";
 import type { Scene, ScenePrim } from "@repo/ladder-core";
 
 const scene = (...prims: ScenePrim[]): Scene => ({
@@ -87,4 +95,152 @@ test("scale multiplies the delta — the parameter a screen-space caller would n
     dx: -10,
     dy: -20,
   });
+});
+
+/* ------------------------------------------------ a box and its half line move together */
+
+/**
+ * The elements `#playFlip` sees, as plain objects: one per tag of the emitted SVG that has a
+ * `data-fnid` or a `data-for`, built from the real `sceneToSvg` text so that renaming either
+ * attribute in `svg.ts` breaks this file. No DOM is needed to pair them or to invert them.
+ */
+interface Fake {
+  tagName: string;
+  attrs: Record<string, string>;
+  getAttribute(name: string): string | null;
+  style: { transition: string; transform: string; opacity: string };
+}
+const elementsOf = (svg: string): Fake[] =>
+  [...svg.matchAll(/<(\w+)((?: [\w-]+="[^"]*")*)\s*\/?>/g)]
+    .map((m) => {
+      const attrs = Object.fromEntries(
+        [...m[2]!.matchAll(/ ([\w-]+)="([^"]*)"/g)].map((a) => [a[1]!, a[2]!]),
+      );
+      return {
+        tagName: m[1]!,
+        attrs,
+        getAttribute: (n: string) => attrs[n] ?? null,
+        style: { transition: "", transform: "", opacity: "" },
+      };
+    })
+    .filter((e) => "data-fnid" in e.attrs || "data-for" in e.attrs);
+
+/** A TRUE leaf draws a half line beside its box; a FALSE one under a NOT draws one too. */
+const leafBox = (id: number, x: number, y: number): ScenePrim => ({
+  kind: "box",
+  id,
+  rect: { x, y, w: 100, h: 30 },
+  role: "leaf",
+  state: "live",
+  act: { t: "value", id },
+});
+
+test("the emitted half line names its box, so flipGroups puts it under the box's key", () => {
+  const els = elementsOf(sceneToSvg(scene(leafBox(1, 10, 20))));
+  assert.deepEqual(
+    els.map((e) => e.tagName),
+    ["rect", "path"],
+    "a TRUE leaf is a wash rect and a half line",
+  );
+  const g = flipGroups(els);
+  assert.deepEqual([...g.keys()], ["box:1"]);
+  assert.deepEqual(
+    g.get("box:1")!.map((e) => e.tagName),
+    ["rect", "path"],
+  );
+});
+
+test("a box that moves takes its half line with it: same transform, same transition, nothing left behind", () => {
+  const before = scene(leafBox(1, 10, 20), leafBox(2, 10, 100));
+  const after = scene(leafBox(1, 60, 80), leafBox(2, 10, 100));
+  const els = elementsOf(sceneToSvg(after));
+  const play = invertFlip(
+    flipMoves(flipIndex(before), flipIndex(after)),
+    flipGroups(els),
+  );
+  const of = (id: string) =>
+    els.filter((e) => (e.attrs["data-fnid"] ?? e.attrs["data-for"]) === id);
+  assert.equal(of("1").length, 2);
+  for (const e of of("1")) {
+    assert.equal(e.style.transform, "translate(-50px, -60px)", e.tagName);
+    assert.equal(e.style.transition, "none", e.tagName);
+  }
+  assert.equal(play.length, 2, "both are played back");
+  // the box that did not move, and its half line, are not touched
+  for (const e of of("2"))
+    assert.deepEqual(e.style, { transition: "", transform: "", opacity: "" });
+});
+
+test("a box that appears fades in with its half line", () => {
+  const before = scene(leafBox(1, 10, 20));
+  const after = scene(leafBox(1, 10, 20), leafBox(2, 200, 20));
+  const els = elementsOf(sceneToSvg(after));
+  invertFlip(flipMoves(flipIndex(before), flipIndex(after)), flipGroups(els));
+  const two = els.filter(
+    (e) => (e.attrs["data-fnid"] ?? e.attrs["data-for"]) === "2",
+  );
+  assert.equal(two.length, 2);
+  for (const e of two) assert.equal(e.style.opacity, "0", e.tagName);
+  for (const e of els.filter(
+    (x) => (x.attrs["data-fnid"] ?? x.attrs["data-for"]) === "1",
+  ))
+    assert.equal(
+      e.style.opacity,
+      "",
+      "a box that was already there is not faded",
+    );
+});
+
+test("a box that goes away, half line and all, is simply gone: no exit animation, nothing to invert", () => {
+  const before = scene(leafBox(1, 10, 20), leafBox(2, 200, 20));
+  const after = scene(leafBox(1, 10, 20));
+  const els = elementsOf(sceneToSvg(after));
+  const play = invertFlip(
+    flipMoves(flipIndex(before), flipIndex(after)),
+    flipGroups(els),
+  );
+  assert.deepEqual(play, []);
+});
+
+test("a labelled text and a box with the same id stay apart; a text's key never takes a half line", () => {
+  const g = flipGroups([
+    {
+      tagName: "rect",
+      getAttribute: (n: string) => (n === "data-fnid" ? "5" : null),
+    },
+    {
+      tagName: "text",
+      getAttribute: (n: string) => (n === "data-fnid" ? "5" : null),
+    },
+    {
+      tagName: "path",
+      getAttribute: (n: string) => (n === "data-for" ? "5" : null),
+    },
+  ]);
+  assert.deepEqual([...g.keys()].sort(), ["box:5", "label:5"]);
+  assert.deepEqual(
+    g.get("box:5")!.map((e) => e.tagName),
+    ["rect", "path"],
+  );
+  assert.deepEqual(
+    g.get("label:5")!.map((e) => e.tagName),
+    ["text"],
+  );
+});
+
+test("the controller pairs through flipGroups and plays through invertFlip, and queries both attributes", () => {
+  // `#playFlip` needs a browser, which this package's tests deliberately do not have (see
+  // controller.test.ts), so what is pinned here is the wiring: the controller's FLIP selects
+  // `[data-for]` as well as `[data-fnid]` and sends them through the two pure functions
+  // above. The browser behaviour itself was checked in headless Chromium when this was fixed.
+  const src = readFileSync(
+    new URL("../src/controller.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    src,
+    /querySelectorAll<SVGElement>\(\s*"\[data-fnid\],\[data-for\]"/,
+  );
+  assert.match(src, /flipGroups\(/);
+  assert.match(src, /invertFlip\(/);
 });

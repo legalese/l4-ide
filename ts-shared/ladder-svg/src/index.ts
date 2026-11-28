@@ -54,7 +54,13 @@ export {
 export type { Box, Size, ZoomLimits } from "./viewport.js";
 
 /** The FLIP's pure half. */
-export { flipIndex, flipKeyFor, flipMoves } from "./flip.js";
-export type { FlipKey, FlipMove, Pos } from "./flip.js";
+export {
+  flipGroups,
+  flipIndex,
+  flipKeyFor,
+  flipMoves,
+  invertFlip,
+} from "./flip.js";
+export type { FlipEl, FlipKey, FlipMove, FlipStyled, Pos } from "./flip.js";
 
 export type { Theme } from "@repo/ladder-core";
