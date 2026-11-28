@@ -385,7 +385,8 @@ function prim(
           // is the wire's flow, not its ink, so both open inks are caught. The streamer's
           // slate is what a box that conducts on its own already wears when the leader has
           // not arrived (DESIGN section 6).
-          // The thick bottom half of a FALSE box under a NOT keeps the `dead` ink, as ruled.
+          // The thick bottom half of a FALSE box under a NOT keeps the `dead` ink (decided by
+          // Claude, DESIGN section 6; not ruled).
           const into = p.negated ? undefined : links.into({ x, y: y + h / 2 });
           const lineInk = into
             ? into.flow === "open"
