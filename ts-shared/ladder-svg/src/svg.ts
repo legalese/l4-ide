@@ -57,6 +57,13 @@ const flowStroke = (
 const flowWidth = (f: Flow) =>
   f === "closed" ? 3.4 : f === "streamer" ? 2.3 : 1.1;
 
+/** How strongly a flow is drawn, for taking the stronger of two. */
+const FLOW_RANK: Readonly<Record<Flow, number>> = {
+  open: 0,
+  streamer: 1,
+  closed: 2,
+};
+
 /** A box's thin border: every box in the `"outline"` look, and an unknown box in `"weight"`. */
 const BOX_STROKE = 1.5;
 /** The fine dot a tentative box (§22) is drawn with: dash and gap, at BOX_STROKE wide. */
@@ -97,10 +104,65 @@ const THICK_STROKE = flowWidth("closed");
  */
 export type BoxState = "weight" | "outline";
 
+/**
+ * PROPOSED, NOT LANDED (Meng's tweak of 2026-11-28, DESIGN §6; his reading is not yet
+ * confirmed): where on a LEAF box the thick border goes, so that it shows current running
+ * through the box instead of ringing it. Off unless `RenderOpts.boxHalves` is given, and
+ * then only with the `"weight"` look; the plan-A border (thick all round) is what it draws
+ * without it.
+ *
+ * A leaf that CONDUCTS draws a thick border on one half of its outline only. A conducting
+ * leaf is a TRUE one with no NOT immediately round it (`box.negated` absent), which takes
+ * the TOP half; and a FALSE one with a NOT immediately round it (`box.negated`), which the
+ * NOT turns into a conductor and which takes the BOTTOM half. A leaf that BLOCKS (FALSE
+ * with no NOT, TRUE under a NOT) draws no thick line and is drawn the way a FALSE box is in
+ * the `"weight"` look: no border, or the fine dotted one of a presumption. UNKNOWN keeps
+ * its thin border, a folded group, the decision's own box, the dashed ghost and call
+ * panels are drawn as before.
+ *
+ * The half that is not thick, on a conducting leaf, is drawn one of two ways:
+ *  - `"bare"`  no line: the box is its wash and one thick half;
+ *  - `"thin"`  the thin 1.5 border, in the state's ink, inset so its outer edge is the
+ *              rect's own and it meets the thick half at the box's horizontal midline.
+ *
+ * Also with a half, the wire from a negated leaf to its NOT's bubble is drawn at the
+ * stronger of its own flow and `wire.onward`, so current is seen to arrive at the bubble
+ * and keep going.
+ */
+export type BoxHalves = "bare" | "thin";
+
 /** Options on the emit. Every field defaults as its own comment says. */
 export interface RenderOpts {
   /** What the box outline says; see `BoxState`. */
   readonly boxState?: BoxState;
+  /** Thick border on one half of a conducting leaf; see `BoxHalves`. Default: off. */
+  readonly boxHalves?: BoxHalves;
+}
+
+/**
+ * One half of a box's border as an open path of stroke width `sw`: the top half (the top
+ * edge, the upper half of each side and the two upper corners) or the bottom half, from
+ * the box's horizontal midline round to the midline on the other side. It runs INSET by
+ * `sw / 2`, so its outer edge is the rect's own edge whatever `sw` is, and it keeps the
+ * outer corner radius `BOX_RX`. Both halves of one box start and stop at the same `y`,
+ * so two of them, drawn with butt caps, meet at the midline with no gap and no overlap.
+ */
+function halfPath(
+  r: { x: number; y: number; w: number; h: number },
+  half: "top" | "bottom",
+  sw: number,
+): string {
+  const i = sw / 2;
+  const rr = Math.max(0, Math.min(BOX_RX - i, r.h / 2 - i, r.w / 2 - i));
+  const [x0, x1] = [r.x + i, r.x + r.w - i];
+  const [y0, y1] = [r.y + i, r.y + r.h - i];
+  const ym = r.y + r.h / 2;
+  const f = (n: number) => n.toFixed(2);
+  const arc = (x: number, y: number) =>
+    `A ${f(rr)} ${f(rr)} 0 0 1 ${f(x)} ${f(y)}`;
+  return half === "top"
+    ? `M ${f(x0)} ${f(ym)} V ${f(y0 + rr)} ${arc(x0 + rr, y0)} H ${f(x1 - rr)} ${arc(x1, y0 + rr)} V ${f(ym)}`
+    : `M ${f(x1)} ${f(ym)} V ${f(y1 - rr)} ${arc(x1 - rr, y1)} H ${f(x0 + rr)} ${arc(x0, y1 - rr)} V ${f(ym)}`;
 }
 
 // Four states, four inks. `dead` used to fall through to `p.inert` here, which meant
@@ -140,6 +202,7 @@ function prim(
   provisional = false,
   panelDepth = 0,
   boxState: BoxState = "outline",
+  halves?: BoxHalves,
 ): string {
   switch (p.kind) {
     case "panel":
@@ -170,6 +233,33 @@ function prim(
           rest: string,
         ) =>
           `<rect${a} x="${r.x.toFixed(1)}" y="${r.y.toFixed(1)}" width="${r.w.toFixed(1)}" height="${r.h.toFixed(1)}" rx="${rx}" fill="${fill}"${rest}/>`;
+        if (halves && p.role === "leaf") {
+          // PROPOSED (BoxHalves): a conducting leaf's thick border is one half of its outline.
+          // A leaf conducts when it is TRUE with no NOT round it, or FALSE under the NOT
+          // drawn immediately round it. One that blocks is a FALSE box as the weight look
+          // draws it: no border, or the fine dotted one of a presumption.
+          const conducts = p.negated ? p.state === "dead" : p.state === "live";
+          const ink = strokeFor(p.state, pal);
+          if (!conducts)
+            return rect(
+              p.rect,
+              BOX_RX,
+              p.tentative
+                ? ` stroke="${ink}" stroke-width="${BOX_STROKE}"${dash(BOX_STROKE)}`
+                : "",
+            );
+          const edge = (half: "top" | "bottom", sw: number) =>
+            `<path class="lad-box-edge" data-for="${p.id}" data-half="${half}" d="${halfPath(p.rect, half, sw)}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linecap="butt"${dash(sw)} pointer-events="none"/>`;
+          const thick = p.negated ? "bottom" : "top";
+          // the wash is the whole rect and the click target; the lines are siblings on top
+          return (
+            rect(p.rect, BOX_RX, "") +
+            (halves === "thin"
+              ? edge(thick === "top" ? "bottom" : "top", BOX_STROKE)
+              : "") +
+            edge(thick, THICK_STROKE)
+          );
+        }
         if (p.state === "live") {
           // TRUE: a border as thick as a lit wire, INSET so the outer edge is the rect's own
           const i = THICK_STROKE / 2;
@@ -201,8 +291,14 @@ function prim(
         .map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
         .join(" ");
       const cls = `class="lad-wire${p.act ? " lad-clickable" : ""}"${actAttr(p.act)}`;
-      if (p.flow)
-        return `<polyline ${cls} points="${d}" fill="none" stroke="${flowStroke(p.flow, pal, complete, provisional, panelDepth > 0)}" stroke-width="${flowWidth(p.flow)}"/>`;
+      // PROPOSED (BoxHalves): the wire from a negated leaf to its NOT's bubble carries what
+      // the NOT passes on, if that is stronger than the leaf's own conduction
+      const flow =
+        halves && p.onward && FLOW_RANK[p.onward] > FLOW_RANK[p.flow ?? "open"]
+          ? p.onward
+          : p.flow;
+      if (flow)
+        return `<polyline ${cls} points="${d}" fill="none" stroke="${flowStroke(flow, pal, complete, provisional, panelDepth > 0)}" stroke-width="${flowWidth(flow)}"/>`;
       const dash = p.state === "eliminable" ? ' stroke-dasharray="5 4"' : "";
       const col = p.role === "rail" ? pal.rail : strokeFor(p.state, pal);
       const op = p.state === "eliminable" ? ' opacity="0.9"' : "";
@@ -320,6 +416,8 @@ function actAttr(a?: { t: "value" | "fold"; id: number }): string {
  * `Palette` — seam S8. `sceneToSvg(scene)` and `sceneToSvg(scene, "screen")` and
  * `sceneToSvg(scene, SCREEN_PALETTE)` are the same string, character for character.
  * `opts.boxState` overrides the box outline the palette would draw (`BoxState`).
+ * `opts.boxHalves` (proposed, not landed; `BoxHalves`) puts a conducting leaf's thick
+ * border on one half of its outline; it has no effect unless the look is `"weight"`.
  */
 export function sceneToSvg(
   scene: Scene,
@@ -329,6 +427,8 @@ export function sceneToSvg(
   const pal = paletteFor(theme);
   const boxState =
     opts.boxState ?? (pal === INK_PALETTE ? "outline" : "weight");
+  // the halves only mean something on top of the weight look
+  const halves = boxState === "weight" ? opts.boxHalves : undefined;
   const { w, h } = scene.size;
   const levels = scene.panelDepth ?? 0;
   // Panels go behind everything, in emit order — and the layout emits an outer panel before
@@ -341,7 +441,15 @@ export function sceneToSvg(
     : scene.prims;
   const body = ordered
     .map((p) =>
-      prim(p, pal, !!scene.complete, !!scene.provisional, levels, boxState),
+      prim(
+        p,
+        pal,
+        !!scene.complete,
+        !!scene.provisional,
+        levels,
+        boxState,
+        halves,
+      ),
     )
     .join("\n");
   return [
