@@ -15,7 +15,8 @@ Nothing on this page is in a released `l4` until the branch that builds it is me
 
 A **"norm"** is one duty (`MUST`), permission (`MAY`) or prohibition (`SHANT`) as it applies to one party in one running contract.
 The **"norm log"** is the record L4 keeps while the contract runs, of what became of each norm: it was armed, performed, left to lapse, failed, or repaired by a `LEST`.
-A norm **"failed"** when its deadline passed with nothing done, or when a prohibited thing was done.
+A norm **"failed"** when its deadline passed with nothing done.
+A prohibited thing that was done is **"violated"** instead, and a permission nobody took up **"lapses"**; neither counts as failed here.
 A failure is **"cured"** when the reparation its `LEST` armed was itself fulfilled.
 An **"instant"** is a time on the contract's own clock, a `NUMBER` like the times in a `#TRACE`.
 
@@ -122,6 +123,11 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **`EVER FAILED` counts a failure that was later cured**; ask `FAILED AND NOT CURED` for the ones still standing.
 - **From inside a reparation's own continuation, a failure is not yet cured**, because the continuation is part of what has to be fulfilled.
   `CURED BY REPARATION` asked there is false, and `FAILED AND NOT CURED` is true.
+  A permission that the reparation arms is inside that continuation, so a guard on it that asks whether the original failure is cured can never let it be exercised: the guard passes only once the permission has lapsed, by which time it can no longer be exercised.
+  A library that arms `borrowing` after a late return and a fine writes ``PROVIDED NOT (EVER FAILED (PARTY Patron MUST `pay fine`))``, which asks whether the fine failed, not whether the lateness was cured.
+- **A prohibition that was violated or kept, and a permission that was exercised or lapsed, are not failures, so none of the four phrases is true of them once they are decided.**
+  `OUTSTANDING` is true only while nothing has been decided, and the other three are about failures: a violated `SHANT` answers "no" to all four, as a kept one does.
+  There is no phrase for "was violated" or "was exercised".
 
 ## When the record is kept
 
