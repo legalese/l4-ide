@@ -23,7 +23,8 @@
  *
  * A third, ruled the same day after Meng saw the pictures (DESIGN §6): the thick line of a
  * LEAF box is drawn on one half of its outline only, with nothing on the other half, so it
- * reads as current running through the box (see `BoxState`).
+ * reads as current running through the box (see `BoxState`). A fourth, the same day: a TRUE
+ * box's thick half is in the colour of the wire into the box.
  */
 import type {
   Scene,
@@ -32,6 +33,7 @@ import type {
   Theme,
   Flow,
   NodeId,
+  Pt,
 } from "@repo/ladder-core";
 import {
   paletteFor,
@@ -124,8 +126,12 @@ const THICK_STROKE = flowWidth("closed");
  *  2. A TENTATIVE (§22) box keeps its fine dots: a presumed-FALSE box would otherwise lose
  *     a cue that it is a presumption (the tag is the other), so it keeps the dotted 1.5 border it had; a
  *     presumed-TRUE box is thick AND dotted, the dots scaled with the stroke.
- *  3. The border keeps its state ink (live green, unknown grey, and the dead ink on the
- *     thick bottom half of a FALSE leaf under a NOT) so weight and hue agree.
+ *  3. The thick half of a TRUE leaf takes the colour of the wire drawn into the box (ruled
+ *     2026-11-28: "a true box's border should use the wire's colour, so the current reads
+ *     as one colour"; see `flowInto`), and `live` only where no wire is drawn into it. The
+ *     other lines keep their state ink: the thin UNKNOWN border, the all-round border of a
+ *     folded group (plan A, unsettled) and the thick bottom half of a FALSE leaf under a
+ *     NOT, which is the `dead` ink, as is the wire from that box to its NOT.
  *  4. A folded placeholder follows the plan-A rule by its value; while unknown it keeps its
  *     bluish `placeholderFill`, which says "this is a fold", not a state.
  *  5. A TRUE leaf under a NOT keeps its own pale green wash.
@@ -194,6 +200,50 @@ const exhaustive = (_unhandled: never): string => "";
 const esc = (t: string) =>
   t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/**
+ * The flow of the wire that ENDS at a point: how a box finds the wire that carries current
+ * into it. Every wire and curve of the scene is indexed by its last point (a curve's `to`),
+ * and a box's in-port is the middle of its left edge, where the layout joins the wire it
+ * draws into that box (a series connector, a fan curve, the lane wire, the rail, the
+ * panel stub; the layout builds each from the child's own `inPort`, so the two are the same
+ * number). Only a wire with a `flow` counts: with current display off no wire has one.
+ * When several end there, the strongest flow wins. Returns `undefined` when no wire with a
+ * flow ends at the point.
+ */
+function flowInto(prims: readonly ScenePrim[]): (port: Pt) => Flow | undefined {
+  const byX = new Map<number, { y: number; x: number; flow: Flow }[]>();
+  const add = (pt: Pt, flow: Flow | undefined) => {
+    if (!flow) return;
+    const k = Math.round(pt.x);
+    const g = byX.get(k);
+    const e = { x: pt.x, y: pt.y, flow };
+    if (g) g.push(e);
+    else byX.set(k, [e]);
+  };
+  for (const q of prims) {
+    if (q.kind === "wire" && q.path.length > 0)
+      add(q.path[q.path.length - 1]!, q.flow);
+    else if (q.kind === "curve") add(q.to, q.flow);
+  }
+  const TOL = 0.01;
+  return (port) => {
+    let best: Flow | undefined;
+    for (const k of [
+      Math.round(port.x) - 1,
+      Math.round(port.x),
+      Math.round(port.x) + 1,
+    ])
+      for (const e of byX.get(k) ?? [])
+        if (
+          Math.abs(e.x - port.x) < TOL &&
+          Math.abs(e.y - port.y) < TOL &&
+          (!best || FLOW_RANK[e.flow] >= FLOW_RANK[best])
+        )
+          best = e.flow;
+    return best;
+  };
+}
+
 function prim(
   p: ScenePrim,
   pal: Palette,
@@ -202,6 +252,9 @@ function prim(
   panelDepth = 0,
   boxState: BoxState = "outline",
   deadLeaves: ReadonlySet<NodeId> = new Set(),
+  wireStroke: (f: Flow) => string = (f) =>
+    flowStroke(f, pal, complete, provisional, panelDepth > 0),
+  flowIn: (port: Pt) => Flow | undefined = () => undefined,
 ): string {
   switch (p.kind) {
     case "panel":
@@ -250,9 +303,21 @@ function prim(
             );
           // the wash is the whole rect and the click target; the line is a sibling on top
           const half = p.negated ? "bottom" : "top";
+          // The thick top half of a TRUE box is the current running through it, so it takes
+          // the colour of the wire that carries the current INTO the box (Meng, 2026-11-28:
+          // "a true box's border should use the wire's colour, so the current reads as one
+          // colour"). That is the wire the renderer draws ending at the box's in-port, in
+          // the stroke `wireStroke` gives it there, so the two cannot drift: `wireMade` in
+          // a made circuit, `wireMadeProvisional` where the making rests on assumptions,
+          // `wireClosed` where the circuit is not complete, `wireStreamer` where the leader
+          // has not arrived and the box conducts on its own. A box with no wire drawn into
+          // it (current display off, or nothing ending at its in-port) keeps `pal.live`.
+          // The thick bottom half of a FALSE box under a NOT keeps the `dead` ink, as ruled.
+          const into = p.negated ? undefined : flowIn({ x, y: y + h / 2 });
+          const lineInk = into ? wireStroke(into) : ink;
           return (
             rect(p.rect, BOX_RX, "") +
-            `<path class="lad-box-edge" data-for="${p.id}" data-half="${half}" d="${halfPath(p.rect, half, THICK_STROKE)}" fill="none" stroke="${ink}" stroke-width="${THICK_STROKE}" stroke-linecap="butt"${dash(THICK_STROKE)} pointer-events="none"/>`
+            `<path class="lad-box-edge" data-for="${p.id}" data-half="${half}" d="${halfPath(p.rect, half, THICK_STROKE)}" fill="none" stroke="${lineInk}" stroke-width="${THICK_STROKE}" stroke-linecap="butt"${dash(THICK_STROKE)} pointer-events="none"/>`
           );
         }
         if (p.state === "live") {
@@ -306,7 +371,7 @@ function prim(
         const ink =
           lifted && p.leaf !== undefined && deadLeaves.has(p.leaf)
             ? pal.dead
-            : flowStroke(flow, pal, complete, provisional, panelDepth > 0);
+            : wireStroke(flow);
         return `<polyline ${cls} points="${d}" fill="none" stroke="${ink}" stroke-width="${flowWidth(flow)}"/>`;
       }
       const dash = p.state === "eliminable" ? ' stroke-dasharray="5 4"' : "";
@@ -318,7 +383,7 @@ function prim(
       const d = `M ${p.from.x.toFixed(1)},${p.from.y.toFixed(1)} C ${p.c1.x.toFixed(1)},${p.c1.y.toFixed(1)} ${p.c2.x.toFixed(1)},${p.c2.y.toFixed(1)} ${p.to.x.toFixed(1)},${p.to.y.toFixed(1)}`;
       const cls = `class="lad-wire${p.act ? " lad-clickable" : ""}"${actAttr(p.act)}`;
       if (p.flow)
-        return `<path ${cls} d="${d}" fill="none" stroke="${flowStroke(p.flow, pal, complete, provisional, panelDepth > 0)}" stroke-width="${flowWidth(p.flow)}"/>`;
+        return `<path ${cls} d="${d}" fill="none" stroke="${wireStroke(p.flow)}" stroke-width="${flowWidth(p.flow)}"/>`;
       const dash = p.state === "eliminable" ? ' stroke-dasharray="5 4"' : "";
       const op = p.state === "eliminable" ? ' opacity="0.9"' : "";
       return `<path ${cls} d="${d}" fill="none" stroke="${strokeFor(p.state, pal)}" stroke-width="1.5"${dash}${op}/>`;
@@ -443,6 +508,11 @@ export function sceneToSvg(
   );
   const { w, h } = scene.size;
   const levels = scene.panelDepth ?? 0;
+  // ONE definition of a wire's stroke: the wire cases of `prim` draw with it, and a TRUE
+  // box's half line asks it for the stroke of the wire into the box
+  const wireStroke = (f: Flow) =>
+    flowStroke(f, pal, !!scene.complete, !!scene.provisional, levels > 0);
+  const flowIn = flowInto(scene.prims);
   // Panels go behind everything, in emit order — and the layout emits an outer panel before
   // anything inside it, so the inner panels land on top of the outer ones.
   const ordered = levels
@@ -461,6 +531,8 @@ export function sceneToSvg(
         levels,
         boxState,
         deadLeaves,
+        wireStroke,
+        flowIn,
       ),
     )
     .join("\n");
