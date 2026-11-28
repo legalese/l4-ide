@@ -214,3 +214,23 @@ test("the ASCII carrier ignores both fields", async () => {
     );
   assert.equal(sceneToAscii(s), sceneToAscii(strip(s)));
 });
+
+test("`leaf` names the negated leaf on the wire that carries `onward`, and appears nowhere else", () => {
+  const a = leaf("a");
+  const b = leaf("b");
+  const s = draw(fn(and([not(a), not(b), leaf("c")])), {
+    valuation: v([a.id, "FalseV"], [b.id, "TrueV"]),
+  });
+  const carrying = wires(s).filter((w) => w.onward !== undefined);
+  assert.equal(carrying.length, 2, "one wire per negated leaf");
+  for (const w of carrying) {
+    const owner = boxes(s).find((x) => x.negated && outWire(s, x) === w);
+    assert.ok(owner, "the wire leaves a negated box");
+    assert.equal(w.leaf, owner.id, "and `leaf` is that box's id");
+  }
+  for (const w of wires(s).filter((x) => x.onward === undefined))
+    assert.ok(!("leaf" in w), "no `leaf` without `onward`");
+  assert.ok(
+    !JSON.stringify(draw(fn(and([leaf("p"), leaf("q")])))).includes('"leaf":'),
+  );
+});

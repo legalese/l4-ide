@@ -957,8 +957,9 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
             trueConducts(ctx.gvalues, e.negand),
           ),
           // On a negated leaf's wire only: the current the NOT passes on, which a renderer
-          // may show arriving at the bubble. `flow` above is unchanged.
-          ...(negatedLeaf && onward ? { onward } : {}),
+          // may show arriving at the bubble, and the leaf it comes from. `flow` above is
+          // unchanged.
+          ...(negatedLeaf && onward ? { onward, leaf: e.negand.id } : {}),
         });
         // The bubble carries the NOT's OUTPUT value so the renderer can fill it (Meng,
         // 2026-10-05): a false negand makes the NOT true, a true one makes it false. Honest

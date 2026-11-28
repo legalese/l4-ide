@@ -406,6 +406,12 @@ export type ScenePrim =
        * the stronger of the two. Absent when current flow is off and everywhere else.
        */
       onward?: Flow;
+      /**
+       * Set together with `onward` and nowhere else: the id of the negated leaf this wire
+       * leaves, which is also the id of its box. It lets a renderer ask what the box says
+       * (its value, so its ink) when it draws the wire that carries the NOT's current on.
+       */
+      leaf?: NodeId;
     }
   /** cubic Bézier connector (DESIGN §17a) — the organic fan from a group's port to
    *  each rung, contrasting the rectilinear boxes. Horizontal tangents at both ends. */
