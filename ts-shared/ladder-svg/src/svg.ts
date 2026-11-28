@@ -20,6 +20,10 @@
  * A second deliberate move, ruled 2026-11-28 (DESIGN §6): on every palette but `INK_PALETTE`
  * a box's outline carries its value by weight (see `BoxState`), so the default screen and
  * dark output moved again. The ink look did not: it is byte-identical to what it was.
+ *
+ * A third, ruled the same day after Meng saw the pictures (DESIGN §6): the thick line of a
+ * LEAF box is drawn on one half of its outline only, with nothing on the other half, so it
+ * reads as current running through the box (see `BoxState`).
  */
 import type { Scene, ScenePrim, State, Theme, Flow } from "@repo/ladder-core";
 import {
@@ -80,6 +84,19 @@ const THICK_STROKE = flowWidth("closed");
  *  - `"weight"`   a TRUE box has a border as thick as a lit wire, an UNKNOWN box has the thin
  *                 border it has always had, a FALSE box has none. The pale washes stay, so a
  *                 FALSE box is still painted (never `fill="none"`) and still a click target.
+ *                 On a LEAF box the thick line is drawn on one HALF of the outline only (the
+ *                 half above, or below, the box's horizontal midline), so that it shows
+ *                 current running through the box; the other half has no line. A leaf
+ *                 CONDUCTS when it is TRUE with no NOT immediately round it (`box.negated`
+ *                 absent), which takes the TOP half, or FALSE with a NOT immediately round it
+ *                 (`box.negated`), which the NOT turns into a conductor and which takes the
+ *                 BOTTOM half. A leaf that BLOCKS (FALSE with no NOT, TRUE under a NOT) has
+ *                 no thick line and is drawn as a FALSE box is: no border, or the fine dotted
+ *                 one of a presumption. A folded group (role `placeholder`) keeps the
+ *                 thick line all round; the decision's own box (role `head`) is drawn exactly
+ *                 as a leaf is. The wire from a negated leaf to its NOT's bubble is drawn at
+ *                 the stronger of its own flow and `wire.onward`, so current is seen to
+ *                 reach the bubble and keep going.
  *  - `"outline"`  every box has a 1.5 border in its state's ink, over the state's wash: the
  *                 look before 2026-11-28.
  *
@@ -89,54 +106,27 @@ const THICK_STROKE = flowWidth("closed");
  * wants the old look on any palette passes `{ boxState: "outline" }`.
  *
  * The dashed ELIMINABLE ghost box and call panels are drawn as before in both looks, and a
- * presumed value (§22) keeps its dotted outline, except that a presumed-TRUE box is now thick
- * as well as dotted (item 2). Choices made by Claude on 2026-11-27 and
- * 2026-11-28, pending the owner's review, none part of the ruling:
+ * presumed value (§22) keeps its dotted outline: a presumed-TRUE leaf has a dotted thick
+ * half, a presumed-FALSE one the fine dotted border it had. Choices made by Claude on
+ * 2026-11-27 and 2026-11-28, pending the owner's review, none part of the ruling:
  *  1. The thick border is drawn INSIDE the rect (outer edge = the rect's edge), so ports,
  *     layout and `scene.size` are those of the outline look. A centred 3.4 would spill 1.7
  *     into the wires that meet the box.
  *  2. A TENTATIVE (§22) box keeps its fine dots: a presumed-FALSE box would otherwise lose
  *     a cue that it is a presumption (the tag is the other), so it keeps the dotted 1.5 border it had; a
  *     presumed-TRUE box is thick AND dotted, the dots scaled with the stroke.
- *  3. The border keeps its state ink (live green, unknown grey) so weight and hue agree.
- *  4. A folded placeholder follows the same rule by its value; while unknown it keeps its
+ *  3. The border keeps its state ink (live green, unknown grey, and the dead ink on the
+ *     thick bottom half of a FALSE leaf under a NOT) so weight and hue agree.
+ *  4. A folded placeholder follows the plan-A rule by its value; while unknown it keeps its
  *     bluish `placeholderFill`, which says "this is a fold", not a state.
+ *  5. A TRUE leaf under a NOT keeps its own pale green wash.
  */
 export type BoxState = "weight" | "outline";
-
-/**
- * PROPOSED, NOT LANDED (Meng's tweak of 2026-11-28, DESIGN §6; his reading is not yet
- * confirmed): where on a LEAF box the thick border goes, so that it shows current running
- * through the box instead of ringing it. Off unless `RenderOpts.boxHalves` is given, and
- * then only with the `"weight"` look; the plan-A border (thick all round) is what it draws
- * without it.
- *
- * A leaf that CONDUCTS draws a thick border on one half of its outline only. A conducting
- * leaf is a TRUE one with no NOT immediately round it (`box.negated` absent), which takes
- * the TOP half; and a FALSE one with a NOT immediately round it (`box.negated`), which the
- * NOT turns into a conductor and which takes the BOTTOM half. A leaf that BLOCKS (FALSE
- * with no NOT, TRUE under a NOT) draws no thick line and is drawn the way a FALSE box is in
- * the `"weight"` look: no border, or the fine dotted one of a presumption. UNKNOWN keeps
- * its thin border, a folded group, the decision's own box, the dashed ghost and call
- * panels are drawn as before.
- *
- * The half that is not thick, on a conducting leaf, is drawn one of two ways:
- *  - `"bare"`  no line: the box is its wash and one thick half;
- *  - `"thin"`  the thin 1.5 border, in the state's ink, inset so its outer edge is the
- *              rect's own and it meets the thick half at the box's horizontal midline.
- *
- * Also with a half, the wire from a negated leaf to its NOT's bubble is drawn at the
- * stronger of its own flow and `wire.onward`, so current is seen to arrive at the bubble
- * and keep going.
- */
-export type BoxHalves = "bare" | "thin";
 
 /** Options on the emit. Every field defaults as its own comment says. */
 export interface RenderOpts {
   /** What the box outline says; see `BoxState`. */
   readonly boxState?: BoxState;
-  /** Thick border on one half of a conducting leaf; see `BoxHalves`. Default: off. */
-  readonly boxHalves?: BoxHalves;
 }
 
 /**
@@ -202,7 +192,6 @@ function prim(
   provisional = false,
   panelDepth = 0,
   boxState: BoxState = "outline",
-  halves?: BoxHalves,
 ): string {
   switch (p.kind) {
     case "panel":
@@ -233,11 +222,12 @@ function prim(
           rest: string,
         ) =>
           `<rect${a} x="${r.x.toFixed(1)}" y="${r.y.toFixed(1)}" width="${r.w.toFixed(1)}" height="${r.h.toFixed(1)}" rx="${rx}" fill="${fill}"${rest}/>`;
-        if (halves && p.role === "leaf") {
-          // PROPOSED (BoxHalves): a conducting leaf's thick border is one half of its outline.
-          // A leaf conducts when it is TRUE with no NOT round it, or FALSE under the NOT
-          // drawn immediately round it. One that blocks is a FALSE box as the weight look
-          // draws it: no border, or the fine dotted one of a presumption.
+        if (p.role !== "placeholder") {
+          // A leaf's thick line is one half of its outline, and the decision's own box (role
+          // `head`) is drawn exactly like a leaf. A leaf conducts when it is TRUE
+          // with no NOT round it, or FALSE under the NOT drawn immediately round it. One that
+          // blocks is a FALSE box as the weight look draws it: no border, or the fine dotted
+          // one of a presumption.
           const conducts = p.negated ? p.state === "dead" : p.state === "live";
           const ink = strokeFor(p.state, pal);
           if (!conducts)
@@ -248,20 +238,16 @@ function prim(
                 ? ` stroke="${ink}" stroke-width="${BOX_STROKE}"${dash(BOX_STROKE)}`
                 : "",
             );
-          const edge = (half: "top" | "bottom", sw: number) =>
-            `<path class="lad-box-edge" data-for="${p.id}" data-half="${half}" d="${halfPath(p.rect, half, sw)}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linecap="butt"${dash(sw)} pointer-events="none"/>`;
-          const thick = p.negated ? "bottom" : "top";
-          // the wash is the whole rect and the click target; the lines are siblings on top
+          // the wash is the whole rect and the click target; the line is a sibling on top
+          const half = p.negated ? "bottom" : "top";
           return (
             rect(p.rect, BOX_RX, "") +
-            (halves === "thin"
-              ? edge(thick === "top" ? "bottom" : "top", BOX_STROKE)
-              : "") +
-            edge(thick, THICK_STROKE)
+            `<path class="lad-box-edge" data-for="${p.id}" data-half="${half}" d="${halfPath(p.rect, half, THICK_STROKE)}" fill="none" stroke="${ink}" stroke-width="${THICK_STROKE}" stroke-linecap="butt"${dash(THICK_STROKE)} pointer-events="none"/>`
           );
         }
         if (p.state === "live") {
-          // TRUE: a border as thick as a lit wire, INSET so the outer edge is the rect's own
+          // TRUE folded group or decision box: a border as thick as a lit wire all round,
+          // INSET so the outer edge is the rect's own
           const i = THICK_STROKE / 2;
           return rect(
             { x: x + i, y: y + i, w: w - THICK_STROKE, h: h - THICK_STROKE },
@@ -291,10 +277,12 @@ function prim(
         .map((pt) => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
         .join(" ");
       const cls = `class="lad-wire${p.act ? " lad-clickable" : ""}"${actAttr(p.act)}`;
-      // PROPOSED (BoxHalves): the wire from a negated leaf to its NOT's bubble carries what
-      // the NOT passes on, if that is stronger than the leaf's own conduction
+      // The wire from a negated leaf to its NOT's bubble carries what the NOT passes on, if
+      // that is stronger than the leaf's own conduction (the weight look only)
       const flow =
-        halves && p.onward && FLOW_RANK[p.onward] > FLOW_RANK[p.flow ?? "open"]
+        boxState === "weight" &&
+        p.onward &&
+        FLOW_RANK[p.onward] > FLOW_RANK[p.flow ?? "open"]
           ? p.onward
           : p.flow;
       if (flow)
@@ -416,8 +404,6 @@ function actAttr(a?: { t: "value" | "fold"; id: number }): string {
  * `Palette` — seam S8. `sceneToSvg(scene)` and `sceneToSvg(scene, "screen")` and
  * `sceneToSvg(scene, SCREEN_PALETTE)` are the same string, character for character.
  * `opts.boxState` overrides the box outline the palette would draw (`BoxState`).
- * `opts.boxHalves` (proposed, not landed; `BoxHalves`) puts a conducting leaf's thick
- * border on one half of its outline; it has no effect unless the look is `"weight"`.
  */
 export function sceneToSvg(
   scene: Scene,
@@ -427,8 +413,6 @@ export function sceneToSvg(
   const pal = paletteFor(theme);
   const boxState =
     opts.boxState ?? (pal === INK_PALETTE ? "outline" : "weight");
-  // the halves only mean something on top of the weight look
-  const halves = boxState === "weight" ? opts.boxHalves : undefined;
   const { w, h } = scene.size;
   const levels = scene.panelDepth ?? 0;
   // Panels go behind everything, in emit order — and the layout emits an outer panel before
@@ -441,15 +425,7 @@ export function sceneToSvg(
     : scene.prims;
   const body = ordered
     .map((p) =>
-      prim(
-        p,
-        pal,
-        !!scene.complete,
-        !!scene.provisional,
-        levels,
-        boxState,
-        halves,
-      ),
+      prim(p, pal, !!scene.complete, !!scene.provisional, levels, boxState),
     )
     .join("\n");
   return [
