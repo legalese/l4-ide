@@ -5,8 +5,9 @@
  * Meng's tweak of 2026-11-28, ruled the same day with the other half BARE: a TRUE leaf with
  * no NOT immediately round it draws a thick line along the TOP half of its border; a FALSE
  * leaf with a NOT immediately round it draws one along the BOTTOM half; a leaf that blocks
- * current (FALSE, or TRUE under a NOT) draws no thick line and is shown the way a FALSE box
- * is; UNKNOWN keeps its thin border; and the other half has no line at all. The wire from
+ * current (FALSE, or TRUE under a NOT) draws no thick line, bare or fine-dotted when
+ * presumed, in its own ink; UNKNOWN keeps its thin border; and the other half has no line at
+ * all. The wire from
  * a negated FALSE leaf to its NOT's bubble is drawn lit, at a lit wire's width and in the
  * box's own `dead` ink, so the current reaches the bubble and keeps going.
  *

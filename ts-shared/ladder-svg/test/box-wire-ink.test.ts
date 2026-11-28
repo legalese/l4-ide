@@ -126,7 +126,11 @@ const wireDrawnInto = (svg: string, p: { x: number; y: number }) => {
 /** The stroke of the wire the SVG draws into a point. */
 const strokeOfWireInto = (svg: string, p: { x: number; y: number }) =>
   wireDrawnInto(svg, p).stroke;
-/** The width an OPEN wire is drawn at: a closed one is 3.4 and a streamer 2.3, so only an open wire is under 2. */
+/**
+ * An open wire is drawn at 1.1 px, a streamer at 2.3 and a closed wire at 3.4, so a wire under
+ * 2 px is an open one. (A wire with no flow is drawn at 1.5, also under 2; the callers go on
+ * to assert the open wires' own inks, so such a wire would fail there and not pass silently.)
+ */
 const isOpenWire = (w: { width: number }) => w.width < 2;
 
 /* ----------------------------------------------------------- one box, one wire into it */
@@ -432,6 +436,23 @@ for (const [name, pal] of THEMES) {
       assert.equal(half(svg, id)["stroke"], w.stroke, `box ${id}`);
       assert.equal(half(svg, id)["stroke"], pal.wireClosed, `box ${id}`);
     }
+    // and in a made circuit (an AND of two TRUE boxes) the half is wireMade, as it was
+    const made = draw(and(1, [leaf(2), leaf(3)]), {
+      valuation: val([2, T], [3, T]),
+    });
+    assert.equal(made.complete, true);
+    const msvg = sceneToSvg(made, pal);
+    for (const id of ["2", "3"]) {
+      const b = made.prims.find(
+        (q) => q.kind === "box" && String(q.id) === id,
+      ) as BoxPrim;
+      const w = wireDrawnInto(msvg, {
+        x: b.rect.x,
+        y: b.rect.y + b.rect.h / 2,
+      });
+      assert.ok(!isOpenWire(w), `box ${id}: a lit wire runs into it`);
+      assert.equal(half(msvg, id)["stroke"], pal.wireMade, `box ${id}`);
+    }
   });
 
   test(`${name}: an open wire into a TRUE box, hand-built: the half is the streamer's slate, plain or presumed, with or without panels`, () => {
@@ -600,6 +621,30 @@ for (const [name, pal] of THEMES) {
       half(r.svg, "3")["stroke-dasharray"],
       "and the presumed box keeps its dots",
     );
+  });
+
+  test(`${name}: what section 22 caps is the connector beside a presumed box, not the box: first on its rung and fed by the rail it keeps wireMadeProvisional, and the box after it is wireStreamer; in an OR the fan curve into it is capped`, () => {
+    const presumed = (...ids: NodeId[]) => ({
+      defaults: val(...ids.map((i): [NodeId, UBoolValue] => [i, T])),
+      provenance: new Map(ids.map((i) => [i, "default" as const])),
+    });
+    // series, presumed box first: the rail into it is not capped, the connector after it is
+    const first = draw(and(1, [leaf(2), leaf(3)]), {
+      valuation: val([3, T]),
+      ...presumed(2),
+    });
+    assert.equal(first.provisional, true);
+    const f = everyHalfFollowsItsWire(first, pal);
+    assert.equal(half(f.svg, "2")["stroke"], pal.wireMadeProvisional);
+    assert.equal(half(f.svg, "3")["stroke"], pal.wireStreamer);
+    // OR: the fan curve into the presumed box is capped, the one into the other TRUE box is not
+    const fan = draw(or(1, [leaf(2), leaf(3), leaf(4)]), {
+      valuation: val([3, T], [4, F]),
+      ...presumed(2),
+    });
+    const o = everyHalfFollowsItsWire(fan, pal);
+    assert.equal(half(o.svg, "2")["stroke"], pal.wireStreamer);
+    assert.equal(half(o.svg, "3")["stroke"], pal.wireMadeProvisional);
   });
 
   test(`${name}: current display off: no wire has a flow, so every TRUE half line keeps the live ink`, () => {
