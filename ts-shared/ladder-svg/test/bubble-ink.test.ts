@@ -20,7 +20,13 @@ import {
   INK_PALETTE,
 } from "../src/index.js";
 import type { Palette } from "../src/index.js";
-import { layout, defaultViewSpec, estimateMetrics } from "@repo/ladder-core";
+import { BUBBLE_R } from "../src/svg.js";
+import {
+  layout,
+  defaultViewSpec,
+  estimateMetrics,
+  PIXEL_GEOMETRY,
+} from "@repo/ladder-core";
 import type {
   Scene,
   ScenePrim,
@@ -36,6 +42,14 @@ const THEMES: readonly (readonly [string, Palette])[] = [
   ["dark", DARK_PALETTE],
 ];
 const R = 5; // the circle's radius, and how far its wires end and start from its centre
+
+// `svg.ts` imports `@repo/ladder-core` for types only, so its BUBBLE_R is a copy of the
+// layout's NOT_R; this is what keeps the two equal (a drift would leave every circle with no
+// wire found beside it, so every fill and ring would silently fall back to today's colours).
+test("BUBBLE_R is the layout's NOT_R, and the radius this file's other tests assume", () => {
+  assert.equal(BUBBLE_R, PIXEL_GEOMETRY.NOT_R);
+  assert.equal(R, PIXEL_GEOMETRY.NOT_R);
+});
 const OUTER = R + 1.5 / 2; // today's outer edge: radius plus half the 1.5 outline
 
 const attrs = (tag: string): Record<string, string> =>

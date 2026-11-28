@@ -87,8 +87,14 @@ const BOX_STROKE = 1.5;
 const TENT_DASH: readonly [number, number] = [1.5, 3];
 /** Corner radius of a box. */
 const BOX_RX = 7;
-/** Radius of a NOT circle, the layout's `NOT_R`: the wire into the circle ends, and the wire out starts, this far from its centre. */
-const BUBBLE_R = 5;
+/**
+ * Radius of a NOT circle, the layout's `NOT_R` (`PIXEL_GEOMETRY.NOT_R` in `@repo/ladder-core`):
+ * the wire into the circle ends, and the wire out starts, this far from its centre. This file
+ * imports `@repo/ladder-core` for types only, so it cannot read the layout's value; the two
+ * are kept equal by the test "BUBBLE_R is the layout's NOT_R" in `test/bubble-ink.test.ts`,
+ * which is why this is exported.
+ */
+export const BUBBLE_R = 5;
 /**
  * The ring of a NOT circle in the weight look: 2.4 px, thicker than today's 1.5 px outline
  * because a ring only a pixel and a half wide does not read as a second colour on a circle
