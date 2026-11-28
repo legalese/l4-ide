@@ -359,7 +359,23 @@ Border contrast against the page and against the box's own fill, computed 2026-1
 `wireStreamer` 3.88 and 3.45, then 6.45 and 4.84;
 `wireMadeProvisional` 3.16 and 2.82, then 4.02 and 3.02.
 What the ruling brings and he did not choose: a TRUE box on a path that does not complete has a border of `wireClosed`, near-black on the light look and near-white on the dark look, and not green; a TRUE box the leader has not reached has the streamer's slate; and a TRUE box in a circuit that rests on assumptions has the muted `wireMadeProvisional` green, whose contrast against the box's own fill is 2.82:1 on the light look, below the 3:1 usually asked of a line that carries meaning.
-The pins are `ts-shared/ladder-svg/test/box-halves.test.ts`, `ts-shared/ladder-svg/test/box-wire-ink.test.ts`, `ts-shared/ladder-svg/test/border-weight.test.ts` and `ts-shared/ladder-core/test/negated-leaf.test.ts`.
+**Ruled 2026-11-28 (Meng, typed in chat; lands with the PR that follows #899), the NOT circle:** he first said he was "a bit on the fence" about drawing the circle in its wire's colour, "because we do want the NOT circle to illustrate semantics of \"here we reverse the value of what comes in\"", was shown four candidates, and ruled, verbatim: "Fill in the incoming wire's colour, Ring in the outgoing wire's. because surrounding = encapsulation = function parens = ring; the inner colour represents the \"inner value\" that gets transformed".
+His reason, in short: the ring surrounds, as function parentheses do, so it is the result; the fill is the inner value that the NOT transforms.
+What the code does, in the weight look (every palette but `INK_PALETTE`): the fill of a NOT circle is the stroke of the wire drawn into the circle, and its ring is the stroke of the wire drawn out of it, for every circle the renderer draws, a NOT round a group included.
+Both come from `links.drawn`, the one place that says how a wire is stroked, which also draws every wire and gives a TRUE box's half line its colour, so the circle cannot drift from its wires; the wire into the circle of a negated FALSE leaf is the one drawn in `pal.dead`, so that circle's fill is `pal.dead`.
+A side with no wire drawn keeps today's colour for that part (the value fill, `inverterStroke`), and with neither drawn (current display off) the circle is today's element byte for byte, as it is in the outline look and the ink theme.
+The ring is 2.4 px, drawn inside today's outer edge (centre radius 4.55 against 5, so the outer radius, 5.75, and the centre are unchanged and the layout is untouched); the fill disc inside it is 6.7 px across.
+Contrast, computed 2026-11-28 by a script from the circles the renderer draws, ring against the page and fill against ring, light look then dark look:
+NOT(FALSE), presumed NOT(FALSE) and NOT(FALSE) in a made circuit: ring 8.13 and fill 1.42, then ring 10.48 and fill 1.06;
+NOT(FALSE) in a circuit that does not complete: 17.22 and 3.00, then 13.20 and 1.34;
+NOT(FALSE) the current has not reached: 3.88 and 1.48, then 6.45 and 1.53;
+NOT(TRUE) and a NOT round a true group: 1.41 and 12.25, then 2.00 and 6.61;
+a NOT round a false group: 8.13 and 5.78, then 10.48 and 5.24;
+NOT(UNKNOWN): 1.41 and 1.00, then 2.00 and 1.00;
+NOT(UNKNOWN) the reader has assumed false: 3.16 and 1.00, then 4.02 and 1.00.
+What the ruling brings and he did not choose: where the wire out is not lit, the ring is the open wire's pale grey (1.41:1 against the page on the light look, 2.00:1 on the dark look), and a NOT(UNKNOWN) circle, whose fill is the same grey, is that faint, where today's is a white circle with a dark outline (17.22:1 between fill and outline on the light look); and where the two wires are alike in brightness the fill and the ring read as one disc.
+The cases with a fill to ring figure under 1.5:1 are NOT(FALSE) in a made circuit (1.42 on the light look, 1.06 on the dark look), NOT(FALSE) in a circuit that does not complete on the dark look (1.34), NOT(FALSE) the current has not reached on the light look (1.48), and NOT(UNKNOWN), both the plain case and the assumed one (1.00 in both looks).
+The pins are `ts-shared/ladder-svg/test/box-halves.test.ts`, `ts-shared/ladder-svg/test/box-wire-ink.test.ts`, `ts-shared/ladder-svg/test/bubble-ink.test.ts`, `ts-shared/ladder-svg/test/border-weight.test.ts` and `ts-shared/ladder-core/test/negated-leaf.test.ts`.
 
 Combinator highlighting: when one branch of an OR is true while siblings are unknown/false, show the circuit **closed over** the true element and **stopped** by false ones. True/false lines are drawn against the _inner_ element (margins-aware), per §5.7.
 
@@ -917,6 +933,7 @@ Verified: `not-nested` — `not(And[registered, not(Or[sat, submitted])])`, lead
 to the inner bubble, thin between the bubbles, thick past the outer one.
 
 Since 2026-10-05 the bubble is also filled with the NOT's output value, green when the NOT holds and red when it fails, on screen and in dark; in print it is near-black when the NOT holds and light grey when it fails (§27.2, Meng's ruling).
+Since 2026-11-28 that value fill is what is drawn only in print, in the outline look and whenever current display is off: on the light and dark looks with current shown, the circle's fill is the wire into it and its ring the wire out of it (§6, Meng's ruling).
 
 _Alternatives (not chosen): **evaluate-aside** — pull the negand off the main rung as
 a sub-circuit driving a normally-closed contact (relay-accurate, more layout); **De
@@ -1781,6 +1798,7 @@ As built:
 
 As built: the layout puts the NOT's own output value on its inverter glyph, read from the honest three-valued evaluation like box ink and never from a grounding assumption (§26.2), and omits it while unknown (`layout.ts:936-946`).
 The renderer fills the bubble `inverterTrue` when the NOT is TRUE (its term is FALSE), `inverterFalse` when the NOT is FALSE (its term is TRUE), and the old `inverterFill` while unknown (`ladder-svg/src/svg.ts:166`).
+That is what it draws in print, in the outline look and when no wire is drawn to the circle; on the light and dark looks with current shown the fill is the wire into the circle and the ring the wire out of it (§6, ruled 2026-11-28), and the table below gives the fields of the value fill only.
 
 | palette | `inverterTrue`      | `inverterFalse`                 | source               |
 | ------- | ------------------- | ------------------------------- | -------------------- |
