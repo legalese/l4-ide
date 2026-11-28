@@ -547,3 +547,160 @@ test("a leaf inside a negated group is not marked by layout, so it follows the p
   );
   assert.deepEqual(halves, [["2", "top"]]);
 });
+
+/* ------------------------------------- the wire out of a NOT(FALSE) box is its border's ink */
+
+const polylines = (svg: string) =>
+  [...svg.matchAll(/<polyline[^>]*\/>/g)].map((m) => attrs(m[0]));
+/** One negated leaf box (id 1) and the wire that leaves it for the bubble. */
+const notLeaf = (
+  state: State,
+  flow: Flow,
+  onward: Flow,
+  extra: Partial<BoxPrim> = {},
+) =>
+  scene(box(state, { negated: true, ...extra }), {
+    kind: "wire",
+    path: [
+      { x: 110, y: MID },
+      { x: 200, y: MID },
+    ],
+    role: "rung",
+    state: "inert",
+    flow,
+    onward,
+    leaf: 1,
+  });
+const flowWire = (flow: Flow, pal: Palette) =>
+  polylines(sceneToSvg(wireScene(flow, undefined), pal))[0]!;
+const only = (svg: string) => {
+  const w = polylines(svg);
+  assert.equal(w.length, 1);
+  return w[0]!;
+};
+
+for (const [name, pal] of WEIGHT_THEMES) {
+  test(`${name}: the wire out of a NOT(FALSE) box is thick, in the box's own border ink (dead)`, () => {
+    const w = only(sceneToSvg(notLeaf("dead", "open", "closed"), pal));
+    assert.equal(w["stroke"], pal.dead);
+    assert.equal(Number(w["stroke-width"]), litWireWidth());
+    // and that is the ink of the thick half of the same box
+    const half = edgesOf(sceneToSvg(notLeaf("dead", "open", "closed"), pal))[
+      "bottom"
+    ]!;
+    assert.equal(w["stroke"], half["stroke"]);
+    assert.equal(w["stroke-width"], half["stroke-width"]);
+    assert.notEqual(
+      w["stroke"],
+      flowWire("closed", pal)["stroke"],
+      "not the live wire's colour",
+    );
+  });
+
+  test(`${name}: a presumed NOT(FALSE) box has the same wire`, () => {
+    const w = only(
+      sceneToSvg(notLeaf("dead", "open", "closed", { tentative: true }), pal),
+    );
+    assert.equal(w["stroke"], pal.dead);
+    assert.equal(Number(w["stroke-width"]), litWireWidth());
+  });
+
+  test(`${name}: when the current has not arrived (a streamer), the wire is the dead ink at the streamer's width`, () => {
+    const w = only(sceneToSvg(notLeaf("dead", "open", "streamer"), pal));
+    assert.equal(w["stroke"], pal.dead);
+    assert.equal(
+      Number(w["stroke-width"]),
+      Number(flowWire("streamer", pal)["stroke-width"]),
+    );
+  });
+
+  test(`${name}: NOT(TRUE), NOT(UNKNOWN) and an unanswered box assumed false keep the wire they had`, () => {
+    // NOT(TRUE): the leaf's own current arrives at the bubble; nothing is lifted
+    assert.deepEqual(
+      only(sceneToSvg(notLeaf("live", "closed", "open"), pal)),
+      flowWire("closed", pal),
+    );
+    // NOT(UNKNOWN): nothing is lit on either side
+    assert.deepEqual(
+      only(sceneToSvg(notLeaf("inert", "open", "open"), pal)),
+      flowWire("open", pal),
+    );
+    // an unanswered leaf the reader has assumed FALSE: the NOT conducts on that assumption,
+    // so the wire is lifted, but the box does not say FALSE, so it is not in the dead ink
+    const w = only(
+      sceneToSvg(notLeaf("inert", "open", "closed", { tentative: true }), pal),
+    );
+    assert.deepEqual(w, flowWire("closed", pal));
+    assert.notEqual(w["stroke"], pal.dead);
+  });
+
+  test(`${name}: the outline look draws the wire as it always did`, () => {
+    const sc = notLeaf("dead", "open", "closed");
+    assert.equal(
+      sceneToSvg(sc, pal, { boxState: "outline" }),
+      sceneToSvg(stripped(sc), pal, { boxState: "outline" }),
+    );
+  });
+}
+
+const realRung = (
+  body: (ids: { a: unknown; b: unknown; c: unknown }) => unknown,
+  extra: { presumed?: boolean } = {},
+) => {
+  const a = { $type: "UBoolVar" as const, id: 2, label: "is a resident" };
+  const b = { $type: "UBoolVar" as const, id: 4, label: "is on a watchlist" };
+  const c = { $type: "UBoolVar" as const, id: 5, label: "pays the fee" };
+  return layout(
+    { id: 0, name: "f", params: [], body: body({ a, b, c }) as never },
+    defaultViewSpec({
+      showCurrent: true,
+      valuation: new Map([
+        [2, "TrueV"],
+        [4, "FalseV"],
+        [5, "TrueV"],
+      ]),
+      ...(extra.presumed
+        ? { provenance: new Map([[4, "default" as const]]) }
+        : {}),
+    }),
+    estimateMetrics,
+  );
+};
+const rung = ({ a, b, c }: { a: unknown; b: unknown; c: unknown }) => ({
+  $type: "And",
+  id: 1,
+  args: [a, { $type: "Not", id: 3, negand: b }, c],
+});
+
+for (const [name, pal] of WEIGHT_THEMES) {
+  test(`${name}: in a real layout exactly one wire is in the dead ink: the one out of the NOT(FALSE) box; the wire past the circle keeps the live wire's colour`, () => {
+    for (const presumed of [false, true]) {
+      const sc = realRung(rung, { presumed });
+      const svg = sceneToSvg(sc, pal);
+      const dead = polylines(svg).filter((w) => w["stroke"] === pal.dead);
+      assert.equal(dead.length, 1, `presumed ${presumed}`);
+      assert.equal(Number(dead[0]!["stroke-width"]), litWireWidth());
+      // every other wire is what it is without the two fields
+      const base = polylines(sceneToSvg(stripped(sc), pal));
+      const now = polylines(svg);
+      assert.equal(now.length, base.length);
+      assert.equal(
+        now.filter((w, i) => JSON.stringify(w) !== JSON.stringify(base[i]))
+          .length,
+        1,
+        "only the one wire out of the box differs",
+      );
+    }
+  });
+
+  test(`${name}: a NOT round a group draws no wire in the dead ink`, () => {
+    const sc = realRung(({ a, b, c }) => ({
+      $type: "Not",
+      id: 1,
+      negand: { $type: "And", id: 6, args: [a, b, c] },
+    }));
+    assert.ok(
+      !polylines(sceneToSvg(sc, pal)).some((w) => w["stroke"] === pal.dead),
+    );
+  });
+}

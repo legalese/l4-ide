@@ -25,7 +25,14 @@
  * LEAF box is drawn on one half of its outline only, with nothing on the other half, so it
  * reads as current running through the box (see `BoxState`).
  */
-import type { Scene, ScenePrim, State, Theme, Flow } from "@repo/ladder-core";
+import type {
+  Scene,
+  ScenePrim,
+  State,
+  Theme,
+  Flow,
+  NodeId,
+} from "@repo/ladder-core";
 import {
   paletteFor,
   panelShade,
@@ -96,7 +103,9 @@ const THICK_STROKE = flowWidth("closed");
  *                 thick line all round; the decision's own box (role `head`) is drawn exactly
  *                 as a leaf is. The wire from a negated leaf to its NOT's bubble is drawn at
  *                 the stronger of its own flow and `wire.onward`, so current is seen to
- *                 reach the bubble and keep going.
+ *                 reach the bubble and keep going; when the leaf is FALSE that wire is in the
+ *                 box's own border ink (`dead`), and the wire past the bubble is the live
+ *                 wire's colour.
  *  - `"outline"`  every box has a 1.5 border in its state's ink, over the state's wash: the
  *                 look before 2026-11-28.
  *
@@ -192,6 +201,7 @@ function prim(
   provisional = false,
   panelDepth = 0,
   boxState: BoxState = "outline",
+  deadLeaves: ReadonlySet<NodeId> = new Set(),
 ): string {
   switch (p.kind) {
     case "panel":
@@ -278,15 +288,24 @@ function prim(
         .join(" ");
       const cls = `class="lad-wire${p.act ? " lad-clickable" : ""}"${actAttr(p.act)}`;
       // The wire from a negated leaf to its NOT's bubble carries what the NOT passes on, if
-      // that is stronger than the leaf's own conduction (the weight look only)
-      const flow =
+      // that is stronger than the leaf's own conduction (the weight look only). When the
+      // leaf is FALSE that wire is drawn in the leaf's own border ink, the `dead` ink, so
+      // the line out of the box and the thick half of its border are one colour (Meng,
+      // 2026-11-28); the wire past the bubble keeps the live wire's colour.
+      const lifted =
         boxState === "weight" &&
         p.onward &&
         FLOW_RANK[p.onward] > FLOW_RANK[p.flow ?? "open"]
           ? p.onward
-          : p.flow;
-      if (flow)
-        return `<polyline ${cls} points="${d}" fill="none" stroke="${flowStroke(flow, pal, complete, provisional, panelDepth > 0)}" stroke-width="${flowWidth(flow)}"/>`;
+          : undefined;
+      const flow = lifted ?? p.flow;
+      if (flow) {
+        const ink =
+          lifted && p.leaf !== undefined && deadLeaves.has(p.leaf)
+            ? pal.dead
+            : flowStroke(flow, pal, complete, provisional, panelDepth > 0);
+        return `<polyline ${cls} points="${d}" fill="none" stroke="${ink}" stroke-width="${flowWidth(flow)}"/>`;
+      }
       const dash = p.state === "eliminable" ? ' stroke-dasharray="5 4"' : "";
       const col = p.role === "rail" ? pal.rail : strokeFor(p.state, pal);
       const op = p.state === "eliminable" ? ' opacity="0.9"' : "";
@@ -413,6 +432,12 @@ export function sceneToSvg(
   const pal = paletteFor(theme);
   const boxState =
     opts.boxState ?? (pal === INK_PALETTE ? "outline" : "weight");
+  // the negated leaves whose box says FALSE: the wire out of each takes the box's ink
+  const deadLeaves = new Set<NodeId>(
+    scene.prims.flatMap((p) =>
+      p.kind === "box" && p.negated && p.state === "dead" ? [p.id] : [],
+    ),
+  );
   const { w, h } = scene.size;
   const levels = scene.panelDepth ?? 0;
   // Panels go behind everything, in emit order — and the layout emits an outer panel before
@@ -425,7 +450,15 @@ export function sceneToSvg(
     : scene.prims;
   const body = ordered
     .map((p) =>
-      prim(p, pal, !!scene.complete, !!scene.provisional, levels, boxState),
+      prim(
+        p,
+        pal,
+        !!scene.complete,
+        !!scene.provisional,
+        levels,
+        boxState,
+        deadLeaves,
+      ),
     )
     .join("\n");
   return [
