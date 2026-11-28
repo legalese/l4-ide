@@ -906,8 +906,19 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
             rect: { x: ox, y: oy, w: framW, h },
             label: "NOT",
           });
+        const at = out.length;
         const p = inner.emit(ox + NPX, oy + band, out);
         const cy = p.inPort.y;
+        // A NOT drawn IMMEDIATELY round a leaf (no frame, so `complex` is false) marks that
+        // leaf's box `negated`; the negand of a NOT with a frame, and an inert or implication
+        // negand, draw no leaf box and mark nothing.
+        let negatedLeaf = false;
+        if (!complex)
+          for (const q of out.slice(at))
+            if (q.kind === "box" && q.id === e.negand.id && q.role === "leaf") {
+              q.negated = true;
+              negatedLeaf = true;
+            }
         if (!complex)
           out.push({
             kind: "text",
@@ -928,6 +939,12 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
           state: "inert",
           flow: flowFor(ctx.em, !!ctx.em?.get(e.id)?.inE, false),
         });
+        // what the NOT lets on: the flow of the wire past the bubble (below)
+        const onward = flowFor(
+          ctx.em,
+          !!ctx.em?.get(e.id)?.outE,
+          trueConducts(ctx.gvalues, e),
+        );
         // negand output up to the bubble (shows the INSIDE's flow)
         out.push({
           kind: "wire",
@@ -939,6 +956,9 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
             !!ctx.em?.get(e.negand.id)?.outE,
             trueConducts(ctx.gvalues, e.negand),
           ),
+          // On a negated leaf's wire only: the current the NOT passes on, which a renderer
+          // may show arriving at the bubble. `flow` above is unchanged.
+          ...(negatedLeaf && onward ? { onward } : {}),
         });
         // The bubble carries the NOT's OUTPUT value so the renderer can fill it (Meng,
         // 2026-10-05): a false negand makes the NOT true, a true one makes it false. Honest
@@ -960,11 +980,7 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
           ],
           role: "rung",
           state: "inert",
-          flow: flowFor(
-            ctx.em,
-            !!ctx.em?.get(e.id)?.outE,
-            trueConducts(ctx.gvalues, e),
-          ),
+          flow: onward,
         });
         return { inPort: { x: ox, y: cy }, outPort: { x: ox + w, y: cy } };
       },
