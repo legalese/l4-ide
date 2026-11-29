@@ -225,7 +225,9 @@ test("the ink theme drops the colour but keeps the geometry", () => {
       state: "live",
     },
   ];
-  const screen = sceneToSvg(scene(...prims), "screen");
+  // Both in the outline look: the weight look insets a TRUE box's thick border, which is a
+  // change of geometry the ink theme does not make (test/border-weight.test.ts pins that).
+  const screen = sceneToSvg(scene(...prims), "screen", { boxState: "outline" });
   const ink = sceneToSvg(scene(...prims), "ink");
 
   assert.match(screen, /stroke="#1a7f37"/); // live green on screen
@@ -307,9 +309,10 @@ test("completeness does not recolour streamer or open runs", () => {
 
 /** The bug this pins: `strokeFor` sent `dead` to `p.inert` and both palettes set
  *  `dead === inert`, so a tested-and-false element and a never-asked one emitted
- *  BYTE-IDENTICAL SVG. §25.4 distinguishes N/A from undetermined purely by "where the
- *  break is" — a definitively ✗ scope shows a clean open contact, a ? scope is grey —
- *  so collapsing the two deleted the two-lamp form's only means of saying which it is.
+ *  BYTE-IDENTICAL SVG. §25.4 distinguishes N/A from undetermined by "where the break
+ *  is" — a definitively ✗ scope shows a clean open contact, a ? scope is grey — and the
+ *  break has since gone (2026-11-27): the ink is now the whole of it, so collapsing the
+ *  two would delete the two-lamp form's only means of saying which it is.
  *  The ASCII carrier always honoured this (`✓ / ✗ / ?`); the SVG did not. */
 test("a FALSE box and an UNKNOWN box do not render the same ink", () => {
   const box = (state: "dead" | "inert"): ScenePrim => ({
@@ -326,8 +329,17 @@ test("a FALSE box and an UNKNOWN box do not render the same ink", () => {
     dunno,
     "known-false must not render identically to unknown",
   );
-  assert.match(no, /stroke="#a8483e"/);
+  // The default look on screen is the weight look: a FALSE box has no border and keeps its
+  // rose wash, an unknown box keeps its thin grey border.
+  assert.match(no, /fill="#f9e6e3"/);
+  assert.doesNotMatch(no, /stroke=/);
   assert.match(dunno, /stroke="#9aa0a6"/);
+  // The outline look, which the ink theme draws, tells them apart by the border's ink.
+  const noOutline = sceneToSvg(scene(box("dead")), "screen", {
+    boxState: "outline",
+  });
+  assert.notEqual(noOutline, dunno);
+  assert.match(noOutline, /stroke="#a8483e"/);
 });
 
 test("all four leaf states are mutually distinguishable in both themes", () => {
@@ -344,6 +356,7 @@ test("all four leaf states are mutually distinguishable in both themes", () => {
             state,
           }),
           theme,
+          { boxState: "outline" },
         ).match(/stroke="(#[0-9a-f]{3,6})"/)![1],
     );
     assert.equal(
@@ -352,28 +365,24 @@ test("all four leaf states are mutually distinguishable in both themes", () => {
       `${theme}: states collapsed to ${inks.join(",")}`,
     );
   }
-});
-
-/** The break glyph is shared by `dead` and `eliminable`, and they mean different
- *  things: a false contact was TESTED and did not bite; a don't-care CANNOT matter.
- *  Firm ink vs ghost. Absent `state` keeps the old ghost rendering. */
-test("a dead break is drawn firmly; an eliminable break stays a ghost", () => {
-  const brk = (state?: "dead" | "eliminable"): string =>
-    sceneToSvg(
-      scene({
-        kind: "glyph",
-        at: { x: 50, y: 50 },
-        role: "open-contact",
-        state,
-      }),
-    );
-  assert.match(brk("dead"), /stroke="#a8483e" stroke-width="2"/);
-  assert.match(brk("eliminable"), /stroke="#b9bdc2" stroke-width="1.6"/);
-  assert.equal(
-    brk(),
-    brk("eliminable"),
-    "no state ⇒ the pre-existing ghost break",
-  );
+  // In the default look on screen (the weight look) a FALSE box has no border, so the
+  // border's ink cannot tell the states apart: the box's whole paint can.
+  const paint = (state: (typeof states)[number]) =>
+    /<rect data-fnid="1"[^>]*\/>/
+      .exec(
+        sceneToSvg(
+          scene({
+            kind: "box",
+            id: 1,
+            rect: { x: 0, y: 0, w: 10, h: 10 },
+            role: "leaf",
+            state,
+          }),
+        ),
+      )![0]
+      .match(/ (fill|stroke|stroke-width|stroke-dasharray)="[^"]*"/g)!
+      .join("");
+  assert.equal(new Set(states.map(paint)).size, states.length);
 });
 
 /* ------------------------------- provisionality reaches BOTH kinds of sink */
@@ -485,11 +494,11 @@ test("a folded placeholder keeps its neutral only while UNKNOWN — a pinned fol
 /* ------------------------------------------------- the head terminal (headAsSink) */
 
 /** The head box is the decision's own name drawn as the rightmost node. In a Layman
- *  Allen normalised diagram the consequent is an ORDINARY box — Woon's robbery figure
- *  draws `Commits Robbery` exactly like `voluntarily` — so the emit must not decorate
- *  it. The one thing it must do is decline to advertise a click: a head's value is
- *  derived from the body, and `lad-clickable` on it would offer to set what cannot be
- *  set. That affordance keys off `act`, which a head never carries. */
+ *  Allen normalised diagram the consequent is an ORDINARY box, drawn exactly like any
+ *  other element, so the emit must not decorate it. The one thing it must do is
+ *  decline to advertise a click: a head's value is derived from the body, and
+ *  `lad-clickable` on it would offer to set what cannot be set. That affordance keys
+ *  off `act`, which a head never carries. */
 test("a head box draws like a leaf and is never advertised as clickable", () => {
   const box = (role: "leaf" | "head", act?: { t: "value"; id: number }) =>
     sceneToSvg(

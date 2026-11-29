@@ -44,25 +44,25 @@ Implementers copy the first table and not the second.
 | concept                   | ladder                                                                                                                           | where                                                                                 |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | a node                    | `NodeId`, a box or a group                                                                                                       | `types.ts:236–241`                                                                    |
-| supplied / asserted       | an entry in `ViewSpec.valuation`; on a group it is an **override**: the group takes the value and its children are not consulted | DESIGN §19 (`:734`); `types.ts:236–241`; `nodeValue`, `layout.ts:239–244`             |
-| presumed                  | an entry in `ViewSpec.defaults`, laid _under_ `valuation`; `valuation` wins where both have an entry                             | DESIGN §26.3 (`:1620`); `types.ts:247–262`; `effectiveValuation`, `layout.ts:321–326` |
+| supplied / asserted       | an entry in `ViewSpec.valuation`; on a group it is an **override**: the group takes the value and its children are not consulted | DESIGN §19 (`:778`); `types.ts:236–241`; `nodeValue`, `layout.ts:244–249`             |
+| presumed                  | an entry in `ViewSpec.defaults`, laid _under_ `valuation`; `valuation` wins where both have an entry                             | DESIGN §26.3 (`:1665`); `types.ts:247–262`; `effectiveValuation`, `layout.ts:326–331` |
 | derived                   | a group with no entry of its own derives from its operative children, three-valued                                               | DESIGN §6, §19                                                                        |
-| soft / hard, as a display | `ViewSpec.respectDefaults`: true lays the defaults under, false withdraws them                                                   | DESIGN §26.3; `layout.ts:308–322`, `:428–433`                                         |
-| provenance                | `ViewSpec.provenance` marks a **declaration site** ("this leaf has a TYPICALLY clause"), not the source of the current value     | DESIGN §26.3 (`:1620–1625`); `types.ts:266–267`                                       |
+| soft / hard, as a display | `ViewSpec.respectDefaults`: true lays the defaults under, false withdraws them                                                   | DESIGN §26.3; `layout.ts:313–327`, `:434–439`                                         |
+| provenance                | `ViewSpec.provenance` marks a **declaration site** ("this leaf has a TYPICALLY clause"), not the source of the current value     | DESIGN §26.3 (`:1665–1670`); `types.ts:266–267`                                       |
 | the root                  | the diagram's output, which carries no entry of its own (this document's reading; DESIGN §19 does not say it)                    | —                                                                                     |
 
 Two places where the ladder and the evaluator differ, stated so that nobody copies the wrong one:
 
-- **What an answer rests on** is defined by **forcing in the evaluator** (§5.2), not by the ladder's `energize`, which still energizes an overridden group's children for their own entries and every branch of an OR (`layout.ts:469–470`, `:496`) and so over-counts.
+- **What an answer rests on** is defined by **forcing in the evaluator** (§5.2), not by the ladder's `energize`, which still energizes an overridden group's children for their own entries and every branch of an OR (`layout.ts:475–476`, `:515`) and so over-counts.
 - **A withheld presumption is an unknown, not a refusal, and on the connectives the two agree once the lift lands.** T4 rules an absent input with a withheld default "absent with none (stuck in decide mode, unknown in explore mode)" (TYPICALLY spec `:331`); `UNKNOWN-EVALUATION-SPEC.md` §4.8's `Presumed v` provenance for it is design, not built.
-  Under U1 a term `AND FALSE` is FALSE whatever the order (UES `:369`, row 1 at `:688`), as in the ladder (`layout.ts:239–241`); order matters only for errors and ⊥ (U1b), and U10b lists the remaining divergences and holds the ladder to the evaluator (`:1260`).
+  Under U1 a term `AND FALSE` is FALSE whatever the order (UES `:369`, row 1 at `:688`), as in the ladder (`layout.ts:244–246`); order matters only for errors and ⊥ (U1b), and U10b lists the remaining divergences and holds the ladder to the evaluator (`:1260`).
   At `c6d081622` the lift is not built: `q AND FALSE` is stuck on `q` (`Machine.hs:7310`, `stuckOnAssumed`; the installed binary says "needed to know the value of q"); #556, merged 2026-10-09, builds it.
 
 **Drawing (do not copy these into an evaluator).**
 
 | rule                                                                                | why it is UI only                                                         | where                               |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------- |
-| an override on a call panel holds only while the panel is folded (`dropOpenPanels`) | it keeps an open drawing honest; an evaluator has no open or folded state | DESIGN §27.1; `layout.ts:1033–1050` |
+| an override on a call panel holds only while the panel is folded (`dropOpenPanels`) | it keeps an open drawing honest; an evaluator has no open or folded state | DESIGN §27.1; `layout.ts:1053–1070` |
 | one click sets the value on every box with the same `atomId` (`spreadValue`)        | a gesture; the wire names a node once                                     | DESIGN §27.1; `viz-adapter.ts`      |
 | click cycles U → T → F → U                                                          | a gesture                                                                 | DESIGN §19                          |
 | `types.ts:38`: "a group's value derives; it is never presumed"                      | true today; §7, if ruled, would give `defaults` group entries             | `types.ts:38`                       |
@@ -77,8 +77,21 @@ The contradiction-detecting alternative is deferred there and deferred here (§1
 **Assumed, not ruled.** A request may assert a definition that
 
 - is declared **with no `GIVEN` of its own**: a `WHERE` or `LET … IN` local at any depth (both are allocated the same way, `Machine.hs:1582–1589`), in the exported rule or in a helper it relies on, or a section- or module-level definition without parameters;
-- is defined in the **main module**, not in an `IMPORT` (imported modules are evaluated once at deploy into a shared environment, `jl4-service/src/Compiler.hs:68`, `:332`, `Backend/Jl4.hs:1070`);
+- is defined in the **main module**, not in an `IMPORT` (the reason given was that imported modules are evaluated once at deploy into a shared environment, `jl4-service/src/Compiler.hs:68`, `:332`, `Backend/Jl4.hs:1070`, at `c6d081622`, this document's base for "today"; half of that reason stopped holding on 2026-11-26, and the restriction stays: see the paragraph below);
 - and has a **name that is unique** among the nullary definitions of the main module (§3.1).
+
+**Why the second bullet stays (half of its reason stopped holding 2026-11-26; this paragraph written 2026-11-27, read at `53207b66b`, not run).**
+The reason had two halves: that imported modules are evaluated once at deploy, and that the environment is therefore shared by every request.
+The first half is still so on the direct path: the imports' heap is allocated once, at deploy, and as far as a grep shows no host in the tree forces it (outside `EvaluateLazy.hs`, only tests call `evalExprForLedgerWithEnv` or `moduleEnvForLedger`; the code's own comment, `EvaluateLazy.hs:1519–1523`, allows that a host could); on the wrapper path each request runs in a session of its own (`jl4-service/README.md:550`).
+The second half no longer holds, on either path: each `#EVAL`, `#TRACE` and service request reads an imported rule over a copy of its own, for rules whose free names are all in the environment given (`EvaluateLazy.hs:1532–1536`).
+The copy is made here: `evalModuleAndDirectivesWith` (defined at `jl4-core/src/L4/EvaluateLazy.hs:1418`) calls `forEachDirectiveFreshHeap` (called at `:1435`, defined at `:1472`), which calls `freshImportsHeap` (called at `:1484`, defined at `:1541`), once per directive.
+The service's direct path reaches that from `jl4-service/src/Backend/Jl4.hs:1297`, through `execEvalExprInContextOfModuleWith` (defined at `:1643`) and `execEvalModuleWithDefaults` (called at `:1652`, defined at `:1128`, which calls `evalModuleAndDirectivesWith` at `:1141`).
+The wrapper path reaches it from `Backend/Jl4.hs:2205` (`GetLazyEvaluationDependencies`, `jl4-lsp/src/LSP/L4/Rules.hs:1912`), through `Rules.hs:1455` and `execEvalModuleWithEnvAndImports` (`EvaluateLazy.hs:1116–1118`), which calls the same `execEvalModuleWithDefaults`.
+Meng ruled the behaviour on 2026-11-26 (CLEANSLATE; smucclaw/l4-ide#1116, `legalese/l4-ide#886`): every `#EVAL`, `#TRACE` and service request reads an imported rule afresh, with no opt-out for the service; the ruling is recorded at `EvaluateLazy.hs:1538–1540` and `jl4-service/README.md:552`.
+The restriction itself stays, **assumed, not ruled**, because applying an assertion to each request's copy of the imports' heap is not designed here.
+§13 keeps asserting an imported definition as a non-goal.
+The three cites in the bullet are `c6d081622`'s and were not corrected in place: at `53207b66b` `Compiler.hs:68` is a blank line, `Backend/Jl4.hs:1070` is a line of `evaluateWithCompiledDeontic`'s signature, and `:332` is the `sharedModule` field of a record that also holds the environment; the lines that now hold what they pointed at are `Compiler.hs:143` (the `typecheckAndEvalBundle` call), `Compiler.hs:321` (`importEnv`) and `Backend/Jl4.hs:1303` (`compiled.compiledImportEnv`).
+§9's own cites, and the second reason it gives for the main module's URI (the config matches definitions by `moduleUri`), were not re-checked for this update.
 
 A definition with its own `GIVEN` is applied, possibly several times with different arguments; the ladder draws each application as a call panel keyed by position (DESIGN §27; `WHERE-INLINING-SPEC.md` §10.1), and asserting one application needs an argument-indexed address this version does not define (§13).
 Such an assertion is refused: "`is creditworthy` takes inputs of its own; an application of it cannot be asserted by name".
@@ -221,7 +234,7 @@ This document does not change that; it notes that a fill taken at a named site i
 
 Neither evaluator over the ladder tree honours a value on a group today: `eval.ts` reads its assignment only at a `UBoolVar` (`l4-ladder-visualizer/src/lib/eval/eval.ts:99`) and evaluates every `And`/`Or` child (`:165`, `:190`), and the query planner's `BoolExpr` has only variable atoms (`UNKNOWN-EVALUATION-SPEC.md:205`).
 U10b replaces `eval.ts` with a call to the Haskell evaluator, so this document asks nothing of it.
-An assertion reaches the ladder as a `valuation` entry on the node, which `ladder-core`'s `nodeValue` already treats as an override (`layout.ts:239–244`), plus the `asserted` set of §2 for drawing.
+An assertion reaches the ladder as a `valuation` entry on the node, which `ladder-core`'s `nodeValue` already treats as an override (`layout.ts:244–249`), plus the `asserted` set of §2 for drawing.
 For the planner an asserted node is an atom with a fixed value; that is future work and not specified here.
 
 ## 6. The annotation

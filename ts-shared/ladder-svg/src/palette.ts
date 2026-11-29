@@ -83,9 +83,14 @@ export interface Palette {
   coilHollow: string;
   /** The changeover pivot dot (was svg.ts:105). */
   glyphDot: string;
-  /** Inside of the NOT bubble (was svg.ts:113). */
+  /**
+   * Inside of the NOT bubble while its output is unknown (was svg.ts:113). In the weight look
+   * with current shown the bubble is drawn in its wires' colours instead (`svg.ts`, DESIGN §6);
+   * this, `inverterTrue`, `inverterFalse` and `inverterStroke` are what print, the outline look
+   * and a diagram with current display off draw, and what a side with no wire drawn keeps.
+   */
   inverterFill: string;
-  /** Ring of the NOT bubble (was svg.ts:113). */
+  /** Ring of the NOT bubble (was svg.ts:113); see `inverterFill`. */
   inverterStroke: string;
   /** A fold frame's dashed outline (was svg.ts:118). */
   frameStroke: string;

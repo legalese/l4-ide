@@ -58,14 +58,21 @@ Two questions decide what you may write, and they are not the same question.
   `l4 --version` names it.
   A leading number, as in `1.6.98 (main, 7689b0d, 2026-10-19)`, is a `main` build.
   `unstable-` and a date, as in `unstable-20261015-8730d3f (unstable, 8730d3f, 2026-10-15)`, is the prerelease shelf.
-  `dev` is a build from a working tree and does not say, and a build older than 2026-10-14 may not answer `--version` at all; for either, run `l4 check` on [references/dialect-probes/02-refuse.l4](references/dialect-probes/02-refuse.l4), which passes on `unstable` and on `main` fails with `I could not find a definition for the identifier REFUSE`.
+  `dev` is a build from a working tree and does not say, and a build older than 2026-10-14 may not answer `--version` at all.
+  For either, run `l4 check` on [references/main-or-unstable.l4](references/main-or-unstable.l4), a bullet list.
+  `unstable` reads it and prints `Check succeeded.`; `main` stops at the first bullet with `unexpected '•'` and exits 1.
+  Measured on 2026-11-27: `main` builds 98, 99, 102, 108, 109 and 112 stopped there, and the shelf build `unstable-20261126-1be4053` and a `dev` build passed.
+  The test separates the two only while `main` has no bullet lists.
+  If it passes on a build whose `--version` says `main`, believe `--version`.
+  A `dev` build that passes reads bullet lists, and its version string still does not say which track it came from.
+  Run the test again when `fetch-main-l4.sh` returns a `main` build newer than 112, because `main` may have gained bullet lists by then.
 - **The dialect you write** is the target, the compiler that has to read the finished file.
   The brief names it.
   If the brief is silent, the target is `main`; it is `unstable` only when the brief says so.
   With no brief at all, assume `main` and say that you did.
 
 Running an `unstable` binary does not license `unstable` syntax.
-For a `main` target, write only what [references/dialects.md](references/dialects.md) says `main` reads, follow its "write instead" column for the rest, and run `check.sh` from the `encoding-a-subject` skill before you call a module done: it runs the module with a main build too, and goes red when `main` reads it differently.
+For a `main` target, write only what [references/dialects.md](references/dialects.md) says `main` reads, follow its "write instead" column for the rest, and run `check.sh` from the `encoding-a-subject` skill before you call a module done: it runs the module with a main build too (the newest `main`, unless you set `L4_MAIN`, or `L4_MAIN_BUILD` without it), and goes red when `main` reads it differently.
 
 ### 1. Analyse the source
 
@@ -672,7 +679,7 @@ Construct literals (after `IMPORT daydate`) with `YMD year month day` — e.g. `
 
 The older `Date`/`DATE` constructors are **little-endian** — `Date day month year`, e.g. `Date 15 1 2025`. So writing year-first with them is a bug: `Date 2025 1 15` is read as day 2025 of month 1 and silently evaluates to `0020-07-17`, not 2025-01-15.
 
-The two constructors split strict/lenient deliberately: `YMD` bounds-checks — a transposed `YMD 2025 15 1` produces no date, and neither does `YMD 2023 2 29` (no such leap day); both refuse, with the reason `YMD refused an out-of-range month or day`, which is what the result shows. It is a `REFUSE`, so no rule can turn it back into a date. `Date` stays lenient and rolls overflow silently, which month arithmetic relies on. Strict literals via `YMD`; lenient arithmetic via `Date`.
+The two constructors split strict/lenient deliberately: `YMD` bounds-checks — a transposed `YMD 2025 15 1` produces no date, and neither does `YMD 2023 2 29` (no such leap day); both refuse, with the reason `YMD refused an out-of-range month or day`, which is what the result shows. It is a `REFUSE`, so no rule can turn it back into a date. That reason is the `dev` build's (measured 2026-11-28): `main` builds 109 and 112 refuse too, with `YMD: that month has no such day in that year` for `YMD 2023 2 29` and `YMD: the month is not a whole number from 1 to 12` for month 15, and `main` build 98 has no `YMD`. `Date` stays lenient and rolls overflow silently, which month arithmetic relies on. Strict literals via `YMD`; lenient arithmetic via `Date`.
 
 Also: `Time hour minute second`, `DateTime date time`.
 

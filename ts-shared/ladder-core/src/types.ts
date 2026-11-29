@@ -187,9 +187,9 @@ export type State = "live" | "inert" | "dead" | "eliminable";
  * are load-bearing:
  *
  * 1. **Collapse at the eliminator, never in the data.** The grounded reading drives
- *    CONDUCTION (energize / lamps / `complete`) only. Render state — box ink, the
- *    open-contact break — keeps reading the honest three-valued evaluation, so an
- *    assumed atom still draws grey-and-unbroken, never as a tested-and-false contact.
+ *    CONDUCTION (energize / lamps / `complete`) only. Render state — box ink — keeps
+ *    reading the honest three-valued evaluation, so an assumed atom still draws grey,
+ *    never as a tested-and-false contact.
  *    §25.4 reads N/A off exactly that ink, and a grounding switch must not forge it.
  * 2. **It defaults for silence; it never overrules speech.** Grounding applies only
  *    where the source said nothing. An L4 author who wrote `holds p` in one clause and
@@ -292,8 +292,7 @@ export interface ViewSpec {
   /**
    * Draw the decision's own NAME as a terminal box immediately before the sink,
    * so the diagram reads the way a Layman Allen normalised diagram does: leftmost
-   * node the subject, rightmost node the consequent (Woon, *Essential Criminal
-   * Law* ch 8 — "Offender" at the left margin, "Commits Robbery" at the right).
+   * node the subject, rightmost node the consequent.
    *
    * Default **false**, and that is the whole reason this is a knob rather than a
    * change: every existing figure, golden and test keeps its current geometry.
@@ -380,6 +379,16 @@ export type ScenePrim =
       folded?: boolean;
       /** riding a TYPICALLY presumption (DESIGN §22) — render fine-dashed/tentative. */
       tentative?: boolean;
+      /**
+       * This leaf is the negand of a NOT drawn IMMEDIATELY round it (DESIGN §21): the NOT's
+       * bubble sits on the leaf's own output wire, so the leaf's value reaches the rest of
+       * the circuit only through the inversion. Set by `layout` on that one case and absent
+       * everywhere else (a leaf deeper inside a negated group, a folded group under a NOT,
+       * the outer NOT of a double negation, which marks nothing: the inner NOT marks its
+       * own leaf), so a scene with no such NOT is exactly what it was. Nothing in the
+       * ASCII or Mermaid carriers reads it.
+       */
+      negated?: true;
       act?: ClickAct;
     }
   | {
@@ -389,6 +398,21 @@ export type ScenePrim =
       state: State;
       act?: ClickAct;
       flow?: Flow;
+      /**
+       * Only on the wire from a negated leaf (`box.negated`) to its NOT's bubble: the flow of
+       * the wire on the far side of that bubble, i.e. what the NOT passes on. `flow` on this
+       * wire is the leaf's OWN conduction (so a false leaf under a NOT draws it `open`, as
+       * it always has); `onward` is the current that, through the NOT, reaches the bubble and
+       * keeps going. A renderer that wants to show the current arriving at the bubble draws
+       * the stronger of the two. Absent when current flow is off and everywhere else.
+       */
+      onward?: Flow;
+      /**
+       * Set together with `onward` and nowhere else: the id of the negated leaf this wire
+       * leaves, which is also the id of its box. It lets a renderer ask what the box says
+       * (its value, so its ink) when it draws the wire that carries the NOT's current on.
+       */
+      leaf?: NodeId;
     }
   /** cubic Bézier connector (DESIGN §17a) — the organic fan from a group's port to
    *  each rung, contrasting the rectilinear boxes. Horizontal tangents at both ends. */
@@ -406,17 +430,11 @@ export type ScenePrim =
   | {
       kind: "glyph";
       at: Pt;
-      role: "open-contact" | "power-terminal" | "inverter" | "changeover";
-      /** For `open-contact` only: whose break is this? A `dead` break is a settled fact
-       *  and draws in the firm dead ink; an `eliminable` one is a ghost (DESIGN §15.1).
-       *  Absent ⇒ ghost, the pre-existing behaviour. */
-      state?: State;
-      /** …and is the FALSITY itself only presumed (DESIGN §22)? A `TYPICALLY FALSE` leaf
-       *  really is false and really does break the circuit, so it earns a break — but a
-       *  rebuttable one. Takes §22's fine dash, matching the box it hangs off: the closure
-       *  side is already softened this way, and a break is just closure with the sign
-       *  flipped. Without this, a presumed-false contact reports as firmly as a tested one. */
-      tentative?: boolean;
+      /** There is no open-contact (break) role: a dead element is told by its ink, and an
+       *  eliminable one by its dash and, on a leaf or folded group, its tag; neither draws a
+       *  break (Meng, 2026-11-27: "the colour should be sufficient to indicate that the
+       *  current stops", then "get rid of the open switch on the eliminable too"). */
+      role: "power-terminal" | "inverter" | "changeover";
       /** For `inverter` only: the NOT's OUTPUT value, so the bubble can be filled with it —
        *  green when the negand is false (the NOT conducts), the mild red when the negand is
        *  true, plain when unknown (Meng, 2026-10-05). Read from the honest three-valued

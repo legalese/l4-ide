@@ -247,9 +247,9 @@ not table-shaped. Separate change, separate spec.
 
 ## 9. Reading through calls to other rules (2026-09-29)
 
-**What prompted it.** Textbook diagrams of the Penal Code — Woon's _Essential Criminal Law_ — end in an arrow: `[conditions] → not murder by reason of sudden fight`.
+**What prompted it.** A Penal Code exception is an implication from its conditions to a negative: s 300 Exception 4 says culpable homicide is not murder if it is committed without premeditation in a sudden fight in the heat of passion upon a sudden quarrel, and without the offender taking undue advantage or acting in a cruel or unusual manner, which reads `[conditions] → not murder by reason of sudden fight`.
 The encoding carries that as a separate rule (`` `Exception 4 to section 300 applies` ``) that the offence calls as a defeater.
-The diagram's arrow is then a property of the encoding — the exception applying and the offence being made out never hold together — and `l4 verify` could not check it, because a call to another rule was an opaque leaf.
+The implication is then a property of the encoding — the exception applying and the offence being made out never hold together — and `l4 verify` could not check it, because a call to another rule was an opaque leaf.
 Measured before this change on a two-rule probe: a correct encoding and a deliberately broken one (the offence forgets its exception) both reported **no findings**.
 The tool could not tell them apart.
 Meng's ruling (BETAMAX): substitute through calls, arguments included.
@@ -558,8 +558,8 @@ Expansion leaves are not added to the plan's variables: `vizExprToBoolExpr` make
   The label is not the call as the drafter wrote it: a prefix call loses its `OF` and commas, and a mixfix call reads in the surface form the server prints (§10.6), both without backticks.
   Leaf mode shows the wire label as it is, backticks and `OF` included, so ticking "draw calls in place" renames the box; that difference is kept, not designed.
 - `spreadValue(identity, nodeId, value, valuation)` sets, or clears for unknown, the value on every node that shares the clicked node's `atomId`, and on that node alone when it has none (also `viz-adapter.ts`).
-- An open call group is laid out as a **panel**, with the NOT scope frame (DESIGN §21) as its template (`measurePanel`, `ladder-core/src/layout.ts:1072`); `Scene.panelDepth` is the panel nesting of the whole decision, folds ignored (`panelLevels`, `:1053`).
-  A value set on a call is set aside while its panel is open, so an open panel conducts by what it draws (`dropOpenPanels`, `:1042`).
+- An open call group is laid out as a **panel**, with the NOT scope frame (DESIGN §21) as its template (`measurePanel`, `ladder-core/src/layout.ts:1092`); `Scene.panelDepth` is the panel nesting of the whole decision, folds ignored (`panelLevels`, `:1053`).
+  A value set on a call is set aside while its panel is open, so an open panel conducts by what it draws (`dropOpenPanels`, `:1062`).
 - `ladder-svg` shades panels by layer and fills the NOT bubble by the NOT's output; both are DESIGN §27.
 - The playground's client-side splice is gone (`ladder-svg/standalone/playground.ts`).
   Each example in `serve.mjs`'s `EXAMPLES` says whether it first decodes in `"leaf"` or `"expand"` mode (the three call examples expand, the older ones default to leaf), and the "draw calls in place" box decodes the same replies again in the other mode.

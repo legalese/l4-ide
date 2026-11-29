@@ -546,10 +546,12 @@ No other case has a `@limit` key.
 
 **How to read it.**
 `@limit` marks a case the service stopped before it finished, and sending it again may give an answer: to a service with a higher limit, or, for `"time"`, when the service is less busy, since the time limit is wall-clock (see below).
-Neither `@limit` nor its absence promises what the next attempt will do, because a case's outcome can depend on values the deployment has already worked out.
-A value defined at the top level of an imported module is computed once and then kept, across requests, so the first case that needs it pays its time, memory and recursion depth, and later cases find it ready.
-Measured on 2026-10-03: at `+RTS -N1`, four identical cases under a 64 MB limit came back as `"memory"` and then three answers; and a case stopped by the evaluator's recursion-depth limit answered, unchanged, once another case had worked out the value it needed.
-That recursion-depth limit is the evaluator's own, fixed at 1,000,000 levels, and it arrives as a plain `@error`, a message that begins `Stack overflow:`, with no `@limit`.
+A `"time"` stop can differ from one attempt to the next, because the time limit is wall-clock and depends on how busy the service is.
+A `"memory"` stop does not depend on what earlier requests worked out: a request reads the values defined at the top level of an imported module over a copy of its own, so every case works them out again, and identical cases get the same memory verdict.
+Before smucclaw/l4-ide#1116 was fixed, such a value was computed once and kept across requests on the direct path (the wrapper path runs each request in a session of its own, so it kept nothing between requests), so the first case that needed it paid its time and memory and later cases found it ready; a deployment whose `--max-eval-memory-mb` fitted a case only because an earlier case had worked such a value out now needs a higher limit.
+Measured on 2026-11-26: at `+RTS -N1`, under a 64 MB limit, a batch of a case that does not fit, then one that does, then the first case again came back as `"memory"`, an answer and `"memory"`; before the fix it came back as `"memory"`, an answer and an answer.
+(Ruled by Meng 2026-11-26, CLEANSLATE: every `#EVAL`, `#TRACE` and service request reads an imported rule afresh, as it reads the file's own, with no opt-out for the service; smucclaw/l4-ide#1116.)
+The recursion-depth limit is the evaluator's own, fixed at 1,000,000 levels, and it arrives as a plain `@error`, a message that begins `Stack overflow:`, with no `@limit`.
 
 #### How the cases share the cores
 
@@ -830,6 +832,7 @@ All options can also be set via environment variables. CLI arguments take preced
 | Option                        | Env Var                         | Description                                                                                                                                                                                                                                   | Default          |
 | ----------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `--port`, `-p`                | `JL4_PORT`                      | HTTP port                                                                                                                                                                                                                                     | `8080`           |
+| `--host`                      | `JL4_HOST`                      | Address to listen on: `*` for every interface, or an address such as `127.0.0.1` to accept connections from this machine only (see [Listening on one address](#listening-on-one-address))                                                     | `*`              |
 | `--store-path`                | `JL4_STORE_PATH`                | Directory for persisting deployment bundles                                                                                                                                                                                                   | `/tmp/jl4-store` |
 | `--server-name`, `-s`         | `JL4_SERVER_NAME`               | Server URL for OpenAPI metadata                                                                                                                                                                                                               | -                |
 | `--lazy-load`                 | `JL4_LAZY_LOAD`                 | Register deployments as pending on startup; compile on first evaluation/function access (optimistic 2s timeout, returns 202 if still compiling). File browsing always works immediately.                                                      | `false`          |
@@ -859,6 +862,23 @@ In a container, `-N` may count the host's cores rather than the container's CPU 
 If it does, the service runs more batch cases at once than it has CPU for, and each case's clock counts the others' work again.
 In a container with a CPU quota, set `+RTS -N<cpus> -RTS` or `GHCRTS=-N<cpus>` to the quota.
 Each capability also costs memory: measured on 2026-10-02, the idle service used 106 MB at `-N10` and 59 MB at `-N1`, the same as on the non-threaded runtime the service used before.
+
+### Listening on one address
+
+By default the service accepts connections on every network interface of the machine, as it did before `--host` existed.
+That is what a deployment that other machines call wants, and it is the default so that no deployment changes.
+A service that only this machine should reach, such as a test, a probe or a local demo, should say so with `--host 127.0.0.1`: other machines then cannot connect to it.
+The repository's own gate starts the service this way in `etc/probe-service-restart.mjs`, and starts a binary that has no `--host` without it, with a warning.
+
+The value is handed to Warp's `setHost` as written, so `*` means every interface and anything else is an address or a host name to bind.
+Prefer the literal address to a name.
+Measured on macOS on 2026-11-26, `--host localhost` bound `[::1]`, the IPv6 loopback, and a request to `127.0.0.1` on that port got no answer.
+A value that cannot be bound stops the service at start with the resolver's error.
+`JL4_HOST=` with nothing after it counts as unset, so `JL4_HOST="$ADDRESS"` with `ADDRESS` unset leaves the service on every interface, as `--host "$ADDRESS"` did before it was refused.
+`--host ""` is refused with a usage error, because an empty host reached Warp as every interface (measured with `lsof` on macOS on 2026-11-26), and a script that meant one address with `--host "$ADDRESS"` would have exposed the service on all of them when `ADDRESS` was unset.
+
+In a container, leave the default.
+A port published by the container runtime arrives on the container's own network interface and not on its loopback address, so `--host 127.0.0.1` there would make the service unreachable from outside; this is reasoned, not measured.
 
 ## Logging
 

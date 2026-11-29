@@ -180,7 +180,11 @@ type ScenePrim =
       role: "rail" | "rung" | "stub";
       state: ScenePrim["state"];
     }
-  | { kind: "glyph"; at: Pt; role: "open-contact" | "power-terminal" }
+  | {
+      kind: "glyph";
+      at: Pt;
+      role: "power-terminal" | "inverter" | "changeover";
+    }
   | {
       kind: "text";
       id: NodeId;
@@ -318,8 +322,71 @@ type Default = Either (Maybe Bool) (Maybe Bool)
 Leaf rendering as a relay contact:
 
 - **known true** → raised bump / closed contact (current flows through)
-- **known false** → gap / open contact (current stopped)
+- **known false** → the dead ink (current stopped); drawn with no break glyph since 2026-11-27, see the ruling in §15.1
 - **unknown** → plain pass-through box (grey)
+
+**Ruling (Meng, 2026-11-28, typed in chat), box outline:** on the light and dark looks a box's outline carries its value by weight (variant A of a comparison page): a TRUE box has a border as thick as a live wire (3.4 px, `flowWidth("closed")`), drawn inside the box so nothing moves; an UNKNOWN box keeps the thin 1.5 border it had; a FALSE box has no border; the pale washes stay; the dashed ghost box and call panels are untouched, and dotted presumed-state outlines are kept (a presumed TRUE box is also thick; that is not part of the ruling, see the next paragraph); condition: the ink theme, which the documentation figures use, is left exactly as it was (byte-identical to the emit before this ruling); not adopted: variant B (every box `boxFill`, the border the only carrier) and B with the FALSE wash; note verbatim: "Let's go with A. Commit plan A."; the source page was a private artifact and is not linked.
+**Superseded for leaf boxes by the halves ruling below:** a TRUE leaf's thick line is on its top half, not all round, a FALSE leaf under a NOT has a thick line on its bottom half and not none, and a presumed TRUE leaf's thick half is dotted; a folded group still follows this paragraph.
+
+**How the outline is drawn, decided by Claude 2026-11-28, pending Meng's review (not a ruling):** `sceneToSvg(scene, theme, { boxState })` takes `"weight"` or `"outline"`; the default is `"outline"` when the palette is `INK_PALETTE` (the theme name `"ink"` too) and `"weight"` for every other palette, so a caller's own `Palette`, even one spread from `INK_PALETTE`, gets `"weight"`; the thick border is inset so its outer edge is the rect's own; a presumed (TENTATIVE, §22) FALSE box keeps its fine dotted 1.5 border and a presumed TRUE box is thick and dotted with the dots scaled to the stroke; a folded group follows the rule by its value and, while unknown, keeps its own bluish fill; the border keeps its state ink; `ts-shared/ladder-svg/test/fixtures/ink-before-box-weight.json` holds ten scenes and the strings the ink emit returned for them before this ruling, and `border-weight.test.ts` holds the current ink emit to them.
+For leaf boxes, this paragraph's statements that a TRUE box has a thick border, that a FALSE box has none (a FALSE leaf under a NOT has a thick bottom half) and that a presumed TRUE box is thick and dotted are superseded by the halves ruling below, and its statement that the border keeps its state ink is superseded for a TRUE leaf by the border-colour ruling below; a folded group still follows this paragraph, and keeps `pal.live` all round.
+
+**Ruled 2026-11-28 (Meng, typed in chat; landed in #901), box outline, halves:** the thick line of a leaf box is drawn on one half of its outline, with nothing on the other half, so that it shows current running through the box.
+His request, verbatim: "When a leaf node that is immediately wrapped by a NOT takes a false value, draw a thick line only for the bottom half of the border around the box. When a leaf node that is not immediately wrapped by a NOT takes a true value, draw a thick line only for the top half of the border around the box. Currently the thick line is drawn for both upper and lower halves of the border. This should show current flowing through true nodes, and through not(false) nodes, with a small visual distinction. In the not(false) node the current gets to the not-circle icon and keeps going."
+His ruling on the page that showed the other half bare and thin, verbatim: "Box Border Weight: halves: other half bare. in the case of a NOT(false), i note the border colour is red; then there is a short line segment going from the node box to the NOT circle icon, which appears in green. that short line segment is currently thick green. can we make it thick red, please. in the dark theme, colour, the horizontal line segments appear to be a slightly different brightness than the box border. this could be an optical illusion."
+Option taken: the other half bare; the thin variant and the `boxHalves` option it needed are not in the code.
+What the code does, in the weight look (every palette but `INK_PALETTE`; `{ boxState: "outline" }` and the ink theme are as they were):
+a TRUE leaf with no NOT immediately round it has the thick line on its top half, the half above the box's horizontal midline;
+a FALSE leaf with a NOT immediately round it has it on its bottom half;
+a leaf that blocks current, FALSE with no NOT or TRUE under a NOT, has no thick line: it is bare, or fine-dotted when presumed, in its own ink, and a TRUE leaf under a NOT keeps its green wash;
+an UNKNOWN leaf, with or without a NOT, keeps the thin border;
+a presumed leaf keeps its dots, so its thick half is dotted and a presumed leaf that blocks keeps its fine dotted border.
+`layout` marks a leaf box `negated` when a NOT is drawn immediately round it (the NOT with no scope frame, §21), puts `onward`, the flow past the NOT's bubble, on the wire from that leaf to the bubble, and names the leaf on that wire (`leaf`); `negated` is absent everywhere else, `onward` and `leaf` are absent everywhere else and also when current display is off, and `flow` on that wire is unchanged.
+The renderer draws that wire at the stronger of `flow` and `onward`, so the wire that was thin and pale (the leaf is false and does not conduct) is thick (3.4 px, a lit wire's) when the current has arrived at the NOT and 2.3 px (a streamer's) when an earlier box has stopped it; when the leaf is FALSE it is drawn in the box's own border ink, `pal.dead`, as Meng asked.
+That ink is the rose-red `#a8483e` on the light look and a light grey, `#c3c9d0`, on the dark look, where `pal.dead` is grey and not red; the wire past the circle keeps the live wire's colour.
+Decided by Claude 2026-11-28, pending Meng's review, none of it ruled: a TRUE leaf under a NOT draws bare, with no thick line (his words never cover that case), and keeps its green wash; a folded group keeps the thick line all round; the decision's own box (role `head`) is drawn as a leaf is, halves included; the thick bottom half of a FALSE leaf under a NOT is in the box's own ink, `pal.dead`, as his remark that its border is red implies; a folded group's all-round border keeps `pal.live` (plan A; unsettled); where a streamer wire runs into a TRUE box, the border takes the streamer's slate colour, because he asked for the wire's actual colour; an unanswered leaf the reader has assumed false has its wire lifted but in the live wire's colour, because its box does not say FALSE.
+**Ruled 2026-11-28 (Meng, typed in chat; landed in #901), border colour:** his last point, that the dark look's horizontal wires and the box border differ in brightness, was not an optical illusion, and he ruled on a page that showed a TRUE box's border in its state ink and in the wire's colour, verbatim: "a true box's border should use the wire's colour, so the current reads as one colour".
+Measured 2026-11-28 from the palettes by relative luminance, the difference was real: border `live` `#4ec97a` 0.448 against the live wire `wireMade` `#7ee39c` 0.618 on the dark look (contrast 1.34:1, the wire brighter), and `#1a7f37` 0.157 against `#0f5c2a` 0.079 on the light look (1.60:1, the wire darker).
+What the code does: the thick top half of a TRUE leaf, plain or presumed, is stroked with the stroke of the wire the renderer draws into that box, the wire that ends at the box's in-port, taken from `links.drawn`, which calls `wireStroke` for every wire except the lifted wire out of a FALSE negated leaf, so the two cannot drift.
+That is `wireMade` in a made circuit, `wireMadeProvisional` where the making rests on assumptions, `wireClosed` where the circuit is not complete, and `wireStreamer` where the leader has not arrived and the box conducts on its own, and also where section 22 caps a connector at a streamer, which it does for the connectors beside any element of a series that conducts only on a presumption or an assumption (a presumed box, or a group holding one), and for the fan curve into an OR rung that does, so the first box of such an OR rung shows slate whether or not it is the presumed one, and a box fed by such a connector shows slate even in a made circuit (a presumed box that is first in the top-level series and fed by the rail is not capped, and keeps `wireMadeProvisional`); the strongest flow wins if several wires end there.
+The one case where the half is not the wire's own stroke is an open wire into the box, decided below.
+Where no wire with a flow is drawn into the box (current display off, or nothing ending at its in-port) the half keeps `pal.live`.
+The decision's own box does have a wire drawn into it, the rail out of the body, and follows it.
+Not changed: the thick bottom half of a FALSE leaf under a NOT and the wire to its NOT (the `dead` ink), the wash, the text ink, the thin UNKNOWN border, a folded group's all-round border (`pal.live`; unsettled), the outline look and the ink theme.
+Border contrast against the page and against the box's own fill, computed 2026-11-28 by a script from the palettes (WCAG relative luminance), now for each ink the border can take, light look then dark look:
+`live` (before; kept where no wire is drawn into the box) 5.08 and 4.52, then 7.82 and 5.87;
+`wireMade` 8.13 and 7.24, then 10.48 and 7.87;
+`wireClosed` 17.22 and 15.34, then 13.20 and 9.92;
+`wireStreamer` 3.88 and 3.45, then 6.45 and 4.84;
+`wireMadeProvisional` 3.16 and 2.82, then 4.02 and 3.02;
+`wireOpen` and `wireOpenPanel`, the inks a TRUE box's half no longer takes (decision below), against the box's own fill only, recomputed 2026-11-29 from `palette.ts` with the same formula: `wireOpen` 1.25 on the light look and 1.50 on the dark look, `wireOpenPanel` 2.31 and 1.95, all under the table's lowest figure, 2.82; the half takes `wireStreamer` there instead, 3.45 and 4.84.
+What the ruling brings and he did not choose: a TRUE box on a path that does not complete has a border of `wireClosed`, near-black on the light look and near-white on the dark look, and not green; a TRUE box the leader has not reached has the streamer's slate, and so does one whose only wire in is an open one (decision below); and a TRUE box in a circuit that rests on assumptions, other than one fed by a connector that section 22 caps (slate, above), has the muted `wireMadeProvisional` green, whose contrast against the box's own fill is 2.82:1 on the light look, below the 3:1 usually asked of a line that carries meaning.
+**Decided by Claude 2026-11-29, pending Meng's review (not a ruling; landed in #901), a TRUE box fed only by an open wire:** an independent code review found that the rule above gave such a box the open wire's own grey.
+The case is `implies(a UNKNOWN, b TRUE)` with current shown (`implies(a FALSE, b TRUE)` draws the same open wire into b, because the leader stops at a settled FALSE as it does at an unknown one): the requirement box is TRUE and the one wire into it is open, so its thick half was `wireOpen` (`#d6dadd` on the light look, `#4a4f57` on the dark look) at 3.4 px, a faint bar on the box's own green wash.
+Counted 2026-11-29 in the visa and joint call-panel layouts that `box-wire-ink.test.ts` draws, which the test now requires to contain such a box: one or two TRUE boxes in each (2 of the 11, 2 of the 7, 2 of the 5 and 1 of the 4 TRUE boxes that draw a thick half; a TRUE box under a NOT draws none) are fed only by an open wire, there `wireOpenPanel`.
+An open wire does not mean the circuit is not made: in `OR[AND[q FALSE, OR[AND[y TRUE, z FALSE], w TRUE]], r TRUE]` the circuit is made (through r), and y is TRUE and fed only by an open wire, so it is drawn slate; the test `an open wire does not mean the circuit is unmade` pins it.
+What the code does: where the wire into a TRUE leaf is an open one, the test being the wire's flow (`open`) and not its ink, so `wireOpen` and `wireOpenPanel` are both caught, the half takes the stroke of `wireStreamer`, the slate a box that conducts on its own already wears when the leader has not arrived, because an open wire means the leader has not arrived and no box beside this one is closed, which is what that colour already says.
+Its contrast against the box's own fill, 3.45 on the light look and 4.84 on the dark look, is above the table's lowest figure, 2.82 (`wireMadeProvisional` on the light look), where the open inks are below it (list above).
+Not changed: the NOT circle, whose fill and ring are the wires' colours as ruled below, so an open wire still gives the open wire's grey there (the rows and the list of faint cases below record it); every other ink in the list above; the outline look and the ink theme.
+Pins: `box-wire-ink.test.ts`, "implies(a UNKNOWN, b TRUE)", the hand-built open-wire test (with and without panels) and the open-wire case of `everyHalfFollowsItsWire`.
+**Ruled 2026-11-28 (Meng, typed in chat; landed in #901), the NOT circle:** he first said he was "a bit on the fence" about drawing the circle in its wire's colour, "because we do want the NOT circle to illustrate semantics of \"here we reverse the value of what comes in\"", was shown four candidates, and ruled, verbatim: "Fill in the incoming wire's colour, Ring in the outgoing wire's. because surrounding = encapsulation = function parens = ring; the inner colour represents the \"inner value\" that gets transformed".
+His reason, in short: the ring surrounds, as function parentheses do, so it is the result; the fill is the inner value that the NOT transforms.
+What the code does, in the weight look (every palette but `INK_PALETTE`): the fill of a NOT circle is the stroke of the wire drawn into the circle, and its ring is the stroke of the wire drawn out of it, for every circle the renderer draws, a NOT round a group included.
+Both come from `links.drawn`, the one place that says how a wire is stroked, which also draws every wire and gives a TRUE box's half line its colour (except where the wire into the box is open, decided above), so the circle cannot drift from its wires; the wire into the circle of a negated FALSE leaf is the one drawn in `pal.dead`, so that circle's fill is `pal.dead`.
+Decided by Claude 2026-11-28, pending Meng's review, not part of his ruling: a side with no wire drawn keeps today's colour for that part (the value fill, `inverterStroke`), and with neither drawn (current display off) the circle is today's element byte for byte, as it is in the outline look and the ink theme.
+Decided by Claude 2026-11-28, pending Meng's review, not part of his ruling: the ring is 2.4 px, drawn inside today's outer edge (centre radius 4.55 against 5, so the outer radius, 5.75, and the centre are unchanged and the layout is untouched); the fill disc inside it is 6.7 px across.
+Contrast, computed 2026-11-28 by a script from the circles the renderer draws, ring against the page and fill against ring, light look then dark look:
+NOT(FALSE) alone and in a made circuit: ring 8.13 and fill 1.42, then ring 10.48 and fill 1.06;
+presumed NOT(FALSE), where the circuit rests on the presumption (the value in `defaults` with provenance `default`; recomputed 2026-11-29 from the emitted circle): ring 3.16 and fill 1.81, then ring 4.02 and fill 2.46, both fills above 1.5; an earlier version of this list put presumed NOT(FALSE) with the plain case, but measured it on a value supplied as an answer carrying a `default` tag, which is not a presumption;
+NOT(FALSE) in a circuit that does not complete: 17.22 and 3.00, then 13.20 and 1.34;
+NOT(FALSE) the current has not reached: 3.88 and 1.48, then 6.45 and 1.53;
+NOT(TRUE) and a NOT round a true group: 1.41 and 12.25, then 2.00 and 6.61;
+a NOT round a false group: 8.13 and 5.78, then 10.48 and 5.24;
+NOT(UNKNOWN): 1.41 and 1.00, then 2.00 and 1.00;
+NOT(UNKNOWN) the reader has assumed false: 3.16 and 1.00, then 4.02 and 1.00.
+What the ruling brings and he did not choose: where the wire out is not lit, the ring is the open wire's faint grey (1.41:1 against the page on the light look, 2.00:1 on the dark look), and a NOT(UNKNOWN) circle, whose fill is the same grey, is that faint, where today's is a white circle with a dark outline (17.22:1 between fill and outline on the light look); and where the two wires are alike in brightness the fill and the ring read as one disc.
+The cases with a fill to ring figure under 1.5:1 are NOT(FALSE) in a made circuit (1.42 on the light look, 1.06 on the dark look), NOT(FALSE) in a circuit that does not complete on the dark look (1.34), NOT(FALSE) the current has not reached on the light look (1.48), and NOT(UNKNOWN), both the plain case and the assumed one (1.00 in both looks).
+The pins are `ts-shared/ladder-svg/test/box-halves.test.ts`, `ts-shared/ladder-svg/test/box-wire-ink.test.ts`, `ts-shared/ladder-svg/test/bubble-ink.test.ts`, `ts-shared/ladder-svg/test/border-weight.test.ts` and `ts-shared/ladder-core/test/negated-leaf.test.ts`.
 
 Combinator highlighting: when one branch of an OR is true while siblings are unknown/false, show the circuit **closed over** the true element and **stopped** by false ones. True/false lines are drawn against the _inner_ element (margins-aware), per §5.7.
 
@@ -535,11 +602,51 @@ Orthogonal to T/F/U:
 | state                  | contact                         | meaning                                                                               |
 | ---------------------- | ------------------------------- | ------------------------------------------------------------------------------------- |
 | known-true             | closed bump                     | current flows                                                                         |
-| known-false            | open gap                        | current stopped _here, now_                                                           |
+| known-false            | dead ink, no break glyph        | current stopped _here, now_                                                           |
 | unknown                | grey passthrough                | value not yet supplied — **may still matter**                                         |
-| **eliminable** _(new)_ | ghosted/dashed box, broken rail | value **cannot matter**: flipping it never changes the output over the region in view |
+| **eliminable** _(new)_ | ghosted/dashed box, fan and tag | value **cannot matter**: flipping it never changes the output over the region in view |
 
-`eliminable ≠ known-false`: a false leaf could flip and change the result; an eliminable leaf is a don't-care — the function's **Boolean difference** w.r.t. it is identically zero. Render: dashed ghost box, reduced opacity, an open-contact break on the rail, optional "otiose" tag.
+`eliminable ≠ known-false`: a false leaf could flip and change the result; an eliminable leaf is a don't-care — the function's **Boolean difference** w.r.t. it is identically zero. Render: dashed ghost box and fan, reduced opacity, and the tag "otiose — always open" over the box of a leaf or folded group; no open-contact break (rulings below).
+
+**Ruling (Meng, 2026-11-27, typed in chat), leaf limb:** open-contact break dropped for FALSE leaves (this includes a folded group pinned FALSE, which is drawn as one box and so takes the leaf path); notes verbatim: "i wonder if we can do without the open-contact break; the colour should be sufficient to indicate that the current stops." (typed with a leading "oh. ", dropped here) and, next, "if we need to update the official ladder diagrams codebase to omit the open contacts, please assign that"; condition kept at the time, and ended by the eliminable limb below: an ELIMINABLE rung on an OR fan still drew its ghost break (a leaf, a folded group, a NOT or an IMPLIES), because the ruling was about FALSE.
+
+**Parent-node limb, decided by Claude 2026-11-27, pending Meng's review (not a ruling):** Meng asked, as a question, "Do you reckon we could get rid of open contacts over parent nodes as well?", and the question was taken as a direction the same day, so a dead parent rung (a NOT whose negand is true, or an IMPLIES) draws no break on the OR fan either; revertible alone: restore the dead branch of the fan-site condition in `layout.ts` (`m.state === "dead" && !m.ownBreak`, with `Measured.ownBreak` set by `leafBox`), which leaves the leaf limb as ruled: a dead leaf and a folded group pinned FALSE stay without a break; that revert is no longer a one-branch restore, because the eliminable limb below removed the fan-site emitter whole, so it now means re-adding the emitter for dead rungs.
+
+**Ruling (Meng, 2026-11-27, typed in chat), eliminable limb:** open-contact break dropped for the ELIMINABLE ghost as well, so no scene draws one and the `open-contact` glyph role is gone from `ScenePrim`; note verbatim: "yeah, get rid of the open switch on the eliminable too."
+
+**Ruling (Meng, 2026-11-27, typed in chat), tag spacing:** the OR is spaced out vertically so the ghost's tag does not collide with the medial "or"; note verbatim: "speaking of the eliminable, though, we need to vertically space out the OR so it doesn't collide with the 'otios -- always open'." (his "otios" is the tag text "otiose — always open").
+
+**How the spacing is done, decided by Claude 2026-11-27, pending Meng's review (not a ruling):**
+A leaf or folded group in the `eliminable` state reports `Measured.tagBand`, which is `Geometry.TAG_BAND`: how far the ink of its tag reaches above its box.
+In pixels that is `TAG_RISE` (its own constant) plus the ascent of the tag's text, and the ascent comes from the one `OTIOSE_TAG_SIZE` that also sets the tag's drawn size; in the ASCII geometry the band is set by rule to two rows.
+The OR stack makes room for it.
+Under a medial inert the gap above the rung grows by the band and the inert keeps its place, so the tag has the new room to itself.
+Under a heading the heading's band grows by the band, mirrored below so the rail stays straight.
+An OR with no heading, a series and an IMPLIES rule pass up the band of what sits at their own top edge (a series by what its tallest sibling leaves uncovered, in TB only its first child's; a rule by what its height, at least that of the lamp pair, does not already cover), so a ghost that is the first rung of a nested OR, sits in a series rung, or is in the scope or requirement of a rule, clears the parent's "or" too.
+A NOT rung draws no tag and reserves nothing, and a ghost under no connective already has room in the ordinary gap.
+The ASCII band is two rows, because an odd count would put a stack's centre between rows.
+A scene with no eliminable rung is unchanged: 608 fixtures (600 seeded random trees, in both orientations) give the same `scene.size` and primitives, byte for byte, as at `a61da005e` (the merge of #895).
+Not revertible one at a time, because each commit builds on the one before: "ladder: pass the tag band through an IMPLIES rung; draw nothing for an unknown glyph role" conflicts with the commits after it in `layout.ts` and `ghost-tag.test.ts`, and "ladder: pin what the mutations left unpinned; one shared guard against a reinstated break" conflicts with them in `ghost-tag.test.ts`; reverted newest first, starting from the head of the branch, the whole series applies without conflicts (tested on that head, 2026-11-28).
+The rule commit also carries the exhaustive glyph renderer in `svg.ts`, the removal of `DESCENT_RATIO` and a comment in `types.ts`, none of which is about the band.
+
+**Tag fit, decided by Claude 2026-11-28, pending Meng's review (not a ruling):**
+An eliminable box is at least as wide as its tag, so the tag lies over the box.
+Before that, a ghost label under about 12 characters made a box narrower than its 123 px tag (under `estimateMetrics`: 7.84 px a character plus 28), and a fan curve could cross the overhang; the tag band made some of those cases worse, not only left them as they were.
+Measured as the gap between the tag's ink and a fan curve, negative meaning overlap: in a sweep of 432 scenes (4 shapes of OR, 9 ghost labels of 1 to 16 characters, 6 neighbour labels, LR and TB; the shapes are in `ghost-tag.test.ts`) the ghost's own curves, each sampled at 201 points, crossed the tag in 112 scenes at `a61da005e` (−5.50 to −0.92) and in 118 at the first tag-band commit (−5.50 to −0.48): 6 of the 118 are new (three scenes, each in LR and TB; +0.46 to +1.89 becoming −1.70 to −0.48), 16 scenes that already overlapped got deeper by more than 0.05 px, and the clearance of the ghost's own curves rose in none of the 432 scenes (at any threshold) and fell by more than 0.05 px in 156; they cross it in none now.
+In a fuzz of 1,300 ghost tags in 900 seeded random trees the tag crossed some curve 168 times at `a61da005e`, 170 at the first tag-band commit (9 new: +0.03 to +12.92 becoming −5.37 to −0.95) and 14 now (one new: +12.92 becoming −2.28), and another ghost's tag 12 times at the first tag-band commit and never now.
+The cost is that a ghost with a short label is a wide, mostly empty box (four characters: 123 px where it was 59).
+Revertible alone: the commit "ladder: widen an eliminable box to its tag", which reverts cleanly on the head (tested 2026-11-28).
+
+Limits, all silent (the scene draws without error), measured under `estimateMetrics` as the gap between two inks in px, negative meaning overlap, in the same 1,300-tag fuzz:
+in TB, a series connector passes through the tag of a ghost leaf that is not first in its column, because the wire enters the box from above where the tag is: 246 of 662 TB tags at `a61da005e` (and 3 LR tags), 243 at the first tag-band commit, 239 now; this change does not address it;
+a ghost leaf directly under a NOT shares its band with the NOT label (−7.0 px; 71 of the 1,300 tags overlap some NOT label);
+the `typically` tag, and the `assumed` tag drawn at the same offset, have the collision the otiose tag had (measured for `typically`: −10.08 px under a medial "or"), left alone so that a scene with no ghost stays identical;
+a call panel builds its own measure and does not pass a band up, and a ghost inside a panel has its tag printed over the panel's name ("▾ is creditworthy a"): −11.00 px, the tag's whole height, because the tag's baseline and the name's are the same line (85.0 in the scenes where the panel is first, 152.2 under an "or"); eight scenes (a 23-character ghost alone in the panel, beside another rung, in a series, and under an "or"; LR and TB), identical at `a61da005e`, the first tag-band commit and now;
+the geometry of a scene now depends on its states, so the applicants' panel of the s 415 figure is not coordinate-identical to the court's (the deception OR is one band taller and its rungs sit 8.8 px farther from the axis), and §15.3's "one geometry tree under two contexts" holds for the tree and not for the coordinates: the stacking in the `s415-diff.svg` figure is unaffected, but its bytes change, and an overlay of one panel on the other would not line up.
+
+**A decision for later, not made (Claude, 2026-11-28):**
+An opt-in `ViewSpec` field, off by default, could reserve the band on every panel of a comparison, so that two readings of one tree share their coordinates; about ten lines and a test, and no existing scene changes.
+The other way, reserving the band for every leaf and folded group whether or not it is a ghost, so geometry never depends on state, was measured and rejected, though the numbers depend on the tree generator: on one generator of 600 seeded random trees it makes 105 of 290 LR scenes taller (median +70.3 px among them, at most +298.9) and 98 of 310 TB scenes (median +52.7, at most +263.7), and an independent review's generator gave 293 of 600 LR scenes (median +70.3, at most +334.0) and 299 of 600 TB (median +87.9, at most +421.9), not re-run here; on either, about a third to a half of the scenes grow, by tens of pixels or more, and every existing figure and golden would move.
 
 ### 15.2 Source of the flag (both respect the pure-core boundary, §3.2)
 
@@ -548,7 +655,7 @@ Orthogonal to T/F/U:
 
 ### 15.3 Minimisation / diff overlay (extends §13.7's "annotated print mode")
 
-Render one geometry tree under two contexts (two interpretations, two fact-assignments, or before/after a minimisation pass) and mark which rungs changed state — especially which went **eliminable**. The headline artifact: two stacked panels of one circuit, the disputed rung live in one and ghosted in the other. The visual proof of a surplusage argument — and a strong poster (target D).
+Render one geometry tree under two contexts (two interpretations, two fact-assignments, or before/after a minimisation pass) and mark which rungs changed state — especially which went **eliminable**. The headline artifact: two stacked panels of one circuit, the disputed rung live in one and ghosted in the other. (Since 2026-11-27 the two panels are no longer coordinate-identical, because a ghost's tag takes room; see the limits in §15.1.) The visual proof of a surplusage argument — and a strong poster (target D).
 
 Worked SVG + generator (hand-rolled, pre-`ladder-core`): `~/src/legalese/sandbox/mengwong/layman/cheating-415-ladder.{svg,py}`.
 
@@ -719,10 +826,10 @@ stay linear). One reading: boxes + spine are rigid structure, curves are flow.
 - Scene IR gains `{ kind: 'curve'; from; c1; c2; to }`; `hCurve(from, to, state)`
   builds it (tangent `t = clamp(max(0.6·|dx|, 0.35·|dy|), 22, 60)`); svg emits a
   `<path>` (class `lad-wire`, so it still fades on FLIP).
-- An eliminable rung's in-curve is dashed/ghosted with the open-contact break glyph at
-  the curve's parametric midpoint (`cubicMid`). **A dead rung no longer takes its break
-  here** — see §26: the break is drawn at the leaf that actually failed, and the fan
-  suppresses its own when the rung already drew one.
+- An eliminable rung's curves are dashed/ghosted and carry **no break glyph**: Meng
+  dropped it for the ghost on 2026-11-27, as he had earlier that day for a dead rung — see
+  the rulings in §15.1. **No rung takes a break here, and none anywhere**; a dead rung took
+  one at the leaf that actually failed until then (§26.1).
 - Curves carry the rung's `state` colour. This bullet used to read "green live / grey
   unknown / ghost dead", which was **wrong in two directions at once** and is corrected
   in §26: `dead` had no colour of its own at all (it fell through to the unknown grey),
@@ -763,7 +870,7 @@ stay unknown.
 
 **Next (P1): current flow.** The energization pass (DESIGN discussion): propagate
 current from the source — closed paths drawn **thick + dark**, open ones thin + light,
-the FALSE break-glyph at the stop — so cycling values visibly closes the circuit, and
+the FALSE break-glyph at the stop (dropped 2026-11-27, §15.1) — so cycling values visibly closes the circuit, and
 satisfied-OR siblings ghost as don't-cares. Binary closed/open (UNKNOWN = open) per the
 box-model spec.
 
@@ -837,6 +944,7 @@ Verified: `not-nested` — `not(And[registered, not(Or[sat, submitted])])`, lead
 to the inner bubble, thin between the bubbles, thick past the outer one.
 
 Since 2026-10-05 the bubble is also filled with the NOT's output value, green when the NOT holds and red when it fails, on screen and in dark; in print it is near-black when the NOT holds and light grey when it fails (§27.2, Meng's ruling).
+Since #901, that value fill is what is drawn only in print, in the outline look and whenever current display is off: on the light and dark looks with current shown, the circle's fill is the wire into it and its ring the wire out of it (§6, Meng's ruling).
 
 _Alternatives (not chosen): **evaluate-aside** — pull the negand off the main rung as
 a sub-circuit driving a normally-closed contact (relay-accurate, more layout); **De
@@ -1339,12 +1447,12 @@ One source on the left. **Two sinks** on the right. The requirement's verdict th
 **And now count the lamps.** Every outcome the rule has is legible from which lamp is lit, with
 no extra ink and — crucially — **no bypass**:
 
-| Scope     | Requirement   | Green   | Red     | Reading                                                          |
-| --------- | ------------- | ------- | ------- | ---------------------------------------------------------------- |
-| ✗ open    | _not reached_ | dark    | dark    | **N/A** — the rule never bit. The break is visible IN THE SCOPE. |
-| ? unknown | ?             | dark    | dark    | **undetermined** — nothing is asserted yet                       |
-| ✓ closed  | ✓ closed      | **LIT** | dark    | **complies**                                                     |
-| ✓ closed  | ✗ open        | dark    | **LIT** | **IN BREACH**                                                    |
+| Scope     | Requirement   | Green   | Red     | Reading                                                           |
+| --------- | ------------- | ------- | ------- | ----------------------------------------------------------------- |
+| ✗ open    | _not reached_ | dark    | dark    | **N/A** — the rule never bit. The scope is drawn in the dead ink. |
+| ? unknown | ?             | dark    | dark    | **undetermined** — nothing is asserted yet                        |
+| ✓ closed  | ✓ closed      | **LIT** | dark    | **complies**                                                      |
+| ✓ closed  | ✗ open        | dark    | **LIT** | **IN BREACH**                                                     |
 
 This is the whole reason the two-sink form is better than anything above it. §25.3 had to
 _special-case_ vacuity — grey the panel, stamp `N/A`. Here **N/A is simply "no current left the
@@ -1352,8 +1460,9 @@ scope"**, and the reader sees exactly _where_ it stopped. Nothing has to be draw
 nothing has to be suppressed either. The pedantry problem dissolves rather than being managed.
 
 _(N/A and "undetermined" are both dark lamps, and they are distinguished the same way a lawyer
-distinguishes them: by looking at **where the break is**. A scope that is definitively `✗` shows a
-clean open contact — tested, and it did not bite. A scope that is `?` is grey — not yet asked.)_
+distinguishes them: by looking at **the ink of the scope**. A scope that is definitively `✗` is drawn
+in the dead ink — tested, and it did not bite. A scope that is `?` is grey — not yet asked. Until
+2026-11-27 the first also showed a clean open-contact break; the ruling in §15.1 dropped it.)_
 
 **The polarity toggle is no longer needed.** The first draft made the citizen and the Bad Man
 read _different diagrams_. They now read the **same** diagram and simply care about different
@@ -1579,10 +1688,10 @@ byte-identical SVG to a never-asked one**. Step 4's seam-S8 palette extraction (
 carried the defect forward faithfully — `DARK_PALETTE`, added there, set `dead` to `inert`'s
 grey too, and `palette.test.ts` gained a test _asserting_ the byte-identity as "a
 pre-existing fact", with a note to whoever wired the state up. This is that. That contradicted §6 ("known false → gap / open contact" vs
-"unknown → plain pass-through box"), §15.1's four-state table, and §18's curve-colour bullet —
-and it broke something load-bearing: §25.4 distinguishes **N/A** from **undetermined** purely
-by _where the break is_ ("a scope that is definitively ✗ shows a clean open contact… a scope
-that is `?` is grey"). With one grey and no break, the two-lamp form had lost its only way to
+"unknown → plain pass-through box"; as then worded, see §15.1), §15.1's four-state table, and §18's curve-colour bullet —
+and it broke something load-bearing: §25.4 distinguished **N/A** from **undetermined** purely
+by _where the break was_ ("a scope that is definitively ✗ shows a clean open contact… a scope
+that is `?` is grey"; as then worded, see §15.1). With one grey and no break, the two-lamp form had lost its only way to
 say which of those a reader was looking at. The ASCII carrier had honoured the design all
 along (`✓ / ✗ / ?`, §24.3); the SVG had not.
 
@@ -1593,9 +1702,11 @@ question faintly, a don't-care fainter still. **On screen `dead` is a mild red**
 slate, with red withheld because red belongs to the breach lamp and a false atom is very often
 the _good_ outcome — an exception that did not apply. The mild red keeps that distinction: it
 is paler and browner than `coilRed`, so a false box does not read as a breach. Print
-(`INK_PALETTE`) and dark (`DARK_PALETTE`) are unchanged. And a dead leaf draws the §15.1 **open gap** at its own out-port, offset clear of
-the box, so the break sits where the current actually stopped rather than on some enclosing
-group. `Measured.ownBreak` stops the OR fan double-reporting the same failure.
+(`INK_PALETTE`) and dark (`DARK_PALETTE`) are unchanged.
+Since 2026-11-28 (§6) the light and dark looks draw a FALSE box with no border, so that stroke ink shows only on a presumed (dotted) FALSE box and in the ink look and, since #901, on the thick bottom half of a NOT(FALSE) leaf; the wash carries the value.
+A dead leaf also drew the §15.1 **open gap** at its own out-port, offset clear of
+the box, with `Measured.ownBreak` stopping the OR fan double-reporting the same failure.
+That gap was dropped on 2026-11-27 (§15.1): the ink above is now the whole cue, and `ownBreak` and `NOT_BREAK_ROOM` went with it.
 
 ### 26.2 `ViewSpec.grounding` — choosing the epistemics, visibly and reversibly
 
@@ -1606,9 +1717,9 @@ library's own `holds` / `presumed` eliminators. Two invariants keep it from dege
 a global truth-value hack:
 
 1. **Collapse at the eliminator, never in the data.** `layout` computes the honest Kleene
-   values _and_ a second grounded map. Honest values drive **render state** — box ink, the
-   open-contact break; grounded values drive **conduction** — energize, lamps, `complete`. An
-   assumed atom therefore still draws grey and unbroken, and §25.4's read-off survives.
+   values _and_ a second grounded map. Honest values drive **render state** — box ink; grounded
+   values drive **conduction** — energize, lamps, `complete`. An assumed atom therefore still
+   draws grey, and §25.4's read-off survives.
 2. **It defaults for silence; it never overrules speech.** Grounding fills only atoms with no
    stated value. An author who wrote `holds p` here and `presumed q` there has chosen per use
    site, and this knob cannot reach that. (The spec assigns them by polarity — `presumed` for
@@ -1634,8 +1745,8 @@ answers), an answer always wins, and withdrawing presumptions touches no answer.
 
 A circuit can be complete on atoms nobody answered. `provisional` reports that, and renderers
 soften accordingly: a made circuit goes **muted** green rather than the §20 made-green, a lit
-lamp goes **hollow and dashed** rather than filled and bold, and a presumed-FALSE break takes
-§22's fine dash. The lamp case is not optional polish — an `Implies` body is never `complete`
+lamp goes **hollow and dashed** rather than filled and bold. (A presumed-FALSE break used to take
+§22's fine dash too; no break is drawn for a FALSE element since 2026-11-27, §15.1, and the box keeps the dash.) The lamp case is not optional polish — an `Implies` body is never `complete`
 (it has two sinks), so the wire treatment can never fire on a _rule_, which is exactly the
 diagram where a knob can carry a reader from "undetermined" to a lit IN BREACH lamp with no
 new facts.
@@ -1676,9 +1787,9 @@ It is §16's fold model applied to calls, and it gives a folded call §16.1's Ti
 
 As built:
 
-- **Shape.** A panel is a filled rounded box measured like the NOT scope frame (§21): padding on every side, a name band at the top mirrored at the bottom so the ports sit on the panel's own axis, and wire stubs from the panel's edge to its contents (`measurePanel`, `ts-shared/ladder-core/src/layout.ts:1072`).
+- **Shape.** A panel is a filled rounded box measured like the NOT scope frame (§21): padding on every side, a name band at the top mirrored at the bottom so the ports sit on the panel's own axis, and wire stubs from the panel's edge to its contents (`measurePanel`, `ts-shared/ladder-core/src/layout.ts:1092`).
   It is at least as wide as its name.
-  The constants are `PANEL_PAD_X`, `PANEL_PAD_Y`, `PANEL_LABEL` and `PANEL_FONT` in `PIXEL_GEOMETRY` (`layout.ts:110-113`) and `ASCII_GEOMETRY` (`ascii.ts:92-95`); the ASCII carrier draws the panel's outline and name.
+  The constants are `PANEL_PAD_X`, `PANEL_PAD_Y`, `PANEL_LABEL` and `PANEL_FONT` in `PIXEL_GEOMETRY` (`layout.ts:119-122`) and `ASCII_GEOMETRY` (`ascii.ts:92-95`); the ASCII carrier draws the panel's outline and name.
 - **Name.** The call's wire label, prefix-normalised and without backticks, prefixed `▾`: `` `is creditworthy` OF a `` on the wire reads `is creditworthy a` (`callLabel` in `ts-shared/ladder-core/src/viz-adapter.ts`).
   It is not the call as the drafter wrote it; in leaf mode the same call is one box showing its wire label as it is, backticks and `OF` included.
   Clicking the name folds the panel, which is an ordinary `foldSet` fold; folded, it is §16's placeholder, whose `▸` opens it again and whose box takes a value click.
@@ -1687,9 +1798,9 @@ As built:
   Rule boxes keep `boxFill`: white on screen, so the terms are the lightest surface on the page.
   On screen the step is 4.5 lightness points from 95, reproducing the approved page (`palette.ts:228-233`); print and dark keep the same order (`palette.ts:266-270`, `:318-326`).
 - **Open wire on a shaded backdrop.** The plain open-wire ink nearly disappears on the backdrop, so a diagram with panels draws open wire in `wireOpenPanel`, and a diagram without panels is byte for byte as before.
-- **A value on a call is set aside while its panel is open** (`dropOpenPanels`, `layout.ts:1042`).
+- **A value on a call is set aside while its panel is open** (`dropOpenPanels`, `layout.ts:1062`).
   A value on a group is an override (§19); on an open panel it would make the circuit conduct through contents that say otherwise, so it holds only while the panel is folded.
-  While it holds, current follows it: a folded call or group carrying a value conducts by that value, as a leaf does, and not by its hidden contents (`energize`, `layout.ts:462-514`; fixed 2026-10-06, when a folded call pinned TRUE drew green while the circuit stopped at it, and one pinned FALSE drew red with the circuit made straight through it).
+  While it holds, current follows it: a folded call or group carrying a value conducts by that value, as a leaf does, and not by its hidden contents (`energize`, `layout.ts:468-520`; fixed 2026-10-06, when a folded call pinned TRUE drew green while the circuit stopped at it, and one pinned FALSE drew red with the circuit made straight through it).
 - **One click, every copy.** A click on a term sets, or clears, the value on every box with the same `atomId` and no other (`spreadValue`, also in `viz-adapter.ts`), so the `a` inside `is creditworthy a` and the caller's own `a` change together, and `b`'s copy does not.
   Which boxes share an `atomId` is `WHERE-INLINING-SPEC.md` §10.1's identity rule.
 - **Wires stay outside panels they do not enter.** An OR whose branches draw panels routes its fan clear of them (`ladder-core/test/call-panels.test.ts`, "no wire runs through a panel it neither starts nor ends at").
@@ -1698,8 +1809,9 @@ As built:
 
 **Ruled by Meng, 2026-10-05**, in chat: _"When a NOTted term is set to red let’s fill the exit circle with a green and vice versa"_.
 
-As built: the layout puts the NOT's own output value on its inverter glyph, read from the honest three-valued evaluation like box ink and never from a grounding assumption (§26.2), and omits it while unknown (`layout.ts:916-926`).
-The renderer fills the bubble `inverterTrue` when the NOT is TRUE (its term is FALSE), `inverterFalse` when the NOT is FALSE (its term is TRUE), and the old `inverterFill` while unknown (`ladder-svg/src/svg.ts:175`).
+As built: the layout puts the NOT's own output value on its inverter glyph, read from the honest three-valued evaluation like box ink and never from a grounding assumption (§26.2), and omits it while unknown (the `Not` branch of `measure` in `ladder-core/src/layout.ts`, where it pushes the `inverter` glyph).
+The renderer fills the bubble `inverterTrue` when the NOT is TRUE (its term is FALSE), `inverterFalse` when the NOT is FALSE (its term is TRUE), and the old `inverterFill` while unknown (`prim` in `ladder-svg/src/svg.ts`, the `inverter` role of the `glyph` case).
+That is what it draws in print, in the outline look and when no wire is drawn to the circle; on the light and dark looks with current shown the fill is the wire into the circle and the ring the wire out of it (§6, ruled 2026-11-28; landed in #901), and the table below gives the fields of the value fill only.
 
 | palette | `inverterTrue`      | `inverterFalse`                 | source               |
 | ------- | ------------------- | ------------------------------- | -------------------- |
