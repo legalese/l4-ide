@@ -551,17 +551,18 @@ const trueConducts = (vals: Map<NodeId, UBoolValue>, n: IRExpr): boolean =>
 const provisionalConducts = (ctx: Ctx, n: IRExpr): boolean =>
   trueConducts(ctx.gvalues, n) && !trueConducts(ctx.strict, n);
 
-/** A box drawn as a leaf and as TRUE: an atom or a constant, not a group (folded or not), a
- *  NOT, an implication or inert text, and in the `live` state, so that it wears the thick
- *  half line that is the mark of its own local closure. */
-const isTrueLeafBox = (ctx: Ctx, n: IRExpr | undefined): boolean =>
-  !!n &&
+/** An atom or a constant: not a group (folded or not), a NOT, an implication or inert text. */
+const isLeafKind = (n: IRExpr): boolean =>
   n.$type !== "And" &&
   n.$type !== "Or" &&
   n.$type !== "Not" &&
   n.$type !== "Implies" &&
-  n.$type !== "InertE" &&
-  renderState(ctx, n.id) === "live";
+  n.$type !== "InertE";
+
+/** A box drawn as a leaf and as TRUE, so that it wears the thick half line that is the mark
+ *  of its own local closure. */
+const isTrueLeafBox = (ctx: Ctx, n: IRExpr | undefined): boolean =>
+  !!n && isLeafKind(n) && renderState(ctx, n.id) === "live";
 
 /** Connector flow (DESIGN §20): reached by the leader -> 'closed'; else local closure
  *  nearby -> 'streamer'; else 'open'. `tentative` (DESIGN §22) caps a would-be
@@ -1262,15 +1263,21 @@ function measureAnd(e: And, ctx: Ctx): Measured {
       };
       // The open connector (DESIGN §20): the leader has not reached the wire, and a streamer
       // would be lit only because the box it runs INTO conducts on its own, while the wire
-      // comes out of a NOT that stops the current. Such a wire carries no current, so it is
-      // tagged `unfed` and the weight look draws it open, one open wire from the circle to
-      // the box; the box's thick line is the one mark of its closure. A box under a NOT, a
-      // group, a fold and a box that is not drawn TRUE are left as they were. The caller has
+      // comes out of a box or a NOT that passes nothing (a leaf that is FALSE or unanswered,
+      // a NOT that does not conduct). Such a wire carries no current, so it is tagged `unfed`
+      // and the weight look draws it open, one open wire from the element that stopped the
+      // current to the box; the box's thick line is the one mark of its closure. A wire out
+      // of a group, a fold or an implication, a box under a NOT, a group or a fold as the box
+      // it runs into, and a box that is not drawn TRUE are left as they were. The caller has
       // checked that the wire is a streamer and the leader has not arrived.
       const unfed = (i: number, next: IRExpr | undefined): boolean => {
         const s = source(i);
         return (
-          isTrueLeafBox(ctx, next) && tc(next) && s?.$type === "Not" && !tc(s)
+          isTrueLeafBox(ctx, next) &&
+          tc(next) &&
+          !!s &&
+          !tc(s) &&
+          (s.$type === "Not" || isLeafKind(s))
         );
       };
       const tag = (

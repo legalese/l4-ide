@@ -210,19 +210,126 @@ for (const [name, pal] of THEMES) {
 }
 
 for (const [name, pal] of THEMES) {
-  test(`${name}: the incomplete rung, TRUE, FALSE, TRUE: the connector into the last box is still a streamer (unchanged by the NOT-circle rule)`, () => {
+  test(`${name}: the incomplete rung, TRUE, FALSE, TRUE: the wire from the box that stops the current to the last box is one thin open wire`, () => {
     const svg = sceneToSvg(incomplete(), pal);
-    expectPieces(
-      svg,
-      pal,
-      ["closed", "closed", "streamer", "open"],
-      "incomplete",
-    );
+    expectPieces(svg, pal, ["closed", "closed", "open", "open"], "incomplete");
+    // the last box keeps the slate half line it had
     assert.deepEqual(half(svg, 4), { width: 3.4, ink: pal.wireStreamer });
+    assert.deepEqual(half(svg, 2), { width: 3.4, ink: pal.wireClosed });
   });
 }
 
-test("the outline look and the ink theme keep the streamer on the connector after a NOT that stops", () => {
+/** The widths of a rung's wires, left to right. */
+const widths = (body: IRExpr, vs: Partial<ViewSpec>) =>
+  wires(sceneToSvg(draw(body, vs), SCREEN_PALETTE)).map((w) => w.width);
+const A = (id: number) => leaf(id);
+const INERT = (id: number, text: string): IRExpr => ({
+  $type: "InertE",
+  id,
+  context: "InertAnd",
+  text,
+});
+
+test("what a wire that carries no current is, case by case (widths, left to right, light look)", () => {
+  // the source side passes nothing, the box it runs into is TRUE: the connector is open
+  assert.deepEqual(
+    widths(and(1, [A(2), A(3), A(4)]), {
+      valuation: val([2, T], [3, F], [4, T]),
+    }),
+    [3.4, 3.4, 1.1, 1.1],
+    "FALSE then TRUE",
+  );
+  assert.deepEqual(
+    widths(and(1, [A(2), A(3), A(4)]), { valuation: val([2, T], [4, T]) }),
+    [3.4, 3.4, 1.1, 1.1],
+    "UNKNOWN then TRUE",
+  );
+  assert.deepEqual(
+    widths(and(1, [A(2), A(3), INERT(9, "and"), A(4)]), {
+      valuation: val([2, F], [3, F], [4, T]),
+    }),
+    [3.4, 1.1, 1.1, 1.1, 1.1, 1.1],
+    "FALSE, inert text, TRUE: the wire under the text and the connector are open too",
+  );
+  assert.deepEqual(
+    widths(and(1, [A(2), A(3), A(4)]), {
+      valuation: val([2, T], [3, F]),
+      defaults: val([4, T]),
+      provenance: new Map([[4, "default" as const]]),
+    }),
+    [3.4, 3.4, 1.1, 1.1],
+    "FALSE then a presumed TRUE: nothing feeds it",
+  );
+  // a TRUE box the leader has not reached still lights its OWN out-wire, and the wire into it
+  // from another TRUE box (the streamers that join in the middle)
+  assert.deepEqual(
+    widths(and(1, [A(2), A(3), A(4)]), {
+      valuation: val([2, F], [3, T], [4, T]),
+    }),
+    [3.4, 1.1, 2.3, 1.1],
+    "FALSE, TRUE, TRUE: open into the first TRUE box, a streamer between the two",
+  );
+  assert.deepEqual(
+    widths(and(1, [A(2), A(3), INERT(9, "and"), A(4)]), {
+      valuation: val([2, F], [3, T], [4, T]),
+    }),
+    [3.4, 1.1, 2.3, 2.3, 2.3, 1.1],
+    "FALSE, TRUE, inert text, TRUE: the TRUE box lights the wire across the text",
+  );
+});
+
+test("what is not decided is unchanged: a wire out of a group or a fold, into a NOT, a group or an assumed box", () => {
+  const g = (id: number) => and(id, [A(id + 1), A(id + 2)]);
+  assert.deepEqual(
+    widths(and(1, [A(2), g(5), A(4)]), {
+      valuation: val([2, T], [6, F], [7, F], [4, T]),
+    }),
+    [3.4, 3.4, 1.1, 2.3, 1.1],
+    "a FALSE group as the source: its open out-wire, then a streamer into the TRUE box",
+  );
+  assert.deepEqual(
+    widths(and(1, [A(2), g(5), A(4)]), {
+      valuation: val([2, T], [6, F], [7, F], [4, T]),
+      foldSet: new Set([5]),
+    }),
+    [3.4, 3.4, 2.3, 1.1],
+    "a folded FALSE group as the source",
+  );
+  assert.deepEqual(
+    widths(and(1, [A(2), A(3), g(5)]), {
+      valuation: val([2, T], [3, F], [6, T], [7, T]),
+    }),
+    [3.4, 3.4, 2.3, 2.3, 1.1],
+    "a TRUE group as the box",
+  );
+  assert.deepEqual(
+    widths(and(1, [A(2), A(3), not(5, A(6))]), {
+      valuation: val([2, T], [3, F], [6, F]),
+    }),
+    [3.4, 3.4, 2.3, 1.1, 2.3, 2.3, 1.1],
+    "a NOT(FALSE), which conducts on its own, as the box",
+  );
+  assert.deepEqual(
+    widths(and(1, [A(2), A(3), A(4)]), {
+      valuation: val([2, T], [3, F]),
+      grounding: "open",
+    }),
+    [3.4, 3.4, 2.3, 1.1],
+    "a leaf that is TRUE only by the reader's assumption, drawn unanswered",
+  );
+  // live current capped at a streamer by a presumption keeps its width
+  assert.deepEqual(
+    widths(and(1, [A(2), A(4)]), {
+      valuation: val([2, T]),
+      defaults: val([4, T]),
+      provenance: new Map([[4, "default" as const]]),
+    }),
+    [3.4, 2.3, 2.3],
+    "the presumed rung",
+  );
+});
+
+test("the outline look and the ink theme keep the streamer on a connector that carries no current", () => {
   // current display is the same; only the weight look thins the connector
   for (const [name, pal] of THEMES) {
     const svg = sceneToSvg(stop(), pal, { boxState: "outline" });
@@ -233,4 +340,16 @@ test("the outline look and the ink theme keep the streamer on the connector afte
   const ink = wires(sceneToSvg(stop(), "ink"));
   assert.equal(ink[5]!.width, 2.3, "ink theme");
   assert.equal(ink[5]!.ink, INK_PALETTE.wireStreamer, "ink theme");
+  // and the same for the incomplete rung: the connector into the last box
+  assert.equal(
+    wires(sceneToSvg(incomplete(), "ink"))[2]!.width,
+    2.3,
+    "ink theme, incomplete",
+  );
+  assert.equal(
+    wires(sceneToSvg(incomplete(), SCREEN_PALETTE, { boxState: "outline" }))[2]!
+      .width,
+    2.3,
+    "outline look, incomplete",
+  );
 });

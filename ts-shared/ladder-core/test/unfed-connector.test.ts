@@ -1,19 +1,22 @@
 /**
  * `unfed`: a series connector that is a streamer for one reason alone, the box it runs into
- * conducts on its own, while it comes out of a NOT that stops the current (DESIGN §20, "the
- * open connector"). Meng, 2026-11-30, on the wire out of a NOT(TRUE) circle into a TRUE box: "it
- * might be safe to make that segment just thin all the way through so it doesn't look like
- * current is flowing out of the NOT circle."
+ * conducts on its own, while it comes out of a box or a NOT that passes nothing (DESIGN §20,
+ * "the open connector"). Meng, 2026-11-30, on the wire out of a NOT(TRUE) circle into a TRUE
+ * box: "it might be safe to make that segment just thin all the way through so it doesn't look
+ * like current is flowing out of the NOT circle"; then, on the same rule for a FALSE box before
+ * a TRUE one: "i take your recommendation".
  *
  * The tag is additive: `flow` on that wire is still `streamer`, so a carrier that does not read
  * it draws what it always drew, and a scene with no such wire is exactly what it was. What this
  * file defends:
  *
- *   1. the wire after a NOT that stops the current, into a TRUE leaf box, carries the tag, and
- *      its `flow` is untouched; so does the wire under inert text between the two;
- *   2. nothing else does: a lit NOT, a NOT that conducts on its own, a box that is not a plain
- *      TRUE leaf (a NOT, a group, a fold, an unknown box), a presumed circuit with live current,
- *      and a scene drawn with current display off.
+ *   1. the wire after a NOT that stops the current, or a FALSE or unanswered leaf, into a TRUE
+ *      leaf box, carries the tag, and its `flow` is untouched; so does the wire under inert text
+ *      between the two;
+ *   2. nothing else does: a lit NOT, a NOT that conducts on its own, an unreached TRUE box,
+ *      a wire out of a group or a fold, a box that is not a plain TRUE leaf (a NOT, a group, a
+ *      fold, an unanswered box, one TRUE only by assumption), a presumed circuit with live
+ *      current, and a scene drawn with current display off.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -150,20 +153,86 @@ test("a box that is not a plain TRUE leaf is left as it was: unknown, FALSE, a N
   );
 });
 
-test("live current into a presumed box, and a FALSE box before a TRUE one, are not tagged by the NOT-circle rule", () => {
+test("live current into a presumed box is not tagged", () => {
   const presumed = draw(and(1, [leaf(2), leaf(3)]), {
     valuation: val([2, T]),
     defaults: val([3, T]),
     provenance: new Map([[3, "default" as const]]),
   });
   assert.equal(tagged(presumed).length, 0);
-  const incomplete = draw(and(1, [leaf(2), leaf(3), leaf(4)]), {
-    valuation: val([2, T], [3, F], [4, T]),
+});
+
+test("a box that passes nothing before a TRUE leaf box: FALSE and UNKNOWN leaves are sources, and so is a presumed FALSE one", () => {
+  const rung = (vs: Partial<ViewSpec>) =>
+    tagged(draw(and(1, [leaf(2), leaf(3), leaf(4)]), vs));
+  const falseThen = rung({ valuation: val([2, T], [3, F], [4, T]) });
+  assert.equal(falseThen.length, 1);
+  assert.equal(falseThen[0]!.flow, "streamer", "flow is untouched");
+  assert.equal(rung({ valuation: val([2, T], [4, T]) }).length, 1, "UNKNOWN");
+  assert.equal(
+    rung({
+      valuation: val([2, T], [4, T]),
+      defaults: val([3, F]),
+      provenance: new Map([[3, "default" as const]]),
+    }).length,
+    1,
+    "a presumed FALSE leaf",
+  );
+});
+
+test("an unreached TRUE box still lights its own wires: the streamers between two TRUE boxes are not tagged", () => {
+  const sc = draw(and(1, [leaf(2), leaf(3), leaf(4)]), {
+    valuation: val([2, F], [3, T], [4, T]),
+  });
+  const u = tagged(sc);
+  assert.equal(
+    u.length,
+    1,
+    "only the wire from the FALSE box into the first TRUE box",
+  );
+  const inert3 = draw(and(1, [leaf(2), leaf(3), inert(9, "and"), leaf(4)]), {
+    valuation: val([2, F], [3, T], [4, T]),
   });
   assert.equal(
-    tagged(incomplete).length,
+    tagged(inert3).length,
+    1,
+    "and not the ones across inert text after a TRUE box",
+  );
+});
+
+test("not decided, so not tagged: a wire out of a group, a fold or an implication; into a group, a fold, a NOT or an assumed box", () => {
+  const g = (id: number) => and(id, [leaf(id + 1), leaf(id + 2)]);
+  const count = (body: IRExpr, vs: Partial<ViewSpec>) =>
+    tagged(draw(body, vs)).length;
+  assert.equal(
+    count(and(1, [leaf(2), g(5), leaf(4)]), {
+      valuation: val([2, T], [6, F], [7, F], [4, T]),
+    }),
     0,
-    "this commit is the NOT-circle rule only",
+    "a FALSE group as the source",
+  );
+  assert.equal(
+    count(and(1, [leaf(2), g(5), leaf(4)]), {
+      valuation: val([2, T], [6, F], [7, F], [4, T]),
+      foldSet: new Set([5]),
+    }),
+    0,
+    "a folded group as the source",
+  );
+  assert.equal(
+    count(and(1, [leaf(2), leaf(3), g(5)]), {
+      valuation: val([2, T], [3, F], [6, T], [7, T]),
+    }),
+    0,
+    "a TRUE group as the box",
+  );
+  assert.equal(
+    count(and(1, [leaf(2), leaf(3), leaf(4)]), {
+      valuation: val([2, T], [3, F]),
+      grounding: "open",
+    }),
+    0,
+    "a leaf that is TRUE only by the reader's assumption",
   );
 });
 

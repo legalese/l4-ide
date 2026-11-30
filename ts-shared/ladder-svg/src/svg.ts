@@ -372,7 +372,9 @@ function prim(
           // the stroke `links.drawn` gives it there, so the two cannot drift, save in the
           // one case below: `wireMade` in a made circuit, `wireMadeProvisional` where the
           // making rests on assumptions, `wireClosed` where the circuit is not complete,
-          // `wireStreamer` where the leader has not arrived and the box conducts on its own.
+          // `wireStreamer` where the leader has not arrived, the box conducts on its own and the wire
+          // into it comes from current of its own (a wire out of an element that passes nothing
+          // is open, and the half is then the same slate: see below).
           // A box with no wire drawn into it (current display off, or nothing ending at its
           // in-port) keeps `pal.live`.
           // One exception, decided by Claude 2026-11-29, pending Meng's review (landed in
@@ -626,9 +628,9 @@ export function sceneToSvg(
         ? q.onward
         : undefined;
     // A connector the layout tagged `unfed` (it is a streamer only because the box it runs
-    // into conducts on its own, and the wire comes out of a NOT that stops the current) is
-    // drawn as an open wire in the weight look: the one open wire from the circle to the box,
-    // with no change of width or ink between them. The box's own half line keeps the streamer's
+    // into conducts on its own, and the wire comes out of a box or a NOT that passes nothing)
+    // is drawn as an open wire in the weight look: one open wire from the element that stopped
+    // the current to the box, with no change of width or ink between them (Meng, 2026-11-30). The box's own half line keeps the streamer's
     // slate, which it takes from an open wire (the open-wire exception, in `prim`).
     const flow =
       boxState === "weight" && q.unfed && q.flow === "streamer"
