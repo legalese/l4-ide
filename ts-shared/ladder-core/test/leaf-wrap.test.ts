@@ -326,6 +326,41 @@ test("degenerate options draw what they always drew", () => {
   );
 });
 
+test("a huge or infinite maxLines, and a cap of zero or below, end, and lose no word", () => {
+  const long = words(12);
+  for (const text of [
+    "a b",
+    "see xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx for more",
+    long,
+  ])
+    for (const w of [
+      wrap(50, Infinity),
+      wrap(50, 1e9),
+      wrap(0, Infinity),
+      wrap(0, 1e9),
+      wrap(-5, Infinity),
+      wrap(-1e9, 6),
+      wrap(0, 4),
+    ]) {
+      const t = label(draw(leaf(1, text), { leafWrap: w }), 1);
+      const ls = t.lines ?? [text];
+      assert.equal(ls.join(" "), text, `${text} under ${JSON.stringify(w)}`);
+      assert.ok(
+        ls.length <= text.split(" ").length,
+        "never more lines than words",
+      );
+    }
+  // a cap nothing can meet puts one word on each line, when the lines allow it
+  assert.deepEqual(
+    label(draw(leaf(1, "a b c"), { leafWrap: wrap(0, Infinity) }), 1).lines,
+    ["a", "b", "c"],
+  );
+  assert.deepEqual(
+    label(draw(leaf(1, "a b c"), { leafWrap: wrap(-5, 2) }), 1).lines?.length,
+    2,
+  );
+});
+
 /* --------------------------------------------------- the box, and its places */
 
 test("a taller box in a series sits on the same wire as its neighbours, whose size is unchanged", () => {

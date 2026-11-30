@@ -675,8 +675,11 @@ function wrapLabel(
     }
     return sorted[lo]!;
   };
+  // No label takes more lines than it has words, so a huge `maxLines` (even Infinity) ends
+  // the search at one word to a line instead of never.
+  const limit = Math.min(maxLines, m);
   let n = 2;
-  while (n < maxLines && narrowest(n) > wrap.maxTextWidth) n++;
+  while (n < limit && narrowest(n) > wrap.maxTextWidth) n++;
   const lines = fill(narrowest(n)).map(([i, j]) => words.slice(i, j).join(" "));
   // Guard for a metrics whose widths are not monotone in the words: never more than
   // `maxLines` lines, and the surplus joins the last, so no word goes missing.
