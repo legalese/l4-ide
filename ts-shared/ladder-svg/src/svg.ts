@@ -155,7 +155,7 @@ const THICK_STROKE = flowWidth("closed");
  *     the stroke.
  *  3. The thick half of a TRUE leaf is `live` only where no wire is drawn into the box, and
  *     where the wire into the box is an OPEN one (the leader has not arrived and nothing
- *     beside the box is closed) it is the streamer's slate, not the open wire's own grey,
+ *     beside the box is closed, or the wire is an unfed connector, DESIGN section 20) it is the streamer's slate, not the open wire's own grey,
  *     which is too faint on the box's wash (the open-wire exception: decided by Claude
  *     2026-11-29, pending Meng's review).
  *     The other lines keep their state ink: the thin UNKNOWN border, the all-round border of
@@ -372,13 +372,17 @@ function prim(
           // the stroke `links.drawn` gives it there, so the two cannot drift, save in the
           // one case below: `wireMade` in a made circuit, `wireMadeProvisional` where the
           // making rests on assumptions, `wireClosed` where the circuit is not complete,
-          // `wireStreamer` where the leader has not arrived and the box conducts on its own.
+          // `wireStreamer` where the leader has not arrived, the box conducts on its own and the
+          // wire into it is a streamer (a wire from a leaf box or a NOT that passes nothing, into
+          // a TRUE leaf drawn as a box, is open instead, and the half is then the same slate: see
+          // below).
           // A box with no wire drawn into it (current display off, or nothing ending at its
           // in-port) keeps `pal.live`.
           // One exception, decided by Claude 2026-11-29, pending Meng's review (landed in
           // PR 901): where the wire into the box is an OPEN
           // one (flow `open`: the leader has not arrived and nothing beside the box is
-          // closed; the circuit may still be made elsewhere) the half takes the streamer's
+          // closed, or the wire is an unfed connector, DESIGN section 20; the circuit may
+          // still be made elsewhere) the half takes the streamer's
           // slate and not the open wire's own grey, which against the box's own green wash is
           // 1.25:1 on the light look and 1.50:1 on the dark one (`wireOpenPanel`, in a
           // diagram with panels: 2.31 and 1.95), a bar too faint to read as a line. The test
@@ -624,7 +628,15 @@ export function sceneToSvg(
       FLOW_RANK[q.onward] > FLOW_RANK[q.flow ?? "open"]
         ? q.onward
         : undefined;
-    const flow = lifted ?? q.flow;
+    // A connector the layout tagged `unfed` (it is a streamer only because the box it runs
+    // into conducts on its own, and the wire comes out of a box or a NOT that passes nothing)
+    // is drawn as an open wire in the weight look: one open wire from the element that stopped
+    // the current to the box, with no change of width or ink between them (Meng, 2026-11-30). The box's own half line keeps the streamer's
+    // slate, which it takes from an open wire (the open-wire exception, in `prim`).
+    const flow =
+      boxState === "weight" && q.unfed && q.flow === "streamer"
+        ? "open"
+        : (lifted ?? q.flow);
     if (!flow) return undefined;
     return {
       flow,

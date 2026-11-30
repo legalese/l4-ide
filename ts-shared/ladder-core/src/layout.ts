@@ -551,6 +551,19 @@ const trueConducts = (vals: Map<NodeId, UBoolValue>, n: IRExpr): boolean =>
 const provisionalConducts = (ctx: Ctx, n: IRExpr): boolean =>
   trueConducts(ctx.gvalues, n) && !trueConducts(ctx.strict, n);
 
+/** An atom or a constant: not a group (folded or not), a NOT, an implication or inert text. */
+const isLeafKind = (n: IRExpr): boolean =>
+  n.$type !== "And" &&
+  n.$type !== "Or" &&
+  n.$type !== "Not" &&
+  n.$type !== "Implies" &&
+  n.$type !== "InertE";
+
+/** A box drawn as a leaf and as TRUE, so that it wears the thick half line that is the mark
+ *  of its own local closure. */
+const isTrueLeafBox = (ctx: Ctx, n: IRExpr | undefined): boolean =>
+  !!n && isLeafKind(n) && renderState(ctx, n.id) === "live";
+
 /** Connector flow (DESIGN §20): reached by the leader -> 'closed'; else local closure
  *  nearby -> 'streamer'; else 'open'. `tentative` (DESIGN §22) caps a would-be
  *  'closed' at 'streamer' — a rebuttable presumption closes the circuit only
@@ -1241,18 +1254,55 @@ function measureAnd(e: And, ctx: Ctx): Measured {
         n ? trueConducts(ctx.gvalues, n) : false;
       const pc = (n: IRExpr | undefined) =>
         n ? provisionalConducts(ctx, n) : false;
+      // The element the wire at slot `i` comes out of, looking back through inert text, which
+      // passes a wire on as it finds it.
+      const source = (i: number): IRExpr | undefined => {
+        for (let j = i; j >= 0; j--)
+          if (e.args[j].$type !== "InertE") return e.args[j];
+        return undefined;
+      };
+      // The open connector (DESIGN §20): the leader has not reached the wire, and a streamer
+      // would be lit only because the box it runs INTO conducts on its own, while the wire
+      // comes out of a box or a NOT that passes nothing (a leaf that is FALSE or unanswered,
+      // a NOT that does not conduct). Such a wire carries no current, so it is tagged `unfed`
+      // and the weight look draws it open, one open wire from the element that stopped the
+      // current to the box; the box's thick line is the one mark of its closure. A wire out
+      // of a group, a fold or an implication, a box under a NOT, a group or a fold as the box
+      // it runs into, and a box that is not drawn TRUE are left as they were. The caller has
+      // checked that the wire is a streamer and the leader has not arrived.
+      const unfed = (i: number, next: IRExpr | undefined): boolean => {
+        const s = source(i);
+        return (
+          isTrueLeafBox(ctx, next) &&
+          tc(next) &&
+          !!s &&
+          !tc(s) &&
+          (s.$type === "Not" || isLeafKind(s))
+        );
+      };
+      const tag = (
+        flow: Flow | undefined,
+        leader: boolean,
+        i: number,
+        next: IRExpr | undefined,
+      ) =>
+        flow === "streamer" && !leader && unfed(i, next)
+          ? { unfed: true as const }
+          : {};
       // connectors between consecutive children
       for (let i = 0; i < ports.length - 1; i++) {
         const leader = !!ctx.em?.get(e.args[i].id)?.outE;
         const local = tc(e.args[i]) || tc(e.args[i + 1]);
         const tentative = pc(e.args[i]) || pc(e.args[i + 1]); // adjacent presumption (§22)
+        const flow = flowFor(ctx.em, leader, local, tentative);
         out.push({
           kind: "wire",
           path: [ports[i].outPort, ports[i + 1].inPort],
           role: "rung",
           state: "inert",
           act: fold,
-          flow: flowFor(ctx.em, leader, local, tentative),
+          flow,
+          ...tag(flow, leader, i, e.args[i + 1]),
         });
       }
       // spine UNDER each inert connective (a pass-through) — same current as its
@@ -1263,13 +1313,15 @@ function measureAnd(e: And, ctx: Ctx): Measured {
           const leader = !!ctx.em?.get(a.id)?.inE;
           const local = tc(e.args[i - 1]) || tc(e.args[i + 1]);
           const tentative = pc(e.args[i - 1]) || pc(e.args[i + 1]);
+          const flow = flowFor(ctx.em, leader, local, tentative);
           out.push({
             kind: "wire",
             path: [ports[i].inPort, ports[i].outPort],
             role: "rung",
             state: "inert",
             act: fold,
-            flow: flowFor(ctx.em, leader, local, tentative),
+            flow,
+            ...tag(flow, leader, i - 1, e.args[i + 1]),
           });
         });
       return {
