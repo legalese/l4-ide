@@ -88,7 +88,7 @@ fixtures =
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4"] ]
   <> [ propertyReaders </> f | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
-  <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "local-function.l4", "section-default.l4"] ]
+  <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "local-function.l4", "section-default.l4", "section-siblings.l4"] ]
 
 -- | The acceptance run of the fixtures' README: the clock bounded at
 -- closing, the cells the properties read kept.
@@ -1372,6 +1372,25 @@ spec bin = describe "l4 explore" $ do
       Output lcode lout _ <- runL4 bin ["lts", actions </> "section-default.l4", "--contract", "the plain deal through a rule"]
       lcode `shouldBe` ExitSuccess
       lout `shouldSatisfy` (("Alice does pay OF (`the total` OF `the price`) \8212 " <> why) `isInfixOf`)
+
+    -- decided by Claude 2026-11-30, pending Meng's review: two sections that
+    -- declare a GIVEN of one spelling, and a WITH that names it, keep both
+    -- reads untried; a match by suppliesBinder alone read one at its default
+    it "explore-actions/section-siblings.l4: a WITH naming a spelling two sections declare keeps the act untried, where the run is fulfilled by the supplied amount" $ do
+      let why = "the action reads `foo`, a section GIVEN, which a WITH can supply, so the act is known only in a run and the what-if cannot try it"
+      Output code out _ <- runL4 bin ["explore", actions </> "section-siblings.l4", "--contract", "the deal"]
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` (("UNTRIED 1: PARTY Alice MUST pay foo (" <> why <> ")") `isInfixOf`)
+      out `shouldSatisfy` ("0 acts passed over" `isInfixOf`)
+      out `shouldNotSatisfy` ("DOES pay" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "section-siblings.l4", "--contract", "the deal"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` (("Alice does pay OF foo \8212 " <> why) `isInfixOf`)
+      lout `shouldNotSatisfy` ("it is not the act awaited" `isInfixOf`)
+      -- the run: pay 40, the second section's foo, is FULFILLED; pay 30 is passed over
+      Output rcode rout _ <- runL4 bin ["run", actions </> "section-siblings.l4"]
+      rcode `shouldBe` ExitSuccess
+      runResults rout `shouldBe` ["FULFILLED", "OPEN"]
 
     -- the importing file cannot supply an imported section GIVEN, so the
     -- reason says whose it is. Nothing in readers.l4 or in this file names

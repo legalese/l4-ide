@@ -141,7 +141,7 @@ import Language.LSP.Protocol.Types (uriToFilePath)
 import System.FilePath (takeBaseName, takeFileName)
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Discharge (Binder (..), implicitSupplySites, sectionBinders, suppliesBinder)
+import L4.Discharge (Binder (..), implicitSupplySites, sectionBinders)
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy
   ( EvalConfig
@@ -1137,10 +1137,19 @@ moduleReads m imported = MkModuleReads
 -- A @GIVEN@ is read at its default when it HAS one, and no @WITH@ anywhere in
 -- the module, or in any module it imports, names it: the test is
 -- 'implicitSupplySites' over each of them, in every place a @WITH@ can sit
--- (a rule, a @WHERE@ or @LET@, an @#EVAL@ or @#TRACE@), each matched to the
--- @GIVEN@ with the name-matching helper the ruling names
--- ('L4.Discharge.suppliesBinder', Discharge.hs:431), over the section binders
--- of the modules scanned.
+-- (a rule, a @WHERE@ or @LET@, an @#EVAL@ or @#TRACE@).
+--
+-- The match is not the one the ruling names, "the name-matching helper at
+-- Discharge.hs:431" ('L4.Discharge.suppliesBinder'). It matches a @WITH@'s
+-- name by unique, or by unqualified spelling against EVERY binder, without
+-- that helper's condition that the spelling be the only one in the read-set.
+-- So it counts a supply wherever the helper would, and also where the helper
+-- declines to guess: of two sections that each declare @foo@, a @WITH foo@
+-- keeps both open. The difference can only make a read untried, which is loud;
+-- decided by Claude 2026-11-30, pending Meng's review. It is there because
+-- the helper alone, with a @WITH foo IS foo@ in the second of two such
+-- sections, read the first @foo@ at its default and passed the awaited act
+-- over in silence (explore-actions/section-siblings.l4).
 --
 -- A qualified spelling in a @WITH@ (@Terms.foo IS 5@) parses, and the type
 -- checker refuses it (@check/not-a-function@ when the callee takes no inputs,
@@ -1181,13 +1190,16 @@ moduleReadsAtDefaults m imported
     base = moduleReads m imported
     modules = m : imported
     supplied = [ r | md <- modules, (_, r) <- implicitSupplySites md ]
-    binders = [ b | md <- modules, b <- Map.elems (sectionBinders md) ]
+    suppliedUniques = Set.fromList (map getUnique supplied)
+    suppliedSpellings = Set.fromList (map spelling supplied)
+    spelling = unqualifiedNameToText . getOriginal
     atDefault = Set.fromList
       [ u
       | md <- modules
       , (u, b) <- Map.toList (sectionBinders md)
       , isJust b.typically
-      , not (any (\ r -> suppliesBinder binders r b) supplied) ]
+      , not (Set.member u suppliedUniques)
+      , not (Set.member (spelling b.resolved) suppliedSpellings) ]
 
 -- | Whether these are every module that the module imports, and every module
 -- those import: each @IMPORT@ of the module and of each of them names, by its

@@ -649,6 +649,8 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
         ]) >>= (`shouldBe` ["the price"])
     it "reads two sibling GIVENs of one spelling at their defaults when no WITH names them" $
       readAt (siblingGivensSrc []) >>= (`shouldBe` ["foo", "foo"])
+    it "holds both GIVENs of one spelling open when one WITH names it, where suppliesBinder alone would hold one open (decided by Claude 2026-11-30, pending Meng's review)" $
+      readAt (siblingGivensSrc ["#EVAL `ra` WITH foo IS 5"]) >>= (`shouldBe` [])
     it "cannot have a WITH that names a GIVEN by a qualified spelling: it does not check" $
       for_ ["#EVAL `ra` WITH A.foo IS 5", "#EVAL `ra` WITH `A.foo` IS 5"] \ extra ->
         either (const ("refused" :: Text.Text)) (\ r -> if r.tcdSuccess then "checked" else "refused") (checkWithImports (vfsFromList []) (siblingGivensSrc [extra]))

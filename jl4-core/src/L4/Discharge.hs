@@ -59,7 +59,6 @@ module L4.Discharge
   , Binder (..)
   , readSets
   , implicitSupplySites
-  , suppliesBinder
   , unreadImplicitSupplies
   , ambiguousImplicitSupplies
   , misdeliveredImplicitSupplies
