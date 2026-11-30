@@ -1955,7 +1955,10 @@ Wrapping does not fix a metrics error, it only shortens the lines it applies to;
   Folding a series into a second row (a serpentine), or letting a reader choose a smaller type, is a separate and larger feature: it changes where ports and wires go, which this change does not.
   Not built.
 - **It does not choose `maxLines`.** There is no automatic setting that fits a screen.
-- **Top-to-bottom orientation** was only checked for overlap (a test); §27.3's note that the series zig-zag there still stands.
+- **Top-to-bottom orientation** was checked for overlap only (a test), and §27.3's note that the series zig-zag there still stands.
+  A rule with a seam (`IMPLIES`) drawn top to bottom puts a wire end on the side of a box away from the box's middle, and a wrapped box, being taller, shows it more: in 1,996 random top-to-bottom layouts (seed 77), 3 had such an end with wrapping off and 7 with `maxTextWidth: 160, maxLines: 3`, and all 10 were rules with a seam; no layout without one had any.
+  The cause, traced on one of the 10: `measureImplies` joins the scope, the seam and the requirement along one horizontal axis at the rule's middle, as in the left-to-right drawing, and the wire to the requirement ends at the requirement block's left edge at that height; the requirement is measured top to bottom, where a series' ports are at its first and last boxes and not at its left edge, so that point lands on the side of whichever box has the block's left edge there (here a wrapped box 20 px below its own middle, the stack's real in-port being a box above).
+  The option does not cause it and does not fix it; a rule with a seam is not designed for top to bottom yet.
 - **Fold placeholders, the head box, panel names and the OR heading do not wrap**, though each can be as long as a leaf's label.
 - **Copy and paste** from a wrapped SVG joins the words at the line ends (§28.1); the title carries the whole label, but a selection does not read it.
 
