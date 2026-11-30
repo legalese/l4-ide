@@ -61,6 +61,8 @@ module L4.Lts.List
   , renderReport
   , renderStep
   , reportJson
+    -- * Spelling a party as a step names it
+  , partyText
   ) where
 
 import Base
@@ -405,13 +407,6 @@ bearerText :: Bearer -> Text
 bearerText = \ case
   KnownParty t    -> t
   UnforcedParty t -> t
-
-modalWord :: DeonticModal -> Text
-modalWord = \ case
-  DMust    -> "MUST"
-  DMay     -> "MAY"
-  DMustNot -> "SHANT"
-  DDo      -> "DO"
 
 familyLine :: Family -> Text
 familyLine f = case f.faJoin of

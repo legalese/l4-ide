@@ -436,10 +436,107 @@ With `--json` the object also carries `checks`, each verdict with its path, and 
 
 ## Handing the graph to other tools
 
-`--json` prints the graph as JSON, one object per contract explored: `contract`, `at`, `states` (each with `id`, `depth`, `path`, `residual`, `ledger` and `terminal`), `transitions` (`from`, `to`, `label`, and `kind`: `act`, `tick` or `terminal`) and `coverage`.
+`--json` prints the graph as JSON, one object per contract explored: `contract`, `at`, `states` (each with `id`, `depth`, `path`, `residual`, `ledger`, `terminal`, `breached` and `breach`), `transitions` (`from`, `to`, `label`, and `kind`: `act`, `tick` or `terminal`, with the keys below for an act or a tick) and `coverage`.
 The coverage object carries every clause of the line as a key, and `line` holds the line itself.
 `--dot` prints GraphViz.
 With either, the coverage line also goes to standard error, so that a run piped into another program still says where a person will see it how much it covered.
+
+An act or a tick edge also says whose move it is, so that a script does not have to parse `label` for the party, the act, the modal or the deadline.
+`label` is unchanged: it is the edge's name in the emitted models.
+An act edge carries `party`, `act` and `modals`.
+`act` is spelled as the label spells it, so the label is `PARTY <party> DOES <act>`.
+`modals` lists `MUST`, `MAY`, `SHANT` or `DO` for the obligations the act matched, each modal once.
+One act can match a `MUST` and a `SHANT` at once, so read the whole list.
+An act before a window opens does not match that window's obligation, and an act that comes after the deadline of the obligation it names no longer matches that obligation (it can still match what the lapse leads to, such as a cure on the same act, so `modals` can be non-empty beside a `whose` that names the same act).
+Such a late act lapses the duty, as a tick does, and its edge then carries `whose` too.
+An act edge has no `known`: its `party` is spelled as its label spells it, which for a party the evaluator had not evaluated is the expression as written.
+A tick edge carries `deadline` (the number its label prints), `first` and `whose`.
+`first` is true on the tick with the earliest deadline among those the explorer offered at the state, in the visit that took it.
+`whose` lists every duty of a party that the evaluator lapsed at the tick, earliest deadline first.
+It is read from the evaluator's own record of the event, so a tick lists the duties its stamp passes, not only those of the deadline it is named for, and a cure that a lapse arms and that itself lapses within the same tick is listed too.
+Each entry carries `party`, `modal`, `action` (the action pattern as the evaluator prints it: an `EXACTLY` stands where the contract gave a value, and a variable that an `EVERY` binds stays a variable), `known` and `rank`.
+`rank` is 0 for the earliest deadline among the duties lapsed at that event, 1 for the next distinct one, and so on, and duties with one deadline share a rank: it is the order of the lapses without an instant.
+`party` is the party's name where the evaluator had forced it (`known` is then true), as `l4 lts --json` writes it, and otherwise its ledger key with the fields it had not evaluated shown as `…`, or `null` with the party as the contract writes it under `partyAsWritten`.
+A state carries `breached` and `breach`, the parties its breach names, in the order the breach lists them.
+From the outset of `jl4/tests-cli/fixtures/explore-breached/sale.l4`, the tick named for the seller's day 5 also lapses the buyer's day 2, and `rank` says the buyer's came first (0) and the seller's second (1).
+Four of these are choices, decided by Claude 2026-11-30, pending Meng's review: `whose` lists everything the evaluator lapsed (a first version listed only the duties of the deadline the tick is named for, and left the buyer's lapse out of the tick named for the seller's day 5), `rank`, `breached` (so that an empty `breach` is not read as "nobody is blamed"), and `whose` on an act that reveals a lapse.
+None of this is an error; the cases below return an answer that reads more firmly than it is.
+
+- **The order in `breach` is the contract's, not the order the duties lapsed.**
+  Written seller first, the same two duties give `["Seller", "Buyer"]` although the buyer's deadline is the earlier.
+  The order they lapsed is the order of the edges along a path and, within one event, `rank`.
+  Measured 2026-11-30 on this contract, explored from day 0:
+
+  ```l4
+  `sold2` MEANS
+          (PARTY Seller MUST deliver WITHIN 5 HENCE FULFILLED LEST BREACH BY Seller)
+    RAND  (PARTY Buyer MUST pay WITHIN 2 HENCE FULFILLED LEST BREACH BY Buyer)
+  ```
+
+  The tick named for day 5 reaches a state that blames both.
+  The state says `"breach": ["Seller", "Buyer"]`, and the tick that reaches it says who lapsed first:
+
+  ```json
+  {
+    "deadline": 5,
+    "first": false,
+    "from": 0,
+    "kind": "tick",
+    "label": "time passes the deadline 5 (WAITUNTIL 6)",
+    "to": 8,
+    "whose": [
+      {
+        "action": "pay",
+        "known": true,
+        "modal": "MUST",
+        "party": "Buyer",
+        "rank": 0
+      },
+      {
+        "action": "deliver",
+        "known": true,
+        "modal": "MUST",
+        "party": "Seller",
+        "rank": 1
+      }
+    ]
+  }
+  ```
+
+````
+
+  The same state is also reached by the tick named for day 2 and then the tick named for day 5, and along that path the buyer's edge comes first as well.
+
+- **A bare `LEST BREACH` names nobody, and a breach that names some parties lists only those.**
+  The state is `breached` with an empty `breach`, and one such state can be entered by two different parties' lapses (measured 2026-11-30 on a chain of two duties, each `WITHIN 10`, with a bare `LEST BREACH` on both: the one breached state was entered by the first party's lapse and by the second's).
+  Where it was a lapse, the blame is the `whose` of the edge that led into it, not a field of the state.
+  Where an act broke a `SHANT`, it is the `party` of that act edge, which has `SHANT` in its `modals`, and where the state was already breached and the act completed a part still waiting, it is on the edge that first breached it.
+  A breach with no `LEST` does name the party whose deadline was missed.
+  When one breach names a party and another names nobody, `breach` holds only the named one, so a non-empty `breach` can leave an unnamed failure out.
+- **A group's own deadline is not listed.**
+  The `ONCE ALL HAVE ... WITHIN` of an `EVERY` is a deadline of the group, not a duty of one party, so `whose` does not list it, and the breach it causes names nobody.
+  An edge into a breach that names nobody and has no `whose`, or whose `whose` lists only prohibitions that ran out unbroken, can be a group deadline missed: read the residual's reason.
+- **A lost alternative is not a breach of the state.**
+  When one side of an `OR` has been lost to a breach and the other side still stands, the residual starts with the breach but `breached` is false and `breach` is empty, and the lost side's party is in no state field until the other side fails too.
+  Read `whose` on the edges along the path for it.
+- **`deadline` is the first path's, a number, and a state visited again has more than one tick.**
+  It is a JSON number (a double, as in `l4 lts --json`), so the label has the exact value of a fraction.
+  The clock is not part of a state (unless `--grid`), so two paths with different clocks that reach one state share it, and the explorer takes the state's edges from the first visit and again from a visit at an earlier clock.
+  The later visit's ticks are named for its own deadlines, so they are separate edges with their own `deadline`, and each is `first` in its own visit.
+  No act and no state carries an instant, for the same reason.
+  On the chain above, regions give one breached state where `--grid 1` gives eleven, each with its own deadline.
+- **`party` and `breach` do not always spell a party alike.**
+  A party the evaluator had not evaluated at the expiry is a key with `…`, or written as the contract writes it (`theLandlord`), while `breach` names the value (`Landlord OF "Ms Ng"`).
+  The members of an `EVERY` before any of them has acted are all `Tenant OF …`, because the evaluator has not yet looked at their fields.
+  Group by `party` only where `known` is true.
+- **`modals` is the union over the instants that reach one edge, and `whose` is the first instant's that lapsed anything.**
+  An act tried at several instants that all land in one state says every modal any of them matched, and the lapse of the first of them that came after a deadline.
+- **Entries can print alike.**
+  Two duties that differ only in a value the action pattern does not show (the members of an `EVERY` before they have acted, or two copies of a fork's duty) have the same `party` and `action`, and `rank` does not tell them apart.
+- **`first` counts the ticks the explorer offered at the state.**
+  A deadline the explorer could not read has no tick, and a tick past `--until` is cut, so `first` can be true on a tick that is not the earliest the contract has.
+- **A lapse is not always a failure.**
+  Read `modal` and the state the edge arrives at: a `MAY` window closing, or a `SHANT` running out, may discharge instead of breaching.
 
 `--emit DIR` writes the graph for model checkers, one set of files per contract explored.
 For `explore-example.l4` and one property it writes `explore_example.aut` (Aldebaran, which mCRL2 reads), `explore_example.tla` with `explore_example.cfg` and one `.cfg` per property (TLC), `explore_example.smv` (NuSMV), `explore_example.dot` and `explore_example.pnml` (a Petri net, for TAPAAL).
@@ -521,30 +618,30 @@ These are all in the output, on the coverage line or the property's own line, an
 
   ```bash
   l4 explore explore-example.l4 --until 100
-  ```
+````
 
-  It gives 7 states and 7 transitions and exits 0, and its coverage line says ``write-only cells dropped: OFFICIAL's `open at acceptance` ``.
-  Two histories have become one state: `s3 -> s6` is Alice buying after Bob's purchase (the bad one), and `s4 -> s6` is Bob buying after Alice's (the good one).
+It gives 7 states and 7 transitions and exits 0, and its coverage line says ``write-only cells dropped: OFFICIAL's `open at acceptance` ``.
+Two histories have become one state: `s3 -> s6` is Alice buying after Bob's purchase (the bad one), and `s4 -> s6` is Bob buying after Alice's (the good one).
 
-  ```text
-  Transitions (7):
-    s0 -> s1  PARTY World DOES `Alice checks whether dinner is bought`
-    s0 -> s2  PARTY World DOES `Bob buys dinner`
-    s1 -> s3  PARTY World DOES `Bob buys dinner`
-    s1 -> s4  PARTY World DOES `Alice buys dinner`
-    s2 -> s5  PARTY World DOES `Alice checks whether dinner is bought`
-    s3 -> s6  PARTY World DOES `Alice buys dinner`
-    s4 -> s6  PARTY World DOES `Bob buys dinner`
-  ```
+```text
+Transitions (7):
+  s0 -> s1  PARTY World DOES `Alice checks whether dinner is bought`
+  s0 -> s2  PARTY World DOES `Bob buys dinner`
+  s1 -> s3  PARTY World DOES `Bob buys dinner`
+  s1 -> s4  PARTY World DOES `Alice buys dinner`
+  s2 -> s5  PARTY World DOES `Alice checks whether dinner is bought`
+  s3 -> s6  PARTY World DOES `Alice buys dinner`
+  s4 -> s6  PARTY World DOES `Bob buys dinner`
+```
 
-  Name the property and the explorer keeps the cells it reads, and the same run has 8 states and exits 4, as above.
-  `--keep CELL` and `--keep-latest CELL` keep a cell without naming a property.
-  `--emit DIR` with no property named keeps the cell that every property of the file or its imports reads, and lists them on standard error, because the emitted model goes to a checker whose properties the run cannot see.
-  A property is any rule that gives a `BOOLEAN`, takes only `LIST` and `MAYBE` inputs named for cells, and reads no ledger itself.
-  A cell that no write names is left out of the list: it is empty in every state, and keeping it changes nothing.
-  `d1-naive.l4` with `--until 75600 --emit DIR` and nothing else writes a `.aut` of 12 states, and the same run without `--emit` is 10.
-  With `--emit` and a property named, only that property's cells are kept.
-  On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 states against 12.
+Name the property and the explorer keeps the cells it reads, and the same run has 8 states and exits 4, as above.
+`--keep CELL` and `--keep-latest CELL` keep a cell without naming a property.
+`--emit DIR` with no property named keeps the cell that every property of the file or its imports reads, and lists them on standard error, because the emitted model goes to a checker whose properties the run cannot see.
+A property is any rule that gives a `BOOLEAN`, takes only `LIST` and `MAYBE` inputs named for cells, and reads no ledger itself.
+A cell that no write names is left out of the list: it is empty in every state, and keeping it changes nothing.
+`d1-naive.l4` with `--until 75600 --emit DIR` and nothing else writes a `.aut` of 12 states, and the same run without `--emit` is 10.
+With `--emit` and a property named, only that property's cells are kept.
+On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 states against 12.
 
 - **Ticks cut by the clock bound.** With `--until 100` the explorer does not take the move to just past the closing time.
   The line says `8 ticks past the clock bound not taken` and the JSON says `"complete": true`.

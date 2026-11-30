@@ -1,0 +1,26 @@
+IMPORT prelude
+
+-- The group's own deadline (ONCE ALL HAVE WITHIN 5) is not a duty of one
+-- party: when the last member signs after it, the breach names nobody and the
+-- edge into it carries no `whose` (doc/reference/regulative/explore.md).
+
+DECLARE Actor IS ONE OF
+    Tenant HAS name IS A STRING
+
+DECLARE Action IS ONE OF
+    Sign HAS signer IS AN Actor
+
+alice       MEANS Tenant OF "Alice"
+bob         MEANS Tenant OF "Bob"
+tenants     MEANS LIST alice, bob
+
+GIVETH A DEONTIC Actor Action
+`join and own` MEANS
+    EVERY Tenant t IN tenants
+        MUST   Sign t
+        WITHIN 14
+        ONCE   ALL HAVE WITHIN 5
+        HENCE  FULFILLED
+        LEST   BREACH
+
+#TRACE `join and own` AT 0 WITH

@@ -13,7 +13,13 @@ module CliTest.Explore (spec, fixtures) where
 
 import Control.Monad (forM_)
 import Data.Char (isDigit)
+import Data.Aeson (Value (..), eitherDecodeStrict)
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Foldable (toList)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort, tails)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import System.Directory (copyFile, listDirectory)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -82,7 +88,7 @@ fixtures :: [FilePath]
 fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
@@ -539,6 +545,58 @@ spec bin = describe "l4 explore" $ do
           got <- reachedBy bin (breached </> "sale.l4") "sale" ["(WAITUNTIL 3)", "(WAITUNTIL 6)"]
           map residualOf towards `shouldBe` [Just got]
         other -> expectationFailure ("expected one state first reached by WAITUNTIL OF 3, got " <> show (length other))
+
+    it "sale.l4 with --json: every act names its party, act and modals, a tick lapses every duty it passes (earliest first), and the states that blame someone say whom" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "sale.l4", "--json"]
+      code `shouldBe` ExitSuccess
+      let key = Key.fromString
+          text k o = case KeyMap.lookup (key k) o of Just (String t) -> Just (T.unpack t); _ -> Nothing
+          texts k o = case KeyMap.lookup (key k) o of Just (Array xs) -> Just [ T.unpack t | String t <- toList xs ]; _ -> Nothing
+          objects k o = case KeyMap.lookup (key k) o of Just (Array xs) -> [ e | Object e <- toList xs ]; _ -> []
+          number k o = KeyMap.lookup (key k) o
+      case eitherDecodeStrict (TE.encodeUtf8 (T.pack sout)) of
+        Right [graph] -> do
+          let edges = objects "transitions" graph
+              acts = [ e | e <- edges, text "kind" e == Just "act" ]
+              ticks = [ e | e <- edges, text "kind" e == Just "tick" ]
+              whoseOf e = [ (text "party" w, text "modal" w, number "rank" w) | w <- objects "whose" e ]
+          acts `shouldSatisfy` (not . null)
+          forM_ acts $ \ e -> do
+            text "party" e `shouldSatisfy` (/= Nothing)
+            texts "modals" e `shouldBe` Just ["MUST"]
+          -- the tick named for the seller's 5 passes the buyer's 2 as well, from the outset
+          [ whoseOf e | e <- ticks, number "deadline" e == Just (Number 5), number "from" e == Just (Number 0) ]
+            `shouldBe` [[(Just "Buyer", Just "MUST", Just (Number 0)), (Just "Seller", Just "MUST", Just (Number 1))]]
+          sort [ texts "breach" s | s <- objects "states" graph, number "breached" s == Just (Bool True) ]
+            `shouldBe` [Just ["Buyer"], Just ["Buyer"], Just ["Buyer", "Seller"], Just ["Seller"]]
+        other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
+
+    it "barrier.l4 with --json: before any member has acted, the tick that lapses them names each as `Tenant OF …` and not known" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "barrier.l4", "--json"]
+      code `shouldBe` ExitSuccess
+      let key = Key.fromString
+          text k o = case KeyMap.lookup (key k) o of Just (String t) -> Just (T.unpack t); _ -> Nothing
+          objects k o = case KeyMap.lookup (key k) o of Just (Array xs) -> [ e | Object e <- toList xs ]; _ -> []
+      case eitherDecodeStrict (TE.encodeUtf8 (T.pack sout)) of
+        Right [graph] ->
+          [ [ (text "party" w, KeyMap.lookup (key "known") w) | w <- objects "whose" e ]
+          | e <- objects "transitions" graph, text "kind" e == Just "tick", KeyMap.lookup (key "from") e == Just (Number 0) ]
+            `shouldBe` [[(Just "Tenant OF \8230", Just (Bool False)), (Just "Tenant OF \8230", Just (Bool False))]]
+        other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
+
+    it "group.l4 with --json: a group's own deadline missed breaches with nobody named, and the act edge into it has no whose" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "group.l4", "--json"]
+      code `shouldBe` ExitSuccess
+      let key = Key.fromString
+          text k o = case KeyMap.lookup (key k) o of Just (String t) -> Just (T.unpack t); _ -> Nothing
+          objects k o = case KeyMap.lookup (key k) o of Just (Array xs) -> [ e | Object e <- toList xs ]; _ -> []
+      case eitherDecodeStrict (TE.encodeUtf8 (T.pack sout)) of
+        Right [graph] -> do
+          let bare = [ s | s <- objects "states" graph, KeyMap.lookup (key "breached") s == Just (Bool True), KeyMap.lookup (key "breach") s == Just (Array mempty) ]
+              into = [ e | s <- bare, e <- objects "transitions" graph, text "kind" e == Just "act", KeyMap.lookup (key "to") e == KeyMap.lookup (key "id") s ]
+          into `shouldSatisfy` (not . null)
+          [ e | e <- into, KeyMap.member (key "whose") e ] `shouldBe` []
+        other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
 
     it "sale.l4: the breach with the seller still waiting and the breach with nothing waiting are two states, and the second is terminal" $ do
       Output _ sout _ <- runL4 bin ["explore", breached </> "sale.l4"]

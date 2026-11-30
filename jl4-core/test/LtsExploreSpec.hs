@@ -41,6 +41,10 @@
 --      as untried, never "nothing untried".
 module LtsExploreSpec (spec) where
 
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KM
+import Data.Foldable (toList)
 import Data.List (nub, sort)
 import Data.Maybe (isJust)
 import qualified Data.Map.Strict as Map
@@ -59,6 +63,8 @@ import L4.EvaluateLazy.DeonticStep (DeonticStep (..), StepOutcome (..))
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Lts.Explore
 import L4.Lts.Explore.Check
+import L4.EvaluateLazy.DeonticStep (NormKey (..))
+import L4.Syntax (DeonticModal (..))
 import L4.Lts.WhatIf
   ( Candidate (..), CandidateKind (..), Hypothetical (..), Outcome (..), Position (..), Rig (..), Verdict (..)
   , afterCommonPrefix, candidatesWith, carryBreach, closedIn, eventTaken, hypotheticalExpr, position, tickPast, tryCandidateFrom )
@@ -695,6 +701,177 @@ soldSrc = Text.unlines
   , "`sold` MEANS"
   , "        (PARTY Buyer MUST pay WITHIN 2 HENCE FULFILLED LEST BREACH BY Buyer)"
   , "  RAND  (PARTY Seller MUST deliver WITHIN 5 HENCE FULFILLED LEST BREACH BY Seller)"
+  ]
+
+-- | 'soldSrc' with the duties written in the other order: the seller's first,
+-- though the buyer's deadline is the earlier.
+sold2Src :: Text.Text
+sold2Src = Text.unlines
+  [ "DECLARE Person IS ONE OF Buyer, Seller"
+  , "DECLARE Action IS ONE OF pay, deliver"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`sold2` MEANS"
+  , "        (PARTY Seller MUST deliver WITHIN 5 HENCE FULFILLED LEST BREACH BY Seller)"
+  , "  RAND  (PARTY Buyer MUST pay WITHIN 2 HENCE FULFILLED LEST BREACH BY Buyer)"
+  ]
+
+-- | A lapse that arms a cure, whose own deadline falls before the tick's stamp.
+lapseCascadeSrc :: Text.Text
+lapseCascadeSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ann, Ben, Cat"
+  , "DECLARE Action IS ONE OF pay, cure, ship"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`cascade` MEANS"
+  , "        (PARTY Ann MUST pay WITHIN 2 HENCE FULFILLED"
+  , "           LEST (PARTY Ben MUST cure WITHIN 2 HENCE FULFILLED LEST BREACH BY Ben))"
+  , "  RAND  (PARTY Cat MUST ship WITHIN 5 HENCE FULFILLED LEST BREACH BY Cat)"
+  , ""
+  , "#TRACE `cascade` AT 0 WITH"
+  ]
+
+-- | Started at 5, past both deadlines: the tick named for the earlier one fires
+-- at a stamp that passes the later one too.
+behindSrc :: Text.Text
+behindSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ann, Cat"
+  , "DECLARE Action IS ONE OF pay, ship"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`behind` MEANS"
+  , "        (PARTY Ann MUST pay WITHIN 2 OF 0 HENCE FULFILLED LEST BREACH BY Ann)"
+  , "  RAND  (PARTY Cat MUST ship WITHIN 3 OF 0 HENCE FULFILLED LEST BREACH BY Cat)"
+  , ""
+  , "#TRACE `behind` AT 5 WITH"
+  ]
+
+-- | An OR whose left alternative is lost to a breach while the contract stands.
+lostAlternativeSrc :: Text.Text
+lostAlternativeSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ann, Cat"
+  , "DECLARE Action IS ONE OF pay, ship"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`lost` MEANS"
+  , "        (PARTY Ann MUST pay WITHIN 2 HENCE FULFILLED LEST BREACH BY Ann)"
+  , "  ROR   (PARTY Cat MUST ship WITHIN 5 HENCE FULFILLED LEST BREACH BY Cat)"
+  ]
+
+-- | Two duties with one deadline.
+tiedSrc :: Text.Text
+tiedSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ann, Cat"
+  , "DECLARE Action IS ONE OF pay, ship"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`tied` MEANS"
+  , "        (PARTY Ann MUST pay WITHIN 3 HENCE FULFILLED LEST BREACH BY Ann)"
+  , "  RAND  (PARTY Cat MUST ship WITHIN 3 HENCE FULFILLED LEST BREACH BY Cat)"
+  ]
+
+-- | A MUST whose window has not opened beside a SHANT: an act at 0 is early for the MUST.
+earlySrc :: Text.Text
+earlySrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ben"
+  , "DECLARE Action IS ONE OF ship"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`early` MEANS"
+  , "  (PARTY Ben MUST ship AFTER 3 WITHIN 10 HENCE FULFILLED LEST BREACH BY Ben)"
+  , "  RAND (PARTY Ben SHANT ship WITHIN 20 HENCE FULFILLED LEST BREACH BY Ben)"
+  ]
+
+-- | A party that is a computed expression, never forced: the default breach of
+-- its missed deadline is the one place the machine names it only as written.
+computedPartySrc :: Text.Text
+computedPartySrc = Text.unlines
+  [ "DECLARE Actor IS ONE OF"
+  , "    Landlord HAS name IS A STRING"
+  , "    Tenant   HAS name IS A STRING"
+  , ""
+  , "DECLARE Action IS ONE OF"
+  , "    Deliver HAS who IS AN Actor"
+  , ""
+  , "theLandlord MEANS Landlord OF \"Ms Ng\""
+  , ""
+  , "GIVETH A DEONTIC Actor Action"
+  , "`computed` MEANS"
+  , "    PARTY theLandlord MUST Deliver theLandlord WITHIN 5"
+  ]
+
+-- | A late act that the lapse's own cure matches: the duty lapses at 2 and its
+-- cure asks for the same act.
+reofferSrc :: Text.Text
+reofferSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ann"
+  , "DECLARE Action IS ONE OF pay"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`reoffer` MEANS"
+  , "  PARTY Ann MUST pay WITHIN 2 OF 0"
+  , "    HENCE FULFILLED"
+  , "    LEST (PARTY Ann MUST pay WITHIN 5 HENCE FULFILLED LEST BREACH BY Ann)"
+  , ""
+  , "#TRACE `reoffer` AT 3 WITH"
+  ]
+
+-- | A state that two paths reach at different clocks, so it is explored twice.
+revisitSrc :: Text.Text
+revisitSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF T, U, Q, X"
+  , "DECLARE Action IS ONE OF t, u, q, x"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "k MEANS PARTY X MUST x WITHIN 4 HENCE FULFILLED LEST BREACH BY X"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "qk MEANS PARTY Q MUST q WITHIN 1 HENCE k LEST BREACH BY Q"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`rc` MEANS"
+  , "  PARTY T MUST t WITHIN 1"
+  , "    HENCE (PARTY U MUST u WITHIN 1 HENCE qk LEST BREACH BY U)"
+  , "    LEST qk"
+  ]
+
+-- | A breach that names nobody: a bare @LEST BREACH@ on both duties, so the one
+-- breached state is entered by either party's lapse.
+bareSrc :: Text.Text
+bareSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ann, Ben"
+  , "DECLARE Action IS ONE OF pay, ship"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`bare` MEANS"
+  , "  PARTY Ann MUST pay WITHIN 10"
+  , "    HENCE (PARTY Ben MUST ship WITHIN 10 HENCE FULFILLED LEST BREACH)"
+  , "    LEST BREACH"
+  ]
+
+-- | The same two duties with no @LEST@ at all: the default breach, which
+-- names the party whose deadline was missed.
+defaultBreachSrc :: Text.Text
+defaultBreachSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ann, Ben"
+  , "DECLARE Action IS ONE OF pay, ship"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`dflt` MEANS"
+  , "  PARTY Ann MUST pay WITHIN 10"
+  , "    HENCE (PARTY Ben MUST ship WITHIN 10 HENCE FULFILLED)"
+  ]
+
+-- | One act that is a MUST's and a SHANT's at once.
+twoNormSrc :: Text.Text
+twoNormSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ben"
+  , "DECLARE Action IS ONE OF ship"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`two` MEANS"
+  , "  (PARTY Ben MUST ship WITHIN 10 HENCE FULFILLED LEST BREACH)"
+  , "  RAND (PARTY Ben SHANT ship WITHIN 20 HENCE FULFILLED LEST BREACH)"
   ]
 
 -- | The issue's own contract: the right side is a prohibition, breached by the act.
@@ -1446,6 +1623,152 @@ spec = describe "l4 explore" do
         [ "-- c", "#TRACE started AT 740132 WITH", "    (WAITUNTIL OF 740135.5)" ]
       forM_ [dated, numbered] \ t ->
         sourceReplayOf src t >>= either (expectationFailure . Text.unpack) (const (pure ()))
+  describe "10. the JSON says whose move each edge is, and who is blamed" do
+    let json = defaultExploreOptions
+        arrayOf k g = case graphJson g of
+          Aeson.Object o | Just (Aeson.Array xs) <- KM.lookup (Key.fromText k) o -> [ e | Aeson.Object e <- toList xs ]
+          _ -> []
+        field k = KM.lookup (Key.fromText k)
+        str k o = case field k o of Just (Aeson.String t) -> Just t; _ -> Nothing
+        bool k o = case field k o of Just (Aeson.Bool b) -> Just b; _ -> Nothing
+        num k o = case field k o of Just (Aeson.Number n) -> Just (toRational n); _ -> Nothing
+        strs k o = case field k o of
+          Just (Aeson.Array xs) -> Just [ t | Aeson.String t <- toList xs ]
+          _ -> Nothing
+        whose o = case field "whose" o of
+          Just (Aeson.Array xs) -> Just [ (str "party" w, str "modal" w, str "action" w, bool "known" w, num "rank" w) | Aeson.Object w <- toList xs ]
+          _ -> Nothing
+        edges kind g = [ e | e <- arrayOf "transitions" g, str "kind" e == Just kind ]
+        stateOf g i = [ s | s <- arrayOf "states" g, num "id" s == Just (toRational (i :: Int)) ]
+        pathTexts s = strs "path" s
+    it "an act edge names its party, its act and its modals, and its label is those spelled" do
+      g <- exploreSrc soldSrc "sold" json []
+      let acts = edges "act" g
+      acts `shouldSatisfy` (not . null)
+      forM_ acts \ e -> do
+        (,) <$> str "party" e <*> str "act" e `shouldSatisfy` isJust
+        str "label" e `shouldBe` (\ p a -> "PARTY " <> p <> " DOES " <> a) <$> str "party" e <*> str "act" e
+      nub [ (str "party" e, str "act" e, strs "modals" e) | e <- acts ]
+        `shouldMatchList` [ (Just "Buyer", Just "pay", Just ["MUST"]), (Just "Seller", Just "deliver", Just ["MUST"]) ]
+    it "one act that is a MUST's and a SHANT's says both" do
+      g <- exploreSrc twoNormSrc "two" json []
+      -- from the outset the act is both; once the MUST has lapsed, only the SHANT is left
+      sort [ (num "from" e, strs "modals" e) | e <- edges "act" g ]
+        `shouldBe` [(Just 0, Just ["MUST", "SHANT"]), (Just 2, Just ["SHANT"])]
+    it "a tick edge names its deadline, whether it is the first, and whose duty lapses on it" do
+      g <- exploreSrc soldSrc "sold" json []
+      let s0Ticks = [ e | e <- edges "tick" g, num "from" e == Just 0 ]
+          buyer = (Just "Buyer", Just "MUST", Just "pay", Just True, Just 0)
+      sort [ (num "deadline" e, bool "first" e, whose e) | e <- s0Ticks ]
+        `shouldBe` [ (Just 2, Just True, Just [buyer])
+                   -- the tick named for 5 passes the buyer's 2 as well: both lapse on it, the buyer's first
+                   , (Just 5, Just False, Just [buyer, (Just "Seller", Just "MUST", Just "deliver", Just True, Just 1)]) ]
+    it "a tick lapses only what is still live: after the buyer's lapse it is the seller's alone" do
+      g <- exploreSrc soldSrc "sold" json []
+      let lapsesAfter = [ whose e | e <- edges "tick" g, num "from" e == Just 7 ]
+      lapsesAfter `shouldBe` [Just [(Just "Seller", Just "MUST", Just "deliver", Just True, Just 0)]]
+    it "an edge that is not an act or a tick carries none of those keys" do
+      g <- exploreSrc soldSrc "sold" json []
+      let terminals = edges "terminal" g
+      terminals `shouldSatisfy` (not . null)
+      forM_ terminals \ e ->
+        [ k | k <- ["party", "act", "modals", "deadline", "first", "whose"], KM.member (Key.fromText k) e ] `shouldBe` []
+    it "a state says whether it is breached and, when the breach names them, who is blamed" do
+      g <- exploreSrc soldSrc "sold" json []
+      let named p = [ (bool "breached" s, strs "breach" s) | s <- arrayOf "states" g, pathTexts s == Just p ]
+      named [] `shouldBe` [(Just False, Just [])]
+      -- the tick past the buyer's deadline: the seller's duty is still waiting
+      named ["WAITUNTIL OF 3"] `shouldBe` [(Just True, Just ["Buyer"])]
+      -- the tick past the seller's: both are named
+      named ["WAITUNTIL OF 6"] `shouldBe` [(Just True, Just ["Buyer", "Seller"])]
+    it "the breach lists the parties in the contract's order, which is not the order they lapsed; the order they lapsed is the tick's whose" do
+      g <- exploreSrc sold2Src "sold2" json []
+      let both = [ s | s <- arrayOf "states" g, strs "breach" s == Just ["Seller", "Buyer"] ]
+      -- the seller's duty is written first, though the buyer's deadline is the earlier
+      map (num "id") both `shouldSatisfy` ((== 1) . length)
+      -- the tick that reaches it lapses both at once, and ranks the buyer first
+      [ whose e | s <- both, e <- edges "tick" g, num "to" e == num "id" s, num "from" e == Just 0 ]
+        `shouldBe` [Just [ (Just "Buyer", Just "MUST", Just "pay", Just True, Just 0)
+                         , (Just "Seller", Just "MUST", Just "deliver", Just True, Just 1) ]]
+    it "a default breach names the party whose deadline was missed" do
+      g <- exploreSrc defaultBreachSrc "dflt" json []
+      sort [ (bool "breached" s, strs "breach" s) | s <- arrayOf "states" g, bool "breached" s == Just True ]
+        `shouldBe` [(Just True, Just ["Ann"]), (Just True, Just ["Ben"])]
+    it "a bare LEST BREACH names nobody: the state is breached with no one blamed, and the blame is the lapse edge's whose" do
+      g <- exploreSrc bareSrc "bare" json []
+      let breached = [ s | s <- arrayOf "states" g, bool "breached" s == Just True ]
+      map (strs "breach") breached `shouldBe` [Just []]
+      -- one state, entered by Ann's lapse and by Ben's
+      [ whose e | s <- breached, e <- edges "tick" g, num "to" e == num "id" s ]
+        `shouldMatchList` [ Just [(Just "Ann", Just "MUST", Just "pay", Just True, Just 0)], Just [(Just "Ben", Just "MUST", Just "ship", Just True, Just 0)] ]
+    it "a party the machine had not forced is reported as written and not known; a key is elided, a name is known" do
+      let key = MkNormKey
+            { nkSite = Nothing, nkActivation = 1, nkBearer = Nothing, nkBearerName = Nothing, nkBearerSource = Just "the tenant"
+            , nkModal = DMustNot, nkMember = Nothing, nkAction = Just "stay", nkOrigin = Nothing, nkActionHead = Nothing, nkEnclosing = [] }
+      lapseOfKey 2 key
+        `shouldBe` MkLapse {lpParty = Nothing, lpAsWritten = Just "the tenant", lpKnown = False, lpModal = DMustNot, lpAction = "stay", lpRank = 2}
+      lapseOfKey 0 key {nkBearer = Just "Tenant OF &154@f.l4"}
+        `shouldBe` MkLapse {lpParty = Just "Tenant OF …", lpAsWritten = Nothing, lpKnown = False, lpModal = DMustNot, lpAction = "stay", lpRank = 0}
+      lapseOfKey 0 key {nkBearerName = Just "Ann", nkBearer = Just "Ann"}
+        `shouldBe` MkLapse {lpParty = Just "Ann", lpAsWritten = Nothing, lpKnown = True, lpModal = DMustNot, lpAction = "stay", lpRank = 0}
+    it "a lapse that arms a cure whose deadline the tick's stamp also passes lists the cure, between the duties around it" do
+      g <- exploreSrc lapseCascadeSrc "cascade" json []
+      let tick5 = [ whose e | e <- edges "tick" g, num "from" e == Just 0, num "deadline" e == Just 5 ]
+      tick5 `shouldBe` [Just [ (Just "Ann", Just "MUST", Just "pay", Just True, Just 0)
+                             , (Just "Ben", Just "MUST", Just "cure", Just True, Just 1)
+                             , (Just "Cat", Just "MUST", Just "ship", Just True, Just 2) ]]
+    it "a tick whose stamp is past a later deadline lists that duty too, whichever deadline names the tick" do
+      g <- exploreTraced behindSrc json
+      let parties e = fmap (map (\ (p, _, _, _, _) -> p)) (whose e)
+      sort [ (num "deadline" e, parties e) | e <- edges "tick" g ]
+        `shouldBe` [(Just 2, Just [Just "Ann", Just "Cat"]), (Just 3, Just [Just "Ann", Just "Cat"])]
+    it "duties with one deadline share a rank" do
+      g <- exploreSrc tiedSrc "tied" json []
+      [ [ r | (_, _, _, _, r) <- ws ] | e <- edges "tick" g, num "from" e == Just 0, Just ws <- [whose e] ]
+        `shouldBe` [[Just 0, Just 0]]
+    it "a MUST the act was too early for is not among the modals; once its window is open it is" do
+      g <- exploreSrc earlySrc "early" json []
+      sort (nub [ strs "modals" e | e <- edges "act" g, num "from" e == Just 0 ])
+        `shouldBe` [Just ["MUST", "SHANT"], Just ["SHANT"]]
+    it "an act that comes after a deadline matches nothing and carries the lapse it revealed" do
+      g <- exploreTraced behindSrc json
+      let acts = edges "act" g
+          parties e = fmap (map (\ (p, _, _, _, _) -> p)) (whose e)
+      acts `shouldSatisfy` (not . null)
+      nub [ (strs "modals" e, parties e) | e <- acts ] `shouldBe` [(Just [], Just [Just "Ann", Just "Cat"])]
+    it "an act in time carries no whose" do
+      g <- exploreSrc soldSrc "sold" json []
+      [ e | e <- edges "act" g, KM.member (Key.fromText "whose") e ] `shouldBe` []
+    it "a lost alternative of an OR is not a breach of the state: breached is false, nobody is listed, and the residual still starts with the breach" do
+      g <- exploreSrc lostAlternativeSrc "lost" json []
+      let lost = [ s | s <- arrayOf "states" g, "DEONTIC BREACHED" `Text.isPrefixOf` maybe "" id (str "residual" s), bool "breached" s == Just False ]
+      lost `shouldSatisfy` (not . null)
+      forM_ lost \ s -> strs "breach" s `shouldBe` Just []
+    it "a party the machine never forced is null, with the party as written beside it, and the breach it ends in names the value" do
+      g <- exploreSrc computedPartySrc "computed" json []
+      let lapsed = [ w | e <- edges "tick" g, Just (Aeson.Array ws) <- [KM.lookup (Key.fromText "whose") e], Aeson.Object w <- toList ws ]
+      [ (KM.lookup (Key.fromText "party") w, str "partyAsWritten" w, bool "known" w) | w <- lapsed ]
+        `shouldBe` [(Just Aeson.Null, Just "theLandlord", Just False)]
+      [ strs "breach" s | s <- arrayOf "states" g, bool "breached" s == Just True ] `shouldBe` [Just ["Landlord OF \"Ms Ng\""]]
+    it "the earliest tick is first, and one is first in each state of a contract with one duty per window" do
+      g <- exploreSrc soldSrc "sold" json []
+      let ticks = edges "tick" g
+      forM_ (nub [ num "from" e | e <- ticks ]) \ from ->
+        length [ () | e <- ticks, num "from" e == from, bool "first" e == Just True ] `shouldBe` 1
+    it "an act after a deadline that the lapse's own cure matches has modals and a whose naming the same act" do
+      g <- exploreTraced reofferSrc json
+      nub [ (strs "modals" e, fmap (map (\ (p, m, a, _, _) -> (p, m, a))) (whose e)) | e <- edges "act" g, KM.member (Key.fromText "whose") e ]
+        `shouldBe` [(Just ["MUST"], Just [(Just "Ann", Just "MUST", Just "pay")])]
+    it "a state explored from two clocks has a first tick in each visit" do
+      g <- exploreSrc revisitSrc "rc" json []
+      let ticksFrom = [ [ (num "deadline" e, bool "first" e) | e <- edges "tick" g, num "from" e == Just (toRational i) ] | i <- [0 .. 12 :: Int] ]
+          twice = [ sort ts | ts <- ticksFrom, length ts == 2 ]
+      twice `shouldBe` [[(Just 4, Just True), (Just 6, Just True)]]
+    it "a state that is not breached says so, and names nobody" do
+      g <- exploreSrc soldSrc "sold" json []
+      [ (bool "breached" s, strs "breach" s) | s <- arrayOf "states" g, bool "breached" s /= Just True, "BREACHED" `Text.isInfixOf` maybe "" id (str "residual" s) ]
+        `shouldBe` []
+      [ strs "breach" s | s <- stateOf g 0 ] `shouldBe` [Just []]
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))
