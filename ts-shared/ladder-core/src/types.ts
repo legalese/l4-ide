@@ -555,7 +555,8 @@ export type ScenePrim =
       /**
        * Only on the label of a leaf box that `ViewSpec.leafWrap` broke onto several lines
        * (DESIGN §28), and nowhere else: the lines, top to bottom, which joined by single
-       * spaces are `text` (the whole label stays in `text`, so a carrier that does not read
+       * spaces are `text` with its runs of whitespace made one space (the whole label stays
+       * in `text`, so a carrier that does not read
        * `lines` draws the label on one line, as it always did). `at` is the centre of the
        * block, the box's own centre, and `pitch` is the distance between two lines'
        * baselines, the injected metrics' line height. Set together with `pitch`.

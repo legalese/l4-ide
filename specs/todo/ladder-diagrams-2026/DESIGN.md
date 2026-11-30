@@ -1877,7 +1877,7 @@ Absent, every scene and every SVG is what it was, byte for byte (§28.4).
 - **What wraps.** The label of a box with role `leaf` whose whole text is wider than `maxTextWidth`.
   A label that fits, a single word, and a `maxLines` below 2 (or not a number) are drawn as they always were.
   A folded group's placeholder, the decision's own box (`headAsSink`), a call panel's name, connective text, the NOT label and the tags above a box do not wrap.
-- **Where it breaks.** At spaces only, so no word is split.
+- **Where it breaks.** At spaces, tabs and line breaks only (a no-break space, U+00A0, is not a break point, so `section 11A` typed with one stays together), so no word is split; runs of such white space between two lines become one space.
   The layout uses the fewest lines, at least two and at most `maxLines`, in which every line is within `maxTextWidth`, and then the narrowest line width that still takes that many lines, so a three-line label does not end on a stub of two words.
 - **When it cannot fit.** A label that needs more than `maxLines` lines takes `maxLines` lines at the narrowest width that holds its words, and its box is wider than `maxTextWidth`.
   No word is dropped and there is no ellipsis.

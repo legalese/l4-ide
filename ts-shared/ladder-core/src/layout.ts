@@ -630,7 +630,9 @@ function wrapLabel(
   const maxLines = Math.floor(wrap.maxLines);
   if (!(maxLines >= 2) || !(tm.width(label, size) > wrap.maxTextWidth))
     return undefined;
-  const words = label.split(/\s+/).filter(Boolean);
+  // ASCII white space only: a no-break space (U+00A0) is not a break point, so `section 11A`
+  // typed with one stays together.
+  const words = label.split(/[ \t\n\r\f\v]+/).filter(Boolean);
   const m = words.length;
   if (m < 2) return undefined;
   const runs = new Map<number, number>();

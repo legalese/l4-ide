@@ -187,6 +187,29 @@ test("one word wider than the cap stays whole, on a line of its own, and sets th
   near(box(one, 1).rect.h, LINE_H + 2 * PAD_Y);
 });
 
+test("a no-break space is not a break point, and runs of other white space are one space", () => {
+  const nb = "section\u00a011A";
+  // a cap that, with an ordinary space, would end a line at "section"
+  const text = `the claim under ${nb} is made in civil proceedings`;
+  for (const cap of [90, 110, 130, 150, 180]) {
+    const ls = label(draw(leaf(1, text), { leafWrap: wrap(cap, 6) }), 1).lines!;
+    assert.ok(ls, `cap ${cap}`);
+    assert.ok(
+      ls.some((l) => l.includes(nb)),
+      `section and 11A stay together at ${cap}: ${JSON.stringify(ls)}`,
+    );
+    assert.equal(ls.join(" "), text, "the no-break space survives");
+  }
+  // tabs, newlines and runs of spaces are breaks, and are made one space
+  const t = label(
+    draw(leaf(1, "aaa  bbb\tccc\nddd   eee " + words(8)), {
+      leafWrap: wrap(100, 5),
+    }),
+    1,
+  );
+  assert.equal(t.lines!.join(" "), "aaa bbb ccc ddd eee " + words(8));
+});
+
 test("a label that fits is exactly what it was", () => {
   const text = words(3); // 163 px
   const plain = draw(leaf(1, text));
