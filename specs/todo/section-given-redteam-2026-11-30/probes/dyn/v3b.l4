@@ -1,0 +1,24 @@
+IMPORT prelude
+DECLARE Person HAS name IS A STRING, age IS A NUMBER
+
+§ `Eligibility`
+    GIVEN applicant IS A Person
+
+GIVETH A BOOLEAN
+`is of age` MEANS applicant's age AT LEAST 21
+
+GIVEN household IS A LIST OF Person
+GIVETH A BOOLEAN
+`every member is of age` household MEANS
+    all (GIVEN applicant YIELD `is of age` WITH applicant IS applicant) household
+
+GIVEN household IS A LIST OF Person
+GIVETH A BOOLEAN
+`renamed` household MEANS
+    all (GIVEN member YIELD `is of age` WITH applicant IS applicant) household
+
+alice MEANS Person WITH name IS "Alice", age IS 40
+bob MEANS Person WITH name IS "Bob", age IS 10
+#EVAL `every member is of age` WITH household IS (LIST alice, bob)
+#EVAL `every member is of age` WITH household IS (LIST alice, bob), applicant IS alice
+#EVAL `renamed` WITH household IS (LIST alice, bob), applicant IS alice

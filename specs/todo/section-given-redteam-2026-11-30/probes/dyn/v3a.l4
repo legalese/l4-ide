@@ -1,0 +1,23 @@
+§ `Rates`
+    GIVEN rate IS A NUMBER TYPICALLY 1
+
+GIVETH A NUMBER
+reader MEANS rate
+
+GIVETH A NUMBER
+`via local` MEANS base WITH rate IS 5
+    WHERE base MEANS reader
+
+GIVETH A NUMBER
+`via rule` MEANS mid WITH rate IS 5
+
+GIVETH A NUMBER
+mid MEANS reader
+
+GIVETH A NUMBER
+`sum` MEANS (reader WITH rate IS 5) PLUS reader
+
+#EVAL `via local`
+#EVAL `via rule`
+#EVAL `sum`
+#EVAL `sum` WITH rate IS 100

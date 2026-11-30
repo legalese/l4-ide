@@ -1,0 +1,12 @@
+§ `S`
+    GIVEN limit IS A NUMBER
+
+DECLARE Person HAS
+  age IS A NUMBER
+  adult IS A BOOLEAN MEANS age AT LEAST limit
+
+GIVETH A Person
+mk MEANS Person WITH age IS 20
+#EVAL mk
+#EVAL mk WITH limit IS 21
+#EVAL mk's adult
