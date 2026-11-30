@@ -576,7 +576,10 @@ function prim(
       // A label the layout wrapped (`ViewSpec.leafWrap`) stays one <text>, with one <tspan> per
       // line at the pitch the layout measured; the block is centred on `at`, so the first
       // baseline is half the block's height above the middle line's. Nothing is measured or
-      // re-broken here. A label that did not wrap takes the line below, exactly as before.
+      // re-broken here. The tspans carry no space between them, so the whole label rides as the
+      // element's <title> (first child): a reader of the markup, a screen reader and a hover
+      // tooltip get the label as one sentence. A label that did not wrap takes the line below,
+      // exactly as before.
       if (p.lines && p.pitch !== undefined) {
         const n = p.lines.length;
         const spans = p.lines
@@ -585,7 +588,7 @@ function prim(
               `<tspan x="${p.at.x.toFixed(1)}" y="${(p.at.y + dy + (i - (n - 1) / 2) * p.pitch!).toFixed(1)}">${esc(ln)}</tspan>`,
           )
           .join("");
-        return `<text${a} x="${p.at.x.toFixed(1)}" y="${(p.at.y + dy).toFixed(1)}" font-family="Georgia, serif" font-size="${size}" text-anchor="${p.anchor}" fill="${fill}"${italic}${weight}>${spans}</text>`;
+        return `<text${a} x="${p.at.x.toFixed(1)}" y="${(p.at.y + dy).toFixed(1)}" font-family="Georgia, serif" font-size="${size}" text-anchor="${p.anchor}" fill="${fill}"${italic}${weight}><title>${esc(p.text)}</title>${spans}</text>`;
       }
       return `<text${a} x="${p.at.x.toFixed(1)}" y="${(p.at.y + dy).toFixed(1)}" font-family="Georgia, serif" font-size="${size}" text-anchor="${p.anchor}" fill="${fill}"${italic}${weight}>${esc(p.text)}</text>`;
     }

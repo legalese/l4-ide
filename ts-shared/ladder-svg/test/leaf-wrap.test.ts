@@ -139,6 +139,30 @@ test("a wrapped label is one text with one tspan per line, centred on the box", 
   );
 });
 
+test("a wrapped label carries the whole label as one sentence, in a title that comes first", () => {
+  const text = "the licensable service & the <fee> " + words(10);
+  const s = draw(leaf(1, text), { leafWrap: WRAP });
+  const svg = sceneToSvg(s, SCREEN_PALETTE);
+  const l = labelOf(svg, 1);
+  const title = `<title>${text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</title>`;
+  assert.ok(l.inner.startsWith(title), "the title is the first child");
+  assert.equal(l.inner.split("<title>").length, 2, "and there is one");
+  // the lines read as before: the title does not take the place of a tspan
+  assert.equal(l.spans.length, 4);
+  // in every look
+  for (const p of [DARK_PALETTE, INK_PALETTE])
+    assert.ok(labelOf(sceneToSvg(s, p), 1).inner.startsWith(title));
+  // …and nowhere else: a label that did not wrap has neither tspans nor a title
+  const short = sceneToSvg(
+    draw(leaf(1, "the fee was paid"), { leafWrap: WRAP }),
+    SCREEN_PALETTE,
+  );
+  assert.ok(!short.includes("<title>") && !short.includes("<tspan"));
+  assert.ok(
+    !sceneToSvg(draw(leaf(1, text), {}), SCREEN_PALETTE).includes("<title>"),
+  );
+});
+
 test("each line's width is within the box, by the metrics the layout used", () => {
   const text = words(12);
   const s = draw(leaf(1, text), { leafWrap: WRAP });
