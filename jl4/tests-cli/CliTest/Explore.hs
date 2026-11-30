@@ -65,17 +65,30 @@ propertyReaders = "tests-cli" </> "fixtures" </> "explore-property-readers"
 actions :: FilePath
 actions = "tests-cli" </> "fixtures" </> "explore-actions"
 
+-- | What `l4 run` printed for each directive, in order: @FULFILLED@, @BREACHED@,
+-- @OPEN@ (an obligation still standing: a result that starts with a party), or
+-- @OTHER: ...@ for anything else, an evaluation error included, so that a
+-- failed run cannot pass as an act the contract passed over.
+runResults :: String -> [String]
+runResults out = [ classify (dropWhile (== ' ') next) | "Result:" : next : _ <- tails (map (filter (/= '\r')) (lines out)) ]
+  where
+    classify l
+      | "FULFILLED" `isPrefixOf` l = "FULFILLED"
+      | "DEONTIC BREACHED" `isPrefixOf` l = "BREACHED"
+      | "PARTY " `isPrefixOf` l || "(PARTY " `isPrefixOf` l = "OPEN"
+      | otherwise = "OTHER: " <> take 60 l
+
 fixtures :: [FilePath]
 fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
   <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "two-unnamed.l4", "root-and-two.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "aka-heading.l4"] ]
-  <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4"] ]
+  <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
-  <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4"] ]
+  <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4"] ]
   <> [ propertyReaders </> f | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
-  <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "local-function.l4"] ]
+  <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "local-function.l4", "section-default.l4"] ]
 
 -- | The acceptance run of the fixtures' README: the clock bounded at
 -- closing, the cells the properties read kept.
@@ -1048,7 +1061,7 @@ spec bin = describe "l4 explore" $ do
     -- review of #1107: a section GIVEN supplied by a WITH was read at its
     -- TYPICALLY default (30, and 35 through the OF anchor, where the run's
     -- deadline is 20 for both)
-    it "section-given.l4: a WITHIN or an OF anchor that reads a section GIVEN is not worked out, supplied or not" $
+    it "section-given.l4: a WITH elsewhere in the module keeps every read of the GIVEN untried, the plain deal's too (the scan is module-wide)" $
       forM_ [ ("the deal", "the WITHIN", "the period", "30")
             , ("the plain deal", "the WITHIN", "the period", "30")
             , ("anchored deal", "the anchor of the WITHIN", "the start", "35") ] \ (c, what, given, wrong) -> do
@@ -1058,6 +1071,40 @@ spec bin = describe "l4 explore" $ do
         out `shouldSatisfy` (("time runs out on pay, in 1 state: " <> why) `isInfixOf`)
         out `shouldNotSatisfy` (("time passes the deadline " <> wrong) `isInfixOf`)
         Output lcode lout _ <- listed c "section-given.l4"
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` (why `isInfixOf`)
+        lout `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
+
+    -- card S1 of Explore Deadline Rulings, option B (ruled by Meng 2026-11-29): nothing in the file
+    -- names the GIVEN with a WITH, so a run reads it at its default and so do
+    -- the tools; a GIVEN with no default is still not worked out, and neither
+    -- is a deadline that reaches the GIVEN through a rule, a known limit of
+    -- this build that the ruling does not name (its fifth condition names
+    -- acts only): decided by Claude 2026-11-30, pending Meng's review
+    it "section-default.l4: a WITHIN or an OF anchor that reads a section GIVEN no WITH names is worked out at its default, as the run counts it" $ do
+      forM_ [("the plain deal", "30", "31"), ("anchored plain", "35", "36")] \ (c, d, next) -> do
+        Output code out _ <- explored c "section-default.l4"
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldSatisfy` (("time passes the deadline " <> d <> " (WAITUNTIL " <> next <> ")") `isInfixOf`)
+        out `shouldNotSatisfy` ("UNTRIED" `isInfixOf`)
+        Output lcode lout _ <- listed c "section-default.l4"
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` (("Next deadline: " <> d <> " (Alice: pay)") `isInfixOf`)
+        lout `shouldNotSatisfy` ("not known here" `isInfixOf`)
+      -- the run: a pay at the deadline is FULFILLED, one a tick later is BREACHED,
+      -- for the plain deal (30), the anchored one (35) and the one through a rule (30)
+      Output rcode rout _ <- runL4 bin ["run", deadlines </> "section-default.l4"]
+      rcode `shouldBe` ExitSuccess
+      runResults rout `shouldBe` concat (replicate 3 ["FULFILLED", "BREACHED"])
+
+    it "section-default.l4: a deadline that reaches a section GIVEN through a rule (decided by Claude 2026-11-30, pending Meng's review), or a GIVEN with no default, is still untried, with a reason" $
+      forM_ [ ("through a rule", "the WITHIN reads `the window`, which reads `rate`, a section GIVEN, which a WITH can supply, so it is worked out only in a run and its deadline is not known here")
+            , ("unset", "the WITHIN reads `the open period`, a section GIVEN, which a WITH can supply, so it is worked out only in a run and its deadline is not known here") ] \ (c, why) -> do
+        Output code out _ <- explored c "section-default.l4"
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("time runs out on pay, in 1 state: " <> why) `isInfixOf`)
+        Output lcode lout _ <- listed c "section-default.l4"
         lcode `shouldBe` ExitSuccess
         lout `shouldSatisfy` (why `isInfixOf`)
         lout `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
@@ -1211,7 +1258,7 @@ spec bin = describe "l4 explore" $ do
       , ("the deal through a rule", "PARTY Alice MUST pay (`the total` OF `the price`)", "pay OF (`the total` OF `the price`)", ruleWhy)
       , ("the plain deal", "PARTY Alice MUST pay `the price`", "pay OF `the price`", sectionWhy)
       ] \ (contract, residual, act, why) ->
-        it ("explore-actions/section-given.l4: " <> contract <> ", an act reading a section GIVEN, is untried and not replayed at its default") $ do
+        it ("explore-actions/section-given.l4: " <> contract <> ", an act reading a section GIVEN that a WITH elsewhere in the module names, is untried and not replayed at its default") $ do
           Output code out _ <- runL4 bin ["explore", actions </> "section-given.l4", "--contract", contract]
           code `shouldBe` ExitFailure 2
           out `shouldSatisfy` (("UNTRIED 1: " <> residual <> " (" <> why <> ")") `isInfixOf`)
@@ -1223,17 +1270,119 @@ spec bin = describe "l4 explore" $ do
           lout `shouldNotSatisfy` ("it is not the act awaited" `isInfixOf`)
           lout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
 
+    -- card S1 of Explore Deadline Rulings, option B (ruled by Meng 2026-11-29): nothing in the file
+    -- names the GIVEN with a WITH, so the act is tried at its default, as the
+    -- run takes it; through a rule it is still untried
+    it "explore-actions/section-default.l4: an act that reads a section GIVEN no WITH names is tried at its default, and the pay edge is drawn" $ do
+      Output code out _ <- runL4 bin ["explore", actions </> "section-default.l4", "--contract", "the plain deal"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s1  PARTY Alice DOES pay OF `the price`" `isInfixOf`)
+      out `shouldNotSatisfy` ("UNTRIED" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "section-default.l4", "--contract", "the plain deal"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("Alice does pay OF `the price` now (at 0) \8594 fulfilled" `isInfixOf`)
+      -- the run: pay 30, the default, is FULFILLED; pay 20 is passed over
+      Output rcode rout _ <- runL4 bin ["run", actions </> "section-default.l4"]
+      rcode `shouldBe` ExitSuccess
+      runResults rout `shouldBe` ["FULFILLED", "OPEN"]
+
+    it "explore-actions/section-default.l4: an act that reaches a section GIVEN through a rule is still untried, with its reason" $ do
+      let why = "the action reads `the total`, which reads `the price`, a section GIVEN, which a WITH can supply, so the act is known only in a run and the what-if cannot try it"
+      Output code out _ <- runL4 bin ["explore", actions </> "section-default.l4", "--contract", "the plain deal through a rule"]
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` (("UNTRIED 1: PARTY Alice MUST pay (`the total` OF `the price`) (" <> why <> ")") `isInfixOf`)
+      out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "section-default.l4", "--contract", "the plain deal through a rule"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` (("Alice does pay OF (`the total` OF `the price`) \8212 " <> why) `isInfixOf`)
+
     -- the importing file cannot supply an imported section GIVEN, so the
-    -- reason says whose it is
+    -- reason says whose it is. Nothing in readers.l4 or in this file names
+    -- `rate` with a WITH, so (card S1, Explore Deadline Rulings, option B, ruled by Meng
+    -- 2026-11-29) a direct read is of its default and is tried, as the run
+    -- takes it; through a rule the act is still untried
+    it "explore-imported/section-act.l4: an act reading an imported section GIVEN that no WITH names is tried at its default, as the run takes it" $ do
+      Output code out _ <- runL4 bin ["explore", imported </> "section-act.l4", "--contract", "direct"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s1  PARTY Alice DOES pay OF rate" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", imported </> "section-act.l4", "--contract", "direct"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("Alice does pay OF rate now (at 0) \8594 fulfilled" `isInfixOf`)
+      -- the run: pay 3, the default, is FULFILLED, pay 4 is passed over
+      Output rcode rout _ <- runL4 bin ["run", imported </> "section-act.l4"]
+      rcode `shouldBe` ExitSuccess
+      runResults rout `shouldBe` ["FULFILLED", "OPEN"]
+
+    it "explore-imported/section-act.l4: an act reaching an imported section GIVEN through a rule is untried, and the reason names its file" $ do
+      let why = "the action reads `the window`, which reads `rate`, a section GIVEN of readers.l4, which a WITH can supply only inside that file, so the act is known only in a run and the what-if cannot try it"
+      Output code out _ <- runL4 bin ["explore", imported </> "section-act.l4", "--contract", "via rule"]
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` (("UNTRIED 1: PARTY Alice MUST pay `the window` (" <> why <> ")") `isInfixOf`)
+      out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+    -- card S1 of Explore Deadline Rulings, option B: the scan for a WITH that names the GIVEN is of
+    -- every module the file imports. The run of section-supplied.l4 is
+    -- FULFILLED by pay 20, which supplier.l4 supplies; without the scan of
+    -- the imports the act is tried as pay 30 and passed over, exit 0
     forM_
-      [ ("direct", "PARTY Alice MUST pay rate", "the action reads `rate`, a section GIVEN of readers.l4, which a WITH can supply only inside that file, so the act is known only in a run and the what-if cannot try it")
-      , ("via rule", "PARTY Alice MUST pay `the window`", "the action reads `the window`, which reads `rate`, a section GIVEN of readers.l4, which a WITH can supply only inside that file, so the act is known only in a run and the what-if cannot try it")
-      ] \ (contract, residual, why) ->
-        it ("explore-imported/section-act.l4: " <> contract <> ", an act reading an imported section GIVEN, is untried, and the reason names its file") $ do
-          Output code out _ <- runL4 bin ["explore", imported </> "section-act.l4", "--contract", contract]
+      [ ("section-supplied.l4", "imported deal", ["FULFILLED", "OPEN"], "pay `the price`")
+      , ("hop-a.l4", "far deal", ["FULFILLED", "OPEN"], "pay `the price`") ] \ (f, contract, results, act) ->
+        it ("explore-imported/" <> f <> ": a WITH in a module the file imports, " <> (if f == "hop-a.l4" then "two imports away and in a rule nothing reaches" else "in the rule the contract names") <> ", keeps the act untried") $ do
+          let why = "the action reads `the price`, a section GIVEN of " <> (if f == "hop-a.l4" then "hop-c.l4" else "supplier.l4") <> ", which a WITH can supply only inside that file, so the act is known only in a run and the what-if cannot try it"
+          Output code out _ <- runL4 bin ["explore", imported </> f, "--contract", contract]
           code `shouldBe` ExitFailure 2
-          out `shouldSatisfy` (("UNTRIED 1: " <> residual <> " (" <> why <> ")") `isInfixOf`)
+          out `shouldSatisfy` (("UNTRIED 1: PARTY Alice MUST " <> act <> " (" <> why <> ")") `isInfixOf`)
           out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+          out `shouldNotSatisfy` ("DOES pay" `isInfixOf`)
+          Output lcode lout _ <- runL4 bin ["lts", imported </> f, "--contract", contract]
+          lcode `shouldBe` ExitSuccess
+          lout `shouldSatisfy` (("Alice does pay OF `the price` \8212 " <> why) `isInfixOf`)
+          lout `shouldNotSatisfy` ("it is not the act awaited" `isInfixOf`)
+          -- the run: FULFILLED by the one amount, not by the other
+          Output rcode rout _ <- runL4 bin ["run", imported </> f]
+          rcode `shouldBe` ExitSuccess
+          runResults rout `shouldBe` results
+
+    -- review of legalese/l4-ide#881: the uri of a file whose name has a space
+    -- or a letter outside ASCII is percent-encoded, and the name an IMPORT is
+    -- written with is compared with the file decoded, or the default is off
+    -- for the whole file, its own GIVENs included
+    forM_ [ ("odd-space.l4", "a space"), ("odd-accent.l4", "a letter outside ASCII") ] \ (f, what) ->
+      it ("explore-imported/" <> f <> ": an import whose name has " <> what <> " leaves the defaults on: the file's own deadline is dated, and the imported act is tried at its default") $ do
+        Output code out _ <- runL4 bin ["explore", imported </> f, "--contract", "own deal"]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("time passes the deadline 12 (WAITUNTIL 13)" `isInfixOf`)
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        Output dcode dout _ <- runL4 bin ["explore", imported </> f, "--contract", "direct"]
+        dcode `shouldBe` ExitSuccess
+        dout `shouldSatisfy` ("  s0 -> s1  PARTY Alice DOES pay OF rate" `isInfixOf`)
+        dout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        Output lcode lout _ <- runL4 bin ["lts", imported </> f, "--contract", "own deal"]
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` ("Next deadline: 12 (Alice: pay OF 1)" `isInfixOf`)
+        -- the run: 12 and 3 are the defaults, FULFILLED at them, BREACHED a tick late, and 4 is passed over
+        Output rcode rout _ <- runL4 bin ["run", imported </> f]
+        rcode `shouldBe` ExitSuccess
+        runResults rout `shouldBe` ["FULFILLED", "BREACHED", "FULFILLED", "OPEN"]
+
+    -- and the other direction: a WITH inside such an import keeps the act
+    -- untried, and the reason names the file as it is written, not encoded
+    forM_ [ ("odd-space-supplied.l4", "my lib supplied.l4"), ("odd-accent-supplied.l4", "caf\233 supplied.l4") ] \ (f, file) ->
+      it ("explore-imported/" <> f <> ": a WITH in an import whose name is not plain ASCII keeps the act untried, and the reason names the file as written") $ do
+        let why = "the action reads `the price`, a section GIVEN of " <> file <> ", which a WITH can supply only inside that file, so the act is known only in a run and the what-if cannot try it"
+        Output code out _ <- runL4 bin ["explore", imported </> f, "--contract", "imported deal"]
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("UNTRIED 1: PARTY Alice MUST pay `the price` (" <> why <> ")") `isInfixOf`)
+        out `shouldNotSatisfy` ("DOES pay" `isInfixOf`)
+        Output lcode lout _ <- runL4 bin ["lts", imported </> f, "--contract", "imported deal"]
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` (("Alice does pay OF `the price` \8212 " <> why) `isInfixOf`)
+        -- the run: FULFILLED by the one amount, not by the other
+        Output rcode rout _ <- runL4 bin ["run", imported </> f]
+        rcode `shouldBe` ExitSuccess
+        runResults rout `shouldBe` ["FULFILLED", "OPEN"]
 
     forM_
       [ ("applied", "PARTY Alice MUST pay (f OF 3)", "pay OF (f OF 3)", "the action applies `f`, a function local to the rule, which the what-if cannot supply")

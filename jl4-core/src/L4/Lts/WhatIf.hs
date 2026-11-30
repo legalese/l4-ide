@@ -93,6 +93,7 @@ module L4.Lts.WhatIf
   , RunRead (..)
   , ModuleReads (..)
   , moduleReads
+  , moduleReadsAtDefaults
   , runReadRules
   , reachableRules
   , namesIn
@@ -136,10 +137,11 @@ import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
 import qualified Optics
-import System.FilePath (takeFileName)
+import Language.LSP.Protocol.Types (uriToFilePath)
+import System.FilePath (takeBaseName, takeFileName)
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Discharge (sectionBinders)
+import L4.Discharge (Binder (..), implicitSupplySites, sectionBinders, suppliesBinder)
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy
   ( EvalConfig
@@ -870,7 +872,8 @@ openingOf clock raw = case raw.roOpens of
 -- the residual holds the expression, and the what-if needs the number to
 -- offer the tick that would breach it.
 --
--- The rule, decided by Claude 2026-11-25, pending Meng's review: the
+-- The rule, decided by Claude 2026-11-25, pending Meng's review, for every
+-- item of this list but the section @GIVEN@, which is ruled (below): the
 -- expression, with what the residual has forced read back into it
 -- ('reifyExpr'), is worked out ONLY when it is CLOSED, meaning that nowhere
 -- in it ('namesIn': every name, at every node) does it name
@@ -880,7 +883,7 @@ openingOf clock raw = case raw.roOpens of
 -- * a lifecycle value (@THE JOIN@, @THE DEADLINE@, @THE ARMING@);
 -- * something a run supplies and one @#EVAL@ in the module does not see as
 --   the run does ('RunRead'): a ledger (a @RECALL@ of its own) or a section
---   @GIVEN@;
+--   @GIVEN@ that something may supply (below);
 -- * a rule of the module, or of a module it imports, that reads one of
 --   those, directly or through another ('runReadRules').
 --
@@ -904,10 +907,21 @@ openingOf clock raw = case raw.roOpens of
 -- the residual holds it, with the @GIVEN@ already passed, stops with the
 -- evaluator's internal error ("given signatures' values' lengths do not
 -- match"), the discharged call meeting a second discharge (on unstable the
--- replay of the act @pay (`the total` OF 20)@ gives it). Every read of a section @GIVEN@ is open (decided by Claude 2026-11-25,
--- pending Meng's review): that also leaves unknown the deadline of a rule
--- whose @GIVEN@ nothing supplies, which its @TYPICALLY@ default gives a run
--- too, and of a rule that supplies the @GIVEN@ itself with @WITH@.
+-- replay of the act @pay (`the total` OF 20)@ gives it).
+--
+-- A read of a section @GIVEN@ is open (ruled by Meng 2026-11-29, card S1 of Explore Deadline Rulings, option B) unless nothing supplies it: it has a @TYPICALLY@ default
+-- and no @WITH@ in the module or in any module it imports names it
+-- ('moduleReadsAtDefaults', 'mrAtDefault'), in which case a run reads the
+-- default and so does the worked out expression ('openGivens'). That is
+-- module-wide: one @WITH@ keeps every read of the @GIVEN@ open, a rule that
+-- supplies it itself, and a rule of the module that does not reach the
+-- @WITH@, and so leaves unknown the deadline of a rule whose @GIVEN@ nothing
+-- supplies, which its default gives a run too. A @GIVEN@ with no default
+-- stays open, and so does a deadline that reaches a @GIVEN@ through a rule
+-- ('mrRules'), whatever supplies it: a known limit of this build, loud
+-- (untried), which the ruling does not name (its fifth condition names acts
+-- only) and which is therefore decided by Claude 2026-11-30, pending Meng's
+-- review; 'moduleReadsAtDefaults' says why.
 --
 -- The rules of the modules the file imports are read too, when the caller
 -- passes them ('closedInWith'; @l4 lts@ and @l4 explore@ do, from the type
@@ -938,7 +952,7 @@ closedIn = closedInWith []
 closedInWith :: [Module Resolved] -> Rig -> Closed
 closedInWith imported rig = MkClosed
   { clEval = Just (fmap outcomeValue . evalInModule rig)
-  , clReads = moduleReads rig.rigModule imported
+  , clReads = moduleReadsAtDefaults rig.rigModule imported
   }
 
 -- | The reader that works nothing out: a deadline the residual holds as an
@@ -973,9 +987,11 @@ data RunRead
 -- their source.
 data ModuleReads = MkModuleReads
   { mrSectionGivens :: Map Unique (Maybe Text)
-    -- ^ every section @GIVEN@ of the module and of its imports
-    -- ("L4.Discharge".'sectionBinders'), an imported one with the name of
-    -- the file that declares it ('ReadsSectionGiven')
+    -- ^ every section @GIVEN@ of the module and of the modules the caller
+    -- gave as its imports ("L4.Discharge".'sectionBinders'), an imported one
+    -- with the name of the file that declares it ('ReadsSectionGiven'); the
+    -- imports of a reader that is given none ('literalOnly', 'closedIn') are
+    -- not among them
   , mrRules         :: Map Unique RunRead
     -- ^ 'runReadRules'
   , mrSectionRules  :: Map Unique RunRead
@@ -984,10 +1000,15 @@ data ModuleReads = MkModuleReads
     -- ('closedAction'), and 'mrRules' may name another read first
   , mrLocals        :: Map Unique Text
     -- ^ what each name the module binds locally is, for a reason: 'localKinds'
+  , mrAtDefault     :: Set Unique
+    -- ^ the section @GIVEN@s that a read NAMING THEM is a read of their
+    -- @TYPICALLY@ default ('moduleReadsAtDefaults'); empty for every other
+    -- reader, which holds open the section @GIVEN@s of the module and of the
+    -- imports it was given, and none of an import it was not given
   }
 
 noModuleReads :: ModuleReads
-noModuleReads = MkModuleReads {mrSectionGivens = Map.empty, mrRules = Map.empty, mrSectionRules = Map.empty, mrLocals = Map.empty}
+noModuleReads = MkModuleReads {mrSectionGivens = Map.empty, mrRules = Map.empty, mrSectionRules = Map.empty, mrLocals = Map.empty, mrAtDefault = Set.empty}
 
 -- | 'ModuleReads' of a module, with the modules it imports: their rules and
 -- section @GIVEN@s count as the module's own do. A unique carries its
@@ -997,7 +1018,8 @@ moduleReads m imported = MkModuleReads
   { mrSectionGivens = givens
   , mrRules = runReadRules givens rules
   , mrSectionRules = rulesReaching (\ body -> listToMaybe [ ReadsSectionGiven (getOriginal r) f | r <- namesIn body, Just f <- [Map.lookup (getUnique r) givens] ]) rules
-  , mrLocals = localKinds m }
+  , mrLocals = localKinds m
+  , mrAtDefault = Set.empty }
   where
     -- the module's own last, so that it wins should it be among the imports
     givens = Map.fromList
@@ -1005,12 +1027,102 @@ moduleReads m imported = MkModuleReads
        <> [ (u, Nothing) | u <- Map.keys (sectionBinders m) ])
     rules = reachableRules m imported
 
+-- | 'moduleReads', with the section @GIVEN@s that nothing supplies read at
+-- their @TYPICALLY@ default, which is what a run does with them (ruled by
+-- Meng 2026-11-29, card S1 of Explore Deadline Rulings, option B, "conservative and module-wide").
+--
+-- A @GIVEN@ is read at its default when it HAS one, and no @WITH@ anywhere in
+-- the module, or in any module it imports, names it: the test is
+-- 'implicitSupplySites' over each of them, in every place a @WITH@ can sit
+-- (a rule, a @WHERE@ or @LET@, an @#EVAL@ or @#TRACE@), each matched to the
+-- @GIVEN@ with the name-matching helper the ruling names
+-- ('L4.Discharge.suppliesBinder', Discharge.hs:431), over the section binders
+-- of the modules scanned.
+--
+-- A qualified spelling in a @WITH@ (@Terms.foo IS 5@) parses, and the type
+-- checker refuses it (@check/not-a-function@ when the callee takes no inputs,
+-- @check/unknown-identifier@ when it does), so it never reaches a checked
+-- module and the scan. It is module-wide on purpose: one @WITH@ for the name
+-- keeps every read of the @GIVEN@ open, in a rule it does not reach too,
+-- since the cost of a @WITH@ that supplies nothing the run reads is an
+-- untried act, and the cost of one missed is a silent wrong answer
+-- (@l4 explore@ draws no pay edge, with nothing untried and exit 0, where the
+-- run is fulfilled by the supplied amount).
+--
+-- Only a read of the @GIVEN@ that NAMES it is of the default ('mrAtDefault').
+-- A rule that reads one, which a deadline or an act names, is held open as
+-- before ('mrRules', 'mrSectionRules'): outside a run, the call of such a
+-- rule as the residual holds it, with the @GIVEN@ already passed, stops with
+-- the evaluator's internal error, so it is not tried. That is a known limit
+-- of this build and loud (untried); the ruling names acts only, and the
+-- deadline half is kept as it was, decided by Claude 2026-11-30, pending
+-- Meng's review.
+--
+-- The caller says it has given EVERY module the module imports, transitively:
+-- 'importsGiven' checks it against the @IMPORT@s of the module and of each
+-- module given, and reads nothing at its default if one is missing. A caller
+-- that gathers no imports ('moduleReads', 'closedIn' of a module that imports)
+-- therefore reads none of the module's own defaults, which stay held open, and
+-- holds none of an import's section @GIVEN@s open either, so a read of an
+-- imported @GIVEN@ is tried at its default there, silently wrong where the
+-- import supplies it with a @WITH@ (LtsListSpec case 9c, for the service's
+-- position, which is such a caller).
+-- The reader that works nothing out ('literalOnly', the service's
+-- @\/position@) does not call this: it holds open the section @GIVEN@s of its
+-- own module and none of its imports' (see 'actionReads').
+moduleReadsAtDefaults :: Module Resolved -> [Module Resolved] -> ModuleReads
+moduleReadsAtDefaults m imported
+  | importsGiven m imported = base {mrAtDefault = atDefault}
+  | otherwise = base
+  where
+    base = moduleReads m imported
+    modules = m : imported
+    supplied = [ r | md <- modules, (_, r) <- implicitSupplySites md ]
+    binders = [ b | md <- modules, b <- Map.elems (sectionBinders md) ]
+    atDefault = Set.fromList
+      [ u
+      | md <- modules
+      , (u, b) <- Map.toList (sectionBinders md)
+      , isJust b.typically
+      , not (any (\ r -> suppliesBinder binders r b) supplied) ]
+
+-- | Whether these are every module that the module imports, and every module
+-- those import: each @IMPORT@ of the module and of each of them names, by its
+-- base name as the language server resolves it ('takeBaseName' of the name
+-- written), the file of one of them (the base name of the module's uri, with
+-- its percent-escapes undone, so that @IMPORT `my lib`@ meets @my%20lib.l4@).
+-- The resolved module does not keep the uri an @IMPORT@ found ('MkImport' has
+-- the place for it, and the checker leaves it empty, measured 2026-11-29), so
+-- the names are compared. A name that none of them has, which includes a
+-- module that is missing from a list the caller did not gather, fails it; two
+-- files of one name in different places could not be told apart, which can
+-- only make a caller that gathered both of them think it has the one it
+-- lacks, and the language server resolves an import to one file by name
+-- alone.
+importsGiven :: Module Resolved -> [Module Resolved] -> Bool
+importsGiven m imported = all covered (m : imported)
+  where
+    have = Set.fromList [ takeBaseName (uriPath uri) | MkModule _ uri _ <- imported ]
+    covered md = and
+      [ Set.member (takeBaseName (Text.unpack (nameToText (getOriginal n)))) have
+      | MkImport _ n _ <- Optics.toListOf (Optics.gplate @(Import Resolved)) md ]
+
+-- | The file path a module's uri names, with its percent-escapes undone
+-- (@my%20lib.l4@ is @my lib.l4@), or the text of the uri when it is not a
+-- file uri (an embedded library).
+uriPath :: NormalizedUri -> FilePath
+uriPath uri = fromMaybe (Text.unpack (fromNormalizedUri uri).getUri) (uriToFilePath (fromNormalizedUri uri))
+
+-- | The section @GIVEN@s a read of which is open: all but those read at their
+-- default ('mrAtDefault').
+openGivens :: ModuleReads -> Map Unique (Maybe Text)
+openGivens known = Map.withoutKeys known.mrSectionGivens known.mrAtDefault
+
 -- | A module's file name without its directory, as a source range prints it
--- ("L4.Parser.SrcSpan".'prettySrcRange').
+-- ("L4.Parser.SrcSpan".'prettySrcRange'), with the uri's percent-escapes
+-- undone ('uriPath').
 moduleFileName :: Module Resolved -> Text
-moduleFileName (MkModule _ uri _) =
-  let full = (fromNormalizedUri uri).getUri
-  in Text.pack (takeFileName (Text.unpack (fromMaybe full (Text.stripPrefix "file://" full))))
+moduleFileName (MkModule _ uri _) = Text.pack (takeFileName (uriPath uri))
 
 -- | Every rule of the module, and every rule of its imports that the module
 -- reaches by name, directly or through another: its name, its inputs and
@@ -1175,7 +1287,7 @@ closedDeadline eval known pos raw what e = do
       -- the GIVEN too, which the rule's author did not write
       | ((v, rr) : _) <- [ (r, rr) | r <- namesIn e', Just rr <- [Map.lookup (getUnique r) known.mrRules] ] ->
           pure (Left (what <> " reads " <> quoted v <> ", which reads " <> runReadText False rr <> inARun))
-      | (rr : _) <- directReads known.mrSectionGivens e' ->
+      | (rr : _) <- directReads (openGivens known) e' ->
           pure (Left (what <> " reads " <> runReadText True rr <> inARun))
       | otherwise -> eval e' >>= pure . \ case
           Right v  -> Right v
@@ -1945,9 +2057,16 @@ appliesLocal f = "the action applies `" <> unqualifiedNameToText f <> "`, a func
 -- and @l4 lts@ said it was not the act awaited, where the run is fulfilled
 -- by @pay 20@ (measured 2026-11-25, on unstable as on #1107; through a rule,
 -- the replay stopped with an internal error instead). The cost is an act
--- whose @GIVEN@ nothing supplies, which the replay would have tried at the
--- default the run uses too: it is untried as well. Both are decided by
--- Claude 2026-11-25, pending Meng's review, as for a deadline.
+-- whose @GIVEN@ nothing supplies, in a module in which a @WITH@ elsewhere
+-- names it, which the replay would have tried at the default the run uses
+-- too: it is untried as well. Where the @GIVEN@ has a default and no @WITH@
+-- in the module or in any module it imports names it, the act is tried at
+-- the default, as the run takes it ('openGivens'); an act that reaches the
+-- @GIVEN@ through a rule is untried whatever supplies it, a known limit that
+-- the ruling's fifth condition names for an act. Ruled by Meng 2026-11-29
+-- (card S1, Explore Deadline Rulings, option B), for a deadline as for an act,
+-- except that a deadline through a rule is untried by a choice of Claude's,
+-- decided 2026-11-30, pending Meng's review ('moduleReadsAtDefaults').
 closedAction :: ModuleReads -> Set Unique -> Environment -> Expr Resolved -> Either Text (Expr Resolved)
 closedAction known scope env e = case openLocals scope env e of
   (v : _) -> Left (cannotChoose v)
@@ -1962,7 +2081,7 @@ closedAction known scope env e = case openLocals scope env e of
     -- spell
     | ((r, g) : _) <- [ (r, g) | r <- names, Just g <- [Map.lookup (getUnique r) known.mrSectionRules] ] ->
         Left ("the action reads " <> quoted r <> ", which reads " <> runReadText False g <> inARun)
-    | ((r, f) : _) <- [ (r, f) | r <- names, Just f <- [Map.lookup (getUnique r) known.mrSectionGivens] ] ->
+    | ((r, f) : _) <- [ (r, f) | r <- names, Just f <- [Map.lookup (getUnique r) (openGivens known)] ] ->
         Left ("the action reads " <> runReadText True (ReadsSectionGiven (getOriginal r) f) <> inARun)
     | otherwise -> Right e
   where
@@ -1971,10 +2090,19 @@ closedAction known scope env e = case openLocals scope env e of
     inARun = ", so the act is known only in a run and the what-if cannot try it"
 
 -- | What an action is held to ('closedAction'): the reader's 'ModuleReads'
--- when it has them, and the rig's own module's when it works nothing out
--- ('literalOnly', which @/position@ and the durable ledger read with), so
--- that the service's position does not try a section @GIVEN@ at its default
--- either (decided by Claude 2026-11-25, pending Meng's review).
+-- when it has them, and, when it works nothing out ('literalOnly', which
+-- @/position@ and the durable ledger read with), those of the rig's own
+-- module alone ('moduleReads' with no imports, not 'moduleReadsAtDefaults').
+--
+-- So the service's position holds open every section @GIVEN@ of the deployed
+-- file itself, and does not try it at its default, a @WITH@ for it or not.
+-- That is new in this PR: on unstable the position tried such an act at its
+-- default. Card S1 of Explore Deadline Rulings, condition 4, leaves @/position@ as the PR has it.
+-- It holds none of an import's open: an act that reads a section @GIVEN@ of
+-- an imported file is tried at its default there, as on unstable, and where
+-- the imported file supplies the @GIVEN@ with a @WITH@ the awaited act is
+-- passed over with nothing untried (measured, "LtsListSpec" case 9c), where
+-- @l4 lts@ and @l4 explore@, which give the imports, hold it untried.
 actionReads :: Closed -> Rig -> ModuleReads
 actionReads closed rig = case closed.clEval of
   Just _  -> closed.clReads

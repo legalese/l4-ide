@@ -1,0 +1,19 @@
+-- Imported by section-supplied.l4: a section GIVEN, the rule that reads it,
+-- and a rule in this file that supplies it with a WITH. The file that imports
+-- this one has no WITH of its own, so only a scan of the modules it imports
+-- finds the supply.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF Alice
+DECLARE Act IS ONE OF
+    pay HAS amount IS A NUMBER
+
+§ `Terms`
+    GIVEN `the price` IS A NUMBER TYPICALLY 30
+
+GIVETH A DEONTIC Actor Act
+`the duty` MEANS PARTY Alice MUST pay `the price` WITHIN 10 HENCE FULFILLED LEST BREACH BY Alice BECAUSE "late"
+
+GIVETH A DEONTIC Actor Act
+`the supplied deal` MEANS `the duty` WITH `the price` IS 10 PLUS 10

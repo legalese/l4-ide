@@ -284,7 +284,7 @@ data ReadSites = MkReadSites
     -- modules it imports that it reaches by name ('reachableRules')
   , rsReads      :: !ModuleReads
     -- ^ what a deadline is not worked out through ('Closed'), read off the
-    -- module and the modules it imports ('moduleReads')
+    -- module and the modules it imports ('moduleReadsAtDefaults')
   }
 
 -- | The read sites of the module explored and of the modules it imports.
@@ -306,7 +306,7 @@ readSitesOf main imported = MkReadSites
       [ (u, nameToText n)
       | (Def u n, [], _) <- rules
       , Set.member u readers ]
-  , rsReads = moduleReads main imported
+  , rsReads = moduleReadsAtDefaults main imported
   }
   where
     everyExpr = concatMap exprsOf (main : imported)

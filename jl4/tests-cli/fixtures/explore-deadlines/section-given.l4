@@ -4,7 +4,10 @@
 -- default, and the deadline comes out 30. `anchored deal` is the same through
 -- an OF anchor (20 in the run, 35 worked out), which l4 explore on unstable
 -- works out so. `the plain deal` supplies nothing, so 30 is its run's
--- answer too; it is not worked out either.
+-- answer too, but a WITH elsewhere in this file names `the period`, and the
+-- scan for one is module-wide (card S1, Explore Deadline Rulings, option B, ruled by Meng
+-- 2026-11-29), so it is not worked out either. explore-deadlines/
+-- section-default.l4 has no WITH, and works it out.
 
 DECLARE Actor IS ONE OF Alice
 DECLARE Act IS ONE OF pay

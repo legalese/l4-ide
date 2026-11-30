@@ -1,0 +1,18 @@
+-- Card S1 (Explore Deadline Rulings) of legalese/l4-ide#881, option B (ruled by Meng 2026-11-29): the
+-- shape of section-supplied.l4, with an import whose name has a letter outside ASCII (é). This
+-- file has no WITH; `café supplied.l4` supplies `the price` with 20, so the run is
+-- FULFILLED by pay 20 and not by pay 30. The act is untried, with the reason
+-- naming the file as it is written (not percent-encoded); a name compared
+-- encoded turned the scan off, and the reason then named the encoded file.
+
+IMPORT prelude
+IMPORT `café supplied`
+
+GIVETH A DEONTIC Actor Act
+`imported deal` MEANS `the supplied deal`
+
+#TRACE `imported deal` AT 0 WITH
+    PARTY Alice DOES pay 20 AT 1
+
+#TRACE `imported deal` AT 0 WITH
+    PARTY Alice DOES pay 30 AT 1

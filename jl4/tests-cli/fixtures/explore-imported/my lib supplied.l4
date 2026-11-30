@@ -1,0 +1,18 @@
+-- Imported by odd-space-supplied.l4: the shape of supplier.l4, in a file whose name
+-- has a space. A section GIVEN, the rule that reads it, and a rule that
+-- supplies it with a WITH.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF Alice
+DECLARE Act IS ONE OF
+    pay HAS amount IS A NUMBER
+
+§ `Terms`
+    GIVEN `the price` IS A NUMBER TYPICALLY 30
+
+GIVETH A DEONTIC Actor Act
+`the duty` MEANS PARTY Alice MUST pay `the price` WITHIN 10 HENCE FULFILLED LEST BREACH BY Alice BECAUSE "late"
+
+GIVETH A DEONTIC Actor Act
+`the supplied deal` MEANS `the duty` WITH `the price` IS 10 PLUS 10

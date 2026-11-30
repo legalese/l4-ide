@@ -5,8 +5,12 @@
 -- nothing untried and "1 act passed over", and l4 lts said `pay` was not the
 -- act awaited, where the run of the first #TRACE is FULFILLED by pay 20.
 -- Through a rule (`the total`) the replay stopped with an internal error.
--- The act is now untried, with a reason, and so is `the plain deal`'s,
--- whose GIVEN nothing supplies: that is the cost.
+-- The act is untried, with a reason. So is `the plain deal`'s, although no
+-- WITH in the contract it names supplies `the price`: the scan for a WITH is
+-- module-wide (card S1, Explore Deadline Rulings, option B, ruled by Meng 2026-11-29), and the
+-- WITH of `the deal` names `the price`, so every read of it in this file is
+-- untried; that is the cost. explore-actions/section-default.l4 is the same
+-- file with no WITH, where `the plain deal` is tried at the default.
 
 DECLARE Actor IS ONE OF Alice
 DECLARE Act IS ONE OF

@@ -1,0 +1,36 @@
+-- Card S1 (Explore Deadline Rulings) of legalese/l4-ide#881, option B (ruled by Meng 2026-11-29):
+-- no WITH in this file names a section GIVEN, so nothing supplies one, and a
+-- run reads `the price` at its TYPICALLY default, 30. So do l4 explore and
+-- l4 lts: the act `pay 30` is tried, the pay edge is drawn, and the run of
+-- the first #TRACE below is FULFILLED by it, where `pay 20`, the second, is
+-- passed over. An act that reaches the GIVEN through a rule (`the total`) is
+-- still not tried: explore-actions/section-given.l4 is the file in which a
+-- WITH supplies one.
+
+DECLARE Actor IS ONE OF Alice
+DECLARE Act IS ONE OF
+    pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Actor Act
+`the plain deal` MEANS `the duty`
+
+GIVETH A DEONTIC Actor Act
+`the plain deal through a rule` MEANS `the duty through a rule`
+
+§ `Terms`
+    GIVEN `the price` IS A NUMBER TYPICALLY 30
+
+GIVETH A NUMBER
+`the total` MEANS `the price` PLUS 0
+
+GIVETH A DEONTIC Actor Act
+`the duty` MEANS PARTY Alice MUST pay `the price` WITHIN 10 HENCE FULFILLED LEST BREACH BY Alice BECAUSE "late"
+
+GIVETH A DEONTIC Actor Act
+`the duty through a rule` MEANS PARTY Alice MUST pay `the total` WITHIN 10 HENCE FULFILLED LEST BREACH BY Alice BECAUSE "late"
+
+#TRACE `the plain deal` AT 0 WITH
+    PARTY Alice DOES pay 30 AT 1
+
+#TRACE `the plain deal` AT 0 WITH
+    PARTY Alice DOES pay 20 AT 1
