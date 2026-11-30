@@ -230,6 +230,24 @@ export type ConnectiveStyle =
   | "below-wire"
   | "straddle-wire";
 
+/**
+ * Word-wrap the label of a LEAF box (`ViewSpec.leafWrap`, DESIGN §28). Off unless a caller
+ * sets it, because a statute's own words make long labels and a box is as wide as its label.
+ *
+ *  - `maxTextWidth` — the widest a line of the label may be, in the units of the injected
+ *    `TextMetrics` (pixels for the SVG target). A label whose whole text is no wider than
+ *    this is left exactly as it was.
+ *  - `maxLines` — the most lines the label may take. A label that will not fit in that many
+ *    lines under `maxTextWidth` still takes that many, with the widest line as narrow as
+ *    the words allow, and the box is wider than `maxTextWidth` by as much as it takes: no
+ *    word is ever dropped and no ellipsis is drawn. One word wider than `maxTextWidth` stays
+ *    whole, on a line of its own, and the box is as wide as that word.
+ */
+export interface LeafWrap {
+  readonly maxTextWidth: number;
+  readonly maxLines: number;
+}
+
 export interface ViewSpec {
   readonly foldSet: ReadonlySet<NodeId>;
   /**
@@ -310,6 +328,17 @@ export interface ViewSpec {
    *    head. Say so wherever both are published together.
    */
   readonly headAsSink: boolean;
+  /**
+   * Wrap the label of a LEAF box onto several lines (`LeafWrap`, DESIGN §28). Absent by
+   * default, and that is the whole reason this is a knob rather than a change: with it
+   * unset every figure, golden and test keeps its current geometry, byte for byte.
+   *
+   * Only boxes with role `leaf` wrap. A folded group's placeholder, the decision's own box,
+   * a call panel's name, the text of a connective and a NOT's label draw as they always did.
+   * A substrate whose geometry sets `Geometry.LEAF_WRAP` to `false` (the character grid)
+   * ignores it.
+   */
+  readonly leafWrap?: LeafWrap;
 }
 
 export function defaultViewSpec(partial: Partial<ViewSpec> = {}): ViewSpec {
@@ -327,6 +356,8 @@ export function defaultViewSpec(partial: Partial<ViewSpec> = {}): ViewSpec {
     grounding: partial.grounding ?? "none",
     respectDefaults: partial.respectDefaults ?? true,
     headAsSink: partial.headAsSink ?? false,
+    // no key at all when unset: a default ViewSpec is the object it always was
+    ...(partial.leafWrap ? { leafWrap: partial.leafWrap } : {}),
   };
 }
 
@@ -521,6 +552,16 @@ export type ScenePrim =
        *  used by renderers for click targets and FLIP matching. */
       id?: NodeId;
       act?: ClickAct;
+      /**
+       * Only on the label of a leaf box that `ViewSpec.leafWrap` broke onto several lines
+       * (DESIGN §28), and nowhere else: the lines, top to bottom, which joined by single
+       * spaces are `text` (the whole label stays in `text`, so a carrier that does not read
+       * `lines` draws the label on one line, as it always did). `at` is the centre of the
+       * block, the box's own centre, and `pitch` is the distance between two lines'
+       * baselines, the injected metrics' line height. Set together with `pitch`.
+       */
+      lines?: readonly string[];
+      pitch?: number;
     };
 
 export interface Scene {

@@ -93,6 +93,7 @@ export const ASCII_GEOMETRY: Geometry = {
   PANEL_PAD_Y: CELL_H, //     with the name band, 2 cells top and 2 bottom, so heights stay even
   PANEL_LABEL: CELL_H, //     the name sits one row inside the panel's top border
   PANEL_FONT: 14, //          monoMetrics ignores size; kept for the interface
+  LEAF_WRAP: false, //        a box is three rows: no room for a second line of label
 };
 
 /* -------------------------------------------------------------------- edges */
