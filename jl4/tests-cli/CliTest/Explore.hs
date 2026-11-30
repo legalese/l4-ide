@@ -83,7 +83,7 @@ fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
   <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4"] ]
-  <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "two-unnamed.l4", "root-and-two.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "aka-heading.l4"] ]
+  <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4"] ]
@@ -841,11 +841,13 @@ spec bin = describe "l4 explore" $ do
 
     -- ruled by Meng 2026-11-29 (card S2, Explore Deadline Rulings): a bare name that two sections
     -- define is refused, as the language refuses a mention of it outside both,
-    -- and a top-level rule is taken over a section's. Where the #TRACE the
-    -- refusal suggests goes, and which spelling it may use, are decided by
-    -- Claude 2026-11-30, pending Meng's review. Every pick is asserted by the
-    -- deadline of the rule taken, which differs between the rules of a file,
-    -- so a swapped pick fails.
+    -- and a top-level rule is taken over a section's of its own type. What else
+    -- the lookup does is decided by Claude 2026-11-30, pending Meng's review,
+    -- and was checked shape by shape against the language (a `#TRACE `the
+    -- duty` AT 0 WITH` before the first section); each fixture's header says
+    -- what the language does with it, and which of the two a test pins. Every
+    -- pick is asserted by the deadline of the rule taken, which differs
+    -- between the rules of a file, so a swapped pick fails.
     let refusalOf fixture = do
           Output code sout serr <- runL4 bin ["lts", sections </> fixture, "--contract", "the duty"]
           Output ecode esout eserr <- runL4 bin ["explore", sections </> fixture, "--contract", "the duty"]
@@ -859,6 +861,7 @@ spec bin = describe "l4 explore" $ do
         pickHint sample = "To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE " <> sample <> " AT 0 WITH) and run the command without --contract, or give one of the rules another name.\n"
         renameHint = "To be sure of picking one, give one of the rules another name.\n"
         topNotes ls = "The rules at lines " <> ls <> " have no qualified name: to be sure of picking one of them, give it another name.\n"
+        topNote n = "The rule at line " <> n <> " has no qualified name: to be sure of picking it, give it another name.\n"
         refusedAs fixture candidates hint = do
           serr <- refusalOf fixture
           filter (/= '\r') serr `shouldBe` opening <> concatMap (\ c -> "  " <> c <> "\n") candidates <> hint
@@ -910,9 +913,9 @@ spec bin = describe "l4 explore" $ do
     -- by: a spelling that an AKA name of another section also gives is not
     -- offered (before the first section heading a #TRACE of it is refused as
     -- ambiguous, and from the end of the file it silently lists the other rule)
-    it "aka-heading.l4: a section whose AKA name is another section's heading: the suggested #TRACE names the spelling only one rule has" $ do
+    it "aka-heading.l4: a section whose AKA name is another section's heading: the suggested #TRACE names the spelling only one rule has, and the other rule is to be renamed" $ do
       refusedAs "aka-heading.l4" ["Terms.`the duty` (line 18)", "Other.`the duty` (line 24)"]
-        (pickHint "Other.`the duty`")
+        (pickHint "Other.`the duty`" <> "Terms.`the duty` names more than one of these rules (lines 18 and 24): to be sure of picking one of those, give it another name.\n")
       hintWorks "aka-heading.l4" "Other.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 13)" "Alice MUST ship \8212 due by 20 (20 from now)"
 
     -- the top-level rule is taken over a section's, as the language reads a mention of it
@@ -946,10 +949,83 @@ spec bin = describe "l4 explore" $ do
 
     -- decided by Claude 2026-11-30, pending Meng's review: a top-level contract and a number in a section with no
     -- heading are as near as each other. The language takes the contract here (a `#TRACE `the duty` AT 0 WITH`
-    -- before the first section runs the one with deadline 10); this commit refuses, as it refuses any two near
-    -- rules when one of them is in a section, because it does not look at types
-    it "root-unnamed-number.l4: a top-level contract and a number in a section with no heading: refused, listing both, to rename, because this commit does not look at types, where the language takes the contract (decided by Claude 2026-11-30, pending Meng's review)" $
+    -- before the first section runs the one with deadline 10); this lookup refuses, since both count as at the
+    -- top level and it takes a top-level rule only when it is the only one there
+    it "root-unnamed-number.l4: a top-level contract and a number in a section with no heading: refused, listing both, to rename, since both count as at the top level and only one may, where the language takes the contract (decided by Claude 2026-11-30, pending Meng's review)" $
       refusedAs "root-unnamed-number.l4" ["`the duty` (line 8)", "`the duty` (line 14)"] renameHint
+
+    it "two-sections-deontic-types.l4: two sections with contracts of different DEONTIC types are refused, and the suggested #TRACE works (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings)" $ do
+      refusedAs "two-sections-deontic-types.l4" ["First.`the duty` (line 15)", "Second.`the duty` (line 21)"] (pickHint "First.`the duty`")
+      hintWorks "two-sections-deontic-types.l4" "First.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 10)" "Alice MUST pay \8212 due by 10 (10 from now)"
+
+    it "inner-inner.l4: First.Inner and Second.Inner are two candidates by their whole paths, and the suggested #TRACE works (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings)" $ do
+      refusedAs "inner-inner.l4" ["First.Inner.`the duty` (line 18)", "Second.Inner.`the duty` (line 27)"] (pickHint "First.Inner.`the duty`")
+      hintWorks "inner-inner.l4" "First.Inner.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 10)" "Alice MUST pay \8212 due by 10 (10 from now)"
+
+    it "mixed-spellings.l4: two sections of one heading and a third: the suggested #TRACE names the third (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings), and the pair is told to rename (decided by Claude 2026-11-30, pending Meng's review)" $ do
+      refusedAs "mixed-spellings.l4" ["Terms.`the duty` (line 16)", "Terms.`the duty` (line 22)", "Other.`the duty` (line 28)"]
+        (pickHint "Other.`the duty`" <> "Terms.`the duty` names more than one of these rules (lines 16 and 22): to be sure of picking one of those, give it another name.\n")
+      hintWorks "mixed-spellings.l4" "Other.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 11)" "Alice MUST pay \8212 due by 40 (40 from now)"
+
+    -- decided by Claude 2026-11-30, pending Meng's review: taken, as on unstable
+    forM_ [ ("unnamed-and-named.l4", "a rule in a section with no heading, which counts as the top level, and one in a named section: the top-level one is taken")
+          , ("synonym-single.l4", "a single contract typed through a synonym of DEONTIC is a contract, and is taken")
+          ] \ (f, what) ->
+      it (f <> ": " <> what <> " (decided by Claude 2026-11-30, pending Meng's review)") $
+        pickedWith f 10
+
+    -- ruled by Meng 2026-11-29 (card S2 as printed): a bare name that two sections define is refused.
+    -- The language takes the contract in the first two and calls the name ambiguous in the third (a rule written
+    -- with no GIVETH after the #TRACE matches any type); the lookup does not guess by type. What is pinned here beyond the
+    -- refusal is the example #TRACE, which skips a rule that is no contract, decided by Claude 2026-11-30,
+    -- pending Meng's review.
+    forM_ [ ("different-types.l4", "a contract and a number in two sections (contract first)", "the language takes the contract", ["First.`the duty` (line 12)", "Second.`the duty` (line 18)"], pickHint "First.`the duty`")
+          , ("number-first-sections.l4", "a number and a contract in two sections (number first): the suggested #TRACE names the contract", "the language takes the contract", ["First.`the duty` (line 12)", "Second.`the duty` (line 17)"], pickHint "Second.`the duty`")
+          , ("number-no-giveth-section.l4", "a number written with no GIVETH in a section beside a contract in another", "the language calls the name ambiguous", ["One.`the duty` (line 10)", "Two.`the duty` (line 15)"], pickHint "Two.`the duty`")
+          ] \ (f, what, lang, candidates, hint) ->
+      it (f <> ": " <> what <> ": refused, listing every rule of the name (refusal ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings; " <> lang <> "; the example #TRACE skips the rule that is no contract, decided by Claude 2026-11-30, pending Meng's review)") $
+        refusedAs f candidates hint
+
+    -- decided by Claude 2026-11-30, pending Meng's review: more than one rule of the name, where the
+    -- top-level rule would be taken, and the lookup will not guess which: a top-level rule beside a number, a
+    -- contract with no declared type or typed through a synonym, a section's contract of another type, or two
+    -- rules at the top level
+    forM_ [ ("two-at-top.l4", "a contract and a number at the top level", ["`the duty` (line 10)", "`the duty` (line 14)"], renameHint)
+          , ("number-first-top.l4", "a number and a contract at the top level", ["`the duty` (line 10)", "`the duty` (line 13)"], renameHint)
+          , ("top-number-section-contract.l4", "a number at the top level and a contract in a section: the top-level number is offered no rename, since a rename would not make --contract take it", ["`the duty` (line 10)", "First.`the duty` (line 15)"], pickHint "First.`the duty`")
+          , ("top-contract-section-number.l4", "a contract at the top level and a number in a section: no #TRACE is suggested, since the section's rule is no contract", ["`the duty` (line 10)", "First.`the duty` (line 16)"], renameHint)
+          , ("two-top-same-type.l4", "two rules of one type at the top level", ["`the duty` (line 10)", "`the duty` (line 14)"], renameHint)
+          , ("two-top-deontic-types.l4", "two top-level contracts of different DEONTIC types", ["`the duty` (line 10)", "`the duty` (line 14)"], renameHint)
+          , ("synonym-root-and-section.l4", "a top-level contract typed through a synonym of DEONTIC beside a section's typed DEONTIC", ["`the duty` (line 10)", "First.`the duty` (line 16)"], pickHint "First.`the duty`" <> topNote "10")
+          , ("no-giveth-top-and-section.l4", "a top-level contract with no GIVETH beside a section's with one", ["`the duty` (line 8)", "First.`the duty` (line 14)"], pickHint "First.`the duty`" <> topNote "8")
+          ] \ (f, what, candidates, hint) ->
+      it (f <> ": " <> what <> ": refused, listing every rule of the name (decided by Claude 2026-11-30, pending Meng's review)") $
+        refusedAs f candidates hint
+
+    it "top-and-section-deontic-types.l4: a top-level contract and a section's of another DEONTIC type are refused, as the language ranks by nearness only among rules of one type; the suggested #TRACE works, and the top-level one is told to be given another name to be sure of picking it (decided by Claude 2026-11-30, pending Meng's review)" $ do
+      refusedAs "top-and-section-deontic-types.l4" ["`the duty` (line 11)", "First.`the duty` (line 19)"] (pickHint "First.`the duty`" <> topNote "11")
+      hintWorks "top-and-section-deontic-types.l4" "First.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 14)" "Carol MUST deliver \8212 due by 30 (30 from now)"
+
+    -- decided by Claude 2026-11-30, pending Meng's review: a name only
+    -- rules of no contract type have is refused with each type and line
+    forM_ [ ("single-number-top.l4", "a name that only a NUMBER has", "`the duty` is not a contract: its type is NUMBER (line 10).\n")
+          , ("single-number-section.l4", "a name that only a NUMBER has, in a section", "`the duty` is not a contract: its type is NUMBER (line 12).\n")
+          ] \ (f, what, expected) ->
+      it (f <> ": " <> what <> " is refused with its type and line, not handed to the evaluator (decided by Claude 2026-11-30, pending Meng's review)") $ do
+        serr <- refusalOf f
+        filter (/= '\r') serr `shouldBe` "--contract: " <> expected
+
+    -- that a bare name in two sections is refused, exit 1, is ruled (card S2); the form of the refusal is not: this test
+    -- pins the words "is not a contract" and the type and line of each rule, which replace S2's printed form (each
+    -- candidate's spelling, and how to pick one), decided by Claude 2026-11-30, pending Meng's review
+    it "two-non-contracts.l4: a name two sections give a NUMBER and a STRING is refused, exit 1, as card S2 rules for a bare name in two sections (ruled by Meng 2026-11-29), but in place of S2's printed form it says neither is a contract and gives each type and line, not handed to the evaluator (decided by Claude 2026-11-30, pending Meng's review)" $ do
+      serr <- refusalOf "two-non-contracts.l4"
+      filter (/= '\r') serr `shouldBe` "--contract: `the duty` is not a contract: its rules have the types NUMBER (line 11), STRING (line 16).\n"
+
+    -- a known limit, as on unstable: a local rule and an imported one of one
+    -- name, which the language calls ambiguous, the local one is taken
+    it "local-imported.l4: a rule of this file and one of a file it imports: the local one is taken, a known limit (decided by Claude 2026-11-30, pending Meng's review)" $
+      pickedWith "local-imported.l4" 20
 
     it "a name no section defines: both refuse it in the same words, and exit 1" $ do
       Output code _ serr <- runL4 bin ["lts", sections </> "two-sections.l4", "--contract", "no such duty"]

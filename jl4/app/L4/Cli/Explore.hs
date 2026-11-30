@@ -290,7 +290,7 @@ exploreWith opts evalConfig = do
     Just (rig, imported) -> do
       starts <- case opts.exContracts of
         [] -> pure (startsOf rig.rigModule)
-        names -> for names \ n -> case startNamed rig.rigModule n opts.exAt of
+        names -> for names \ n -> case startNamed rig.rigEntityInfo rig.rigModule n opts.exAt of
           Left why -> do
             hPutStrLn stderr ("--contract: " <> Text.unpack why)
             exitWith (ExitFailure 1)

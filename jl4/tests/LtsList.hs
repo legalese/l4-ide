@@ -106,7 +106,7 @@ reportsOf c = do
   let rig0 = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = env, rigModule = r.tcdModule}
       pick :: Rig -> [Text] -> [Trace] -> IO (Rig, [Trace])
       pick rig [] acc = pure (rig, reverse acc)
-      pick rig (n : ns) acc = case freshTrace rig.rigModule n of
+      pick rig (n : ns) acc = case freshTrace rig.rigEntityInfo rig.rigModule n of
         Left why -> fail (c.csStem <> ": " <> Text.unpack why)
         Right (m', tr) -> pick rig {rigModule = m'} ns (tr : acc)
   (rig, traces) <- case c.csFresh of

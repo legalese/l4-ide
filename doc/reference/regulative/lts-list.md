@@ -227,9 +227,11 @@ A file with no `#TRACE` has nothing to list.
 Write the name without its backticks (`--contract "the tenancy"`), repeat the option for several rules, and note that only a rule that takes no inputs can be listed this way.
 The rule can be at the top level or under a `§` heading, at any depth, and is found as [`l4 explore --contract`](explore.md) finds it.
 (Before smucclaw/l4-ide#1106 `l4 lts` looked only at the top level, and a rule under a heading was refused as `no top-level rule named …`.)
-When two sections each have a rule of that name that takes no inputs, both commands refuse the bare name and exit 1, listing each candidate by its qualified name and line and saying how to pick one: a `#TRACE` with the qualified name in the file, or another name for one of the rules.
-A rule at the top level wins over one of the same name under a heading, as the language reads a mention of it when the two have the same type; for rules of different types the language picks by type where it can, a contract beside a number, and this lookup does not look at types, a known limit.
-[`l4 explore`](explore.md) gives the refusal in full, under "Two rules of one name"; ruled by Meng 2026-11-29 (card S2, Explore Deadline Rulings).
+When two sections each have a rule of that name that takes no inputs, both commands refuse the bare name and exit 1, listing each candidate by its qualified name and line and saying how to pick one: a `#TRACE` with the qualified name in the file, or another name for one of the rules (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
+Where every rule of the name is positively no contract, the refusal gives each rule's type and line in place of the spellings and the way to pick one (decided by Claude 2026-11-30, pending Meng's review).
+A rule at the top level wins over one of the same name under a heading of its own type, as the language reads a mention of it (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
+The rest is decided by Claude 2026-11-30, pending Meng's review: a single rule that the checker's type shows is no contract, a number for example, is refused with its type, ``--contract: `NAME` is not a contract: its type is NUMBER (line 10).``; and where several rules have the name, the top-level one wins only when it is the only one at the top level and every rule of the name declares a contract type, the same one, and anything else is refused, as the language calls the name ambiguous or reads it by a type this lookup cannot compare (two rules at the top level, a top-level contract beside a number, a top-level contract beside a section's of another `DEONTIC` type).
+[`l4 explore`](explore.md) gives the refusal and the shapes in full, under "Two rules of one name".
 An unknown name is an error, not an empty list: ``--contract: no rule named `NAME` that takes no inputs``, in `l4 explore`'s words, and the exit status is 1.
 
 ## Limits

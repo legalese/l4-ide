@@ -82,7 +82,7 @@ exploreSrc src name opts keep = do
     Right r -> pure r
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
       sites = keepCells keep (readSitesOf r.tcdModule [])
-  start <- either (fail . Text.unpack) pure (startNamed r.tcdModule name 0)
+  start <- either (fail . Text.unpack) pure (startNamed r.tcdEntityInfo r.tcdModule name 0)
   explore opts sites rig start >>= either (fail . Text.unpack) pure
 
 -- | Explore from the start the source's own @#TRACE@ gives, which may be
@@ -123,7 +123,7 @@ checkSrc src name opts msource requests = do
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
   props <- either (fail . Text.unpack) pure (traverse (resolveProperty r.tcdEntityInfo [r.tcdModule]) requests)
   let sites = keepCells (propertyCells props) (readSitesOf r.tcdModule [])
-  start <- either (fail . Text.unpack) pure (startNamed r.tcdModule name 0)
+  start <- either (fail . Text.unpack) pure (startNamed r.tcdEntityInfo r.tcdModule name 0)
   g <- explore opts sites rig start >>= either (fail . Text.unpack) pure
   (rs, _) <- checkGraph opts rig msource g props
   pure (g, rs)
@@ -365,7 +365,7 @@ uncheckedSrc src name = do
   r <- either (fail . show) pure (checkWithImports (vfsFromList []) src)
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
   p <- either (fail . Text.unpack) pure (resolveProperty r.tcdEntityInfo [r.tcdModule] (ask Always name))
-  start <- either (fail . Text.unpack) pure (startNamed r.tcdModule "late" 0)
+  start <- either (fail . Text.unpack) pure (startNamed r.tcdEntityInfo r.tcdModule "late" 0)
   g <- explore defaultExploreOptions (readSitesOf r.tcdModule []) rig start >>= either (fail . Text.unpack) pure
   (rs, _) <- checkGraph defaultExploreOptions rig Nothing g [p]
   pure (g, rs)
@@ -764,7 +764,7 @@ setupSrc src name = do
     Left errs -> fail ("typecheck failed: " <> show errs)
     Right r -> pure r
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
-  start <- either (fail . Text.unpack) pure (startNamed r.tcdModule name 0)
+  start <- either (fail . Text.unpack) pure (startNamed r.tcdEntityInfo r.tcdModule name 0)
   pure (rig, readSitesOf r.tcdModule [], start)
 
 -- | What the instants scheme is held to, and not the scheme itself: every

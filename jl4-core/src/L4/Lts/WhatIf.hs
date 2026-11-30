@@ -212,96 +212,186 @@ decidesOf (MkSection _ _ _ _ decls) = concatMap go decls
 -- (before smucclaw/l4-ide#1106 @l4 lts@ looked only at the top
 -- level and said "no top-level rule named …" of a rule under a @§@).
 --
--- A bare name that rules in two sections share is refused (ruled by Meng
--- 2026-11-29, card S2, Explore Deadline Rulings, option C0 with a hint).
--- Where the rules are of one type, the language calls a mention of the name
--- at the top level, where @--contract NAME@ appends its @#TRACE@, ambiguous;
--- beside a number declared with @GIVETH@ it takes the contract, which this
--- lookup, not looking at types, does not do: it refuses the name whatever the
--- types, as S2 prints.
--- Each candidate is listed by the spelling the language prints for it
--- (@First.`the duty`@, 'qualifiedOwner') and the line it is defined on, since
--- two sections of one heading print alike, and so do two sections with no
--- heading, which add nothing to a qualified name. A rule at the top level is
--- taken over rules of the name under a heading, whatever their types: the
--- language ranks by nearness only among rules of one type
--- (@doc/reference/syntax/sections.md@) and picks by type where it can (a
--- contract beside a number), and this lookup does not look at types, a known
--- limit. A qualified spelling of @--contract@ itself is not built, and is to
--- be ruled separately. A rule in a section with no heading is as near as a
--- rule at the top level, as in the language (the section adds nothing to a
--- qualified name), so two of them, or one beside a top-level rule, are
--- refused too; where the rules are of one type the language calls the name
--- ambiguous (ruled by Meng 2026-11-29, card S2: a rule in each of two
--- sections, and root and section resolve as the language does). A top-level
--- contract beside a number declared with @GIVETH@ in a section with no
--- heading is refused as well, because this lookup does not look at types,
--- where the language takes the contract (decided by Claude 2026-11-30,
--- pending Meng's review). Two rules
--- at the top level, outside any section, are as they were: the first is
--- taken. The hint is a @#TRACE@ with the qualified name, which the language
--- accepts at the top level, or a rename.
+-- Rules in two sections: a bare name that more than one section defines is
+-- refused, each candidate listed by the spelling the language prints for it
+-- (@First.`the duty`@, 'TypeCheck.qualifiedOwner') and the line it is defined
+-- on, since two sections of one heading print alike, with the way to pick one
+-- (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings, option C0
+-- with a hint). Where every rule of the name is positively not a contract,
+-- the refusal gives each rule's type and line instead (below). A rule at the
+-- top level wins over rules of the name under a heading when they have the
+-- same type, as the language ranks a mention of it by nearness among rules of
+-- one type. A rule in a section with no heading is as near as a top-level
+-- rule (the section adds nothing to a qualified name), so two of them, or one
+-- beside a top-level rule, are refused too; where the rules are of one type
+-- the language calls the name ambiguous (ruled by Meng 2026-11-29, card S2:
+-- a rule in each of two sections, and root and section resolve as the
+-- language does). A top-level contract beside a number declared with @GIVETH@
+-- in a section with no heading is refused too, since both count as at the top
+-- level (below) and only one may, where the language takes the contract
+-- (decided by Claude 2026-11-30, pending Meng's review). A qualified
+-- spelling of @--contract@ itself is not built, and is to be ruled separately.
+--
+-- The rest is decided by Claude 2026-11-30, pending Meng's review, and is
+-- checked against the language (a @#TRACE NAME AT 0 WITH@ before the first
+-- section) shape by shape. It refuses more than the ruling does, never takes
+-- a rule the ruling would not, and is built so that anything it is unsure of
+-- is handed on as before or refused:
+--
+-- * One rule of the name is taken, as on unstable, unless the checker's type
+--   for it, after the checker's own expansion of a type synonym
+--   ('expandSynonyms'), is positively not a contract: a number, a text, a
+--   record, a function. Then it is refused, with its type and line, where
+--   unstable handed it to the evaluator. A type the checker left open is
+--   not evidence, and the rule is taken.
+-- * Several rules of the name are refused when every one is positively not
+--   a contract (each listed with its type and line), and when it is not so
+--   that all of the following hold: exactly one is at the top level (a
+--   section with no heading adds nothing to the path, so its rule counts as a
+--   top-level one; two rules at the top level outside any section were taken
+--   first, as on unstable, before this); every one declares its type with @GIVETH@, because the
+--   language reads a rule whose type is not yet inferred as matching any;
+--   every one is a contract; and every one has the same declared type as the
+--   language groups them by, its unexpanded type key ('TypeCheck.typeKey'),
+--   since the language ranks by nearness only among rules of one type
+--   (@doc/reference/syntax/sections.md@). Only then is the top-level one
+--   taken.
+-- * An imported rule of the name is not looked at: a local rule is taken
+--   where the language calls the mention ambiguous (a known limit, as on
+--   unstable).
 --
 -- This is the only lookup of a @--contract@ name. Its callers are @l4 lts@
 -- and @l4 explore@ ("L4.Cli.Lts", "L4.Cli.Explore"); the service, the MCP
--- tools and the language server do not call it.
+-- tools and the language server do not call it. It takes the checker's entity
+-- information, which holds each rule's type.
 --
 -- A rule under a @§@ whose heading has a @GIVEN@ is found too, and does take
 -- no inputs of its own: a section @GIVEN@ is an @ASSUME@ in that section
 -- ("L4.Desugar.desugarSectionGivens"), not an input the rule is applied to.
-ruleNamed :: Module Resolved -> Text -> Either Text (Expr Resolved)
-ruleNamed (MkModule _ _ section) wanted =
+ruleNamed :: EntityInfo -> Module Resolved -> Text -> Either Text (Expr Resolved)
+ruleNamed info (MkModule _ _ section) wanted =
   case candidates of
     [] -> Left ("no rule named `" <> wanted <> "` that takes no inputs")
-    [c] -> Right (reference c)
-    cs -> case [ c | c <- cs, null c.names ] of
-      [c] -> Right (reference c)
-      near@(c : _) | not (any (.inSection) near) -> Right (reference c)
-      _ -> Left (ambiguousRules wanted cs)
+    [c] | kindOf c == NotContract -> Left (notAContract wanted candidates)
+        | otherwise -> Right (reference c)
+    cs | all ((== NotContract) . kindOf) cs -> Left (notAContract wanted cs)
+       | [c] <- [ c | c <- cs, null c.names ]
+       , all (isJust . (.declared)) cs
+       , all ((== IsContract) . kindOf) cs
+       , all (\ o -> fmap TypeCheck.typeKey o.declared == fmap TypeCheck.typeKey c.declared) cs
+       -> Right (reference c)
+       | otherwise -> Left (ambiguousRules info wanted cs)
   where
     reference c = Var emptyAnno (Ref c.name c.unique c.name)
     candidates =
-      [ MkNamedRule {names = stack, inSection = sec, unique = u, name = n}
-      | (stack, sec, MkDecide _ _ (MkAppForm _ (Def u n) [] _) _) <- decidesUnder False [] section
+      [ MkNamedRule
+          { names = stack, unique = u, name = n
+          , ty = resultTypeOf info u
+          , declared = case tysig of
+              MkTypeSig _ _ (Just (MkGivethSig _ t)) -> Just t
+              MkTypeSig _ _ Nothing -> Nothing }
+      | (stack, MkDecide _ tysig (MkAppForm _ (Def u n) [] _) _) <- decidesUnder [] section
       , nameToText n == wanted ]
+    kindOf c = maybe Unclear (kindOfType info) c.ty
 
 -- | A rule that a @--contract@ name may mean, with the sections it is declared
 -- under, outermost first, each as every name it can be called by: its heading
 -- and then its @AKA@ names (a section with no heading adds none, as in the
--- language's own qualified names).
+-- language's own qualified names); its type as the checker settled it, and as
+-- its @GIVETH@ declares it, when it has one.
 data NamedRule = MkNamedRule
-  { names     :: [[Text]]
-  , inSection :: Bool
-    -- ^ whether the rule is inside any section, with a heading or not
-  , unique    :: Unique
-  , name      :: Name
+  { names    :: [[Text]]
+  , unique   :: Unique
+  , name     :: Name
+  , ty       :: Maybe (Type' Resolved)
+  , declared :: Maybe (Type' Resolved)
   }
 
 -- | The headings of the sections a rule is declared under, outermost first.
 headingsOfRule :: NamedRule -> [Text]
 headingsOfRule c = concatMap (take 1) c.names
 
+-- | The type of a rule that takes no inputs, as the checker recorded it.
+resultTypeOf :: EntityInfo -> Unique -> Maybe (Type' Resolved)
+resultTypeOf info u = case Map.lookup u info of
+  Just (_, TypeCheck.KnownTerm t _) -> Just (strip t)
+  _ -> Nothing
+  where
+    strip = \ case
+      Forall _ _ t -> strip t
+      Fun _ [] t   -> strip t
+      t            -> t
+
+-- | What a rule's type says about whether the rule is a contract.
+data Kindness
+  = IsContract
+  | NotContract
+    -- ^ positive evidence: a type constructor the checker knows, other than
+    -- @DEONTIC@, or a function
+  | Unclear
+    -- ^ an inference variable, a type variable, anything else
+  deriving stock (Eq)
+
+-- | The type with the checker's own expansion of a type synonym, as
+-- 'L4.TypeCheck' expands one where it has to look through it (the
+-- synonym's body, its parameters replaced by the arguments), a bounded number
+-- of times.
+expandSynonyms :: EntityInfo -> Type' Resolved -> Type' Resolved
+expandSynonyms info = go (16 :: Int)
+  where
+    go 0 t = t
+    go k t = case t of
+      TyApp _ r ts
+        | Just (_, TypeCheck.KnownType _ params (Just body)) <- Map.lookup (getUnique r) info
+        -> go (k - 1) (TypeCheck.substituteType (Map.fromList (zipWith (\ p x -> (getUnique p, x)) params ts)) body)
+      _ -> t
+
+-- | Whether a type is a contract type, @DEONTIC party action@ however spelt
+-- (@PROVISION@ is the same constructor, and a synonym is looked through), a
+-- type that is none, or neither known.
+kindOfType :: EntityInfo -> Type' Resolved -> Kindness
+kindOfType info t = case expandSynonyms info t of
+  e | TypeCheck.isContractType e -> IsContract
+  TyApp _ r _
+    | getUnique r == TypeCheck.contractUnique -> Unclear
+    | Just (_, TypeCheck.KnownType {}) <- Map.lookup (getUnique r) info -> NotContract
+  Fun {} -> NotContract
+  _ -> Unclear
+
+-- | The refusal of a name that has no contract: its type and line, for each
+-- rule of the name, as the checker prints a type.
+notAContract :: Text -> [NamedRule] -> Text
+notAContract wanted = \ case
+  [c] -> "`" <> wanted <> "` is not a contract: its type is " <> typeAt c <> "."
+  cs -> "`" <> wanted <> "` is not a contract: its rules have the types " <> Text.intercalate ", " (map typeAt cs) <> "."
+  where
+    typeAt c = maybe "unknown" prettyLayout c.ty <> " (line " <> lineOfRule c <> ")"
+
+-- | The line a rule is defined on.
+lineOfRule :: NamedRule -> Text
+lineOfRule c = maybe "?" (\ r -> Text.pack (show r.start.line)) (rangeOf c.name)
+
 -- | 'decidesOf', each rule with the names of the sections it is declared
--- under, as the checker pushes them on its section stack ('withSectionStack'),
--- and whether it is inside a section at all.
-decidesUnder :: Bool -> [[Text]] -> Section Resolved -> [([[Text]], Bool, Decide Resolved)]
-decidesUnder inSec stack (MkSection _ _ _ _ decls) = concatMap go decls
+-- under, as the checker pushes them on its section stack ('withSectionStack').
+decidesUnder :: [[Text]] -> Section Resolved -> [([[Text]], Decide Resolved)]
+decidesUnder stack (MkSection _ _ _ _ decls) = concatMap go decls
   where
     go = \ case
-      Decide _ d -> [(stack, inSec, d)]
+      Decide _ d -> [(stack, d)]
       Section _ s@(MkSection _ mname maka _ _) ->
-        decidesUnder True (stack <> foldMap (\ r -> [spelling r : akaNames maka]) mname) s
+        decidesUnder (stack <> foldMap (\ r -> [spelling r : akaNames maka]) mname) s
       _ -> []
     spelling r = rawNameToText (rawName (getOriginal r))
     akaNames = \ case
       Just (MkAka _ ns) -> map spelling ns
       Nothing -> []
 
--- | The refusal of a bare name that rules in more than one section share.
-ambiguousRules :: Text -> [NamedRule] -> Text
-ambiguousRules wanted cs = Text.intercalate "\n" $
+-- | The refusal of a bare name that more than one rule has: each candidate,
+-- and the way to pick one.
+ambiguousRules :: EntityInfo -> Text -> [NamedRule] -> Text
+ambiguousRules info wanted cs = Text.intercalate "\n" $
   [ "`" <> wanted <> "` names more than one rule that takes no inputs, so I cannot tell which you mean:" ]
-  <> [ "  " <> spelt c <> " (line " <> lineOf c <> ")" | c <- cs ]
+  <> [ "  " <> spelt c <> " (line " <> lineOfRule c <> ")" | c <- cs ]
   <> hint
   where
     spelt c = prettyLayout (TypeCheck.qualifiedOwner (headingsOfRule c) c.name)
@@ -309,7 +399,6 @@ ambiguousRules wanted cs = Text.intercalate "\n" $
     -- each combination of the names of the sections it is under, a heading or
     -- an AKA name of each ('TypeCheck.qualifiedAliases')
     spellings c = [ prettyLayout (TypeCheck.qualifiedOwner q c.name) | q <- sequence c.names ]
-    lineOf c = maybe "?" (\ r -> Text.pack (show r.start.line)) (rangeOf c.name)
     -- the example names a rule by a spelling no other candidate has, under its
     -- heading or an AKA name, which picks it whatever the types. The language
     -- also picks by type (a #TRACE wants a contract), and by nearness among
@@ -318,20 +407,34 @@ ambiguousRules wanted cs = Text.intercalate "\n" $
     -- about what a #TRACE cannot pick (measured 2026-11-30: a contract and a
     -- number under one heading, picked by type; a top-level contract with no
     -- GIVETH beside a section's of the same type, picked by nearness)
-    alone = [ c | c <- cs, spelt c `notElem` concat [ spellings o | o <- cs, o.unique /= c.unique ] ]
-    -- a rule at the top level, or in a section with no heading, has no
-    -- qualified spelling, so the example never names it
-    top = [ c | c <- cs, null c.names ]
+    -- (a rule at the top level has no qualified spelling, and a rule that is
+    -- positively no contract is not offered, as the #TRACE would not run it)
+    alone =
+      [ c | c <- cs, not (null c.names), maybeContract c
+          , spelt c `notElem` concat [ spellings o | o <- cs, o.unique /= c.unique ] ]
+    -- a rule that is not positively a non-contract: the example may name it,
+    -- and a rename picks it, where renaming a number does not make --contract
+    -- take it
+    maybeContract c = maybe True ((/= NotContract) . kindOfType info) c.ty
+    -- the rules that answer to a rule's spelling, itself included
+    twinsOf c = [ o | o <- cs, spelt c `elem` spellings o ]
+    twinGroups = foldr (\ (s, g) acc -> if any (\ (_, g') -> map (.unique) g == map (.unique) g') acc then acc else (s, g) : acc) []
+      [ (spelt c, g) | c <- cs, not (null c.names), let g = twinsOf c, length g > 1 ]
+    rename =
+      [ s <> " names more than one of these rules (" <> linesOf twins <> "): to be sure of picking one of those, give it another name."
+      | (s, twins) <- twinGroups ]
+    -- the rules with no qualified name that a rename can make --contract take
+    top = [ c | c <- cs, null c.names, maybeContract c ]
     topNote
       | [c] <- top = [ "The rule at " <> linesOf [c] <> " has no qualified name: to be sure of picking it, give it another name." ]
       | not (null top) = [ "The rules at " <> linesOf top <> " have no qualified name: to be sure of picking one of them, give it another name." ]
       | otherwise = []
-    linesOf rs = case reverse (map lineOf rs) of
+    linesOf rs = case reverse (map lineOfRule rs) of
       [l] -> "line " <> l
       last' : earlier -> "lines " <> Text.intercalate ", " (reverse earlier) <> " and " <> last'
       [] -> ""
     hint = case alone of
-      c : _ -> [ "To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE " <> spelt c <> " AT 0 WITH) and run the command without --contract, or give one of the rules another name." ] <> topNote
+      c : _ -> [ "To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE " <> spelt c <> " AT 0 WITH) and run the command without --contract, or give one of the rules another name." ] <> rename <> topNote
       [] -> [ "To be sure of picking one, give one of the rules another name." ]
 
 -- | A module with no directives: whoever runs it adds the one it wants

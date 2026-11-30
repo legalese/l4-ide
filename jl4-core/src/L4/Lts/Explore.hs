@@ -206,9 +206,9 @@ startsOf m = nubOrdOn (\ s -> (s.stName, prettyLayout s.stAt))
 -- heading, found as 'L4.Lts.List.freshTrace' finds it for @l4 lts@
 -- ('ruleNamed'), since a contract that is explored is usually written in
 -- sections.
-startNamed :: Module Resolved -> Text -> Rational -> Either Text Start
-startNamed m wanted at = do
-  contract <- ruleNamed m wanted
+startNamed :: EntityInfo -> Module Resolved -> Text -> Rational -> Either Text Start
+startNamed info m wanted at = do
+  contract <- ruleNamed info m wanted
   Right MkStart
     { stName = wanted
     , stContract = contract

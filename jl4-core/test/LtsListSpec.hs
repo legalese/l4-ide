@@ -34,9 +34,13 @@
 --      @l4 explore@'s 'startNamed' does (smucclaw/l4-ide#1106), and both
 --      refuse a bare name that rules in two sections share, listing each by
 --      its qualified name and line, but take the top-level rule over a
---      section's of the same name (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings),
---      whatever their types, which the language does not (it ranks by
---      nearness only among rules of one type: a known limit);
+--      section's of the same name (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings);
+--      beyond that (decided by Claude 2026-11-30, pending Meng's review; 8c to
+--      8f), a rule that is positively no contract is refused with its type,
+--      a top-level rule is taken over a section's only when it is the one
+--      at the top level and every candidate declares a contract type and the
+--      same one, and two contracts at the top level are refused (pinned by
+--      the CLI tests of two-top-same-type.l4 and two-top-deontic-types.l4);
 --   9. an act that reads a section @GIVEN@ of the module itself that the
 --      residual has not forced is untried in 'enabledSet' too, which reads
 --      with 'literalOnly' as the service's position does ('actionReads'),
@@ -351,13 +355,13 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
 
   it "2. freshTrace refuses an unknown name and a rule with inputs, and finds a nullary one" $ do
     rig <- rigOf untracedSrc
-    case freshTrace rig.rigModule "nope" of
+    case freshTrace rig.rigEntityInfo rig.rigModule "nope" of
       Left why -> why `shouldBe` "no rule named `nope` that takes no inputs"
       Right _  -> expectationFailure "found a rule that does not exist"
-    case freshTrace rig.rigModule "priced" of
+    case freshTrace rig.rigEntityInfo rig.rigModule "priced" of
       Left why -> why `shouldBe` "no rule named `priced` that takes no inputs"
       Right _  -> expectationFailure "a rule with inputs cannot be traced without them"
-    case freshTrace rig.rigModule "the sale" of
+    case freshTrace rig.rigEntityInfo rig.rigModule "the sale" of
       Left why -> expectationFailure (Text.unpack why)
       Right (_, tr) -> tr.trEvents `shouldBe` []
 
@@ -366,7 +370,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
     authored <- case tracesOf rig.rigModule of
       (t : _) -> reportOf rig t >>= maybe (fail "no report") pure
       []      -> fail "no trace"
-    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigModule "the sale")
+    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule "the sale")
     fresh <- reportOf rig {rigModule = m'} tr >>= maybe (fail "no report") pure
     -- the same list, less the line the authored directive has
     renderReport True fresh `shouldBe` Text.replace " (the #TRACE on line 12)" "" (renderReport True authored)
@@ -496,7 +500,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
   it "8. freshTrace and startNamed find a rule under a § heading, at any depth, and refuse a bare name that rules in two sections share, in the same words" $ do
     rig <- rigOf sectionedSrc
     let listed name = do
-          (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigModule name)
+          (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule name)
           rp <- reportOf rig {rigModule = m'} tr >>= maybe (fail "no report") pure
           pure (tr, renderReport False rp)
     (_, nestedText) <- listed "the nested duty"
@@ -507,25 +511,81 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
                   \  First.`the duty` (line 7)\n\
                   \  Second.`the duty` (line 11)\n\
                   \To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE First.`the duty` AT 0 WITH) and run the command without --contract, or give one of the rules another name."
-    either id (const "found") (fst <$> freshTrace rig.rigModule "the duty") `shouldBe` refused
-    either id (const "found") (startNamed rig.rigModule "the duty" 0 >>= \ s -> Right s.stContract) `shouldBe` refused
+    either id (const "found") (fst <$> freshTrace rig.rigEntityInfo rig.rigModule "the duty") `shouldBe` refused
+    either id (const "found") (startNamed rig.rigEntityInfo rig.rigModule "the duty" 0 >>= \ s -> Right s.stContract) `shouldBe` refused
     -- and a name no section defines is refused in explore's words
-    either id (const "found") (fst <$> freshTrace rig.rigModule "the missing duty")
+    either id (const "found") (fst <$> freshTrace rig.rigEntityInfo rig.rigModule "the missing duty")
       `shouldBe` "no rule named `the missing duty` that takes no inputs"
 
   it "8b. a rule at the top level and one under a § heading of its name: the top-level one is taken, by both, as the language reads a mention of it" $ do
     rig <- rigOf rootAndSectionSrc
-    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigModule "the duty")
+    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule "the duty")
     rp <- reportOf rig {rigModule = m'} tr >>= maybe (fail "no report") pure
     let txt = renderReport False rp
     txt `shouldSatisfy` Text.isInfixOf "B MUST payment OF 5 — due by 3 (3 from now)"
     txt `shouldNotSatisfy` Text.isInfixOf "S MUST"
-    start <- either (fail . Text.unpack) pure (startNamed rig.rigModule "the duty" 0)
+    start <- either (fail . Text.unpack) pure (startNamed rig.rigEntityInfo rig.rigModule "the duty" 0)
+    start.stContract `shouldBe` tr.trContract
+
+  it "8c. a contract and a number of one name at the top level are refused, by both: the language reads a mention of the name at the type it is used at, and this lookup is unsure which it is (decided by Claude 2026-11-30, pending Meng's review)" $ do
+    rig <- rigOf (Text.unlines (prologue <>
+      [ "GIVETH A NUMBER"
+      , "`the duty` MEANS 7"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "`the duty` MEANS PARTY B MUST payment EXACTLY 5 WITHIN 3"
+      ]))
+    let refused = "`the duty` names more than one rule that takes no inputs, so I cannot tell which you mean:\n\
+                  \  `the duty` (line 6)\n\
+                  \  `the duty` (line 9)\n\
+                  \To be sure of picking one, give one of the rules another name."
+    either id (const "found") (fst <$> freshTrace rig.rigEntityInfo rig.rigModule "the duty") `shouldBe` refused
+    either id (const "found") (startNamed rig.rigEntityInfo rig.rigModule "the duty" 0 >>= \ s -> Right s.stContract) `shouldBe` refused
+
+  it "8d. a name that only a number has is refused with its type and line, by both, not handed to the evaluator (decided by Claude 2026-11-30, pending Meng's review)" $ do
+    rig <- rigOf (Text.unlines (prologue <> ["GIVETH A NUMBER", "`the duty` MEANS 7"]))
+    let refused = "`the duty` is not a contract: its type is NUMBER (line 6)."
+    either id (const "found") (fst <$> freshTrace rig.rigEntityInfo rig.rigModule "the duty") `shouldBe` refused
+    either id (const "found") (startNamed rig.rigEntityInfo rig.rigModule "the duty" 0 >>= \ s -> Right s.stContract) `shouldBe` refused
+
+  it "8e. a top-level contract and a section's of another DEONTIC type are refused, by both, as the language calls the name ambiguous (decided by Claude 2026-11-30, pending Meng's review)" $ do
+    rig <- rigOf (Text.unlines (prologue <>
+      [ "DECLARE Person2 IS ONE OF C"
+      , "DECLARE Action2 IS ONE OF"
+      , "  delivery HAS amount IS A NUMBER"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "`the duty` MEANS PARTY B MUST payment EXACTLY 5 WITHIN 3"
+      , ""
+      , "§ `First`"
+      , ""
+      , "GIVETH A DEONTIC Person2 Action2"
+      , "`the duty` MEANS PARTY C MUST delivery EXACTLY 6 WITHIN 4"
+      ]))
+    let refused = "`the duty` names more than one rule that takes no inputs, so I cannot tell which you mean:\n\
+                  \  `the duty` (line 10)\n\
+                  \  First.`the duty` (line 15)\n\
+                  \To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE First.`the duty` AT 0 WITH) and run the command without --contract, or give one of the rules another name.\n\
+                  \The rule at line 10 has no qualified name: to be sure of picking it, give it another name."
+    either id (const "found") (fst <$> freshTrace rig.rigEntityInfo rig.rigModule "the duty") `shouldBe` refused
+    either id (const "found") (startNamed rig.rigEntityInfo rig.rigModule "the duty" 0 >>= \ s -> Right s.stContract) `shouldBe` refused
+
+  it "8f. a contract whose type is a synonym of DEONTIC is a contract: a single one is taken, by both, as on unstable (decided by Claude 2026-11-30, pending Meng's review)" $ do
+    rig <- rigOf (Text.unlines (prologue <>
+      [ "DECLARE Agreement IS DEONTIC Person Action"
+      , ""
+      , "GIVETH AN Agreement"
+      , "`the duty` MEANS PARTY B MUST payment EXACTLY 5 WITHIN 3"
+      ]))
+    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule "the duty")
+    rp <- reportOf rig {rigModule = m'} tr >>= maybe (fail "no report") pure
+    renderReport False rp `shouldSatisfy` Text.isInfixOf "B MUST payment OF 5 — due by 3 (3 from now)"
+    start <- either (fail . Text.unpack) pure (startNamed rig.rigEntityInfo rig.rigModule "the duty" 0)
     start.stContract `shouldBe` tr.trContract
 
   it "9. an act that reads a section GIVEN is untried in the position the service reads too (literalOnly), not tried at its default" $ do
     rig <- rigOf sectionGivenActSrc
-    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigModule "the deal")
+    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule "the deal")
     -- 'enabledSet' is what /position reads, with 'literalOnly'
     es <- enabledSet rig {rigModule = m'} tr >>= maybe (fail "no enabled set") pure
     [ why | o <- es.esOutcomes, ActBy _ <- [o.ocCandidate.cdKind], Untried why <- [o.ocVerdict] ]
@@ -533,7 +593,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
     length (passedOver es) `shouldBe` 0
   it "9b. the same, with no WITH anywhere in the module: the position still holds the act untried, not tried at the default (card S1 of Explore Deadline Rulings leaves /position so, which is new in this PR)" $ do
     rig <- rigOf (defaultedSrc ["GIVETH A DEONTIC Person Action", "`the deal` MEANS `the duty`"])
-    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigModule "the deal")
+    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule "the deal")
     es <- enabledSet rig {rigModule = m'} tr >>= maybe (fail "no enabled set") pure
     [ why | o <- es.esOutcomes, ActBy _ <- [o.ocCandidate.cdKind], Untried why <- [o.ocVerdict] ]
       `shouldBe` ["the action reads `the price`, a section GIVEN, which a WITH can supply, so the act is known only in a run and the what-if cannot try it"]
@@ -553,7 +613,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
     env <- importsEnvOf cfg r.tcdResolvedImports
     let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = env, rigModule = r.tcdModule}
         imported = [ ri.riTypeChecked.program | ri <- r.tcdResolvedImports ]
-    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigModule "the deal")
+    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule "the deal")
     -- the position, as the service reads it: the deployed module alone, with 'literalOnly'
     es <- enabledSet rig {rigModule = m'} tr >>= maybe (fail "no enabled set") pure
     [ why | o <- es.esOutcomes, ActBy _ <- [o.ocCandidate.cdKind], Untried why <- [o.ocVerdict] ] `shouldBe` []

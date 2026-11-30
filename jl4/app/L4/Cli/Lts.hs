@@ -136,7 +136,7 @@ selectTraces rig names = go rig.rigModule [] names
   where
     go :: Module Resolved -> [Trace] -> [Text.Text] -> IO (Rig, [Trace])
     go m acc [] = pure (rig {rigModule = m}, reverse acc)
-    go m acc (n : ns) = case freshTrace m n of
+    go m acc (n : ns) = case freshTrace rig.rigEntityInfo m n of
       Left why -> do
         hPutStrLn stderr ("--contract: " <> Text.unpack why)
         exitFailure

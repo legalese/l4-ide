@@ -73,7 +73,8 @@ import Data.Aeson.Types (Pair)
 import L4.Annotation (HasSrcRange (..), emptyAnno)
 import L4.Evaluate.ValueLazy (NF (..), RBinOp (..), Value (..))
 import L4.EvaluateLazy
-  ( EvalDirectiveResult (..)
+  ( EntityInfo
+  , EvalDirectiveResult (..)
   , EvalDirectiveValue (..)
   , ReductionOutcome (..)
   , prettyEvalException
@@ -206,9 +207,9 @@ standingOf res = case res.result of
 -- top level so the replay can find it ('replay' matches directives by
 -- equality with the ones the module carries); it names the rule by its
 -- unique, so a rule under a heading resolves from there.
-freshTrace :: Module Resolved -> Text -> Either Text (Module Resolved, Trace)
-freshTrace m@(MkModule a uri (MkSection sa sn saka sg decls)) wanted = do
-  contract <- ruleNamed m wanted
+freshTrace :: EntityInfo -> Module Resolved -> Text -> Either Text (Module Resolved, Trace)
+freshTrace info m@(MkModule a uri (MkSection sa sn saka sg decls)) wanted = do
+  contract <- ruleNamed info m wanted
   let start     = Lit emptyAnno (NumericLit emptyAnno 0)
       directive = Contract emptyAnno contract start []
       m' = MkModule a uri (MkSection sa sn saka sg (decls <> [Directive emptyAnno directive]))
