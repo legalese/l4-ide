@@ -646,44 +646,57 @@ function wrapLabel(
     }
     return w;
   };
+  // Where the line that starts at word `i` ends under a cap: the most words that fit, and
+  // at least one. A run is no narrower than a shorter run with the same start, so the end
+  // is found by bisection, a handful of widths and not one for every word of the line.
+  const reach = (i: number, cap: number): number => {
+    if (run(i, m) <= cap) return m;
+    let lo = i + 1; // taken, even if that word alone is wider than the cap
+    let hi = m; // over the cap
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (run(i, mid) <= cap) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
   // Greedy fill under a cap: the fewest lines that hold the words with none wider than
   // the cap, except that a word wider than the cap is a line of its own.
   const fill = (cap: number): [number, number][] => {
     const out: [number, number][] = [];
     for (let i = 0; i < m; ) {
-      let j = i + 1;
-      while (j < m && run(i, j + 1) <= cap) j++;
+      const j = reach(i, cap);
       out.push([i, j]);
       i = j;
     }
     return out;
   };
-  // The narrowest cap that still takes `n` lines is the width of some run of words, and
-  // `fill` never needs more lines as the cap grows, so it is found by bisection on them.
   const widest = Math.max(...words.map((_, i) => run(i, i + 1)));
-  const caps = new Set<number>();
-  for (let i = 0; i < m; i++)
-    for (let j = i + 1; j <= m; j++) {
-      const w = run(i, j);
-      if (w >= widest) caps.add(w);
-    }
-  const sorted = [...caps].sort((a, b) => a - b);
-  const narrowest = (n: number): number => {
-    let lo = 0;
-    let hi = sorted.length - 1; // the whole label on one line always takes n >= 1 lines
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (fill(sorted[mid]!).length <= n) hi = mid;
-      else lo = mid + 1;
-    }
-    return sorted[lo]!;
-  };
   // No label takes more lines than it has words, so a huge `maxLines` (even Infinity) ends
-  // the search at one word to a line instead of never.
+  // at one word to a line.
   const limit = Math.min(maxLines, m);
-  let n = 2;
-  while (n < limit && narrowest(n) > wrap.maxTextWidth) n++;
-  const lines = fill(narrowest(n)).map(([i, j]) => words.slice(i, j).join(" "));
+  // The fewest lines under the cap, at least two; or `limit` when even that is too many, or
+  // when a word is wider than the cap and no line can be.
+  let n = limit;
+  if (wrap.maxTextWidth >= widest) {
+    const k = fill(wrap.maxTextWidth).length;
+    if (k <= limit) n = Math.max(2, k);
+  }
+  // The narrowest cap that still takes `n` lines. `fill` never needs more lines as the cap
+  // grows, so bisect between the widest word, the least any cap can be, and the whole label
+  // on one line, which takes one line. It stops when the two are a billionth apart, and the
+  // lines are those of the wider of them, which are the lines of the narrowest cap itself
+  // unless two runs of words differ in width by less than that.
+  let lo = widest;
+  let hi = run(0, m);
+  if (fill(lo).length <= n) hi = lo;
+  else
+    for (let k = 0; k < 64 && hi - lo > 1e-9 * Math.max(1, hi); k++) {
+      const mid = (lo + hi) / 2;
+      if (fill(mid).length <= n) hi = mid;
+      else lo = mid;
+    }
+  const lines = fill(hi).map(([i, j]) => words.slice(i, j).join(" "));
   // Guard for a metrics whose widths are not monotone in the words: never more than
   // `maxLines` lines, and the surplus joins the last, so no word goes missing.
   if (lines.length > maxLines)

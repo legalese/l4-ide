@@ -350,6 +350,33 @@ test("the lines are the narrowest split into that many lines (brute force on sma
   assert.ok(checked > 150, `checked ${checked}`);
 });
 
+test("a very long label costs a number of width calls about linear in its words", () => {
+  // 1,000 words. Measuring every run of words, which this did first, is one call for each
+  // of the half a million runs of this label.
+  const text = Array.from({ length: 1000 }, (_, i) => `w${i % 97}x`).join(" ");
+  for (const w of [
+    wrap(220, 4),
+    wrap(220, Infinity),
+    wrap(0, Infinity),
+    wrap(1e5, 4),
+  ]) {
+    let calls = 0;
+    const tm: TextMetrics = {
+      width: (t, s) => {
+        calls++;
+        return estimateMetrics.width(t, s);
+      },
+      lineHeight: estimateMetrics.lineHeight,
+    };
+    const t = label(draw(leaf(1, text), { leafWrap: w }, tm), 1);
+    assert.equal((t.lines ?? [text]).join(" "), text, JSON.stringify(w));
+    assert.ok(
+      calls < 30 * 1000,
+      `${calls} width calls for ${JSON.stringify(w)}`,
+    );
+  }
+});
+
 test("degenerate options draw what they always drew", () => {
   const body = leaf(1, words(12));
   const plain = draw(body);

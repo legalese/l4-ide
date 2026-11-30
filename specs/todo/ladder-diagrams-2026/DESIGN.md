@@ -1879,6 +1879,10 @@ Absent, every scene and every SVG is what it was, byte for byte (§28.4).
   A folded group's placeholder, the decision's own box (`headAsSink`), a call panel's name, connective text, the NOT label and the tags above a box do not wrap.
 - **Where it breaks.** At spaces, tabs and line breaks only (a no-break space, U+00A0, is not a break point, so `section 11A` typed with one stays together), so no word is split; runs of such white space between two lines become one space.
   The layout uses the fewest lines, at least two and at most `maxLines`, in which every line is within `maxTextWidth`, and then the narrowest line width that still takes that many lines, so a three-line label does not end on a stub of two words.
+- **What it costs.** The lines are found by bisection, so the number of `TextMetrics.width` calls grows about with the number of words, not with the square or cube of it: 1,773 calls for a 200-word label (`estimateMetrics`, cap 220, four lines), 10,625 for 1,000 words, 19,310 for 1,700 words (about 10,000 characters, 31 ms).
+  The first version measured every run of words, which is 20,105 calls for 200 words and grows with the square of the count.
+  Two runs of words whose widths differ by less than a billionth count as the same width, so floating-point noise cannot cost a line.
+  Against that first version, with the option set, the Scene was identical on 40,936 layout, setting and metrics combinations under `estimateMetrics`; under a proportional metric 592 of 40,936 differed, every one a tie of that kind (the same widest line to a billionth, the same words, never more lines).
 - **When it cannot fit.** A label that needs more than `maxLines` lines takes `maxLines` lines at the narrowest width that holds its words, and its box is wider than `maxTextWidth`.
   No word is dropped and there is no ellipsis.
   A word is never split: one wider than `maxTextWidth` stays whole, and the box is at least as wide as that word (other words may share its line as far as the widest line of the split allows).
