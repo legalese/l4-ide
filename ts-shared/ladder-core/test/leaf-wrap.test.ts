@@ -171,7 +171,7 @@ test("a label that needs more than maxLines takes maxLines, wider than the cap, 
   near(box(s, 1).rect.w, widest + 2 * PAD_X, "the box is as wide as that line");
 });
 
-test("one word wider than the cap stays whole, on a line of its own, and sets the box's width", () => {
+test("one word wider than the cap is never split, and the box is at least as wide as it", () => {
   const long = "x".repeat(60); // 470 px
   const text = `see ${long} for the meaning of the term`;
   const s = draw(leaf(1, text), { leafWrap: wrap(150, 4) });
@@ -180,6 +180,25 @@ test("one word wider than the cap stays whole, on a line of its own, and sets th
   assert.equal(t.lines!.join(" "), text);
   assert.ok(t.lines!.length <= 4);
   near(box(s, 1).rect.w, W(long) + 2 * PAD_X);
+  // the word may share a line with others, and the box is then wider than the word alone:
+  // 100 px of cap, two lines
+  const crowded = `${words(5)} ${long} ${words(5, 5)}`;
+  const c = draw(leaf(1, crowded), { leafWrap: wrap(100, 2) });
+  const cl = label(c, 1).lines!;
+  assert.equal(cl.length, 2);
+  assert.ok(
+    cl.some((l) => l.includes(long)),
+    "the word is whole",
+  );
+  assert.equal(cl.join(" "), crowded);
+  assert.ok(
+    box(c, 1).rect.w >= W(long) + 2 * PAD_X - 1e-6,
+    "at least as wide as the word",
+  );
+  assert.ok(
+    box(c, 1).rect.w > W(long) + 2 * PAD_X + 1,
+    "and here wider, for it shares a line",
+  );
   // one word, however long, has nowhere to break: drawn as it always was
   const one = draw(leaf(1, long), { leafWrap: wrap(150, 4) });
   assert.equal(label(one, 1).lines, undefined);

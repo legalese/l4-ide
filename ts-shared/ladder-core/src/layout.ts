@@ -618,8 +618,9 @@ function foldLabel(e: And | Or): string {
  * the cap is then tightened to the narrowest that still takes that many, so a label of three
  * lines' worth does not end on a stub of two words. A label that needs more than `maxLines`
  * lines under the cap takes `maxLines` lines at the narrowest width that holds it: its box
- * is wider than the cap, and no word is dropped. A word wider than the cap keeps a line to
- * itself and sets the box's width.
+ * is wider than the cap, and no word is dropped. A word is never split, so the box is at
+ * least as wide as its widest word, however narrow the cap, and the other words may share its
+ * line as far as the widest line of the split allows.
  */
 function wrapLabel(
   label: string,

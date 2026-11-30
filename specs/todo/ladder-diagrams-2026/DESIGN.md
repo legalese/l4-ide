@@ -1881,7 +1881,7 @@ Absent, every scene and every SVG is what it was, byte for byte (§28.4).
   The layout uses the fewest lines, at least two and at most `maxLines`, in which every line is within `maxTextWidth`, and then the narrowest line width that still takes that many lines, so a three-line label does not end on a stub of two words.
 - **When it cannot fit.** A label that needs more than `maxLines` lines takes `maxLines` lines at the narrowest width that holds its words, and its box is wider than `maxTextWidth`.
   No word is dropped and there is no ellipsis.
-  One word wider than `maxTextWidth` keeps a line to itself and sets the box's width.
+  A word is never split: one wider than `maxTextWidth` stays whole, and the box is at least as wide as that word (other words may share its line as far as the widest line of the split allows).
 - **The box.** Width is the widest line plus `2 × PAD_X`; height is `lines × lineHeight + 2 × PAD_Y`.
   Every width and height comes from the same `TextMetrics` the box was always sized with, one call per candidate line, so the box and its lines cannot disagree.
   Nothing else in the layout changed, because a box's ports are already on its vertical centre and a series, a stack of rungs and a NOT already read each child's `w` and `h`: a series centres on one wire, a stack leaves `GAP_PARALLEL` between rungs of unequal heights, and the NOT frame's bands stay symmetric.

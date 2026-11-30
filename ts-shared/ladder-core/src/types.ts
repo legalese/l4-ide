@@ -240,8 +240,8 @@ export type ConnectiveStyle =
  *  - `maxLines` — the most lines the label may take. A label that will not fit in that many
  *    lines under `maxTextWidth` still takes that many, with the widest line as narrow as
  *    the words allow, and the box is wider than `maxTextWidth` by as much as it takes: no
- *    word is ever dropped and no ellipsis is drawn. One word wider than `maxTextWidth` stays
- *    whole, on a line of its own, and the box is as wide as that word.
+ *    word is ever dropped and no ellipsis is drawn. A word is never split: one wider than
+ *    `maxTextWidth` stays whole, and the box is at least as wide as that word.
  */
 export interface LeafWrap {
   readonly maxTextWidth: number;
