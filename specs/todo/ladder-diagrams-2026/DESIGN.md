@@ -1891,7 +1891,7 @@ Absent, every scene and every SVG is what it was, byte for byte (§28.4).
   One prim per label keeps the click target, the FLIP key `label:<id>` and any carrier that reads only `text` as they were.
 - **In the SVG.** One `<text>` with one `<tspan x y>` per line, the block centred on the box; `svg.ts` measures and breaks nothing.
   The weight look's thick half and the open connector (§6, §20) find a box by its middle, which is where the layout put the ports, so they meet a taller box unchanged.
-  The markup puts no space between the lines, so text copied out of a browser joins the last word of one line to the first of the next.
+  The markup puts no space between the lines, so text selected and copied in a browser joins the last word of one line to the first of the next (checked in headless Chromium on s11A at 220 / 4: `…for astatutory tort…`); the whole label is the `<title>`, the first child of the `<text>`, for a reader of the markup, a screen reader and a hover tooltip.
 - **The character grid opts out**: `ASCII_GEOMETRY.LEAF_WRAP` is `false`, as an infinite `STRADDLE_MIN_WIDTH` switches off the wrapping of connectives, because a box there is three rows tall.
   Mermaid reads the `FunDecl`, not the Scene, and never saw labels wrapped.
 
@@ -1953,7 +1953,7 @@ Wrapping does not fix a metrics error, it only shortens the lines it applies to;
 - **It does not choose `maxLines`.** There is no automatic setting that fits a screen.
 - **Top-to-bottom orientation** was only checked for overlap (a test); §27.3's note that the series zig-zag there still stands.
 - **Fold placeholders, the head box, panel names and the OR heading do not wrap**, though each can be as long as a leaf's label.
-- **Copy and paste** from a wrapped SVG joins the words at the line ends (§28.1).
+- **Copy and paste** from a wrapped SVG joins the words at the line ends (§28.1); the title carries the whole label, but a selection does not read it.
 
 ### 28.4 How it was checked
 
