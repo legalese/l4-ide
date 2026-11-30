@@ -1,0 +1,34 @@
+-- Card S1 (Explore Deadline Rulings) of legalese/l4-ide#881, option B (ruled by Meng 2026-11-29): no
+-- WITH anywhere, in this file or in the import, whose name has a space.
+-- A run reads each section GIVEN at its default, so the deadline of
+-- `own deal` is 12 and the act of `direct` is tried at `rate`'s 3, and so are
+-- they by l4 explore and l4 lts. A name compared encoded against its file
+-- turned the default off for the whole file, this one's own GIVEN too.
+
+IMPORT prelude
+IMPORT `my lib`
+
+DECLARE Actor IS ONE OF Alice
+DECLARE Act IS ONE OF
+    pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Actor Act
+`direct` MEANS PARTY Alice MUST pay rate WITHIN 10 HENCE FULFILLED LEST BREACH BY Alice BECAUSE "late"
+
+§ `Own`
+    GIVEN `own period` IS A NUMBER TYPICALLY 12
+
+GIVETH A DEONTIC Actor Act
+`own deal` MEANS PARTY Alice MUST pay 1 WITHIN `own period` HENCE FULFILLED LEST BREACH BY Alice BECAUSE "late"
+
+#TRACE `own deal` AT 0 WITH
+    PARTY Alice DOES pay 1 AT 12
+
+#TRACE `own deal` AT 0 WITH
+    PARTY Alice DOES pay 1 AT 13
+
+#TRACE `direct` AT 0 WITH
+    PARTY Alice DOES pay 3 AT 1
+
+#TRACE `direct` AT 0 WITH
+    PARTY Alice DOES pay 4 AT 1

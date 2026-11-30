@@ -61,7 +61,7 @@ import L4.Lts.Explore
 import L4.Lts.Explore.Check
 import L4.Lts.WhatIf
   ( Candidate (..), CandidateKind (..), Hypothetical (..), Outcome (..), Position (..), Rig (..), Verdict (..)
-  , afterCommonPrefix, candidatesOf, carryBreach, eventTaken, hypotheticalExpr, position, tickPast, tryCandidateFrom )
+  , afterCommonPrefix, candidatesWith, carryBreach, closedIn, eventTaken, hypotheticalExpr, position, tickPast, tryCandidateFrom )
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.TracePolicy (apiDefaultPolicy)
 
@@ -82,7 +82,7 @@ exploreSrc src name opts keep = do
     Right r -> pure r
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
       sites = keepCells keep (readSitesOf r.tcdModule [])
-  start <- either (fail . Text.unpack) pure (startNamed r.tcdModule name 0)
+  start <- either (fail . Text.unpack) pure (startNamed r.tcdEntityInfo r.tcdModule name 0)
   explore opts sites rig start >>= either (fail . Text.unpack) pure
 
 -- | Explore from the start the source's own @#TRACE@ gives, which may be
@@ -123,7 +123,7 @@ checkSrc src name opts msource requests = do
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
   props <- either (fail . Text.unpack) pure (traverse (resolveProperty r.tcdEntityInfo [r.tcdModule]) requests)
   let sites = keepCells (propertyCells props) (readSitesOf r.tcdModule [])
-  start <- either (fail . Text.unpack) pure (startNamed r.tcdModule name 0)
+  start <- either (fail . Text.unpack) pure (startNamed r.tcdEntityInfo r.tcdModule name 0)
   g <- explore opts sites rig start >>= either (fail . Text.unpack) pure
   (rs, _) <- checkGraph opts rig msource g props
   pure (g, rs)
@@ -365,7 +365,7 @@ uncheckedSrc src name = do
   r <- either (fail . show) pure (checkWithImports (vfsFromList []) src)
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
   p <- either (fail . Text.unpack) pure (resolveProperty r.tcdEntityInfo [r.tcdModule] (ask Always name))
-  start <- either (fail . Text.unpack) pure (startNamed r.tcdModule "late" 0)
+  start <- either (fail . Text.unpack) pure (startNamed r.tcdEntityInfo r.tcdModule "late" 0)
   g <- explore defaultExploreOptions (readSitesOf r.tcdModule []) rig start >>= either (fail . Text.unpack) pure
   (rs, _) <- checkGraph defaultExploreOptions rig Nothing g [p]
   pure (g, rs)
@@ -764,7 +764,7 @@ setupSrc src name = do
     Left errs -> fail ("typecheck failed: " <> show errs)
     Right r -> pure r
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
-  start <- either (fail . Text.unpack) pure (startNamed r.tcdModule name 0)
+  start <- either (fail . Text.unpack) pure (startNamed r.tcdEntityInfo r.tcdModule name 0)
   pure (rig, readSitesOf r.tcdModule [], start)
 
 -- | What the instants scheme is held to, and not the scheme itself: every
@@ -815,7 +815,7 @@ enumerated ex depth horizon = do
     liveSuccessors universe ev pos = do
       let (rig, tr) = rigFor ex ev
           c = pos.posClock
-      cands <- candidatesOf rig tr pos
+      cands <- candidatesWith (closedIn rig) rig tr pos
       deadlines <- liveDeadlines ex pos
       let ahead = [ d | (_, Just (Right d)) <- deadlines, d >= c ]
           limit = if null ahead then c + fromInteger horizon else minimum ahead
@@ -825,7 +825,7 @@ enumerated ex depth horizon = do
               (Untried _, _, _)    -> pure []
               (PassedOver _, _, _) -> pure []
               (_, Right hyp, Just pos') | isJust pos'.posResidual -> do
-                carried <- carryBreach pos pos'
+                carried <- carryBreach (closedIn rig) pos pos'
                 pure [(ev <> [hypotheticalExpr hyp], carried)]
               _ -> pure []
       forM_ cands \ cand -> case cand.cdHypothetical of
@@ -858,7 +858,7 @@ enumerated ex depth horizon = do
         -- an act that comes after a deadline only shows the deadline's expiry,
         -- which the clock showing it is already the answer to
         Just child | isJust child.posResidual, eventTaken (afterCommonPrefix pos.posSteps child.posSteps), null (expiries child) -> do
-          carried <- carryBreach pos child
+          carried <- carryBreach (closedIn (fst (rigFor ex ev))) pos child
           pure [(ev <> [e], carried)]
         _ -> pure []
       -- the clock at every whole instant, but only where it first shows an
@@ -870,7 +870,7 @@ enumerated ex depth horizon = do
       let revealed = [ maybe [] expiries m | (_, m) <- ticks ]
           firstShown = [ (e, child) | ((e, Just child), now, prior) <- zip3 ticks revealed ([] : revealed), isJust child.posResidual, not (null now), now /= prior ]
       fromTicks <- forM firstShown \ (e, child) -> do
-        carried <- carryBreach pos child
+        carried <- carryBreach (closedIn (fst (rigFor ex ev))) pos child
         pure (ev <> [e], carried)
       pure (fromActs <> fromTicks)
 

@@ -1,0 +1,19 @@
+-- A contract and a number in two sections (contract first). A `#TRACE `the duty` AT 0 WITH` before the first section: the language takes the contract, the one with deadline 10.
+-- `--contract "the duty"` refuses, listing both rules: a bare name that two sections define is refused as card S2 of Explore Deadline Rulings prints it (ruled by Meng 2026-11-29), though the language takes the contract here, because the lookup does not guess between types; the example #TRACE names the contract and skips the number (decided by Claude 2026-11-30, pending Meng's review).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+DECLARE Actor2 IS ONE OF Carol
+DECLARE Act2 IS ONE OF deliver
+
+§ `First`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late"
+
+§ `Second`
+
+GIVETH A NUMBER
+DECIDE `the duty` IS 7
+

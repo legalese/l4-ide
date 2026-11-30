@@ -193,6 +193,16 @@ Long routes only.
 | `POST` | `/deployments/{id}/instances/{instance}/events`   | `party`, `action`, `idempotencyKey`; optionally `decidedAgainst`, `strict`, `cells`, `claimedAt` | `200` and the row; `409` for a strict proposal whose cell moved; `422` refused |
 | `GET`  | `/deployments/{id}/instances/{instance}/position` |                                                                                                  | `200`: the head, the enabled set in the words of `l4 lts`, the next deadline   |
 
+The position reads a deadline as `l4 lts` did before smucclaw/l4-ide#1107.
+One written as a name or as arithmetic (`` WITHIN `ten days` ``), which `l4 lts` now works out, is not counted in `nextDeadline` (which is `null` when it is the only deadline) until its obligation has seen an event, and so `deadlinePassed` does not reflect it: it stays `false` when this is the only deadline, however late the clock stands, because the reply says a deadline has passed only of a `nextDeadline` it has.
+The obligation is listed under `deadlineNotKnown`, and the ledger does not tick past it.
+The `what-may-I-do-now` tool says the same, since it gives the position's own reply (measured 2026-11-29, over HTTP and over MCP, by `test/LedgerMcpSpec.hs`).
+After an event the contract holds the deadline as a number and the position dates it, so a `` WITHIN `ten days` `` armed by a `HENCE` is not known just after the event that arms it and is dated after one more (measured by review on 2026-11-25 on a running service, on a fresh instance and on the `HENCE` case, and the `HENCE` case again with `l4 lts` of `unstable`, which reads deadlines as the position does).
+Meng ruled on 2026-11-29 (card S4, Explore Deadline Rulings) that it stays so for now, and that reading it as `l4 lts` does is the target, to land, or be ruled out, before the instance ledger first reaches `main`.
+The position also lists an act that reads a section `GIVEN` of the deployed file itself as not tried, a `WITH` supplying the `GIVEN` or not, where `l4 lts` and `l4 explore` try it at the `GIVEN`'s `TYPICALLY` default when no `WITH` in the file or in a file it imports names the `GIVEN` (card S1, Explore Deadline Rulings, condition 4, ruled by Meng 2026-11-29; pinned by `jl4-core/test/LtsListSpec.hs`, not measured on a running service).
+That is a change to the position's answer in this change: on `unstable` the position tried such an act at its default.
+An act that reads a section `GIVEN` of an imported file is tried at its default there, as on `unstable`, and where the imported file supplies that `GIVEN` with a `WITH` the position's answer is silently wrong: it passes the awaited act over and lists nothing as not tried, where `l4 lts` lists the act as not tried (`LtsListSpec.hs`, case 9c, measured through the code the service calls, not on a running service).
+[The ledger page](../doc/reference/regulative/ledger.md) says the same.
 Every reply is JSON and says whether it `applied` anything.
 `404` is an instance the ledger does not hold: an append or a read never creates one.
 `503` applied nothing: the evaluator could not decide, a limit stopped the request, every one of the ledger's slots was taken, or the store could not be opened.

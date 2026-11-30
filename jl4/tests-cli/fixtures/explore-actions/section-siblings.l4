@@ -1,0 +1,36 @@
+-- Two sections that each declare a section GIVEN of one spelling, `foo`
+-- (default 30 in the first, 40 in the second), and a WITH that names it.
+-- `the duty` is in the first and pays `foo`; `the deal` is in the second and
+-- is `the duty` WITH foo IS foo. The run is FULFILLED by pay 40, the second
+-- section's `foo`, and leaves pay 30 open.
+-- The name a WITH writes carries the caller's unique, which never matches
+-- the callee's (the comment on L4.Discharge.suppliesBinder says so), so
+-- only a match by spelling can find the first section's `foo`, and
+-- suppliesBinder declines that where two binders of the scan have the
+-- spelling. A scan that stopped there read the first `foo` at its default,
+-- 30, and explored `the deal` to exit 0 with no pay edge, "nothing untried"
+-- and "1 act passed over" (so does unstable). A WITH that names the
+-- spelling keeps every GIVEN of it untried here (decided by Claude
+-- 2026-11-30, pending Meng's review): exit 2, and the reason says why.
+
+DECLARE Actor IS ONE OF Alice
+DECLARE Act IS ONE OF
+    pay HAS amount IS A NUMBER
+
+§ `First`
+    GIVEN foo IS A NUMBER TYPICALLY 30
+
+GIVETH A DEONTIC Actor Act
+`the duty` MEANS PARTY Alice MUST pay foo WITHIN 10 HENCE FULFILLED LEST BREACH BY Alice BECAUSE "late"
+
+§ `Second`
+    GIVEN foo IS A NUMBER TYPICALLY 40
+
+GIVETH A DEONTIC Actor Act
+`the deal` MEANS `the duty` WITH foo IS foo
+
+#TRACE `the deal` AT 0 WITH
+    PARTY Alice DOES pay 40 AT 1
+
+#TRACE `the deal` AT 0 WITH
+    PARTY Alice DOES pay 30 AT 1
