@@ -527,11 +527,22 @@ data BoundScope
 -- callers read deadlines as they did before smucclaw/l4-ide#1107: the durable
 -- ledger ("L4.Ledger.Replay"), whose due ticks would otherwise change, opted
 -- in to nothing. @l4 lts@ gives 'closedIn' ('enabledSetWith'), and @l4
--- explore@ its own cached one. That the ledger stays literal-only is decided
--- by Claude 2026-11-25, pending Meng's review, and it covers both of the
--- ledger's readings: its due ticks (through this function) and the
--- service's @/position@ ('enabledSet', from @Replay.positionAt@), which so
--- says "not known here" of a deadline @l4 lts@ now dates.
+-- explore@ its own cached one.
+--
+-- The ledger reads a deadline at two call sites, and each is on
+-- 'literalOnly'. This function, which @Replay.replay@ calls, dates the due
+-- ticks and the position's @nextDeadline@ ('L4.Ledger.Append.positionOf'
+-- takes it from the replay), so the service's @deadlinePassed@, which it
+-- says only of a @nextDeadline@ it has, is @false@ of a deadline written as
+-- a name until an event. 'enabledSet', which @Replay.positionAt@ calls,
+-- words the position's enabled set and its @deadlineNotKnown@, and so says
+-- "not known here" of a deadline @l4 lts@ now dates. The position's reply is
+-- one for the route and for the MCP tool (@positionReply@). Reading both
+-- sites as @l4 lts@ does means changing both.
+--
+-- That the ledger stays literal-only at both is ruled by Meng 2026-11-29
+-- (card S4, Explore Deadline Rulings, option A): the target is that it reads as @l4 lts@ does,
+-- to land, or be ruled out, before the instance ledger first reaches @main@.
 candidatesOf :: Rig -> Trace -> Position -> IO [Candidate]
 candidatesOf = candidatesWith literalOnly
 
@@ -824,8 +835,8 @@ closedInWith imported rig = MkClosed
 -- | The reader that works nothing out: a deadline the residual holds as an
 -- expression is known only when it is a literal, word for word as before
 -- smucclaw/l4-ide#1107 ('candidatesOf', 'enabledSet'). The durable ledger's
--- due ticks and the service's @/position@ read with it (decided by Claude
--- 2026-11-25, pending Meng's review; 'candidatesOf' says why).
+-- due ticks and the service's @/position@ read with it (ruled by Meng
+-- 2026-11-29, card S4 of Explore Deadline Rulings; 'candidatesOf' says why).
 literalOnly :: Closed
 literalOnly = MkClosed {clEval = Nothing, clReads = noModuleReads}
 
