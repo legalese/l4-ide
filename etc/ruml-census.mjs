@@ -258,9 +258,10 @@ console.log(
     try {
       return execFileSync("git", ["-C", root, "rev-parse", "HEAD"], {
         encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
       }).trim();
     } catch {
-      return "an unknown commit";
+      return "no git commit (not a git checkout, for example an archive)";
     }
   })()}`,
 );
@@ -270,10 +271,24 @@ console.log(
 console.log(
   "letters: H helper called with a non-input argument, K constant reading folded, I IF or CONSIDER over a non-constant, B Boolean constant, R record construction or projection, M elem of an input or field in a list (a membership leaf, spec 4.3), N elem of constants in a list (folded at export time), X stays refused (BRANCH, any, MAYBE, deontics, recursion, ...)\n",
 );
+console.log(
+  "each root: the first need that is not a helper call, then the BLOCKER, the first construct that stays refused after all seven widenings (an X), or why there is none\n",
+);
 for (const r of rows) {
   const first = r.needs.find((x) => x.kind !== "H") ?? r.needs[0];
+  const x1 = r.needs.find((x) => x.kind === "X");
+  const xs = x1
+    ? ` (first refused construct in its closure: ${x1.what} @ ${x1.at})`
+    : "";
+  const blocker = !r.isBool
+    ? `not BOOLEAN${xs}`
+    : r.n === 0
+      ? `input-free constant check, refused by name${xs}`
+      : x1
+        ? `${x1.what} @ ${x1.at}`
+        : "none, exports under the full set";
   console.log(
-    `${`${r.d.file}:${r.d.line}`.padEnd(26)} ${r.d.name.slice(0, 54).padEnd(54)} ${r.isBool ? "BOOL" : "other"} in=${String(r.n).padStart(2)}  ${r.n === 0 && r.isBool ? "refused by name (input-free constant check); " : ""}${r.isBool ? "" : "refused (not BOOLEAN); "}first: ${first ? `${first.what} @ ${first.at}` : "none"}  [${[...r.kinds].join("")}]`,
+    `${`${r.d.file}:${r.d.line}`.padEnd(26)} ${r.d.name.slice(0, 54).padEnd(54)} ${r.isBool ? "BOOL" : "other"} in=${String(r.n).padStart(2)}  ${r.n === 0 && r.isBool ? "refused by name (input-free constant check); " : ""}${r.isBool ? "" : "refused (not BOOLEAN); "}first non-helper need: ${first ? `${first.what} @ ${first.at}` : "none"}  [${[...r.kinds].join("")}]\n${"".padEnd(26)} blocker: ${blocker}`,
   );
 }
 const COLS = [
@@ -328,6 +343,16 @@ console.log(
 console.log(
   `largest input count among the exporting roots: ${Math.max(0, ...pass.map((r) => r.n))}; a full grid is 2^n, so roots with more than 16 inputs need sampling or a cone-of-influence cut: ${pass.filter((r) => r.n > 16).length} of ${pass.length}.`,
 );
+const caseOfCase = pass.filter((r) =>
+  r.needs.some((x) => x.what === "CONSIDER (scrutinee: if)"),
+);
+console.log(
+  `\n${caseOfCase.length} of the ${pass.length} exporting roots are CONSIDER on a scrutinee that is an IF returning a constructor, which is case-of-case and not "IF and CONSIDER over Booleans": ${caseOfCase.map((r) => `${r.d.file}:${r.d.line}`).join(", ")}.`,
+);
+const mRoots = pass.filter((r) => r.kinds.has("M"));
+console.log(
+  `M (a membership leaf) reads its list operand through a nullary helper whose body is a LIST constant (for example atv-law.l4:114, read at atv-law.l4:136), while spec 4.2 refuses LIST: ${mRoots.length} of the ${pass.length} exporting roots depend on it (${mRoots.map((r) => `${r.d.file}:${r.d.line}`).join(", ")}).`,
+);
 const sites = new Map();
 for (const r of pass)
   for (const x of r.needs) sites.set(`${x.kind} ${x.at}`, x.kind);
@@ -340,20 +365,30 @@ const wc = (p) => {
     return "n/a";
   }
 };
-console.log(
-  `\n[U] normaliser size.  Basis: distinct construct sites in the closures of the ${pass.length} exporting roots: ${["H", "K", "I", "B", "R", "M", "N"].map((k) => `${k} ${count(k)}`).join(", ")}.`,
-);
 const yl = Number(wc("jl4-core/src/L4/Yscript/Lower.hs")) || 316;
 const sha1 = Number(wc("jl4-core/src/L4/Crypto/SHA1.hs")) || 149;
+const noReuse = 520 + yl;
 console.log(
-  `  Measured here: jl4-core/src/L4/Yscript/Lower.hs ${yl} lines (a refusing propositional lowering over the Resolved AST), jl4-core/src/L4/Viz/GuardedRows.hs ${wc("jl4-core/src/L4/Viz/GuardedRows.hs")} lines, jl4-core/src/L4/Crypto/SHA1.hs ${sha1} lines (a hand-written hash, the precedent for ruling M6 condition 4).`,
+  `\n[U] size of the normaliser, judged and not measured.  Basis: distinct construct sites in the closures of the ${pass.length} exporting roots: ${["H", "K", "I", "B", "R", "M", "N"].map((k) => `${k} ${count(k)}`).join(", ")}.`,
 );
 console.log(
-  `  Judged, not measured: substitution with an inline-fuel guard H about 150 lines, constant folding K about 60, IF and CONSIDER to AND/OR/NOT I about 120, Boolean constants B about 40, record construction and projection R about 90, folding elem of constants N about 60,`,
+  `  Measured here: jl4-core/src/L4/Yscript/Lower.hs ${yl} lines (a refusing propositional lowering over the Resolved AST), jl4-core/src/L4/Viz/GuardedRows.hs ${wc("jl4-core/src/L4/Viz/GuardedRows.hs")} lines, jl4-core/src/L4/Crypto/SHA1.hs ${sha1} lines.`,
 );
 console.log(
-  `  plus one traversal with named refusals about the size of Yscript/Lower.hs (${yl}): about ${520 + yl} lines of Haskell for the normaliser, about ${sha1} for a hand-written SHA-256 (M6), about 300 lines of tests, and about 120 lines of JavaScript for the grid built from each root's own inputs.`,
+  `  Judged without reuse, per rule: substitution with an inline-fuel guard H about 150 lines, constant folding K about 60, IF and CONSIDER to AND/OR/NOT I about 120, Boolean constants B about 40, record construction and projection R about 90, folding elem of constants N about 60, plus a traversal with named refusals the size of Yscript/Lower.hs (${yl}): 520 + ${yl} = ${noReuse}, about ${Math.round(noReuse / 10) * 10} lines [U].`,
 );
 console.log(
-  `  Phase 1 was sized at about 2,000 lines of Haskell for the fragment as written (spec section 9); with the normaliser and the hash it is about ${2000 + 520 + yl + sha1} [U].`,
+  `  That is the low end of its own range: it sizes neither the case-of-case roots above nor M's list constants separately.`,
+);
+console.log(
+  `  Judged with reuse of existing passes (a later read-only check): about 250 to 500 lines [U], built from Transform.substParams, unfoldableDecide and pruneRecursive and from GuardedRows.normaliseGuarded and literalBool, as one walker with a head-normalising step; it sizes case-of-case at 25 to 40 and M at 10 to 20.`,
+);
+console.log(
+  `  Hash (ruling M6 condition 4): 0 to 150 lines [U], depending on a choice that is Meng's (spec section 9, three options).`,
+);
+console.log(
+  `  Total for Phase 1, a range and not a point: about 2,300 (reuse, no hash lines) to about 3,000 (no reuse, a hand-written hash) lines of Haskell, on a base of about 2,000 for the fragment as written [U].`,
+);
+console.log(
+  `  Besides the normaliser: about 300 lines of tests and about 120 lines of JavaScript for the grid built from each root's own inputs [U].`,
 );
