@@ -1,0 +1,11 @@
+GIVEN mom IS A STRING
+      dad IS A STRING
+      kid IS A STRING
+GIVETH A STRING
+mom and dad `have a baby named` kid MEANS
+    CONCAT "mother: ", mom, ", father: ", dad, ", child: ", kid
+
+r MEANS "alice" and "bob" `have a baby named` "carol"
+t MEANS and WITH kid IS "c", mom IS "a", dad IS "b"
+#EVAL r
+#EVAL t

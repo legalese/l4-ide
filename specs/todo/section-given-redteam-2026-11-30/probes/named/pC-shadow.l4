@@ -1,0 +1,17 @@
+IMPORT prelude
+DECLARE Person HAS
+  name IS A STRING
+  age  IS A NUMBER
+
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+`is an adult` applicant MEANS applicant's age >= 18
+
+-- a lambda binder with the same name as the enclosing rule's own GIVEN
+GIVEN applicant IS A Person
+      household IS A LIST OF Person
+GIVETH A BOOLEAN
+`everyone in the household is an adult` applicant household MEANS
+    all (GIVEN applicant YIELD `is an adult` applicant) household
+
+#EVAL `everyone in the household is an adult` (Person "a" 40) (LIST Person "k" 10)

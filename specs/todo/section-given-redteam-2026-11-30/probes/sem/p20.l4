@@ -1,0 +1,13 @@
+IMPORT prelude
+DECLARE Person HAS age IS A NUMBER
+§ `S`
+    GIVEN applicant IS A Person
+
+GIVETH A BOOLEAN
+`is adult` MEANS applicant's age AT LEAST 18
+
+GIVEN household IS A LIST OF Person
+GIVETH A BOOLEAN
+`all adults` household MEANS all (GIVEN applicant YIELD `is adult`) household
+
+#EVAL `all adults` WITH household IS (LIST Person WITH age IS 5), applicant IS (Person WITH age IS 40)

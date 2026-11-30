@@ -1,0 +1,16 @@
+DECLARE IssuerProfile HAS
+    `files reports` IS A BOOLEAN
+
+§ `1`
+    GIVEN issuer IS AN IssuerProfile
+
+GIVETH A BOOLEAN
+`is a reporting company` MEANS issuer's `files reports`
+
+§ `2`
+
+GIVEN issuer IS AN IssuerProfile
+GIVETH A BOOLEAN
+`this issuer reports` issuer MEANS `is a reporting company`
+
+#EVAL `this issuer reports` (IssuerProfile TRUE)

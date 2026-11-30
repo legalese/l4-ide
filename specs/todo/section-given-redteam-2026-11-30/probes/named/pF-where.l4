@@ -1,0 +1,7 @@
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+f n MEANS g
+  WHERE
+    n MEANS 5
+    g MEANS n
+#EVAL f 1

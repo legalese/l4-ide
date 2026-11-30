@@ -1,0 +1,10 @@
+§ `Rates`
+    GIVEN `the rate` IS A NUMBER TYPICALLY 2
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+bump MEANS n TIMES `the rate`
+
+#EVAL bump 3
+#EVAL bump WITH n IS 3, `the rate` IS 5
+#EVAL bump 3 WITH `the rate` IS 5

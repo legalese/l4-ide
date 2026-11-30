@@ -1,0 +1,11 @@
+DECLARE Person HAS
+  name IS A STRING
+  age  IS A NUMBER
+
+applicant MEANS Person "fixture" 70
+
+GIVEN applicant IS A Person
+GIVETH A NUMBER
+`age of` applicant MEANS applicant's age
+
+#EVAL `age of` (Person "real" 30)

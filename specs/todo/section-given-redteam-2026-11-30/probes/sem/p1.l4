@@ -1,0 +1,16 @@
+§ `Terms`
+    GIVEN dl IS A NUMBER TYPICALLY 5
+
+GIVETH A NUMBER
+`the reader` MEANS dl TIMES 10
+
+§ `Mid`
+    GIVEN bobdl IS A NUMBER TYPICALLY 10
+
+GIVETH A NUMBER
+`the mid reader` MEANS bobdl PLUS `the reader`
+
+§ `Roots`
+#EVAL `the mid reader`
+#EVAL `the mid reader` WITH dl IS 9
+#EVAL `the mid reader` WITH dl IS 9, bobdl IS 1

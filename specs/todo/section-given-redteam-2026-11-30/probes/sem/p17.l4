@@ -1,0 +1,17 @@
+§ `S`
+    GIVEN limit IS A NUMBER
+
+GIVETH A NUMBER
+k MEANS limit PLUS 1
+
+GIVETH A NUMBER
+c MEANS 5
+
+§ `T`
+GIVETH A NUMBER
+usesC MEANS c PLUS 1
+GIVETH A NUMBER
+usesK MEANS k PLUS 1
+#EVAL usesC
+#EVAL usesK
+#EVAL usesK WITH limit IS 2

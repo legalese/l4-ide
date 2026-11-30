@@ -1,0 +1,6 @@
+@export default Is the temperature warm?
+GIVEN temperature IS A NUMBER
+      humidity IS A NUMBER
+      `is authorized` IS A FUNCTION FROM NUMBER TO BOOLEAN
+GIVETH A BOOLEAN
+`is warm` MEANS temperature > 25

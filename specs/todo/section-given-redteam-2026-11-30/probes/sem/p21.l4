@@ -1,0 +1,10 @@
+GIVEN foo IS A NUMBER
+      foo IS A BOOLEAN
+      foo IS A STRING
+DECIDE all
+  IS IF foo THEN foo ELSE "foo"
+
+GIVEN foo IS A NUMBER
+      foo IS A BOOLEAN
+DECIDE bar IS foo + 2
+#EVAL bar WITH foo IS 1, foo IS TRUE

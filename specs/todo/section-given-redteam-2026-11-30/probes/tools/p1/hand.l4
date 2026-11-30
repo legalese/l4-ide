@@ -1,0 +1,6 @@
+IMPORT lib
+
+@export What this amount comes to at the imported rate (hand-threaded twin of the proposal's elaboration).
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost of` amount MEANS `scaled by the rate` WITH amount IS amount
