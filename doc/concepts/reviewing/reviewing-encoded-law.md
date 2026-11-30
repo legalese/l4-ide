@@ -219,8 +219,9 @@ The line takes the colour of the wire into the box, so a box the current has not
 A small circle directly on the right of a box is a NOT, which turns that box's answer round: a box with such a circle and the answer no has its thick line along the lower half, because the NOT lets the current pass, and the short line from that box to the circle is drawn in the same colour as that thick line.
 The circle takes its colours from the wires on either side of it: its fill is the colour of the wire coming into the NOT, and its ring is the colour of the wire going out.
 A box with such a circle and the answer yes has no thick line, because the NOT stops the current.
-A wire that carries no current is thin all the way to the next box, even when that next box is itself yes: after a box that says no, a box nobody has answered, or a NOT that stops the current, no current flows out, and the next box's own thick line is the only sign that it would conduct if current reached it.
-This holds for a single box that says yes; the wire beside a group, drawn together or folded, is drawn as it was.
+A wire that carries no current is thin all the way to the next box, even when that next box is itself yes: after a box that says no, a box nobody has answered (unless the reader has chosen to assume an answer for it) or a NOT that stops the current, no current flows out, and the next box's own thick line is the only sign that it would conduct if current reached it.
+This holds for single boxes and NOTs; a wire that comes out of a group, drawn together or folded, or runs into one, keeps the medium weight.
+In a diagram with call panels, the thin wire is the pale grey those diagrams use for every thin wire.
 A box with no such circle and the answer no has no thick line either, because the current stops there, and a box nobody has answered yet has a thin outline all round.
 A box inside a larger group that has a NOT round it is drawn like any other box.
 The halves are for single boxes: a folded group, which stands for several boxes, keeps the thick line all round when its answer is yes.

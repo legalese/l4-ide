@@ -372,9 +372,10 @@ function prim(
           // the stroke `links.drawn` gives it there, so the two cannot drift, save in the
           // one case below: `wireMade` in a made circuit, `wireMadeProvisional` where the
           // making rests on assumptions, `wireClosed` where the circuit is not complete,
-          // `wireStreamer` where the leader has not arrived, the box conducts on its own and the wire
-          // into it comes from current of its own (a wire out of an element that passes nothing
-          // is open, and the half is then the same slate: see below).
+          // `wireStreamer` where the leader has not arrived, the box conducts on its own and the
+          // wire into it is a streamer (a wire from a leaf box or a NOT that passes nothing, into
+          // a TRUE leaf drawn as a box, is open instead, and the half is then the same slate: see
+          // below).
           // A box with no wire drawn into it (current display off, or nothing ending at its
           // in-port) keeps `pal.live`.
           // One exception, decided by Claude 2026-11-29, pending Meng's review (landed in
