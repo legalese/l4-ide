@@ -413,6 +413,21 @@ export type ScenePrim =
        * (its value, so its ink) when it draws the wire that carries the NOT's current on.
        */
       leaf?: NodeId;
+      /**
+       * Only on a connector between two elements of a series, and only when its `flow` is
+       * `streamer` for one reason alone: the box it runs INTO is a plain TRUE leaf, which
+       * conducts on its own, while the wire carries no current from its source side. Today
+       * that is one case: the wire comes out of a NOT that stops the current (the leader did
+       * not get through it, and it does not conduct on its own), with only inert text between
+       * the NOT and the box if anything. The wire is then a continuation of the NOT's own
+       * open stub, and the box's thick line is the one mark of its local closure. `flow` is
+       * unchanged, so every carrier that does not read this field (the ASCII and Mermaid
+       * carriers, the ink theme, the outline look) draws what it always drew; the weight look
+       * draws the wire as an open one. Absent everywhere else and when current display is off
+       * (that it is a tag and not a change of `flow`: decided by Claude 2026-11-30, pending
+       * Meng's review).
+       */
+      unfed?: true;
     }
   /** cubic Bézier connector (DESIGN §17a) — the organic fan from a group's port to
    *  each rung, contrasting the rectilinear boxes. Horizontal tangents at both ends. */

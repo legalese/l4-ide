@@ -365,7 +365,7 @@ What the ruling brings and he did not choose: a TRUE box on a path that does not
 The case is `implies(a UNKNOWN, b TRUE)` with current shown (`implies(a FALSE, b TRUE)` draws the same open wire into b, because the leader stops at a settled FALSE as it does at an unknown one): the requirement box is TRUE and the one wire into it is open, so its thick half was `wireOpen` (`#d6dadd` on the light look, `#4a4f57` on the dark look) at 3.4 px, a faint bar on the box's own green wash.
 Counted 2026-11-29 in the visa and joint call-panel layouts that `box-wire-ink.test.ts` draws, which the test now requires to contain such a box: one or two TRUE boxes in each (2 of the 11, 2 of the 7, 2 of the 5 and 1 of the 4 TRUE boxes that draw a thick half; a TRUE box under a NOT draws none) are fed only by an open wire, there `wireOpenPanel`.
 An open wire does not mean the circuit is not made: in `OR[AND[q FALSE, OR[AND[y TRUE, z FALSE], w TRUE]], r TRUE]` the circuit is made (through r), and y is TRUE and fed only by an open wire, so it is drawn slate; the test `an open wire does not mean the circuit is unmade` pins it.
-What the code does: where the wire into a TRUE leaf is an open one, the test being the wire's flow (`open`) and not its ink, so `wireOpen` and `wireOpenPanel` are both caught, the half takes the stroke of `wireStreamer`, the slate a box that conducts on its own already wears when the leader has not arrived, because an open wire means the leader has not arrived and no box beside this one is closed, which is what that colour already says.
+What the code does: where the wire into a TRUE leaf is an open one, the test being the wire's flow (`open`) and not its ink, so `wireOpen` and `wireOpenPanel` are both caught, the half takes the stroke of `wireStreamer`, the slate a box that conducts on its own already wears when the leader has not arrived, because an open wire means the leader has not arrived and no box beside this one is closed, which is what that colour already says; since 2026-11-30 an open wire into a TRUE box can also be an unfed connector (§20), whose box is TRUE on its own, and the half is the same slate there.
 Its contrast against the box's own fill, 3.45 on the light look and 4.84 on the dark look, is above the table's lowest figure, 2.82 (`wireMadeProvisional` on the light look), where the open inks are below it (list above).
 Not changed: the NOT circle, whose fill and ring are the wires' colours as ruled below, so an open wire still gives the open wire's grey there (the rows and the list of faint cases below record it); every other ink in the list above; the outline look and the ink theme.
 Pins: `box-wire-ink.test.ts`, "implies(a UNKNOWN, b TRUE)", the hand-built open-wire test (with and without panels) and the open-wire case of `everyHalfFollowsItsWire`.
@@ -904,12 +904,22 @@ snap to `closed` when the leader arrives.
   first non-conductor; an OR's output closes iff some branch conducts. Fills `inE/outE`.
 - per connector: `flowFor(leader, local)` → leader ? `closed` : local ? `streamer` :
   `open`. Series link: leader = the upstream child's `outE`; local = either adjacent
-  element conducts. OR fan: in-curve leader = OR's `inE`, out-curve leader = branch
-  `outE`; local = the branch conducts.
+  element conducts (but see the open connector, below). OR fan: in-curve leader = OR's
+  `inE`, out-curve leader = branch `outE`; local = the branch conducts.
 
 Verified: `s415-streamer` — leader stops at `causes harm`, `body` TRUE streamers its
 fan connectors. _(Future: a backward pass from the sink would let streamer + leader
 distinguish a genuinely **complete** source-to-sink path from a merely partial one.)_
+
+**The open connector (Meng's request, 2026-11-30).**
+Looking at the Box Border Weight page, Meng wrote of the rung that stops, TRUE then NOT(TRUE) then TRUE, verbatim: "there is a brief thin line and then it goes thick again, between the NOT circle and 'the fee was paid'. it might be safe to make that segment just thin all the way through so it doesn't look like current is flowing out of the NOT circle."
+The wire out of the circle was two pieces in series: the circle's own stub, an open wire (1.1 px, `wireOpen`), and the connector into the next box, a streamer (2.3 px, the streamer's slate) because that box is TRUE on its own and a conducting element lights its own connectors.
+What the code does, in the weight look: `layout` tags that connector `unfed` (a field of the Scene IR wire; its `flow` is still `streamer`), and `drawn` in `svg.ts` draws a tagged wire as an open one, 1.1 px in the open wire's ink (`wireOpen`, or `wireOpenPanel` in a diagram with panels), so the line from the circle to the box is one thin line with no change of width or ink.
+The TRUE box keeps its thick top half exactly as it was, the streamer's slate, which it takes from any open wire into a TRUE box (§6, the open-wire exception).
+The condition, exactly: the connector is a streamer only because the box it runs into conducts (the leader has not reached it, and the element it comes out of is not TRUE on its own), the box is a plain TRUE leaf drawn TRUE, and the connector comes out of a NOT that does not conduct, with at most inert text between the NOT and the box, whose wire under the text is tagged too.
+Not changed: a lit wire, a connector fed by live current including one capped at a streamer by a presumption (§22), a NOT that conducts on its own, a connector into a box that is a NOT, a group, a fold or not drawn TRUE, an OR's fan curves, the wire into a call panel or a rail, the outline look, the ink theme, and the ASCII and Mermaid carriers, which read `flow` and not the tag.
+Decided by Claude 2026-11-30, pending Meng's review, none of it part of his request: that the rule is a tag on the wire and applies in the weight look only; that it covers a NOT round a group as well as a NOT round a leaf, and inert text between the NOT and the box.
+Pins: `ts-shared/ladder-svg/test/open-connector.test.ts` and `ts-shared/ladder-core/test/unfed-connector.test.ts`.
 
 ---
 
