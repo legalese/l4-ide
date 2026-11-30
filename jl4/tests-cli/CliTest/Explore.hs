@@ -70,7 +70,7 @@ fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
   <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4"] ]
-  <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4"] ]
+  <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "two-unnamed.l4", "root-and-two.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "aka-heading.l4"] ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4"] ]
@@ -826,18 +826,117 @@ spec bin = describe "l4 explore" $ do
       ecode `shouldBe` ExitSuccess
       esout `shouldSatisfy` ("3 states, 4 transitions" `isInfixOf`)
 
-    it "two-sections.l4: of two rules called `the duty`, both take the first in the file, and l4 lts finds one two headings down" $ do
-      Output code sout _ <- runL4 bin ["lts", sections </> "two-sections.l4", "--contract", "the duty"]
-      code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("Alice MUST pay \8212 due by 10 (10 from now)" `isInfixOf`)
-      sout `shouldNotSatisfy` ("ship" `isInfixOf`)
-      Output ecode esout _ <- runL4 bin ["explore", sections </> "two-sections.l4", "--contract", "the duty"]
+    -- ruled by Meng 2026-11-29 (card S2, Explore Deadline Rulings): a bare name that two sections
+    -- define is refused, as the language refuses a mention of it outside both,
+    -- and a top-level rule is taken over a section's. Where the #TRACE the
+    -- refusal suggests goes, and which spelling it may use, are decided by
+    -- Claude 2026-11-30, pending Meng's review. Every pick is asserted by the
+    -- deadline of the rule taken, which differs between the rules of a file,
+    -- so a swapped pick fails.
+    let refusalOf fixture = do
+          Output code sout serr <- runL4 bin ["lts", sections </> fixture, "--contract", "the duty"]
+          Output ecode esout eserr <- runL4 bin ["explore", sections </> fixture, "--contract", "the duty"]
+          (code, ecode) `shouldBe` (ExitFailure 1, ExitFailure 1)
+          -- nothing listed, nothing explored
+          (sout, esout) `shouldBe` ("", "")
+          -- both commands say the same thing, whatever the line ends are
+          filter (/= '\r') serr `shouldBe` filter (/= '\r') eserr
+          pure (filter (/= '\r') serr)
+        opening = "--contract: `the duty` names more than one rule that takes no inputs, so I cannot tell which you mean:\n"
+        pickHint sample = "To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE " <> sample <> " AT 0 WITH) and run the command without --contract, or give one of the rules another name.\n"
+        renameHint = "To be sure of picking one, give one of the rules another name.\n"
+        topNotes ls = "The rules at lines " <> ls <> " have no qualified name: to be sure of picking one of them, give it another name.\n"
+        refusedAs fixture candidates hint = do
+          serr <- refusalOf fixture
+          filter (/= '\r') serr `shouldBe` opening <> concatMap (\ c -> "  " <> c <> "\n") candidates <> hint
+        -- `l4 lts FILE` lists the #TRACE the refusal suggested, and its owed
+        -- act, in one block: the heading and the first line under it together.
+        -- The fixtures carry that #TRACE where the refusal says to put it,
+        -- before the first section heading.
+        hintWorks fixture heading owed = do
+          Output code sout _ <- runL4 bin ["lts", sections </> fixture]
+          code `shouldBe` ExitSuccess
+          filter (/= '\r') sout `shouldSatisfy` ((heading <> "\n  Standing: in progress.\n\n  Owed now:\n    - " <> owed) `isInfixOf`)
+        pickedWith fixture d = forM_ ["lts", "explore"] \ cmd -> do
+          Output code sout serr <- runL4 bin [cmd, sections </> fixture, "--contract", "the duty"]
+          code `shouldBe` ExitSuccess
+          serr `shouldNotSatisfy` ("--contract" `isInfixOf`)
+          sout `shouldSatisfy` if cmd == "lts"
+            then (("due by " <> show d <> " (" <> show d <> " from now)") `isInfixOf`)
+            else (("time passes the deadline " <> show d <> " (WAITUNTIL " <> show (d + 1 :: Int) <> ")") `isInfixOf`)
+
+    it "two-sections.l4: two rules called `the duty` are refused by both commands, each candidate listed by its qualified name and line, with the way to pick one" $
+      refusedAs "two-sections.l4" ["First.`the duty` (line 17)", "Second.`the duty` (line 23)"] (pickHint "First.`the duty`")
+
+    it "two-sections.l4: the refusal's way works, a #TRACE with the qualified name before the first section lists, and explores, the rule it names" $ do
+      hintWorks "two-sections.l4" "Second.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 11)" "Alice MUST ship \8212 due by 20 (20 from now)"
+      hintWorks "two-sections.l4" "First.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 12)" "Alice MUST pay \8212 due by 10 (10 from now)"
+      Output ecode esout _ <- runL4 bin ["explore", sections </> "two-sections.l4"]
       ecode `shouldBe` ExitSuccess
-      esout `shouldSatisfy` ("time passes the deadline 10 (WAITUNTIL 11)" `isInfixOf`)
-      esout `shouldNotSatisfy` ("ship" `isInfixOf`)
+      let fromMarker marker out = case [ t | t <- tails out, marker `isPrefixOf` t ] of { (t : _) -> t; [] -> "" }
+          firstDeadline out = case [ takeWhile (`elem` ['0' .. '9']) (drop (length key) t) | t <- tails out, key `isPrefixOf` t ] of { (d : _) -> d; [] -> "" }
+          key = "time passes the deadline "
+      firstDeadline (fromMarker "Second.`the duty`, explored from its outset at 0" esout) `shouldBe` "20"
+      firstDeadline (fromMarker "First.`the duty`, explored from its outset at 0" esout) `shouldBe` "10"
+
+    it "two-sections.l4: a rule only one section defines is still found, two headings down" $ do
       Output ncode nsout _ <- runL4 bin ["lts", sections </> "two-sections.l4", "--contract", "the nested duty"]
       ncode `shouldBe` ExitSuccess
       nsout `shouldSatisfy` ("Alice MUST ship \8212 due by 30 (30 from now)" `isInfixOf`)
+      Output necode nesout _ <- runL4 bin ["explore", sections </> "two-sections.l4", "--contract", "the nested duty"]
+      necode `shouldBe` ExitSuccess
+      nesout `shouldSatisfy` ("time passes the deadline 30 (WAITUNTIL 31)" `isInfixOf`)
+
+    it "nested-ambiguous.l4: a rule in a section and one in a section inside it are two candidates, the inner one by its whole path" $
+      refusedAs "nested-ambiguous.l4" ["First.`the duty` (line 12)", "First.Inner.`the duty` (line 18)"] (pickHint "First.`the duty`")
+
+    it "same-heading.l4: two sections of one heading share a qualified name, so the refusal lists them by line and says to rename, not to write a #TRACE" $
+      refusedAs "same-heading.l4" ["Terms.`the duty` (line 12)", "Terms.`the duty` (line 18)"] renameHint
+
+    -- the suggested #TRACE is one that only the rule it is for can be written
+    -- by: a spelling that an AKA name of another section also gives is not
+    -- offered (before the first section heading a #TRACE of it is refused as
+    -- ambiguous, and from the end of the file it silently lists the other rule)
+    it "aka-heading.l4: a section whose AKA name is another section's heading: the suggested #TRACE names the spelling only one rule has" $ do
+      refusedAs "aka-heading.l4" ["Terms.`the duty` (line 18)", "Other.`the duty` (line 24)"]
+        (pickHint "Other.`the duty`")
+      hintWorks "aka-heading.l4" "Other.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 13)" "Alice MUST ship \8212 due by 20 (20 from now)"
+
+    -- the top-level rule is taken over a section's, as the language reads a mention of it
+    it "root-and-section.l4: a rule at the top level and one under a heading are not ambiguous, the top-level one is taken" $ do
+      -- the file's own #TRACE, a mention of `the duty` at the top level
+      Output ncode nsout _ <- runL4 bin ["lts", sections </> "root-and-section.l4"]
+      ncode `shouldBe` ExitSuccess
+      nsout `shouldSatisfy` ("Alice MUST pay \8212 due by 5 (5 from now)" `isInfixOf`)
+      pickedWith "root-and-section.l4" 5
+      Output _ nsout' _ <- runL4 bin ["lts", sections </> "root-and-section.l4", "--contract", "the duty"]
+      nsout' `shouldNotSatisfy` ("ship" `isInfixOf`)
+
+    it "root-and-two.l4: a rule at the top level and two sections of its name: the top-level one is taken, with several candidates under headings" $
+      pickedWith "root-and-two.l4" 10
+
+    -- ruled by Meng 2026-11-29 (card S2): rules in two sections are refused, the suggested #TRACE works
+    it "two-unnamed.l4: two sections with no heading share the empty qualified name, so the refusal lists them by line and says to rename (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings)" $
+      refusedAs "two-unnamed.l4" ["`the duty` (line 12)", "`the duty` (line 18)"] renameHint
+
+    -- ruled by Meng 2026-11-29 (card S2): root and section resolve as the language does, and the language calls a
+    -- top-level rule beside one in a section with no heading ambiguous
+    it "root-and-unnamed.l4: a top-level rule and one in a section with no heading are as near as each other, which the language calls ambiguous: refused, listing both, to rename (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings)" $
+      refusedAs "root-and-unnamed.l4" ["`the duty` (line 10)", "`the duty` (line 16)"] renameHint
+
+    -- ruled by Meng 2026-11-29 (card S2): root and section resolve as the language does; the wording of the
+    -- hint is decided by Claude 2026-11-30, pending Meng's review: the example names the named rule, and a line says that
+    -- to be sure of picking one of the two near rules, it is to be given another name
+    it "root-unnamed-and-named.l4: a top-level rule, one in a section with no heading and one in a named section: refused, the example #TRACE names the named one, and either near rule is to be given another name to be picked surely (refusal ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings; hint decided by Claude 2026-11-30, pending Meng's review)" $ do
+      refusedAs "root-unnamed-and-named.l4" ["`the duty` (line 10)", "`the duty` (line 16)", "Named.`the duty` (line 22)"] (pickHint "Named.`the duty`" <> topNotes "10 and 16")
+      hintWorks "root-unnamed-and-named.l4" "Named.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 7)" "Alice MUST pay \8212 due by 30 (30 from now)"
+
+    -- decided by Claude 2026-11-30, pending Meng's review: a top-level contract and a number in a section with no
+    -- heading are as near as each other. The language takes the contract here (a `#TRACE `the duty` AT 0 WITH`
+    -- before the first section runs the one with deadline 10); this commit refuses, as it refuses any two near
+    -- rules when one of them is in a section, because it does not look at types
+    it "root-unnamed-number.l4: a top-level contract and a number in a section with no heading: refused, listing both, to rename, because this commit does not look at types, where the language takes the contract (decided by Claude 2026-11-30, pending Meng's review)" $
+      refusedAs "root-unnamed-number.l4" ["`the duty` (line 8)", "`the duty` (line 14)"] renameHint
 
     it "a name no section defines: both refuse it in the same words, and exit 1" $ do
       Output code _ serr <- runL4 bin ["lts", sections </> "two-sections.l4", "--contract", "no such duty"]

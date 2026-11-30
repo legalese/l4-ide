@@ -31,8 +31,12 @@
 --      'confirmAct' still finds the candidate's own step, because the
 --      candidate's own comparison matched and a match forces every field;
 --   8. 'freshTrace' finds a rule under a @§@ heading, at any depth, as
---      @l4 explore@'s 'startNamed' does, and of two rules of one name in two
---      sections both take the first (smucclaw/l4-ide#1106);
+--      @l4 explore@'s 'startNamed' does (smucclaw/l4-ide#1106), and both
+--      refuse a bare name that rules in two sections share, listing each by
+--      its qualified name and line, but take the top-level rule over a
+--      section's of the same name (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings),
+--      whatever their types, which the language does not (it ranks by
+--      nearness only among rules of one type: a known limit);
 --   9. an act that reads a section @GIVEN@ the residual has not forced is
 --      untried in 'enabledSet' too, which reads with 'literalOnly' as the
 --      service's position does ('actionReads'), and not tried at the
@@ -126,6 +130,17 @@ sectionedSrc = Text.unlines $ prologue <>
   , "§§ `Deeper`"
   , "GIVETH A DEONTIC Person Action"
   , "`the nested duty` MEANS PARTY B MUST payment EXACTLY 1 WITHIN 2"
+  ]
+
+-- 8b. the same name at the top level and under a heading
+rootAndSectionSrc :: Text.Text
+rootAndSectionSrc = Text.unlines $ prologue <>
+  [ "GIVETH A DEONTIC Person Action"
+  , "`the duty` MEANS PARTY B MUST payment EXACTLY 5 WITHIN 3"
+  , ""
+  , "§ `First`"
+  , "GIVETH A DEONTIC Person Action"
+  , "`the duty` MEANS PARTY S MUST payment EXACTLY 7 WITHIN 9"
   ]
 
 -- 4. the guard-rejected act beside a live obligation of the other side
@@ -343,24 +358,35 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
     steps `shouldSatisfy` Text.isInfixOf "at 1: Tenant OF \"Alice\", 30 does Sign OF … at 1; Tenant OF …, … MUST (member 2 of 2) — not this party's event; passed over"
     steps `shouldSatisfy` Text.isInfixOf "at 1: Tenant OF …, … MUST (member 2 of 2) — no more events; still waiting"
 
-  it "8. freshTrace finds a rule under a § heading, at any depth, and of two rules of one name takes the first, as l4 explore does" $ do
+  it "8. freshTrace and startNamed find a rule under a § heading, at any depth, and refuse a bare name that rules in two sections share, in the same words" $ do
     rig <- rigOf sectionedSrc
     let listed name = do
           (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigModule name)
           rp <- reportOf rig {rigModule = m'} tr >>= maybe (fail "no report") pure
           pure (tr, renderReport False rp)
-    (duty, dutyText) <- listed "the duty"
-    -- the first `the duty` in the file, B's, and not S's
-    dutyText `shouldSatisfy` Text.isInfixOf "B MUST payment OF 5 — due by 3 (3 from now)"
-    dutyText `shouldNotSatisfy` Text.isInfixOf "S MUST"
-    -- the rule l4 explore starts from is the same one
-    start <- either (fail . Text.unpack) pure (startNamed rig.rigModule "the duty" 0)
-    start.stContract `shouldBe` duty.trContract
     (_, nestedText) <- listed "the nested duty"
     nestedText `shouldSatisfy` Text.isInfixOf "B MUST payment OF 1 — due by 2 (2 from now)"
+    -- two sections each define `the duty`: refused, by the name the language
+    -- prints for each and the line it is defined on, never the first of them
+    let refused = "`the duty` names more than one rule that takes no inputs, so I cannot tell which you mean:\n\
+                  \  First.`the duty` (line 7)\n\
+                  \  Second.`the duty` (line 11)\n\
+                  \To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE First.`the duty` AT 0 WITH) and run the command without --contract, or give one of the rules another name."
+    either id (const "found") (fst <$> freshTrace rig.rigModule "the duty") `shouldBe` refused
+    either id (const "found") (startNamed rig.rigModule "the duty" 0 >>= \ s -> Right s.stContract) `shouldBe` refused
     -- and a name no section defines is refused in explore's words
     either id (const "found") (fst <$> freshTrace rig.rigModule "the missing duty")
       `shouldBe` "no rule named `the missing duty` that takes no inputs"
+
+  it "8b. a rule at the top level and one under a § heading of its name: the top-level one is taken, by both, as the language reads a mention of it" $ do
+    rig <- rigOf rootAndSectionSrc
+    (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigModule "the duty")
+    rp <- reportOf rig {rigModule = m'} tr >>= maybe (fail "no report") pure
+    let txt = renderReport False rp
+    txt `shouldSatisfy` Text.isInfixOf "B MUST payment OF 5 — due by 3 (3 from now)"
+    txt `shouldNotSatisfy` Text.isInfixOf "S MUST"
+    start <- either (fail . Text.unpack) pure (startNamed rig.rigModule "the duty" 0)
+    start.stContract `shouldBe` tr.trContract
 
   it "9. an act that reads a section GIVEN is untried in the position the service reads too (literalOnly), not tried at its default" $ do
     rig <- rigOf sectionGivenActSrc

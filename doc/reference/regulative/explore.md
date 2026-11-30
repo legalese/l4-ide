@@ -557,8 +557,28 @@ These are all in the output, on the coverage line or the property's own line, an
   Under `l4 run`, a trace in which Bob's purchase is recorded while the payment is pending never records it (`taken` is absent from the official record), and one in which it is recorded after the payment does.
   So the graph of such a contract is the graph of a world in which Bob cannot buy while Alice owes the restaurant, and a property checked on it is checked on that world.
   Keep the recurring permission a `MAY` throughout, as the files on this page do.
-- **Two rules of one name.** When two sections each define a rule called `NAME`, `--contract NAME` explores the first in the file and says nothing about the other; `l4 lts --contract` lists the same one.
-  Give one of them another name to explore it.
+- **Two rules of one name (exit 1).** When two sections each define a rule called `NAME` that takes no inputs, `--contract NAME` refuses the bare name and exits 1, as does `l4 lts --contract` (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
+  The language itself calls a mention of `NAME` outside both sections ambiguous (`check/ambiguous-identifier`) when the rules are of one type, and takes the contract beside a number declared with `GIVETH`; this lookup does not look at types, so it refuses the name whatever the types, as S2 prints it (measured 2026-11-30).
+  It lists each candidate by the name the language prints for it, with its section, and the line it is defined on, and says how to pick one (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings):
+  ```
+  --contract: `the duty` names more than one rule that takes no inputs, so I cannot tell which you mean:
+    First.`the duty` (line 17)
+    Second.`the duty` (line 23)
+  To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE First.`the duty` AT 0 WITH) and run the command without --contract, or give one of the rules another name.
+  ```
+  ``#TRACE First.`the duty` AT 0 WITH`` before the first section heading, and `l4 explore FILE` with no `--contract`, explores that rule (`jl4/tests-cli/fixtures/lts-sections/two-sections.l4`, measured 2026-11-30).
+  The placement of the `#TRACE`, and the rule that the example names a spelling no other rule can be written by, under its heading or an `AKA` name of its section (`aka-heading.l4`), are decided by Claude 2026-11-30, pending Meng's review.
+  So is the line that says, where the hint offers an example and a rule at the top level or in a section with no heading is among the candidates, that it has no qualified name and that to be sure of picking it, it should be given another name (`root-unnamed-and-named.l4`); and the sentence that says, where no printed qualified name is its candidate's alone, to give one of the rules another name to be sure of picking one.
+  None of these lines says what a `#TRACE` cannot pick: the language also picks by type, since a `#TRACE` wants a contract, and by nearness among rules it reads as one type, a rule with no `GIVETH` among them, and this lookup models neither, so the advice is the one that always works (measured 2026-11-30: on a contract and a number under one heading, where a `#TRACE` of the shared spelling runs the contract, picked by type; and on a top-level contract with no `GIVETH` beside a section's of the same type, where a `#TRACE` of the bare name runs the top-level one, picked by nearness).
+  Two sections of one heading print alike (`` Terms.`the duty` `` twice), so the refusal lists them by their lines and says to rename one, since the qualified name is the same for both.
+  Two sections with no heading print alike too, since a section with no heading adds nothing to a qualified name: they are refused in the same way (`two-unnamed.l4`; ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
+  A section inside a section is listed by its whole path (`` First.Inner.`the duty` ``).
+  A rule at the top level and a rule of the same name under a heading are not ambiguous when the two have the same type: the top-level one is taken, as the language reads a mention of it (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
+  The language ranks by nearness only among rules of one type, and picks by type where it can, a contract beside a number; this lookup does not look at types: it takes the top-level one whatever the types, a known limit.
+  A rule in a section with no heading is as near as a top-level rule, since the section adds nothing to a qualified name: a top-level rule beside one of the same type is ambiguous for the language too, and `--contract` refuses it, listing both and saying to rename (`root-and-unnamed.l4`; ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings: root and section resolve as the language does).
+  Beside one of another kind, a contract and a number declared with `GIVETH`, the language takes the contract, and `--contract` refuses it all the same, because this lookup does not look at types (`root-unnamed-number.l4`; decided by Claude 2026-11-30, pending Meng's review).
+  `--contract` does not accept a qualified name (`` First.`the duty` ``): it is `no rule named …`, and a qualified `--contract` is not built (card S2: to be ruled separately).
+  On `unstable`, `l4 explore --contract` takes the first in the file and says nothing of the other, and `l4 lts --contract` says `no top-level rule named …` of both (measured 2026-11-29, on unstable-20261126-1be4053); ruled by Meng 2026-11-29 (card S2, Explore Deadline Rulings) that both refuse as above.
 - **No `#TRACE` and no `--contract`.** `Nothing to explore: the file has no #TRACE directive.` is printed on standard output and the exit status is 0, so a script that reads only the status sees a green run in which nothing ran.
   When a property, `--emit` or `--fair` was asked for, the status is 1 instead, because none of them could be answered.
 - **An always-false guard.** An act whose guard never holds is passed over in every state, so it appears in no state and no arrow, and the only trace of it is the `acts passed over` count, which does not say which.

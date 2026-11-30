@@ -1,9 +1,15 @@
 -- smucclaw/l4-ide#1106: two sections each define a rule called `the duty`.
--- `l4 lts --contract` and `l4 explore --contract` both take the first in the
--- file (Alice paying within 10), and neither says that there was another.
+-- `l4 lts --contract` and `l4 explore --contract` both refuse the bare name,
+-- as the language does of a mention of `the duty` outside both sections
+-- (check/ambiguous-identifier): they list each candidate by its qualified
+-- name and line, and say how to pick one. The two #TRACEs before the first section heading are
+-- the way the refusal names (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
 
 DECLARE Actor IS ONE OF Alice
 DECLARE Act IS ONE OF pay, ship
+
+#TRACE Second.`the duty` AT 0 WITH
+#TRACE First.`the duty` AT 0 WITH
 
 § `First`
 

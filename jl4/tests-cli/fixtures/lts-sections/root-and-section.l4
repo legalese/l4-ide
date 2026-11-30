@@ -1,0 +1,21 @@
+-- A rule at the top level and a rule of the same name under a § heading. A
+-- mention of `the duty` from the top level means the one at the top level,
+-- as the language reads it (the two are of one type, so nearest wins, with no
+-- check/ambiguous-identifier), so
+-- `l4 lts --contract "the duty"` and `l4 explore --contract "the duty"` take
+-- it too and do not refuse (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
+
+DECLARE Actor IS ONE OF Alice
+DECLARE Act IS ONE OF pay, ship
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 5 LEST BREACH BY Alice BECAUSE "late pay"
+
+#TRACE `the duty` AT 0 WITH
+
+§ `First`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST ship WITHIN 10 LEST BREACH BY Alice BECAUSE "late ship"
