@@ -1,6 +1,6 @@
 # Red team `dyn`: the dynamic-scoping objection, prosecuted
 
-Reviewer id `dyn`, 2026-11-30, against `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` in the worktree `/Volumes/transcend/src/l4wt/section-given-factoring` (`origin/unstable` at `5854b575c`).
+Reviewer id `dyn`, 2026-11-30, against `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` (`origin/unstable` at `5854b575c`).
 The proposal is not built; every statement of what it would answer is my reading of its rules, and the rule is quoted where the reading is used.
 Probes of current behaviour used `redteam/l4-snapshot`; the probe files and the corpus scanner are in `redteam/dyn/`.
 

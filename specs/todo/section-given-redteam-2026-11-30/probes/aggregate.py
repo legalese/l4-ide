@@ -4,7 +4,7 @@ Usage: aggregate.py CORPUS_NAME OUTDIR [--witness N]"""
 import sys, os, json, glob, collections, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-W = '/Volumes/transcend/src/l4wt/section-given-factoring/'
+W = os.environ.get('L4_IDE_ROOT', '.').rstrip('/') + '/'  # the l4-ide checkout the extraction ran over
 C = 'commons/'  # path to a legalese/commons checkout
 
 def short(p):

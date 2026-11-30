@@ -1,6 +1,6 @@
 # Red team: tools and boundaries (`tools`)
 
-Proposal read: `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` in `/Volumes/transcend/src/l4wt/section-given-factoring` (HEAD e9f22290b, on `origin/unstable` 5854b575c).
+Proposal read: `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` (HEAD e9f22290b, on `origin/unstable` 5854b575c).
 Current behaviour was probed only with `redteam/l4-snapshot`, with `JL4_LIBRARY_PATH` unset; `git -C <worktree> status --short` printed nothing after the probes, so no repository file was written.
 Probe files are under `redteam/tools/` (`p1`…`p5`, `exports.jsonl`, `directive-reads.py`); paths below are relative to that folder unless they name a repository file.
 Where I say what the proposal does, it is my reading of the rule I quote, not a measurement of the proposal, which is not built.
@@ -243,7 +243,7 @@ The code action `sectionGivenFix` (`jl4-lsp/src/LSP/L4/Actions.hs:730-760`) also
 
 ## 5. Scalpel's carve, positions 54 and 54.5
 
-The data is old: `graph.json` (`~/.claude/state/scalpel-45182bfb-scratch/flotilla/`, base 66c30f987) dates from 2026-10-12, and `carve-additions.json` from 2026-11-01.
+The data is old: `graph.json` (base 66c30f987, a local file not in this repository) dates from 2026-10-12, and `carve-additions.json` from 2026-11-01.
 Positions, with the size of the part written by hand:
 
 - 53 `section-given`: 70 files, 5,080 lines;
@@ -258,7 +258,7 @@ By `need` edges, 20 positions depend on 53 or 54: 54 itself and 19 later ones, 5
 Among them are `assume-deprecation` (58, 2,796 lines), `r5-field-opening` (59), and the `lts-*`, `state-graph-*`, `nlg-phrasebook` and `whose` positions.
 I cannot tell from the graph which of those edges are semantic and which are only textual.
 Counting every position, including those already on `main`, the dependency closure of 53 is 38 positions and 38,131 hand-written lines; that of 54 is 43 positions and 43,484 lines.
-Scalpel's own count for 54, excluding what is already on `main`, is 29 positions and 35,387 lines (`a781323e…/scratchpad/fill/evidence.md`).
+Scalpel's own count for 54, excluding what is already on `main`, is 29 positions and 35,387 lines (in a local evidence file, not in this repository).
 Recommendation: hold 54 to 56, and 54.5's section half, off `main` until the forks are ruled; R-X1 holds wave 3 until R-X2 and R-X3 are built, so it needs re-ruling together with R-X3.
 
 ## 6. Size and build order

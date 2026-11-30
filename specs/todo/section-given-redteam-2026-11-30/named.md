@@ -1,9 +1,9 @@
 # Red team, angle `named`: named-only calling (§3.5, fork F8)
 
 Reviewer id `named`, 2026-11-30.
-Proposal read: `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` at `e9f22290b`, worktree `/Volumes/transcend/src/l4wt/section-given-factoring`.
-Probes ran on the snapshot binary `scratchpad/redteam/l4-snapshot` with `JL4_LIBRARY_PATH` unset.
-Probe files, counter scripts and `counts.json` are in `scratchpad/redteam/named/`.
+Proposal read: `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` at `e9f22290b`.
+Probes ran on the snapshot binary `redteam/l4-snapshot` with `JL4_LIBRARY_PATH` unset.
+Probe files, counter scripts and `counts.json` are in `redteam/named/`.
 The proposal is not built, so every statement of what it would do is my reading of its rules, and the sentence I read is quoted.
 
 ## 1. Verdict

@@ -434,6 +434,7 @@ Where they converged, versions 2 and 3 adopted it: resolve by declaration identi
 Where they split, the question is a card in §6.
 
 The reports are in `section-given-redteam-2026-11-30/` (`sem.md`, `dyn.md`, `named.md`, `corpus.md`, `tools.md`, `teach.md`), with the probes under `probes/`; the corpus reviewer's 61 MB of extracted data were not kept, and its scripts are.
+The reports and the brief cite the reviewers' scratch folder as `redteam/`: `redteam/<id>/` is `probes/<id>/` here, except that the corpus reviewer's scripts and its two probes are at the top of `probes/`; `redteam/l4-snapshot` was a copy of `l4` built from `unstable` and is not committed; and any other file a report names there (probe outputs, `counts.json`, `exports.jsonl`, `corpus/`) was not kept.
 
 **Re-check of version 3, 2026-11-30.**
 The `sem` and `dyn` reviewers, with their first context intact, were asked one narrow question: do their own witnesses still break version 3, and does needs passing up open a new hole.

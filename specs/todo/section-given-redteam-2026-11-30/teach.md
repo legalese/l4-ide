@@ -1,7 +1,7 @@
 # Red team `teach`: the reader, the learner and the legal-drafting analogy
 
 Reviewer id `teach`, 2026-11-30.
-Proposal read: `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` in the worktree `/Volumes/transcend/src/l4wt/section-given-factoring` (`origin/unstable` at `5854b575c`).
+Proposal read: `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` (`origin/unstable` at `5854b575c`).
 Every probe ran on the snapshot binary `redteam/l4-snapshot` with `JL4_LIBRARY_PATH` unset; probe files and their full output are in `redteam/teach/` (`p*.l4`, `p*.l4.out`).
 The proposal is not built, so every answer attributed to it below is my reading of its rules, and the rule is quoted.
 Paths without a leading `/` are relative to the worktree.

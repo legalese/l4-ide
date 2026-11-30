@@ -1,7 +1,7 @@
 # Red team: corpus measurements of section `GIVEN` as factoring, props as filling
 
 Reviewer id: `corpus`. Date: 2026-11-30.
-Proposal measured: `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` in `/Volumes/transcend/src/l4wt/section-given-factoring` at `e9f22290b`.
+Proposal measured: `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` at `e9f22290b`.
 Commons measured: `legalese/commons` at `c70407275`.
 How verified: parsed ASTs from `redteam/l4-snapshot ast`, run with `JL4_LIBRARY_PATH` unset, walked by my own scripts; witnesses hand-read at the `file:line` cited.
 The proposal is not built.

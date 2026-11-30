@@ -6,7 +6,7 @@ A finding that the proposal survives is worth reporting too, but only with the a
 
 ## What to read
 
-- The proposal: `/Volumes/transcend/src/l4wt/section-given-factoring/specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` (read all of it first).
+- The proposal: `specs/todo/SECTION-GIVEN-FACTORING-PROPOSAL.md` (read all of it first).
 - The design it would replace and the rulings it would amend:
   `specs/todo/PROPS-REDTEAM-2026-09-03.md` (the adopted position; §2.3 is the argument against a caller's GIVEN flowing to a callee; §5 lists rejected alternatives with their witnesses — any attack or defence that re-proposes one of them must meet its witness),
   `specs/todo/IMPLICIT-PROPS-DESIGN.md` §11 (rulings R0–R14, R-X1–R-X4; §11.19 the cross-IMPORT hole),
@@ -14,9 +14,10 @@ A finding that the proposal survives is worth reporting too, but only with the a
   `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.2 (U1).
 - The user documentation: `doc/reference/syntax/section-given.md`, `doc/tutorials/section-given/what-a-section-needs-to-know.md`, `doc/reference/syntax/field-opening.md`.
 - The code: `jl4-core/src/L4/Discharge.hs`, `jl4-core/src/L4/Desugar.hs` (`desugarSectionGivens`, line ~958), `jl4-core/src/L4/TypeCheck.hs` (named application `inferAppNamed`/`supplyAppNamed`, section binder resolution), `jl4-core/src/L4/EvaluateLazy/Machine.hs:6050-6200`.
-- Repo conventions: `/Volumes/transcend/src/l4wt/section-given-factoring/CLAUDE.md`.
+- Repo conventions: `CLAUDE.md`.
 
-All paths without a leading `/` are relative to the worktree `/Volumes/transcend/src/l4wt/section-given-factoring` (a checkout of `origin/unstable` at `5854b575c`).
+All paths without a leading `/` are relative to the repository root (the reviewers worked in a checkout of `origin/unstable` at `5854b575c`).
+`redteam/` below was the reviewers' scratch folder; the proposal's §10 says where its contents are in this repository.
 
 ## Past rulings are evidence, not constraints
 

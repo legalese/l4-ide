@@ -1,6 +1,6 @@
 # Red team `sem`: language semantics and the type checker
 
-Reviewed 2026-11-30 against the worktree `/Volumes/transcend/src/l4wt/section-given-factoring` at `5854b575c`.
+Reviewed 2026-11-30 against `origin/unstable` at `5854b575c`.
 "Today" means the snapshot binary `redteam/l4-snapshot`, `JL4_LIBRARY_PATH` unset.
 Probe files are `redteam/sem/pNN.l4`; every "today" answer below was produced by `l4-snapshot run` on the named probe.
 Every "under the proposal" answer is my reading of the quoted rule; the proposal is not built.
