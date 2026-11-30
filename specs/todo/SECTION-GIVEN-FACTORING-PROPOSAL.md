@@ -1,10 +1,12 @@
 # Section `GIVEN` as factoring, props as filling: a proposal
 
-**Status:** proposed, not landed (2026-11-30), version 2.
+**Status:** proposed, not landed (2026-11-30), version 3.
 Nothing here is built.
-Version 1 (commit e9f22290b) was red-teamed the same day by six independent reviewers; §10 records what they found and §11 what that changed.
+Version 1 (commit "specs: propose section GIVEN as factoring and props as filling, before the red team") was red-teamed the same day by six independent reviewers (§10).
+Version 2 combined their repairs; tracing it by hand through their own probes showed that one of its rules, "no upward inference", lost behaviour that works today, and version 3 replaces it (§11, §12).
+Version 3 has not itself been red-teamed; §12 says which re-check is outstanding.
 It would become true when the two layers of §3 are implemented in the type checker, the post-check pass `L4.Discharge` and the evaluator's run-time workarounds of §4 are deleted, and the acceptance bar of §8, as Meng rules it, is met.
-The decisions only Meng can make are in §6; nothing marked "assumed" there is ruled.
+The decisions only Meng can make are the cards of §6; nothing marked "assumed" is ruled.
 
 **Owning documents.** The rulings this proposal would amend live in `IMPLICIT-PROPS-DESIGN.md` §11 (R0–R14, R-X1–R-X4) and `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.2 (U1).
 The design they rest on is `PROPS-REDTEAM-2026-09-03.md`.
@@ -23,7 +25,7 @@ What he said shapes this proposal:
 - "I like the general idea that a section GIVEN is simply an algebraic factoring out of parameters that distribute to all functions in that section."
 - On the React-props behaviour that ruling R2 refused (a caller's `GIVEN` supplying a callee's input of the same name), he is "leaning towards reopen", and asked "whether we can make the section syntax orthogonal from the props passing".
   The props passing "just has to survive the objection that every language that did this dynamic stuff thought it was a bad idea."
-- "Maybe we should have designed the language to be named-parameters and not positional, from the beginning." §3.5 reports what the red team found.
+- "Maybe we should have designed the language to be named-parameters and not positional, from the beginning." §3.7 reports what the red team found.
 - "If we need to revisit rulings as part of making this design work, I'm very open to that. We can treat all the work that has been done to date as basically an exploration — 'plan to throw one away'."
   So the rulings cited below are evidence, each with the measurement or witness that decided it, and **not constraints on this design**.
   Where this proposal departs from one, it says which and why; a departure is ruled only when Meng rules it.
@@ -31,7 +33,12 @@ What he said shapes this proposal:
 **Acceptance bar, accepted by Meng 2026-11-30 (in conversation, option "That test, then decide").**
 Put each rule's section inputs into its checked type, delete the evaluator's run-time guessing, and then all open section-`GIVEN` issues plus hand-threaded parity cases pass (the same program with the parameters written by hand gives the same answer).
 If that cannot be met, section `GIVEN` is deprecated.
-The red team found the bar cannot be met as worded and proposes amendments (§8, card B5); the bar as accepted stands until Meng rules on them.
+The red team found the bar cannot be met as worded and an amendment is proposed (§8, card B5); the bar as accepted stands until Meng rules on it.
+
+**What the red team's evidence did to the design, in one paragraph.**
+The mechanism changes completely: the input moves into the rule's type, discharge-after-checking and the evaluator's guessing are thrown away, and the input crosses `IMPORT`.
+The semantics, for the default options of §6, change much less than version 1 proposed: who must be given a heading input, and where its value comes from, end up close to what R2, R3 and R-X3 already ruled, now resolved by declaration identity and delivered across `IMPORT`.
+The re-envisioning Meng leaned towards, filling a callee from a caller's ordinary inputs by spelling, is card B1, and the red team split on it: four reviewers against, the corpus measurement for.
 
 ---
 
@@ -65,20 +72,26 @@ Fifteen issues on `smucclaw/l4-ide` match the search "section GIVEN" (7 closed, 
 | tools see different views of one rule (batch, service, backends)                                               | #1000, #958          | closed                                |
 | a name is matched by spelling, not by the binder's identity                                                    | #956, #960           | closed                                |
 |                                                                                                                | #982 (field opening) | open                                  |
-| an imported `ASSUME` of an enumeration type reaching a `CONSIDER` (not a section `GIVEN` in this tree)         | #951                 | open                                  |
 | documentation stale                                                                                            | #990                 | open                                  |
+| needs re-triage (below)                                                                                        | #951                 | open                                  |
+| matched by the search, not attributed here                                                                     | #992, #1086, #1117   | #992 closed; #1086, #1117 open        |
 
-#951's input is an `ASSUME` at `canon/us/regcf/regcf.l4:494` (red team `sem`), so this proposal does not fix it.
-The rule this proposal carries from the third row into every part of the design: **a fill is resolved by the identity of a declaration, never by spelling.**
+**#951, re-run 2026-11-30 on the snapshot build.**
+The issue's request row no longer matches the wizard's field names: `l4 batch jl4/examples/canon/us/regcf/regcf-wizard.l4 --fixed-now 2021-06-01T00:00:00Z` answers "Missing required fields 'plan.a bad actor disqualification', …", while `--validate-only` on the same row reports `"errors":[]`.
+The input the issue names is an `ASSUME` again, restored on 2026-09-08 (`canon/us/regcf/regcf.l4:485-494`).
+So the defect as filed is not reached, and the validate-versus-run disagreement it now shows is in the family of #1086; it is not counted against section `GIVEN` here.
+
+**#992, #1086, #1117.** GM's helper counted #992 and #1117 as partly specific to section `GIVEN` (2026-11-30, unchecked); this proposal neither claims nor tests them.
+
+The rule this proposal carries from the third row into every part of the design: **a heading input is resolved by the identity of its declaration, never by its spelling.**
 
 ---
 
-## 3. The proposal: two layers
+## 3. The proposal
 
-### 3.1 Layer 1 — a section `GIVEN` is factoring
+### 3.1 Layer 1 — a heading's `GIVEN` declares a fact once
 
-A `GIVEN` under a section heading declares an input once for every definition in its reach, as if each had written it.
-That is the algebra Meng named: `p·f + p·g = p·(f + g)`.
+A `GIVEN` under a section heading declares an input once for its heading, instead of repeating it in every rule's own `GIVEN`.
 
 ```l4
 § `1. Issuer eligibility`
@@ -91,107 +104,139 @@ GIVETH A BOOLEAN
 `is disqualified` MEANS issuer's `a disqualifying event`
 ```
 
-Both rules take `issuer`; neither writes it.
-There is no plain-L4 spelling of the factored form, because a rule's own `GIVEN` cannot today be marked keyword-only (red team `teach-5`, `sem-5`); the expansion is a statement about types, not a rewrite a learner can type.
+**The algebra.**
+Meng's factoring, `p·f + p·g = p·(f + g)`, holds with the zero terms dropped: the input distributes to every definition that needs it (§3.2), and a definition that needs nothing takes nothing.
+Factoring every input onto every definition in reach, needed or not, would give 26% of canon rules that have inputs, and 30% of commons, an input they never read, including 13 canon and 87 commons `@export`s (red team `corpus-2`); no reviewer recommended demanding those (fork F4).
 
 **It happens before type checking, and the result is the rule's type.**
 Hover, the export schema, the module interface an importer reads, the printers and every backend see one signature.
-Nothing is appended afterwards, so there is no second arity for anyone to guess at.
-Because the input is in the type, it crosses `IMPORT` with the rule, which removes the cause of #1115, #1118, #1119 and #1121.
-It does **not** by itself deliver R-X3 at an `@export` (§3.3).
+Nothing is appended after checking, so there is no second arity for anyone to guess at, and the input crosses `IMPORT` with the rule.
+That removes the cause of #1115 and #1118; #1119 also needs §3.2's rule for a rule used as a value, and #1121 needs the `Filled` mark of §3.2 so that the printer shows the same text in one file and in an importer.
 
-**Each factored copy is marked** with the declaration it came from (a `FactoredFrom` annotation carrying the declaration's identity).
-The fill rule of §3.2 needs it, and so do the document renderer, which today says "The following are taken as given" from the section's `GIVEN` (`Export/Document.hs:300`, `:942-947`; red team `tools-8`), and NLG.
+**Each copy of the input in a rule's signature is marked** with the declaration it came from (`FactoredFrom`, carrying the declaration's identity).
+The fill rule needs it, and so do the document renderer, which today says "The following are taken as given" from the section's `GIVEN` (`Export/Document.hs:300`, `:942-947`; red team `tools-8`), and NLG.
 
-**Position: section inputs are keyword-only, which is already ruled.**
+**There is no plain-L4 spelling of the result.**
+A rule's own `GIVEN` cannot today be marked keyword-only, and a hand-written twin's inputs are positional (`sem/p23.l4`: `f 2 4` binds an ordinary second input by position); so keyword-only has to become a property of the core function type, `Fun`, before layer 1 can be built (red team `sem-5`, `teach-5`).
+
+**Position: heading inputs are keyword-only, which is already ruled.**
 R1 (2026-09-04, §11.2): "Implicits are keyword-only: at a positional site they flow or default."
 U1 (2026-11-17, `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.2): "a section input flows, or takes its default, at either kind of call."
-So a section input is never written positionally, and the teaching line is "a rule's own facts by position, a heading's facts by name".
-Keyword-only has to become a property of the core function type (`Fun`), which it is not today: `f 2 4` binds a discharged input by position on the current tree (red team `sem-5`, probe `p23`).
-R1's "entirely positional or entirely named" is amended so that a call may give its own inputs by position and a heading's inputs by name, `bump 3 WITH the rate IS 5`, as Python, OCaml and Swift allow; today that is `parse/unexpected-WITH` (red team `teach-7`).
-The rejection of the mixed grammar in `PROPS-REDTEAM-2026-09-03.md` §5 item 7 rested on its never having been live code; under this proposal it is the shape every override takes.
+So a heading input is never written positionally; the teaching line is "a rule's own facts by position, a heading's facts by name".
 
-**Reach (card B2).**
+**Reach: which rules may name it (card B2).**
 Version 1 said the input reaches the section and its subsections.
 That is `§`-subtree scoping, which `PROPS-REDTEAM-2026-09-03.md` §5 item 2 rejected because statutes put interpretation sections beside the provisions they govern, and its witness is in the tree: `legal/british-citizen-act.l4:3-8` declares inputs under `§§ Assumptions` that are read at `:117-121` under the sibling `§§ Expanded version`; `legal/promissory-note.l4:226` is read at `:300` under a sibling heading (red team `sem-2`, `teach-4`, `corpus-6`, `tools-7`).
 Statutes say the reach in words: "In this Act", "For the purposes of section 7" (Bribery Act 2010 s 8(1), quoted by red team `teach`).
-Three readings, for Meng:
+Reach only decides who may write the name in a body; who must be given the input is §3.2's question, and it does not depend on reach.
+Three readings:
 
-- **B2-a, the heading it is written under.** Subtree only; an input that governs the whole Act is written on the Act's heading. Simplest to teach; the encoding stops mirroring where the statute put its interpretation section; the two `legal/` files move their `GIVEN`s up.
-- **B2-b, a stated reach.** The `GIVEN` may name the headings it applies to, as a drafter does ("for the purposes of §§ 7 and 8"); without a clause it reaches its own heading's subtree. Mirrors the statute; one more construct.
-- **B2-c, the module.** Any definition that reads the name takes the input, as today; this keeps a read-set as the rule for who takes what, which version 1 claimed to retire.
-
-**Unread inputs are dropped (assumed, not ruled; F4).**
-Factoring every input onto every definition in reach would give 26% of canon rules that have inputs, and 30% of commons, an input they never read, including 13 canon and 87 commons `@export`s (red team `corpus-2`, counting each file's most common input as if factored to its own section).
-Demanding those at an export or a root is a schema change with no meaning and a placeholder hazard.
-So the elaborated signature keeps a factored input only where the definition reads it, directly or through a fill (§3.2).
-That is a read-set, and version 1's sentence that the proposal "retires `R(f)`" was false: the read-set stays, as a computed property of the elaborated signature and the basis of the export schema, not as the rule for who may see a name.
-Three reviewers recommended dropping (`corpus`, `tools`, `teach`) and one making the input optional when unread with the read-set kept (`sem`); none recommended "demanded".
+- **B2-a, the heading it is written under and its subsections.** An input that governs the whole Act is written on the Act's heading. Simplest to teach; the encoding stops mirroring where the statute put its interpretation section; the two `legal/` files move their `GIVEN`s up.
+- **B2-b, a stated reach.** The `GIVEN` may name the headings it applies to, as a drafter does; without a clause it reaches its own subtree. Mirrors the statute; one more construct.
+- **B2-c, the module**, nearest-ancestor first, as today.
 
 **Directives are inside the reach (assumed, not ruled).**
-Version 1 excluded `#EVAL` and `#ASSERT`, which leaves a bare section input in an `#ASSERT` unbound and breaks `l4 prove`: 16 of its 17 fixtures use a section `GIVEN`, and `doc/concepts/reviewing/proving-assertions.md:13` teaches the idiom (red team `tools-1`).
-A directive under a heading closes over that heading's inputs: `l4 prove` reads it as "for every value", `l4 run` gives today's answer, evaluating lazily and reporting an input it needs and was not given (red team `sem-8`; three `ok/` goldens pin that text).
-"Assumed term" survives as "not supplied at the root", which is what it means today (`Discharge.hs` header).
+Version 1 excluded `#EVAL` and `#ASSERT`, which left a heading input in an `#ASSERT` unbound and broke `l4 prove`: 16 of its 17 fixtures use a section `GIVEN`, and `doc/concepts/reviewing/proving-assertions.md:13` teaches the idiom (red team `tools-1`).
+A directive is a root (§3.2): `l4 prove` reads an unsupplied heading input as "for every value", and `l4 run` gives today's answer, evaluating lazily and reporting an input it needed and was not given (red team `sem-8`; three `ok/` goldens pin that text).
 
 **Computed fields (assumed, not ruled).**
-A computed record field may read a section input today (`sem/p4.l4`; `Discharge.hs:351-353`), so a projection `p's adult` is a fill site and elaborates to an application, as today (red team `sem-9`).
+A computed record field may read a heading input today (`sem/p4.l4`; `Discharge.hs:351-353`), so a projection `p's adult` is a use like any other and elaborates to an application, as today (red team `sem-9`).
 
 **Restatement (card B3).**
-A rule whose own `GIVEN` names an input already in reach: an error (R2, recommended by `sem`, `dyn`, `teach`), or the same input at the same type and an error at a different one (recommended by `tools`, because `l4 batch` re-prints and re-checks a module, `Batch.hs:357-361`, and by `corpus`, because adopting a section `GIVEN` over existing rules would otherwise force deleting the line from 819 canon rules for each file's most common input alone).
+A rule whose own `GIVEN` names an input already in reach: an error (R2; recommended by `sem`, `dyn`, `teach`), or the same input at the same type and an error at a different one (recommended by `tools`, because `l4 batch` re-prints and re-checks a module, `Batch.hs:357-361`, and by `corpus`, because adopting a section `GIVEN` over existing rules would otherwise force deleting the line from 819 canon rules for each file's most common input alone).
 
-### 3.2 Layer 2 — props are filling, by declaration, at check time
+### 3.2 Layer 2 — needs pass up, values pass down, by declaration
 
-**The rule (assumed as the default; card B1 decides how far it reaches).**
-At every use of a rule, each keyword-only input the use does not supply is filled, at check time, from the caller's input **that is a copy of the same declaration**.
-Same declaration means same `FactoredFrom` identity, never same spelling.
-Inside one heading, every call between its rules fills its shared inputs with nothing written: that is the whole of the prop-drilling cure for rules that sit together.
+**The rule (assumed as the default).**
 
-**A near miss is an error.**
-If the caller has a name in scope spelled like the unsupplied input but it is a different declaration, the use is a check error that names both and suggests `WITH issuer` (below); it never falls through to the input's `TYPICALLY`.
-That is what makes two headings' same-named inputs stay two (red team `sem-1`, `dyn-1`, `teach-1`: version 1's fill-by-spelling turned `dyn/p1a.l4`'s `FALSE` into `TRUE`; the parent session re-ran that probe on the snapshot build and got `FALSE` today).
-`TYPICALLY` fills only when nothing in scope has the input's spelling.
+1. **A rule needs a heading input if it reads it, or if it uses a rule that needs it and the use does not supply it.**
+   The need is the declaration itself, carried by identity, not a name.
+   It goes into the rule's type, so it crosses `IMPORT`: an importer's rule that uses a library rule needing `the rate` needs `the rate` too.
+2. **At every use, a need the use does not supply is filled from the caller's own need for the same declaration.**
+   Inside a heading, and anywhere downstream, no call restates a heading input: the value passes down the same path the need passed up.
+3. **At a root** (a directive, an `@export`, a request to the service), a need is supplied by `WITH`, or by the request; failing that, by the input's `TYPICALLY`, which is presumed and listed as today; failing that, it is not supplied, and evaluation reports it only if it is needed.
 
-**Everything else is written, in one word: the pun.**
-`WITH issuer` means `WITH issuer IS issuer`: the input named `issuer` takes the `issuer` in scope at the call, whatever it is, a caller's own `GIVEN`, a `LET` or `WHERE` local, a quantifier or lambda binder, an opened field.
+This is GHC's `ImplicitParams` propagation (a `?x` constraint rises to where `?x` is bound) and today's read-set `R(f)` (`Discharge.hs:113-117`), with two differences: the need is a declaration, not a spelling, and it is in the checked type.
+So the read-set is not retired, as version 1 claimed; it becomes the rule's type.
+A misspelt name is still an error at the definition and never a need: only declared heading inputs pass up (`PROPS-REDTEAM-2026-09-03.md` §5 item 6's witness is about resolving an unknown name, which this does not do).
+
+**What it keeps from today**, re-run on the snapshot build:
+`sem/p17.l4` `#EVAL usesK WITH limit IS 2` answers 4 (a rule in another section that only calls a reader acquires its need, and the root supplies it);
+`sem/p1.l4` ``#EVAL `the mid reader` WITH dl IS 9`` answers 100;
+`sem/p19.l4` (`§ A GIVEN x`, `§§ B GIVEN x`, `b MEANS x PLUS a`) answers 12, because `b` needs both declarations and each takes its own default.
+Version 2's "no upward inference" lost the first two and, with its near-miss error, refused the third (§12).
+
+**A rule used as a value** (passed to `EVERY`, returned, given as an argument) needs what it needs where it is used, and its own positional inputs remain a function, elaborated as a lambda over them (fork F6; red team `tools-3`, `sem-5`).
+That is the shape of #1119's `` `adder` 5 ``: `adder`'s need is filled at the use, and the result is applied to 5.
+
+**Fills are positional arguments with a mark.**
+After checking, a filled need is an ordinary positional argument, trailing the rule's own inputs (R10), carrying a `Filled` mark (by need, by pun, or by default).
+Catala, OpenFisca, Docassemble and Blawx refuse named application and DMN reports blocking problems on it, and the WASM lowering treats every named application as a record (`jl4-mlir`, `Lower.hs:2097`, read, not run); positional fills fix Catala outright (red team `tools-3`).
+The renderer, NLG and printer drop or show the mark as they already do W4's `DefaultFill` (`Nlg.hs:978-983`, `Print.hs:1048-1061`).
+
+**Field opening resolves by identity (assumed, not ruled).**
+A bare field name opened from a heading input (R5) is that input's field, by the input's declaration, so a `WHERE` local or a nearer definition spelled like the input cannot capture it; that is #982's repair, which spelling-based opening cannot give.
+
+### 3.3 A caller's own inputs, locals and binders: the pun, and card B1
+
+Under §3.2, a caller's ordinary `GIVEN`, `WHERE`/`LET` local, quantifier or lambda binder never supplies a heading input, even when it shares the input's spelling (R2, as ruled).
+To pass one, the call says so, in one word:
+
+**The pun (assumed as the default; spelling open).**
+`WITH issuer` means `WITH issuer IS issuer`: the heading input named `issuer` takes the `issuer` in scope at the call.
 It is type-checked like any `WITH`; a mismatch is an error, not a reason to look further out (red team `dyn-5`, `sem-7`).
 This is OCaml's `~issuer`, JavaScript's `{ issuer }`, Rust's field-init shorthand and Haskell's `NamedFieldPuns`: the name is written at the call, so the source of the value is on the printed page, in a diff and in `l4 render`, which an inlay hint is not (red team `teach-3`).
 
-**Card B1 is whether to go further** and fill unwritten, from the caller's own `GIVEN`s, locals and binders, by spelling, as React props do and as Meng leans.
-The corpus evidence for it is strong for programs as written: such a fill would pass the value the call passes today in 99.1% of canon slots and 97.3% of commons, 202 of 202 `WHERE`/`LET` locals with a readable type, and 153 of 154 binders (red team `corpus`).
-The evidence against it is about programs under edit: alpha-renaming a lambda binder or a `WHERE` local changes the answer with exit 0 (`dyn/p2b.l4`: `TRUE` today, `FALSE` under unwritten fill, `TRUE` again after renaming the binder), a `WHERE` line below a call reaches into the callee (`teach/p11`: 40 today, −5), and no system in §5's table has either property (red team `dyn-2`, `teach-3`).
-A middle option is a single marker at the call that opts the whole call into scope filling, as Haskell's `RecordWildCards` does with `{..}`; the call then shows that it depends on names in scope, without listing them.
+**Card B1: whether to go further.**
 
-**The filled argument is written into the elaborated call, positionally, with a mark.**
-After checking, a fill is an ordinary positional argument carrying a `Filled` mark (by declaration, by pun, or by default), not a named application.
-Catala, OpenFisca, Docassemble and Blawx refuse named application and DMN reports blocking problems on it, and the WASM lowering treats every named application as a record (`jl4-mlir`, `Lower.hs:2097`, read, not run); positional fills fix Catala outright (red team `tools-3`).
-The renderer, NLG and printer drop or show the mark as W4's `DefaultFill` already is (`Nlg.hs:978-983`, `Print.hs:1048-1061`).
+- **B1-a, the pun only.** Recommended by `sem`, `dyn`, `teach` and `tools`.
+- **B1-b, a whole-call marker** that opts one call into filling every unsupplied heading input from same-spelled names in scope, as Haskell's `RecordWildCards` does with `{..}`. The call shows that it depends on names in scope, without listing them.
+- **B1-c, unwritten fill by spelling** from the caller's own `GIVEN`s, locals and binders: R2 reopened, the React-props behaviour Meng leans towards. Recommended by `corpus`.
 
-**A rule used as a value** (passed to `EVERY`, returned, an argument): its heading inputs are filled at the use by the rule above; its own positional inputs remain a function, elaborated as a lambda over them (fork F6; red team `tools-3`, `sem-5`; this is the shape of #1119's `adder`).
+The evidence for B1-c is strong for programs as written: such a fill would pass the value the call passes today in 99.1% of canon slots and 97.3% of commons, 202 of 202 `WHERE`/`LET` locals with a readable type, and 153 of 154 binders (red team `corpus`).
+The evidence against it is about programs under edit: alpha-renaming a lambda binder or a `WHERE` local changes the answer with exit 0, and no system in §5's table has that property (red team `dyn-2`, `teach-3`).
+`dyn/p2b.l4` shows both sides at once: today `` `every member is of age` WITH household IS (LIST alice, bob), applicant IS alice `` answers `TRUE`, because the lambda's binder `applicant` does not reach `is of age` and the root's `alice` does; under B1-c the binder fills it and the answer is `FALSE`, which is what the rule's name says; renaming the binder to `member` restores `TRUE`.
+So under B1-c the binder's name is part of the rule's meaning.
 
-**No upward inference.**
-A use that cannot be filled is an error at the use.
-A caller never acquires an input because a callee needs one, except as B2-c would rule for reach.
-A misspelt name is still an error and never a request parameter (`PROPS-REDTEAM-2026-09-03.md` §5 item 6).
+**Near miss (card B7).**
+Under B1-a and B1-b, a caller may hold a name spelled like a need that is a different declaration: its own `GIVEN`, a local, a binder, or another heading's input (`dyn/p1a.l4`'s two `threshold`s; `teach/p11-where.l4`'s `WHERE` local `the fee`; `sem/p19.l4`'s nested `x`).
+Under §3.2 nothing is lost there: the need passes up and today's answer stands (`FALSE`, 40 and 12 respectively, re-run on the snapshot build).
+What is lost is the reader's expectation, so the choice is:
 
-### 3.3 The `IMPORT` and `@export` boundaries
+- **B7-a, a warning** naming both declarations and offering the pun. Recommended here, after the trace of §12, because under §3.2 nothing silent hides behind it.
+- **B7-b, an error.** Recommended by `teach` and `dyn` for version 1, where the alternative was a silent fall-through to `TYPICALLY`; under §3.2 it would turn the three probes above, which answer today, into check errors.
 
-The input in the type is necessary for R-X3 and not sufficient.
-With no upward inference, an `@export` in an importer that calls a library rule with a defaulted heading input would quietly take the library's `TYPICALLY`, where today `export-refused.l4` and `chain-refused.l4` refuse loudly; a hand-written twin under `l4 batch` answered 5 for a row that supplied the rate 0.5, with status success, under hard presumption too (red team `tools-2`, `tools-5`).
-Two causes, two repairs, both assumed, not ruled:
+At a root, a `WITH` that names a spelling held by two needs is refused, as `check/ambiguous-root-binders` refuses `teach/p8d-with.l4` today (re-run on the snapshot build).
 
-1. **A default taken at a boundary is visible.** A `TYPICALLY` fill on a path from an `@export`, or across an `IMPORT`, is either a check error or an input of the export's schema, marked defaulted; and the hard-presumption switch withdraws check-time default fills as it withdraws root ones today, which re-rules T4b (`EvaluateLazy.hs:127-137`).
-2. **`l4 batch` and `jl4-service` refuse a request key the export does not take.** Today they ignore it when no default was taken (`Batch.hs:705-723`; the service by code reading), so a misspelt or stale field is dropped with exit 0. This is a defect of the current tree independent of this proposal, and is not yet filed.
+### 3.4 Calls: own inputs by position, heading inputs by name (card B6)
 
-R-X3 should then be re-ruled against this design: the importer reaches an imported rule's heading input by `WITH` or by the pun, and the export lists it.
+R1 (2026-09-04) ruled every call "entirely positional or entirely named", in Meng's words: "i'm minded to allow all positional or all by-name but not allow an admixture of styles".
+Under this proposal every override of a heading input on a rule with its own inputs would then rewrite the whole call by name; today ``#EVAL bump 3 WITH `the rate` IS 5`` is `parse/unexpected-WITH` (red team `teach-7`, `teach/p4-mixed.l4`).
+The card: allow a call to give its own inputs by position and heading inputs by name, `bump 3 WITH the rate IS 5`, or `bump 3 WITH the rate` with the pun, as Python, OCaml and Swift allow; or keep R1.
+`PROPS-REDTEAM-2026-09-03.md` §5 item 7 rejected the mixed grammar because it was "never parsed, never live"; under this proposal it is the shape every override takes.
 
-### 3.4 Prop drilling, before and after
+### 3.5 The `IMPORT` and `@export` boundaries
+
+**R-X3's end state is delivered by §3.2.**
+R-X3 (2026-09-07, accepted): "make the import transparent — the caller's value reaches the binder".
+Because a need is in the type and passes up across `IMPORT`, an importer's `@export` that uses a library rule needing `the rate` lists `the rate` in its schema, and a request's value reaches the library's input.
+Version 2's "no upward inference" did not deliver it: with it, `export-refused.l4` and `chain-refused.l4`, which refuse loudly today, would have taken the library's `TYPICALLY` silently, and a hand-written twin answered 5 for a row that supplied 0.5 (red team `tools-2`, `tools-5`).
+Under §3.2 a default is taken only at a root, where it is presumed and listed and the hard-presumption switch withdraws it as today (T4b, `EvaluateLazy.hs:127-137`), so T4b needs no re-ruling.
+
+**A defect of the current tree, independent of this proposal.**
+`l4 batch` ignores a request key the export does not take and reports success: a row `{"amount":3,"amuont":5}` against `@export … doubled amount` answered `{"result":6,…,"status":"success"}` on the snapshot build (2026-11-30; the service is the same by the `tools` reviewer's reading of its code, not run).
+A misspelt or stale field is dropped with exit 0, which matters more once needs cross `IMPORT` into schemas.
+Not filed; §13.
+
+### 3.6 Prop drilling, before and after
 
 Today, without section `GIVEN`, a value used three calls down is a parameter of every rule in between and an argument at every call.
-Under this proposal, rules under one heading with `GIVEN issuer IS AN IssuerProfile` take `issuer` by factoring, and every call between them is filled by declaration with nothing written.
-A call from elsewhere writes `WITH issuer`.
-A call that means a different issuer says so: `` `is disqualified` WITH issuer IS `the intermediary's affiliate` ``.
+Under this proposal, rules under a heading with `GIVEN issuer IS AN IssuerProfile` need `issuer` where they read it, every rule that uses them needs it too, wherever it sits and across `IMPORT`, and no call restates it; whoever finally asks the question supplies it.
+A call that means a particular issuer says so: `` `is disqualified` WITH issuer IS `the intermediary's affiliate` ``, or `WITH issuer` to pass the caller's own.
 
-### 3.5 Named-only calling: not pursued here
+The teaching line this aims at: **a heading's `GIVEN` names a fact once; a rule needs the fact if it reads it or uses a rule that needs it; whoever finally asks the question supplies it, with `WITH`, or the form asks for it.**
+
+### 3.7 Named-only calling: not pursued here
 
 Meng asked whether L4 should have been named-only from the start.
 The red team's answer, which this version adopts as a finding, not a ruling:
@@ -202,7 +247,7 @@ The red team's answer, which this version adopts as a finding, not a ruling:
 - **The corpus calls rules positionally**: about 99% of rule calls; 137 named rule calls in the four groups measured and none in canon; 8,766 positional rule calls in canon alone. The "thousand `WITH` sites" R1 cites are nearly all record constructions. Canon's working named style is a rule taking one record built by name (red team `named-7`, `corpus-4`).
 
 None of the cited systems keeps argument names through a function value and also accepts a function whose names differ (red team `named`, §3a).
-Named-only calling, if wanted, is a separate proposal that starts by giving function types named inputs; filling must not follow from it (card B4).
+Named-only calling, if wanted, is a separate proposal that starts by giving function types named inputs, and filling must not follow from it (card B4).
 
 ---
 
@@ -210,26 +255,27 @@ Named-only calling, if wanted, is a separate proposal that starts by giving func
 
 If built as proposed, these go:
 
-- `jl4-core/src/L4/Discharge.hs` as a pass after checking: factoring is a desugaring before checking, and filling is part of checking an application.
+- `jl4-core/src/L4/Discharge.hs` as a pass after checking: the needs of §3.2 are computed by the checker, over each recursive group, and are part of each rule's type.
 - `dischargedImportClosure`, the under-applied fallback in `matchGivens'`, and `autoApplyDischargedImport`, at every call site listed in §2.
-- `CheckEnv.importedImplicitReaders`, `CheckResult.implicitReaders` and the `ImplicitCrossesImport` refusal (`IMPLICIT-PROPS-DESIGN.md` §11.19), replaced by §3.3.
+- `CheckEnv.importedImplicitReaders`, `CheckResult.implicitReaders` and the `ImplicitCrossesImport` refusal (`IMPLICIT-PROPS-DESIGN.md` §11.19), which §3.5 makes unnecessary.
 - The split in which the non-Haskell backends see an undischarged module (R10).
-- The 0-ary `ASSUME` placeholder that `desugarSectionGivens` prepends (`Desugar.hs:958`), replaced by the directive's closure over its heading's inputs (§3.1).
+- The 0-ary `ASSUME` placeholder that `desugarSectionGivens` prepends (`Desugar.hs:958`); a root's unsupplied need replaces it (§3.2).
 
 These stay, moved or re-stated:
 
-- The read-set, as a computed property of the elaborated signature (§3.1).
+- The read-set, as the rule's type (§3.2).
 - The five post-check errors the pass computes today (`UnreadImplicitSupply`, `AmbiguousImplicitSupply`, `MisdeliveredImplicitSupply`, `AmbiguousRootBinders`, the export refusal; `TypeCheck.hs:331-369`) are each re-derived in checking or retired with a reason; `unread-implicit-supply` in particular must survive, or a `WITH` that does nothing becomes silent (red team `sem-10`).
-- `Batch.hs:99` and `jl4-service/src/Backend/Jl4.hs:48` import `readSets` and `sectionBinders` today; both move to the elaborated signature.
-- The presumption switch (`Discharge.hs:246-252`) becomes a switch over `Filled`-by-default marks.
+- `Batch.hs:99` and `jl4-service/src/Backend/Jl4.hs:48` import `readSets` and `sectionBinders` today; both read the type instead.
+- The presumption switch (`Discharge.hs:246-252`) becomes a switch over root defaults, which is all it governs today.
 
-Size, by the `tools` reviewer's estimate and as an order of magnitude only: 3,000 to 5,000 lines over about 30 files.
+Size, by the `tools` reviewer's estimate for version 1 and as an order of magnitude only: 3,000 to 5,000 lines over about 30 files.
 
 ---
 
 ## 5. The objection: every language that had dynamic scoping gave it up
 
-The objection is the right one to press, and version 1's answer survived only in part.
+The objection is the right one to press.
+Quotations in this section are as fetched by the red team's research helper and relayed (`section-given-redteam-2026-11-30/dyn-primary-sources.md`); the parent session did not re-fetch them.
 
 **What was given up is dynamic binding of free variables at run time.**
 LISP 1.5 and early Emacs Lisp looked up a free variable in a function body in whatever binding was most recent on the call stack; the costs were a function whose meaning depended on its caller (Moses, "The function of FUNCTION in LISP", MIT AIM-199, 1970), capture of a callee's private names, nothing checkable before running, and breakage under closures and laziness.
@@ -237,19 +283,18 @@ Common Lisp kept it for variables declared `special`, by convention spelled with
 Emacs Lisp files still default to dynamic binding unless they declare `lexical-binding`, and Emacs 30's compiler warns when they do not ("Lexical binding avoids some name conflicts and allows the compiler to detect more mistakes", `etc/NEWS.30`).
 Perl: "In general, you should be using my instead of local, because it's faster and safer" (`perlsub`).
 `PROPS-REDTEAM-2026-09-03.md` §5 item 1 records the L4-specific version: dynamic binding "does not survive call-by-need".
-Quotations in this section are as fetched by the red team's research helper and relayed (`section-given-redteam-2026-11-30/dyn-primary-sources.md`); the parent session did not re-fetch them.
 
 **What languages keep adopting is static argument inference, and every successful form of it is marked.**
 
 | system                                                       | what it fills                       | from what                            | how it is marked                                         |
 | ------------------------------------------------------------ | ----------------------------------- | ------------------------------------ | -------------------------------------------------------- |
 | Haskell type classes                                         | a dictionary                        | instances                            | by type; the constraint is in the signature              |
-| GHC `ImplicitParams`                                         | `?x`                                | the caller's `?x`, or `let ?x`       | a sigil at both ends                                     |
+| GHC `ImplicitParams`                                         | `?x`                                | the caller's `?x`, or `let ?x`       | a sigil at both ends; the need is in the type            |
 | Scala 3 `using` / `given`                                    | parameters marked `using`           | `given`s in scope                    | `using` at the declaration, `given` at the source        |
 | Kotlin context parameters                                    | a `context(...)` clause             | the caller's context                 | by type; the clause at the declaration                   |
 | Coq `Section`/`Variable`, Lean `variable`                    | section variables                   | (abstracted into each definition)    | declaration factoring; layer 1's model                   |
-| OCaml labelled arguments, Haskell `NamedFieldPuns`, JS `{x}` | a labelled argument or field        | the variable of that name at the use | the name written at the use: the pun of §3.2             |
-| Haskell `RecordWildCards`                                    | all fields of a record              | variables of those names in scope    | `{..}` at the use: B1's middle option                    |
+| OCaml labelled arguments, Haskell `NamedFieldPuns`, JS `{x}` | a labelled argument or field        | the variable of that name at the use | the name written at the use: the pun of §3.3             |
+| Haskell `RecordWildCards`                                    | all fields of a record              | variables of those names in scope    | `{..}` at the use: B1-b                                  |
 | Nix `callPackage`                                            | a function's named formal arguments | a package set                        | by name, from one designated set; a missing name is loud |
 
 And the cautionary rows, each a by-name or ambient fill that was walked back:
@@ -261,12 +306,12 @@ And the cautionary rows, each a by-name or ambient fill that was walked back:
 - **GHC `ImplicitParams`**: "Adding a type signature dramatically changes the result! This is a rather counter-intuitive phenomenon" (GHC User's Guide).
 
 **Where this version stands against the objection.**
-Layer 1 is Coq's and Lean's section variables, a static factoring of declarations, and is not dynamic in any sense.
-Fill by declaration identity is the same thing seen from the call: the callee's input and the caller's are one declaration, so a fill is not a coincidence of names and an edit elsewhere cannot redirect it.
+Layer 1 is Coq's and Lean's section variables, a static factoring of declarations.
+§3.2 is `ImplicitParams` propagation with the sigil replaced by declaration identity: the need is in the type, it rises to a root, and the value comes back down the same path, so a callee means the same thing wherever it is called and an edit elsewhere cannot redirect a fill.
 The pun is the marked, by-name fill that OCaml, Haskell, JavaScript and Rust all kept.
-Unwritten fill by spelling from ordinary inputs, locals and binders (B1's furthest option) has no precedent in the table, and it is the one form the red team showed changing answers under alpha-renaming; it is what would have to survive the objection, and the evidence for it is that the corpus as written would mostly fill correctly.
+B1-c, unwritten fill by spelling from ordinary inputs, locals and binders, has no precedent in the table, and it is the one form the red team showed changing answers under alpha-renaming; it is what would have to survive the objection, and the evidence for it is that the corpus as written would mostly fill correctly.
 
-**The L4-specific argument for names** still stands in part.
+**The L4-specific argument for names** stands in part.
 Statutes are drafted under a presumption of consistent expression (Bennion, s 21.3 as cited in `PROPS-REDTEAM-2026-09-03.md` §2.3; the red team could not verify the section number, and nor has this session), and for inputs of declared types a by-name fill would be wrong in 0.1% of canon slots and 0.4% of commons (red team `corpus`).
 It fails where names are short and types primitive: in commons, 51 of the 152 slots with a one- or two-letter input of primitive type would misfill (34%), against at most 1% otherwise (red team `corpus-3`), and statutes themselves link a reused letter across sections only in words (Bribery Act 2010 s 7(3), s 8(1); red team `teach-1`).
 
@@ -276,21 +321,24 @@ It fails where names are short and types primitive: in commons, 51 of the 152 sl
 
 **For Meng (proposed as a bench, not yet built):**
 
-| card | question                                                                                                                                                 | recommendation from the red team                                                                                   |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| B1   | How far filling reaches: by declaration only, plus the pun; or also a whole-call marker (`{..}`-style); or also unwritten fill by spelling (R2 reopened) | declaration plus pun (`sem`, `dyn`, `teach`, `tools`); unwritten fill from `GIVEN`s, locals and binders (`corpus`) |
-| B2   | Reach of a section `GIVEN`: its heading (B2-a), a stated reach (B2-b), or the module (B2-c)                                                              | split; the witness is two `legal/` files and how statutes place interpretation sections                            |
-| B3   | A rule's own `GIVEN` restating an input in reach: error, or the same input                                                                               | split: error (`sem`, `dyn`, `teach`); same input (`tools`, `corpus`)                                               |
-| B4   | Named-only calling: drop from this proposal, or pursue separately starting from named function types                                                     | drop from this proposal (`named`, `corpus`, `dyn`)                                                                 |
-| B5   | The acceptance bar of §8: amend as proposed, or keep as accepted                                                                                         | amend                                                                                                              |
+| card | question                                                                                                                                      | recommendation                                                                          |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| B1   | A caller's own inputs, locals and binders: the pun only (B1-a), a whole-call marker (B1-b), or unwritten fill by spelling (B1-c, R2 reopened) | B1-a (`sem`, `dyn`, `teach`, `tools`); B1-c (`corpus`); Meng leans B1-c                 |
+| B2   | Reach of a heading `GIVEN` for naming it in a body: its subtree (B2-a), a stated reach (B2-b), or the module (B2-c)                           | split; the witness is two `legal/` files and how statutes place interpretation sections |
+| B3   | A rule's own `GIVEN` restating an input in reach: error, or the same input                                                                    | split: error (`sem`, `dyn`, `teach`); same input (`tools`, `corpus`)                    |
+| B4   | Named-only calling: drop from this proposal, or pursue separately starting from named function types                                          | drop from this proposal (`named`, `corpus`, `dyn`)                                      |
+| B5   | The acceptance bar of §8: amend as proposed, or keep as accepted                                                                              | amend                                                                                   |
+| B6   | Calls: allow own inputs by position with heading inputs by name in one call, amending R1                                                      | allow (`teach-7`); R1 is Meng's own ruling                                              |
+| B7   | Near miss under B1-a/B1-b: warning or error                                                                                                   | warning, from the trace of §12; `teach` and `dyn` recommended error against version 1   |
 
-**Assumed, not ruled** (each to be recorded with a reason when built, revertible alone): unread inputs dropped and the read-set kept as a computed property (F4); directives close over their heading's inputs; computed fields may read them; a near miss is an error; `TYPICALLY` fills only when nothing in scope has the input's spelling (F7); a fill's type mismatch is an error (F3); a rule used as a value keeps its positional inputs as a function (F6); fills elaborate positionally with a mark; the R1 amendment allowing positional own inputs with named heading inputs; §3.3's two boundary repairs.
+**Assumed, not ruled** (each to be recorded with a reason when built, revertible alone): needs pass up by identity and are filled from the caller's own need (§3.2); unread inputs are not demanded (F4); directives are roots; computed fields may read heading inputs; field opening resolves by identity; a pun's type mismatch is an error (F3); a rule used as a value keeps its positional inputs as a function (F6); fills elaborate positionally with a mark.
+§3.2 is listed as assumed and not as a card because it is what R2, R3 and R-X3 already rule, resolved by identity; if Meng reads it as a departure, it becomes a card.
 
 ---
 
 ## 7. Interactions the build must answer
 
-Each of these is a question, not a finding: `TYPICALLY` (R8, U1–U4) and the presumption switch; deontic contracts, `WITHIN` deadlines and `HENCE` continuations reading a heading input (#1117, #1121); field opening (R5, §11.7; #982); quantifiers and lambdas (`EVERY … WHOSE` reuses field opening, and the red team's probe of it did not parse, so it is untested); recursion and mutual recursion within a heading (a fill on a self-recursive call loops until the evaluator's step limit, red team `corpus-5`); mixfix definitions; `l4 batch`, `jl4-service` and the export schema; `l4 prove`; the norm log; the non-Haskell backends; `prettyLayout` and the round-trip property; NLG and the document renderer; the LSP (inlay hints and hover provenance are new work, red team `tools-12`); Scalpel's carve of `unstable` onto `main` (positions 53–56 and 54.5 in carve data dated October and 1 November, red team `tools`, unchecked here).
+Each of these is a question, not a finding: `TYPICALLY` (R8, U1–U4) and the presumption switch; deontic contracts, `WITHIN` deadlines and `HENCE` continuations reading a heading input (#1117, #1121); quantifiers and lambdas (`EVERY … WHOSE` reuses field opening, and the red team's probe of it did not parse, so it is untested); recursion and mutual recursion (needs are a fixpoint over each recursive group, as discharge's are today; a fill on a self-recursive call that loops is stopped by the evaluator's step limit, red team `corpus-5`); mixfix definitions; `l4 batch`, `jl4-service` and the export schema; `l4 prove`; the norm log; the non-Haskell backends; `prettyLayout` and the round-trip property; NLG and the document renderer; the LSP (hover showing a rule's needs, and inlay hints, are new work, red team `tools-12`); Scalpel's carve of `unstable` onto `main` (positions 53–56 and 54.5 in carve data dated October and 1 November, red team `tools`, unchecked here).
 
 ---
 
@@ -303,24 +351,25 @@ Each of these is a question, not a finding: `TYPICALLY` (R8, U1–U4) and the pr
 - A hand-threaded twin does not always mean the same program: field opening ranks a rule's own input differently from a heading's, so one twin answers 3 where today answers 50, and the twin of `ok/section-given-tdnr.l4` is a `duplicate-name` error (`sem-3`).
 - Two of the five `legal/` files read heading inputs from a sibling heading and have no twin until B2 is ruled (`corpus-6`, `tools-7`).
 - Parity of `Result:` blocks cannot see the export schema, `l4 batch` under soft and hard presumption, the service, or the backends, which is where most of the change is (`tools-4`).
-- #951 is not a section-`GIVEN` defect in this tree, and #1120 becomes moot rather than fixed.
+- #951's defect is not reached by its own repro on this tree (§2), and #1120 becomes moot rather than fixed.
 
 **Proposed amendment (card B5):**
 
 1. `L4.Discharge`'s post-check pass and the evaluator workarounds of §4 are deleted, not bypassed.
-2. Each open issue of §2 attributed to section `GIVEN` (#982, #1119, #1121) has a fixture under the right glob giving the answer its issue says it should; #1120 is closed as moot with the new diagnostic shown; the closed ones (#956, #960, #1000, #1115, #1118) keep theirs.
+2. Each open issue of §2 attributed to section `GIVEN` (#982, #1119, #1121) has a fixture under the right glob giving the answer its issue says it should; #1120 is closed as moot with the new behaviour shown; #951 is re-triaged before it is counted either way; the closed ones (#956, #960, #1000, #1115, #1118) keep theirs.
 3. **Parity**, for each section-`GIVEN` fixture under `ok/` and each `legal/` file after B2's migration: a hand-threaded twin gives the same `Result:` blocks under the snapshot discipline of `CLAUDE.md` §3.2.1, and every fixture where a twin cannot mean the same is listed with the reason.
-4. **Boundary parity**, for every `@export` in those files: the export schema, and `l4 batch` under soft and hard presumption on rows that supply each input, omit each input, and add an unknown key, agree with the twin.
-5. **Backends**: every backend that accepts a fixture today accepts it after, and the DMN, Catala and WASM outputs of the fixtures are compared.
-6. `etc/verify-branch.sh` green.
+4. **Today's answers**: every probe of §12 answers as §12's "version 3" column says.
+5. **Boundary parity**, for every `@export` in those files: the export schema, and `l4 batch` under soft and hard presumption on rows that supply each input, omit each input, and add an unknown key, agree with the twin.
+6. **Backends**: every backend that accepts a fixture today accepts it after, and the DMN, Catala and WASM outputs of the fixtures are compared.
+7. `etc/verify-branch.sh` green.
 
-If 1–5 cannot all hold, the proposal fails and section `GIVEN` is deprecated, which reopens R0's term half (`ASSUME` has no other replacement for its term role).
+If 1–6 cannot all hold, the proposal fails and section `GIVEN` is deprecated, which reopens R0's term half (`ASSUME` has no other replacement for its term role).
 
 ---
 
 ## 9. Not decided
 
-The cards of §6; the spelling of the pun, of B1's whole-call marker if taken, and of B2-b's stated reach if taken; whether layer 1 lands before layer 2 (red team `teach-2`: landing layer 1 alone changes some answers, because calls fall through to `TYPICALLY` until filling exists, so they should land together or layer 1 should land with explicit `WITH`s written in); migration of the 100 + 22 + 1 files of §2, most of them tests of the current mechanism; and the owners of the work in flight that a rewrite of discharge would touch (GM's list, unchecked: L4-Core #881, the TYPICALLY wave, Scalpel's carve, `l4 prove`).
+The cards of §6; the spelling of the pun, of B1-b's marker if taken, and of B2-b's stated reach if taken; whether layer 1 lands before layer 2 (red team `teach-2`: they should land together, or layer 1 should land with every fill written as an explicit `WITH`); migration of the 100 + 22 + 1 files of §2, most of them tests of the current mechanism; and the owners of the work in flight that a rewrite of discharge would touch (GM's list, unchecked: L4-Core #881, the TYPICALLY wave, Scalpel's carve, `l4 prove`).
 
 ---
 
@@ -340,7 +389,7 @@ Every verdict was **WEAKENS**; none was KILLS.
 
 What survived, by the reviewers' own account: the input in the checked type is implementable and removes the first cause of §2 (`sem`); static check-time filling removes run-time lookup and capture of a callee's private names (`dyn`); the base proposal with only heading inputs as sinks is untouched by the named-only angle (`named`); for programs as written, a same-named source holds the same value in 97–99% of slots (`corpus`, `dyn`); and layer 1 replaces two mental models with one and deletes the `IMPORT`, Catala, batch and sideways-visibility rules from the teaching (`teach`, whose count of rules a learner must hold moves from 43 today to 37–41, a change in kind more than in number).
 
-Where the reviewers converged, version 2 adopted it: fill by declaration identity, never by spelling (`sem`, `dyn`, `teach`, `tools`); a near miss is an error (`teach`, `dyn`); the pun for everything else (`dyn`, `teach`); unread inputs not demanded and the read-set kept (`corpus`, `tools`, `teach` to drop them, `sem` to make them optional); directives inside the reach (`tools`, `sem`); positional fills with a mark (`tools`); named-only not pursued here (`named`, `corpus`, `dyn`).
+Where they converged, versions 2 and 3 adopted it: resolve by declaration identity, never by spelling (`sem`, `dyn`, `teach`, `tools`); the pun for a caller's own values (`dyn`, `teach`); unread inputs not demanded and the read-set kept (`corpus`, `tools`, `teach` to drop them, `sem` to make them optional); directives inside the reach (`tools`, `sem`); positional fills with a mark (`tools`); named-only not pursued here (`named`, `corpus`, `dyn`).
 Where they split, the question is a card in §6.
 
 The reports are in `section-given-redteam-2026-11-30/` (`sem.md`, `dyn.md`, `named.md`, `corpus.md`, `tools.md`, `teach.md`), with the probes under `probes/`; the corpus reviewer's 61 MB of extracted data were not kept, and its scripts are.
@@ -349,16 +398,61 @@ The reports are in `section-given-redteam-2026-11-30/` (`sem.md`, `dyn.md`, `nam
 
 ## 11. What review changed
 
-So that a later editor does not silently undo a repair:
+So that a later editor does not silently undo a repair.
+
+**Version 1 to version 2, from the red team:**
 
 - §3.1 "That is the whole meaning", and its plain-L4 expansion, were removed: there is no such spelling (`teach-5`, `sem-5`).
-- §3.1's reach became card B2, because subtree reach meets `PROPS-REDTEAM` §5 item 2's live witness (`sem-2`, `teach-4`).
-- §3.1 and §3.2 "retires the read-set `R(f)`" was false and was withdrawn; the read-set stays as a computed property (`corpus-2`, `tools-6`, `sem-4`).
-- Directives and computed fields are inside the reach; version 1 excluded both (`tools-1`, `sem-8`, `sem-9`).
-- §3.2's fill by spelling became fill by declaration identity, with a near-miss error and the pun; unwritten fill by spelling became card B1 (`sem-1`, `dyn-1`, `dyn-2`, `teach-1`, `teach-3`).
-- §3.2's "an ordinary named call" became a positional argument with a `Filled` mark (`tools-3`).
-- §3.3 is new: the input in the type does not deliver R-X3 at an export (`tools-2`, `tools-5`).
-- §3.5's variant became a finding against pursuing it here, and its mixfix sentence was reversed (`named-1` to `named-7`, `corpus-4`, `dyn-4`).
-- §4 now lists what stays as well as what goes, with the call sites §2 had missed (`sem-10`).
-- §5 now says which successful systems are marked and which by-name fills were walked back (AngularJS, Kotlin context receivers), with quotations relayed from the red team's research helper.
-- §8's bar was found unmeetable as worded; the amendment is card B5 and is not ruled.
+- Reach became card B2, because subtree reach meets `PROPS-REDTEAM` §5 item 2's live witness (`sem-2`, `teach-4`).
+- "Retires the read-set `R(f)`" was false and was withdrawn (`corpus-2`, `tools-6`, `sem-4`).
+- Directives and computed fields came inside the reach (`tools-1`, `sem-8`, `sem-9`).
+- Fill by spelling became fill by declaration identity, with the pun; unwritten fill by spelling became card B1 (`sem-1`, `dyn-1`, `dyn-2`, `teach-1`, `teach-3`).
+- "An ordinary named call" became a positional argument with a `Filled` mark (`tools-3`).
+- The `IMPORT` and export boundary got its own section (`tools-2`, `tools-5`).
+- The named-only variant became a finding against pursuing it here, and its mixfix sentence was reversed (`named-1` to `named-7`, `corpus-4`, `dyn-4`).
+- §4 listed what stays as well as what goes (`sem-10`); §5 said which successful systems are marked and which by-name fills were walked back.
+
+**Version 2 to version 3, from tracing version 2 through the reviewers' probes (§12):**
+
+- Version 2's "no upward inference" was replaced by §3.2's needs passing up by identity. Under version 2, a rule in another section that only calls a reader could not be supplied from the root (`sem/p17.l4`, 4 today), a root could not override a default two calls down (`sem/p1.l4`, 100 today), and an importer's `@export` silently took the library's default; §3.2 keeps all three.
+- With that, R-X3 is delivered rather than needing re-ruling, and T4b is untouched (§3.5); version 2's boundary repair 1 was withdrawn.
+- Version 2's near-miss error became card B7, recommended as a warning, because under §3.2 it would have refused `dyn/p1a.l4`, `teach/p11-where.l4` and `sem/p19.l4`, which answer today.
+- The R1 amendment, listed as assumed in version 2, became card B6, because R1 is Meng's own ruling.
+- §3.1's claim that the input in the type removes the cause of #1119 and #1121 was narrowed: each needs a further rule of §3.2.
+- §3.1's citation of `sem/p23.l4` was corrected: it shows a hand-written twin binding an ordinary input by position, not a discharged one.
+- #951 was re-run instead of being dropped on a reviewer's word (§2); field opening got a rule (§3.2), because #982 is in the bar.
+- #992, #1086 and #1117, which version 2's table left out, were listed.
+
+---
+
+## 12. Version 3 traced through the probes
+
+"Today" is re-run by the parent session on the snapshot build (2026-11-30); the version 2 and version 3 columns are readings of each version's rules, not runs.
+B-options in the version 3 column are the recommended defaults (B1-a, B7-a) unless stated.
+
+| probe                                                                  | today                             | version 2                             | version 3                                                  |
+| ---------------------------------------------------------------------- | --------------------------------- | ------------------------------------- | ---------------------------------------------------------- |
+| `dyn/p1a.l4`, two sections' `threshold`                                | `FALSE`                           | check error (near miss)               | `FALSE`, with a near-miss warning                          |
+| `sem/p17.l4`, `usesK WITH limit IS 2` (caller in another section)      | 4                                 | check error (no `limit`)              | 4                                                          |
+| `sem/p17.l4`, `usesK` with nothing supplied                            | stops: needs `limit`              | check error                           | stops: needs `limit`                                       |
+| `sem/p1.l4`, `the mid reader WITH dl IS 9`                             | 100                               | refused: `the mid reader` has no `dl` | 100                                                        |
+| `sem/p19.l4`, nested `x`, `#EVAL b`                                    | 12                                | check error (near miss)               | 12, with a near-miss warning                               |
+| `teach/p11-where.l4`, `WHERE the fee` below a call                     | 40                                | check error (near miss)               | 40, with a near-miss warning; −5 only under B1-c           |
+| `teach/p8d-with.l4`, two `p`s, `WITH p IS 1`                           | refused: `ambiguous-root-binders` | refused (near miss)                   | refused: a root `WITH` naming a spelling held by two needs |
+| `dyn/p2b.l4`, lambda binder `applicant`, root supplies `alice`         | `TRUE`                            | check error (near miss)               | `TRUE`, with a near-miss warning; `FALSE` under B1-c       |
+| `tools/p3`, `@export` outside the heading, row supplies `the rate` 0.5 | 101 (the `tools` reviewer's run)  | 11 (default taken silently)           | 101                                                        |
+| `l4 batch` row with an unknown key                                     | ignored, `"status":"success"`     | unchanged                             | unchanged unless §3.5's defect is repaired                 |
+
+**Outstanding.**
+Version 3 has not been red-teamed.
+§3.2 and §3.3 have been sent to the `sem` and `dyn` reviewers, with their context intact, for a narrow re-check against their own witnesses; their answers are not yet recorded here.
+
+---
+
+## 13. Current-tree defects found on the way
+
+Found while checking this proposal, independent of it, and not filed (filing is an outward action and needs Meng's word):
+
+- `l4 batch` ignores a request key the export does not take, with `"status":"success"` (§3.5); the service likely the same (read, not run).
+- `l4 batch --validate-only` reports `"errors":[]` for a row that the run then refuses for missing required fields (§2, #951's re-run); possibly the same family as #1086.
+- The WASM lowering treats every named application as a record construction (`Lower.hs:2097`; the `tools` reviewer's reading, not run).
