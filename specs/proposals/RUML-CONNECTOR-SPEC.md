@@ -778,8 +778,11 @@ Committing a hashed pip requirements file and an npm package-lock that holds nam
 Every child process gets a minimal environment (`PATH`, `HOME` and `TMPDIR` inside the scratch directory, `LANG`, and npm's cache, prefix and config paths inside it) and none of the caller's other variables, and pip runs with `--isolated --no-cache-dir` and npm with `--ignore-scripts`; the runners that import the third-party parsers print the names of the variables they saw.
 This removes the environment from the children and is not a sandbox: a child can still read files the user can read.
 A caller's proxy variables are not forwarded, so a run that needs a proxy to reach GitHub or a registry is `SKIPPED`.
-The schema layer needs an Ajv 8: the copy nested under `ajv-formats` in the repository's own `node_modules`, which `npm ci` installs (measured on two other worktrees of this repository), or, failing that, the Ajv 8 that arrives in the npm parser's closure; the repository's top-level `ajv` is 6.x and has no draft 2020-12 build.
-With neither, for example on a machine with no `npm ci` and no route to the registry, the schema layer is `SKIPPED`; nothing is added to `package.json`.
+The schema layer needs an Ajv 8 with `ajv-formats` 3 or later.
+The copy that `npm ci` installs nested under `ajv-formats` in the repository's `node_modules` pairs ajv 8.20.0 with ajv-formats 2.1.1 (`package-lock.json`), and 2.1.1 accepts a date-time with no offset, which the suite's test `datetime-without-offset` rejects; measured 2026-11-30, with that `node_modules` the schema layer disagreed on that one test, so the harness does not use it and prints why.
+The validator in use is the one that arrives in the npm parser's closure: ajv 8.20.0 with ajv-formats 3.0.1 when measured, which the parser's own dependencies (`ajv ^8.18.0`, `ajv-formats ^3.0.1`) ask for.
+The repository's copy is still tried first, so that a later lock with ajv-formats 3 would be used without a network; the repository's top-level `ajv` is 6.x and has no draft 2020-12 build.
+With neither, for example on a machine with no route to the registry, the schema layer is `SKIPPED`, even after `npm ci`; nothing is added to `package.json`.
 Python for `ruml-parser` is the first of `RUML_PYTHON`, `python3.15`, `python3.14`, `python3.16` and `python3` that is 3.14 or later, runs `-I -m pip --version`, imports `pyexpat` and lets `pip download` start without crashing; each candidate passed over is printed with its reason (a Homebrew Python whose `platform` module returns nothing passes the first two probes and crashes pip).
 The ZIP at `ruml.org/spec-tests.zip` has no version in its address and is not used.
 
@@ -834,9 +837,9 @@ Both ran with no network access to RUML after the clone.
 | 3     | modular nodes both ways with computed data points for shared numeric definitions; `@ref` as `ruml:text-reference` with a URI and no embedded text; `.rumlc` containers; tree-include when RUML defines its inputs; missing-input differential when UNKNOWN-EVALUATION steps 4 to 7 land                                         | open                                                                                                                                                                   | each item has its own spec section and its own ruling                                                                                          |
 
 **Phase 0, built and measured on 2026-11-30 (`ruml/phase0`).**
-The harness `etc/validate-ruml.mjs` is built (ruling M4, M5) and so is the census `etc/ruml-census.mjs` (ruling M1); both are test-time tools that touch no product code, and the sizes in the Phase 0 row above were estimates (the harness is 650 lines and the census 394, after the repository's formatter).
+The harness `etc/validate-ruml.mjs` is built (ruling M4, M5) and so is the census `etc/ruml-census.mjs` (ruling M1); both are test-time tools that touch no product code, and the sizes in the Phase 0 row above were estimates (the harness is 677 lines and the census 394, after the repository's formatter).
 The harness, run on 2026-11-30 against a fresh clone at the pinned commit, matched both tree ids and found 22 descriptors, 193 tests and 90 validation tests, as the pins say **[E]**.
-Its schema validator (Ajv 8.20.0, draft 2020-12) agreed with all 74 schema-layer expectations, and a planted wrong expectation and a planted wrong file were each caught **[E]**.
+Its schema validator (Ajv 8.20.0 with ajv-formats 3.0.1, draft 2020-12) agreed with all 74 schema-layer expectations, and a planted wrong expectation and a planted wrong file were each caught **[E]**.
 Both public parsers ran, each top-level artefact pinned by the integrity or sha256 of its registry download (the closures are not pinned, §7) and installed with no install scripts, and each printed its name and version and said that its package states no commit **[E]**.
 The census, run on commons at `c70407275af17f838626c7147b4dd49d82693b45` (ruled population: 36 `@export` decisions in 6 seat modules of `aufenthv-2004`, `bkv-1997` and `sazv-2015`), is a lexical read of the source and runs no L4 tool; its counts of what exports are upper bounds and its counts of what is refused are lower bounds **[E, `node etc/ruml-census.mjs <commons checkout>`]**:
 
@@ -1118,6 +1121,7 @@ Decided by Claude 2026-11-30, pending Meng's review, wherever a sentence below s
   The census names its five case-of-case roots and the M dependency, and prints a blocker for every refused root (§9).
   The [U] size is a range with both its bases, with a proposed acceptance criterion and the hash options as open points (§9).
   The rulings page address appears once, in §10.
+  A second review found that the repository's nested Ajv, which `npm ci` installs, is paired with ajv-formats 2.1.1 and fails one schema-layer test; the harness now requires ajv-formats 3 or later and says which copy it used (§7).
   The review that follows this version replaces this paragraph with its findings, and should check the census against the source files and the harness against a fresh clone.
 
 ## Sources

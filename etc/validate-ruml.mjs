@@ -32,11 +32,17 @@
 // with --isolated --no-cache-dir; npm with --ignore-scripts.  The runners print the names of the variables they saw.  This removes the
 // environment from the children; it is not a sandbox, and a child can still read files the user can read.
 //
-// The schema layer needs an Ajv 8, which comes from one of two places, tried in this order.
-//   1. The copy nested under ajv-formats in the repository's own node_modules (8.20.0 in package-lock.json), present after `npm ci` in the
-//      repository root.  The repository's top-level ajv is 6.x and has no draft 2020-12 build, so it is not used.
-//   2. The Ajv 8 that arrives in the npm parser's closure in the scratch directory (the parser depends on ajv ^8.18.0).
-//   With neither, the schema layer is SKIPPED, so a run with no npm and no `npm ci` does not check the schema.  The run says which Ajv it used.
+// The schema layer needs an Ajv 8 paired with ajv-formats 3 or later, tried from two places in this order.
+//   1. The copy nested under ajv-formats in the repository's own node_modules, present after `npm ci` in the repository root.  It pairs
+//      ajv 8.20.0 with ajv-formats 2.1.1 (package-lock.json), and 2.1.1 accepts a date-time with no offset, which the suite's test
+//      datetime-without-offset rejects: measured, so it fails a schema-layer test.  It is therefore NOT used today, and the run prints
+//      why.  The repository's top-level ajv is 6.x and has no draft 2020-12 build.  The order is kept so that a later lock with
+//      ajv-formats 3 would be used with no network.
+//   2. The Ajv 8 that arrives in the npm parser's closure in the scratch directory (ajv 8.20.0 with ajv-formats 3.0.1 when measured on
+//      2026-11-30; the parser depends on ajv ^8.18.0 and ajv-formats ^3.0.1).  This is the validator in use.  The 74 of 74 agreement
+//      reported for the schema layer is with ajv-formats 3.0.1.
+//   With neither, the schema layer is SKIPPED, so a run with no npm reachable does not check the schema, even after `npm ci`.  Each
+//   candidate passed over is printed with its reason, and the run says which Ajv and ajv-formats it used.
 //
 // Environment:
 //   RUML_CONFORMANCE_DIR   a git checkout (or bare repository) of the RUML repository that holds the pinned commit
@@ -421,7 +427,11 @@ function inRepo(path) {
   const rel = relative(repoRoot, path);
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
+// A candidate is {lib} or {reason}.  ajv-formats must be version 3 or later: 2.1.1 accepts a date-time without an offset (measured).
 function loadAjv(fromPackageJson) {
+  const label = inRepo(fromPackageJson)
+    ? "the repository's node_modules"
+    : "the npm parser's closure";
   try {
     const r = createRequire(fromPackageJson);
     const Ajv = r("ajv/dist/2020");
@@ -431,29 +441,46 @@ function loadAjv(fromPackageJson) {
     } catch {
       /* a damaged install has no package.json */
     }
-    if (!/^8\./.test(version)) return null;
+    if (!/^8\./.test(version))
+      return { reason: `${label}: ajv ${version} is not 8.x` };
+    let fmtVersion = "version unreadable";
+    try {
+      fmtVersion = r("ajv-formats/package.json").version;
+    } catch {
+      /* as above */
+    }
+    if (!(parseInt(fmtVersion, 10) >= 3))
+      return {
+        reason: `${label}: ajv-formats ${fmtVersion} is not 3 or later (2.1.1 accepts a date-time without an offset, which the suite's test datetime-without-offset rejects)`,
+      };
     return {
-      Ajv: Ajv.default ?? Ajv,
-      addFormats: r("ajv-formats").default ?? r("ajv-formats"),
-      version,
-      from: fromPackageJson,
+      lib: {
+        Ajv: Ajv.default ?? Ajv,
+        addFormats: r("ajv-formats").default ?? r("ajv-formats"),
+        version,
+        fmtVersion,
+        from: fromPackageJson,
+      },
     };
-  } catch {
-    return null;
+  } catch (e) {
+    return {
+      reason: `${label}: ${e.code === "MODULE_NOT_FOUND" ? "not installed" : String(e.message).split("\n")[0]}`,
+    };
   }
 }
-const ajvLib = [
+const ajvCandidates = [
   join(repoRoot, "node_modules", "ajv-formats", "package.json"),
   join(npmDir, "package.json"),
-]
-  .map(loadAjv)
-  .find(Boolean);
+].map(loadAjv);
+for (const c of ajvCandidates)
+  if (c.reason) console.log(`ajv candidate skipped: ${c.reason}`);
+const ajvLib = ajvCandidates.find((c) => c.lib)?.lib;
 let validate = null;
 let skippedSchema = false;
 if (!ajvLib) {
   skippedSchema = true;
   console.log(
-    "SKIPPED: no Ajv 8 can be loaded: the repository has none nested under ajv-formats (`npm ci` in the repository root installs it) and the npm parser's closure did not install; schema layer not run",
+    "SKIPPED: no usable Ajv 8 with ajv-formats 3 or later (reasons above); schema layer not run",
   );
 } else {
   const ajv = new ajvLib.Ajv({ strict: false });
@@ -478,7 +505,7 @@ if (!ajvLib) {
     return compiled(doc) ? "accept" : "reject";
   };
   console.log(
-    `validator: Ajv ${ajvLib.version} (draft 2020-12, ajv-formats), ${inRepo(ajvLib.from) ? "nested under ajv-formats in the repository's node_modules" : "from the npm parser's closure in the scratch directory"}`,
+    `validator: Ajv ${ajvLib.version} with ajv-formats ${ajvLib.fmtVersion} (draft 2020-12), ${inRepo(ajvLib.from) ? "nested under ajv-formats in the repository's node_modules" : "from the npm parser's closure in the scratch directory"}`,
   );
 }
 
@@ -571,7 +598,7 @@ function crossCheck(label, reason, nameLine, cmd, args, cwd) {
   }
   console.log(`parser ${nameLine}`);
   console.log(
-    `  runner's environment (the runtime itself adds __CF_USER_TEXT_ENCODING on macOS and, for Python, LC_CTYPE): ${(verdicts.__env ?? []).join(", ")}`,
+    `  runner's environment (a runtime may add variables of its own, for example __CF_USER_TEXT_ENCODING on macOS and, for Python in the C locale, LC_CTYPE): ${(verdicts.__env ?? []).join(", ")}`,
   );
   parsers.push({ label, verdicts });
   const bad = validation.filter((t) => verdicts[t.path] !== t.expect);
