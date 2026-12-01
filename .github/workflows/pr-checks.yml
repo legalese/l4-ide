@@ -1964,16 +1964,64 @@ jobs:
           wasm32-wasi-cabal update
           wasm32-wasi-cabal build jl4-wasm --project-file=cabal-wasm.project
 
+      # Every step below used to repeat `find dist-newstyle -name jl4-wasm.wasm
+      # -path '*/opt/build/*' | head -1`. `dist-newstyle` is restored from the cache
+      # of an EARLIER build, and a build of another package version or toolchain
+      # leaves its own directory in it, so `find` can return the stale file, and
+      # `head -1` hides that there was a second one: the stale module would be
+      # optimised, load-tested and, now, uploaded, without a word. Cabal's plan
+      # for THIS build names the directory of the executable it just built; take
+      # the path from there.
+      #
+      # Where this lookup has run: the same jq expression is in legalese/prereleases,
+      # on its unmerged branch wasm-on-prereleases, where its dry run (run
+      # 46598164067, 2026-12-01) found exactly one dist-dir on a
+      # ghc-9.10.3.20260731 toolchain; there it has NO fallback and fails hard when
+      # the plan names nothing. It has not yet run on this workflow's own toolchain
+      # (ghc-9.10.3.20260403 in a CI log of 2026-12-01), which is why this step falls
+      # back to the old `find`, with a warning, if the plan names nothing usable: it
+      # cannot turn a build that was green red. main-tag.yml has the same
+      # `find | head -1`; it is outside this change.
+      - name: Locate the WASM binary
+        id: wasm-path
+        run: |
+          set -u
+          DIST="$(jq -r '."install-plan"[] | select(."pkg-name" == "jl4-wasm" and ."component-name" == "exe:jl4-wasm") | ."dist-dir"' dist-newstyle/cache/plan.json 2>/dev/null || true)"
+          PLAN_WASM="$DIST/build/jl4-wasm/jl4-wasm.wasm"
+          COUNT="$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | wc -l | tr -d ' ')"
+          if [ -n "$DIST" ] && [ "$(printf '%s\n' "$DIST" | grep -c .)" -eq 1 ] && [ -f "$PLAN_WASM" ]; then
+            WASM="$PLAN_WASM"
+            if [ "$COUNT" -gt 1 ]; then
+              echo "::warning::$COUNT jl4-wasm.wasm files under dist-newstyle (a stale build in the restored cache); using the one cabal's plan names: $WASM"
+              find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*'
+            elif [ "$COUNT" -eq 0 ]; then
+              echo "::warning::cabal's plan names $WASM, which the pattern the old find used (*/opt/build/*) does not match; using the plan's file"
+            fi
+          else
+            WASM="$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)"
+            if [ -z "$WASM" ]; then
+              echo "::error::No jl4-wasm.wasm found under dist-newstyle (the plan named: ${DIST:-nothing})"
+              exit 1
+            fi
+            echo "::warning::cabal's plan did not name a jl4-wasm.wasm that exists (it said: ${DIST:-nothing}); fell back to the first of the $COUNT file(s) find returned, as this workflow did before this step existed. If there are several, it may be a stale build: $WASM"
+            if [ "$COUNT" -gt 1 ]; then
+              find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*'
+            fi
+          fi
+          echo "path=$WASM" >> "$GITHUB_OUTPUT"
+          echo "Found WASM at: $WASM"
+
       - name: Generate JS FFI glue code
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
         run: |
           source ~/.ghc-wasm/env
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
-          echo "Found WASM at: $WASM_PATH"
           $(wasm32-wasi-ghc --print-libdir)/post-link.mjs -i "$WASM_PATH" -o dist-newstyle/jl4-wasm.mjs
 
       - name: Optimize WASM binary
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
         run: |
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
           echo "Running wasm-opt with -Oz..."
           wasm-opt -Oz "$WASM_PATH" -o "$WASM_PATH.opt"
           mv "$WASM_PATH.opt" "$WASM_PATH"
@@ -1981,9 +2029,10 @@ jobs:
           ls -lh "$WASM_PATH"
 
       - name: Test WASM binary loads
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
         run: |
           source ~/.ghc-wasm/env
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
 
           ~/.ghc-wasm/nodejs/bin/node -e "
             const fs = require('fs');
@@ -2013,8 +2062,9 @@ jobs:
           "
 
       - name: Build summary
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
         run: |
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
           WASM_SIZE=$(stat --format=%s "$WASM_PATH")
           WASM_SIZE_MB=$(echo "scale=2; $WASM_SIZE / 1048576" | bc)
 
@@ -2053,8 +2103,9 @@ jobs:
       - name: Prepare WASM artifact
         id: wasm-artifact
         if: github.event_name != 'merge_group'
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
         run: |
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
           mkdir -p wasm-artifacts
           cp "$WASM_PATH" wasm-artifacts/jl4-core.wasm
           cp dist-newstyle/jl4-wasm.mjs wasm-artifacts/jl4-core.mjs
