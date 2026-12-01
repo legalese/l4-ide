@@ -207,13 +207,14 @@ looks inside an opaque value still evaluates normally.
   with "I could not continue evaluating, because I needed to know the value
   of ... but it is an assumed term". Rules that only pass the value along, or
   that read a record's other fields, evaluate fine.
-- **The exporters carry the name, not a shape.** In a JSON schema an opaque
-  type publishes as an object with no declared properties; in Decision Model
-  and Notation (DMN) it produces no item definition, and a parameter of that
-  type is typed `Any`. Nothing is lost relative to the older
-  `ASSUME TypeName IS A TYPE` spelling, which behaved the same way, but no
-  structure is gained either. If a downstream system needs the fields, declare
-  a record instead.
+- **The exporters carry the name, not a shape.**
+  No JSON value stands for an opaque type, so an input of one cannot be given in JSON at all.
+  `jl4-schema`, which writes the list of facts a rule asks for in the JSON schema format, therefore refuses a rule that requires such an input, or an input of a record that needs one, and says why.
+  A `MAYBE` of an opaque type can only be left out or `null`, and a `LIST OF` one only empty, and `jl4-schema` writes those two forms and no more.
+  The decision service's own schema is different: it still publishes an opaque type as an object with no declared properties.
+  In Decision Model and Notation (DMN) an opaque type produces no item definition, and a parameter of that type is typed `Any`.
+  Nothing is lost relative to the older `ASSUME TypeName IS A TYPE` spelling, which behaved the same way, but no structure is gained either.
+  If a downstream system needs the fields, declare a record instead.
 - **`TYPICALLY` does not apply.** A default value would have to be a value of
   the type, and there are none.
 - **A misspelt body keyword becomes a type parameter.** `DECLARE Bag x` and

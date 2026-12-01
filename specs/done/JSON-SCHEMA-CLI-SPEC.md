@@ -38,6 +38,8 @@ jl4-schema <file.l4> [--function <name>] [--output <file.json>]
 - `0`: Success
 - `1`: Parse/typecheck error in L4 file
 - `2`: No exports found in file
+- `3`: The schema is refused, and stderr says why: an input, or a field below it, has a type that takes parameters, a type no JSON value can be, or a name with no declaration the schema can describe; or two different types with one name are reached from the inputs. (Added 2026-12-02, PYDANTIC-ROUTE-SPEC A1, with `4`; the rest of this document is as it was written.)
+- `4`: Internal error: the schema it was about to write had a `$ref` with no definition behind it. The generator is not meant to be able to write one; this exit is there so that one is never taken for a schema.
 
 ## L4 to JSON Schema Type Mapping
 
