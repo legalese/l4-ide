@@ -1964,16 +1964,64 @@ jobs:
           wasm32-wasi-cabal update
           wasm32-wasi-cabal build jl4-wasm --project-file=cabal-wasm.project
 
+      # Every step below used to repeat `find dist-newstyle -name jl4-wasm.wasm
+      # -path '*/opt/build/*' | head -1`. `dist-newstyle` is restored from the cache
+      # of an EARLIER build, and a build of another package version or toolchain
+      # leaves its own directory in it, so `find` can return the stale file, and
+      # `head -1` hides that there was a second one: the stale module would be
+      # optimised, load-tested and, now, uploaded, without a word. Cabal's plan
+      # for THIS build names the directory of the executable it just built; take
+      # the path from there.
+      #
+      # Where this lookup has run: the same jq expression is in legalese/prereleases,
+      # on its unmerged branch wasm-on-prereleases, where its dry run (run
+      # 46598164067, 2026-12-01) found exactly one dist-dir on a
+      # ghc-9.10.3.20260731 toolchain; there it has NO fallback and fails hard when
+      # the plan names nothing. It has not yet run on this workflow's own toolchain
+      # (ghc-9.10.3.20260403 in a CI log of 2026-12-01), which is why this step falls
+      # back to the old `find`, with a warning, if the plan names nothing usable: it
+      # cannot turn a build that was green red. main-tag.yml has the same
+      # `find | head -1`; it is outside this change.
+      - name: Locate the WASM binary
+        id: wasm-path
+        run: |
+          set -u
+          DIST="$(jq -r '."install-plan"[] | select(."pkg-name" == "jl4-wasm" and ."component-name" == "exe:jl4-wasm") | ."dist-dir"' dist-newstyle/cache/plan.json 2>/dev/null || true)"
+          PLAN_WASM="$DIST/build/jl4-wasm/jl4-wasm.wasm"
+          COUNT="$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | wc -l | tr -d ' ')"
+          if [ -n "$DIST" ] && [ "$(printf '%s\n' "$DIST" | grep -c .)" -eq 1 ] && [ -f "$PLAN_WASM" ]; then
+            WASM="$PLAN_WASM"
+            if [ "$COUNT" -gt 1 ]; then
+              echo "::warning::$COUNT jl4-wasm.wasm files under dist-newstyle (a stale build in the restored cache); using the one cabal's plan names: $WASM"
+              find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*'
+            elif [ "$COUNT" -eq 0 ]; then
+              echo "::warning::cabal's plan names $WASM, which the pattern the old find used (*/opt/build/*) does not match; using the plan's file"
+            fi
+          else
+            WASM="$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)"
+            if [ -z "$WASM" ]; then
+              echo "::error::No jl4-wasm.wasm found under dist-newstyle (the plan named: ${DIST:-nothing})"
+              exit 1
+            fi
+            echo "::warning::cabal's plan did not name a jl4-wasm.wasm that exists (it said: ${DIST:-nothing}); fell back to the first of the $COUNT file(s) find returned, as this workflow did before this step existed. If there are several, it may be a stale build: $WASM"
+            if [ "$COUNT" -gt 1 ]; then
+              find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*'
+            fi
+          fi
+          echo "path=$WASM" >> "$GITHUB_OUTPUT"
+          echo "Found WASM at: $WASM"
+
       - name: Generate JS FFI glue code
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
         run: |
           source ~/.ghc-wasm/env
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
-          echo "Found WASM at: $WASM_PATH"
           $(wasm32-wasi-ghc --print-libdir)/post-link.mjs -i "$WASM_PATH" -o dist-newstyle/jl4-wasm.mjs
 
       - name: Optimize WASM binary
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
         run: |
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
           echo "Running wasm-opt with -Oz..."
           wasm-opt -Oz "$WASM_PATH" -o "$WASM_PATH.opt"
           mv "$WASM_PATH.opt" "$WASM_PATH"
@@ -1981,9 +2029,10 @@ jobs:
           ls -lh "$WASM_PATH"
 
       - name: Test WASM binary loads
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
         run: |
           source ~/.ghc-wasm/env
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
 
           ~/.ghc-wasm/nodejs/bin/node -e "
             const fs = require('fs');
@@ -2013,8 +2062,9 @@ jobs:
           "
 
       - name: Build summary
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
         run: |
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
           WASM_SIZE=$(stat --format=%s "$WASM_PATH")
           WASM_SIZE_MB=$(echo "scale=2; $WASM_SIZE / 1048576" | bc)
 
@@ -2023,6 +2073,98 @@ jobs:
           echo "- **GHC WASM:** ${{ env.GHC_WASM_VERSION }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Binary Size:** ${WASM_SIZE_MB} MB" >> $GITHUB_STEP_SUMMARY
           echo "- **Status:** All tests passed" >> $GITHUB_STEP_SUMMARY
+
+      # Keep the module this job just built, so a contributor can download a
+      # WASM that has been optimised and has passed the load test above instead
+      # of installing the toolchain and building one. The layout and the
+      # `<YYYYMMDD>-<sha8>` version are those of the `build-wasm` job in
+      # main-tag.yml, so anything that reads one artifact reads the other.
+      #
+      # Not on merge_group: the queue's speculative commit is the commit that
+      # lands (run 'gh-readonly-queue/unstable/pr-906-…' and the `push` run that
+      # followed both ran at cc6019c99), and that `push` run uploads the same
+      # module, so a queue upload would be a second copy of the same bytes.
+      # Queue runs would not collide on the name, since each run has its own
+      # artifact namespace: this is about storage, not names. The `push` run
+      # can be cancelled or fail; the commit then has an artifact only if the
+      # WASM job itself got as far as the upload.
+      #
+      # Limits. On a pull request, a change that touches no `haskell` path runs
+      # no WASM job, so it makes no artifact. On a push to unstable the `changes`
+      # job compares unstable with main (its log says "Changes will be detected
+      # between main and unstable"), so the WASM job ran on 99 of the last 100 push
+      # runs there (measured 2026-12-01); for a push to main the filter compares
+      # with the previous commit, which was not measured. An artifact is gone 14
+      # days after its run, and a later push builds a later commit: it does not
+      # renew the artifact of an earlier one.
+      #
+      # These two steps run only when every step above succeeded (the default
+      # `success()`), which is why they sit after the load test.
+      #
+      # Both have `continue-on-error: true`, decided by Claude 2026-12-01, pending
+      # Meng's review: "WASM Build & Test" is a REQUIRED check on unstable, and a
+      # hiccup of the artifact service (or a full artifact quota) must not turn
+      # it red after a green build. Per the docs, a step with `continue-on-error`
+      # that fails has outcome `failure` and conclusion `success`, so the job's
+      # result stays success; the step after the upload reads the outcomes and
+      # writes a warning annotation and a line in the job summary saying the
+      # artifact was not uploaded. `continue-on-error` covers a step that FAILS,
+      # not one that hangs, so both steps also have a 10-minute limit.
+      - name: Prepare WASM artifact
+        id: wasm-artifact
+        if: github.event_name != 'merge_group'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
+        run: |
+          mkdir -p wasm-artifacts
+          cp "$WASM_PATH" wasm-artifacts/jl4-core.wasm
+          cp dist-newstyle/jl4-wasm.mjs wasm-artifacts/jl4-core.mjs
+
+          VERSION="$(date -u +%Y%m%d)-${GITHUB_SHA:0:8}"
+          echo "$VERSION" > wasm-artifacts/version.txt
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # `overwrite: true` in case a re-run conflicts. An artifact name is unique
+      # within one workflow run, and the action fails an upload whose name
+      # already exists (its own `overwrite` input says so), so re-running this
+      # job in the same run on the same UTC day could fail AFTER a green build.
+      # With it, the second attempt replaces the first one's artifact. Not
+      # observed in this repository and not tested: it needs such a re-run.
+      # A different day gives a different name, and a different run has its own
+      # namespace.
+      - name: Upload WASM artifact
+        id: wasm-upload
+        if: github.event_name != 'merge_group' && steps.wasm-artifact.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: actions/upload-artifact@v6
+        with:
+          name: jl4-wasm-${{ steps.wasm-artifact.outputs.version }}
+          path: wasm-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+      # After the upload, so the line says what happened to it. `artifact-url`
+      # is an output of upload-artifact@v6 (empty if the upload failed); the
+      # step runs when the build was green (the default `success()`, and a step
+      # with `continue-on-error` that failed still counts as succeeded).
+      - name: Say what became of the WASM artifact
+        if: github.event_name != 'merge_group'
+        env:
+          PREPARE: ${{ steps.wasm-artifact.outcome }}
+          UPLOAD: ${{ steps.wasm-upload.outcome }}
+          VERSION: ${{ steps.wasm-artifact.outputs.version }}
+          URL: ${{ steps.wasm-upload.outputs.artifact-url }}
+        run: |
+          if [ "$UPLOAD" = success ]; then
+            echo "- **Artifact:** \`jl4-wasm-$VERSION\` (kept 14 days): $URL" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=WASM artifact not uploaded::The WASM built fine but its artifact was not uploaded (prepare: $PREPARE, upload: $UPLOAD). This check stays green; the outcomes are in the job summary."
+            echo "- **Artifact:** not uploaded (prepare: $PREPARE, upload: $UPLOAD)" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # `!cancelled()` reproduces `actions/cache`'s post-step behaviour exactly,
       # including its save-on-failure: the ONLY thing this change removes is the

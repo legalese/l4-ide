@@ -31,7 +31,7 @@ cd jl4-wasm
 # Build only
 ./scripts/build-wasm.sh
 
-# Build and optimize (reduces ~42 MB to ~10 MB)
+# Build and optimize (see "Optimizing the Binary" for the sizes)
 ./scripts/build-wasm.sh --optimize
 
 # Build, optimize, and run tests
@@ -72,12 +72,12 @@ cp dist-newstyle/jl4-wasm.mjs ts-apps/jl4-web/static/wasm/jl4-core.mjs
 
 The build produces:
 
-- `jl4-wasm.wasm` (~42 MB unoptimized) - The WebAssembly binary
+- `jl4-wasm.wasm` (about 42 MB unoptimized, on an early build; see the table below) - The WebAssembly binary
 - `jl4-wasm.mjs` (~5 KB) - JavaScript FFI glue code
 
 ### Optimizing the Binary
 
-The raw WASM binary is large (~42 MB) but can be significantly reduced using `wasm-opt`:
+The raw WASM binary is large (about 42 MB on an early build) but can be significantly reduced using `wasm-opt`:
 
 ```bash
 # Install binaryen (provides wasm-opt)
@@ -93,13 +93,44 @@ The raw WASM binary is large (~42 MB) but can be significantly reduced using `wa
 
 Optimization results:
 
-| Level       | Size  | Reduction | Notes                                      |
-| ----------- | ----- | --------- | ------------------------------------------ |
-| Unoptimized | 42 MB | -         | Raw GHC output                             |
-| `-Os`       | 22 MB | 47%       | Size-optimized                             |
-| `-Oz`       | 10 MB | 76%       | Aggressive size optimization (recommended) |
+| Build                                         | Level       | Size                     | Reduction | Notes                                      |
+| --------------------------------------------- | ----------- | ------------------------ | --------- | ------------------------------------------ |
+| early build (date not recorded)               | Unoptimized | 42 MB                    | -         | Raw GHC output                             |
+| early build                                   | `-Os`       | 22 MB                    | 47%       | Size-optimized                             |
+| early build                                   | `-Oz`       | 10 MB                    | 76%       | Aggressive size optimization (recommended) |
+| `main` release `l4-ide-build-112`, 2026-11-18 | `-Oz`       | 15 MB (15,213,956 bytes) | -         | `jl4-core.wasm` asset of that release      |
+| `unstable`, CI push run of 2026-12-01         | `-Oz`       | 24 MB                    | -         | `ls -lh` in the `WASM Build & Test` log    |
 
-The `-Oz` level reduces the binary from 42 MB to ~10 MB. With HTTP compression (gzip/brotli), the transfer size is typically 3-4 MB.
+The first three rows are the figures this page already carried (from an early build) and have not been measured again; the last two were measured on 2026-12-01 and are the sizes to expect today.
+`-Oz` took the early build from 42 MB to about 10 MB; the module has grown since.
+With HTTP compression the release module of the 15 MB row measures 4.3 MB with `gzip -9` and 3.1 MB with `brotli -q 11`.
+
+## Getting a Build from CI
+
+If you only want to run or test a module, you do not have to install the toolchain and build one.
+The `WASM Build & Test` job of the `PR Checks` workflow builds it, optimises it with `wasm-opt -Oz`, checks that it compiles as a WebAssembly module and exports the five functions listed below, and then uploads it as a workflow artifact named `jl4-wasm-<YYYYMMDD>-<sha8>`.
+
+- **What is in it:** `jl4-core.wasm`, `jl4-core.mjs` and `version.txt` (the version string again), the same three files under the same name as the artifact of the manual release workflow `main-tag.yml`.
+  That release publishes them as `jl4-core.wasm`, `jl4-core.mjs` and `wasm-version.txt`.
+- **Which runs make one:** a pull request into `main` or `unstable` that changes a file the `haskell` filter of `.github/workflows/pr-checks.yml` lists (Haskell and cabal files, the L4 libraries, and that workflow file, among others); a pull request that touches none of those skips the job and makes no artifact.
+  A push to `unstable` compares `unstable` with `main`, so in practice every push there builds one: the job ran on 99 of the last 100 push runs (2026-12-01).
+  A push to `main` is compared with its previous commit, so a push that touches none of those files makes none.
+  The merge queue's own run makes none, because the push that follows it builds the same commit; if that push run is cancelled or fails before the upload, that commit has none.
+- **Where to find it:** at the bottom of the run's summary page on GitHub (Actions, then the run, then Artifacts), where the job summary also prints its name.
+  From a terminal, `gh run list --repo legalese/l4-ide --workflow pr-checks.yml --branch unstable --event push` finds the latest push runs, and `gh run download <run-id> --repo legalese/l4-ide -p 'jl4-wasm-*'` downloads the artifact of one (or `--name jl4-wasm-<version>` when you know the name).
+  Downloading needs a GitHub login with read access to the repository, even though the repository is public.
+- **Whose build it is:** a pull request's artifact is built by the workflow file as that pull request has it, so for a pull request from a fork it can contain anything.
+  Prefer the artifact of a push run (`--event push` above) to that of a pull request you do not know.
+- **How long it lives:** 14 days from the run.
+  After that GitHub deletes it.
+  A later push builds a later commit, so it does not renew the artifact of an earlier one; the newest push run's artifact is the one to take.
+- **How big it is:** about 24 MB after `wasm-opt -Oz` for `unstable` (the CI log of a push run on 2026-12-01 shows 24M); the module on the last `main` release is about 15 MB, but that one is built from `main`, not `unstable`.
+- **Which commit it is:** `<sha8>` is the first eight characters of the commit CI built.
+  On a pull request that is the merge commit GitHub makes of the branch into its target, not the branch tip, so it will not match `git log` on your branch.
+  The date is the day the job ran, not the commit's date.
+
+This is a build for trying a change, not a release.
+The releases cut from `main` carry their own copy of the module.
 
 ## Exported Functions
 
@@ -255,10 +286,10 @@ The actual implementation is in `jl4-core/src/L4/API.hs`, which:
 
 ## File Sizes
 
-| File          | Unoptimized | Optimized (-Oz) | Compressed     |
-| ------------- | ----------- | --------------- | -------------- |
-| jl4-core.wasm | ~42 MB      | ~10 MB          | ~3-4 MB (gzip) |
-| jl4-core.mjs  | ~5 KB       | ~5 KB           | ~2 KB (gzip)   |
+| File          | Unoptimized          | Optimized (-Oz)                                | Compressed                                        |
+| ------------- | -------------------- | ---------------------------------------------- | ------------------------------------------------- |
+| jl4-core.wasm | ~42 MB (early build) | 15 MB (`main` release 112), 24 MB (`unstable`) | 4.3 MB gzip -9, 3.1 MB brotli -q 11 (release 112) |
+| jl4-core.mjs  | ~5 KB                | ~5 KB                                          | ~2 KB (gzip)                                      |
 
 The CI pipeline automatically runs `wasm-opt -Oz` on all builds. For local development,
 run `./scripts/optimize-wasm.sh -Oz` after building.
