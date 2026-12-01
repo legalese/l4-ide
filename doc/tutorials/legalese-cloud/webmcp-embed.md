@@ -18,6 +18,8 @@ Add one `<script>` tag to your website so that your visitors' browser AI assista
 ></script>
 ```
 
+Put the tag in your page's `<head>`, without `async` or `defer`. The script then tells browser agents to wait while it loads your rules, so they don't read the page's tools before your rules are among them.
+
 The **Integrate** dialog of a deployment in VS Code shows this tag filled in for that deployment.
 
 | Attribute      | Meaning                                                                                         |
