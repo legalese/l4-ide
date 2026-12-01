@@ -5,7 +5,6 @@ import qualified Base.Text as Text
 import qualified Data.Aeson.Encode.Pretty as AesonPretty
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.List as List
-import qualified Data.Map.Strict as Map
 import Language.LSP.Protocol.Types (normalizedFilePathToUri, toNormalizedFilePath)
 import Options.Applicative
 import System.Directory (getCurrentDirectory)
@@ -20,8 +19,7 @@ import LSP.Logger
 import L4.EvaluateLazy (resolveEvalConfig)
 import L4.TracePolicy (apiDefaultPolicy)
 import L4.Export (ExportedFunction (..), getExportedFunctions)
-import L4.JsonSchema (SchemaContext (..), emptyContext, generateJsonSchema)
-import L4.Syntax (TopDecl (..), Declare (..), Module (..), Resolved, Section (..), AppForm (..), rawNameToText, rawName, getActual)
+import L4.JsonSchema (SchemaRefusal (..), danglingRefs, generateJsonSchema, schemaContextFor)
 
 data Options = MkOptions
   { file :: !FilePath
@@ -61,14 +59,14 @@ main = do
       Nothing -> pure Nothing
       Just tcRes
         | not tcRes.success -> pure Nothing
-        | otherwise -> pure $ Just tcRes.module'
+        | otherwise -> pure $ Just tcRes
 
   case result of
     Nothing -> do
       hPutStrLn stderr "Error: Failed to parse or typecheck L4 file"
       exitWith (ExitFailure 1)
-    Just resolvedModule -> do
-      let exports = getExportedFunctions resolvedModule
+    Just tcRes -> do
+      let exports = getExportedFunctions tcRes.module'
       if null exports
         then do
           hPutStrLn stderr "Error: No @export annotations found in file"
@@ -81,12 +79,27 @@ main = do
               hPutStrLn stderr $ "Available exports: " <> List.intercalate ", " (map (Text.unpack . (.exportName)) exports)
               exitWith (ExitFailure 2)
             Just export -> do
-              let ctx = buildContext resolvedModule
-                  schema = generateJsonSchema ctx export
-                  jsonOutput = AesonPretty.encodePretty schema
-              case options.output of
-                Nothing -> BL.putStrLn jsonOutput
-                Just outFile -> BL.writeFile outFile jsonOutput
+              -- Every declaration of the module and of everything it imports,
+              -- keyed by the unique of its name (L4.JsonSchema.schemaContextFor).
+              let ctx = schemaContextFor tcRes.module' (map (.module') (Rules.transitiveDependencies tcRes))
+              case generateJsonSchema ctx export of
+                Left refusal -> do
+                  -- 3: the schema was refused, and the message says why.
+                  hPutStrLn stderr $ "Error: " <> Text.unpack refusal.message
+                  exitWith (ExitFailure 3)
+                Right schema
+                  | not (null (danglingRefs schema)) -> do
+                      -- 4: a reference with no definition behind it. The
+                      -- generator is not meant to be able to write one, so this
+                      -- is its own bug, and it must not pass for a schema.
+                      hPutStrLn stderr "Internal error: the schema has references with no definition:"
+                      mapM_ (hPutStrLn stderr . ("  " <>) . Text.unpack) (danglingRefs schema)
+                      exitWith (ExitFailure 4)
+                  | otherwise -> do
+                      let jsonOutput = AesonPretty.encodePretty schema
+                      case options.output of
+                        Nothing -> BL.putStrLn jsonOutput
+                        Just outFile -> BL.writeFile outFile jsonOutput
 
 selectExport :: Maybe Text -> [ExportedFunction] -> Maybe ExportedFunction
 selectExport Nothing exports =
@@ -97,23 +110,6 @@ selectExport Nothing exports =
       (x : _) -> Just x
 selectExport (Just name) exports =
   List.find (\e -> e.exportName == name) exports
-
-buildContext :: Module Resolved -> SchemaContext
-buildContext (MkModule _ _ section) =
-  emptyContext{ctxDeclares = collectDeclares section}
- where
-  collectDeclares :: Section Resolved -> Map.Map Text (Declare Resolved)
-  collectDeclares (MkSection _ _ _ _ decls) =
-    Map.fromList $ concatMap collectDecl decls
-
-  collectDecl :: TopDecl Resolved -> [(Text, Declare Resolved)]
-  collectDecl = \case
-    Declare _ decl@(MkDeclare _ _ appForm _) ->
-      [(getDeclName appForm, decl)]
-    Section _ sub -> Map.toList $ collectDeclares sub
-    _ -> []
-
-  getDeclName (MkAppForm _ name _ _) = rawNameToText (rawName (getActual name))
 
 data Log = IdeLog Rules.Log
 

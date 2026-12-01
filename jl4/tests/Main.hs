@@ -21,7 +21,6 @@ import L4.Export (ExportedFunction (..))
 import qualified L4.Export as Export
 import qualified L4.Export.Document as Doc
 import qualified L4.Export.Render as Render
-import L4.JsonSchema (SchemaContext (..))
 import qualified L4.JsonSchema as JsonSchema
 import qualified L4.Nlg as Nlg
 import L4.DirectiveFilter (filterIdeDirectives)
@@ -684,31 +683,45 @@ coverageNote plan doc =
 jl4JsonSchemaGolden :: CheckMemo -> JL4Lazy.EvalConfig -> String -> FilePath -> IO (Golden String)
 jl4JsonSchemaGolden memo evalConfig dir inputFile = do
   (_, moutput) <- typeCheckedShared memo "schema-golden" evalConfig inputFile LogNotNeeded Remember
-  let output = case moutput of
-        Nothing -> "Cannot generate schema for module that doesn't typecheck\n"
-        Just checkResult ->
-          let exports = Export.getExportedFunctions checkResult.module'
-              defaultExport = selectDefaultExport exports
-          in case defaultExport of
-               Nothing -> "No @export annotations found in file\n"
-               Just export ->
-                 let ctx = buildSchemaContext checkResult.module'
-                     schema = JsonSchema.generateJsonSchema ctx export
-                 -- NOT 'BL.unpack'. 'Data.ByteString.Lazy.Char8.unpack' maps
-                 -- each BYTE to a 'Char', and 'AP.encodePretty' returns UTF-8
-                 -- bytes — so every non-ASCII character arrived here as its
-                 -- individual bytes, and 'writeFile' then re-encoded each of
-                 -- those as UTF-8. Double encoding: source @ä@ (@c3 a4@) was
-                 -- stored as @c3 83 c2 a4@, i.e. @Ã¤@.
-                 --
-                 -- It survived because it ROUND-TRIPS. 'readFromFile' was
-                 -- 'readFile', which decodes UTF-8 and so undid the damage
-                 -- symmetrically; golden and actual agreed and the suite stayed
-                 -- green while the file on disk held mojibake. The @.ep.golden@
-                 -- beside it, written from 'Text', held the same source text
-                 -- correctly — which is the control that makes this visible.
-                 -- smucclaw/l4-ide#962.
-                 in Text.unpack (TE.decodeUtf8 (BL.toStrict (AP.encodePretty schema))) ++ "\n"
+  output <- case moutput of
+    Nothing -> pure "Cannot generate schema for module that doesn't typecheck\n"
+    Just checkResult ->
+      let exports = Export.getExportedFunctions checkResult.module'
+          defaultExport = selectDefaultExport exports
+       in case defaultExport of
+            Nothing -> pure "No @export annotations found in file\n"
+            Just export ->
+              case JsonSchema.generateJsonSchema (schemaContextFrom checkResult) export of
+                -- A refusal is a result like any other, and is blessed as one.
+                -- It names no command, so that the command that reaches the
+                -- generator can change without re-blessing.
+                Left refusal -> pure ("schema refused: " ++ Text.unpack refusal.message ++ "\n")
+                Right schema -> do
+                  -- A reference with no definition behind it can never be
+                  -- blessed again: it fails here, whatever the golden holds.
+                  case JsonSchema.danglingRefs schema of
+                    [] -> pure ()
+                    dangling ->
+                      expectationFailure $
+                        "the schema for "
+                          ++ inputFile
+                          ++ " has references with no definition: "
+                          ++ List.intercalate ", " (map Text.unpack dangling)
+                  -- NOT 'BL.unpack'. 'Data.ByteString.Lazy.Char8.unpack' maps
+                  -- each BYTE to a 'Char', and 'AP.encodePretty' returns UTF-8
+                  -- bytes — so every non-ASCII character arrived here as its
+                  -- individual bytes, and 'writeFile' then re-encoded each of
+                  -- those as UTF-8. Double encoding: source @ä@ (@c3 a4@) was
+                  -- stored as @c3 83 c2 a4@, i.e. @Ã¤@.
+                  --
+                  -- It survived because it ROUND-TRIPS. 'readFromFile' was
+                  -- 'readFile', which decodes UTF-8 and so undid the damage
+                  -- symmetrically; golden and actual agreed and the suite stayed
+                  -- green while the file on disk held mojibake. The @.ep.golden@
+                  -- beside it, written from 'Text', held the same source text
+                  -- correctly — which is the control that makes this visible.
+                  -- smucclaw/l4-ide#962.
+                  pure (Text.unpack (TE.decodeUtf8 (BL.toStrict (AP.encodePretty schema))) ++ "\n")
   pure
     Golden
       { output
@@ -726,22 +739,14 @@ selectDefaultExport exports =
     Just e -> Just e
     Nothing -> listToMaybe exports
 
-buildSchemaContext :: Module Resolved -> SchemaContext
-buildSchemaContext (MkModule _ _ section) =
-  JsonSchema.emptyContext{ctxDeclares = collectDeclares section}
- where
-  collectDeclares :: Section Resolved -> Map.Map Text (Declare Resolved)
-  collectDeclares (MkSection _ _ _ _ decls) =
-    Map.fromList $ concatMap collectDecl decls
-
-  collectDecl :: TopDecl Resolved -> [(Text, Declare Resolved)]
-  collectDecl = \case
-    Declare _ decl@(MkDeclare _ _ appForm _) ->
-      [(getDeclName appForm, decl)]
-    Section _ sub -> Map.toList $ collectDeclares sub
-    _ -> []
-
-  getDeclName (MkAppForm _ name _ _) = rawNameToText (rawName (getActual name))
+-- | Every declaration of the module and of everything it imports, keyed by the
+-- unique of its name: the one builder of the generator's context
+-- ('JsonSchema.schemaContextFor'), as @jl4-schema@ builds it.
+schemaContextFrom :: TypeCheckResult -> JsonSchema.SchemaContext
+schemaContextFrom checkResult =
+  JsonSchema.schemaContextFor
+    checkResult.module'
+    (map (.module') (Rules.transitiveDependencies checkResult))
 
 -- ----------------------------------------------------------------------------
 -- Test helpers

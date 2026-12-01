@@ -6,6 +6,7 @@
 module L4.TypeSynonym
   ( declaresFromModule
   , expandSynonyms
+  , expandSynonymsWith
   , substituteTypeParams
   ) where
 
@@ -38,12 +39,23 @@ declaresFromModule (MkModule _ _ section) =
 -- 'synonymExpansionFuel' steps (check/type-synonym-chain-too-long). That is
 -- the bound used here, and by the decoder and the service's wrapper, so all
 -- of them follow a chain exactly as far as the checker does.
+--
+-- The declarations are found by the name as written, as 'L4.FunctionSchema'
+-- and the service find them; a caller that holds every declaration by unique
+-- uses 'expandSynonymsWith'.
 expandSynonyms :: Map Text (Declare Resolved) -> Type' Resolved -> Type' Resolved
-expandSynonyms declares = go synonymExpansionFuel
+expandSynonyms declares =
+  expandSynonymsWith (\ref -> Map.lookup (rawNameToText (rawName (getActual ref))) declares)
+
+-- | 'expandSynonyms', with the declaration a name refers to found by the given
+-- function. The guard on the declared unique stays: whatever the function
+-- finds is used only if it is the very type referred to.
+expandSynonymsWith :: (Resolved -> Maybe (Declare Resolved)) -> Type' Resolved -> Type' Resolved
+expandSynonymsWith declarationOf = go synonymExpansionFuel
  where
   go 0 ty = ty
   go n ty@(TyApp _ ref args) =
-    case Map.lookup (rawNameToText (rawName (getActual ref))) declares of
+    case declarationOf ref of
       Just (MkDeclare _ _ (MkAppForm _ declared params _) (SynonymDecl _ body))
         | getUnique declared == getUnique ref
         , length params == length args ->

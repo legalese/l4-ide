@@ -17,7 +17,10 @@ import L4.API.VirtualFS (checkWithImports, emptyVFS, vfsFromList)
 import L4.Export (ExportedFunction(..), ExportedParam(..), getExportedFunctions)
 import L4.FunctionSchema (Parameter(..), declaresFromModule, typeToParameter)
 import L4.Import.Resolution (ResolvedImport(..), TypeCheckWithDepsResult(..))
-import L4.JsonSchema (SchemaContext(..), emptyContext, generateJsonSchema)
+import L4.JsonSchema
+  ( JsonSchema(..), SchemaContext, SchemaRefusal(..)
+  , danglingRefs, generateJsonSchema, schemaContextFor
+  )
 import L4.TypeCheck.Types (CheckResult(..))
 
 library :: Text
@@ -68,6 +71,24 @@ optionals = Text.unlines
   , "  o IS AN Optional NUMBER"
   , "  m IS A MAYBE NUMBER"
   , "  w IS A maybe NUMBER"
+  , ""
+  , "@export default reads a holder"
+  , "GIVEN h IS A Holder"
+  , "GIVETH A NUMBER"
+  , "f h MEANS 1"
+  ]
+
+-- | The names of 'optionals', on types that take no parameter. A type a module
+-- calls @Optional@ or @maybe@ is that type and not MAYBE, so a field of it is
+-- required and cannot be null; only the builtin MAYBE can.
+bare :: Text
+bare = Text.unlines
+  [ "DECLARE Optional IS ONE OF Absent, Present"
+  , "DECLARE maybe HAS v IS A NUMBER"
+  , "DECLARE Holder HAS"
+  , "  o IS AN Optional"
+  , "  m IS A MAYBE NUMBER"
+  , "  w IS A maybe"
   , ""
   , "@export default reads a holder"
   , "GIVEN h IS A Holder"
@@ -140,27 +161,48 @@ parameter r name =
  where
   declares = Map.unions (declaresFromModule r.tcdModule : map (\i -> declaresFromModule i.riTypeChecked.program) r.tcdResolvedImports)
 
+-- | The context @jl4-schema@ builds: every declaration of the module and of the
+-- modules it imports, by unique.
+contextOf :: TypeCheckWithDepsResult -> SchemaContext
+contextOf r = schemaContextFor r.tcdModule (map (\i -> i.riTypeChecked.program) r.tcdResolvedImports)
+
+-- | What @jl4-schema@ makes of the export: a schema, or the reason it refuses.
+generated :: TypeCheckWithDepsResult -> Either SchemaRefusal JsonSchema
+generated r = generateJsonSchema (contextOf r) (export r)
+
+-- | The schema, for an export that is not refused.
+schemaOf :: TypeCheckWithDepsResult -> JsonSchema
+schemaOf r = case generated r of
+  Right schema -> schema
+  Left refusal -> error ("refused: " <> Text.unpack refusal.message)
+
+-- | Why @jl4-schema@ refuses the export, for one that is refused.
+refusalOf :: TypeCheckWithDepsResult -> Text
+refusalOf r = case generated r of
+  Left refusal -> refusal.message
+  Right schema -> error ("not refused: " <> show (Aeson.toJSON schema))
+
 -- | What @jl4-schema@ writes for one input of the export.
 jsonProperty :: TypeCheckWithDepsResult -> Text -> Aeson.Value
 jsonProperty r name =
-  case Aeson.toJSON (generateJsonSchema schemaContext (export r)) of
+  case Aeson.toJSON (schemaOf r) of
     Aeson.Object top
       | Just (Aeson.Object props) <- KeyMap.lookup "properties" top
       , Just v <- KeyMap.lookup (Key.fromText name) props -> v
     other -> error ("no property " <> show name <> " in " <> show other)
- where
-  schemaContext = emptyContext { ctxDeclares = declaresFromModule r.tcdModule }
 
 -- | What @jl4-schema@ writes for a definition in @$defs@.
 jsonDefinition :: TypeCheckWithDepsResult -> Text -> Aeson.Object
 jsonDefinition r name =
-  case Aeson.toJSON (generateJsonSchema schemaContext (export r)) of
+  case Aeson.toJSON (schemaOf r) of
     Aeson.Object top
       | Just (Aeson.Object defs) <- KeyMap.lookup "$defs" top
       , Just (Aeson.Object d) <- KeyMap.lookup (Key.fromText name) defs -> d
     other -> error ("no definition " <> show name <> " in " <> show other)
- where
-  schemaContext = emptyContext { ctxDeclares = declaresFromModule r.tcdModule }
+
+-- | The keys of @$defs@.
+definitionNames :: TypeCheckWithDepsResult -> [Text]
+definitionNames r = Map.keys (schemaOf r).schemaDefs
 
 -- | Can a value that this schema describes be null? A reference is followed
 -- into the definitions of the schema it is in.
@@ -237,12 +279,24 @@ spec = describe "a type named like a builtin" $ do
       jsonProperty r "da" `shouldBe` Aeson.object [("$ref", "#/$defs/Date")]
       jsonProperty r "tm" `shouldBe` Aeson.object [("$ref", "#/$defs/Time")]
 
-    -- A dangling reference, because jl4-schema's context holds only the module's
-    -- own declarations. That is a known limit; a false primitive would be worse.
-    it "an imported type is a reference, never a primitive" $ do
+    -- It used to be a dangling reference, because jl4-schema's context held
+    -- only the module's own declarations. A false primitive would have been
+    -- worse; now the definition is there.
+    it "an imported type is a reference, never a primitive, and its definition is written" $ do
       let r = checked [("lib", library)] importing
       jsonProperty r "t"  `shouldBe` Aeson.object [("$ref", "#/$defs/Text")]
       jsonProperty r "tm" `shouldBe` Aeson.object [("$ref", "#/$defs/Time")]
+      Aeson.Object (jsonDefinition r "Text") `shouldBe` Aeson.object
+        [ ("type", "object")
+        , ("properties", Aeson.object [("body", Aeson.object (jsonType "number"))])
+        , ("required", Aeson.toJSON ["body" :: Text])
+        ]
+      Aeson.Object (jsonDefinition r "Time") `shouldBe` Aeson.object
+        [ ("type", "string")
+        , ("enum", Aeson.toJSON ["Morning", "Evening" :: Text])
+        ]
+      definitionNames r `shouldBe` ["Text", "Time"]
+      danglingRefs (schemaOf r) `shouldBe` []
 
     it "the builtins are still JSON primitives" $ do
       let r = checked [] declaring
@@ -255,22 +309,22 @@ spec = describe "a type named like a builtin" $ do
       jsonProperty r "dt" `shouldBe` withFormat "date-time"
 
   describe "a one-argument type named Optional or maybe is required unless it is MAYBE" $ do
+    -- PYDANTIC-ROUTE-SPEC D4: no reader decodes a type with parameters, so
+    -- jl4-schema describes none. The names keep their rule below, on types that
+    -- take none.
+    it "jl4-schema: a type that takes a parameter is refused, naming the input and the type" $ do
+      let message = refusalOf (checked [] optionals)
+      message `shouldSatisfy` ("h.o: " `Text.isPrefixOf`)
+      message `shouldSatisfy` ("Optional" `Text.isInfixOf`)
+
     it "jl4-schema: required holds exactly the fields that cannot be null" $ do
-      let d = jsonDefinition (checked [] optionals) "Holder"
-          props = case KeyMap.lookup "properties" d of
-            Just (Aeson.Object ps) -> ps
-            _ -> error "no properties"
-          required = case KeyMap.lookup "required" d of
-            Just (Aeson.Array rs) -> [ t | Aeson.String t <- foldr (:) [] rs ]
-            _ -> []
-          field n = case KeyMap.lookup (Key.fromText n) props of
-            Just v -> v
-            Nothing -> error ("no field " <> show n)
+      let r = checked [] bare
+          (required, field) = requiredAndFields r "Holder"
       required `shouldBe` ["o", "w"]
       field "o" `shouldBe` Aeson.object [("$ref", "#/$defs/Optional")]
       field "w" `shouldBe` Aeson.object [("$ref", "#/$defs/maybe")]
       field "m" `shouldBe` Aeson.object [("anyOf", Aeson.toJSON [Aeson.object (jsonType "number"), Aeson.object (jsonType "null")])]
-      [ n | n <- ["o", "m", "w"], not (nullable (checked [] optionals) (field n)) ] `shouldBe` required
+      [ n | n <- ["o", "m", "w"], not (nullable r (field n)) ] `shouldBe` required
 
     it "the service: required holds the same fields, and each is its declared type" $ do
       let p = parameter (checked [] optionals) "h"
