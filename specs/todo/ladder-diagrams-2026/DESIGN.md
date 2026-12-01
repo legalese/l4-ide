@@ -1,6 +1,6 @@
 # Ladder Diagrams 2026 — Design Document
 
-**Status:** Draft v1, written design-first; much of it has since been built. §14 is the status board, and §22, §24's I-b and I-d, §25's "What was built", §26 and §27 each say what shipped.
+**Status:** Draft v1, written design-first; much of it has since been built. §14 is the status board, and §22, §24's I-b and I-d, §25's "What was built", §26 and §27 each say what shipped; §28 describes the code in the change that adds it.
 **Branch:** `mengwong/ladder-diagrams-3` · worktree `~/src/legalese/l4wt/ladder-diagrams-3`
 **Author of record:** Meng (design), drafted with Claude
 **Supersedes:** the Dagre + SvelteFlow layout path in `ts-shared/l4-ladder-visualizer`
@@ -1849,6 +1849,130 @@ They are fields of their own rather than `live` and `dead` because those are tex
 - **FLIP** does not animate a panel's own rectangle.
 - **The IDE does not draw panels.** The "Show decision graph" lens does not ask for expansions (`WHERE-INLINING-SPEC.md` §10.3).
   The panels are drawn today by `ts-shared/ladder-svg/standalone/playground.ts`, which `npm run playground` in `ts-shared/ladder-svg` serves (`standalone/serve.mjs`), with three example modules under `standalone/examples/`.
+
+## 28. Wrapping a leaf's label (`ViewSpec.leafWrap`)
+
+_Status: describes the code in the pull request that adds this section; verified 2026-12-01 against that branch (`ladder/leaf-label-wrap`), not against `unstable`._
+_Choices made without a ruling are marked "decided by Claude 2026-12-01, pending Meng's review"._
+
+A box is as wide as its label (§5, `leafBox`), and an encoded statute's own words make long labels.
+Only connective prose could wrap (§17, `straddle-wire`).
+Three pictures of encoded statutes (`pha-s11a.l4`, `ba-s8.l4`, `ba-s12.l4`), drawn with `estimateMetrics` and the `screen` palette, measured 2026-12-01:
+
+| decision (source file)                                                  | boxes | size, no wrapping |
+| ----------------------------------------------------------------------- | ----- | ----------------- |
+| the court may award enhanced damages under section 11A (`pha-s11a.l4`)  | 6     | 6,038 × 204       |
+| the person contravenes section 8(1) by providing a licensable service … | 7     | 5,109 × 301       |
+| the Authority may cancel or suspend the licence … under section 12(1)   | 9     | 1,788 × 663       |
+
+The first is an AND chain of six statute-worded conditions, one of them 1,455 px wide, and no laptop screen shows it well.
+The measurements were made on a render of each picture's `*.ladder.json` that is byte-identical to the SVG the picture was first drawn from (the SHA-256 recorded in its manifest), so "no wrapping" below is the picture as it was.
+
+### 28.1 The option
+
+`ViewSpec.leafWrap?: { maxTextWidth: number; maxLines: number }`, **absent by default**, in the same options object as `connectiveStyle` and `headAsSink`.
+Absent, every scene and every SVG is what it was, byte for byte (§28.4).
+`maxTextWidth` is in the units of the injected `TextMetrics`, pixels for the SVG target.
+
+- **What wraps.** The label of a box with role `leaf` whose whole text is wider than `maxTextWidth`.
+  A label that fits, a single word, and a `maxLines` below 2 (or not a number) are drawn as they always were.
+  A folded group's placeholder, the decision's own box (`headAsSink`), a call panel's name, connective text, the NOT label and the tags above a box do not wrap.
+- **Where it breaks.** At spaces, tabs and line breaks only (a no-break space, U+00A0, is not a break point, so `section 11A` typed with one stays together), so no word is split; runs of such white space between two lines become one space.
+  The layout uses the fewest lines, at least two and at most `maxLines`, in which every line is within `maxTextWidth`, and then the narrowest line width that still takes that many lines, so a three-line label does not end on a stub of two words.
+- **What it costs.** The lines are found by bisection, so the number of `TextMetrics.width` calls grows about with the number of words, not with the square or cube of it: 1,773 calls for a 200-word label (`estimateMetrics`, cap 220, four lines), 10,625 for 1,000 words, 19,310 for 1,700 words (about 10,000 characters, 31 ms).
+  The first version measured every run of words, which is 20,105 calls for 200 words and grows with the square of the count.
+  Two runs of words whose widths differ by less than a billionth count as the same width, so floating-point noise cannot cost a line.
+  Against that first version, with the option set, the Scene was identical on 40,936 layout, setting and metrics combinations under `estimateMetrics`; under a proportional metric 592 of 40,936 differed, every one a tie of that kind (the same widest line to a billionth, the same words, never more lines).
+- **When it cannot fit.** A label that needs more than `maxLines` lines takes `maxLines` lines at the narrowest width that holds its words, and its box is wider than `maxTextWidth`.
+  No word is dropped and there is no ellipsis.
+  A word is never split: one wider than `maxTextWidth` stays whole, and the box is at least as wide as that word (other words may share its line as far as the widest line of the split allows).
+- **The box.** Width is the widest line plus `2 × PAD_X`; height is `lines × lineHeight + 2 × PAD_Y`.
+  Every width and height comes from the same `TextMetrics` the box was always sized with, one call per candidate line, so the box and its lines cannot disagree.
+  Nothing else in the layout changed, because a box's ports are already on its vertical centre and a series, a stack of rungs and a NOT already read each child's `w` and `h`: a series centres on one wire, a stack leaves `GAP_PARALLEL` between rungs of unequal heights, and the NOT frame's bands stay symmetric.
+- **In the Scene.** The label stays **one** `text` prim with `text` the whole label.
+  When it wrapped it also carries `lines` (top to bottom) and `pitch` (the baseline distance, the metrics' line height); `at` is the box's centre.
+  A prim that did not wrap has neither key.
+  One prim per label keeps the click target, the FLIP key `label:<id>` and any carrier that reads only `text` as they were.
+- **In the SVG.** One `<text>` with one `<tspan x y>` per line, the block centred on the box; `svg.ts` measures and breaks nothing.
+  The weight look's thick half and the open connector (§6, §20) find a box by its middle, which is where the layout put the ports, so they meet a taller box unchanged.
+  The markup puts no space between the lines, so text selected and copied in a browser joins the last word of one line to the first of the next (checked in headless Chromium on s11A at 220 / 4: `…for astatutory tort…`); the whole label is the `<title>`, the first child of the `<text>`, for a reader of the markup, a screen reader and a hover tooltip.
+- **The character grid opts out**: `ASCII_GEOMETRY.LEAF_WRAP` is `false`, as an infinite `STRADDLE_MIN_WIDTH` switches off the wrapping of connectives, because a box there is three rows tall.
+  Mermaid reads the `FunDecl`, not the Scene, and never saw labels wrapped.
+
+Decided by Claude 2026-12-01, pending Meng's review: the option lives in `ViewSpec` (every host already passes one; the Scene and the SVG take no new input), and the character grid opts out through `Geometry` because the grid cannot show a second line.
+No host in this tree sets the option yet; the three pictures above come from a renderer outside this repository, which has to pass it.
+
+### 28.2 Measured, on the three pictures
+
+Picture size in pixels, width × height, light look, `estimateMetrics`; the first column is the cap `maxTextWidth` / `maxLines`:
+
+| setting | s11A (6 boxes) | s8(1) (7 boxes) | s12(1) (9 boxes) |
+| ------- | -------------- | --------------- | ---------------- |
+| none    | 6,038 × 204    | 5,109 × 301     | 1,788 × 663      |
+| 160 / 3 | 2,542 × 243    | 2,373 × 380     | 910 × 976        |
+| 160 / 4 | 2,079 × 262    | 2,091 × 419     | 792 × 1,133      |
+| 220 / 3 | 2,542 × 243    | 2,444 × 380     | 910 × 976        |
+| 220 / 4 | 2,126 × 262    | 2,209 × 419     | 855 × 1,074      |
+| 280 / 3 | 2,542 × 243    | 2,530 × 380     | 973 × 918        |
+| 280 / 4 | 2,306 × 243    | 2,365 × 399     | 973 × 1,016      |
+
+**The cap is not what sets the width of s11A.**
+Its longest label is about 1,427 px of text, more than three or four lines of 280 px can hold, so in all six settings that label takes `maxLines` lines at the narrowest width that holds it (486 px of text on three lines, 376 on four), and the picture's width follows `maxLines`, not the cap.
+More lines help slowly: 280 / 5 gives 2,165 × 258, 280 / 6 gives 2,087 × 278 (nothing needs a seventh line), and 220 / 8 gives 1,828 × 317 with boxes up to 177 px tall.
+No setting of this option alone brings the six-condition chain inside a laptop's width.
+
+Decided by Claude 2026-12-01, pending Meng's review: the rule for a label that cannot fit.
+The simplest rule, and the one first asked for, is to put the words that do not fit on the last line.
+That gives s11A the widths below (computed from the unwrapped scene, because a series is as wide as its boxes added up; same estimator), against 2,079 to 2,542 for the even split above, and one very wide last line in each box:
+
+| setting | rest on the last line | even split |
+| ------- | --------------------- | ---------- |
+| 160 / 3 | 4,266                 | 2,542      |
+| 220 / 3 | 3,757                 | 2,542      |
+| 280 / 3 | 3,498                 | 2,542      |
+| 160 / 4 | 3,420                 | 2,079      |
+| 220 / 4 | 3,028                 | 2,126      |
+| 280 / 4 | 3,012                 | 2,306      |
+
+The even split keeps every statement the brief made (never a dropped word, a wider box when the words need it, no ellipsis); it changes only which line carries the surplus.
+Reverting to the literal rule is a change to `wrapLabel` alone.
+
+**Read in a browser.**
+Each of the 21 pictures above (three decisions, no wrapping and six settings each, light look) was drawn in headless Chromium with the installed Georgia, the font the SVG names, and every line's laid-out width, every box and every pair of lines checked: no line is wider than its box, none leaves the box vertically, no two lines overlap and no line crosses another box.
+The estimator over-measures Georgia's lowercase text, by 1.25 to 1.35 times on the 22 labels of the three unwrapped pictures (measured with the browser's own `getComputedTextLength` against the box width less its padding), so these boxes have slack: the tightest wrapped line ends 13 px inside its padding.
+The sizes in this section are the estimator's; a host that lays out with `canvasMetrics`, as `LadderController` does by default, measures the real font and draws the same pictures narrower, while one that lays out with the estimator keeps these widths.
+Looked at in the PNG at 1:1: s11A at 220 / 4 (the text is centred in each box and the short boxes sit on the same wire as the tall ones) and s12(1) at 220 / 4 (unequal rungs stacked a clean gap apart); the others were checked by the measurements above, not by eye.
+With current shown, the thick half of a TRUE box runs from the box's middle up, round and down to its middle, as it does on a short box.
+
+**Where the estimator is not enough.**
+`estimateMetrics` is a character count, 0.56 em a character, so it is generous for lowercase Georgia (above) and short for capitals and wide letters such as M and W.
+A sample of three labels, one in capitals, one of `WWW MMM …` and one of wide lowercase, clipped in two of three boxes unwrapped (by up to 168 px) and in four of eleven lines wrapped at 220 / 4 (by up to 48 px).
+Wrapping does not fix a metrics error, it only shortens the lines it applies to; in a browser `canvasMetrics` measures the real font, and the layout calls whichever `TextMetrics` it is given.
+
+### 28.3 What it does not do
+
+- **A long AND still runs wide.** 2,079 to 2,542 px for the six conditions of s11A is better than 6,038 and still wider than most screens.
+  Folding a series into a second row (a serpentine), or letting a reader choose a smaller type, is a separate and larger feature: it changes where ports and wires go, which this change does not.
+  Not built.
+- **It does not choose `maxLines`.** There is no automatic setting that fits a screen.
+- **Top-to-bottom orientation** was checked for overlap only (a test), and §27.3's note that the series zig-zag there still stands.
+  A rule with a seam (`IMPLIES`) drawn top to bottom puts a wire end on the side of a box away from the box's middle, and a wrapped box, being taller, shows it more: in 1,996 random top-to-bottom layouts (seed 77), 3 had such an end with wrapping off and 7 with `maxTextWidth: 160, maxLines: 3`, and all 10 were rules with a seam; no layout without one had any.
+  The cause, traced on one of the 10: `measureImplies` joins the scope, the seam and the requirement along one horizontal axis at the rule's middle, as in the left-to-right drawing, and the wire to the requirement ends at the requirement block's left edge at that height; the requirement is measured top to bottom, where a series' ports are at its first and last boxes and not at its left edge, so that point lands on the side of whichever box has the block's left edge there (here a wrapped box 20 px below its own middle, the stack's real in-port being a box above).
+  The option does not cause it and does not fix it; a rule with a seam is not designed for top to bottom yet.
+- **Fold placeholders, the head box, panel names and the OR heading do not wrap**, though each can be as long as a leaf's label.
+- **Copy and paste** from a wrapped SVG joins the words at the line ends (§28.1); the title carries the whole label, but a selection does not read it.
+
+### 28.4 How it was checked
+
+- **Default off is byte-identical.**
+  The previous build (`unstable` at `b2282fd48`) and this one were run over 10,848 layouts: the 848 that the two packages' test suites draw in pixels with `estimateMetrics` (every `layout()` call they make, recorded on the base tree), 6,000 seeded series rungs and 4,000 seeded random trees (every node kind, both orientations, all four connective styles, every knob, labels of 1 to 40 words).
+  The Scene compared equal with `deepStrictEqual`, which sees an `undefined` key that JSON hides, the SVG text of six looks (light, dark and ink, each in the weight and the outline form) matched, and 1,209 ASCII renderings (600 and 600 seeded, and the 9 the tests make) matched: 0 moved.
+  A second run, over the 848 and 16,000 random trees of another seed, moved nothing either (16,848 layouts).
+  The option set to a cap nothing reaches, and to `maxLines: 1`, left every one of the 10,848 scenes equal too, and the character grid with the option set left 1,209 ASCII renderings equal.
+  As a positive control, `maxTextWidth: 120, maxLines: 3` wrapped 31,718 boxes in 4,023 of the layouts.
+  Four deliberate changes planted in a copy were each caught: a 0.01 px height on the default path (10,826 scenes), a 0.1 px baseline shift on an unwrapped label (65,088 SVGs), a wrap that ignores the cap (4,087 scenes) and a grid that no longer opts out (596 renderings).
+- **Tests.** 20 in `ladder-core/test/leaf-wrap.test.ts` and 10 in `ladder-svg/test/leaf-wrap.test.ts`: the breaking, the overflow, an unbreakable word, an infinite or huge `maxLines` and a cap of zero or below (which used to hang), a no-break space, the bound on width calls for a 1,000-word label, the title carrying the whole label, a fitting label, no word lost under 400 random labels and two metrics, the narrowest split against brute force, heights in a series, a stack of unequal rungs, a NOT round a wrapped box and a NOT frame round a group holding one, a ghost's tag, the leaf-only scope, top-to-bottom, the absence of any stray key, the character grid, the tspans, the weight look's half line, the open connector and FLIP.
+  Twenty-one deliberate breaks of the source were made in a copy, against the first 26 tests (the tests added later were each checked against a deliberate break: the hang test fails by timeout on the code it fixes, and the no-break space test, the title test and the width-call bound each fail on a break of what they guard): twenty are caught by these tests, and the twenty-first, dropping the leaf-only guard in `leafBox` alone, is not, because the call site for a folded group also passes no option (the guard is a second lock; with the call site changed too the test fails).
 
 ---
 

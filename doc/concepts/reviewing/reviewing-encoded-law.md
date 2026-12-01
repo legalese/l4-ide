@@ -229,6 +229,17 @@ A faint tint behind the box says the same thing a second time, and an answer tha
 The thick line is as heavy as the wire that carries current, so a path that conducts reads at a glance.
 A figure printed in black and white, like the one above, keeps a thin outline on every box.
 
+**A box is as wide as the words in it, so a condition that quotes a statute at length draws a very wide box, and a chain of six of them runs off the screen.**
+The ladder library has an option, `leafWrap`, that sets the words of a box on several lines: `maxTextWidth` is how wide a line may be, and `maxLines` is how many lines a box may take.
+It is for programs that draw figures with the library; the web apps and the IDE do not offer it yet, so the figures you meet there are drawn without it.
+The option is off unless a program asks for it, so a figure drawn without it does not change.
+Lines break only between words and no word is ever left out; a long label takes the fewest lines that fit the limit, and the words are shared out evenly among them.
+If the words will not fit in the lines allowed, the box takes that many lines and is wider than the limit asked for, and a single word longer than the limit is kept whole.
+A taller box stays level with its neighbours: the wire still enters and leaves at the middle of its side, and boxes of different heights in an OR are stacked with a clear gap.
+Only the boxes of conditions are set this way; the heading of a group, a folded group's box and the connective words are drawn as before.
+This makes a figure narrower and taller, not small: one chain of six statute-worded conditions went from 6,038 to between 2,079 and 2,542 pixels wide with a line limit of 160 to 280 pixels and three or four lines, and a long chain of conditions still runs wide.
+Two more limits: a figure drawn as text, in the character grid, ignores the option, and text selected and copied out of a wrapped figure joins the last word of one line to the first word of the next, although the whole label is also attached to the box as its title.
+
 ## 7 · DMN, and our two engines
 
 **DMN (Decision Model and Notation)** is the OMG’s open standard for decision logic — think of it as the standardised, executable descendant of the decision tables you have been building your whole career. Two ideas carry most of it: **decision tables** (rows of conditions → outcomes, with an explicit “hit policy” saying how overlapping rows resolve) and the **DRG** (decision requirements graph: which decisions feed which). A five-minute skim of [Camunda’s DMN primer](https://camunda.com/dmn/) will feel like home; the [OMG spec](https://www.omg.org/spec/DMN/) is the reference.

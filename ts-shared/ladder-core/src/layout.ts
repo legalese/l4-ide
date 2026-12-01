@@ -28,6 +28,7 @@ import type {
   Flow,
   Implies,
   Grounding,
+  LeafWrap,
   Orient,
 } from "./types.js";
 import type { Verdict } from "@repo/boolean-analysis";
@@ -75,6 +76,10 @@ export interface Geometry {
   PANEL_PAD_Y: number; // room above and below the contents, past the name band
   PANEL_LABEL: number; // the name band at the top (and its mirror at the bottom)
   PANEL_FONT: number; //  the name's type size
+  /** `false` on a substrate whose boxes cannot hold a second line of label (the character
+   *  grid: a box is three rows tall): `ViewSpec.leafWrap` is then ignored, as an infinite
+   *  `STRADDLE_MIN_WIDTH` switches off the wrapping of connectives. Absent means allowed. */
+  LEAF_WRAP?: boolean;
 }
 
 /** The otiose tag's type size: the one place it is written. `leafBox` sets the tag's `size`
@@ -599,6 +604,115 @@ function foldLabel(e: And | Or): string {
   return e.$type === "And" ? `ALL of ${n}` : `ANY of ${n}`;
 }
 
+/**
+ * Break a leaf's label at its spaces onto at most `wrap.maxLines` lines (DESIGN §28), or
+ * `undefined` when it is to be drawn on one line as it always was: it is no wider than
+ * `wrap.maxTextWidth`, or it is one word, or `maxLines` is under 2.
+ *
+ * Every width comes from `tm`, the same metrics the box is sized with, so the box and its
+ * lines cannot disagree: the box is the widest line plus the padding. (Under
+ * `estimateMetrics` that is a character count; the SVG typesets in a real font, which the
+ * browser's `canvasMetrics` measures.)
+ *
+ * The lines are as even as the words allow. The fewest lines that fit the cap are used, and
+ * the cap is then tightened to the narrowest that still takes that many, so a label of three
+ * lines' worth does not end on a stub of two words. A label that needs more than `maxLines`
+ * lines under the cap takes `maxLines` lines at the narrowest width that holds it: its box
+ * is wider than the cap, and no word is dropped. A word is never split, so the box is at
+ * least as wide as its widest word, however narrow the cap, and the other words may share its
+ * line as far as the widest line of the split allows.
+ */
+function wrapLabel(
+  label: string,
+  tm: TextMetrics,
+  size: number,
+  wrap: LeafWrap,
+): string[] | undefined {
+  const maxLines = Math.floor(wrap.maxLines);
+  if (!(maxLines >= 2) || !(tm.width(label, size) > wrap.maxTextWidth))
+    return undefined;
+  // ASCII white space only: a no-break space (U+00A0) is not a break point, so `section 11A`
+  // typed with one stays together.
+  const words = label.split(/[ \t\n\r\f\v]+/).filter(Boolean);
+  const m = words.length;
+  if (m < 2) return undefined;
+  const runs = new Map<number, number>();
+  const run = (i: number, j: number): number => {
+    const key = i * (m + 1) + j;
+    let w = runs.get(key);
+    if (w === undefined) {
+      w = tm.width(words.slice(i, j).join(" "), size);
+      runs.set(key, w);
+    }
+    return w;
+  };
+  // Where the line that starts at word `i` ends under a cap: the most words that fit, and
+  // at least one. A run is no narrower than a shorter run with the same start, so the end
+  // is found by bisection, a handful of widths and not one for every word of the line.
+  const reach = (i: number, cap: number): number => {
+    if (run(i, m) <= cap) return m;
+    let lo = i + 1; // taken, even if that word alone is wider than the cap
+    let hi = m; // over the cap
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (run(i, mid) <= cap) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+  // Greedy fill under a cap: the fewest lines that hold the words with none wider than
+  // the cap, except that a word wider than the cap is a line of its own.
+  const fill = (cap: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let i = 0; i < m; ) {
+      const j = reach(i, cap);
+      out.push([i, j]);
+      i = j;
+    }
+    return out;
+  };
+  const widest = Math.max(...words.map((_, i) => run(i, i + 1)));
+  // No label takes more lines than it has words, so a huge `maxLines` (even Infinity) ends
+  // at one word to a line.
+  const limit = Math.min(maxLines, m);
+  // The fewest lines under the cap, at least two; or `limit` when even that is too many, or
+  // when a word is wider than the cap and no line can be.
+  let n = limit;
+  if (wrap.maxTextWidth >= widest) {
+    const k = fill(wrap.maxTextWidth).length;
+    if (k <= limit) n = Math.max(2, k);
+  }
+  // The narrowest cap that still takes `n` lines. `fill` never needs more lines as the cap
+  // grows, so bisect between the widest word, the least any cap can be, and the whole label
+  // on one line, which takes one line. It stops when the two are a billionth apart, and the
+  // lines are those of the wider of them, which are the lines of the narrowest cap itself
+  // unless two runs of words differ in width by less than that.
+  let lo = widest;
+  let hi = run(0, m);
+  if (fill(lo).length <= n) hi = lo;
+  else
+    for (let k = 0; k < 64 && hi - lo > 1e-9 * Math.max(1, hi); k++) {
+      const mid = (lo + hi) / 2;
+      if (fill(mid).length <= n) hi = mid;
+      else lo = mid;
+    }
+  const lines = fill(hi).map(([i, j]) => words.slice(i, j).join(" "));
+  // Guard for a metrics whose widths are not monotone in the words: never more than
+  // `maxLines` lines, and the surplus joins the last, so no word goes missing.
+  if (lines.length > maxLines)
+    lines.splice(
+      maxLines - 1,
+      lines.length,
+      lines.slice(maxLines - 1).join(" "),
+    );
+  return lines.length > 1 ? lines : undefined;
+}
+
+/** The leaf-wrapping option as this layout reads it: the view's, unless the geometry's
+ *  substrate cannot hold a second line (`Geometry.LEAF_WRAP`). */
+const leafWrapOf = (ctx: Ctx): LeafWrap | undefined =>
+  ctx.k.LEAF_WRAP === false ? undefined : ctx.vs.leafWrap;
+
 /** A box for a leaf (click cycles its value) or a folded placeholder (click cycles
  *  the parent's OVERRIDE value; a ▸ caret expands it). DESIGN §19. */
 function leafBox(
@@ -612,17 +726,29 @@ function leafBox(
   /** The small line above the box, when the value is not simply a given fact:
    *  a TYPICALLY presumption from the source, or an assumption from the reader. */
   tag?: { text: string; kind: "typically" | "assumed" },
+  /** Word-wrap the label of a LEAF (`ViewSpec.leafWrap`); a placeholder never wraps. */
+  wrap?: LeafWrap,
 ): Measured {
   const { FONT, PAD_X, PAD_Y, CARET_PAD, TAG_RISE } = k;
   const caretW = role === "placeholder" ? tm.width("▸", FONT) + CARET_PAD : 0;
+  // `lines` is set only when the label wrapped; everything below that reads it is then the
+  // old arithmetic with one line replaced by several, so an unwrapped box is as it was.
+  const lines =
+    wrap && role === "leaf" ? wrapLabel(label, tm, FONT, wrap) : undefined;
+  const lineH = tm.lineHeight(FONT);
+  const textW = lines
+    ? Math.max(...lines.map((l) => tm.width(l, FONT)))
+    : tm.width(label, FONT);
   // An eliminable box is at least as wide as its tag. The tag is centred over the box, and
   // a tag wider than the box overhangs it into the lanes where the fan curves arrive and
   // leave, and into the tag of the next ghost along a series.
   const w = Math.max(
-    caretW + tm.width(label, FONT) + 2 * PAD_X,
+    caretW + textW + 2 * PAD_X,
     state === "eliminable" ? tm.width(OTIOSE_TAG_TEXT, OTIOSE_TAG_SIZE) : 0,
   );
-  const h = tm.lineHeight(FONT) + 2 * PAD_Y;
+  // The ports stay on the box's own vertical centre, which every wire and every neighbour
+  // centres on, so a taller box needs nothing else from the series or the stack it is in.
+  const h = (lines ? lineH * lines.length : lineH) + 2 * PAD_Y;
   return {
     w,
     h,
@@ -663,6 +789,8 @@ function leafBox(
         // The words are the box for clicking: the label is a sibling of the rect, not a child,
         // so delegation (`closest("[data-value]")`) misses a click on it unless it carries the act.
         act: { t: "value", id },
+        // A wrapped label stays ONE text, centred on the box, and says how it breaks.
+        ...(lines ? { lines, pitch: lineH } : {}),
       });
       if (state === "eliminable")
         out.push({
@@ -1039,6 +1167,7 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
       k,
       declared || assumed || withheld,
       tag,
+      leafWrapOf(ctx),
     );
   }
 
