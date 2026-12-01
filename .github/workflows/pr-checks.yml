@@ -2036,11 +2036,17 @@ jobs:
       # module, so a queue upload would be a second copy of the same bytes.
       # Queue runs would not collide on the name, since each run has its own
       # artifact namespace: this is about storage, not names. The `push` run
-      # can be cancelled or fail (3 of the last 100 on unstable were, measured
-      # 2026-12-01), and then that commit has no artifact.
+      # can be cancelled or fail; the commit then has an artifact only if the
+      # WASM job itself got as far as the upload.
       #
-      # Limit: a push that touches no `haskell` path runs no WASM job, so it
-      # makes no artifact, and once the last one is 14 days old there is none.
+      # Limits. On a pull request, a change that touches no `haskell` path runs
+      # no WASM job, so it makes no artifact. On a push to unstable the `changes`
+      # job compares unstable with main (its log says "Changes will be detected
+      # between main and unstable"), so the WASM job ran on 99 of the last 100 push
+      # runs there (measured 2026-12-01); for a push to main the filter compares
+      # with the previous commit, which was not measured. An artifact is gone 14
+      # days after its run, and a later push builds a later commit: it does not
+      # renew the artifact of an earlier one.
       #
       # These two steps run only when every step above succeeded (the default
       # `success()`), which is why they sit after the load test.
