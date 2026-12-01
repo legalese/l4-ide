@@ -70,9 +70,9 @@ data SchemaRefusal = SchemaRefusal
 
 -- | What the generator knows about the types of a module and of everything it
 -- imports. Every declaration is keyed by the 'Unique' of its name, not by the
--- name as it was written: a type reached through a section qualifier, an @AKA@
--- alias or another module's namespace is the one declaration it refers to, and
--- two declarations that share a name stay two.
+-- name as it was written: a type reached through a section qualifier or an
+-- @AKA@ alias is the one declaration it refers to, and two declarations that
+-- share a name stay two.
 data SchemaContext = SchemaContext
   { ctxDeclares :: !(Map Unique (Declare Resolved))
   , ctxAssumed :: !(Set Unique)
@@ -215,10 +215,11 @@ schemaTypeToFields = \case
   descField = maybe [] (\d -> ["description" .= d])
 
 -- | The pointer to a definition. The key is escaped as RFC 6901 requires
--- (@~@ as @~0@, @/@ as @~1@), and then @%@ as @%25@ and @#@ as @%23@, because
--- a raw @%@ stops a validator compiling the schema and a raw @#@ stops
--- @datamodel-codegen --strict-refs@ resolving it. Every other character is
--- written as it is. The definition itself is keyed by the raw name.
+-- (@~@ as @~0@, @/@ as @~1@), and then @%@ as @%25@ and @#@ as @%23@. The
+-- reason for the last two is PYDANTIC-ROUTE-SPEC D2's, measured by that spec's
+-- red team and not re-run here: a raw @%@ stops ajv compiling the schema, and a
+-- raw @#@ makes @datamodel-codegen --strict-refs@ exit 2. Every other
+-- character is written as it is. The definition itself is keyed by the raw name.
 refPointer :: Text -> Text
 refPointer key = "#/$defs/" <> Text.concatMap escape key
  where
@@ -348,9 +349,12 @@ isMaybeOrOptionalType ctx ty = case expandSynonymsWith (lookupDeclare ctx) ty of
 
 -- | The types that have no JSON form: no JSON value is a valid one, whatever
 -- the rule does with it. An opaque type (a bodiless @DECLARE@), an @ASSUME T IS
--- A TYPE@ name, a synonym for one, a record with a required field of one, and
--- a choice type every alternative of which has one. The least set with those
--- properties, found by adding until nothing is added.
+-- A TYPE@ name, a synonym for one, and a record with a required field of one.
+-- The least set with those properties, found by adding until nothing is added.
+--
+-- A choice type with a payload field of such a type is not in it: its
+-- alternatives are not read here, and the field is refused where the walk
+-- reaches it ('walkField'), as any other position that cannot hold one is.
 noFormTypes :: SchemaContext -> Set Unique
 noFormTypes ctx = grow start
  where
@@ -377,9 +381,7 @@ noFormTypes ctx = grow start
         OpaqueDecl _ -> True
         SynonymDecl _ body -> typeHasNoForm known body
         RecordDecl _ _ fields -> any (requiredWithNoForm known) fields
-        EnumDecl _ constructors ->
-          not (null constructors)
-            && all (\(MkConDecl _ _ fields) -> any (requiredWithNoForm known) fields) constructors
+        EnumDecl _ _ -> False
 
   requiredWithNoForm known (MkTypedName _ _ ty mTypically _) =
     isNothing mTypically

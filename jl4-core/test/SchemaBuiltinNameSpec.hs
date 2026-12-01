@@ -626,6 +626,21 @@ spec = describe "a type named like a builtin" $ do
         message `shouldSatisfy` ("h: " `Text.isPrefixOf`)
         message `shouldSatisfy` ("Holder" `Text.isInfixOf`)
 
+      it "makes a synonym for it a type with no JSON form too" $ do
+        let source = Text.unlines
+              [ declaration
+              , "DECLARE Gadget IS A Widget"
+              , ""
+              , "@export default reads a MAYBE of a synonym for a type no JSON value can be"
+              , "GIVEN m IS A MAYBE Gadget"
+              , "GIVETH A NUMBER"
+              , "f m MEANS 1"
+              ]
+            message = refusalOf (checked [] (inputOf [declaration, "DECLARE Gadget IS A Widget"] "A Gadget"))
+        jsonProperty (checked [] source) "m" `shouldBe` Aeson.object [("type", "null"), ("x-l4-opaque", Aeson.String "Gadget")]
+        message `shouldSatisfy` ("x: " `Text.isPrefixOf`)
+        message `shouldSatisfy` ("Gadget" `Text.isInfixOf`)
+
       it "a MAYBE of it is null, and a LIST OF it is empty, and neither has a definition" $ do
         let r = checked [] (withWidget declaration)
             opaque n = Aeson.String n
@@ -648,6 +663,20 @@ spec = describe "a type named like a builtin" $ do
           , ("items", Aeson.object [("type", "null"), ("x-l4-opaque", opaque "Widget")])
           ]
         definitionNames r `shouldBe` []
+
+    it "a payload field of a choice type that needs one is refused where the walk reaches it" $ do
+      let source = Text.unlines
+            [ "DECLARE Widget"
+            , "DECLARE Cover IS ONE OF Basic, Comprehensive HAS part IS A Widget"
+            , ""
+            , "@export default reads a cover"
+            , "GIVEN c IS A Cover"
+            , "GIVETH A NUMBER"
+            , "f c MEANS 1"
+            ]
+          message = refusalOf (checked [] source)
+      message `shouldSatisfy` ("c.part: " `Text.isPrefixOf`)
+      message `shouldSatisfy` ("Widget" `Text.isInfixOf`)
 
     it "a type variable is refused" $ do
       let source = Text.unlines
