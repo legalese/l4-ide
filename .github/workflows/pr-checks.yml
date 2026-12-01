@@ -2024,6 +2024,47 @@ jobs:
           echo "- **Binary Size:** ${WASM_SIZE_MB} MB" >> $GITHUB_STEP_SUMMARY
           echo "- **Status:** All tests passed" >> $GITHUB_STEP_SUMMARY
 
+      # Keep the module this job just built, so a contributor can download a
+      # WASM that has been optimised and has passed the load test above instead
+      # of installing the toolchain and building one. The layout and the
+      # `<YYYYMMDD>-<sha8>` version are those of the `build-wasm` job in
+      # main-tag.yml, so anything that reads one artifact reads the other.
+      #
+      # Limit: a push that touches no `haskell` path runs no WASM job, so it
+      # makes no artifact, and once the last one is 14 days old there is none.
+      #
+      # These two steps run only when every step above succeeded (the default
+      # `success()`), which is why they sit after the load test.
+      - name: Prepare WASM artifact
+        id: wasm-artifact
+        run: |
+          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          mkdir -p wasm-artifacts
+          cp "$WASM_PATH" wasm-artifacts/jl4-core.wasm
+          cp dist-newstyle/jl4-wasm.mjs wasm-artifacts/jl4-core.mjs
+
+          VERSION="$(date -u +%Y%m%d)-${GITHUB_SHA:0:8}"
+          echo "$VERSION" > wasm-artifacts/version.txt
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "- **Artifact:** \`jl4-wasm-$VERSION\` (kept 14 days)" >> "$GITHUB_STEP_SUMMARY"
+
+      # `overwrite: true` in case a re-run conflicts. An artifact name is unique
+      # within one workflow run, and the action fails an upload whose name
+      # already exists (its own `overwrite` input says so), so re-running this
+      # job in the same run on the same UTC day could fail AFTER a green build.
+      # With it, the second attempt replaces the first one's artifact. Not
+      # observed in this repository and not tested: it needs such a re-run.
+      # A different day gives a different name, and a different run has its own
+      # namespace.
+      - name: Upload WASM artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: jl4-wasm-${{ steps.wasm-artifact.outputs.version }}
+          path: wasm-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
       # `!cancelled()` reproduces `actions/cache`'s post-step behaviour exactly,
       # including its save-on-failure: the ONLY thing this change removes is the
       # write no run can read.

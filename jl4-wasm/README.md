@@ -101,6 +101,27 @@ Optimization results:
 
 The `-Oz` level reduces the binary from 42 MB to ~10 MB. With HTTP compression (gzip/brotli), the transfer size is typically 3-4 MB.
 
+## Getting a Build from CI
+
+If you only want to run or test a module, you do not have to install the toolchain and build one.
+The `WASM Build & Test` job of the `PR Checks` workflow builds it, optimises it with `wasm-opt -Oz`, checks that it loads and exports the five functions listed below, and then uploads it as a workflow artifact named `jl4-wasm-<YYYYMMDD>-<sha8>`.
+
+- **What is in it:** `jl4-core.wasm`, `jl4-core.mjs` and `version.txt` (the version string again), the same three files under the same name as the artifact of the manual release workflow `main-tag.yml`.
+  That release publishes them as `jl4-core.wasm`, `jl4-core.mjs` and `wasm-version.txt`.
+- **Which runs make one:** every pull request into `main` or `unstable`, and every push to either branch, that changes a file the `haskell` filter of `.github/workflows/pr-checks.yml` lists: Haskell and cabal files, the L4 libraries, and that workflow file, among others.
+  A run that touches none of those skips the job and makes no artifact.
+- **Where to find it:** at the bottom of the run's summary page on GitHub (Actions, then the run, then Artifacts), where the job summary also prints its name.
+  From a terminal, `gh run list --repo legalese/l4-ide --workflow pr-checks.yml --branch unstable --event push` finds the latest push runs, and `gh run download <run-id> --repo legalese/l4-ide --name jl4-wasm-<version>` downloads one.
+  Downloading needs a GitHub login with read access to the repository, even though the repository is public.
+- **How long it lives:** 14 days from the run.
+  After that GitHub deletes it, so a push to `unstable` that is more than 14 days old has no artifact unless a later push rebuilt it.
+- **Which commit it is:** `<sha8>` is the first eight characters of the commit CI built.
+  On a pull request that is the merge commit GitHub makes of the branch into its target, not the branch tip, so it will not match `git log` on your branch.
+  The date is the day the job ran, not the commit's date.
+
+This is a build for trying a change, not a release.
+The releases cut from `main` carry their own copy of the module.
+
 ## Exported Functions
 
 The following functions are exported via GHC's JavaScript FFI:
