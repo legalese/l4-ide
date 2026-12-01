@@ -2030,6 +2030,15 @@ jobs:
       # `<YYYYMMDD>-<sha8>` version are those of the `build-wasm` job in
       # main-tag.yml, so anything that reads one artifact reads the other.
       #
+      # Not on merge_group: the queue's speculative commit is the commit that
+      # lands (run 'gh-readonly-queue/unstable/pr-906-…' and the `push` run that
+      # followed both ran at cc6019c99), and that `push` run uploads the same
+      # module, so a queue upload would be a second copy of the same bytes.
+      # Queue runs would not collide on the name, since each run has its own
+      # artifact namespace: this is about storage, not names. The `push` run
+      # can be cancelled or fail (3 of the last 100 on unstable were, measured
+      # 2026-12-01), and then that commit has no artifact.
+      #
       # Limit: a push that touches no `haskell` path runs no WASM job, so it
       # makes no artifact, and once the last one is 14 days old there is none.
       #
@@ -2037,6 +2046,7 @@ jobs:
       # `success()`), which is why they sit after the load test.
       - name: Prepare WASM artifact
         id: wasm-artifact
+        if: github.event_name != 'merge_group'
         run: |
           WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
           mkdir -p wasm-artifacts
@@ -2057,6 +2067,7 @@ jobs:
       # A different day gives a different name, and a different run has its own
       # namespace.
       - name: Upload WASM artifact
+        if: github.event_name != 'merge_group'
         uses: actions/upload-artifact@v6
         with:
           name: jl4-wasm-${{ steps.wasm-artifact.outputs.version }}

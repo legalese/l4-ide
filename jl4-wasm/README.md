@@ -110,6 +110,7 @@ The `WASM Build & Test` job of the `PR Checks` workflow builds it, optimises it 
   That release publishes them as `jl4-core.wasm`, `jl4-core.mjs` and `wasm-version.txt`.
 - **Which runs make one:** every pull request into `main` or `unstable`, and every push to either branch, that changes a file the `haskell` filter of `.github/workflows/pr-checks.yml` lists: Haskell and cabal files, the L4 libraries, and that workflow file, among others.
   A run that touches none of those skips the job and makes no artifact.
+  The merge queue's own run makes none either, because the push that follows it builds the same commit; if that push run is cancelled or fails, that commit has none.
 - **Where to find it:** at the bottom of the run's summary page on GitHub (Actions, then the run, then Artifacts), where the job summary also prints its name.
   From a terminal, `gh run list --repo legalese/l4-ide --workflow pr-checks.yml --branch unstable --event push` finds the latest push runs, and `gh run download <run-id> --repo legalese/l4-ide --name jl4-wasm-<version>` downloads one.
   Downloading needs a GitHub login with read access to the repository, even though the repository is public.
