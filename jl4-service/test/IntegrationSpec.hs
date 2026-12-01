@@ -19,7 +19,8 @@ import ControlPlane (DeploymentStatusResponse (..))
 import Logging (newLogger, newLoggerTo)
 import Options (Options (..))
 import Types
-import WebMCPPage (mkOriginTrialToken)
+import ExplorerPage (renderExplorerPageBS)
+import WebMCPPage (RawJs (..), mkOriginTrialToken, renderOrgWebMCPScript)
 import L4.FunctionSchema (Parameter (..), Parameters (..))
 
 import Control.Monad (forM, forM_, guard, unless, when)
@@ -2831,6 +2832,18 @@ spec = describe "integration" do
       Maybe.isNothing (mkOriginTrialToken "") `shouldBe` True
       Maybe.isNothing (mkOriginTrialToken "abc def") `shouldBe` True
       Maybe.isNothing (mkOriginTrialToken (BS8.replicate 4097 'A')) `shouldBe` True
+
+  describe "WebMCP embed script loading" do
+    it "asks browser agents to wait while it registers its tools" do
+      let RawJs js = renderOrgWebMCPScript Nothing
+          script = Text.Encoding.decodeUtf8 (LBS.toStrict js)
+      script `shouldSatisfy` Text.isInfixOf "mc.waitForToolsUntil(promise);"
+      script `shouldSatisfy` Text.isInfixOf "waitForTools(toolsRegistered);"
+
+    it "is loaded in the explorer page's head, so it runs before the page has loaded" do
+      let page = Text.Encoding.decodeUtf8 (LBS.toStrict (renderExplorerPageBS Map.empty))
+          headPart = fst (Text.breakOn "</head>" page)
+      headPart `shouldSatisfy` Text.isInfixOf "<script src=\"/.webmcp/embed.js\"></script>"
 
   describe "deployments query params" do
     it "?functions=full includes parameters in listing" do

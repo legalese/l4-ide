@@ -447,7 +447,7 @@ Query parameters for `GET /deployments` (and `GET /deployments/{id}`; `scope` is
 - `?functions=none` — omit functions from metadata
 - `?scope=id1,id2` — filter to specific deployments
 
-The script registers tools based on the `data-tools` attribute. By default (`auto`), it registers per-rule tools if ≤ 20 rules, otherwise discovery tools (`search_rules`, `get_rule_schema`, `evaluate_rule`). File browsing tools (`list_files`, `read_file`, `search_identifier`, `search_text`) must be opted into explicitly via `file-tools` or `all`. Use comma-separated values to combine categories (e.g., `data-tools="rules,file-tools"`).
+The script registers tools based on the `data-tools` attribute. By default (`auto`), it registers per-rule tools if ≤ 10 rules, otherwise discovery tools (`search_rules`, `get_rule_schema`, `evaluate_rule`). File browsing tools (`list_files`, `read_file`, `search_identifier`, `search_text`) must be opted into explicitly via `file-tools` or `all`. Use comma-separated values to combine categories (e.g., `data-tools="rules,file-tools"`).
 
 #### Visibility Headers
 
@@ -486,6 +486,8 @@ While WebMCP is a Chrome origin trial, Chrome offers the API to a page only if t
   data-api-key="sk_live_xxx"
 ></script>
 ```
+
+Put the tag in the page's `<head>`, without `async` or `defer`. The script registers its tools only after it has fetched the deployments, so it asks browser agents to wait for them with `document.modelContext.waitForToolsUntil()` (Chrome 160 and later). Browsers honour that request only if the page makes it early in page load.
 
 **Configuration attributes:**
 
