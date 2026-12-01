@@ -984,15 +984,27 @@ function cubicAt(c: Curve, t: number): Pt {
     y: a * c.from.y + b * c.c1.y + d * c.c2.y + e * c.to.y,
   };
 }
-/** The rectangles a connector must not run through: every drawn box, NOT frame and panel. */
-function solidRects(prims: ScenePrim[]): Rect[] {
-  return prims.flatMap((q): Rect[] =>
-    q.kind === "box" || q.kind === "frame"
-      ? [q.rect]
-      : q.kind === "panel"
-        ? [{ x: q.at.x, y: q.at.y, w: q.w, h: q.h }]
-        : [],
-  );
+/** The rectangles a connector must not run through: every drawn box, NOT frame and panel,
+ *  and the N/A note beside an IMPLIES rule's lamps (the ink of the sentence as `tm` measures
+ *  it: it rises `ASCENT_RATIO` of its size above the baseline, which is the note's `at.y`,
+ *  and the rest of the size is its descent). */
+function solidRects(prims: ScenePrim[], tm: TextMetrics): Rect[] {
+  return prims.flatMap((q): Rect[] => {
+    if (q.kind === "box" || q.kind === "frame") return [q.rect];
+    if (q.kind === "panel") return [{ x: q.at.x, y: q.at.y, w: q.w, h: q.h }];
+    if (q.kind === "text" && q.tag === "note") {
+      const size = q.size ?? NOTE_SIZE;
+      return [
+        {
+          x: q.at.x,
+          y: q.at.y - ASCENT_RATIO * size,
+          w: tm.width(q.text, size),
+          h: size,
+        },
+      ];
+    }
+    return [];
+  });
 }
 /** Does the curve pass strictly inside any of the rectangles (1px inset, so a curve that
  *  merely touches an edge does not count)? */
@@ -1578,7 +1590,7 @@ function measureOr(e: Or, ctx: Ctx): Measured {
         const cx = ox + BUS_PAD + (colW - m.w) / 2; // <-- centered horizontally
         const p = m.emit(cx, y, buf);
         y += m.h;
-        return { node, m, p, buf, rects: solidRects(buf) };
+        return { node, m, p, buf, rects: solidRects(buf, tm) };
       });
       const lanes =
         panelLanes ||
@@ -1657,6 +1669,33 @@ function measureOr(e: Or, ctx: Ctx): Measured {
   };
 }
 
+/** The type size of the N/A note beside an IMPLIES rule's lamps, and the gap between the
+ *  lamp's edge and the note (also kept clear after the note's last character, so the next
+ *  thing on the rung's wire does not start on the note's ink). `measureImplies` reserves
+ *  room from them and `emit` draws from them, so the two cannot drift. */
+const NOTE_SIZE = 11;
+const NOTE_GAP = 7;
+const NA_NOTE = "N/A — the rule does not reach this case";
+/** …said differently when the scope is false only because unanswered atoms were read as
+ *  false: still N/A, but N/A on an assumption, and the note must not pass that off as a
+ *  finding. */
+const NA_NOTE_ON_READING = "N/A — on this reading of the unanswered facts";
+
+/**
+ * The N/A note an IMPLIES rule draws beside its lamps, or `undefined` when it draws none.
+ *
+ * N/A is not a stamp and not a path — it is BOTH LAMPS DARK, with the scope drawn in the
+ * dead ink. We only say so in words when current reached the rule and its scope is
+ * DEFINITIVELY open under the reading (a `?` scope is merely undetermined, and must not be
+ * reported as N/A). Both `measureImplies` (to reserve the room) and its `emit` (to draw)
+ * take the note from here.
+ */
+function naNote(e: Implies, ctx: Ctx): string | undefined {
+  const inE = !!ctx.em?.get(e.id)?.inE;
+  if (!inE || ctx.gvalues.get(e.scope.id) !== "FalseV") return undefined;
+  return ctx.values.get(e.scope.id) === "FalseV" ? NA_NOTE : NA_NOTE_ON_READING;
+}
+
 /** IMPLIES — the seam, the changeover, and the two sinks (DESIGN §25).
  *
  * ONE path: `[scope] ══MUST══▶ [requirement]`, then the requirement's verdict throws a
@@ -1674,8 +1713,18 @@ function measureImplies(e: Implies, ctx: Ctx): Measured {
   const r = measure(e.requirement, ctx);
   const seam = e.seam ?? "⇒";
 
+  // The N/A note is the one thing drawn beside the lamps that is not a lamp's label, and it
+  // is a sentence: far wider than the COIL_LABEL room, which is sized for "complies" and
+  // "in breach". So the room after the lamps is the wider of the two, and the note is
+  // reserved ONLY when it will be drawn. `note` is decided here, once, and `emit` below
+  // draws exactly this value, so the width reserved and the text drawn cannot drift.
+  const note = naNote(e, ctx);
   const lampsW = FORK_W + 2 * COIL_R + COIL_LABEL;
-  const w = s.w + SEAM_W + r.w + lampsW;
+  const noteReach =
+    note === undefined
+      ? 0
+      : FORK_W + 2 * COIL_R + NOTE_GAP + tm.width(note, NOTE_SIZE) + NOTE_GAP;
+  const w = s.w + SEAM_W + r.w + Math.max(lampsW, noteReach);
   // tall enough for the widest panel AND for the lamp pair to clear the axis
   const h = Math.max(s.h, r.h, 2 * (COIL_SEP + COIL_R + tm.lineHeight(FONT)));
   // A tag in the scope or the requirement reaches above the rule's own top edge unless the
@@ -1795,25 +1844,16 @@ function measureImplies(e: Implies, ctx: Ctx): Measured {
         id: e.id,
       });
 
-      // N/A is not a stamp and not a path — it is BOTH LAMPS DARK, with the scope drawn
-      // in the dead ink. We only say so in words when the scope is DEFINITIVELY
-      // open (a `?` scope is merely undetermined, and must not be reported as N/A).
-      if (inE && ctx.gvalues.get(e.scope.id) === "FalseV")
+      // The N/A note (`naNote` says when), in the room `measureImplies` reserved for it.
+      if (note !== undefined)
         out.push({
           kind: "text",
-          at: { x: coilX + COIL_R + 7, y: cy },
-          // …and say so when the "definitively" is the READER's doing rather than the
-          // facts'. A scope that is only false because unanswered atoms were read as
-          // false is still N/A — but N/A on an assumption, and the note must not pass
-          // that off as a finding.
-          text:
-            ctx.values.get(e.scope.id) === "FalseV"
-              ? "N/A — the rule does not reach this case"
-              : "N/A — on this reading of the unanswered facts",
+          at: { x: coilX + COIL_R + NOTE_GAP, y: cy },
+          text: note,
           anchor: "start",
           state: "inert",
           tag: "note",
-          size: 11,
+          size: NOTE_SIZE,
         });
 
       return { inPort: sp.inPort, outPort: { x: ox + w, y: cy } };

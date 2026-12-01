@@ -1694,6 +1694,47 @@ point (§25a), so its LIR has no seam and its partial-eval never sees one. It is
 in the IDE that is still the picture a user gets. The fix is not to retrofit a verdict into it; it is
 `ladder-core`, which is what this whole project is for.
 
+### 25.8 The N/A note has its own room
+
+When the scope is definitely false and current is shown, the rule draws a sentence to the right of the lamps: "N/A — the rule does not reach this case", or "N/A — on this reading of the unanswered facts" when the reading, not the facts, made the scope false.
+`measureImplies` reserves room for it, and only when it will be drawn: the wider of the lamps' own room (`COIL_LABEL`, 74 px, sized for "complies" and "in breach") and the note's, which is a 7 px gap, the sentence at 11 px as the injected text measurer sizes it, and a second 7 px gap.
+A rule that draws no note is exactly as wide as before, and so is one whose note is narrower than the lamp labels' room.
+The note is decided once, in `naNote`, and `emit` draws the value `measureImplies` reserved for, so the room and the text cannot drift.
+Before this the room was a fixed 74 px, so the sentence ran off the right edge of the picture, and, with the rule inside an OR or an AND, through the exit wire or under the next box.
+Inside an OR, the check that sends the fan into its bus lanes when a sprung connector would cross a box, frame or panel (the fan of §18) counts the note as solid too, so a sibling rung's connector that would have been drawn through the sentence takes the lanes instead.
+
+Decided by Claude 2026-12-01, pending Meng's review: the second 7 px gap, reserving the room by measuring, and counting the note as solid in the OR's check.
+Wrapping the sentence under the lamp would make the picture narrower but change its height and the lamp spacing.
+Wrapping it in place, between the lamps, needs no more height (the rule is at least 137 px tall and the lamps leave 62 px between them, room for two 11 px lines), but would still need about half the sentence's width, more than the 67 px the lamp labels leave.
+Shortening it would change two wordings that `grounding.test.ts` pins.
+None of the three was taken.
+
+What it does and does not do, measured on 2026-12-01 against the unmodified code, by my own differential (two seeds of 17,900 layouts, 5,758 and 5,566 of them drawing a note) and by an independent review's (four seeds of 600 random shapes, 1,481 of them drawing a note):
+
+- **A picture that draws no note does not change**: 12,142 and 12,334 scenes in mine and 919 of 919 in the review's, identical as Scene, six SVG looks and character grid.
+- **A scene that draws a note is wider, and an OR's routing can change**: the boxes, text and lamps are the same, but the lane wires and fan curves of an OR differ from the unmodified code's in 85 and 92 of 5,758 and 5,566 scenes (1.5% and 1.7%) in mine, and in 56 of 1,102 (5.1%) in the review's first three seeds (70 of 1,481, 4.7%, with the fourth; 3 of the 56 differ in order only), because the rung that holds the rule is wider.
+  The rate depends on how often a generator puts the rule inside an OR.
+- **The wider rule moves what sits beside it, and a few connectors cross something new**: in the review's four seeds, scenes in which a connector passes through a box, lamp, tag or label that it did not pass through before: 66 (3 left to right, 63 top to bottom); scenes in which one stops doing so: 232.
+  The OR check alone gains none and removes 9.
+  This is a different thing from the next two points, which count contacts with the note.
+- **No scene has a contact with the note that the unmodified code's scene lacked**: 0 of 5,758 and 0 of 5,566 in mine, and none in the review's, in either orientation.
+- **Left to right, a few contacts with the note remain.**
+  In the estimator layout 2 of the review's 1,481 note scenes: a connector overlaps the last 2 px and the last 4 px of the sentence, where another rung's connector converges on the note's row (the crossing check samples a connector at 64 points and insets 1 px, so a thin overlap can slip through).
+  Laid out with Chrome's Georgia and checked against the italic ink, 3 of the 11 scenes that ever had a connector through the note still touch its last 0 to 5 px, two of them in the italic overhang that the upright measure leaves outside the note's rectangle.
+  That is a known limit, and the rectangle is not widened here.
+  Before the OR check counted the note, 15 of the 1,481 had a connector through it (10 of the first 1,102); 4 of the 11 laid out in Georgia crossed the middle of the sentence.
+- **Top to bottom is not repaired**: the lamps hang off the requirement's out-port, which sits on its last box and not at the right edge of its block, so the picture keeps more room than the note needs (none when the requirement's boxes are equally wide, 11.8 px for the test rule, 0.47 of the requirement's width when its last box is much narrower than its widest), and the lamps and the note can sit on the requirement's own boxes, as before (§28.3).
+  In the review's first three seeds 29 of 327 top-to-bottom note scenes (41 with the fourth) have the note touching other ink, all of which the unmodified code's scene also had: 27 on the character grid, where the note covers wire characters, and 2 in pixels (a connector in one, a box in the other).
+  It is never short: no note ran past the edge of the picture in those 327.
+- **A value click can refit the view.**
+  Because the room is reserved only when the note is drawn, a click that makes the scope definitely false widens the picture (908 to 1,039 px for the test rule in Chrome with Georgia), and `LadderController` refits the view on a size change of more than 2%, which drops the reader's zoom and pan although its own comment says a value cycle must not yank the view (read, not run live).
+  Reserving the room whenever current reaches the rule would avoid it, at the price of a wider picture for every rule that has a scope.
+  The controller is not changed here.
+
+Limits of the measuring.
+`canvasMetrics` measures the text upright and the SVG draws it in italics: in Chrome with Georgia at 11 px the advance is 1.4 and 4.2 to 4.3 px wider than measured and the drawn box 1.8 and 4.6 to 4.7 px wider (first and second wording; two Chrome builds), so the second 7 px gap is thin but enough, with 2.3 to 2.4 px to spare at the tightest; that is about 2% of the sentence, so a longer wording or a larger size would use it up.
+The lamp labels' own room is not measured: lit "complies" and lit "in breach" (bold, 12 px) leave about 11 and 9 px of their 67 in the same browser and font.
+
 ---
 
 ## 26. The epistemic knobs — grounding, defaults, and provisionality **(SHIPPED)**
