@@ -70,6 +70,11 @@ const or = (args: IRExpr[], label?: string): IRExpr => ({
   args,
   label,
 });
+const not = (negand: IRExpr): IRExpr => ({
+  $type: "Not",
+  id: nid(),
+  negand,
+});
 
 /** A fresh copy of the rule from `implies.test.ts`, with the ids of the four leaves. */
 const mkRule = () => {
@@ -369,6 +374,140 @@ test("in an AND, the next box starts after the note, not under it", () => {
       `next box at ${next.rect.x}, the note ends at ${reachOf(n, EST)}`,
     );
   }
+});
+
+/* ---------------------------------------- a sibling's fan does not cross the note */
+
+/** An OR inside an AND inside an OR: the inner OR holds the rule and, as its other rung, a
+ *  taller OR of three. The rule's rung is the wider one, and the other rung's connector banks
+ *  across the column on its way to the OR's out-port, through the rule's note unless the OR
+ *  takes its bus lanes (found in review, in 10 of 1,800 random shapes; this is one of them,
+ *  cut down to what it needs). */
+const mkNested = () => {
+  const holder = leaf("holder");
+  const required = leaf("a served notice");
+  const within = leaf("within");
+  const rule: IRExpr = {
+    $type: "Implies",
+    id: nid(),
+    scope: holder,
+    requirement: required,
+  };
+  const fee = leaf("fee notice");
+  const filed = leaf("notice filed the charity fee Singapore");
+  const a = leaf("of side time");
+  const sibling = or([
+    fee,
+    filed,
+    and([a, leaf("filed time")], "filed the notice Singapore"),
+  ]);
+  const body = or([
+    leaf("Singapore within window"),
+    and([within, or([rule, sibling])]),
+  ]);
+  const rest: [NodeId, UBoolValue][] = [
+    [within.id, T],
+    [fee.id, F],
+    [filed.id, T],
+    [a.id, F],
+  ];
+  return { body, holder: holder.id, required: required.id, rest };
+};
+
+/** How many connectors pass through the ink of the note (rising 0.78 of its size above the
+ *  baseline, the rest below), sampled finely. */
+const curvesThroughNote = (s: Scene, cfg: Cfg): number => {
+  const n = noteOf(s);
+  const w = cfg.tm.width(n.text, n.size ?? 14);
+  const size = n.size ?? 14;
+  let through = 0;
+  for (const p of s.prims) {
+    if (p.kind !== "curve") continue;
+    for (let i = 1; i < 400; i++) {
+      const t = i / 400;
+      const u = 1 - t;
+      const x =
+        u * u * u * p.from.x +
+        3 * u * u * t * p.c1.x +
+        3 * u * t * t * p.c2.x +
+        t * t * t * p.to.x;
+      const y =
+        u * u * u * p.from.y +
+        3 * u * u * t * p.c1.y +
+        3 * u * t * t * p.c2.y +
+        t * t * t * p.to.y;
+      if (
+        x > n.at.x + 1 &&
+        x < n.at.x + w - 1 &&
+        y > n.at.y - 0.78 * size &&
+        y < n.at.y + 0.22 * size
+      ) {
+        through++;
+        break;
+      }
+    }
+  }
+  return through;
+};
+
+test("in an OR inside an AND inside an OR, no connector is drawn through the note", () => {
+  const definite = mkNested();
+  const s1 = draw(definite.body, EST, {
+    vals: [[definite.holder, F], ...definite.rest],
+  });
+  assert.equal(noteOf(s1).text, NOTE_DEFINITE);
+  assert.equal(curvesThroughNote(s1, EST), 0, "the definite wording");
+  const reading = mkNested();
+  const s2 = draw(reading.body, EST, {
+    vals: reading.rest,
+    grounding: "closed",
+  });
+  assert.equal(noteOf(s2).text, NOTE_ON_READING);
+  assert.equal(curvesThroughNote(s2, EST), 0, "the wording on a reading");
+});
+
+/** The rule beside a NOT in the inner OR, cut down from another shape in the review. The NOT
+ *  rung's connector reaches the note's height from the side. In the nest above the connector
+ *  climbs to the note's row from below, so a solid rectangle put under the text clears it
+ *  too; this shape pins that the rectangle is on the ink. */
+const mkBesideNot = () => {
+  const scope = leaf("days");
+  const rule: IRExpr = {
+    $type: "Implies",
+    id: nid(),
+    scope,
+    requirement: leaf("non-opening time notice side"),
+  };
+  const vehicle = leaf("vehicle");
+  const premises = leaf("premises on");
+  const body = or([premises, and([vehicle, or([rule, not(leaf("upper a"))])])]);
+  const vals: [NodeId, UBoolValue][] = [
+    [scope.id, F],
+    [vehicle.id, T],
+    [premises.id, F],
+  ];
+  return { body, vals };
+};
+
+test("beside a NOT in an OR, no connector is drawn through the note either", () => {
+  const b = mkBesideNot();
+  const s = draw(b.body, EST, { vals: b.vals });
+  assert.equal(noteOf(s).text, NOTE_DEFINITE);
+  assert.equal(curvesThroughNote(s, EST), 0);
+});
+
+test("the same nest with no note is drawn as it was before", () => {
+  // Measured on `unstable` before the change: 865.68 px wide, 49 prims (16 curves, 11
+  // wires). The bus lanes are taken only because a note stands in the way of a connector.
+  const q = mkNested();
+  const s = draw(q.body, EST, {
+    vals: [[q.holder, T], [q.required, T], ...q.rest],
+  });
+  assert.deepEqual(notes(s), []);
+  near(s.size.w, 865.68, "width");
+  assert.equal(s.prims.length, 49);
+  assert.equal(s.prims.filter((p) => p.kind === "curve").length, 16);
+  assert.equal(s.prims.filter((p) => p.kind === "wire").length, 11);
 });
 
 /* ------------------------------------------------------------------- the grid */

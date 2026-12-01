@@ -984,15 +984,27 @@ function cubicAt(c: Curve, t: number): Pt {
     y: a * c.from.y + b * c.c1.y + d * c.c2.y + e * c.to.y,
   };
 }
-/** The rectangles a connector must not run through: every drawn box, NOT frame and panel. */
-function solidRects(prims: ScenePrim[]): Rect[] {
-  return prims.flatMap((q): Rect[] =>
-    q.kind === "box" || q.kind === "frame"
-      ? [q.rect]
-      : q.kind === "panel"
-        ? [{ x: q.at.x, y: q.at.y, w: q.w, h: q.h }]
-        : [],
-  );
+/** The rectangles a connector must not run through: every drawn box, NOT frame and panel,
+ *  and the N/A note beside an IMPLIES rule's lamps (the ink of the sentence as `tm` measures
+ *  it: it rises `ASCENT_RATIO` of its size above the baseline, which is the note's `at.y`,
+ *  and the rest of the size is its descent). */
+function solidRects(prims: ScenePrim[], tm: TextMetrics): Rect[] {
+  return prims.flatMap((q): Rect[] => {
+    if (q.kind === "box" || q.kind === "frame") return [q.rect];
+    if (q.kind === "panel") return [{ x: q.at.x, y: q.at.y, w: q.w, h: q.h }];
+    if (q.kind === "text" && q.tag === "note") {
+      const size = q.size ?? NOTE_SIZE;
+      return [
+        {
+          x: q.at.x,
+          y: q.at.y - ASCENT_RATIO * size,
+          w: tm.width(q.text, size),
+          h: size,
+        },
+      ];
+    }
+    return [];
+  });
 }
 /** Does the curve pass strictly inside any of the rectangles (1px inset, so a curve that
  *  merely touches an edge does not count)? */
@@ -1578,7 +1590,7 @@ function measureOr(e: Or, ctx: Ctx): Measured {
         const cx = ox + BUS_PAD + (colW - m.w) / 2; // <-- centered horizontally
         const p = m.emit(cx, y, buf);
         y += m.h;
-        return { node, m, p, buf, rects: solidRects(buf) };
+        return { node, m, p, buf, rects: solidRects(buf, tm) };
       });
       const lanes =
         panelLanes ||
