@@ -2100,9 +2100,21 @@ jobs:
       #
       # These two steps run only when every step above succeeded (the default
       # `success()`), which is why they sit after the load test.
+      #
+      # Both have `continue-on-error: true`, decided by Claude 2026-12-01, pending
+      # Meng's review: "WASM Build & Test" is a REQUIRED check on unstable, and a
+      # hiccup of the artifact service (or a full artifact quota) must not turn
+      # it red after a green build. Per the docs, a step with `continue-on-error`
+      # that fails has outcome `failure` and conclusion `success`, so the job's
+      # result stays success; the step after the upload reads the outcomes and
+      # writes a warning annotation and a line in the job summary saying the
+      # artifact was not uploaded. `continue-on-error` covers a step that FAILS,
+      # not one that hangs, so both steps also have a 10-minute limit.
       - name: Prepare WASM artifact
         id: wasm-artifact
         if: github.event_name != 'merge_group'
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           WASM_PATH: ${{ steps.wasm-path.outputs.path }}
         run: |
@@ -2113,7 +2125,6 @@ jobs:
           VERSION="$(date -u +%Y%m%d)-${GITHUB_SHA:0:8}"
           echo "$VERSION" > wasm-artifacts/version.txt
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "- **Artifact:** \`jl4-wasm-$VERSION\` (kept 14 days)" >> "$GITHUB_STEP_SUMMARY"
 
       # `overwrite: true` in case a re-run conflicts. An artifact name is unique
       # within one workflow run, and the action fails an upload whose name
@@ -2124,7 +2135,10 @@ jobs:
       # A different day gives a different name, and a different run has its own
       # namespace.
       - name: Upload WASM artifact
-        if: github.event_name != 'merge_group'
+        id: wasm-upload
+        if: github.event_name != 'merge_group' && steps.wasm-artifact.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
         uses: actions/upload-artifact@v6
         with:
           name: jl4-wasm-${{ steps.wasm-artifact.outputs.version }}
@@ -2132,6 +2146,25 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           overwrite: true
+
+      # After the upload, so the line says what happened to it. `artifact-url`
+      # is an output of upload-artifact@v6 (empty if the upload failed); the
+      # step runs when the build was green (the default `success()`, and a step
+      # with `continue-on-error` that failed still counts as succeeded).
+      - name: Say what became of the WASM artifact
+        if: github.event_name != 'merge_group'
+        env:
+          PREPARE: ${{ steps.wasm-artifact.outcome }}
+          UPLOAD: ${{ steps.wasm-upload.outcome }}
+          VERSION: ${{ steps.wasm-artifact.outputs.version }}
+          URL: ${{ steps.wasm-upload.outputs.artifact-url }}
+        run: |
+          if [ "$UPLOAD" = success ]; then
+            echo "- **Artifact:** \`jl4-wasm-$VERSION\` (kept 14 days): $URL" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=WASM artifact not uploaded::The WASM built fine but its artifact was not uploaded (prepare: $PREPARE, upload: $UPLOAD). This check stays green; the outcomes are in the job summary."
+            echo "- **Artifact:** not uploaded (prepare: $PREPARE, upload: $UPLOAD)" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # `!cancelled()` reproduces `actions/cache`'s post-step behaviour exactly,
       # including its save-on-failure: the ONLY thing this change removes is the
