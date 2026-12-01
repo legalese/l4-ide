@@ -4,6 +4,7 @@
 -- type named like a builtin, declared here or imported, is that type.
 module SchemaBuiltinNameSpec (spec) where
 
+import Control.Monad (forM_)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Map.Strict as Map
@@ -18,9 +19,10 @@ import L4.Export (ExportedFunction(..), ExportedParam(..), getExportedFunctions)
 import L4.FunctionSchema (Parameter(..), declaresFromModule, typeToParameter)
 import L4.Import.Resolution (ResolvedImport(..), TypeCheckWithDepsResult(..))
 import L4.JsonSchema
-  ( JsonSchema(..), SchemaContext, SchemaRefusal(..)
+  ( JsonSchema(..), SchemaContext(..), SchemaRefusal(..), SchemaType(..)
   , danglingRefs, generateJsonSchema, schemaContextFor
   )
+import L4.Syntax (Type'(..), getUnique)
 import L4.TypeCheck.Types (CheckResult(..))
 
 library :: Text
@@ -139,6 +141,162 @@ chain = Text.unlines $
      ]
  where
   n = Text.pack . show
+
+-- | One type, reached by a section qualifier and by the section's @AKA@ alias.
+qualified :: Text
+qualified = Text.unlines
+  [ "§ Alpha AKA al"
+  , "DECLARE Vehicle HAS seats IS A NUMBER"
+  , ""
+  , "§ Beta"
+  , "@export default writes a vehicle two ways"
+  , "GIVEN v IS A `Alpha`.Vehicle"
+  , "      w IS AN al.Vehicle"
+  , "GIVETH A NUMBER"
+  , "f v w MEANS v's seats PLUS w's seats"
+  ]
+
+-- | A synonym for MAYBE, declared in a module the export's module imports.
+optionalLib, usingOptional :: Text
+optionalLib = Text.unlines
+  [ "DECLARE OptNum IS A MAYBE NUMBER"
+  , "DECLARE Holder HAS"
+  , "  o IS AN OptNum"
+  , "  n IS A NUMBER"
+  ]
+usingOptional = Text.unlines
+  [ "IMPORT lib"
+  , ""
+  , "@export default reads a holder and an optional number"
+  , "GIVEN h IS A Holder"
+  , "      x IS AN OptNum"
+  , "GIVETH A NUMBER"
+  , "f h x MEANS h's n"
+  ]
+
+-- | Two modules that each declare @Vehicle@, each used bare inside its own.
+alphaLib, betaLib :: Text
+alphaLib = Text.unlines
+  [ "DECLARE Vehicle HAS seats IS A NUMBER"
+  , "DECLARE Garage HAS vehicle IS A Vehicle"
+  ]
+betaLib = Text.unlines
+  [ "DECLARE Vehicle HAS wheels IS A NUMBER"
+  , "DECLARE Depot HAS vehicle IS A Vehicle"
+  ]
+
+-- | The export reaches both of them.
+bothVehicles :: Text
+bothVehicles = Text.unlines
+  [ "IMPORT alpha"
+  , "IMPORT beta"
+  , ""
+  , "@export default reaches two different Vehicles"
+  , "GIVEN g IS A Garage"
+  , "      d IS A Depot"
+  , "GIVETH A NUMBER"
+  , "f g d MEANS 1"
+  ]
+
+-- | The export reaches only one of them.
+oneVehicle :: Text
+oneVehicle = Text.unlines
+  [ "IMPORT alpha"
+  , "IMPORT beta"
+  , ""
+  , "@export default reaches one Vehicle"
+  , "GIVEN g IS A Garage"
+  , "GIVETH A NUMBER"
+  , "f g MEANS 1"
+  ]
+
+-- | Two different @Vehicle@s in two sections of one file.
+twoSections :: Text
+twoSections = Text.unlines
+  [ "§ First"
+  , "DECLARE Vehicle HAS seats IS A NUMBER"
+  , "DECLARE Garage HAS vehicle IS A Vehicle"
+  , ""
+  , "§ Second"
+  , "DECLARE Vehicle HAS wheels IS A NUMBER"
+  , "DECLARE Depot HAS vehicle IS A Vehicle"
+  , ""
+  , "§ Third"
+  , "@export default reaches two different Vehicles"
+  , "GIVEN g IS A Garage"
+  , "      d IS A Depot"
+  , "GIVETH A NUMBER"
+  , "f g d MEANS 1"
+  ]
+
+-- | A type that reaches another through a module that is not imported by the
+-- export's own module.
+wheelLib, carLib, driving :: Text
+wheelLib = Text.unlines
+  [ "DECLARE Wheel HAS size IS A NUMBER"
+  ]
+carLib = Text.unlines
+  [ "IMPORT wheel"
+  , "DECLARE Car HAS wheel IS A Wheel"
+  ]
+driving = Text.unlines
+  [ "IMPORT car"
+  , ""
+  , "@export default drives a car"
+  , "GIVEN c IS A Car"
+  , "GIVETH A NUMBER"
+  , "f c MEANS 1"
+  ]
+
+-- | One input of the given type, over the given lines.
+inputOf :: [Text] -> Text -> Text
+inputOf declarations ty = Text.unlines $
+  declarations
+    <> [ ""
+       , "@export default reads one input"
+       , "GIVEN x IS " <> ty
+       , "GIVETH A NUMBER"
+       , "f x MEANS 1"
+       ]
+
+-- | The two spellings of a type with no JSON form.
+opaqueSpellings :: [(String, Text)]
+opaqueSpellings =
+  [ ("a bodiless DECLARE", "DECLARE Widget")
+  , ("ASSUME Widget IS A TYPE", "ASSUME Widget IS A TYPE")
+  ]
+
+-- | A type with no JSON form, as a record's required field, and then as the
+-- element of a list and of a MAYBE.
+withWidget :: Text -> Text
+withWidget declaration = Text.unlines
+  [ declaration
+  , "DECLARE Holder HAS w IS A Widget"
+  , ""
+  , "@export default reads three inputs that no JSON value can fill, or can only leave out"
+  , "GIVEN m IS A MAYBE Widget"
+  , "      ws IS A LIST OF Widget"
+  , "      mh IS A MAYBE Holder"
+  , "      mws IS A MAYBE (LIST OF Widget)"
+  , "      wms IS A LIST OF (MAYBE Widget)"
+  , "GIVETH A NUMBER"
+  , "f m ws mh mws wms MEANS 1"
+  ]
+
+-- | Names that need escaping in a pointer.
+oddNames :: Text
+oddNames = Text.unlines
+  [ "DECLARE `Rate %` HAS v IS A NUMBER"
+  , "DECLARE `Item #` HAS v IS A NUMBER"
+  , "DECLARE `a/b~c` HAS v IS A NUMBER"
+  , ""
+  , "@export default reads three odd names"
+  , "GIVEN p IS A `Rate %`"
+  , "      q IS AN `Item #`"
+  , "      r IS AN `a/b~c`"
+  , "GIVETH A NUMBER"
+  , "f p q r MEANS 1"
+  ]
 
 checked :: [(Text, Text)] -> Text -> TypeCheckWithDepsResult
 checked files source =
@@ -376,3 +534,155 @@ spec = describe "a type named like a builtin" $ do
       ((svc "s").parameterType, (svc "t").parameterType) `shouldBe` ("number", "number")
       [ (q.paramName, q.paramRequired) | q <- (export r).exportParams ]
         `shouldBe` [("h", True), ("x", False), ("y", False)]
+
+  describe "the context is every declaration of the import closure, by unique" $ do
+    -- PYDANTIC-ROUTE-SPEC A1: the unique on the name a record or a choice type is
+    -- declared under is the one a use of the type carries; the walk depends on it.
+    it "the unique on a record's or a choice type's name is the one a use of it carries" $ do
+      let r = checked [] declaring
+          uses = [ getUnique n | q <- (export r).exportParams, q.paramName `elem` ["t", "da", "tm"], Just (TyApp _ n []) <- [q.paramType] ]
+      length uses `shouldBe` 3
+      [ Map.member u (contextOf r).ctxDeclares | u <- uses ] `shouldBe` [True, True, True]
+
+    it "a § qualifier and an AKA alias each resolve to the definition under the declared name" $ do
+      let r = checked [] qualified
+      jsonProperty r "v" `shouldBe` Aeson.object [("$ref", "#/$defs/Vehicle")]
+      jsonProperty r "w" `shouldBe` Aeson.object [("$ref", "#/$defs/Vehicle")]
+      definitionNames r `shouldBe` ["Vehicle"]
+      danglingRefs (schemaOf r) `shouldBe` []
+
+    it "a type reached through a module the export's own module does not import is defined" $ do
+      let r = checked [("wheel", wheelLib), ("car", carLib)] driving
+      definitionNames r `shouldBe` ["Car", "Wheel"]
+      danglingRefs (schemaOf r) `shouldBe` []
+
+    it "two modules that each declare Vehicle are fine while the export reaches one" $ do
+      let r = checked [("alpha", alphaLib), ("beta", betaLib)] oneVehicle
+      definitionNames r `shouldBe` ["Garage", "Vehicle"]
+      Aeson.Object (jsonDefinition r "Vehicle") `shouldBe` Aeson.object
+        [ ("type", "object")
+        , ("properties", Aeson.object [("seats", Aeson.object (jsonType "number"))])
+        , ("required", Aeson.toJSON ["seats" :: Text])
+        ]
+
+    -- The decoder expands an imported synonym too; so do the field and the input.
+    it "an imported synonym for MAYBE is nullable and not required, as a field and as an input" $ do
+      let r = checked [("lib", optionalLib)] usingOptional
+          (required, field) = requiredAndFields r "Holder"
+          schemaRequired = case Aeson.toJSON (schemaOf r) of
+            Aeson.Object top | Just (Aeson.Array rs) <- KeyMap.lookup "required" top -> [ t | Aeson.String t <- foldr (:) [] rs ]
+            _ -> []
+      required `shouldBe` ["n"]
+      [ n | n <- ["o", "n"], not (nullable r (field n)) ] `shouldBe` required
+      schemaRequired `shouldBe` ["h"]
+
+  describe "two different types with one name, both reached, are refused" $ do
+    it "from two files: the type, both file names, and each one's place" $ do
+      let message = refusalOf (checked [("alpha", alphaLib), ("beta", betaLib)] bothVehicles)
+      message `shouldSatisfy` ("Vehicle" `Text.isInfixOf`)
+      message `shouldSatisfy` ("alpha.l4 (outside any section)" `Text.isInfixOf`)
+      message `shouldSatisfy` ("beta.l4 (outside any section)" `Text.isInfixOf`)
+      -- the file's name, not its path
+      message `shouldSatisfy` (not . Text.isInfixOf "project:")
+
+    it "from two sections of one file: the file once, and both section paths" $ do
+      let message = refusalOf (checked [] twoSections)
+      message `shouldSatisfy` ("Vehicle" `Text.isInfixOf`)
+      message `shouldSatisfy` ("main.l4 (§ First, § Second)" `Text.isInfixOf`)
+      length (Text.breakOnAll "main.l4" message) `shouldBe` 1
+
+  describe "a type that takes parameters is refused, naming the input and the type" $ do
+    let cases =
+          [ ("Box OF NUMBER", inputOf ["DECLARE Box a HAS content IS AN a"] "A Box OF NUMBER", "Box")
+          , ("PAIR OF NUMBER, STRING", inputOf ["IMPORT prelude"] "A PAIR OF NUMBER, STRING", "PAIR")
+          , ("EITHER NUMBER STRING", inputOf [] "AN EITHER NUMBER STRING", "EITHER")
+          , ("SET OF NUMBER", inputOf ["IMPORT prelude"] "A SET OF NUMBER", "SET")
+          ]
+    forM_ cases $ \(label, source, name) ->
+      it label $ do
+        let message = refusalOf (checked [] source)
+        message `shouldSatisfy` ("x: " `Text.isPrefixOf`)
+        message `shouldSatisfy` (name `Text.isInfixOf`)
+
+  describe "a type no JSON value can be" $ do
+    forM_ opaqueSpellings $ \(label, declaration) -> describe label $ do
+      it "is refused as an input, naming the input and the type" $ do
+        let message = refusalOf (checked [] (inputOf [declaration] "A Widget"))
+        message `shouldSatisfy` ("x: " `Text.isPrefixOf`)
+        message `shouldSatisfy` ("Widget" `Text.isInfixOf`)
+        message `shouldSatisfy` ("no JSON form" `Text.isInfixOf`)
+
+      it "makes a record with a required field of it refuse as an input too" $ do
+        let source = Text.unlines
+              [ declaration
+              , "DECLARE Holder HAS w IS A Widget"
+              , ""
+              , "@export default reads a holder"
+              , "GIVEN h IS A Holder"
+              , "GIVETH A NUMBER"
+              , "f h MEANS 1"
+              ]
+            message = refusalOf (checked [] source)
+        message `shouldSatisfy` ("h: " `Text.isPrefixOf`)
+        message `shouldSatisfy` ("Holder" `Text.isInfixOf`)
+
+      it "a MAYBE of it is null, and a LIST OF it is empty, and neither has a definition" $ do
+        let r = checked [] (withWidget declaration)
+            opaque n = Aeson.String n
+        jsonProperty r "m" `shouldBe` Aeson.object [("type", "null"), ("x-l4-opaque", opaque "Widget")]
+        jsonProperty r "ws" `shouldBe` Aeson.object
+          [("type", "array"), ("maxItems", Aeson.Number 0), ("x-l4-opaque", opaque "Widget")]
+        -- a record that needs one has no JSON form either, and collapses as it does
+        jsonProperty r "mh" `shouldBe` Aeson.object [("type", "null"), ("x-l4-opaque", opaque "Holder")]
+        -- and the rules compose
+        jsonProperty r "mws" `shouldBe` Aeson.object
+          [ ( "anyOf"
+            , Aeson.toJSON
+                [ Aeson.object [("type", "array"), ("maxItems", Aeson.Number 0), ("x-l4-opaque", opaque "Widget")]
+                , Aeson.object (jsonType "null")
+                ]
+            )
+          ]
+        jsonProperty r "wms" `shouldBe` Aeson.object
+          [ ("type", "array")
+          , ("items", Aeson.object [("type", "null"), ("x-l4-opaque", opaque "Widget")])
+          ]
+        definitionNames r `shouldBe` []
+
+    it "a type variable is refused" $ do
+      let source = Text.unlines
+            [ "@export default reads a value of any type"
+            , "GIVEN a IS A TYPE"
+            , "      x IS AN a"
+            , "GIVETH A NUMBER"
+            , "f x MEANS 1"
+            ]
+      refusalOf (checked [] source) `shouldSatisfy` ("x: " `Text.isPrefixOf`)
+
+  describe "a reference is escaped, and its definition is not" $ do
+    it "% and # in a name are written %25 and %23, and / and ~ as ~1 and ~0, in the reference only" $ do
+      let r = checked [] oddNames
+      jsonProperty r "p" `shouldBe` Aeson.object [("$ref", "#/$defs/Rate %25")]
+      jsonProperty r "q" `shouldBe` Aeson.object [("$ref", "#/$defs/Item %23")]
+      jsonProperty r "r" `shouldBe` Aeson.object [("$ref", "#/$defs/a~1b~0c")]
+      definitionNames r `shouldBe` ["Item #", "Rate %", "a/b~c"]
+      danglingRefs (schemaOf r) `shouldBe` []
+
+    it "danglingRefs names a reference no definition answers, and reads an escape back" $ do
+      let schemaWith defs = JsonSchema
+            { schemaVersion = "v"
+            , schemaTitle = "t"
+            , schemaDescription = Nothing
+            , schemaType = SObject
+                [ ("a", SRef "Nope" Nothing, True, Nothing)
+                , ("b", SRef "100%" Nothing, True, Nothing)
+                , ("c", SRef "x#y/z~" Nothing, True, Nothing)
+                ]
+                Nothing
+            , schemaDefs = defs
+            }
+          defined = Map.fromList [ (k, SString Nothing) | k <- ["Nope", "100%", "x#y/z~"] ]
+      danglingRefs (schemaWith Map.empty) `shouldBe` ["#/$defs/Nope", "#/$defs/100%25", "#/$defs/x%23y~1z~0"]
+      danglingRefs (schemaWith defined) `shouldBe` []
+      -- a key that is only almost there is still missing
+      danglingRefs (schemaWith (Map.delete "100%" defined)) `shouldBe` ["#/$defs/100%25"]
