@@ -371,8 +371,9 @@ legalese/l4-ide#518 exits 0 on a failing `#ASSERT`, so on one of those
 `l4 run f.l4 && echo green` reports a file with failing assertions as green.
 Only the diagnostics say which directive failed: check the output for
 `DiagnosticSeverity_Error`, which is what `doc/test-docs.sh` does.
-A claim about every input is not fixed with `WITH`: it is checked with
-`l4 prove` (step 6a of `encoding-a-subject`, `unstable` only).
+An `#ASSERT` that reaches a section `GIVEN` on purpose, as a claim about every
+input, is not fixed with `WITH`, which would supply one value: it is checked
+with `l4 prove` (step 6a of `encoding-a-subject`, `unstable` only).
 
 **Every result is printed twice, and `#CHECK` is the exception.** `l4 run`
 emits a diagnostics section first, then one `Evaluation[n]` block per directive
