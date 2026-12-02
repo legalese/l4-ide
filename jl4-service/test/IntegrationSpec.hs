@@ -1146,7 +1146,7 @@ spec = describe "integration" do
           ]
         -- One file: one export that can be sent, one that cannot.
         mixed = bigExport <> "\n" <> eventExport
-        eventReason = "its input `e` is an EVENT, and @export does not support that yet"
+        eventReason = "its input `e` is an EVENT"
         -- The refused exports a response names at a path: each name and its reasons.
         refusedAt :: Response LBS.ByteString -> [Aeson.Key] -> [(Text, [Text])]
         refusedAt resp path = either (const []) refusedOf (wireAt resp path)
@@ -1172,7 +1172,7 @@ spec = describe "integration" do
           statusCode' resp `shouldBe` 404
           case wireAt resp ["error"] of
             Right (Aeson.String e) -> do
-              e `shouldSatisfy` Text.isInfixOf "`who acted` was not deployed, because its @export is refused"
+              e `shouldSatisfy` Text.isInfixOf "Function not found: `who acted` cannot be deployed, because"
               e `shouldSatisfy` Text.isInfixOf eventReason
             other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
         callBig baseUrl mgr deployId = do
@@ -1251,7 +1251,7 @@ spec = describe "integration" do
           ["name" Aeson..= ("who-acted" :: Text), "arguments" Aeson..= Aeson.object []]
         case wireAt called ["error", "message"] of
           Right (Aeson.String m) -> do
-            m `shouldSatisfy` Text.isInfixOf "`who acted` was not deployed, because its @export is refused"
+            m `shouldSatisfy` Text.isInfixOf "Unknown tool: who-acted: `who acted` cannot be deployed, because"
             m `shouldSatisfy` Text.isInfixOf eventReason
           other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
         -- a name that is no export at all is still just unknown
@@ -1387,7 +1387,7 @@ spec = describe "integration" do
         called <- untilCompiled 120
         case wireAt called ["error", "message"] of
           Right (Aeson.String m) -> do
-            m `shouldSatisfy` Text.isInfixOf "`who acted` was not deployed, because its @export is refused"
+            m `shouldSatisfy` Text.isInfixOf "Function not found: `who acted` cannot be deployed, because"
             m `shouldSatisfy` Text.isInfixOf eventReason
           other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
         callRefused baseUrl mgr "refused-stale-cache"
@@ -1412,7 +1412,7 @@ spec = describe "integration" do
           (createZipBundle [("rules.l4", mixed)])
         (st, err) <- pollUpdate baseUrl mgr "refused-put" put
         st `shouldBe` "rejected"
-        err `shouldSatisfy` maybe False (Text.isInfixOf "rule who acted removed: its @export is refused, because")
+        err `shouldSatisfy` maybe False (Text.isInfixOf "rule who acted removed: `who acted` cannot be deployed, because")
         err `shouldSatisfy` maybe False (Text.isInfixOf eventReason)
 
     it "loads a stored deployment that has a refused export with its other exports after a restart" do
@@ -3867,7 +3867,7 @@ spec = describe "integration" do
         ]
       case result of
         Left err -> do
-          err `shouldSatisfy` Text.isInfixOf "its input `e` is an EVENT, and @export does not support that yet"
+          err `shouldSatisfy` Text.isInfixOf "its input `e` is an EVENT"
           err `shouldSatisfy` Text.isInfixOf "who acted"
         Right (_fns, meta) ->
           expectationFailure $
@@ -3887,7 +3887,7 @@ spec = describe "integration" do
         ]
       case result of
         Left err -> do
-          err `shouldSatisfy` Text.isInfixOf "its result is an EVENT, and @export does not support that yet"
+          err `shouldSatisfy` Text.isInfixOf "its result is an EVENT"
           err `shouldSatisfy` Text.isInfixOf "make event"
         Right (_fns, meta) ->
           expectationFailure $
@@ -3910,7 +3910,7 @@ spec = describe "integration" do
         ]
       case result of
         Left err -> do
-          err `shouldSatisfy` Text.isInfixOf "its result is a DEONTIC, a contract rule, and @export does not support that yet"
+          err `shouldSatisfy` Text.isInfixOf "its result is a DEONTIC, a contract rule"
           err `shouldSatisfy` Text.isInfixOf "the duty"
         Right (_fns, meta) ->
           expectationFailure $
@@ -3932,7 +3932,7 @@ spec = describe "integration" do
         ]
       case result of
         Left err ->
-          err `shouldSatisfy` Text.isInfixOf "its result is of a type `Carrier` whose constructor `Duty` has a field `d` that is a DEONTIC, a contract rule, and @export does not support that yet"
+          err `shouldSatisfy` Text.isInfixOf "its result is of a type `Carrier` whose constructor `Duty` has a field `d` that is a DEONTIC, a contract rule"
         Right (_fns, meta) ->
           expectationFailure $
             "Expected rejection, but published "

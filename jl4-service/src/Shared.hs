@@ -156,11 +156,10 @@ visibleRefused vis rs
   | otherwise = [r { reFile = "" } | r <- rs]
 
 -- | Why a call to an export the deployment left out gets no answer: the same
--- words on REST (a 404) and MCP (an error for the tool call).
+-- words on REST (a 404) and MCP (an error for the tool call). Each reason
+-- names the rule and says it cannot be deployed ('Export.prettyExportError').
 refusedExportReason :: RefusedExport -> Text
-refusedExportReason r =
-  "`" <> r.reName <> "` was not deployed, because its @export is refused: "
-    <> Text.intercalate "; " r.reReasons
+refusedExportReason r = Text.intercalate "; " r.reReasons
 
 -- | The refused export, among those the caller may see, that a call by this
 -- name would have reached: by its exact name, else by the same sanitized

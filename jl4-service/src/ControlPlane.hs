@@ -478,7 +478,7 @@ runDeployJob env deployId jobId sourceMap storedMeta mDesc mGate = do
           -- A live rule that this bundle leaves out because its @export is
           -- now refused is a removed rule to its callers; say why it went.
           refusedWhy n = case [r | r <- meta0.metaRefusedExports, r.reName == n] of
-            (r : _) -> ": its @export is refused, because " <> Text.intercalate "; " r.reReasons
+            (r : _) -> ": " <> Text.intercalate "; " r.reReasons
             [] -> ""
           explain msg = case Text.stripSuffix " removed" =<< Text.stripPrefix "rule " msg of
             Just n -> msg <> refusedWhy n

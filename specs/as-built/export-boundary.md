@@ -18,9 +18,9 @@ Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the
 - `checkExports` (`jl4-core/src/L4/Export.hs:557`) asks it about every input and the result of every `@export`.
   An input is a `GIVEN`, or an `ASSUME` of the module that the body of the rule reads itself.
   The result is the written `GIVETH`, or the inferred type when there is none.
-- A `DEONTIC`, as an input or the result, itself or inside another type, has no shape and is refused, with the code `check/export-deontic-type` (`UDeontic`): jl4-service cannot run a contract rule (Thomas, 2026-12-02, superseding ROCKINGCHAIR; see "Revisit").
+- A `DEONTIC`, as an input or the result, itself or inside another type, has no shape and is refused, with the code `check/export-deontic-type` (`UDeontic`): contract rules cannot be deployed (Thomas, 2026-12-02, superseding ROCKINGCHAIR; see "Revisit").
 - A type with no shape is `ExportUnsendable`, a warning ranged at the `@export`, saying which input or the result, what it is, and one line on what to do. It refuses the `@export` (`isRefusal`): the rule is not deployed, and every tool that lists or deploys exports leaves it out with `withoutRefused` or `refusalsOf`.
-  The wording is "is ..., and @export does not support that yet", because the infrastructure that would carry these types is not built.
+  The wording is "`r` cannot be deployed, because its ... is ...", and names no service, since most authors deploy to Legalese Cloud and do not know it as jl4-service (Thomas, 2026-12-02). A call to a refused export, and a `PUT` that drops one, are told the same words.
 - A type that did not resolve, or was given the wrong number of arguments, is not reported: the type check says so already, in the module it is written in, and that is the error to read (`isUnresolved`).
 - A `GIVEN` with no written type is the warning `ExportUntypedGiven`.
   A warning does not refuse the `@export`.

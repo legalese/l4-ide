@@ -520,7 +520,7 @@ exportErrorCode = \case
 prettyExportError :: ExportError -> [Text]
 prettyExportError = \case
   ExportUnsendable _ fn site why ->
-    [ quoted fn <> " is published with @export, but its " <> siteText site <> " is " <> unsendableWhat why <> ", and @export does not support that yet."
+    [ quoted fn <> " cannot be deployed, because its " <> siteText site <> " is " <> unsendableWhat why <> "."
     , unsendableHint why
     ]
   ExportUntypedGiven _ fn input ->

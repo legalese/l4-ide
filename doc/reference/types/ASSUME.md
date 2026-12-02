@@ -55,7 +55,7 @@ ASSUME `the test` IS A FUNCTION FROM NUMBER TO BOOLEAN
 DECIDE `passes` IF `the test` 42
 ```
 
-`l4 check` warns that the input `the test` is a function and that @export does not support that yet; the service deploys the file without that rule, and says that it left it out.
+`l4 check` warns that the rule cannot be deployed, because its input `the test` is a function; the service deploys the file without that rule, and says that it left it out.
 A function cannot be sent as JSON over REST or MCP, and an assumed function has no definition to run.
 See [An @export with an input or result that cannot be sent yet](../errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet).
 

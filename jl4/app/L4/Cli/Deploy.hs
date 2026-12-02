@@ -268,7 +268,7 @@ publish mode opts = do
           mapM_ (Text.putStrLn . ("  " <>)) fns
           unless (null refused) $ do
             Text.putStrLn $ "Left out " <> plural (length refused) "function"
-              <> " whose @export cannot be sent as JSON (`l4 check` warns about "
+              <> " that cannot be deployed (`l4 check` warns about "
               <> (if length refused == 1 then "it" else "them") <> "):"
             forM_ refused \(n, f, served, rs) -> do
               Text.putStrLn ("  " <> n <> (if Text.null f then "" else " (" <> f <> ")"))
@@ -326,7 +326,7 @@ bundle fp = do
   -- Say so before the upload, so that it is said with --no-wait too.
   let refused = filter Export.isRefusal exportErrs
   unless (null refused) $ do
-    note "These rules will not be deployed, because their @export cannot be sent as JSON (`l4 check` warns about them):"
+    note "These rules cannot be deployed (`l4 check` warns about them):"
     forM_ refused \e -> mapM_ (note . ("  " <>)) (Export.prettyExportError e)
 
   let paths = absFp : mapMaybe moduleFile (drop 1 (flatten tc))

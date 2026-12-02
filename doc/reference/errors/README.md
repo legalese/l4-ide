@@ -1041,7 +1041,7 @@ Or remove the `@export`, if the rule is not meant to be published.
 **Warning:**
 
 ```
-`who acted` is published with @export, but its input `e` is an EVENT, and @export does not support that yet.
+`who acted` cannot be deployed, because its input `e` is an EVENT.
 Take the party, the action and the time as separate inputs, and build the event inside the rule.
 ```
 
@@ -1086,7 +1086,7 @@ A type that you declare to take a type (`DECLARE Box a HAS ...`) has no JSON for
 A rule that builds or reads an `EVENT` inside its body, and does not name one in its inputs or its result, is published as usual.
 
 A rule that gives back a `DEONTIC` is a contract: it says who must do what by when.
-jl4-service cannot run a contract yet, so an `@export` of a contract rule gets this warning too, whether the result is the `DEONTIC` itself or holds one.
+Contract rules cannot be deployed yet, so an `@export` of a contract rule gets this warning too, whether the result is the `DEONTIC` itself or holds one.
 A contract rule that is refused is still evaluated where you write it, so its `#EVAL` and `#EVALTRACE` results still show.
 
 It is a warning, so the rest of the file is not affected: `l4 check` and `l4 run` print it and still exit with status 0, the editor still shows the results of the file's `#EVAL`s and `#EVALTRACE`s, the refused rule's own included, and **Deploy** stays on.

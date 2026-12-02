@@ -326,10 +326,10 @@ input (a `GIVEN`, or a referenced `ASSUME`) and the result must be a `NUMBER`,
 those, or a record or enumeration of those. A `FUNCTION FROM … TO …`, an
 `EVENT`, a `DEONTIC` (a contract rule, as an input or as the result) and a type
 variable have no JSON form yet, so an `@export` of a rule with one gets a
-warning at the `@export` and is not deployed: `jl4-service` deploys the file's
+warning at the `@export` and is not deployed: the deployment serves the file's
 other exports without it, naming it in `refusedExports` (a deployment whose
-every export is refused fails). The warning says "its input `x` is a function,
-and @export does not support that yet" (or "its result", or "an EVENT", or "a
+every export is refused fails). The warning says "`r` cannot be deployed,
+because its input `x` is a function" (or "its result", or "an EVENT", or "a
 DEONTIC, a contract rule"). `l4 check` still passes, and the rule still
 evaluates in the editor with its `#EVAL` and `#EVALTRACE`. Remove the
 `@export`, or pass the parts of an event as separate inputs and build it

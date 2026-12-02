@@ -419,7 +419,7 @@ spec = do
           , (Just 18, "named", Nothing, "a DEONTIC, a contract rule")
           ]
 
-      it "says that jl4-service cannot run a contract rule, and to remove the @export" $ do
+      it "says that a contract rule cannot be deployed, and to remove the @export" $ do
         let src = Text.unlines $ types ++
               [ "DECLARE Duty IS A DEONTIC Party Act"
               , "DECLARE `Deposit Duty` IS A Duty"
@@ -438,11 +438,11 @@ spec = do
               , "GIVETH A NUMBER"
               , "`takes one` MEANS 1"
               ]
-            deonticHint = "jl4-service cannot run a contract rule yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE."
+            deonticHint = "Contract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE."
         fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
-          [ ["`named twice` is published with @export, but its result is a DEONTIC, a contract rule, and @export does not support that yet.", deonticHint]
-          , ["`maybe named` is published with @export, but its result is a MAYBE whose value is a DEONTIC, a contract rule, and @export does not support that yet.", deonticHint]
-          , ["`takes one` is published with @export, but its input `d` is a DEONTIC, a contract rule, and @export does not support that yet.", deonticHint]
+          [ ["`named twice` cannot be deployed, because its result is a DEONTIC, a contract rule.", deonticHint]
+          , ["`maybe named` cannot be deployed, because its result is a MAYBE whose value is a DEONTIC, a contract rule.", deonticHint]
+          , ["`takes one` cannot be deployed, because its input `d` is a DEONTIC, a contract rule.", deonticHint]
           ]
         fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right (replicate 3 "check/export-deontic-type")
         noTypeError src
@@ -963,16 +963,16 @@ spec = do
           ] <> what <> [result]
     it "reports an EVENT input as l4 check does" $
       l4CheckDiagnostics (refused ["GIVEN e IS AN EVENT Party Act", "GIVETH A NUMBER"] "`refused` MEANS 1")
-        `shouldBe` [("export", 2, "`refused` is published with @export, but its input `e` is an EVENT, and @export does not support that yet.\nTake the party, the action and the time as separate inputs, and build the event inside the rule.")]
+        `shouldBe` [("export", 2, "`refused` cannot be deployed, because its input `e` is an EVENT.\nTake the party, the action and the time as separate inputs, and build the event inside the rule.")]
     it "reports a function input as l4 check does" $
       l4CheckDiagnostics (refused ["GIVEN test IS A FUNCTION FROM NUMBER TO BOOLEAN", "GIVETH A NUMBER"] "`refused` MEANS 1")
-        `shouldBe` [("export", 2, "`refused` is published with @export, but its input `test` is a function, and @export does not support that yet.\nPass the values the function would work on, and apply the function inside the rule.")]
+        `shouldBe` [("export", 2, "`refused` cannot be deployed, because its input `test` is a function.\nPass the values the function would work on, and apply the function inside the rule.")]
     it "reports a MAYBE of a DEONTIC result as l4 check does" $
       l4CheckDiagnostics (refused ["GIVETH A MAYBE (DEONTIC Party Act)"] "`refused` MEANS NOTHING")
-        `shouldBe` [("export", 2, "`refused` is published with @export, but its result is a MAYBE whose value is a DEONTIC, a contract rule, and @export does not support that yet.\njl4-service cannot run a contract rule yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.")]
+        `shouldBe` [("export", 2, "`refused` cannot be deployed, because its result is a MAYBE whose value is a DEONTIC, a contract rule.\nContract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.")]
     it "reports a DEONTIC result as l4 check does" $
       l4CheckDiagnostics (refused ["GIVETH A DEONTIC Party Act"] "`refused` MEANS PARTY alice MUST ping WITHIN 3")
-        `shouldBe` [("export", 2, "`refused` is published with @export, but its result is a DEONTIC, a contract rule, and @export does not support that yet.\njl4-service cannot run a contract rule yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.")]
+        `shouldBe` [("export", 2, "`refused` cannot be deployed, because its result is a DEONTIC, a contract rule.\nContract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.")]
     it "reports a GIVEN with no written type as a warning" $
       l4CheckDiagnostics (refused ["GIVEN n", "GIVETH A BOOLEAN"] "`refused` MEANS n > 0")
         `shouldBe` [("export", 2, "`refused` is published with @export, but its input `n` has no written type.\nWrite one in the GIVEN, so that the schema says what to send.")]

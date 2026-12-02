@@ -133,7 +133,7 @@ The deployment names each one it left out, with the reasons the editor and `l4 c
 ```json
 "refusedExports": [
   { "name": "who acted", "file": "rules.l4",
-    "reasons": ["`who acted` is published with @export, but its input `e` is an EVENT, and @export does not support that yet. ..."] }
+    "reasons": ["`who acted` cannot be deployed, because its input `e` is an EVENT. ..."] }
 ]
 ```
 
@@ -146,16 +146,16 @@ The export check judges each export by itself, so it may refuse one and not the 
 The name is then served, by the export the check does not refuse: it is among the functions, a call by it is answered, and over MCP it is a tool.
 The refused entry is still listed, with its `file`, and carries `"nameServed": true`, so a client reading `refusedExports` must not conclude that a name listed there cannot be called; it can, whenever `nameServed` is true.
 A name is served when a call by it would reach a served export: the same name, or one that sanitizes to the same name, as a call's own name is matched.
-A call to a refused export answers `404`, as for a function that does not exist, with an `error` that begins ``Function not found: `who acted` was not deployed, because its @export is refused:`` and gives the reasons.
-Over MCP the export is not among the tools; `tools/list` names each one left out, with its reasons, under the result's `_meta`, as `l4/refusedExports` (`deployment`, `name`, `file`, `reasons`, and `nameServed` when true), and a `tools/call` of the name it would have had (`who-acted`) gets the `-32602` error a name that is no tool gets, with the reason added: ``Unknown tool: who-acted: `who acted` was not deployed, because its @export is refused: ...``.
-A `PUT` that leaves out a function the live version serves is rejected as a breaking change, and the message says `rule who acted removed: its @export is refused, because ...`.
+A call to a refused export answers `404`, as for a function that does not exist, with an `error` that begins ``Function not found: `who acted` cannot be deployed, because`` and gives the reasons.
+Over MCP the export is not among the tools; `tools/list` names each one left out, with its reasons, under the result's `_meta`, as `l4/refusedExports` (`deployment`, `name`, `file`, `reasons`, and `nameServed` when true), and a `tools/call` of the name it would have had (`who-acted`) gets the `-32602` error a name that is no tool gets, with the reason added: ``Unknown tool: who-acted: `who acted` cannot be deployed, because ...``.
+A `PUT` that leaves out a function the live version serves is rejected as a breaking change, and the message says `rule who acted removed: `who acted` cannot be deployed, because ...`.
 
 A deployment in which **every** `@export` is refused is still rejected, with the reasons, because it would serve nothing.
 The rule is about the whole deployment, not each file: a file all of whose exports are refused deploys, with nothing served from it, when another file in the deployment has an export that is served.
 A parse or type error in any file still rejects the whole deployment.
 A restart compiles the stored sources the same way, so a deployment stored before an export was refused comes back with its other exports, and says which one it left out.
 Under `--lazy-load`, MCP's tool list is read from the metadata cache that the service which last compiled the deployment wrote, so a cache written before the export check can list as a tool an export this build refuses, until the deployment is compiled.
-A call to it compiles the deployment, and then gets the error for a function that is not there with the reason: ``Function not found: `who acted` was not deployed, because its @export is refused: ...``.
+A call to it compiles the deployment, and then gets the error for a function that is not there with the reason: ``Function not found: `who acted` cannot be deployed, because ...``.
 
 `l4 check` warns about a refused export, so `l4 deploy` uploads the file and prints what the service left out.
 A service built before this behaviour answers it as it would any client: one with the export check rejects the whole file, and one older than the export check publishes the export unchecked.
@@ -297,7 +297,7 @@ A string that is itself the result, such as the answer of an ordinary function, 
 #### Contract rules
 
 A function whose result is a `DEONTIC` is a contract, and jl4-service cannot run one yet.
-Its `@export` is left out at deploy, as is any `@export` whose input or result has no JSON form (an `EVENT`, a function, a type variable, or a record or a constructor with a field of one of those), and the deployment names it in `refusedExports` (above) with the words `l4 check` uses: `` `the duty` is published with @export, but its result is a DEONTIC, a contract rule, and @export does not support that yet. ``
+Its `@export` is left out at deploy, as is any `@export` whose input or result has no JSON form (an `EVENT`, a function, a type variable, or a record or a constructor with a field of one of those), and the deployment names it in `refusedExports` (above) with the words `l4 check` uses: `` `the duty` cannot be deployed, because its result is a DEONTIC, a contract rule. ``
 A bundle whose every `@export` is left out is refused.
 The rule still evaluates where it is written, with its `#EVAL` and `#EVALTRACE`, and [the errors reference](../doc/reference/errors/README.md) says what to do instead.
 

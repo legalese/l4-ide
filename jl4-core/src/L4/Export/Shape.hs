@@ -456,7 +456,7 @@ unsendableWhat = \case
 unsendableHint :: Unsendable -> Text
 unsendableHint = \case
   UFunction -> "Pass the values the function would work on, and apply the function inside the rule."
-  UDeontic -> "jl4-service cannot run a contract rule yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE."
+  UDeontic -> "Contract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE."
   UEvent -> "Take the party, the action and the time as separate inputs, and build the event inside the rule."
   UPolymorphic _ -> genericHint
   UTypeAsInput -> genericHint

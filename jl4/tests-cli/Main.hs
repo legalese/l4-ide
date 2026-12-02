@@ -1342,12 +1342,12 @@ spec bin = do
         Output code sout serr <- runL4 bin (["deploy", refusedEntry] ++ server port)
         readIORef uploads `shouldReturn` 1
         code `shouldBe` ExitSuccess
-        serr `shouldSatisfy` isInfixOf "These rules will not be deployed, because their @export cannot be sent as JSON (`l4 check` warns about them):"
-        serr `shouldSatisfy` isInfixOf "`apply twice` is published with @export, but its input `f` is a function"
+        serr `shouldSatisfy` isInfixOf "These rules cannot be deployed (`l4 check` warns about them):"
+        serr `shouldSatisfy` isInfixOf "`apply twice` cannot be deployed, because its input `f` is a function"
         serr `shouldNotSatisfy` isInfixOf "the rest of the file is uploaded"
         let out = filter (/= '\r') sout
         out `shouldSatisfy` isInfixOf "Deployed 'deploy-export-refused'"
-        out `shouldSatisfy` isInfixOf "Left out 1 function whose @export cannot be sent as JSON"
+        out `shouldSatisfy` isInfixOf "Left out 1 function that cannot be deployed"
         out `shouldSatisfy` isInfixOf "  apply twice (deploy-export-refused.l4)\n"
         out `shouldNotSatisfy` isInfixOf "is still served"
     -- Another file may export the same name, and the service serves that
@@ -1357,7 +1357,7 @@ spec bin = do
         Output code sout _ <- runL4 bin (["deploy", refusedEntry] ++ server port)
         code `shouldBe` ExitSuccess
         filter (/= '\r') sout `shouldSatisfy` isInfixOf
-          "  apply twice (deploy-export-refused.l4)\n    `apply twice` is published with @export, but its input `f` is a function, and @export does not support that yet.\n    `apply twice` is still served, by an @export whose name matches it.\n"
+          "  apply twice (deploy-export-refused.l4)\n    `apply twice` cannot be deployed, because its input `f` is a function.\n    `apply twice` is still served, by an @export whose name matches it.\n"
     it "says in --json when the name of an @export it left out is still served" $
       withFakeService True True \port _ -> do
         Output code json _ <- runL4 bin (["deploy", refusedEntry, "--json"] ++ server port)
@@ -1371,7 +1371,7 @@ spec bin = do
         Output code sout serr <- runL4 bin (["deploy", refusedEntry] ++ server port)
         readIORef uploads `shouldReturn` 1
         code `shouldBe` ExitSuccess
-        serr `shouldSatisfy` isInfixOf "These rules will not be deployed, because their @export cannot be sent as JSON"
+        serr `shouldSatisfy` isInfixOf "These rules cannot be deployed"
         filter (/= '\r') sout `shouldNotSatisfy` isInfixOf "Left out"
     it "still uploads a file with no refused @export, and says nothing of refused exports" $
       withFakeService False False \port uploads -> do
@@ -5426,7 +5426,7 @@ withFakeService reportsRefused nameServed act = do
         [ Aeson.object $
             [ "name" Aeson..= ("apply twice" :: T.Text)
             , "file" Aeson..= ("deploy-export-refused.l4" :: T.Text)
-            , "reasons" Aeson..= ["`apply twice` is published with @export, but its input `f` is a function, and @export does not support that yet." :: T.Text]
+            , "reasons" Aeson..= ["`apply twice` cannot be deployed, because its input `f` is a function." :: T.Text]
             ]
             <> [ "nameServed" Aeson..= True | nameServed ]
         | reportsRefused ]
