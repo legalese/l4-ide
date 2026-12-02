@@ -177,7 +177,16 @@
     "699efaaff (2026-10-19) moved that encoding out of commons main, so no pin on",
     "main can hold it. Its blessed entry and the 35 files it mirrored were removed",
     "in one commit made against this pin, so the mirror stayed self-consistent. The",
-    "recovery point and the ways back are recorded in the spec."
+    "recovery point and the ways back are recorded in the spec.",
+    "",
+    "CAUGHT UP TO COMMONS MAIN, 2026-12-02 (specs/todo/CANON-REGRESSION-CORPUS-SPEC.md",
+    "section 4.4). The pin is commons main commit 88cc8aab9 (--ref main), and no longer",
+    "a branch commit. Against main, jl4-test read 42 failures and none was a compiler",
+    "behaviour change: 7 goldens restored from the branch pins above, 23 in",
+    "sg/succession whose sources commons had edited after blessing them, and 12 for",
+    "three sources that had none. Commons main gained three commits for them",
+    "(88aec4e30, 3f6b15e29, 88cc8aab9), so the branch-pin paragraphs above are history,",
+    "not a state to return to."
   ],
   "repo": "legalese/commons",
   "sha": "88cc8aab98e57c70b400affbdd7a1f3d49bbf4bf",
