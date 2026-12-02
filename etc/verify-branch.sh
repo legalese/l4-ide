@@ -251,6 +251,27 @@ build_all() {
   return 1
 }
 
+# The test suites' own build, judged on cabal's exit code like build_all (the version this
+# replaces grepped the output for "error" in any case and so failed any build that compiled
+# a module with Error in its name, the bug build_all was changed for on 2026-11-23).
+build_suites() { # build_suites <cabal target>...
+  local log="$LOGDIR/build-suites.log" rc
+  ( cd "$WT" && cabal build "$@" ) >"$log" 2>&1
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    rm -f "$log"
+    return 0
+  fi
+  KEPT+=("$log")
+  echo "  cabal build of the test suites exited $rc; full log: $log"
+  if grep -qE '^[^[:space:]].*: error:' "$log"; then
+    grep -A8 -E '^[^[:space:]].*: error:' "$log" | head -60 | sed 's/^/  | /'
+  else
+    tail -15 "$log" | sed 's/^/  | /'
+  fi
+  return 1
+}
+
 # The checks below read files and run node or git; none of them touches cabal or the
 # built binaries, so they can run while the test suites do (see the gate section).
 static_checks() {
@@ -349,7 +370,7 @@ else
   # Build every suite once, here, so that no `cabal test` below has anything to compile.
   targets=(); for spec in "${SUITES[@]}"; do IFS='|' read -r _ target _ <<< "$spec"; t="${target%%:*}"
     case " ${targets[*]-} " in *" $t "*) ;; *) targets+=("$t") ;; esac; done
-  if step "cabal build the test suites" bash -c "cd '$WT' && cabal build ${targets[*]} 2>&1 | grep -viE '^ *ld: warning' | grep -iE 'error' && exit 1 || exit 0"; then
+  if step "cabal build the test suites" build_suites "${targets[@]}"; then
     note "test suites ran at the same time (use --serial to run them one at a time)"
     JL4_TEST_BIN=""; JL4_TEST_COUNT=""
     case " ${targets[*]-} " in *" jl4-test "*)
@@ -380,6 +401,11 @@ else
         SLICED=0
         for sl in canon oknotcanon prettylayout rest; do
           n=$(grep -E '^[0-9]+ examples' "$LOGDIR/jl4-test:$sl.log" 2>/dev/null | tail -1 | cut -d' ' -f1); SLICED=$((SLICED + ${n:-0}))
+          # `rest` takes whatever the three named slices do not, so a --match that stops naming a group
+          # in jl4/tests/Main.hs would leave the counts adding up and the speed-up gone, unseen.
+          if [ "${n:-0}" = 0 ] && [ "$sl" != rest ]; then
+            RESULTS+=("FAIL  jl4-test slice $sl selected no examples: its --match no longer names a group in jl4/tests/Main.hs"); FAILED=1
+          fi
         done
         if [ "$SLICED" = "$JL4_TEST_COUNT" ]; then RESULTS+=("PASS  jl4-test slices cover all $JL4_TEST_COUNT examples (hspec --dry-run)")
         else RESULTS+=("FAIL  jl4-test slices ran $SLICED examples; hspec counts $JL4_TEST_COUNT"); FAILED=1; fi
@@ -443,8 +469,13 @@ if [ "$SERIAL" = 1 ]; then
 else
   wait "$STATIC_PID"
   cat "$LOGDIR/static.out"
-  while IFS= read -r r; do RESULTS+=("$r"); done < "$LOGDIR/static.results"
-  [ "$(cat "$LOGDIR/static.failed")" = 1 ] && FAILED=1
+  if [ -s "$LOGDIR/static.results" ] && [ -f "$LOGDIR/static.failed" ]; then
+    while IFS= read -r r; do RESULTS+=("$r"); done < "$LOGDIR/static.results"
+    [ "$(cat "$LOGDIR/static.failed")" = 1 ] && FAILED=1
+  else
+    # A background run that died before it wrote its results would otherwise pass, silently.
+    RESULTS+=("FAIL  the file and node checks left no result (their background run died; see above)"); FAILED=1
+  fi
 fi
 
 # ---------------------------------------------------------------- hygiene
