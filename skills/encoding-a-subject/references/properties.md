@@ -7,6 +7,12 @@ This page is the worked example with the real output of `l4 prove` on it, the ot
 The output below was produced on 2026-11-15 by an `l4` built from a working tree at `35aa3bd67` (`unstable`; `l4 --version` prints `dev`, which does not say which compiler it is, so this is stated here), with z3 4.16.0.
 The numbers in the example are invented.
 
+Re-run on 2026-12-02 on an `l4` built from `unstable` (`l4 --version` prints `dev`) with z3 4.16.0 and no cvc5, every command and block below: each reproduces, with two differences.
+Since `l4 prove` gained a second solver (smucclaw/l4-ide#1098, 2026-11-25), a run in which z3 gives no answer ends with one more line after `solver:`: `second solver: none found (set CVC5_EXE or put cvc5 on PATH), so 1 obligation z3 gave no answer to was not retried`.
+The last block of the page shows it; the `unknown` excerpts under "The other verdicts" stop earlier and do not.
+With cvc5 installed that line says what cvc5 did instead, which was not measured here.
+And `check.sh` prints the newest `main` build, `1.6.112 (main, e4f4bf3, 2026-11-18)`, where the block under "What `check.sh` prints" shows build 110; the same run pinned to build 98 differs only in that line.
+
 ## What you need
 
 - **z3.**
@@ -19,6 +25,9 @@ The numbers in the example are invented.
 - **The claims module beside the rules it imports.**
   Measured: a file in a subdirectory that imports a module from its parent directory finds nothing, so a claims module cannot live in a subdirectory.
   Name it `<something>-properties.l4`: that suffix is what `check.sh` looks for.
+  The suffix is reserved: `check.sh` sends every file that ends in it to `l4 prove`, and an ordinary module with that name, one that holds concrete `#ASSERT`s and is run with `l4 run`, goes red with `no claim was sent to the solver`.
+  Two such modules are in `legalese/commons` on 2026-12-02 (`subjects/je/charities-2014/encodings/legalese-full-2026-10/g5-tests-properties.l4` and `subjects/sg/income-tax-act-1947/encodings/household-ya2026/sg-household-tests-properties.l4`, both concrete assertions checked by evaluation); a directory that holds one is red under this `check.sh` until the module is renamed.
+  Measured on a copy: `check.sh` on a directory with an ordinary module named `tax-properties.l4` printed `TOTAL (0 modules)` and `RED: no claim was sent to the solver`, exit 1, where unstable's `check.sh` printed the normal row and exited 0; the two commons files themselves were not run through it.
 
 ## The worked example
 
@@ -255,6 +264,7 @@ l4 prove: worksheet-properties.l4
 coverage: 2 #ASSERT: 0 decided by evaluation, not re-proved; 2 obligations: 0 proved, 1 refuted, 1 unknown
 not attempted: well-definedness obligations generated without an #ASSERT (R-V2); #ASSERTs in imported files; safety analysis of the imported decisions unfolded (`allowance before reduction`, `allowance by the worksheet`, `reduction`, `allowance`, `max`)
 solver: Z3 version 4.16.0 - 64 bit
+second solver: none found (set CVC5_EXE or put cvc5 on PATH), so 1 obligation z3 gave no answer to was not retried
 ```
 
 The first claim is refuted, and the counterexample is a finding: at that income the worksheet gives less than the allowance does.
