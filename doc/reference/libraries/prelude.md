@@ -117,7 +117,7 @@ With rates of 1000, income of 20000 and no dependants, the code gave 630 where t
 - An input that is itself a function call needs parentheses: `` `the amount by which` income `exceeds` (FLOOR threshold) ``.
   Without them, L4 reads `FLOOR` and `threshold` as two more inputs and reports that the function "expects 2 inputs, but here it is given 4 inputs".
 - `l4 nlg` and `l4 render` both write a call to this function with the `@nlg` phrase on its definition.
-  For the first `#EVAL` in the example, `l4 nlg` writes "the amount by which 840 exceeds 160"; for `rebate`, `l4 render` writes "the amount by which income exceeds income threshold".
+  For the first `#EVAL` in the example, `l4 nlg` writes "the amount by which 840 exceeds 160"; for `rebate`, `l4 render` writes "the amount by which [income] exceeds income threshold".
 - A module that imports the prelude and defines its own function with the same words gets "There are multiple definitions for the identifier", as it would for its own `max`.
 
 ## MAYBE values
