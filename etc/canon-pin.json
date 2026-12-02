@@ -165,17 +165,20 @@
     "moved. They were re-blessed in commons on branch rebless-json-schema-defs-at-pin",
     "(2ae4fee7d), stacked on the previous pin 4af67b187, so this bump moves those",
     "19 files and nothing else. The same caveat applies: re-point at a main SHA when",
-    "the mirror is caught up to commons main."
+    "the mirror is caught up to commons main.",
+    "",
+    "SG/CHILD-SUPPORT LEFT THE MIRROR, 2026-12-02 (ruled by Meng; see",
+    "specs/todo/CANON-REGRESSION-CORPUS-SPEC.md section 4.3). Commons commit",
+    "699efaaff (2026-10-19) moved that encoding out of commons main, so no pin on",
+    "main can hold it. Its blessed entry and the 35 files it mirrored were removed",
+    "in one commit made against this pin, so the mirror stayed self-consistent. The",
+    "recovery point and the ways back are recorded in the spec."
   ],
   "repo": "legalese/commons",
   "sha": "2ae4fee7de476e20abae86f87d2d8e745bb18ae4",
   "ref": "rebless-json-schema-defs-at-pin",
   "pinned": "2026-12-02",
   "blessed": [
-    {
-      "from": "subjects/sg/child-support/encodings/legalese",
-      "to": "sg/child-support"
-    },
     {
       "from": "subjects/sg/succession/encodings/cleanroom-2026-08",
       "to": "sg/succession/cleanroom"

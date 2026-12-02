@@ -45,6 +45,9 @@
 // The same shape appears in a comment at `sg-csp.l4:332`. Delimiters are what
 // separate an identifier from a sentence, which is why matching is defined by
 // them and not by word boundaries.
+// (Both files named above left l4-ide's mirror on 2026-12-02. At `legalese/commons@ba32c99b8` they are
+// `subjects/sg/child-support/encodings/legalese/registers/fork-register.json:341` and `.../sg-csp.l4:332`,
+// byte-identical to the mirror's copies at pin `2ae4fee7d`.)
 //
 // `tests/` is never entered: goldens are REGENERATED from swept sources by the
 // l4 binary. Hand-editing a golden blesses output nothing produced.

@@ -37,6 +37,9 @@
 | 18  | A symlink beside the importer resolves importer-relative and keys the module by the symlink's path.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `ontology/exp4` tested                                                                                                                                                                          |
 | 19  | The pipeline sets `JL4_LIBRARY_PATH` to `jl4-core/libraries` of the worktree for every stage, and the golden suite pins it the same way, so under both the embedded tier is never consulted and the not-found message says so.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `go.sh:1204, 1239` read; `jl4/tests/Main.hs:68-75` read                                                                                                                                         |
 
+_Note 2026-12-02 on row 17: `sg/child-support` has since left `legalese/commons` `main` (commit `699efaaff`, 2026-10-19) and l4-ide's mirror (2026-12-02); the row describes both as they stood._
+_The encoding is at `legalese/commons@ba32c99b8` (`CANON-REGRESSION-CORPUS-SPEC.md` §4.3)._
+
 ---
 
 ## 1. Current behaviour, per runtime
@@ -175,6 +178,8 @@ Checked against the corpus: no `.l4` file in `legalese/commons`, `legalese/solut
 | 19  | `jl4/experiments/jerseyAlcohol.l4:12` (`IMPORT ... AS ...`)                                                                                                                   | still a parse error                                                                                                           | none                                                            |
 | 20  | `GetReverseDependencies` (LSP find-references) listing only the root and own directory                                                                                        | unchanged; a path importer in another directory is not found as a reverse dependency                                          | §9                                                              |
 | 21  | `Catala` library detection by basename                                                                                                                                        | unchanged                                                                                                                     | §9                                                              |
+
+_Note 2026-12-02 on row 16: `sg/child-support` has since left `legalese/commons` `main` and l4-ide's mirror, so that half of the row no longer applies to l4-ide's tree (`CANON-REGRESSION-CORPUS-SPEC.md` §4.3)._
 
 ---
 
