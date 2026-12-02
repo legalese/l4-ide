@@ -13,13 +13,18 @@ IMPORT daydate
 -- card U2, option B): a calendar is a function from a DATE to BOOLEAN. The
 -- same ruling has `weekdays except` take a LIST OF DATE, and keeps a day-number
 -- form of the roll and count functions for THE JOIN, as a stated transitional
--- convenience until a later ruling (T1) re-types THE JOIN, and that form keeps
--- its refusal of a day number below 365. The rest of the design (TRUE meaning
--- a business day, the refusal of a day number below 365, the 366-day search
--- bound, `business days between` leaving out the first day, and the names `is
--- a business day`, `the calendar day of`, the two search helpers, the two
--- counting helpers and the four refusals) is assumed, not ruled. Whether to
--- refuse every day number below 693960, the guard against a spreadsheet serial
+-- convenience until a later ruling (T1) re-types THE JOIN, with its refusal of
+-- a day number below 365 (U2's condition 2). That refusal is the first draft's,
+-- kept, and the first draft's DATE forms had it too, through `Day` and `the
+-- calendar day of`: every DATE form here refuses a date whose day number is
+-- below 365 as well (decided by Claude 2026-12-02, pending Meng's review, so
+-- as to change nothing outside the card). The rest of the design (TRUE meaning
+-- a business day, the 366-day search bound, `business days between` leaving
+-- out the first day, and the names `is a business day`, `the calendar day
+-- of`, the two search helpers, the two counting helpers and the four
+-- refusals) is assumed, not ruled; so is the name `the calendar date of`
+-- (decided by Claude 2026-12-02, pending Meng's review). Whether to refuse
+-- every day number below 693960, the guard against a spreadsheet serial
 -- described below, is undecided: it is neither built nor rejected here.
 --
 -- WHAT THIS IS FOR. A deadline written "within five business days", or "if the
@@ -43,25 +48,31 @@ IMPORT daydate
 -- Friday-Saturday weekend needs a calendar of your own.
 --
 -- The roll and count functions take a DATE and give a DATE, except `business
--- days between`, which takes two DATEs and gives a NUMBER. A DATE is a
--- calendar date, so these refuse no date on account of its size.
+-- days between`, which takes two DATEs and gives a NUMBER. Each of them refuses
+-- a DATE whose day number is below 365, which is every date before 1 January
+-- 0001, with the refusal below: a DATE that early is nearly always a floating
+-- trace's count of days wrapped in `Date`, such as `Date 5` on a trace that
+-- begins `AT 0`, and no weekday can be read off it.
 --
 -- THE DAY-NUMBER FORMS, A STOPGAP FOR THE JOIN. Each of those functions has a
 -- second form that takes a day as a NUMBER and gives a NUMBER, with the same
 -- name and the same DATE calendar. They exist because THE JOIN, THE DEADLINE
--- and THE ARMING, and a `#TRACE ... AT` stamped in dates, are day numbers: the
--- anchor in `WITHIN 0 OF (`next business day on or after` `weekdays only`
--- (THE JOIN PLUS 5))` has to be a NUMBER. They are a transitional convenience,
--- stated as one: they stay until a later ruling (T1) re-types THE JOIN. The
--- day number is what `Day 30 10 2026` and `DATE_SERIAL (YMD 2026 10 30)` both
--- give: 740283 for Friday 30 October 2026, and 365 for 1 January 0001. A
--- day-number form converts the day to a DATE with `Date`, does its work on
--- dates, and gives `Day` of the answer. Every day-number form refuses a day
--- number below 365: that is a count of days from some starting point (a trace
--- that begins `AT 0`), not a calendar date, and no weekday can be read off
--- it. A fractional day number is rounded down to its day, so an event at noon
--- is read as its day; one placed in hours is not a calendar date and is not
--- caught.
+-- and THE ARMING, and a `#TRACE ... AT` stamped in dates, are day numbers, and
+-- the day-number form spares writing `Date (...)` around them: the anchor in
+-- `WITHIN 0 OF (`next business day on or after` `weekdays only`
+-- (THE JOIN PLUS 5))` is then a NUMBER. (`WITHIN ... OF` also takes a DATE
+-- anchor, which the machine lowers to its serial on a trace stamped in date
+-- serials and refuses with an error on one that begins `AT 0`.) They are a
+-- transitional convenience, stated as one: they stay until a later ruling (T1)
+-- re-types THE JOIN. The day number is what `Day 30 10 2026` and
+-- `DATE_SERIAL (YMD 2026 10 30)` both give: 740283 for Friday 30 October 2026,
+-- and 365 for 1 January 0001. A day-number form converts the day to a DATE
+-- with `Date`, does its work on dates, and gives `Day` of the answer. Every
+-- day-number form refuses a day number below 365: that is a count of days from
+-- some starting point (a trace that begins `AT 0`), not a calendar date, and
+-- no weekday can be read off it. A fractional day number is rounded down to
+-- its day, so an event at noon is read as its day; one placed in hours is not
+-- a calendar date and is not caught.
 --
 -- A DAY NUMBER IS NOT EXCEL'S SCALE, and nothing refuses a number from the
 -- wrong one. `excelSerial1900` (excel-date.l4) is 693958 smaller than the day
@@ -129,6 +140,13 @@ GIVETH A NUMBER
     THEN `calendar refused a day number below 365`
     ELSE FLOOR days
 
+@desc The date a DATE form works on: the date itself, or a refusal if its day number is below 365, which is every date before 1 January 0001.
+GIVEN date IS A DATE
+GIVETH A DATE
+@nlg %date%, refused if it is before 1 January 0001
+`the calendar date of` date MEANS
+    Date (`the calendar day of` (Day date))
+
 
 §§ `Calendars`
 
@@ -153,18 +171,21 @@ GIVETH A FUNCTION FROM DATE TO BOOLEAN
 
 §§ `Asking a calendar`
 
-@desc TRUE when the date is a business day on the calendar.
+-- The first conjunct, in each form, is TRUE for every day that gets past `the
+-- calendar day of`, and is there to make that refusal happen: a calendar that
+-- ignores its input (GIVEN date YIELD TRUE) would otherwise never ask for the
+-- day, and a day number of 5, or `Date 5`, would be answered TRUE rather than
+-- refused.
+
+@desc TRUE when the date is a business day on the calendar. Refuses a date before 1 January 0001, even for a calendar that would not have looked at the date.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       date     IS A DATE
 GIVETH A BOOLEAN
 @nlg %date% is a business day on %calendar%
 `is a business day` calendar date MEANS
-    calendar date
-
--- The first conjunct is TRUE for every day that gets past `the calendar day
--- of`, and is there to make that refusal happen: a calendar that ignores its
--- input (GIVEN date YIELD TRUE) would otherwise never ask for the day, and a
--- day number of 5 would be answered TRUE rather than refused.
+    day AT LEAST 365 AND calendar date
+    WHERE
+        day MEANS `the calendar day of` (Day date)
 
 @desc The day-number form of `is a business day`, for THE JOIN: TRUE when the day number is a business day on the calendar. Refuses a day number below 365, even for a calendar that would not have looked at the day.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
@@ -204,13 +225,13 @@ GIVETH A DATE
            IF calendar date           THEN date
            OTHERWISE                       `the first business day searching backward from` calendar (date MINUS 1) (tries PLUS 1)
 
-@desc The day itself if it is a business day, otherwise the first business day after it. This is the ISDA "Following" convention. It is NOT "the following business day" in the ordinary English sense, which is strictly after: for that, use `add business days` with a count of 1.
+@desc The day itself if it is a business day, otherwise the first business day after it. This is the ISDA "Following" convention. It is NOT "the following business day" in the ordinary English sense, which is strictly after: for that, use `add business days` with a count of 1. Refuses a date before 1 January 0001.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       date     IS A DATE
 GIVETH A DATE
 @nlg the first business day that is %date% or later, on %calendar%
 `next business day on or after` calendar date MEANS
-    `the first business day searching forward from` calendar date 0
+    `the first business day searching forward from` calendar (`the calendar date of` date) 0
 
 @desc The day-number form of `next business day on or after`, for THE JOIN. Refuses a day number below 365 and rounds a fractional one down.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
@@ -220,13 +241,13 @@ GIVETH A NUMBER
 `next business day on or after` calendar days MEANS
     Day (`next business day on or after` calendar (Date (`the calendar day of` days)))
 
-@desc The day itself if it is a business day, otherwise the last business day before it. This is the ISDA "Preceding" convention.
+@desc The day itself if it is a business day, otherwise the last business day before it. This is the ISDA "Preceding" convention. Refuses a date before 1 January 0001.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       date     IS A DATE
 GIVETH A DATE
 @nlg the last business day that is %date% or earlier, on %calendar%
 `previous business day on or before` calendar date MEANS
-    `the first business day searching backward from` calendar date 0
+    `the first business day searching backward from` calendar (`the calendar date of` date) 0
 
 @desc The day-number form of `previous business day on or before`, for THE JOIN. Refuses a day number below 365 and rounds a fractional one down.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
@@ -236,7 +257,7 @@ GIVETH A NUMBER
 `previous business day on or before` calendar days MEANS
     Day (`previous business day on or before` calendar (Date (`the calendar day of` days)))
 
-@desc The ISDA "Modified Following" convention, a term of art with no plain-English equivalent: the day itself if it is a business day; otherwise the next business day, unless that falls in the next calendar month, in which case the last business day before the day.
+@desc The ISDA "Modified Following" convention, a term of art with no plain-English equivalent: the day itself if it is a business day; otherwise the next business day, unless that falls in the next calendar month, in which case the last business day before the day. Refuses a date before 1 January 0001.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       date     IS A DATE
 GIVETH A DATE
@@ -268,29 +289,29 @@ GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       n        IS A NUMBER
       date     IS A DATE
 GIVETH A DATE
-@nlg the day %n% days after %date%, with the count already checked, counting only the business days of %calendar%
+@nlg the day %n% days after %date%, counting business days only, with the count already checked, on %calendar%
 `add business days, with the count already checked` calendar n date MEANS
     IF   n AT MOST 0
     THEN date
     ELSE `add business days, with the count already checked` calendar (n MINUS 1) (`the first business day searching forward from` calendar (date PLUS 1) 0)
 
-@desc The day that is n business days after the day: the day itself is not counted, and the n-th business day after it is the answer. With n = 1 that is "the following business day" in the ordinary English sense, strictly after the day whether or not the day is itself a business day. With n = 0 the day comes back unchanged, rolled or not; to roll it, use `next business day on or after`. Refuses a negative or fractional n.
+@desc The day that is n business days after the day: the day itself is not counted, and the n-th business day after it is the answer. With n = 1 that is "the following business day" in the ordinary English sense, strictly after the day whether or not the day is itself a business day. With n = 0 the day comes back unchanged, rolled or not; to roll it, use `next business day on or after`. Refuses a negative or fractional n, and a date before 1 January 0001.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       n        IS A NUMBER
       date     IS A DATE
 GIVETH A DATE
-@nlg the day %n% days after %date%, counting only the business days of %calendar%
+@nlg the day %n% days after %date%, counting business days only, on %calendar%
 `add business days` calendar n date MEANS
     IF   n LESS THAN 0 OR NOT n EQUALS FLOOR n
     THEN `calendar refused a negative or fractional count of business days`
-    ELSE `add business days, with the count already checked` calendar n date
+    ELSE `add business days, with the count already checked` calendar n (`the calendar date of` date)
 
 @desc The day-number form of `add business days`, for THE JOIN. Refuses a day number below 365 and rounds a fractional one down; refuses a negative or fractional n.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       n        IS A NUMBER
       days     IS A NUMBER
 GIVETH A NUMBER
-@nlg the day number of the day %n% days after %days%, counting only the business days of %calendar%
+@nlg the day number of the day %n% days after %days%, counting business days only, on %calendar%
 `add business days` calendar n days MEANS
     Day (`add business days` calendar n (Date (`the calendar day of` days)))
 
@@ -305,16 +326,19 @@ GIVETH A NUMBER
     ELSE (IF calendar (from PLUS 1) THEN 1 ELSE 0)
          PLUS `business days between, with the span already checked` calendar (from PLUS 1) to
 
-@desc How many business days fall after the first day and on or before the second: the first day is not counted and the last is, the counting rule WITHIN uses. So `business days between` cal d (`add business days` cal n d) is n. This is NOT Excel's NETWORKDAYS, which counts both ends. Refuses a span that ends before it starts.
+@desc How many business days fall after the first day and on or before the second: the first day is not counted and the last is, the counting rule WITHIN uses. So `business days between` cal d (`add business days` cal n d) is n. This is NOT Excel's NETWORKDAYS, which counts both ends. Refuses a span that ends before it starts, and a date before 1 January 0001 at either end.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       from     IS A DATE
       to       IS A DATE
 GIVETH A NUMBER
 @nlg the number of business days after %from% up to and including %to%, on %calendar%
 `business days between` calendar from to MEANS
-    IF   to LESS THAN from
+    IF   checkedTo LESS THAN checkedFrom
     THEN `calendar refused a span that ends before it starts`
-    ELSE `business days between, with the span already checked` calendar from to
+    ELSE `business days between, with the span already checked` calendar checkedFrom checkedTo
+    WHERE
+        checkedFrom MEANS `the calendar date of` from
+        checkedTo   MEANS `the calendar date of` to
 
 @desc The day-number form of `business days between`, for THE JOIN. Refuses a day number below 365 at either end and rounds a fractional one down; refuses a span that ends before it starts.
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
@@ -374,6 +398,11 @@ GIVETH A NUMBER
 #ASSERT `modified following business day` `weekdays only` (Date 31 10 2026) EQUALS Date 30 10 2026
 #ASSERT `modified following business day` `weekdays only` (Date 7 11 2026) EQUALS Date 9 11 2026
 #ASSERT `modified following business day` `weekdays only` (Date 30 10 2026) EQUALS Date 30 10 2026
+-- Sun 1 Nov follows to Mon 2 Nov, the same month as Sun 1 Nov and not the same
+-- month as the day before it, so it moves forward; and a business day in the
+-- middle of a month stays where it is.
+#ASSERT `modified following business day` `weekdays only` (Date 1 11 2026) EQUALS Date 2 11 2026
+#ASSERT `modified following business day` `weekdays only` (Date 4 11 2026) EQUALS Date 4 11 2026
 
 -- A listed holiday is skipped like a weekend; an unlisted weekday is not. The
 -- holidays are DATEs, and any one of the list counts, not only the first.
@@ -384,6 +413,12 @@ GIVETH A NUMBER
 #ASSERT NOT `is a business day` (`weekdays except` (LIST Date 2 11 2026, Date 3 11 2026)) (Date 3 11 2026)
 #ASSERT `is a business day` (`weekdays except` (LIST Date 2 11 2026, Date 3 11 2026)) (Date 4 11 2026)
 #ASSERT NOT `is a business day` (`weekdays except` (LIST Date 2 11 2026)) (Date 31 10 2026)
+
+-- Every date of the list counts, wherever it stands: the last of three, and a
+-- date that comes before the one listed ahead of it (a list need not be in date
+-- order).
+#ASSERT NOT `is a business day` (`weekdays except` (LIST Date 2 11 2026, Date 3 11 2026, Date 4 11 2026)) (Date 4 11 2026)
+#ASSERT NOT `is a business day` (`weekdays except` (LIST Date 25 12 2026, Date 2 11 2026)) (Date 2 11 2026)
 
 -- A holiday is that date and no other: not the same day of another month (Wed
 -- 2 Dec 2026), and not the same month and day of another year (Tue 2 Nov
@@ -421,10 +456,36 @@ GIVETH A NUMBER
 #ASSERT `business days between` `weekdays only` (Date 30 10 2026) (Date 31 10 2026) EQUALS 0
 #ASSERT `business days between` `weekdays only` (Date 31 10 2026) (Date 2 11 2026) EQUALS 1
 
--- A DATE is a calendar date, so the DATE forms do not refuse an early one the
--- way the day-number forms do: day number 5 and 364 are dates in the year 0.
-#ASSERT `next business day on or after` `weekdays only` (Date 5) EQUALS Date 5
-#ASSERT `is a business day` (GIVEN date YIELD TRUE) (Date 364)
+-- A DATE whose day number is below 365, which is every date before 1 January
+-- 0001, is refused by every DATE form, with the same refusal as the day-number
+-- forms: `Date 5` on a trace that begins `AT 0` is a count of days and not a
+-- date, and the first draft's DATE forms refused it too (decided by Claude
+-- 2026-12-02, pending Meng's review, that this stays). The edge is 365 and it
+-- is pinned on both sides at each of the six DATE forms, on calendars that say
+-- TRUE for everything, which would answer for `Date 5` if nothing refused it
+-- first. A calendar that says FALSE without looking at the date is refused
+-- too, and so is a count of 0, which would return the date unchecked.
+#ASSERT REFUSED (`is a business day` `weekdays only` (Date 5)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT REFUSED (`is a business day` (GIVEN date YIELD TRUE) (Date 364)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT `is a business day` (GIVEN date YIELD TRUE) (Date 365)
+#ASSERT REFUSED (`is a business day` (GIVEN date YIELD FALSE) (Date 5)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT REFUSED (`next business day on or after` `weekdays only` (Date 5)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT REFUSED (`next business day on or after` (GIVEN date YIELD TRUE) (Date 364)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT `next business day on or after` (GIVEN date YIELD TRUE) (Date 365) EQUALS Date 365
+#ASSERT REFUSED (`previous business day on or before` `weekdays only` (Date 5)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT REFUSED (`previous business day on or before` (GIVEN date YIELD TRUE) (Date 364)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT `previous business day on or before` (GIVEN date YIELD TRUE) (Date 365) EQUALS Date 365
+#ASSERT REFUSED (`modified following business day` `weekdays only` (Date 5)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT REFUSED (`modified following business day` (GIVEN date YIELD TRUE) (Date 364)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT `modified following business day` (GIVEN date YIELD TRUE) (Date 365) EQUALS Date 365
+#ASSERT REFUSED (`add business days` `weekdays only` 1 (Date 5)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT REFUSED (`add business days` `weekdays only` 0 (Date 5)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT REFUSED (`add business days` (GIVEN date YIELD TRUE) 1 (Date 364)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT `add business days` (GIVEN date YIELD TRUE) 1 (Date 365) EQUALS Date 366
+#ASSERT REFUSED (`business days between` `weekdays only` (Date 5) (Date 10)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT REFUSED (`business days between` `weekdays only` (Date 30 10 2026) (Date 5)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT REFUSED (`business days between` (GIVEN date YIELD TRUE) (Date 364) (Date 365)) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+#ASSERT `business days between` (GIVEN date YIELD TRUE) (Date 365) (Date 366) EQUALS 1
 
 -- The count helper stops at a count of at most 0, not exactly 0 (see the
 -- comment above it), so a count that had somehow got past the guard returns a
@@ -436,6 +497,7 @@ GIVETH A NUMBER
 -- Counts and spans that make no sense are refused rather than corrected.
 #ASSERT REFUSED (`add business days` `weekdays only` (0 MINUS 1) (Date 30 10 2026)) BECAUSE "calendar refused a negative or fractional count of business days"
 #ASSERT REFUSED (`add business days` `weekdays only` 1.5 (Date 30 10 2026)) BECAUSE "calendar refused a negative or fractional count of business days"
+#ASSERT REFUSED (`add business days` `weekdays only` 0.5 (Date 30 10 2026)) BECAUSE "calendar refused a negative or fractional count of business days"
 #ASSERT REFUSED (`business days between` `weekdays only` (Date 2 11 2026) (Date 30 10 2026)) BECAUSE "calendar refused a span that ends before it starts"
 
 -- Modified Following compares the month AND the year: here the next business
@@ -493,6 +555,10 @@ GIVETH A NUMBER
 -- count, which is not a business day; Sat to Mon has only Mon, which is.
 #ASSERT `business days between` `weekdays only` (Day 30 10 2026) (Day 31 10 2026) EQUALS 0
 #ASSERT `business days between` `weekdays only` (Day 31 10 2026) (Day 2 11 2026) EQUALS 1
+
+-- The helper itself rounds down, and 0.9 of the way through a day is still that
+-- day.
+#ASSERT `the calendar day of` ((Day 2 11 2026) PLUS 0.9) EQUALS Day 2 11 2026
 
 -- A fractional day number is read as its day at every entry point: noon on
 -- Mon 2 Nov is Mon 2 Nov (and so is 0.9 of the way through it, which a
@@ -584,6 +650,12 @@ GIVETH A NUMBER
 #ASSERT REFUSED (`add business days` (GIVEN date YIELD date EQUALS (Date 30 10 2026) PLUS 367) 1 (Date 30 10 2026)) BECAUSE "calendar found no business day within 366 days: the calendar says no day is a business day"
 #ASSERT `previous business day on or before` (GIVEN date YIELD date EQUALS (Date 30 10 2026) MINUS 365) (Date 30 10 2026) EQUALS ((Date 30 10 2026) MINUS 365)
 #ASSERT REFUSED (`previous business day on or before` (GIVEN date YIELD date EQUALS (Date 30 10 2026) MINUS 366) (Date 30 10 2026)) BECAUSE "calendar found no business day within 366 days: the calendar says no day is a business day"
+
+-- Each step of a count starts its own search at 0: the first business day after
+-- Fri 30 Oct 2026 is 366 days on, which is found, and the second is the day
+-- after it, found at once. A count that carried its remaining count into the
+-- search as the number of days already looked at would refuse the first step.
+#ASSERT `add business days` (GIVEN date YIELD date EQUALS (Date 30 10 2026) PLUS 366 OR date EQUALS (Date 30 10 2026) PLUS 367) 2 (Date 30 10 2026) EQUALS ((Date 30 10 2026) PLUS 367)
 
 #ASSERT REFUSED (`next business day on or after` (GIVEN date YIELD FALSE) (Day 30 10 2026)) BECAUSE "calendar found no business day within 366 days: the calendar says no day is a business day"
 #ASSERT REFUSED (`previous business day on or before` (GIVEN date YIELD FALSE) (Day 30 10 2026)) BECAUSE "calendar found no business day within 366 days: the calendar says no day is a business day"
