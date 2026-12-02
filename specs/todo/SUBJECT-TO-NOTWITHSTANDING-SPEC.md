@@ -1529,11 +1529,11 @@ does not rule the syntax, and under Meng's note above it cannot.
 carried onto `unstable` on 2026-12-02 by a new pull request (neither merged when this was written).** The pass is
 `jl4-core/src/L4/Lint/Override.hs`, the verb `jl4/app/L4/Cli/Lint.hs`, the page for readers
 `doc/reference/lint/overrides.md`. How it was checked: `jl4-core/test/OverrideLintSpec.hs` and
-`jl4/tests-cli/CliTest/Lint.hs`, `etc/verify-branch.sh --quick` green on #785's own branch (the carry was gated again, and its pull request gives that run), and two positive
+`jl4/tests-cli/CliTest/Lint.hs`, `etc/verify-branch.sh --quick` green on #785's own branch (for the carry onto `unstable`, see its pull request), and two positive
 controls (deleting the `s 6(1)` call from a copy of the witness below gives `missing-conjunct`; deleting
 the `s 13(2)` call from a copy of `wills-act.l4` gives `override-unwired`). Run over the 61-file canon
-mirror it reports 12 mentions and no finding; the counts for the other trees, and a summary of the
-20-result hand check, are in the PR body.
+mirror it reports 12 mentions and no finding; the counts for the other trees are in #785's description, with a summary of the
+20-result hand check, and in the carry's pull request, re-taken on its head.
 
 **What §12.1 rules, and what the build chose.** The ruling is the lint and its oracle (the `@ref`
 prose and the identifier names); it is silent on how the lint is invoked. These were chosen in the
@@ -1662,7 +1662,7 @@ and can say when the `@ref` prose promises an edge the body does not make, but i
 the role, and neither can anything else in the tree today.
 
 **The bug class this idiom produces is already documented in the corpus**, which is why the lint
-pays for itself: `probate-administration-act.l4:892-895` records an earlier draft of s 8(3) that quoted
+pays for itself: `probate-administration-act.l4:889-895` records an earlier draft of s 8(3) that quoted
 its opening words, the antecedent "where more than one person is appointed an executor by a will", in
 an inert string and tested only the conjuncts either side of them, so the decision answered `TRUE` of
 a sole-executor will — "a subsection reporting itself satisfied where its own opening words do not

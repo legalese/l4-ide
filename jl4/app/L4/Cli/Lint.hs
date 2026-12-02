@@ -126,7 +126,7 @@ lintTarget evalConfig opts emitted target = do
     BSL8.putStrLn (Aeson.encode v)
 
 -- | The files an argument stands for: itself if it is a file, the @.l4@ files
--- under it (sorted, dot-directories skipped) if it is a directory, and
+-- under it (sorted, dot-files and dot-directories skipped) if it is a directory, and
 -- otherwise a reason it cannot be linted.
 expandArgument :: FilePath -> IO [Either (FilePath, Text.Text) FilePath]
 expandArgument fp = do
