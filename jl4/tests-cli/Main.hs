@@ -5668,6 +5668,24 @@ spec bin = do
         Output schemaCode _ _ <- runL4 schema [dir </> "plain.l4"]
         schemaCode `shouldBe` ExitSuccess
 
+    -- Exit 3 is "this file is refused", with the reason on stderr and nothing
+    -- written to stdout; 1 is "this file does not check" (above).
+    it "jl4-schema refuses an input it cannot describe, with exit 3 and the reason" $
+      withProject \dir -> do
+        writeFile (dir </> "boxed.l4") $ unlines
+          [ "DECLARE Box a HAS content IS AN a"
+          , ""
+          , "@export default reads a box"
+          , "GIVEN x IS A Box OF NUMBER"
+          , "GIVETH A NUMBER"
+          , "f x MEANS 1"
+          ]
+        schema <- schemaGenerator
+        Output code sout serr <- runL4 schema [dir </> "boxed.l4"]
+        code `shouldBe` ExitFailure 3
+        serr `shouldSatisfy` ("Error: x: the type Box takes type arguments" `isInfixOf`)
+        sout `shouldNotSatisfy` ("$schema" `isInfixOf`)
+
     forM_ [("a ring of imports", "left.l4"), ("a self-import", "solo.l4")] \(what, file) -> do
       it ("l4 batch refuses " <> what) $
         withProject \dir -> do

@@ -345,6 +345,52 @@ usingNested = Text.unlines
   , "f a b c d e MEANS 1"
   ]
 
+-- | A record that contains itself.
+selfContaining :: Text
+selfContaining = Text.unlines
+  [ "DECLARE Loop HAS"
+  , "  next IS A Loop"
+  , "  n IS A NUMBER"
+  , ""
+  , "@export default reads a loop"
+  , "GIVEN x IS A Loop"
+  , "GIVETH A NUMBER"
+  , "f x MEANS 1"
+  ]
+
+-- | Two records that contain each other, one of them through a MAYBE.
+mutuallyContaining :: Text
+mutuallyContaining = Text.unlines
+  [ "DECLARE Ping HAS"
+  , "  pong IS A MAYBE Pong"
+  , "DECLARE Pong HAS"
+  , "  ping IS A Ping"
+  , ""
+  , "@export default reads a ping"
+  , "GIVEN x IS A Ping"
+  , "GIVETH A NUMBER"
+  , "f x MEANS 1"
+  ]
+
+-- | Records that contain themselves or each other, and need a type with no JSON form.
+loopsThatNeedAWidget :: Text -> Text
+loopsThatNeedAWidget ty = Text.unlines
+  [ "DECLARE Widget"
+  , "DECLARE Node HAS"
+  , "  next IS A Node"
+  , "  w IS A Widget"
+  , "DECLARE Left HAS"
+  , "  right IS A Right"
+  , "  w IS A Widget"
+  , "DECLARE Right HAS"
+  , "  left IS A Left"
+  , ""
+  , "@export default reads one input"
+  , "GIVEN x IS " <> ty
+  , "GIVETH A NUMBER"
+  , "f x MEANS 1"
+  ]
+
 -- | Names that need escaping in a pointer.
 oddNames :: Text
 oddNames = Text.unlines
@@ -797,6 +843,28 @@ spec = describe "a type named like a builtin" $ do
             , "f x MEANS 1"
             ]
       refusalOf (checked [] source) `shouldSatisfy` ("x: the type Box takes type arguments" `Text.isPrefixOf`)
+
+  describe "a record that contains itself, or another that contains it" $ do
+    it "gets one definition that refers to itself, and no dangling reference" $ do
+      let r = checked [] selfContaining
+          (required, field) = requiredAndFields r "Loop"
+      definitionNames r `shouldBe` ["Loop"]
+      required `shouldBe` ["next", "n"]
+      field "next" `shouldBe` Aeson.object [("$ref", "#/$defs/Loop")]
+      danglingRefs (schemaOf r) `shouldBe` []
+
+    it "two that contain each other get both definitions" $ do
+      let r = checked [] mutuallyContaining
+      definitionNames r `shouldBe` ["Ping", "Pong"]
+      (snd (requiredAndFields r "Pong")) "ping" `shouldBe` Aeson.object [("$ref", "#/$defs/Ping")]
+      danglingRefs (schemaOf r) `shouldBe` []
+
+    it "that need a type with no JSON form have none, and finding that out ends" $ do
+      let named n = Aeson.object [("type", "null"), ("x-l4-opaque", Aeson.String n)]
+      refusalOf (checked [] (loopsThatNeedAWidget "A Node")) `shouldSatisfy` ("x: the type Node has no JSON form" `Text.isPrefixOf`)
+      refusalOf (checked [] (loopsThatNeedAWidget "A Right")) `shouldSatisfy` ("x: the type Right has no JSON form" `Text.isPrefixOf`)
+      jsonProperty (checked [] (loopsThatNeedAWidget "A MAYBE Node")) "x" `shouldBe` named "Node"
+      jsonProperty (checked [] (loopsThatNeedAWidget "A MAYBE Left")) "x" `shouldBe` named "Left"
 
   describe "a refusal of the export is not the generator's own fault" $ do
     it "a type with parameters, a type no JSON value can be and two types of one name are refusals of the export" $ do
