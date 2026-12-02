@@ -155,11 +155,14 @@ How to write them:
   **A claims module holds claims only (decided by Claude 2026-12-02, pending Meng's review):** every directive in it must be an `#ASSERT` that `l4 prove` sends to the solver.
   A concrete `#ASSERT` (which `l4 prove` decides by evaluation and does not prove), an `#ASSERT REFUSED` (which it never attempts), and any `#EVAL`, `#EVALTRACE`, `#TRACE` or `#CHECK` make the row red, whatever else it says, so they go in the tests module.
   Measured with `#EVAL 1 DIVIDED BY 0` in a claims module: `l4 prove` does not run it and prints no error for it, so the row would have been green.
-  `check.sh` counts directive tokens in the text, so one written inside a block comment or a string also turns the row red, and its message says so.
+  `check.sh` counts directive tokens in the text, so one written inside a block comment, a `//` comment, a string or a backtick name also turns the row red, and its message says it may be a false red.
   The row is also red unless the number of claims not proved equals the count `expected_open` gives for that module, more or fewer: a claim that is now proved turns it red until the count is lowered.
   That count says how many may stay open and cannot say which: a finding that is fixed while a different claim breaks leaves it unchanged and the row green, so read the lines under the row against `NOTES.md`.
   A run in which `l4 prove` could not run, or sent no claim to the solver, is a red row with its cause: a loud failure.
-  The failure that still prints nothing is a swap that leaves the `expected_open` count unchanged.
+  A `--` that is not a comment (inside a block comment, a string, a backtick name, an inline `<<...>>` or a `[...]`) hides a later directive on its line from that count.
+  Measured on 2026-12-02: where a `;` and a directive follow it on the line, the row is red, with its own cause or as a parse error; and a directive in the middle of a line with no `;` is a parse error that `l4 prove` reports.
+  That no other shape hides a directive is argued from the lexer source, not proven.
+  The failure that still prints nothing, measured, is a swap that leaves the `expected_open` count unchanged.
   `check.sh` passes no argument to `l4 prove` by default; `L4_PROVE_ARGS="--timeout 60"` raises the 10 seconds a solver gets for each claim.
   A verdict can depend on machine speed and on whether cvc5 is installed, so a count of `unknown` can differ between two machines: write the build, the z3 version and the arguments into `NOTES.md` with the count (decided by Claude 2026-12-02, pending Meng's review).
 - **Write it into `NOTES.md`** (step 9), with the verdict lines copied from `l4 prove`.

@@ -26,7 +26,7 @@ The block under "What `check.sh` prints" is not one of those reproductions: it i
 - **The claims module beside the rules it imports.**
   Measured: a file in a subdirectory that imports a module from its parent directory finds nothing, so a claims module cannot live in a subdirectory.
   Name it `<something>-properties.l4`: that suffix is what `check.sh` looks for.
-  The suffix is reserved (decided by Claude 2026-12-02, pending Meng's review): `check.sh` sends every file that ends in it to `l4 prove`, and a module that ends in it but holds anything but claims (a concrete `#ASSERT`, an `#ASSERT REFUSED`, an `#EVAL`, `#TRACE` or `#CHECK`) goes red with `a *-properties.l4 module holds claims only (step 6a)` and the counts.
+  The suffix is reserved (decided by Claude 2026-12-02, pending Meng's review): `check.sh` sends every file that ends in it to `l4 prove`, and a module that ends in it but holds anything but claims (a concrete `#ASSERT`, an `#ASSERT REFUSED`, an `#EVAL`, `#EVALTRACE`, `#TRACE` or `#CHECK`) goes red with `a *-properties.l4 module holds claims only (step 6a)` and the counts.
   `check.sh` on `origin/unstable` (`ae1996904`) has no claims step and no mention of the suffix, so it ran such a module with `l4 run`; this one does not.
   Two modules in `legalese/commons` (at `c70407275`, 2026-11-29) end in it and hold concrete assertions checked by evaluation: `subjects/je/charities-2014/encodings/legalese-full-2026-10/g5-tests-properties.l4` and `subjects/sg/income-tax-act-1947/encodings/household-ya2026/sg-household-tests-properties.l4`.
   A directory that holds one is red under this `check.sh` until the module is renamed or the suffix is changed.

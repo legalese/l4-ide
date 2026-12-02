@@ -50,7 +50,7 @@ Name anything deliberately left out, and why.⟩
 4. `check.sh`, with `fetch-main-l4.sh` beside it, that runs every module and prints per-module error counts and assertion tallies and, for target `main`, the same counts from a main build.
    Paste its output, main columns included, into `NOTES.md`.
 5. ⟨Delete this item if the subject computes no number and no threshold-driven result.⟩ A claims module, `⟨name⟩-properties.l4`, beside the others: claims about every input for each provision that computes a number or a threshold-driven result, checked with `l4 prove`, as step 6a of the `encoding-a-subject` skill describes (bounds, direction, the step bound, the exact change at each threshold the text names, and, where an official form or calculator is also encoded, the form against the statute in both directions).
-   It holds claims only, no concrete `#ASSERT`, no `#ASSERT REFUSED` and no `#EVAL`, `#TRACE` or `#CHECK` (those go in the tests module of item 2), and `check.sh` goes red on one that does (decided by Claude 2026-12-02, pending Meng's review).
+   It holds claims only, no concrete `#ASSERT`, no `#ASSERT REFUSED` and no `#EVAL`, `#EVALTRACE`, `#TRACE` or `#CHECK` (those go in the tests module of item 2), and `check.sh` goes red on one that does (decided by Claude 2026-12-02, pending Meng's review).
    It needs z3 and an `unstable` `l4`; it is not read by `main`, whatever the target (decided by Claude 2026-12-02, pending Meng's review: that a deposit whose target is `main` may carry it, and that the suffix `-properties.l4` is reserved for it; whether `encoding.json`'s `modules` lists it is not decided).
    Copy the verdict lines into `NOTES.md`, and record any claim not proved as a finding or as `unknown`, never as a pass.
 
