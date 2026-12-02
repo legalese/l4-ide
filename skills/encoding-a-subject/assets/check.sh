@@ -80,18 +80,32 @@
 # "Holds anything but claims" is checked by counting. check.sh counts the module's directive tokens,
 # #EVALTRACE, #EVAL, #CHECK, #TRACE and #ASSERT (the five the lexer has, in `directives` in
 # jl4-core/src/L4/Lexer.hs), after removing each `--` comment tail, and the row is red unless that
-# equals what l4 prove took: the `N #ASSERT:` of its coverage line plus the `N #ASSERT REFUSED` of its
-# `not attempted:` line (the coverage count leaves the refused ones out; measured). It then names the
+# equals the `N #ASSERT:` of l4 prove's coverage line. That N leaves the #ASSERT REFUSED ones out
+# (measured), and the `not attempted:` line's count of them has made the row red before the two are
+# compared, so in the comparison the token count is set against N alone. The row then names the
 # cause where it can: a concrete #ASSERT, which `l4 prove` decides by evaluation and does not prove (its
 # coverage line says "N decided by evaluation"; a false one makes it exit 2 and a refusing one exit 0), or
 # an #ASSERT REFUSED, which it never attempts (its `not attempted:` line says "N #ASSERT REFUSED"), or
 # any other directive. Such a directive belongs in a tests module, which `l4 run` runs and this script
 # counts. A module of that kind that is not a claims module at all must not carry the reserved suffix.
-# Limits of the count, all loud: a directive token inside a block comment (`{-`) or a string is counted
-# though it is not a directive, so that is a false RED (the message says so when the file has `{-`); a
-# `--` inside a string cuts its line short, so a directive after it on the line is not counted, and the
-# message says that the count could not be made. The one path left that reads green is two such oddities
-# that cancel: a directive hidden after a `--` inside a string, and another named inside a block comment.
+# LIMITS OF THE COUNT. A directive token inside a block comment (`{-` or `/*`), a `//` comment, a string or
+# a backtick name is counted though it is not a directive: a false RED, loud, and the message says so.
+# `//` comments are not stripped (they are comments, Lexer.hs:853), because `//` also appears in URLs
+# inside strings. A `--` that is not a comment (inside a block comment, a string, a backtick name, an
+# inline `<<...>>` or a `[...]`) cuts its line short for the stripping, so a directive after it on the line
+# is not counted. Where the hidden one is an #ASSERT, the token count falls below l4 prove's N and the
+# row says the count could not be made. Where it is an #EVAL, #EVALTRACE, #TRACE or #CHECK, nothing in
+# the counts moves, because l4 prove's N counts only #ASSERTs; so a separate grep looks for the shape
+# (a `--`, then a quote, a backtick, `-}`, `>>` or `]`, then a `;` and a directive, on one line), and one
+# match makes the row red with its own message. That grep also matches some real comments, which is a
+# false RED, loud: it flags 5 of the 2023 tracked .l4 files of this repository (measured 2026-12-02), and
+# in all 5 the line is a comment.
+# WHAT IS SHOWN AND WHAT IS ONLY ARGUED. Run on 2026-12-02: a hidden `; #EVAL` behind a `--` in a block
+# comment, a string, a backtick name or an inline `<<...>>` is red (a `[...]` one too, but there it is the
+# `;` that does not parse); a directive in the middle of a line with no `;` before it is a parse error,
+# which l4 prove reports as a file that does not check (red, with the error). Argued from the lexer source, not proven: that `;` (TSemicolon) is the only
+# token that lets a second directive follow on a line, so that a hidden directive needs one and the grep
+# sees every shape. Anything beyond that is a residual: not shown, and not chased.
 # expected_open is ONE COUNT per module, not a list of claims: it says how many claims may stay
 # unproved, and cannot say which. A listed finding that is fixed while a different claim breaks leaves
 # the count unchanged and the row green; read the lines under the row against NOTES.md.
@@ -392,15 +406,18 @@ for f in "$DIR"/*-properties.l4; do
   # coverage line, even when N is 0, so a line without it has been reworded. It prints "N #ASSERT REFUSED" in
   # the `not attempted:` line only when N is above 0, so there its absence means zero, and the line itself
   # must be there, with its fixed "#ASSERTs in imported files" item. Its `N #ASSERT:` counts the #ASSERTs it
-  # read, the refused ones left out. Every directive in the module must be one of those, or a refused one:
-  # the token count of the header's last paragraph is compared with cn + cref, so that an #EVAL that errors,
-  # which l4 prove never runs and does not report, and an #ASSERT REFUSED that a reworded line fails to
-  # report, are both caught (`;` and a line break between #ASSERT and REFUSED included).
+  # read, the refused ones left out. Every directive in the module must be one of those: the token count
+  # described under LIMITS OF THE COUNT in the header is compared with cn alone (a module with an
+  # #ASSERT REFUSED is already red above, through cref), so that an #EVAL that errors, which l4 prove never
+  # runs and does not report, and an #ASSERT REFUSED that a reworded line fails to report, are both caught
+  # (`;` and a line break between #ASSERT and REFUSED included).
   cdec=$(printf '%s\n' "$cov" | sed -n -E 's/^coverage: [0-9]+ #ASSERT: ([0-9]+) decided by evaluation.*/\1/p')
   cn=$(printf '%s\n' "$cov" | sed -n -E 's/^coverage: ([0-9]+) #ASSERT: .*/\1/p')
   nat="$(printf '%s\n' "$pout" | grep -a -E '^not attempted: .*#ASSERTs in imported files' | head -n 1)"
   cref=$(printf '%s\n' "$nat" | grep -a -oE '[0-9]+ #ASSERT REFUSED' | head -n 1 | grep -a -oE '^[0-9]+'); cref=${cref:-0}
   ctok=$(sed -E 's/--.*$//' "$f" | grep -a -o -E '#(EVALTRACE|EVAL|CHECK|TRACE|ASSERT)' | wc -l | tr -d ' ')
+  # A `--` that is not a comment, before a `;` and a directive on one line (the header's LIMITS OF THE COUNT).
+  chide=$(grep -a -c -E -- '--.*(["`]|-\}|>>|\]).*;.*#(EVALTRACE|EVAL|CHECK|TRACE|ASSERT)' "$f")
   unreadable=""
   if ! whole_number "$cdec" || ! whole_number "$cn"; then
     unreadable="no 'N #ASSERT: M decided by evaluation' in it"
@@ -413,12 +430,11 @@ for f in "$DIR"/*-properties.l4; do
   elif [ $((cdec + cref)) -gt 0 ]; then
     verdict="RED: a *-properties.l4 module holds claims only (step 6a): $cdec concrete #ASSERT and $cref #ASSERT REFUSED are decided by evaluation or not attempted; move them to a tests module, or rename this module if it is not a claims module (the suffix is reserved)"
   elif [ "$ctok" -gt "$cn" ]; then
-    verdict="RED: a *-properties.l4 module holds claims only (step 6a): it has $ctok directives (#EVAL, #TRACE, #CHECK or #ASSERT) but l4 prove took only $cn of them as claims; move the rest to a tests module, or rename this module if it is not a claims module (the suffix is reserved)"
-    if grep -a -q -F '{-' "$f"; then
-      verdict="$verdict. The module has a block comment ({-): a directive written inside one is counted here and not by l4 prove, so this may be a false RED"
-    fi
+    verdict="RED: a *-properties.l4 module holds claims only (step 6a): it has $ctok directives (#EVAL, #TRACE, #CHECK or #ASSERT) but l4 prove took only $cn of them as claims; move the rest to a tests module, or rename this module if it is not a claims module (the suffix is reserved). A directive inside a block or // comment, a string or a backtick name is counted here and not by l4 prove, so this may be a false RED"
   elif [ "$ctok" -lt "$cn" ]; then
-    verdict="RED: could not count the directives: check.sh counts $ctok (#EVAL, #TRACE, #CHECK or #ASSERT, each '--' comment tail removed) and l4 prove read $cn; a '--' inside a string cuts its line short, so read the module yourself"
+    verdict="RED: could not count the directives: check.sh counts $ctok (#EVAL, #TRACE, #CHECK or #ASSERT, each '--' comment tail removed) and l4 prove read $cn; a '--' that is not a comment (inside a block comment, a string or a backtick name) cuts its line short, so read the module yourself"
+  elif [ "$chide" -gt 0 ]; then
+    verdict="RED: could not count the directives of this module: a '--' that is not a comment hides a later directive from the count; read the module yourself, or rename it if it is not a claims module"
   elif [ $((cp + copen)) -eq 0 ]; then
     verdict="RED: no claim was sent to the solver, so nothing was proved"
   elif [ "$copen" -ne "$cexp" ]; then
