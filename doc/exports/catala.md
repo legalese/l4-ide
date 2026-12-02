@@ -36,9 +36,11 @@ high-fidelity — and unusually useful as a cross-check.
   evaluators written separately agreeing on the same rules is stronger evidence than either being
   self-consistent. The limits: Catala evaluates the module _we_ generate, so a bug in the
   generation shows up, and so does a bug in either evaluator, but a misreading of your L4 shared by
-  the generator and L4's own evaluator would not. And nothing runs it for you: Catala is not
-  installed on the CI runners, so that job skips, and the check is `node etc/validate-catala.mjs`
-  on a machine that has Catala.
+  the generator and L4's own evaluator would not. The pull-request checks
+  run it for you only when a change touches the Catala exporter, its tests, its examples or the
+  checking script: that job installs Catala and fails if Catala rejects a golden. A change that
+  touches only other Haskell files runs the job without Catala, and it skips. To run the check on
+  your own machine, install Catala and run `node etc/validate-catala.mjs`.
 - **Catala's prover can inspect the ladder.** `catala proof` verifies that no two rungs of an
   exception ladder can fire simultaneously.
 - **Every exception ladder is checked against L4 on the scope you ship.** Rewriting an `UNLESS`
