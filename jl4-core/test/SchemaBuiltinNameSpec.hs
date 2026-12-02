@@ -19,8 +19,8 @@ import L4.Export (ExportedFunction(..), ExportedParam(..), getExportedFunctions)
 import L4.FunctionSchema (Parameter(..), declaresFromModule, typeToParameter)
 import L4.Import.Resolution (ResolvedImport(..), TypeCheckWithDepsResult(..))
 import L4.JsonSchema
-  ( JsonSchema(..), SchemaContext(..), SchemaRefusal(..), SchemaType(..)
-  , danglingRefs, generateJsonSchema, schemaContextFor
+  ( JsonSchema(..), RefusalKind(..), SchemaContext(..), SchemaRefusal(..), SchemaType(..)
+  , danglingRefs, generateJsonSchema, internalRefusal, schemaContextFor
   )
 import L4.Syntax (Type'(..), getUnique)
 import L4.TypeCheck.Types (CheckResult(..))
@@ -387,6 +387,12 @@ schemaOf r = case generated r of
 refusalOf :: TypeCheckWithDepsResult -> Text
 refusalOf r = case generated r of
   Left refusal -> refusal.message
+  Right schema -> error ("not refused: " <> show (Aeson.toJSON schema))
+
+-- | Whose fault the refusal is.
+refusalKindOf :: TypeCheckWithDepsResult -> RefusalKind
+refusalKindOf r = case generated r of
+  Left refusal -> refusal.kind
   Right schema -> error ("not refused: " <> show (Aeson.toJSON schema))
 
 -- | What @jl4-schema@ writes for one input of the export.
@@ -769,6 +775,20 @@ spec = describe "a type named like a builtin" $ do
             , "f x MEANS 1"
             ]
       refusalOf (checked [] source) `shouldSatisfy` ("x: the type Box takes type arguments" `Text.isPrefixOf`)
+
+  describe "a refusal of the export is not the generator's own fault" $ do
+    it "a type with parameters, a type no JSON value can be and two types of one name are refusals of the export" $ do
+      refusalKindOf (checked [] (inputOf [] "AN EITHER NUMBER STRING")) `shouldBe` Refused
+      refusalKindOf (checked [] (inputOf ["DECLARE Widget"] "A Widget")) `shouldBe` Refused
+      refusalKindOf (checked [("alpha", alphaLib), ("beta", betaLib)] bothVehicles) `shouldBe` Refused
+
+    -- jl4-schema exits 4 on this kind, and the golden harness fails on it
+    -- instead of blessing it; nothing the language can write reaches it.
+    it "the generator's own broken invariant is another kind, and says so" $ do
+      let refusal = internalRefusal "a reference has no key"
+      refusal.kind `shouldBe` Internal
+      refusal.message `shouldBe` "a reference has no key"
+      refusal `shouldSatisfy` (/= SchemaRefusal Refused "a reference has no key")
 
   describe "a reference is escaped, and its definition is not" $ do
     it "% and # in a name are written %25 and %23, and / and ~ as ~1 and ~0, in the reference only" $ do

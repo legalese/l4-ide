@@ -3,6 +3,8 @@ module L4.JsonSchema (
   schemaContextFor,
   danglingRefs,
   SchemaRefusal (..),
+  RefusalKind (..),
+  internalRefusal,
   JsonSchema (..),
   SchemaType (..),
   SchemaContext (..),
@@ -62,9 +64,23 @@ data SchemaType
     -- ^ @LIST OF T@ where no JSON value is a @T@: only the empty array is valid.
   deriving stock (Eq, Show)
 
--- | Why a schema was not written: a message that names the input and its type.
+-- | Whose fault it is that a schema was not written.
+data RefusalKind
+  = Refused
+    -- ^ This export cannot be described, and the message says why: a type
+    -- that takes parameters, a type no JSON value can be, two different types
+    -- with one name.
+  | Internal
+    -- ^ The generator reached a state it is built not to reach. It is a bug
+    -- in the generator, never a property of the export, and must not be taken
+    -- for a refusal: a refusal is blessed into a golden, this is not.
+  deriving stock (Eq, Show)
+
+-- | Why a schema was not written: a message that names the input and its type
+-- when the kind is 'Refused'.
 data SchemaRefusal = SchemaRefusal
-  { message :: !Text
+  { kind :: !RefusalKind
+  , message :: !Text
   }
   deriving stock (Eq, Show)
 
@@ -320,8 +336,9 @@ generateJsonSchema ctx export = do
       , schemaDefs = Map.fromList defs
       }
 
+-- | The generator's own broken invariant, as opposed to a refusal of the export.
 internalRefusal :: Text -> SchemaRefusal
-internalRefusal why = SchemaRefusal ("internal error in the schema generator: " <> why)
+internalRefusal = SchemaRefusal Internal
 
 -- | The declared name: the one at the defining occurrence, whatever way the
 -- type was written where it is used.
@@ -472,7 +489,7 @@ noFormMessage shown =
     <> " A MAYBE of it can be described, as null, and a LIST OF it, as an empty list; nothing else can"
 
 refuse :: Text -> Text -> SchemaRefusal
-refuse path why = SchemaRefusal (path <> ": " <> why)
+refuse path why = SchemaRefusal Refused (path <> ": " <> why)
 
 -- ---------------------------------------------------------------------------
 -- Step 1: collect
@@ -532,7 +549,7 @@ keyDeclarations :: SchemaEnv -> Map Unique (Declare Resolved) -> Either SchemaRe
 keyDeclarations env reach =
   case Map.toList (Map.filter ((> 1) . length) byName) of
     [] -> Right (Map.fromList [ (u, name) | (name, [u]) <- Map.toList byName ])
-    collisions -> Left (SchemaRefusal (Text.intercalate " " (map collision collisions)))
+    collisions -> Left (SchemaRefusal Refused (Text.intercalate " " (map collision collisions)))
  where
   byName :: Map Text [Unique]
   byName =

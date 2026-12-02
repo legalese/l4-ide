@@ -19,7 +19,7 @@ import LSP.Logger
 import L4.EvaluateLazy (resolveEvalConfig)
 import L4.TracePolicy (apiDefaultPolicy)
 import L4.Export (ExportedFunction (..), getExportedFunctions)
-import L4.JsonSchema (SchemaRefusal (..), danglingRefs, generateJsonSchema, schemaContextFor)
+import L4.JsonSchema (RefusalKind (..), SchemaRefusal (..), danglingRefs, generateJsonSchema, schemaContextFor)
 
 data Options = MkOptions
   { file :: !FilePath
@@ -83,13 +83,20 @@ main = do
               -- keyed by the unique of its name (L4.JsonSchema.schemaContextFor).
               let ctx = schemaContextFor tcRes.module' (map (.module') (Rules.transitiveDependencies tcRes))
               case generateJsonSchema ctx export of
-                Left refusal -> do
-                  -- 3: the schema was refused, and the message says why.
-                  hPutStrLn stderr $ "Error: " <> Text.unpack refusal.message
-                  exitWith (ExitFailure 3)
+                Left refusal -> case refusal.kind of
+                  Refused -> do
+                    -- 3: the schema was refused, and the message says why.
+                    hPutStrLn stderr $ "Error: " <> Text.unpack refusal.message
+                    exitWith (ExitFailure 3)
+                  Internal -> do
+                    -- 4: the generator reached a state it is built not to
+                    -- reach. It is its own bug, and must not pass for a
+                    -- refusal of the file.
+                    hPutStrLn stderr $ "Internal error: " <> Text.unpack refusal.message
+                    exitWith (ExitFailure 4)
                 Right schema
                   | not (null (danglingRefs schema)) -> do
-                      -- 4: a reference with no definition behind it. The
+                      -- 4, again: a reference with no definition behind it. The
                       -- generator is not meant to be able to write one, so this
                       -- is its own bug, and it must not pass for a schema.
                       hPutStrLn stderr "Internal error: the schema has references with no definition:"

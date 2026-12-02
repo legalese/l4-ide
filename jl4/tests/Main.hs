@@ -695,7 +695,16 @@ jl4JsonSchemaGolden memo evalConfig dir inputFile = do
                 -- A refusal is a result like any other, and is blessed as one.
                 -- It names no command, so that the command that reaches the
                 -- generator can change without re-blessing.
-                Left refusal -> pure ("schema refused: " ++ Text.unpack refusal.message ++ "\n")
+                Left refusal -> case refusal.kind of
+                  JsonSchema.Refused -> pure ("schema refused: " ++ Text.unpack refusal.message ++ "\n")
+                  -- A bug in the generator is not a result: it is never blessed.
+                  JsonSchema.Internal -> do
+                    expectationFailure $
+                      "the generator reached a state it is built not to reach for "
+                        ++ inputFile
+                        ++ ": "
+                        ++ Text.unpack refusal.message
+                    pure ""
                 Right schema -> do
                   -- A reference with no definition behind it can never be
                   -- blessed again: it fails here, whatever the golden holds.
