@@ -40,7 +40,7 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString.Lazy as BSL
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Char (isAscii, isAlphaNum)
-import Data.List (nub, sortOn)
+import Data.List (sortOn)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Set as Set
@@ -57,15 +57,13 @@ import System.IO (hFlush, hIsTerminalDevice, stderr, stdin)
 
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
-import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
 import Language.LSP.Protocol.Types
-  ( Diagnostic (..)
-  , DiagnosticSeverity (..)
-  , NormalizedUri
+  ( NormalizedUri
   , fromNormalizedFilePath
   , normalizedFilePathToUri
   , uriToNormalizedFilePath
   )
+import qualified L4.Export as Export
 import L4.Syntax (Module(..))
 
 import L4.Cli.Cloud
@@ -270,8 +268,8 @@ publish mode opts = do
           mapM_ (Text.putStrLn . ("  " <>)) fns
           unless (null refused) $ do
             Text.putStrLn $ "Left out " <> plural (length refused) "function"
-              <> " whose @export cannot be sent as JSON (`l4 check` reports "
-              <> (if length refused == 1 then "it as an error" else "them as errors") <> "):"
+              <> " whose @export cannot be sent as JSON (`l4 check` warns about "
+              <> (if length refused == 1 then "it" else "them") <> "):"
             forM_ refused \(n, f, served, rs) -> do
               Text.putStrLn ("  " <> n <> (if Text.null f then "" else " (" <> f <> ")"))
               mapM_ (Text.putStrLn . ("    " <>)) rs
@@ -309,43 +307,27 @@ bundle fp = do
   present <- doesFileExist absFp
   unless present $ die ("No such file: " <> Text.pack fp)
   evalConfig <- makeEvalConfig (FixedNowOpt Nothing)
-  (errs, diags, mTc) <- runOneshotWithDiagnostics evalConfig absFp \nfp -> do
+  (errs, diags, (mTc, exportErrs)) <- runOneshotWithDiagnostics evalConfig absFp \nfp -> do
+    let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    _ <- Shake.use Rules.ExportCheck (normalizedFilePathToUri nfp)
-    Shake.use Rules.SuccessfulTypeCheck (normalizedFilePathToUri nfp)
+    exportErrs <- Shake.use Rules.ExportCheck uri
+    mtc <- Shake.use Rules.SuccessfulTypeCheck uri
+    pure (mtc, fromMaybe [] exportErrs)
   -- The rule of @l4 check@: the file typechecks and no blocking Error was
   -- published anywhere in its import closure. The entry file's own result can
   -- look fine when a file it imports is broken, when an IMPORT finds no module,
-  -- or when imports form a cycle.
-  --
-  -- With one exception: an @export that the export check refuses (an error
-  -- from "export") does not stop the upload. jl4-service deploys the file's
-  -- other exports and names the refused ones, and the summary below prints
-  -- them; `l4 check` and the editor still report it as an error (decided by
-  -- Claude 2026-11-24, pending Meng's review). A service built before it left
-  -- such an export out answers as it would any client: it rejects the file,
-  -- or, built before the export check, publishes the export unchecked.
-  let blocking = filter (\fd -> fd.fdLspDiagnostic._source /= Just "export") diags
+  -- or when imports form a cycle. A refused @export is a warning, so it does
+  -- not stop the upload: jl4-service leaves it out and deploys the rest.
   tc <- case mTc of
-    Just tc | tc.success, not (hasBlockingError blocking) -> pure tc
+    Just tc | tc.success, not (hasBlockingError diags) -> pure tc
     _ -> do
       putDiagnostics errs
       die (Text.pack fp <> " doesn't typecheck; fix it before deploying (see `l4 check`).")
-  -- Say so before the upload, so that it is said with --no-wait too, and to a
-  -- service that does not report what it left out.
-  let exportErrors = nub
-        [ Text.strip fd.fdLspDiagnostic._message
-        | fd <- diags
-        , fd.fdLspDiagnostic._source == Just "export"
-        , fd.fdLspDiagnostic._severity == Just DiagnosticSeverity_Error
-        ]
-  -- Only what is known before the upload: the service may leave these out
-  -- and deploy the rest, reject the whole deployment, or (an older one)
-  -- publish them unchecked.
-  unless (null exportErrors) $ do
-    note "These rules cannot be deployed, because their @export cannot be sent as JSON (`l4 check` reports them as errors):"
-    forM_ exportErrors \m -> mapM_ (note . ("  " <>)) (Text.lines m)
-    note "Uploading the file; the service decides what it leaves out."
+  -- Say so before the upload, so that it is said with --no-wait too.
+  let refused = filter Export.isRefusal exportErrs
+  unless (null refused) $ do
+    note "These rules will not be deployed, because their @export cannot be sent as JSON (`l4 check` warns about them):"
+    forM_ refused \e -> mapM_ (note . ("  " <>)) (Export.prettyExportError e)
 
   let paths = absFp : mapMaybe moduleFile (drop 1 (flatten tc))
   -- A standard library the typechecker took from the copies built into l4 has

@@ -23,6 +23,7 @@ module L4.Export (
   exportErrorRange,
   exportErrorFunction,
   exportErrorSeverity,
+  isRefusal,
   exportErrorCode,
   withoutRefused,
   refusalsOf,
@@ -479,12 +480,18 @@ exportErrorFunction = \case
   ExportUnsendable _ f _ _ -> f
   ExportUntypedGiven _ f _ -> f
 
--- | A missing type is a warning for now; anything else that cannot be sent is
--- an error.
+-- | Every finding of the export check is a warning. A refused @\@export@
+-- ('isRefusal') is left out of a deployment; the file still checks, runs and
+-- deploys its other rules.
 exportErrorSeverity :: ExportError -> Severity
-exportErrorSeverity = \case
-  ExportUnsendable{} -> SError
-  ExportUntypedGiven{} -> SWarn
+exportErrorSeverity _ = SWarn
+
+-- | Does this finding keep its rule from being deployed? A GIVEN with no written
+-- type does not: the rule is deployed, and its schema says less.
+isRefusal :: ExportError -> Bool
+isRefusal = \case
+  ExportUnsendable{} -> True
+  ExportUntypedGiven{} -> False
 
 -- | The stable code of the diagnostic (see @jl4-lsp/DIAGNOSTIC-CODES.md@). A
 -- type that has an EVENT or a function inside a record has the code of the
@@ -544,10 +551,10 @@ isContractResult = \case
 -- each of its inputs (a GIVEN, or an ASSUME of the module that the body reads)
 -- and its result must have a JSON form ('jsonShape'). A function, an EVENT, a
 -- DEONTIC (a contract rule), a type variable and a type with no shape yet do
--- not, so an @\@export@ of a rule with one is refused, at the @\@export@. The
--- one exception is a result that is a DEONTIC itself ('isContractResult'),
--- which the service evaluates as a contract. A GIVEN with no written type is a
--- warning.
+-- not, so an @\@export@ of a rule with one is refused, with a warning at the
+-- @\@export@, and is not deployed. The one exception is a result that is a
+-- DEONTIC itself ('isContractResult'), which the service evaluates as a
+-- contract. A GIVEN with no written type is a warning that refuses nothing.
 --
 -- This is its own pass, not a part of type checking: the errors of a type check
 -- stop the file from evaluating, and a refused @\@export@ is no reason to stop
@@ -560,21 +567,21 @@ checkExports env mod' =
  where
   assumes = allAssumesFromModule mod'
 
--- | The exported rules that 'checkExports' does not refuse (a warning does not
--- refuse): the ones that can be published.
+-- | The exported rules that 'checkExports' does not refuse: the ones that are
+-- deployed. Every tool that lists or deploys exports asks this.
 withoutRefused :: [ExportError] -> [ExportedFunction] -> [ExportedFunction]
 withoutRefused errs = filter \ef ->
   let MkDecide _ _ (MkAppForm _ name _ _) _ = ef.exportDecide
   in getUnique name `Set.notMember` refused
  where
-  refused = Set.fromList [getUnique (exportErrorFunction e) | e <- errs, exportErrorSeverity e == SError]
+  refused = Set.fromList [getUnique (exportErrorFunction e) | e <- errs, isRefusal e]
 
 -- | Why 'checkExports' refuses this exported rule, if it does.
 refusalsOf :: [ExportError] -> ExportedFunction -> [ExportError]
 refusalsOf errs ef =
   [ e
   | e <- errs
-  , exportErrorSeverity e == SError
+  , isRefusal e
   , getUnique (exportErrorFunction e) == getUnique name
   ]
  where

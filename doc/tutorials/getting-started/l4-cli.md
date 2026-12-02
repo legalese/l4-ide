@@ -152,7 +152,7 @@ Result:
 Each `Evaluation[n]` block shows the result of one `#EVAL`, in file order. Results go to standard output; errors and warnings go to standard error.
 
 `l4 run` fails when the file, or a file it imports, has an error, or when a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero. The other directives still show their results. Warnings, and an `#ASSERT` that comes out false, don't make it fail.
-An `@export` that cannot be published, such as one that takes a function, is an error that `l4 run` prints and fails on, as `l4 check` does, and the file is still evaluated.
+An `@export` that cannot be published, such as one that takes a function, is a warning, so it doesn't make it fail either.
 
 If a `FETCH` or `POST` can't reach its server, `l4 run` fails and shows no results for any directive in the file. To see the other results, move the directives that make requests to a file of their own.
 
@@ -501,7 +501,7 @@ Deployed 'late-fee' (version 1.0.0) with 1 function:
 API: https://api.legalese.cloud/acme/late-fee
 ```
 
-The deployment is named after the file unless you pass `--name`. `l4` runs the same check as `l4 check` on the file first; if it finds an error, nothing is uploaded. Otherwise it uploads the file with the files it imports. One error does not stop the upload, an `@export` whose input or result cannot be sent as JSON: the service deploys the file's other rules, and `l4 deploy` lists the rule it left out under `Left out`, with the reason, and still exits with status 0 ([An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)). The standard libraries are not uploaded: a deployment finds `prelude`, `daydate` and the others in the copy built into the service.
+The deployment is named after the file unless you pass `--name`. `l4` runs the same check as `l4 check` on the file first; if it finds an error, nothing is uploaded. Otherwise it uploads the file with the files it imports. An `@export` whose input or result cannot be sent as JSON is a warning: the service deploys the file's other rules, and `l4 deploy` lists the rule it left out under `Left out`, with the reason, and still exits with status 0 ([An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)). The standard libraries are not uploaded: a deployment finds `prelude`, `daydate` and the others in the copy built into the service.
 
 | Command            | What it does                                                                                                                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

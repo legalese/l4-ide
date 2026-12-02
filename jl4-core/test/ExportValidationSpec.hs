@@ -993,13 +993,13 @@ spec = do
           ] <> what <> [result]
     it "reports an EVENT input as l4 check does" $
       l4CheckDiagnostics (refused ["GIVEN e IS AN EVENT Party Act", "GIVETH A NUMBER"] "`refused` MEANS 1")
-        `shouldBe` [("export", 1, "`refused` is published with @export, but its input `e` is an EVENT, and @export does not support that yet.\nTake the party, the action and the time as separate inputs, and build the event inside the rule.")]
+        `shouldBe` [("export", 2, "`refused` is published with @export, but its input `e` is an EVENT, and @export does not support that yet.\nTake the party, the action and the time as separate inputs, and build the event inside the rule.")]
     it "reports a function input as l4 check does" $
       l4CheckDiagnostics (refused ["GIVEN test IS A FUNCTION FROM NUMBER TO BOOLEAN", "GIVETH A NUMBER"] "`refused` MEANS 1")
-        `shouldBe` [("export", 1, "`refused` is published with @export, but its input `test` is a function, and @export does not support that yet.\nPass the values the function would work on, and apply the function inside the rule.")]
+        `shouldBe` [("export", 2, "`refused` is published with @export, but its input `test` is a function, and @export does not support that yet.\nPass the values the function would work on, and apply the function inside the rule.")]
     it "reports a MAYBE of a DEONTIC result as l4 check does" $
       l4CheckDiagnostics (refused ["GIVETH A MAYBE (DEONTIC Party Act)"] "`refused` MEANS NOTHING")
-        `shouldBe` [("export", 1, "`refused` is published with @export, but its result is a MAYBE whose value is a DEONTIC, a contract rule, and @export does not support that yet.\nAn @export can return a DEONTIC itself, but it can't take one as an input or return one inside another type yet. Return the DEONTIC itself, or remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.")]
+        `shouldBe` [("export", 2, "`refused` is published with @export, but its result is a MAYBE whose value is a DEONTIC, a contract rule, and @export does not support that yet.\nAn @export can return a DEONTIC itself, but it can't take one as an input or return one inside another type yet. Return the DEONTIC itself, or remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.")]
     it "has nothing to say of a DEONTIC result" $
       l4CheckDiagnostics (refused ["GIVETH A DEONTIC Party Act"] "`refused` MEANS PARTY alice MUST ping WITHIN 3") `shouldBe` []
     it "reports a GIVEN with no written type as a warning" $

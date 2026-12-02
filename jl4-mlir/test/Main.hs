@@ -229,42 +229,33 @@ main = do
     , test "plain fn stays supported"          testPlainFunctionSupported
     , test "REFUSE marks the export unsupported" testRefuseUnsupported
     , test "jl4-mlir run declines an unsupported export" testRunDeclinesUnsupported
-    , test "an EVENT input is refused, as the service refuses it" $
+    , test "an EVENT input is left out of the schema" $
         testExportRefused
           ["GIVEN e IS AN EVENT Party Act", "GIVETH A NUMBER", "`refused` MEANS 1"]
-          "its input `e` is an EVENT"
-    , test "a function-typed input is refused, as the service refuses it" $
+    , test "a function-typed input is left out of the schema" $
         testExportRefused
           ["GIVEN f IS A FUNCTION FROM NUMBER TO BOOLEAN", "GIVETH A NUMBER", "`refused` MEANS 1"]
-          "its input `f` is a function"
-    , test "a DEONTIC input is refused, as the service refuses it" $
+    , test "a DEONTIC input is left out of the schema" $
         testExportRefused
           ["GIVEN d IS A DEONTIC Party Act", "GIVETH A NUMBER", "`refused` MEANS 1"]
-          "its input `d` is a DEONTIC"
-    , test "an export of a record with a function field is refused" $
+    , test "an export of a record with a function field is left out of the schema" $
         testExportRefused
           ["GIVEN r IS A Rule", "GIVETH A NUMBER", "`refused` MEANS 1"]
-          "whose field"
-    , test "a generic export is refused" $
+    , test "a generic export is left out of the schema" $
         testExportRefused
           ["GIVEN a IS A TYPE", "      x IS AN a", "GIVETH AN a", "`refused` MEANS x"]
-          "its input `a`"
-    , test "a MAYBE of a DEONTIC result is refused, having no contract path" $
+    , test "a MAYBE of a DEONTIC result is left out of the schema" $
         testExportRefused
           ["GIVETH A MAYBE (DEONTIC Party Act)", "`refused` MEANS NOTHING"]
-          "its result is a MAYBE whose value is a DEONTIC"
-    , test "a LIST of a DEONTIC result is refused, having no contract path" $
+    , test "a LIST of a DEONTIC result is left out of the schema" $
         testExportRefused
           ["GIVETH A LIST OF (DEONTIC Party Act)", "`refused` MEANS LIST (PARTY alice MUST ping WITHIN 3)"]
-          "its result is a list whose elements are each a DEONTIC"
-    , test "an EITHER with a DEONTIC result is refused, having no contract path" $
+    , test "an EITHER with a DEONTIC result is left out of the schema" $
         testExportRefused
           ["GIVETH AN EITHER NUMBER (DEONTIC Party Act)", "`refused` MEANS LEFT 1"]
-          "its result is an EITHER one of whose sides is a DEONTIC"
-    , test "a synonym for a DEONTIC result is refused, having no contract path" $
+    , test "a synonym for a DEONTIC result is left out of the schema" $
         testExportRefused
           ["GIVETH A `Duty`", "`refused` MEANS PARTY alice MUST ping WITHIN 3"]
-          "its result is written with `Duty`, a type name for a DEONTIC"
     , test "a DEONTIC result is compiled, as the service deploys it" testDeonticResultCompiled
     , test "a rule the check has nothing to say about is compiled" testPlainExportCompiled
     , test "deontic REFUSE after HENCE is unsupported" $
@@ -409,7 +400,7 @@ test name action = do
   putStrLn $ if result then "ok" else "FAIL"
   pure result
 
--- | A file that declares what the tests of 'L4.MLIR.Pipeline' refuse, and one
+-- | A file that declares the types the export check refuses, and one
 -- @\@export@ with these lines.
 exportFixture :: [T.Text] -> T.Text
 exportFixture rule =
@@ -424,7 +415,7 @@ exportFixture rule =
       <> rule
 
 -- | 'compileToMLIR' on a file holding this source: 'Nothing' when it compiles,
--- or what it was refused with.
+-- or its errors.
 compileFixture :: T.Text -> IO (Maybe [T.Text])
 compileFixture src =
   withSystemTempDirectory "jl4-mlir-export" \dir -> do
@@ -432,17 +423,22 @@ compileFixture src =
     TIO.writeFile file src
     either Just (const Nothing) <$> compileToMLIR file
 
-testExportRefused :: [T.Text] -> T.Text -> IO Bool
-testExportRefused rule want =
-  compileFixture (exportFixture rule) >>= \case
-    Nothing -> do
-      putStrLn "\n    it compiled"
+testExportRefused :: [T.Text] -> IO Bool
+testExportRefused rule = do
+  let src = exportFixture rule <> T.unlines ["", "@export Another", "GIVEN p IS A Party", "GIVETH A Party", "`same` MEANS p"]
+  compiled <- compileFixture src
+  case (compiled, schemaWithDiagnostics src) of
+    (Nothing, Right json) | exportedNames json == ["same"] -> pure True
+    (c, j) -> do
+      putStrLn $ "\n    compiled: " <> show c <> "\n    exports: " <> show (exportedNames <$> j)
       pure False
-    Just errs
-      | any (T.isInfixOf want) errs -> pure True
-      | otherwise -> do
-          putStrLn $ "\n    expected " <> T.unpack want <> ", got " <> show errs
-          pure False
+
+-- | The names of the functions a schema publishes.
+exportedNames :: T.Text -> [T.Text]
+exportedNames json = case Aeson.decodeStrict (TE.encodeUtf8 json) of
+  Just (Aeson.Object o)
+    | Just (Aeson.Object fns) <- Aeson.KeyMap.lookup "functions" o -> map Aeson.Key.toText (Aeson.KeyMap.keys fns)
+  _ -> []
 
 -- | The JS runtime evaluates a contract from the schema (README, known gaps),
 -- and the service deploys a rule whose result is a DEONTIC itself, so neither

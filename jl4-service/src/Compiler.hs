@@ -215,14 +215,10 @@ processTypecheckedFile logger deployId filepath content moduleContext
   evalMap = do
     let allExports = enrichReturnTypes ei $ getExportedFunctions resolvedModule
         -- What cannot cross the boundary of an @export, and the exports that
-        -- the editor refuses with the same words ('Export.checkExports'). A
-        -- missing type is a warning, which does not refuse anything.
+        -- the editor warns about with the same words ('Export.checkExports').
+        -- A missing type does not refuse anything.
         shapeEnv = Shape.shapeEnvFromDeclares declaredTypes ei
-        exportErrs =
-          [ e
-          | e <- Export.checkExports shapeEnv resolvedModule
-          , Export.exportErrorSeverity e == SError
-          ]
+        exportErrs = filter Export.isRefusal (Export.checkExports shapeEnv resolvedModule)
         declaredTypes = foldMap (Shape.moduleDeclares . (.module')) (tcResult : Rules.transitiveDependencies tcResult)
         -- The deploy publishes the exports the check does not refuse, and
         -- names each one it refuses, with the words of each refusal.

@@ -53,6 +53,8 @@ Match it with `^\s*Code:\s+(\S+)$`.
 
 ## check/
 
+The `check/export-*` codes of the export check (source `export`) are warnings: the `@export` is not deployed, and the file still checks.
+
 | Code                                 | Meaning                                                            |
 | ------------------------------------ | ------------------------------------------------------------------ |
 | `check/ambiguous-identifier`         | Several definitions fit this name, and none can be chosen.         |

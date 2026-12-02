@@ -72,7 +72,6 @@ Tests live under `jl4/examples/`:
 
 - `jl4/examples/ok/` — files that `l4 check` passes
 - `jl4/examples/not-ok/` — files that should fail (subdirs: `tc/`, `nlg/`)
-  - The top-level `not-ok/export-*.l4` files type-check and evaluate, and `l4 check` fails them for an `@export` that the export check refuses, a pass of its own (`not-ok/export-unsendable-types.l4`).
 - `jl4/examples/experiments/` — real-world examples
 - `jl4/examples/legal/`, `jl4/examples/lsp/` — domain/LSP fixtures
 

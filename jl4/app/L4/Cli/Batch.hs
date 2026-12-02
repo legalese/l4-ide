@@ -68,8 +68,7 @@ import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri, toNormalizedFilePath)
 
-import L4.Export (ExportError (..), ExportSite (..), ExportedFunction(..), ExportedParam(..), getDefaultFunction, getExportedFunctions, prettyExportError, refusalsOf)
-import L4.Export.Shape (Unsendable (..))
+import L4.Export (ExportedFunction(..), ExportedParam(..), getDefaultFunction, getExportedFunctions, prettyExportError, refusalsOf)
 import L4.DirectiveFilter (filterIdeDirectives)
 import L4.EvaluateLazy
   ( EvalConfig(..)
@@ -222,10 +221,9 @@ batchCmd opts = do
     Left err -> do
       TIO.putStrLn $ "Error: " <> err
       exitFailure
-  -- A row can hold no function, so a rule with an input that is one has nothing to
-  -- run on. This is all that batch asks of the export check: it runs the rest of
-  -- what the check refuses, a MAYBE or a LIST of a DEONTIC among them.
-  case concatMap prettyExportError (functionInputs (refusalsOf exportErrs exportFn)) of
+  -- A rule the export check refuses is not deployed, so batch does not run it
+  -- either: it runs what the service would.
+  case concatMap prettyExportError (refusalsOf exportErrs exportFn) of
     [] -> pure ()
     says -> do
       mapM_ (TIO.putStrLn . ("Error: " <>)) says
@@ -1049,18 +1047,6 @@ quoteIdent name
     isPlain = case Text.uncons name of
       Just (c, _) -> isAlpha c && Text.all (\x -> isAlphaNum x || x == '_') name
       Nothing     -> False
-
--- | The refusals that are about an input with a function in it.
-functionInputs :: [ExportError] -> [ExportError]
-functionInputs errs = [e | e@(ExportUnsendable _ _ (ExportInput _) why) <- errs, holdsFunction why]
- where
-  holdsFunction = \case
-    UFunction -> True
-    UInField _ _ why -> holdsFunction why
-    UInConstructor _ _ _ why -> holdsFunction why
-    UInArgument _ why -> holdsFunction why
-    UInBuiltin _ why -> holdsFunction why
-    _ -> False
 
 extractParamsFromExport :: ExportedFunction -> [(Text, Maybe (Type' Resolved))]
 extractParamsFromExport ef =

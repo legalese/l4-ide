@@ -73,7 +73,7 @@ import L4.Parser.SrcSpan (SrcRange(..))
 import L4.TypeCheck.Types (InfoMap, EntityInfo)
 import L4.TypeCheck.Environment (eitherUnique)
 import qualified L4.Utils.IntervalMap as IV
-import L4.Export (ExportedFunction(..), ExportedParam(..), getExportedFunctions, enrichReturnTypes, isContractResult)
+import L4.Export (ExportedFunction(..), ExportedParam(..), checkExports, getExportedFunctions, enrichReturnTypes, isContractResult, withoutRefused)
 import L4.Refusal (refusalReasons)
 import qualified L4.Print as Print
 import L4.StateGraph
@@ -83,7 +83,7 @@ import L4.StateGraph
 import L4.FunctionSchema
   ( Parameters(..), Parameter(..), declaresFromModule, typeToParameter, uncheckedParameter
   )
-import L4.Export.Shape (recordLikeConstructor, shapeEnvFromDeclares)
+import L4.Export.Shape (moduleDeclares, recordLikeConstructor, shapeEnvFromDeclares)
 
 -- ---------------------------------------------------------------------------
 -- Bundle types
@@ -409,7 +409,11 @@ bundleExports wasmPath version infoMap entInfo resolvedModule depModules =
   -- module's declares take precedence on key collision.
   let declares = Map.unions (declaresFromModule resolvedModule
                             : map declaresFromModule depModules)
-      exports  = enrichReturnTypes entInfo (getExportedFunctions resolvedModule)
+      -- A rule the export check refuses is left out, as jl4-service leaves it
+      -- out of a deployment ('withoutRefused').
+      shapeEnv = shapeEnvFromDeclares (foldMap moduleDeclares (resolvedModule : depModules)) entInfo
+      exports  = withoutRefused (checkExports shapeEnv resolvedModule)
+                   (enrichReturnTypes entInfo (getExportedFunctions resolvedModule))
       -- Whether evaluating a definition may reach a REFUSE, following the
       -- names it calls through this module and every module it imports.
       mayRefuse = not . Set.null . refusalReasons (resolvedModule : depModules)
@@ -1838,8 +1842,8 @@ paramToParameter :: Map Text (Declare Resolved) -> ExportedParam -> Parameter
 paramToParameter declares p =
   let base = case p.paramType of
         Nothing -> emptyParam "object"
-        -- The pipeline refuses an input the export check refuses
-        -- ('L4.MLIR.Pipeline.typecheckL4File'), so every input here has a shape.
+        -- 'bundleExports' leaves out a rule the export check refuses, so every
+        -- input here has a shape.
         Just ty -> either (const uncheckedParameter) id
           (typeToParameter (shapeEnvFromDeclares (Map.elems declares) Map.empty) ty)
   in base

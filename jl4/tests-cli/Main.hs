@@ -863,13 +863,11 @@ spec bin = do
     it "succeeds on a clean file" $
       expectOk bin ["run", cleanFixture] "Checking succeeded."
 
-    -- l4 run prints what l4 check reports of an @export, on standard error as
-    -- its other diagnostics, and still evaluates the file. An error of the
-    -- check fails the run as a type error does; the warning for a GIVEN with
-    -- no type does not (assumed, not ruled; review of #779, 2026-11-20).
-    it "prints an @export that cannot be published, still evaluates, and fails" $ do
+    -- l4 run prints the export check's warnings, on standard error as its
+    -- other diagnostics, and still evaluates the file.
+    it "prints the warning for an @export that cannot be deployed, evaluates, and succeeds" $ do
       Output code sout serr <- runL4 bin ["run", fixtureDir </> "run-export-refused.l4"]
-      code `shouldBe` ExitFailure 1
+      code `shouldBe` ExitSuccess
       serr `shouldSatisfy` ("check/export-function-input" `isInfixOf`)
       serr `shouldSatisfy` ("Source:   export" `isInfixOf`)
       sout `shouldSatisfy` ("Result:\n  12" `isInfixOf`) . filter (/= '\r')
@@ -881,7 +879,7 @@ spec bin = do
 
     -- Each time a file's diagnostics change, the pipeline logs all of them
     -- again, and l4 run and l4 check printed every list: l4 run printed a
-    -- type checker's warning three times and an export error and the
+    -- type checker's warning three times and an export warning and the
     -- untyped-GIVEN warning twice, l4 check the type checker's warning twice
     -- (review of #779, 2026-11-21). Only the last list of a file is printed.
     it "prints each diagnostic once, on l4 run and l4 check, and in --json" $ do
@@ -889,11 +887,11 @@ spec bin = do
           occurrences needle hay = length (filter (needle `isPrefixOf`) (tails hay))
           codes = ["Code:     lint/non-exhaustive-match", "Code:     check/export-function-input", "Code:     lint/export-untyped-given"]
       Output runCode runOut runErr <- runL4 bin ["run", file]
-      runCode `shouldBe` ExitFailure 1
+      runCode `shouldBe` ExitSuccess
       map (`occurrences` runErr) codes `shouldBe` [1, 1, 1]
       runOut `shouldSatisfy` ("Result:\n  1" `isInfixOf`) . filter (/= '\r')
       Output checkCode _ checkErr <- runL4 bin ["check", file]
-      checkCode `shouldBe` ExitFailure 1
+      checkCode `shouldBe` ExitSuccess
       map (`occurrences` checkErr) codes `shouldBe` [1, 1, 1]
       Output _ runJson _ <- runL4 bin ["run", "--json", file]
       map (`occurrences` runJson) codes `shouldBe` [1, 1, 1]
@@ -1130,7 +1128,9 @@ spec bin = do
           code `shouldBe` ExitSuccess
           sout `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
 
-    it "still runs a rule with an EVENT input that a row can hold" $
+    -- It runs what the service would serve, so it refuses everything the check
+    -- refuses, not only an input that a row cannot hold.
+    it "refuses a rule with an EVENT input, as the service does" $
       withRule
         [ "DECLARE Party IS ONE OF alice, bob"
         , "@export default r"
@@ -1140,9 +1140,9 @@ spec bin = do
         ]
         "[{\"e\":{\"party\":\"alice\",\"action\":\"alice\",\"at\":0}}]"
         \file rows -> do
-          Output code sout _ <- runL4 bin ["batch", file, "--inputs", rows]
-          code `shouldBe` ExitSuccess
-          sout `shouldSatisfy` ("\"result\":7" `isInfixOf`)
+          Output code sout serr <- runL4 bin ["batch", file, "--inputs", rows]
+          code `shouldBe` ExitFailure 1
+          (sout <> serr) `shouldSatisfy` ("its input `e` is an EVENT" `isInfixOf`)
 
   describe "jl4-schema and what the export check refuses" $ do
     let withExports act = withSystemTempDirectory "l4-schema-refused" \dir -> do
@@ -1319,15 +1319,14 @@ spec bin = do
           serr `shouldSatisfy` isInfixOf "Could not reach http://127.0.0.1:9"
           serr `shouldNotSatisfy` isInfixOf "doesn't typecheck"
 
-    -- An @export that cannot be sent is the one error that does not stop the
-    -- upload: `l4 check` still fails on it, and jl4-service deploys the file's
-    -- other exports and names the refused one, which the deploy prints
-    -- (DEADWOOD; decided by Claude 2026-11-24, pending Meng's review).
+    -- An @export that cannot be sent is a warning, so it does not stop the
+    -- upload: jl4-service deploys the file's other exports and names the
+    -- refused one, which the deploy prints.
     forM_ ["deploy", "redeploy"] \cmd ->
-      it ("lets " <> cmd <> " of a file with an @export that cannot be sent past the local check, where l4 check fails") $ do
+      it ("lets " <> cmd <> " of a file with an @export that cannot be sent past the local check") $ do
         let entry = fixtureDir </> "run-export-refused.l4"
         Output check _ _ <- runL4 bin ["check", entry]
-        check `shouldBe` ExitFailure 1
+        check `shouldBe` ExitSuccess
         Output code _ serr <- runL4 bin ([cmd, entry] ++ noServer)
         code `shouldBe` ExitFailure 1
         serr `shouldSatisfy` isInfixOf "Could not reach http://127.0.0.1:9"
@@ -1343,9 +1342,8 @@ spec bin = do
         Output code sout serr <- runL4 bin (["deploy", refusedEntry] ++ server port)
         readIORef uploads `shouldReturn` 1
         code `shouldBe` ExitSuccess
-        serr `shouldSatisfy` isInfixOf "These rules cannot be deployed, because their @export cannot be sent as JSON (`l4 check` reports them as errors):"
+        serr `shouldSatisfy` isInfixOf "These rules will not be deployed, because their @export cannot be sent as JSON (`l4 check` warns about them):"
         serr `shouldSatisfy` isInfixOf "`apply twice` is published with @export, but its input `f` is a function"
-        serr `shouldSatisfy` isInfixOf "Uploading the file; the service decides what it leaves out."
         serr `shouldNotSatisfy` isInfixOf "the rest of the file is uploaded"
         let out = filter (/= '\r') sout
         out `shouldSatisfy` isInfixOf "Deployed 'deploy-export-refused'"
@@ -1373,7 +1371,7 @@ spec bin = do
         Output code sout serr <- runL4 bin (["deploy", refusedEntry] ++ server port)
         readIORef uploads `shouldReturn` 1
         code `shouldBe` ExitSuccess
-        serr `shouldSatisfy` isInfixOf "These rules cannot be deployed, because their @export cannot be sent as JSON"
+        serr `shouldSatisfy` isInfixOf "These rules will not be deployed, because their @export cannot be sent as JSON"
         filter (/= '\r') sout `shouldNotSatisfy` isInfixOf "Left out"
     it "still uploads a file with no refused @export, and says nothing of refused exports" $
       withFakeService False False \port uploads -> do
