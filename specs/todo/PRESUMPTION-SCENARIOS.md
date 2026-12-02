@@ -5,7 +5,7 @@
 It answers Meng's question of 2026-10-09: write the Alice scenarios in plain L4 using only what the tree has, run them soft and hard, and report what the language cannot say, or says with a wrong or missing explanation.
 It also measures the footgun Meng named the same day: a `MAYBE` and a `TYPICALLY` are two mechanisms for one idea, and `TYPICALLY NOTHING` sits where they meet.
 
-**Binaries.** `l4 batch` and `l4 check` ran on the installed `~/.cabal/bin/l4`, installed 2026-10-09 02:46 (+08): after `unstable`'s head of that hour, `a3c5bed94` (2026-10-08 17:37Z), and before #553 and #554 merged (20:12Z and 20:53Z), which rewrote the decoder.
+**Binaries.** `l4 batch` and `l4 check` ran, except for the eight outputs named below, on the installed `~/.cabal/bin/l4`, installed 2026-10-09 02:46 (+08): after `unstable`'s head of that hour, `a3c5bed94` (2026-10-08 17:37Z), and before #553 and #554 merged (20:12Z and 20:53Z), which rewrote the decoder.
 Line numbers below are at `c6d081622`, the head when this note was filed.
 Which tree built it is not recorded (no `dist-newstyle/cache/plan.json` under `l4-ide` or `l4wt/*` names its unit id `6df1397b`).
 Its batch behaviour is W2/W3's (#539): the TYPICALLY spec's §2 census, measured at `f9a504b77` before W2/W3, has `l4 batch` refusing a section default (p7) and a rule default (p8), which the rows below honour.
@@ -13,8 +13,9 @@ The one census row re-run here is p4, a `DECLARE` field default refused at const
 The construction probes also ran on a binary built from the `#551` branch (`feat/typically-w4w5`: W4 and W5, a default applied at a named call and at a record construction), copied 2026-10-09 05:19 and deleted after the probes.
 `JL4_LIBRARY_PATH` was unset throughout, so each binary used its embedded prelude.
 The eight outputs of the `presumed`, `presumed-extra`, `presumed-section` and `presumed-known` families were captured on 2026-10-11 on a snapshot of an `l4` built from `c32814ccb`, the tip of the #606 branch (§9).
-Re-run on 2026-12-02 on an `l4` built from `unstable` at `ff8a24b01` (`l4 --version` prints `dev`), with Appendix B's flags and Appendix A's probe files: seven of the eight are byte-identical, and `presumed-extra-hard.json` differs only in the tail of its null's refusal, the change the note below describes.
-(2026-11-18: the three `*-hard.json` transcripts below that end a null's refusal with "or leave it out to use the default" are records of what that binary printed. A build after 2026-11-18 prints, under hard, "supply a value (leaving it out is refused too, because presumption is hard)"; soft is unchanged.)
+(2026-11-18: three `*-hard.json` transcripts below end a null's refusal with "or leave it out to use the default": `presumed-extra-hard.json`, printed by the `c32814ccb` snapshot, and `stored-hard.json` and `tmtowtdi-c-hard.json`, printed by the installed 2026-10-09 binary.
+A build containing `355ea558e` (on `unstable` since #840, merged 2026-11-24) prints, under hard, "supply a value (leaving it out is refused too, because presumption is hard)"; soft is unchanged.)
+Re-run on 2026-12-02 on an `l4` built from `unstable` at `ff8a24b01` (`l4 --version` prints `dev`), with Appendix B's flags and Appendix A's probe files: seven of the eight are byte-identical, and `presumed-extra-hard.json` differs only in the tail of its null's refusal, the change the note above describes.
 Every probe file is in Appendix A and every raw output in Appendix B, modulo trailing whitespace.
 
 **Owning documents.** `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md` (T1, T3, T4, T6; D7.3 as restated in its §1.1), `IMPLICIT-PROPS-DESIGN.md` §11.5 (R8), `SURFACE-SUGAR-CLUSTER-2026-09.md` (D7.3), `UNKNOWN-EVALUATION-SPEC.md`, and `UNKNOWNS-BACKEND-CONTRACT.md` (the newer per-backend survey of `TYPICALLY`).

@@ -221,7 +221,8 @@ GIVETH A BOOLEAN
 `is adult` here belongs to this rule, and is not the one at the top of the page.
 There it decides the answer; here it is read only when the birthdate leaves the question open.
 This rule works adulthood out from the birthdate when it can, and falls back on `is adult` only when it cannot.
-The input is named for the fact, not for its default, so a value sent for it counts as supplied, and only the default, when it is used, is listed under `presumed`.
+The input is named for the fact, not for its default.
+A value sent for it counts as supplied, and only the default, when it is used, is listed under `presumed`.
 
 With a known birthdate the presumption is never read and never listed.
 With the birthdate sent as no date, the answer is `true` and `presumed` names `is adult`.
@@ -266,15 +267,15 @@ Spreadsheet users take note: in a comma-separated values (CSV) file an empty cel
 
 ## Where each thing stands
 
-| you want to                                                                                    | how                                            | status                                                                                                |
-| ---------------------------------------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| presume a fact when nobody supplies it                                                         | `TYPICALLY` on a fact                          | built                                                                                                 |
-| see what an answer rests on                                                                    | `presumed` in the answer                       | built                                                                                                 |
-| ask with no presumptions                                                                       | `--presumption hard` / `"presumption": "hard"` | built; in `l4 batch` and most service requests it refuses before the rule runs, see "Two ways to ask" |
-| have a left-out fact count as unknown, so only an answer that rests on it comes back undecided | the design's treatment of gaps, in either mode | proposed, not ruled                                                                                   |
-| pick door two in a picture                                                                     | click the named step's box                     | built                                                                                                 |
-| pick door two in a request                                                                     | `assertions` beside `arguments`                | ruled 2026-10-09; the key's spelling and the limits on which steps qualify are assumed; not built     |
-| see what was asserted                                                                          | `asserted` in the answer                       | ruled 2026-10-09; not built                                                                           |
-| keep a conclusion from being asserted                                                          | `@nonassertable` on the step                   | ruled 2026-10-09; the annotation parses and is checked, nothing reads it yet                          |
-| presume a named step                                                                           | `TYPICALLY` on a `MEANS`                       | proposed, not ruled                                                                                   |
-| say "the value is not known"                                                                   | send `null`                                    | built in `l4 batch` and single service requests, except from CSV                                      |
+| you want to                                                                                    | how                                            | status                                                                                                            |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| presume a fact when nobody supplies it                                                         | `TYPICALLY` on a fact                          | built                                                                                                             |
+| see what an answer rests on                                                                    | `presumed` in the answer                       | built                                                                                                             |
+| ask with no presumptions                                                                       | `--presumption hard` / `"presumption": "hard"` | built; in `l4 batch` and most service requests it refuses before the rule runs, see "Two ways to ask"             |
+| have a left-out fact count as unknown, so only an answer that rests on it comes back undecided | the design's treatment of gaps, in either mode | proposed, not ruled                                                                                               |
+| pick door two in a picture                                                                     | click the named step's box                     | built                                                                                                             |
+| pick door two in a request                                                                     | `assertions` beside `arguments`                | ruled 2026-10-09; the key's spelling and the limits on which steps qualify are assumed; not built                 |
+| see what was asserted                                                                          | `asserted` in the answer                       | ruled 2026-10-09; not built                                                                                       |
+| keep a conclusion from being asserted                                                          | `@nonassertable` on the step                   | ruled 2026-10-09; the annotation parses and is checked, nothing reads it yet                                      |
+| presume a named step                                                                           | `TYPICALLY` on a `MEANS`                       | proposed, not ruled                                                                                               |
+| say "the value is not known"                                                                   | send `null`                                    | built in `l4 batch` and every service surface (a single request, a batch case, an MCP tool call), except from CSV |
