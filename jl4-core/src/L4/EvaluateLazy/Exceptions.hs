@@ -14,6 +14,7 @@ module L4.EvaluateLazy.Exceptions
 , evalExceptionCode
 , prettyEvalException
 , prettyRefusal
+, limitText
 , maximumStackSize
 , maximumFrameDepth
 , maximumUnknownSteps
@@ -100,9 +101,13 @@ data UserEvalException =
     -- §4.7.4's default report names every one, U7b)
   | RanOutOfSteps
     -- ^ evaluation over an unknown took more steps than the limit allows
-    -- (§4.5, build step 3). Never reported as such: the connective whose
+    -- (§4.5, build step 3). A directive's result does not report it as such
+    -- when it can name the inputs that started the count: the connective whose
     -- right operand ran out, or the directive boundary, rewrites it into
-    -- 'Stuck' naming the inputs that started the count.
+    -- 'Stuck' naming them. A
+    -- ledger row whose display runs into it shows it as it is
+    -- ('prettyShownValue'), and once the count has run out, every later row
+    -- of that directive that takes a step does.
   | DisplayBudgetExhausted
     -- ^ forcing a ledger row's value for display took more machine steps
     -- than 'maximumDisplaySteps' allows (LED, 2026-10-24). Raised only

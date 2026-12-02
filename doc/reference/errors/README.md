@@ -1250,6 +1250,8 @@ countDown n MEANS
 
 The count is of steps, not of time, so the same file stops at the same place on every computer. Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. Every `l4` command that works out values counts, and so do the REPL and the editor; the commands and the REPL take `--max-steps N` to set the limit to N, and `--max-steps none` to remove it.
 
+Working out a recorded value for the `Ledger:` block, after the line has its answer, is not counted: it has a limit of its own, and a value that goes past it shows `<could not be evaluated: showing this value took more than … steps>` in its place.
+
 The count limits how long a line runs, not how much memory it uses. A function that passes along a value it never looks at, such as `countUp n MEANS countUp (n + 1)`, where nothing reads `n`, keeps every one of those values, and can run out of memory long before it reaches the limit. The `--max-eval-memory-mb` option of `l4 run` stops it sooner: see [Stopping a line that runs too long](../../tutorials/getting-started/l4-cli.md#stopping-a-line-that-runs-too-long).
 
 An `#EVALTRACE`, and a `:trace` or `:traceascii` line in the REPL, keeps a record of every step for its trace, so it may take at most 100,000 steps: `#EVALTRACE countDown 5` stops at `more than 100000 steps`, and its message adds `This one collects a trace, which keeps a record of every step, so it has a lower limit than the 10000000 steps of one that collects none.` `--max-steps N` sets both limits to N.

@@ -358,6 +358,12 @@ Four things worth knowing before you reach for it:
   `<could not be evaluated: showing this value took more than … steps>` in
   its place, and the run still finishes. The value itself, and the answer
   the directive gave, are not affected.
+  The count that `--max-steps` sets does not apply to it. A time or memory
+  limit (`--eval-timeout`, `--max-eval-memory-mb`) does, counted from the
+  start of the directive and checked every few thousand steps: once it has
+  run out, a value still being worked out when it is next checked shows the
+  limit in its place, while a quicker one may still show, and running out
+  while a value is shown does not stop the run.
 
 ### Both axes at once
 

@@ -21,6 +21,7 @@ module L4.EvaluateLazy.Machine
 , resetUnknownSteps
 , resetBudget
 , withTracedWorkLimit
+, tryOutsideCountedBudgets
 , budgetSpent
 , moduleRules
 , runStoppedAt
@@ -1897,6 +1898,33 @@ withTracedWorkLimit (MkEval f) = MkEval \ s -> f s
   { applicationLimit = s.tracedApplicationLimit
   , usualApplicationLimit = if s.tracedApplicationLimit == s.applicationLimit then Nothing else Just s.applicationLimit
   }
+
+-- | Force a ledger row for display outside ruling L2's counted budgets
+-- (smucclaw/l4-ide#1075), caught as 'tryEval' catches. Decided by Claude
+-- 2026-12-02, pending Meng's review, under card LED (showing the ledger
+-- must not change whether a run ends): the display pass forces values the
+-- program may never have forced, after the directive's verdict is fixed, so
+-- its work is not the directive's. With the open and work numbers off, no
+-- force raises 'OpenObligations', 'JoinedBreaches' or
+-- 'ClosureApplications'; the display budget ('startDisplayBudget') bounds it
+-- instead. The counters are put back as they were, raise or not, so they go
+-- on counting the directive's work only. The opt-in time and memory limits
+-- ('tickLimits') are left on: going over one here is caught like any other
+-- raise and shown in the row, and only the directive's own result can stop the
+-- run ('L4.EvaluateLazy.nfDirectiveWith').
+tryOutsideCountedBudgets :: Eval a -> Eval (Either EvalException a)
+tryOutsideCountedBudgets m = do
+  refs <- traverse asks [(.armings), (.closes), (.applications)]
+  saved <- liftIO (traverse readIORef refs)
+  r <- tryEval (uncounted m)
+  liftIO (zipWithM_ writeIORef refs saved)
+  pure r
+  where
+    uncounted (MkEval f) = MkEval \ s -> f s
+      { openLimit = Nothing
+      , applicationLimit = Nothing
+      , usualApplicationLimit = Nothing
+      }
 
 -- | One step of work, at a place in the source when it has one: counted,
 -- and stopped with 'ClosureApplications' past the limit. The place is read

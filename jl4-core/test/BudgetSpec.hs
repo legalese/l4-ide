@@ -544,3 +544,52 @@ spec = describe "the machine's budgets (smucclaw/l4-ide#1075)" $ do
           , "#EVAL total 20000"
           ])
         `shouldReturn` [Answered, Answered]
+
+  describe "showing the ledger stays outside the counted budgets (decided by Claude 2026-12-02, pending Meng's review)" $ do
+    -- LED: a RECORD stores its value unevaluated, and the display pass works
+    -- it out after the verdict. Here that takes about a thousand function
+    -- applications, ten times the work number, while the directive itself
+    -- takes a handful. The bare #EVAL of the same value shows that the work
+    -- number is in force for a directive's own evaluation.
+    let deep = Text.unlines
+          [ "TIMEZONE IS \"Etc/UTC\""
+          , "DECLARE Item"
+          , "  HAS name IS A STRING"
+          , "      size IS A NUMBER"
+          , "DECLARE Person IS ONE OF Agent"
+          , "DECLARE Act IS ONE OF `check out`"
+          , "GIVEN n IS A NUMBER GIVETH A NUMBER"
+          , "countdown n MEANS IF n EQUALS 0 THEN 0 ELSE countdown (n MINUS 1)"
+          , ""
+          , "`records a deep field` MEANS"
+          , "  PARTY Agent MUST `check out` WITHIN 10"
+          , "  HENCE RECORD `basket` IS (Item \"deep\" (countdown 1000))"
+          , "  HENCE FULFILLED"
+          , ""
+          , "#TRACE `records a deep field` AT 0 WITH"
+          , "  (PARTY Agent DOES `check out` AT 1)"
+          , ""
+          , "#EVAL countdown 1000"
+          , ""
+          , "#EVAL 1 PLUS 1"
+          ]
+    it "leaves every directive's result as it is: the trace answers, the bare #EVAL goes over, the last answers" $
+      runWith (limits Nothing (Just 100)) deep
+        `shouldReturn` [Answered, Over "steps" 100 (Just 8), Answered]
+
+    it "shows the recorded value whole, though working it out took more than the work number" $ do
+      results <- resultsWith (limits Nothing (Just 100)) deep
+      case results of
+        r : _ -> foldMap prettyLedger r.shownLedger
+          `shouldSatisfy` Text.isInfixOf "RECORD `basket` IS Item OF \"deep\", 0"
+        [] -> expectationFailure "no directive was evaluated"
+
+    it "a time or memory limit that runs out while a row is shown says so in the row, and not that the run stopped" $ do
+      -- the limit's own message says "I stopped the run", which is true of a
+      -- directive's result and false of a row: only the directive's result
+      -- stops the run
+      let row b = prettyShownValue (Unshown (UserEvalException (OverBudget b)))
+      row (TimeLimit 1) `shouldBe`
+        "<could not be evaluated: the time limit, 1 second (--eval-timeout), had run out by the time this value was shown>"
+      row (MemoryLimit 50) `shouldBe`
+        "<could not be evaluated: the memory limit, 50 MB (--max-eval-memory-mb), had run out by the time this value was shown>"

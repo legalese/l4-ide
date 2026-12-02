@@ -51,6 +51,7 @@ module L4.EvaluateLazy
 , traceUnavailable
 , parseMaxFrameDepth
 , prettyLedger
+, prettyShownValue
 , ShownValue (..)
 , LedgerDisplay (..)
   -- * Ledger substrate (M0). Exposed for the test suite; not part of the
@@ -652,14 +653,27 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env) = 
     -- directive's own verdict is already in hand; a row whose value takes
     -- more steps than the budget prints the budget wording in its value
     -- column and the run goes on to the next row. The budget is a separate
-    -- counter from the directive's unknown-step counter (C4), which this
-    -- pass does not touch.
+    -- counter from the directive's unknown-step counter (C4), but not one
+    -- that replaces it: once that counter has started, in the directive or
+    -- while the ledger is shown (it restarts for each directive, not for each
+    -- row), every step of this pass ticks it as well. It never counts down
+    -- past zero, so once it has run out, in the directive or in a row, every
+    -- later row that takes a step shows that in its value column instead.
+    --
+    -- The row is forced outside ruling L2's counted budgets
+    -- ('tryOutsideCountedBudgets'; decided by Claude 2026-12-02, pending Meng's
+    -- review): its work is not counted against the directive's open or work
+    -- number and cannot raise their stops; the display budget bounds a row in
+    -- their place. The opt-in time and memory limits stay on, measured from
+    -- the directive's start; going over one here shows in the row, in words
+    -- of its own ('prettyShownValue', which says which rows), and does not
+    -- stop the run.
     showEvent :: LedgerEvent -> Eval (LedgerEvent' ShownValue)
     showEvent (Assign path v prov) = do
       ambient <- getTemporalContext
       putTemporalContext prov.writeCtx
       startDisplayBudget
-      shown <- either Unshown Shown <$> tryEval (nf v)
+      shown <- either Unshown Shown <$> tryOutsideCountedBudgets (nf v)
       stopDisplayBudget
       putTemporalContext ambient
       pure (Assign path shown prov)
@@ -972,6 +986,21 @@ prettyShownValue = \ case
   Unshown (UserEvalException DisplayBudgetExhausted) ->
     "<could not be evaluated: showing this value took more than "
       <> Text.pack (show maximumDisplaySteps) <> " steps>"
+  -- A time or memory limit stops the run only from the directive's own
+  -- result. Both are measured from the start of the directive, the display
+  -- pass included ('resetBudget' runs once per directive), and read every
+  -- 'limitCheckInterval' steps. So once one has run out, in the directive,
+  -- in an earlier row or in this one, the first row to reach a reading after
+  -- that fails, and so does every later row of the same ledger that runs long
+  -- enough to reach one, while a shorter row still shows. The next directive
+  -- starts both afresh. The row says only that the limit had run out by the
+  -- time its value was shown: whether the run stopped is for the directive's
+  -- own result to say, and a limit that runs out while the ledger is shown
+  -- does not stop it (decided by Claude 2026-12-02, pending Meng's review).
+  Unshown (UserEvalException (OverBudget b@(TimeLimit _))) ->
+    "<could not be evaluated: the time limit, " <> limitText b <> ", had run out by the time this value was shown>"
+  Unshown (UserEvalException (OverBudget b@(MemoryLimit _))) ->
+    "<could not be evaluated: the memory limit, " <> limitText b <> ", had run out by the time this value was shown>"
   Unshown exc                    ->
     "<could not be evaluated: " <> Text.unwords (map Text.strip (prettyEvalException exc)) <> ">"
 
