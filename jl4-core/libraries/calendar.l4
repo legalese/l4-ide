@@ -385,6 +385,13 @@ GIVETH A NUMBER
 -- A holiday given by a fractional day number is the day it falls on: a DATE
 -- has no time of day.
 #ASSERT NOT `is a business day` (`weekdays except` (LIST Date ((Day 2 11 2026) PLUS 0.5))) (Date 2 11 2026)
+-- A holiday is that date and no other: not the same day of another month (Wed
+-- 2 Dec 2026), and not the same month and day of another year (Tue 2 Nov
+-- 2027). A comparison on the day of the month alone, or on the month and day,
+-- would call those holidays.
+#ASSERT `is a business day` (`weekdays except` (LIST Date 2 11 2026)) (Date 2 12 2026)
+#ASSERT `is a business day` (`weekdays except` (LIST Date 2 11 2026)) (Date 2 11 2027)
+
 
 -- An empty holiday list is a calendar of the weekdays and nothing else, and
 -- `EMPTY` is not ambiguous: there is one `weekdays except`.
@@ -419,6 +426,13 @@ GIVETH A NUMBER
 -- Counts and spans that make no sense are refused rather than corrected.
 #ASSERT REFUSED (`add business days` `weekdays only` (0 MINUS 1) (Date 30 10 2026)) BECAUSE "calendar refused a negative or fractional count of business days"
 #ASSERT REFUSED (`add business days` `weekdays only` 1.5 (Date 30 10 2026)) BECAUSE "calendar refused a negative or fractional count of business days"
+-- The count helper stops at a count of at most 0, not exactly 0 (see the
+-- comment above it), so a count that had somehow got past the guard returns a
+-- day and does not count down for ever: a negative count adds nothing, and 0.5
+-- adds one business day and then stops.
+#ASSERT `add business days, with the count already checked` `weekdays only` (0 MINUS 1) (Date 30 10 2026) EQUALS Date 30 10 2026
+#ASSERT `add business days, with the count already checked` `weekdays only` 0.5 (Date 30 10 2026) EQUALS Date 2 11 2026
+
 #ASSERT REFUSED (`business days between` `weekdays only` (Date 2 11 2026) (Date 30 10 2026)) BECAUSE "calendar refused a span that ends before it starts"
 
 -- Modified Following compares the month AND the year: here the next business
@@ -534,6 +548,9 @@ GIVETH A NUMBER
 #ASSERT REFUSED (`previous business day on or before` (GIVEN date YIELD TRUE) 364) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
 #ASSERT `previous business day on or before` (GIVEN date YIELD TRUE) 365 EQUALS 365
 #ASSERT REFUSED (`modified following business day` (GIVEN date YIELD TRUE) 364) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
+-- A calendar that says FALSE without looking at the day is refused too: the
+-- check comes before the calendar is asked, not after it.
+#ASSERT REFUSED (`is a business day` (GIVEN date YIELD FALSE) 5) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
 #ASSERT `modified following business day` (GIVEN date YIELD TRUE) 365 EQUALS 365
 #ASSERT REFUSED (`add business days` (GIVEN date YIELD TRUE) 1 364) BECAUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
 #ASSERT `add business days` (GIVEN date YIELD TRUE) 1 365 EQUALS 366
