@@ -779,12 +779,15 @@ IMPORT calendar
 DATE OF 30, 12, 2026
 ```
 
-_(Checked 2 December 2026 with `l4 run` on a copy of this block, against this tree's
-`jl4-core/libraries/calendar.l4`: exit 0, the `#EVAL` gives `DATE OF 30, 12, 2026`, both
+_(Checked 2 December 2026 with `l4 run` on a copy of this block, against the draft of the
+`calendar` library of that day: exit 0, the `#EVAL` gives `DATE OF 30, 12, 2026`, both
 assertions satisfied.)_
 
-To anchor a `WITHIN` on a rolled day, the anchor has to be a number on the trace's clock, and the
-library's day-number forms are for that: see "Day numbers" in the doc page.
+To anchor a `WITHIN … OF` on a rolled day, give it the date: a date anchor is lowered to its
+serial on a trace stamped in date serials, and is refused with an error on a trace that starts
+`AT 0`. Where the day is already a number on the trace's clock, such as `THE JOIN`, the library's
+day-number forms take a number and give a number back: see "Day numbers" in
+`doc/reference/libraries/calendar.md`.
 
 **Say which jurisdiction's holidays the list is, and which years it covers.** A holiday list is a
 dated fact like any other, and a list that runs out is a rule that starts answering as though every
