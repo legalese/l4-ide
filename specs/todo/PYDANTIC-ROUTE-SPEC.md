@@ -627,7 +627,7 @@ C3 names a format after its notation, in lowercase with hyphens: `json-schema` (
 C4 gives each format only its own flags; the two `jl4-schema` has (`--function`/`-f`, `--output`/`-o`, `jl4/app/Schema.hs:35-37`) carry over, and `-o` is already the shared spelling.
 It has no fidelity report: its refusals (exit 3) are what a report would say, and a report is out of slice.
 
-**Code.** Move `jl4/app/Schema.hs`'s body into a module of the `l4` executable, `jl4/app/L4/Cli/JsonSchema.hs`, and register `command "json-schema"` in `exportFormats` (`jl4/app/Main.hs:195-222`) with the progDesc "JSON Schema for one exported rule's inputs, for validators and Pydantic".
+**Code.** Move `jl4/app/Schema.hs`'s body into a module of the `l4` executable, `jl4/app/L4/Cli/JsonSchema.hs`, and register `command "json-schema"` in `exportFormats` (`jl4/app/L4/Cli/Main.hs:211-240`; it was `jl4/app/Main.hs:195-222` when this was written) with the progDesc "JSON Schema for one exported rule's inputs, for validators and Pydantic".
 Stderr messages are prefixed `l4 export json-schema:`, as C1 requires.
 
 **Exit codes**, carried over from `jl4-schema` and A1: 0 written; 1 the file does not parse or type-check; 2 no `@export`, or the named one is not found; 3 refused, with the reason (D3, D4, D5); 4 internal error, a dangling reference.
@@ -754,7 +754,7 @@ F7, a seventh, is not filed: PR5's designer will measure it, then comment on #10
 - Eight goldens under `jl4/examples/not-ok/tc/tests/` (`enum-named-number`, `list-missing-cons`, `list-missing-empty`, `missing-ctor-with-args`, `missing-just`, `missing-nested-just`, `pattern-nested-maybe-partial`, `pattern-nested-multibranch-partial`) have no `.l4` beside them and no test runs them, so the count of 713 includes eight that are not run (705 are).
 - An input of a function type is described as its return type (the `Fun` arm of `classify`, as in the `typeToJsonSchema` it replaced).
 - **Q3, `jl4-schema`'s own output encoding (a gap of this pull request's, closed by the commit "jl4-schema: say any name in a refusal, whatever the locale", but not shown to be a repair).**
-  `jl4/app/Main.hs` sets UTF-8 as the locale encoding and on stdin, stdout and stderr, so that a refusal naming a `ß` or a `§` can be printed; `jl4/app/Schema.hs` printed its refusals with `hPutStrLn stderr` and read the module with `Text.readFile`, and set nothing.
+  `jl4/app/L4/Cli/Main.hs` (then `jl4/app/Main.hs`) sets UTF-8 as the locale encoding and on stdin, stdout and stderr, so that a refusal naming a `ß` or a `§` can be printed; `jl4/app/Schema.hs` printed its refusals with `hPutStrLn stderr` and read the module with `Text.readFile`, and set nothing.
   Measured on macOS 15 before the fix, with a file declaring `Straße` and refusing it as an input: under `LC_ALL=C`, `LANG=C`, `LC_ALL=POSIX`, `LC_ALL=en_US.UTF-8` and `LC_ALL=de_DE.ISO8859-1`, `jl4-schema` exits 3 and writes the same UTF-8 bytes for `Straße`; nothing fails and nothing prints `?`.
   So the failure the reviewer feared is not seen on macOS, with or without the fix.
   Linux is unmeasured.

@@ -46,7 +46,7 @@ optionsConfig =
 
 main :: IO ()
 main = do
-  -- As `l4` does (jl4/app/Main.hs): the runtime opens the standard handles, and
+  -- As `l4` does (jl4/app/L4/Cli/Main.hs): the runtime opens the standard handles, and
   -- reads a file, in the encoding of the locale, so under a C or POSIX locale a
   -- `ß` or a `§` in a type's name, or in a file name, would stop the refusal
   -- that names it from printing, or the module from being read. A refusal is

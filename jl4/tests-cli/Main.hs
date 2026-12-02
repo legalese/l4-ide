@@ -5692,7 +5692,7 @@ spec bin = do
         serr `shouldSatisfy` ("Error: x: the type Box takes type arguments" `isInfixOf`)
         sout `shouldNotSatisfy` ("$schema" `isInfixOf`)
 
-    -- `l4` sets UTF-8 on its handles before anything else (jl4/app/Main.hs), so
+    -- `l4` sets UTF-8 on its handles before anything else (jl4/app/L4/Cli/Main.hs), so
     -- that a refusal naming a `ß` or a `§` does not die in the runtime's own
     -- encoding. jl4-schema prints its refusals with hPutStrLn on stderr and reads
     -- the module with Text.readFile, so it needs the same two lines. The fixture

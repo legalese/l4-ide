@@ -11,7 +11,7 @@
 module CliTest.Extensions (spec, probeMain, probeEnv) where
 
 import qualified Base.Map as Map
-import Data.List (isInfixOf, isSuffixOf)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
@@ -128,8 +128,13 @@ spec = describe "extension hook (L4.Cli.Extensions)" do
       filter (/= '\r') v.outStdout `shouldSatisfy` (" (probe edition)\n" `isSuffixOf`)
     it "adds nothing to an executable without extensions" do
       x <- probe "none" ["explore", "--help"]
+      -- the help printed (a crash prints nothing, which would pass the test below)
+      x.outExit `shouldBe` ExitSuccess
+      x.outStdout `shouldSatisfy` ("--emit DIR" `isInfixOf`)
       x.outStdout `shouldSatisfy` (not . ("--target" `isInfixOf`))
       v <- probe "none" ["--version"]
+      v.outExit `shouldBe` ExitSuccess
+      v.outStdout `shouldSatisfy` (not . null . words)
       v.outStdout `shouldSatisfy` (not . ("edition" `isInfixOf`))
 
   describe "running" do
@@ -139,7 +144,8 @@ spec = describe "extension hook (L4.Cli.Extensions)" do
     it "runs an extension export format, which reads its file with the shared loader" do
       o <- probe "all" ["export", "probe-fmt", explored]
       o.outExit `shouldBe` ExitSuccess
-      o.outStdout `shouldSatisfy` ("loaded: " `isInfixOf`)
+      -- the file checked, and its imports are prelude and properties
+      filter (/= '\r') o.outStdout `shouldBe` "loaded: True, 2 imports\n"
     it "tells an extension export format that its file did not load" do
       withSystemTempDirectory "l4-ext-test" \ tmp -> do
         let bad = tmp </> "bad.l4"
@@ -154,6 +160,19 @@ spec = describe "extension hook (L4.Cli.Extensions)" do
         writeFile bad "this is not L4\n"
         o <- probe "all" ["export", "probe-eval", bad]
         unwords (words o.outStdout) `shouldBe` "not loaded"
+    it "gives no verdicts for a file whose import does not check, rather than an empty list" do
+      -- the file's own check succeeds and its import's fails, so the evaluator
+      -- does not run; an empty list would read as a file with no directives
+      withSystemTempDirectory "l4-ext-test" \ tmp -> do
+        writeFile (tmp </> "extbrokenlib.l4") "DECIDE `the broken one` IS 1 PLUS TRUE\n"
+        let importer = tmp </> "extimporter.l4"
+        writeFile importer "IMPORT extbrokenlib\n\n#ASSERT TRUE\n"
+        o <- probe "all" ["export", "probe-eval", importer]
+        unwords (words o.outStdout) `shouldBe` "not loaded"
+        l <- probe "all" ["export", "probe-fmt", importer]
+        -- the shared loader still hands the module over, as `l4 export`'s own
+        -- loading does: both accept a file on its own check alone
+        filter (/= '\r') l.outStdout `shouldSatisfy` ("loaded: True, " `isPrefixOf`)
     it "writes every target's file beside the built-in ones" do
       withOut \ dir -> do
         o <- probe "all" (exploreInto dir [])

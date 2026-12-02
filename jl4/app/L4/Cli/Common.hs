@@ -58,7 +58,7 @@ module L4.Cli.Common
 import Base.Text (Text)
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
-import Data.Maybe (catMaybes, fromMaybe)
+import Data.Maybe (catMaybes)
 import Data.IORef (readIORef)
 import Data.Time (UTCTime)
 import Options.Applicative (ReadM, eitherReader, long, metavar, help, option, optional)
@@ -609,31 +609,35 @@ data LoadedModule = MkLoadedModule
 -- else. 'Nothing' means there is no successful type check, and the caller says
 -- so and fails.
 loadChecked :: EvalConfig -> FilePath -> IO ([Text], Maybe LoadedModule)
-loadChecked evalConfig fp = fmap (fmap fst) <$> loadWith evalConfig fp (\ _ -> pure ())
+loadChecked evalConfig fp = fmap (fmap fst) <$> loadWith (.success) evalConfig fp (\ _ -> pure ())
 
 -- | 'loadChecked', and the results of evaluating the file's directives
 -- (@#EVAL@, @#ASSERT@ and the like), in the order @l4 run@ prints them, for an
 -- export that needs the evaluator's verdicts. It is the same load: the
 -- file is read and checked once, and the evaluation is a rule of the same run
--- that uses the check. The results are given only when the file type-checked,
--- and a file with no directives has none. (@l4 run@ treats a missing
--- evaluation the same way; if the evaluation rule produced nothing, the
--- diagnostics say why.) What is in a result is in "L4.EvaluateLazy", in
--- @jl4-core@.
+-- that uses the check. A file with no directives gives an empty list.
+-- 'Nothing' means the file was not evaluated: it, or a module it imports, did
+-- not type-check ('Rules.evaluable', the test @l4 explore@ refuses a module
+-- by), or the evaluation produced nothing; the diagnostics say why. Before
+-- this was gated, a module whose import was broken gave an empty list, which
+-- an export could not tell from a file with no directives (decided by Claude
+-- 2026-12-02, pending Meng's review). What is in a result is in
+-- "L4.EvaluateLazy", in @jl4-core@.
 loadCheckedEvaluated :: EvalConfig -> FilePath -> IO ([Text], Maybe (LoadedModule, [EvalDirectiveResult]))
-loadCheckedEvaluated evalConfig fp =
-  loadWith evalConfig fp \ uri -> fromMaybe [] <$> Shake.use Rules.EvaluateLazy uri
+loadCheckedEvaluated evalConfig fp = do
+  (errs, loaded) <- loadWith Rules.evaluable evalConfig fp \ uri -> Shake.use Rules.EvaluateLazy uri
+  pure (errs, loaded >>= \ (lm, mResults) -> (,) lm <$> mResults)
 
--- | One run of the pipeline on the file: the type check and, if it succeeded,
--- whatever else the caller asks of the same run.
-loadWith :: EvalConfig -> FilePath -> (NormalizedUri -> Action a) -> IO ([Text], Maybe (LoadedModule, a))
-loadWith evalConfig fp more = do
+-- | One run of the pipeline on the file: the type check and, if the caller's
+-- test of it holds, whatever else the caller asks of the same run.
+loadWith :: (Rules.TypeCheckResult -> Bool) -> EvalConfig -> FilePath -> (NormalizedUri -> Action a) -> IO ([Text], Maybe (LoadedModule, a))
+loadWith accept evalConfig fp more = do
   (errs, loaded) <- runOneshot evalConfig fp \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     mTc <- Shake.use Rules.SuccessfulTypeCheck uri
     case mTc of
-      Just tc | tc.success -> Just . (,) tc <$> more uri
+      Just tc | accept tc -> Just . (,) tc <$> more uri
       _ -> pure Nothing
   pure (errs, fmap (\ (tc, a) -> (MkLoadedModule {lmCheck = tc, lmImports = transitiveDeps tc}, a)) loaded)
 

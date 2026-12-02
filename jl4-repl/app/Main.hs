@@ -148,7 +148,7 @@ data TraceSink = TraceSink
 
 main :: IO ()
 main = do
-  -- UTF-8 everywhere, as `l4` does (jl4/app/Main.hs): on Windows the
+  -- UTF-8 everywhere, as `l4` does (jl4/app/L4/Cli/Main.hs): on Windows the
   -- locale encoding is the user's code page, so a trace saved with
   -- :tracefile lost its header. New handles take the locale encoding; the
   -- standard handles were opened before `main` and need setting one by one.
