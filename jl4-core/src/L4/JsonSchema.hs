@@ -75,8 +75,9 @@ data SchemaRefusal = SchemaRefusal
 -- share a name stay two.
 data SchemaContext = SchemaContext
   { ctxDeclares :: !(Map Unique (Declare Resolved))
-  , ctxAssumed :: !(Set Unique)
-    -- ^ The types named by @ASSUME T IS A TYPE@ (they have no 'Declare').
+  , ctxAssumed :: !(Map Unique Text)
+    -- ^ The types named by @ASSUME T IS A TYPE@ (they have no 'Declare'), each
+    -- with the name it is declared under.
   , ctxSites :: !(Map Unique [Text])
     -- ^ For each declaration, the names of the sections it sits in, outermost
     -- first. Only refusals read it.
@@ -87,7 +88,7 @@ emptyContext :: SchemaContext
 emptyContext =
   SchemaContext
     { ctxDeclares = Map.empty
-    , ctxAssumed = Set.empty
+    , ctxAssumed = Map.empty
     , ctxSites = Map.empty
     }
 
@@ -97,7 +98,7 @@ schemaContextFor :: Module Resolved -> [Module Resolved] -> SchemaContext
 schemaContextFor entry dependencies =
   SchemaContext
     { ctxDeclares = Map.fromList [ (u, d) | (u, d, _) <- declared ]
-    , ctxAssumed = Set.fromList (concatMap moduleAssumedTypes modules)
+    , ctxAssumed = Map.fromList (concatMap moduleAssumedTypes modules)
     , ctxSites = Map.fromList [ (u, sections) | (u, _, sections) <- declared ]
     }
  where
@@ -115,13 +116,13 @@ moduleDeclares (MkModule _ _ top) = go [] top
           Section _ inner -> go here inner
           _ -> []
 
-moduleAssumedTypes :: Module Resolved -> [Unique]
+moduleAssumedTypes :: Module Resolved -> [(Unique, Text)]
 moduleAssumedTypes (MkModule _ _ top) = go top
  where
   go (MkSection _ _ _ _ decls) =
     decls >>= \case
       Assume _ assume@(MkAssume _ _ (MkAppForm _ name _ _) _ _)
-        | assumesType assume -> [getUnique name]
+        | assumesType assume -> [(getUnique name, originalText name)]
       Section _ inner -> go inner
       _ -> []
 
@@ -359,7 +360,7 @@ noFormTypes :: SchemaContext -> Set Unique
 noFormTypes ctx = grow start
  where
   start =
-    Set.union ctx.ctxAssumed $
+    Set.union (Map.keysSet ctx.ctxAssumed) $
       Set.fromList
         [ u | (u, MkDeclare _ _ (MkAppForm _ _ [] _) (OpaqueDecl _)) <- Map.toList ctx.ctxDeclares ]
 
@@ -434,25 +435,30 @@ classifyApp env name args = case args of
   [inner]
     | unique == listUnique -> ShList inner
     | unique == maybeUnique -> ShMaybe inner
+  -- A type is named by its declaration, not by how this use of it is spelled:
+  -- the spelling carries the section qualifier or the @AKA@ alias it was
+  -- reached by (@al.Widget@), and the declared name is what a reader of the
+  -- schema finds under @$defs@.
   _ -> case Map.lookup unique env.envCtx.ctxDeclares of
-    Just decl@(MkDeclare _ _ (MkAppForm _ _ params _) _)
-      | not (null params) || not (null args) -> ShRefused parameterised
-      | Set.member unique env.envNoForm -> ShNoForm shown
+    Just decl@(MkDeclare _ _ (MkAppForm _ declared params _) _)
+      | not (null params) || not (null args) -> ShRefused (parameterised (originalText declared))
+      | Set.member unique env.envNoForm -> ShNoForm (originalText declared)
       | otherwise -> ShDeclared unique decl
     Nothing
-      | Set.member unique env.envNoForm -> ShNoForm shown
-      | not (null args) && builtin -> ShRefused parameterised
-      | builtin -> ShRefused ("the type " <> shown <> " is built in and has no JSON form")
+      | Just assumed <- Map.lookup unique env.envCtx.ctxAssumed -> ShNoForm assumed
+      | not (null args) && builtin -> ShRefused (parameterised written)
+      | builtin -> ShRefused ("the type " <> written <> " is built in and has no JSON form")
       | otherwise ->
           ShRefused
-            ( "the type " <> shown
+            ( "the type " <> written
                 <> " has no declaration the schema can describe (a type variable, or a name that is neither declared nor built in)"
             )
  where
   unique = getUnique name
-  shown = originalText name
+  -- All that is known of a name that has no declaration.
+  written = originalText name
   builtin = unique.moduleUri == builtinUri
-  parameterised =
+  parameterised shown =
     "the type " <> shown
       <> " takes type arguments, and none of L4's JSON readers reads such a type correctly, so no schema is written for it"
 

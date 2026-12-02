@@ -283,6 +283,55 @@ withWidget declaration = Text.unlines
   , "f m ws mh mws wms MEANS 1"
   ]
 
+-- | A type in a section with an alias, used by the section's name and by its alias.
+sectioned :: Text -> Text
+sectioned declaration = Text.unlines
+  [ "§ Alpha AKA al"
+  , declaration
+  , ""
+  , "§ Beta"
+  , "@export default reads the type by its section and by its alias"
+  , "GIVEN m IS A MAYBE `Alpha`.Widget"
+  , "      n IS A LIST OF al.Widget"
+  , "GIVETH A NUMBER"
+  , "f m n MEANS 1"
+  ]
+
+-- | The same type as a required input, written with the alias.
+sectionedRequired :: Text -> Text
+sectionedRequired declaration = Text.unlines
+  [ "§ Alpha AKA al"
+  , declaration
+  , ""
+  , "§ Beta"
+  , "@export default reads the type by its alias"
+  , "GIVEN x IS A al.Widget"
+  , "GIVETH A NUMBER"
+  , "f x MEANS 1"
+  ]
+
+-- | Types with no JSON form, in a module the export's module imports, under
+-- nested sections that have aliases.
+nestedLib, usingNested :: Text
+nestedLib = Text.unlines
+  [ "§ Outer AKA o"
+  , "§§ Inner AKA i"
+  , "DECLARE Widget"
+  , "ASSUME Gizmo IS A TYPE"
+  ]
+usingNested = Text.unlines
+  [ "IMPORT lib"
+  , ""
+  , "@export default reads the types by every spelling there is"
+  , "GIVEN a IS A MAYBE Widget"
+  , "      b IS A MAYBE `Outer`.`Inner`.Widget"
+  , "      c IS A MAYBE o.i.Widget"
+  , "      d IS A MAYBE Gizmo"
+  , "      e IS A LIST OF `Outer`.`Inner`.Gizmo"
+  , "GIVETH A NUMBER"
+  , "f a b c d e MEANS 1"
+  ]
+
 -- | Names that need escaping in a pointer.
 oddNames :: Text
 oddNames = Text.unlines
@@ -687,6 +736,39 @@ spec = describe "a type named like a builtin" $ do
             , "f x MEANS 1"
             ]
       refusalOf (checked [] source) `shouldSatisfy` ("x: " `Text.isPrefixOf`)
+
+  describe "a type is named by its declaration, not by the spelling of a use of it" $ do
+    forM_ opaqueSpellings $ \(label, declaration) ->
+      it ("a type with no JSON form, by its section and by its alias: " <> label) $ do
+        let r = checked [] (sectioned declaration)
+            opaque = Aeson.String "Widget"
+        jsonProperty r "m" `shouldBe` Aeson.object [("type", "null"), ("x-l4-opaque", opaque)]
+        jsonProperty r "n" `shouldBe` Aeson.object
+          [("type", "array"), ("maxItems", Aeson.Number 0), ("x-l4-opaque", opaque)]
+        let message = refusalOf (checked [] (sectionedRequired declaration))
+        message `shouldSatisfy` ("x: the type Widget has no JSON form" `Text.isPrefixOf`)
+        message `shouldSatisfy` (not . Text.isInfixOf "al.")
+
+    it "an imported type under nested sections, by its bare name, its section path and its aliases" $ do
+      let r = checked [("lib", nestedLib)] usingNested
+          named n = Aeson.object [("type", "null"), ("x-l4-opaque", Aeson.String n)]
+      [ jsonProperty r k | k <- ["a", "b", "c"] ] `shouldBe` replicate 3 (named "Widget")
+      jsonProperty r "d" `shouldBe` named "Gizmo"
+      jsonProperty r "e" `shouldBe` Aeson.object
+        [("type", "array"), ("maxItems", Aeson.Number 0), ("x-l4-opaque", Aeson.String "Gizmo")]
+
+    it "a type that takes parameters, reached through an alias, is named as declared" $ do
+      let source = Text.unlines
+            [ "§ Alpha AKA al"
+            , "DECLARE Box a HAS content IS AN a"
+            , ""
+            , "§ Beta"
+            , "@export default reads a box by its alias"
+            , "GIVEN x IS AN al.Box OF NUMBER"
+            , "GIVETH A NUMBER"
+            , "f x MEANS 1"
+            ]
+      refusalOf (checked [] source) `shouldSatisfy` ("x: the type Box takes type arguments" `Text.isPrefixOf`)
 
   describe "a reference is escaped, and its definition is not" $ do
     it "% and # in a name are written %25 and %23, and / and ~ as ~1 and ~0, in the reference only" $ do
