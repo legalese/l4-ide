@@ -13,6 +13,7 @@ The one census row re-run here is p4, a `DECLARE` field default refused at const
 The construction probes also ran on a binary built from the `#551` branch (`feat/typically-w4w5`: W4 and W5, a default applied at a named call and at a record construction), copied 2026-10-09 05:19 and deleted after the probes.
 `JL4_LIBRARY_PATH` was unset throughout, so each binary used its embedded prelude.
 The eight outputs of the `presumed`, `presumed-extra`, `presumed-section` and `presumed-known` families were captured on 2026-10-11 on a snapshot of an `l4` built from `c32814ccb`, the tip of the #606 branch (§9).
+Re-run on 2026-12-02 on an `l4` built from `unstable` at `ff8a24b01` (`l4 --version` prints `dev`), with Appendix B's flags and Appendix A's probe files: seven of the eight are byte-identical, and `presumed-extra-hard.json` differs only in the tail of its null's refusal, the change the note below describes.
 (2026-11-18: the three `*-hard.json` transcripts below that end a null's refusal with "or leave it out to use the default" are records of what that binary printed. A build after 2026-11-18 prints, under hard, "supply a value (leaving it out is refused too, because presumption is hard)"; soft is unchanged.)
 Every probe file is in Appendix A and every raw output in Appendix B, modulo trailing whitespace.
 
