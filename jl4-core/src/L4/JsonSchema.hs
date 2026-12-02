@@ -18,8 +18,12 @@ import Data.Aeson (ToJSON (..), (.=))
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
+import qualified Data.ByteString as BS
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
+import qualified Data.Text.Encoding as TE
+import qualified Data.Text.Encoding.Error as TEE
+import Data.Word (Word8)
 
 import L4.Export (ExportedFunction (..), ExportedParam (..), honouredDefault, isRequiredInput)
 import L4.FunctionSchema (typicallyToJson)
@@ -585,11 +589,32 @@ keyDeclarations env reach =
       file <> " (" <> Text.intercalate ", " [ section | (_, section) <- sites ] <> ")"
 
   site u =
-    ( Text.takeWhileEnd (/= '/') (fromNormalizedUri u.moduleUri).getUri
+    ( Text.takeWhileEnd (/= '/') (percentDecode (fromNormalizedUri u.moduleUri).getUri)
     , case Map.findWithDefault [] u env.envCtx.ctxSites of
         [] -> "outside any section"
         sections -> "§ " <> Text.intercalate " > " sections
     )
+
+-- | A URI with its percent-escapes decoded, as UTF-8: a file called
+-- @two Länder.l4@ is written @two%20L%C3%A4nder.l4@ in the URI of its module,
+-- and a message names the file, not the escape.
+percentDecode :: Text -> Text
+percentDecode =
+  TE.decodeUtf8With TEE.lenientDecode . BS.pack . go . BS.unpack . TE.encodeUtf8
+ where
+  go :: [Word8] -> [Word8]
+  go = \case
+    37 : hi : lo : rest
+      | Just h <- hexValue hi, Just l <- hexValue lo -> (16 * h + l) : go rest
+    byte : rest -> byte : go rest
+    [] -> []
+
+  hexValue :: Word8 -> Maybe Word8
+  hexValue b
+    | b >= 48 && b <= 57 = Just (b - 48)
+    | b >= 65 && b <= 70 = Just (b - 55)
+    | b >= 97 && b <= 102 = Just (b - 87)
+    | otherwise = Nothing
 
 -- ---------------------------------------------------------------------------
 -- Step 3: render

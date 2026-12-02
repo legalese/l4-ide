@@ -185,6 +185,19 @@ betaLib = Text.unlines
   , "DECLARE Depot HAS vehicle IS A Vehicle"
   ]
 
+-- | The same, in modules whose names have a space and a non-ASCII letter.
+bothVehiclesAbroad :: Text
+bothVehiclesAbroad = Text.unlines
+  [ "IMPORT `two Länder`"
+  , "IMPORT `Österreich`"
+  , ""
+  , "@export default reaches two different Vehicles"
+  , "GIVEN g IS A Garage"
+  , "      d IS A Depot"
+  , "GIVETH A NUMBER"
+  , "f g d MEANS 1"
+  ]
+
 -- | The export reaches both of them.
 bothVehicles :: Text
 bothVehicles = Text.unlines
@@ -639,6 +652,12 @@ spec = describe "a type named like a builtin" $ do
       message `shouldSatisfy` ("beta.l4 (outside any section)" `Text.isInfixOf`)
       -- the file's name, not its path
       message `shouldSatisfy` (not . Text.isInfixOf "project:")
+
+    it "names a file by its name, not by the escapes of its URI" $ do
+      let message = refusalOf (checked [("two Länder", alphaLib), ("Österreich", betaLib)] bothVehiclesAbroad)
+      message `shouldSatisfy` ("two Länder.l4" `Text.isInfixOf`)
+      message `shouldSatisfy` ("Österreich.l4" `Text.isInfixOf`)
+      message `shouldSatisfy` (not . Text.isInfixOf "%")
 
     it "from two sections of one file: the file once, and both section paths" $ do
       let message = refusalOf (checked [] twoSections)
