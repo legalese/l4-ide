@@ -1,9 +1,9 @@
 # The Pydantic route, and the JSON Schema repair it needs (slice 1)
 
 **Status:** proposed, not landed; written 2026-12-01, revised 2026-12-02 (version 2: an independent red team's findings, then Meng's rulings on M1, M2 and M3; §10 records every change).
-**Build status, 2026-12-02:** A1 is built and committed on the branch `schema-repair-pydantic`, with its unit tests; that branch is not merged and not pushed.
-A2 is prepared and pending: the 19 re-blessed canon goldens are one local commit in a clone of `legalese/commons`, which has to be pushed before the pin can be bumped.
-Nothing else in this file is built.
+**Build status, 2026-12-02:** A1 and A2, which this file's §3.0 calls PR1, are built and are in pull request legalese/l4-ide#910, open and not merged.
+A1 is the generator change with its unit tests, goldens and notes; A2 is the 19 re-blessed canon goldens, which `legalese/commons` holds on its branch `rebless-json-schema-defs-at-pin` (commit `2ae4fee7d`), and `etc/canon-pin.json` names that branch, not yet a commons `main` SHA.
+Nothing else in this file is built (PR2 to PR6 and their slices).
 Where a section below says "read, not run" or "not run" (§8.1), §8.1 says which of those A1 has since settled.
 It becomes true when pull requests PR1, PR2, PR6 and PR4 of §3.0 are merged into `unstable`; the route is complete for choice types whose alternatives carry data only when PR3, a decoder feature with its own spec, also lands, and for agents only when PR5, the service fix, lands.
 Every behaviour quoted here was measured on 2026-12-01 or 2026-12-02, unless the line says "read, not run" or names the red team as the one who measured it.
@@ -267,6 +267,7 @@ Each is labelled RULED (with its source), ASSUMED, NOT RULED (a default chosen h
   - **Built in A1, 2026-12-02 (NOT RULED, what the code does):** a choice type with a payload field that has no JSON form is not collapsed: it is refused, exit 3, wherever it is reached, even under `MAYBE` (`GIVEN c IS A MAYBE Cover` names `c.part`), while a record that needs such a type collapses to `null` under `MAYBE`.
     A `MAYBE` of such a record carries `x-l4-opaque` with the record's declared name, where the example above shows a bare `{"type": "null"}`.
     A type is named by its declaration, not by the spelling of the use (`al.Widget` is `Widget`), in `x-l4-opaque` and in a refusal.
+    Decided by Claude 2026-12-02, pending Meng's review.
 - **D6. A choice type whose alternatives carry data keeps its tagged `oneOf`.** RULED (M1, option (b), source: AskUserQuestion, typed in this session, 2026-12-02 (the lead's session, relayed to the designer)).
   The schema does not change for such a type in slice 1: every alternative, with fields or without, is an object `{"tag": <name>, ...fields}`, as `enumToJsonSchema` and `enumWithPayloads` write it today (`JsonSchema.hs:292-345`); a choice type with no fields at all stays an `enum` of strings.
   What changes is the readers, in PR3, whose own spec decides the grammar (§3.0); if that spec chooses a form other than today's (for example bare names for the alternatives without fields), PR3 changes `enumWithPayloads` to match.
@@ -334,6 +335,7 @@ Each is labelled RULED (with its source), ASSUMED, NOT RULED (a default chosen h
 - **ASSUMED (the implementation review's question 1, 2026-12-02):** a section `GIVEN t IS A TYPE` is elaborated to an `ASSUME` of a type, so a `MAYBE t` input is published as `{"type": "null", "x-l4-opaque": "t"}` and `jl4-schema` exits 0, under the declared name `t`.
   Measured with the built `jl4-schema` and pinned by a unit test (`a section GIVEN t IS A TYPE is a type with no JSON form`).
   Whether that is wanted, or such a section `GIVEN` should be refused like a rule's `GIVEN a IS A TYPE`, has not been ruled.
+  Decided by Claude 2026-12-02, pending Meng's review: it is assumed, not ruled.
 
 ## 3. Implementation slices
 
@@ -356,6 +358,7 @@ A1 alone turns `jl4-test` red on the 19 canon goldens, and reverting A2's pin bu
 A2 runs once, right after A1, provided the ASSUMED line of §2 holds; if A1's acceptance shows a canon golden reaching anything A4 would change, stop and report.
 Under M1's ruling the canon goldens no longer wait on anything about payload alternatives: the schema keeps their form.
 PR1 needs a branch pushed to `legalese/commons` (A2), which is the lead's call, and it edits `CLAUDE.md`, which is M4.
+Both are done as of 2026-12-02: the commons branch is pushed, and the `CLAUDE.md` correction is in the pull request (M4, §9).
 
 PR4 is wanted right behind PR2 and PR6, because `CLAUDE.md` §6 already owes a page for the schema generator.
 Its limits for choice types with data are written for the code as it stands, and PR3 updates C1 and C2 when it lands; PR5 updates C2's section 2.
@@ -446,6 +449,7 @@ Files:
 - **Built in A1 and not in this file list, 2026-12-02:**
   - `renderParam` recomputes an input's `required` over the import closure (`isMaybeOrOptionalType`), because `getExportedFunctions` decides it from the entry module's own declarations only (`jl4-core/src/L4/Export.hs`, `declaresFromModule`), so an input typed with a synonym for `MAYBE` that an imported module declares stayed required while a record field of that type did not.
     `L4.Export` is untouched.
+    Decided by Claude 2026-12-02, pending Meng's review.
   - `SchemaRefusal` has a kind, `Refused` or `Internal`: `jl4-schema` exits 3 on the first and 4 on the second as well as on a dangling `$ref`, and the golden harness blesses the first and fails on the second.
 - Dated notes (one line each, "2026-12-xx, PYDANTIC-ROUTE-SPEC A1: ..."), leaving the old text standing:
   - `specs/as-built/eval-robustness.md:21-22`: imported and qualified types now have definitions;
@@ -742,13 +746,24 @@ F7, a seventh, is not filed: PR5's designer will measure it, then comment on #10
 - The unique on the name a record or a choice type is declared under is the one a `TyApp` naming it carries: yes, by the unit test `the unique on a record's or a choice type's name is the one a use of it carries` (and the red team's Q2 of §10 is answered by it).
 - An `ASSUME T IS A TYPE` is a top-level `Assume` whose declared type is `TYPE`, found in a section too; both spellings of a type with no JSON form (a bodiless `DECLARE` and `ASSUME`) behave alike in the unit tests.
 - `TYPICALLY` on a field of an opaque type: the checker refuses it (`check/typically-value-not-a-literal` for a term, `check/type-mismatch` for a literal), so there is no refusal test for it.
-- The 19 canon goldens were regenerated: each gains `$defs` entries only (pure insertion, no line deleted), and they are one commit in a clone of `legalese/commons`, not pushed.
+- The 19 canon goldens were regenerated: each gains `$defs` entries only (pure insertion, no line deleted), and they are one commit (`2ae4fee7d`) on the `legalese/commons` branch `rebless-json-schema-defs-at-pin`, which the pin of pull request legalese/l4-ide#910 names.
 
 **Known, predating PR1, and not fixed by it:**
 
 - `DECLARE Loop HAS next IS A Loop` gets a schema: one definition that refers to itself (a unit test pins it); no reader was asked whether such a value can exist.
 - Eight goldens under `jl4/examples/not-ok/tc/tests/` (`enum-named-number`, `list-missing-cons`, `list-missing-empty`, `missing-ctor-with-args`, `missing-just`, `missing-nested-just`, `pattern-nested-maybe-partial`, `pattern-nested-multibranch-partial`) have no `.l4` beside them and no test runs them, so the count of 713 includes eight that are not run (705 are).
 - An input of a function type is described as its return type (the `Fun` arm of `classify`, as in the `typeToJsonSchema` it replaced).
+- **Q3, `jl4-schema`'s own output encoding (a gap of this pull request's, closed by the commit "jl4-schema: say any name in a refusal, whatever the locale", but not shown to be a repair).**
+  `jl4/app/Main.hs` sets UTF-8 as the locale encoding and on stdin, stdout and stderr, so that a refusal naming a `ß` or a `§` can be printed; `jl4/app/Schema.hs` printed its refusals with `hPutStrLn stderr` and read the module with `Text.readFile`, and set nothing.
+  Measured on macOS 15 before the fix, with a file declaring `Straße` and refusing it as an input: under `LC_ALL=C`, `LANG=C`, `LC_ALL=POSIX`, `LC_ALL=en_US.UTF-8` and `LC_ALL=de_DE.ISO8859-1`, `jl4-schema` exits 3 and writes the same UTF-8 bytes for `Straße`; nothing fails and nothing prints `?`.
+  So the failure the reviewer feared is not seen on macOS, with or without the fix.
+  Linux is unmeasured.
+  `jl4-schema` now sets the same four things as `l4`, and an `l4-cli-test` runs it under `LC_ALL=C` on that refusal; that test passes on macOS before the fix and after it, so it is not shown to guard the fix, and is the one to run on a Linux runner before anyone relies on it.
+- **Two different opaque types of one declared name, both reached only under `MAYBE`, are not refused (the reviewer's edge, now measured).**
+  D3 polices the keys of `$defs`, and a type with no JSON form has no `$defs` entry, so it checks nothing here.
+  Probe, 2026-12-02: `alpha.l4` holds `DECLARE Widget` and `DECLARE Garage HAS w IS A MAYBE Widget`; `beta.l4` holds `ASSUME Widget IS A TYPE` and `DECLARE Depot HAS w IS A MAYBE Widget`; the entry file imports both and takes `g IS A Garage` and `d IS A Depot`.
+  `jl4-schema` exits 0, and the schema has `$defs` entries `Garage` and `Depot` only, each with `w` written as `{"type": "null", "x-l4-opaque": "Widget"}`: the two `Widget`s are not told apart.
+  Whether `x-l4-opaque`, which carries a name and not an identity, should refuse such a pair is not ruled and not built.
 
 ### 8.2 Where my reading may be wrong
 
