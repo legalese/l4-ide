@@ -250,7 +250,7 @@ test("callLabel: drops backticks, the top-level OF and argument commas, and noth
     ),
     "whichever WITH y IS r, cond IS p, x IS q",
   );
-  // the same call laid out on one line, comma-separated (the printer since smucclaw/l4-ide#1091)
+  // the same call laid out on one line, comma-separated (the printer after legalese/l4-ide#926)
   assert.equal(
     callLabel("whichever WITH y IS r, cond IS p, x IS q"),
     "whichever WITH y IS r, cond IS p, x IS q",

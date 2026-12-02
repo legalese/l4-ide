@@ -36,11 +36,11 @@ spec =
     roundtrips "an #ASSERT REFUSED of a BREACH with a BECAUSE of its own" ["#ASSERT REFUSED (BREACH BECAUSE \"b\") BECAUSE \"a\"", "#ASSERT REFUSED (BREACH BECAUSE \"b\")\n"] assertRefusedBreachSrc
     -- Several WITH arguments print on ONE line, comma-separated. They used to
     -- print one to a line, aligned under the first, and a directive that had
-    -- that bracketed multi-line text followed by an operator did not re-parse
-    -- ("unexpected EQUALS"; smucclaw/l4-ide#1091). These examples pin the flat
-    -- spelling: the old text fails them by being laid out on several lines. That
-    -- the old text did not re-parse was measured by hand and by the evaluation
-    -- differential of CLAUDE.md section 3.2.1.
+    -- that bracketed multi-line text followed by a top-level operator did not
+    -- re-parse ("unexpected EQUALS"; smucclaw/l4-ide#1091). These examples pin
+    -- the flat spelling: the old text fails them by being laid out on several
+    -- lines. That the old text did not re-parse was measured by hand, on text
+    -- aligned by construction, and is what #1091 reports.
     roundtrips "several WITH arguments in a directive" ["scaled WITH base IS 10, rate IS 2"] multiArgDirectiveSrc
     roundtrips "several WITH arguments in a rule body, one nested in another"
       ["pair WITH x IS (combine WITH a IS 2, b IS 3), y IS n"] multiArgBodySrc
