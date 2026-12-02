@@ -1,6 +1,6 @@
--- A type the module declares and calls Optional is that type, not MAYBE: in
--- both schema generators it is a required field, and the JSON decoder refuses
--- the field when it is left out. The schema golden is jl4-schema's.
+-- A type the module declares and calls Optional is that type, not MAYBE: the
+-- JSON decoder refuses the field when it is left out. jl4-schema refuses the
+-- export, as Optional takes a parameter (PYDANTIC-ROUTE-SPEC D4): see its golden.
 
 DECLARE Optional a IS ONE OF Absent, Present HAS value IS A a
 

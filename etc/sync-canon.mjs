@@ -20,7 +20,10 @@
 //
 // A checked-in copy of somebody else's files is duplication. The pin plus this
 // script's `--check` is what makes it DETECTED duplication rather than the
-// silent kind: CI fails the moment the mirror and canon disagree.
+// silent kind: CI fails the moment a mirror SOURCE differs from canon at the
+// pin, or any file is missing or extra (goldens included). A golden that
+// merely DIFFERS is printed under "DIFFERING goldens" and is not fatal
+// (`report`, below), so read the output of `--check`, not its exit code.
 //
 // --- the one place the mirror is not verbatim, and why ------------------------
 //

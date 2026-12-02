@@ -1,4 +1,99 @@
 {
+    "$defs": {
+        "a role carrying a supplement": {
+            "enum": [
+                "homeroom teacher of a class other than the first grade",
+                "homeroom teacher of a first-grade class",
+                "subject coordinator",
+                "road-safety coordinator",
+                "security coordinator",
+                "social-education coordinator",
+                "grade-level coordinator",
+                "laboratory coordinator",
+                "assessment and measurement coordinator"
+            ],
+            "type": "string"
+        },
+        "a stage of education": {
+            "enum": [
+                "a primary school",
+                "a junior high school"
+            ],
+            "type": "string"
+        },
+        "a teacher": {
+            "properties": {
+                "classes in the coordinated grade level": {
+                    "type": "number"
+                },
+                "fraction of a full post": {
+                    "type": "number"
+                },
+                "how they entered": {
+                    "$ref": "#/$defs/how the teacher entered the reform"
+                },
+                "qualification": {
+                    "$ref": "#/$defs/a teaching qualification"
+                },
+                "rank": {
+                    "type": "number"
+                },
+                "roles": {
+                    "items": {
+                        "$ref": "#/$defs/a role carrying a supplement"
+                    },
+                    "type": "array"
+                },
+                "seniority in years": {
+                    "type": "number"
+                },
+                "special education percentage": {
+                    "type": "number"
+                },
+                "stage of education": {
+                    "$ref": "#/$defs/a stage of education"
+                },
+                "teaches special education": {
+                    "type": "boolean"
+                },
+                "units of the school-role supplement": {
+                    "type": "number"
+                }
+            },
+            "required": [
+                "qualification",
+                "seniority in years",
+                "rank",
+                "stage of education",
+                "how they entered",
+                "fraction of a full post",
+                "roles",
+                "classes in the coordinated grade level",
+                "units of the school-role supplement",
+                "teaches special education",
+                "special education percentage"
+            ],
+            "type": "object"
+        },
+        "a teaching qualification": {
+            "enum": [
+                "academic — holds a recognised first degree",
+                "academic — holds a recognised second degree",
+                "academic — holds a doctorate",
+                "certified but not academic",
+                "senior certified but not academic",
+                "unqualified"
+            ],
+            "type": "string"
+        },
+        "how the teacher entered the reform": {
+            "enum": [
+                "a new teacher placed under section 36",
+                "an existing teacher converted under sections 43 to 50"
+            ],
+            "type": "string"
+        }
+    },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "description": "Compute the monthly pay of an Israeli teacher employed on Ofek Hadash terms, from the combined salary table, Tosefet Ofek 2022, the doctorate and role supplements and the school-role supplement, net of the 2025-2026 wage reduction",
     "properties": {

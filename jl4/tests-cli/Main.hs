@@ -5668,6 +5668,51 @@ spec bin = do
         Output schemaCode _ _ <- runL4 schema [dir </> "plain.l4"]
         schemaCode `shouldBe` ExitSuccess
 
+    -- Exit 3 is "this file is refused", with the reason on stderr and nothing
+    -- written to stdout; 1 is "this file does not check" (above).
+    it "jl4-schema refuses an input it cannot describe, with exit 3 and the reason" $
+      withProject \dir -> do
+        writeFile (dir </> "boxed.l4") $ unlines
+          [ "DECLARE Box a HAS content IS AN a"
+          , ""
+          , "@export default reads a box"
+          , "GIVEN x IS A Box OF NUMBER"
+          , "GIVETH A NUMBER"
+          , "f x MEANS 1"
+          ]
+        schema <- schemaGenerator
+        Output code sout serr <- runL4 schema [dir </> "boxed.l4"]
+        code `shouldBe` ExitFailure 3
+        serr `shouldSatisfy` ("Error: x: the type Box takes type arguments" `isInfixOf`)
+        sout `shouldNotSatisfy` ("$schema" `isInfixOf`)
+
+    -- `l4` sets UTF-8 on its handles before anything else (jl4/app/Main.hs), so
+    -- that a refusal naming a `ß` or a `§` does not die in the runtime's own
+    -- encoding. jl4-schema prints its refusals with hPutStrLn on stderr and reads
+    -- the module with Text.readFile, so it needs the same two lines. The fixture
+    -- is written as bytes and the child is run under LC_ALL=C, so that the
+    -- locale of whoever runs the suite decides nothing.
+    -- Not shown to guard it: on macOS this test passes with and without the two
+    -- lines, because the runtime there writes UTF-8 whatever the locale says
+    -- (measured 2026-12-02 under LC_ALL=C, LANG=C, LC_ALL=POSIX and a Latin-1
+    -- locale). A Linux runner is where it can fail; none was available to try.
+    it "jl4-schema names a type with a non-ASCII name in its refusal, under the C locale" $
+      withProject \dir -> do
+        BS.writeFile (dir </> "strasse.l4") $ TE.encodeUtf8 $ T.pack $ unlines
+          [ "DECLARE Straße"
+          , ""
+          , "@export default reads a Straße"
+          , "GIVEN x IS A Straße"
+          , "GIVETH A NUMBER"
+          , "f x MEANS 1"
+          ]
+        schema <- schemaGenerator
+        parent <- getEnvironment
+        let cLocale = ("LC_ALL", "C") : filter ((`notElem` ["LC_ALL", "LANG", "LC_CTYPE"]) . fst) parent
+        Output code _ serr <- runL4WithEnv (Just cLocale) schema [dir </> "strasse.l4"]
+        code `shouldBe` ExitFailure 3
+        serr `shouldSatisfy` ("Error: x: the type Straße has no JSON form" `isInfixOf`)
+
     forM_ [("a ring of imports", "left.l4"), ("a self-import", "solo.l4")] \(what, file) -> do
       it ("l4 batch refuses " <> what) $
         withProject \dir -> do

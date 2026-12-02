@@ -203,7 +203,10 @@ in `etc/canon-pin.json`. Do not edit it, and **do not bless its goldens by the p
 deleting the stale golden and running the suite twice is right everywhere else and is exactly the
 wrong move here, because it makes this repository's copy disagree with canon silently. Edit the
 file in canon, re-bless it there, then `node etc/sync-canon.mjs --bump <sha> --ref <branch>`. The
-`Canon Mirror` CI job fails when the mirror and canon at the pin disagree.
+`Canon Mirror` CI job fails when a mirror source differs from canon at the pin or any file is missing
+or extra, goldens included; a differing golden is printed under `DIFFERING goldens` and is not fatal
+(`report` in `etc/sync-canon.mjs`), so read `--check`'s output, not its exit code, before believing
+the mirror is clean.
 
 **A merge can edit the mirror for you, with no conflict and no red test.** When one branch moves a
 file into the mirror and another edits it at its old path, git's rename detection carries the edit
