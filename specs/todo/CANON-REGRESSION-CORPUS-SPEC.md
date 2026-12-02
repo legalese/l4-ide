@@ -164,7 +164,7 @@ what was implemented, with the two departures named under _What review changed_.
   sg-succession's deposits, `app/` and `cleanroom-2026-08/`. `legal/chubb` now contains no `.l4`
   at all, so the `legal/**` glob yields nothing from it.
 - **The merge-queue requirement.** `Canon Mirror` is not a required check in the ruleset.
-- **The pin is on canon `main`**, as §3A.4 and §3B.6 require. ~~It has been there since 2026-09-26 (`6b6476d6`, `"ref": "main"` in `etc/canon-pin.json`).~~ That was false from 2026-11-01 to 2026-12-02, when the pin was a commons BRANCH commit; it is true again as of 2026-12-02 (§4.4). Canon#2 moved the drafts shelf onto `main` that day, and `--check` confirmed every blessed `from` directory was byte-identical at both SHAs.
+- **The pin is on canon `main`**, as §3A.4 and §3B.6 require. ~~It has been there since 2026-09-26 (`6b6476d6`, `"ref": "main"` in `etc/canon-pin.json`).~~ That was false from 2026-11-01 to 2026-12-02, when the pin was a commons BRANCH commit; it is true again as of 2026-12-02 (§4.4). Canon#2 moved the drafts shelf onto `main` on 2026-09-26, and `--check` confirmed every blessed `from` directory was byte-identical at both SHAs.
 
 **What review changed** (two read-only adversarial refuters, plus GM's own reading):
 
@@ -474,7 +474,7 @@ The compiler's output equals the old pin's golden byte for byte, in all 7.
 
 **Group C**, by an independent review over all 5152 changed lines: 1030 are `YMD` becoming `YearMonthDay` (`6479e7db2`); 268 (134 pairs) are a date literal that printed as `26 June 1992` now printing as a call; 3756 are line numbers and end columns in the parse-and-check goldens; **80 are source edits made by `6f3153f94` and never blessed**; and 18 are git-alignment artefacts.
 The 80 are 60 lines for 30 negations that gained parentheses (`NOT x` is now `(NOT x)`: `family-cases` 3, `guardianship-of-infants-act` 1, `intestate-succession-act` 7, `probate-administration-act` 9, `wills-act` 10), 15 lines in `sg-succession-domain.l4` (an inline definition of the date shim, two `TYPICALLY TRUE` defaults commented out, and a "Returned to Commons 2026-10-21" comment) and the 5 added `IMPORT ymd-shim` lines, one in each of the five Acts.
-Each of the five Acts has that import at `6f3153f94` and none at its parent, and `6479e7db2` adds none (checked in commons 2026-12-02 with `git show <rev>:<path>`), so the first version of this section, which put the 5 lines under `6479e7db2` and counted 75, was wrong; found by the independent review of #912.
+Each of the five Acts has that import at `6f3153f94` (the commit that returned the Acts to commons) and none at `699efaaff~1` (the last commit before they left, where all five Acts exist), and `6479e7db2` adds none (checked in commons 2026-12-02 with `git show <rev>:<path>`), so the first version of this section, which put the 5 lines under `6479e7db2` and counted 75, was wrong; found by the independent review of #912.
 Who made what, checked in commons on 2026-12-02: `6f3153f94`, `6371fbd2f` and `699efaaff` are by one author outside the Commons session (co-author line Claude Opus 5.5, no `Claude-Session` trailer), so the never-blessed lines are theirs; `6479e7db2`, the rename, carries the Commons session's own `Claude-Session` trailer.
 The author's comment says no answer changes, and the reviewer measured on the base sources that both constructions of `Interpretation` set both fields explicitly; nobody ran the old defaults against the new ones.
 
@@ -490,7 +490,7 @@ They had never been put on commons `main`; the NOTES line beside them had not ei
 Both were ported to commons `main` as `69f64b0ba` and `5c5fb2f5a`, and the pin moved to the second.
 The port leaves out two things on purpose: the `subjects/README.md` sentence, which `main` already has, and two sentences in `notes/forks.md` that point at `legalese-whole-code`'s forks P-22 and P-23, which exist on `main` although the side branch's parent lacked them.
 An independent review of the port found its source edits comment-only (stripped of comments the three files equal `main`'s, `l4 check` and `l4 run` agree on all 14 modules of the directory with 303 assertions satisfied, `l4 nlg` is identical) and found that last point.
-With the port the mirror's difference from `ae1996904` is 56 files, 18 changed and 3 added sources and 23 changed and 12 added goldens, where the first pin had 62.
+With the port the mirror differs from #911's first head in 56 files, 18 changed and 3 added sources and 23 changed and 12 added goldens, where the first pin had 62; against `ae1996904` it differs in 91 files (15 added, 35 deleted and 41 changed), because #911's 35 removals come on top.
 A fresh reviewer that had not seen this classification found A 7 of 7 blob-identical to the old pin, found no error recorded in any B golden, and classified C as above.
 
 **Information, not a defect of ours.**
