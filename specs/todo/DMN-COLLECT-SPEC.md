@@ -280,8 +280,8 @@ space-bearing names is the precedent for why the comparison is by value and not 
 
 DMN's `+` and `#` have identities that match L4's (`0`). `>` and `<` over no matching rule return
 `null` in DMN, and L4's `maximum`/`minimum` over `LIST OF NUMBER` are `@nonexhaustive` with no
-`EMPTY` arm (`prelude.l4:335-342`, `:344-351`) — a partial decision, which R2 of the program-model
-spec refuses at the boundary anyway. The `LIST OF MAYBE NUMBER` forms (`:385-392`, `:353-360`)
+`EMPTY` arm (`prelude.l4:344-351`, `:353-360`) — a partial decision, which R2 of the program-model
+spec refuses at the boundary anyway. The `LIST OF MAYBE NUMBER` forms (`:394-401`, `:362-369`)
 return `NOTHING` on `EMPTY`, and `NOTHING ↔ null` is the mapping `D-MAYBE-NULL` already governs.
 So: lower `sum`/`count` unconditionally; lower `maximum`/`minimum` only when the L4 uses the
 `MAYBE`-typed variant, else refuse with the existing partiality message. DMN restricts aggregation
