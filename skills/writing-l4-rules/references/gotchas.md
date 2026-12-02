@@ -221,19 +221,43 @@ arguments. All four were measured at the head of a segment and all four check (p
 `clause 9: the cap on` n
 ```
 
-Two limits on what a segment can be:
+Two limits on how a pattern can be written:
 
 - **No segment may contain `--`.** That is the comment marker and backticks do not protect it: the
   definition silently ends at the segment before it, so the head is defined at the wrong arity and
   the rest of the line becomes a free identifier. You get two errors and neither says "comment"
   (probe `g12b-mixfix-comment-marker.l4`, exit 1).
-- **A pattern with exactly ONE argument may not end with a keyword segment.**
-  `` `the sum of` n `rounded down` `` registers `` `the sum of` `` at arity 1 and leaves
-  `` `rounded down` `` undefined; the call site then reports `expects 1 argument, but you are
-applying it to 2 arguments here` (probe `g12c-mixfix-one-arg-trailing.l4`, exit 1). A trailing
-  segment is fine once there are two or more arguments —
-  `` `the sum of` n `and` m `rounded down` `` checks (probe `g12d`, exit 0). With one argument,
-  either drop the trailing segment or move its words into the head.
+- **Whether a pattern may END in one trailing keyword segment depends on where it starts and how many arguments it has; see the table.**
+  The table says whether a call that ends in one trailing keyword segment is accepted.
+  Where it says rejected, the definition itself still checks cleanly and the call is what fails.
+
+  | The pattern starts with | One argument | Two or three arguments |
+  | ----------------------- | ------------ | ---------------------- |
+  | a keyword               | rejected     | accepted               |
+  | an argument             | accepted     | rejected               |
+
+  - **Keyword-first** (the first segment is words).
+    With exactly one argument the pattern may not end with a keyword segment.
+    `` `the sum of` n `rounded down` `` registers `` `the sum of` `` at arity 1 and leaves `` `rounded down` `` undefined; the call site then reports `expects 1 argument, but you are applying it to 2 arguments here` on the main release (build 112), and `expects 1 input, but here it is given 2 inputs` on builds made from `unstable` (probe `g12c-mixfix-one-arg-trailing.l4`, exit 1).
+    With two or three arguments it may end in one trailing keyword segment.
+    `` `the sum of` n `and` m `rounded down` MEANS FLOOR (n PLUS m) `` checks, and `` `the sum of` 1.5 `and` 2.7 `rounded down` `` evaluates to 4.
+  - **Input-first** (the first segment is an argument).
+    With one argument it may end in one trailing keyword segment, which is the postfix form.
+    ``n `percent` MEANS n DIVIDED BY 100`` checks, and `` 5 `percent` `` evaluates to 0.05.
+    A second trailing keyword segment after that is rejected.
+    ``n `percent` `of nothing` MEANS n DIVIDED BY 100`` defines cleanly, and the call `` 5 `percent` `of nothing` `` reports one `check/wrong-argument-count` error and one `check/unknown-identifier` error.
+    With two arguments, ``alex `is at least` limit `years old` MEANS alex's `age` AT LEAST limit`` defines cleanly.
+    The call `` alex `is at least` 18 `years old` `` then reports `` I could not find a definition for the identifier `years old` `` (`check/unknown-identifier`, exit 1).
+    With three arguments the call is rejected too, with one `check/wrong-argument-count` error and two `check/unknown-identifier` errors.
+  - **Remedies**, each tested.
+    For a keyword-first pattern with one argument, drop the trailing segment or move its words into the head: `` `the sum of` n `` and `` `the sum rounded down of` n `` check and evaluate.
+    For an input-first pattern with two or more arguments, end it at an argument: ``alex `is at least` limit``, called as ``alex `is at least` 18``, checks and evaluates.
+    Or move the words that would have trailed into an earlier segment: ``alex `is aged, in years, at least` limit`` also checks and evaluates.
+  - **Not measured.**
+    The results above were measured on 2026-12-02 with `l4 check` and `l4 run` on a development build of `l4` (it reports its version as `dev`); the main-release wording of the one-argument error was read from build 112's source.
+    Four or more arguments were not tried, and only the `l4` command line was run.
+
+The three probes cited above, `g12-mixfix-punctuation.l4`, `g12b-mixfix-comment-marker.l4` and `g12c-mixfix-one-arg-trailing.l4`, are not in the repo, so their results cannot be re-run from the tree.
 
 Entry 6.10 of the phrasebook,
 [source-patterns/06-parties-and-things.md](source-patterns/06-parties-and-things.md#e6-10), shows
