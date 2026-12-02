@@ -27,7 +27,7 @@ Most of the quality comes from the brief.
 
 ### 0. Before you start
 
-- **Know the target, and do not confuse it with the binary.** The brief names the target compiler, `main` or `unstable`: the one that has to read the deposit. The `l4` you run is a different question. Commons wants encodings a `main` build can read, so the target is `main` unless the brief says `unstable`, and running an `unstable` binary does not license `unstable` syntax. Write inside what `writing-l4-rules/references/dialects.md` says `main` reads, and let `check.sh` (step 7) confirm it with a main build.
+- **Know the target, and do not confuse it with the binary.** The brief names the target compiler, `main` or `unstable`: the one that has to read the deposit. The `l4` you run is a different question. Commons wants encodings a `main` build can read, so the target is `main` unless the brief says `unstable`, and running an `unstable` binary does not license `unstable` syntax. Write inside what `writing-l4-rules/references/dialects.md` says `main` reads (the claims module of step 6a, deliverable 5 of the brief, is the one exception: it is read by `unstable` only), and let `check.sh` (step 7) confirm it with a main build.
 - **Get a current `l4`.** Install it with this plugin's `scripts/install-l4.sh`, which fetches the release it was built against and checks its digest, or download an archive from [`legalese/prereleases`](https://github.com/legalese/prereleases/releases) — each carries a `BUILD-INFO.txt` naming the commit it was built from.
   `l4 --version` prints the build, as a release line or as `dev` for a build from a working tree; the `BUILD-INFO.txt` of an archive is the record for a binary old enough not to answer it (the flag landed on `unstable` on 2026-10-14 and on `main` the next day).
   The authoring skill documents the language as it is on `unstable`; **a binary older than the skill rejects constructs the skill tells you exist**, and the symptom is a parse error that reads like your mistake.
@@ -141,6 +141,7 @@ How to write them:
 
 - **Free inputs.** Put the claims in `<name>-properties.l4`, beside the modules it imports, under a `§` section with its own `GIVEN`: that makes the section's inputs free, so an `#ASSERT` inside is a claim about every input.
   The `GIVEN` must be in the claims module itself; an assertion that reads a section `GIVEN` declared in an imported file is `unknown`.
+  The suffix `-properties.l4` is reserved for claims modules, because `check.sh` sends every file that ends in it to `l4 prove` (assumed, not ruled; `references/properties.md` says what that collides with).
 - **State each premise, and say why.** A claim that needs one is written `premise IMPLIES claim`, with a comment saying why it is needed: that a count is not below zero, or is a whole number, or that there is at least one.
   A claim that needs no premise is better, and a premise you do not need makes the claim say less.
 - **Pair a weak claim with a sharp one.** A bound that a rule returning 0 would satisfy is weak; an exact value at a threshold is sharp.
@@ -149,8 +150,13 @@ How to write them:
   `refuted` comes with a counterexample, which `l4 prove` has replayed in the evaluator: it is a missing premise or a defect in the rule, and which one is a decision for you.
   `unknown` is a timeout or an input the prover cannot reason about, and it is **not a pass**: record it.
   Dates, `MAYBE` values, text, lists and some built-ins are refused today, so write the claim over the date-free parts, and say in `NOTES.md` what was fixed to do so.
-- **Run it.** `l4 prove` needs z3 (on `PATH`, or `Z3_EXE`) and an `unstable` `l4`; `main` build 110 has no `prove` command and `main` rejects a section `GIVEN`, so a claims module is read by `unstable` only, whatever the target.
-  `check.sh` does not run a `*-properties.l4` module with `l4 run` or on `main`; it runs `l4 prove` and prints how many claims were proved, refuted and unknown, and goes red on any claim not proved that `expected_open` does not list.
+- **Run it.** `l4 prove` needs z3 (on `PATH`, or `Z3_EXE`) and an `unstable` `l4`; `main` builds 98 and 112 have no `prove` command (measured 2026-12-02; build 110 was not run) and `main` rejects a section `GIVEN`, so a claims module is read by `unstable` only, whatever the target (assumed, not ruled: whether a deposit whose target is `main` may carry a module that `main` cannot read is open, and so is whether `encoding.json`'s `modules` lists it; see `references/canon-deposit.md`).
+  `check.sh` does not run a `*-properties.l4` module with `l4 run` or on `main`; it runs `l4 prove` and prints how many claims were proved, refuted and unknown.
+  **A claims module holds claims only (decided by Claude 2026-12-02, pending Meng's review):** a concrete `#ASSERT` (which `l4 prove` decides by evaluation and does not prove) and an `#ASSERT REFUSED` (which it never attempts) make the row red, whatever else it says, so they go in the tests module.
+  The row is also red on any claim not proved, unless the number of claims not proved equals the count `expected_open` gives for that module.
+  That count says how many may stay open and cannot say which: a finding that is fixed while a different claim breaks leaves it unchanged and the row green, so read the lines under the row against `NOTES.md`.
+  `check.sh` passes no argument to `l4 prove` by default; `L4_PROVE_ARGS="--timeout 60"` raises the 10 seconds a solver gets for each claim.
+  A verdict can depend on machine speed and on whether cvc5 is installed, so a count of `unknown` can differ between two machines: write the build, the z3 version and the arguments into `NOTES.md` with the count (decided by Claude 2026-12-02, pending Meng's review).
 - **Write it into `NOTES.md`** (step 9), with the verdict lines copied from `l4 prove`.
 
 [`references/properties.md`](references/properties.md) has a worked example in L4, an allowance with a threshold, a step and a floor at zero, with its real `l4 prove` output, the other verdicts, and the form-against-statute comparison.
@@ -172,7 +178,7 @@ L4=/path/to/l4 ./check.sh
 ```
 
 Run it after every unit you land. Report the numbers it prints, never "it's green".
-A module named `*-properties.l4` (step 6a) is the exception, here and in the target check below: `check.sh` checks it with `l4 prove` and prints a row of proved, refuted and unknown claims, and a claim that is not proved is a red row unless `expected_open` lists it; an `unknown` is never a pass.
+A module named `*-properties.l4` (step 6a) is the exception, here and in the target check below: `check.sh` checks it with `l4 prove` and prints a row of proved, refuted and unknown claims, and the row is red unless the number of claims not proved equals the count `expected_open` gives for that module (a count cannot tell which claim it is: read the lines under the row against `NOTES.md`), or when the module holds a concrete `#ASSERT` or an `#ASSERT REFUSED`, which a claims module must not; an `unknown` is never a pass.
 
 **It also makes the target check.**
 Unless you set `L4_TARGET=unstable`, `check.sh` runs every module with a main build as well as with your `l4`, and compares the four counts.

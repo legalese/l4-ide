@@ -38,6 +38,7 @@ subjects/<jurisdiction>/<slug>/
 
 **`encoding.json`** — `id`, `encoder`, `display_name`, `status` (`draft` until a domain expert has reviewed it), `version` (semver, starting `0.1.0`), `license`, `maintainer`, `modules` (the list, in reading order), `scope` (the provisions encoded, and those not), and a `not_reviewed` note saying who has and has not read it against the source.
 If some tests are meant to fail, say which file and how many under `expected_red`.
+Whether `modules` lists a claims module (`*-properties.l4`, read by `unstable` only) in a row whose target is `main` is open (assumed, not ruled): nothing here says either way.
 
 **The target.** An encoding deposited in commons states which compiler it was written to be read by, `main` or `unstable` (the brief's target), in `NOTES.md`.
 For target `main`, `NOTES.md` also carries the output of `check.sh` with its main columns, and the main build it compared with: the `l4 --version` line, such as `1.6.98 (main, 7689b0d, 2026-10-19)`.

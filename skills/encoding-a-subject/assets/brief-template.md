@@ -50,7 +50,8 @@ Name anything deliberately left out, and why.⟩
 4. `check.sh`, with `fetch-main-l4.sh` beside it, that runs every module and prints per-module error counts and assertion tallies and, for target `main`, the same counts from a main build.
    Paste its output, main columns included, into `NOTES.md`.
 5. ⟨Delete this item if the subject computes no number and no threshold-driven result.⟩ A claims module, `⟨name⟩-properties.l4`, beside the others: claims about every input for each provision that computes a number or a threshold-driven result, checked with `l4 prove`, as step 6a of the `encoding-a-subject` skill describes (bounds, direction, the step bound, the exact change at each threshold the text names, and, where an official form or calculator is also encoded, the form against the statute in both directions).
-   It needs z3 and an `unstable` `l4`; it is not read by `main`, whatever the target.
+   It holds claims only, no concrete `#ASSERT` and no `#ASSERT REFUSED` (those go in the tests module of item 2), and `check.sh` goes red on one that does (decided by Claude 2026-12-02, pending Meng's review).
+   It needs z3 and an `unstable` `l4`; it is not read by `main`, whatever the target (assumed, not ruled: whether a deposit whose target is `main` may carry it, and whether `encoding.json`'s `modules` lists it, is open; the suffix `-properties.l4` is reserved for it, also assumed, not ruled).
    Copy the verdict lines into `NOTES.md`, and record any claim not proved as a finding or as `unknown`, never as a pass.
 
 ## Rules that matter
@@ -72,7 +73,7 @@ Name anything deliberately left out, and why.⟩
 <!-- The default is `main` (assumed, not ruled): encodings are often written with an unstable binary and filed in commons, where a main build has to read them. Change it to `unstable` only if the encoding will not be read by a main build. Build 98 is the build references/dialects.md in the writing-l4-rules skill was measured at; use the number its header gives now. -->
 
 This is the compiler that has to read the deposit, and it is not the compiler you run: running an `unstable` binary does not license `unstable` syntax.
-`main` rejects, or reads differently, much of what the authoring skill teaches, so read `references/dialects.md` in the `writing-l4-rules` skill first, and use only what it says `main` reads.
+`main` rejects, or reads differently, much of what the authoring skill teaches, so read `references/dialects.md` in the `writing-l4-rules` skill first, and use only what it says `main` reads (deliverable 5 is the one exception: it is read by `unstable` only).
 Where this brief asks for something that page lists as unavailable on `main`, use its "write instead" column, or leave the provision out and say which in `NOTES.md`.
 `check.sh` runs every module with a main build as well as with yours (the newest `main` build; for target `main` run it with `L4_MAIN_BUILD=98` as well, and no `L4_MAIN`), and a module that reads differently on main is red (a claims module, deliverable 5, is checked with `l4 prove` instead and is not run on `main`).
 `L4_BIN --version` tells you what you run: a leading version number is `main`, `unstable-` with a date is `unstable`, and `dev` does not say (step 0 of `writing-l4-rules` has the test for it).

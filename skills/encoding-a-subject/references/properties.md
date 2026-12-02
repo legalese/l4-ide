@@ -7,11 +7,11 @@ This page is the worked example with the real output of `l4 prove` on it, the ot
 The output below was produced on 2026-11-15 by an `l4` built from a working tree at `35aa3bd67` (`unstable`; `l4 --version` prints `dev`, which does not say which compiler it is, so this is stated here), with z3 4.16.0.
 The numbers in the example are invented.
 
-Re-run on 2026-12-02 on an `l4` built from `unstable` (`l4 --version` prints `dev`) with z3 4.16.0 and no cvc5, every command and block below: each reproduces, with two differences.
+Re-run on 2026-12-02 on an `l4` built from `unstable` (`l4 --version` prints `dev`) with z3 4.16.0 and no cvc5, every command and block below: each reproduces, with one difference.
 Since `l4 prove` gained a second solver (smucclaw/l4-ide#1098, 2026-11-25), a run in which z3 gives no answer ends with one more line after `solver:`: `second solver: none found (set CVC5_EXE or put cvc5 on PATH), so 1 obligation z3 gave no answer to was not retried`.
 The last block of the page shows it; the `unknown` excerpts under "The other verdicts" stop earlier and do not.
 With cvc5 installed that line says what cvc5 did instead, which was not measured here.
-And `check.sh` prints the newest `main` build, `1.6.112 (main, e4f4bf3, 2026-11-18)`, where the block under "What `check.sh` prints" shows build 110; the same run pinned to build 98 differs only in that line.
+The block under "What `check.sh` prints" is not one of those reproductions: it is the output of the `check.sh` in this tree on this page's example, run the same day with `L4_TARGET=main` and `L4_MAIN` set to the cached `main` build 112; pinned to `main` build 98 instead, the output differs only in the `main build:` line.
 
 ## What you need
 
@@ -19,15 +19,18 @@ And `check.sh` prints the newest `main` build, `1.6.112 (main, e4f4bf3, 2026-11-
   `brew install z3` or `apt install z3`.
   `l4 prove` looks for it in `Z3_EXE`, then on `PATH`, and stops with exit status 1 if it finds none.
 - **An `unstable` `l4`.**
-  Main build 110 (`1.6.110 (main, e51181d, 2026-11-11)`) lists no `prove` command in `l4 --help`, and `main` rejects a section `GIVEN` (`writing-l4-rules/references/dialects.md`): the claims module below fails there with `unexpected #ASSERT` at its first claim.
-  So a claims module is read by `unstable` only, whatever the target of the encoding is.
+  Main builds 98 and 112 list no `prove` command in `l4 --help`, and `l4 prove` exits 1 on them with `Invalid argument` (measured 2026-12-02; build 110 was not run).
+  And `main` rejects a section `GIVEN` (`writing-l4-rules/references/dialects.md`): on builds 98 and 112 `l4 check` on the claims module below stops with `unexpected #ASSERT` at its first claim (measured 2026-12-02).
+  So a claims module is read by `unstable` only, whatever the target of the encoding is (assumed, not ruled: whether a deposit whose target is `main` may carry a module that `main` cannot read is open, and `references/canon-deposit.md` says what else is).
   The modules it imports are the ones the target has to read, and they are unchanged.
 - **The claims module beside the rules it imports.**
   Measured: a file in a subdirectory that imports a module from its parent directory finds nothing, so a claims module cannot live in a subdirectory.
   Name it `<something>-properties.l4`: that suffix is what `check.sh` looks for.
-  The suffix is reserved: `check.sh` sends every file that ends in it to `l4 prove`, and an ordinary module with that name, one that holds concrete `#ASSERT`s and is run with `l4 run`, goes red with `no claim was sent to the solver`.
-  Two such modules are in `legalese/commons` on 2026-12-02 (`subjects/je/charities-2014/encodings/legalese-full-2026-10/g5-tests-properties.l4` and `subjects/sg/income-tax-act-1947/encodings/household-ya2026/sg-household-tests-properties.l4`, both concrete assertions checked by evaluation); a directory that holds one is red under this `check.sh` until the module is renamed.
-  Measured on a copy: `check.sh` on a directory with an ordinary module named `tax-properties.l4` printed `TOTAL (0 modules)` and `RED: no claim was sent to the solver`, exit 1, where unstable's `check.sh` printed the normal row and exited 0; the two commons files themselves were not run through it.
+  The suffix is reserved (assumed, not ruled): `check.sh` sends every file that ends in it to `l4 prove`, and a module that ends in it but holds concrete `#ASSERT`s, or `#ASSERT REFUSED`, goes red with `a *-properties.l4 module holds claims only (step 6a)` and the count of each.
+  `check.sh` on `origin/unstable` (`ae1996904`) has no claims step and no mention of the suffix, so it ran such a module with `l4 run`; this one does not.
+  Two modules in `legalese/commons` (at `c70407275`, 2026-11-29) end in it and hold concrete assertions checked by evaluation: `subjects/je/charities-2014/encodings/legalese-full-2026-10/g5-tests-properties.l4` and `subjects/sg/income-tax-act-1947/encodings/household-ya2026/sg-household-tests-properties.l4`.
+  A directory that holds one is red under this `check.sh` until the module is renamed or the suffix is changed.
+  Measured on 2026-12-02 on a copy of the twelve `.l4` files of the `household-ya2026` directory, with `L4_TARGET=unstable`: the row for `sg-household-tests-properties.l4` was `RED: a *-properties.l4 module holds claims only (step 6a): 53 concrete #ASSERT and 0 #ASSERT REFUSED …`, exit 1; the `je` file was not run through it.
 
 ## The worked example
 
@@ -129,7 +132,7 @@ What `check.sh` prints for the same directory (the main columns are for `allowan
 
 ```text
 target: main. Each module is run with your l4 and with the main build below; the main columns must match.
-main build: 1.6.110 (main, e51181d, 2026-11-11)
+main build: 1.6.112 (main, e4f4bf3, 2026-11-18)
 module                                    errors satisfied  failed  refused  expected | errors satisfied  failed  refused  main
 allowance.l4                                   0         4       0        0         0 |      0         4       0        0  same
 TOTAL (1 modules)                              0         4       0        0           |      0         4       0        0
@@ -138,7 +141,7 @@ TOTAL (1 modules)                              0         4       0        0     
 claims, checked with l4 prove             proved  refuted  unknown  expected
 allowance-properties.l4                        6        0        0         0
     solver: Z3 version 4.16.0 - 64 bit
-(claims modules are not run with l4 run and not run on main: a section GIVEN is rejected by main, and main build 110 has no prove command. An unknown is not a pass; read the verdict lines yourself)
+(claims modules are not run with l4 run and not run on main: a section GIVEN is rejected by main, and main builds 98 and 112 have no prove command (measured), 110 not run. An unknown is not a pass; read the verdict lines yourself)
 (target main: every module has the same four counts on the main build. That rules out a module main rejects and a difference an assertion shows; it does not see a different TRACE outcome, or any difference no assertion exercises)
 ```
 
@@ -182,7 +185,7 @@ coverage: 4 #ASSERT: 0 decided by evaluation, not re-proved; 4 obligations: 3 pr
 ```
 
 That is not a pass.
-It says z3 4.16.0 did not decide the claim in 10 seconds (`--timeout SECONDS` raises that; the same claim was still `unknown` after 120).
+It says z3 4.16.0 did not decide the claim in 10 seconds (`--timeout SECONDS` raises that, and through `check.sh` it is `L4_PROVE_ARGS="--timeout 60"`; the same claim was still `unknown` after 120).
 In this example the three-claim form above is what the solver decides.
 What made the difference is the premise that says where both incomes sit: with the last premise of the third claim (that the higher income is also over 40,000) taken out, the third claim times out as well.
 The same claim written for the whole allowance, and not for the reduction alone, is `unknown` in the third place too, and so is the step bound (one more unit of income raises the reduction by at most 35) above the threshold.
@@ -286,3 +289,4 @@ One short section, **Claims about every input**, with:
 - which claims are weak and which are sharp, so a reviewer can see that a bound is not the only thing standing.
 
 A claim that stays `refuted` or `unknown` stays in the module, because deleting it deletes the record, and `expected_open` in `check.sh` names how many of those a module keeps (zero unless you list it).
+It is one count for the module and cannot say which claims they are, so when a finding is fixed and a different claim breaks, the count is unchanged and the row stays green: read the lines under the row against this section.
