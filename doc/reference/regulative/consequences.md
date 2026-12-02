@@ -238,7 +238,7 @@ The deadline boundary is inclusive: an action arriving _exactly at_ the deadline
 
 ### Counting days
 
-Read as days, that boundary is the counting rule most statutes use: **the day you count from is not counted, and the last day is.** `WITHIN 14 OF 10` is due on day 24 — an act on day 24 is in time and one on day 25 is late (measured). That is the rule of the Singapore Interpretation Act s 50(a), of EU Regulation 1182/71 Art 3(1), and of the German Civil Code § 187(1), and it applies to both edges of a window: `AFTER 3` opens on the third day after its anchor, not on the day itself.
+Read as days, that boundary is the counting rule most statutes use: **the day you count from is not counted, and the last day is.** `WITHIN 14 OF 10` is due on day 24 — an act on day 24 is in time and one on day 25 is late (measured). That is the rule of the Singapore Interpretation Act s 50(a), of EU Regulation 1182/71 Art 3(1), and of the German Civil Code § 187(1), and it applies to both edges of a window: `AFTER 3` opens on the third day after its anchor, not on the day itself. Where a statute counts a month from its start day (the Commonwealth rule, Cth s 2G, as the commons encoding `au-time-rules.l4` has it: the last day is the day before the corresponding day, or the end of the month if it has none), `add months … MINUS 1` is wrong when the clamp fires: 31 January 2027 plus one month is 28 February, so one day less is 27 February, and the last day by that rule is 28 February; use the named start-day function instead, such as `the last day of months counted straight to the corresponding day` in `subjects/au/_jurisdiction/library/au-time-rules.l4` in `legalese/commons`.
 
 Two neighbours of that rule are yours to write, not the language's:
 
