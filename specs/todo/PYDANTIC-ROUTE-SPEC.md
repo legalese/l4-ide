@@ -1,7 +1,10 @@
 # The Pydantic route, and the JSON Schema repair it needs (slice 1)
 
 **Status:** proposed, not landed; written 2026-12-01, revised 2026-12-02 (version 2: an independent red team's findings, then Meng's rulings on M1, M2 and M3; §10 records every change).
-Nothing in this file is built.
+**Build status, 2026-12-02:** A1 is built and committed on the branch `schema-repair-pydantic`, with its unit tests; that branch is not merged and not pushed.
+A2 is prepared and pending: the 19 re-blessed canon goldens are one local commit in a clone of `legalese/commons`, which has to be pushed before the pin can be bumped.
+Nothing else in this file is built.
+Where a section below says "read, not run" or "not run" (§8.1), §8.1 says which of those A1 has since settled.
 It becomes true when pull requests PR1, PR2, PR6 and PR4 of §3.0 are merged into `unstable`; the route is complete for choice types whose alternatives carry data only when PR3, a decoder feature with its own spec, also lands, and for agents only when PR5, the service fix, lands.
 Every behaviour quoted here was measured on 2026-12-01 or 2026-12-02, unless the line says "read, not run" or names the red team as the one who measured it.
 The probe files are kept in the designer's evidence bundle (§8.3); B1 copies its starting rows from there, and nothing else in the build reads it.
@@ -165,7 +168,9 @@ Not changed in slice 1 (D10, M3), but measured, because the brief asked whether 
 - an imported type is published correctly (the service reads every module: `collectAllDeclares`, `jl4-service/src/Compiler.hs:654-656`);
 - an input written `` `Alpha`.Vehicle `` is published as `{"type": "object"}` with no fields, because `typeNameToParameter` looks the name up by the text as written (`jl4-core/src/L4/FunctionSchema.hs:167-174`);
 - two imported modules that each declare `Vehicle`, each used bare inside its own module: both inputs are published with the first module's fields, and a correct request for the second is refused with "FnObject but expected type is not a known record";
-- `Box OF NUMBER` is published with `content: {"type": "object"}`, and the direct path accepts `"seven"` for that `NUMBER` field and returns `"seven"` as the rule's `NUMBER` answer, status success;
+- `Box OF NUMBER` is published with `content: {"type": "object"}` (smucclaw/l4-ide#1127), and the direct path accepts `"seven"` for that `NUMBER` field and returns `"seven"` as the rule's `NUMBER` answer, status success.
+  Corrected 2026-12-02 (the lead's measurement, not re-run here): the second half is not specific to type parameters.
+  A plain `NUMBER` input and a plain `NUMBER` record field do the same, and a plain `NUMBER` input also accepts `true`; that is the open smucclaw/l4-ide#1007, not part of F4 (§7).
 - a `TIME` is published with `format: "time"` (read, not run: `FunctionSchema.hs:186`).
 
 ### 1.8 Parameterised types: no reader handles them
@@ -259,6 +264,9 @@ Each is labelled RULED (with its source), ASSUMED, NOT RULED (a default chosen h
     The keyword's name, `x-l4-opaque`, is NOT RULED.
     Any other name with no declaration that is not a builtin, a type variable included, is refused, exit 3.
     Version 1 published opaque and `ASSUME`d types as `{"type": "object"}`; the decoder refuses every value of them (§1.11), so that was a schema that accepts what L4 refuses.
+  - **Built in A1, 2026-12-02 (NOT RULED, what the code does):** a choice type with a payload field that has no JSON form is not collapsed: it is refused, exit 3, wherever it is reached, even under `MAYBE` (`GIVEN c IS A MAYBE Cover` names `c.part`), while a record that needs such a type collapses to `null` under `MAYBE`.
+    A `MAYBE` of such a record carries `x-l4-opaque` with the record's declared name, where the example above shows a bare `{"type": "null"}`.
+    A type is named by its declaration, not by the spelling of the use (`al.Widget` is `Widget`), in `x-l4-opaque` and in a refusal.
 - **D6. A choice type whose alternatives carry data keeps its tagged `oneOf`.** RULED (M1, option (b), source: AskUserQuestion, typed in this session, 2026-12-02 (the lead's session, relayed to the designer)).
   The schema does not change for such a type in slice 1: every alternative, with fields or without, is an object `{"tag": <name>, ...fields}`, as `enumToJsonSchema` and `enumWithPayloads` write it today (`JsonSchema.hs:292-345`); a choice type with no fields at all stays an `enum` of strings.
   What changes is the readers, in PR3, whose own spec decides the grammar (§3.0); if that spec chooses a form other than today's (for example bare names for the alternatives without fields), PR3 changes `enumWithPayloads` to match.
@@ -322,6 +330,10 @@ Each is labelled RULED (with its source), ASSUMED, NOT RULED (a default chosen h
   A grep of the three canon directories finds no `TIME` field, no `ASSUME ... IS A TYPE`, no bodiless `DECLARE`, and no field typed `PAIR`, `SET`, `EITHER` or `Dictionary`; the one `ok/` golden that gains definitions, `fristberechnung`, reaches `Die maßgebenden Orte` (`feiertage.l4:57-59`) and through it `Land` (`:39`), a choice type with no fields.
   The existing `jl4-schema` CLI tests (`jl4/tests-cli/Main.hs:5662-5683`) use a `NUMBER` input and expect exit 0, or exit 1 for an import ring, so A1 does not change them (read).
   A1's acceptance step is where this is checked for real; a golden that flips to a refusal is reported, not blessed.
+  Checked 2026-12-02: no golden reached a collision, a parameterised type, a type with no JSON form or a choice type with data; the only goldens that changed are the 21 of A1 (§4).
+- **ASSUMED (the implementation review's question 1, 2026-12-02):** a section `GIVEN t IS A TYPE` is elaborated to an `ASSUME` of a type, so a `MAYBE t` input is published as `{"type": "null", "x-l4-opaque": "t"}` and `jl4-schema` exits 0, under the declared name `t`.
+  Measured with the built `jl4-schema` and pinned by a unit test (`a section GIVEN t IS A TYPE is a type with no JSON form`).
+  Whether that is wanted, or such a section `GIVEN` should be refused like a rule's `GIVEN a IS A TYPE`, has not been ruled.
 
 ## 3. Implementation slices
 
@@ -431,6 +443,10 @@ Files:
   - a type variable input (`GIVEN a IS A TYPE; x IS AN a`) is a refusal;
   - a type named with `%` or `#` gets a `$ref` with `%25` or `%23` and a `$defs` key with the raw character.
 - `jl4-core/src/L4/JsonSchema.hs:256-262`: the `OpaqueDecl` arm no longer writes `SObject []`; delete its comment about `ASSUME` dangling.
+- **Built in A1 and not in this file list, 2026-12-02:**
+  - `renderParam` recomputes an input's `required` over the import closure (`isMaybeOrOptionalType`), because `getExportedFunctions` decides it from the entry module's own declarations only (`jl4-core/src/L4/Export.hs`, `declaresFromModule`), so an input typed with a synonym for `MAYBE` that an imported module declares stayed required while a record field of that type did not.
+    `L4.Export` is untouched.
+  - `SchemaRefusal` has a kind, `Refused` or `Internal`: `jl4-schema` exits 3 on the first and 4 on the second as well as on a dangling `$ref`, and the golden harness blesses the first and fails on the second.
 - Dated notes (one line each, "2026-12-xx, PYDANTIC-ROUTE-SPEC A1: ..."), leaving the old text standing:
   - `specs/as-built/eval-robustness.md:21-22`: imported and qualified types now have definitions;
   - `specs/as-built/eval-robustness.md:41` (the `Text` row) and `:53` (the `Optional NUMBER` row): the new outcome for `jl4-schema`; the service is unchanged;
@@ -439,7 +455,7 @@ Files:
   - `doc/reference/types/DECLARE.md:210-214`: rewrite the `jl4-schema` half of the sentence for the reader (an input of an opaque or `ASSUME`d type cannot be given in JSON at all, so `jl4-schema` refuses a rule that requires one, and a `MAYBE` of one can only be left out or `null`); the service half stays as it is.
 - `CLAUDE.md` §3.1 (lines 205-206): the sentence "The `Canon Mirror` CI job fails when the mirror and canon at the pin disagree" is true of sources only; `etc/sync-canon.mjs:341-352` reports differing goldens as "NOT fatal".
   Replace it with: "The `Canon Mirror` CI job fails when a mirror source differs from canon at the pin; a differing golden is printed under `DIFFERING goldens` and is not fatal (`etc/sync-canon.mjs:341-352`), so read `--check`'s output, not its exit code, before believing the mirror is clean."
-  This is the same-PR fix that `CLAUDE.md`'s own header asks for; it is drafted here and lands only with Meng's word (M4).
+  This is the same-PR fix that `CLAUDE.md`'s own header asks for; it was drafted here and landed on 2026-12-02 with Meng's word (M4).
 
 Goldens that change (measured list, §1.2; §2 ASSUMED), and how each may change:
 
@@ -685,16 +701,19 @@ After PR1, 29 JSON schema goldens must not have moved (50, less the 21 that dang
 - **Instantiating parameterised types** (replaces D4): trigger: the decoder defects of §1.8 fixed.
 - **The service's schema and direct path** (§7): RULED (M3 option (b)); PR5, with its own spec and a service-side differential.
 
-## 7. Findings outside the slice, being filed upstream
+## 7. Findings outside the slice, filed upstream
 
 Measured on 2026-12-01.
-Under M3's ruling they are being filed in `smucclaw/l4-ide` now (the lead files them; an agent is drafting the issues), and fixed in PR5 with a service-side row differential.
-The ruling names six findings, F1-F6; F7 is a seventh, and whether it joins the filing is the lead's call.
+Under M3's ruling they are filed in `smucclaw/l4-ide`, and fixed in PR5 with a service-side row differential.
+As the lead reported on 2026-12-02, and read back from the issue titles that day (state OPEN for each): F1 is #1124, F2 #1125, F3 #1126, F4 #1127 (with a comment on #1007), F5 #1128 (a decoder defect, not the service's) and F6 #1129.
+F7, a seventh, is not filed: PR5's designer will measure it, then comment on #1024.
 
 - **F1.** The service publishes a `§`-qualified input type as `{"type": "object"}` with no fields (§1.7).
 - **F2.** Two imported modules that declare one name: the service publishes the wrong fields for one of them and refuses correct requests for it (§1.7).
 - **F3.** The service's schema, in its function listing and in `openapi.json`, lists alternatives that carry data, and the direct path accepts their bare names and builds a value without its fields (§1.3); documented on `TYPICALLY.md:326-328` but not fixed. PR3 also touches this (§3.0).
-- **F4.** The direct path accepts `"seven"` for the `NUMBER` field of `Box OF NUMBER` and returns it as the rule's `NUMBER` answer (§1.7).
+- **F4.** The service publishes a field typed by a record's type parameter (`Box OF NUMBER`'s `content`) as `{"type": "object"}`, whatever the type argument is (§1.7; smucclaw/l4-ide#1127).
+  Corrected 2026-12-02: this item said that the direct path accepts `"seven"` for that `NUMBER` field and returns it as the answer, which belongs to no type parameter: a plain `NUMBER` input and a plain `NUMBER` record field do the same, and a plain `NUMBER` input also accepts `true`.
+  That is the open smucclaw/l4-ide#1007, and F4 carries a comment on it, not a claim of it.
 - **F5.** `JSONDECODE` and `l4 batch` misread every parameterised type measured: `Box`, `PAIR`, `Optional a`, `SET` (§1.8). This one is in the decoder, not the service, so it is filed with the others but is not PR5's to fix.
 - **F6.** The service publishes `TIME` as `format: "time"`, with the contradiction of §1.4.
 - **F7.** The service publishes opaque and `ASSUME`d types as `object`, though no JSON value is an input of either (§1.11).
@@ -717,6 +736,19 @@ The ruling names six findings, F1-F6; F7 is a seventh, and whether it joins the 
 - The generator on today's tagged `oneOf` with the D16 flags: the review measured the union with default flags; C1 measures it with D16's.
 - E1's exit codes against the other `l4 export` formats' (read, not run, and not read in full: only `jl4/app/Main.hs:195-222`, `CLI-SURFACE-SPEC.md` and `Schema.hs:32-42` were read).
 - The cause of F5.
+
+**Settled by A1, 2026-12-02** (measured on the branch; the bullets above stand as written for version 2):
+
+- The unique on the name a record or a choice type is declared under is the one a `TyApp` naming it carries: yes, by the unit test `the unique on a record's or a choice type's name is the one a use of it carries` (and the red team's Q2 of §10 is answered by it).
+- An `ASSUME T IS A TYPE` is a top-level `Assume` whose declared type is `TYPE`, found in a section too; both spellings of a type with no JSON form (a bodiless `DECLARE` and `ASSUME`) behave alike in the unit tests.
+- `TYPICALLY` on a field of an opaque type: the checker refuses it (`check/typically-value-not-a-literal` for a term, `check/type-mismatch` for a literal), so there is no refusal test for it.
+- The 19 canon goldens were regenerated: each gains `$defs` entries only (pure insertion, no line deleted), and they are one commit in a clone of `legalese/commons`, not pushed.
+
+**Known, predating PR1, and not fixed by it:**
+
+- `DECLARE Loop HAS next IS A Loop` gets a schema: one definition that refers to itself (a unit test pins it); no reader was asked whether such a value can exist.
+- Eight goldens under `jl4/examples/not-ok/tc/tests/` (`enum-named-number`, `list-missing-cons`, `list-missing-empty`, `missing-ctor-with-args`, `missing-just`, `missing-nested-just`, `pattern-nested-maybe-partial`, `pattern-nested-multibranch-partial`) have no `.l4` beside them and no test runs them, so the count of 713 includes eight that are not run (705 are).
+- An input of a function type is described as its return type (the `Fun` arm of `classify`, as in the `typeToJsonSchema` it replaced).
 
 ### 8.2 Where my reading may be wrong
 
@@ -744,7 +776,8 @@ Consequences: D14; slice E1 (`l4 export json-schema`, and `jl4-schema` removed, 
 **M3. The service's schema, which is the one agents receive.** RULED 2026-12-02, option (b): file the findings now and fix them in a separate pull request with a service-side row differential, source: AskUserQuestion, typed in this session, 2026-12-02 (the lead's session, relayed to the designer).
 Consequences: D10; §7 (being filed); PR5; C2's section 2 stands until PR5 lands.
 
-**M4. The `CLAUDE.md` correction in PR1.** Open.
+**M4. The `CLAUDE.md` correction in PR1.** ANSWERED 2026-12-02, option (a), as the lead relayed the owner's word ("Go ahead with M4 as you said"); it is applied, in its own commit on the PR1 branch, and the same over-claim in `jl4/examples/canon/README.md` (two sentences) and the header comment of `etc/sync-canon.mjs` is corrected with it.
+The evidence and options below are as they were when the question was open.
 Evidence: `CLAUDE.md:205-206` says the `Canon Mirror` job fails when mirror and canon disagree; `etc/sync-canon.mjs:341-352` makes a differing golden non-fatal, and the job runs exactly `--check` (`pr-checks.yml:322`).
 `CLAUDE.md`'s own header asks that a stale entry be fixed in the same pull request as the work that revealed it; Meng's standing instructions make any `CLAUDE.md` edit his call.
 Options: (a) land the one-sentence replacement of A1 in PR1; (b) land it in its own pull request; (c) leave it.
@@ -791,3 +824,11 @@ Each line: id, verdict, what changed and where, and why.
 - **M1 = (b).** D6 rewritten (RULED: the tagged `oneOf` stays); D5 no longer covers choice types; A3 withdrawn; §3.0 gains PR3 (to be designed in its own spec), what it must settle, and the documents that record the old ruling; B1 splits into `vehicle.l4` and `payload.l4`, B2 gains `payload-alternatives-await-pr3`; C1 and C2's payload statements are interim; §4 loses the A3 rows. This reverses the red team's R3 for choice types (its correction assumed M1 (a)), and keeps R3 for opaque and `ASSUME`d types.
 - **M2 = (c).** D14 RULED; the distribution slice becomes E1 (`l4 export json-schema`, placed by `CLI-SURFACE-SPEC.md` C1-C5; `jl4-schema` removed, labelled a visible NOT RULED change); C1, C2, B1 and §5 name the subcommand; the doc page becomes `doc/exports/json-schema.md`.
 - **M3 = (b).** D10 RULED; §7 says the findings are being filed, drops "not filed", and leaves F7's filing to the lead; PR5 added to §3.0; C2's section 2 points at PR5; the designer's earlier warning to the lead (in a message, not in this file) that pushing the spec would publish unfiled findings no longer applies.
+
+**Implementation of A1 and its independent review, 2026-12-02** (nothing below changes a ruling; each line is what the built code does or what the review found):
+
+- A1 is built; the unit tests and the 21 goldens of §4 agree with this file's lists.
+- The review found nine points, C1 to C9, all applied as new commits on the branch: a type is named by its declaration and not by the spelling of a use (C1); `SchemaRefusal` has a kind, so a generator bug is exit 4 and never a golden (C2); the dangling-reference decoder is strict about a raw `%`, `#`, `/` and `~` (C3); the D4 tests assert the reason, and `Dictionary` is in them (C4); the D3 message decodes the file name's URI (C5); tests for records that contain themselves and for exit 3 from the command line (C6); dated notes in `eval-robustness.md` (C7) and `DECLARE.md` (C8); and this section, §1.7, §2, §7 and §8.1 (C9).
+- Q1 (the review's) is recorded as ASSUMED in §2; Q2, Q4 and Q5 are in §8.1 as known and not fixed.
+- The F4 misattribution of §1.7 and §7 is corrected, and the filing numbers are in §7.
+- `CLAUDE.md` section 3.1 and two other places said the `Canon Mirror` job fails when a golden differs; it fails on sources only. The owner approved the correction (M4) on 2026-12-02, as the lead reported, and it is in its own commit.
