@@ -24,7 +24,7 @@ import L4.FunctionSchema (Parameters (..))
 import Compatibility (FnIface, ifaceFromFunction, ifaceFromSummary, detectBreakingChanges, detectDefaultChanges)
 import Compiler (compileBundle, computeVersion)
 import qualified Version
-import DeploymentLoader (triggerCompilationIfPending)
+import DeploymentLoader (triggerCompilationIfPending, withCompileMemoryLimit)
 import Ledger (refuseIfInstancesHeld, withCreationLock)
 import Logging (logInfo, logWarn)
 import Options (Options (..))
@@ -56,8 +56,6 @@ import GHC.Generics (Generic)
 import Servant
 import Servant.Multipart
 import Control.Exception (SomeException, catch, displayException)
-import Data.Int (Int64)
-import GHC.Conc (setAllocationCounter, enableAllocationLimit)
 import GHC.IO.Exception (AllocationLimitExceeded (..))
 import System.Timeout (timeout)
 
@@ -449,11 +447,10 @@ runDeployJob
 runDeployJob env deployId jobId sourceMap storedMeta mDesc mGate = do
   let cfg = env.options
       compileTimeoutMicros = cfg.compileTimeout * 1_000_000
-      compileMemLimitBytes = fromIntegral cfg.maxCompileMemoryMb * 1024 * 1024 :: Int64
-      compileLimited = do
-        setAllocationCounter compileMemLimitBytes
-        enableAllocationLimit
-        compileBundle env.logger deployId.unDeploymentId sourceMap
+      -- The limit is lifted when the compile ends: everything below runs on
+      -- this thread too, outside the compile's 'catch' (smucclaw/l4-ide#1131).
+      compileLimited = withCompileMemoryLimit cfg.maxCompileMemoryMb
+        (compileBundle env.logger deployId.unDeploymentId sourceMap)
       reject notices msg = do
         logWarn env.logger "Deploy job rejected"
           [ ("deploymentId", toJSON deployId.unDeploymentId)

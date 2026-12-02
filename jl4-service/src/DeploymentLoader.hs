@@ -7,6 +7,7 @@ module DeploymentLoader (
   checkDeployments,
   triggerCompilationIfPending,
   tryCompileWithTimeout,
+  withCompileMemoryLimit,
   CompilationResult (..),
 ) where
 
@@ -293,6 +294,22 @@ waitForResult registryTVar deployId timeoutMicros = do
     Nothing -> CompilationInProgress
     Just r  -> r
 
+-- | Run a compile under @--max-compile-memory-mb@, an allocation limit on the
+-- calling thread alone, and lift the limit when the compile ends, however it
+-- ends, as 'EvalLimits.withThreadLimits' lifts an evaluation's. The thread goes on
+-- to other work that the limit is not for: a lazy load compiles on the thread
+-- that serves the connection's next request, and a deploy job goes on to
+-- check for breaking changes, save the bundle and register it
+-- ('ControlPlane.runDeployJob'). Left on, the limit ran out in that work and
+-- stopped the job before it was applied (smucclaw/l4-ide#1131).
+withCompileMemoryLimit :: Int -> IO a -> IO a
+withCompileMemoryLimit memLimitMb act =
+  ( do
+      setAllocationCounter (fromIntegral memLimitMb * 1024 * 1024 :: Int64)
+      enableAllocationLimit
+      act
+  ) `finally` disableAllocationLimit
+
 -- | Compile from source with timeout and memory limit.
 compileFromSource
   :: Logger
@@ -302,15 +319,7 @@ compileFromSource
   -> Map.Map FilePath Text
   -> IO (Either Text (Map.Map Text ValidatedFunction, DeploymentMetadata))
 compileFromSource logger timeoutMicros memLimitMb deployId sources = do
-  let memLimitBytes = fromIntegral memLimitMb * 1024 * 1024 :: Int64
-      compileLimited = do
-        setAllocationCounter memLimitBytes
-        enableAllocationLimit
-        compileBundle logger deployId sources
-  -- The limit is lifted when the compile ends, as 'DataPlane.timeoutAction'
-  -- lifts an evaluation's: a lazy load compiles on the thread that serves the
-  -- connection's next request.
-  mResult <- timeout timeoutMicros (compileLimited `finally` disableAllocationLimit)
+  mResult <- timeout timeoutMicros (withCompileMemoryLimit memLimitMb (compileBundle logger deployId sources))
     `catch` \AllocationLimitExceeded -> do
       logError logger "Compilation exceeded memory limit"
         [ ("deploymentId", toJSON deployId)
