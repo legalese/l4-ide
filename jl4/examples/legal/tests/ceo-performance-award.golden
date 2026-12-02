@@ -1,6 +1,9 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+ceo-performance-award.l4:353:1-46:
+  [export warning] `Eligible Service Requirement` cannot be deployed, because its result is a DEONTIC, a contract rule.
+  Contract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.
 ceo-performance-award.l4:665:1-42:
   2000000000000
 ceo-performance-award.l4:666:1-42:

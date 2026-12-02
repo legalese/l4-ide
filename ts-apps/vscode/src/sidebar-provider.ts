@@ -750,7 +750,6 @@ export function initializeSidebarMessenger(
             description: fn.description ?? '',
             isDefault: false,
             returnType: fn.returnType ?? '',
-            isDeontic: false,
             parameters: fn.parameters ?? {
               type: 'object' as const,
               properties: {},
