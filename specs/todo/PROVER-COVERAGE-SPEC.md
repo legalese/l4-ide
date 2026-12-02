@@ -15,7 +15,7 @@ This spec rules nothing: every choice marked _assumed, not ruled_ is a choice th
 Four evidence classes are used, and every measurement says which it is.
 
 - **IN-TREE**: read from the source at the cited `file:line`, or quoted from a run of the shipped `l4 prove`.
-- **PROBED**: the answer of `l4 run` on a small file. Every `l4 run`, `l4 prove` and `--emit-smt` run in this document used the same installed `l4`, whose version string is `dev`; every probe uses a built-in that predates this work.
+- **PROBED**: the answer of `l4 run` on a small file. Every `l4 run`, `l4 prove` and `--emit-smt` run in this document used the same installed `l4`, whose version string is `dev` (except the dated notes of 2026-12-02 in §3.5 and §3.6, which say what they ran on); every probe uses a built-in that predates this work.
 - **SCRIPT-LEVEL**: the answer of z3 4.16.0 on a script that `l4 prove --emit-smt` wrote and that was then edited by hand. No implementation produced these scripts, the evaluator was not run against them (except where said), and an `unsat` here is **not** a `proved` verdict.
 - **ARGUED**: reasoning that the measurements constrain but do not settle.
 
@@ -85,24 +85,27 @@ Step 0 of §5 exists to find out.
 
 ## 2. How the fragment is decided today
 
-All **IN-TREE**, at `35aa3bd67`.
+All **IN-TREE**, at `35aa3bd67`; between that commit and `ae1996904` `Lower.hs` moved no line (three lines changed their wording, `IS INTEGER` to `ISINTEGER`, `git diff -U0`), and the cites into other files were moved to `ae1996904`'s line numbers on 2026-12-02 by matching the text of each cited line.
 
 - `Sort` is `SBool | SReal | SData Unique` (`Lower.hs:146`). `NUMBER` is `Real`, which is faithful because an L4 number is an exact rational.
 - `sortOf` refuses `STRING` (`Lower.hs:377`), `DATE` (`:378`), any type applied to arguments (`:382`), function types, polymorphic types and unsolved types (`:383-386`).
 - `datatypeSort` registers a record or enumeration as an SMT datatype and sorts **every field when it registers the type** (`register`, `:399-412`; the field's sort is taken at `:408`), refusing a declared type parameter (`:393`), an opaque type (`:395`) and a computed field (`:406-407`).
   One field of a refused sort therefore makes the whole record unusable for every assertion that touches the record, whether or not the assertion reads that field.
-- `builtin` lowers the arithmetic and comparison operators, `FLOOR`, `CEILING`, `ROUND`, `IS INTEGER` (`:699-713`); refuses the ten transcendental functions by name (`:714-715`, list at `:741-743`); and refuses **everything else** with one catch-all, ``out of fragment: a call to `X` `` (`:716`). `TRUNC` and `JUST` reach that line.
-- The constructors `JUST` and `NOTHING` are built in, not declared with `DECLARE` (`TypeCheck/Environment.hs:1071-1073`), so they are not in the table of constructors the lowering reads (`peCtors`, `Lower.hs:81`), and a pattern `WHEN JUST x` is refused as an unknown pattern (`:635-636`).
+- `builtin` lowers the arithmetic and comparison operators, `FLOOR`, `CEILING`, `ROUND`, `IS INTEGER` (`:699-713`); refuses the ten transcendental functions by name (`:714-715`, list at `:741-743`); and refuses **everything else** with a catch-all for calls, ``out of fragment: a call to `X` `` (`:716`); a second catch-all refuses an expression of a kind the lowering does not know (`:558`). `TRUNC` and `JUST` reach that line.
+- The constructors `JUST` and `NOTHING` are built in, not declared with `DECLARE` (`TypeCheck/Environment.hs:1109-1111`), so they are not in the table of constructors the lowering reads (`peCtors`, `Lower.hs:81`), and a pattern `WHEN JUST x` is refused as an unknown pattern (`:635-636`).
+- Also refused by name, and not in §1's table: a regulative expression (`:549`), a ledger write and a ledger read (`:556-557`), a literal pattern and an expression pattern (`:638-639`), an ordering comparison of BOOLEANs (`:705`), a local `ASSUME` and an `ASSUME` that takes parameters (`:587`, `:662`) (read in this tree on 2026-12-02).
 - `FLOOR x` is `(to_real (to_int x))` and `CEILING x` is `(- (to_real (to_int (- x))))` (`:706-708`), whatever `x` is, a quotient included.
-- Every script starts `(set-logic ALL)` (`:273`). The solver is a subprocess and the time limit is the driver's, not a z3 option (`jl4/app/L4/Cli/Prove.hs:180`, default 10 s at `:136`).
-- A `sat` answer is replayed through the evaluator and reported `refuted` only if the evaluator agrees (`Prove.hs:388-407`); an `unsat` answer is spot-checked at up to 64 sample points, fractions first (`:410-415`, `proofSampleValues`, `Lower.hs:847`); a disagreement is `ENCODING DEFECT`, exit 4.
-- `IS INTEGER` is a built-in predicate (`Environment.hs:1082`, [`doc/reference/builtins/README.md`](../../doc/reference/builtins/README.md) line 11), lowered as `is_int` (`Lower.hs:710`).
+- Every script starts `(set-logic ALL)` (`:273`). The solver is a subprocess and the time limit is the driver's, not a z3 option (`jl4/app/L4/Cli/Prove.hs:251`, default 10 s at `:160`).
+- A `sat` answer is replayed through the evaluator and reported `refuted` only if the evaluator agrees (`Prove.hs:598-619`); an `unsat` answer is spot-checked at up to 64 sample points, fractions first (`:622-629`, `proofSampleValues`, `Lower.hs:847`); a disagreement is `ENCODING DEFECT`, exit 4.
+- The built-in was renamed `ISINTEGER` on 2026-11-21 (`ea25d0d49`: "the old spellings still work, and warn"); this spec writes `IS INTEGER` throughout, the spelling it was written in, and I did not test how that spelling now behaves in a premise (a probe in the position I tried gave `unexpected IS`).
+- `IS INTEGER` is a built-in predicate (`Environment.hs:1120`, [`doc/reference/builtins/README.md`](../../doc/reference/builtins/README.md) line 14), lowered as `is_int` (`Lower.hs:710`).
   Nothing else about integrality, ranges or refinement exists: no type, no annotation, no spec. The only hit for "refinement type" in `specs/` besides a passing mention is the line "Dependent types or refinement types" in the Non-Goals of [BIDIRECTIONAL-TYPE-CHECKING-SPEC.md](../done/BIDIRECTIONAL-TYPE-CHECKING-SPEC.md) (§12).
 
 **A stale header, reported.**
 At `35aa3bd67`, VERIFICATION-BACKEND-LOWERING-SPEC.md's header said `l4 prove` was on an unmerged branch and "does not exist in the tree", and that #784 builds "R-V7 except `STRING`".
 Pull request #784 had merged on 2026-11-12 (`2818cc21e`), and R-V7 rules `DATE` an `Int` serial, optionals an option datatype and a bodiless `DECLARE` an uninterpreted sort, none of which the code lowers: it refuses them (`Lower.hs:378`, `:382`, `:395`).
-A separate commit on this branch corrects those sentences and R-V7's epoch (§3.1); this spec's §3.1 and §3.2 are the discharge of what R-V7 already ruled, and a bodiless `DECLARE` as an uninterpreted sort is ruled and still unbuilt, which this spec does not take up.
+`unstable`'s header now says `l4 prove` is on `unstable`; a separate commit on this branch corrects R-V7's epoch and the R-V7 clause of that header's list of what #784 built (§3.1).
+This spec's §3.1 items 1 to 3 and §3.2 are the discharge of what R-V7 ruled; §3.1's items 4 and 5 go past it (R-V7 keeps the calendar constructors out of the v1 fragment, §3.1 and §6), and a bodiless `DECLARE` as an uninterpreted sort is ruled and still unbuilt, which this spec does not take up.
 
 ## 3. Proposals
 
@@ -115,13 +118,14 @@ A separate commit on this branch corrects those sentences and R-V7's epoch (§3.
 §1.1: two of three statute-side assertions refused with `out of fragment: DATE`, with only BOOLEAN and NUMBER inputs.
 
 **Design.**
-_R-V7 ruled this on 2026-09-07; this section is how._
+_R-V7 ruled on 2026-09-07 that a `DATE` is an `Int` day serial, converted by `DATE_SERIAL` and `DATE_FROM_SERIAL`; items 1 to 3 are how._
+_Items 4 and 5 go past that ruling: R-V7 says the calendar constructors are **not** in the v1 fragment, agreeing with R-D14 (`VERIFICATION-BACKEND-LOWERING-SPEC.md:444-455`, `DATE-LIBRARY-SPEC.md:216`), so they need Meng's ruling and are listed in §6; items 6 and 7 were not checked against R-V7's text._
 
 1. A new sort `SDate`, written `Int` in SMT-LIB. The value is the evaluator's day serial.
-   Take the serial's anchor from the evaluator, not from R-V7's text as it stood at `35aa3bd67`: `dayNumberFromDay day = diffDays day 0000-01-01 - 1` (`jl4-core/src/L4/EvaluateLazy/Machine.hs:8382-8387`).
+   Take the serial's anchor from the evaluator, not from R-V7's text as it stood at `35aa3bd67`: `dayNumberFromDay day = diffDays day 0000-01-01 - 1` (`jl4-core/src/L4/EvaluateLazy/Machine.hs:9364-9369`).
    **PROBED:** `DATE_SERIAL (DATE_FROM_DMY 1 1 1)` is 365, `DATE_SERIAL (DATE_FROM_DMY 1 1 0)` is -1, and `DATE_SERIAL (DATE_FROM_DMY 1 1 2000)` is 730484.
    That text gave the epoch as `0001-01-01`, which these values contradict; the separate correction commit fixes that sentence.
-2. `EQUALS` on two dates is integer equality. Ordering comes from the library, not the checker: the built-in comparison overloads cover NUMBER, STRING and BOOLEAN only (`Environment.hs:378-394`), and **PROBED**, `DATE_FROM_DMY 1 1 2000 AT LEAST DATE_FROM_DMY 1 1 1999` is a type error with only the prelude imported and `TRUE` with `IMPORT daydate` added. The overloads are ordinary rules in `daydate.l4:810-840` (`Day a AT LEAST Day b`, where `Day` is `DATE_SERIAL`, `:182`), non-recursive, so the prover unfolds them once `DATE` is a sort and nothing new needs lowering. The library's own `Date d m y` constructor is the lenient, rolling one and goes through the recursive helper (`:76-80`, `:381-388`), so it stays refused by the recursion guard; only `DATE_FROM_DMY` and the `DATE` alias of `date-compat.l4:26`, which is strict, are in reach.
+2. `EQUALS` on two dates is integer equality. Ordering comes from the library, not the checker: the built-in comparison overloads cover NUMBER, STRING and BOOLEAN only (`Environment.hs:379-395`), and **PROBED**, `DATE_FROM_DMY 1 1 2000 AT LEAST DATE_FROM_DMY 1 1 1999` is a type error with only the prelude imported and `TRUE` with `IMPORT daydate` added. The overloads are ordinary rules in `daydate.l4:810-840` (`Day a AT LEAST Day b`, where `Day` is `DATE_SERIAL`, `:182`), non-recursive, so the prover unfolds them once `DATE` is a sort and nothing new needs lowering. The library's own `Date d m y` constructor is the lenient, rolling one and goes through the recursive helper (`:76-80`, `:381-388`), so it stays refused by the recursion guard; only `DATE_FROM_DMY` and the `DATE` alias of `date-compat.l4:26`, which is strict, are in reach.
 3. `DATE_SERIAL d` lowers to `(to_real d)`. `DATE_FROM_SERIAL x` lowers to `(to_int x)`, because the evaluator floors: **PROBED**, `DATE_SERIAL (DATE_FROM_SERIAL 0.5)` is 0 and `DATE_SERIAL (DATE_FROM_SERIAL -0.5)` is -1; it is total and defined for every real, negative serials included.
 4. `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR` and `DATE_FROM_DMY` lower to exact integer calendar arithmetic: only `div` and `mod` by numerals, so the whole of it is linear integer arithmetic, with no recursion.
    The library's `Months since year start to days` is recursive (`jl4-core/libraries/daydate.l4:381-388`) and stays refused by the existing recursion guard; the six built-ins used here have been in the checker since 2025-12-08 (`git log -S` on `Environment.hs`) and the library's own `DATE` constructor is a wrapper over `DATE_FROM_DMY` (`date-compat.l4:26`).
@@ -143,7 +147,7 @@ _R-V7 ruled this on 2026-09-07; this section is how._
    That is evidence the formulas are right, not a proof; "Landed when" asks for a stronger test.
 
 5. `DATE_FROM_DMY` is defined only for whole `d`, `m`, `y` forming a real date: **PROBED**, `DATE_FROM_DMY 31 2 2000` and `DATE_FROM_DMY 1.5 2 2000` both raise. Its definedness term is `is_int` on each, `1 <= m <= 12`, and `1 <= d <= days_in_month(m, y)`, where February's length uses the leap rule on `y` with `mod`.
-6. `TODAY` and the other clock reads: with `--fixed-now T` (an option `l4 prove` already has, `Prove.hs:127`, and passes to the evaluator that replays), they lower to the constant for `T`; without it they stay refused by name. A verdict under `--fixed-now` is relative to that clock, and the coverage line must print it.
+6. `TODAY` and the other clock reads: with `--fixed-now T` (an option `l4 prove` already has, `Prove.hs:150`, and passes to the evaluator that replays), they would lower to the constant for `T` (_assumed, not ruled_, §6); without it they stay refused by name, as today. A verdict under `--fixed-now` is relative to that clock, and the coverage line must print it.
 7. Replay: a model value `n` becomes `DATE_FROM_SERIAL n`. Samples: `proofSampleValues` gains date samples, namely the serial of each date literal the obligation reaches and its neighbours, 0, -1, 59, 60, and the last days of February in a leap and a non-leap year.
 
 _Alternative rejected: uninterpreted `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR`._
@@ -162,7 +166,7 @@ The exact encoding is about a dozen lines and is the recommendation.
 | `--fixed-now` forgotten                                      | **Silent**     | the verdict is about one day; the coverage line prints the clock                                        |
 
 **Landed when.**
-`Lower.hs` lowers the six built-ins and the sort; a CI test has z3 evaluate the emitted `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR` and `DATE_FROM_DMY` and the evaluator do the same over a sweep that includes every century boundary from year 0 to 2400, serial 0, -1, and negative years, and requires equality; `tests-cli` fixtures cover a proved claim, a claim refuted at a leap day, and the refusal of `TODAY` without `--fixed-now`; `proveBound` (`Prove.hs:83-117`) and the "Limits" section of the user page stop listing dates as refused; VERIFICATION-BACKEND-LOWERING-SPEC's header is true.
+`Lower.hs` lowers the six built-ins and the sort; a CI test has z3 evaluate the emitted `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR` and `DATE_FROM_DMY` and the evaluator do the same over a sweep that includes every century boundary from year 0 to 2400, serial 0, -1, and negative years, and requires equality; `tests-cli` fixtures cover a proved claim, a claim refuted at a leap day, and the refusal of `TODAY` without `--fixed-now`; `proveBound` (`Prove.hs:91-138`) and the "Limits" section of the user page stop listing dates as refused; VERIFICATION-BACKEND-LOWERING-SPEC's header is true.
 
 ### 3.2 `MAYBE`, and parametric types in general
 
@@ -180,7 +184,7 @@ _R-V7 ruled "optionals → an option datatype"; this is how._
 2. The constructor and pattern tables (`peCtors`, `lowerPattern`) gain the built-in constructors, keyed to the instantiation, so `JUST OF e`, `NOTHING`, `CONSIDER … WHEN JUST x THEN … WHEN NOTHING THEN …` and `EQUALS` on options lower with the machinery records already have, including the per-field definedness (`fdefs`, `Lower.hs:205`), so that `JUST OF (1 DIVIDED BY 0)` does not raise until the payload is read, as in the evaluator.
 3. The same change opens user-declared parametric records and enumerations (`datatypeSort` refuses `tparams`), at no extra design cost.
 4. **What this does not open: polymorphic rules.** The prelude's generic helpers over options (`fromMaybe`, `orElse`, `isJust`, `isNothing`, `mapMaybe`: `prelude.l4:480-576`) are `Forall` definitions, which `defineDecide` refuses by name (`Lower.hs:759`). The monomorphic prelude rules over `MAYBE NUMBER` (`min`, `max` and the four comparison overloads, `prelude.l4:343-410` and `:779-825`) become reachable at once, and they are ordinary `CONSIDER`s the lowering unfolds faithfully (note that the comparison overloads return `FALSE` when either side is `NOTHING`, so `NOT (a AT LEAST b)` is not `a AT MOST b`; no special case is needed, only unfolding).
-   Calling a polymorphic rule needs the instantiation the checker already computed (`Safety.siSubst = tc.substitution` is passed in `Prove.hs:352`); one `define-fun` per instantiation. That is a separate, second step (§5 step 6).
+   Calling a polymorphic rule needs the instantiation the checker already computed (`Safety.siSubst = tc.substitution` is passed in `Prove.hs:515`); one `define-fun` per instantiation. That is a separate, second step (§5 step 6).
 
 **Soundness.**
 
@@ -198,13 +202,13 @@ _R-V7 ruled "optionals → an option datatype"; this is how._
 ### 3.3 `TRUNC`, and the rest of the refusal list
 
 **Gap.**
-`TRUNC` is a checker built-in (`Environment.hs:1150`, in the checker since 2025-12-08) with no lowering, so it reaches the catch-all (`Lower.hs:716`).
+`TRUNC` is a checker built-in (`Environment.hs:1188`, in the checker since 2025-12-08) with no lowering, so it reaches the catch-all (`Lower.hs:716`).
 
 **Measurement.**
 §1.1: ``a call to `TRUNC` `` on the form side.
 
 **Semantics, read from the evaluator and PROBED.**
-`TRUNC value digits` (`Machine.hs:6567-6578`): `digits` is rounded half-to-even to an integer `k`; for `k >= 0` the result is `truncate (value * 10^k) / 10^k`, and for `k < 0` it is `truncate (value / 10^(-k)) * 10^(-k)`, where `truncate` rounds toward zero.
+`TRUNC value digits` (`Machine.hs:7515-7526`): `digits` is rounded half-to-even to an integer `k`; for `k >= 0` the result is `truncate (value * 10^k) / 10^k`, and for `k < 0` it is `truncate (value / 10^(-k)) * 10^(-k)`, where `truncate` rounds toward zero.
 **PROBED:** `TRUNC 2.789 2` is 2.78, `TRUNC -2.789 2` is -2.78, `TRUNC 1234 -2` is 1200, and `TRUNC 2.789 1.5` is 2.78.
 
 **Design.**
@@ -214,7 +218,7 @@ For `k >= 0`, with `w = v * 10^k` (linear, the factor is a numeral): `trunc(w) =
 For `k < 0` the same with `w = v / 10^(-k)` and a final multiplication.
 It is total, so its definedness is that of `v`.
 
-**The rest of the refusal list**, from the checker's table of built-ins (`Environment.hs:1060-1169`) and the lowering's own structural refusals:
+**The rest of the refusal list**, from the checker's table of built-ins (`Environment.hs:1098-1207`) and the lowering's own structural refusals:
 
 | Group                                                                                                                        | Today                                 | Proposal in this spec                                                                                                                                              |
 | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -253,7 +257,8 @@ Also **PROBED and SCRIPT-LEVEL**, on the public example in §7: `IS INTEGER` pre
 **What exists.**
 `IS INTEGER` (§2), usable in a premise today; and `FLOOR n EQUALS n`, the form the run's own helper used.
 No declared range, no integer type, no spec.
-`JsonSchema.hs` already has an `SInteger` constructor (`:35`, `:87`) that it produces for a type whose lower-cased name is `int` or `integer` (`:198-199`), which no built-in type has; a built-in type with that name would already reach the service's JSON schema as `integer`.
+`JsonSchema.hs` still defines an `SInteger` constructor (`:51`, rendered as `integer` at `:182`), but nothing produces it on this tree: it was produced for a type named `int` or `integer` until `2e2a34c4d` (2026-11-04) made both schema generators decide from the resolved type, and `classifyApp` (`:459-486`) now decides by the type's unique, so a built-in type it does not list is refused as `is built in and has no JSON form`.
+So option B also needs a change to the schema generators, which this spec's earlier text (that a built-in type with that name would already reach the schema as `integer`) did not count.
 
 **Two designs, and a ranking by meaning, not by ease.**
 
@@ -261,20 +266,20 @@ No declared range, no integer type, no spec.
 When the goal is `P IMPLIES Q` and a conjunct of `P` is `IS INTEGER x` or `FLOOR x EQUALS x` on a free variable `x`, the lowering declares `x` as an `Int` (cast with `to_real` where it is used as a `NUMBER`) and keeps the conjunct in the formula.
 For all reals `x`, `is_int(x) AND R(x) => Q(x)` is the same statement as for all integers `n`, `R(n) => Q(n)`, so the verdict means exactly what it meant, nothing is assumed beyond what the user wrote, and no runtime has to enforce anything.
 Only the integrality conjuncts license the `Int` declaration. A bound such as `x AT LEAST 0` does not: declaring `x` an `Int` on the strength of a bound alone would make the verdict a statement about integers while reading as one about all reals. Bounds need no lifting, because they are already ordinary premises (§1.3: the non-negative claim was `proved` with them).
-Its limit: only literal top-level conjuncts are recognised. The run packaged its premises in a helper rule (`a whole number not below zero`, called once per input), which the lifting does not see through without unfolding.
+Its limit: only literal top-level conjuncts are recognised. The run packaged its premises in a helper rule (a rule that says "whole, and not below zero", called once per input), which the lifting does not see through without unfolding.
 
 **B. A declaration on the input (a language change; needs a ruling).**
 _Spelling assumed, not ruled:_ an annotation after the type, the same place `@desc` already goes (`DESC-ANNOTATION-SPEC.md`, inline form), for example `GIVEN units IS A NUMBER @whole @min 0`.
 The type stays `NUMBER`, so arithmetic typing does not change.
-What the checker would enforce: the annotations are accepted only on a section `GIVEN` or an `ASSUME` of type `NUMBER` (the prover's free variables, which have no call site), the bounds are numerals with `min <= max`, and an argument that is a literal violating the declaration is a type error.
+What the checker would enforce: the annotations are accepted only on a section `GIVEN` or an `ASSUME` of type `NUMBER` (the prover's free variables; but a named application or a `WITH` in the source can supply a section `GIVEN` too, §2, which `l4 prove` refuses today at `Lower.hs:545`), the bounds are numerals with `min <= max`, and an argument that is a literal violating the declaration is a type error.
 What the runtime must enforce, and this is the cost: **every place that supplies a value for a section `GIVEN` must refuse one outside the declaration**, with a named error such as ``input `units` must be a whole number not below 0, got -1``.
-`git grep rewriteModuleAssumes` finds the places that supply such a value: the service, which replaces the `ASSUME` with the request's value (`jl4-service/src/Backend/Jl4.hs:1115-1119`); `l4 batch`, which turns each `ASSUME` the exported rule reads into an input column (`jl4/app/L4/Cli/Batch.hs:322-330`); and the prover's own replay (`Prove.hs:435`).
+`git grep rewriteModuleAssumes` finds the places that supply such a value: the service, which replaces the `ASSUME` with the request's value (`jl4-service/src/Backend/Jl4.hs:1267-1276`); `l4 batch`, which turns each `ASSUME` the exported rule reads into an input column (`jl4/app/L4/Cli/Batch.hs:354-362`); the prover's own replay (`Prove.hs:653`); and a named application or `WITH` written in the source (`Jl4.hs:1267-1276` keeps a section `GIVEN` a `GIVEN` so that an inner `WITH` can override it), whose argument may be computed, so a literal check by the type checker cannot refuse it and only the evaluator can.
 The service's JSON schema for the input gains `"type": "integer"` and `"minimum"`, so a request is refused before evaluation.
 What `l4 prove` does with it: the variable is declared `Int` (or `Real` with bounds), the bounds join the negated goal, `proofSampleValues` draws only in-range samples, and the coverage line prints `assuming declared inputs: units (whole, at least 0)` so that a reader sees the narrowing.
 
 **Ranking.**
 B is better on meaning: it states the input contract once, at the input; the service and the evaluator refuse bad inputs for everyone, not only the prover; schemas and forms learn it; the helper-packaged premise problem disappears.
-B costs a language change, three enforcement points, and one silent failure that A cannot have.
+B costs a language change, four enforcement points (the service, `l4 batch`, the prover's replay, and a `WITH` or named application in the source), and one silent failure that A cannot have.
 A costs nothing in the language, is correct on day one, and does not help helper-packaged premises.
 **Recommendation (assumed, not ruled):** build A first, because it is correct by construction and lets the integer encoding be measured on real obligations; put B on a bench, because it is user-visible, which is exactly the kind of decision only a ruling makes.
 
@@ -302,7 +307,7 @@ A property that a human reads as obvious, "one more unit of income never raises 
 
 1. **The cause is the encoding of `CEILING` and `FLOOR` over a quotient, not the size of the input range.** `CEILING ((m MINUS t) DIVIDED BY 500)` is `-(to_real (to_int (-((m - t) / 500))))`, a `to_int` of a real quotient. **ARGUED:** z3's own reason for diverging was not inspected, and the guess is branch and bound over an unbounded integer; the measured fact is the contrast. **SCRIPT-LEVEL**, §7: on the public example the emitted script times out at 30 s; the same rule written by hand as pure integer arithmetic (`div` by the numeral) is `unsat` in under a second; so is the emitted script with each `to_int` of a quotient by a positive integer literal rewritten as `div (to_int ·) n`.
 2. **Splitting does not help on its own.** On a hand-written real copy of the public example, restricting the input to the region above the threshold still times out at 30 s, and so do `smt.arith.solver` 1, 2 and 6 and a different random seed; on one private obligation `smt.arith.solver=2` timed out at 90 s. The region above the threshold is the hard one because it is where the `to_int` is, and the same region is `unsat` in under a second in the integer encoding. The run's own manual split agrees: it proved the regions at or below the threshold and not the one above (§1.4).
-3. **The fix is an exact identity, not a heuristic.** For an integer `n >= 1` and any real `y`, `floor(y / n) = floor(floor(y) / n)`. z3 proves the instance `n = 500` over all reals (`unsat`), and the identity is standard; the CI test below asks z3 for each divisor that occurs. So `FLOOR (e DIVIDED BY n)` lowers to `(to_real (div (to_int e) n))`, and `CEILING (e DIVIDED BY n)` to `(- (to_real (div (to_int (- e)) n)))`, when `n` is a positive integer literal. `div` by a positive numeral is floor division in SMT-LIB. A non-integer or non-literal divisor keeps today's encoding.
+3. **The fix is an exact identity, not a heuristic.** For an integer `n >= 1` and any real `y`, `floor(y / n) = floor(floor(y) / n)`. z3 proves the instance `n = 500` over all reals (`unsat`), and the identity is standard; the CI test below asks z3 for each divisor that occurs. So `FLOOR (e DIVIDED BY n)` would lower to `(to_real (div (to_int e) n))`, and `CEILING (e DIVIDED BY n)` to `(- (to_real (div (to_int (- e)) n)))`, when `n` is a positive integer literal. `div` by a positive numeral is floor division in SMT-LIB. A non-integer or non-literal divisor keeps today's encoding.
 4. **A second lemma is needed when two such terms are compared.** For "income plus an unknown non-negative amount", the rewritten script still timed out at 60 s. z3 needs to know `to_int` is monotone: `(a <= b) => (to_int a <= to_int b)`, a theorem of the theory. Asserting it, either as one quantified axiom with the pattern `(to_int a) (to_int b)` or as a ground instance, makes the obligation `unsat` in 0.0 s. The ground instance is quantifier-free, which suits R-V6's "portable text"; but the `to_int` terms sit inside the unfolded `define-fun`s, so a ground instance needs the call sites the lowering does not keep. _Assumed, not ruled:_ emit the quantified lemma, and only when the quotient rewrite fired; if a script with the lemma answers `unknown`, rerun it without. A lemma can only remove solutions that do not exist, so it cannot turn a `sat` into `unsat`; it can make a solver give up where it would have found a model, and the rerun covers that.
 
 **SCRIPT-LEVEL results on the public example (§7), z3 4.16.0.**
@@ -323,8 +328,11 @@ _Update 2026-12-02 (carry of #831)._
 Since 2026-11-25 `l4 prove` asks cvc5 where z3 gives no answer (smucclaw/l4-ide#1098, legalese/l4-ide#876), and the `l4 prove` figures above were taken with z3 4.16.0 alone, before that.
 Read against it, measured on 2026-12-02 on truenas (z3 4.8.12, cvc5 1.1.2; a different z3 from the one above, so the timings are not comparable) with the file of §7 and `--timeout 10` and `--timeout 60`: with `--solver cvc5` alone, obligation 1 is `proved` and obligations 2 and 3 are `unknown` (`timeout after 10s`, `timeout after 60s`); with the default order, z3 first, both are `unknown` and the second solver was asked and also gave no answer (`cvc5, asked next, gave no answer either`).
 On nye, z3 4.16.0 alone with `--timeout 10`: `1 proved, 0 refuted, 2 unknown`, as above (re-run today).
-So the second solver did not decide the two obligations in these runs, and the design below (the quotient rewrite and the lemma, which change the script both solvers receive) is not changed by it.
-Not measured: a cvc5 newer than 1.1.2, and z3 4.16.0 together with a cvc5.
+So in these runs the second solver did not decide the two obligations, and they do not show that the design below (the quotient rewrite and the lemma, which change the script both solvers receive) is unneeded.
+No newer cvc5 was tried, and that matters: cvc5 1.1.2 is older than the 1.4.2 that `l4 prove`'s second solver was built and documented with (`Prove.hs:208-210`, `doc/concepts/reviewing/proving-assertions.md:118`), and the fixture `jl4/tests-cli/fixtures/prove/floor-monotone.l4`, a claim about `FLOOR`, is one that cvc5 1.4.2 proves in about 0.1 s and z3 4.16.0 does not decide in 90 s (the repro of smucclaw/l4-ide#1098, from the fixture's own comment).
+A newer cvc5 may therefore decide obligations 2 and 3; that was not measured.
+Also not measured: z3 4.16.0 together with a cvc5.
+The truenas runs used the `l4` the farm built there from unstable at `ae1996904` plus a branch that changes no prover source (it changes catala files and one spec).
 
 **SCRIPT-LEVEL results on the large encoding (hand-edited emitted scripts, 60 s limit).**
 
@@ -359,14 +367,20 @@ The quotient rewrite and the lemma are in `Lower.hs`; the public example's oblig
 ### 3.6 Other backends
 
 Any other backend meets the same input kinds as `l4 prove` does, whether or not it shares its code, because the kinds come from the language and from the encodings: dates, options, truncation to a number of decimals, counts and amounts with no declared bound.
-A backend that lowers through `L4.Prove.Lower` shares the code as well: `l4 coverage` is one such command today (it imports `L4.Prove.Lower` at `jl4/app/L4/Cli/Coverage.hs:73` and calls `lowerAtoms`, `:206`), so it can analyse only what the lowering accepts, and every item above widens that too.
+A backend that lowers through `L4.Prove.Lower` shares the code as well: `l4 coverage` is one such command today (it imports `L4.Prove.Lower` at `jl4/app/L4/Cli/Coverage.hs:75` and calls `lowerAtoms`, `:215`), so it can analyse only what the lowering accepts, and every item above widens that too.
 A backend with its own lowering shares nothing but the semantics, and §3.1 to §3.4 are written to serve it: each states the evaluator's behaviour (the serial anchor, the floor in `DATE_FROM_SERIAL`, truncation toward zero with a half-to-even digit count, which inputs are integers) with a probe, so that a second lowering can be checked against the same evaluator by the same two-oracle discipline rather than by reading this spec.
 The consequence for the design is that the soundness machinery has to live where the semantics are pinned, the lowering and the replay, not in the `l4 prove` command alone: a new sort that is lowered but has no sample generator, or a new built-in that is lowered but not covered by the identity tests, would be wrong for every consumer of that lowering at once.
 This section makes no claim about any particular other backend.
 
 _Update 2026-12-02 (carry of #831)._
-One consumer of the lowering is now a second solver, and it shows what "portable text" is worth: on truenas, cvc5 1.1.2 cannot read the script `l4 prove` emits for an enumeration or a record (the records fixture of `jl4/tests-cli/fixtures/prove/`): both obligations print `ENCODING DEFECT` with `Parse Error ... Expected index while parsing indexed identifier, got |l4C_red| (QUOTED_SYMBOL)`, where z3 4.8.12 on the same file gives `proved` and `refuted`; the numbers fixture gives the same verdicts under both.
-Which cvc5 first reads it was not measured, and whether the script or the old parser is at fault is not decided here.
+One consumer of the lowering is now a second solver.
+Measured on truenas (z3 4.8.12, cvc5 1.1.2, the `l4` described in §3.5) with `--solver cvc5`, so that cvc5 is the first solver asked: the records fixture of `jl4/tests-cli/fixtures/prove/` gives `ENCODING DEFECT` on both obligations, `Parse Error ... Expected index while parsing indexed identifier, got |l4C_red| (QUOTED_SYMBOL)`, where z3 4.8.12 on the same file gives `proved` and `refuted`; the numbers fixture gives the same six verdicts under both.
+Reading it:
+
+- `ENCODING DEFECT` shows only when cvc5 is the first solver asked. A solver asked second whose output cannot be read counts as no answer (`Prove.hs:540-557`).
+- The token cvc5 1.1.2 stops at is the datatype tester `(_ is |l4C_red|)`. `Lower.hs` emits it only for a type with more than one constructor (`:531-533`, `:629-631`), and those are the only two places it builds an indexed identifier (`grep -c 'Atom "_"'` gives 2). Whether a one-constructor record is affected was not measured; it emits no tester.
+- `Prove.hs:208-210` records that cvc5 1.4.2 reads every script of these fixtures (measured 2026-11-25). Which cvc5 first reads the tester was not measured, and no cvc5 newer than 1.1.2 was tried.
+- R-V6 asks the emitted text to be "portable", and means by it "no z3-specific tactics" (`VERIFICATION-BACKEND-LOWERING-SPEC.md:390-391`). `(_ is C)` is the SMT-LIB 2.6 spelling of a datatype tester (from the standard, not checked against cvc5's source), so this is not shown to be a breach of R-V6: it is a gap in an old cvc5, and whether the script or the old parser should change is not decided here.
 
 ## 4. Loud against silent, consolidated
 
@@ -410,16 +424,18 @@ This spec does not promise that the properties will then run; it promises that t
 
 Each is a choice the first implementer makes, labelled _assumed, not ruled_, in a change that can be reverted alone.
 
-| Question                                                                | Assumed                                                                                                                    |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Monomorphic datatypes or SMT-LIB `par` for `MAYBE` (§3.2)               | monomorphic                                                                                                                |
-| The `to_int` lemma: quantified or ground instance (§3.5)                | quantified, with a rerun without it on `unknown`                                                                           |
-| `TODAY` under `--fixed-now` lowers to a constant (§3.1)                 | yes                                                                                                                        |
-| The spelling of declared inputs (§3.4 B)                                | `@whole`, `@min n`, `@max n` after the type; this is a user-visible choice, so it goes to a ruling, not to the implementer |
-| Whether declared inputs are worth their three enforcement points at all | not decided; A first                                                                                                       |
-| Whether `LIST` gets a bounded encoding                                  | not in this spec                                                                                                           |
+| Question                                                                                                                                                            | Assumed                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Monomorphic datatypes or SMT-LIB `par` for `MAYBE` (§3.2)                                                                                                           | monomorphic                                                                                                                |
+| The `to_int` lemma: quantified or ground instance (§3.5)                                                                                                            | quantified, with a rerun without it on `unknown`                                                                           |
+| `TODAY` under `--fixed-now` lowers to a constant (§3.1)                                                                                                             | yes                                                                                                                        |
+| The spelling of declared inputs (§3.4 B)                                                                                                                            | `@whole`, `@min n`, `@max n` after the type; this is a user-visible choice, so it goes to a ruling, not to the implementer |
+| Whether declared inputs are worth their four enforcement points at all                                                                                              | not decided; A first                                                                                                       |
+| Whether the calendar constructors (`DATE_DAY`, `DATE_MONTH`, `DATE_YEAR`, `DATE_FROM_DMY`) enter the v1 fragment, which R-V7 keeps them out of (§3.1 items 4 and 5) | not decided; needs Meng's ruling, and the rest of §3.1 does not wait on it                                                 |
+| The wording of the new messages this spec proposes: the `TRUNC` refusal (§3.3) and the `(tried: …)` suffix (§3.5, step 5)                                           | as written there                                                                                                           |
+| Whether `LIST` gets a bounded encoding                                                                                                                              | not in this spec                                                                                                           |
 
-Two things are owed by whoever lands a step, per this repository's rule that a diagnostic's owner owns every page that quotes it: the "What is refused" paragraph of the user page, and the `proveBound` text printed by `l4 prove --help` (`Prove.hs:83-117`).
+Two things are owed by whoever lands a step, per this repository's rule that a diagnostic's owner owns every page that quotes it: the "What is refused" paragraph of the user page, and the `proveBound` text printed by `l4 prove --help` (`Prove.hs:91-138`).
 
 ## 7. Appendix: the public reproduction
 
