@@ -171,7 +171,7 @@ Three probes run only when the diff touches what they guard: parse time at 1,000
 
 **A green run is not a green CI** — the script says so at the end, and lists what it did not run.
 
-### 3.1 Five traps that produce fake failures
+### 3.1 Traps that produce fake failures
 
 **Pin `JL4_LIBRARY_PATH` when running goldens locally.** CI sets it
 (`.github/workflows/pr-checks.yml`); without it you get unrelated failures that look like
