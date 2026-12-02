@@ -435,7 +435,7 @@ It gives the PRE-move state, which differs from what the mirror held at `2ae4fee
 
 **Putting it back is NOT a plain revert of the removal commit.**
 Reverting the commit would restore the 35 files and the blessed row, but the row would point at a path that is not on any commons `main` commit, and a pin on `main` could not satisfy it.
-There are three ways back, in the order Meng named them:
+There are three ways back; Meng named the first:
 
 1. **Vendor it from `legalese/solutions`** (`Litigate.4/sg/child-support/legalese`), which is Meng's route ("if we need to put it back we can vendor it from solutions").
    That gives the CURRENT state of the encoding, not the pre-move one, and its goldens are blessed in this tree by the ordinary procedure, as `jl4/examples/legal/` is.
