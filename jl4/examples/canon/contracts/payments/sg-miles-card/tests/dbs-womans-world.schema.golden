@@ -1,4 +1,244 @@
 {
+    "$defs": {
+        "Card": {
+            "enum": [
+                "DBS yuu Visa",
+                "DBS yuu American Express",
+                "DBS Woman's World",
+                "UOB Lady's Solitaire",
+                "HSBC Revolution",
+                "Citi Rewards",
+                "POSB PAssion Debit",
+                "UOB PRVI Miles",
+                "Citi PremierMiles"
+            ],
+            "type": "string"
+        },
+        "Cardholder": {
+            "properties": {
+                "HSBC Everyday Global Account deposits ADB this month": {
+                    "type": "number"
+                },
+                "PAssion membership registered and card linked in yuu": {
+                    "type": "boolean"
+                },
+                "Solitaire preferred rewards categories": {
+                    "items": {
+                        "$ref": "#/$defs/Solitaire category"
+                    },
+                    "type": "array"
+                },
+                "yuu account linked to the card": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "Solitaire preferred rewards categories",
+                "yuu account linked to the card",
+                "HSBC Everyday Global Account deposits ADB this month",
+                "PAssion membership registered and card linked in yuu"
+            ],
+            "type": "object"
+        },
+        "Charge kind": {
+            "enum": [
+                "Retail purchase",
+                "Annual fee or bank charge",
+                "Interest or finance charge",
+                "Instalment plan transaction",
+                "Balance or funds transfer",
+                "Cash advance or quasi-cash",
+                "Bill payment via internet banking",
+                "Telephone or mail order",
+                "Pre-authorisation",
+                "Refund or reversal"
+            ],
+            "type": "string"
+        },
+        "Credential": {
+            "enum": [
+                "The physical card",
+                "A mobile wallet token",
+                "Via Amaze"
+            ],
+            "type": "string"
+        },
+        "Description pattern": {
+            "enum": [
+                "AXS",
+                "AMAZE",
+                "EZ-Link",
+                "TRANSIT",
+                "BUS/MRT",
+                "SimplyGo description",
+                "FlashPay",
+                "YouTrip",
+                "CardUp",
+                "iPaymy",
+                "FavePay",
+                "ShopeePay",
+                "SAM",
+                "RazerPay",
+                "SmoovPay",
+                "Singtel Dash",
+                "PayPal",
+                "Skrill or Moneybookers",
+                "Forex or CFD platform",
+                "Cryptocurrency platform",
+                "Payment platform",
+                "Government levy"
+            ],
+            "type": "string"
+        },
+        "Merchant": {
+            "enum": [
+                "Cold Storage",
+                "Cold Storage On The Go",
+                "Giant",
+                "Guardian",
+                "7-Eleven",
+                "foodpanda",
+                "Gojek",
+                "SimplyGo",
+                "Charge+",
+                "CHAGEE",
+                "Singtel",
+                "BreadTalk",
+                "Toast Box",
+                "Thye Moh Chan",
+                "Butter Bean",
+                "Food Republic",
+                "Food Junction",
+                "Mandai Wildlife Group",
+                "Another merchant"
+            ],
+            "type": "string"
+        },
+        "Merchant indicator": {
+            "enum": [
+                "Flags online",
+                "Flags card-present",
+                "Unknown"
+            ],
+            "type": "string"
+        },
+        "Month position": {
+            "properties": {
+                "PAssion spend at Participating Stores so far this month": {
+                    "type": "number"
+                },
+                "PAssion spend at non-Participating Stores so far this month": {
+                    "type": "number"
+                },
+                "yuu eligible spend so far this calendar month": {
+                    "type": "number"
+                },
+                "yuu participating merchants transacted so far this calendar month": {
+                    "type": "number"
+                }
+            },
+            "required": [
+                "yuu eligible spend so far this calendar month",
+                "yuu participating merchants transacted so far this calendar month",
+                "PAssion spend at Participating Stores so far this month",
+                "PAssion spend at non-Participating Stores so far this month"
+            ],
+            "type": "object"
+        },
+        "Payment channel": {
+            "enum": [
+                "Tapped at a terminal",
+                "Inserted or swiped at a terminal",
+                "Paid in a website or app",
+                "Card on file or recurring billing"
+            ],
+            "type": "string"
+        },
+        "Solitaire category": {
+            "enum": [
+                "Beauty & Wellness",
+                "Dining",
+                "Entertainment",
+                "Family",
+                "Fashion",
+                "Transport",
+                "Travel"
+            ],
+            "type": "string"
+        },
+        "Transaction": {
+            "properties": {
+                "amount": {
+                    "type": "number"
+                },
+                "charge kind": {
+                    "$ref": "#/$defs/Charge kind"
+                },
+                "credential": {
+                    "$ref": "#/$defs/Credential"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "description patterns": {
+                    "items": {
+                        "$ref": "#/$defs/Description pattern"
+                    },
+                    "type": "array"
+                },
+                "made in Singapore": {
+                    "type": "boolean"
+                },
+                "merchant": {
+                    "$ref": "#/$defs/Merchant"
+                },
+                "merchant category code": {
+                    "type": "number"
+                },
+                "merchant indicator": {
+                    "$ref": "#/$defs/Merchant indicator"
+                },
+                "merchant name": {
+                    "type": "string"
+                },
+                "payment channel": {
+                    "$ref": "#/$defs/Payment channel"
+                },
+                "posted in a foreign currency": {
+                    "type": "boolean"
+                },
+                "posting date": {
+                    "format": "date",
+                    "type": "string"
+                },
+                "transaction date": {
+                    "format": "date",
+                    "type": "string"
+                },
+                "transaction description": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "merchant name",
+                "merchant",
+                "merchant category code",
+                "transaction description",
+                "description patterns",
+                "charge kind",
+                "amount",
+                "currency",
+                "posted in a foreign currency",
+                "transaction date",
+                "posting date",
+                "payment channel",
+                "credential",
+                "merchant indicator",
+                "made in Singapore"
+            ],
+            "type": "object"
+        }
+    },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "description": "Answer what one transaction earns on the DBS Woman's World Card: DBS Points and miles per dollar, whether the 10X online-spend bonus or the 3X overseas bonus applies, the S$1,000 monthly online-spend cap, and whether the answer turns on the merchant's online indicator. Reads the DBS Woman's Card Promotions and Programmes T&C, updated 27 Jul 2026, clauses 11 to 19.",
     "properties": {

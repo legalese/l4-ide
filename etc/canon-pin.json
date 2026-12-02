@@ -153,12 +153,24 @@
     "penal-code-comments-at-pin (4af67b187), stacked on the previous pin",
     "20d325ff7, so this bump moves those twelve files and nothing else. The same",
     "caveat applies: re-point at a main SHA when the mirror is caught up to",
-    "commons main."
+    "commons main.",
+    "",
+    "SIXTH BRANCH PIN, 2026-12-02 (PYDANTIC-ROUTE-SPEC A1/A2, jl4-schema): the JSON",
+    "Schema generator now reads every module a rule imports, so a type declared in",
+    "an imported module gets the definition its $ref names. 19 blessed schema",
+    "goldens gain $defs entries: 8 under contracts/payments/sg-miles-card, 1 under",
+    "il/ofek-hadash-2008 (ofek-pay) and 10 under sg/penal-code-1871. Each change",
+    "inserts keys under $defs and deletes no line (properties, required, title,",
+    "description and every earlier definition are byte-identical), and no source",
+    "moved. They were re-blessed in commons on branch rebless-json-schema-defs-at-pin",
+    "(2ae4fee7d), stacked on the previous pin 4af67b187, so this bump moves those",
+    "19 files and nothing else. The same caveat applies: re-point at a main SHA when",
+    "the mirror is caught up to commons main."
   ],
   "repo": "legalese/commons",
-  "sha": "4af67b1875dc8c1c184b74cf090862f7beadbcbf",
-  "ref": "penal-code-comments-at-pin",
-  "pinned": "2026-11-26",
+  "sha": "2ae4fee7de476e20abae86f87d2d8e745bb18ae4",
+  "ref": "rebless-json-schema-defs-at-pin",
+  "pinned": "2026-12-02",
   "blessed": [
     {
       "from": "subjects/sg/child-support/encodings/legalese",
