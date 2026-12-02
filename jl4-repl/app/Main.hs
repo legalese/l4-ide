@@ -48,7 +48,7 @@ import qualified LSP.L4.Viz.Ladder as LadderViz
 import qualified LSP.L4.Viz.QueryPlan as LspQueryPlan
 import qualified LSP.L4.Viz.VizExpr as VizExpr
 
-import L4.EvaluateLazy (EvalConfig (..), EvalLimits(..), applyEvalLimits, resolveEvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyEvalException, prettyAssertionOutcome, prettyReductionOutcome, prettyUndetermined, prettyRefusal, prettyNotes)
+import L4.EvaluateLazy (EvalConfig (..), EvalLimits(..), applyEvalLimits, skipLedgerDisplay, resolveEvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyEvalException, prettyAssertionOutcome, prettyReductionOutcome, prettyUndetermined, prettyRefusal, prettyNotes)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import L4.EvaluateLazy.Exceptions (maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications)
@@ -164,7 +164,7 @@ main = do
   let tracePolicy = replDefaultPolicy defaultGraphVizOptions
   -- the counts on by default, and the flags; no run stop, so a stop ends
   -- only the line that went over (each line is evaluated as its own module)
-  evalConfig <- applyEvalLimits opts.limits <$> resolveEvalConfig Nothing tracePolicy
+  evalConfig <- skipLedgerDisplay . applyEvalLimits opts.limits <$> resolveEvalConfig Nothing tracePolicy
   baseRecorder <- cmapWithPrio pretty <$> makeDefaultStderrRecorder Nothing
   let recorder = if opts.verbose
                  then baseRecorder

@@ -91,7 +91,7 @@ import Language.LSP.Protocol.Types (NormalizedUri, normalizedFilePathToUri)
 import L4.Lts.Explore
 import L4.Lts.Explore.Check
 import L4.Lts.Explore.Emit
-import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..))
+import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), skipLedgerDisplay)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Lts.WhatIf (Rig (..))
 import L4.Syntax (Module, Resolved)
@@ -260,7 +260,7 @@ exploreCmd opts = do
 -- | 'exploreCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
 exploreWith :: ExploreCliOptions -> EvalConfig -> IO ()
 exploreWith opts evalConfig = do
-  (errs, mLoaded) <- runOneshot evalConfig opts.exFile \nfp -> do
+  (errs, mLoaded) <- runOneshot (skipLedgerDisplay evalConfig) opts.exFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     mTc <- Rules.useEvaluableTypeCheck uri
@@ -276,7 +276,7 @@ exploreWith opts evalConfig = do
         imported <- importedModules (Set.singleton uri) (map (.moduleUri) imports)
         pure $ Just
           ( MkRig
-              { rigConfig = evalConfig
+              { rigConfig = skipLedgerDisplay evalConfig
               , rigEntityInfo = tcRes.entityInfo
               , rigEnv = env
               , rigModule = tcRes.module'
@@ -352,7 +352,7 @@ exploreWith opts evalConfig = do
         then pure (g, [], mempty)
         else do
           original <- TIO.readFile opts.exFile
-          (rs, labels) <- checkGraph options rig (Just (sourceReplay evalConfig opts.exFile original)) g props
+          (rs, labels) <- checkGraph options rig (Just (sourceReplay (skipLedgerDisplay evalConfig) opts.exFile original)) g props
           pure (g, rs, labels)
       -- a --fair that names no act is a typo, and a typo here would leave
       -- the agent unfair without a word

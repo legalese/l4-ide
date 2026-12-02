@@ -79,7 +79,7 @@ data OfferEntry = MkOfferEntry
 newLedgerService :: Options -> ResolvedStore -> IO Rational -> IO LedgerService
 newLedgerService opts store clk = do
   fixedNow <- Eval.readFixedNowEnv
-  cfg <- Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  cfg <- Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
   caps <- getNumCapabilities
   let slots = ledgerSlots caps opts.maxConcurrentRequests
   free <- newTVarIO slots

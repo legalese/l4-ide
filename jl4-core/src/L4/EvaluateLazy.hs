@@ -6,6 +6,7 @@ module L4.EvaluateLazy
 , resolveEvalConfig
 , resolveEvalConfigWithSafeMode
 , withCountedBudgets
+, skipLedgerDisplay
 , EvalLimits (..)
 , applyEvalLimits
 , withTracedWorkNumber
@@ -221,6 +222,18 @@ data EvalConfig = EvalConfig
 -- a ledger row.
 data LedgerDisplay = ShowLedger | LedgerNotShown
   deriving stock (Eq, Show, Generic)
+
+-- | For a surface that never shows a ledger row (the REPL's --verbose log
+-- aside, which lists each result): no row is forced for display, so a recorded value the program never needed costs
+-- nothing there, as before card LED. The ledger itself is unchanged. Decided
+-- by Claude 2026-12-02, pending Meng's review, by the rule the commit that
+-- added 'LedgerDisplay' assumed (the surfaces that never print a ledger row
+-- skip the pass), for surfaces that rule had not reached: the rest of
+-- jl4-service, its ledger service, the REPL, and @l4 explore@ and @l4 lts@:
+-- their explorer, which evaluates once per state, and the session that
+-- evaluates their imports.
+skipLedgerDisplay :: EvalConfig -> EvalConfig
+skipLedgerDisplay cfg = cfg {ledgerDisplay = LedgerNotShown}
 
 -- | A cap, in bytes, on what an evaluation may allocate.
 -- Exceeding it raises 'AllocationLimitExceeded' out of the evaluation, and
