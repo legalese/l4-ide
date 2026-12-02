@@ -671,12 +671,15 @@ spec = describe "a type named like a builtin" $ do
           , ("PAIR OF NUMBER, STRING", inputOf ["IMPORT prelude"] "A PAIR OF NUMBER, STRING", "PAIR")
           , ("EITHER NUMBER STRING", inputOf [] "AN EITHER NUMBER STRING", "EITHER")
           , ("SET OF NUMBER", inputOf ["IMPORT prelude"] "A SET OF NUMBER", "SET")
+          , ("Dictionary OF STRING, NUMBER", inputOf ["IMPORT prelude"] "A Dictionary OF STRING, NUMBER", "Dictionary")
           ]
+    -- The reason, not only the prefix: the type is named as it is declared, and
+    -- the message says why it is refused. (EITHER is built in and has no
+    -- declaration, so it is the case that tells this reason from "built in".)
     forM_ cases $ \(label, source, name) ->
       it label $ do
         let message = refusalOf (checked [] source)
-        message `shouldSatisfy` ("x: " `Text.isPrefixOf`)
-        message `shouldSatisfy` (name `Text.isInfixOf`)
+        message `shouldSatisfy` (("x: the type " <> name <> " takes type arguments, and none of L4's JSON readers reads such a type correctly") `Text.isPrefixOf`)
 
   describe "a type no JSON value can be" $ do
     forM_ opaqueSpellings $ \(label, declaration) -> describe label $ do
@@ -760,7 +763,7 @@ spec = describe "a type named like a builtin" $ do
             , "GIVETH A NUMBER"
             , "f x MEANS 1"
             ]
-      refusalOf (checked [] source) `shouldSatisfy` ("x: " `Text.isPrefixOf`)
+      refusalOf (checked [] source) `shouldSatisfy` ("x: the type a has no declaration the schema can describe" `Text.isPrefixOf`)
 
   describe "a type is named by its declaration, not by the spelling of a use of it" $ do
     forM_ opaqueSpellings $ \(label, declaration) ->
