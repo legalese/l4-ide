@@ -453,9 +453,9 @@ Files:
   - `specs/as-built/eval-robustness.md:108-110`: under each of the three Limits bullets, what removed it;
   - `specs/done/JSON-SCHEMA-CLI-SPEC.md:36-40`: exit codes 3 (refused, with the reason) and 4 (internal error: a dangling reference);
   - `doc/reference/types/DECLARE.md:210-214`: rewrite the `jl4-schema` half of the sentence for the reader (an input of an opaque or `ASSUME`d type cannot be given in JSON at all, so `jl4-schema` refuses a rule that requires one, and a `MAYBE` of one can only be left out or `null`); the service half stays as it is.
-- `CLAUDE.md` §3.1 (lines 205-206): the sentence "The `Canon Mirror` CI job fails when the mirror and canon at the pin disagree" is true of sources only; `etc/sync-canon.mjs:341-352` reports differing goldens as "NOT fatal".
+- `CLAUDE.md` §3.1 (lines 205-206): the sentence "The `Canon Mirror` CI job fails when the mirror and canon at the pin disagree" is true of sources, and of a file that is missing or extra, only; `etc/sync-canon.mjs:341-352` reports differing goldens as "NOT fatal".
   Replace it with: "The `Canon Mirror` CI job fails when a mirror source differs from canon at the pin; a differing golden is printed under `DIFFERING goldens` and is not fatal (`etc/sync-canon.mjs:341-352`), so read `--check`'s output, not its exit code, before believing the mirror is clean."
-  This is the same-PR fix that `CLAUDE.md`'s own header asks for; it was drafted here and landed on 2026-12-02 with Meng's word (M4).
+  This is the same-PR fix that `CLAUDE.md`'s own header asks for; it was drafted here and landed on 2026-12-02 with Meng's word (M4); the landed sentence also says that a file that is missing or extra fails the job, goldens included, which the draft above leaves out.
 
 Goldens that change (measured list, §1.2; §2 ASSUMED), and how each may change:
 
@@ -831,4 +831,4 @@ Each line: id, verdict, what changed and where, and why.
 - The review found nine points, C1 to C9, all applied as new commits on the branch: a type is named by its declaration and not by the spelling of a use (C1); `SchemaRefusal` has a kind, so a generator bug is exit 4 and never a golden (C2); the dangling-reference decoder is strict about a raw `%`, `#`, `/` and `~` (C3); the D4 tests assert the reason, and `Dictionary` is in them (C4); the D3 message decodes the file name's URI (C5); tests for records that contain themselves and for exit 3 from the command line (C6); dated notes in `eval-robustness.md` (C7) and `DECLARE.md` (C8); and this section, §1.7, §2, §7 and §8.1 (C9).
 - Q1 (the review's) is recorded as ASSUMED in §2; Q2, Q4 and Q5 are in §8.1 as known and not fixed.
 - The F4 misattribution of §1.7 and §7 is corrected, and the filing numbers are in §7.
-- `CLAUDE.md` section 3.1 and two other places said the `Canon Mirror` job fails when a golden differs; it fails on sources only. The owner approved the correction (M4) on 2026-12-02, as the lead reported, and it is in its own commit.
+- `CLAUDE.md` section 3.1 and two other places said the `Canon Mirror` job fails when a golden differs; it fails when a source differs or any file is missing or extra (goldens included), and does not fail when a golden merely differs. The owner approved the correction (M4) on 2026-12-02, as the lead reported, and it is in its own commit.

@@ -109,8 +109,9 @@ main = do
   -- of blessed directories in legalese/canon at a pinned SHA -- do not edit it
   -- here and do not re-bless it here; edit in canon, re-bless there, and bump
   -- the pin. The `Canon Mirror` CI job fails when a source here differs from
-  -- canon@pin; a differing golden is printed, not fatal (`report` in
-  -- etc/sync-canon.mjs), so read `--check`'s output, not its exit code.
+  -- canon@pin or any file is missing or extra; a differing golden is printed,
+  -- not fatal (`report` in etc/sync-canon.mjs), so read `--check`'s output,
+  -- not its exit code.
   canonFiles <- sort <$> globDir1 (compile "canon/**/*.l4") examplesRoot
   tcFailsFiles <- sort <$> globDir1 (compile "not-ok/tc/**/*.l4") examplesRoot
   nlgFailsFiles <- sort <$> globDir1 (compile "not-ok/nlg/**/*.l4") examplesRoot
