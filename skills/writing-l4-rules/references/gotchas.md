@@ -227,13 +227,29 @@ Two limits on what a segment can be:
   definition silently ends at the segment before it, so the head is defined at the wrong arity and
   the rest of the line becomes a free identifier. You get two errors and neither says "comment"
   (probe `g12b-mixfix-comment-marker.l4`, exit 1).
-- **A pattern with exactly ONE argument may not end with a keyword segment.**
+- **A KEYWORD-FIRST pattern (its first segment is words) with exactly ONE argument may not end with a keyword segment.**
   `` `the sum of` n `rounded down` `` registers `` `the sum of` `` at arity 1 and leaves
   `` `rounded down` `` undefined; the call site then reports `expects 1 argument, but you are
-applying it to 2 arguments here` (probe `g12c-mixfix-one-arg-trailing.l4`, exit 1). A trailing
-  segment is fine once there are two or more arguments —
-  `` `the sum of` n `and` m `rounded down` `` checks (probe `g12d`, exit 0). With one argument,
-  either drop the trailing segment or move its words into the head.
+applying it to 2 arguments here` (probe `g12c-mixfix-one-arg-trailing.l4`, exit 1).
+  With one argument, either drop the trailing segment or move its words into the head.
+  Both were tested: `` `the sum of` n `` and `` `the sum rounded down of` n `` check and evaluate.
+  A keyword-first pattern with two or three arguments may end in a keyword segment.
+  `` `the sum of` n `and` m `rounded down` MEANS FLOOR (n PLUS m) `` checks, and `` `the sum of` 1.5 `and` 2.7 `rounded down` `` evaluates to 4.
+  An INPUT-FIRST pattern (its first segment is an argument) behaves differently.
+  With one argument it may end in a keyword segment, which is the postfix form: ``n `percent` MEANS n DIVIDED BY 100`` checks, and `` 5 `percent` `` evaluates to 0.05.
+  With two arguments the definition checks but the call is rejected: ``alex `is at least` limit `years old` MEANS alex's `age` AT LEAST limit`` defines cleanly,
+  and `` alex `is at least` 18 `years old` `` then reports `` I could not find a definition for the identifier `years old` `` (`check/unknown-identifier`, exit 1).
+  With three arguments it is rejected too, with one `check/wrong-argument-count` error and two `check/unknown-identifier` errors.
+  To keep an input-first pattern with two or more arguments, end it at an argument: ``alex `is at least` limit``, called as ``alex `is at least` 18``, checks and evaluates.
+  Words that would have trailed can move into an earlier segment: ``alex `is aged, in years, at least` limit`` also checks and evaluates.
+  Measured 2026-12-02 with `l4 check` and `l4 run` on a development build of `l4` (it reports its version as `dev`); four or more arguments were not tried, and no probe file for these results is in the repo.
+
+  | The pattern starts with | One argument | Two or three arguments |
+  | ----------------------- | ------------ | ---------------------- |
+  | a keyword               | rejected     | accepted               |
+  | an argument             | accepted     | rejected               |
+
+  Read the table as "may the pattern end in a keyword segment".
 
 Entry 6.10 of the phrasebook,
 [source-patterns/06-parties-and-things.md](source-patterns/06-parties-and-things.md#e6-10), shows
