@@ -40,11 +40,11 @@ It is a function from a date to `TRUE` (a business day) or `FALSE` (not one).
 Calendars are over dates, so a list of holidays is a list of dates, and a number put where a date is wanted is an error when the file is checked, not a holiday that is silently never matched.
 That a calendar is a function over `DATE` was ruled on 2 December 2026.
 
-| Calendar                  | Business days                                                |
-| ------------------------- | ------------------------------------------------------------ |
-| `weekdays only`           | Monday to Friday                                             |
-| `weekdays except` holiday | Monday to Friday, except the listed dates (a `LIST OF DATE`) |
-| your own                  | whatever it says                                             |
+| Calendar                   | Business days                                                |
+| -------------------------- | ------------------------------------------------------------ |
+| `weekdays only`            | Monday to Friday                                             |
+| `weekdays except` holidays | Monday to Friday, except the listed dates (a `LIST OF DATE`) |
+| your own                   | whatever it says                                             |
 
 An empty list is a calendar of Monday to Friday and nothing else: `` `weekdays except` EMPTY ``.
 `weekdays only` and `weekdays except` take Saturday and Sunday as the weekend.
@@ -102,8 +102,8 @@ Excel's `NETWORKDAYS` (in [excel-date](excel-date.md)) counts both ends, and so 
 
 A trace is the scripted run of events you test a contract with, and its clock counts days as numbers.
 `THE JOIN`, the `AT` time of the earlier act, is such a number, and so is the day an event carries if you declare it `IS A NUMBER`.
-A deadline anchored on one of these needs a number back, not a date.
-So every function in the table has a second form of the same name that takes a **day number**, a whole number that counts days, and gives a day number back.
+So every function in the table has a second form of the same name that takes a **day number**, a whole number that counts days, and gives a day number back, so that a day number can go in and a day number come out without writing `Date (…)` around it.
+(A `WITHIN … OF` anchor also takes a date: [Dates as anchors](../regulative/consequences.md#dates-as-anchors) says that the machine lowers it to its serial on a trace stamped in date serials, and that on a trace that starts `AT 0` it refuses a date anchor with an error.)
 `Day 30 10 2026` gives the day number of Friday 30 October 2026, which is 740283; each later day is one higher; `DATE_SERIAL (YMD 2026 10 30)` gives the same number.
 Day number 365 is 1 January 0001.
 `business days between` takes two day numbers and gives a count either way.
@@ -113,13 +113,17 @@ The day-number form reads the number as a date, does the work on dates, and give
 So on the same day the two forms agree: `` `next business day on or after` `weekdays only` (Day 31 10 2026) `` is the number of the date that `` `next business day on or after` `weekdays only` (Date 31 10 2026) `` gives.
 A day number with a fraction is rounded down to its day, so an event at noon is read as its day; a time of day placed in hours is not a date, and is not caught.
 
+The two forms share a name, so the checker chooses between them by the type of the argument, and it will not guess.
+A date written without brackets (`Date 31 10 2026` where `(Date 31 10 2026)` is meant), and a function of your own whose input is declared with no type (`GIVEN x`), both leave the choice open, and the check stops with an `ambiguous identifier` error.
+Bracket the date, and give every input a type (`GIVEN x IS A DATE`).
+
 **The day-number form is a stopgap.**
 It is there so that a deadline counted from `THE JOIN` can use the library today.
 A later ruling about how a trace counts time (called T1) may change what `THE JOIN` is, and the day-number forms stay only until then.
 Prefer the date form wherever you have a date.
 
 The day-number form refuses a day number below 365, which is 1 January 0001: a number that small is a count of days from some starting point, such as a trace that begins `AT 0`, not a date.
-The date forms refuse no date on account of its size.
+The date forms refuse the same thing: a date whose day number is below 365, which is every date before 1 January 0001, is refused with the same message, because such a date is nearly always a count of days wrapped in `Date`, such as `Date 5` on a trace that begins `AT 0`.
 
 **A day number is not a spreadsheet's numbering, and nothing refuses a number from the wrong one.**
 Excel numbers 30 October 2026 as 46325, and L4 as 740283: for every date from 1 March 1900, [excel-date](excel-date.md)'s numbers are 693,958 smaller than L4's.
@@ -210,8 +214,9 @@ These are the places where the library, or the way it is used, can give a wrong 
 - **The day an act carries is not checked against the time the act is placed at (the number after `AT`).** `PARTY Landlord DOES serve <Monday> AT <Saturday>` is judged on the Monday it carries, and counts.
 - **A holiday list that runs out answers silently.** A calendar says `TRUE` or `FALSE` for every day, so a list for 2026 calls every weekday of 2027 a business day. A holiday module should say which years it covers, as `feiertage.l4` does.
 - **A day number is just a number.** The day-number forms refuse a number below 365, which is what a `#TRACE` that starts `AT 0` produces: a count of days, not a date. They cannot tell a date from a count of days since the contract began, if that count happens to be large, and they cannot tell L4's day numbers from a spreadsheet's (see [above](#day-numbers-for-now-for-the-join)): a spreadsheet's 46325, the Friday 30 October 2026, passes the test and is read as a Saturday.
+- **A date before 1 January 0001 is refused too.** The date forms refuse a date whose day number is below 365, as the day-number forms refuse a number below 365, because a date that early is nearly always a count of days wrapped in `Date`; a genuine date in year 0 or before cannot be used with this library.
 - **The weekend is Saturday and Sunday** in `weekdays only` and `weekdays except`. A Friday and Saturday weekend needs a calendar of your own.
 - **Times of day are not covered.** A fractional day number is rounded down to its day, so "by 5 p.m. on the business day" cannot be written with this library.
 - **A calendar that has no business days is refused** after 366 days in a row with none, rather than searched for ever.
-- **Very large counts run out of room.** `add business days` with a count above about 50,000 (some 190 years of business days) and `business days between` over a span longer than about 200,000 days (some 550 years) stop with `Stack overflow: Recursion depth of 1000000 exceeded`, rather than giving a wrong answer. Measured on 2 December 2026, on the library as it now is, with an installed `l4` that is newer than this tree: 50,000 and 200,000 work; 70,000 and 500,000 do not. The exact point depends on the build.
+- **Very large counts run out of room.** `add business days` with a count above about 50,000 (some 190 years of business days) and `business days between` over a span longer than about 200,000 days (some 550 years) stop with `Stack overflow: Recursion depth of 1000000 exceeded`, rather than giving a wrong answer. Measured on 2 December 2026, on the library as it now is, with an `l4` built that day (`l4 --version` prints `dev`): 50,000 and 200,000 work; 70,000 and 500,000 do not. The exact point depends on the build.
 - **Exports.** A rolled deadline is an anchored `WITHIN`. The BPMN export draws it as a conditional event with a warning, not a timer, and the MLIR/WASM export refuses it: see [what the exports do with an anchor](../regulative/consequences.md#what-the-exports-do-with-an-anchor).
