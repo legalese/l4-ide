@@ -169,7 +169,7 @@ Not changed in slice 1 (D10, M3), but measured, because the brief asked whether 
 - an input written `` `Alpha`.Vehicle `` is published as `{"type": "object"}` with no fields, because `typeNameToParameter` looks the name up by the text as written (`jl4-core/src/L4/FunctionSchema.hs:167-174`);
 - two imported modules that each declare `Vehicle`, each used bare inside its own module: both inputs are published with the first module's fields, and a correct request for the second is refused with "FnObject but expected type is not a known record";
 - `Box OF NUMBER` is published with `content: {"type": "object"}` (smucclaw/l4-ide#1127), and the direct path accepts `"seven"` for that `NUMBER` field and returns `"seven"` as the rule's `NUMBER` answer, status success.
-  Corrected 2026-12-02 (the lead's measurement, not re-run here): the second half is not specific to type parameters.
+  Corrected 2026-12-02 (measured 2026-12-01 and filed as a comment on smucclaw/l4-ide#1007: https://github.com/smucclaw/l4-ide/issues/1007#issuecomment-7324356416; not re-run here): the second half is not specific to type parameters.
   A plain `NUMBER` input and a plain `NUMBER` record field do the same, and a plain `NUMBER` input also accepts `true`; that is the open smucclaw/l4-ide#1007, not part of F4 (§7).
 - a `TIME` is published with `format: "time"` (read, not run: `FunctionSchema.hs:186`).
 
@@ -705,14 +705,14 @@ After PR1, 29 JSON schema goldens must not have moved (50, less the 21 that dang
 
 Measured on 2026-12-01.
 Under M3's ruling they are filed in `smucclaw/l4-ide`, and fixed in PR5 with a service-side row differential.
-As the lead reported on 2026-12-02, and read back from the issue titles that day (state OPEN for each): F1 is #1124, F2 #1125, F3 #1126, F4 #1127 (with a comment on #1007), F5 #1128 (a decoder defect, not the service's) and F6 #1129.
+Filed in `smucclaw/l4-ide` on 2026-12-01 at about 20:15 UTC (creation times, and on 2026-12-02 titles and state, OPEN for each, read back with `gh issue view`): F1 is #1124, F2 #1125, F3 #1126, F4 #1127 (with a comment on #1007), F5 #1128 (a decoder defect, not the service's) and F6 #1129.
 F7, a seventh, is not filed: PR5's designer will measure it, then comment on #1024.
 
 - **F1.** The service publishes a `§`-qualified input type as `{"type": "object"}` with no fields (§1.7).
 - **F2.** Two imported modules that declare one name: the service publishes the wrong fields for one of them and refuses correct requests for it (§1.7).
 - **F3.** The service's schema, in its function listing and in `openapi.json`, lists alternatives that carry data, and the direct path accepts their bare names and builds a value without its fields (§1.3); documented on `TYPICALLY.md:326-328` but not fixed. PR3 also touches this (§3.0).
 - **F4.** The service publishes a field typed by a record's type parameter (`Box OF NUMBER`'s `content`) as `{"type": "object"}`, whatever the type argument is (§1.7; smucclaw/l4-ide#1127).
-  Corrected 2026-12-02: this item said that the direct path accepts `"seven"` for that `NUMBER` field and returns it as the answer, which belongs to no type parameter: a plain `NUMBER` input and a plain `NUMBER` record field do the same, and a plain `NUMBER` input also accepts `true`.
+  Corrected 2026-12-02: this item said that the direct path accepts `"seven"` for that `NUMBER` field and returns it as the answer, which belongs to no type parameter: a plain `NUMBER` input and a plain `NUMBER` record field do the same, and a plain `NUMBER` input also accepts `true` (measured 2026-12-01 and filed as a comment on smucclaw/l4-ide#1007: https://github.com/smucclaw/l4-ide/issues/1007#issuecomment-7324356416; not re-run here).
   That is the open smucclaw/l4-ide#1007, and F4 carries a comment on it, not a claim of it.
 - **F5.** `JSONDECODE` and `l4 batch` misread every parameterised type measured: `Box`, `PAIR`, `Optional a`, `SET` (§1.8). This one is in the decoder, not the service, so it is filed with the others but is not PR5's to fix.
 - **F6.** The service publishes `TIME` as `format: "time"`, with the contradiction of §1.4.
@@ -774,7 +774,7 @@ Consequences in this spec: D6 keeps the tagged `oneOf`; A3 is withdrawn; PR3 is 
 Consequences: D14; slice E1 (`l4 export json-schema`, and `jl4-schema` removed, a visible change labelled NOT RULED there).
 
 **M3. The service's schema, which is the one agents receive.** RULED 2026-12-02, option (b): file the findings now and fix them in a separate pull request with a service-side row differential, source: AskUserQuestion, typed in this session, 2026-12-02 (the lead's session, relayed to the designer).
-Consequences: D10; §7 (being filed); PR5; C2's section 2 stands until PR5 lands.
+Consequences: D10; §7 (filed 2026-12-01T20:15Z: #1124 to #1129); PR5; C2's section 2 stands until PR5 lands.
 
 **M4. The `CLAUDE.md` correction in PR1.** ANSWERED 2026-12-02, option (a), as the lead relayed the owner's word ("Go ahead with M4 as you said"); it is applied, in its own commit on the PR1 branch, and the same over-claim in `jl4/examples/canon/README.md` (two sentences) and the header comment of `etc/sync-canon.mjs` is corrected with it.
 The evidence and options below are as they were when the question was open.
