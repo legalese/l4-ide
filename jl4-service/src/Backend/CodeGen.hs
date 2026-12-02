@@ -428,8 +428,7 @@ maybeConvertedVar name
 -- ----------------------------------------------------------------------------
 
 -- | Check if a type is DEONTIC a b (contract type with two type parameters).
--- The export check accepts such a result, and only such a one, as a contract,
--- with this same test.
+-- The export check refuses such a result, so a deployed function never has one.
 isDeonticType :: Type' Resolved -> Bool
 isDeonticType = isContractResult
 

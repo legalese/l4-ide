@@ -323,20 +323,17 @@ any exported function remain internal assumptions.
 **Only a type with a JSON form can cross the `@export` boundary.** Every
 input (a `GIVEN`, or a referenced `ASSUME`) and the result must be a `NUMBER`,
 `BOOLEAN`, `STRING`, `DATE`, `TIME`, `DATETIME`, a `LIST OF` or `MAYBE` of
-those, or a record or enumeration of those. The one exception is a result
-that is a `DEONTIC` itself (a contract rule): it is published, and
-`jl4-service` evaluates it against a `startTime` and the `events` so far, on
-`/evaluation` only (MCP `tools/call` and batch ignore them). A
-`FUNCTION FROM … TO …`, an `EVENT`, a type variable, and a `DEONTIC` anywhere
-else (an input, or inside a `MAYBE`, `LIST` or `EITHER` result) have no JSON
-form yet, so an `@export` of a rule with one gets a warning at the `@export`
-and is not deployed: `jl4-service` deploys the file's other exports without
-it, naming it in `refusedExports` (a deployment whose every export is refused
-fails). The warning says "its input `x` is a function, and @export does not
-support that yet" (or "its result", or "an EVENT", or "a DEONTIC, a contract
-rule"). `l4 check` still passes, and the rule still evaluates in the editor
-with its `#EVAL` and `#EVALTRACE`. Remove the `@export`, or pass the parts of
-an event as separate inputs and build it inside the rule. Function-typed ASSUMEs also stay uninterpreted at runtime
+those, or a record or enumeration of those. A `FUNCTION FROM … TO …`, an
+`EVENT`, a `DEONTIC` (a contract rule, as an input or as the result) and a type
+variable have no JSON form yet, so an `@export` of a rule with one gets a
+warning at the `@export` and is not deployed: `jl4-service` deploys the file's
+other exports without it, naming it in `refusedExports` (a deployment whose
+every export is refused fails). The warning says "its input `x` is a function,
+and @export does not support that yet" (or "its result", or "an EVENT", or "a
+DEONTIC, a contract rule"). `l4 check` still passes, and the rule still
+evaluates in the editor with its `#EVAL` and `#EVALTRACE`. Remove the
+`@export`, or pass the parts of an event as separate inputs and build it
+inside the rule. Function-typed ASSUMEs also stay uninterpreted at runtime
 (any call fails with a stuck "assumed term" error).
 
 ### `@desc` — document parameters

@@ -1114,7 +1114,9 @@ spec bin = do
           code `shouldBe` ExitSuccess
           sout `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
 
-    it "still runs a rule that returns a DEONTIC" $
+    -- It runs what the service would serve, so it refuses everything the check
+    -- refuses, not only an input that a row cannot hold.
+    it "refuses a rule that returns a DEONTIC, as the service does" $
       withRule
         [ "DECLARE Party IS ONE OF alice, bob"
         , "DECLARE Act IS ONE OF ping, pong"
@@ -1124,12 +1126,10 @@ spec bin = do
         ]
         "[{}]"
         \file rows -> do
-          Output code sout _ <- runL4 bin ["batch", file, "--inputs", rows]
-          code `shouldBe` ExitSuccess
-          sout `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+          Output code sout serr <- runL4 bin ["batch", file, "--inputs", rows]
+          code `shouldBe` ExitFailure 1
+          (sout <> serr) `shouldSatisfy` ("its result is a DEONTIC" `isInfixOf`)
 
-    -- It runs what the service would serve, so it refuses everything the check
-    -- refuses, not only an input that a row cannot hold.
     it "refuses a rule with an EVENT input, as the service does" $
       withRule
         [ "DECLARE Party IS ONE OF alice, bob"

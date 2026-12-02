@@ -472,10 +472,10 @@ exportedFunctionToSummary env ef =
       Nothing -> "unknown"
       Just ty -> prettyTypeForDisplay ty
 
-    -- A contract rule: one whose result is a DEONTIC itself, by the test the
-    -- export check and the service use ('Export.isContractResult'). A DEONTIC
-    -- anywhere else in the result is refused, and the caller leaves refused
-    -- rules out of the summaries.
+    -- A contract rule: one whose result is a DEONTIC itself
+    -- ('Export.isContractResult'). The export check refuses it, and the caller
+    -- leaves refused rules out of the summaries, so this is False for every
+    -- rule the sidebar shows.
     isDeontic' = maybe False Export.isContractResult ef.exportReturnType
 
     -- Structured return schema, mirroring jl4-service's Compiler: only for

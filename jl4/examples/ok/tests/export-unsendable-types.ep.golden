@@ -1,13 +1,12 @@
 -- An @export whose input or result has no JSON form yet gets a warning at the
 -- @export from the export check ("L4.Export"), and is not deployed. The file
 -- still type-checks and passes `l4 check`, so the #EVAL at the end still runs,
--- and the refused contract rule is still evaluated in the editor.
+-- and the refused contract rules are still evaluated in the editor.
 --
 -- The golden holds one warning for each rule below that cannot be sent (an EVENT
--- input, an EVENT result, a MAYBE of a DEONTIC result, a function input), one
--- warning for the GIVEN with no written type, and nothing for `how much is
--- owed`, for `the duty`, whose result is a DEONTIC itself and which the service
--- evaluates as a contract, or for `who acts first`, which builds an EVENT inside
+-- input, an EVENT result, a DEONTIC result, a MAYBE of a DEONTIC result, a
+-- function input), one warning for the GIVEN with no written type, and nothing
+-- for `how much is owed`, or for `who acts first`, which builds an EVENT inside
 -- its body and does not name one.
 -- `how much is owed` comes first because it is the export the schema golden is
 -- about: the rule that can be published. jl4-schema refuses to write a schema for
