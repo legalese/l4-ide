@@ -1,0 +1,81 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+penal-code-cases-seat.l4:24:1-48:
+  assertion satisfied
+penal-code-cases-seat.l4:25:1-71:
+  assertion satisfied
+penal-code-cases-seat.l4:26:1-171:
+  assertion satisfied
+penal-code-cases-seat.l4:27:1-105:
+  assertion satisfied
+penal-code-cases-seat.l4:28:1-104:
+  assertion satisfied
+penal-code-cases-seat.l4:31:1-86:
+  assertion satisfied
+penal-code-cases-seat.l4:32:1-90:
+  assertion satisfied
+penal-code-cases-seat.l4:37:1-91:
+  assertion satisfied
+penal-code-cases-seat.l4:38:1-89:
+  assertion satisfied
+penal-code-cases-seat.l4:41:1-111:
+  assertion satisfied
+penal-code-cases-seat.l4:42:1-116:
+  assertion satisfied
+penal-code-cases-seat.l4:43:1-202:
+  assertion satisfied
+penal-code-cases-seat.l4:48:1-63:
+  assertion satisfied
+penal-code-cases-seat.l4:49:1-63:
+  assertion satisfied
+penal-code-cases-seat.l4:50:1-88:
+  assertion satisfied
+penal-code-cases-seat.l4:53:1-59:
+  assertion satisfied
+penal-code-cases-seat.l4:54:1-90:
+  assertion satisfied
+penal-code-cases-seat.l4:57:1-59:
+  assertion satisfied
+penal-code-cases-seat.l4:58:1-69:
+  assertion satisfied
+penal-code-cases-seat.l4:59:1-81:
+  assertion satisfied
+penal-code-cases-seat.l4:60:1-105:
+  assertion satisfied
+penal-code-cases-seat.l4:61:1-98:
+  assertion satisfied
+penal-code-cases-seat.l4:62:1-99:
+  assertion satisfied
+penal-code-cases-seat.l4:63:1-131:
+  assertion satisfied
+penal-code-cases-seat.l4:66:1-88:
+  assertion satisfied
+penal-code-cases-seat.l4:67:1-96:
+  assertion satisfied
+penal-code-cases-seat.l4:68:1-107:
+  assertion satisfied
+penal-code-cases-seat.l4:69:1-114:
+  assertion satisfied
+penal-code-cases-seat.l4:74:1-56:
+  assertion satisfied
+penal-code-cases-seat.l4:75:1-78:
+  assertion satisfied
+penal-code-cases-seat.l4:76:1-97:
+  assertion satisfied
+penal-code-cases-seat.l4:77:1-135:
+  assertion satisfied
+penal-code-cases-seat.l4:80:1-103:
+  assertion satisfied
+penal-code-cases-seat.l4:81:1-112:
+  assertion satisfied
+penal-code-cases-seat.l4:82:1-106:
+  assertion satisfied
+penal-code-cases-seat.l4:83:1-93:
+  assertion satisfied
+penal-code-cases-seat.l4:88:1-92:
+  assertion satisfied
+penal-code-cases-seat.l4:89:1-95:
+  assertion satisfied
+penal-code-cases-seat.l4:90:1-86:
+  assertion satisfied

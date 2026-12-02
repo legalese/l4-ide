@@ -1,5 +1,6 @@
 IMPORT prelude
 IMPORT daydate
+IMPORT `ymd-shim`
 IMPORT `family-domain`
 
 § `Guardianship of Infants Act 1934`
@@ -292,7 +293,7 @@ DECIDE `the guardian has been removed from his guardianship by the court` IF
 GIVEN guardian IS A Guardian
 GIVETH A BOOLEAN
 DECIDE `the guardian is able and willing to act and has not been removed` IF
-        NOT `the guardian is dead or refuses to act` guardian
+        (NOT `the guardian is dead or refuses to act` guardian)
     AND NOT `the guardian has been removed from his guardianship by the court` guardian
 
 @ref Guardianship of Infants Act 1934 ss 16(1), 17, 18(1) -- "A guardian of the property of an infant"; s 15(1) -- "the guardian of an infant’s property"
@@ -2625,19 +2626,19 @@ DECIDE `a GIA infant` IS Infant WITH
 
 §§§ `The people`
 
-`Tan Boon Huat, the father`      MEANS `a GIA person` "Tan Boon Huat" "father"  (`died on` (YMD 2020 3 4)) NOTHING NOTHING
+`Tan Boon Huat, the father`      MEANS `a GIA person` "Tan Boon Huat" "father"  (`died on` (YearMonthDay 2020 3 4)) NOTHING NOTHING
 `Tan Boon Huat, still living`    MEANS `a GIA person` "Tan Boon Huat" "father"  `living` NOTHING NOTHING
 `Tan Boon Huat, died undated`    MEANS `a GIA person` "Tan Boon Huat" "father"  `dead, the date of death not known` NOTHING NOTHING
-`Tan Boon Huat, died first`      MEANS `a GIA person` "Tan Boon Huat" "father"  (`died on` (YMD 2018 2 2)) NOTHING NOTHING
+`Tan Boon Huat, died first`      MEANS `a GIA person` "Tan Boon Huat" "father"  (`died on` (YearMonthDay 2018 2 2)) NOTHING NOTHING
 `Lai Peng, the mother`           MEANS `a GIA person` "Lai Peng"      "mother"  `living` NOTHING NOTHING
-`Lai Peng, died second`          MEANS `a GIA person` "Lai Peng"      "mother"  (`died on` (YMD 2024 11 11)) NOTHING NOTHING
-`Wei Ming, the infant`           MEANS `a GIA person` "Wei Ming"      "infant"  `living` (JUST (YMD 2012 7 19)) (JUST (YMD 2033 7 19))
-`Wei Ming, majority date not in evidence` MEANS `a GIA person` "Wei Ming" "infant" `living` (JUST (YMD 2012 7 19)) NOTHING
+`Lai Peng, died second`          MEANS `a GIA person` "Lai Peng"      "mother"  (`died on` (YearMonthDay 2024 11 11)) NOTHING NOTHING
+`Wei Ming, the infant`           MEANS `a GIA person` "Wei Ming"      "infant"  `living` (JUST (YearMonthDay 2012 7 19)) (JUST (YearMonthDay 2033 7 19))
+`Wei Ming, majority date not in evidence` MEANS `a GIA person` "Wei Ming" "infant" `living` (JUST (YearMonthDay 2012 7 19)) NOTHING
 `Lim Kok Wah, appointed by the father`    MEANS `a GIA person` "Lim Kok Wah" "lim"   `living` NOTHING NOTHING
-`Lim Kok Wah, dead`                       MEANS `a GIA person` "Lim Kok Wah" "lim"   (`died on` (YMD 2021 5 5)) NOTHING NOTHING
+`Lim Kok Wah, dead`                       MEANS `a GIA person` "Lim Kok Wah" "lim"   (`died on` (YearMonthDay 2021 5 5)) NOTHING NOTHING
 `Siti, appointed by the mother`           MEANS `a GIA person` "Siti"        "siti"  `living` NOTHING NOTHING
 `Rajan, appointed by the court`           MEANS `a GIA person` "Rajan"       "rajan" `living` NOTHING NOTHING
-`Rajan, dead`                             MEANS `a GIA person` "Rajan"       "rajan" (`died on` (YMD 2023 6 6)) NOTHING NOTHING
+`Rajan, dead`                             MEANS `a GIA person` "Rajan"       "rajan" (`died on` (YearMonthDay 2023 6 6)) NOTHING NOTHING
 -- A SECOND APPOINTEE OF THE FATHER'S. s 6(1)'s second sentence is written for
 -- "the guardian or guardians", and until this person existed no file had two
 -- appointees of one parent, so the plural was never run.
@@ -2646,11 +2647,11 @@ DECIDE `a GIA infant` IS Infant WITH
 -- other pair of deaths in this file has the father dying first, so until this
 -- person existed `the later of the two deaths` was never once answered with
 -- its FIRST argument and could have returned the wrong parent unnoticed.
-`Lai Peng, died before the father`        MEANS `a GIA person` "Lai Peng"      "mother" (`died on` (YMD 2019 1 1)) NOTHING NOTHING
+`Lai Peng, died before the father`        MEANS `a GIA person` "Lai Peng"      "mother" (`died on` (YearMonthDay 2019 1 1)) NOTHING NOTHING
 -- The same day as `Tan Boon Huat, died first`, so that s 7(6)'s "surviving
 -- parent" has no answer for the second of the two reasons the standing type
 -- names -- two deaths on one day, rather than a date not known.
-`Lai Peng, died the same day as the father` MEANS `a GIA person` "Lai Peng"  "mother" (`died on` (YMD 2018 2 2)) NOTHING NOTHING
+`Lai Peng, died the same day as the father` MEANS `a GIA person` "Lai Peng"  "mother" (`died on` (YearMonthDay 2018 2 2)) NOTHING NOTHING
 
 §§§ `The guardians`
 
@@ -3440,17 +3441,17 @@ DECIDE `a GIA infant` IS Infant WITH
 -- birth and an age the CALLER names, which is where the number visibly
 -- enters. Wei Ming was born 19 July 2012 and his construed majority date is
 -- 19 July 2033.
-#ASSERT `the person is an infant on the date in question` `Wei Ming, the infant` (YMD 2026 8 26) EQUALS JUST TRUE
-#ASSERT `the person is an infant on the date in question` `Wei Ming, the infant` (YMD 2035 1 1)  EQUALS JUST FALSE
+#ASSERT `the person is an infant on the date in question` `Wei Ming, the infant` (YearMonthDay 2026 8 26) EQUALS JUST TRUE
+#ASSERT `the person is an infant on the date in question` `Wei Ming, the infant` (YearMonthDay 2035 1 1)  EQUALS JUST FALSE
 -- THE BOUNDARY, both sides and on it: infancy is `LESS THAN` the date of
 -- majority, so he is an infant on the day before and is not on the day
 -- itself.
-#ASSERT `the person is an infant on the date in question` `Wei Ming, the infant` (YMD 2033 7 18) EQUALS JUST TRUE
-#ASSERT `the person is an infant on the date in question` `Wei Ming, the infant` (YMD 2033 7 19) EQUALS JUST FALSE
+#ASSERT `the person is an infant on the date in question` `Wei Ming, the infant` (YearMonthDay 2033 7 18) EQUALS JUST TRUE
+#ASSERT `the person is an infant on the date in question` `Wei Ming, the infant` (YearMonthDay 2033 7 19) EQUALS JUST FALSE
 -- NOTHING means the majority date is not in evidence, not that he is of age.
-#ASSERT `the person is an infant on the date in question` `Wei Ming, majority date not in evidence` (YMD 2026 8 26) EQUALS NOTHING
-#ASSERT `the date on which the person attains the age of majority, computed from the date of birth` `Wei Ming, the infant` 21 EQUALS JUST (YMD 2033 7 19)
-#ASSERT `the date on which the person attains the age of majority, computed from the date of birth` `Wei Ming, the infant` 18 EQUALS JUST (YMD 2030 7 19)
+#ASSERT `the person is an infant on the date in question` `Wei Ming, majority date not in evidence` (YearMonthDay 2026 8 26) EQUALS NOTHING
+#ASSERT `the date on which the person attains the age of majority, computed from the date of birth` `Wei Ming, the infant` 21 EQUALS JUST (YearMonthDay 2033 7 19)
+#ASSERT `the date on which the person attains the age of majority, computed from the date of birth` `Wei Ming, the infant` 18 EQUALS JUST (YearMonthDay 2030 7 19)
 -- No date of birth recorded, so no majority date can be computed.
 #ASSERT `the date on which the person attains the age of majority, computed from the date of birth` `Lai Peng, the mother` 21 EQUALS NOTHING
 
@@ -4435,22 +4436,22 @@ DECIDE `a GIA infant` IS Infant WITH
 -- 19 July 2012 and his construed majority date is 19 July 2033; the guardians
 -- his facts produce are the mother and Lim, which is what
 -- `the persons who are guardians of the infant` answers unconditionally above.
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, the father having died leaving a testamentary guardian` (YMD 2026 8 26) EQUALS `the person is an infant on that date, and the guardians of the infant are` (LIST "mother", "lim")
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, the father having died leaving a testamentary guardian` (YearMonthDay 2026 8 26) EQUALS `the person is an infant on that date, and the guardians of the infant are` (LIST "mother", "lim")
 -- THE BOUNDARY, from both sides, the same day either side of it as the
 -- infancy predicate's own assertions above.
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, the father having died leaving a testamentary guardian` (YMD 2033 7 18) EQUALS `the person is an infant on that date, and the guardians of the infant are` (LIST "mother", "lim")
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, the father having died leaving a testamentary guardian` (YMD 2033 7 19) EQUALS `the person has attained the age of majority on that date, so this Act has no infant to govern`
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, the father having died leaving a testamentary guardian` (YearMonthDay 2033 7 18) EQUALS `the person is an infant on that date, and the guardians of the infant are` (LIST "mother", "lim")
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, the father having died leaving a testamentary guardian` (YearMonthDay 2033 7 19) EQUALS `the person has attained the age of majority on that date, so this Act has no infant to govern`
 -- THE CASE THE AUDIT NAMED: a person of full age in an `Infant` record. The
 -- sections above still make the mother his guardian -- they never ask -- and
 -- this is the decision that objects.
 #ASSERT `the persons who are guardians of the infant` `Wei Ming, the father having died leaving a testamentary guardian` EQUALS LIST "mother", "lim"
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, the father having died leaving a testamentary guardian` (YMD 2035 1 1) EQUALS `the person has attained the age of majority on that date, so this Act has no infant to govern`
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, the father having died leaving a testamentary guardian` (YearMonthDay 2035 1 1) EQUALS `the person has attained the age of majority on that date, so this Act has no infant to govern`
 -- THE THIRD OUTCOME, which is where this Act parts from
 -- probate-administration-act.l4: the same silence that Act folds to FALSE is
 -- reported here as an answer of its own, on the same date at which the infant
 -- with a majority date is plainly an infant.
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, majority date not in evidence, the father having died leaving a testamentary guardian` (YMD 2026 8 26) EQUALS `whether the person is an infant on that date cannot be determined, the date on which he attains the age of majority not being in evidence`
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, majority date not in evidence, the father having died leaving a testamentary guardian` (YMD 2035 1 1) EQUALS `whether the person is an infant on that date cannot be determined, the date on which he attains the age of majority not being in evidence`
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, majority date not in evidence, the father having died leaving a testamentary guardian` (YearMonthDay 2026 8 26) EQUALS `whether the person is an infant on that date cannot be determined, the date on which he attains the age of majority not being in evidence`
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Wei Ming, majority date not in evidence, the father having died leaving a testamentary guardian` (YearMonthDay 2035 1 1) EQUALS `whether the person is an infant on that date cannot be determined, the date on which he attains the age of majority not being in evidence`
 
 -- THE INTEGRITY CHECK. Every guardian in the ordinary fixtures is recorded
 -- against "infant", which is Wei Ming's own reference, so the check passes on

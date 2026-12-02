@@ -175,8 +175,8 @@
     "recovery point and the ways back are recorded in the spec."
   ],
   "repo": "legalese/commons",
-  "sha": "2ae4fee7de476e20abae86f87d2d8e745bb18ae4",
-  "ref": "rebless-json-schema-defs-at-pin",
+  "sha": "88cc8aab98e57c70b400affbdd7a1f3d49bbf4bf",
+  "ref": "main",
   "pinned": "2026-12-02",
   "blessed": [
     {

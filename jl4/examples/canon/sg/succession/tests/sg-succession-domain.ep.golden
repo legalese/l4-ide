@@ -1,6 +1,14 @@
 IMPORT prelude
 IMPORT daydate
 
+-- Returned to Commons 2026-10-21: the stable l4 (1.6.98) daydate has no YMD;
+-- this local shim is the lenient Date in ISO argument order.
+GIVEN y IS A NUMBER
+      m IS A NUMBER
+      d IS A NUMBER
+GIVETH A DATE
+YearMonthDay y m d MEANS Date d m y -- renamed from YMD so it cannot collide with the YMD in newer daydate libraries; see docs/ENCODING-GUIDE.md section 5
+
 § `Singapore succession — the shared domain`
 
 -- ===========================================================================
@@ -190,8 +198,11 @@ DECLARE Case
 -- Both defaults are TRUE: both take the stirpital reading, which is the one the
 -- fork register records as `live`.
 DECLARE Interpretation
-    HAS `stirpital division starts at the child generation` IS A BOOLEAN TYPICALLY TRUE
-        `a sibling's children take per stirpes`             IS A BOOLEAN TYPICALLY TRUE
+    HAS `stirpital division starts at the child generation` IS A BOOLEAN -- TYPICALLY TRUE
+        `a sibling's children take per stirpes`             IS A BOOLEAN -- TYPICALLY TRUE
+-- Returned to Commons 2026-10-21: the stable l4 (1.6.98) has no TYPICALLY on a
+-- field, so both defaults are kept above as comments; `the orthodox reading`
+-- below sets both fields to TRUE explicitly, so no answer changes.
 
 -- The reading this corpus takes unless a caller says otherwise. Fork-register
 -- entries F1 and F3 carry the argument for each arm.

@@ -1,5 +1,6 @@
 IMPORT prelude
 IMPORT daydate
+IMPORT `ymd-shim`
 IMPORT `family-domain`
 
 § `Intestate Succession Act 1967`
@@ -448,7 +449,7 @@ GIVETH A Money
 -- is reported as a domain gap for the corpus, not repaired here.
 
 @ref Intestate Succession Act 1967 s 5 — "If a person dies intestate after 2 June 1967"
-`2 June 1967` MEANS YMD 1967 6 2
+`2 June 1967` MEANS YearMonthDay 1967 6 2
 
 @ref Intestate Succession Act 1967 s 5 — "he being at the time of his death —"
 -- The moment every survivorship question in the Act is asked from. NOTHING
@@ -534,7 +535,7 @@ GIVEN `the deceased person` IS A `Deceased person`
 GIVETH A BOOLEAN
 DECIDE `section 5(b) — domiciled outside Singapore and possessed beneficially of immovable property situated in Singapore` IF
         "domiciled outside Singapore"
-    ... NOT `the deceased person`'s `domiciled in Singapore at the time of his death`
+    ... (NOT `the deceased person`'s `domiciled in Singapore at the time of his death`)
     AND "and possessed beneficially of immovable property situated in Singapore"
     ... `the immovable property situated in Singapore, possessed beneficially` `the deceased person` GREATER THAN 0
 
@@ -1074,7 +1075,7 @@ DECIDE `rule 1 — an intestate dies leaving a surviving spouse, no issue and no
         "leaving a surviving spouse"
     ... `the intestate leaves a surviving spouse` `the deceased person`
     AND "no issue"
-    ... NOT `the intestate leaves issue` `the deceased person`
+    ... (NOT `the intestate leaves issue` `the deceased person`)
     AND "and no parent"
     ... null (`the parents of the intestate who survive him` `the deceased person`)
 
@@ -1094,7 +1095,7 @@ DECIDE `rule 4 — an intestate dies leaving a surviving spouse and no issue but
         "leaving a surviving spouse"
     ... `the intestate leaves a surviving spouse` `the deceased person`
     AND "and no issue"
-    ... NOT `the intestate leaves issue` `the deceased person`
+    ... (NOT `the intestate leaves issue` `the deceased person`)
     AND "but a parent or parents"
     ... NOT null (`the parents of the intestate who survive him` `the deceased person`)
 
@@ -1182,7 +1183,7 @@ GIVEN `the deceased person` IS A `Deceased person`
 GIVETH A BOOLEAN
 DECIDE `rule 5 — there are no descendants, and there are a parent or parents of the intestate` IF
         "If there are no descendants"
-    ... NOT `there are descendants` `the deceased person`
+    ... (NOT `there are descendants` `the deceased person`)
     AND "the parent or parents of the intestate"
     ... NOT null (`the parents of the intestate who survive him` `the deceased person`)
 
@@ -1224,9 +1225,9 @@ GIVEN `the deceased person` IS A `Deceased person`
 GIVETH A BOOLEAN
 DECIDE `rule 6 — there are no surviving spouse, descendants or parents` IF
         "no surviving spouse"
-    ... NOT `the intestate leaves a surviving spouse` `the deceased person`
+    ... (NOT `the intestate leaves a surviving spouse` `the deceased person`)
     AND "descendants"
-    ... NOT `there are descendants` `the deceased person`
+    ... (NOT `there are descendants` `the deceased person`)
     AND "or parents"
     ... null (`the parents of the intestate who survive him` `the deceased person`)
 
@@ -1338,7 +1339,7 @@ GIVETH A LIST OF Entitlement
 GIVEN `the deceased person` IS A `Deceased person`
 GIVETH A LIST OF Entitlement
 `rule 6 — the entitlements of the brothers and sisters and the children of deceased brothers or sisters` MEANS
-    IF       NOT `rule 6 — there are no surviving spouse, descendants or parents` `the deceased person`
+    IF       (NOT `rule 6 — there are no surviving spouse, descendants or parents` `the deceased person`)
          OR  count `the stocks` EQUALS 0
     THEN EMPTY
     ELSE concat (map `the takers of one stock` `the stocks`)
@@ -2434,7 +2435,7 @@ GIVETH AN Infant
 `Clara` MEANS `living, childless` "Clara"
 `Daniel` MEANS `living, childless` "Daniel"
 `Aaron` MEANS
-    `who died on` "Aaron" (YMD 2024 3 1)
+    `who died on` "Aaron" (YearMonthDay 2024 3 1)
         (LIST (`an ISA legitimate child` `Clara`), (`an ISA legitimate child` `Daniel`))
 
 `case 1 — a surviving spouse and issue` MEANS
@@ -2484,15 +2485,15 @@ GIVETH AN Infant
 -- quarter that would have been Ismail's. That second recursion is Proviso
 -- No. (2)'s "remotest degree" doing its work.
 `Jia` MEANS `living, childless` "Jia"
-`the ISA Ismail` MEANS `who died on` "Ismail" (YMD 2022 1 1) (LIST (`an ISA legitimate child` `Jia`))
+`the ISA Ismail` MEANS `who died on` "Ismail" (YearMonthDay 2022 1 1) (LIST (`an ISA legitimate child` `Jia`))
 `Hana` MEANS `living, childless` "Hana"
 `Gopal` MEANS
-    `who died on` "Gopal" (YMD 2020 5 5)
+    `who died on` "Gopal" (YearMonthDay 2020 5 5)
         (LIST (`an ISA legitimate child` `Hana`), (`an ISA legitimate child` `the ISA Ismail`))
-`Kumar` MEANS `who died on` "Kumar" (YMD 2019 3 3) EMPTY
+`Kumar` MEANS `who died on` "Kumar" (YearMonthDay 2019 3 3) EMPTY
 `Fatimah` MEANS `living, childless` "Fatimah"
 `Elias` MEANS
-    `who died on` "Elias" (YMD 2024 1 1)
+    `who died on` "Elias" (YearMonthDay 2024 1 1)
         (LIST (`an ISA legitimate child` `Fatimah`), (`an ISA legitimate child` `Gopal`), (`an ISA legitimate child` `Kumar`))
 
 `case 2 — per stirpes to the remotest degree` MEANS
@@ -2502,8 +2503,8 @@ GIVETH AN Infant
 
 -- AMBIGUITY A13 asserted, not merely argued: Kumar died childless and is NOT a
 -- stock, so the halves are halves and not thirds.
-#ASSERT NOT `rule 3 — this child is a stock which takes, in his own right or through those who legally represent him` (`an ISA legitimate child` `Kumar`) (JUST (YMD 2024 1 1))
-#ASSERT     `rule 3 — this child is a stock which takes, in his own right or through those who legally represent him` (`an ISA legitimate child` `Gopal`) (JUST (YMD 2024 1 1))
+#ASSERT NOT `rule 3 — this child is a stock which takes, in his own right or through those who legally represent him` (`an ISA legitimate child` `Kumar`) (JUST (YearMonthDay 2024 1 1))
+#ASSERT     `rule 3 — this child is a stock which takes, in his own right or through those who legally represent him` (`an ISA legitimate child` `Gopal`) (JUST (YearMonthDay 2024 1 1))
 #ASSERT `the distribution, read out` `case 2 — per stirpes to the remotest degree` EQUALS LIST "Fatimah takes 0.5", "Hana takes 0.25", "Jia takes 0.25"
 #ASSERT `the total of the shares distributed` `case 2 — per stirpes to the remotest degree` EQUALS 1
 
@@ -2511,7 +2512,7 @@ GIVETH AN Infant
 
 -- "the spouse shall be entitled to the whole of the estate."
 `Marcus` MEANS `living, childless` "Marcus"
-`Lina` MEANS `who died on` "Lina" (YMD 2023 7 4) EMPTY
+`Lina` MEANS `who died on` "Lina" (YearMonthDay 2023 7 4) EMPTY
 `case 3 — a surviving spouse, no issue and no parent` MEANS
     `an ISA deceased person` `Lina`
         (`an ISA family` (LIST (`a subsisting marriage to` `Marcus`)) NOTHING NOTHING EMPTY EMPTY EMPTY)
@@ -2535,7 +2536,7 @@ GIVETH AN Infant
 `Omar` MEANS `living, childless` "Omar"
 `Nadia's father` MEANS `living, childless` "Nadia's father"
 `Nadia's mother` MEANS `living, childless` "Nadia's mother"
-`Nadia` MEANS `who died on` "Nadia" (YMD 2024 2 2) EMPTY
+`Nadia` MEANS `who died on` "Nadia" (YearMonthDay 2024 2 2) EMPTY
 `case 4 — a surviving spouse, no issue, two parents` MEANS
     `an ISA deceased person` `Nadia`
         (`an ISA family` (LIST (`a subsisting marriage to` `Omar`))
@@ -2600,8 +2601,8 @@ GIVETH AN Infant
 -- one — and the predeceased father is not counted among "the parent or
 -- parents", which is AMBIGUITY A10.
 `Priya's mother` MEANS `living, childless` "Priya's mother"
-`Priya's father` MEANS `who died on` "Priya's father" (YMD 2010 1 1) EMPTY
-`Priya` MEANS `who died on` "Priya" (YMD 2024 4 4) EMPTY
+`Priya's father` MEANS `who died on` "Priya's father" (YearMonthDay 2010 1 1) EMPTY
+`Priya` MEANS `who died on` "Priya" (YearMonthDay 2024 4 4) EMPTY
 `case 5 — no spouse, no descendants, one surviving parent` MEANS
     `an ISA deceased person` `Priya`
         (`an ISA family` EMPTY (JUST `Priya's father`) (JUST `Priya's mother`) EMPTY EMPTY EMPTY)
@@ -2641,11 +2642,11 @@ GIVETH AN Infant
 `Wira` MEANS `living, childless` "Wira"
 `Salim` MEANS `living, childless` "Salim"
 `Tan` MEANS
-    `who died on` "Tan" (YMD 2021 6 6)
+    `who died on` "Tan" (YearMonthDay 2021 6 6)
         (LIST (`an ISA legitimate child` `Uma`),
               (`an ISA legitimate child` `Vik`),
               (`a child neither legitimate nor adopted` `Wira`))
-`the ISA Rahim` MEANS `who died on` "Rahim" (YMD 2024 5 5) EMPTY
+`the ISA Rahim` MEANS `who died on` "Rahim" (YearMonthDay 2024 5 5) EMPTY
 `case 6 — brothers and sisters and the children of a deceased sister` MEANS
     `an ISA deceased person` `the ISA Rahim`
         (`an ISA family` EMPTY NOTHING NOTHING
@@ -2658,7 +2659,7 @@ GIVETH AN Infant
 -- s 3 filters the representatives: three of Tan's children survive and two of
 -- them are "children" within the meaning of this Act.
 #ASSERT count (`Tan`'s `children`) EQUALS 3
-#ASSERT count (`rule 6 — the children of a deceased brother or sister who take according to their stocks` (`of the whole blood,` `Tan`) (JUST (YMD 2024 5 5))) EQUALS 2
+#ASSERT count (`rule 6 — the children of a deceased brother or sister who take according to their stocks` (`of the whole blood,` `Tan`) (JUST (YearMonthDay 2024 5 5))) EQUALS 2
 #ASSERT NOT `section 3 — a “child” within the meaning of this Act` (`a child neither legitimate nor adopted` `Wira`)
 -- Rules 7 and 8 are shut out, but note WHY, because these two assertions are
 -- OVER-DETERMINED on these facts and cannot stand as the test of the ladder.
@@ -2798,7 +2799,7 @@ GIVETH AN Infant
 `Halimah` MEANS `living, childless` "Halimah"
 `Sofia` MEANS `living, childless` "Sofia"
 `Idris` MEANS `living, childless` "Idris"
-`the ISA Tariq` MEANS `who died on` "Tariq" (YMD 2024 8 8) (LIST (`an ISA legitimate child` `Idris`))
+`the ISA Tariq` MEANS `who died on` "Tariq" (YearMonthDay 2024 8 8) (LIST (`an ISA legitimate child` `Idris`))
 `case 11 — two surviving wives and one child` MEANS
     `an ISA deceased person` `the ISA Tariq`
         (`an ISA family` (LIST (`a subsisting marriage to` `Halimah`), (`a subsisting marriage to` `Sofia`))
@@ -2843,21 +2844,21 @@ GIVETH AN Infant
 -- the section and this Act distributes nothing. The word is "after", so the
 -- comparison is STRICT: a death ON 2 June 1967 is outside it too, and a death
 -- on 3 June 1967 is within it. All three are asserted.
-`Cheng` MEANS `who died on` "Cheng" (YMD 1965 1 1) EMPTY
+`Cheng` MEANS `who died on` "Cheng" (YearMonthDay 1965 1 1) EMPTY
 `case 13 — a death before the Act commenced` MEANS
     `an ISA deceased person` `Cheng`
         (`an ISA family` (LIST (`a subsisting marriage to` `Beatrice`)) NOTHING NOTHING EMPTY EMPTY EMPTY)
         `a Singapore estate of one million after expenses`
         NOTHING TRUE FALSE
 
-`Cheng, dying on the day of commencement` MEANS `who died on` "Cheng" (YMD 1967 6 2) EMPTY
+`Cheng, dying on the day of commencement` MEANS `who died on` "Cheng" (YearMonthDay 1967 6 2) EMPTY
 `case 13a — a death on 2 June 1967` MEANS
     `an ISA deceased person` `Cheng, dying on the day of commencement`
         (`an ISA family` (LIST (`a subsisting marriage to` `Beatrice`)) NOTHING NOTHING EMPTY EMPTY EMPTY)
         `a Singapore estate of one million after expenses`
         NOTHING TRUE FALSE
 
-`Cheng, dying the day after commencement` MEANS `who died on` "Cheng" (YMD 1967 6 3) EMPTY
+`Cheng, dying the day after commencement` MEANS `who died on` "Cheng" (YearMonthDay 1967 6 3) EMPTY
 `case 13b — a death on 3 June 1967` MEANS
     `an ISA deceased person` `Cheng, dying the day after commencement`
         (`an ISA family` (LIST (`a subsisting marriage to` `Beatrice`)) NOTHING NOTHING EMPTY EMPTY EMPTY)
@@ -2884,7 +2885,7 @@ GIVETH AN Infant
 -- (ii) Domiciled outside Singapore with immovable property in Singapore: limb
 --     (b) is satisfied, and the fund is that immovable property less the
 --     expenses — $500,000 less $200,000, and NOT the movables beside it.
-`Dinesh` MEANS `who died on` "Dinesh" (YMD 2024 9 9) (LIST (`an ISA legitimate child` `Clara`))
+`Dinesh` MEANS `who died on` "Dinesh" (YearMonthDay 2024 9 9) (LIST (`an ISA legitimate child` `Clara`))
 `case 14 — domiciled abroad, only movables in Singapore` MEANS
     `an ISA deceased person` `Dinesh` `no family in evidence`
         (`an ISA estate` 900_000 0 0 0 200_000 0 0 0)
@@ -3107,11 +3108,11 @@ GIVETH AN Infant
 -- conceived after the death and is outside both classes s 6(a) names, so he
 -- does not take. The estate is therefore divided between Esther and one child
 -- born in the lifetime — one half each — and not three ways.
-`Esther` MEANS `an ISA person` "Esther" `living` (JUST (YMD 2024 10 1)) TRUE 0 EMPTY
-`the ISA Farid` MEANS `an ISA person` "Farid" `living` (JUST (YMD 2025 8 1)) FALSE 0 EMPTY
-`the ISA Gita` MEANS `an ISA person` "Gita" `living` (JUST (YMD 2001 4 4)) FALSE 0 EMPTY
+`Esther` MEANS `an ISA person` "Esther" `living` (JUST (YearMonthDay 2024 10 1)) TRUE 0 EMPTY
+`the ISA Farid` MEANS `an ISA person` "Farid" `living` (JUST (YearMonthDay 2025 8 1)) FALSE 0 EMPTY
+`the ISA Gita` MEANS `an ISA person` "Gita" `living` (JUST (YearMonthDay 2001 4 4)) FALSE 0 EMPTY
 `Hakim` MEANS
-    `who died on` "Hakim" (YMD 2024 3 1)
+    `who died on` "Hakim" (YearMonthDay 2024 3 1)
         (LIST (`an ISA legitimate child` `the ISA Gita`), (`an ISA legitimate child` `Esther`), (`an ISA legitimate child` `the ISA Farid`))
 `case 17 — a child conceived in the womb and a child conceived after the death` MEANS
     `an ISA deceased person` `Hakim` `no family in evidence`
@@ -3130,9 +3131,9 @@ GIVETH AN Infant
 -- deceased` are flat lists with no paternal/maternal split — which is why
 -- there is nothing else here to assert.
 #ASSERT `section 6(a) — there shall be no distinction between those related through his father and those related through his mother`
-#ASSERT     `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Esther` (JUST (YMD 2024 3 1))
-#ASSERT NOT `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `the ISA Farid` (JUST (YMD 2024 3 1))
-#ASSERT     `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `the ISA Gita` (JUST (YMD 2024 3 1))
+#ASSERT     `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Esther` (JUST (YearMonthDay 2024 3 1))
+#ASSERT NOT `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `the ISA Farid` (JUST (YearMonthDay 2024 3 1))
+#ASSERT     `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `the ISA Gita` (JUST (YearMonthDay 2024 3 1))
 #ASSERT `the distribution, read out` `case 17 — a child conceived in the womb and a child conceived after the death` EQUALS LIST "Gita takes 0.5", "Esther takes 0.5"
 #ASSERT `the total of the shares distributed` `case 17 — a child conceived in the womb and a child conceived after the death` EQUALS 1
 
@@ -3152,7 +3153,7 @@ GIVETH AN Infant
 -- Rahim died 2024-05-05. Under the reading taken, the posthumously-conceived
 -- brother is outside s 6(a)'s classes, rule 6's class of stocks is therefore
 -- empty, and with no grandparents and no uncles the estate falls to rule 9.
-`Jamal, born after Rahim died` MEANS `an ISA person` "Jamal" `living` (JUST (YMD 2025 1 1)) FALSE 0 EMPTY
+`Jamal, born after Rahim died` MEANS `an ISA person` "Jamal" `living` (JUST (YearMonthDay 2025 1 1)) FALSE 0 EMPTY
 `case 17a — a brother conceived after the intestate's death` MEANS
     `an ISA deceased person` `the ISA Rahim`
         (`an ISA family` EMPTY NOTHING NOTHING
@@ -3161,10 +3162,10 @@ GIVETH AN Infant
         `a Singapore estate of one million after expenses`
         NOTHING TRUE FALSE
 
-#ASSERT NOT `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Jamal, born after Rahim died` (JUST (YMD 2024 5 5))
+#ASSERT NOT `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Jamal, born after Rahim died` (JUST (YearMonthDay 2024 5 5))
 -- He is alive, so it is s 6(a) and not survivorship that keeps him out.
-#ASSERT `the person survives the intestate` `Jamal, born after Rahim died` (JUST (YMD 2024 5 5))
-#ASSERT NOT `the person survives the intestate and is within the classes section 6(a) names` `Jamal, born after Rahim died` (JUST (YMD 2024 5 5))
+#ASSERT `the person survives the intestate` `Jamal, born after Rahim died` (JUST (YearMonthDay 2024 5 5))
+#ASSERT NOT `the person survives the intestate and is within the classes section 6(a) names` `Jamal, born after Rahim died` (JUST (YearMonthDay 2024 5 5))
 #ASSERT null (`rule 6 — the stocks of brothers and sisters between which the estate is shared in equal portions` `case 17a — a brother conceived after the intestate's death`)
 #ASSERT `rule 9 — in default of distribution under rules 1 to 8` `case 17a — a brother conceived after the intestate's death`
 #ASSERT `the distribution, read out` `case 17a — a brother conceived after the intestate's death` EQUALS LIST "the Government takes 1"
@@ -3174,7 +3175,7 @@ GIVETH AN Infant
 -- in the womb at the date of the death and subsequently born alive, IS within
 -- s 6(a) and takes the whole. The fact that distinguishes him is the only one
 -- that differs.
-`Jamal, conceived before Rahim died` MEANS `an ISA person` "Jamal" `living` (JUST (YMD 2025 1 1)) TRUE 0 EMPTY
+`Jamal, conceived before Rahim died` MEANS `an ISA person` "Jamal" `living` (JUST (YearMonthDay 2025 1 1)) TRUE 0 EMPTY
 `case 17b — a brother conceived in the womb at the intestate's death` MEANS
     `an ISA deceased person` `the ISA Rahim`
         (`an ISA family` EMPTY NOTHING NOTHING
@@ -3183,7 +3184,7 @@ GIVETH AN Infant
         `a Singapore estate of one million after expenses`
         NOTHING TRUE FALSE
 
-#ASSERT `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Jamal, conceived before Rahim died` (JUST (YMD 2024 5 5))
+#ASSERT `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Jamal, conceived before Rahim died` (JUST (YearMonthDay 2024 5 5))
 #ASSERT `the distribution, read out` `case 17b — a brother conceived in the womb at the intestate's death` EQUALS LIST "Jamal takes 1"
 #ASSERT `the total of the shares distributed` `case 17b — a brother conceived in the womb at the intestate's death` EQUALS 1
 
@@ -3194,17 +3195,17 @@ GIVETH AN Infant
 -- choice. The two are resolved in OPPOSITE directions, and this is where that
 -- is checked rather than merely stated: a same-day BIRTH is within "actually
 -- born in his lifetime"; a same-day DEATH is not "surviving".
-`born on the day Hakim died` MEANS `an ISA person` "born that day" `living` (JUST (YMD 2024 3 1)) FALSE 0 EMPTY
-`born the day after Hakim died` MEANS `an ISA person` "born the next day" `living` (JUST (YMD 2024 3 2)) FALSE 0 EMPTY
-`died on the day Hakim died` MEANS `who died on` "died that day" (YMD 2024 3 1) EMPTY
-`died the day after Hakim died` MEANS `who died on` "died the next day" (YMD 2024 3 2) EMPTY
+`born on the day Hakim died` MEANS `an ISA person` "born that day" `living` (JUST (YearMonthDay 2024 3 1)) FALSE 0 EMPTY
+`born the day after Hakim died` MEANS `an ISA person` "born the next day" `living` (JUST (YearMonthDay 2024 3 2)) FALSE 0 EMPTY
+`died on the day Hakim died` MEANS `who died on` "died that day" (YearMonthDay 2024 3 1) EMPTY
+`died the day after Hakim died` MEANS `who died on` "died the next day" (YearMonthDay 2024 3 2) EMPTY
 
 -- Birth: inclusive (AT MOST), resolved in the claimant's favour, matching A9.
-#ASSERT     `actually born in the lifetime of the intestate` `born on the day Hakim died` (JUST (YMD 2024 3 1))
-#ASSERT NOT `actually born in the lifetime of the intestate` `born the day after Hakim died` (JUST (YMD 2024 3 1))
+#ASSERT     `actually born in the lifetime of the intestate` `born on the day Hakim died` (JUST (YearMonthDay 2024 3 1))
+#ASSERT NOT `actually born in the lifetime of the intestate` `born the day after Hakim died` (JUST (YearMonthDay 2024 3 1))
 -- Death: strict (GREATER THAN), resolved against the claimant, matching A8.
-#ASSERT NOT `the person survives the intestate` `died on the day Hakim died` (JUST (YMD 2024 3 1))
-#ASSERT     `the person survives the intestate` `died the day after Hakim died` (JUST (YMD 2024 3 1))
+#ASSERT NOT `the person survives the intestate` `died on the day Hakim died` (JUST (YearMonthDay 2024 3 1))
+#ASSERT     `the person survives the intestate` `died the day after Hakim died` (JUST (YearMonthDay 2024 3 1))
 
 §§§ `Case 17d — s 6(a) reaches the UNCLES AND AUNTS, the class rule 8 pays`
 
@@ -3224,7 +3225,7 @@ GIVETH AN Infant
 -- outside both classes s 6(a) names, so rule 8's class is empty and the estate
 -- falls to rule 9 — the same answer case 17a gives the identically-placed
 -- brother, which is the consistency A18 exists to secure.
-`Kadir, born after Rahim died` MEANS `an ISA person` "Kadir" `living` (JUST (YMD 2025 6 1)) FALSE 0 EMPTY
+`Kadir, born after Rahim died` MEANS `an ISA person` "Kadir" `living` (JUST (YearMonthDay 2025 6 1)) FALSE 0 EMPTY
 `case 17d — an uncle conceived after the intestate's death` MEANS
     `an ISA deceased person` `the ISA Rahim`
         (`an ISA family` EMPTY NOTHING NOTHING EMPTY EMPTY
@@ -3232,10 +3233,10 @@ GIVETH AN Infant
         `a Singapore estate of one million after expenses`
         NOTHING TRUE FALSE
 
-#ASSERT NOT `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Kadir, born after Rahim died` (JUST (YMD 2024 5 5))
+#ASSERT NOT `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Kadir, born after Rahim died` (JUST (YearMonthDay 2024 5 5))
 -- He is alive, so it is s 6(a) and not survivorship that keeps him out.
-#ASSERT     `the person survives the intestate` `Kadir, born after Rahim died` (JUST (YMD 2024 5 5))
-#ASSERT NOT `the person survives the intestate and is within the classes section 6(a) names` `Kadir, born after Rahim died` (JUST (YMD 2024 5 5))
+#ASSERT     `the person survives the intestate` `Kadir, born after Rahim died` (JUST (YearMonthDay 2024 5 5))
+#ASSERT NOT `the person survives the intestate and is within the classes section 6(a) names` `Kadir, born after Rahim died` (JUST (YearMonthDay 2024 5 5))
 #ASSERT null (`the uncles and aunts of the intestate who survive him` `case 17d — an uncle conceived after the intestate's death`)
 #ASSERT NOT `rule 8 — there are no surviving spouse, descendants, parents, brothers and sisters or their children or grandparents but uncles and aunts of the intestate` `case 17d — an uncle conceived after the intestate's death`
 #ASSERT `rule 9 — in default of distribution under rules 1 to 8` `case 17d — an uncle conceived after the intestate's death`
@@ -3265,7 +3266,7 @@ GIVETH AN Infant
 -- Zara would take the whole $1,000,000. That is the size of this fork, and it
 -- was being decided in the code and recorded nowhere.
 `Nabil, born after Rahim died` MEANS
-    `an ISA person` "Nabil" `living` (JUST (YMD 2025 1 1)) FALSE 0
+    `an ISA person` "Nabil" `living` (JUST (YearMonthDay 2025 1 1)) FALSE 0
         (LIST (`an ISA legitimate child` `Zara`))
 `case 17e — a brother conceived after the death, leaving a surviving child` MEANS
     `an ISA deceased person` `the ISA Rahim`
@@ -3275,15 +3276,15 @@ GIVETH AN Infant
         `a Singapore estate of one million after expenses`
         NOTHING TRUE FALSE
 
-#ASSERT NOT `the person survives the intestate and is within the classes section 6(a) names` `Nabil, born after Rahim died` (JUST (YMD 2024 5 5))
+#ASSERT NOT `the person survives the intestate and is within the classes section 6(a) names` `Nabil, born after Rahim died` (JUST (YearMonthDay 2024 5 5))
 -- He is ALIVE, which is the whole of A21: rule 6's representation clause
 -- reaches the children of a "deceased" brother, and he is not one.
-#ASSERT `the person survives the intestate` `Nabil, born after Rahim died` (JUST (YMD 2024 5 5))
+#ASSERT `the person survives the intestate` `Nabil, born after Rahim died` (JUST (YearMonthDay 2024 5 5))
 -- Zara herself is unimpeachable — a legitimate child, within s 6(a), alive —
 -- so it is her father's status and nothing about her that keeps her out.
 #ASSERT `section 3 — a “child” within the meaning of this Act` (`an ISA legitimate child` `Zara`)
-#ASSERT NOT null (`rule 6 — the children of a deceased brother or sister who take according to their stocks` (`of the whole blood,` `Nabil, born after Rahim died`) (JUST (YMD 2024 5 5)))
-#ASSERT NOT `rule 6 — this brother or sister shares, or has children who take according to their stocks` (`of the whole blood,` `Nabil, born after Rahim died`) (JUST (YMD 2024 5 5))
+#ASSERT NOT null (`rule 6 — the children of a deceased brother or sister who take according to their stocks` (`of the whole blood,` `Nabil, born after Rahim died`) (JUST (YearMonthDay 2024 5 5)))
+#ASSERT NOT `rule 6 — this brother or sister shares, or has children who take according to their stocks` (`of the whole blood,` `Nabil, born after Rahim died`) (JUST (YearMonthDay 2024 5 5))
 #ASSERT null (`rule 6 — the stocks of brothers and sisters between which the estate is shared in equal portions` `case 17e — a brother conceived after the death, leaving a surviving child`)
 #ASSERT `rule 9 — in default of distribution under rules 1 to 8` `case 17e — a brother conceived after the death, leaving a surviving child`
 #ASSERT `the distribution, read out` `case 17e — a brother conceived after the death, leaving a surviving child` EQUALS LIST "the Government takes 1"
@@ -3303,7 +3304,7 @@ GIVETH AN Infant
 -- because the exclusion and the survivorship are the same fact seen twice.
 -- Reading (ii) would be the only route by which such a child ever took.
 `Nabil, who predeceased Rahim` MEANS
-    `who died on` "Nabil" (YMD 2024 1 1) (LIST (`an ISA legitimate child` `Zara`))
+    `who died on` "Nabil" (YearMonthDay 2024 1 1) (LIST (`an ISA legitimate child` `Zara`))
 `case 17g — a brother who predeceased, leaving the same surviving child` MEANS
     `an ISA deceased person` `the ISA Rahim`
         (`an ISA family` EMPTY NOTHING NOTHING
@@ -3312,8 +3313,8 @@ GIVETH AN Infant
         `a Singapore estate of one million after expenses`
         NOTHING TRUE FALSE
 
-#ASSERT NOT `the person survives the intestate` `Nabil, who predeceased Rahim` (JUST (YMD 2024 5 5))
-#ASSERT `rule 6 — this brother or sister shares, or has children who take according to their stocks` (`of the whole blood,` `Nabil, who predeceased Rahim`) (JUST (YMD 2024 5 5))
+#ASSERT NOT `the person survives the intestate` `Nabil, who predeceased Rahim` (JUST (YearMonthDay 2024 5 5))
+#ASSERT `rule 6 — this brother or sister shares, or has children who take according to their stocks` (`of the whole blood,` `Nabil, who predeceased Rahim`) (JUST (YearMonthDay 2024 5 5))
 #ASSERT `the distribution, read out` `case 17g — a brother who predeceased, leaving the same surviving child` EQUALS LIST "Zara takes 1"
 #ASSERT `the total of the shares distributed` `case 17g — a brother who predeceased, leaving the same surviving child` EQUALS 1
 
@@ -3334,10 +3335,10 @@ GIVETH AN Infant
 -- s 6(a) is not a museum piece — and is outside both classes. Bakri's stock is
 -- the only stock and takes the whole; Nia takes all of it, and the stock is
 -- NOT halved with Osman.
-`Nia, in the womb when Rahim died` MEANS `an ISA person` "Nia" `living` (JUST (YMD 2024 12 1)) TRUE 0 EMPTY
-`Osman, conceived after Rahim died` MEANS `an ISA person` "Osman" `living` (JUST (YMD 2026 3 1)) FALSE 0 EMPTY
+`Nia, in the womb when Rahim died` MEANS `an ISA person` "Nia" `living` (JUST (YearMonthDay 2024 12 1)) TRUE 0 EMPTY
+`Osman, conceived after Rahim died` MEANS `an ISA person` "Osman" `living` (JUST (YearMonthDay 2026 3 1)) FALSE 0 EMPTY
 `Bakri, who died a month before Rahim` MEANS
-    `who died on` "Bakri" (YMD 2024 4 1)
+    `who died on` "Bakri" (YearMonthDay 2024 4 1)
         (LIST (`an ISA legitimate child` `Nia, in the womb when Rahim died`),
               (`an ISA legitimate child` `Osman, conceived after Rahim died`))
 `case 17f — a niece in the womb at the death, and a nephew conceived after it` MEANS
@@ -3348,13 +3349,13 @@ GIVETH AN Infant
         `a Singapore estate of one million after expenses`
         NOTHING TRUE FALSE
 
-#ASSERT     `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Nia, in the womb when Rahim died` (JUST (YMD 2024 5 5))
-#ASSERT NOT `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Osman, conceived after Rahim died` (JUST (YMD 2024 5 5))
+#ASSERT     `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Nia, in the womb when Rahim died` (JUST (YearMonthDay 2024 5 5))
+#ASSERT NOT `section 6(a) — actually born in his lifetime, or at the date of his death only conceived in the womb but subsequently born alive` `Osman, conceived after Rahim died` (JUST (YearMonthDay 2024 5 5))
 -- Both are alive and both are "children" within s 3, so s 6(a) is the only
 -- thing that separates them.
-#ASSERT `the person survives the intestate` `Osman, conceived after Rahim died` (JUST (YMD 2024 5 5))
+#ASSERT `the person survives the intestate` `Osman, conceived after Rahim died` (JUST (YearMonthDay 2024 5 5))
 #ASSERT `section 3 — a “child” within the meaning of this Act` (`an ISA legitimate child` `Osman, conceived after Rahim died`)
-#ASSERT count (`rule 6 — the children of a deceased brother or sister who take according to their stocks` (`of the whole blood,` `Bakri, who died a month before Rahim`) (JUST (YMD 2024 5 5))) EQUALS 1
+#ASSERT count (`rule 6 — the children of a deceased brother or sister who take according to their stocks` (`of the whole blood,` `Bakri, who died a month before Rahim`) (JUST (YearMonthDay 2024 5 5))) EQUALS 1
 #ASSERT `the distribution, read out` `case 17f — a niece in the womb at the death, and a nephew conceived after it` EQUALS LIST "Nia takes 1"
 #ASSERT `the total of the shares distributed` `case 17f — a niece in the womb at the death, and a nephew conceived after it` EQUALS 1
 
@@ -3368,7 +3369,7 @@ GIVETH AN Infant
 `Jasmine` MEANS `living, childless` "Jasmine"
 `Kiran` MEANS `living, childless` "Kiran"
 `Leong` MEANS
-    `who died on` "Leong" (YMD 2024 6 1)
+    `who died on` "Leong" (YearMonthDay 2024 6 1)
         (LIST (`an ISA legitimate child` `Ivan`),
           (`a child adopted by order of court in Singapore` `Jasmine`),
           (`a child neither legitimate nor adopted` `Kiran`))
@@ -3404,7 +3405,7 @@ GIVETH AN Infant
 `Mei` MEANS `an ISA person` "Mei" `living` NOTHING FALSE 60_000 EMPTY
 `Ng` MEANS `living, childless` "Ng"
 `Poh` MEANS
-    `who died on` "Poh" (YMD 2024 11 11)
+    `who died on` "Poh" (YearMonthDay 2024 11 11)
         (LIST (`an ISA legitimate child` `Mei`), (`an ISA legitimate child` `Ng`))
 `case 19 — a child who received an advancement` MEANS
     `an ISA deceased person` `Poh` `no family in evidence`
@@ -3691,9 +3692,9 @@ GIVETH AN Infant
 -- the whole under rule 7.
 `Zara` MEANS `living, childless` "Zara"
 `Uma, who also predeceased` MEANS
-    `who died on` "Uma" (YMD 2022 2 2) (LIST (`an ISA legitimate child` `Zara`))
+    `who died on` "Uma" (YearMonthDay 2022 2 2) (LIST (`an ISA legitimate child` `Zara`))
 `Tan, whose only child predeceased her` MEANS
-    `who died on` "Tan" (YMD 2021 6 6) (LIST (`an ISA legitimate child` `Uma, who also predeceased`))
+    `who died on` "Tan" (YearMonthDay 2021 6 6) (LIST (`an ISA legitimate child` `Uma, who also predeceased`))
 `case 25 — only a grand-niece survives, and a grandparent` MEANS
     `an ISA deceased person` `the ISA Rahim`
         (`an ISA family` EMPTY NOTHING NOTHING
@@ -3702,8 +3703,8 @@ GIVETH AN Infant
         `a Singapore estate of one million after expenses`
         NOTHING TRUE FALSE
 
-#ASSERT null (`rule 6 — the children of a deceased brother or sister who take according to their stocks` (`of the whole blood,` `Tan, whose only child predeceased her`) (JUST (YMD 2024 5 5)))
-#ASSERT NOT `rule 6 — this brother or sister shares, or has children who take according to their stocks` (`of the whole blood,` `Tan, whose only child predeceased her`) (JUST (YMD 2024 5 5))
+#ASSERT null (`rule 6 — the children of a deceased brother or sister who take according to their stocks` (`of the whole blood,` `Tan, whose only child predeceased her`) (JUST (YearMonthDay 2024 5 5)))
+#ASSERT NOT `rule 6 — this brother or sister shares, or has children who take according to their stocks` (`of the whole blood,` `Tan, whose only child predeceased her`) (JUST (YearMonthDay 2024 5 5))
 #ASSERT null (`rule 6 — the stocks of brothers and sisters between which the estate is shared in equal portions` `case 25 — only a grand-niece survives, and a grandparent`)
 #ASSERT `rule 7 — there are no surviving spouse, descendants, parents, brothers and sisters or children of such brothers and sisters but grandparents of the intestate` `case 25 — only a grand-niece survives, and a grandparent`
 #ASSERT `the distribution, read out` `case 25 — only a grand-niece survives, and a grandparent` EQUALS LIST "Xin takes 1"
@@ -3724,18 +3725,18 @@ GIVETH AN Infant
 -- the estate falls to rule 7 and the surviving grandparent.
 `the ISA Devi` MEANS `living, childless` "Devi"
 `the ISA Chandra` MEANS
-    `who died on` "Chandra" (YMD 2022 3 3)
+    `who died on` "Chandra" (YearMonthDay 2022 3 3)
         (LIST (`a child neither legitimate nor adopted` `the ISA Devi`))
 `Meng` MEANS
-    `who died on` "Meng" (YMD 2024 7 7) (LIST (`an ISA legitimate child` `the ISA Chandra`))
+    `who died on` "Meng" (YearMonthDay 2024 7 7) (LIST (`an ISA legitimate child` `the ISA Chandra`))
 `case 26 — the only grandchild is neither legitimate nor adopted` MEANS
     `an ISA deceased person` `Meng`
         (`an ISA family` EMPTY NOTHING NOTHING EMPTY (LIST `Xin`) EMPTY)
         `a Singapore estate of one million after expenses`
         NOTHING TRUE FALSE
 
-#ASSERT NOT `rule 3 — the ancestor leaves a child who takes, or who is himself represented` `the ISA Chandra` (JUST (YMD 2024 7 7))
-#ASSERT NOT `rule 3 — this child is a stock which takes, in his own right or through those who legally represent him` (`an ISA legitimate child` `the ISA Chandra`) (JUST (YMD 2024 7 7))
+#ASSERT NOT `rule 3 — the ancestor leaves a child who takes, or who is himself represented` `the ISA Chandra` (JUST (YearMonthDay 2024 7 7))
+#ASSERT NOT `rule 3 — this child is a stock which takes, in his own right or through those who legally represent him` (`an ISA legitimate child` `the ISA Chandra`) (JUST (YearMonthDay 2024 7 7))
 #ASSERT NOT `the intestate leaves issue` `case 26 — the only grandchild is neither legitimate nor adopted`
 #ASSERT `rule 7 — there are no surviving spouse, descendants, parents, brothers and sisters or children of such brothers and sisters but grandparents of the intestate` `case 26 — the only grandchild is neither legitimate nor adopted`
 #ASSERT `the distribution, read out` `case 26 — the only grandchild is neither legitimate nor adopted` EQUALS LIST "Xin takes 1"
@@ -3745,9 +3746,9 @@ GIVETH AN Infant
 -- the chain holds, so Chandra IS a stock, Devi stands in his place under
 -- Proviso No. (2), and she takes the whole.
 `Chandra, whose child is legitimate` MEANS
-    `who died on` "Chandra" (YMD 2022 3 3) (LIST (`an ISA legitimate child` `the ISA Devi`))
+    `who died on` "Chandra" (YearMonthDay 2022 3 3) (LIST (`an ISA legitimate child` `the ISA Devi`))
 `Meng, whose grandchild is legitimate` MEANS
-    `who died on` "Meng" (YMD 2024 7 7) (LIST (`an ISA legitimate child` `Chandra, whose child is legitimate`))
+    `who died on` "Meng" (YearMonthDay 2024 7 7) (LIST (`an ISA legitimate child` `Chandra, whose child is legitimate`))
 `case 26a — the only grandchild is legitimate` MEANS
     `an ISA deceased person` `Meng, whose grandchild is legitimate`
         (`an ISA family` EMPTY NOTHING NOTHING EMPTY (LIST `Xin`) EMPTY)
@@ -3767,8 +3768,8 @@ GIVETH AN Infant
 -- the estate. This is the join between A13 and A3 asserted rather than argued:
 -- if the two questions were answered by different machinery, an estate could
 -- be kept from the parents by a child who takes nothing.
-`Rani` MEANS `who died on` "Rani" (YMD 2020 1 1) EMPTY
-`Selva` MEANS `who died on` "Selva" (YMD 2024 4 1) (LIST (`an ISA legitimate child` `Rani`))
+`Rani` MEANS `who died on` "Rani" (YearMonthDay 2020 1 1) EMPTY
+`Selva` MEANS `who died on` "Selva" (YearMonthDay 2024 4 1) (LIST (`an ISA legitimate child` `Rani`))
 `Selva's mother` MEANS `living, childless` "Selva's mother"
 `case 27 — an only child predeceased childless, and a parent survives` MEANS
     `an ISA deceased person` `Selva`
@@ -3791,7 +3792,7 @@ GIVETH AN Infant
 -- s 3 alone.
 `Tessa` MEANS `living, childless` "Tessa"
 `Umar` MEANS
-    `who died on` "Umar" (YMD 2024 5 20)
+    `who died on` "Umar" (YearMonthDay 2024 5 20)
         (LIST (`a child neither legitimate nor adopted` `Tessa`))
 `case 28 — an only child who is not a "child" within section 3` MEANS
     `an ISA deceased person` `Umar`
@@ -3843,7 +3844,7 @@ GIVETH A Marriage
 `Xiu` MEANS `living, childless` "Xiu"
 `Yan` MEANS `living, childless` "Yan"
 `Zhou` MEANS
-    `who died on` "Zhou" (YMD 2024 12 1)
+    `who died on` "Zhou" (YearMonthDay 2024 12 1)
         (LIST (`an ISA legitimate child` `Wen`), (`an ISA legitimate child` `Xiu`), (`an ISA legitimate child` `Yan`))
 `case 30 — three surviving children and no spouse` MEANS
     `an ISA deceased person` `Zhou` `no family in evidence`
@@ -3870,7 +3871,7 @@ GIVETH A Marriage
 -- rejected reading Wati would outrank him.
 `Ravi` MEANS `living, childless` "Ravi"
 `Puan, a sister of the whole blood who predeceased` MEANS
-    `who died on` "Puan" (YMD 2021 1 1) (LIST (`an ISA legitimate child` `Ravi`))
+    `who died on` "Puan" (YearMonthDay 2021 1 1) (LIST (`an ISA legitimate child` `Ravi`))
 `case 31 — a deceased whole-blood sister's child against a living half-blood sister` MEANS
     `an ISA deceased person` `the ISA Rahim`
         (`an ISA family` EMPTY NOTHING NOTHING
@@ -3888,7 +3889,7 @@ GIVETH A Marriage
 -- half-blood stock is excluded whole, its children with it. Siti's child takes
 -- nothing while Salim, a surviving brother of the whole blood, is entitled.
 `Siti, a sister of the half blood who predeceased` MEANS
-    `who died on` "Siti" (YMD 2021 1 1) (LIST (`an ISA legitimate child` `Ravi`))
+    `who died on` "Siti" (YearMonthDay 2021 1 1) (LIST (`an ISA legitimate child` `Ravi`))
 `case 31a — a deceased half-blood sister's child against a living whole-blood brother` MEANS
     `an ISA deceased person` `the ISA Rahim`
         (`an ISA family` EMPTY NOTHING NOTHING
@@ -4136,7 +4137,7 @@ GIVETH A Marriage
 `the ISA Suria` MEANS `living, childless` "Suria"
 `the ISA Bakar` MEANS `living, childless` "Bakar"
 `the ISA Roslan` MEANS
-    `who died on` "Roslan" (YMD 2024 9 1) (LIST (`an ISA legitimate child` `the ISA Amirah`))
+    `who died on` "Roslan" (YearMonthDay 2024 9 1) (LIST (`an ISA legitimate child` `the ISA Amirah`))
 
 -- GIA s 6(1) IS THE ROUTE, AND IT IS THE ONLY ONE THESE FACTS ALLOW. Roslan
 -- died intestate, so he appointed nobody by will; s 6(1) provides that on the

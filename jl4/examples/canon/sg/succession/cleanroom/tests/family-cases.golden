@@ -1,707 +1,707 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-family-cases.l4:1179:1-59:
+family-cases.l4:1180:1-59:
   assertion satisfied
-family-cases.l4:1186:1-94:
+family-cases.l4:1187:1-94:
   assertion satisfied
-family-cases.l4:1187:1-67:
+family-cases.l4:1188:1-67:
   assertion satisfied
-family-cases.l4:1188:1-92:
+family-cases.l4:1189:1-92:
   assertion satisfied
-family-cases.l4:1189:1-81:
+family-cases.l4:1190:1-81:
   assertion satisfied
-family-cases.l4:1190:1-1191:110:
+family-cases.l4:1191:1-1192:110:
   assertion satisfied
-family-cases.l4:1195:1-79:
+family-cases.l4:1196:1-79:
   assertion satisfied
-family-cases.l4:1196:1-1197:26:
+family-cases.l4:1197:1-1198:26:
   assertion satisfied
-family-cases.l4:1203:1-100:
+family-cases.l4:1204:1-100:
   assertion satisfied
-family-cases.l4:1204:1-118:
+family-cases.l4:1205:1-118:
   assertion satisfied
-family-cases.l4:1205:1-126:
+family-cases.l4:1206:1-126:
   assertion satisfied
-family-cases.l4:1206:1-168:
+family-cases.l4:1207:1-168:
   assertion satisfied
-family-cases.l4:1207:1-1208:109:
+family-cases.l4:1208:1-1209:109:
   assertion satisfied
-family-cases.l4:1209:1-81:
-  assertion satisfied
-family-cases.l4:1213:1-141:
+family-cases.l4:1210:1-81:
   assertion satisfied
 family-cases.l4:1214:1-141:
   assertion satisfied
 family-cases.l4:1215:1-141:
   assertion satisfied
-family-cases.l4:1224:1-1225:50:
+family-cases.l4:1216:1-141:
   assertion satisfied
-family-cases.l4:1232:1-76:
+family-cases.l4:1225:1-1226:50:
   assertion satisfied
-family-cases.l4:1236:1-1237:77:
+family-cases.l4:1233:1-76:
   assertion satisfied
-family-cases.l4:1238:1-104:
+family-cases.l4:1237:1-1238:77:
   assertion satisfied
 family-cases.l4:1239:1-104:
   assertion satisfied
-family-cases.l4:1240:1-105:
+family-cases.l4:1240:1-104:
   assertion satisfied
-family-cases.l4:1256:1-93:
+family-cases.l4:1241:1-105:
   assertion satisfied
-family-cases.l4:1257:1-141:
+family-cases.l4:1257:1-93:
   assertion satisfied
 family-cases.l4:1258:1-141:
   assertion satisfied
 family-cases.l4:1259:1-141:
   assertion satisfied
-family-cases.l4:1285:1-121:
+family-cases.l4:1260:1-141:
   assertion satisfied
-family-cases.l4:1286:1-87:
+family-cases.l4:1286:1-121:
   assertion satisfied
-family-cases.l4:1287:1-147:
+family-cases.l4:1287:1-87:
   assertion satisfied
-family-cases.l4:1288:1-175:
+family-cases.l4:1288:1-147:
   assertion satisfied
-family-cases.l4:1289:1-169:
+family-cases.l4:1289:1-175:
   assertion satisfied
-family-cases.l4:1293:1-185:
+family-cases.l4:1290:1-169:
   assertion satisfied
 family-cases.l4:1294:1-185:
   assertion satisfied
 family-cases.l4:1295:1-185:
   assertion satisfied
-family-cases.l4:1303:1-1304:135:
+family-cases.l4:1296:1-185:
   assertion satisfied
-family-cases.l4:1305:1-1306:66:
+family-cases.l4:1304:1-1305:135:
   assertion satisfied
-family-cases.l4:1307:1-162:
+family-cases.l4:1306:1-1307:66:
   assertion satisfied
-family-cases.l4:1308:1-1309:98:
+family-cases.l4:1308:1-162:
   assertion satisfied
-family-cases.l4:1310:1-237:
+family-cases.l4:1309:1-1310:98:
   assertion satisfied
-family-cases.l4:1311:1-229:
+family-cases.l4:1311:1-237:
   assertion satisfied
-family-cases.l4:1321:1-231:
+family-cases.l4:1312:1-229:
   assertion satisfied
-family-cases.l4:1322:1-169:
+family-cases.l4:1322:1-231:
   assertion satisfied
-family-cases.l4:1342:1-115:
+family-cases.l4:1323:1-169:
   assertion satisfied
 family-cases.l4:1343:1-115:
   assertion satisfied
-family-cases.l4:1344:1-116:
+family-cases.l4:1344:1-115:
   assertion satisfied
-family-cases.l4:1345:1-119:
+family-cases.l4:1345:1-116:
   assertion satisfied
-family-cases.l4:1350:1-1351:103:
+family-cases.l4:1346:1-119:
   assertion satisfied
-family-cases.l4:1356:1-1357:108:
+family-cases.l4:1351:1-1352:103:
   assertion satisfied
-family-cases.l4:1358:1-1359:103:
+family-cases.l4:1357:1-1358:108:
   assertion satisfied
-family-cases.l4:1364:1-127:
+family-cases.l4:1359:1-1360:103:
   assertion satisfied
-family-cases.l4:1380:1-114:
+family-cases.l4:1365:1-127:
   assertion satisfied
-family-cases.l4:1381:1-1382:158:
+family-cases.l4:1381:1-114:
   assertion satisfied
-family-cases.l4:1394:1-133:
+family-cases.l4:1382:1-1383:158:
   assertion satisfied
-family-cases.l4:1395:1-129:
+family-cases.l4:1395:1-133:
   assertion satisfied
-family-cases.l4:1396:1-1398:105:
+family-cases.l4:1396:1-129:
   assertion satisfied
-family-cases.l4:1399:1-1400:53:
+family-cases.l4:1397:1-1399:105:
   assertion satisfied
-family-cases.l4:1428:1-127:
+family-cases.l4:1400:1-1401:53:
   assertion satisfied
-family-cases.l4:1429:1-134:
+family-cases.l4:1429:1-127:
   assertion satisfied
-family-cases.l4:1430:1-1432:105:
+family-cases.l4:1430:1-134:
   assertion satisfied
-family-cases.l4:1433:1-1434:175:
+family-cases.l4:1431:1-1433:105:
   assertion satisfied
-family-cases.l4:1466:1-1467:89:
+family-cases.l4:1434:1-1435:175:
   assertion satisfied
-family-cases.l4:1468:1-140:
+family-cases.l4:1467:1-1468:89:
   assertion satisfied
-family-cases.l4:1469:1-1471:101:
+family-cases.l4:1469:1-140:
   assertion satisfied
-family-cases.l4:1472:1-1473:175:
+family-cases.l4:1470:1-1472:101:
   assertion satisfied
-family-cases.l4:1500:1-133:
+family-cases.l4:1473:1-1474:175:
   assertion satisfied
-family-cases.l4:1501:1-125:
+family-cases.l4:1501:1-133:
   assertion satisfied
-family-cases.l4:1502:1-127:
+family-cases.l4:1502:1-125:
   assertion satisfied
-family-cases.l4:1507:1-144:
+family-cases.l4:1503:1-127:
   assertion satisfied
-family-cases.l4:1508:1-136:
+family-cases.l4:1508:1-144:
   assertion satisfied
-family-cases.l4:1509:1-134:
+family-cases.l4:1509:1-136:
   assertion satisfied
-family-cases.l4:1515:1-119:
+family-cases.l4:1510:1-134:
   assertion satisfied
-family-cases.l4:1516:1-161:
+family-cases.l4:1516:1-119:
   assertion satisfied
-family-cases.l4:1517:1-1518:121:
+family-cases.l4:1517:1-161:
   assertion satisfied
-family-cases.l4:1521:1-1522:120:
+family-cases.l4:1518:1-1519:121:
   assertion satisfied
-family-cases.l4:1535:1-147:
+family-cases.l4:1522:1-1523:120:
   assertion satisfied
-family-cases.l4:1536:1-171:
+family-cases.l4:1536:1-147:
   assertion satisfied
-family-cases.l4:1537:1-1538:121:
+family-cases.l4:1537:1-171:
   assertion satisfied
-family-cases.l4:1553:1-177:
+family-cases.l4:1538:1-1539:121:
   assertion satisfied
-family-cases.l4:1554:1-220:
+family-cases.l4:1554:1-177:
   assertion satisfied
-family-cases.l4:1555:1-188:
+family-cases.l4:1555:1-220:
   assertion satisfied
-family-cases.l4:1567:1-1568:46:
+family-cases.l4:1556:1-188:
   assertion satisfied
-family-cases.l4:1569:1-1570:121:
+family-cases.l4:1568:1-1569:46:
   assertion satisfied
-family-cases.l4:1677:1-113:
+family-cases.l4:1570:1-1571:121:
   assertion satisfied
-family-cases.l4:1678:1-167:
+family-cases.l4:1678:1-113:
   assertion satisfied
-family-cases.l4:1679:1-83:
+family-cases.l4:1679:1-167:
   assertion satisfied
-family-cases.l4:1680:1-115:
+family-cases.l4:1680:1-83:
   assertion satisfied
-family-cases.l4:1681:1-152:
+family-cases.l4:1681:1-115:
   assertion satisfied
-family-cases.l4:1682:1-1683:171:
+family-cases.l4:1682:1-152:
   assertion satisfied
-family-cases.l4:1687:1-115:
+family-cases.l4:1683:1-1684:171:
   assertion satisfied
-family-cases.l4:1688:1-102:
+family-cases.l4:1688:1-115:
   assertion satisfied
-family-cases.l4:1689:1-129:
+family-cases.l4:1689:1-102:
   assertion satisfied
-family-cases.l4:1690:1-98:
+family-cases.l4:1690:1-129:
   assertion satisfied
-family-cases.l4:1691:1-1692:103:
+family-cases.l4:1691:1-98:
   assertion satisfied
-family-cases.l4:1693:1-97:
+family-cases.l4:1692:1-1693:103:
   assertion satisfied
-family-cases.l4:1694:1-145:
+family-cases.l4:1694:1-97:
   assertion satisfied
-family-cases.l4:1695:1-146:
+family-cases.l4:1695:1-145:
   assertion satisfied
-family-cases.l4:1700:1-108:
+family-cases.l4:1696:1-146:
   assertion satisfied
-family-cases.l4:1701:1-95:
+family-cases.l4:1701:1-108:
   assertion satisfied
-family-cases.l4:1702:1-1703:111:
+family-cases.l4:1702:1-95:
   assertion satisfied
-family-cases.l4:1704:1-95:
+family-cases.l4:1703:1-1704:111:
   assertion satisfied
-family-cases.l4:1705:1-90:
+family-cases.l4:1705:1-95:
   assertion satisfied
-family-cases.l4:1706:1-146:
+family-cases.l4:1706:1-90:
   assertion satisfied
-family-cases.l4:1707:1-1708:79:
+family-cases.l4:1707:1-146:
   assertion satisfied
-family-cases.l4:1733:1-1734:138:
+family-cases.l4:1708:1-1709:79:
   assertion satisfied
-family-cases.l4:1735:1-1736:90:
+family-cases.l4:1734:1-1735:138:
   assertion satisfied
-family-cases.l4:1743:1-186:
+family-cases.l4:1736:1-1737:90:
   assertion satisfied
-family-cases.l4:1744:1-183:
+family-cases.l4:1744:1-186:
   assertion satisfied
-family-cases.l4:1745:1-181:
+family-cases.l4:1745:1-183:
   assertion satisfied
-family-cases.l4:1746:1-178:
+family-cases.l4:1746:1-181:
   assertion satisfied
-family-cases.l4:1818:1-81:
+family-cases.l4:1747:1-178:
   assertion satisfied
-family-cases.l4:1819:1-98:
+family-cases.l4:1819:1-81:
   assertion satisfied
-family-cases.l4:1820:1-96:
+family-cases.l4:1820:1-98:
   assertion satisfied
-family-cases.l4:1821:1-84:
+family-cases.l4:1821:1-96:
   assertion satisfied
-family-cases.l4:1828:1-133:
+family-cases.l4:1822:1-84:
   assertion satisfied
-family-cases.l4:1829:1-121:
+family-cases.l4:1829:1-133:
   assertion satisfied
-family-cases.l4:1830:1-131:
+family-cases.l4:1830:1-121:
   assertion satisfied
-family-cases.l4:1835:1-117:
+family-cases.l4:1831:1-131:
   assertion satisfied
-family-cases.l4:1836:1-104:
+family-cases.l4:1836:1-117:
   assertion satisfied
-family-cases.l4:1837:1-100:
+family-cases.l4:1837:1-104:
   assertion satisfied
-family-cases.l4:1838:1-99:
+family-cases.l4:1838:1-100:
   assertion satisfied
-family-cases.l4:1844:1-110:
+family-cases.l4:1839:1-99:
   assertion satisfied
-family-cases.l4:1845:1-97:
+family-cases.l4:1845:1-110:
   assertion satisfied
-family-cases.l4:1846:1-1847:73:
+family-cases.l4:1846:1-97:
   assertion satisfied
-family-cases.l4:1848:1-92:
+family-cases.l4:1847:1-1848:73:
   assertion satisfied
-family-cases.l4:1849:1-1850:109:
+family-cases.l4:1849:1-92:
   assertion satisfied
-family-cases.l4:1859:1-96:
+family-cases.l4:1850:1-1851:109:
   assertion satisfied
-family-cases.l4:1860:1-129:
+family-cases.l4:1860:1-96:
   assertion satisfied
-family-cases.l4:1861:1-1862:138:
+family-cases.l4:1861:1-129:
   assertion satisfied
-family-cases.l4:1863:1-1864:90:
+family-cases.l4:1862:1-1863:138:
   assertion satisfied
-family-cases.l4:1865:1-1866:83:
+family-cases.l4:1864:1-1865:90:
   assertion satisfied
-family-cases.l4:1867:1-190:
+family-cases.l4:1866:1-1867:83:
   assertion satisfied
-family-cases.l4:1868:1-187:
+family-cases.l4:1868:1-190:
   assertion satisfied
-family-cases.l4:1875:1-1876:150:
+family-cases.l4:1869:1-187:
   assertion satisfied
-family-cases.l4:1885:1-103:
+family-cases.l4:1876:1-1877:150:
   assertion satisfied
-family-cases.l4:1995:1-163:
+family-cases.l4:1886:1-103:
   assertion satisfied
-family-cases.l4:1996:1-114:
+family-cases.l4:1996:1-163:
   assertion satisfied
-family-cases.l4:1999:1-170:
+family-cases.l4:1997:1-114:
   assertion satisfied
-family-cases.l4:2000:1-86:
+family-cases.l4:2000:1-170:
   assertion satisfied
-family-cases.l4:2005:1-70:
+family-cases.l4:2001:1-86:
   assertion satisfied
-family-cases.l4:2006:1-162:
+family-cases.l4:2006:1-70:
   assertion satisfied
-family-cases.l4:2007:1-115:
+family-cases.l4:2007:1-162:
   assertion satisfied
-family-cases.l4:2008:1-2009:172:
+family-cases.l4:2008:1-115:
   assertion satisfied
-family-cases.l4:2014:1-159:
+family-cases.l4:2009:1-2010:172:
   assertion satisfied
-family-cases.l4:2015:1-2016:26:
+family-cases.l4:2015:1-159:
   assertion satisfied
-family-cases.l4:2028:1-2029:26:
+family-cases.l4:2016:1-2017:26:
   assertion satisfied
-family-cases.l4:2030:1-2031:142:
+family-cases.l4:2029:1-2030:26:
   assertion satisfied
-family-cases.l4:2047:1-156:
+family-cases.l4:2031:1-2032:142:
   assertion satisfied
-family-cases.l4:2055:1-181:
+family-cases.l4:2048:1-156:
   assertion satisfied
-family-cases.l4:2056:1-2057:76:
+family-cases.l4:2056:1-181:
   assertion satisfied
-family-cases.l4:2061:1-95:
+family-cases.l4:2057:1-2058:76:
   assertion satisfied
-family-cases.l4:2062:1-114:
+family-cases.l4:2062:1-95:
   assertion satisfied
-family-cases.l4:2063:1-2064:114:
+family-cases.l4:2063:1-114:
   assertion satisfied
-family-cases.l4:2070:1-83:
+family-cases.l4:2064:1-2065:114:
   assertion satisfied
-family-cases.l4:2071:1-67:
+family-cases.l4:2071:1-83:
   assertion satisfied
-family-cases.l4:2072:1-101:
+family-cases.l4:2072:1-67:
   assertion satisfied
-family-cases.l4:2073:1-110:
+family-cases.l4:2073:1-101:
   assertion satisfied
-family-cases.l4:2074:1-95:
+family-cases.l4:2074:1-110:
   assertion satisfied
-family-cases.l4:2075:1-94:
+family-cases.l4:2075:1-95:
   assertion satisfied
-family-cases.l4:2076:1-2077:38:
+family-cases.l4:2076:1-94:
   assertion satisfied
-family-cases.l4:2078:1-2079:106:
+family-cases.l4:2077:1-2078:38:
   assertion satisfied
-family-cases.l4:2080:1-2081:38:
+family-cases.l4:2079:1-2080:106:
   assertion satisfied
-family-cases.l4:2153:1-101:
+family-cases.l4:2081:1-2082:38:
   assertion satisfied
-family-cases.l4:2154:1-196:
+family-cases.l4:2154:1-101:
   assertion satisfied
-family-cases.l4:2155:1-2156:89:
+family-cases.l4:2155:1-196:
   assertion satisfied
-family-cases.l4:2157:1-193:
+family-cases.l4:2156:1-2157:89:
   assertion satisfied
-family-cases.l4:2158:1-169:
+family-cases.l4:2158:1-193:
   assertion satisfied
-family-cases.l4:2163:1-2164:26:
+family-cases.l4:2159:1-169:
   assertion satisfied
-family-cases.l4:2171:1-156:
+family-cases.l4:2164:1-2165:26:
   assertion satisfied
-family-cases.l4:2172:1-181:
+family-cases.l4:2172:1-156:
   assertion satisfied
-family-cases.l4:2173:1-114:
+family-cases.l4:2173:1-181:
   assertion satisfied
-family-cases.l4:2174:1-194:
+family-cases.l4:2174:1-114:
   assertion satisfied
-family-cases.l4:2175:1-219:
+family-cases.l4:2175:1-194:
   assertion satisfied
-family-cases.l4:2176:1-152:
+family-cases.l4:2176:1-219:
   assertion satisfied
-family-cases.l4:2189:1-207:
+family-cases.l4:2177:1-152:
   assertion satisfied
-family-cases.l4:2190:1-275:
+family-cases.l4:2190:1-207:
   assertion satisfied
-family-cases.l4:2199:1-238:
+family-cases.l4:2191:1-275:
   assertion satisfied
-family-cases.l4:2205:1-2206:83:
+family-cases.l4:2200:1-238:
   assertion satisfied
-family-cases.l4:2207:1-2208:138:
+family-cases.l4:2206:1-2207:83:
   assertion satisfied
-family-cases.l4:2209:1-224:
+family-cases.l4:2208:1-2209:138:
   assertion satisfied
-family-cases.l4:2233:1-114:
+family-cases.l4:2210:1-224:
   assertion satisfied
-family-cases.l4:2234:1-153:
+family-cases.l4:2234:1-114:
   assertion satisfied
-family-cases.l4:2235:1-130:
+family-cases.l4:2235:1-153:
   assertion satisfied
-family-cases.l4:2236:1-2237:170:
+family-cases.l4:2236:1-130:
   assertion satisfied
-family-cases.l4:2243:1-176:
+family-cases.l4:2237:1-2238:170:
   assertion satisfied
-family-cases.l4:2244:1-2245:121:
+family-cases.l4:2244:1-176:
   assertion satisfied
-family-cases.l4:2276:1-220:
+family-cases.l4:2245:1-2246:121:
   assertion satisfied
-family-cases.l4:2277:1-137:
+family-cases.l4:2277:1-220:
   assertion satisfied
 family-cases.l4:2278:1-137:
   assertion satisfied
-family-cases.l4:2279:1-134:
+family-cases.l4:2279:1-137:
   assertion satisfied
-family-cases.l4:2280:1-156:
+family-cases.l4:2280:1-134:
   assertion satisfied
-family-cases.l4:2281:1-182:
+family-cases.l4:2281:1-156:
   assertion satisfied
-family-cases.l4:2282:1-2283:121:
+family-cases.l4:2282:1-182:
   assertion satisfied
-family-cases.l4:2377:1-84:
+family-cases.l4:2283:1-2284:121:
   assertion satisfied
-family-cases.l4:2378:1-65:
+family-cases.l4:2378:1-84:
   assertion satisfied
-family-cases.l4:2379:1-79:
+family-cases.l4:2379:1-65:
   assertion satisfied
-family-cases.l4:2380:1-89:
+family-cases.l4:2380:1-79:
   assertion satisfied
-family-cases.l4:2381:1-86:
+family-cases.l4:2381:1-89:
   assertion satisfied
-family-cases.l4:2382:1-106:
+family-cases.l4:2382:1-86:
   assertion satisfied
-family-cases.l4:2383:1-70:
+family-cases.l4:2383:1-106:
   assertion satisfied
-family-cases.l4:2384:1-75:
+family-cases.l4:2384:1-70:
   assertion satisfied
-family-cases.l4:2385:1-103:
+family-cases.l4:2385:1-75:
   assertion satisfied
-family-cases.l4:2389:1-2390:130:
+family-cases.l4:2386:1-103:
   assertion satisfied
-family-cases.l4:2394:1-108:
+family-cases.l4:2390:1-2391:130:
   assertion satisfied
-family-cases.l4:2395:1-2396:99:
+family-cases.l4:2395:1-108:
   assertion satisfied
-family-cases.l4:2397:1-2398:106:
+family-cases.l4:2396:1-2397:99:
   assertion satisfied
-family-cases.l4:2436:1-152:
+family-cases.l4:2398:1-2399:106:
   assertion satisfied
-family-cases.l4:2437:1-189:
+family-cases.l4:2437:1-152:
   assertion satisfied
-family-cases.l4:2438:1-70:
+family-cases.l4:2438:1-189:
   assertion satisfied
-family-cases.l4:2439:1-2440:67:
+family-cases.l4:2439:1-70:
   assertion satisfied
-family-cases.l4:2441:1-75:
+family-cases.l4:2440:1-2441:67:
   assertion satisfied
-family-cases.l4:2442:1-142:
+family-cases.l4:2442:1-84:
   assertion satisfied
-family-cases.l4:2446:1-109:
+family-cases.l4:2443:1-151:
   assertion satisfied
-family-cases.l4:2447:1-118:
+family-cases.l4:2447:1-109:
   assertion satisfied
-family-cases.l4:2498:1-97:
+family-cases.l4:2448:1-118:
   assertion satisfied
-family-cases.l4:2499:1-2500:130:
+family-cases.l4:2499:1-97:
   assertion satisfied
-family-cases.l4:2506:1-2507:83:
+family-cases.l4:2500:1-2501:130:
   assertion satisfied
-family-cases.l4:2539:1-106:
+family-cases.l4:2507:1-2508:83:
   assertion satisfied
-family-cases.l4:2540:1-133:
+family-cases.l4:2540:1-106:
   assertion satisfied
-family-cases.l4:2541:1-131:
+family-cases.l4:2541:1-133:
   assertion satisfied
-family-cases.l4:2542:1-153:
+family-cases.l4:2542:1-131:
   assertion satisfied
-family-cases.l4:2543:1-124:
+family-cases.l4:2543:1-153:
   assertion satisfied
-family-cases.l4:2544:1-115:
+family-cases.l4:2544:1-124:
   assertion satisfied
-family-cases.l4:2545:1-2546:225:
+family-cases.l4:2545:1-115:
   assertion satisfied
-family-cases.l4:2556:1-111:
+family-cases.l4:2546:1-2547:225:
   assertion satisfied
-family-cases.l4:2557:1-145:
+family-cases.l4:2557:1-111:
   assertion satisfied
-family-cases.l4:2558:1-2559:106:
+family-cases.l4:2558:1-145:
   assertion satisfied
-family-cases.l4:2579:1-114:
+family-cases.l4:2559:1-2560:106:
   assertion satisfied
-family-cases.l4:2580:1-141:
+family-cases.l4:2580:1-114:
   assertion satisfied
-family-cases.l4:2581:1-139:
+family-cases.l4:2581:1-141:
   assertion satisfied
-family-cases.l4:2582:1-157:
+family-cases.l4:2582:1-139:
   assertion satisfied
-family-cases.l4:2583:1-186:
+family-cases.l4:2583:1-157:
   assertion satisfied
-family-cases.l4:2584:1-201:
+family-cases.l4:2584:1-186:
   assertion satisfied
-family-cases.l4:2585:1-132:
+family-cases.l4:2585:1-201:
   assertion satisfied
-family-cases.l4:2586:1-123:
+family-cases.l4:2586:1-132:
   assertion satisfied
-family-cases.l4:2587:1-2588:206:
+family-cases.l4:2587:1-123:
   assertion satisfied
-family-cases.l4:2608:1-97:
+family-cases.l4:2588:1-2589:206:
   assertion satisfied
-family-cases.l4:2609:1-124:
+family-cases.l4:2609:1-97:
   assertion satisfied
-family-cases.l4:2610:1-126:
+family-cases.l4:2610:1-124:
   assertion satisfied
-family-cases.l4:2611:1-115:
+family-cases.l4:2611:1-126:
   assertion satisfied
-family-cases.l4:2612:1-106:
+family-cases.l4:2612:1-115:
   assertion satisfied
-family-cases.l4:2613:1-2614:151:
+family-cases.l4:2613:1-106:
   assertion satisfied
-family-cases.l4:2620:1-115:
+family-cases.l4:2614:1-2615:151:
   assertion satisfied
-family-cases.l4:2621:1-106:
+family-cases.l4:2621:1-115:
   assertion satisfied
-family-cases.l4:2704:1-2705:118:
+family-cases.l4:2622:1-106:
   assertion satisfied
-family-cases.l4:2706:1-115:
+family-cases.l4:2705:1-2706:118:
   assertion satisfied
-family-cases.l4:2707:1-152:
+family-cases.l4:2707:1-115:
   assertion satisfied
-family-cases.l4:2708:1-2709:112:
+family-cases.l4:2708:1-152:
   assertion satisfied
-family-cases.l4:2713:1-97:
+family-cases.l4:2709:1-2710:112:
   assertion satisfied
-family-cases.l4:2714:1-180:
+family-cases.l4:2714:1-106:
   assertion satisfied
-family-cases.l4:2715:1-78:
+family-cases.l4:2715:1-189:
   assertion satisfied
-family-cases.l4:2718:1-138:
+family-cases.l4:2716:1-87:
   assertion satisfied
-family-cases.l4:2719:1-2720:152:
+family-cases.l4:2719:1-147:
   assertion satisfied
-family-cases.l4:2729:1-64:
+family-cases.l4:2720:1-2721:152:
   assertion satisfied
-family-cases.l4:2730:1-66:
+family-cases.l4:2730:1-73:
   assertion satisfied
-family-cases.l4:2731:1-109:
+family-cases.l4:2731:1-75:
   assertion satisfied
-family-cases.l4:2732:1-110:
+family-cases.l4:2732:1-118:
   assertion satisfied
-family-cases.l4:2747:1-109:
+family-cases.l4:2733:1-119:
   assertion satisfied
-family-cases.l4:2748:1-109:
+family-cases.l4:2748:1-118:
   assertion satisfied
-family-cases.l4:2749:1-109:
+family-cases.l4:2749:1-118:
   assertion satisfied
-family-cases.l4:2750:1-110:
+family-cases.l4:2750:1-118:
   assertion satisfied
-family-cases.l4:2751:1-109:
+family-cases.l4:2751:1-119:
   assertion satisfied
-family-cases.l4:2752:1-102:
+family-cases.l4:2752:1-118:
   assertion satisfied
-family-cases.l4:2753:1-102:
+family-cases.l4:2753:1-111:
   assertion satisfied
-family-cases.l4:2761:1-144:
+family-cases.l4:2754:1-111:
   assertion satisfied
-family-cases.l4:2762:1-143:
+family-cases.l4:2762:1-153:
   assertion satisfied
-family-cases.l4:2803:1-149:
+family-cases.l4:2763:1-152:
   assertion satisfied
-family-cases.l4:2804:1-2805:105:
+family-cases.l4:2804:1-149:
   assertion satisfied
-family-cases.l4:2806:1-163:
+family-cases.l4:2805:1-2806:105:
   assertion satisfied
-family-cases.l4:2807:1-161:
+family-cases.l4:2807:1-163:
   assertion satisfied
-family-cases.l4:2810:1-128:
+family-cases.l4:2808:1-161:
   assertion satisfied
-family-cases.l4:2811:1-126:
+family-cases.l4:2811:1-128:
   assertion satisfied
-family-cases.l4:2812:1-2813:113:
+family-cases.l4:2812:1-126:
   assertion satisfied
-family-cases.l4:2838:1-133:
+family-cases.l4:2813:1-2814:113:
   assertion satisfied
-family-cases.l4:2839:1-2840:67:
+family-cases.l4:2839:1-133:
   assertion satisfied
-family-cases.l4:2841:1-157:
+family-cases.l4:2840:1-2841:67:
   assertion satisfied
-family-cases.l4:2842:1-193:
+family-cases.l4:2842:1-157:
   assertion satisfied
-family-cases.l4:2853:1-2854:114:
+family-cases.l4:2843:1-193:
   assertion satisfied
-family-cases.l4:2855:1-143:
+family-cases.l4:2854:1-2855:114:
   assertion satisfied
-family-cases.l4:2894:1-152:
+family-cases.l4:2856:1-143:
   assertion satisfied
-family-cases.l4:2895:1-164:
+family-cases.l4:2895:1-152:
   assertion satisfied
-family-cases.l4:2896:1-144:
+family-cases.l4:2896:1-164:
   assertion satisfied
-family-cases.l4:2897:1-168:
+family-cases.l4:2897:1-144:
   assertion satisfied
-family-cases.l4:2944:1-112:
+family-cases.l4:2898:1-168:
   assertion satisfied
-family-cases.l4:2948:1-2949:110:
+family-cases.l4:2945:1-112:
   assertion satisfied
-family-cases.l4:2954:1-2955:94:
+family-cases.l4:2949:1-2950:110:
   assertion satisfied
-family-cases.l4:2987:1-112:
+family-cases.l4:2955:1-2956:94:
   assertion satisfied
-family-cases.l4:2988:1-2989:94:
+family-cases.l4:2988:1-112:
   assertion satisfied
-family-cases.l4:2990:1-104:
+family-cases.l4:2989:1-2990:94:
   assertion satisfied
-family-cases.l4:2991:1-2992:108:
+family-cases.l4:2991:1-104:
   assertion satisfied
-family-cases.l4:2998:1-2999:92:
+family-cases.l4:2992:1-2993:108:
   assertion satisfied
-family-cases.l4:3069:1-121:
+family-cases.l4:2999:1-3000:92:
   assertion satisfied
-family-cases.l4:3070:1-142:
+family-cases.l4:3070:1-121:
   assertion satisfied
-family-cases.l4:3071:1-147:
+family-cases.l4:3071:1-142:
   assertion satisfied
-family-cases.l4:3072:1-168:
+family-cases.l4:3072:1-147:
   assertion satisfied
-family-cases.l4:3080:1-150:
+family-cases.l4:3073:1-168:
   assertion satisfied
-family-cases.l4:3081:1-171:
+family-cases.l4:3081:1-150:
   assertion satisfied
-family-cases.l4:3082:1-89:
+family-cases.l4:3082:1-171:
   assertion satisfied
-family-cases.l4:3083:1-107:
+family-cases.l4:3083:1-89:
   assertion satisfied
-family-cases.l4:3084:1-87:
+family-cases.l4:3084:1-107:
   assertion satisfied
-family-cases.l4:3089:1-93:
+family-cases.l4:3085:1-87:
   assertion satisfied
-family-cases.l4:3090:1-137:
+family-cases.l4:3090:1-93:
   assertion satisfied
-family-cases.l4:3091:1-132:
+family-cases.l4:3091:1-137:
   assertion satisfied
-family-cases.l4:3092:1-90:
+family-cases.l4:3092:1-132:
   assertion satisfied
-family-cases.l4:3093:1-100:
+family-cases.l4:3093:1-90:
   assertion satisfied
-family-cases.l4:3094:1-101:
+family-cases.l4:3094:1-100:
   assertion satisfied
-family-cases.l4:3095:1-104:
+family-cases.l4:3095:1-101:
   assertion satisfied
-family-cases.l4:3136:1-126:
+family-cases.l4:3096:1-104:
   assertion satisfied
-family-cases.l4:3137:1-134:
+family-cases.l4:3137:1-126:
   assertion satisfied
-family-cases.l4:3142:1-104:
+family-cases.l4:3138:1-134:
   assertion satisfied
-family-cases.l4:3143:1-125:
+family-cases.l4:3143:1-104:
   assertion satisfied
-family-cases.l4:3144:1-3145:120:
+family-cases.l4:3144:1-125:
   assertion satisfied
-family-cases.l4:3146:1-3147:121:
+family-cases.l4:3145:1-3146:120:
   assertion satisfied
-family-cases.l4:3154:1-177:
+family-cases.l4:3147:1-3148:121:
   assertion satisfied
-family-cases.l4:3155:1-231:
+family-cases.l4:3155:1-177:
   assertion satisfied
-family-cases.l4:3167:1-282:
+family-cases.l4:3156:1-231:
   assertion satisfied
-family-cases.l4:3168:1-233:
+family-cases.l4:3168:1-282:
   assertion satisfied
-family-cases.l4:3177:1-3178:175:
+family-cases.l4:3169:1-233:
   assertion satisfied
-family-cases.l4:3263:1-77:
+family-cases.l4:3178:1-3179:175:
   assertion satisfied
-family-cases.l4:3264:1-84:
+family-cases.l4:3264:1-77:
   assertion satisfied
-family-cases.l4:3265:1-94:
+family-cases.l4:3265:1-84:
   assertion satisfied
-family-cases.l4:3270:1-90:
+family-cases.l4:3266:1-94:
   assertion satisfied
-family-cases.l4:3271:1-3272:103:
+family-cases.l4:3271:1-90:
   assertion satisfied
-family-cases.l4:3277:1-118:
+family-cases.l4:3272:1-3273:103:
   assertion satisfied
-family-cases.l4:3278:1-162:
+family-cases.l4:3278:1-118:
   assertion satisfied
-family-cases.l4:3285:1-152:
+family-cases.l4:3279:1-162:
   assertion satisfied
-family-cases.l4:3286:1-186:
+family-cases.l4:3286:1-152:
   assertion satisfied
-family-cases.l4:3291:1-119:
+family-cases.l4:3287:1-186:
   assertion satisfied
-family-cases.l4:3292:1-190:
+family-cases.l4:3292:1-119:
   assertion satisfied
-family-cases.l4:3328:1-3329:130:
+family-cases.l4:3293:1-190:
   assertion satisfied
-family-cases.l4:3330:1-3331:94:
+family-cases.l4:3329:1-3330:130:
   assertion satisfied
-family-cases.l4:3336:1-96:
+family-cases.l4:3331:1-3332:94:
   assertion satisfied
-family-cases.l4:3337:1-186:
+family-cases.l4:3337:1-96:
   assertion satisfied
-family-cases.l4:3338:1-176:
+family-cases.l4:3338:1-186:
   assertion satisfied
-family-cases.l4:3343:1-214:
+family-cases.l4:3339:1-176:
   assertion satisfied
-family-cases.l4:3344:1-238:
+family-cases.l4:3344:1-214:
   assertion satisfied
-family-cases.l4:3350:1-111:
+family-cases.l4:3345:1-238:
   assertion satisfied
-family-cases.l4:3351:1-119:
+family-cases.l4:3351:1-111:
   assertion satisfied
-family-cases.l4:3352:1-114:
+family-cases.l4:3352:1-119:
   assertion satisfied
-family-cases.l4:3353:1-3354:158:
+family-cases.l4:3353:1-114:
   assertion satisfied
-family-cases.l4:3370:1-134:
+family-cases.l4:3354:1-3355:158:
   assertion satisfied
-family-cases.l4:3371:1-285:
+family-cases.l4:3371:1-134:
   assertion satisfied
-family-cases.l4:3372:1-3373:175:
+family-cases.l4:3372:1-285:
   assertion satisfied
-family-cases.l4:3379:1-133:
+family-cases.l4:3373:1-3374:175:
   assertion satisfied
-family-cases.l4:3380:1-141:
+family-cases.l4:3380:1-133:
   assertion satisfied
-family-cases.l4:3383:1-3384:121:
+family-cases.l4:3381:1-141:
   assertion satisfied
-family-cases.l4:3385:1-3386:120:
+family-cases.l4:3384:1-3385:121:
   assertion satisfied
-family-cases.l4:3397:1-77:
+family-cases.l4:3386:1-3387:120:
   assertion satisfied
-family-cases.l4:3398:1-163:
+family-cases.l4:3398:1-77:
   assertion satisfied
-family-cases.l4:3405:1-3406:103:
+family-cases.l4:3399:1-163:
   assertion satisfied
-family-cases.l4:3407:1-3408:108:
+family-cases.l4:3406:1-3407:103:
   assertion satisfied
-family-cases.l4:3409:1-142:
+family-cases.l4:3408:1-3409:108:
+  assertion satisfied
+family-cases.l4:3410:1-151:
   assertion satisfied

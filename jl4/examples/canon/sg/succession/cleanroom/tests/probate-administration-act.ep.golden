@@ -1,5 +1,6 @@
 IMPORT prelude
 IMPORT daydate
+IMPORT `ymd-shim`
 IMPORT `family-domain`
 
 § `Probate and Administration Act 1934 — the grant machinery`
@@ -852,7 +853,7 @@ GIVETH A BOOLEAN
 `s 6(5) — this section applies to the grant` g MEANS
     CONSIDER g's `the date of the grant`
     WHEN NOTHING THEN FALSE
-    WHEN JUST dg THEN dg `is after` (YMD 1935 1 1)
+    WHEN JUST dg THEN dg `is after` (YearMonthDay 1935 1 1)
 
 
 §§ `Section 8 — Grant of probate`
@@ -962,7 +963,7 @@ GIVETH A `The probate that may be granted where the will cannot be produced`
            IF     `a copy or draft thereof is produced`
               AND `it appears that the copy or draft is identical in terms with the original`
               THEN `probate of that copy or draft, limited until the original is admitted to probate`
-           IF     NOT `a copy or draft thereof is produced`
+           IF     (NOT `a copy or draft thereof is produced`)
               AND `the contents of the will can be sufficiently established`
               THEN `probate of the contents of the will, limited until the original is admitted to probate`
            OTHERWISE `no probate may be granted under section 9`
@@ -1146,7 +1147,7 @@ GIVEN d IS A `Deceased person`, x IS AN `Executor appointed by a will`
 GIVETH A BOOLEAN
 `s 13(1)(d) — this executor died before obtaining probate or before having administered all the estate of the deceased` d x MEANS
         `has died` (x's `the executor`)
-    AND (   NOT (`s 13(1)(d) — this executor obtained probate` d x)
+    AND (   (NOT (`s 13(1)(d) — this executor obtained probate` d x))
          OR NOT (x's `administered all the estate of the deceased`))
 
 GIVEN d IS A `Deceased person`, w IS A Will
@@ -1304,7 +1305,7 @@ GIVEN x IS AN `Executor appointed by a will`, y IS AN `Executor appointed by a w
 GIVETH A BOOLEAN
 `another executor within Singapore willing to act` x y MEANS
         NOT ((y's `the executor`'s `the reference for this person`) EQUALS (x's `the executor`'s `the reference for this person`))
-    ... NOT (y's `the executor`'s `absent from Singapore`)
+    ... (NOT (y's `the executor`'s `absent from Singapore`))
     AND y's `the executor`'s `willing to act`
 
 @ref Probate and Administration Act 1934 s 14 — "Where an executor appointed by a will is absent from Singapore, and there is no other executor within Singapore willing to act, letters of administration with the will annexed may be granted to a duly authorised attorney of the absent executor, limited until he obtains probate for himself, and in the meantime to any purpose to which the attorney’s authority is limited."
@@ -1391,7 +1392,7 @@ GIVETH A BOOLEAN
 GIVEN p IS A Person, q IS A Person
 GIVETH A BOOLEAN
 `a person equally entitled who is willing to act` p q MEANS
-        NOT ((q's `the reference for this person`) EQUALS (p's `the reference for this person`))
+        (NOT ((q's `the reference for this person`) EQUALS (p's `the reference for this person`)))
     AND q's `willing to act`
 
 @ref Probate and Administration Act 1934 s 19 — "limited until he obtains a grant to himself"
@@ -1528,7 +1529,7 @@ GIVETH A BOOLEAN
 GIVEN d IS A `Deceased person`
 GIVETH A BOOLEAN
 `s 18(4)(d)(i) — the next of kin, or the greater number of such next of kin, so desire` d MEANS
-        NOT (null (`the next of kin of the deceased` d))
+        (NOT (null (`the next of kin of the deceased` d)))
     AND (   count (filter (GIVEN p YIELD p's `so desires that letters of administration be granted to such person as the court thinks fit`)
                           (`the next of kin of the deceased` d))
               TIMES 2
@@ -1696,7 +1697,7 @@ GIVEN gr IS A Grantee, gu IS A Guardian
 GIVETH A BOOLEAN
 gr `is this guardian of the person and property of the infant` gu MEANS
         (gu's `of the person or of the property`) EQUALS `guardian of the person and property of the infant`
-    AND NOT (gu's `removed from his guardianship by the court`)
+    AND (NOT (gu's `removed from his guardianship by the court`))
     AND ((gr's `the grantee`) `is the individual whose reference is` (gu's `the guardian`'s `the reference for this person`))
 
 @ref Probate and Administration Act 1934 s 21(2) — "letters of administration with or without the will annexed may, subject to section 6(1), be granted to the guardian of the person and property of the infant, or to such person as the court thinks fit, limited until the infant obtains a grant to himself"
@@ -1880,8 +1881,8 @@ GIVETH A BOOLEAN
 GIVEN x IS AN `Executor appointed by a will`, `the date` IS A DATE
 GIVETH A BOOLEAN
 `an executor whose appointment stands and who is willing to act` x `the date` MEANS
-        NOT (`has died` (x's `the executor`))
-    AND NOT (`s 13(1)(b) — this executor is disqualified` x `the date`)
+        (NOT (`has died` (x's `the executor`)))
+    AND (NOT (`s 13(1)(b) — this executor is disqualified` x `the date`))
     AND x's `the executor`'s `willing to act`
 
 GIVEN d IS A `Deceased person`
@@ -2421,7 +2422,7 @@ GIVETH A BOOLEAN
 GIVEN d IS A `Deceased person`, `the date` IS A DATE
 GIVETH A BOOLEAN
 `s 55(1)(f) — six months have elapsed since the death of a last surviving executor or administrator, and no application has been made` d `the date` MEANS
-        NOT (null (`the personal representatives of the estate` d))
+        (NOT (null (`the personal representatives of the estate` d)))
     AND all (GIVEN gr YIELD `this grantee has died` gr) (`the personal representatives of the estate` d)
     AND `six months have elapsed since the last of the representatives died` d `the date`
     AND null (d's `the probate applications made in respect of the estate`)
@@ -2538,7 +2539,7 @@ GIVETH A BOOLEAN
 `s 62(2)(b) — the deceased died on or after 17 September 2005` d MEANS
     CONSIDER `the date of death of` (d's `the deceased`)
     WHEN NOTHING THEN FALSE
-    WHEN JUST dd THEN NOT (dd `is before` (YMD 2005 9 17))
+    WHEN JUST dd THEN NOT (dd `is before` (YearMonthDay 2005 9 17))
 
 @ref Probate and Administration Act 1934 s 62(1) — "property in Singapore not exceeding $50,000 in value (without deduction for debts)"; s 62(2)(a)-(b)
 -- "without deduction for debts" is an instruction NOT to subtract, so the
@@ -3209,7 +3210,7 @@ GIVETH A DEONTIC `A party under the Probate and Administration Act` `An act unde
 -- ONE DATE GOVERNS EVERY TIME-SENSITIVE EVALUATION, so the file evaluates the
 -- same way tomorrow as today. Nothing below reads a clock.
 
-`the date of the hearing` MEANS YMD 2026 1 1
+`the date of the hearing` MEANS YearMonthDay 2026 1 1
 
 §§ `Constructors`
 
@@ -3245,13 +3246,13 @@ GIVETH A Person
 GIVEN `the name` IS A STRING, `the reference` IS A STRING
 GIVETH A Person
 `a PAA adult` `the name` `the reference` MEANS
-    `a PAA person in full` `the name` `the reference` `living` (JUST (YMD 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
+    `a PAA person in full` `the name` `the reference` `living` (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
 
 -- An infant: majority falls after `the date of the hearing`.
 GIVEN `the name` IS A STRING, `the reference` IS A STRING
 GIVETH A Person
 `a PAA minor` `the name` `the reference` MEANS
-    `a PAA person in full` `the name` `the reference` `living` (JUST (YMD 2032 6 1)) EMPTY FALSE FALSE TRUE FALSE
+    `a PAA person in full` `the name` `the reference` `living` (JUST (YearMonthDay 2032 6 1)) EMPTY FALSE FALSE TRUE FALSE
 
 -- A person whose age is not in evidence at all — AMBIGUITY A2's case.
 GIVEN `the name` IS A STRING, `the reference` IS A STRING
@@ -3295,7 +3296,7 @@ GIVETH A Marriage
 `a PAA marriage to` p `subsisting` MEANS
     Marriage WITH
         `the spouse` IS p
-        `the date of the solemnisation of the marriage` IS JUST (YMD 1990 5 1)
+        `the date of the solemnisation of the marriage` IS JUST (YearMonthDay 1990 5 1)
         `subsisting at the death of the deceased, in the sense of not dissolved or annulled before the death` IS `subsisting`
 
 GIVEN `the marriages` IS A LIST OF Marriage
@@ -3357,7 +3358,7 @@ GIVETH A Will
 `a PAA will of` t `the executors` `the dispositions` `the life interests` MEANS
     Will WITH
         `the testator` IS t
-        `the date of execution` IS JUST (YMD 2020 3 1)
+        `the date of execution` IS JUST (YearMonthDay 2020 3 1)
         `in writing` IS TRUE
         `signed at the foot or end thereof by the testator` IS TRUE
         `signed at the foot or end thereof by some other person in his presence and by his direction` IS FALSE
@@ -3608,7 +3609,7 @@ GIVETH A `Deceased person`
 -- fails two is a claim about the rule that the assertion does not support.
 
 `Tan Ah Kow` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YMD 2025 1 15)) (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA legitimate child` `Tan Wei`, `a PAA legitimate child` `Tan Xin`)
         FALSE FALSE TRUE FALSE
 
@@ -3658,12 +3659,12 @@ GIVETH A `Deceased person`
 -- produced is gone.
 `Tan Feng, the son of Tan Bao` MEANS `a PAA adult` "Tan Feng" "feng"
 `Tan Bao, whose own son is legitimate` MEANS
-    `a PAA person in full` "Tan Bao" "bao" `living` (JUST (YMD 2005 1 1))
+    `a PAA person in full` "Tan Bao" "bao" `living` (JUST (YearMonthDay 2005 1 1))
         (LIST `a PAA legitimate child` `Tan Feng, the son of Tan Bao`)
         FALSE FALSE TRUE FALSE
 `Tan Hui, adopted by order of court` MEANS `a PAA adult` "Tan Hui" "hui"
 `Tan Ah Kow, one child unadopted and illegitimate and one adopted` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YMD 2025 1 15)) (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA child neither legitimate nor adopted` `Tan Bao, whose own son is legitimate`
             , `a PAA adopted child` `Tan Hui, adopted by order of court`)
         FALSE FALSE TRUE FALSE
@@ -3687,7 +3688,7 @@ GIVETH A `Deceased person`
 -- `Child` record the intestate holds him in. Both come through now, the
 -- grandson per stirpes.
 `Tan Ah Kow, the same child being legitimate` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YMD 2025 1 15)) (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA legitimate child` `Tan Bao, whose own son is legitimate`)
         FALSE FALSE TRUE FALSE
 `the Tan intestacy, the same child being legitimate` MEANS
@@ -3705,7 +3706,7 @@ GIVETH A `Deceased person`
 -- AMBIGUITY A4's wide reading, so the two subsections part company here for a
 -- second reason and the pair is the same one fact.
 `Tan Ah Kow, the infant daughter neither legitimate nor adopted` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YMD 2025 1 15)) (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA child neither legitimate nor adopted` `Tan Xin`)
         FALSE FALSE TRUE FALSE
 `the Tan intestacy, the infant daughter neither legitimate nor adopted` MEANS
@@ -3725,7 +3726,7 @@ GIVETH A `Deceased person`
 -- a test of its own. "husband or widow" is a survivor, which is why the second
 -- conjunct is there at all.
 `Lim Mei Ling, predeceasing her husband` MEANS
-    `a PAA person in full` "Lim Mei Ling" "lim" (`died on` (YMD 2024 3 1)) (JUST (YMD 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
+    `a PAA person in full` "Lim Mei Ling" "lim" (`died on` (YearMonthDay 2024 3 1)) (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
 `Tan Ah Kow’s family, the wife having predeceased him` MEANS
     `a PAA family` (LIST `a PAA marriage to` `Lim Mei Ling, predeceasing her husband` TRUE) EMPTY
 `the Tan intestacy, the wife having predeceased` MEANS
@@ -3748,11 +3749,11 @@ GIVETH A `Deceased person`
 -- s 19's "no person equally entitled". An earlier draft filtered the spouse
 -- limb only, so a dead son was still next of kin.
 `Tan Wei, predeceasing his father` MEANS
-    `a PAA person in full` "Tan Wei" "wei" (`died on` (YMD 2024 3 1)) (JUST (YMD 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
+    `a PAA person in full` "Tan Wei" "wei" (`died on` (YearMonthDay 2024 3 1)) (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
 `Tan Xin, so desiring` MEANS
-    `a PAA person in full` "Tan Xin" "xin" `living` (JUST (YMD 2032 6 1)) EMPTY FALSE FALSE TRUE TRUE
+    `a PAA person in full` "Tan Xin" "xin" `living` (JUST (YearMonthDay 2032 6 1)) EMPTY FALSE FALSE TRUE TRUE
 `Tan Ah Kow, the son having predeceased him` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YMD 2025 1 15)) (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA legitimate child` `Tan Wei, predeceasing his father`
             , `a PAA legitimate child` `Tan Xin, so desiring`)
         FALSE FALSE TRUE FALSE
@@ -3788,7 +3789,7 @@ GIVETH A `Deceased person`
 -- Before the survivorship filter this estate reported class (a) OPEN with
 -- nobody alive to take it, which is the defect the filter repairs.
 `Tan Ah Kow, unmarried, his only child having predeceased him` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YMD 2025 1 15)) (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA legitimate child` `Tan Wei, predeceasing his father`)
         FALSE FALSE TRUE FALSE
 `the Tan intestacy, nobody surviving to take` MEANS
@@ -3804,7 +3805,7 @@ GIVETH A `Deceased person`
 `the Tan intestacy, the widow having applied` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow`
         NOTHING EMPTY
-        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YMD 2025 3 1)) `still pending`)
+        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YearMonthDay 2025 3 1)) `still pending`)
         (LIST `a PAA infant concerned in the estate` `Tan Xin`) TRUE
 #ASSERT     `s 18(4)(b) — such persons apply for letters of administration` `the Tan intestacy, the widow having applied`
 #ASSERT NOT `s 18(4)(b) — such persons apply for letters of administration` `the Tan intestacy`
@@ -3829,16 +3830,16 @@ GIVETH A `Deceased person`
 #ASSERT NOT `s 18(4)(d)(i) — the next of kin, or the greater number of such next of kin, so desire` `the Tan intestacy`
 
 `Tan Wei, so desiring` MEANS
-    `a PAA person in full` "Tan Wei" "wei" `living` (JUST (YMD 2005 1 1)) EMPTY FALSE FALSE TRUE TRUE
+    `a PAA person in full` "Tan Wei" "wei" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE FALSE TRUE TRUE
 `Tan Ah Kow, the children so desiring` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YMD 2025 1 15)) (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA legitimate child` `Tan Wei, so desiring`, `a PAA legitimate child` `Tan Xin, so desiring`)
         FALSE FALSE TRUE FALSE
 `the Tan intestacy, the children so desiring` MEANS
     `a PAA deceased person` `Tan Ah Kow, the children so desiring` `Tan Ah Kow’s family` `the estate of Tan Ah Kow`
         NOTHING EMPTY EMPTY (LIST `a PAA infant concerned in the estate` `Tan Xin, so desiring`) FALSE
 `Tan Ah Kow, one child so desiring` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YMD 2025 1 15)) (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA legitimate child` `Tan Wei`, `a PAA legitimate child` `Tan Xin, so desiring`)
         FALSE FALSE TRUE FALSE
 `the Tan intestacy, one child so desiring` MEANS
@@ -3894,21 +3895,21 @@ GIVETH A `Deceased person`
 `a grant to the widow alone` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 
 `a grant to the widow and the son` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING
             , `a PAA grantee` (`an individual` `Tan Wei`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 
 `a grant to the widow and a trust company` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING
             , `a PAA grantee` `Acme Trust Company` `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 
 `a grant to four persons` MEANS
@@ -3917,7 +3918,7 @@ GIVETH A `Deceased person`
             , `a PAA grantee` (`an individual` `Tan Wei`) `as administrator` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "A" "a")) `as administrator` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "B" "b")) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 
 `a grant to five persons` MEANS
@@ -3927,7 +3928,7 @@ GIVETH A `Deceased person`
             , `a PAA grantee` (`an individual` (`a PAA adult` "A" "a")) `as administrator` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "B" "b")) `as administrator` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "C" "c")) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 
 -- s 6(1) — "not ... to more than 4 persons". BOTH SIDES OF THE CEILING: two is
@@ -3949,8 +3950,8 @@ GIVETH A `Deceased person`
 
 -- ... and once the child has attained majority the requirement is not engaged
 -- at all, so a sole administrator complies. Read at 1 January 2033.
-#ASSERT NOT `s 6(2) — there is a minority` `the Tan intestacy` (YMD 2033 1 1)
-#ASSERT     `s 6(2) — the grant complies with section 6(2)` `the Tan intestacy` `a grant to the widow alone` (YMD 2033 1 1)
+#ASSERT NOT `s 6(2) — there is a minority` `the Tan intestacy` (YearMonthDay 2033 1 1)
+#ASSERT     `s 6(2) — the grant complies with section 6(2)` `the Tan intestacy` `a grant to the widow alone` (YearMonthDay 2033 1 1)
 
 -- ... and a grant of PROBATE is not one of the grants s 6(2) governs on either
 -- reading of AMBIGUITY A5, so it complies vacuously.
@@ -3976,7 +3977,7 @@ GIVETH A `Deceased person`
 #ASSERT `s 6(4) — there is a minority of a beneficiary` `the Tan intestacy, the widow having taken a grant` `the date of the hearing`
 #ASSERT `s 6(4) — the window in which the court may appoint an additional personal representative` `the Tan intestacy, the widow having taken a grant` `the date of the hearing`
 -- ... and it closes once the child is of age.
-#ASSERT NOT `s 6(4) — the window in which the court may appoint an additional personal representative` `the Tan intestacy, the widow having taken a grant` (YMD 2033 1 1)
+#ASSERT NOT `s 6(4) — the window in which the court may appoint an additional personal representative` `the Tan intestacy, the widow having taken a grant` (YearMonthDay 2033 1 1)
 -- ... and it closes on the count of representatives too: with TWO, s 6(4) has
 -- nothing to add a representative to.
 `the Tan intestacy, two administrators having taken a grant` MEANS
@@ -4002,7 +4003,7 @@ GIVETH A `Deceased person`
 `a grant to a trust company alone` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` `Acme Trust Company` `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 `the Tan intestacy, a trust company having taken a grant` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow`
@@ -4034,12 +4035,12 @@ GIVETH A `Deceased person`
 `a grant made on 1 January 1935` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 1935 1 1)) `not limited`
+        (JUST (YearMonthDay 1935 1 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 `a grant made on 2 January 1935` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 1935 1 2)) `not limited`
+        (JUST (YearMonthDay 1935 1 2)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 `a grant of no recorded date` MEANS
     `a PAA grant` `letters of administration`
@@ -4059,8 +4060,8 @@ GIVETH A `Deceased person`
 #ASSERT NOT `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` (`a PAA person of unknown age` "Unknown" "unk") `the date of the hearing`
 -- ... and both sides of the day the infancy ends. Tan Xin attains her majority
 -- on 1 June 2032: the bar bites on 31 May and not on the day itself.
-#ASSERT     `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` `Tan Xin` (YMD 2032 5 31)
-#ASSERT NOT `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` `Tan Xin` (YMD 2032 6 1)
+#ASSERT     `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` `Tan Xin` (YearMonthDay 2032 5 31)
+#ASSERT NOT `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` `Tan Xin` (YearMonthDay 2032 6 1)
 
 -- s 21(2) — Tan Xin would, but for her infancy, be entitled: she is next of kin
 -- on an intestacy, so letters of administration would be open to her. An infant
@@ -4116,24 +4117,24 @@ GIVETH A `Deceased person`
 `a grant to the widow as guardian, limited until the infant obtains a grant` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as the guardian of the person and property of the infant` (JUST "xin"))
-        (JUST (YMD 2025 6 1))
+        (JUST (YearMonthDay 2025 6 1))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 `a grant to the widow as guardian, not limited` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as the guardian of the person and property of the infant` (JUST "xin"))
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 `a grant to the widow as administrator, limited until the infant obtains a grant` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` (JUST "xin"))
-        (JUST (YMD 2025 6 1))
+        (JUST (YearMonthDay 2025 6 1))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 `a grant to the widow as guardian, for the use and benefit of the adult son` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as the guardian of the person and property of the infant` (JUST "wei"))
-        (JUST (YMD 2025 6 1))
+        (JUST (YearMonthDay 2025 6 1))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 
@@ -4211,7 +4212,7 @@ GIVETH A `Deceased person`
             , `a PAA grantee` (`an individual` (`a PAA adult` "A" "a")) `as administrator` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "B" "b")) `as administrator` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "C" "c")) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1))
+        (JUST (YearMonthDay 2025 6 1))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 #ASSERT NOT `s 21(2) — letters of administration may be granted to the guardian of the person and property of the infant`
@@ -4226,7 +4227,7 @@ GIVETH A `Deceased person`
             , `a PAA grantee` (`an individual` `Tan Wei`) `as administrator` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "A" "a")) `as administrator` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "B" "b")) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1))
+        (JUST (YearMonthDay 2025 6 1))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 #ASSERT `s 21(2) — letters of administration may be granted to the guardian of the person and property of the infant`
@@ -4242,7 +4243,7 @@ GIVETH A `Deceased person`
 `probate to the widow as guardian, limited until the infant obtains a grant` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as the guardian of the person and property of the infant` (JUST "xin"))
-        (JUST (YMD 2025 6 1))
+        (JUST (YearMonthDay 2025 6 1))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 #ASSERT NOT `s 21(2) — letters of administration may be granted to the guardian of the person and property of the infant`
@@ -4274,7 +4275,7 @@ GIVETH A `Deceased person`
 `letters with the will annexed to Goh as guardian of the infant executor` MEANS
     `a PAA grant` `letters of administration with the will annexed`
         (LIST `a PAA grantee` (`an individual` `Goh Siew Lan`) `as the guardian of the person and property of the infant` (JUST "ngwj"))
-        (JUST (YMD 2025 6 1))
+        (JUST (YearMonthDay 2025 6 1))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `the Ong testacy, an infant executor with a guardian, Goh administering` MEANS
@@ -4296,7 +4297,7 @@ GIVETH A `Deceased person`
 
 `Tan Xin’s infant brother` MEANS `a PAA minor` "Tan Yong" "yong"
 `Tan Ah Kow, with two infant children` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YMD 2025 1 15)) (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA legitimate child` `Tan Xin`, `a PAA legitimate child` `Tan Xin’s infant brother`)
         FALSE FALSE TRUE FALSE
 `the Tan intestacy, two infants entitled` MEANS
@@ -4326,7 +4327,7 @@ GIVETH A `Deceased person`
 `a grant to the widow as guardian, limited until any of them obtains a grant` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as the guardian of the person and property of the infant` (JUST "xin"))
-        (JUST (YMD 2025 6 1))
+        (JUST (YearMonthDay 2025 6 1))
         (`limited in some other way` "limited until any of them obtains a grant")
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 #ASSERT NOT `s 21(2) — letters of administration may be granted to the guardian of the person and property of the infant`
@@ -4346,15 +4347,15 @@ GIVETH A `Deceased person`
 -- person must be entitled on an intestacy, must be absent from Singapore, and
 -- no person equally entitled must be willing to act.
 `Lim Mei Ling, abroad` MEANS
-    `a PAA person in full` "Lim Mei Ling" "lim" `living` (JUST (YMD 2005 1 1)) EMPTY FALSE TRUE TRUE FALSE
+    `a PAA person in full` "Lim Mei Ling" "lim" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE TRUE TRUE FALSE
 `Tan Wei, unwilling` MEANS
-    `a PAA person in full` "Tan Wei" "wei" `living` (JUST (YMD 2005 1 1)) EMPTY FALSE FALSE FALSE FALSE
+    `a PAA person in full` "Tan Wei" "wei" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE FALSE FALSE FALSE
 `Tan Xin, unwilling` MEANS
-    `a PAA person in full` "Tan Xin" "xin" `living` (JUST (YMD 2032 6 1)) EMPTY FALSE FALSE FALSE FALSE
+    `a PAA person in full` "Tan Xin" "xin" `living` (JUST (YearMonthDay 2032 6 1)) EMPTY FALSE FALSE FALSE FALSE
 `a stranger abroad` MEANS
-    `a PAA person in full` "Stranger" "str" `living` (JUST (YMD 2005 1 1)) EMPTY FALSE TRUE TRUE FALSE
+    `a PAA person in full` "Stranger" "str" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE TRUE TRUE FALSE
 `Tan Ah Kow, the children unwilling` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YMD 2025 1 15)) (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA legitimate child` `Tan Wei, unwilling`, `a PAA legitimate child` `Tan Xin, unwilling`)
         FALSE FALSE TRUE FALSE
 `Tan Ah Kow’s family, the widow abroad` MEANS
@@ -4388,9 +4389,9 @@ GIVETH A `Deceased person`
 -- that one fact and in no other — both are abroad, both unwilling — does not.
 -- Without this pair the first limb could be deleted and the suite stayed green.
 `Lim Mei Ling, abroad and unwilling` MEANS
-    `a PAA person in full` "Lim Mei Ling" "lim" `living` (JUST (YMD 2005 1 1)) EMPTY FALSE TRUE FALSE FALSE
+    `a PAA person in full` "Lim Mei Ling" "lim" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE TRUE FALSE FALSE
 `a stranger abroad and unwilling` MEANS
-    `a PAA person in full` "Stranger" "str" `living` (JUST (YMD 2005 1 1)) EMPTY FALSE TRUE FALSE FALSE
+    `a PAA person in full` "Stranger" "str" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE TRUE FALSE FALSE
 `Tan Ah Kow’s family, the widow abroad and unwilling` MEANS
     `a PAA family` (LIST `a PAA marriage to` `Lim Mei Ling, abroad and unwilling` TRUE) EMPTY
 `the Tan intestacy, nobody entitled being willing to act` MEANS
@@ -4449,22 +4450,22 @@ GIVETH A `Deceased person`
 -- will exercise s 13(1) limb by limb, and one variant satisfies no limb at all.
 
 `Ong Bee Hoon` MEANS
-    `a PAA person in full` "Ong Bee Hoon" "ong" (`died on` (YMD 2025 1 15)) (JUST (YMD 1970 1 1))
+    `a PAA person in full` "Ong Bee Hoon" "ong" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1970 1 1))
         EMPTY FALSE FALSE TRUE FALSE
 
 `Chan Kok Wai`  MEANS `a PAA adult` "Chan Kok Wai" "chan"
 `Goh Siew Lan`  MEANS `a PAA adult` "Goh Siew Lan" "goh"
-`Chan, abroad`  MEANS `a PAA person in full` "Chan Kok Wai" "chan" `living` (JUST (YMD 2005 1 1)) EMPTY FALSE TRUE TRUE FALSE
-`Goh, abroad`   MEANS `a PAA person in full` "Goh Siew Lan" "goh" `living` (JUST (YMD 2005 1 1)) EMPTY FALSE TRUE TRUE FALSE
-`Goh, unwilling` MEANS `a PAA person in full` "Goh Siew Lan" "goh" `living` (JUST (YMD 2005 1 1)) EMPTY FALSE FALSE FALSE FALSE
-`Chan, lacking capacity` MEANS `a PAA person in full` "Chan Kok Wai" "chan" `living` (JUST (YMD 2005 1 1)) EMPTY TRUE FALSE TRUE FALSE
-`a stranger lacking capacity` MEANS `a PAA person in full` "Stranger" "str" `living` (JUST (YMD 2005 1 1)) EMPTY TRUE FALSE TRUE FALSE
+`Chan, abroad`  MEANS `a PAA person in full` "Chan Kok Wai" "chan" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE TRUE TRUE FALSE
+`Goh, abroad`   MEANS `a PAA person in full` "Goh Siew Lan" "goh" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE TRUE TRUE FALSE
+`Goh, unwilling` MEANS `a PAA person in full` "Goh Siew Lan" "goh" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE FALSE FALSE FALSE
+`Chan, lacking capacity` MEANS `a PAA person in full` "Chan Kok Wai" "chan" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY TRUE FALSE TRUE FALSE
+`a stranger lacking capacity` MEANS `a PAA person in full` "Stranger" "str" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY TRUE FALSE TRUE FALSE
 `Chan, predeceasing the testator` MEANS
-    `a PAA person in full` "Chan Kok Wai" "chan" (`died on` (YMD 2024 6 1)) (JUST (YMD 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
+    `a PAA person in full` "Chan Kok Wai" "chan" (`died on` (YearMonthDay 2024 6 1)) (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
 `Chan, dying after the testator` MEANS
-    `a PAA person in full` "Chan Kok Wai" "chan" (`died on` (YMD 2025 6 1)) (JUST (YMD 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
+    `a PAA person in full` "Chan Kok Wai" "chan" (`died on` (YearMonthDay 2025 6 1)) (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
 `Goh, dying after the testator` MEANS
-    `a PAA person in full` "Goh Siew Lan" "goh" (`died on` (YMD 2025 6 1)) (JUST (YMD 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
+    `a PAA person in full` "Goh Siew Lan" "goh" (`died on` (YearMonthDay 2025 6 1)) (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
 
 `the estate of Ong Bee Hoon` MEANS `a PAA estate` 400_000 0 0 0 0 EMPTY FALSE
 `Ong Bee Hoon’s family` MEANS `a PAA family` EMPTY EMPTY
@@ -4540,7 +4541,7 @@ GIVETH A `Deceased person`
 `a grant of probate to Chan, in his lifetime` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Chan, dying after the testator`) `as executor` NOTHING)
-        (JUST (YMD 2025 3 1)) `not limited`
+        (JUST (YearMonthDay 2025 3 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 #ASSERT `s 13(1)(d) — all the executors die before obtaining probate or before having administered all the estate of the deceased`
             (`the Ong estate with` (JUST `the will whose executor died after the testator`) EMPTY)
@@ -4585,7 +4586,7 @@ GIVETH A `Deceased person`
     Grant WITH
         `the kind of grant` IS `probate`
         `the grantees` IS LIST (`a PAA grantee` (`an individual` `Chan, dying after the testator`) `as executor` NOTHING)
-        `the date of the grant` IS JUST (YMD 2025 3 1)
+        `the date of the grant` IS JUST (YearMonthDay 2025 3 1)
         `the limitation` IS `not limited`
         `the court that made the grant` IS (`a court within the meaning of these Acts` `the General Division of the High Court`)
         `the exception subject to which the grant is made` IS NOTHING
@@ -4598,17 +4599,17 @@ GIVETH A `Deceased person`
 `a grant of probate to Goh, in Chan’s lifetime` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Goh Siew Lan`) `as executor` NOTHING)
-        (JUST (YMD 2025 3 1)) `not limited`
+        (JUST (YearMonthDay 2025 3 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `a grant to Chan as administrator, in his lifetime` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Chan, dying after the testator`) `as administrator` NOTHING)
-        (JUST (YMD 2025 3 1)) `not limited`
+        (JUST (YearMonthDay 2025 3 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `a grant of probate to Chan, made after his death` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Chan, dying after the testator`) `as executor` NOTHING)
-        (JUST (YMD 2025 8 1)) `not limited`
+        (JUST (YearMonthDay 2025 8 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 #ASSERT     `s 13(1)(d) — this executor obtained probate`
                 (`the Ong estate with` (JUST `the will whose executor died after the testator`) (LIST `a grant of probate to Chan, in his lifetime`))
@@ -4653,11 +4654,11 @@ GIVETH A `Deceased person`
 #ASSERT     `s 13(1)(b) — this executor is legally incapable of acting as such`
                 (`a PAA executor` `Ng Wei Jie, an infant executor` FALSE FALSE FALSE FALSE) `the date of the hearing`
 #ASSERT NOT `s 13(1)(b) — this executor is legally incapable of acting as such`
-                (`a PAA executor` `Ng Wei Jie, an infant executor` FALSE FALSE FALSE FALSE) (YMD 2033 1 1)
+                (`a PAA executor` `Ng Wei Jie, an infant executor` FALSE FALSE FALSE FALSE) (YearMonthDay 2033 1 1)
 #ASSERT     `s 13(1)(b) — the executors are legally incapable of acting as such, or have renounced the right to act as such`
                 `the will appointing an infant executor` `the date of the hearing`
 #ASSERT NOT `s 13(1)(b) — the executors are legally incapable of acting as such, or have renounced the right to act as such`
-                `the will appointing an infant executor` (YMD 2033 1 1)
+                `the will appointing an infant executor` (YearMonthDay 2033 1 1)
 
 -- THE GATE'S LIMBS, EACH CARRYING IT ALONE where the Act's own overlaps allow.
 -- The gate is a disjunction, and a fixture that fires several limbs tests none
@@ -4728,12 +4729,12 @@ GIVETH A `Deceased person`
 `a grant of probate to Chan alone` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Chan Kok Wai`) `as executor` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `a grant of probate to a stranger` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` (`a PAA adult` "Stranger" "str")) `as executor` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `the will appointing five executors` MEANS
     `a PAA will of` `Ong Bee Hoon`
@@ -4748,7 +4749,7 @@ GIVETH A `Deceased person`
             , `a PAA grantee` (`an individual` `Goh Siew Lan`) `as executor` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "A" "a")) `as executor` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "B" "b")) `as executor` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `probate to all five executors` MEANS
     `a PAA grant` `probate`
@@ -4757,7 +4758,7 @@ GIVETH A `Deceased person`
             , `a PAA grantee` (`an individual` (`a PAA adult` "A" "a")) `as executor` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "B" "b")) `as executor` NOTHING
             , `a PAA grantee` (`an individual` (`a PAA adult` "C" "c")) `as executor` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 
 #ASSERT     `s 8(3) — probate may be granted to one or more of the persons so appointed, subject to section 6`
@@ -4804,7 +4805,7 @@ GIVETH A `Deceased person`
 -- (c) rather than in (d), where her beneficial legacy would otherwise place her.
 `Ong Li Ping` MEANS `a PAA adult` "Ong Li Ping" "ping"
 `Ong Bee Hoon, with a daughter` MEANS
-    `a PAA person in full` "Ong Bee Hoon" "ong" (`died on` (YMD 2025 1 15)) (JUST (YMD 1970 1 1))
+    `a PAA person in full` "Ong Bee Hoon" "ong" (`died on` (YearMonthDay 2025 1 15)) (JUST (YearMonthDay 1970 1 1))
         (LIST `a PAA legitimate child` `Ong Li Ping`) FALSE FALSE TRUE FALSE
 `the will giving the daughter a legacy` MEANS
     `a PAA will of` `Ong Bee Hoon, with a daughter`
@@ -4957,7 +4958,7 @@ GIVETH A `Deceased person`
 -- who lacks capacity is entitled to letters of administration on an intestacy
 -- and to nothing under s 8(1), there being no will at all.
 `Lim Mei Ling, lacking capacity` MEANS
-    `a PAA person in full` "Lim Mei Ling" "lim" `living` (JUST (YMD 2005 1 1)) EMPTY TRUE FALSE TRUE FALSE
+    `a PAA person in full` "Lim Mei Ling" "lim" `living` (JUST (YearMonthDay 2005 1 1)) EMPTY TRUE FALSE TRUE FALSE
 `Tan Ah Kow’s family, the widow lacking capacity` MEANS
     `a PAA family` (LIST `a PAA marriage to` `Lim Mei Ling, lacking capacity` TRUE) EMPTY
 `the Tan intestacy, the widow lacking capacity` MEANS
@@ -5042,7 +5043,7 @@ GIVETH A `Deceased person`
 `letters with the will annexed to Chan alone` MEANS
     `a PAA grant` `letters of administration with the will annexed`
         (LIST `a PAA grantee` (`an individual` `Chan Kok Wai`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `the Ong testacy with a life interest` MEANS
     `the Ong estate with` (JUST `the will with a life interest to Goh`) EMPTY
@@ -5154,20 +5155,20 @@ GIVETH A `Deceased person`
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Chan Kok Wai`) `as executor` NOTHING
             , `a PAA grantee` (`an individual` `Goh, dying after the testator`) `as executor` NOTHING)
-        (JUST (YMD 2025 3 1)) `not limited`
+        (JUST (YearMonthDay 2025 3 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 
 `letters to two administrators, one having died` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING
             , `a PAA grantee` (`an individual` `Chan, dying after the testator`) `as administrator` NOTHING)
-        (JUST (YMD 2025 3 1)) `not limited`
+        (JUST (YearMonthDay 2025 3 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 
 `letters to a sole administrator, since deceased` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Chan, dying after the testator`) `as administrator` NOTHING)
-        (JUST (YMD 2025 3 1)) `not limited`
+        (JUST (YearMonthDay 2025 3 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 
 -- s 25(1) — executors take by accrual in every case; administrators do too,
@@ -5209,13 +5210,13 @@ GIVETH A `Deceased person`
 `an expired limited grant` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 3 1))
+        (JUST (YearMonthDay 2025 3 1))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE TRUE
 `a limited grant that has not expired` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 3 1))
+        (JUST (YearMonthDay 2025 3 1))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 #ASSERT     `s 27 — letters of administration shall be granted to those persons to whom original grants might have been made` `the Tan intestacy` `an expired limited grant`
@@ -5231,7 +5232,7 @@ GIVETH A `Deceased person`
 `an unlimited grant recorded as expired` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 3 1)) `not limited`
+        (JUST (YearMonthDay 2025 3 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE TRUE
 #ASSERT NOT `s 27 — letters of administration shall be granted to those persons to whom original grants might have been made` `the Tan intestacy` `an unlimited grant recorded as expired`
 #ASSERT NOT `s 27 — letters of administration shall be granted to those persons to whom original grants might have been made` `the Tan intestacy` `a limited grant that has not expired`
@@ -5248,17 +5249,17 @@ GIVETH A `Deceased person`
 -- than".
 
 `Wong Ah Moi` MEANS
-    `a PAA person in full` "Wong Ah Moi" "wong" (`died on` (YMD 2025 2 10)) (JUST (YMD 1980 1 1))
+    `a PAA person in full` "Wong Ah Moi" "wong" (`died on` (YearMonthDay 2025 2 10)) (JUST (YearMonthDay 1980 1 1))
         (LIST `a PAA legitimate child` `Wong Siew Kim`) FALSE FALSE TRUE FALSE
 `Wong Siew Kim` MEANS `a PAA minor` "Wong Siew Kim" "kim"
 `Wong Ah Moi, dying in 2000` MEANS
-    `a PAA person in full` "Wong Ah Moi" "wong" (`died on` (YMD 2000 2 10)) (JUST (YMD 1980 1 1))
+    `a PAA person in full` "Wong Ah Moi" "wong" (`died on` (YearMonthDay 2000 2 10)) (JUST (YearMonthDay 1980 1 1))
         (LIST `a PAA legitimate child` `Wong Siew Kim`) FALSE FALSE TRUE FALSE
 `Wong Ah Moi, dying on 17 September 2005` MEANS
-    `a PAA person in full` "Wong Ah Moi" "wong" (`died on` (YMD 2005 9 17)) (JUST (YMD 1980 1 1))
+    `a PAA person in full` "Wong Ah Moi" "wong" (`died on` (YearMonthDay 2005 9 17)) (JUST (YearMonthDay 1980 1 1))
         (LIST `a PAA legitimate child` `Wong Siew Kim`) FALSE FALSE TRUE FALSE
 `Wong Ah Moi, dying on 16 September 2005` MEANS
-    `a PAA person in full` "Wong Ah Moi" "wong" (`died on` (YMD 2005 9 16)) (JUST (YMD 1980 1 1))
+    `a PAA person in full` "Wong Ah Moi" "wong" (`died on` (YearMonthDay 2005 9 16)) (JUST (YearMonthDay 1980 1 1))
         (LIST `a PAA legitimate child` `Wong Siew Kim`) FALSE FALSE TRUE FALSE
 `the Wong family` MEANS `a PAA family` EMPTY EMPTY
 
@@ -5300,21 +5301,21 @@ GIVETH A `Deceased person`
 -- administration shuts the power down; one already refused does not.
 #ASSERT NOT `s 62(1) — the Public Trustee may declare that he undertakes to administer the property`
                 (`the Wong estate of` `Wong Ah Moi` (`a PAA estate` 40_000 5_000 0 0 0 EMPTY FALSE)
-                    (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YMD 2025 4 1)) `still pending`))
+                    (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YearMonthDay 2025 4 1)) `still pending`))
 #ASSERT `s 62(1) — the Public Trustee may declare that he undertakes to administer the property`
             (`the Wong estate of` `Wong Ah Moi` (`a PAA estate` 40_000 5_000 0 0 0 EMPTY FALSE)
-                (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YMD 2025 4 1)) `refused`))
+                (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YearMonthDay 2025 4 1)) `refused`))
 -- ... and a pending application for PROBATE is not an "application for letters
 -- of administration", so it does not shut it down either.
 #ASSERT `s 62(1) — the Public Trustee may declare that he undertakes to administer the property`
             (`the Wong estate of` `Wong Ah Moi` (`a PAA estate` 40_000 5_000 0 0 0 EMPTY FALSE)
-                (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `probate` (JUST (YMD 2025 4 1)) `still pending`))
+                (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `probate` (JUST (YearMonthDay 2025 4 1)) `still pending`))
 -- ... but an application for letters WITH THE WILL ANNEXED is, on the same wide
 -- reading of "letters of administration" the Act takes elsewhere. No fixture
 -- exercised that disjunct, so it could have been deleted unnoticed.
 #ASSERT NOT `s 62(1) — the Public Trustee may declare that he undertakes to administer the property`
                 (`the Wong estate of` `Wong Ah Moi` (`a PAA estate` 40_000 5_000 0 0 0 EMPTY FALSE)
-                    (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration with the will annexed` (JUST (YMD 2025 4 1)) `still pending`))
+                    (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration with the will annexed` (JUST (YearMonthDay 2025 4 1)) `still pending`))
 
 -- s 62(3) — the deeming, whose only antecedent is that the declaration was made.
 `the further facts, the Public Trustee having declared` MEANS
@@ -5350,8 +5351,8 @@ GIVETH A `Deceased person`
 -- ... and once the child is of age there is no minority, so the section gives
 -- no power at all whatever the fund is worth.
 #ASSERT NOT `s 63(1) — the property is held upon trust for a person during whose minority payments may be made`
-                (`the Wong estate of` `Wong Ah Moi` (`a PAA estate` 40_000 0 0 20_000 0 EMPTY FALSE) EMPTY) (YMD 2033 1 1)
-#ASSERT `s 63 — the payments the Public Trustee may make` (`the Wong estate of` `Wong Ah Moi` (`a PAA estate` 40_000 0 0 20_000 0 EMPTY FALSE) EMPTY) (YMD 2033 1 1) EQUALS
+                (`the Wong estate of` `Wong Ah Moi` (`a PAA estate` 40_000 0 0 20_000 0 EMPTY FALSE) EMPTY) (YearMonthDay 2033 1 1)
+#ASSERT `s 63 — the payments the Public Trustee may make` (`the Wong estate of` `Wong Ah Moi` (`a PAA estate` 40_000 0 0 20_000 0 EMPTY FALSE) EMPTY) (YearMonthDay 2033 1 1) EQUALS
             `no payment may be made under section 63`
 
 -- s 64(1) — $12,000 administered less $5,000 held as trustee is $7,000, so no
@@ -5417,9 +5418,9 @@ GIVETH A Family
 -- s 18(4)(a)'s: a child who predeceased his mother "would" not "be entitled to
 -- take administration", so he is not in it.
 `Wong Siew Kim, predeceasing his mother` MEANS
-    `a PAA person in full` "Wong Siew Kim" "kim" (`died on` (YMD 2024 1 1)) (JUST (YMD 2032 6 1)) EMPTY FALSE FALSE TRUE FALSE
+    `a PAA person in full` "Wong Siew Kim" "kim" (`died on` (YearMonthDay 2024 1 1)) (JUST (YearMonthDay 2032 6 1)) EMPTY FALSE FALSE TRUE FALSE
 `Wong Ah Moi, her child having predeceased her` MEANS
-    `a PAA person in full` "Wong Ah Moi" "wong" (`died on` (YMD 2025 2 10)) (JUST (YMD 1980 1 1))
+    `a PAA person in full` "Wong Ah Moi" "wong" (`died on` (YearMonthDay 2025 2 10)) (JUST (YearMonthDay 1980 1 1))
         (LIST `a PAA legitimate child` `Wong Siew Kim, predeceasing his mother`) FALSE FALSE TRUE FALSE
 `the Wong estate, the child having predeceased` MEANS
     `a PAA deceased person` `Wong Ah Moi, her child having predeceased her` `the Wong family`
@@ -5435,7 +5436,7 @@ GIVETH A Family
 `a grant to the Public Trustee of the Wong estate` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` `Public Trustee as grantee` `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `the Wong estate, administration having been taken out` MEANS
     `a PAA deceased person` `Wong Ah Moi` `the Wong family` (`a PAA estate` 200 0 0 0 250 EMPTY FALSE)
@@ -5509,7 +5510,7 @@ GIVETH A Family
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` `Public Trustee as grantee` `as administrator` NOTHING
             , `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 #ASSERT `s 29 — the security ordinarily required of this grantee` `the Tan estate, with a mortgage debt` `a grant to the Public Trustee and the widow` `the Public Trustee as administrator` `the further facts, nothing being made out` `the date of the hearing` EQUALS
             `no security is required`
@@ -5523,12 +5524,12 @@ GIVETH A Family
 `a Family Court grant to the widow` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `a Family Court`) FALSE TRUE FALSE
 `a Family Court grant for the use and benefit of the infant` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as the guardian of the person and property of the infant` (JUST "xin"))
-        (JUST (YMD 2025 6 1))
+        (JUST (YearMonthDay 2025 6 1))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
         (`a court within the meaning of these Acts` `a Family Court`) FALSE TRUE FALSE
 `the further facts, the Family Court requiring security` MEANS
@@ -5558,7 +5559,7 @@ GIVETH A Family
 -- firing, so the exemption revives.
 #ASSERT `s 29(8) — this grantee of letters of administration from a Family Court shall not be required to give security`
             `the Tan estate, with a mortgage debt` `a Family Court grant for the use and benefit of the infant` `the widow as guardian of the infant`
-            `the further facts, nothing being made out` (YMD 2033 1 1)
+            `the further facts, nothing being made out` (YearMonthDay 2033 1 1)
 -- ... and "letters of administration" here reaches BOTH kinds, on s 29(7)'s
 -- own words as recorded at the site. Every fixture above is letters simpliciter,
 -- so the second disjunct had no case and could have been deleted unnoticed —
@@ -5567,7 +5568,7 @@ GIVETH A Family
 `a Family Court grant with the will annexed to Chan` MEANS
     `a PAA grant` `letters of administration with the will annexed`
         (LIST `a PAA grantee` (`an individual` `Chan Kok Wai`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `a Family Court`) FALSE TRUE FALSE
 #ASSERT `s 29(8) — this grantee of letters of administration from a Family Court shall not be required to give security`
             `the Tan estate, with a mortgage debt` `a Family Court grant with the will annexed to Chan`
@@ -5600,9 +5601,9 @@ GIVETH A Family
 --     months from the death, so the boundary sits at 15 July 2025 — and the
 --     expiry is strict, the day itself being too early.
 #ASSERT `s 55(1)(a) — six months have expired from the death and no application has been made` `the Tan intestacy` `the date of the hearing`
-#ASSERT NOT `s 55(1)(a) — six months have expired from the death and no application has been made` `the Tan intestacy` (YMD 2025 5 1)
-#ASSERT NOT `s 55(1)(a) — six months have expired from the death and no application has been made` `the Tan intestacy` (YMD 2025 7 15)
-#ASSERT     `s 55(1)(a) — six months have expired from the death and no application has been made` `the Tan intestacy` (YMD 2025 7 16)
+#ASSERT NOT `s 55(1)(a) — six months have expired from the death and no application has been made` `the Tan intestacy` (YearMonthDay 2025 5 1)
+#ASSERT NOT `s 55(1)(a) — six months have expired from the death and no application has been made` `the Tan intestacy` (YearMonthDay 2025 7 15)
+#ASSERT     `s 55(1)(a) — six months have expired from the death and no application has been made` `the Tan intestacy` (YearMonthDay 2025 7 16)
 -- ... nor where an application has been made, however it fared.
 #ASSERT NOT `s 55(1)(a) — six months have expired from the death and no application has been made` `the Tan intestacy, the widow having applied` `the date of the hearing`
 
@@ -5611,27 +5612,27 @@ GIVETH A Family
 --     "made within the said 6 months" while one made a day later is not.
 `the Tan intestacy, an application refused` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow` NOTHING EMPTY
-        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YMD 2025 3 1)) `refused`)
+        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YearMonthDay 2025 3 1)) `refused`)
         (LIST `a PAA infant concerned in the estate` `Tan Xin`) FALSE
 `the Tan intestacy, an application refused on the last day` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow` NOTHING EMPTY
-        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YMD 2025 7 15)) `refused`)
+        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YearMonthDay 2025 7 15)) `refused`)
         (LIST `a PAA infant concerned in the estate` `Tan Xin`) FALSE
 `the Tan intestacy, an application refused a day late` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow` NOTHING EMPTY
-        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YMD 2025 7 16)) `refused`)
+        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YearMonthDay 2025 7 16)) `refused`)
         (LIST `a PAA infant concerned in the estate` `Tan Xin`) FALSE
 `the Tan intestacy, an application not proceeded with` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow` NOTHING EMPTY
-        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YMD 2025 3 1)) `not proceeded with`)
+        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YearMonthDay 2025 3 1)) `not proceeded with`)
         (LIST `a PAA infant concerned in the estate` `Tan Xin`) FALSE
 `the Tan intestacy, an application withdrawn` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow` NOTHING EMPTY
-        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YMD 2025 3 1)) `withdrawn`)
+        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YearMonthDay 2025 3 1)) `withdrawn`)
         (LIST `a PAA infant concerned in the estate` `Tan Xin`) FALSE
 `the Tan intestacy, an application proceeded with` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow` NOTHING EMPTY
-        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YMD 2025 3 1)) `proceeded with`)
+        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YearMonthDay 2025 3 1)) `proceeded with`)
         (LIST `a PAA infant concerned in the estate` `Tan Xin`) FALSE
 -- THE THREE FATES THE LIMB NAMES, and the two it does not.
 #ASSERT `s 55(1)(b) — an application made within the 6 months has not been proceeded with, or has been withdrawn or refused` `the Tan intestacy, an application refused`
@@ -5646,26 +5647,26 @@ GIVETH A Family
 --     1 January 2026 — the one month having long expired. The boundary is
 --     1 July 2025, and expiry is strict there too.
 #ASSERT `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a grant to the widow alone` `the further facts, nothing being made out` `the date of the hearing`
-#ASSERT NOT `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a grant to the widow alone` `the further facts, nothing being made out` (YMD 2025 6 15)
-#ASSERT NOT `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a grant to the widow alone` `the further facts, nothing being made out` (YMD 2025 7 1)
-#ASSERT     `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a grant to the widow alone` `the further facts, nothing being made out` (YMD 2025 7 2)
+#ASSERT NOT `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a grant to the widow alone` `the further facts, nothing being made out` (YearMonthDay 2025 6 15)
+#ASSERT NOT `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a grant to the widow alone` `the further facts, nothing being made out` (YearMonthDay 2025 7 1)
+#ASSERT     `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a grant to the widow alone` `the further facts, nothing being made out` (YearMonthDay 2025 7 2)
 -- ... and where the security HAS been given, never.
 `a grant to the widow, the security given` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 #ASSERT NOT `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a grant to the widow, the security given` `the further facts, nothing being made out` `the date of the hearing`
 -- ... and — the repair recorded above — where s 29(8) excuses the grantee from
 -- giving security at all, there is nothing to neglect, however long he waits.
-#ASSERT NOT `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a Family Court grant to the widow` `the further facts, nothing being made out` (YMD 2026 6 15)
+#ASSERT NOT `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a Family Court grant to the widow` `the further facts, nothing being made out` (YearMonthDay 2026 6 15)
 -- ... and the limb reaches "letters of administration with or without the will
 -- annexed" in terms, so a grant of the second kind is within it. No fixture
 -- exercised that disjunct.
 `letters with the will annexed to the widow, the security not given` MEANS
     `a PAA grant` `letters of administration with the will annexed`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 #ASSERT `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `letters with the will annexed to the widow, the security not given` `the further facts, nothing being made out` `the date of the hearing`
 -- ... A GRANT OF PROBATE IS OUTSIDE THE LIMB, and this negative is
@@ -5682,7 +5683,7 @@ GIVETH A Family
 `a grant of probate to Chan, the security not given` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Chan Kok Wai`) `as executor` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE TRUE FALSE
 #ASSERT NOT `s 55(1)(c) — the grantee neglects within one month of the date of the grant to give such security as he is lawfully required to furnish` `the Tan estate, with a mortgage debt` `a grant of probate to Chan, the security not given` `the further facts, nothing being made out` `the date of the hearing`
 #ASSERT NOT `security is lawfully required of some grantee` `the Tan estate, with a mortgage debt` `a grant of probate to Chan, the security not given` `the further facts, nothing being made out` `the date of the hearing`
@@ -5732,7 +5733,7 @@ GIVETH A Family
 `a grant to the widow, not extracted` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) FALSE FALSE FALSE
 `the Tan intestacy, the grant not extracted` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow` NOTHING
@@ -5741,7 +5742,7 @@ GIVETH A Family
 `a grant of probate not extracted` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Chan Kok Wai`) `as executor` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE FALSE FALSE
 #ASSERT     `s 55(1)(e) — an administrator has failed to extract the grant of letters of administration` `the Tan intestacy, the grant not extracted`
 #ASSERT NOT `s 55(1)(e) — an administrator has failed to extract the grant of letters of administration` `the Tan intestacy, the widow having taken a grant`
@@ -5752,7 +5753,7 @@ GIVETH A Family
 `letters with the will annexed to Chan, not extracted` MEANS
     `a PAA grant` `letters of administration with the will annexed`
         (LIST `a PAA grantee` (`an individual` `Chan Kok Wai`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE FALSE FALSE
 #ASSERT `s 55(1)(e) — an administrator has failed to extract the grant of letters of administration` (`the Ong estate with` NOTHING (LIST `letters with the will annexed to Chan, not extracted`))
 
@@ -5760,11 +5761,11 @@ GIVETH A Family
 --     elapsed at 1 January 2026 and nobody has applied. The boundary is
 --     1 December 2025.
 `Lim Mei Ling, deceased` MEANS
-    `a PAA person in full` "Lim Mei Ling" "lim" (`died on` (YMD 2025 6 1)) (JUST (YMD 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
+    `a PAA person in full` "Lim Mei Ling" "lim" (`died on` (YearMonthDay 2025 6 1)) (JUST (YearMonthDay 2005 1 1)) EMPTY FALSE FALSE TRUE FALSE
 `a grant to the widow, since deceased` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling, deceased`) `as administrator` NOTHING)
-        (JUST (YMD 2025 3 1)) `not limited`
+        (JUST (YearMonthDay 2025 3 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `the Tan intestacy, the administrator having died` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow` NOTHING
@@ -5773,12 +5774,12 @@ GIVETH A Family
 `the Tan intestacy, the administrator having died, an application made` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow` NOTHING
         (LIST `a grant to the widow, since deceased`)
-        (LIST `a PAA application by` (`an individual` `Tan Wei`) `letters of administration` (JUST (YMD 2025 12 15)) `still pending`)
+        (LIST `a PAA application by` (`an individual` `Tan Wei`) `letters of administration` (JUST (YearMonthDay 2025 12 15)) `still pending`)
         (LIST `a PAA infant concerned in the estate` `Tan Xin`) FALSE
 #ASSERT `s 55(1)(f) — six months have elapsed since the death of a last surviving executor or administrator, and no application has been made` `the Tan intestacy, the administrator having died` `the date of the hearing`
-#ASSERT NOT `s 55(1)(f) — six months have elapsed since the death of a last surviving executor or administrator, and no application has been made` `the Tan intestacy, the administrator having died` (YMD 2025 9 1)
-#ASSERT NOT `s 55(1)(f) — six months have elapsed since the death of a last surviving executor or administrator, and no application has been made` `the Tan intestacy, the administrator having died` (YMD 2025 12 1)
-#ASSERT     `s 55(1)(f) — six months have elapsed since the death of a last surviving executor or administrator, and no application has been made` `the Tan intestacy, the administrator having died` (YMD 2025 12 2)
+#ASSERT NOT `s 55(1)(f) — six months have elapsed since the death of a last surviving executor or administrator, and no application has been made` `the Tan intestacy, the administrator having died` (YearMonthDay 2025 9 1)
+#ASSERT NOT `s 55(1)(f) — six months have elapsed since the death of a last surviving executor or administrator, and no application has been made` `the Tan intestacy, the administrator having died` (YearMonthDay 2025 12 1)
+#ASSERT     `s 55(1)(f) — six months have elapsed since the death of a last surviving executor or administrator, and no application has been made` `the Tan intestacy, the administrator having died` (YearMonthDay 2025 12 2)
 -- ... and an application for the representation of the estate defeats the limb.
 #ASSERT NOT `s 55(1)(f) — six months have elapsed since the death of a last surviving executor or administrator, and no application has been made` `the Tan intestacy, the administrator having died, an application made` `the date of the hearing`
 -- ... an estate with a LIVING administrator is not within the limb at all ...
@@ -5807,7 +5808,7 @@ GIVETH A Family
             `the Tan intestacy` `a grant to the widow alone` `the further facts, nothing being made out` `the date of the hearing`
 #ASSERT NOT `s 55(1) — letters of administration may be granted to the Public Trustee in a case of delay`
                 `the Tan intestacy, the widow having taken a grant` `a Family Court grant to the widow`
-                `the further facts, nothing being made out` (YMD 2025 5 1)
+                `the further facts, nothing being made out` (YearMonthDay 2025 5 1)
 
 -- (a) ALONE — six months and no application, with a grant whose security HAS
 --     been given, so (c) is off.
@@ -5831,7 +5832,7 @@ GIVETH A Family
 `the Tan intestacy, the grant not extracted, an application proceeded with` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` `the estate of Tan Ah Kow` NOTHING
         (LIST `a grant to the widow, not extracted`)
-        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YMD 2025 3 1)) `proceeded with`)
+        (LIST `a PAA application by` (`an individual` `Lim Mei Ling`) `letters of administration` (JUST (YearMonthDay 2025 3 1)) `proceeded with`)
         (LIST `a PAA infant concerned in the estate` `Tan Xin`) FALSE
 #ASSERT `s 55(1) — letters of administration may be granted to the Public Trustee in a case of delay`
             `the Tan intestacy, the grant not extracted, an application proceeded with` `a grant to the widow, the security given` `the further facts, nothing being made out` `the date of the hearing`
@@ -5844,7 +5845,7 @@ GIVETH A Family
 --     for whose estate nobody has since applied, is within (f) and outside
 --     every other limb.
 `Tan Ah Kow, the date of death not known` MEANS
-    `a PAA person in full` "Tan Ah Kow" "tan" `dead, the date of death not known` (JUST (YMD 1975 1 1))
+    `a PAA person in full` "Tan Ah Kow" "tan" `dead, the date of death not known` (JUST (YearMonthDay 1975 1 1))
         (LIST `a PAA legitimate child` `Tan Wei`, `a PAA legitimate child` `Tan Xin`)
         FALSE FALSE TRUE FALSE
 `the Tan intestacy, the date of death not known, the administrator having died` MEANS
@@ -6026,7 +6027,7 @@ GIVETH A Family
     Grant WITH
         `the kind of grant` IS `letters of administration`
         `the grantees` IS LIST (`a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        `the date of the grant` IS JUST (YMD 2025 6 1)
+        `the date of the grant` IS JUST (YearMonthDay 2025 6 1)
         `the limitation` IS `not limited`
         `the court that made the grant` IS (`a court within the meaning of these Acts` `the General Division of the High Court`)
         `the exception subject to which the grant is made` IS JUST "the immovable property situated outside Singapore"
@@ -6047,17 +6048,17 @@ GIVETH A Family
 `letters of administration to the creditor Lim` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `letters with the will annexed to the creditor Lim` MEANS
     `a PAA grant` `letters of administration with the will annexed`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 `probate to the creditor Lim` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as executor` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `the General Division of the High Court`) TRUE TRUE FALSE
 #ASSERT     `s 30 — letters of administration are granted to a creditor` `the Ong testacy with a creditor` `letters of administration to the creditor Lim`
 #ASSERT     `s 30 — letters of administration are granted to a creditor` `the Ong testacy with a creditor` `letters with the will annexed to the creditor Lim`
@@ -6072,7 +6073,7 @@ GIVETH A Family
 `a District Court grant made in 2014` MEANS
     `a PAA grant` `letters of administration`
         (LIST `a PAA grantee` (`an individual` `Lim Mei Ling`) `as administrator` NOTHING)
-        (JUST (YMD 2014 6 1)) `not limited`
+        (JUST (YearMonthDay 2014 6 1)) `not limited`
         `a District Court, the grant having been made before 1 January 2015` TRUE TRUE FALSE
 `the Tan estate, worth more than three million` MEANS
     `a PAA deceased person` `Tan Ah Kow` `Tan Ah Kow’s family` (`a PAA estate` 4_000_000 0 0 0 0 EMPTY FALSE)
@@ -6189,7 +6190,7 @@ GIVETH A Family
 `a Family Court grant of probate to Chan` MEANS
     `a PAA grant` `probate`
         (LIST `a PAA grantee` (`an individual` `Chan Kok Wai`) `as executor` NOTHING)
-        (JUST (YMD 2025 6 1)) `not limited`
+        (JUST (YearMonthDay 2025 6 1)) `not limited`
         (`a court within the meaning of these Acts` `a Family Court`) FALSE TRUE FALSE
 #ASSERT NOT `s 29(8) — this grantee of letters of administration from a Family Court shall not be required to give security`
                 `the Tan estate, with a mortgage debt` `a Family Court grant of probate to Chan`
