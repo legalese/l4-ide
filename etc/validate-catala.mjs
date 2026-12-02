@@ -15,8 +15,8 @@
 // The goldens were first checked with upstream commit fdf4ccd5 (master of
 // 2026-07-30, which reports itself as "1.2.1"); 1.3.0 contains that commit.
 // NOT the 1.2.1 release tarball: on it `catala typecheck` and `catala proof`
-// pass on all 12 goldens and `clerk test` fails 41 of 83 tests (legalese/l4-ide
-// run 41010257517), because the release's `catala interpret -F json`
+// passed on all 12 goldens of 2026-10-30 (there are 15 now) and `clerk test` failed
+// 41 of 83 tests (legalese/l4-ide run 41010257517), because the release's `catala interpret -F json`
 // pretty-prints and renders rationals as floats, where the goldens'
 // catala-test-cli blocks hold the compact exact-rational form, and it crashes
 // on an enum value. clerk's diff, Reference on the left and Result on the right
