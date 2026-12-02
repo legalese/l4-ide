@@ -10,8 +10,8 @@
 >   related work are temporary and that he expects actual keywords in the long run. What was ruled
 >   is that the **first build is a derivation lint over the existing call graph, not syntax**; five
 >   of §6.1's eight constructs are declined on measurement; and §10.8 S3 is narrowed by §12.2. The
->   lint is **built** (2026-10-30, as `l4 lint`, draft PR legalese/l4-ide#785 into `unstable`, not
->   merged when this was written; see the status line at §12.1).
+>   lint is **built** (2026-10-30, as `l4 lint`, in legalese/l4-ide#785, carried onto `unstable` on
+>   2026-12-02 by a new pull request; neither was merged when this was written; see the status line at §12.1).
 > - §12.3 (posed 2026-09-11 as a §11 on a branch, landed here after `unstable` grew its own §11 and §12)
 >   records rulings **A1–A5**, the five the corpus survey forces. **All five ANSWERED** — A1–A4 on
 >   2026-09-15, A5 on 2026-09-16 — on the APPLIES bench and in chat; the marks are in §12.3.3.
@@ -1525,11 +1525,11 @@ change, zero migration.** Then rule the syntax on what the lint reports.
 **This partially answers §8 item 2 ("Propose concrete syntax").** It rules the _first_ build. It
 does not rule the syntax, and under Meng's note above it cannot.
 
-**Status: ruled 2026-09-05; BUILT 2026-10-30 as `l4 lint FILE...`, in draft PR legalese/l4-ide#785
-(into `unstable`; not merged when this was written).** The pass is
+**Status: ruled 2026-09-05; BUILT 2026-10-30 as `l4 lint FILE...`, in legalese/l4-ide#785,
+carried onto `unstable` on 2026-12-02 by a new pull request (neither merged when this was written).** The pass is
 `jl4-core/src/L4/Lint/Override.hs`, the verb `jl4/app/L4/Cli/Lint.hs`, the page for readers
 `doc/reference/lint/overrides.md`. How it was checked: `jl4-core/test/OverrideLintSpec.hs` and
-`jl4/tests-cli/CliTest/Lint.hs`, `etc/verify-branch.sh --quick` green at 945e84ba7, and two positive
+`jl4/tests-cli/CliTest/Lint.hs`, `etc/verify-branch.sh --quick` green on #785's own branch (the carry was gated again, and its pull request gives that run), and two positive
 controls (deleting the `s 6(1)` call from a copy of the witness below gives `missing-conjunct`; deleting
 the `s 13(2)` call from a copy of `wills-act.l4` gives `override-unwired`). Run over the 61-file canon
 mirror it reports 12 mentions and no finding; the counts for the other trees, and a summary of the
@@ -1537,7 +1537,9 @@ mirror it reports 12 mentions and no finding; the counts for the other trees, an
 
 **What §12.1 rules, and what the build chose.** The ruling is the lint and its oracle (the `@ref`
 prose and the identifier names); it is silent on how the lint is invoked. These were chosen in the
-build and are **assumed, not ruled**: the verb `l4 lint` and its flags (`--all`, `--json`,
+build and are **assumed, not ruled**: the verb `l4 lint` (a name the draft RFC `L4-LINT-DESIGN.md`, of
+2026-06-29, also proposes, as `l4 lint [--fix]` for a general diagnostic and codemod layer; and `l4 check`
+already emits `lint/*` codes, which this verb does not run) and its flags (`--all`, `--json`,
 `--strict`; advisory by default, exit 0 whenever the lint ran, exit 1 whenever a file could not be
 checked); reading the quoted text in the decision's body as a third source (7 of the canon mirror's 12
 mentions can be read nowhere else); requiring a provision, written with its number, to be named in the
@@ -1660,11 +1662,13 @@ and can say when the `@ref` prose promises an edge the body does not make, but i
 the role, and neither can anything else in the tree today.
 
 **The bug class this idiom produces is already documented in the corpus**, which is why the lint
-pays for itself: `probate-administration-act.l4:892-895` records an earlier draft that quoted the
-"Subject to section 6" words in an inert string and tested only the conjuncts either side of them,
-so the decision answered `TRUE` of a sole-executor will — "a subsection reporting itself satisfied
-where its own opening words do not reach". An `@ref` promising an override over a body that calls
-nothing is exactly that bug, and it is machine-detectable.
+pays for itself: `probate-administration-act.l4:892-895` records an earlier draft of s 8(3) that quoted
+its opening words, the antecedent "where more than one person is appointed an executor by a will", in
+an inert string and tested only the conjuncts either side of them, so the decision answered `TRUE` of
+a sole-executor will — "a subsection reporting itself satisfied where its own opening words do not
+reach". _(Corrected 2026-12-02: this paragraph said the quoted words were "Subject to section 6"; the
+file says they were the antecedent.)_ An `@ref` promising an override over a body that calls nothing
+is the same bug with an override's words in place of an antecedent's, and it is machine-detectable.
 
 **Unchanged:** S1, S2, S4, S5 and the open questions Q1, Q2 and Q3 of §10.8 _(the three questions have since been answered in §12.3.3; S1–S5 are unchanged)_.
 

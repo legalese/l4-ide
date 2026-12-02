@@ -92,6 +92,16 @@ spec bin = do
       code `shouldBe` ExitFailure 1
       sout `shouldSatisfy` ("l4 lint: 1 file, 1 could not be checked;" `isInfixOf`)
 
+    it "fails on a file whose own check succeeds while a module it imports does not, as l4 check does" $
+      withSystemTempDirectory "l4-cli-test-lint-import" \tmp -> do
+        writeFile (tmp </> "lintbrokenlib.l4") "DECIDE `the broken one` IS 1 PLUS TRUE\n"
+        let importer = tmp </> "lintimporter.l4"
+        writeFile importer "IMPORT lintbrokenlib\n\n#ASSERT TRUE\n"
+        Output code sout serr <- runL4 bin ["lint", importer]
+        code `shouldBe` ExitFailure 1
+        sout `shouldSatisfy` ("l4 lint: 1 file, 1 could not be checked;" `isInfixOf`)
+        serr `shouldSatisfy` ("its imports do not all type-check" `isInfixOf`)
+
     it "reports the files it can when another argument does not exist, naming the one it cannot read" $ do
       let missing = fixtureDir </> "no-such-file.l4"
       Output code sout serr <- runL4 bin ["lint", subjectToMissing, missing, subjectToWired]

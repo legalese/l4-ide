@@ -151,15 +151,22 @@ l4FilesUnder dir = do
 
 lintFile :: EvalConfig -> FilePath -> IO Result
 lintFile evalConfig fp = do
-  r <- try (runOneshot evalConfig fp \ nfp -> do
+  r <- try (runOneshotWithDiagnostics evalConfig fp \ nfp -> do
          let uri = normalizedFilePathToUri nfp
          _ <- Shake.addVirtualFileFromFS nfp
          Shake.use Rules.SuccessfulTypeCheck uri)
+  -- A file is checked when `l4 check` would pass it: its own type check
+  -- succeeds and no blocking error was published anywhere in its imports
+  -- (`hasBlockingError`). Its own result can succeed while a module it
+  -- imports fails (decided by Claude 2026-12-02, pending Meng's review).
   case r of
-    Right (_, Just tc) | tc.success -> pure (Checked fp (Override.lintModule tc.module'))
-    Right (errs, _) -> do
+    Right (_, diags, Just tc) | tc.success && not (hasBlockingError diags) ->
+      pure (Checked fp (Override.lintModule tc.module'))
+    Right (errs, _, mTc) -> do
       putDiagnostics errs
-      pure (Unchecked fp "does not type-check")
+      pure (Unchecked fp (case mTc of
+        Just tc | tc.success -> "its imports do not all type-check"
+        _ -> "does not type-check"))
     Left (e :: SomeException)
       | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
       | Just (_ :: ExitCode) <- fromException e -> throwIO e

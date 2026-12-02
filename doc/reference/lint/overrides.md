@@ -99,7 +99,7 @@ Numbers are digits (`6`, `6A`, `76.21`); "Part III" is not read.
 
 The same words with no provision named after them are ordinary English, and the lint says nothing about them: "subject to tax", "subject to the process of the court", "despite reasonable efforts".
 It also says nothing when the words in between turn the section into something other than what the provision yields to: "subject to a trust under section 12" and "subject to tax imposed under section 12" (an indefinite thing that section 12 creates), "subject to the condition that section 6 is complied with" (a condition, not an override), and "subject to the requirement to file reports pursuant to section 13" (a duty to do something).
-Those words, when they cut a description short, are _a_, _an_, _any_, _such_, _no_, _each_, _every_, _that_, _which_, _who_, _if_, _where_, _unless_, _not_, _only_, _within_ (which some encodings use to name the provision the decision itself encodes: "despite the charter within s 268(2)"), and an infinitive _to_.
+Those words, when they cut a description short, are _a_, _an_, _any_, _such_, _no_, _each_, _every_, _that_, _which_, _who_, _whose_, _if_, _where_, _when_, _unless_, _not_, _than_, _only_, _within_ (which some encodings use to name the provision the decision itself encodes: "despite the charter within s 268(2)"), and an infinitive _to_.
 The lint cannot tell what such a sentence means, so it stays silent rather than guess.
 
 To find the decision that encodes a provision, it reads the **name**.
@@ -132,16 +132,16 @@ For "notwithstanding" and "despite", that third decision may reach either side t
 
 ## Options
 
-| option     | what it does                                                                                                                                                                                                                                       |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--all`    | list every mention found, not only the findings                                                                                                                                                                                                    |
-| `--json`   | print one JSON array: a record for every mention (file, status `checked`, line, decision, phrase, target, where read, verdict, candidates) and a record `{"file": …, "status": "unchecked", "reason": …}` for every file that could not be checked |
-| `--strict` | exit 1 when there is a finding. Without it the exit status is 0 whenever the lint ran, whatever it found.                                                                                                                                          |
+| option     | what it does                                                                                                                                                                                                                                                                                                         |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--all`    | list every mention found, not only the findings                                                                                                                                                                                                                                                                      |
+| `--json`   | print one JSON array: a record for every mention (file, status `checked`, line, decision, phrase, target as written, the provision it was read as, where read, verdict, whether it is a finding, candidates) and a record `{"file": …, "status": "unchecked", "reason": …}` for every file that could not be checked |
+| `--strict` | exit 1 when there is a finding. Without it the exit status is 0 whenever the lint ran, whatever it found.                                                                                                                                                                                                            |
 
-A directory stands for the `.l4` files under it, in name order; directories whose names start with a dot are skipped.
+A directory stands for the `.l4` files under it, in name order; files and directories whose names start with a dot are skipped.
 
 Each file is linted on its own, and its report is printed as soon as it is ready.
-A file the lint cannot check is one that does not exist, cannot be read, does not type-check, or is a directory with no `.l4` file under it.
+A file the lint cannot check is one that does not exist, cannot be read, does not type-check, imports a module that does not (the test `l4 check` applies), or is a directory with no `.l4` file under it.
 The command names it on standard error, counts it in the summary line (`l4 lint: 3 files, 1 could not be checked; …`), gives it an `unchecked` record in `--json`, and still reports on the other files.
 Because nothing was verified for that file, the command then exits 1, with or without `--strict`: an empty `[]` from `--json` therefore means that every file was checked and none had a mention, never that every file failed.
 
