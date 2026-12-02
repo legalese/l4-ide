@@ -98,24 +98,29 @@ IMPORT daydate
 -- reason, and nothing can turn it back into a day.
 
 GIVETH A NUMBER
+@nlg a refusal, because a day number below 365 is a count of days and not a calendar date
 `calendar refused a day number below 365` MEANS
     REFUSE "calendar refused a day number below 365: that is a count of days, not a calendar date, and has no weekday; give a date, for example Day 31 10 2026"
 
 GIVETH A DATE
+@nlg a refusal, because the calendar has no business day within 366 days of the day searched from
 `calendar found no business day within 366 days` MEANS
     REFUSE "calendar found no business day within 366 days: the calendar says no day is a business day"
 
 GIVETH A DATE
+@nlg a refusal, because a count of business days must be a whole number and not less than 0
 `calendar refused a negative or fractional count of business days` MEANS
     REFUSE "calendar refused a negative or fractional count of business days"
 
 GIVETH A NUMBER
+@nlg a refusal, because the span ends before it starts
 `calendar refused a span that ends before it starts` MEANS
     REFUSE "calendar refused a span that ends before it starts"
 
 @desc The day number a day-number form works on: the input rounded down to its day, or a refusal below 365.
 GIVEN days IS A NUMBER
 GIVETH A NUMBER
+@nlg the whole day number of %days%, refused if it is below 365
 `the calendar day of` days MEANS
     IF   FLOOR days LESS THAN 365
     THEN `calendar refused a day number below 365`
@@ -127,6 +132,7 @@ GIVETH A NUMBER
 @desc A calendar on which every Monday to Friday is a business day and no Saturday or Sunday is.
 GIVEN date IS A DATE
 GIVETH A BOOLEAN
+@nlg %date% is a business day on the calendar that counts Monday to Friday only
 `weekdays only` date MEANS
     `is weekday` date
 
@@ -137,6 +143,7 @@ GIVETH A BOOLEAN
 @desc The calendar on which Monday to Friday are business days except the listed dates.
 GIVEN holidays IS A LIST OF DATE
 GIVETH A FUNCTION FROM DATE TO BOOLEAN
+@nlg the calendar that counts Monday to Friday, except the dates in %holidays%
 `weekdays except` holidays MEANS
     GIVEN date YIELD `is weekday` date AND NOT elem date holidays
 
@@ -147,6 +154,7 @@ GIVETH A FUNCTION FROM DATE TO BOOLEAN
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       date     IS A DATE
 GIVETH A BOOLEAN
+@nlg %date% is a business day on %calendar%
 `is a business day` calendar date MEANS
     calendar date
 
@@ -159,6 +167,7 @@ GIVETH A BOOLEAN
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       days     IS A NUMBER
 GIVETH A BOOLEAN
+@nlg %days%, read as a day number, is a business day on %calendar%
 `is a business day` calendar days MEANS
     day AT LEAST 365 AND calendar (Date day)
     WHERE
@@ -176,6 +185,7 @@ GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       date     IS A DATE
       tries    IS A NUMBER
 GIVETH A DATE
+@nlg the first business day found by searching forward from %date%, after looking at %tries% days, on %calendar%
 `the first business day searching forward from` calendar date tries MEANS
     BRANCH IF tries AT LEAST 366      THEN `calendar found no business day within 366 days`
            IF calendar date           THEN date
@@ -185,6 +195,7 @@ GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       date     IS A DATE
       tries    IS A NUMBER
 GIVETH A DATE
+@nlg the first business day found by searching backward from %date%, after looking at %tries% days, on %calendar%
 `the first business day searching backward from` calendar date tries MEANS
     BRANCH IF tries AT LEAST 366      THEN `calendar found no business day within 366 days`
            IF calendar date           THEN date
@@ -194,6 +205,7 @@ GIVETH A DATE
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       date     IS A DATE
 GIVETH A DATE
+@nlg the first business day that is %date% or later, on %calendar%
 `next business day on or after` calendar date MEANS
     `the first business day searching forward from` calendar date 0
 
@@ -201,6 +213,7 @@ GIVETH A DATE
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       days     IS A NUMBER
 GIVETH A NUMBER
+@nlg the day number of the first business day that is %days% or later, on %calendar%
 `next business day on or after` calendar days MEANS
     Day (`next business day on or after` calendar (Date (`the calendar day of` days)))
 
@@ -208,6 +221,7 @@ GIVETH A NUMBER
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       date     IS A DATE
 GIVETH A DATE
+@nlg the last business day that is %date% or earlier, on %calendar%
 `previous business day on or before` calendar date MEANS
     `the first business day searching backward from` calendar date 0
 
@@ -215,6 +229,7 @@ GIVETH A DATE
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       days     IS A NUMBER
 GIVETH A NUMBER
+@nlg the day number of the last business day that is %days% or earlier, on %calendar%
 `previous business day on or before` calendar days MEANS
     Day (`previous business day on or before` calendar (Date (`the calendar day of` days)))
 
@@ -222,6 +237,7 @@ GIVETH A NUMBER
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       date     IS A DATE
 GIVETH A DATE
+@nlg the Modified Following business day of %date%, on %calendar%
 `modified following business day` calendar date MEANS
     IF       DATE_YEAR  following EQUALS DATE_YEAR  date
          AND DATE_MONTH following EQUALS DATE_MONTH date
@@ -234,6 +250,7 @@ GIVETH A DATE
 GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       days     IS A NUMBER
 GIVETH A NUMBER
+@nlg the day number of the Modified Following business day of %days%, on %calendar%
 `modified following business day` calendar days MEANS
     Day (`modified following business day` calendar (Date (`the calendar day of` days)))
 
@@ -248,6 +265,7 @@ GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       n        IS A NUMBER
       date     IS A DATE
 GIVETH A DATE
+@nlg the day %n% days after %date%, with the count already checked, counting only the business days of %calendar%
 `add business days, with the count already checked` calendar n date MEANS
     IF   n AT MOST 0
     THEN date
@@ -258,6 +276,7 @@ GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       n        IS A NUMBER
       date     IS A DATE
 GIVETH A DATE
+@nlg the day %n% days after %date%, counting only the business days of %calendar%
 `add business days` calendar n date MEANS
     IF   n LESS THAN 0 OR NOT n EQUALS FLOOR n
     THEN `calendar refused a negative or fractional count of business days`
@@ -268,6 +287,7 @@ GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       n        IS A NUMBER
       days     IS A NUMBER
 GIVETH A NUMBER
+@nlg the day number of the day %n% days after %days%, counting only the business days of %calendar%
 `add business days` calendar n days MEANS
     Day (`add business days` calendar n (Date (`the calendar day of` days)))
 
@@ -275,6 +295,7 @@ GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       from     IS A DATE
       to       IS A DATE
 GIVETH A NUMBER
+@nlg the number of business days after %from% up to and including %to%, with the span already checked, on %calendar%
 `business days between, with the span already checked` calendar from to MEANS
     IF   from AT LEAST to
     THEN 0
@@ -286,6 +307,7 @@ GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       from     IS A DATE
       to       IS A DATE
 GIVETH A NUMBER
+@nlg the number of business days after %from% up to and including %to%, on %calendar%
 `business days between` calendar from to MEANS
     IF   to LESS THAN from
     THEN `calendar refused a span that ends before it starts`
@@ -296,6 +318,7 @@ GIVEN calendar IS A FUNCTION FROM DATE TO BOOLEAN
       from     IS A NUMBER
       to       IS A NUMBER
 GIVETH A NUMBER
+@nlg the number of business days after %from% up to and including %to%, both read as day numbers, on %calendar%
 `business days between` calendar from to MEANS
     `business days between` calendar (Date (`the calendar day of` from)) (Date (`the calendar day of` to))
 
