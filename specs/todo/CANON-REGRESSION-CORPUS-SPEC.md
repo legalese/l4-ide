@@ -8,7 +8,7 @@ now false: §3B added a CI job, a golden glob and 85 files under `jl4/examples/c
 carried the mirror to 90; and §4 deleted 45 files from `jl4/examples/legal/`. The measurements are
 from `unstable` `388f8605` and canon `mengwong/drafts` `299dd490`, taken the evening of 2026-09-15.
 **§4.2 (LODGER) BUILT 2026-09-23:** the remaining canon-bound subjects moved, the mirror carries
-`registers/*.json`, with twelve blessed rows. ~~**The pin is on canon `main`** as of 2026-09-26 (`6b6476d6`).~~ It was a commons BRANCH commit from 2026-11-01 to 2026-12-02 and is on commons `main` again as of 2026-12-02 (`88cc8aab9`, §4.4); see M7.
+`registers/*.json`, with twelve blessed rows. ~~**The pin is on canon `main`** as of 2026-09-26 (`6b6476d6`).~~ It was a commons BRANCH commit from 2026-11-01 to 2026-12-02 and is on commons `main` again as of 2026-12-02 (`5c5fb2f5a`, §4.4); see M7.
 **§4.3 DONE 2026-12-02:** `sg/child-support` left the mirror, ruled by Meng, because commons moved it out of its own `main` on 2026-10-19; eleven blessed rows, and §4.3 names the recovery point and the ways back.
 **§4.4 DONE 2026-12-02:** the pin caught up to commons `main`; 42 goldens were red against it, 7 stale, 12 missing and 23 stale after commons edited the sources, and none is a compiler behaviour change.
 
@@ -481,7 +481,15 @@ The author's comment says no answer changes, and the reviewer measured on the ba
 **Commit C is also decided by Claude 2026-12-02, pending Meng's review**, as B is: it blesses goldens for sources written by others that carry 80 lines nobody had blessed, two commented-out `TYPICALLY TRUE` defaults among them, and 134 NLG lines that read worse than before.
 Its commons commit message names the unblessed lines and carries no label, and a commit already on commons `main` is not amended, so the label is here and in the PR body.
 Commons `main` gained three commits on 2026-12-02, no force, in one push: `88aec4e30` (A), `3f6b15e29` (C) and `88cc8aab9` (B, labelled "decided by Claude 2026-12-02, pending Meng's review: blessed goldens for sources written by others, from the output of unstable ff8a24b01"; it reverts alone).
-The pin is `88cc8aab9`, recorded `--ref main`, and `jl4-test` on the pinned mirror reads 5460 examples and 0 failures.
+The first pin of the catch-up was `88cc8aab9`; the review below moved it to `5c5fb2f5a`, recorded `--ref main`, and `jl4-test` on its mirror reads 5460 examples and 0 failures (run while the pin named the port's first branch commit; the 331 mirror files are the same blobs at `5c5fb2f5a`).
+
+**What the first version of this catch-up missed.**
+The independent review of #912 found that pinning `88cc8aab9` reverted three comment-only edits to `theft-378-379.l4`, `cbt-407-409.l4` and `robbery-390-392.l4` and to their three exactprint goldens, which the l4-ide mirror had carried since 2026-11-26 from the branch the pin then named.
+They had never been put on commons `main`; the NOTES line beside them had not either.
+Both were ported to commons `main` as `69f64b0ba` and `5c5fb2f5a`, and the pin moved to the second.
+The port leaves out two things on purpose: the `subjects/README.md` sentence, which `main` already has, and two sentences in `notes/forks.md` that point at `legalese-whole-code`'s forks P-22 and P-23, which exist on `main` although the side branch's parent lacked them.
+An independent review of the port found its source edits comment-only (stripped of comments the three files equal `main`'s, `l4 check` and `l4 run` agree on all 14 modules of the directory with 303 assertions satisfied, `l4 nlg` is identical) and found that last point.
+With the port the mirror's difference from `ae1996904` is 56 files, 18 changed and 3 added sources and 23 changed and 12 added goldens, where the first pin had 62.
 A fresh reviewer that had not seen this classification found A 7 of 7 blob-identical to the old pin, found no error recorded in any B golden, and classified C as above.
 
 **Information, not a defect of ours.**
@@ -494,7 +502,7 @@ The shim `YearMonthDay y m d MEANS Date d m y` is the LENIENT `Date d m y`, whic
 Lines naming `YMD` in the mirror's `.l4` files fell from 913 at `ae1996904` to 374 at this pin (`git grep -w -c YMD <rev> -- 'jl4/examples/canon/*.l4'`; `sg/succession` 518 to 7, the 7 being comment lines, and `sg/child-support`'s 28 left in #911), and 517 lines of `sg/succession` now name `YearMonthDay`.
 The satisfied-assertion counts are equal, so no literal in the corpus is known to be out of range today; what is gone is the check on the next one.
 
-**Where commons `main`'s version wins in the mirror**, by commit: `73726481a` (`sg-miles-card`, 2 files), `9f13ab6f9` and `6371fbd2f` (`sg/penal-code-1871`, 6 non-golden files), `6f3153f94`, `6479e7db2`, `91e7c26a6` and `443329724` (`sg/succession`, 16 non-golden files) and `699efaaff`, the move whose files `6f3153f94` brought back.
+**Where commons `main`'s version wins in the mirror**, by commit: `73726481a` (`sg-miles-card`, 2 files), `6371fbd2f` and `6f3153f94` (`sg/penal-code-1871`, 3 non-golden files: `encoding.json` and the two seat sources), `6f3153f94`, `6479e7db2`, `91e7c26a6` and `443329724` (`sg/succession`, 16 non-golden files) and `699efaaff`, the move whose files `6f3153f94` brought back.
 `sg/child-support` is the one place `main` has nothing to offer, §4.3.
 
 ## 5. The CI challenge the cross-repo shape has, stated plainly (why §3B was chosen)
