@@ -68,17 +68,30 @@
 # were proved, refuted, and unknown. Red means: l4 prove could not run (no z3, a main build, the file
 # does not check, an encoding defect, an argument in L4_PROVE_ARGS it does not know); or its coverage
 # line or `not attempted:` line could not be read; or the module holds anything but claims; or it sent
-# nothing to the solver; or refuted + unknown differs from expected_open (zero unless you list the
-# module: a claim recorded as a finding, or an `unknown` you have written up in NOTES.md, stays in the
-# module and is counted there).
-# THE CLAIMS-ONLY RULE IS A DECISION, NOT A RULING (decided by Claude 2026-12-02, pending Meng's review),
-# and so is the reserved suffix, and so is making an unreadable coverage line red.
-# "Holds anything but claims" means a concrete #ASSERT, which `l4 prove` decides by evaluation and
-# does not prove (its coverage line says "N decided by evaluation"; a false one makes `l4 prove` exit
-# 2 and a refusing one makes it exit 0), or an #ASSERT REFUSED, which `l4 prove` never attempts (its
-# `not attempted:` line says "N #ASSERT REFUSED"). Either makes the row red whatever else it says: such
-# an assertion belongs in a tests module, which `l4 run` runs and this script counts. A module of
-# that kind that is not a claims module at all must not carry the reserved `-properties.l4` suffix.
+# nothing to the solver; or refuted + unknown differs from expected_open, in either direction (zero
+# unless you list the module: a claim recorded as a finding, or an `unknown` you have written up in
+# NOTES.md, stays in the module and is counted there).
+# LOUD AND SILENT. Every red above prints a cause. The failures that used to print nothing were: a
+# concrete #ASSERT, an #ASSERT REFUSED, or an #EVAL that errors, in a claims module, because `l4 prove`
+# takes only #ASSERTs and prints no other directive's diagnostics unless the file fails to check (an
+# `#EVAL 1 DIVIDED BY 0` in a claims module was green, measured 2026-12-02). Those three are now red.
+# THE CLAIMS-ONLY RULE, THE RESERVED `-properties.l4` SUFFIX, AND MAKING AN UNREADABLE COVERAGE LINE RED
+# ARE CHOICES, NOT RULINGS (decided by Claude 2026-12-02, pending Meng's review).
+# "Holds anything but claims" is checked by counting. check.sh counts the module's directive tokens,
+# #EVALTRACE, #EVAL, #CHECK, #TRACE and #ASSERT (the five the lexer has, in `directives` in
+# jl4-core/src/L4/Lexer.hs), after removing each `--` comment tail, and the row is red unless that
+# equals what l4 prove took: the `N #ASSERT:` of its coverage line plus the `N #ASSERT REFUSED` of its
+# `not attempted:` line (the coverage count leaves the refused ones out; measured). It then names the
+# cause where it can: a concrete #ASSERT, which `l4 prove` decides by evaluation and does not prove (its
+# coverage line says "N decided by evaluation"; a false one makes it exit 2 and a refusing one exit 0), or
+# an #ASSERT REFUSED, which it never attempts (its `not attempted:` line says "N #ASSERT REFUSED"), or
+# any other directive. Such a directive belongs in a tests module, which `l4 run` runs and this script
+# counts. A module of that kind that is not a claims module at all must not carry the reserved suffix.
+# Limits of the count, all loud: a directive token inside a block comment (`{-`) or a string is counted
+# though it is not a directive, so that is a false RED (the message says so when the file has `{-`); a
+# `--` inside a string cuts its line short, so a directive after it on the line is not counted, and the
+# message says that the count could not be made. The one path left that reads green is two such oddities
+# that cancel: a directive hidden after a `--` inside a string, and another named inside a block comment.
 # expected_open is ONE COUNT per module, not a list of claims: it says how many claims may stay
 # unproved, and cannot say which. A listed finding that is fixed while a different claim breaks leaves
 # the count unchanged and the row green; read the lines under the row against NOTES.md.
@@ -102,6 +115,7 @@ L4="${L4:-l4}"
 TARGET="${L4_TARGET:-main}"
 MAIN_TIMEOUT="${L4_MAIN_TIMEOUT:-300}"
 PROVE_ARGS="${L4_PROVE_ARGS:-}"
+case "$PROVE_ARGS" in *[![:space:]]*) ;; *) PROVE_ARGS="" ;; esac   # only blanks: no arguments
 
 # The first error in a run's output, on one line: its kind (parse or type), where, and what it says.
 # The same extraction as etc/dialect-census.sh.
@@ -324,21 +338,25 @@ claims_n=0
 for f in "$DIR"/*-properties.l4; do
   [ -e "$f" ] || continue
   m="$(basename "$f")"
+  cexp=$(expected_open "$m")
+  # A count that is not a whole number would make the comparison below error, and an error reads as
+  # "not different": the row would be green. So it stops the run instead, before the header is printed.
+  # Exit 2 rather than 1, as for any step that could not be run (decided by Claude 2026-12-02, pending Meng's review).
+  if ! whole_number "$cexp"; then
+    echo "check.sh: expected_open for $m must be a whole number, not '$cexp'" >&2
+    exit 2
+  fi
   if [ "$claims_n" -eq 0 ]; then
     echo
     printf '%-40s %7s %8s %8s %9s\n' "claims, checked with l4 prove" proved refuted unknown expected
   fi
   claims_n=$((claims_n + 1))
-  cexp=$(expected_open "$m")
-  # A count that is not a whole number would make the comparison below error, and an error reads as
-  # "not different": the row would be green. So it stops the run instead.
-  # Exit 2 rather than 1, as for any step that could not be run (assumed, not ruled).
-  if ! whole_number "$cexp"; then
-    echo "check.sh: expected_open for $m must be a whole number, not '$cexp'" >&2
-    exit 2
-  fi
-  # shellcheck disable=SC2086  # L4_PROVE_ARGS is split on spaces on purpose
+  # L4_PROVE_ARGS is split on spaces on purpose, and not glob-expanded (set -f); an array would fail
+  # under `set -u` in bash 3.2.
+  set -f
+  # shellcheck disable=SC2086
   pout="$("$L4" prove $PROVE_ARGS "$f" 2>&1)"; prc=$?
+  set +f
   cov="$(printf '%s\n' "$pout" | grep -a -E '^coverage: .*obligations?: [0-9]+ proved, [0-9]+ refuted, [0-9]+ unknown' | head -n 1)"
   if [ -z "$cov" ] || { [ "$prc" -ne 0 ] && [ "$prc" -ne 2 ] && [ "$prc" -ne 3 ]; }; then
     # l4 prove did not run to a verdict: exit 1 (no solver, the file does not check, a main build
@@ -361,6 +379,7 @@ for f in "$DIR"/*-properties.l4; do
         printf '    (l4 prove needs an unstable l4 and z3: `%s prove --help`, and `%s --version` says which build this is)\n' "$L4" "$L4"
       fi
     fi
+    [ -z "$PROVE_ARGS" ] || printf '    l4 prove arguments (L4_PROVE_ARGS): %s\n' "$PROVE_ARGS"
     status=1
     continue
   fi
@@ -368,32 +387,38 @@ for f in "$DIR"/*-properties.l4; do
   cr=$(printf '%s\n' "$cov" | sed -E 's/.*obligations?: ([0-9]+) proved, ([0-9]+) refuted, ([0-9]+) unknown.*/\2/')
   cu=$(printf '%s\n' "$cov" | sed -E 's/.*obligations?: ([0-9]+) proved, ([0-9]+) refuted, ([0-9]+) unknown.*/\3/')
   copen=$((cr + cu))
-  # What a claims module must not hold (the claims-only rule, the red on an unreadable line and the count of
-  # the module's own `#ASSERT REFUSED` lines are all (assumed, not ruled)). `l4 prove` prints "N decided by evaluation" in every coverage line,
-  # even when N is 0, so a line without it has been reworded. It prints "N #ASSERT REFUSED" in the
-  # `not attempted:` line only when N is above 0, so there its absence means zero, and the line
-  # itself must be there, with its fixed "#ASSERTs in imported files" item. A line that is readable
-  # but reworded inside would still read as zero, so the source is counted too: `#ASSERT REFUSED` at the
-  # start of a line in the module, more of them than the line reports, is red. (A line inside a block comment
-  # is counted as well, so that case is a false RED, measured 2026-12-02, and loud; a reworded line together with an
-  # #ASSERT REFUSED that does not start its line is the one path left that reads as green.)
+  # What a claims module must not hold (the claims-only rule and the red on an unreadable line are choices,
+  # decided by Claude 2026-12-02, pending Meng's review). `l4 prove` prints "N decided by evaluation" in every
+  # coverage line, even when N is 0, so a line without it has been reworded. It prints "N #ASSERT REFUSED" in
+  # the `not attempted:` line only when N is above 0, so there its absence means zero, and the line itself
+  # must be there, with its fixed "#ASSERTs in imported files" item. Its `N #ASSERT:` counts the #ASSERTs it
+  # read, the refused ones left out. Every directive in the module must be one of those, or a refused one:
+  # the token count of the header's last paragraph is compared with cn + cref, so that an #EVAL that errors,
+  # which l4 prove never runs and does not report, and an #ASSERT REFUSED that a reworded line fails to
+  # report, are both caught (`;` and a line break between #ASSERT and REFUSED included).
   cdec=$(printf '%s\n' "$cov" | sed -n -E 's/^coverage: [0-9]+ #ASSERT: ([0-9]+) decided by evaluation.*/\1/p')
+  cn=$(printf '%s\n' "$cov" | sed -n -E 's/^coverage: ([0-9]+) #ASSERT: .*/\1/p')
   nat="$(printf '%s\n' "$pout" | grep -a -E '^not attempted: .*#ASSERTs in imported files' | head -n 1)"
   cref=$(printf '%s\n' "$nat" | grep -a -oE '[0-9]+ #ASSERT REFUSED' | head -n 1 | grep -a -oE '^[0-9]+'); cref=${cref:-0}
-  csrc=$(grep -a -c -E '^[[:space:]]*#ASSERT[[:space:]]+REFUSED' "$f")
+  ctok=$(sed -E 's/--.*$//' "$f" | grep -a -o -E '#(EVALTRACE|EVAL|CHECK|TRACE|ASSERT)' | wc -l | tr -d ' ')
   unreadable=""
-  if ! whole_number "$cdec"; then
-    unreadable="no 'N decided by evaluation' in it"
+  if ! whole_number "$cdec" || ! whole_number "$cn"; then
+    unreadable="no 'N #ASSERT: M decided by evaluation' in it"
   elif [ -z "$nat" ]; then
     unreadable="no 'not attempted:' line with its '#ASSERTs in imported files' item"
-  elif [ "$csrc" -gt "$cref" ]; then
-    unreadable="the module has $csrc line(s) starting #ASSERT REFUSED (one inside a block comment counts too) and the 'not attempted:' line reports $cref"
   fi
   verdict=""
   if [ -n "$unreadable" ]; then
     verdict="RED: could not read the coverage line ($unreadable); l4 prove's wording may have changed, so read its output yourself"
   elif [ $((cdec + cref)) -gt 0 ]; then
     verdict="RED: a *-properties.l4 module holds claims only (step 6a): $cdec concrete #ASSERT and $cref #ASSERT REFUSED are decided by evaluation or not attempted; move them to a tests module, or rename this module if it is not a claims module (the suffix is reserved)"
+  elif [ "$ctok" -gt "$cn" ]; then
+    verdict="RED: a *-properties.l4 module holds claims only (step 6a): it has $ctok directives (#EVAL, #TRACE, #CHECK or #ASSERT) but l4 prove took only $cn of them as claims; move the rest to a tests module, or rename this module if it is not a claims module (the suffix is reserved)"
+    if grep -a -q -F '{-' "$f"; then
+      verdict="$verdict. The module has a block comment ({-): a directive written inside one is counted here and not by l4 prove, so this may be a false RED"
+    fi
+  elif [ "$ctok" -lt "$cn" ]; then
+    verdict="RED: could not count the directives: check.sh counts $ctok (#EVAL, #TRACE, #CHECK or #ASSERT, each '--' comment tail removed) and l4 prove read $cn; a '--' inside a string cuts its line short, so read the module yourself"
   elif [ $((cp + copen)) -eq 0 ]; then
     verdict="RED: no claim was sent to the solver, so nothing was proved"
   elif [ "$copen" -ne "$cexp" ]; then
@@ -405,7 +430,7 @@ for f in "$DIR"/*-properties.l4; do
   if [ -n "$verdict" ]; then printf '   %s\n' "$verdict"; status=1; else printf '\n'; fi
   # The claims that were not proved, and the assertions decided by evaluation, with the line under each
   # (a counterexample, or the reason), so that a red row can be read without running l4 prove again.
-  # Showing the decided ones, and the echo of L4_PROVE_ARGS below, are (assumed, not ruled).
+  # Showing the decided ones, and the echo of L4_PROVE_ARGS below, are choices (decided by Claude 2026-12-02, pending Meng's review).
   shown="$(printf '%s\n' "$pout" | grep -a -A2 -E '^  (refuted|unknown|decided)' | grep -a -v -E '^(--|  proved|coverage:|not attempted:|solver:)' | cut -c1-200)"
   nshown=$(printf '%s\n' "$shown" | grep -a -c .)
   if [ "$nshown" -gt 0 ]; then
