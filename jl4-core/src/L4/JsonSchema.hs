@@ -2,6 +2,7 @@ module L4.JsonSchema (
   generateJsonSchema,
   schemaContextFor,
   danglingRefs,
+  danglingRefsInJson,
   SchemaRefusal (..),
   RefusalKind (..),
   internalRefusal,
@@ -247,36 +248,50 @@ refPointer key = "#/$defs/" <> Text.concatMap escape key
     '#' -> "%23"
     c -> Text.singleton c
 
--- | The key a pointer made by 'refPointer' stands for. Written apart from
--- 'refPointer', so that 'danglingRefs' does not check the escaping against
--- itself.
+-- | The key a pointer made by 'refPointer' stands for, if it is one. Written
+-- apart from 'refPointer', and strict where it is lenient: after the prefix, a
+-- raw @#@, a raw @/@, a @%@ that is not @%25@ or @%23@ and a @~@ that is not
+-- @~0@ or @~1@ are not a pointer this module writes, so they stand for no key.
+-- A decoder that took each as itself would pass a writer that had stopped
+-- escaping, and 'danglingRefs' would never see it.
 pointerKey :: Text -> Maybe Text
 pointerKey pointer = do
   escaped <- Text.stripPrefix "#/$defs/" pointer
-  pure (Text.pack (unpointer (unpercent (Text.unpack escaped))))
+  Text.pack <$> decode (Text.unpack escaped)
  where
-  unpercent = \case
-    '%' : '2' : '5' : rest -> '%' : unpercent rest
-    '%' : '2' : '3' : rest -> '#' : unpercent rest
-    c : rest -> c : unpercent rest
-    [] -> []
-  unpointer = \case
-    '~' : '1' : rest -> '/' : unpointer rest
-    '~' : '0' : rest -> '~' : unpointer rest
-    c : rest -> c : unpointer rest
-    [] -> []
+  decode :: String -> Maybe String
+  decode = \case
+    [] -> Just []
+    '%' : '2' : '5' : rest -> ('%' :) <$> decode rest
+    '%' : '2' : '3' : rest -> ('#' :) <$> decode rest
+    '~' : '0' : rest -> ('~' :) <$> decode rest
+    '~' : '1' : rest -> ('/' :) <$> decode rest
+    '%' : _ -> Nothing
+    '#' : _ -> Nothing
+    '/' : _ -> Nothing
+    '~' : _ -> Nothing
+    c : rest -> (c :) <$> decode rest
 
 -- | Every @$ref@ target of the written schema that has no entry in its
 -- @$defs@. A schema this module writes has none; the callers assert that, so
 -- that a dangling reference can never again be published or blessed.
---
--- It reads the JSON that is written, not the 'SchemaType' it came from, so a
--- reference that was escaped wrongly shows up as a target that no key matches.
 danglingRefs :: JsonSchema -> [Text]
-danglingRefs schema =
-  nubOrd [ target | target <- refsIn (toJSON schema), not (resolves target) ]
+danglingRefs = danglingRefsInJson . toJSON
+
+-- | 'danglingRefs' for JSON that has been written: a test can hand it a
+-- reference as a writer got it wrong.
+--
+-- It reads the JSON, not the 'SchemaType' it came from, and decodes each
+-- target strictly ('pointerKey'), so a reference that was escaped wrongly, or
+-- not escaped at all, shows up as a target that no key matches.
+danglingRefsInJson :: Aeson.Value -> [Text]
+danglingRefsInJson doc =
+  nubOrd [ target | target <- refsIn doc, not (resolves target) ]
  where
-  keys = Map.keysSet schema.schemaDefs
+  keys = case doc of
+    Aeson.Object o | Just (Aeson.Object defs) <- KeyMap.lookup "$defs" o ->
+      Set.fromList (map Key.toText (KeyMap.keys defs))
+    _ -> Set.empty
 
   resolves target = maybe False (`Set.member` keys) (pointerKey target)
 

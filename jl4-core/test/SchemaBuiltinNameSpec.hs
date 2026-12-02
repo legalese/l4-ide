@@ -20,7 +20,7 @@ import L4.FunctionSchema (Parameter(..), declaresFromModule, typeToParameter)
 import L4.Import.Resolution (ResolvedImport(..), TypeCheckWithDepsResult(..))
 import L4.JsonSchema
   ( JsonSchema(..), RefusalKind(..), SchemaContext(..), SchemaRefusal(..), SchemaType(..)
-  , danglingRefs, generateJsonSchema, internalRefusal, schemaContextFor
+  , danglingRefs, danglingRefsInJson, generateJsonSchema, internalRefusal, schemaContextFor
   )
 import L4.Syntax (Type'(..), getUnique)
 import L4.TypeCheck.Types (CheckResult(..))
@@ -817,3 +817,18 @@ spec = describe "a type named like a builtin" $ do
       danglingRefs (schemaWith defined) `shouldBe` []
       -- a key that is only almost there is still missing
       danglingRefs (schemaWith (Map.delete "100%" defined)) `shouldBe` ["#/$defs/100%25"]
+
+    -- A writer that stopped escaping must not pass the guard: a decoder that took
+    -- a raw character as itself would resolve every one of these.
+    it "danglingRefsInJson names a reference that was written without its escape" $ do
+      let document refs keys = Aeson.object
+            [ ("$defs", Aeson.object [ (Key.fromText k, Aeson.object (jsonType "string")) | k <- keys ])
+            , ("properties", Aeson.object [ (Key.fromText ("p" <> Text.pack (show i)), Aeson.object [("$ref", Aeson.String r)]) | (i, r) <- zip [0 :: Int ..] refs ])
+            ]
+          known = ["Item #", "Rate %", "a/b~c", "plain"]
+          escaped = ["#/$defs/Item %23", "#/$defs/Rate %25", "#/$defs/a~1b~0c", "#/$defs/plain"]
+          raw = ["#/$defs/Item #", "#/$defs/Rate %", "#/$defs/a/b~c", "#/$defs/Rate %2", "#/$defs/a~2b"]
+      danglingRefsInJson (document escaped known) `shouldBe` []
+      danglingRefsInJson (document raw known) `shouldBe` raw
+      -- the percent sign is escaped once, not twice
+      danglingRefsInJson (document ["#/$defs/Rate %2525"] known) `shouldBe` ["#/$defs/Rate %2525"]
