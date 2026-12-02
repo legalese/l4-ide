@@ -1,7 +1,8 @@
 -- Business days, public holidays and deadlines that roll (calendar library).
 --
 -- STATUS: draft (2026-10-24). specs/todo/ACT-TIME-GUARD-SPEC.md.
--- The library's function names were ruled on 2026-10-24 (card CAL).
+-- The library's function names were ruled on 2026-10-24 (card CAL), and a
+-- calendar was ruled to be a function over DATE on 2026-12-02 (card U2).
 --
 -- A business-day clause can mean one of two things, and they are written
 -- differently:
@@ -17,9 +18,13 @@
 --
 -- They compose: §3 rolls the deadline AND guards the act.
 --
--- Every trace here is stamped in date serials (`DATE_SERIAL`), the scale the
--- calendar library works on. In October and November 2026: Mon 26 Oct,
--- Fri 30 Oct, Sat 31 Oct, Mon 2 Nov, Tue 3 Nov, Thu 5 Nov, Fri 6 Nov.
+-- Every trace here is stamped in date serials (`DATE_SERIAL`), so its events
+-- and the anchors below are day numbers, and the rolls call the library's
+-- day-number forms, which are there for that (the header of calendar.l4 says
+-- they are transitional). The calendars, `weekdays only` and `weekdays except`,
+-- are over DATE, and a holiday list is a list of DATE. In October and November
+-- 2026: Mon 26 Oct, Fri 30 Oct, Sat 31 Oct, Mon 2 Nov, Tue 3 Nov, Thu 5 Nov,
+-- Fri 6 Nov.
 
 IMPORT prelude
 IMPORT daydate
@@ -125,7 +130,7 @@ GIVETH A DEONTIC Party Action
 -- Saturday service alone: the obligation is breached at its deadline
 #TRACE `serve on a business day within ten days` AT `Mon 26 Oct` WITH
   PARTY Landlord DOES serve `Sat 31 Oct` AT `Sat 31 Oct`
-  (`WAIT UNTIL` `Fri 6 Nov`)
+  (WAITUNTIL `Fri 6 Nov`)
 
 -- THE GUARD DOES NOT MOVE THE DEADLINE. Started on Wed 21 Oct, ten days end
 -- on Sat 31 Oct. The Saturday act is refused by the guard, and Monday is
@@ -171,7 +176,7 @@ GIVETH A DEONTIC Party Action
 
 #TRACE `no deliveries off a business day` AT `Mon 26 Oct` WITH
   PARTY Seller DOES deliver `Fri 30 Oct` AT `Fri 30 Oct`
-  (`WAIT UNTIL` `Mon 16 Nov`)
+  (WAITUNTIL `Mon 16 Nov`)
 
 #TRACE `no deliveries off a business day` AT `Mon 26 Oct` WITH
   PARTY Seller DOES deliver `Sat 31 Oct` AT `Sat 31 Oct`
@@ -201,7 +206,7 @@ GIVETH A DEONTIC Party Action
 -- Mon 2 Nov alone: breached when the fourteen days run out
 #TRACE (`lodge on a day that is not a public holiday` (LIST YMD 2026 11 2)) AT `Mon 26 Oct` WITH
   PARTY Seller DOES lodge `Mon 2 Nov` AT `Mon 2 Nov`
-  (`WAIT UNTIL` `Mon 16 Nov`)
+  (WAITUNTIL `Mon 16 Nov`)
 
 -- with no holidays listed, the same Monday counts
 #TRACE (`lodge on a day that is not a public holiday` (EMPTY)) AT `Mon 26 Oct` WITH
@@ -221,7 +226,7 @@ GIVETH A DEONTIC Party Action
 `pay within five days of notice, rolled past holidays` holidays MEANS
     PARTY Seller MUST notify d WITHIN 10
     HENCE PARTY Buyer MUST pay
-          WITHIN 0 OF (`next business day on or after` (`weekdays except the dates` holidays) (d PLUS 5))
+          WITHIN 0 OF (`next business day on or after` (`weekdays except` holidays) (d PLUS 5))
 
 -- with Mon 2 Nov a holiday, Tuesday is in time
 #TRACE (`pay within five days of notice, rolled past holidays` (LIST YMD 2026 11 2)) AT `Mon 26 Oct` WITH
@@ -261,6 +266,6 @@ GIVETH A DEONTIC Party Action
 
 
 -- §9 The B1 spelling, `THE JOIN PLUS 5` in place of the day the act carries,
--- is in calendar-rollover-join.l4: it needs B1 (THE JOIN as a value), built
--- in part on lang/lifecycle-values (2026-10-24) and not merged to unstable,
--- so it is kept out of this file.
+-- is in calendar-rollover-join.l4. It needs B1 (THE JOIN as a value), which
+-- is on unstable since #743 merged (047311f36), and it was written apart from
+-- this file.

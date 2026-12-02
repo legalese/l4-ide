@@ -4,9 +4,14 @@
 --
 -- The companion of calendar-rollover.l4, written with the lifecycle nouns as
 -- values instead of a day the act carries. That needs ruling B1
--- (EVERY-EACH-QUANTIFIER-SPEC.md §2.6), which is BUILT IN PART on
--- lang/lifecycle-values (2026-10-24) and NOT MERGED to unstable. This file is
--- kept apart so that the library and calendar-rollover.l4 do not depend on B1.
+-- (EVERY-EACH-QUANTIFIER-SPEC.md §2.6), built in part and on unstable since
+-- #743 merged (047311f36). This file was written apart from
+-- calendar-rollover.l4, so that the library and that file do not depend on B1.
+--
+-- THE JOIN, THE DEADLINE and THE ARMING are day numbers, so every roll here
+-- calls the library's day-number form (calendar.l4 says it is transitional,
+-- until a later ruling re-types THE JOIN). The calendar, `weekdays only`, is
+-- over DATE, as it is everywhere.
 --
 -- Dates, October and November 2026: Mon 26 Oct, Wed 28 Oct, Fri 30 Oct,
 -- Sat 31 Oct, Mon 2 Nov, Tue 3 Nov, Thu 5 Nov.
