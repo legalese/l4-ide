@@ -801,6 +801,21 @@ spec = describe "a type named like a builtin" $ do
       message `shouldSatisfy` ("c.part: " `Text.isPrefixOf`)
       message `shouldSatisfy` ("Widget" `Text.isInfixOf`)
 
+    -- PYDANTIC-ROUTE-SPEC 8.1 (ASSUMED, the review's question 1): a section
+    -- GIVEN t IS A TYPE is elaborated to an ASSUME of a type, so it is read like
+    -- one, and named by its declared name.
+    it "a section GIVEN t IS A TYPE is a type with no JSON form: a MAYBE of it is null, named t" $ do
+      let source = Text.unlines
+            [ "§ Things"
+            , "    GIVEN t IS A TYPE"
+            , ""
+            , "@export default reads a MAYBE of the section's type"
+            , "GIVEN m IS A MAYBE t"
+            , "GIVETH A NUMBER"
+            , "f m MEANS 1"
+            ]
+      jsonProperty (checked [] source) "m" `shouldBe` Aeson.object [("type", "null"), ("x-l4-opaque", Aeson.String "t")]
+
     it "a type variable is refused" $ do
       let source = Text.unlines
             [ "@export default reads a value of any type"
