@@ -676,7 +676,7 @@ Field opening does work inside the `...` and `..` chains of inert style: the ine
 **So strongly consider it when an encoding aims at isomorphism in inert style and its target is `unstable`**, subject to the gate below.
 Generated output (the printer, the exports and the documents) still shows the spelled-out `f's building`; the gain is in the source that a reviewer reads beside the statute.
 
-**The gate: the target, not the binary.** Field opening is on `unstable` and not on `main`: on `main` a rule that reads a field bare in a comparison is rejected (`dialects.md`, probe 41, measured on `main` build 98; its "Build 98 to build 112" section is where to see whether build 112 still does), and running an `unstable` binary does not change what `main` reads.
+**The gate: the target, not the binary.** Field opening is on `unstable` and not on `main`: on `main` a rule that reads a field bare in a comparison is rejected (`dialects.md`, probe 41, measured on `main` build 98 on 2026-10-19; build 112 still rejects it: its "Build 98 to build 112" section lists the probes build 112 now passes, and 41 is not one), and running an `unstable` binary does not change what `main` reads.
 Step 0 of `writing-l4-rules` and step 0 of `encoding-a-subject` ("Know the target, and do not confuse it with the binary") say the target is `main` unless the brief says `unstable`.
 So **use field opening only in an encoding whose target is `unstable`** (target `unstable`, as `REFUSE` is); in any other encoding keep the `f's`.
 Meng's call of 2026-10-12, in the original commit of this section, was to gate it by the `l4` binary until the `main`..`unstable` fixes land on `main`.
@@ -687,10 +687,10 @@ Which binaries read it (to diagnose an error, not to decide whether to use it):
 - The VS Code extension and its bundled `l4` and `jl4-lsp` are cut from `main` and do not have it.
   There, a file that uses it fails to check, and no message mentions field opening: a bare field name is read as whatever else it names, usually the field's selector function.
   Which message you get depends on where the bare name sits.
-  A small inert-style rule written this way gave six errors of "The type of this definition must match its type signature" with the `l4` bundled in extension 1.6.90 (measured 2026-10-12).
-  A bare field inside a comparison gives "There are multiple definitions for the identifier `__GEQ__`" on `main` (`dialects.md`, probe 41).
+  With the `l4` bundled in extension 1.6.90 (measured 2026-10-12), the five-line probe below fails with "The type of this definition must match its type signature", and a small inert-style rule written this way gave six errors.
+  A bare field in an `AT LEAST` or `>=` comparison gives "There are multiple definitions for the identifier `__GEQ__`" (`__LT__` for `LESS THAN`) on `main` build 98 (measured 2026-10-19, `dialects.md`, probe 41).
 - `l4 --version` names the build: `dev` for a build made from a working tree, and `<release> (<branch>, <commit>, <date>)` for a release build.
-  The flag came with #686, merged on 2026-10-14; an older binary rejects it.
+  The flag came with legalese/l4-ide#686, merged on 2026-10-14 (and on `main` the next day); an older binary rejects it.
   A `dev` build says nothing about field opening, so test the binary itself.
   This file checks cleanly only on an `l4` that has field opening:
 
@@ -715,9 +715,10 @@ Where the target is `main`, keep the `f's` until field opening reaches `main`.
 - **Silent:** a field opened from the rule's own input beats a same-named section input, and a same-named field opened from a section input, with no message.
   Before relying on a bare name in a rule that sits under a section `GIVEN`, check that the section declares nothing of the same name.
 - **Silent, and a wrong answer:** in a regulative (`PARTY … MUST …`), a bare field name in an action's argument, as in `MUST Pay Borrower principal`, does not open.
-  It matches whatever is paid: with `principal` a field of the rule's input `loan` and a `principal` of 100, `l4 check` says nothing and a `#TRACE` in which only 5 is paid comes out `FULFILLED`, while `(loan's principal)` keeps the obligation open.
+  It matches whatever is paid, by design (`jl4/examples/ok/regulative-reference-selector-wildcard.l4`: a name that resolves only to a record selector binds a fresh name): with `principal` a field of the rule's input `loan` and a `principal` of 100, `l4 check` says nothing and a `#TRACE` in which only 5 is paid comes out `FULFILLED`, while `(loan's principal)` keeps the obligation open.
   Measured 2026-12-02 on an `l4` built from `unstable` at `ff8a24b01`.
-  In a `PROVIDED` guard the same bare name is an error (`check/ambiguous-identifier`).
+  In a `PROVIDED` guard, a bare field name that the action does not bind is an error: `check/ambiguous-identifier` under `>=`, `AT LEAST`, `<` or `>`, and `check/type-mismatch` under `=` or `EQUALS`.
+  If the action's argument binds the same name, as in `MUST Pay Borrower principal PROVIDED principal >= 50`, the guard reads the amount paid, with no message: paying 60 against a `principal` of 100 and paying 60 against a `principal` of 10 both come out `FULFILLED`.
   Write `(loan's principal)` in a regulative; the body of an `EVENT` does not open either (the reference page says so; not measured here).
 - **Silent, and a wrong answer:** a `WHERE` or `LET` local, or a plain definition in a nearer section, named like the section's input captures the opened field.
   The rule stops reading the section's input and answers from the other definition: with `applicant MEANS Person WITH bankrupt IS TRUE` in the `WHERE` of a rule whose body is `NOT bankrupt`, and `applicant` a section `GIVEN`, `#EVAL` gives `FALSE`, and `l4 check` exits 0 with no diagnostic (smucclaw/l4-ide#982, open).
