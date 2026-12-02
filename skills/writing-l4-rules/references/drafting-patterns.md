@@ -629,6 +629,102 @@ imports is not a collision, so it is deliberately not searched for. The run prin
 in canon, `is the natural father` wanted a name already taken by a test fixture, and the resolution
 was to rename the fixture first.
 
+### Field opening: drop the `f's` as well (experimental, target `unstable` only)
+
+**What it is.** Inside a rule whose input is a record, the record's fields can be read by their bare names.
+With `` GIVEN f IS A `Theft in Dwelling Facts` ``, a bare `building` means `f's building`.
+The checker rewrites the bare name to the spelled-out read before anything else looks at it, so every check, evaluation and export sees the same rule.
+The user documentation is `doc/reference/syntax/field-opening.md` (ruling R5; it landed on `unstable` in #403 on 2026-09-16).
+
+**Why an isomorphic encoding wants it.** The genitive above already supplies the verb, and field opening removes the genitive itself.
+In inert style, the operative atoms between the quoted fragments then read as the statute's own words.
+Penal Code s 380 reads "in any building, tent or vessel, which building, tent or vessel is used as a human dwelling, or for the custody of property".
+Spelled out, as the encoding in commons writes it today:
+
+```l4
+DECIDE `offence under s 380` f IF
+        "Whoever"
+   ...  `commits theft` (f's theft)
+   ...  "in any"
+   ...  (    f's building
+        ..   f's tent
+        OR   f's vessel )
+   ...  ", which building, tent or vessel is used"
+   ...  (    f's `as a human dwelling`
+        OR   f's `for the custody of property` )
+```
+
+With field opening:
+
+```l4
+DECIDE `offence under s 380` f IF
+        "Whoever"
+   ...  `commits theft` theft
+   ...  "in any"
+   ...  (    building
+        ..   tent
+        OR   vessel )
+   ...  ", which building, tent or vessel is used"
+   ...  (    `as a human dwelling`
+        OR   `for the custody of property` )
+```
+
+Measured 2026-10-12 on an `l4` built from `unstable`, on that encoding in commons (`subjects/sg/penal-code-1871/encodings/legalese/theft-378-379.l4`), with only this rule rewritten: the file's own assertions and the charge sheet that imports it run identically.
+A deliberate slip in the rewritten rule (`tent` where it says `building`) makes four of the file's assertions fail, so the comparison could have failed.
+The rewrite is a measurement on a copy, not a change to make in commons, whose encoding states no target (so by step 0 it is `main`).
+Field opening does work inside the `...` and `..` chains of inert style: the inert elements, which the reference page says do not open, are the quoted strings, and the atoms between them are ordinary expressions (`doc/concepts/language-design/linguistic-syntax.md`, "Inert Elements").
+**So strongly consider it when an encoding aims at isomorphism in inert style and its target is `unstable`**, subject to the gate below.
+Generated output (the printer, the exports and the documents) still shows the spelled-out `f's building`; the gain is in the source that a reviewer reads beside the statute.
+
+**The gate: the target, not the binary.** Field opening is on `unstable` and not on `main`: on `main` a rule that reads a field bare in a comparison is rejected (`dialects.md`, probe 41, measured on `main` build 98 on 2026-10-19; build 112 still rejects it: its "Build 98 to build 112" section lists the probes build 112 now passes, and 41 is not one), and running an `unstable` binary does not change what `main` reads.
+Step 0 of `writing-l4-rules` and step 0 of `encoding-a-subject` ("Know the target, and do not confuse it with the binary") say the target is `main` unless the brief says `unstable`.
+So **use field opening only in an encoding whose target is `unstable`** (target `unstable`, as `REFUSE` is); in any other encoding keep the `f's`.
+Meng's call of 2026-10-12, in the original commit of this section, was to gate it by the `l4` binary until the `main`..`unstable` fixes land on `main`.
+Reading that gate as step 0's target rule is decided by Claude 2026-12-02, pending Meng's review.
+Which binaries read it (to diagnose an error, not to decide whether to use it):
+
+- Prerelease binaries on `legalese/prereleases` have it from `unstable-20260926-c76e6b0` onwards.
+- The VS Code extension and its bundled `l4` and `jl4-lsp` are cut from `main` and do not have it.
+  There, a file that uses it fails to check, and no message mentions field opening: a bare field name is read as whatever else it names, usually the field's selector function.
+  Which message you get depends on where the bare name sits.
+  With the `l4` bundled in extension 1.6.90 (measured 2026-10-12), the five-line probe below fails with "The type of this definition must match its type signature", and a small inert-style rule written this way gave six errors.
+  A bare field in an `AT LEAST` or `>=` comparison gives "There are multiple definitions for the identifier `__GEQ__`" (`__LT__` for `LESS THAN`) on `main` build 98 (measured 2026-10-19, `dialects.md`, probe 41).
+- `l4 --version` names the build: `dev` for a build made from a working tree, and `<release> (<branch>, <commit>, <date>)` for a release build.
+  The flag came with legalese/l4-ide#686, merged on 2026-10-14 (and on `main` the next day); an older binary rejects it.
+  A `dev` build says nothing about field opening, so test the binary itself.
+  This file checks cleanly only on an `l4` that has field opening:
+
+```l4
+DECLARE Probe HAS answer IS A NUMBER
+
+GIVEN p IS A Probe
+GIVETH A NUMBER
+`read bare` p MEANS answer
+```
+
+A module whose target is `unstable` will not check in the VS Code extension or on a `main` build; that is what the target means, as for every `unstable`-only construct.
+Where the target is `main`, keep the `f's` until field opening reaches `main`.
+
+**Where it does not open, loud cases first.**
+
+- Two record inputs whose records share a field name: a bare read of that name is an error naming both, and the fix is to write the one you mean.
+- An input with no written type, a type synonym for a record, a `LIST` or `MAYBE` input, and a lambda's inputs do not open.
+  A bare name there falls back to whatever else it names, usually the field's selector function, which is then a type error.
+- In an `#EVAL` or `#ASSERT` a bare field name is the selector, which evaluates to a function, not to a section input's field.
+- A field that outranks a top-level definition or constructor of the same name draws a warning naming both.
+- **Silent:** a field opened from the rule's own input beats a same-named section input, and a same-named field opened from a section input, with no message.
+  Before relying on a bare name in a rule that sits under a section `GIVEN`, check that the section declares nothing of the same name.
+- **Silent, and a wrong answer:** in a regulative (`PARTY … MUST …`), a bare field name in an action's argument, as in `MUST Pay Borrower principal`, does not open.
+  It matches whatever is paid, by design (`jl4/examples/ok/regulative-reference-selector-wildcard.l4`: a name that resolves only to a record selector binds a fresh name): with `principal` a field of the rule's input `loan` and a `principal` of 100, `l4 check` says nothing and a `#TRACE` in which only 5 is paid comes out `FULFILLED`, while `(loan's principal)` keeps the obligation open.
+  Measured 2026-12-02 on an `l4` built from `unstable` at `ff8a24b01`.
+  In a `PROVIDED` guard, a bare field name that the action does not bind is an error: `check/ambiguous-identifier` under `>=`, `AT LEAST`, `<` or `>`, and `check/type-mismatch` under `=` or `EQUALS`.
+  If the action's argument binds the same name, as in `MUST Pay Borrower principal PROVIDED principal >= 50`, the guard reads the amount paid, with no message: paying 60 against a `principal` of 100 and paying 60 against a `principal` of 10 both come out `FULFILLED`.
+  Write `(loan's principal)` in a regulative; the body of an `EVENT` does not open either (the reference page says so; not measured here).
+- **Silent, and a wrong answer:** a `WHERE` or `LET` local, or a plain definition in a nearer section, named like the section's input captures the opened field.
+  The rule stops reading the section's input and answers from the other definition: with `applicant MEANS Person WITH bankrupt IS TRUE` in the `WHERE` of a rule whose body is `NOT bankrupt`, and `applicant` a section `GIVEN`, `#EVAL` gives `FALSE`, and `l4 check` exits 0 with no diagnostic (smucclaw/l4-ide#982, open).
+  Measured 2026-12-02 on an `l4` built from `unstable` at `ff8a24b01`, on both repros of that issue (the `WHERE` local and the definition in a nearer section): exit 0, no warning, `FALSE`.
+  Do not name a local, or a definition in a nearer section, after a section input whose fields you open bare.
+
 ### Spell the last connective — `..` … `OR`, and `...` … `AND`
 
 **Ruling (Meng, 2026-08-06).** In a chain, **every rung but the last takes the sugar; the last takes
