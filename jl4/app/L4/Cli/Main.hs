@@ -164,10 +164,10 @@ commandParser exts =
              ( progDesc "Every position a contract can reach, as an explicit labelled transition system, ending in a coverage line"
              <> footer "Exit status: 0 complete, and every property named holds; 1 the file or an option failed, or an emitted file could not be written; 2 an act was refused (a variable whose type has no finite set of values) or a candidate could not be tried; 3 the depth or state bound stopped it; 4 a property is violated; 5 a property's verdict is unknown (every liveness property: run the emitted model). No sample is ever tried in a refused act's place."
              ))
-      -- Every subcommand carries `helper` (measured 2026-10-30: `l4 <cmd> --help`
-      -- exits 0 for all nineteen), so `explore` and `verify` can deliver their
-      -- honesty about their own limits through `footer`. A caveat nobody can
-      -- reach is not a caveat.
+      -- Every subcommand carries `helper` (measured 2026-10-30 on nineteen, and
+      -- 2026-12-02 on all 21: `l4 <cmd> --help` exits 0 for each), so
+      -- `explore` and `verify` can deliver their honesty about their own limits
+      -- through `footer`. A caveat nobody can reach is not a caveat.
       <> command "verify"
            (info (helper <*> (CmdVerify <$> verifyOptionsParser))
              (progDesc "Look for unsatisfiable rules, dead branches, vacuous guards and unreachable outcomes in the boolean decision skeleton"
