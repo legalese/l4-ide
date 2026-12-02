@@ -5,11 +5,12 @@ import qualified Base.Text as Text
 import qualified Data.Aeson.Encode.Pretty as AesonPretty
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.List as List
+import GHC.IO.Encoding (setLocaleEncoding, utf8)
 import Language.LSP.Protocol.Types (normalizedFilePathToUri, toNormalizedFilePath)
 import Options.Applicative
 import System.Directory (getCurrentDirectory)
 import System.Exit (ExitCode (..), exitWith)
-import System.IO (hPutStrLn, stderr)
+import System.IO (hPutStrLn, hSetEncoding, stderr, stdin, stdout)
 
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
@@ -45,6 +46,15 @@ optionsConfig =
 
 main :: IO ()
 main = do
+  -- As `l4` does (jl4/app/Main.hs): the runtime opens the standard handles, and
+  -- reads a file, in the encoding of the locale, so under a C or POSIX locale a
+  -- `ß` or a `§` in a type's name, or in a file name, would stop the refusal
+  -- that names it from printing, or the module from being read. A refusal is
+  -- what this tool says; it must be able to say any name.
+  setLocaleEncoding utf8
+  hSetEncoding stdin utf8
+  hSetEncoding stdout utf8
+  hSetEncoding stderr utf8
   options <- execParser optionsConfig
   curDir <- getCurrentDirectory
   recorder <- cmapWithPrio pretty <$> makeDefaultStderrRecorder Nothing
