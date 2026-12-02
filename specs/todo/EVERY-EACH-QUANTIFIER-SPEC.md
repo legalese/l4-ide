@@ -1508,7 +1508,7 @@ Evidence: `EVERY-EACH-WINDOW-CORPUS-EVIDENCE-2026-09-16.md` §5 counts "weekend 
 Two single-labeller re-reads of the 3,040 sampled contexts found no case of reading (a) (reported by the design panel, not re-run here).
 The limit is the instrument's: it samples deadline phrases, so it cannot see a stand-alone prohibition such as "no service on a Sunday", and reading (a) is unmeasured, not absent.
 **Trigger for revisiting:** build an act-time noun or binder when two independent encodings need reading (a) and the act-carried day is unacceptable for them, and rule its spelling on a bench.
-**Precondition for any `AT name` binder:** `Parser.hs:1066-1072` parses `#CONTRACT expr [STARTING] AT expr WITH`, so an `AT name` suffix on an action inside a contract expression is ambiguous with the directive's own `AT`; the directive head must be guarded first.
+**Precondition for any `AT name` clause:** `Parser.hs:1066-1072` parses `#CONTRACT expr [STARTING] AT expr WITH`, so an `AT name` suffix on an action inside a contract expression is ambiguous with the directive's own `AT`; the directive head must be guarded first.
 **Open, for a ruling:** should an act passed over by a false `PROVIDED` leave a run-time note?
 Today it is silent in `l4 run` (measured 2026-10-24, `jl4/examples/ok/calendar-rollover.l4`) and `l4 lts --steps` lists it as "passed over", while an early act under `AFTER` gets a note (R-X6).
 Detail, the fixtures and what was measured: `ACT-TIME-GUARD-SPEC.md`.
