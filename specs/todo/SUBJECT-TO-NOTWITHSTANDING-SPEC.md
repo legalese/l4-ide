@@ -1533,7 +1533,7 @@ premise that the override edge is invisible. **The tree says otherwise.** The wi
 2026-09-05:
 
 ```l4
--- jl4/examples/legal/sg-succession/cleanroom-2026-08/probate-administration-act.l4:898-900
+-- jl4/examples/legal/sg-succession/cleanroom-2026-08/probate-administration-act.l4:899-901
 `s 8(3) — probate may be granted to one or more of the persons so appointed, subject to section 6` d g MEANS
         "Subject to section 6,"
     ... NOT (`s 6(1) — granted to more than 4 persons in respect of the same property` g)
@@ -1627,7 +1627,7 @@ this ruling to smucclaw/l4-ide#640.
 > having no write side, and it grows with every subject encoded.
 
 **That is too strong, and the same witness that decided §12.1 is what narrows it.** At
-`probate-administration-act.l4:898-900` the override is discharged by a **type-checked call to the
+`probate-administration-act.l4:899-901` the override is discharged by a **type-checked call to the
 overriding provision, negated** — ``NOT (`s 6(1) — …` g)`` — conjoined into the overridden
 provision's own body. That is the weaving, and it is in the code, not in a comment. It is also not
 `BRANCH` order: nothing about the arm sequence carries it.
@@ -1641,7 +1641,7 @@ and can say when the `@ref` prose promises an edge the body does not make, but i
 the role, and neither can anything else in the tree today.
 
 **The bug class this idiom produces is already documented in the corpus**, which is why the lint
-pays for itself: `probate-administration-act.l4:893-895` records an earlier draft that quoted the
+pays for itself: `probate-administration-act.l4:894-896` records an earlier draft that quoted the
 "Subject to section 6" words in an inert string and tested only the conjuncts either side of them,
 so the decision answered `TRUE` of a sole-executor will — "a subsection reporting itself satisfied
 where its own opening words do not reach". An `@ref` promising an override over a body that calls

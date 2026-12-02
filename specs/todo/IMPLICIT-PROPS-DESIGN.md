@@ -1278,7 +1278,7 @@ review changed"):
   `GIVEN p IS A Person YIELD bankrupt` is refused as it was before (the selector's type).
 - **Nothing inside an `EVENT`, a regulative (`PARTY ... MUST ...`) or an inert element opens.**
   The precedent never descended into them and this build keeps the exclusion, so
-  `probate-administration-act.l4:2744`'s `ELSE PARTY `the grantee``under`GIVEN gr IS A Grantee`
+  `probate-administration-act.l4:2745`'s `ELSE PARTY `the grantee``under`GIVEN gr IS A Grantee`
   — a constructor that is also a field of the opened record — still names the constructor. Opening
   inside regulatives is where the interesting encodings (a contract's parties) live; it is owed,
   and it needs the constructor question below answered first.

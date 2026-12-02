@@ -151,9 +151,9 @@ clean plan, count one for a delinquent plan, count one for an over-limit plan; a
 ### 2.2 What is _not_ a witness
 
 `mapMaybe`/`filter`/`sum` over **runtime** lists — a will's dispositions
-(`cleanroom-2026-08/intestate-succession-act.l4:1645-1646`,
+(`cleanroom-2026-08/intestate-succession-act.l4:1646-1647`,
 `sum (map … (filter … (`a will`'s `the dispositions made by the will`)))`), grants
-(`wills-act.l4:2402`), guardians (`guardianship-of-infants-act.l4:1654`). These are not decision
+(`wills-act.l4:2403`), guardians (`guardianship-of-infants-act.l4:1655`). These are not decision
 tables: their rows are data. They need FEEL list expressions (`for … in`, `sum(…)`) at
 conformance level 3, which is a different widening and out of scope here. The corpus count of
 these combinators is large (81 lines in `guardianship-of-infants-act.l4` alone, 36 in the ISA,
