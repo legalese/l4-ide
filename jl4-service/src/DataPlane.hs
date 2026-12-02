@@ -16,11 +16,9 @@ import FileBrowser (ShortFileBrowseApi, shortFileBrowseHandler)
 import DeploymentLoader (tryCompileWithTimeout, CompilationResult (..))
 import Servant.Multipart
 import Backend.DecisionQueryPlan (CachedDecisionQuery, buildDecisionQueryCacheFromCompiled, queryPlan, QueryPlanResponse)
-import L4.FunctionSchema (Parameter, Parameters(..))
 import Shared (AnnotatedFunctionSummary (..), buildPropertyReverseMap, remapArguments, sanitizePropertyName)
-import Backend.Jl4 (CompiledModule (..), evaluateWithCompiledDeontic)
+import Backend.Jl4 (CompiledModule (..))
 import qualified L4.StateGraph as StateGraph
-import Compiler (toDecl)
 import Logging (logInfo)
 import Options (Options (..))
 import Shared (jsonError, findRefused, refusedExportReason)
@@ -41,14 +39,11 @@ import Data.List (find)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import qualified Data.Maybe as Maybe
-import Data.Scientific (Scientific)
 import qualified Data.Set as Set
 import Data.Text (Text)
-import qualified Data.Text as Text
 import GHC.Conc (setAllocationCounter, getAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import GHC.IO.Exception (AllocationLimitExceeded (..))
 import Servant
-import System.FilePath ((<.>))
 import System.Timeout (timeout)
 
 -- | The data plane API — per-deployment function evaluation.
@@ -219,7 +214,6 @@ getFunctionHandler vis deployId fnName = do
     , fsReturnType = fn.returnType
     , fsReturnSchema = fn.returnSchema
     , fsSection = Nothing
-    , fsIsDeontic = fn.isDeontic
     , fsSourceFile = sourceFile
     }
 
@@ -242,35 +236,13 @@ evalFunctionHandler vis deployId fnName mTraceHeader mTraceParam mGraphViz fnArg
   (fns, meta) <- requireDeploymentReady deployId
   vf <- requireFunction vis meta fns fnName
 
-  -- Check if this function has deontic parameters (indicating DEONTIC return type)
-  let paramMap = vf.fnImpl.parameters.parameterMap :: Map Text Parameter
-      isDeontic = Map.member "startTime" paramMap
-                  && Map.member "events" paramMap
-
   -- Build reverse mapping so REST API accepts both hyphenated and spaced field names
   let reverseMap = buildPropertyReverseMap vf.fnImpl.parameters
       rawArgs = Map.toList fnArgs.fnArguments
       remappedArgs = remapArguments reverseMap rawArgs
 
-  (result, allocBytes) <- case (isDeontic, fnArgs.startTime, fnArgs.events) of
-    -- Non-deontic function: reject deontic params
-    (False, Just _, _) ->
-      throwError err400 { errBody = jsonError "startTime and events are only valid for functions returning DEONTIC" }
-    (False, _, Just _) ->
-      throwError err400 { errBody = jsonError "startTime and events are only valid for functions returning DEONTIC" }
-    -- Non-deontic function: existing path
-    (False, Nothing, Nothing) ->
-      runEvaluatorFor vf fnArgs.fnEvalBackend remappedArgs Nothing mTraceHeader mTraceParam mGraphViz
-    -- Deontic function: require both startTime and events
-    (True, Nothing, _) ->
-      throwError err400 { errBody = jsonError "startTime is required for functions returning DEONTIC" }
-    (True, _, Nothing) ->
-      throwError err400 { errBody = jsonError "events is required for functions returning DEONTIC" }
-    -- Deontic function with both params: use deontic evaluator
-    (True, Just st, Just evts) ->
-      runDeonticEvaluatorFor vf fnArgs.fnEvalBackend remappedArgs st evts
-        vf.fnImpl.deonticPartyType vf.fnImpl.deonticActionType
-        mTraceHeader mTraceParam mGraphViz
+  (result, allocBytes) <-
+    runEvaluatorFor vf fnArgs.fnEvalBackend remappedArgs Nothing mTraceHeader mTraceParam mGraphViz
   -- A refusal is answered with 200, as an answer is: the rules declined to
   -- answer, which is not an error of the call (tagged Refused, 'SimpleResponse').
   case result of
@@ -540,52 +512,6 @@ runEvaluatorForDirect vf engine args outputFilter traceLevel includeGraphViz = d
       case evaluationResult of
         Left err -> pure (SimpleError err, allocBytes)
         Right r -> pure (SimpleResponse r, allocBytes)
-
--- | Run deontic evaluation with EVALTRACE.
-runDeonticEvaluatorFor
-  :: ValidatedFunction
-  -> Maybe EvalBackend
-  -> [(Text, Maybe FnLiteral)]
-  -> Scientific       -- ^ Start time
-  -> [TraceEvent]     -- ^ Events
-  -> Maybe Text       -- ^ Party type name
-  -> Maybe Text       -- ^ Action type name
-  -> Maybe Text       -- X-L4-Trace header
-  -> Maybe TraceLevel -- ?trace= query param
-  -> Maybe Bool       -- ?graphviz= query param
-  -> AppM (SimpleResponse, Int64)
-runDeonticEvaluatorFor vf _engine args startTime events mPartyType mActionType mTraceHeader mTraceParam mGraphViz = do
-  let traceLevel = determineTraceLevel mTraceHeader mTraceParam
-      includeGraphViz = traceLevel == TraceFull && Maybe.fromMaybe False mGraphViz
-
-  compiled <- case vf.fnCompiled of
-    Nothing -> throwError err500 { errBody = jsonError "No compiled module available for deontic evaluation" }
-    Just c -> pure c
-
-  let fnDecl = toDecl vf.fnImpl
-      filepath = Text.unpack vf.fnImpl.name <.> "l4"
-
-  (evaluationResult, allocBytes) <-
-    timeoutAction $
-      runExceptT
-        ( evaluateWithCompiledDeontic
-            filepath
-            fnDecl
-            compiled
-            vf.fnSourceText
-            vf.fnModuleContext
-            args
-            startTime
-            events
-            mPartyType
-            mActionType
-            traceLevel
-            includeGraphViz
-        )
-
-  case evaluationResult of
-    Left err -> pure (SimpleError err, allocBytes)
-    Right r -> pure (SimpleResponse r, allocBytes)
 
 -- | Run an AppM action in IO with a given environment.
 runAppM :: AppEnv -> AppM a -> IO (Either ServerError a)

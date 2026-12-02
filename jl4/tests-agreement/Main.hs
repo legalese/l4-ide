@@ -138,21 +138,16 @@ spec bins root helpers headerErrors preps = do
       let imported = Set.fromList (concat [c.imports | p <- preps, Right c <- [p.origCore]])
       [f | (f, _) <- helpers, T.pack (take (length f - 3) f) `Set.notMember` imported] `shouldBe` []
 
-    -- An MCP tool call and a batch case evaluate a function returning
-    -- DEONTIC with no start time and no events, and the service's doors
-    -- give different verdicts for a function that does not return DEONTIC
-    -- and has an input named, or listed by its MCP tool as, startTime,
-    -- events or arguments: the two known limits that the commit "A refusal
-    -- is a warning, has no verdict, and is one value at the service's
-    -- doors" names, owned by McpServer, DataPlane's batch handler and its
-    -- evalFunctionHandler. The corpus keeps clear of both.
-    it "names no input startTime, events or arguments, and has no rule that answers DEONTIC or PROVISION" do
+    -- A rule that answers DEONTIC or PROVISION is a contract rule, and
+    -- contract rules cannot be deployed (the export check refuses them), so
+    -- the service has no verdict to agree on. The corpus keeps clear of them.
+    it "has no rule that answers DEONTIC or PROVISION" do
       let found =
             [ (p.subject.file, n)
             | p <- preps
             , Right c <- [p.origCore]
             , (n, r) <- Map.toList c.rulesByName
-            , any (`elem` ["startTime", "events", "arguments"]) r.givens || r.returns `elem` [Just "DEONTIC", Just "PROVISION"]
+            , r.returns `elem` [Just "DEONTIC", Just "PROVISION"]
             ]
       found `shouldBe` []
 

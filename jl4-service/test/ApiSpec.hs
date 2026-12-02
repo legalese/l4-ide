@@ -105,17 +105,14 @@ spec = do
         Nothing -> expectationFailure "Failed to parse FnArguments"
         Just fa -> do
           fa.fnArguments `shouldBe` Map.fromList [("x", Just (FnLitInt 42))]
-          fa.startTime `shouldBe` Nothing
-          fa.events `shouldBe` Nothing
 
-    it "parses deontic format with arguments, startTime, and events" $ do
+    -- startTime and events were for a contract rule, which cannot be deployed;
+    -- a client that still sends them is answered as if it had not.
+    it "ignores startTime and events" $ do
       let json = "{\"arguments\": {\"state\": true}, \"startTime\": 0, \"events\": []}"
       case decode json :: Maybe FnArguments of
         Nothing -> expectationFailure "Failed to parse FnArguments"
-        Just fa -> do
-          fa.fnArguments `shouldBe` Map.fromList [("state", Just (FnLitBool True))]
-          fa.startTime `shouldBe` Just 0
-          fa.events `shouldBe` Just []
+        Just fa -> fa.fnArguments `shouldBe` Map.fromList [("state", Just (FnLitBool True))]
 
     it "rejects missing arguments key" $ do
       let json = "{\"x\": 42}"

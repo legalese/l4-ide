@@ -123,8 +123,6 @@ instance FromJSONKey EvalBackend
 data FnArguments = FnArguments
   { fnEvalBackend :: Maybe EvalBackend
   , fnArguments :: Map Text (Maybe FnLiteral)
-  , startTime :: Maybe Scientific.Scientific
-  , events :: Maybe [TraceEvent]
   }
   deriving stock (Show, Read, Ord, Eq, Generic)
 
@@ -132,26 +130,12 @@ instance ToJSON FnArguments where
   toJSON fa = Aeson.object $
     [ "arguments" .= fa.fnArguments ]
     <> maybe [] (\b -> ["evalBackend" .= b]) fa.fnEvalBackend
-    <> maybe [] (\t -> ["startTime" .= t]) fa.startTime
-    <> maybe [] (\e -> ["events" .= e]) fa.events
 
 instance FromJSON FnArguments where
   parseJSON = Aeson.withObject "FnArguments" $ \o ->
     FnArguments
       <$> (o .:? "evalBackend"  <|> o .:? "fnEvalBackend")
       <*> o .: "arguments"
-      <*> o .:? "startTime"
-      <*> o .:? "events"
-
--- | A single event for deontic trace evaluation.
--- Maps to the L4 EVENT constructor: EVENT party action timestamp
-data TraceEvent = TraceEvent
-  { party  :: !FnLiteral    -- ^ The party performing the action (matches function's Party type)
-  , action :: !FnLiteral    -- ^ The action performed (matches function's Action type)
-  , at     :: !Scientific.Scientific  -- ^ Timestamp when this event occurred
-  }
-  deriving stock (Show, Read, Ord, Eq, Generic)
-  deriving anyclass (FromJSON, ToJSON)
 
 newtype RunFunction = RunFunction
   { -- | Run a function with parameters

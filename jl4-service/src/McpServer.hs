@@ -303,25 +303,7 @@ buildToolList vis mScope = do
   pure (fnTools ++ fileTools)
 
 mcpToolSchema :: FunctionSummary -> Aeson.Value
-mcpToolSchema fn
-  | "DEONTIC" `Text.isPrefixOf` fn.fsReturnType =
-      Aeson.object
-        [ "type" .= ("object" :: Text)
-        , "properties" .= Aeson.object
-            [ "arguments" .= sanitizeParameters fn.fsParameters
-            , "startTime" .= Aeson.object
-                [ "type" .= ("number" :: Text)
-                , "description" .= ("Start time for contract simulation" :: Text)
-                ]
-            , "events" .= Aeson.object
-                [ "type" .= ("array" :: Text)
-                , "description" .= ("Events for contract simulation (each: {party, action, at})" :: Text)
-                , "items" .= Aeson.object ["type" .= ("object" :: Text)]
-                ]
-            ]
-        , "required" .= (["arguments", "startTime", "events"] :: [Text])
-        ]
-  | otherwise = sanitizeParameters fn.fsParameters
+mcpToolSchema fn = sanitizeParameters fn.fsParameters
 
 fileToolDefinitions :: [Aeson.Value]
 fileToolDefinitions =
@@ -473,7 +455,7 @@ callFunctionTool vis mScope reqId toolName tasksRequested arguments = do
   env <- ask
   entries <- collectMetadataEntries mScope
   let toolMap = Map.fromList
-        [ (tn, (deployId, fn.fsName, fn.fsParameters, "DEONTIC" `Text.isPrefixOf` fn.fsReturnType))
+        [ (tn, (deployId, fn.fsName, fn.fsParameters))
         | (tn, deployId, fn) <- buildToolNames entries
         ]
 
@@ -493,7 +475,7 @@ callFunctionTool vis mScope reqId toolName tasksRequested arguments = do
           liftIO $ logWarn env.logger "MCP tool not found"
             [("toolName", Aeson.toJSON toolName)]
           pure $ jsonRpcError reqId (-32602) ("Unknown tool: " <> toolName)
-    Just (deployId, fnName, params, isDeontic) -> do
+    Just (deployId, fnName, params) -> do
       liftIO $ logInfo env.logger "MCP tool called"
         [ ("toolName", Aeson.toJSON toolName)
         , ("deploymentId", Aeson.toJSON deployId)
@@ -501,7 +483,7 @@ callFunctionTool vis mScope reqId toolName tasksRequested arguments = do
         , ("tasksRequested", Aeson.toJSON tasksRequested)
         ]
       let reverseMap = buildPropertyReverseMap params
-      let argPairs = buildArgPairs reverseMap isDeontic arguments
+      let argPairs = buildArgPairs reverseMap arguments
 
       let did = DeploymentId deployId
       compResult <- tryCompileWithTimeout did 2_000_000
@@ -515,7 +497,7 @@ callFunctionTool vis mScope reqId toolName tasksRequested arguments = do
               pure $ jsonRpcError reqId (-32602) (functionNotFound vis meta fnName)
         CompilationInProgress
           | tasksRequested ->
-              spawnEvaluationTask vis reqId did fnName isDeontic reverseMap argPairs
+              spawnEvaluationTask vis reqId did fnName reverseMap argPairs
           | otherwise ->
               pure $ mcpTextResult reqId
                 "{\"status\":\"compiling\",\"retryAfterMs\":2000}" False
@@ -526,22 +508,15 @@ callFunctionTool vis mScope reqId toolName tasksRequested arguments = do
           -- and has no protocol meaning attached to it.
           pure $ jsonRpcError reqId (-32000) ("Deployment failed: " <> err)
 
--- | Build the (name, value) argument list from a tools/call invocation.
--- Splits deontic vs non-deontic arg layout and applies the reverse-mapping
--- from sanitized JSON keys to original L4 identifiers.
-buildArgPairs :: Map Text Text -> Bool -> Aeson.Value -> [(Text, Maybe FnLiteral)]
-buildArgPairs reverseMap isDeontic arguments = case arguments of
-  Aeson.Object obj
-    | isDeontic
-    , Just (Aeson.Object argsObj) <- Aeson.KeyMap.lookup "arguments" obj ->
-        [ (Map.findWithDefault k k reverseMap, remapFnLiteralKeys reverseMap <$> parseFnLiteral v)
-        | (k, v) <- Map.toList (Aeson.KeyMap.toMapText argsObj)
-        ]
-    | otherwise ->
-        [ (Map.findWithDefault k k reverseMap, remapFnLiteralKeys reverseMap <$> parseFnLiteral v)
-        | (k, v) <- Map.toList (Aeson.KeyMap.toMapText obj)
-        , Aeson.Key.fromText k `notElem` ["startTime", "events", "arguments"]
-        ]
+-- | Build the (name, value) argument list from a tools/call invocation,
+-- applying the reverse-mapping from sanitized JSON keys to original L4
+-- identifiers.
+buildArgPairs :: Map Text Text -> Aeson.Value -> [(Text, Maybe FnLiteral)]
+buildArgPairs reverseMap arguments = case arguments of
+  Aeson.Object obj ->
+    [ (Map.findWithDefault k k reverseMap, remapFnLiteralKeys reverseMap <$> parseFnLiteral v)
+    | (k, v) <- Map.toList (Aeson.KeyMap.toMapText obj)
+    ]
   _ -> []
 
 -- | How an MCP evaluation came out: the encoded answer; the encoded
@@ -638,11 +613,10 @@ spawnEvaluationTask
   -> Maybe Aeson.Value
   -> DeploymentId
   -> Text
-  -> Bool
   -> Map Text Text
   -> [(Text, Maybe FnLiteral)]
   -> AppM Aeson.Value
-spawnEvaluationTask vis reqId did fnName _isDeontic reverseMap argPairs = do
+spawnEvaluationTask vis reqId did fnName reverseMap argPairs = do
   env <- ask
   taskIdRaw <- liftIO UUID.nextRandom
   now <- liftIO getCurrentTime

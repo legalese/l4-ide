@@ -9,7 +9,6 @@ import Backend.Jl4 (ModuleContext, buildCompiledFromShared, typecheckAndEvalBund
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import Backend.Api (EvalBackend (..), FunctionDeclaration (..))
 import Shared (sanitizePropertyName, validateNoSanitizationCollisions)
-import Backend.CodeGen (isDeonticType)
 import L4.FunctionSchema (Parameters (..), Parameter (..), typeToParameter, uncheckedParameter, declaresFromModule)
 import L4.TypeCheck.Types (CheckErrorWithContext (..), CheckError (..), Severity (..))
 import L4.TypeCheck (prettyCheckErrorWithContext, severity)
@@ -172,7 +171,7 @@ compileBundle logger deployId sources = do
           let fnMap = Map.fromList [(fn.fnImpl.name, fn) | fn <- allFunctions]
 
           now <- getCurrentTime
-          let summaries = [FunctionSummary { fsName = fn.fnImpl.name, fsDescription = fn.fnImpl.description, fsParameters = fn.fnImpl.parameters, fsReturnType = fn.fnImpl.returnType, fsReturnSchema = fn.fnImpl.returnSchema, fsSection = Nothing, fsIsDeontic = fn.fnImpl.isDeontic, fsSourceFile = Just (Text.pack fp) } | (fp, fn) <- allFunctionsWithFile]
+          let summaries = [FunctionSummary { fsName = fn.fnImpl.name, fsDescription = fn.fnImpl.description, fsParameters = fn.fnImpl.parameters, fsReturnType = fn.fnImpl.returnType, fsReturnSchema = fn.fnImpl.returnSchema, fsSection = Nothing, fsSourceFile = Just (Text.pack fp) } | (fp, fn) <- allFunctionsWithFile]
               version = computeVersion sources
               fileEntries = buildFileEntries deployId sources summaries
               meta = DeploymentMetadata
@@ -374,79 +373,19 @@ exportToFunction env declares implicitParams export =
         { parameterMap = baseParams.parameterMap <> implicitParamMap
         , required = baseParams.required <> Map.keys implicitParamMap
         }
-      -- Detect deontic return type and extract party/action type names
-      isDeontic = case export.exportReturnType of
-        Just ty -> isDeonticType ty
-        Nothing -> False
-      (mPartyType, mActionType) = case export.exportReturnType of
-        Just ty -> case extractDeonticTypeNames ty of
-          Just (p, a) -> (Just p, Just a)
-          Nothing -> (Nothing, Nothing)
-        Nothing -> (Nothing, Nothing)
-      -- Build typed event schema using actual party/action types
-      (partyParam, actionParam) = case export.exportReturnType of
-        Just (TyApp _ _ [partyTy, actionTy]) ->
-          ( (schemaOf partyTy) { parameterDescription = "The party performing the action" }
-          , (schemaOf actionTy) { parameterDescription = "The action performed" }
-          )
-        _ -> ( Parameter "object" Nothing Nothing [] "The party performing the action" Nothing Nothing Nothing Nothing Nothing Nothing
-             , Parameter "object" Nothing Nothing [] "The action performed" Nothing Nothing Nothing Nothing Nothing Nothing
-             )
-      finalParams = if isDeontic
-        then mergedParams
-          { parameterMap = mergedParams.parameterMap <> Map.fromList
-              [ ("startTime", Parameter "number" Nothing Nothing [] "Start time for contract simulation" Nothing Nothing Nothing Nothing Nothing Nothing)
-              , ("events", Parameter
-                  { parameterType = "array"
-                  , parameterAlias = Nothing
-                  , parameterFormat = Nothing
-                  , parameterEnum = []
-                  , parameterDescription = "Events for contract simulation (each: {party, action, at})"
-                  , parameterProperties = Nothing
-                  , parameterPropertyOrder = Nothing
-                  , parameterItems = Just $ Parameter
-                      { parameterType = "object"
-                      , parameterAlias = Nothing
-                      , parameterFormat = Nothing
-                      , parameterEnum = []
-                      , parameterDescription = "A trace event"
-                      , parameterProperties = Just $ Map.fromList
-                          [ ("party", partyParam)
-                          , ("action", actionParam)
-                          , ("at", Parameter "number" Nothing Nothing [] "Timestamp" Nothing Nothing Nothing Nothing Nothing Nothing)
-                          ]
-                      , parameterPropertyOrder = Just ["party", "action", "at"]
-                      , parameterItems = Nothing
-                      , parameterRequired = Just ["party", "action", "at"]
-                      , parameterL4Type = Nothing
-                      , parameterOneOf = Nothing
-                      }
-                  , parameterRequired = Nothing
-                  , parameterL4Type = Nothing
-                  , parameterOneOf = Nothing
-                  })
-              ]
-          , required = mergedParams.required <> ["startTime", "events"]
-          }
-        else mergedParams
       -- Structured return schema (with x-l4-type annotations on record/enum nodes).
-      -- For DEONTIC functions the surface return shape is the simulation envelope,
-      -- not the user's record type, so we leave the structured schema unset there.
       mReturnSchema = case export.exportReturnType of
-        Just retTy | not isDeontic -> either (const Nothing) Just (typeToParameter env retTy)
-        _ -> Nothing
+        Just retTy -> either (const Nothing) Just (typeToParameter env retTy)
+        Nothing -> Nothing
   in Function
     { name = export.exportName
     , description =
         let desc = Text.strip export.exportDescription
         in if Text.null desc then "Exported function" else desc
-    , parameters = finalParams
+    , parameters = mergedParams
     , supportedEvalBackend = [JL4]
-    , deonticPartyType = mPartyType
-    , deonticActionType = mActionType
     , returnType = returnTypeDisplay export.exportReturnType
     , returnSchema = mReturnSchema
-    , isDeontic = isDeontic
     }
 
 -- | Build Parameters from ExportedParam list.
@@ -488,17 +427,6 @@ toDecl fn =
       | (long, param) <- Map.toList fn.parameters.parameterMap
       , Just alias <- [param.parameterAlias]
       ]
-
--- | Extract party and action type names from a DEONTIC return type.
--- Given: DEONTIC Party `Contract Action` → Just ("Party", "Contract Action")
-extractDeonticTypeNames :: Type' Resolved -> Maybe (Text, Text)
-extractDeonticTypeNames ty@(TyApp _ _ [partyTy, actionTy])
-  | isDeonticType ty = Just (typeName partyTy, typeName actionTy)
-  where
-    typeName :: Type' Resolved -> Text
-    typeName (TyApp _ n _) = rawNameToText (rawName (getActual n))
-    typeName _ = "Unknown"
-extractDeonticTypeNames _ = Nothing
 
 -- | An OutOfScopeError for a name that an expression reads is not a
 -- deploy-blocking error: it's how the type checker reports references the

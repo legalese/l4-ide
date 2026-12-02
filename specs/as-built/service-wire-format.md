@@ -30,9 +30,7 @@ This change keeps main's request handling and carries #562's handling of the wra
   The value is core's `refusalMarker` (`jl4-core/src/L4/EvaluateLazy/Exceptions.hs`), written for the service by `EvaluatorRefused`'s `ToJSON` (`jl4-service/src/Backend/Api.hs`).
   The reason is the rule's, verbatim: the MCP door does not rewrite input names in it, as it does in an error's message.
   A task, with which the service answers an MCP tool call from a client that asks for one while the deployment is still compiling, has as its result the text the call would have answered: `runEvalWorker` evaluates the call with `runMcpEvaluationIO`, as a call answered at once is evaluated.
-  For a function that does not return `DEONTIC`, two doors read some inputs as main reads them, and so can answer without reaching a refusal that a batch case reaches.
-  Its MCP tool drops an input that it lists as `startTime`, `events` or `arguments`, and answers the call as a call without that input is answered (`buildArgPairs`, `jl4-service/src/McpServer.hs`).
-  The evaluation endpoint takes a function with inputs named `startTime` and `events` for one that returns `DEONTIC`, and answers with an error a request for it that does not give both at its top level (`evalFunctionHandler`, `jl4-service/src/DataPlane.hs`).
+  Two doors used to read some inputs differently: the MCP tool dropped an input named `startTime`, `events` or `arguments`, and the evaluation endpoint took a function with inputs named `startTime` and `events` for a contract rule. Both went with the contract path (2026-12-02), since contract rules cannot be deployed, so every door now reads such an input as any other.
 
 ## Where it lives
 

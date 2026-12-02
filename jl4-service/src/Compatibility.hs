@@ -74,8 +74,7 @@ data FnIface = FnIface
   { ifName         :: !Text
   , ifParams       :: !Parameters
   , ifReturnType   :: !Text
-  -- ^ Display name (e.g. "BOOLEAN", "DEONTIC"); a change here also
-  -- covers deontic ⇄ non-deontic (different request envelope).
+  -- ^ Display name (e.g. "BOOLEAN", "NUMBER").
   , ifReturnSchema :: !(Maybe Parameter)
   -- ^ Structured return schema. Present from the live in-memory
   -- 'Function'; 'Nothing' for cached metadata 'FunctionSummary'.

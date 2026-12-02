@@ -3894,10 +3894,9 @@ spec = describe "integration" do
             "Expected rejection, but published "
               <> show [fs.fsName | fs <- meta.metaFunctions]
 
-    -- A rule that returns a DEONTIC is a contract. The service used to take a
-    -- startTime and the events so far for it; no deployment of one is stored
-    -- (Meng, 2026-10-30: the count is 0), and the export check refuses it, so
-    -- none can be made. The rule still evaluates in the editor.
+    -- A rule that returns a DEONTIC is a contract, and contract rules cannot be
+    -- deployed: the export check refuses it, and the service no longer takes a
+    -- startTime and events for one. The rule still evaluates in the editor.
     it "rejects an @export that returns a DEONTIC" do
       logger <- newLogger False
       result <- compileBundle logger "test" $ Map.singleton "contract.l4" $ Text.unlines

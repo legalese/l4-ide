@@ -206,16 +206,13 @@ instance Arbitrary Parameter where
           <*> Q.resize (n `div` 4) arbitrary
 
 instance Arbitrary Function where
-  arbitrary = Types.Function <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
+  arbitrary = Types.Function <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
 
 instance Arbitrary EvalBackend where
   arbitrary = Q.chooseEnum (minBound, maxBound)
 
-instance Arbitrary TraceEvent where
-  arbitrary = TraceEvent <$> arbitrary <*> arbitrary <*> arbitrary
-
 instance Arbitrary FnArguments where
-  arbitrary = FnArguments <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
+  arbitrary = FnArguments <$> arbitrary <*> arbitrary
 
 instance Arbitrary SimpleFunction where
   arbitrary = SimpleFunction <$> arbitrary <*> arbitrary
@@ -330,7 +327,7 @@ instance Arbitrary RefusedExport where
   arbitrary = RefusedExport <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
 
 instance Arbitrary FunctionSummary where
-  arbitrary = FunctionSummary <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
+  arbitrary = FunctionSummary <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
 
 instance Arbitrary FileEntry where
   arbitrary = FileEntry <$> arbitrary <*> arbitrary

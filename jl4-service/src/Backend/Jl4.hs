@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, evaluateWithCompiledDeontic, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -40,7 +40,7 @@ import qualified Data.Set as Set
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 
 import Backend.Api
-import Backend.CodeGen (generateEvalWrapper, generateDeonticEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..), stringConversionFn)
+import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..), stringConversionFn)
 import L4.Export (extractAssumeParamTypes, extractAssumeParamResolveds)
 import L4.Export.Shape (recordLikeConstructor)
 import qualified Data.Aeson as Aeson
@@ -917,48 +917,6 @@ checkWireForms compiled params =
       v <- mVal
       err <- wireFormError mi ty v
       pure (label <> ": " <> err)
-
--- | Evaluate a deontic function with startTime and events via EVALTRACE wrapper.
--- Always uses the wrapper path since events need to go through L4 typechecking.
-evaluateWithCompiledDeontic
-  :: FilePath
-  -> FunctionDeclaration
-  -> CompiledModule
-  -> Text  -- ^ Original source text
-  -> ModuleContext  -- ^ Module context for IMPORT resolution
-  -> [(Text, Maybe FnLiteral)]
-  -> Scientific.Scientific   -- ^ Start time for contract simulation
-  -> [TraceEvent]             -- ^ Events to replay
-  -> Maybe Text               -- ^ Party type name (for formatting events)
-  -> Maybe Text               -- ^ Action type name (for formatting events)
-  -> TraceLevel
-  -> Bool
-  -> ExceptT EvaluatorError IO ResponseWithReason
-evaluateWithCompiledDeontic filepath fnDecl compiled sourceText modContext params startTime traceEvents mPartyType mActionType traceLevel includeGraphViz = do
-  let givenParamTypes = maybeSynonymHeads compiled.compiledAllDeclares (extractParamTypes compiled.compiledDecide)
-      assumeParamTypes = maybeSynonymHeads compiled.compiledAllDeclares
-        (extractAssumeParamTypes compiled.compiledModule compiled.compiledDecide)
-
-  checkWireForms compiled params
-
-  -- Convert input parameters to JSON
-  inputJson <- paramsToJson (todateReadable (givenParamTypes <> assumeParamTypes) params)
-
-  -- Generate deontic wrapper code with EVALTRACE
-  genCode <- case generateDeonticEvalWrapper fnDecl.name givenParamTypes assumeParamTypes inputJson startTime traceEvents mPartyType mActionType traceLevel of
-    Left err -> throwError $ InterpreterError err
-    Right gc -> pure gc
-
-  -- Evaluate the wrapper in the context of the precompiled module
-  (errs, mEvalRes) <- liftIO $ evaluateWrapperInContext genCode.answerShape filepath genCode.generatedWrapper sourceText modContext
-
-  -- Handle result
-  case mEvalRes of
-    Nothing -> throwError $ InterpreterError (mconcat errs)
-    Just [Eval.MkEvalDirectiveResult{result, trace}] ->
-      handleEvalResult compiled.compiledEntityInfo result trace fnDecl.name genCode params traceLevel includeGraphViz compiled.compiledModule
-    Just [] -> throwError $ InterpreterError "L4: No #EVAL found in the program."
-    Just _xs -> throwError $ InterpreterError "L4: More than ONE #EVAL found in the program."
 
 -- | Direct AST evaluation (fast path) - for simple types without FnObject.
 -- Referenced ASSUMEs are bound via a LET expression /around the inlined body/
