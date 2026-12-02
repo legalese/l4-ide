@@ -319,6 +319,13 @@ A property that a human reads as obvious, "one more unit of income never raises 
 `l4 prove` itself on the same file: `timeout after 10s` and `timeout after 60s` on both of obligations 2 and 3 (obligation 1, the bound `0 <= amount <= full amount` under a non-negativity premise, is `proved`).
 Adding `IS INTEGER` premises for the three inputs to obligation 2 changes nothing: `timeout after 30s`.
 
+_Update 2026-12-02 (carry of #831)._
+Since 2026-11-25 `l4 prove` asks cvc5 where z3 gives no answer (smucclaw/l4-ide#1098, legalese/l4-ide#876), and the `l4 prove` figures above were taken with z3 4.16.0 alone, before that.
+Read against it, measured on 2026-12-02 on truenas (z3 4.8.12, cvc5 1.1.2; a different z3 from the one above, so the timings are not comparable) with the file of §7 and `--timeout 10` and `--timeout 60`: with `--solver cvc5` alone, obligation 1 is `proved` and obligations 2 and 3 are `unknown` (`timeout after 10s`, `timeout after 60s`); with the default order, z3 first, both are `unknown` and the second solver was asked and also gave no answer (`cvc5, asked next, gave no answer either`).
+On nye, z3 4.16.0 alone with `--timeout 10`: `1 proved, 0 refuted, 2 unknown`, as above (re-run today).
+So the second solver did not decide the two obligations in these runs, and the design below (the quotient rewrite and the lemma, which change the script both solvers receive) is not changed by it.
+Not measured: a cvc5 newer than 1.1.2, and z3 4.16.0 together with a cvc5.
+
 **SCRIPT-LEVEL results on the large encoding (hand-edited emitted scripts, 60 s limit).**
 
 - The restated phase-out, eight obligations: the three that timed out in the run (§1.4) are all `unsat` in 0.0 s once the quotient rewrite and the lemma are applied. The five that were decided stay decided with the same answer (three `unsat`, two `sat`); for one `sat` the model is still produced.
@@ -356,6 +363,10 @@ A backend that lowers through `L4.Prove.Lower` shares the code as well: `l4 cove
 A backend with its own lowering shares nothing but the semantics, and §3.1 to §3.4 are written to serve it: each states the evaluator's behaviour (the serial anchor, the floor in `DATE_FROM_SERIAL`, truncation toward zero with a half-to-even digit count, which inputs are integers) with a probe, so that a second lowering can be checked against the same evaluator by the same two-oracle discipline rather than by reading this spec.
 The consequence for the design is that the soundness machinery has to live where the semantics are pinned, the lowering and the replay, not in the `l4 prove` command alone: a new sort that is lowered but has no sample generator, or a new built-in that is lowered but not covered by the identity tests, would be wrong for every consumer of that lowering at once.
 This section makes no claim about any particular other backend.
+
+_Update 2026-12-02 (carry of #831)._
+One consumer of the lowering is now a second solver, and it shows what "portable text" is worth: on truenas, cvc5 1.1.2 cannot read the script `l4 prove` emits for an enumeration or a record (the records fixture of `jl4/tests-cli/fixtures/prove/`): both obligations print `ENCODING DEFECT` with `Parse Error ... Expected index while parsing indexed identifier, got |l4C_red| (QUOTED_SYMBOL)`, where z3 4.8.12 on the same file gives `proved` and `refuted`; the numbers fixture gives the same verdicts under both.
+Which cvc5 first reads it was not measured, and whether the script or the old parser is at fault is not decided here.
 
 ## 4. Loud against silent, consolidated
 
