@@ -214,5 +214,6 @@ test-suite l4-cli-test
     process,
     temporary,
     text,
+    time,
     wai,
     warp,

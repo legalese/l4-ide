@@ -1,20 +1,42 @@
--- | Black-box test for Time Units U4 (accepted 2026-12-02), condition 2: on a
--- #TRACE that starts at a DATE, every instant @l4 run@ prints is a date with
--- its weekday, never the day number the machine counts in (1 June 2026 is
--- 740132). The corpus file runs every shape the dated printer covers: a
+-- | Black-box tests for Time Units U4 (accepted 2026-12-02). A #TRACE that
+-- starts at a DATE is a dated trace, run on the day serials DATE_SERIAL
+-- counts in (1 June 2026 is 740132) and printed in dates.
+--
+-- Condition 2: every instant @l4 run@ prints for a dated trace is a date with
+-- its weekday. The corpus file runs every shape the dated printer covers: a
 -- residual after events and with none, a BEFORE date, a window not yet open,
--- RAND, ROR, an EVERY roll call, breaches, an early act, a time of day, and
--- each form of start. A path that skipped the renderer would print a
--- six-digit serial, which this test finds wherever it lands.
+-- RAND, ROR, an EVERY roll call, breaches, an early act, a time of day, each
+-- form of start, and a start that cannot be worked out. A path that skipped
+-- the renderer would print a six-digit serial, which the first test finds
+-- wherever it lands.
+--
+-- Conditions 5 and 7: a dated trace runs exactly as its DATE_SERIAL twin, the
+-- same file with each start and each time written in the trace wrapped in
+-- DATE_SERIAL, which is a number trace. @l4 run --json@ prints the value the
+-- evaluator holds, so the two must give the same values, one for one. Its
+-- notes are the text @l4 run@ prints, dated on the dated trace: written back
+-- as serials, they must be the twin's, except the note only a dated trace
+-- whose start cannot be worked out carries.
 module CliTest.DatedTrace (spec, fixtures) where
 
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KeyMap
+import Control.Monad (guard)
 import Data.Char (isDigit)
+import Data.Foldable (toList)
 import Data.List (isInfixOf)
+import Data.Maybe (listToMaybe)
+import Data.Time (fromGregorianValid)
+import qualified Data.Text as Text
+import qualified Data.Text.Encoding as Text
+import qualified Data.Text.IO as Text
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
+import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import CliTest.Common
+import L4.Instant (dayNumberFromDay)
 
 datedTrace :: FilePath
 datedTrace = "examples" </> "ok" </> "dated-trace.l4"
@@ -29,11 +51,93 @@ serials s = case dropWhile (not . isDigit) s of
   "" -> []
   s' -> let (ds, rest) = span isDigit s' in [ ds | length ds >= 6 ] <> serials rest
 
+-- | The DATE_SERIAL twin of a dated trace file, line for line: each #TRACE's
+-- start, each event's time and each WAITUNTIL's date wrapped in
+-- DATE_SERIAL. Only the time after an event's last @AT@ is wrapped, so a
+-- date in the action itself is left alone.
+twinOf :: Text.Text -> Text.Text
+twinOf = Text.unlines . map twinLine . Text.lines
+  where
+    twinLine l
+      | "#TRACE " `Text.isPrefixOf` l
+      , Just body <- Text.stripSuffix " WITH" l
+      , (pre, start) <- Text.breakOnEnd " AT " body
+      , not (Text.null pre)
+      = pre <> "(DATE_SERIAL (" <> start <> ")) WITH"
+      | " DOES " `Text.isInfixOf` l
+      , (pre, stamp) <- Text.breakOnEnd " AT " l
+      , not (Text.null pre)
+      = pre <> wrapYmd stamp
+      | "WAITUNTIL (YMD " `Text.isInfixOf` l = wrapYmd l
+      | otherwise = l
+    -- (YMD y m d) -> (DATE_SERIAL (YMD y m d)); YMD's inputs hold no bracket
+    wrapYmd t = case Text.breakOn "(YMD " t of
+      (pre, rest)
+        | Text.null rest -> t
+        | otherwise ->
+            let (inner, post) = Text.breakOn ")" rest
+            in pre <> "(DATE_SERIAL " <> inner <> "))" <> wrapYmd (Text.drop 1 post)
+
+-- | The results of @l4 run --json@: each one's value, and its notes, each
+-- passed through the function given. The source range is left out: the twin
+-- is another file.
+resultsOf :: (Text.Text -> [Text.Text]) -> String -> [(Maybe Aeson.Value, Maybe Aeson.Value, [Text.Text])]
+resultsOf onNote out = case Aeson.decodeStrict (Text.encodeUtf8 (Text.pack out)) of
+  Just (Aeson.Object o) | Just (Aeson.Array rs) <- KeyMap.lookup "results" o -> map one (toList rs)
+  _ -> []
+  where
+    one = \ case
+      Aeson.Object r ->
+        ( KeyMap.lookup "kind" r, KeyMap.lookup "value" r
+        , case KeyMap.lookup "notes" r of
+            Just (Aeson.Array ns) -> concat [ onNote n | Aeson.String n <- toList ns ]
+            _ -> [] )
+      v -> (Nothing, Just v, [])
+
+-- | A dated note as its twin prints it: each @YYYY-MM-DD, Weekday@ written
+-- back as the day serial it names. The note about a start that cannot be
+-- worked out is dropped: only a dated trace says it.
+undated :: Text.Text -> [Text.Text]
+undated n
+  | "This #TRACE starts at a date that could not be worked out" `Text.isPrefixOf` n = []
+  | otherwise = [go n]
+  where
+    go t = case Text.uncons t of
+      Nothing -> t
+      Just (c, rest)
+        | Just (serial, more) <- dateAt t -> Text.pack (show serial) <> go more
+        | otherwise -> Text.cons c (go rest)
+    dateAt t = do
+      let (ymd, tl) = Text.splitAt 10 t
+      [y, m, d] <- Just (Text.splitOn "-" ymd)
+      guard (map Text.length [y, m, d] == [4, 2, 2] && Text.all isDigit (y <> m <> d))
+      rest <- listToMaybe [ r | w <- weekdays, Just r <- [Text.stripPrefix (", " <> w) tl] ]
+      day <- fromGregorianValid (read (Text.unpack y)) (read (Text.unpack m)) (read (Text.unpack d))
+      pure (dayNumberFromDay day, rest)
+    weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
 spec :: FilePath -> Spec
-spec bin = describe "dated traces (Time Units U4)" $
+spec bin = describe "dated traces (Time Units U4)" $ do
   it "l4 run prints every instant of a dated trace as a date, and no day number" $ do
     Output code sout serr <- runL4 bin ["run", datedTrace]
     (code, serr) `shouldBe` (ExitSuccess, serr)
     -- the run happened: the ruling's own example, 30 June 2026, a Tuesday
     sout `shouldSatisfy` ("BEFORE 2026-06-30, Tuesday" `isInfixOf`)
     serials (sout <> serr) `shouldBe` []
+
+  it "runs exactly as its DATE_SERIAL twin: l4 run --json gives the same results, one for one" $
+    withSystemTempDirectory "l4-dated-twin" \ work -> do
+      src <- Text.readFile datedTrace
+      let twinFile = work </> "dated-trace.l4"
+          traces = length (filter ("#TRACE " `Text.isPrefixOf`) (Text.lines src))
+      Text.writeFile twinFile (twinOf src)
+      Output c1 dated _ <- runL4 bin ["run", "--json", datedTrace]
+      Output c2 twin _ <- runL4 bin ["run", "--json", twinFile]
+      (c1, c2) `shouldBe` (ExitSuccess, ExitSuccess)
+      -- both ran every trace, and the twin is a number trace: its stamps
+      -- are serials
+      (length (resultsOf pure dated), length (resultsOf pure twin)) `shouldBe` (traces, traces)
+      Text.count "DATE_SERIAL" (twinOf src) - Text.count "DATE_SERIAL" src `shouldSatisfy` (> traces)
+      -- the dated run's notes hold dates, and the twin's do not
+      concat [ ns | (_, _, ns) <- resultsOf pure dated ] `shouldSatisfy` any ("2026-06-02, Tuesday" `Text.isInfixOf`)
+      resultsOf undated dated `shouldBe` resultsOf pure twin
