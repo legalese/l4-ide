@@ -4859,6 +4859,14 @@ spec bin = do
     it "prints a LET that is the condition of an IF" $
       batchAnswer bin contexts row "let in if" `shouldReturn` Number 1
 
+  -- A chain of obligations joined by RAND or ROR is a group of operands that
+  -- each break lines. The module has to survive the print and the check again;
+  -- `t` answers 3 for x = 2 and b true, whatever the obligations are.
+  describe "l4 batch keeps a chain of obligations" $
+    it "re-prints RAND and ROR chains of obligations as source that checks" $
+      batchAnswer bin (fixtureDir </> "batch-obligation-chain.l4") (fixtureDir </> "batch-obligation-chain.json") "t"
+        `shouldReturn` Number 3
+
   -- `l4 batch` prints the checked module back and checks it again beside a
   -- generated record with a field for each input. An annotation that names an
   -- input (`%a%`) would then have two candidates and no expected type to choose

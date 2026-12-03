@@ -692,7 +692,16 @@ parensIfOpenTailed e
   -- `App __GEQ__ [a, b]` back into `Geq a b`, and the printer applies it before
   -- rendering. Without it every desugared operator looks like an application
   -- and gets brackets it does not need (`(tranche AT LEAST 1) AND …`).
-  | openTailed (carameliseNode e) = surround (printWithLayout e) "(" ")"
+  -- `align`: the later lines of what is bracketed have to stay under its first
+  -- line, which the opening bracket pushes one column to the right. It applies
+  -- to every operand that is bracketed here, so to any open-tailed operand of
+  -- AND, OR, RAND and ROR and to the expression of `#ASSERT REFUSED`, and it
+  -- changes nothing for a layout that already indents from its own keyword
+  -- (BRANCH, CONSIDER and LET do) or that has no later lines. An obligation's
+  -- lines are read from its own PARTY ('L4.Parser.obligation'), so bracketed as
+  -- an operand of RAND or ROR with its lines at the enclosing column,
+  -- `(PARTY Buyer` then `MUST pay ...`, it did not parse.
+  | openTailed (carameliseNode e) = surround (align (printWithLayout e)) "(" ")"
   | otherwise                     = printWithLayout e
   where
     openTailed = \ case
@@ -729,8 +738,16 @@ parensIfOpenTailed e
 prettyObligation
   :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
   => p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
+-- `vcatHard`, not `vcat`: an obligation that is an operand of RAND or ROR is
+-- printed inside the `group` of 'prettyConj', where a plain `vcat` flattens to
+-- nothing under the Unbounded layout and printed `(PARTY BuyerMUST pay n ...`.
+-- Outside a group `vcat` and `vcatHard` both give a newline. Decided by Claude
+-- 2026-12-04, pending Meng's review: an obligation that is nested in another's
+-- HENCE or LEST, or the arm of a BRANCH, still prints its later lines at the
+-- enclosing column, which the parser does not read as its own; aligning those
+-- moves two goldens (promissory-note, export-unsendable-types), so it is left.
 prettyObligation p a t f l =
-  vcat $
+  vcatHard $
     [ "PARTY" <+> printWithLayout p
     , printWithLayout a
     ]

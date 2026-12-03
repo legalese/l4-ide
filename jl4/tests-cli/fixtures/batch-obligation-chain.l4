@@ -1,0 +1,54 @@
+-- `l4 batch` re-prints the module and checks the printed text again, so a chain
+-- of obligations joined by RAND or ROR has to print as source that parses. Each
+-- operand is an obligation on several lines; a group, which the connective
+-- opens, flattens a plain line break to nothing, and the later lines of an
+-- operand have to sit under its own PARTY. `t` is trivial: the point is that
+-- the module still re-parses and re-checks, since `l4 batch` refuses to run a
+-- module whose printed text does not. The rules do not run.
+
+DECLARE Who IS ONE OF Seller, Buyer
+DECLARE Act IS ONE OF
+  deliver
+  pay HAS amount IS A NUMBER
+
+GIVEN lim IS A NUMBER
+GIVETH DEONTIC Who Act
+`both obligations` lim MEANS
+  (PARTY Buyer
+   MUST pay n PROVIDED n AT LEAST lim
+   WITHIN 5)
+  RAND
+  (PARTY Seller
+   MUST deliver
+   WITHIN 3)
+
+GIVEN lim IS A NUMBER
+GIVETH DEONTIC Who Act
+`either obligation` lim MEANS
+  (PARTY Buyer
+   MUST pay n PROVIDED n AT LEAST lim
+   WITHIN 5)
+  ROR
+  (PARTY Seller
+   MUST deliver
+   WITHIN 3)
+
+GIVEN lim IS A NUMBER
+GIVETH DEONTIC Who Act
+`both obligations and a third` lim MEANS
+  (PARTY Buyer
+   MUST pay n PROVIDED n AT LEAST lim
+   WITHIN 5)
+  RAND
+  (PARTY Seller
+   MUST deliver
+   WITHIN 3)
+  RAND
+  FULFILLED
+
+@export default A rule that does not mention the obligations
+GIVEN x IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A NUMBER
+DECIDE t x b IS
+  IF b THEN x PLUS 1 ELSE x
