@@ -51,6 +51,7 @@ curl -X POST http://localhost:8080/deployments \
 # Poll the deploy/update job until it applies (or is rejected)
 curl http://localhost:8080/deployments/my-rules/updates/<job>
 # {"updateId":"<job>","deploymentId":"my-rules","status":"applied"}
+# (with "refusedExports" when an @export could not be deployed; see below)
 
 # The deployment itself is then ready
 curl http://localhost:8080/deployments/my-rules
@@ -122,7 +123,42 @@ Poll the returned job at `GET /deployments/{id}/updates/{job}`:
 | `applied`   | The new bundle is compiled, compatible, and now the live version   |
 | `rejected`  | Breaking change, compile failure, or timeout — `error` has details |
 
-`POST` is **ungated** (create/overwrite — it does not run the compatibility check). `PUT` enforces the **backwards-compatibility gate**: the new bundle's exported-function interface (every parameter name/type/required-ness and the return type, recursively) must stay compatible with what is currently deployed. Adding a new optional parameter or a new function is fine; renames, type changes, removed/newly-required parameters, narrowed input enums (and the mirror cases on the return value) are rejected. Terminal jobs are retained for 10 minutes, then pruned.
+`POST` is **ungated** (create/overwrite — it does not run the compatibility check). `PUT` enforces the **backwards-compatibility gate**: the new bundle's exported-function interface (every parameter name/type/required-ness and the return type, recursively) must stay compatible with what is currently deployed. Adding a new optional parameter or a new function is fine; renames, type changes, removed/newly-required parameters, narrowed input enums (and the mirror cases on the return value) are rejected. For a `oneOf`, a form (the names, or the tagged object) that is removed is rejected; one that is added is fine on an input and rejected on the return value, as a new enum value there is; a form on both sides is compared by these same rules. The keys of the tagged object are constructors, of which a value holds one, so they are compared as an enum's values are, not as a record's fields: a constructor that carries data added to the return value is rejected ("may now return new values"), one removed from an input is rejected ("no longer accepts"), and the fields of a constructor on both sides are compared as a record's are. A type whose only constructor is named like it is a record, its fields alone; given a second constructor, its form changes to the tagged object, and that is rejected in either direction with "form changed from an object of its fields (amount) to an object keyed by its constructor (Appealed, Outcome)". Terminal jobs are retained for 10 minutes, then pruned.
+
+#### An `@export` that cannot be sent
+
+An `@export` whose input or result has no JSON form (an `EVENT`, a function, a `DEONTIC`, and the other types in [the error's reference entry](../doc/reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)) is left out of the deployment, and the file's other exports are deployed.
+The deployment names each one it left out, with the reasons the editor and `l4 check` give, in a `refusedExports` field: in the applied job, and in the `metadata` of `GET /deployments/{id}` and of the list.
+
+```json
+"refusedExports": [
+  { "name": "who acted", "file": "rules.l4",
+    "reasons": ["`who acted` cannot be deployed, because its input `e` is an EVENT. ..."] }
+]
+```
+
+The field is left out when nothing was refused, so a client that does not know it sees the same response as before.
+It follows the visibility headers, as `functions` and `files` do: with `X-Include-Functions: false` it is left out, and with `X-Include-Files: false` each entry is left without its `file`.
+That holds for the deployment's status, the list, the job, an identical `POST` that answers at once, MCP's `tools/list`, and the reason a call is given (below), which a caller that may not see functions does not get.
+
+**Two exports may answer to the same name**: two files may export the same name, or one file may export two names that sanitize the same (`` `who-acted` `` and `who acted`).
+The export check judges each export by itself, so it may refuse one and not the other.
+The name is then served, by the export the check does not refuse: it is among the functions, a call by it is answered, and over MCP it is a tool.
+The refused entry is still listed, with its `file`, and carries `"nameServed": true`, so a client reading `refusedExports` must not conclude that a name listed there cannot be called; it can, whenever `nameServed` is true.
+A name is served when a call by it would reach a served export: the same name, or one that sanitizes to the same name, as a call's own name is matched.
+A call to a refused export answers `404`, as for a function that does not exist, with an `error` that begins ``Function not found: `who acted` cannot be deployed, because`` and gives the reasons.
+Over MCP the export is not among the tools; `tools/list` names each one left out, with its reasons, under the result's `_meta`, as `l4/refusedExports` (`deployment`, `name`, `file`, `reasons`, and `nameServed` when true), and a `tools/call` of the name it would have had (`who-acted`) gets the `-32602` error a name that is no tool gets, with the reason added: ``Unknown tool: who-acted: `who acted` cannot be deployed, because ...``.
+A `PUT` that leaves out a function the live version serves is rejected as a breaking change, and the message says `rule who acted removed: `who acted` cannot be deployed, because ...`.
+
+A deployment in which **every** `@export` is refused is still rejected, with the reasons, because it would serve nothing.
+The rule is about the whole deployment, not each file: a file all of whose exports are refused deploys, with nothing served from it, when another file in the deployment has an export that is served.
+A parse or type error in any file still rejects the whole deployment.
+A restart compiles the stored sources the same way, so a deployment stored before an export was refused comes back with its other exports, and says which one it left out.
+Under `--lazy-load`, MCP's tool list is read from the metadata cache that the service which last compiled the deployment wrote, so a cache written before the export check can list as a tool an export this build refuses, until the deployment is compiled.
+A call to it compiles the deployment, and then gets the error for a function that is not there with the reason: ``Function not found: `who acted` cannot be deployed, because ...``.
+
+`l4 check` warns about a refused export, so `l4 deploy` uploads the file and prints what the service left out.
+A service built before this behaviour answers it as it would any client: one with the export check rejects the whole file, and one older than the export check publishes the export unchecked.
 
 **Optimistic compilation:** Evaluation and function listing on pending deployments trigger compilation with a 2-second optimistic timeout. If compilation finishes within 2 seconds, the result is returned inline (200). If not, the response is HTTP 202 with `{"status":"compiling","retryAfterMs":2000}` and a `Retry-After: 2` header — the client should retry after the delay. File browsing endpoints never require compilation.
 
@@ -185,8 +221,18 @@ A `MAYBE` answer is `null` for `NOTHING` and the value itself for `JUST`.
 A list is a JSON array, even when it has one element.
 An enum answer is its name, without backticks; a constructor named `TRUE` or `FALSE`, in any case, comes back as `true` or `false`.
 A record is an object keyed by its constructor's name, holding its fields: `{"Pair": {"left": 5, "right": 6}}`.
+A constructor that carries data is written the same way, keyed by its name, `{"Card": {"card fee": 2}}`, and one that carries none is its name, `"Cash"`, in an answer and in an input alike.
+A type whose only constructor is named like the type and carries data (``DECLARE `Deposit Refund` IS ONE OF `Deposit Refund` HAS amount IS A NUMBER``) is a record: it is answered as one, `{"Deposit Refund": {"amount": 40}}`, published as one, and read as its fields alone, `{"amount": 40}`.
+The published schema says so: a type whose constructors all carry data is an object with one key per constructor; one with both kinds is a `oneOf` of a string `enum` of the names and that object, with no `type` of its own; one whose constructors carry nothing is a string `enum` of their names.
+An input that sends the bare name of a constructor that carries data, or an object in another form, is refused with a `422` that names the input, at any depth and on every path, as an `EITHER` in another form is.
+A record input that is not an object, at any depth, is refused the same way: ``Parameter 'p': a `Pair` is an object of its fields (left, right)``.
 A field's name is spelled as declared, spaces included, and not hyphenated as a request's may be: `{"Pair": {"left": 5, "right side": 6}}`.
 A `MAYBE (MAYBE x)` answer cannot tell `NOTHING` from `JUST NOTHING`: both are `null`.
+An `EITHER` answer is `{"RIGHT": [v]}` or `{"LEFT": [v]}`, the value in an array of one, and the published schema describes it so, with both keys optional.
+An `EITHER` input is read in the same form, `{"RIGHT": [5]}` or `{"LEFT": ["x"]}`, and in no other.
+A bare `5`, an object with both keys or neither, or `{"RIGHT": 5}` without the array is refused with a `422` that names the input: `Parameter 'e': an EITHER is written {"LEFT": [value]} or {"RIGHT": [value]}`.
+That holds at any depth (in a record's field, a list's element or a `MAYBE`), on both paths, in a batch case (its `@error`) and in an MCP tool call (`isError`).
+A missing, `null` or `{}` `EITHER` input is missing, as any other is.
 
 A function that reaches a `REFUSE` gives no answer: it declines to, with its author's reason.
 The response is a `200`, as for an answer, with the body `{"tag": "Refused", "contents": {"kind": "refused", "reason": "not modelled"}}`: its `contents` is the refusal, where an answer's `contents` has a `result`. A refusal is how the rules answer that case, so it is not an error: a `422` is only an evaluation that stops with one.
@@ -200,17 +246,15 @@ An input left out of `arguments`, or sent as `null`, is missing.
 Most requests are evaluated directly, and a missing input that is not a `MAYBE` is rejected before evaluation starts: `Parameter 'walks': missing required parameter`, or `ASSUME 'age': missing required parameter` for an input declared with `ASSUME`.
 A synonym at the head of an input's type is read as the type it stands for.
 An input declared through a synonym for `MAYBE` is a `MAYBE`, so it may be left out or sent as `null`: `DECLARE MaybeYear IS A MAYBE NUMBER`, or a synonym that takes a type, `DECLARE Optional OF a IS A MAYBE a` used as `Optional OF NUMBER`.
-The function's published schema still lists such an input as required: `GET /functions/{fn}`, `openapi.json` and MCP `tools/list` put it in `required`, where a plain `MAYBE NUMBER` has `required: []`, so a client that obeys the schema cannot leave it out.
+The function's published schema lists such an input as optional, as it does a plain `MAYBE NUMBER`: `GET /functions/{fn}`, `openapi.json` and MCP `tools/list` leave it out of `required`.
 
-Some requests go through a generated wrapper instead: any request with a `{}` in the value of one of its inputs, or a `null` inside a record or list; every batch case or MCP call with a `null` in it; and every request to a `DEONTIC` function.
+Some requests go through a generated wrapper instead: any request with a `{}` in the value of one of its inputs, or a `null` inside a record or list; and every batch case or MCP call with a `null` in it.
 On that path a missing input that is neither a `BOOLEAN` nor a `MAYBE` is rejected with the direct path's message, and a missing `BOOLEAN` is not read as `FALSE` but stops evaluation only if the rule reads it (see below).
 On both paths, an input declared through a synonym for a `MAYBE` is a `MAYBE`: it may be left out, or sent as `null` or `{}`.
 An input declared through any other synonym takes the values of the type the synonym stands for: a record's fields, one of an enum's names, a list, or a date, a time or a date and time as a string. So does a synonym below the head of a type, as in `MAYBE Hue`.
 A synonym that takes no type (`DECLARE Years IS A LIST OF Year`) is answered where the type written out is not: a required `LIST`, `TIME` or `DATETIME` input fails on this path (see the limits below), and a synonym for one does not.
 A synonym that takes a type (`DECLARE Many OF a IS A LIST OF a`, used as `Many OF NUMBER`) fails with a parser error.
-Two kinds of synonym differ from the type written out when the input is left out or the value is wrong; the limits below say how.
-A required `DATE` string that does not parse is rejected with a message that quotes it: `Parameter 'end date': could not read "garbage" as a DATE`; when more than one does, the message names them all, without quoting.
-A batch case rejected this way comes back in `cases` with the same message as its `@error`, and is counted in `summary.casesIgnored` (see [Batch Evaluation](#batch-evaluation)).
+One kind of synonym differs from the type written out when the input is left out; the limits below say how.
 
 A `BOOLEAN` left out on the wrapper path, or sent as `null` in a batch case or an MCP call, is not read as `FALSE`.
 The wrapper puts a placeholder in its place, an assumed term named after the input: `` `has criminal record (not supplied)` ``.
@@ -218,7 +262,6 @@ When the rule does not read the input, the request is answered as usual: `` `is 
 When the rule reads the input, evaluation stops with a `422` that names the placeholder: ``I could not continue evaluating, because I needed to know the value of `has criminal record (not supplied)` but it is an assumed term.``
 When the rule's answer is the input itself, the `422` says ``#EVAL produced ASSUME: `b (not supplied)` `` instead, naming the wrapper's own `#EVAL`.
 A batch case stopped this way comes back with that message as its `@error`, and an MCP call with it as its text and `isError: true`.
-A `DEONTIC` function, which always takes this path, stops in the same way rather than taking the branch for `FALSE`.
 Whether the rule reads the input depends on the order it evaluates its inputs in, so a missing input read first stops the request even when a later input would settle the answer.
 For `a OR b`, a request with `a` left out and `b` true fails naming `` `a (not supplied)` ``, and one with `a` true and `b` left out answers `true`.
 Sent without a `{}`, the first takes the direct path and is rejected before evaluation: `Parameter 'a': missing required parameter`.
@@ -226,15 +269,26 @@ Sent without a `{}`, the first takes the direct path and is rejected before eval
 Limits:
 
 - On the wrapper path, a function with a required `LIST`, `TIME` or `DATETIME` input fails the request with a type error.
-- On the wrapper path, a function with a `MAYBE DATE` input fails the request with a type error about the generated code, whether the date is supplied or left out: `The first argument of function TODATE (predefined) is expected to be of type STRING but is here of type DATE`.
+- On the wrapper path, a function with a `MAYBE DATE`, `MAYBE TIME` or `MAYBE DATETIME` input fails the request with a type error about the generated code, whether the value is supplied or left out, and whether or not another input is required: `The first argument of function TODATE (predefined) is expected to be of type STRING but is here of type DATE`, and the same with `TOTIME` and `TIME`, or `TODATETIME` and `DATETIME`.
 - On the wrapper path, an input declared through a synonym for a `BOOLEAN` that is left out, or sent as `null` in a batch case or an MCP call, is rejected with `Parameter 'b': missing required parameter`, where a `BOOLEAN` written out is given the placeholder described above, so the request is answered when the rule does not read it.
 - On the wrapper path, a value supplied for an input declared with `ASSUME` is not used: a rule that reads the input stops on it, naming the input itself (`` `has criminal record` ``), whatever the request sends for it.
-  This holds for a `NUMBER` as for a `BOOLEAN`, and for a `DEONTIC` function, which always takes this path; the direct path uses the value.
-- On the wrapper path, an input declared through a synonym for a `DATE` whose string does not parse is rejected with `Could not parse date string 'garbage'. Expected format: YYYY-MM-DD`, where a `DATE` written out is rejected with `Parameter 'd': could not read "garbage" as a DATE`; a synonym for a `TIME` or a `DATETIME` is rejected with `Could not parse time string …` or `Could not parse datetime string …`, and the type written out fails the wrapper with a type error.
-- On the direct path, a `DATE` string that does not parse is not rejected: the rule receives the text.
+  This holds for a `NUMBER` as for a `BOOLEAN`; the direct path uses the value.
 - A list answer of more than 200 elements comes back cut short and ending in two `null`s, with status 200, on the direct path, the wrapper path and in a batch alike.
   Each constructor around the list takes one element of that depth: a list inside the rule's own `JUST`, or in a record's field, is cut one element sooner, and a list in a record inside a record two sooner.
   So a `MAYBE` list of 200 elements comes back as 199 elements and two `null`s.
+
+#### Values of the wrong form
+
+Every input is checked before the request is evaluated, on both paths, and a value that does not have the form its type is sent in is rejected with status 422 and a message that names the input.
+A `BOOLEAN` is `true` or `false`, a `NUMBER` a number, and a `STRING` a string: `Parameter 'b': a BOOLEAN is true or false`, `Parameter 'n': a NUMBER is a number, such as 5 or 2.5`, `Parameter 's': a STRING is a string, in quotes`.
+A `DATE`, a `TIME` or a `DATETIME` is a string that reads as one: a value that is not a string is rejected with `Parameter 'd': a DATE is a string such as "2026-01-31"`, and a string that does not read with a message that quotes it, `Parameter 'end date': could not read "garbage" as a DATE, a string such as "2026-01-31"`.
+Each is read as `JSONDECODE` reads one (see [JSON](../doc/reference/builtins/http-json.md)): a `DATE` such as `"2026-01-31"`, `"2026-1-5"` or `"31/01/2026"`; a `TIME` such as `"14:30"`, `"14:30:15.5"` or `"14:30:00Z"`; a `DATETIME` such as `"2026-01-31T14:30:00Z"`, `"2026-01-31T14:30:00+08:00"`, `"2026-01-31 14:30"` or `"2026-01-31 14:30:00 Asia/Singapore"`.
+An answer can be sent back as it is: a `DATETIME` is answered as `"2026-01-31 14:30:00 UTC"`, which is read as that instant.
+A `DATETIME` that names no zone by name is given `UTC` as its zone on the direct path and the document's timezone on the wrapper path: the instant is the same, and `DATETIME_TZ` and `DATETIME_TIME` of it differ in a document that declares another timezone.
+A `LIST` is an array, a record an object of its fields, an enumeration the name of one of its constructors, and an `EITHER` `{"LEFT": [value]}` or `{"RIGHT": [value]}`.
+These are checked inside a record, a list and a `MAYBE` too, and the message names the input that holds the value; a `null` inside a record is passed to the generated wrapper, which rejects it in its own words, without the input's name.
+Only the first input with a value of the wrong form is named.
+A batch case rejected this way comes back in `cases` with the same message as its `@error`, and is counted in `summary.casesIgnored` (see [Batch Evaluation](#batch-evaluation)).
 
 #### Trace Output
 
@@ -249,38 +303,15 @@ curl -X POST 'http://localhost:8080/deployments/my-rules/functions/compute_quali
 Each node of the response's `reasoning` tree has `exampleCode`, `explanation` and `children`.
 `exampleCode` is the step as L4 source, and `explanation` is its result.
 Wherever the answer prints rule source, a string literal in it is escaped the way the source spells it: a line break is `\n`, a tab `\t` and a carriage return `\r`.
-So `"line\nnext"` in `exampleCode` stays on one line, and so does the literal in the `explanation` of a `DEONTIC` contract (`MUST say "pay\nnow"`), which prints the contract's rule.
+So `"line\nnext"` in `exampleCode` stays on one line.
 A string that is itself the result, such as the answer of an ordinary function, keeps its line breaks in `explanation`.
 
-#### Deontic (Contract) Evaluation
+#### Contract rules
 
-Functions returning `DEONTIC` model contract obligations and require additional parameters for simulation:
-
-```bash
-curl -X POST http://localhost:8080/deployments/my-contract/functions/service-requirement/evaluation \
-  -H "Content-Type: application/json" \
-  -d '{
-    "arguments": {"state": {"status": "Active", "metrics": {"revenue": 1000000}}},
-    "startTime": 0,
-    "events": [
-      {"party": {"Name": "Alice"}, "action": "maintain eligible service", "at": 1}
-    ]
-  }'
-```
-
-- `arguments` — the function's GIVEN parameters (same as non-deontic)
-- `startTime` — start time for contract simulation (required for DEONTIC)
-- `events` — list of trace events, each with `party`, `action`, and `at` timestamp (required for DEONTIC)
-
-In the structured fields of the answer, a party and an action are spelled as an enum answer is (above): the name, without backticks.
-An `OBLIGATION` names them in `party` and `action`, and so does each operand of a `RAND` or `ROR` that is an `OBLIGATION`.
-A `BREACH` names them in `eventParty` and `eventAction` (the event that revealed it), in `obligationAction` (the obligation that was missed), and, for a breach the rule states with `BREACH BY`, in `party`.
-So a client can ask whether the party who acted is the party who was obliged by comparing two strings: for a party the rule writes as `` `the seller` ``, both are `the seller`.
-A name taken from an answer can also be sent back unchanged as the `party` or `action` of an event in the next request's `events`, when the rule's file defines that name at the top level, as an enum constructor, a `MEANS` definition or a record constant, or when a file that it imports declares that name as an enum constructor: an answer that says `party` is `the seller` and `action` is `deliver the goods` is met by the event `{"party": "the seller", "action": "deliver the goods", "at": 5}`.
-The name is the identifier the rule uses, not the party it stands for: a party written as a `GIVEN` input or as a `MEANS` definition answers with that identifier until an event has been compared with it, so the comparison is still false there.
-A name that exists only inside the rule cannot be sent back: a party that is a `GIVEN` input, or an action the rule never declares, makes the evaluation fail with "I could not find a definition for the identifier" and the name.
-Name the value instead: the value you gave for the input, or a declared action.
-Rule source stays L4, backticks included: an action that carries a value, such as `say "pay now"`, and the reasoning tree and the graphviz source of a trace.
+A function whose result is a `DEONTIC` is a contract, and jl4-service cannot run one yet.
+Its `@export` is left out at deploy, as is any `@export` whose input or result has no JSON form (an `EVENT`, a function, a type variable, or a record or a constructor with a field of one of those), and the deployment names it in `refusedExports` (above) with the words `l4 check` uses: `` `the duty` cannot be deployed, because its result is a DEONTIC, a contract rule. ``
+A bundle whose every `@export` is left out is refused.
+The rule still evaluates where it is written, with its `#EVAL` and `#EVALTRACE`, and [the errors reference](../doc/reference/errors/README.md) says what to do instead.
 
 ### Batch Evaluation
 
@@ -322,7 +353,7 @@ The response has one entry per case, in the order the cases were sent, each unde
 An answered case carries the function's result under `value`.
 A case that refused carries `@refused`, the refusal as a single request's `200` carries it, `{"kind": "refused", "reason": "…"}`, has no `value`, and is counted in `casesProcessed`: a refusal is how the rules answer that case.
 A case that failed carries `@error`, the message its evaluation stopped with, has no `value`, and is counted in `casesIgnored`; the other cases keep their answers, and the batch is still a `200`.
-That message is not always the one the single-case endpoint gives for the same input, because a case with a `null` in it goes through the generated wrapper and a single request does not (see [Missing inputs](#missing-inputs)): a `DATE` input sent as `"garbage"` beside a `null` is rejected in a batch and answered as text in a single request.
+That message is not always the one the single-case endpoint gives for the same input, because a case with a `null` in it goes through the generated wrapper and a single request does not (see [Missing inputs](#missing-inputs)); a value of the wrong form is rejected in the same words by both (see [Values of the wrong form](#values-of-the-wrong-form)).
 A case that runs past `--eval-timeout` or `--max-eval-memory-mb` is not returned this way: it fails the whole batch with `500`, and no case comes back.
 Every case of a batch starts at once on one core, so each case's clock also counts the other cases' work, and a large batch of quick cases can fail this way: measured 2026-10-07 with `--eval-timeout 3`, 10 cases of a rule that answers a single request in about 0.12 s all answer, and 40 fail the batch.
 Unstable returns such a case with `@error` and `@limit` and keeps the others (legalese/l4-ide#549, commits `0765fef5d` and `a09544dd6`); this version does not carry that.
@@ -432,8 +463,7 @@ A client that asks for a task while the deployment is still compiling gets that 
 
 MCP tool schemas are optimized to minimize tokens in AI context windows:
 
-- **Non-deontic functions**: parameters are listed directly at the top level of the tool's `inputSchema` (no wrapper). The AI calls the tool with `{"product": {...}}`.
-- **Deontic functions**: parameters are wrapped in `arguments` alongside `startTime` and `events`. The AI calls with `{"arguments": {...}, "startTime": 0, "events": [...]}`.
+- Parameters are listed directly at the top level of the tool's `inputSchema` (no wrapper). The AI calls the tool with `{"product": {...}}`.
 
 This differs from the REST API which always uses `{"arguments": {...}}` for consistency.
 
@@ -460,7 +490,7 @@ Query parameters for `GET /deployments` (and `GET /deployments/{id}`; `scope` is
 - `?functions=none` — omit functions from metadata
 - `?scope=id1,id2` — filter to specific deployments
 
-The script registers tools based on the `data-tools` attribute. By default (`auto`), it registers per-rule tools if ≤ 20 rules, otherwise discovery tools (`search_rules`, `get_rule_schema`, `evaluate_rule`). File browsing tools (`list_files`, `read_file`, `search_identifier`, `search_text`) must be opted into explicitly via `file-tools` or `all`. Use comma-separated values to combine categories (e.g., `data-tools="rules,file-tools"`).
+The script registers tools based on the `data-tools` attribute. By default (`auto`), it registers per-rule tools if ≤ 10 rules, otherwise discovery tools (`search_rules`, `get_rule_schema`, `evaluate_rule`). File browsing tools (`list_files`, `read_file`, `search_identifier`, `search_text`) must be opted into explicitly via `file-tools` or `all`. Use comma-separated values to combine categories (e.g., `data-tools="rules,file-tools"`).
 
 #### Visibility Headers
 
@@ -499,6 +529,8 @@ While WebMCP is a Chrome origin trial, Chrome offers the API to a page only if t
   data-api-key="sk_live_xxx"
 ></script>
 ```
+
+Put the tag in the page's `<head>`, without `async` or `defer`. The script registers its tools only after it has fetched the deployments, so it asks browser agents to wait for them with `document.modelContext.waitForToolsUntil()` (Chrome 160 and later). Browsers honour that request only if the page makes it early in page load.
 
 **Configuration attributes:**
 
@@ -576,7 +608,7 @@ Deployments are stored on disk at `{store-path}/{deployment-id}/`:
 
 `metadata-cache.json` is a cache, written after a successful compile; the sources and `metadata.json` are what a deployment is.
 
-On startup, the service scans the store directory and compiles every deployment from its stored sources, the way a deploy compiles them and under the same limits (see Resource Limits), as many at once as it has capabilities, which on this build is one: it runs GHC's non-threaded runtime. A timeout counts wall-clock time, and a compile starts only when one of those places is free, so a deployment is not failed for waiting its turn. The service opens its port only after every deployment has loaded, so a store of k deployments that each time out delays the port by about k times `--compile-timeout`. A deployment that does not finish in `--compile-timeout` stays `failed` until it is redeployed or the service restarts (a PUT to a failed deployment is not checked for compatibility, as before). Nothing is kept from the compile that made the deployment, so a restart serves exactly what a deploy of those sources would serve. A deployment whose stored sources no longer parse or type-check (a file was edited on disk, or the service's checks changed) is `failed`, with the errors a deploy of them would be rejected with; the log has a warning that names the file and prints the errors, and the other deployments load as usual. A `bundle.cbor` that an earlier version of the service left beside the sources is not read and not touched; it is safe to delete. With `--lazy-load`, deployments are registered as pending and compiled on first evaluation or function access (with a 2-second optimistic timeout). File browsing (`list_files`, `read_file`, `search_identifier`, `search_text`) reads directly from disk and works immediately regardless of compilation state.
+On startup, the service scans the store directory and compiles every deployment from its stored sources, the way a deploy compiles them and under the same limits (see Resource Limits), as many at once as it has capabilities, which on this build is one: it runs GHC's non-threaded runtime. A timeout counts wall-clock time, and a compile starts only when one of those places is free, so a deployment is not failed for waiting its turn. The service opens its port only after every deployment has loaded, so a store of k deployments that each time out delays the port by about k times `--compile-timeout`. A deployment that does not finish in `--compile-timeout` stays `failed` until it is redeployed or the service restarts (a PUT to a failed deployment is not checked for compatibility, as before). Nothing is kept from the compile that made the deployment, so a restart serves exactly what a deploy of those sources would serve. A deployment whose stored sources no longer parse or type-check (a file was edited on disk, or the service's checks changed) is `failed`, with the errors a deploy of them would be rejected with; the log has a warning that names the file and prints the errors, and the other deployments load as usual. A `bundle.cbor` that an earlier version of the service left beside the sources is not read and not touched; it is safe to delete. With `--lazy-load`, deployments are registered as pending and compiled on first evaluation or function access (with a 2-second optimistic timeout). A `PUT` or `POST` to a pending deployment compiles it first, from its stored sources, so the compatibility gate and the version bump compare the new bundle with what this build compiles the old one to, as an eager start does, and not with the metadata an earlier build cached; if the old sources no longer compile, the deployment is failed, as an eager start would leave it, and the gate skips it. File browsing (`list_files`, `read_file`, `search_identifier`, `search_text`) reads directly from disk and works immediately regardless of compilation state.
 
 ## Testing
 
