@@ -1,0 +1,74 @@
+IMPORT prelude
+IMPORT daydate
+IMPORT periods
+IMPORT `period-deadline-own`
+
+-- A deadline written as a calendar period (Time Units card U1, option B).
+-- Every way of reaching WITHIN or AFTER with a period checks with no
+-- annotation: a literal count, a count that is an input, a period that is an
+-- input, a period bound in a WHERE, a period with a TYPICALLY default, a
+-- period anchored to the join, an opening edge, and a period a module defines
+-- for itself. A bare number keeps its meaning beside them.
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
+                         deliver
+
+§ `Terms`
+    -- A TYPICALLY default must be a literal, and a period is not one, so
+    -- the default goes on the count, and the period word comes after it.
+    GIVEN `grace` IS A NUMBER TYPICALLY 14
+
+GIVETH A DEONTIC Person Action
+`literal count` MEANS
+  PARTY Seller MUST deliver WITHIN 2 months
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Person Action
+`count from an input` MEANS
+  PARTY Seller MUST deliver WITHIN n days
+
+GIVEN p IS A PERIOD
+GIVETH A DEONTIC Person Action
+`period from an input` MEANS
+  PARTY Seller MUST deliver WITHIN p
+
+GIVETH A DEONTIC Person Action
+`period from a WHERE` MEANS
+  PARTY Seller MUST deliver WITHIN allowed
+  WHERE allowed MEANS 3 weeks
+
+GIVETH A DEONTIC Person Action
+`period from a default` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE (PARTY Buyer MUST pay 100 WITHIN `grace` days)
+
+GIVETH A DEONTIC Person Action
+`period from the join` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE (PARTY Buyer MUST pay 100 AFTER 1 weeks WITHIN 1 months OF THE JOIN)
+
+GIVETH A DEONTIC Person Action
+`period of its own` MEANS
+  PARTY Seller MUST deliver WITHIN 1 `months counted straight`
+
+GIVETH A DEONTIC Person Action
+`number beside a period` MEANS
+  PARTY Seller MUST deliver WITHIN 10
+  HENCE (PARTY Buyer MUST pay 100 WITHIN 1 years)
+
+-- On a trace that starts at a number, a period is refused when the rule
+-- runs: it counts calendar days, and this trace's clock does not.
+#TRACE `literal count` AT 0 WITH
+  PARTY Seller DOES deliver AT 9
+
+-- The bare number before it runs as ever; the period after it is refused
+-- when it is reached.
+#TRACE `number beside a period` AT 0 WITH
+  PARTY Seller DOES deliver AT 9
+  PARTY Buyer DOES pay 100 AT 12
+
+-- On a dated trace. PROBE STAGE: the counting is not built yet, so this is
+-- refused too, and says so.
+#TRACE `literal count` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)

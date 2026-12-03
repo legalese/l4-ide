@@ -1,0 +1,9 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+period-deadline.l4:62:1-63:33:
+  WITHIN takes a calendar period here, which counts calendar days, but this trace does not start at a date: this obligation's clock read 0 when it was entered. Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates, or write the edge as a number of the trace's units.
+period-deadline.l4:67:1-69:33:
+  WITHIN takes a calendar period here, which counts calendar days, but this trace does not start at a date: this obligation's clock read 9 when it was entered. Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates, or write the edge as a number of the trace's units.
+period-deadline.l4:73:1-74:47:
+  WITHIN takes a calendar period here; counting a period on a dated trace is not built yet (Time Units U1, in progress).

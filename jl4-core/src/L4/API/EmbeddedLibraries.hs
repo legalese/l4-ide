@@ -9,6 +9,22 @@
 -- The libraries are read from the @data-files@ specified in @jl4-core.cabal@
 -- (i.e., @libraries/*.l4@) during compilation.
 --
+-- __Adding a library file? Change this module in the same commit.__ The
+-- splice lists the folder when this module is compiled, and records as
+-- dependencies only the files it found ('L4.API.EmbeddedLibraries.TH'), so
+-- GHC notices an edit to one of those but never a NEW file: a build that
+-- reuses an earlier @dist-newstyle@ (an incremental build, or the
+-- pull-request checks restoring their cache, which is keyed on the @.hs@ and
+-- @.cabal@ files) keeps the old list, and the binary answers "Module not
+-- found" for the new library unless @JL4_LIBRARY_PATH@ is set, as the corpus
+-- tests set it. The release workflow compiles its native binaries afresh,
+-- but its WASM build restores a cached @dist-newstyle@ as well, so a
+-- release's @jl4-core.wasm@ can miss a new file too. Any change to this
+-- file's text makes every build compile it again and list the folder anew.
+-- Measured 2026-12-04, when @periods.l4@ was added (Time Units U1): an
+-- incremental build left it out of the embed. See
+-- @jl4-core/libraries/README.md@.
+--
 -- @since 0.1
 module L4.API.EmbeddedLibraries
   ( embeddedLibraries

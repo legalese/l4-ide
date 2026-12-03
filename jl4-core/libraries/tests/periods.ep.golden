@@ -1,0 +1,40 @@
+IMPORT daydate
+
+-- Calendar periods, for a deadline written as a period rather than as a
+-- number of the trace's units (Time Units card U1, option B, accepted by
+-- Meng 2026-12-02):
+--
+--     PARTY Buyer MUST pay 100 WITHIN 2 months
+--
+-- A period resolves only on a #TRACE that starts at a DATE. On a trace that
+-- starts at a number it is refused when the rule runs.
+--
+-- Every period here counts the way B6 says (EVERY-EACH-QUANTIFIER-SPEC):
+-- the day it is counted from is not counted, and its last day is. So two
+-- days from Monday ends on Wednesday, and one month from 15 January ends on
+-- 15 February. A month from the 31st ends on the last day of a shorter
+-- month (`add months` in daydate). The language itself counts nothing: the
+-- function a period is built from does all of it.
+--
+-- PROPOSED, NOT RULED: these four words are placeholders. The period words
+-- are Meng's to choose (card U1, condition 8).
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% days
+n `days` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD d PLUS n)
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% weeks
+n `weeks` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD d PLUS (7 TIMES n))
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% months
+n `months` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD `add months` d n)
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% years
+n `years` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD `add years` d n)

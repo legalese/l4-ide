@@ -4027,6 +4027,7 @@ backwardContractFrame val = \ case
     (open, absolute) <- case val of
       ValNumber d -> pure (fromMaybe time' openAnchorT + d, False)
       ValDate _   -> (, True) <$> lowerInstant "AFTER" armed val
+      v | isPeriodValue v -> periodRefused "AFTER" armed
       v -> internalException $ RuntimeTypeError $
         "expected a NUMBER or a DATE after AFTER but got: " <> prettyLayout v
     scrutinizeDue time (Just open) absolute (dueFrameOfOpening frame)
@@ -4054,6 +4055,7 @@ backwardContractFrame val = \ case
     deadline <- case val of
       ValNumber due' -> pure (fromMaybe time' origin + due')
       ValDate _      -> lowerInstant "BEFORE" armed val
+      v | isPeriodValue v -> periodRefused "WITHIN" armed
       v -> internalException $ RuntimeTypeError $
         "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
     -- The empty window (§5.1.2.2): a window that closes before it opens.
@@ -9122,6 +9124,7 @@ initialEnvironment = do
   orRef <- allocateValue (ValConnective ConnOr)
   impliesRef <- allocateValue (ValConnective ConnImplies)
   notRef <- allocateValue (ValConnective ConnNot)
+  periodCountedByRef <- allocateValue (ValUnappliedConstructor TypeCheck.periodCountedByRef)
 
   builtinBinOpRefs <-
     traverse
@@ -9211,6 +9214,8 @@ initialEnvironment = do
       -- Ternary string functions
       , (TypeCheck.substringUnique, substringRef)
       , (TypeCheck.replaceUnique, replaceRef)
+      -- PERIOD (Time Units U1)
+      , (TypeCheck.periodCountedByUnique, periodCountedByRef)
       ]
       <> builtinBinOpRefs
 
@@ -9391,6 +9396,36 @@ lowerInstant what armed v = do
     Right t -> pure t
     Left _  -> internalException $ RuntimeTypeError $
       what <> " is expected to be a NUMBER or a DATE but got: " <> prettyLayout v
+
+-- | A calendar period, forced (Time Units U1): the one constructor of
+-- @PERIOD@ applied to its counting function.
+isPeriodValue :: Value a -> Bool
+isPeriodValue = \ case
+  ValConstructor n [_] -> n `sameResolved` TypeCheck.periodCountedByRef
+  _ -> False
+
+-- | A calendar period after @WITHIN@ or @AFTER@ (Time Units U1, card U1
+-- condition 1). On a trace started at a number it is refused, as a date is
+-- there ('floatingClockRefusal'): a period counts calendar days, and that
+-- trace's clock is in floating units. PROBE STAGE: on a dated trace it is
+-- refused too, because the counting is not built yet.
+periodRefused :: Text -> Reference -> Machine a
+periodRefused what armed = asks (.traceClock) >>= \ case
+  NumberClock -> do
+    armedT <- readThunk armed >>= \ case
+      WHNF (ValNumber t)           -> pure (Just t)
+      WHNFWhen _ (ValNumber t) _ _ -> pure (Just t)
+      _                            -> pure Nothing
+    userException $ UserError $ Text.unwords
+      [ what <> " takes a calendar period here, which counts calendar days, but this trace"
+      , "does not start at a date"
+        <> maybe "" (\ t -> ": this obligation's clock read " <> prettyRatio t <> " when it was entered") armedT
+        <> "."
+      , "Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates,"
+      , "or write the edge as a number of the trace's units."
+      ]
+  DatedClock -> userException $ UserError $
+    what <> " takes a calendar period here; counting a period on a dated trace is not built yet (Time Units U1, in progress)."
 
 -- | The serial of the earliest calendar date, @DATE_SERIAL (YMD 1 1 1)@: a
 -- clock reading below it is not on the date-serial scale ('lowerInstant').

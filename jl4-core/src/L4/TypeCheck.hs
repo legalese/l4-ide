@@ -3588,10 +3588,24 @@ data DeadlinePosition = ActDeadline | JoinLineDeadline
 --     there is the mismatch whose wording names @WITHIN@. Act position only:
 --     on a join line it is refused by name ('BeforeOnJoinLine') — the barrier
 --     does not lower a DATE there, and saying so beats an internal error.
+--
+-- Time Units U1 (option B): on the act, the duration may also be a
+-- @PERIOD@, a calendar period a library defines. The NUMBER reading is tried
+-- first, so a duration whose type is not yet known is still taken as a
+-- NUMBER; then the PERIOD reading; and when neither holds, the NUMBER reading
+-- once more, so that the mismatch reported is the one reported before
+-- periods existed, word for word ('orElse' backtracks the whole state). A
+-- join line's @WITHIN@ takes a NUMBER only: the barrier's lowering has no
+-- period case.
 checkDeadline :: DeadlinePosition -> Deadline Name -> Check (Deadline Resolved)
 checkDeadline pos = onLine . \ case
   MkDeadline dann d ma -> do
-    dR <- checkExpr (durationCtx ma) d number
+    dR <- case pos of
+      ActDeadline ->
+        checkExpr (durationCtx ma) d number
+          `orElse` checkExpr (durationCtx ma) d period
+          `orElse` checkExpr (durationCtx ma) d number
+      JoinLineDeadline -> checkExpr (durationCtx ma) d number
     maR <- traverse (checkAnchor EdgeWithin pos) ma
     pure (MkDeadline dann dR maR)
   edge@(MkBefore dann e) -> do
@@ -3624,12 +3638,14 @@ checkDeadline pos = onLine . \ case
 -- else is refused naming both ('OpeningNotAnInstant'). The choice is biased
 -- the same way: an offset of a not-yet-known type is taken as a NUMBER.
 -- Act position only — the join line takes no @AFTER@ — so the anchor is
--- checked in the act position.
+-- checked in the act position. Time Units U1: a @PERIOD@ is a duration too,
+-- tried after a NUMBER, so the bias holds; the refusal's wording, which
+-- names a NUMBER and a DATE, is unchanged.
 checkOpening :: Opening Name -> Check (Opening Resolved)
 checkOpening (MkOpening oann d ma) = do
   (dR, dT) <- softprune $ errorContext (WhileCheckingExpression d) do
     (re, rt) <- inferExpr d
-    t <- accept number rt `orElse` accept date rt `orElse` (number <$ addError (OpeningNotAnInstant d rt))
+    t <- accept number rt `orElse` accept period rt `orElse` accept date rt `orElse` (number <$ addError (OpeningNotAnInstant d rt))
     re' <- setAnnResolvedType t Nothing re
     pure (re', t)
   maR <- traverse (checkAnchor EdgeAfter ActDeadline) ma
