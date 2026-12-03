@@ -48,6 +48,7 @@ import L4.Cli.Deploy
 import L4.Cli.Format (FormatOptions, formatCmd, formatOptionsParser)
 import L4.Cli.Install (InstallOptions, installCmd, installOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
+import L4.Cli.Prove (ProveOptions, proveBound, proveCmd, proveOptionsParser)
 import L4.Cli.Render (RenderOptions, renderCmd, renderOptionsParser)
 import L4.Cli.Run (RunOptions, runCmd, runOptionsParser)
 import L4.Cli.StateGraph (StateGraphOptions, stateGraphCmd, stateGraphOptionsParser)
@@ -72,6 +73,7 @@ data Command
   | CmdDeployments DeploymentsOptions
   | CmdInstall    InstallOptions
   | CmdNlg        NlgOptions
+  | CmdProve      ProveOptions
 
 commandParser :: Parser Command
 commandParser =
@@ -127,6 +129,9 @@ commandParser =
       <> command "nlg"
            (info (helper <*> (CmdNlg <$> nlgOptionsParser))
              (progDesc "Linearize a module's directives to natural-language prose (the .nlg golden payload)"))
+      <> command "prove"
+           (info (helper <*> (CmdProve <$> proveOptionsParser))
+             (progDesc "Prove or refute the #ASSERTs that read an ASSUME, with an SMT solver" <> footer proveBound))
 
 commandInfo :: ParserInfo Command
 commandInfo = info (helper <*> versionOption <*> commandParser)
@@ -183,6 +188,7 @@ main = do
     CmdDeployments opts -> deploymentsCmd opts
     CmdInstall    opts -> installCmd    opts
     CmdNlg        opts -> nlgCmd        opts
+    CmdProve      opts -> proveCmd      opts
 
 -- Silence unused-imports warning when we only import Options for types
 -- indirectly via re-exports.
