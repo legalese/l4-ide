@@ -7,9 +7,12 @@ module CliTest.Common
   ( Output (..)
   , runL4
   , runL4WithEnv
+  , runL4WithEnvExtra
   , runL4In
   , readOutputs
+  , readUtf8
   , fixtureDir
+  , withZ3
   ) where
 
 import Control.Concurrent (forkIO, killThread)
@@ -18,6 +21,8 @@ import Control.Exception (onException)
 import qualified Data.ByteString as BS
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
+import System.Directory (findExecutable)
+import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode)
 import System.IO (Handle, hClose, hSetBinaryMode)
 import System.Process
@@ -27,6 +32,7 @@ import System.Process
   , waitForProcess
   , withCreateProcess
   )
+import Test.Hspec
 
 data Output = Output
   { outExit   :: ExitCode
@@ -110,9 +116,43 @@ readOutputs hout herr = do
   errBytes <- takeMVar errVar `onException` killThread reader
   pure (outBytes, errBytes)
 
+-- | Run l4 with these variables set over the inherited environment.
+runL4WithEnvExtra :: [(String, String)] -> FilePath -> [String] -> IO Output
+runL4WithEnvExtra extra bin args = do
+  parent <- getEnvironment
+  runL4WithEnv (Just (extra <> filter ((`notElem` map fst extra) . fst) parent)) bin args
+
+-- | Read a file as UTF-8 regardless of the ambient locale, for the same reason
+-- as 'runL4': a report is full of typographic quotes and dashes, which a
+-- CP1252 Windows runner cannot decode through 'readFile'.
+readUtf8 :: FilePath -> IO String
+readUtf8 fp = T.unpack . TE.decodeUtf8Lenient <$> BS.readFile fp
+
 ----------------------------------------------------------------------------
 -- Fixtures
 ----------------------------------------------------------------------------
 
 fixtureDir :: FilePath
 fixtureDir = "tests-cli/fixtures"
+
+----------------------------------------------------------------------------
+-- An SMT solver
+----------------------------------------------------------------------------
+
+-- | Run the body only when a solver can be found, as @l4 prove@ itself finds
+-- one (@Z3_EXE@, then @z3@ on @PATH@).
+-- Without one the test is reported PENDING, never passed; with
+-- @Z3_CHECK_REQUIRED=1@, which the CI Haskell job sets, a missing solver fails
+-- the test instead.
+withZ3 :: IO () -> IO ()
+withZ3 act = do
+  configured <- lookupEnv "Z3_EXE"
+  found <- case configured of
+    Just p | not (null p) -> pure True
+    _ -> maybe False (const True) <$> findExecutable "z3"
+  required <- lookupEnv "Z3_CHECK_REQUIRED"
+  if found
+    then act
+    else if required == Just "1"
+      then expectationFailure "Z3_CHECK_REQUIRED=1, but no z3 was found (set Z3_EXE or put z3 on PATH)"
+      else pendingWith "skipped: z3 not found (set Z3_EXE or put z3 on PATH); no verdict was measured"

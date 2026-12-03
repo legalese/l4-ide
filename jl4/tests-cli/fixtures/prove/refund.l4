@@ -1,0 +1,14 @@
+-- refund.l4
+-- A refund of nine tenths of the price paid, with the two assertions that
+-- doc/tutorials/getting-started/proving-assertions.md adds to
+-- doc/tutorials/getting-started/refund-example.l4 and reports on.
+
+ASSUME `the price paid` IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH A NUMBER
+`refund for` price MEANS price TIMES 0.9
+
+#ASSERT `refund for` `the price paid` AT MOST `the price paid`
+
+#ASSERT `the price paid` AT LEAST 0 IMPLIES `refund for` `the price paid` AT MOST `the price paid`

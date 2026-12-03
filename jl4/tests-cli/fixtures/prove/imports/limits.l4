@@ -1,0 +1,2 @@
+-- The ASSUME that main.l4 reads.
+ASSUME `the cap` IS A NUMBER

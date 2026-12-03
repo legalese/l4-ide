@@ -78,6 +78,7 @@ import qualified Language.LSP.Protocol.Types as LSP
 
 import qualified RunConfigSpec
 import CliTest.Common
+import qualified CliTest.Prove as Prove
 
 ----------------------------------------------------------------------------
 -- Locating the l4 binary
@@ -711,7 +712,7 @@ main = do
   bin <- locateL4Binary
   putStrLn ("Using l4 binary: " ++ bin)
   -- Sanity check fixtures exist (test suite must be run from repo root).
-  for_ [ cleanFixture, evalFixture, errorFixture, garbageFixture
+  for_ ([ cleanFixture, evalFixture, errorFixture, garbageFixture
        , batchEscapeFixture, batchEscapeInput, batchEscapeRoundtripJson, batchEscapeCellsCsv
        , evalTraceFixture, traceOverflowFixture, traceLoopFixture, refTrailingFixture
        , langEnHintFixture, langEnThenHeFixture, langTagCaseFixture
@@ -733,7 +734,8 @@ main = do
        , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
        , slotScope, slotScopeSentence, nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
        , nlgPositionalMain, nlgPositionalLib
-       , buildIdentityScript, buildIdentityPackageJson ] \fp -> do
+       , buildIdentityScript, buildIdentityPackageJson ]
+       <> Prove.fixtures) \fp -> do
     ok <- doesFileExist fp
     unless ok $ do
       putStrLn ("Missing fixture: " ++ fp)
@@ -5291,6 +5293,7 @@ spec bin = do
       occurrences warning astErr `shouldBe` 1
       removePathForcibly work
 
+  Prove.spec bin
   buildVersionSpec bin
   buildIdentitySpec
 

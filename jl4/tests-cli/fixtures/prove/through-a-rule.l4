@@ -1,0 +1,17 @@
+-- An #ASSERT that reaches an ASSUME only through a rule. The evaluator stops
+-- at the ASSUME, so the solver decides these two, and the evaluator is then
+-- asked again at values, to check what the solver said.
+ASSUME `the price` IS A NUMBER
+
+GIVEN p IS A NUMBER
+GIVETH A NUMBER
+`refund for` p MEANS p TIMES 0.9
+
+-- proved: the refund is nine tenths of the price
+#ASSERT `refund for` `the price` EQUALS `the price` TIMES 0.9
+
+-- refuted: a negative price gets a refund larger than itself
+#ASSERT `refund for` `the price` AT MOST `the price`
+
+-- decided by evaluation: this one reads no ASSUME, so it is not an obligation
+#ASSERT `refund for` 100 EQUALS 90
