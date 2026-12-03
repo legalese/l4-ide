@@ -121,6 +121,7 @@ import Data.Time (UTCTime)
 import qualified Data.Time as Time
 import Data.Time.LocalTime (TimeOfDay(..), LocalTime(..), timeToTimeOfDay, timeOfDayToTime)
 import qualified Data.Time.Format as TimeFormat
+import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import qualified Data.Time.Zones as TZ
 import L4.Annotation
@@ -9606,39 +9607,85 @@ parseDatetimeText = either (const Nothing) (Just . fst) . parseDatetimeZoned
 --
 -- * the time zone database lists it, spelt as the database spells it ('knownTZ',
 --   which opens no file, because the name is input text);
--- * an offset before it is that zone's offset at that instant, or the offset is
---   @Z@, which says the UTC time and leaves the zone to the name.
+-- * an offset before it is that zone's offset at that instant, to the second,
+--   or the offset is @Z@, which says the UTC time and leaves the zone to the
+--   name;
+-- * the zone's data reaches the instant: see 'zoneDataEndsEarly'.
 --
 -- A name with no offset before it is refused: on the day the clocks go back a
 -- local time occurs twice, and on the day they go forward not at all, so the
 -- text would not fix an instant. A second bracket, such as RFC 9557's
--- @[u-ca=gregory]@ tag, is refused as well.
+-- @[u-ca=gregory]@ tag, and a space before the bracket are refused as well.
 parseDatetimeZoned :: Text -> Either Text (UTCTime, Maybe Text)
 parseDatetimeZoned raw = case splitZoneName (Text.strip raw) of
   Nothing -> case parseDatetimeInstant raw of
     Just (utc, _) -> Right (utc, Nothing)
     Nothing       -> Left (datetimeRefusal raw)
-  Just (core, bracket) -> case parseDatetimeInstant core of
-    Nothing
-      | isJust (parseDatetimeInstant (core <> "Z")) ->
-          Left $ refused "a zone name needs the offset before it, as in 2026-07-01T23:00:00+08:00[Asia/Singapore]: on the day the clocks change a local time occurs twice, or not at all, so the name alone does not fix an instant."
-      | otherwise ->
-          Left $ "Could not parse datetime string '" <> raw <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]"
-    Just (utc, written) ->
-      let name = fromMaybe bracket (Text.stripPrefix "!" bracket)
-      in case knownTZ name of
-           Nothing ->
-             Left $ refused $ "'" <> name <> "' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it."
-           Just tz
-             | Just given <- written
-             , let actual = Time.timeZoneMinutes (TZ.timeZoneForUTCTime tz utc)
-             , given /= actual ->
-                 Left $ refused $ "the offset " <> offsetText given <> " is not the offset of " <> name
-                   <> " at that time, which is " <> offsetText actual
-                   <> ". Write the offset the zone has at that time, or leave the zone name out."
-             | otherwise -> Right (utc, Just name)
+  Just (core, bracket)
+    | Just (_, c) <- Text.unsnoc core, Char.isSpace c -> Left bracketFormat
+    | otherwise -> case parseDatetimeInstant core of
+        Nothing
+          | isJust (parseDatetimeInstant (core <> "Z")) ->
+              Left $ refused "a zone name needs the offset before it, as in 2026-07-01T23:00:00+08:00[Asia/Singapore]: on the day the clocks change a local time occurs twice, or not at all, so the name alone does not fix an instant."
+          | otherwise -> Left bracketFormat
+        Just (utc, written) ->
+          let name = fromMaybe bracket (Text.stripPrefix "!" bracket)
+              seconds = floor (utcTimeToPOSIXSeconds utc) :: Int64
+          in case knownTZ name of
+               Nothing ->
+                 Left $ refused $ "'" <> name <> "' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it."
+               Just tz
+                 | seconds >= endOf2037, zoneDataEndsEarly tz ->
+                     Left $ refused $ "the time zone data this program carries lists the clock changes of " <> name
+                       <> " only up to the end of 2037, so it cannot say what the zone's offset is after that. Write the time with its offset and no zone name, or with Z."
+                 | Just given <- written
+                 , let actual = TZ.diffForPOSIX tz seconds
+                 , given * 60 /= actual ->
+                     Left $ refused $ offsetRefusal tz name seconds (given * 60) actual
+                 | otherwise -> Right (utc, Just name)
   where
     refused why = "Could not parse datetime string '" <> raw <> "': " <> why
+    bracketFormat = "Could not parse datetime string '" <> raw <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]"
+
+-- | Why the offset a text wrote, @given@ seconds, is not the zone's, @actual@
+-- seconds, at the instant @seconds@ (POSIX). Three cases, so that the advice
+-- does not send the writer round in a circle:
+--
+-- * the zone's offset then has seconds (Singapore before 1901 was @+06:55:25@),
+--   which an offset in the text cannot carry;
+-- * the local time the text writes does not exist in the zone, because the
+--   clocks go forward over it, and no offset would make it exist;
+-- * otherwise the offset the zone has then is the one to write.
+offsetRefusal :: TZ.TZ -> Text -> Int64 -> Int -> Int -> Text
+offsetRefusal tz name seconds given actual
+  | actual `mod` 60 /= 0 =
+      "the offset of " <> name <> " at that time is " <> offsetText actual
+        <> ", which has seconds, and an offset in the text cannot carry them. Leave the zone name out."
+  | TZ.diffForPOSIX tz (seconds + fromIntegral (given - actual)) /= actual =
+      "that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has."
+  | otherwise =
+      "the offset " <> offsetText given <> " is not the offset of " <> name
+        <> " at that time, which is " <> offsetText actual
+        <> ". Write the offset the zone has at that time, or leave the zone name out."
+
+-- | POSIX seconds of 2038-01-01T00:00:00Z.
+endOf2037 :: Int64
+endOf2037 = 2145916800
+
+-- | Whether the time zone library's data for the zone stops short of the zone's
+-- rules. The library lists no clock change after 2037 and keeps the offset it
+-- has at the end of 2037 for ever after. A zone that still changes its clocks
+-- (Chicago, London, Sydney) has a change during 2037, so from 2038 the library
+-- gives it the wrong offset for part of every year: July 2040 in Chicago comes
+-- out as @-06:00@. A zone with no change in 2037 (Singapore, Tokyo, UTC) is
+-- right after 2037 as it is before. Measured over all 597 zones of the
+-- library's list: 201 change during 2037, and for every one of the 597 the
+-- offset at 2100-01-01 is the offset at the end of 2037.
+zoneDataEndsEarly :: TZ.TZ -> Bool
+zoneDataEndsEarly tz = or (zipWith (/=) offsets (drop 1 offsets))
+  where
+    offsets = [ TZ.diffForPOSIX tz t | t <- [startOf2037, startOf2037 + 86400 .. endOf2037 - 1] ]
+    startOf2037 = 2114380800
 
 -- | The text split at its last @[@: what comes before, and what is inside the
 -- brackets, when the text ends in a bracket. @Nothing@ for a text that does not.
@@ -9649,11 +9696,14 @@ splitZoneName t = do
   core <- Text.stripSuffix "[" open
   pure (core, name)
 
--- | An offset in minutes as @+08:00@ or @-05:00@.
+-- | An offset in seconds as @+08:00@ or @-05:00@, and with its seconds when it
+-- has some (@+06:55:25@).
 offsetText :: Int -> Text
-offsetText m = Text.pack (sign : two (abs m `div` 60) <> ":" <> two (abs m `mod` 60))
+offsetText s = Text.pack (sign : two (a `div` 3600) <> ":" <> two (a `mod` 3600 `div` 60) <> rest)
   where
-    sign = if m < 0 then '-' else '+'
+    a = abs s
+    sign = if s < 0 then '-' else '+'
+    rest = if a `mod` 60 == 0 then "" else ":" <> two (a `mod` 60)
     two n = (if n < 10 then "0" else "") <> show n
 
 -- | The instant a datetime text stands for when it carries no zone name, and the

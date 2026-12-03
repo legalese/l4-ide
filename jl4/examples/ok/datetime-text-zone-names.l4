@@ -5,6 +5,14 @@
 -- that "23:00 local" is still 23:00 local in January, when the offset is -06:00.
 -- A bare local time with a name and no offset is refused: a clock change makes
 -- such a time occur twice, or not at all.
+-- The time zone library lists no clock change after 2037 and keeps the offset
+-- of the end of 2037 for ever after, which is wrong for a zone that still
+-- changes its clocks. A name of such a zone is refused for an instant from 2038
+-- on, with a message that says so; a zone that does not change its clocks is
+-- read as before.
+-- TODATETIME answers NOTHING for every refusal. JSONDECODE of a DATETIME stops
+-- with the reason, so the #EVAL lines at the end show which reason fired for
+-- each kind of refusal, and the golden pins each message.
 -- (decided by Claude 2026-11-30, pending Meng's review)
 IMPORT prelude
 
@@ -52,18 +60,41 @@ GIVETH A DATETIME
 -- Without the name there is no local time to speak of: the zone is the document's (UTC here)
 #ASSERT `local hour of` "2026-07-01T23:00:00-05:00" EQUALS 4
 
--- Z fixes the instant and leaves the zone to the name
+-- Z, UTC and GMT before the name fix the instant and leave the zone to the name
 #ASSERT `local hour of` "2026-07-01T04:00:00Z[America/Chicago]" EQUALS 23
 #ASSERT `zone of` "2026-07-01T04:00:00Z[America/Chicago]" EQUALS "America/Chicago"
+#ASSERT `local hour of` "2026-07-01T04:00:00UTC[America/Chicago]" EQUALS 23
+#ASSERT `local hour of` "2026-07-01T04:00:00GMT[America/Chicago]" EQUALS 23
 
 -- The hour that clocks repeat: the offset says which of the two 01:30s is meant
 #ASSERT `read` "2026-11-01T01:30:00-05:00[America/Chicago]" EQUALS JUST `06:30 in UTC`
 #ASSERT `read` "2026-11-01T01:30:00-06:00[America/Chicago]" EQUALS JUST `07:30 in UTC`
 
+-- The hour that clocks skip: either side of the gap is read
+#ASSERT `local hour of` "2026-03-08T01:59:59-06:00[America/Chicago]" EQUALS 1
+#ASSERT `local hour of` "2026-03-08T03:00:00-05:00[America/Chicago]" EQUALS 3
+
+-- Up to the end of 2037 the library's data is right, and the last second of it is read
+#ASSERT `local hour of` "2037-07-01T23:00:00-05:00[America/Chicago]" EQUALS 23
+#ASSERT `local hour of` "2037-12-31T17:59:59-06:00[America/Chicago]" EQUALS 17
+
+-- A zone that does not change its clocks is read after 2037 as before
+#ASSERT `local hour of` "2040-07-01T23:00:00+08:00[Asia/Singapore]" EQUALS 23
+#ASSERT `zone of` "2040-07-01T23:00:00+08:00[Asia/Singapore]" EQUALS "Asia/Singapore"
+#ASSERT `local hour of` "2045-01-01T23:00:00+09:00[Asia/Tokyo]" EQUALS 23
+-- and the same time with no name is read as it always was
+#ASSERT `local hour of` "2040-07-01T23:00:00-05:00" EQUALS 4
+
 -- Refused: an offset that is not the zone's offset at that time
 #ASSERT `read` "2026-07-01T23:00:00-06:00[America/Chicago]" EQUALS NOTHING
 #ASSERT `read` "2026-07-01T23:00:00+09:00[Asia/Singapore]" EQUALS NOTHING
 #ASSERT `read` "2026-07-01T23:00:00+00:00[Europe/London]" EQUALS NOTHING
+#ASSERT `read` "2040-07-01T23:00:00+09:00[Asia/Singapore]" EQUALS NOTHING
+-- Refused: an offset the zone had with seconds in it, which the text cannot write
+#ASSERT `read` "1900-01-01T00:00:00+06:55[Asia/Singapore]" EQUALS NOTHING
+-- Refused: a local time the clocks skip, whichever offset is written
+#ASSERT `read` "2026-03-08T02:30:00-06:00[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2026-03-08T02:30:00-05:00[America/Chicago]" EQUALS NOTHING
 
 -- Refused: a name the time zone database does not list, however it is spelt
 #ASSERT `read` "2026-07-01T23:00:00+08:00[Nowhere/Land]" EQUALS NOTHING
@@ -72,13 +103,41 @@ GIVETH A DATETIME
 #ASSERT `read` "2026-07-01T23:00:00+08:00[../../etc/hosts]" EQUALS NOTHING
 #ASSERT `read` "2026-07-01T23:00:00+08:00[Asia/../Asia/Singapore]" EQUALS NOTHING
 
--- Refused: a name with no offset, an offset in the brackets, a second bracket
+-- Refused: a name with no offset, an offset in the brackets, a second bracket, a space before the bracket
 #ASSERT `read` "2026-07-01T23:00:00[Asia/Singapore]" EQUALS NOTHING
 #ASSERT `read` "2026-07-01T23:00:00+08:00[+08:00]" EQUALS NOTHING
 #ASSERT `read` "2026-07-01T23:00:00+08:00[Asia/Singapore][u-ca=gregory]" EQUALS NOTHING
+#ASSERT `read` "2026-07-01T23:00:00+08:00 [Asia/Singapore]" EQUALS NOTHING
 
--- The refusal names the fix
-#EVAL `decode` "\"2026-07-01T23:00:00-05:00[America/Chicago]\""
+-- Refused from 2038 on: a zone that still changes its clocks, whichever way its offset is written,
+-- since the library would give it the offset of the end of 2037 in summer as well
+#ASSERT `read` "2037-12-31T18:00:00-06:00[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2038-07-01T23:00:00-05:00[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2038-07-01T23:00:00-06:00[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2040-07-01T04:00:00Z[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2040-07-01T23:00:00+01:00[Europe/London]" EQUALS NOTHING
+#ASSERT `read` "2040-07-01T23:00:00+10:00[Australia/Sydney]" EQUALS NOTHING
+
+-- The reason each kind of refusal gives: an offset that is not the zone's
 #EVAL `decode` "\"2026-07-01T23:00:00-06:00[America/Chicago]\""
+#EVAL `decode` "\"2040-07-01T23:00:00+09:00[Asia/Singapore]\""
+-- an offset with seconds
+#EVAL `decode` "\"1900-01-01T00:00:00+06:55[Asia/Singapore]\""
+-- a local time the clocks skip, from either side
+#EVAL `decode` "\"2026-03-08T02:30:00-06:00[America/Chicago]\""
+#EVAL `decode` "\"2026-03-08T02:30:00-05:00[America/Chicago]\""
+-- a name the database does not list
 #EVAL `decode` "\"2026-07-01T23:00:00+08:00[Nowhere/Land]\""
+#EVAL `decode` "\"2026-07-01T23:00:00+08:00[asia/singapore]\""
+#EVAL `decode` "\"2026-07-01T23:00:00+08:00[../../etc/hosts]\""
+-- a name with no offset, an offset in the brackets, a second bracket, a space before the bracket
 #EVAL `decode` "\"2026-07-01T23:00:00[Asia/Singapore]\""
+#EVAL `decode` "\"2026-07-01T23:00:00+08:00[+08:00]\""
+#EVAL `decode` "\"2026-07-01T23:00:00+08:00[Asia/Singapore][u-ca=gregory]\""
+#EVAL `decode` "\"2026-07-01T23:00:00+08:00 [Asia/Singapore]\""
+-- a zone that still changes its clocks, from 2038 on, with either spelling of the offset
+#EVAL `decode` "\"2038-07-01T23:00:00-05:00[America/Chicago]\""
+#EVAL `decode` "\"2038-07-01T23:00:00-06:00[America/Chicago]\""
+#EVAL `decode` "\"2040-07-01T23:00:00+01:00[Europe/London]\""
+-- and a time that is read
+#EVAL `decode` "\"2026-07-01T23:00:00-05:00[America/Chicago]\""
