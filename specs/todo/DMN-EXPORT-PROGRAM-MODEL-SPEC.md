@@ -559,7 +559,7 @@ every list-touching decision, and the design collapses. The cheap check that sav
 
 The positions are those of the call's arguments, so they number the value parameters of the `GIVEN`
 only: a type parameter (`a IS A TYPE`) is a binder with no argument, and counting it shifted every
-position by one (smucclaw/l4-ide#1077; `selfRecursionIssues`, `jl4-core/src/L4/Dmn/Analysis.hs`).
+position by one (smucclaw/l4-ide#1077; `selfRecursionIssues`, `jl4-core/src/L4/Safety.hs`).
 
 That certifies `foldr`/`foldl`/`map`/`filter`/`sum`/`count`/`and`/`or`/`reverse`/`maximum1`/
 `minimum1`/`at` in `prelude.l4` automatically. Mutual recursion and `NUMBER`-measure recursion
@@ -906,7 +906,7 @@ through the ordinary `CONSIDER`-level channel.
 > (`dloClauseMatrixRanges` → `siClauseMatrixRanges`, extracted at the same two call sites by the
 > same comprehension), matched at **Decide** level rather than CONSIDER level, covering
 > multi-clause pattern-matching groups (§14.7). The cross-module-callee gap below **remains open
-> and is stated in the code** (`Analysis.hs`, `analyzeSafety`'s haddock).
+> and is stated in the code** (`jl4-core/src/L4/Safety.hs`, `analyzeSafety`'s haddock).
 
 **Say it plainly: L1 is nearly vacuous here.** `checkConsider` sources its constructor oracle from
 `buildConstructorLookup` (`TypeCheck.hs:1457`), which is fed only from **top-level** `DECLARE`s and
@@ -5361,7 +5361,7 @@ DECIDE `two clause partial` Green IS 2
 reports **two `Advisory` notes** (`D-ORDERDEPENDENT`, `D-INLINEDLOCAL`) and **no `D-PARTIAL`**.
 The model passes `--fail-on blocking` and answers `null` for `Blue`.
 
-**Why L1 cannot catch it.** `considerIssues` (`Dmn/Analysis.hs:543-557`) fires on
+**Why L1 cannot catch it.** `considerIssues` (in `jl4-core/src/L4/Safety.hs`) fires on
 `reportedMissing` — the oracle's warning ranges — or on `suppressed && not hasOtherwise`, where
 `suppressed` means an _opaque or literal_ pattern. A constructor-pattern group is neither, so with
 the warning gone both disjuncts are false. `matchClauses` (`Parser.hs:952`) makes this total for

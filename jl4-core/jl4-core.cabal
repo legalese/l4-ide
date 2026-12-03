@@ -216,6 +216,7 @@ library
     L4.Print.Layout
     L4.SmartPunctuation
     L4.Refusal
+    L4.Safety
     L4.Syntax
     L4.TemporalContext
     L4.TracePolicy

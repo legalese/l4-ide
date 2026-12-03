@@ -73,7 +73,7 @@ import L4.EvaluateLazy
   )
 import L4.EvaluateLazy.Exceptions (isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
-import qualified L4.Dmn.Analysis as Safety
+import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Lower
