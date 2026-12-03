@@ -84,7 +84,13 @@ Each `#ASSERT` gets one line.
 - **`refuted`**: here are values at which it is false, or at which evaluating it raises an error (a division by zero, say). A point where the assertion _raises_ counts against it: an assertion that crashes for some input does not hold for that input.
 - **`unknown`**: no verdict, with the reason. Usually `out of fragment: …`, naming what `l4 prove` cannot reason about (see the limits below); sometimes a timeout, or the solver itself saying it does not know.
 - **`decided`**: not sent to the solver at all, but still counted in the exit status: if the evaluator found the assertion FALSE, or it raised, the file fails as a refutation does. Either `l4 run` could already decide it (it reads no section `GIVEN`, or its answer does not depend on one, like `TRUE OR x EQUALS 1`), or evaluating it raised an error for a reason other than a missing input. These are counted, and not proved again.
-- **`ENCODING DEFECT`**: the solver and the evaluator disagree. That is a bug in `l4 prove`, not a fact about your rules, and it is printed loudly so that nobody reads it as either.
+- **`ENCODING DEFECT`**: `l4 prove`'s own translation of your rules and L4's evaluator disagree, so it will not give a verdict it cannot stand behind.
+  The disagreement shows up in a few ways: the evaluator says the assertion holds at a counterexample the solver found; the solver counts the assertion as defined at its counterexample where the evaluator says it raises an error; a proof fails one of the evaluator's spot checks (below); or something is wrong before any solver is asked, such as the text written for the solver declaring a name twice, or a solver answer that cannot be read.
+  It is a bug in `l4 prove`, with one exception that is known and not fixed (a record read whole, under Limits), and not a fact about your rules; it exits with status 4 so that nobody reads it as a verdict.
+  What to do: do not rely on that assertion's line, either way.
+  The line says where the two disagree, and running `l4 run` at those values in a copy of your rule shows which side is right.
+  Then report it, with the file, at [smucclaw/l4-ide](https://github.com/smucclaw/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
+  The other assertions in the file keep the verdicts they were given.
 
 The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict; what was not attempted; and the version of each solver that was asked.
 
@@ -173,6 +179,13 @@ These are stated here because you would otherwise find them out from a wrong con
 
 - **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), records and choices (`DECLARE … HAS` and `IS ONE OF`), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
 - **What is refused,** as `unknown (out of fragment: …)`: text (`STRING`), dates, lists, `MAYBE` and other types that take a parameter, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
+- **A type with no values** (a record that contains itself and nothing else, even as a field of another type) gives `unknown`.
+  There is nothing to build, so nothing could check a proof over it, and the solver is not asked.
+- **A question that is too large** is `unknown`, with "too large to send to a solver" as the reason.
+  A chain of `WHERE` or `LET` names, each built from the one before and used more than once, and `ROUND`s inside `ROUND`s, are each written once and used by name, so they do not do it.
+  What does is a question whose full text is enormous, such as comparing with `EQUALS` two records that nest many levels deep and that rules return, where every pair of fields has to be written out.
+- **A record nested very deep** gives `unknown`.
+  If the smallest value of its type has more than half a million parts (two fields at each of twenty levels, say), the evaluator cannot be asked to check a proof over it, so the proof is not given.
 - **Only assertions.** It proves what you asserted. It does not, on its own, look for divisions that can divide by zero or `CONSIDER`s that miss a case anywhere else in the file.
 - **Only this file's section `GIVEN`s.** An assertion that reads a section `GIVEN` declared in an imported file is `unknown`, because its counterexample could not be checked against the evaluator.
 - **Only this file's assertions.** The `#ASSERT`s of imported files are not attempted, and neither are `#ASSERT REFUSED` lines.
@@ -184,4 +197,10 @@ These are stated here because you would otherwise find them out from a wrong con
   And when z3 finds a counterexample that cannot be written as an L4 number (above), cvc5 is not asked for another.
 - **Only `l4 prove` asks cvc5.**
   [`l4 coverage`](coverage.md) and `l4 export catala` use z3 alone.
-- **A record built from a value that would raise, and then passed to another rule,** is treated as raising, even when that rule never reads the field. L4 itself is lazier than that. (A field read straight out of the record needs only that field to be defined, as in L4.) The replay catches the difference and reports it as an `ENCODING DEFECT` rather than a counterexample, so it can cost you a verdict but cannot give you a wrong one.
+- **A record built from a value that would raise, and then passed to another rule,** is treated as raising, even when that rule never reads the field.
+  L4 itself is lazier than that.
+  (A field read straight out of the record needs only that field to be defined, as in L4.)
+  Every counterexample is run through the evaluator, and the difference shows there.
+  If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.
+  If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`, and this is the known case that the `ENCODING DEFECT` entry above means.
+  Either way it can cost you a verdict but cannot give you a wrong one.
