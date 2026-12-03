@@ -8818,7 +8818,8 @@ spec bin = do
       filter (/= '\r') text0 `shouldSatisfy`
         ("with the reason \"say \\\"no\\\" to 5\\\\6\\nthen stop\"; this command does not model a refusal" `isInfixOf`)
       env <- jsonEnvelope bin ["verify", verifyRefuseQuotedFixture, "--format", "json"]
-      declinedByDecision env `shouldBe` [("`a message with a quote`", ["say \"no\" to 5\\6\nthen stop"])]
+      let message = T.unpack (T.intercalate (T.singleton '\n') [T.pack "say \"no\" to 5\\6", T.pack "then stop"])
+      declinedByDecision env `shouldBe` [("`a message with a quote`", [message])]
 
     -- The control: no refusal in the file, so nothing is declined, the report
     -- says nothing of declining, and the finding on the contradiction is still
