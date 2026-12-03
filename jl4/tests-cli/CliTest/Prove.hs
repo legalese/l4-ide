@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture :: FilePath
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -64,12 +64,14 @@ sameFieldFixture     = fixtureDir </> "prove" </> "same-field" </> "main.l4"
 lazySubjectFixture   = fixtureDir </> "prove" </> "lazy-subject.l4"
 lazyEqualsFixture    = fixtureDir </> "prove" </> "lazy-equals.l4"
 lazySubpatternFixture = fixtureDir </> "prove" </> "lazy-subpattern.l4"
+raisesFixture        = fixtureDir </> "prove" </> "raises.l4"
+strictRuleFalseFixture = fixtureDir </> "prove" </> "strict-rule-false.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
-           , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture
+           , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -456,6 +458,53 @@ spec bin = describe "l4 prove" $ do
       verdictOf 19 sout `shouldBe` "refuted"
       unwords (rowFor 19 sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  -- The script asks the solver for the two parts of the negated assertion
+  -- (`l4.defined` and `l4.goal`), and what the evaluator finds at the model
+  -- has to be what they say. Stub solvers give models that disagree: a real
+  -- solver does so only when the encoding is wrong.
+  describe "the solver's own reading of its model" $ do
+    let sat defined goal x = Says ("sat\n((l4_x " <> x <> ") (l4.defined " <> defined <> ") (l4.goal " <> goal <> "))") 0
+
+    -- The solver reached the failure as a raise and L4 as FALSE: the encoding
+    -- was stricter than L4, which cannot hide a failure. A counterexample, with a note.
+    it "reports as refuted, with a note, a counterexample where the solver says the assertion raises and the evaluator says it is FALSE" $
+      withStubSolvers [("z3", sat "false" "false" "(- 1.0)")] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondFailsFixture]
+        code `shouldBe` ExitFailure 2
+        verdictOf 6 sout `shouldBe` "refuted"
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
+
+    it "reports a counterexample where the solver says the assertion is FALSE and the evaluator says it raises" $
+      withStubSolvers [("z3", sat "true" "false" "0.0")] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", raisesFixture]
+        code `shouldBe` ExitFailure 4
+        verdictOf 9 sout `shouldBe` "ENCODING"
+        unwords (rowFor 9 sout) `shouldSatisfy` ("the solver says the assertion is FALSE at x = 0, but the evaluator says it raises there" `isInfixOf`)
+
+    it "reports a counterexample where the solver's values say the assertion holds and the evaluator says it is FALSE" $
+      withStubSolvers [("z3", sat "true" "true" "(- 1.0)")] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondFailsFixture]
+        code `shouldBe` ExitFailure 4
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the solver says the assertion holds at x = -1, but the evaluator says it is FALSE there" `isInfixOf`)
+
+    it "still reports a counterexample where the two agree, whether FALSE or a raise" $ do
+      withStubSolvers [("z3", sat "true" "false" "(- 1.0)")] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondFailsFixture]
+        code `shouldBe` ExitFailure 2
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      withStubSolvers [("z3", sat "false" "false" "0.0")] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", raisesFixture]
+        code `shouldBe` ExitFailure 2
+        unwords (rowFor 9 sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
+
+    it "reports as refuted, with a note, and as an ENCODING DEFECT, the two assertions that a record read whole turns the wrong way" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", strictRuleFalseFixture]
+      code `shouldBe` ExitFailure 4
+      verdictOf 19 sout `shouldBe` "refuted"
+      unwords (rowFor 19 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
+      verdictOf 22 sout `shouldBe` "ENCODING"
+      unwords (rowFor 22 sout) `shouldSatisfy` ("the evaluator says it holds there" `isInfixOf`)
 
   secondSolverSpec bin
 

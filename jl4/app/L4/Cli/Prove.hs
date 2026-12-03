@@ -71,7 +71,7 @@ import L4.EvaluateLazy
   , execEvalExprInContextOfModule
   , prettyAssertionOutcome
   )
-import L4.EvaluateLazy.Exceptions (isLimitStop, prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy.Exceptions (EvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
 import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
@@ -108,9 +108,10 @@ proveBound =
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
-    , "  64 sample points, fractions among them. A disagreement in either"
-    , "  direction is printed as an ENCODING DEFECT: a bug in this command,"
-    , "  not a fact about the rules."
+    , "  64 sample points, fractions among them. Where the evaluator says"
+    , "  something else (a counterexample that holds, a proof that fails at a"
+    , "  point), the line is an ENCODING DEFECT: a bug in this command, or one"
+    , "  of the limits in the documentation, and never a fact about the rules."
     , ""
     , "  Not attempted: the well-definedness obligations R-V2 generates with no"
     , "  #ASSERT (every division, every CONSIDER), the #ASSERTs of imported"
@@ -616,9 +617,39 @@ solve opts evalConfig tc importEnv chain mr e ob = case noValues of
       Right binding -> do
         r <- evalAt binding
         let shown = [ (fv.fvName, oneLine (prettyLayout (exactValue x))) | (fv, x) <- binding ]
+            -- what the solver's own model says about the assertion: the script
+            -- asks for the two parts of the negated assertion, and the
+            -- evaluator has to give the same answer as they do
+            said k = case Map.lookup k values of
+              Just (Atom "true") -> Just True
+              Just (Atom "false") -> Just False
+              _ -> Nothing
+            says = case (said "l4.defined", said "l4.goal") of
+              (Just False, _) -> Just SaysRaises
+              (Just True, Just False) -> Just SaysFalse
+              (Just True, Just True) -> Just SaysHolds
+              _ -> Nothing
+            agrees want = maybe True (== want) says
+            claim = case says of
+              Just SaysRaises -> "raises"
+              Just SaysHolds -> "holds"
+              _ -> "is FALSE"
+            mismatch what = Defect ("the solver says the assertion " <> claim <> " at " <> showBinding shown
+                                    <> ", but the evaluator " <> what)
         pure case r of
-          EvFalse -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
-          EvRaised msg -> Refuted shown ("the evaluator agrees: the assertion raises there: " <> msg)
+          -- The assertion fails there, which is what a counterexample is. Where
+          -- the solver reached the failure as a raise and L4 reaches it as
+          -- FALSE, the encoding was stricter than L4 (a record is read whole,
+          -- not field by field, once it is passed to a rule: a documented limit),
+          -- which cannot hide a failure, so it is a counterexample with a note.
+          -- The reverse, the solver counting it defined where L4 raises, is
+          -- an encoding too lenient, which could prove too much: a defect.
+          EvFalse | Just SaysHolds <- says -> mismatch "says it is FALSE there"
+                  | Just SaysRaises <- says ->
+                      Refuted shown "the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: this command reads a record more strictly than L4 does, see the limits)"
+                  | otherwise -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
+          EvRaised msg | agrees SaysRaises -> Refuted shown ("the evaluator agrees: the assertion raises there: " <> msg)
+                       | otherwise -> mismatch ("says it raises there: " <> msg)
           EvTrue -> Defect ("the solver says the assertion fails at " <> showBinding shown
                             <> ", but the evaluator says it holds there")
           EvOther what -> Defect ("the solver says the assertion fails at " <> showBinding shown
@@ -673,6 +704,11 @@ solve opts evalConfig tc importEnv chain mr e ob = case noValues of
         Reduction (Reduced _) -> EvOther "returned a value that is not BOOLEAN"
         Reduction (ReducedErrored exc)
           | isLimitStop exc -> EvStopped (oneLine (Text.unlines (prettyEvalException exc)))
+          -- A defect of the evaluator, which the lowering cannot model and an
+          -- assertion cannot be said to raise: only errors a rule's author can
+          -- cause (dividing by zero, a CONSIDER with no branch) count as raising.
+          | InternalEvalException _ <- exc ->
+              EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
           | otherwise -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
         Reduction (ReducedRefused r) -> EvOther ("refuses there: " <> oneLine (Text.unlines (prettyRefusal r)))
         Reduction (ReducedUndetermined _) -> EvOther "still cannot decide it there, so the lowering missed an input"
@@ -681,6 +717,13 @@ solve opts evalConfig tc importEnv chain mr e ob = case noValues of
 -- | What the evaluator said at one point. 'EvStopped' is a limit (a count,
 -- time or memory), which is not an answer about the assertion.
 data EvalAt = EvTrue | EvFalse | EvRaised Text | EvOther Text | EvStopped Text
+
+-- | What the solver's own values for the two parts of the assertion say about
+-- its model: the assertion raises (it is not defined there), is FALSE
+-- (defined, and its goal does not hold), or holds (which no model of the
+-- negation can say).
+data SolverSays = SaysRaises | SaysFalse | SaysHolds
+  deriving stock (Eq)
 
 -- | At most 64 points of the product of the sample sets: all of it when it is
 -- that small, otherwise a deterministic spread across it.
