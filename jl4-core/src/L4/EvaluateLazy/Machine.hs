@@ -4036,6 +4036,9 @@ backwardContractFrame val = \ case
         (open, absolute) <- case val of
           ValNumber d -> pure (fromMaybe time' openAnchorT + d, False)
           ValDate _   -> (, True) <$> lowerInstant "AFTER" armed val
+          -- an offset that is not known (a section GIVEN with no value): say
+          -- what the run waits on, as an unknown elsewhere does
+          v | Just ns <- unknownNames v -> stuckOn ns
           v -> internalException $ RuntimeTypeError $
             "expected a NUMBER or a DATE after AFTER but got: " <> prettyLayout v
         scrutinizeDue time (Just open) absolute (dueFrameOfOpening frame)
@@ -4080,6 +4083,9 @@ backwardContractFrame val = \ case
     deadline <- case val of
       ValNumber due' -> pure (fromMaybe time' origin + due')
       ValDate _      -> lowerInstant "BEFORE" armed val
+      -- a duration that is not known (a section GIVEN with no value): say
+      -- what the run waits on, as an unknown elsewhere does
+      v | Just ns <- unknownNames v -> stuckOn ns
       v -> internalException $ RuntimeTypeError $
         "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
     -- The empty window (§5.1.2.2): a window that closes before it opens.
@@ -4708,7 +4714,11 @@ backwardContractFrame val = \ case
   -- EVERY, the barrier: the WITHIN on the ONCE line (R-T2), which bounds the
   -- WHOLE (spec §2.2.7.5 point 3) rather than any one act.
   Barrier3 BarrierStateDueFrame {..} -> do
-    stateDue <- assertTime val
+    stateDue <- case val of
+      -- a WITHIN that is not known (a section GIVEN with no value): say what
+      -- the run waits on, as on the act's own line ('Contract5')
+      v | Just ns <- unknownNames v -> stuckOn ns
+      v -> assertTime v
     pushCFrame (Barrier4 BarrierArmingFrame {..})
     -- what the state deadline counts from: the EVERY's arming (unanchored,
     -- and OF THE ARMING says the same thing on a join line), or the
@@ -4723,7 +4733,11 @@ backwardContractFrame val = \ case
   Barrier4 BarrierArmingFrame {..} -> do
     -- the state deadline's origin, forced (see 'Barrier3'): a NUMBER, or a
     -- DATE lowered to its serial ('anchorInstant')
-    origin <- either (internalException . RuntimeTypeError) pure (anchorInstant val)
+    origin <- case anchorInstant val of
+      Right t -> pure t
+      -- an anchor that is not known: say what the run waits on
+      Left _ | Just ns <- unknownNames val -> stuckOn ns
+      Left e -> internalException (RuntimeTypeError e)
     let stateDeadline = origin + stateDue
     if joinTime > stateDeadline
       then barrierStateMissed ctx joinTime stateDeadline
@@ -9418,6 +9432,8 @@ lowerInstant what armed v = do
     _ -> pure ()
   case anchorInstant v of
     Right t -> pure t
+    -- an instant that is not known: say what the run waits on
+    Left _ | Just ns <- unknownNames v -> stuckOn ns
     Left _  -> internalException $ RuntimeTypeError $
       what <> " is expected to be a NUMBER or a DATE but got: " <> prettyLayout v
 

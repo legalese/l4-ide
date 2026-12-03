@@ -123,3 +123,11 @@ GIVETH A DEONTIC Person Action
 
 #TRACE `notice in days` AT (YMD 2026 6 1) WITH
   PARTY Seller DOES deliver AT (YMD 2026 6 3)
+
+-- The same count written as a number of days: the run says the same.
+GIVETH A DEONTIC Person Action
+`notice as a number` MEANS
+  PARTY Seller MUST deliver WITHIN `notice`
+
+#TRACE `notice as a number` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 3)

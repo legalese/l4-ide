@@ -14,3 +14,4 @@ executing contract `pay within a month of delivery` at 20 January 2026 with the 
 executing contract `from noon` at 1 June 2026 with the following events: party `Buyer` did `order` at 2 June 2026
 executing contract `pay within the grace period` at 1 June 2026 with the following events:
 executing contract `notice in days` at 1 June 2026 with the following events: party `Seller` did `deliver` at 3 June 2026
+executing contract `notice as a number` at 1 June 2026 with the following events: party `Seller` did `deliver` at 3 June 2026
