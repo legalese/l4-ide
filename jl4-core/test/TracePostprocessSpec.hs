@@ -116,6 +116,12 @@ eventsOf = \ case
 
 defaultEventSpec :: Spec
 defaultEventSpec = describe "a TYPICALLY default in the trace (W8)" $ do
+  -- the string a service's node and its `presumed` entry both use
+  it "names a default taken at a named call as `presumed` does: WITH callee: input" $ do
+    let named = theRate { path = ["rate"], origin = FromNamedApp "scaled" }
+    presumedName id named `shouldBe` "WITH scaled: rate"
+    presumedName id theRate `shouldBe` "the rate"
+    presumedName (<> " (input)") theRate { path = ["x", "y"] } `shouldBe` "x (input).y"
   it "hangs the event on the expression that needed the value, with the value" $ do
     r <- numberRef 1 3
     let t = postprocessTrace

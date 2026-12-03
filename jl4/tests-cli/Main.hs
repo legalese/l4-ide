@@ -123,11 +123,20 @@ evalBlockIn n out =
 resultIn :: Int -> Output -> T.Text
 resultIn n o = evalBlockIn n (filter (/= '\r') o.outStdout)
 
--- | The result of the @n@th evaluation, from @Result:@ to @Trace:@: what two
--- runs of the same rules in different files can be compared on, since the
--- header names the file and the range.
+-- | The result of the @n@th evaluation, from @Result:@ to @Trace:@, without
+-- its @Notes:@: what two runs of the same rules in different files can be
+-- compared on, since the header names the file and the range, and so does a
+-- note (@dl took its default 5 (declared at joined.l4:20:36-37)@). Two
+-- runs do not even have the same notes: a default that a section @GIVEN@ gives
+-- an IMPORTED rule has no note when the importer reads it (the limit the
+-- reference page for @TYPICALLY@ states).
 resultBodyIn :: Int -> Output -> T.Text
-resultBodyIn n o = fst (T.breakOn "Trace:" (snd (T.breakOn "Result:" (resultIn n o))))
+resultBodyIn n o =
+  let body = fst (T.breakOn "Trace:" (snd (T.breakOn "Result:" (resultIn n o))))
+      (beforeNotes, fromNotes) = T.breakOn "Notes:" body
+      -- the block after the notes, if any, is the ledger: keep it
+      ledger = snd (T.breakOn "Ledger:" fromNotes)
+  in beforeNotes <> ledger
 
 -- | The diagnostic that @l4 run@ printed on standard error against a range
 -- starting at column 1 of the given line: from its @Range:@ row to the next
@@ -1452,7 +1461,12 @@ spec bin = do
           script  <- makeAbsolute checkShScript
           dir     <- makeAbsolute checkShFixtureDir
           parent  <- getEnvironment
-          Output _ sout _ <- runL4In Nothing (Just (("L4", bin) : parent)) bash [script, dir]
+          -- the target is `unstable`: with the default, `main`, the script also
+          -- runs a main build over the module and adds its own column, and this
+          -- test counts what THIS binary says
+          let env = ("L4", bin) : ("L4_TARGET", "unstable")
+                      : filter ((`notElem` ["L4", "L4_TARGET"]) . fst) parent
+          Output _ sout _ <- runL4In Nothing (Just env) bash [script, dir]
           let rows = [ words l | l <- lines sout, "rates.l4" `isPrefixOf` l ]
           -- errors, satisfied, failed, refused, expected: the failed assertion is
           -- the one error

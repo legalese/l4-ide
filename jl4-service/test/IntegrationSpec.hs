@@ -3932,15 +3932,16 @@ spec = describe "integration" do
         resp <- traced "w8-rec-wrap" "budget"
           (args ["cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int)], "unused flag" Aeson..= uncertain]) baseUrl mgr
         whenTraced (\r -> intact r >> (codes r `shouldBe` ["cfg.timeout"])) resp
-      -- T6b: the trace shows every event, a rule's own decode included, where
-      -- presumed names only those of the request
+      -- T6b: the trace shows every event, a rule's own decode included; and
+      -- since O1 condition 3 (DECODERRING, ruled 2026-10-11) presumed names that
+      -- one too, in both modes
       withServiceFromSources "w8-own" [("own.l4", ownDecodeJL4)] \baseUrl mgr -> do
         resp <- traced "w8-own" "within limit" (args ["amount" Aeson..= (5 :: Int)]) baseUrl mgr
         assertSuccess resp \r -> do
           intact r
-          -- named as presumed names it under hard, with the type the rules decoded
+          -- named as presumed names it, with the type the rules decoded
           codes r `shouldBe` ["JSONDECODE Settings: limit"]
-          r.presumed `shouldBe` []
+          r.presumed `shouldBe` ["JSONDECODE Settings: limit"]
       -- D7.3's NOTHING for a MAYBE left out has no TYPICALLY behind it, and says so
       withServiceFromSources "w8-maybe" [("premium.l4", maybeHardJL4)] \baseUrl mgr -> do
         resp <- traced "w8-maybe" "premium due" (args ["unused flag" Aeson..= False]) baseUrl mgr
