@@ -231,6 +231,7 @@ test-suite jl4-core-test
     WarningViableForkSpec
     NegationAsFailureSpec
     ProveSmtSpec
+    SafetySpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:

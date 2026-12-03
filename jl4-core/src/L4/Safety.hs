@@ -347,11 +347,9 @@ analyzeSafety inp cg decides =
     App _ f es ->
       builtinAppIssues s e (getUnique f) es
         <> concatMap (walkIssues s) es
-    Fetch _ a  -> issue "PURE" e "FETCH performs I/O" : walkIssues s a
     Post _ a b c ->
       issue "PURE" e "POST performs I/O"
         : concatMap (walkIssues s) [a, b, c]
-    Env _ a    -> issue "PURE" e "GETENV reads the environment" : walkIssues s a
     _ -> concatMap (walkIssues s) (toListOf (gplate @(Expr Resolved)) e)
 
   builtinAppIssues :: Strictness -> Expr Resolved -> Unique -> [Expr Resolved] -> [SafetyIssue]
@@ -369,6 +367,12 @@ analyzeSafety inp cg decides =
         [issue "L6" e "a date/time constructor with a non-literal argument can raise UserError"]
     | s == StrictPos, u `elem` [TC.datetimeDateUnique, TC.datetimeTimeUnique] =
         [issue "L6" e "the DATE/TIME projections off a DATETIME can raise UserError"]
+    -- the checker turns FETCH and GETENV into applications of builtins, so they
+    -- are met here; POST stays an expression of its own, and is met above
+    | u == TC.fetchUnique =
+        [issue "PURE" e "FETCH performs I/O"]
+    | u == TC.envUnique =
+        [issue "PURE" e "GETENV reads the environment"]
     | u `elem` [TC.todaySerialUnique, TC.nowSerialUnique, TC.currentTimeUnique, TC.timezoneUnique] =
         [issue "DETERMINISTIC" e "reads the clock/timezone, so its answer can differ from one day to the next"]
     | u == TC.jsonDecodeUnique =
