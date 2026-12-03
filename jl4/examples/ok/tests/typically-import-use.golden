@@ -3,13 +3,19 @@ Typechecking successful
 Evaluation successful
 typically-import-use.l4:7:1-54:
   assertion satisfied
+  NOTE: colour took its default Green (declared at typically-import-def.l4:14:36-41)
+  NOTE: rate took its default 3 (declared at typically-import-def.l4:12:34-35)
 typically-import-use.l4:8:1-65:
   assertion satisfied
+  NOTE: colour took its default Green (declared at typically-import-def.l4:14:36-41)
 typically-import-use.l4:9:1-68:
   assertion satisfied
 typically-import-use.l4:14:1-43:
   assertion satisfied
+  NOTE: colour took its default Red (declared at typically-import-def.l4:8:36-39)
 typically-import-use.l4:15:1-40:
   assertion satisfied
 typically-import-use.l4:16:1-19:
   Paint OF Red, 2, NOTHING
+  NOTE: colour took its default Red (declared at typically-import-def.l4:8:36-39)
+  NOTE: note took its default NOTHING (declared at typically-import-def.l4:10:42-49)

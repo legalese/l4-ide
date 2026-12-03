@@ -2272,6 +2272,14 @@ tryLoadTZPure :: Text -> Maybe TZ.TZ
 tryLoadTZPure name = unsafePerformIO $ tryLoadTZ (Text.unpack name)
 {-# NOINLINE tryLoadTZPure #-}
 
+-- | The zone an IANA name stands for, when the name is one the time zone
+-- database lists, spelt exactly as it lists it (@Asia/Singapore@, not
+-- @asia/singapore@). Unlike 'tryLoadTZ' it opens no file, and it reads the
+-- copy of the database compiled into the binary, so a name that arrives in
+-- input text cannot name a path: @../../etc/hosts@ is not in the list.
+knownTZ :: Text -> Maybe TZ.TZ
+knownTZ name = TZAll.tzByLabel <$> TZAll.fromTZName (TE.encodeUtf8 name)
+
 -- | Load a timezone by its IANA name; 'Nothing' if the name is unknown.
 --
 -- 'TZ.loadTZFromDB' reads the zone file from the data directory of the @tzdata@

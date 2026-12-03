@@ -28,6 +28,7 @@
 - [Errors and Troubleshooting](reference/errors/README.md)
 - [Proving an assertion: `l4 prove`](concepts/reviewing/proving-assertions.md)
 - [Which combinations a rule has been tried on: `l4 coverage`](concepts/reviewing/coverage.md)
+- [Does the encoding keep its "subject to"? `l4 lint`](reference/lint/overrides.md)
 
 ## Exports
 

@@ -3,11 +3,18 @@ Typechecking successful
 Evaluation successful
 withal-import-use.l4:11:1-44:
   assertion satisfied
+  NOTE: colour took its default Red (declared at withal-import-def.l4:10:36-39)
 withal-import-use.l4:12:1-41:
   assertion satisfied
+  NOTE: coats took its default 2 (declared at withal-import-def.l4:11:36-37)
 withal-import-use.l4:13:1-53:
   assertion satisfied
+  NOTE: colour took its default Red (declared at withal-import-def.l4:10:36-39)
+  NOTE: coats took its default 2 (declared at withal-import-def.l4:11:36-37)
 withal-import-use.l4:14:1-20:
   Paint OF Red, 2
+  NOTE: colour took its default Red (declared at withal-import-def.l4:10:36-39)
+  NOTE: coats took its default 2 (declared at withal-import-def.l4:11:36-37)
 withal-import-use.l4:21:1-40:
   assertion satisfied
+  NOTE: quantity took its default 1 (declared at withal-import-def.l4:16:38-39)

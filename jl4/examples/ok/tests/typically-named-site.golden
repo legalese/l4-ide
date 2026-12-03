@@ -3,31 +3,46 @@ Typechecking successful
 Evaluation successful
 typically-named-site.l4:14:1-43:
   assertion satisfied
+  NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
 typically-named-site.l4:16:1-54:
   assertion satisfied
 typically-named-site.l4:17:1-54:
   assertion satisfied
 typically-named-site.l4:18:1-29:
   30
+  NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
 typically-named-site.l4:35:1-43:
   "plain red, no rush"
+  NOTE: colour took its default Red (declared at typically-named-site.l4:24:36-39)
+  NOTE: label took its default "plain" (declared at typically-named-site.l4:25:35-42)
+  NOTE: urgent took its default FALSE (declared at typically-named-site.l4:26:37-42)
 typically-named-site.l4:36:1-76:
   "plain green, rush"
+  NOTE: label took its default "plain" (declared at typically-named-site.l4:25:35-42)
 typically-named-site.l4:37:1-61:
   "gloss red, no rush"
+  NOTE: colour took its default Red (declared at typically-named-site.l4:24:36-39)
+  NOTE: urgent took its default FALSE (declared at typically-named-site.l4:26:37-42)
 typically-named-site.l4:44:1-23:
   0
 typically-named-site.l4:45:1-23:
   12
+  NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
 typically-named-site.l4:54:1-28:
   5
+  NOTE: step took its default 1 (declared at typically-named-site.l4:50:34-35)
 typically-named-site.l4:55:1-39:
   5
+  NOTE: step took its default 1 (declared at typically-named-site.l4:50:34-35)
 typically-named-site.l4:66:1-37:
   assertion satisfied
+  NOTE: k took its default 2 (declared at typically-named-site.l4:61:35-36)
 typically-named-site.l4:82:1-36:
   assertion satisfied
+  NOTE: rate took its default 3 (declared at typically-named-site.l4:74:34-35)
+  NOTE: the surcharge took its default 100 (declared at typically-named-site.l4:72:49-52)
 typically-named-site.l4:83:1-63:
   assertion satisfied
+  NOTE: rate took its default 3 (declared at typically-named-site.l4:74:34-35)
 typically-named-site.l4:84:1-93:
   assertion satisfied
