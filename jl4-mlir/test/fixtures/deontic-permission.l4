@@ -1,6 +1,13 @@
--- Parity fixture: a permission (MAY) whose window has not closed is still
--- waiting, on jl4-service as on the WASM runtime; it is FULFILLED only once
--- its deadline has passed unused, and its HENCE applies only if it is used.
+-- A permission (MAY) whose window has not closed is still waiting; it is
+-- FULFILLED only once its deadline has passed unused, and its HENCE applies
+-- only if it is used.
+--
+-- The parity harness cannot compare this on jl4-service now: the export check
+-- refuses an @export whose result is a DEONTIC and jl4-service no longer runs a
+-- contract rule, so the harness reports a deploy failure and compares nothing.
+-- The fixture is kept as the source and the cases (deontic-permission.cases.json)
+-- of the three states, for when a contract rule can be deployed again. Until then
+-- jl4-mlir/runtime/jl4-runtime.test.mjs pins them on the WASM runtime's walker.
 
 DECLARE Party IS ONE OF `the holder`, `the issuer`
 DECLARE `Option Action` IS ONE OF `exercise the option`, `pay the strike`, `send a notice`
