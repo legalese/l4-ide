@@ -184,6 +184,7 @@ test-suite jl4-lsp-test
     LadderAtomIdSpec
     LadderCallExpansionSpec
     LadderTermKeySpec
+    FolderIgnoredDiagnosticSpec
     ImportClosureSpec
     ImportOnceSpec
     ImportSharedSpec

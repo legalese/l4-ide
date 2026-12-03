@@ -37,6 +37,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [Module not found](#module-not-found)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
+- [A folder in front of a module name](#import-folder-ignored)
 - [Import cycle](#import-cycle)
 - [An imported module has errors](#import-module-has-errors)
 
@@ -673,7 +674,7 @@ When the only near match is the file you are in, as for `IMPORT foo` written in 
 
 **How to fix it:**
 
-- Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored.
+- Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored, with a warning ([A folder in front of a module name](#import-folder-ignored)).
 - Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`. A file that checked on a Mac or a Windows computer before this rule may stop checking there now; it already failed on Linux, in the web playground and on Legalese Cloud.
 - Put your own module in the project's root folder or beside the file that imports it.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
@@ -707,6 +708,34 @@ When the file passed over is the file the `IMPORT` is in, as for `Math.l4` that 
 - If you meant the module L4 used, nothing needs to change, but the warning stays until your file has a name that is not that module's in any capitals.
 
 [Reading the resolver's output](../libraries/resolution.md#reading-the-resolvers-output) gives every wording of this warning and when it appears.
+
+---
+
+<a id="import-folder-ignored"></a>
+
+### A folder in front of a module name
+
+**Warning:**
+
+```
+This IMPORT is read as `helpers`: L4 ignores the folder `rules` in front of the module name, and looks for `helpers` where it looks for any module.
+Importing from a folder is not built yet.
+Write the IMPORT with the module name alone, `helpers`, and keep `helpers.l4` in the project's root folder or beside the importing file.
+```
+
+An `IMPORT` takes a module name, not a path, so ``IMPORT `rules/helpers` `` drops the folder `rules` and looks for a module named `helpers`, in the same places as `IMPORT helpers` would.
+If there is a `helpers.l4` beside the importing file or in the project's root folder, that is the one used, even when another `helpers.l4` is in `rules/`.
+If no module of that name is found, the [Module not found](#import-module-not-found) error follows, naming `helpers`.
+This is a warning: a project that keeps all its modules in one folder still checks and runs as it did before the warning existed.
+
+Importing from a folder is not built; [smucclaw/l4-ide#1036](https://github.com/smucclaw/l4-ide/issues/1036) tracks it.
+Only a folder is reported: a name written with its extension, ``IMPORT `helpers.l4` ``, is also read as `helpers`, and gets no warning.
+The web playground does not give this warning.
+
+**How to fix it:**
+
+- Write the `IMPORT` with the module name alone: `IMPORT helpers`.
+- Keep the module in the project's root folder or beside the file that imports it.
 
 ---
 
