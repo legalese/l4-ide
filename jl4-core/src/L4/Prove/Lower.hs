@@ -847,7 +847,7 @@ exactValue = \case
 -- for a datatype, every constructor over its fields' samples (to depth 2,
 -- every combination of them while there are at most 256).
 sampleValues :: Obligation -> Sort -> [Expr Resolved]
-sampleValues ob = samplesOver ob (nubOrd (0 : concat [ [r, r - 1, r + 1] | r <- ob.obLiterals ]))
+sampleValues ob = samplesOver False ob (nubOrd (0 : concat [ [r, r - 1, r + 1] | r <- ob.obLiterals ]))
 
 -- | 'sampleValues' with numbers that are NOT whole as well, FIRST: a half, a
 -- third and a seventh either side of zero, a half either side of each literal, and the midpoint of
@@ -860,7 +860,7 @@ sampleValues ob = samplesOver ob (nubOrd (0 : concat [ [r, r - 1, r + 1] | r <- 
 -- 'sampleValues', so its witnesses, and the goldens built from them, do not
 -- change.
 proofSampleValues :: Obligation -> Sort -> [Expr Resolved]
-proofSampleValues ob = samplesOver ob (nubOrd (fractions <> whole))
+proofSampleValues ob = samplesOver True ob (nubOrd (fractions <> whole))
  where
   lits = Set.toAscList (Set.fromList ob.obLiterals)
   fractions =
@@ -871,18 +871,39 @@ proofSampleValues ob = samplesOver ob (nubOrd (fractions <> whole))
     <> zipWith (\a b -> (a + b) / 2) lits (drop 1 lits)
   whole = 0 : concat [ [r, r - 1, r + 1] | r <- ob.obLiterals ]
 
-samplesOver :: Obligation -> [Rational] -> Sort -> [Expr Resolved]
-samplesOver ob numbers = goS (2 :: Int)
+-- | The values themselves. With @deep@ (the check of a proof), a datatype
+-- nested more than two deep still gets values, one per constructor, so that
+-- the check always has a point to ask at; without it (the Catala witness
+-- search), such a datatype gets only its constructors with no fields, as
+-- before, so that search and the goldens built from it do not change.
+samplesOver :: Bool -> Obligation -> [Rational] -> Sort -> [Expr Resolved]
+samplesOver deep ob numbers = goS (2 :: Int)
  where
   goS depth = \case
     SBool -> [App emptyAnno TC.trueRef [], App emptyAnno TC.falseRef []]
     SReal -> [ Lit emptyAnno (NumericLit emptyAnno r) | r <- numbers ]
     SData u
+      | depth <= 0, deep -> smallest Set.empty (SData u)
       | depth <= 0 -> [ App emptyAnno cd.cdResolved [] | cd <- ctors u, null cd.cdFields ]
       | otherwise ->
           concat
             [ map (App emptyAnno cd.cdResolved) (diagonal (map (goS (depth - 1)) cd.cdFields))
             | cd <- ctors u ]
+  -- Below the depth that gets every combination, one value per constructor:
+  -- each field is the first value of its own type (a type with no value of its
+  -- own, such as a record that contains itself, leaves its constructor out).
+  -- Without these, a record nested three deep had no sample values at all,
+  -- and neither had anything that contained it.
+  smallest seen = \case
+    SBool -> [App emptyAnno TC.trueRef []]
+    SReal -> [ Lit emptyAnno (NumericLit emptyAnno r) | r <- take 1 numbers ]
+    SData u
+      | Set.member u seen -> []
+      | otherwise ->
+          [ App emptyAnno cd.cdResolved (concatMap (take 1) fields)
+          | cd <- ctors u
+          , let fields = map (smallest (Set.insert u seen)) cd.cdFields
+          , all (not . null) fields ]
   ctors u = Map.findWithDefault [] u ob.obDatatypes
   -- every combination of the fields' samples while there are at most 256;
   -- past that, one per sample of the longest field, each field shifted by its

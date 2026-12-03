@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture :: FilePath
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -57,12 +57,14 @@ secondMixedFixture   = fixtureDir </> "prove" </> "second-mixed.l4"
 twinModelFixture     = fixtureDir </> "prove" </> "twin-model.l4"
 fieldReadFixture     = fixtureDir </> "prove" </> "field-read.l4"
 ctorNamesFixture     = fixtureDir </> "prove" </> "ctor-names.l4"
+nestedDeepFixture    = fixtureDir </> "prove" </> "nested-deep.l4"
+noValuesFixture      = fixtureDir </> "prove" </> "no-values.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
-           , fieldReadFixture, ctorNamesFixture]
+           , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
 -- the fixture: its verdict line, and the indented lines under it.
@@ -380,6 +382,31 @@ spec bin = describe "l4 prove" $ do
     Output code sout _ <- runL4 bin ["prove", lazyFieldFixture]
     code `shouldBe` ExitSuccess
     verdictOf 16 sout `shouldBe` "proved"
+
+  describe "the check of a proof" $ do
+    it "asks the evaluator at values of a record nested three deep, and not at none" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", nestedDeepFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 17 sout `shouldBe` "proved"
+      unwords (rowFor 17 sout) `shouldNotSatisfy` ("at 0 sample points" `isInfixOf`)
+
+    -- An assertion over a type with no value: a proof could not be checked, so
+    -- none is given (z3 itself, asked, rejects the type as not well-founded,
+    -- which used to be reported as an ENCODING DEFECT). The solver is not asked:
+    -- the stub that says `unsat` is the evidence, a z3 that would have said so.
+    it "does not report a proof it had no value to check, and does not ask the solver for one" $
+      withStubSolvers [("z3", Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN response.\")" 0)] \dir env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", noValuesFixture]
+        code `shouldBe` ExitFailure 3
+        verdictOf 12 sout `shouldBe` "unknown"
+        unwords (rowFor 12 sout) `shouldSatisfy` ("the type of `f` has no values that can be built" `isInfixOf`)
+        wasAsked dir "z3" `shouldReturn` False
+
+    it "gives the same answer with the real solver, where it used to be an ENCODING DEFECT" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", noValuesFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 12 sout `shouldBe` "unknown"
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
   secondSolverSpec bin
 
