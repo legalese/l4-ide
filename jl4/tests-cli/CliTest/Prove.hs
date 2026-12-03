@@ -533,6 +533,12 @@ spec bin = describe "l4 prove" $ do
       verdictOf 22 sout `shouldBe` "ENCODING"
       unwords (rowFor 22 sout) `shouldSatisfy` ("the evaluator says it holds there" `isInfixOf`)
 
+  describe "the help" $ do
+    it "gives exit status 0 as the page does: nothing refuted, unknown or in defect" $ do
+      Output _ help _ <- runL4 bin ["prove", "--help"]
+      help `shouldSatisfy` ("0 nothing refuted, unknown or in defect" `isInfixOf`)
+      help `shouldNotSatisfy` ("0 every obligation proved" `isInfixOf`)
+
   -- A local definition and the argument of a ROUND are each bound once in the
   -- solver's question, so a chain of them does not multiply it; a limit stays as
   -- a backstop, and is met where the question is large for another reason.

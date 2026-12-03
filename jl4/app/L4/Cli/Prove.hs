@@ -139,11 +139,12 @@ proveBound =
     , "  solvers and their order; a solver it names must be found. An"
     , "  obligation no solver answers takes up to --timeout per solver asked."
     , ""
-    , "  Exit status: 0 every obligation proved; 1 the file, an option, z3 or a"
-    , "  solver --solver names could not be used, or Z3_EXE or CVC5_EXE names"
-    , "  a file that does not exist; 2 an obligation refuted, or an #ASSERT"
-    , "  the evaluator itself found FALSE or that raised; 3 an obligation"
-    , "  unknown and none of those; 4 an encoding defect."
+    , "  Exit status: 0 nothing refuted, unknown or in defect (every obligation"
+    , "  proved, and every #ASSERT the evaluator decided came out TRUE); 1 the"
+    , "  file, an option, z3 or a solver --solver names could not be used, or"
+    , "  Z3_EXE or CVC5_EXE names a file that does not exist; 2 an obligation"
+    , "  refuted, or an #ASSERT the evaluator itself found FALSE or that raised;"
+    , "  3 an obligation unknown and none of those; 4 an encoding defect."
     ]
 
 ----------------------------------------------------------------------------

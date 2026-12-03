@@ -152,7 +152,7 @@ Only the solver asked second gets the leniency above, so with `--solver cvc5` al
 
 | status | meaning                                                                                                                                                                 |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | every assertion sent to the solver was proved, or none was sent                                                                                                         |
+| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE                             |
 | 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, or `Z3_EXE` or `CVC5_EXE` names a file that does not exist |
 | 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                             |
 | 3      | at least one assertion is unknown, and none of the above                                                                                                                |
