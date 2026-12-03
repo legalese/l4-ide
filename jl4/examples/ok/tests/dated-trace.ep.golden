@@ -1,0 +1,84 @@
+IMPORT prelude
+IMPORT daydate
+-- Dated traces (Time Units card U4, accepted 2026-12-02): a #TRACE that
+-- starts at a DATE counts calendar days. Every time written in its events
+-- is a DATE, and every instant the run prints is a date with its weekday.
+-- A WITHIN still counts days, and THE ARMING, THE JOIN and THE DEADLINE are
+-- still the day numbers DATE_SERIAL counts in.
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
+                         deliver
+                         order
+
+-- After the delivery on 10 June the buyer owes payment within 14 days: the
+-- residual's deadline is 24 June.
+GIVETH A DEONTIC Person Action
+`pay after delivery` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE (PARTY Buyer MUST pay 100 WITHIN 14)
+  LEST  BREACH
+
+#TRACE `pay after delivery` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+
+-- No event at all: the seller's deadline, 30 days from 1 June, is 1 July.
+#TRACE `pay after delivery` AT (YMD 2026 6 1) WITH
+
+-- WAITUNTIL takes a DATE on a dated trace. The seller's deadline does not
+-- move when time passes without the act.
+#TRACE `pay after delivery` AT (YMD 2026 6 1) WITH
+  WAITUNTIL (YMD 2026 6 20)
+
+-- The ruling's own example: a BEFORE date with no event prints as that
+-- date, 30 June 2026, a Tuesday.
+GIVETH A DEONTIC Person Action
+`by june` MEANS
+  PARTY Buyer MUST pay 100 AFTER 3 BEFORE (YMD 2026 6 30)
+
+#TRACE `by june` AT (YMD 2026 6 1) WITH
+
+-- Paid on 4 June, the day the window opens: in time.
+#TRACE `by june` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 4)
+
+-- Paid on 1 July: the breach says when, in dates.
+#TRACE `by june` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES pay 100 AT (YMD 2026 7 1)
+
+-- Paid on 2 June, before the window opens: the note says when, in dates.
+#TRACE `by june` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 2)
+
+-- Two obligations at once: each residual is dated from its own clock.
+GIVETH A DEONTIC Person Action
+`both` MEANS
+      (PARTY Seller MUST deliver WITHIN 10)
+  RAND (PARTY Buyer MUST pay 100 WITHIN 20)
+
+#TRACE `both` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 5)
+
+-- A deadline that is not a whole day prints its time of day, in UTC: a day
+-- and a half from 1 June is noon on 2 June.
+GIVETH A DEONTIC Person Action
+`a day and a half` MEANS
+  PARTY Buyer MUST pay 100 WITHIN 1.5
+
+#TRACE `a day and a half` AT (YMD 2026 6 1) WITH
+
+-- THE ARMING is still a day number: the amount owed here is the day the
+-- obligation was armed, 1 June, as DATE_SERIAL counts it, so paying exactly
+-- that number is the act it asks for.
+GIVETH A DEONTIC Person Action
+`pay the arming` MEANS
+  PARTY Buyer MUST pay (THE ARMING) WITHIN 14
+
+#TRACE `pay the arming` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES pay (DATE_SERIAL (YMD 2026 6 1)) AT (YMD 2026 6 3)
+
+-- Paying any other number is not that act: on 16 June the deadline of
+-- 15 June has passed.
+#TRACE `pay the arming` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES pay 1 AT (YMD 2026 6 3)
+  WAITUNTIL (YMD 2026 6 16)

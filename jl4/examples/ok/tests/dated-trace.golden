@@ -1,0 +1,50 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+dated-trace.l4:22:1-23:47:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-24, Wednesday HENCE FULFILLED
+dated-trace.l4:26:1-51:
+  PARTY Seller MUST deliver BEFORE 2026-07-01, Wednesday HENCE (PARTY Buyer MUST pay 100 WITHIN 14) LEST BREACH
+dated-trace.l4:30:1-31:28:
+  PARTY Seller MUST deliver BEFORE 2026-07-01, Wednesday HENCE (PARTY Buyer MUST pay 100 WITHIN 14) LEST BREACH
+dated-trace.l4:39:1-40:
+  PARTY Buyer MUST pay 100 AFTER 2026-06-04, Thursday BEFORE 2026-06-30, Tuesday HENCE FULFILLED
+dated-trace.l4:42:1-43:45:
+  FULFILLED
+dated-trace.l4:46:1-47:45:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay OF 100
+    at
+      2026-07-01, Wednesday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-06-30, Tuesday
+dated-trace.l4:50:1-51:45:
+  PARTY Buyer MUST pay 100 AFTER 2026-06-04, Thursday BEFORE 2026-06-30, Tuesday HENCE FULFILLED
+  NOTE: PARTY Buyer did pay 100 at 2026-06-02, Tuesday, before the window opened at 2026-06-04, Thursday: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 2026-06-30, Tuesday), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
+dated-trace.l4:59:1-60:46:
+  FULFILLED AND PARTY Buyer MUST pay 100 BEFORE 2026-06-21, Sunday HENCE FULFILLED
+dated-trace.l4:68:1-49:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-02, Tuesday, 12:00 UTC HENCE FULFILLED
+dated-trace.l4:77:1-78:70:
+  FULFILLED
+dated-trace.l4:82:1-84:28:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2026-06-16, Tuesday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay (THE ARMING)
+    before their deadline, which was at
+      2026-06-15, Monday

@@ -87,6 +87,7 @@ import L4.EvaluateLazy
   ( EvalConfig(..)
   , EvalDirectiveResult(..)
   , EvalDirectiveValue(..)
+  , datedOr
   , AssertionOutcome(..)
   , ReductionOutcome(..)
   , parseFixedNow
@@ -494,10 +495,12 @@ traceTextModeReader = eitherReader \input ->
     other -> Left $ "Invalid trace MODE: " <> Text.unpack other <> " (expected none|full)"
 
 renderEvalOutput :: TraceTextMode -> Int -> EvalDirectiveResult -> Text
-renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, trace = mTrace, ledger = led, notes = ns} =
+renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, trace = mTrace, ledger = led, notes = ns, dated} =
   Text.intercalate "\n\n" $ catMaybes
     [ Just headerLine
-    , Just ("Result:\n" <> indentBlockText (renderEvalValue result))
+    -- a dated trace's residual and breach print their instants as dates
+    -- (Time Units U4, 'datedOr'); every other value as before
+    , Just ("Result:\n" <> indentBlockText (datedOr renderEvalValue dated result))
     , notesSection
     , ledgerSection
     , traceSection

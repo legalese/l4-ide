@@ -13,6 +13,7 @@ module L4.EvaluateLazy
 , parseFixedNow
 , readFixedNowEnv
 , EvalDirectiveResult (..)
+, DatedDisplay (..)
 , TraceClock (..)
 , EvalDirectiveValue(..)
 , AssertionOutcome(..)
@@ -41,6 +42,7 @@ module L4.EvaluateLazy
 , evalExceptionCode
 , prettyEvalDirectiveResult
 , prettyEvalDirectiveResultWithFields
+, datedOr
 , prettyNotes
 , prettyAssertionOutcome
 , prettyReductionOutcome
@@ -87,7 +89,7 @@ import L4.Evaluate.Ledger
   )
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy
-import L4.Instant (TraceClock (..))
+import L4.Instant (TraceClock (..), serialToUTCTime)
 import L4.Evaluate.ValueLazyJSON () -- ToJSON instances for NF/Value/ReasonForBreach (batch --json)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Annotation
@@ -104,6 +106,7 @@ import Data.Int (Int64)
 import System.Mem.StableName (StableName, hashStableName, makeStableName)
 import GHC.Conc (setAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import Data.Time (UTCTime, getCurrentTime)
+import qualified Data.Time as Time
 import qualified Data.Time.Format.ISO8601 as ISO8601
 import System.Environment (lookupEnv)
 import qualified Data.Aeson as Aeson
@@ -591,7 +594,18 @@ nfDirectiveWith withSteps (MkEvalDirective r traced assertKind expr env clk) = w
           Right nfv | reachesOmitted nfv -> Errored (UserEvalException ValueTooDeep)
           Right _  -> FailsBecause "expected a refusal, but the expression produced a value"
     quoted t = "\"" <> t <> "\""
-  pure (MkEvalDirectiveResult r v' finalTrace directiveLedger directiveNotes directivePresumed, steps)
+  -- Time Units U4 (D5): a dated trace's result also carries a copy for the
+  -- text printers, its residual's edges made absolute. Built after
+  -- everything above has been read, so nothing it does reaches the result.
+  datedPart <- case clk of
+    NumberClock -> pure Nothing
+    DatedClock  -> do
+      shown <- case v' of
+        Reduction (Reduced nfv) -> datedDisplayResidual nfv
+        _                       -> pure Nothing
+      putTemporalContext ambientCtx
+      pure (Just (MkDatedDisplay shown))
+  pure (MkEvalDirectiveResult r v' finalTrace directiveLedger directiveNotes directivePresumed datedPart, steps)
   where
     captureSteps :: Eval a -> Eval (a, [DeonticStep])
     captureSteps m
@@ -702,7 +716,25 @@ data EvalDirectiveResult =
       -- (TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4 W8, §5 T6). Not rendered by the
       -- printers here; @l4 batch@ and @jl4-service@ turn it into their
       -- @presumed@ list.
+    , dated :: !(Maybe DatedDisplay)
+      -- ^ 'Just' for a dated @#TRACE@ (one whose start is a DATE, Time Units
+      -- card U4, accepted by Meng 2026-12-02): the text printers then print
+      -- every instant of the result as a date ('L4.Instant.renderInstant').
+      -- 'Nothing' for every other directive, whose output is as it was.
+      -- 'result' is the machine's value either way, so @l4 lts@ and every
+      -- JSON encoder read the same numbers as before.
     }
+  deriving stock (Generic, Show)
+  deriving anyclass NFData
+
+-- | What printing a dated trace's result needs beyond the value itself.
+newtype DatedDisplay = MkDatedDisplay
+  { displayResidual :: Maybe NF
+    -- ^ a copy of the residual for display only, its deadlines and openings
+    -- made absolute dates ('datedDisplayResidual'); 'Nothing' when the result
+    -- is not a residual, or no copy could be built, and the residual then
+    -- prints as the machine left it
+  }
   deriving stock (Generic, Show)
   deriving anyclass NFData
 
@@ -886,8 +918,8 @@ renderProvenance prov =
 -- the trace if present, and the ledger section if the directive wrote anything.
 --
 prettyEvalDirectiveResult :: EvalDirectiveResult -> Text
-prettyEvalDirectiveResult (MkEvalDirectiveResult _range res mtrace led ns _presumed) =
-   prettyEvalDirectiveValue res
+prettyEvalDirectiveResult (MkEvalDirectiveResult _range res mtrace led ns _presumed dated) =
+   datedOr prettyEvalDirectiveValue dated res
    <> prettyNotes ns
    <> prettyLedger led
    <> case mtrace of
@@ -897,13 +929,21 @@ prettyEvalDirectiveResult (MkEvalDirectiveResult _range res mtrace led ns _presu
 -- | Like 'prettyEvalDirectiveResult' but uses named-field syntax (WITH / IS)
 -- for constructors whose field names are provided.
 prettyEvalDirectiveResultWithFields :: ConstructorFieldNames -> EvalDirectiveResult -> Text
-prettyEvalDirectiveResultWithFields fields (MkEvalDirectiveResult _range res mtrace led ns _presumed) =
-   prettyEvalDirectiveValueWithFields fields res
+prettyEvalDirectiveResultWithFields fields (MkEvalDirectiveResult _range res mtrace led ns _presumed dated) =
+   datedOr (prettyEvalDirectiveValueWithFields fields) dated res
    <> prettyNotes ns
    <> prettyLedger led
    <> case mtrace of
         Nothing -> Text.empty
         Just t  -> "\n─────\n" <> prettyLayout t
+
+-- | A dated trace's value as 'L4.Print.prettyDatedNF' prints it, from the
+-- display copy its result carries (Time Units U4); any other value as the
+-- given printer prints it.
+datedOr :: (EvalDirectiveValue -> Text) -> Maybe DatedDisplay -> EvalDirectiveValue -> Text
+datedOr plain dated res = case dated of
+  Just MkDatedDisplay {displayResidual = Just shown} -> prettyDatedNF shown
+  _ -> plain res
 
 -- | The run's notes, one @NOTE:@ line each after the value; nothing when
 -- there are none (the usual case), so no older output moves.
@@ -919,7 +959,7 @@ prettyNotes = foldMap (\ n -> "\nNOTE: " <> n)
 -- ----------------------------------------------------------------------------
 
 instance Aeson.ToJSON EvalDirectiveResult where
-  toJSON (MkEvalDirectiveResult _range res _trace _ledger ns _presumed) = Aeson.object $
+  toJSON (MkEvalDirectiveResult _range res _trace _ledger ns _presumed _dated) = Aeson.object $
     [ "result" Aeson..= res
     , "trace"  Aeson..= Aeson.Null
     ]
@@ -997,6 +1037,163 @@ prettyEvalDirectiveValueWithFields _fields (Reduction (ReducedErrored exc)) = Te
 prettyEvalDirectiveValueWithFields _fields (Reduction (ReducedRefused r))   = Text.unlines (prettyRefusal r)
 prettyEvalDirectiveValueWithFields _fields (Reduction o@(ReducedUndetermined _)) = prettyReductionOutcome o
 prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = prettyLayoutNF fields v
+
+-- | A dated trace's residual for display (Time Units card U4, accepted by
+-- Meng 2026-12-02, D5 of its design): the same value, each obligation's
+-- edges made the absolute instants they stand for, a @DATE@ for a whole day
+-- and a UTC @DATETIME@ otherwise, for 'L4.Print.prettyDatedNF' to print.
+--
+-- The machine keeps each edge as a number relative to the obligation's
+-- clock once the obligation has looked at an event, and as its source form
+-- before that ('L4.Evaluate.ValueLazy.ValObligation'), and the residual
+-- carries its own clock only on a dated directive
+-- ('L4.EvaluateLazy.Machine.lifecycleClockUnique', bound at @Contract1@).
+-- Each edge is worked out with the machine's own sums, cited per case; a
+-- source form is evaluated in the obligation's own environment, as the
+-- machine evaluates it at its first event (@Contract4@ to @Contract5@).
+--
+-- Partly sandboxed: the notes and @TYPICALLY@ defaults an evaluation here
+-- raises are put back as they were, any exception it meets leaves that edge
+-- as the machine left it, and the caller reads the directive's ledger,
+-- notes, defaults and trace before calling this. Two effects are NOT undone:
+-- the step counters tick (they are reset per directive), and a thunk in the
+-- obligation's environment that an edge forces stays forced, holding the
+-- value any later reader of that environment would compute. A residual with
+-- no clock is returned as it is. 'Nothing' for anything but a residual or a breach (@FULFILLED@, a
+-- value the normal form did not reach), which then prints exactly as on any
+-- other directive, named fields and all ('prettyLayoutNF').
+datedDisplayResidual :: NF -> Eval (Maybe NF)
+datedDisplayResidual = \ case
+  MkNF v | datedShape v -> do
+    notesRef    <- asks (.notes)
+    presumedRef <- asks (.presumed)
+    notes0    <- liftIO (readIORef notesRef)
+    presumed0 <- liftIO (readIORef presumedRef)
+    shown <- displayValue v
+    liftIO (writeIORef notesRef notes0)
+    liftIO (writeIORef presumedRef presumed0)
+    pure (Just (MkNF shown))
+  _ -> pure Nothing
+  where
+    datedShape = \ case
+      ValObligation {} -> True
+      ValROp {}        -> True
+      ValBreached {}   -> True
+      _                -> False
+
+    displayValue :: Value NF -> Eval (Value NF)
+    displayValue = \ case
+      ValObligation env p a o t f l
+        | Just clockRef <- Map.lookup lifecycleClockUnique env -> instantOfRef clockRef >>= \ case
+            Nothing -> pure (ValObligation env p a o t f l)
+            Just clock -> do
+              opening <- openingAt env clock o
+              closing <- closingAt env clock o opening t
+              -- both edges, or neither: a dated edge beside one the machine
+              -- left relative (or one written in the source, which may count
+              -- from the other) would read as a window it is not
+              pure case (opening, closing) of
+                (Just open, Just close) ->
+                  let o' = case open of
+                        -- the window opens later than the clock: still to
+                        -- open, which the machine prints as an AFTER
+                        -- ('relOpening': only while @open > stamp@)
+                        Just at | at > clock -> Right (Just (instantValue at))
+                        -- open already, or no AFTER at all
+                        _ -> case o of
+                          Left Nothing -> o
+                          _            -> Right Nothing
+                      t' = maybe t (Right . instantValue) close
+                  in ValObligation env p a o' t' f l
+                _ -> ValObligation env p a o t f l
+      ValROp env op l r -> ValROp env op <$> traverse displayValue l <*> traverse displayValue r
+      v -> pure v
+
+    -- The opening's absolute instant: @Just Nothing@ when there is no
+    -- @AFTER@ or the window has opened, 'Nothing' when it cannot be worked
+    -- out here.
+    openingAt :: Environment -> Rational -> Either (Maybe (Opening Resolved)) (Maybe (Value NF)) -> Eval (Maybe (Maybe Rational))
+    openingAt env clock = \ case
+      Left Nothing  -> pure (Just Nothing)
+      Right Nothing -> pure (Just Nothing)
+      -- after an event: the time still to run until it opens, from the clock
+      -- ('relOpening')
+      Right (Just (ValNumber untilOpen)) -> pure (Just (Just (clock + untilOpen)))
+      Right (Just _) -> pure Nothing
+      -- before any event: as @Contract4o@ resolves it, a NUMBER offset from
+      -- its anchor or from the clock (the arming, since no event has been
+      -- looked at), a DATE as the instant itself
+      Left (Just (MkOpening _ offset mAnchor)) -> do
+        base <- maybe (pure (Just clock)) (anchorAt env) mAnchor
+        evalIn env offset >>= \ case
+          Just (ValNumber d) -> pure (Just . (+ d) <$> base)
+          Just w@(ValDate _) -> pure (Just <$> either (const Nothing) Just (anchorInstant w))
+          _ -> pure Nothing
+
+    -- The closing edge's absolute instant: @Just Nothing@ when there is no
+    -- closing edge, 'Nothing' when it cannot be worked out here.
+    closingAt
+      :: Environment -> Rational
+      -> Either (Maybe (Opening Resolved)) (Maybe (Value NF))
+      -> Maybe (Maybe Rational)
+      -> Either (Maybe (Deadline Resolved)) (Value NF)
+      -> Eval (Maybe (Maybe Rational))
+    closingAt env clock o opening = \ case
+      -- after an event: the REMAINING due, from the clock, or from the
+      -- opening while the window is still to open ('relativeDue' at
+      -- @Contract5@; the next scrutiny adds it back to the same instant)
+      Right (ValNumber due) -> pure $ case o of
+        Right (Just (ValNumber untilOpen)) -> Just (Just (clock + untilOpen + due))
+        Right (Just _)                     -> Nothing
+        _                                  -> Just (Just (clock + due))
+      Right _ -> pure Nothing
+      Left Nothing -> pure (Just Nothing)
+      -- before any event, as @Contract5@ resolves it: an anchored WITHIN from
+      -- its anchor (@Contract4b@); a bare one from the opening when there is
+      -- an AFTER (re-anchor, R-X5 as amended) and from the clock otherwise; a
+      -- DATE is the instant itself
+      Left (Just (MkDeadline _ duration mAnchor)) -> do
+        origin <- case mAnchor of
+          Just anchor -> anchorAt env anchor
+          Nothing -> pure case opening of
+            Just (Just open) -> Just open
+            Just Nothing     -> Just clock
+            Nothing          -> Nothing
+        evalIn env duration >>= \ case
+          Just (ValNumber d) -> pure (Just . (+ d) <$> origin)
+          Just w@(ValDate _) -> pure (Just <$> either (const Nothing) Just (anchorInstant w))
+          _ -> pure Nothing
+      Left (Just (MkBefore _ e)) -> evalIn env e >>= \ case
+        Just w@(ValDate _) -> pure (Just <$> either (const Nothing) Just (anchorInstant w))
+        _ -> pure Nothing
+
+    -- An anchor's instant, as @Contract4b@ resolves it ('resolveAnchor'): a
+    -- lifecycle position from the obligation's own environment (THE ARMING is
+    -- always there: 'withOwnArming'), an @OF e@ by evaluating @e@ there,
+    -- either lowered by 'anchorInstant'.
+    anchorAt :: Environment -> Anchor Resolved -> Eval (Maybe Rational)
+    anchorAt env = \ case
+      AnchorJoin _     -> maybe (pure Nothing) instantOfRef (lifecycleOf env >>= (.join))
+      AnchorDeadline _ -> maybe (pure Nothing) instantOfRef (lifecycleOf env >>= (.deadline))
+      AnchorArming _   -> maybe (pure Nothing) instantOfRef ((.armed) <$> lifecycleOf env)
+      AnchorAt _ e     -> evalIn env e >>= pure . \ case
+        Just w -> either (const Nothing) Just (anchorInstant w)
+        Nothing -> Nothing
+
+    instantOfRef :: Reference -> Eval (Maybe Rational)
+    instantOfRef r = tryEval (runConfig (EvalRefMachine r)) >>= pure . \ case
+      Right w -> either (const Nothing) Just (anchorInstant w)
+      Left _  -> Nothing
+
+    evalIn :: Environment -> Expr Resolved -> Eval (Maybe WHNF)
+    evalIn env e = either (const Nothing) Just <$> tryEval (runConfig (ForwardMachine env e))
+
+    -- an absolute instant as a value the printer recognises: a DATE for a
+    -- whole day, a UTC DATETIME otherwise
+    instantValue :: Rational -> Value NF
+    instantValue r
+      | r == fromInteger (floor r) = ValDate (Time.utctDay (serialToUTCTime r))
+      | otherwise                  = ValDateTime (serialToUTCTime r) "UTC"
 
 -- | Evaluate WHNF to NF, with a cutoff (which possibly could be made configurable).
 nf :: WHNF -> Eval NF

@@ -169,8 +169,8 @@ keyPrefix' = \case
 -- | The result as it would print with the writer off: its norm ledger is the
 -- one part of the output the writer is allowed to add.
 withoutNormLog :: EvalDirectiveResult -> EvalDirectiveResult
-withoutNormLog (MkEvalDirectiveResult a b c l d e) =
-  MkEvalDirectiveResult a b c (l {normLedger = mempty}) d e
+withoutNormLog (MkEvalDirectiveResult a b c l d e f) =
+  MkEvalDirectiveResult a b c (l {normLedger = mempty}) d e f
 
 keyPrefix :: Text.Text -> Text.Text
 keyPrefix = Text.takeWhile (/= '&')
