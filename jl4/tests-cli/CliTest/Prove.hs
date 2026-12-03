@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture :: FilePath
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -67,12 +67,18 @@ lazySubpatternFixture = fixtureDir </> "prove" </> "lazy-subpattern.l4"
 raisesFixture        = fixtureDir </> "prove" </> "raises.l4"
 strictRuleFalseFixture = fixtureDir </> "prove" </> "strict-rule-false.l4"
 circularLocalsFixture = fixtureDir </> "prove" </> "circular-locals.l4"
+roundsFixture        = fixtureDir </> "prove" </> "rounds.l4"
+bandsFixture         = fixtureDir </> "prove" </> "bands.l4"
+localsChainFixture   = fixtureDir </> "prove" </> "locals-chain.l4"
+localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
+wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
+           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -186,6 +192,16 @@ withCvc5 act = do
     else if required == Just "1"
       then expectationFailure "CVC5_CHECK_REQUIRED=1, but no cvc5 was found (set CVC5_EXE or put cvc5 on PATH)"
       else pendingWith "skipped: cvc5 not found (set CVC5_EXE or put cvc5 on PATH); no cvc5 verdict was measured"
+
+-- | 'runL4', failing the example if it takes more than a minute: a question
+-- that grows with each local definition does not finish, and a test that
+-- waited for it would hold up the suite instead of failing.
+runL4InAMinute :: FilePath -> [String] -> IO Output
+runL4InAMinute bin args = do
+  r <- runL4Within 60 bin args
+  case r of
+    Just out -> pure out
+    Nothing -> expectationFailure "l4 prove took more than a minute" >> fail "l4 prove took more than a minute"
 
 spec :: FilePath -> Spec
 spec bin = describe "l4 prove" $ do
@@ -507,6 +523,46 @@ spec bin = describe "l4 prove" $ do
       verdictOf 22 sout `shouldBe` "ENCODING"
       unwords (rowFor 22 sout) `shouldSatisfy` ("the evaluator says it holds there" `isInfixOf`)
 
+  -- A local definition and the argument of a ROUND are each bound once in the
+  -- solver's question, so a chain of them does not multiply it; a limit stays as
+  -- a backstop, and is met where the question is large for another reason.
+  describe "the size of the question" $ do
+    it "proves a chain of twenty-two local definitions that each double the one before, and a short one" $ withZ3 $ do
+      Output code sout _ <- runL4InAMinute bin ["prove", localsChainFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 53 sout `shouldBe` "proved"
+      verdictOf 54 sout `shouldBe` "proved"
+
+    it "proves ROUNDs inside ROUNDs, and local definitions that are each a ROUND of the one before, twelve deep" $ withZ3 $ do
+      Output code sout _ <- runL4InAMinute bin ["prove", roundsFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [30, 31] `shouldBe` ["proved", "proved"]
+      verdictOf 33 sout `shouldBe` "refuted"
+      unwords (rowFor 33 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+
+    it "proves a banded rule of twenty-four local definitions, each used three times, and refutes its unguarded form" $ withZ3 $ do
+      Output code sout _ <- runL4InAMinute bin ["prove", bandsFixture]
+      code `shouldBe` ExitFailure 2
+      verdictOf 38 sout `shouldBe` "proved"
+      verdictOf 40 sout `shouldBe` "refuted"
+      unwords (rowFor 40 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+
+    -- what a local can raise is charged where it is used, not where it is bound
+    it "charges what a shared local can raise where it is used" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", localsSharedFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [46, 49, 53, 57] `shouldBe` replicate 4 "proved"
+      map (`verdictOf` sout) [51, 55] `shouldBe` ["refuted", "refuted"]
+      forM_ [51, 55] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "stops, as too large, on two records nested twenty deep that come out of a rule, and says why in plain words" $ withZ3 $ do
+      Output code sout _ <- runL4InAMinute bin ["prove", wideEqualsFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 78 sout `shouldBe` "unknown"
+      unwords (rowFor 78 sout) `shouldSatisfy` ("too large to send to a solver" `isInfixOf`)
+      unwords (rowFor 78 sout) `shouldNotSatisfy` (\t -> any (`isInfixOf` t) ["steps", "symbols and numbers"])
+
   describe "what the report says of a rule the safety check refuses" $ do
     it "says it in the words of a rule author, with no clause code and no name of an evaluator error" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]
@@ -516,6 +572,12 @@ spec bin = describe "l4 prove" $ do
       row `shouldSatisfy` ("out of fragment: the local definitions of a WHERE or LET refer to each other in a circle" `isInfixOf`)
       row `shouldNotSatisfy` ("L12" `isInfixOf`)
       row `shouldNotSatisfy` ("BlackholeForced" `isInfixOf`)
+
+    it "refuses locals that refer to each other in a circle also where they are used" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 28 sout `shouldBe` "unknown"
+      unwords (rowFor 28 sout) `shouldSatisfy` ("out of fragment" `isInfixOf`)
 
   secondSolverSpec bin
 
