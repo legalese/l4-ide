@@ -122,7 +122,7 @@ proveBound =
     , "  asks for (every division, every CONSIDER), the #ASSERTs of imported"
     , "  files, and #ASSERT REFUSED. Decisions in other modules are unfolded"
     , "  but were not certified by the safety analysis, which sees only this"
-    , "  module; the coverage line names them."
+    , "  module; the `not attempted:' line names them."
     , ""
     , "  There is no evaluation limit: a rule that does not terminate at one"
     , "  of the points the evaluator is asked about stops this command."

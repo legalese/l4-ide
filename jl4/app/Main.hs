@@ -14,6 +14,7 @@ import Options.Applicative
   , command
   , customExecParser
   , footer
+  , footerDoc
   , fullDesc
   , header
   , helper
@@ -25,6 +26,7 @@ import Options.Applicative
   )
 import qualified Data.Text as Text
 import qualified Options.Applicative as Options
+import qualified Options.Applicative.Help.Pretty as Pretty
 import System.IO (hSetEncoding, stdin, stdout, stderr)
 
 import LSP.L4.BuildInfo (buildInfoLine)
@@ -131,7 +133,7 @@ commandParser =
              (progDesc "Linearize a module's directives to natural-language prose (the .nlg golden payload)"))
       <> command "prove"
            (info (helper <*> (CmdProve <$> proveOptionsParser))
-             (progDesc "Prove or refute the #ASSERTs that read an ASSUME, with an SMT solver" <> footer proveBound))
+             (progDesc "Prove or refute the #ASSERTs that read an ASSUME, with an SMT solver" <> footerDoc (Just (verbatim proveBound))))
 
 commandInfo :: ParserInfo Command
 commandInfo = info (helper <*> versionOption <*> commandParser)
@@ -189,6 +191,11 @@ main = do
     CmdInstall    opts -> installCmd    opts
     CmdNlg        opts -> nlgCmd        opts
     CmdProve      opts -> proveCmd      opts
+
+-- | Help text with its line breaks kept: a plain @footer@ is re-flowed into one
+-- paragraph, which turns a list of exit statuses into a run of words.
+verbatim :: String -> Pretty.Doc
+verbatim = Pretty.vsep . fmap Pretty.pretty . lines
 
 -- Silence unused-imports warning when we only import Options for types
 -- indirectly via re-exports.

@@ -534,6 +534,22 @@ spec bin = describe "l4 prove" $ do
         code `shouldBe` ExitFailure 2
         unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
 
+  describe "--help" $ do
+    -- the help library re-flows an ordinary footer into one paragraph, which
+    -- ran the headings and the lists of the text into running prose
+    it "keeps the line breaks of the text on what a verdict means" $ do
+      Output code sout _ <- runL4 bin ["prove", "--help"]
+      code `shouldBe` ExitSuccess
+      let ls = lines sout
+      ls `shouldContain` ["WHAT A VERDICT MEANS, AND WHAT IT DOES NOT"]
+      ls `shouldContain` ["  Every #ASSERT that reads an ASSUME is sent to the solver: it states"]
+
+    it "names the line of the report that lists what was not attempted, as the report spells it" $ withZ3 $ do
+      Output _ help _ <- runL4 bin ["prove", "--help"]
+      Output _ report _ <- runL4 bin ["prove", numbersFixture]
+      help `shouldSatisfy` ("the `not attempted:' line names them" `isInfixOf`)
+      report `shouldSatisfy` ("\nnot attempted: " `isInfixOf`)
+
   describe "the check of a proof" $ do
     it "asks the evaluator at values of a record nested three deep, and not at none" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", nestedDeepFixture]
