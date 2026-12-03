@@ -421,7 +421,11 @@ datatypeSort env r (MkDeclare _ (MkTypeSig _ (MkGivenSig _ tparams) _) _ td) = d
         when (isJust computed) $
           refuse ("out of fragment: the computed field `" <> nameOf f <> "` of `" <> nameOf r <> "`")
         s <- sortOf env ty
-        pure ("|l4F_" <> escapeName (nameOf r) <> "#" <> escapeName (nameOf f) <> "|", s)
+        -- one symbol for each field definition: two constructors of one type
+        -- may share a field's name, and so may two types of one name that come
+        -- from two modules, and the solver would take them for one selector
+        sym <- symbolWith escapeName "#" ("l4F_" <> escapeName (nameOf r) <> "#") f
+        pure (sym, s)
       pure (CtorDef c csym (map snd fsorts) (map fst fsorts))
     modify \st -> st { lsTypes = Map.insert u defs st.lsTypes }
     pure (SData u)

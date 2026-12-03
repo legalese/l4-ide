@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture :: FilePath
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -59,12 +59,15 @@ fieldReadFixture     = fixtureDir </> "prove" </> "field-read.l4"
 ctorNamesFixture     = fixtureDir </> "prove" </> "ctor-names.l4"
 nestedDeepFixture    = fixtureDir </> "prove" </> "nested-deep.l4"
 noValuesFixture      = fixtureDir </> "prove" </> "no-values.l4"
+dupFieldFixture      = fixtureDir </> "prove" </> "dup-field.l4"
+sameFieldFixture     = fixtureDir </> "prove" </> "same-field" </> "main.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
-           , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture]
+           , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture
+           , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
 -- the fixture: its verdict line, and the indented lines under it.
@@ -407,6 +410,21 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitFailure 3
       verdictOf 12 sout `shouldBe` "unknown"
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  -- A field's selector is a symbol of its own, one for each definition of a
+  -- field, whatever its name; two of one name were once one symbol, and the
+  -- run was reported as an ENCODING DEFECT before any solver saw it.
+  describe "the names of fields in the script" $ do
+    it "gives two constructors of one type that share a field name a selector each" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", dupFieldFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 11 sout `shouldBe` "proved"
+
+    it "gives two imported types of one name, each with a field of one name, a selector each" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", sameFieldFixture]
+      code `shouldBe` ExitFailure 2
+      verdictOf 11 sout `shouldBe` "refuted"
+      unwords (rowFor 11 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
 
   secondSolverSpec bin
 
