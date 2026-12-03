@@ -423,6 +423,12 @@ What drove it: the issue's claim about a rounded product, where z3 4.16.0 gives 
 This uses the ruling's "free second opinion" as a second chance: cvc5 is not asked to confirm z3's `unsat`.
 `l4 coverage` and `l4 export catala` still ask z3 alone.
 
+**A tester's constructor written bare, 2026-12-03 (decided by Claude 2026-12-03, pending Meng's review).**
+cvc5 1.1.2 refuses a quoted symbol as the index of a constructor tester, `((_ is |l4C_red|) x)`, though SMT-LIB 2.6 §3.3 allows one; z3 4.8.12 reads both spellings (measured 2026-12-03).
+So a constructor's symbol is always a simple symbol inside its bars, and the tester writes it without them (`constructorTester` and `bareIfSimple` in `jl4-core/src/L4/Prove/Smt.hs`), which SMT-LIB makes the same symbol.
+A constructor's name is spelled by `simpleName`, an injective escape into simple-symbol characters (`pale blue` is `l4C_pale_u20_blue`), and a second constructor of one spelling, the same choice name in two types, is numbered `_2` instead of `#2` (`constructorSymbolFor` in `Lower.hs`).
+Declarations keep their bars; the other symbols are spelled as before.
+
 ### R-V7 — Encode rounding, modulo and dates exactly; reject transcendentals by name. ANSWERED 2026-09-07.
 
 `BOOLEAN` → `Bool`; `NUMBER` → `Real`, which is **faithful** rather than approximate because L4

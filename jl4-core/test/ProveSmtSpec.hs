@@ -27,6 +27,36 @@ spec = describe "L4.Prove.Smt" $ do
     -- nothing a quoted symbol cannot hold survives
     escaped `shouldSatisfy` all (Text.all (`notElem` ['|', '\\']))
 
+  -- A constructor's name is spelled for a simple symbol (so that its tester
+  -- can name it bare), and two names must never meet in one spelling: that
+  -- would make two constructors one symbol, a script 'duplicateDeclarations'
+  -- refuses. These are examples chosen to collide, not a property test.
+  it "spells a constructor's name in simple-symbol characters, injectively" $ do
+    let names = ["a b", "a_u20_b", "a_b", "a__b", "red", "red_2", "red 2", "caf\233", "x#2", "a|b", "_u", "u_"]
+        spelled = map simpleName names
+    length (nub spelled) `shouldBe` length names
+    simpleName "pale blue" `shouldBe` "pale_u20_blue"
+    simpleName "a_b" `shouldBe` "a__b"
+    simpleName "caf\233" `shouldBe` "caf_ue9_"
+    simpleName "red-light.2" `shouldBe` "red-light.2"
+    -- every spelling is simple, so every constructor symbol is written bare
+    map (\n -> bareIfSimple ("|l4C_" <> simpleName n <> "|")) names
+      `shouldBe` map (\n -> "l4C_" <> simpleName n) names
+    -- the numbering suffix of a second constructor of one name meets no name
+    (simpleName "red" <> "_2") `shouldSatisfy` (`notElem` spelled)
+
+  -- cvc5 1.1.2 refuses a quoted symbol as the index of `_ is` (measured
+  -- 2026-12-03); SMT-LIB makes `|c|` and `c` one symbol when `c` is simple.
+  it "writes a constructor's tester bare where the symbol is simple, and quoted where it is not" $ do
+    renderSExpr (constructorTester "|l4C_red|" (Atom "|l4_x|")) `shouldBe` "((_ is l4C_red) |l4_x|)"
+    bareIfSimple "|l4C_a__b|" `shouldBe` "l4C_a__b"
+    -- not simple symbols: a space, a shadowed name's suffix, a letter outside ASCII
+    bareIfSimple "|l4C_light red|" `shouldBe` "|l4C_light red|"
+    bareIfSimple "|l4C_red#2|" `shouldBe` "|l4C_red#2|"
+    bareIfSimple "|l4C_caf\233|" `shouldBe` "|l4C_caf\233|"
+    -- only a symbol with one of the lowering's `l4` prefixes: `as` is a reserved word
+    bareIfSimple "|as|" `shouldBe` "|as|"
+
   it "names a symbol a script declares twice, at top level or in one binder list" $ do
     let fun ps = SList [Atom "define-fun", Atom "|l4_f|", SList [ SList [Atom p, Atom "Real"] | p <- ps ], Atom "Real", Atom "0.0"]
         const' n = SList [Atom "declare-const", Atom n, Atom "Real"]
