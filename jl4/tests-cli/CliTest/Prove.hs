@@ -267,7 +267,7 @@ spec bin = describe "l4 prove" $ do
     Output code sout _ <- runL4 bin ["prove", defectFixture]
     code `shouldBe` ExitFailure 4
     verdictOf 17 sout `shouldBe` "ENCODING"
-    unwords (rowFor 17 sout) `shouldSatisfy` ("fails at p = 0, but the evaluator says it holds there" `isInfixOf`)
+    unwords (rowFor 17 sout) `shouldSatisfy` ("counted the assertion as undefined at p = 0, but the evaluator says it holds there" `isInfixOf`)
 
   -- Soundness: a guard such as ISINTEGER is a hypothesis of its own
   -- obligation and never changes a NUMBER's sort, or the unguarded assertion
@@ -482,7 +482,7 @@ spec bin = describe "l4 prove" $ do
         Output code sout _ <- runL4WithEnv (Just env) bin ["prove", noValuesFixture]
         code `shouldBe` ExitFailure 3
         verdictOf 12 sout `shouldBe` "unknown"
-        unwords (rowFor 12 sout) `shouldSatisfy` ("the type `Forever` has no values that can be built" `isInfixOf`)
+        unwords (rowFor 12 sout) `shouldSatisfy` ("the type `Forever` contains itself and has no other form, which the solver cannot represent" `isInfixOf`)
         wasAsked dir "z3" `shouldReturn` False
 
     it "gives the same answer with the real solver, where it used to be an ENCODING DEFECT" $ withZ3 $ do
@@ -497,7 +497,7 @@ spec bin = describe "l4 prove" $ do
       Output code sout _ <- runL4 bin ["prove", noValueFieldFixture]
       code `shouldBe` ExitFailure 3
       verdictOf 18 sout `shouldBe` "unknown"
-      unwords (rowFor 18 sout) `shouldSatisfy` ("the type `Loop` has no values that can be built" `isInfixOf`)
+      unwords (rowFor 18 sout) `shouldSatisfy` ("the type `Loop` contains itself and has no other form, which the solver cannot represent" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
   -- A field's selector is a symbol of its own, one for each definition of a
@@ -588,7 +588,7 @@ spec bin = describe "l4 prove" $ do
       verdictOf 19 sout `shouldBe` "refuted"
       unwords (rowFor 19 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
       verdictOf 22 sout `shouldBe` "ENCODING"
-      unwords (rowFor 22 sout) `shouldSatisfy` ("the evaluator says it holds there" `isInfixOf`)
+      unwords (rowFor 22 sout) `shouldSatisfy` ("the solver counted the assertion as undefined at x = 0, but the evaluator says it holds there" `isInfixOf`)
 
   describe "the help" $ do
     it "gives exit status 0 as the page does: nothing refuted, unknown or in defect" $ do

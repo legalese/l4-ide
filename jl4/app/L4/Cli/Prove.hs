@@ -711,8 +711,16 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
                   | otherwise -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
           EvRaised msg | agrees SaysRaises -> Refuted shown ("the evaluator agrees: the assertion raises there: " <> msg)
                        | otherwise -> mismatch ("says it raises there: " <> msg)
-          EvTrue -> Defect ("the solver says the assertion fails at " <> showBinding shown
-                            <> ", but the evaluator says it holds there")
+          -- Where the solver counted the assertion as undefined, say so: it is
+          -- the known case when a record is read whole there, and a bug in this
+          -- command when it is not, and the row should let a reader tell which
+          -- to look for.
+          EvTrue | Just SaysRaises <- says ->
+                     Defect ("the solver counted the assertion as undefined at " <> showBinding shown
+                             <> ", but the evaluator says it holds there; where a record is read whole this is the known case in the limits, and otherwise a bug in this command")
+                 | otherwise ->
+                     Defect ("the solver says the assertion fails at " <> showBinding shown
+                             <> ", but the evaluator says it holds there")
           EvOther what -> Defect ("the solver says the assertion fails at " <> showBinding shown
                                   <> ", but the evaluator " <> what)
           EvStopped msg -> Unknown ("the solver says the assertion fails at " <> showBinding shown

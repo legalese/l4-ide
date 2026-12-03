@@ -1,8 +1,8 @@
--- A record that contains itself has no value: nothing can be built to give the
--- evaluator, and z3 rejects the type as not well-founded. The report says so
--- (unknown), and does not give a proof that nothing could check, nor an
--- ENCODING DEFECT for a type L4 accepts. The second input is there so that the
--- evaluator cannot decide the assertion by itself.
+-- A record that contains itself and has no other form: z3 rejects such a type as
+-- not well-founded, so the solver cannot represent it, and l4 prove does not try.
+-- The report says so (unknown), and gives neither a proof nor an ENCODING DEFECT
+-- for a type L4 accepts (L4 itself can build a value of it, lazily). The second
+-- input is there so that the evaluator cannot decide the assertion by itself.
 DECLARE Forever HAS next IS A Forever
 
 § `no values`

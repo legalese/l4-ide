@@ -92,7 +92,7 @@ Each `#ASSERT` gets one line.
   Then report it, with the file, at [smucclaw/l4-ide](https://github.com/smucclaw/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
   The other assertions in the file keep the verdicts they were given.
 
-The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict; what was not attempted; and the version of each solver that was asked.
+The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (an assertion that the evaluator did not decide is called an _obligation_ there, whether or not it could be sent to the solver: one that is out of fragment is counted as an unknown obligation); what was not attempted; and the version of each solver that was asked.
 
 ### Every answer is checked twice
 
@@ -190,8 +190,10 @@ These are stated here because you would otherwise find them out from a wrong con
 
 - **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), records and choices (`DECLARE … HAS` and `IS ONE OF`), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
 - **What is refused,** as `unknown (out of fragment: …)`: text (`STRING`), dates, lists, `MAYBE` and other types that take a parameter, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
-- **A type with no values** (a record that contains itself and nothing else, even as a field of another type) gives `unknown`.
-  There is nothing to build, so nothing could check a proof over it, and the solver is not asked.
+- **A type that contains itself with no other form** (a record whose only way to be built is from another of itself, even as a field of another type) gives `unknown`, and the solver is not asked: the solver cannot represent such a type, so `l4 prove` does not try.
+  L4 can build a value of such a type, lazily, so it is not a type without values, and a choice that has one in an arm is refused as a whole, though its other options could have been proved over.
+- **A proof about a recursive type covers its finite values.**
+  L4 can also build a value that refers to itself (`DECIDE ring IS Link 1 ring`, for a `Link` that holds the rest of the chain), and a proof does not cover it.
 - **A question that is too large** is `unknown`, with "too large to send to a solver" as the reason.
   A chain of `WHERE` or `LET` names, each built from the one before and used more than once, and `ROUND`s inside `ROUND`s, are each written once and used by name, so they do not do it.
   What does is a question whose full text is enormous, such as comparing with `EQUALS` two records that nest many levels deep and that rules return, where every pair of fields has to be written out.
@@ -208,10 +210,13 @@ These are stated here because you would otherwise find them out from a wrong con
   And when z3 finds a counterexample that cannot be written as an L4 number (above), cvc5 is not asked for another.
 - **Only `l4 prove` asks cvc5.**
   [`l4 coverage`](coverage.md) and `l4 export catala` use z3 alone.
-- **A record built from a value that would raise, and then passed to another rule,** is treated as raising, even when that rule never reads the field.
-  L4 itself is lazier than that.
-  (A field read straight out of the record needs only that field to be defined, as in L4.)
+- **The solver takes a record's definedness as a whole, where L4 reads only the fields it needs.**
+  L4 looks only at the parts of a record that an assertion uses.
+  Where a record is built by one constructor right where a field is read, compared with `EQUALS` or matched by a `CONSIDER`, `l4 prove` does the same.
+  Where it is not, the record is treated as raising if any part of it would, even where L4 would never look at that part.
+  That is so for a record passed to another rule, returned by one, or held in a field of another record, and also for a record built inside the assertion by an `IF`, `BRANCH` or `CONSIDER` and read only in part.
   Every counterexample is run through the evaluator, and the difference shows there.
   If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.
-  If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`, and this is the known case that the `ENCODING DEFECT` entry above means.
+  If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`.
+  Where the solver counted the assertion as undefined, the line says so, and this is the known case that the `ENCODING DEFECT` entry above means, if a record is read whole there.
   Either way it can cost you a verdict but cannot give you a wrong one.
