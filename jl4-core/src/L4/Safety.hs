@@ -1,4 +1,4 @@
--- | DMN export Phase 4: the module-level call-graph analysis.
+-- | The module-level call graph and safety analysis (DMN export Phase 4).
 --
 -- Everything here is a /measurement/ of the module — no IR, no XML. It answers
 -- four questions "L4.Dmn.Lower" asks before it mints a single element
@@ -834,6 +834,8 @@ decideParams :: Decide Resolved -> [(Resolved, Maybe (Type' Resolved))]
 decideParams (MkDecide _ (MkTypeSig _ (MkGivenSig _ otns) _) _ _) =
   [(n, mty) | MkOptionallyTypedName _ n mty _ <- otns]
 
+-- | The name, unqualified name and body of a 'Decide'. Exported for the
+-- population filter in "L4.Dmn.Analysis", which needs the same accessors.
 decideResolvedA :: Decide Resolved -> Resolved
 decideResolvedA (MkDecide _ _ (MkAppForm _ n _ _) _) = n
 

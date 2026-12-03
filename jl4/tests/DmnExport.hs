@@ -3707,7 +3707,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
     -- or deliberately NOT foreclosed. A fourteenth constructor makes the case
     -- below incomplete — under -Wall -Werror the WARNING is the alarm — and
     -- the count assertion is the belt to those braces. When it fires: add the
-    -- constructor to the coverage map AND to L4.Dmn.Analysis, or record why
+    -- constructor to the coverage map AND to L4.Safety, or record why
     -- it needs no clause.
     describe "the DMN-SAFE / UserEvalException coverage map (§2.4.1)" $ do
       it "accounts for every UserEvalException constructor" $ do

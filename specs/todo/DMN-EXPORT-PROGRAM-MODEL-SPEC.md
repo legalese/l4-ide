@@ -906,7 +906,7 @@ through the ordinary `CONSIDER`-level channel.
 > (`dloClauseMatrixRanges` → `siClauseMatrixRanges`, extracted at the same two call sites by the
 > same comprehension), matched at **Decide** level rather than CONSIDER level, covering
 > multi-clause pattern-matching groups (§14.7). The cross-module-callee gap below **remains open
-> and is stated in the code** (`Analysis.hs`, `analyzeSafety`'s haddock).
+> and is stated in the code** (`jl4-core/src/L4/Safety.hs`, `analyzeSafety`'s haddock).
 
 **Say it plainly: L1 is nearly vacuous here.** `checkConsider` sources its constructor oracle from
 `buildConstructorLookup` (`TypeCheck.hs:1457`), which is fed only from **top-level** `DECLARE`s and
