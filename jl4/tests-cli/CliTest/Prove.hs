@@ -111,6 +111,7 @@ verdictOf n sout = case rowFor n sout of
 -- | What a stub solver does with a script.
 data StubReply
   = Says String Int  -- ^ print this, then exit with this status
+  | SaysOnStderr String Int -- ^ print this on standard error and nothing on standard output
   | Hangs            -- ^ never answer, so that the driver's --timeout fires
   | ByPosition [(String, StubReply)] StubReply
     -- ^ the reply paired with the first text the script contains, else the
@@ -167,6 +168,7 @@ writeStub dir path name reply = do
  where
   replyLines = \case
     Says out code -> ["/bin/cat <<'L4_STUB_END'", out, "L4_STUB_END", "exit " <> show code]
+    SaysOnStderr err code -> ["/bin/cat >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
     Hangs -> ["exec /bin/sleep 60"]
     ByPosition cases fallback ->
       ["case \"$script\" in"]
@@ -814,15 +816,37 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       timesAsked dir "z3" `shouldReturn` 3
 
   -- z3 is read as strictly as before there was a second solver: output it
-  -- cannot read is an ENCODING DEFECT, and cvc5 is not asked. Only a z3 that
-  -- cannot be started, runs out of time or says unknown has given no answer.
-  it "reports a z3 that exits with no output as an ENCODING DEFECT, as before, and does not ask cvc5" $
+  -- cannot read is an ENCODING DEFECT, and cvc5 is not asked. A z3 that cannot
+  -- be started, runs out of time, says unknown, or stops with a failure status
+  -- and nothing on standard output has given no answer: that is not a fault of
+  -- the encoding, so the row says what happened and the next solver is asked.
+  it "reports a z3 that exits with no output as unknown, naming its exit status, and asks cvc5 as after a timeout" $
     withStubSolvers [("z3", Says "" 134), ("cvc5", unsatReply)] \dir env -> do
       Output code sout _ <- run env [secondHoldsFixture]
-      code `shouldBe` ExitFailure 4
-      verdictOf 6 sout `shouldBe` "ENCODING"
-      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver printed nothing" `isInfixOf`)
-      wasAsked dir "cvc5" `shouldReturn` False
+      code `shouldBe` ExitSuccess
+      verdictOf 6 sout `shouldBe` "proved"
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver exited with status 134 and printed nothing" `isInfixOf`)
+      wasAsked dir "cvc5" `shouldReturn` True
+
+  it "reports a z3 that crashes with no output and no cvc5 to ask as unknown, not as an ENCODING DEFECT" $
+    withStubSolvers [("z3", Says "" 139)] \_ env -> do
+      Output code sout _ <- run env [secondHoldsFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 6 sout `shouldBe` "unknown"
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver exited with status 139 and printed nothing" `isInfixOf`)
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  -- z3 is started with a memory limit, and says so when it stops at it: what
+  -- it prints is `(error "out of memory")`, on standard error, and its status is
+  -- 101 (z3 4.16.0, measured on the question that took it past 4 GB).
+  it "starts z3 with a memory limit, and reports its running out of it as unknown, naming the limit" $
+    withStubSolvers [("z3", SaysOnStderr "(error \"out of memory\")" 101)] \dir env -> do
+      Output code sout _ <- run env [secondHoldsFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 6 sout `shouldBe` "unknown"
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048\n"
 
   it "reads z3 strictly as the first solver: unsat followed by output it cannot read is an ENCODING DEFECT" $
     withStubSolvers [("z3", Says "unsat\n(error \"this line is cut off" 0), ("cvc5", unsatReply)] \dir env -> do

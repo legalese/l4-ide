@@ -118,7 +118,9 @@ Both checks apply to every answer, whichever solver gave it.
 z3 is asked first, about every assertion sent to a solver.
 cvc5 is asked only about an assertion z3 gave no answer to: z3 ran out of time, could not be started, or said itself that it does not know.
 Where z3 answered, cvc5 is not asked, and the report is what it would have been without cvc5.
-A z3 that starts and then prints something `l4 prove` cannot read, or nothing at all because it crashed, is not taken to have given no answer: that is an `ENCODING DEFECT`, as it was before there was a second solver, and cvc5 is not asked.
+A z3 that starts and then prints something `l4 prove` cannot read is not taken to have given no answer: that is an `ENCODING DEFECT`, as it was before there was a second solver, and cvc5 is not asked.
+A solver that crashes, or is killed, without printing an answer has given none, as one that runs out of time has: its row says what the exit status was, and cvc5 is asked next.
+z3 is started with a limit of 2048 MB of memory, and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason, and cvc5 is asked next; cvc5's memory is not limited by `l4 prove`.
 
 cvc5 is given exactly the script z3 was given, and the same time: `--timeout` is the time each solver gets for each assertion, so an assertion neither solver can settle takes up to twice that.
 When cvc5 settles one, its line says so, and gives z3's reason.

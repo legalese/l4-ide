@@ -128,6 +128,10 @@ proveBound =
     , "  that its smallest value has more than half a million parts leaves the"
     , "  evaluator nothing it can check a proof against: that is unknown too."
     , ""
+    , "  z3 is given 2048 MB of memory, and a solver that crashes or is killed"
+    , "  without printing an answer has given none: both leave the assertion"
+    , "  unknown, with the reason in the row. cvc5's memory is not limited."
+    , ""
     , "  Two solvers. z3 (Z3_EXE, else z3 on PATH) is asked first. Where it"
     , "  gives no answer (a timeout, or its own unknown), cvc5 (CVC5_EXE, else"
     , "  cvc5 on PATH) is given the same script and the same --timeout, if it"
@@ -226,8 +230,40 @@ kindEnv = \case
 -- and no other byte of output (measured 2026-11-25).
 kindArgs :: SolverKind -> [String]
 kindArgs = \case
-  Z3 -> ["-smt2", "-in"]
+  Z3 -> ["-smt2", "-in", "-memory:" <> show z3MemoryMB]
   Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
+
+-- | The memory z3 may use, in megabytes: a question large enough to need more
+-- is unknown, "the solver ran out of memory". z3 stops itself at the limit,
+-- prints @(error "out of memory")@ and exits with status 101 (measured on
+-- z3 4.16.0: with `-memory:8` on a three-line script, and with `-memory:2048`
+-- on the question that took z3 past 4 GB in under seven seconds, where it
+-- stopped after 2.9 s at a footprint of 2,041 MB).
+-- cvc5 is given no limit: no flag for one is known here (decided by Claude
+-- 2026-12-04, pending Meng's review: the number, and answering unknown).
+z3MemoryMB :: Int
+z3MemoryMB = 2048
+
+-- | z3 at its memory limit prints @(error "out of memory")@, on standard error
+-- (and the row reads it there); on standard output is read too.
+outOfMemory :: Text -> Bool
+outOfMemory = Text.isInfixOf "(error \"out of memory\")"
+
+memoryText :: Text
+memoryText = "the solver ran out of memory (limit " <> tshow z3MemoryMB <> " MB)"
+
+-- | What to say of a solver that stopped with a failure status and printed
+-- nothing: a crash, a kill, a limit it enforces on itself.
+describeExit :: ExitCode -> String -> Text
+describeExit code err
+  | outOfMemory (Text.pack err) = memoryText
+  | otherwise = "the solver " <> what <> " and printed nothing" <> (if Text.null why then "" else ": " <> why)
+ where
+  what = case code of
+    ExitFailure n | n < 0 -> "was killed by signal " <> tshow (negate n)
+                  | otherwise -> "exited with status " <> tshow n
+    ExitSuccess -> "exited"
+  why = Text.take 200 (oneLine (Text.pack err))
 
 readSolverKind :: String -> Either String SolverKind
 readSolverKind = \case
@@ -263,7 +299,13 @@ openSolver k exe = do
           pure case res of
             Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
             Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))
-            Just (Right (_, out', _)) -> Right (Text.pack out')
+            Just (Right (code, out', err'))
+              -- A failure status with no answer on standard output is no
+              -- answer, and says why. An answer that is printed is read as it
+              -- is, whatever the status: z3 exits with a failure status after
+              -- an `(error ...)` it prints on the way to a verdict.
+              | code /= ExitSuccess, Text.null (Text.strip (Text.pack out')) -> Left (describeExit code err')
+              | otherwise -> Right (Text.pack out')
       }
 
 -- | @Z3_EXE@ first (a path that does not exist is a hard failure), then @z3@
@@ -586,6 +628,7 @@ readReply strict ob = \case
           | otherwise = NoAnswer ("could not read its output: " <> later)
         shown = clip (oneLine txt)
     in case (stopped, exprs) of
+      _ | outOfMemory txt -> NoAnswer memoryText
       (Just perr, _) | strict -> Unreadable ("could not read the solver's output (" <> perr <> "): " <> oneLine txt)
       (_, answer : rest) -> case readCheckSat answer of
         Just CsUnsat -> GotUnsat
