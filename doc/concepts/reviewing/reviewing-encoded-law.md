@@ -124,15 +124,20 @@ A rule that may refuse is **declined**: `l4 verify` does not analyse it.
 `REFUSE` is not a condition but a stop, and the boolean skeleton this command reads has no place for one, so a check that read it as one more opaque leaf would say nothing about a rule that can only refuse or be false, such as ``DECIDE `combo` y IF `eligible` y AND REFUSE "minors are not modelled"``, and say it with the same words as for a rule with nothing wrong.
 So the rule is listed as `NOT ANALYSED (declined)` with each reason it may refuse with, and is never reported as clean.
 In the JSON report its entry has `"declined": true` and a `refusals` list, and `summary.declined` counts these rules, which `summary.skipped` counts too.
-A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one; the prelude's `TBD` is one.
+A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one.
 That is read off what is written, so a `REFUSE` on one path only, or one no input reaches, still declines the rule.
 A rule that `l4 verify` could not read for another reason, such as one that does not return a boolean, is listed with that reason, whether or not it may refuse.
 A rule that writes a date with `YMD` from the `daydate` library is declined, even when the date is valid, as `YMD 2026 5 1` is.
 `YMD` refuses an out-of-range month or day, and `l4 verify` reads what is written, not what the inputs are, so any rule that reaches `YMD` may refuse.
 You will then see `YMD refused an out-of-range month or day` as the reason beside a date that is plainly in range, and the rule gets no check.
-A rule that reaches `TBD`, the prelude's placeholder for a rule not yet written, is declined in the same way.
 The query planners on the `main` branch decline a rule for the same reason.
 That is how it stands today.
+The prelude's `TBD`, the placeholder for a rule not yet written, is the exception, by ruling R7 (`specs/todo/IMPLICIT-PROPS-DESIGN.md` §11.9: a refusal is reported per reason, with `TBD` excluded and warned separately).
+A rule whose only refusal in reach is `TBD` is checked as before, with `TBD` as one more opaque leaf, and the report warns that it reaches `TBD`, which refuses with `TBD: this rule has not been written yet`.
+In the JSON report its entry has a `placeholders` list, and `summary.placeholders` counts these rules.
+A rule with any other refusal in reach is declined, and the reasons listed for it do not include `TBD`'s.
+A `TBD` of your own, or a `REFUSE` worded like the prelude's, is a refusal like any other.
+The query planners on the `main` branch do not set `TBD` apart.
 A declined rule has no finding, and it does not change the exit code, any more than a skipped one does: a run that ends `0 finding(s)` with a declined rule in it has not looked at that rule, so read the count as well as the exit code.
 See [`REFUSE`](../../reference/control-flow/REFUSE.md) for what a refusal is.
 
