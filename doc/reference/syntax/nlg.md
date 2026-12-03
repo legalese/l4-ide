@@ -169,7 +169,7 @@ The mark follows a value the checker added at a call or a construction, and nowh
 It does not follow a default taken at the root of a [section `GIVEN`](section-given.md): for a rule that reads a section's `surcharge`, whose default is 2, ``#ASSERT (`tax on` WITH amount IS 10) EQUALS 12`` reads `` `tax on` where `amount` is 10 is equal to 12 ``, with nothing about the 2, while ``(`tax on` WITH amount IS 10, surcharge IS 7)`` prints the 7.
 So a value with no mark was not added at this call; it may still have used a default.
 The defaults an answer used are listed under `presumed` by `l4 batch` and the decision service, which [the `TYPICALLY` page](../types/TYPICALLY.md#in-rendered-text-l4-nlg-and-l4-render) explains.
-The evaluation trace prints the value that was used (`scaled OF 3, 10`) and does not yet say it was a default.
+The evaluation trace prints the value that was used (`scaled OF 3, 10`) and, below the step that read it, says it was a default ([the `TYPICALLY` page](../types/TYPICALLY.md#in-a-trace)).
 
 Under `--lang he`, `l4 nlg` prints `כברירת מחדל`, from a draft entry in the table of Hebrew phrases that no Hebrew-speaking lawyer has reviewed; `l4 render --lang he` prints "by default" and "(by default)" in English.
 

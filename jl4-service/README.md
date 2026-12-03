@@ -367,6 +367,19 @@ Wherever the answer prints rule source, a string literal in it is escaped the wa
 So `"line\nnext"` in `exampleCode` stays on one line, and so does the literal in the `explanation` of a `DEONTIC` contract (`MUST say "pay\nnow"`), which prints the contract's rule.
 A string that is itself the result, such as the answer of an ordinary function, keeps its line breaks in `explanation`.
 
+A `TYPICALLY` default that took effect is a node of the `reasoning` tree, and of the `graphviz` graph, at the place the rule first read it (W8 of `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md`).
+In `reasoning` it is `{"exampleCode": ["has capacity"], "explanation": ["has capacity took its default (declared at capacity.l4:3:49-53)", "Result: TRUE"], "children": []}`.
+`exampleCode` is the string the `presumed` list uses for the same default: the input's name, a JSON path such as `cfg.timeout` for a field below it, `JSONDECODE Settings: limit` for a field a rule's own `JSONDECODE` filled, and `WITH scaled: rate` for an input a named call inside the rules left out.
+So a client can mark the nodes that `presumed` lists by comparing strings, without reading the sentence.
+Its `explanation` has two entries, the sentence and then `Result: …`; every other node's `explanation` is the result alone, so the result is the last entry of every node's.
+The tree has such a node for each default `presumed` lists, and none for a default the rule never read.
+The nodes come in the order of the tree, which is the order of the steps that read them, and not always the order `presumed` lists them in (a default no step could show comes last, and a step that is set up early and run late is shown where it was set up), so match nodes to `presumed` by comparing the strings and not by position.
+A tree that was cut off at its display limit (10000 nodes, marked `… trace truncated`) has the node for a default read after the cut, with its value, under the tree's last step.
+A second reader of the same default has no node of its own, so a client that collapses subtrees should rely on `presumed` for the defaults of the whole answer.
+The place named by `declared at` is the author's file and line on every path, the wrapper's and a deontic function's included.
+A default no step of the tree can show, such as a defaulted field of a record the function hands back that nothing computed with, has its node under the last step of the whole expression.
+A rule that runs while the answer is written out (the wrapper path, and every deontic function) has it under the step that read it, inside that run.
+
 #### Deontic (Contract) Evaluation
 
 Functions returning `DEONTIC` model contract obligations and require additional parameters for simulation:
