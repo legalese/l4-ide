@@ -5,6 +5,15 @@
 **Date:** 2026-10-10
 **Related:** [LIBRARY-RESOLUTION-SHADOW-SPEC.md](../todo/LIBRARY-RESOLUTION-SHADOW-SPEC.md) (the bare-name ladder this spec leaves intact), [MODULE-BOUNDARY-SPEC.md](../todo/MODULE-BOUNDARY-SPEC.md) (qualified spellings cross an import), [VFS-IMPORT-NOISE-BUG.md](../done/VFS-IMPORT-NOISE-BUG.md), [WASM-LSP-SPEC.md](../done/WASM-LSP-SPEC.md) §"Virtual file system", l4-ide #573, #575, #904, #906, #971, #1008.
 
+**Parked on 2026-12-04, and where its rulings are.**
+The drafts that build this proposal are parked until Legalese Cloud wants deploys that keep each file's folder: #748 (Stage 1, branch `feat/relative-imports`), #749 (the deploy tools, `fix/deploy-keeps-paths`, stacked on #748), #751 (Stage 3, `feat/relative-imports-root-form`, stacked on #748), #752 (Stage 2, `feat/relative-imports-wasm`, stacked on #748) and #819 (the service's bundle root, `fix/service-bundle-root`, split from #749).
+Parking them was decided by Claude on 2026-12-04, pending Meng's review, after #748 was measured at seven conflicting files against `unstable`.
+Meng's rulings RI1 to RI3 of 2026-11-05 (cards RI1 to RI3 of [Relative Imports Rulings](https://claude.ai/artifact/7C9Gxp4LzNfksB3w63CeH4), collection `relative-imports-1026`) are recorded in full, with every condition and Meng's notes, only on those branches: in this file's status list on `feat/relative-imports`, and under "Rulings" in `specs/as-built/import-resolution.md` on `fix/deploy-keeps-paths`.
+In one line each: RI1, option A, the deploy tools keep each file's folder in the zip; RI2, option A, `jl4-service` looks a bare `IMPORT` up from the top of the bundle; RI3, option A, the service change ships first, as its own pull request (#819), and the client changes stay drafts until Legalese Cloud runs a build that has #748 and that service change.
+On the same page Meng also marked three cards accept on 2026-11-05, with no note: C1, option A (a leading `/` spells an import from the project root); C2, option A (the nearest `l4-project.json` marks the project root); and C2b, option B (the search for that file stops at the first folder that holds a `.git`).
+Those three marks are in no file; the choices themselves are set out in §4.7 of this file on `feat/relative-imports-root-form`.
+The conditions printed on those three cards are not reproduced here, because the page was not read again for this change: the marks are as read from its store on 2026-11-05, when C3 to C6 and MI1 to MI3 were unmarked.
+
 **Evidence legend.** _read_ = read out of the named file at the named line; _tested_ = run in the scratchpad (`import-spec/exp1` to `exp3`, and `ontology/exp4` for the symlink case) on the installed binary; _not checked_ = said so, and nothing in the design rests on it.
 
 **Experiments and re-check.** The `exp*` and `lead-check` directories cited as _tested_ were scratch files and are not in this repository. Re-checked 2026-10-12 on `unstable` `2e54070e9`: `takeBaseName` is still at `Rules.hs:902` and `:935`, and §0 #4 reproduces (from `a/`, ``IMPORT `../b/mod` `` evaluates `a/mod.l4` and reports nothing).
