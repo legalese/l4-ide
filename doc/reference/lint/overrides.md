@@ -14,8 +14,13 @@ The file type-checks, every test that does not happen to hit that case passes, a
 It reads the override phrases a decision carries, finds the provision each one names, and checks that the decision actually _uses_ the decision that encodes that provision.
 It reports the ones that do not.
 
+`l4 lint` is L4's semantic linter: it checks what a file means, not how it is laid out, so it says nothing about style or indentation.
+Today it runs one check, the one this page describes.
+Its two findings are coded `lint/missing-conjunct` and `lint/override-unwired`, with the `lint/` prefix of the lint warnings `l4 check` prints.
+
 **Status (2026-10-30):** built, as `l4 lint FILE...`.
-The surface (a new verb, advisory by default) is **assumed, not ruled**: [SUBJECT-TO-NOTWITHSTANDING-SPEC §12.1](../../../specs/todo/SUBJECT-TO-NOTWITHSTANDING-SPEC.md) rules that the first build is a lint over the existing calls and says nothing about how it is invoked.
+The verb's name was ruled by Meng on 2026-12-03: it stays `l4 lint`, a semantic linter, and is not narrowed to the one check it runs today.
+The rest of the surface (advisory by default) is **assumed, not ruled**: [SUBJECT-TO-NOTWITHSTANDING-SPEC §12.1](../../../specs/todo/SUBJECT-TO-NOTWITHSTANDING-SPEC.md) rules that the first build is a lint over the existing calls and says nothing about how it is invoked.
 Meng's note at the head of §12.1 applies here too: this is temporary, to be revisited when the spec's keywords are built.
 
 ## A worked example
@@ -55,11 +60,11 @@ l4 lint overrides-forgotten.l4
 ```
 
 ```
-overrides-forgotten.l4:18: missing-conjunct: `s 5 — a licensee may trade`
+overrides-forgotten.l4:18: lint/missing-conjunct: `s 5 — a licensee may trade`
     says "subject to section 3" (read in @ref, text)
     but its body reaches none of: `s 3 — the premises are within 100 metres of a school`
 
-l4 lint: 1 file; findings: 1 missing-conjunct; set aside: none
+l4 lint: 1 file; findings: 1 lint/missing-conjunct; set aside: none
 ```
 
 The fix is the one the corpus already uses where it gets this right: have section 5 ask section 3, and negate the answer, because section 5 may apply only where section 3's bar does not.
@@ -111,18 +116,18 @@ Name your decisions that way and the lint can follow them; if you do not, it has
 Only the first two lines of this table are findings.
 The rest are shown with `--all`, and counted at the foot of every run.
 
-| what the report says  | what it means                                                                                                                                                                                                                                                                                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `missing-conjunct`    | **Finding.** "Subject to X" is in the decision's words. Decisions for X exist in this file. This decision reaches none of them, and none of them reaches it.                                                                                                                                                                                                       |
-| `override-unwired`    | **Finding.** "Notwithstanding X" (or "despite X") is in the decision's words. Decisions for X exist. Neither side calls the other, and no third decision calls both.                                                                                                                                                                                               |
-| `wired (…)`           | The edge is there: a direct call, a call through a helper decision, a call the other way round (the provision being overridden calls the prevailing one), or a third decision that calls both.                                                                                                                                                                     |
-| `target-not-encoded`  | No decision in this file is named for X, so there was nothing to call. Usually a choice of scope. Not a finding.                                                                                                                                                                                                                                                   |
-| `citation-only`       | The decision's whole body is one quotation of the statute, with no logic around it. It computes nothing, so it cannot answer where the override should have changed the answer. Not a finding. A run of quotations joined by `...` is not this: it answers `TRUE`, and is reported.                                                                                |
-| `self-reference`      | X is the provision this decision itself encodes ("this section is subject to section 114" inside section 114(4)); a name that ends "within s 114(4)" says which provision the decision encodes.                                                                                                                                                                    |
-| `unresolved-relative` | "Subsection (8)" or "paragraph (a)" of a decision whose name carries no provision number, so there is no section to read it against. The lint does not guess.                                                                                                                                                                                                      |
-| `external-instrument` | The provision is another instrument's ("section 15(d) of the Exchange Act"). Its decision, if there is one, is in another file.                                                                                                                                                                                                                                    |
-| `range`               | "Sections 6 to 8". Which of them the author meant is not the lint's to guess.                                                                                                                                                                                                                                                                                      |
-| `open-class`          | "Notwithstanding any other provision of this Act". No provision is named after the phrase, so no call could be checked. ("Subject to this Act and to section 6" is not this: a provision is named, and it is checked.) [SUBJECT-TO-NOTWITHSTANDING-SPEC §12.1](../../../specs/todo/SUBJECT-TO-NOTWITHSTANDING-SPEC.md) records that no static check reaches these. |
+| what the report says    | what it means                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lint/missing-conjunct` | **Finding.** "Subject to X" is in the decision's words. Decisions for X exist in this file. This decision reaches none of them, and none of them reaches it.                                                                                                                                                                                                       |
+| `lint/override-unwired` | **Finding.** "Notwithstanding X" (or "despite X") is in the decision's words. Decisions for X exist. Neither side calls the other, and no third decision calls both.                                                                                                                                                                                               |
+| `wired (…)`             | The edge is there: a direct call, a call through a helper decision, a call the other way round (the provision being overridden calls the prevailing one), or a third decision that calls both.                                                                                                                                                                     |
+| `target-not-encoded`    | No decision in this file is named for X, so there was nothing to call. Usually a choice of scope. Not a finding.                                                                                                                                                                                                                                                   |
+| `citation-only`         | The decision's whole body is one quotation of the statute, with no logic around it. It computes nothing, so it cannot answer where the override should have changed the answer. Not a finding. A run of quotations joined by `...` is not this: it answers `TRUE`, and is reported.                                                                                |
+| `self-reference`        | X is the provision this decision itself encodes ("this section is subject to section 114" inside section 114(4)); a name that ends "within s 114(4)" says which provision the decision encodes.                                                                                                                                                                    |
+| `unresolved-relative`   | "Subsection (8)" or "paragraph (a)" of a decision whose name carries no provision number, so there is no section to read it against. The lint does not guess.                                                                                                                                                                                                      |
+| `external-instrument`   | The provision is another instrument's ("section 15(d) of the Exchange Act"). Its decision, if there is one, is in another file.                                                                                                                                                                                                                                    |
+| `range`                 | "Sections 6 to 8". Which of them the author meant is not the lint's to guess.                                                                                                                                                                                                                                                                                      |
+| `open-class`            | "Notwithstanding any other provision of this Act". No provision is named after the phrase, so no call could be checked. ("Subject to this Act and to section 6" is not this: a provision is named, and it is checked.) [SUBJECT-TO-NOTWITHSTANDING-SPEC §12.1](../../../specs/todo/SUBJECT-TO-NOTWITHSTANDING-SPEC.md) records that no static check reaches these. |
 
 "Subject to" and "except as provided in" look forward: the provision yields, so its own body should ask the other.
 "Notwithstanding" and "despite" look back: the provision prevails.

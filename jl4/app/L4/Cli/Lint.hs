@@ -1,5 +1,8 @@
--- | @l4 lint FILE...@ — check that the override phrases a decision's prose
--- carries are honoured by the call graph.
+-- | @l4 lint FILE...@ — L4's semantic linter: it checks what a type-checked
+-- module means, not its style or layout. Today it runs one check, that the
+-- override phrases a decision's prose carries are honoured by the call graph;
+-- the verb's name was kept for checks of the same kind to join it (ruled by
+-- Meng 2026-12-03, recorded in L4-LINT-DESIGN.md).
 --
 -- A decision whose @\@ref@ says "Subject to section 6" must call the decision
 -- that encodes section 6, or the encoding answers @TRUE@ where its own opening

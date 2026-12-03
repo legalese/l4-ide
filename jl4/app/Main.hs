@@ -191,7 +191,7 @@ commandParser =
              (progDesc "Install a companion tool: `l4 install legalese` (the Legalese Cloud CLI)"))
       <> command "lint"
            (info (helper <*> (CmdLint <$> lintOptionsParser))
-             (progDesc "Check that the \"subject to\" and \"notwithstanding\" phrases a decision cites are honoured by the decisions it calls (advisory)"))
+             (progDesc "Semantic linter, advisory: it checks what a module means, not its style or layout. Today it runs one check: that the \"subject to\" and \"notwithstanding\" phrases a decision cites are honoured by the decisions it calls"))
 
     -- One subcommand per foreign notation (CLI-SURFACE-SPEC C1). Each was a
     -- top-level verb, or a `--to` value on `l4 export`, until 2026-09-24.

@@ -1530,16 +1530,19 @@ carried onto `unstable` on 2026-12-02 by a new pull request (neither merged when
 `jl4-core/src/L4/Lint/Override.hs`, the verb `jl4/app/L4/Cli/Lint.hs`, the page for readers
 `doc/reference/lint/overrides.md`. How it was checked: `jl4-core/test/OverrideLintSpec.hs` and
 `jl4/tests-cli/CliTest/Lint.hs`, `etc/verify-branch.sh --quick` green on #785's own branch (for the carry onto `unstable`, see its pull request), and two positive
-controls (deleting the `s 6(1)` call from a copy of the witness below gives `missing-conjunct`; deleting
-the `s 13(2)` call from a copy of `wills-act.l4` gives `override-unwired`). Run over the 61-file canon
+controls (deleting the `s 6(1)` call from a copy of the witness below gives `lint/missing-conjunct`; deleting
+the `s 13(2)` call from a copy of `wills-act.l4` gives `lint/override-unwired`). Run over the 61-file canon
 mirror it reports 12 mentions and no finding; the counts for the other trees are in #785's description, with a summary of the
 20-result hand check, and in the carry's pull request, re-taken on its head.
 
 **What §12.1 rules, and what the build chose.** The ruling is the lint and its oracle (the `@ref`
 prose and the identifier names); it is silent on how the lint is invoked. These were chosen in the
-build and are **assumed, not ruled**: the verb `l4 lint` (a name the draft RFC `L4-LINT-DESIGN.md`, of
-2026-06-29, also proposes, as `l4 lint [--fix]` for a general diagnostic and codemod layer; and `l4 check`
-already emits `lint/*` codes, which this verb does not run) and its flags (`--all`, `--json`,
+build. The verb's name is ruled: Meng kept `l4 lint` on 2026-12-03, as a semantic linter that runs
+this one check today and that later checks of the same kind can join (the name the draft RFC
+`L4-LINT-DESIGN.md`, of 2026-06-29, also proposes, as `l4 lint [--fix]`; the ruling, his words and the
+status note are recorded there), and its two findings are coded `lint/missing-conjunct` and
+`lint/override-unwired`, in the `lint/` namespace of `l4 check`'s own lint warnings. The rest are
+**assumed, not ruled**: the verb's flags (`--all`, `--json`,
 `--strict`; advisory by default, exit 0 whenever the lint ran, exit 1 whenever a file could not be
 checked); reading the quoted text in the decision's body as a third source (7 of the canon mirror's 12
 mentions can be read nowhere else); requiring a provision, written with its number, to be named in the

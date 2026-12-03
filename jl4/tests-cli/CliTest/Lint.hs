@@ -37,10 +37,10 @@ spec bin = do
     it "flags a \"Subject to section 6\" whose body calls no section 6 decision" $ do
       Output code sout _ <- runL4 bin ["lint", subjectToMissing]
       code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` (("lint-subject-to-missing.l4:11: missing-conjunct: `s 8(3) — probate may be granted`") `isInfixOf`)
+      sout `shouldSatisfy` (("lint-subject-to-missing.l4:11: lint/missing-conjunct: `s 8(3) — probate may be granted`") `isInfixOf`)
       sout `shouldSatisfy` ("says \"subject to section 6\" (read in @ref, text)" `isInfixOf`)
       sout `shouldSatisfy` ("but its body reaches none of: `s 6(1) — granted to more than 4 persons`" `isInfixOf`)
-      sout `shouldSatisfy` ("findings: 1 missing-conjunct" `isInfixOf`)
+      sout `shouldSatisfy` ("findings: 1 lint/missing-conjunct" `isInfixOf`)
 
     it "does not flag the same prose when the body calls the section 6 decision" $ do
       Output code sout _ <- runL4 bin ["lint", subjectToWired]
@@ -57,7 +57,7 @@ spec bin = do
     it "flags a \"Notwithstanding section 7\" that no call joins to section 7" $ do
       Output code sout _ <- runL4 bin ["lint", notwithstandingUnwired]
       code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("override-unwired: `s 9 — extensions may be granted`" `isInfixOf`)
+      sout `shouldSatisfy` ("lint/override-unwired: `s 9 — extensions may be granted`" `isInfixOf`)
       sout `shouldSatisfy` ("says \"notwithstanding section 7\"" `isInfixOf`)
 
     it "accepts the defeat idiom, where section 7 calls the prevailing section 9" $ do
@@ -80,11 +80,11 @@ spec bin = do
     it "lints several files in one run and totals them" $ do
       Output code sout _ <- runL4 bin ["lint", subjectToMissing, subjectToWired]
       code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("l4 lint: 2 files; findings: 1 missing-conjunct" `isInfixOf`)
+      sout `shouldSatisfy` ("l4 lint: 2 files; findings: 1 lint/missing-conjunct" `isInfixOf`)
 
     it "emits every mention as JSON with --json" $ do
       env <- jsonEnvelope bin ["lint", "--json", subjectToMissing]
-      show env `shouldSatisfy` ("\"outcome\",String \"missing-conjunct\"" `isInfixOf`)
+      show env `shouldSatisfy` ("\"outcome\",String \"lint/missing-conjunct\"" `isInfixOf`)
       show env `shouldSatisfy` ("\"finding\",Bool True" `isInfixOf`)
 
     it "fails on a file that does not typecheck, and counts it in the summary" $ do
@@ -106,8 +106,8 @@ spec bin = do
       let missing = fixtureDir </> "no-such-file.l4"
       Output code sout serr <- runL4 bin ["lint", subjectToMissing, missing, subjectToWired]
       code `shouldBe` ExitFailure 1
-      sout `shouldSatisfy` ("lint-subject-to-missing.l4:11: missing-conjunct: `s 8(3)" `isInfixOf`)
-      sout `shouldSatisfy` ("l4 lint: 3 files, 1 could not be checked; findings: 1 missing-conjunct" `isInfixOf`)
+      sout `shouldSatisfy` ("lint-subject-to-missing.l4:11: lint/missing-conjunct: `s 8(3)" `isInfixOf`)
+      sout `shouldSatisfy` ("l4 lint: 3 files, 1 could not be checked; findings: 1 lint/missing-conjunct" `isInfixOf`)
       length (filter ("no-such-file.l4" `isInfixOf`) (lines serr)) `shouldBe` 1
       serr `shouldSatisfy` (not . ("CallStack" `isInfixOf`))
 
@@ -119,8 +119,8 @@ spec bin = do
         writeFile (tmp </> "notes.txt") "not an l4 file"
         Output code sout _ <- runL4 bin ["lint", tmp]
         code `shouldBe` ExitSuccess
-        sout `shouldSatisfy` ("deep.l4:11: missing-conjunct: `s 8(3)" `isInfixOf`)
-        sout `shouldSatisfy` ("l4 lint: 2 files; findings: 1 missing-conjunct" `isInfixOf`)
+        sout `shouldSatisfy` ("deep.l4:11: lint/missing-conjunct: `s 8(3)" `isInfixOf`)
+        sout `shouldSatisfy` ("l4 lint: 2 files; findings: 1 lint/missing-conjunct" `isInfixOf`)
 
     it "says so, on one line, when a directory holds no .l4 file" $
       withSystemTempDirectory "l4-cli-test-lint-empty" \tmp -> do
@@ -139,6 +139,6 @@ spec bin = do
 
     it "gives each unchecked file a record in --json beside the records of the files it checked" $ do
       env <- jsonEnvelope bin ["lint", "--json", subjectToMissing, fixtureDir </> "no-such-file.l4"]
-      show env `shouldSatisfy` ("\"outcome\",String \"missing-conjunct\"" `isInfixOf`)
+      show env `shouldSatisfy` ("\"outcome\",String \"lint/missing-conjunct\"" `isInfixOf`)
       show env `shouldSatisfy` ("\"status\",String \"unchecked\"" `isInfixOf`)
       show env `shouldSatisfy` ("\"status\",String \"checked\"" `isInfixOf`)

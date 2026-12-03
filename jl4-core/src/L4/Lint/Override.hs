@@ -662,14 +662,18 @@ data Outcome
   | OpenClassTarget
   deriving stock (Show, Eq, Ord)
 
+-- | How an outcome is named in a report. The two findings carry the @lint/@
+-- prefix that @l4 check@'s own lint codes carry ('L4.Parser.AnnotationWarning'),
+-- so that one namespace holds every lint code whichever verb reports it; the
+-- census outcomes are descriptions, not codes, and stay bare.
 outcomeText :: Outcome -> Text
 outcomeText = \case
   Wired Direct     -> "wired (direct call)"
   Wired ViaHelper  -> "wired (through a helper)"
   Wired FromTarget -> "wired (the provision's decision calls this one)"
   Wired AtJoin     -> "wired (a third decision calls both)"
-  MissingConjunct  -> "missing-conjunct"
-  OverrideUnwired  -> "override-unwired"
+  MissingConjunct  -> "lint/missing-conjunct"
+  OverrideUnwired  -> "lint/override-unwired"
   TargetNotEncoded -> "target-not-encoded"
   CitationOnly     -> "citation-only"
   SelfReference    -> "self-reference"

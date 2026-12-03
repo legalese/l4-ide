@@ -139,7 +139,7 @@ spec = do
     it "flags a 'Subject to section 6' whose body calls no section 6 decision" do
       fs <- findingsOf missing
       map summary (filter (isFinding . (.outcome)) fs) `shouldBe`
-        ["s 8(3) — probate may be granted / subject to / s 6 / missing-conjunct"]
+        ["s 8(3) — probate may be granted / subject to / s 6 / lint/missing-conjunct"]
       map (.sources) fs `shouldBe` [[SrcRef, SrcText]]
       map (.candidates) fs `shouldBe` [["s 6(1) — granted to more than 4 persons"]]
     it "does not flag the same prose when the body calls the section 6 decision" do
@@ -147,23 +147,23 @@ spec = do
       map summary fs `shouldBe` ["s 8(3) — probate may be granted / subject to / s 6 / wired (direct call)"]
     it "does not take a call to another subsection of the section for the one named" do
       fs <- findingsOf subPartMismatch
-      map summary fs `shouldBe` ["s 8(3) — probate may be granted / subject to / s 6(2) / missing-conjunct"]
+      map summary fs `shouldBe` ["s 8(3) — probate may be granted / subject to / s 6(2) / lint/missing-conjunct"]
     it "follows a call through a helper" do
       fs <- findingsOf viaHelper
       map summary fs `shouldBe` ["s 8(3) — probate may be granted / subject to / s 6 / wired (through a helper)"]
     it "reads a phrase from the identifier name alone" do
       fs <- findingsOf nameOnly
       map (\f -> (summary f, f.sources)) fs `shouldBe`
-        [("s 8(3) — probate may be granted, subject to section 6 / subject to / s 6 / missing-conjunct", [SrcName])]
+        [("s 8(3) — probate may be granted, subject to section 6 / subject to / s 6 / lint/missing-conjunct", [SrcName])]
     it "reads a phrase from a string in the body alone" do
       fs <- findingsOf textOnly
       map (\f -> (f.outcome, f.sources)) fs `shouldBe` [(MissingConjunct, [SrcText])]
     it "resolves a relative subsection against the decision's own section" do
       fs <- findingsOf relative
-      map summary fs `shouldBe` ["s 29(7) — security / subject to / s 29(8) / missing-conjunct"]
+      map summary fs `shouldBe` ["s 29(7) — security / subject to / s 29(8) / lint/missing-conjunct"]
     it "reads \"paragraph (N)\" of an article as that article's own subdivision" do
       fs <- findingsOf paragraphOfArticle
-      map summary fs `shouldBe` ["Article 29(1) — the offence / subject to / art 29(2) / missing-conjunct"]
+      map summary fs `shouldBe` ["Article 29(1) — the offence / subject to / art 29(2) / lint/missing-conjunct"]
     it "does not guess a relative reference for a decision whose name carries no provision" do
       fs <- findingsOf relativeUnnamed
       map (.outcome) fs `shouldBe` [UnresolvedRelative]
@@ -179,7 +179,7 @@ spec = do
     it "flags a 'Notwithstanding section 7' that no call joins to section 7" do
       fs <- findingsOf notwithstandingUnwired
       map summary (filter (isFinding . (.outcome)) fs) `shouldBe`
-        ["s 9 — extensions may be granted / notwithstanding / s 7 / override-unwired"]
+        ["s 9 — extensions may be granted / notwithstanding / s 7 / lint/override-unwired"]
     it "accepts the defeat idiom: section 7 calling the prevailing provision" do
       fs <- findingsOf notwithstandingDefeat
       map summary fs `shouldBe` ["s 9 — extensions may be granted / notwithstanding / s 7 / wired (the provision's decision calls this one)"]
@@ -194,11 +194,11 @@ spec = do
       map (.outcome) (filter ((== PhSubjectTo) . (.phrase)) fs) `shouldBe` [MissingConjunct]
     it "judges a Part named after the phrase" do
       fs <- findingsOf partMissing
-      map summary fs `shouldBe` ["s 12 — a person may inherit / subject to / part 3 / missing-conjunct"]
+      map summary fs `shouldBe` ["s 12 — a person may inherit / subject to / part 3 / lint/missing-conjunct"]
     it "reads a phrase that a citation splits over two @ref lines" do
       fs <- findingsOf splitRef
       map (\f -> (summary f, f.sources)) fs `shouldBe`
-        [("s 9 — extensions may be granted / notwithstanding / s 7 / override-unwired", [SrcRef])]
+        [("s 9 — extensions may be granted / notwithstanding / s 7 / lint/override-unwired", [SrcRef])]
     it "reports an open-class target and does not judge it" do
       fs <- findingsOf openClass
       map (.outcome) fs `shouldBe` [OpenClassTarget]
