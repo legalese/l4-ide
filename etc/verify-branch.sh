@@ -23,9 +23,12 @@
 #     --serial       run the test suites one after another. The default runs them at
 #                    the same time, after one serial build of all of them, because
 #                    two cabal processes that BUILD in one worktree corrupt each
-#                    other (CLAUDE.md §2.1) while processes that only run built
-#                    test binaries do not. Use --serial to tell a failure caused by
-#                    the suites running together from one that is not.
+#                    other (CLAUDE.md §2.1). A `cabal test` of a suite that was just
+#                    built should have nothing to compile (nothing here checks it),
+#                    and that several are safe together is what two full runs showed
+#                    (CLAUDE.md §3.0), not a proof; l4-cli-test itself calls `cabal
+#                    list-bin`. Use --serial to tell a failure caused by the suites
+#                    running together from one that is not.
 #     --base <ref>   what to diff against for changed-file checks and commit
 #                    trailers. Default origin/unstable.
 #
@@ -154,8 +157,16 @@ KEPT=()
 # The probes below run copies of the built binaries, kept here and always removed.
 PROBEDIR=$(mktemp -d "${TMPDIR:-/tmp}/verify-branch-probe.XXXXXX") \
   || { echo "FATAL: cannot create a probe directory" >&2; exit 2; }
-# On any exit, Ctrl-C included, the log directory goes unless a failed suite's log is in it.
-cleanup() { rm -rf "$PROBEDIR"; [ "${#KEPT[@]}" -gt 0 ] || rm -rf "$LOGDIR"; }
+# The suites and the static checks run in the background, and a background job in a script ignores
+# Ctrl-C and survives a TERM sent to the script alone: left alone it would go on writing into the
+# directory removed below, and a rerun would start a build beside it. So on any exit every job still
+# running is stopped, with everything it started, by PID and never by name (other sessions share `cabal`).
+descendants() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do descendants "$c"; echo "$c"; done; }
+stop_jobs() { local j; for j in $(jobs -p); do kill "$j" $(descendants "$j") 2>/dev/null; done; return 0; }
+# On any exit, Ctrl-C included, the jobs stop, and the log directory goes unless a failed suite's log is in it.
+# Signals are ignored while it runs, so that a second Ctrl-C cannot cut it short. A job that ignores TERM would
+# outlive the script: there is no escalation to KILL.
+cleanup() { trap '' INT TERM; stop_jobs; rm -rf "$PROBEDIR"; [ "${#KEPT[@]}" -gt 0 ] || rm -rf "$LOGDIR"; }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -181,7 +192,8 @@ suite_start() { # suite_start <cabal test target | jl4-test:<slice>>
 }
 # jl4-test as four processes, chosen by hspec example path. Whatever the three named slices do not select
 # lands in "rest", so no example is missed; the example counts are checked against hspec's own count below.
-# Measured on nye (10 cores), each alone, 2026-12-02: 602 s for one process, and 77, 78, 281 and 288 s for the four slices
+# Measured on nye (10 cores), 2026-12-02, one at a time and with no check that the host was quiet: 602 s for one
+# process, and 77, 78, 281 and 288 s for the four slices
 # (canon, ok files outside canon, prettyLayout, everything else); the carried change recorded 299 s against 663-679 s earlier, with no date.
 shard_opts() { # shard_opts <slice> sets SHARD_OPTS
   case "$1" in
@@ -273,8 +285,9 @@ build_suites() { # build_suites <cabal target>...
   return 1
 }
 
-# The checks below read files and run node or git; none of them touches cabal or the
-# built binaries, so they can run while the test suites do (see the gate section).
+# The checks below read files and run node or git, so they can run while the test suites do (see
+# the gate section). One of them can reach cabal: with no copy of this worktree's own `l4` and none on
+# PATH, doc/test-docs.sh asks `cabal list-bin jl4:l4` itself (doc/test-docs.sh:361-365), beside the suites.
 static_checks() {
   step "check-corpus-goldens" bash -c "cd '$WT' && node etc/check-corpus-goldens.mjs"
 
@@ -377,16 +390,18 @@ else
     case " ${targets[*]-} " in *" jl4-test "*)
       JL4_TEST_BIN=$(cd "$WT" && cabal list-bin jl4-test 2>/dev/null)
       # hspec's own count of the examples, to hold the four slices against.
-      JL4_TEST_COUNT=$( [ -x "$JL4_TEST_BIN" ] && cd "$WT/jl4" && env jl4_datadir="$WT/jl4" jl4_core_datadir="$WT/jl4-core" "$JL4_TEST_BIN" --dry-run 2>&1 | grep -E '^[0-9]+ examples' | tail -1 | cut -d' ' -f1)
+      JL4_TEST_COUNT=$( [ -x "$JL4_TEST_BIN" ] && cd "$WT/jl4" && env jl4_datadir="$WT/jl4" jl4_core_datadir="$WT/jl4-core" "$JL4_TEST_BIN" --dry-run 2>&1 | grep -E '^[0-9]+ examples?' | tail -1 | cut -d' ' -f1)
       ;; esac
     if case " ${targets[*]-} " in *" jl4-test "*) [ -z "$JL4_TEST_COUNT" ] ;; *) false ;; esac; then
       RESULTS+=("FAIL  jl4-test: no built binary or no example count from --dry-run ($JL4_TEST_BIN)"); FAILED=1
     else
       # On a host with fewer than 8 cores the jl4-test slices run AFTER the other suites, not beside them:
-      # on lhs (4 cores, Intel N150) four slices beside jl4-service-test starved its batch examples, which
-      # run 40 half-second cases through one capability against a 30-second HTTP timeout, and three of them
-      # failed in all four full-gate runs. nice -n 10 on the slices did not help (the load average stayed
-      # near 3.5 of 4), so the cause is not CPU share alone. On 8 or more cores everything starts together.
+      # on lhs (4 cores, Intel N150), in October, four slices beside jl4-service-test starved its batch
+      # examples (forty cases through one capability, then against a fixed 30-second HTTP timeout), and
+      # three of them failed in all four full-gate runs. nice -n 10 on the slices did not help (the load
+      # average stayed near 3.5 of 4), so the cause is not CPU share alone. Since 2026-11-25 (8a59a7f56)
+      # those examples take their limits from the machine, and this rule has not been re-measured since.
+      # On 8 or more cores everything starts together.
       CORES=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
       for phase in 1 2; do
         SUITE_PIDS=""
@@ -397,11 +412,11 @@ else
         # shellcheck disable=SC2086
         [ -z "$SUITE_PIDS" ] || wait $SUITE_PIDS
       done
-      [ "$CORES" -lt 8 ] && note "jl4-test slices ran after the other suites ($CORES cores; they run beside them from 8)"
+      [ "$CORES" -lt 8 ] && [ -n "$JL4_TEST_COUNT" ] && note "jl4-test slices ran after the other suites ($CORES cores; they run beside them from 8)"
       if [ -n "$JL4_TEST_COUNT" ]; then
         SLICED=0
         for sl in canon oknotcanon prettylayout rest; do
-          n=$(grep -E '^[0-9]+ examples' "$LOGDIR/jl4-test:$sl.log" 2>/dev/null | tail -1 | cut -d' ' -f1); SLICED=$((SLICED + ${n:-0}))
+          n=$(grep -E '^[0-9]+ examples?' "$LOGDIR/jl4-test:$sl.log" 2>/dev/null | tail -1 | cut -d' ' -f1); SLICED=$((SLICED + ${n:-0}))
           # `rest` takes whatever the three named slices do not, so a --match that stops naming a group
           # in jl4/tests/Main.hs would leave the counts adding up and the speed-up gone, unseen.
           if [ "${n:-0}" = 0 ] && [ "$sl" != rest ]; then
