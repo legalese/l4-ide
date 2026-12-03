@@ -16,6 +16,7 @@
 `local hour of` with 2026-03-08T03:00:00-05:00[America/Chicago] is equal to 3
 `local hour of` with 2037-07-01T23:00:00-05:00[America/Chicago] is equal to 23
 `local hour of` with 2037-12-31T17:59:59-06:00[America/Chicago] is equal to 17
+`local hour of` with 2038-01-01T10:59:59+11:00[Australia/Sydney] is equal to 10
 `local hour of` with 2040-07-01T23:00:00+08:00[Asia/Singapore] is equal to 23
 `zone of` with 2040-07-01T23:00:00+08:00[Asia/Singapore] is equal to Asia/Singapore
 `local hour of` with 2045-01-01T23:00:00+09:00[Asia/Tokyo] is equal to 23
@@ -27,6 +28,10 @@
 `read` with 1900-01-01T00:00:00+06:55[Asia/Singapore] is equal to `NOTHING`
 `read` with 2026-03-08T02:30:00-06:00[America/Chicago] is equal to `NOTHING`
 `read` with 2026-03-08T02:30:00-05:00[America/Chicago] is equal to `NOTHING`
+`read` with 2026-03-08T05:00:00+00:00[America/Chicago] is equal to `NOTHING`
+`read` with 2026-11-01T03:00:00+00:00[America/Chicago] is equal to `NOTHING`
+`read` with 2026-11-01T01:30:00+00:00[America/Chicago] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00-00:00[America/Chicago] is equal to `NOTHING`
 `read` with 2026-07-01T23:00:00+08:00[Nowhere/Land] is equal to `NOTHING`
 `read` with 2026-07-01T23:00:00+08:00[asia/singapore] is equal to `NOTHING`
 `read` with 2026-07-01T23:00:00+08:00[] is equal to `NOTHING`
@@ -37,6 +42,7 @@
 `read` with 2026-07-01T23:00:00+08:00[Asia/Singapore][u-ca=gregory] is equal to `NOTHING`
 `read` with 2026-07-01T23:00:00+08:00 [Asia/Singapore] is equal to `NOTHING`
 `read` with 2037-12-31T18:00:00-06:00[America/Chicago] is equal to `NOTHING`
+`read` with 2038-01-01T11:00:00+11:00[Australia/Sydney] is equal to `NOTHING`
 `read` with 2038-07-01T23:00:00-05:00[America/Chicago] is equal to `NOTHING`
 `read` with 2038-07-01T23:00:00-06:00[America/Chicago] is equal to `NOTHING`
 `read` with 2040-07-01T04:00:00Z[America/Chicago] is equal to `NOTHING`
@@ -47,6 +53,10 @@
 `decode` with "1900-01-01T00:00:00+06:55[Asia/Singapore]"
 `decode` with "2026-03-08T02:30:00-06:00[America/Chicago]"
 `decode` with "2026-03-08T02:30:00-05:00[America/Chicago]"
+`decode` with "2026-03-08T05:00:00+00:00[America/Chicago]"
+`decode` with "2026-11-01T03:00:00+00:00[America/Chicago]"
+`decode` with "2026-11-01T01:30:00+00:00[America/Chicago]"
+`decode` with "2026-07-01T23:00:00-00:00[America/Chicago]"
 `decode` with "2026-07-01T23:00:00+08:00[Nowhere/Land]"
 `decode` with "2026-07-01T23:00:00+08:00[asia/singapore]"
 `decode` with "2026-07-01T23:00:00+08:00[../../etc/hosts]"

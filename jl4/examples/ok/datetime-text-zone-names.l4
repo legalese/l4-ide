@@ -5,11 +5,13 @@
 -- that "23:00 local" is still 23:00 local in January, when the offset is -06:00.
 -- A bare local time with a name and no offset is refused: a clock change makes
 -- such a time occur twice, or not at all.
--- The time zone library lists no clock change after 2037 and keeps the offset
--- of the end of 2037 for ever after, which is wrong for a zone that still
--- changes its clocks. A name of such a zone is refused for an instant from 2038
--- on, with a message that says so; a zone that does not change its clocks is
--- read as before.
+-- The time zone library cannot be relied on after 2037: for most zones it lists
+-- no clock change after 2037 and keeps the offset of the end of 2037, which is
+-- wrong for a zone that still changes its clocks. A name of such a zone is
+-- refused for an instant from 2038-01-01Z on, with a message that says so; a
+-- zone that does not change its clocks is read as before. The refusal does not
+-- make local time after 2037 right in a zone that changes its clocks: a zone
+-- given by TIMEZONE IS or DATETIME_FROM_DTZ has the same data.
 -- TODATETIME answers NOTHING for every refusal. JSONDECODE of a DATETIME stops
 -- with the reason, so the #EVAL lines at the end show which reason fired for
 -- each kind of refusal, and the golden pins each message.
@@ -78,6 +80,10 @@ GIVETH A DATETIME
 #ASSERT `local hour of` "2037-07-01T23:00:00-05:00[America/Chicago]" EQUALS 23
 #ASSERT `local hour of` "2037-12-31T17:59:59-06:00[America/Chicago]" EQUALS 17
 
+-- The limit is on the UTC instant: this Sydney text is local time on 1 January 2038, and
+-- the instant is the last second of 2037. Its next second is refused.
+#ASSERT `local hour of` "2038-01-01T10:59:59+11:00[Australia/Sydney]" EQUALS 10
+
 -- A zone that does not change its clocks is read after 2037 as before
 #ASSERT `local hour of` "2040-07-01T23:00:00+08:00[Asia/Singapore]" EQUALS 23
 #ASSERT `zone of` "2040-07-01T23:00:00+08:00[Asia/Singapore]" EQUALS "Asia/Singapore"
@@ -95,6 +101,13 @@ GIVETH A DATETIME
 -- Refused: a local time the clocks skip, whichever offset is written
 #ASSERT `read` "2026-03-08T02:30:00-06:00[America/Chicago]" EQUALS NOTHING
 #ASSERT `read` "2026-03-08T02:30:00-05:00[America/Chicago]" EQUALS NOTHING
+-- Refused: an offset that is not the zone's, for a local time that exists, on the day the
+-- clocks go forward and on the day they go back, and for the hour that occurs twice
+#ASSERT `read` "2026-03-08T05:00:00+00:00[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2026-11-01T03:00:00+00:00[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2026-11-01T01:30:00+00:00[America/Chicago]" EQUALS NOTHING
+-- Refused: the offset -00:00, which is read as 0, as any other offset is checked
+#ASSERT `read` "2026-07-01T23:00:00-00:00[America/Chicago]" EQUALS NOTHING
 
 -- Refused: a name the time zone database does not list, however it is spelt
 #ASSERT `read` "2026-07-01T23:00:00+08:00[Nowhere/Land]" EQUALS NOTHING
@@ -112,6 +125,7 @@ GIVETH A DATETIME
 -- Refused from 2038 on: a zone that still changes its clocks, whichever way its offset is written,
 -- since the library would give it the offset of the end of 2037 in summer as well
 #ASSERT `read` "2037-12-31T18:00:00-06:00[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2038-01-01T11:00:00+11:00[Australia/Sydney]" EQUALS NOTHING
 #ASSERT `read` "2038-07-01T23:00:00-05:00[America/Chicago]" EQUALS NOTHING
 #ASSERT `read` "2038-07-01T23:00:00-06:00[America/Chicago]" EQUALS NOTHING
 #ASSERT `read` "2040-07-01T04:00:00Z[America/Chicago]" EQUALS NOTHING
@@ -126,6 +140,14 @@ GIVETH A DATETIME
 -- a local time the clocks skip, from either side
 #EVAL `decode` "\"2026-03-08T02:30:00-06:00[America/Chicago]\""
 #EVAL `decode` "\"2026-03-08T02:30:00-05:00[America/Chicago]\""
+-- a local time that exists, on the day the clocks go forward and on the day they go back:
+-- the message says the zone's offset, and not that the time does not exist
+#EVAL `decode` "\"2026-03-08T05:00:00+00:00[America/Chicago]\""
+#EVAL `decode` "\"2026-11-01T03:00:00+00:00[America/Chicago]\""
+-- the hour that occurs twice, with an offset that is neither of its two
+#EVAL `decode` "\"2026-11-01T01:30:00+00:00[America/Chicago]\""
+-- the offset as the text wrote it
+#EVAL `decode` "\"2026-07-01T23:00:00-00:00[America/Chicago]\""
 -- a name the database does not list
 #EVAL `decode` "\"2026-07-01T23:00:00+08:00[Nowhere/Land]\""
 #EVAL `decode` "\"2026-07-01T23:00:00+08:00[asia/singapore]\""

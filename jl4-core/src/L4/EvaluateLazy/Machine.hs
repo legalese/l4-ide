@@ -9636,55 +9636,90 @@ parseDatetimeZoned raw = case splitZoneName (Text.strip raw) of
                  Left $ refused $ "'" <> name <> "' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it."
                Just tz
                  | seconds >= endOf2037, zoneDataEndsEarly tz ->
-                     Left $ refused $ "the time zone data this program carries lists the clock changes of " <> name
-                       <> " only up to the end of 2037, so it cannot say what the zone's offset is after that. Write the time with its offset and no zone name, or with Z."
+                     Left $ refused $ "the time zone data this program carries cannot be relied on after 2037 for " <> name
+                       <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
+                       <> " The program cannot work out local time in this zone after 2037 however the zone is given."
                  | Just given <- written
-                 , let actual = TZ.diffForPOSIX tz seconds
-                 , given * 60 /= actual ->
-                     Left $ refused $ offsetRefusal tz name seconds (given * 60) actual
+                 , given * 60 /= TZ.diffForPOSIX tz seconds ->
+                     Left $ refused $ offsetRefusal tz name utc (given * 60) (writtenOffset core)
                  | otherwise -> Right (utc, Just name)
   where
     refused why = "Could not parse datetime string '" <> raw <> "': " <> why
     bracketFormat = "Could not parse datetime string '" <> raw <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]"
 
--- | Why the offset a text wrote, @given@ seconds, is not the zone's, @actual@
--- seconds, at the instant @seconds@ (POSIX). Three cases, so that the advice
--- does not send the writer round in a circle:
+-- | Why the offset a text wrote (@written@ as it wrote it, @given@ seconds) is
+-- not the zone's at the instant @utc@. The diagnosis is of the local time the
+-- text writes, its own clock reading, and not of the instant: the writer meant
+-- that clock reading, with the wrong offset. The zone has, for it,
 --
--- * the zone's offset then has seconds (Singapore before 1901 was @+06:55:25@),
---   which an offset in the text cannot carry;
--- * the local time the text writes does not exist in the zone, because the
---   clocks go forward over it, and no offset would make it exist;
--- * otherwise the offset the zone has then is the one to write.
-offsetRefusal :: TZ.TZ -> Text -> Int64 -> Int -> Int -> Text
-offsetRefusal tz name seconds given actual
-  | actual `mod` 60 /= 0 =
-      "the offset of " <> name <> " at that time is " <> offsetText actual
+-- * no time at all, because the clocks go forward over it, and no offset would
+--   make it exist;
+-- * two, because the clocks go back over it, and the offset says which is meant;
+-- * one, and that is the offset to write, unless it has seconds (Singapore
+--   before 1901 was @+06:55:25@), which an offset in the text cannot carry.
+--
+-- Each is said as what it is, so that the advice does not send the writer
+-- round in a circle, and does not call a local time that exists one that
+-- does not.
+offsetRefusal :: TZ.TZ -> Text -> UTCTime -> Int -> Text -> Text
+offsetRefusal tz name utc given written = case TZ.localTimeToUTCFull tz clockReading of
+  TZ.LTUNone _ _ ->
+    "that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has."
+  TZ.LTUUnique u _
+    | hasSeconds (offsetAt u) -> secondsRefusal (offsetAt u)
+    | otherwise ->
+        "the offset " <> written <> " is not the offset of " <> name
+          <> " at that time, which is " <> offsetText (offsetAt u)
+          <> ". Write the offset the zone has at that time, or leave the zone name out."
+  TZ.LTUAmbiguous u1 u2 _ _
+    | hasSeconds (offsetAt u1) -> secondsRefusal (offsetAt u1)
+    | hasSeconds (offsetAt u2) -> secondsRefusal (offsetAt u2)
+    | otherwise ->
+        "the offset " <> written <> " is not an offset of " <> name
+          <> " at that time: the clocks go back over it, so it occurs twice, at " <> offsetText (offsetAt u1)
+          <> " and " <> offsetText (offsetAt u2) <> ". Write one of them, or leave the zone name out."
+  where
+    clockReading = Time.utcToLocalTime Time.utc (Time.addUTCTime (fromIntegral given) utc)
+    offsetAt u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
+    hasSeconds o = o `mod` 60 /= 0
+    secondsRefusal o =
+      "the offset of " <> name <> " at that time is " <> offsetText o
         <> ", which has seconds, and an offset in the text cannot carry them. Leave the zone name out."
-  | TZ.diffForPOSIX tz (seconds + fromIntegral (given - actual)) /= actual =
-      "that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has."
-  | otherwise =
-      "the offset " <> offsetText given <> " is not the offset of " <> name
-        <> " at that time, which is " <> offsetText actual
-        <> ". Write the offset the zone has at that time, or leave the zone name out."
+
+-- | The offset a text wrote, as written (@-00:00@, @+0800@), for a message: the
+-- sign and what follows the last @+@ or @-@. @-00:00@ is read as the offset 0,
+-- so it would otherwise come back as @+00:00@.
+writtenOffset :: Text -> Text
+writtenOffset t = case Text.unsnoc rest of
+  Just (_, sign) -> Text.cons sign digits
+  Nothing        -> digits
+  where
+    digits = Text.takeWhileEnd (\c -> c /= '+' && c /= '-') t
+    rest = Text.dropEnd (Text.length digits) t
 
 -- | POSIX seconds of 2038-01-01T00:00:00Z.
 endOf2037 :: Int64
 endOf2037 = 2145916800
 
--- | Whether the time zone library's data for the zone stops short of the zone's
--- rules. The library lists no clock change after 2037 and keeps the offset it
--- has at the end of 2037 for ever after. A zone that still changes its clocks
--- (Chicago, London, Sydney) has a change during 2037, so from 2038 the library
--- gives it the wrong offset for part of every year: July 2040 in Chicago comes
--- out as @-06:00@. A zone with no change in 2037 (Singapore, Tokyo, UTC) is
--- right after 2037 as it is before. Measured over all 597 zones of the
--- library's list: 201 change during 2037, and for every one of the 597 the
--- offset at 2100-01-01 is the offset at the end of 2037.
+-- | Whether the time zone library's data for the zone cannot be relied on after
+-- 2037. For most zones the library lists no clock change after 2037 and keeps
+-- the offset it has at the end of 2037 for every later time. A zone that still
+-- changes its clocks (Chicago, London, Sydney) has a change during 2037, so
+-- from 2038 the library gives it the wrong offset for part of every year: July
+-- 2040 in Chicago comes out as @-06:00@. A zone with no change in 2037
+-- (Singapore, Tokyo, UTC) is right after 2037 as it is before.
+--
+-- Measured over all 597 zones of the library's list, every day from 2038-01-01
+-- to 2100-01-01: 201 zones change during 2037; of the rest, none changes after
+-- it; and 593 of the 597 keep the end-2037 offset on every one of those days.
+-- The four that do not (Africa/Casablanca, Africa/El_Aaiun, Asia/Gaza,
+-- Asia/Hebron) list some later changes, which cannot be relied on either, and
+-- all four change during 2037, so this answers True for them too.
 zoneDataEndsEarly :: TZ.TZ -> Bool
 zoneDataEndsEarly tz = or (zipWith (/=) offsets (drop 1 offsets))
   where
-    offsets = [ TZ.diffForPOSIX tz t | t <- [startOf2037, startOf2037 + 86400 .. endOf2037 - 1] ]
+    -- a sample a day through 2037, and the last second of it
+    offsets = [ TZ.diffForPOSIX tz t | t <- [startOf2037, startOf2037 + 86400 .. endOf2037 - 1] ++ [endOf2037 - 1] ]
     startOf2037 = 2114380800
 
 -- | The text split at its last @[@: what comes before, and what is inside the

@@ -71,18 +71,23 @@ This is RFC 9557, the extension of RFC 3339 made for this purpose.
 These are refused, with NOTHING from `Datetime` and `TODATETIME` and a message from `JSONDECODE`:
 
 - An offset that is not the zone's offset at that time, to the second, as in `"2026-07-01T23:00:00-06:00[America/Chicago]"`.
-  The message gives the offset the zone has then.
-  A zone can have had an offset with seconds in it, as Singapore did before 1901 (`+06:55:25`), which the text cannot write, so such a time is read without the name.
+  The message says which of three things is true of the local time the text writes: the zone has one offset then, and the message gives it; the clocks go back over it, so it occurs twice, and the message gives both offsets; or the clocks go forward over it, so it does not exist.
+  A zone can have had an offset with seconds in it, as Singapore did before 1901 (`+06:55:25`), which the text cannot write, so such a time is refused, and the message says to write it without the name.
 - A name the time zone database does not list, or lists spelt another way: `[Nowhere/Land]`, `[asia/singapore]`, `[]`. A name is looked up in the database only, so a path such as `[../../etc/hosts]` is just an unknown name.
 - A name with no offset, as in `"2026-07-01T23:00:00[Asia/Singapore]"`. On the night the clocks go back such a time occurs twice, and on the night they go forward not at all, so the text does not fix an instant.
 - An offset inside the brackets, such as `[+08:00]`, a space before the bracket, and anything after the first bracket, such as RFC 9557's `[u-ca=gregory]` tag.
-- A time from 2038 on, for a zone that still changes its clocks, such as `"2038-07-01T23:00:00-05:00[America/Chicago]"`: see the next paragraph.
+- A time from 2038-01-01Z on (the test is on the UTC instant, whatever local date the text writes), for a zone that still changes its clocks, such as `"2038-07-01T23:00:00-05:00[America/Chicago]"`: see the next paragraph.
 
-The time zone data in the program lists no clock change after 2037, and keeps the offset the zone has at the end of 2037 for every later time.
-For a zone that still changes its clocks, such as `America/Chicago`, `Europe/London` or `Australia/Sydney`, that is the wrong offset for part of every year, so the program cannot say what the zone's offset is in 2038 or later, and it refuses the name rather than keep a wrong local time.
-The message says so and says what to write: the time with its offset and no name, or with `Z`.
+The time zone data in the program cannot be relied on after 2037.
+For 593 of its 597 zones it lists no clock change after 2037, and keeps the offset the zone has at the end of 2037 for every later time.
+The other four (`Africa/Casablanca`, `Africa/El_Aaiun`, `Asia/Gaza` and `Asia/Hebron`) list some later changes, which cannot be relied on either.
+For a zone that still changes its clocks, such as `America/Chicago`, `Europe/London` or `Australia/Sydney`, the offset of the end of 2037 is the wrong offset for part of every year.
+So local time after 2037 is wrong in such a zone wherever the zone comes from: a name in the text, the document's `TIMEZONE IS` line, or the zone given to `DATETIME_FROM_DTZ`.
+In a document with `TIMEZONE IS "America/Chicago"`, `"2040-07-01T23:00:00-05:00"` is read as 22:00 local, and `DATETIME_FROM_DTZ` for 23:00 on 1 July 2040 in `America/Chicago` comes out as `-0600`.
+A name in the text can do one thing about it, and does: from 2038-01-01Z it refuses the name of such a zone, so that the reader does not check the offset you wrote against the wrong data, accept a wrong offset, or tell you to write one.
+The message says what to write: the time with its offset and no name, or with `Z`.
+That gives the right instant, and it does not make local time after 2037 right in any zone the program applies, however the zone is given.
 A zone that does not change its clocks, such as `Asia/Singapore`, `Asia/Tokyo` or `Etc/UTC`, is read after 2037 as before, and its offset is still checked.
-The same data answers `DATETIME_FROM_DTZ`, which does not refuse: for a zone that still changes its clocks it gives the offset of the end of 2037 all year, so July 2040 in `America/Chicago` comes out as `-0600`.
 
 The name is read and not written back.
 `JSONENCODE` writes a DATETIME in UTC, so `"2026-07-01T23:00:00+08:00[Asia/Singapore]"` comes out as `"2026-07-01T15:00:00Z"`: the instant survives and the name does not.
@@ -91,8 +96,11 @@ A rule that needs the zone has to take it from the DATETIME while it is still in
 `Datetime` text `tz` keeps the clock reading the text has in its own zone, the zone it names or else the document's, and puts that reading in `tz`.
 `Datetime "2026-07-01T23:00:00-05:00[America/Chicago]" "Asia/Tokyo"` is 23:00 in Tokyo, and `Datetime "2026-07-02T04:00:00Z" "Asia/Tokyo"` in a document with no `TIMEZONE IS` line is 04:00 in Tokyo.
 
-A request to a deployed function reads a DATETIME in its body by a separate, narrower rule of the service's own, which takes `Z` and does not read an offset or a bracketed zone name.
-Everything above is the rule of `Datetime`, `TODATETIME` and `JSONDECODE`.
+A request to a deployed function does not always read a DATETIME in its body by the rule on this page.
+A request that holds `{}` anywhere or `null` inside a record or list, a function with a DEONTIC result, and a function whose module did not precompile convert a DATETIME input with `TODATETIME`, so they read everything on this page, a bracketed zone name included.
+Any other request reads it with a reader of the service's own, which takes `Z`, and a zone name after a space such as `"2026-07-01 23:00:00 America/Chicago"`, a bare local time that this page refuses.
+That reader does not read an offset or a bracketed zone name.
+Everything above this paragraph is the rule of `Datetime`, `TODATETIME` and `JSONDECODE`.
 
 ## Reading a DATETIME
 
