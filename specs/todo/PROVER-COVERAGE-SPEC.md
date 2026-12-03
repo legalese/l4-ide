@@ -382,6 +382,11 @@ Reading it:
 - `Prove.hs:208-210` records that cvc5 1.4.2 reads every script of these fixtures (measured 2026-11-25). Which cvc5 first reads the tester was not measured, and no cvc5 newer than 1.1.2 was tried.
 - R-V6 asks the emitted text to be "portable", and means by it "no z3-specific tactics" (`VERIFICATION-BACKEND-LOWERING-SPEC.md:390-391`). `(_ is C)` is the SMT-LIB 2.6 spelling of a datatype tester (from the standard, not checked against cvc5's source), so this is not shown to be a breach of R-V6: it is a gap in an old cvc5, and whether the script or the old parser should change is not decided here.
 
+_Update 2026-12-03._
+The cvc5 1.1.2 failure above was fixed on `unstable` by legalese/l4-ide#932 (merged 2026-12-03, `9d62182cc`), which writes the constructor in the tester bare, as a simple symbol.
+The measurements are #932's own, not mine, on cvc5 1.1.2 and z3 4.8.12: `l4 prove --solver cvc5` on its fixture `ctor-names.l4` gives `proved` and `refuted`, with the counterexample read back, as z3 does, and the 61 `l4 prove` CLI tests pass, the real-cvc5 ones included; on an earlier version of that commit, with the lowering it merged, the records fixture gave `proved` and `refuted` under cvc5.
+The sentence above that which cvc5 first reads the tester was not measured is unchanged: #932 measured cvc5 1.1.2 only.
+
 ## 4. Loud against silent, consolidated
 
 A failure that errors teaches; the ones that return a wrong answer with exit 0 are where the words go.
