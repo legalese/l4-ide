@@ -373,6 +373,8 @@ DECIDE `is an adult` IF age >= 18
 #ASSERT NOT `is an adult` 12
 ```
 
+A plain `#EVAL` or `#ASSERT` that read a name which took its [`TYPICALLY`](../types/TYPICALLY.md#beside-an-answer) default names it in a `NOTE:` line after its answer, with the value it took.
+
 **Example:** [directive-example.l4](directive-example.l4)
 
 ### #EVALTRACE
@@ -395,6 +397,7 @@ For `both p q MEANS p AND q`, `#EVALTRACE both TRUE FALSE` shows:
 
 A first operand written as plain `TRUE` or `FALSE` is not shown, since its value is already in the source: `#EVALTRACE TRUE AND FALSE` is `┌ TRUE AND FALSE`, `├ FALSE`, `└ FALSE`.
 `UNLESS` appears as what it means, so `p UNLESS q` shows as `p AND (NOT q)`.
+A name that took its [`TYPICALLY`](../types/TYPICALLY.md#in-a-trace) default is shown, where it was read, with the line the default was written on.
 
 **Syntax:**
 

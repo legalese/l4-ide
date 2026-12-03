@@ -190,6 +190,7 @@ library
     L4.Lint.AndOrDepth
     L4.Lint.NotReach
     L4.Lint.SiblingReads
+    L4.Lint.Override
     L4.Mixfix
     L4.Names
     L4.Nlg
@@ -215,6 +216,7 @@ library
     L4.Print.Layout
     L4.SmartPunctuation
     L4.Refusal
+    L4.Safety
     L4.Syntax
     L4.TemporalContext
     L4.TracePolicy
@@ -269,6 +271,7 @@ test-suite jl4-core-test
     AtomKeySpec
     LadderFreshIdSpec
     LadderDoubleNegationSpec
+    OverrideLintSpec
     MixfixParserSpec
     NestedParenParserSpec
     ClauseLayoutParserSpec

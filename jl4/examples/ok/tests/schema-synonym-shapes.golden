@@ -7,3 +7,5 @@ schema-synonym-shapes.l4:29:1-64:
   RIGHT OF (Holder OF NOTHING, NOTHING, EMPTY, 1)
 schema-synonym-shapes.l4:30:1-38:
   RIGHT OF (Holder OF NOTHING, NOTHING, EMPTY, 1)
+  NOTE: o took its default (a MAYBE left out is NOTHING)
+  NOTE: p took its default (a MAYBE left out is NOTHING)

@@ -345,7 +345,7 @@ What the mark does and does not tell you:
 
 - **It covers a default added at a call that names its inputs, or at a construction.** Those are the two places where a call or a construction that the author wrote gets a value the author did not write.
 - **It does not cover a default that comes from the `TYPICALLY` of a section `GIVEN`.** With `surcharge TYPICALLY 2` on a section `GIVEN`, `` `tax on` WITH amount IS 10 `` prints as `` `tax on` where `amount` is 10 is equal to 12 ``, and the 2 is not in the text. Written at the call, `surcharge IS 7` is printed.
-- **No mark does not mean that no default was used.** The defaults an answer used are listed under `presumed` when it comes from `l4 batch` or the decision service (see [At the boundary](#at-the-boundary-l4-batch-and-the-decision-service) below): a section `GIVEN` default the case left out, a field default in a record the rules decode with `JSONDECODE`, and, whether `presumption` is `soft` or `hard`, one added at a call or a construction inside the rules. The evaluation trace prints the value that was used (`scaled OF 3, 10`) and does not yet say it was a default.
+- **No mark does not mean that no default was used.** The defaults an answer used are listed under `presumed` when it comes from `l4 batch` or the decision service (see [At the boundary](#at-the-boundary-l4-batch-and-the-decision-service) below): a section `GIVEN` default the case left out, a field default in a record the rules decode with `JSONDECODE`, and, whether `presumption` is `soft` or `hard`, one added at a call or a construction inside the rules. The evaluation trace prints the value that was used (`scaled OF 3, 10`) and, below the step that read it, says it was a default ([In a trace](#in-a-trace)); a plain `#EVAL` says it in a `NOTE:` line ([Beside an answer](#beside-an-answer)).
 - **The words are English in `l4 render`, whatever `--lang` says.** `l4 nlg --lang he` prints `כברירת מחדל` from a draft entry in its table of Hebrew phrases, which no Hebrew-speaking lawyer has reviewed, and `l4 render` does not use that table for these words ([the `@nlg` page](../syntax/nlg.md#a-value-the-checker-supplied) says so).
 
 ## What the default must be
@@ -657,6 +657,100 @@ A party or an action sent keyed by its constructor, `{"Driver": {"name": "Alice"
 The service looks for each field that has a default as a key of the party or action itself, and with the constructor name around the fields the only key it finds is `Driver`.
 So a record that has a `TYPICALLY` gets the `Missing required field` message above, naming a field the request did write, and a record that has no `TYPICALLY` at all gets a type error.
 When that message names a field you wrote, the cause is the shape, not a missing field: send the fields directly, as in the event above.
+
+## In a trace
+
+A trace shows how an answer was worked out: `#EVALTRACE` in the editor, `l4 trace`, and `trace=full` on the decision service.
+When a rule reads a name that took its default, the trace says so, at the place the rule needed it, with where the default was written and the value it gave:
+
+```l4
+§ `Rates`
+    GIVEN `the rate` IS A NUMBER TYPICALLY 3
+
+GIVETH A NUMBER
+doubled MEANS `the rate` TIMES 2
+
+#EVALTRACE doubled
+#EVALTRACE doubled WITH `the rate` IS 5
+```
+
+```text
+6
+─────
+┌ doubled OF `the rate`
+│┌ doubled
+│└ <function>
+├ `the rate` TIMES 2
+│┌ the rate took its default (declared at rates.l4:2:44-45)
+│└ 3
+└ 6
+
+10
+─────
+┌ doubled OF 5
+│┌ doubled
+│└ <function>
+├ `the rate` TIMES 2
+└ 10
+```
+
+The second trace has no such line, because nothing was presumed: the value was given.
+It shows as the argument it is, `doubled OF 5`.
+
+The two lines have the shape of any step the rule took, what was worked out over the value it gave, and the words `took its default` are what tell them apart.
+A default filled in at a named call or a construction (see [On a rule's own `GIVEN`](#on-a-rules-own-given-leaving-an-input-out-of-a-with-call)) is shown the same way: `#EVALTRACE scaled WITH base IS 10` shows `rate took its default` under the step that read `rate`.
+
+- **A default that nothing read is not shown.**
+  The rule `FALSE AND` _the defaulted name_ is settled before the name is read, so its trace says nothing about it.
+- **A default is shown once**, where it was first read.
+  A rule that reads the same name afterwards shows only its value, with no line of its own.
+  Two defaults that share a name but were written in different places are two defaults, and each is shown once (the service's `presumed` list names them once, as it does for two declarations of one name under the same sections).
+  To see every default an answer rests on, take the first line of each, or on the decision service read the answer's `presumed` list.
+- **The place is a line and a column.**
+  `rates.l4:2:44-45` is where the value `3` is written, on line 2, columns 44 to 45: the value itself, which is narrower than the whole line.
+  A `MAYBE` field that decoded JSON leaves out takes `NOTHING` with no `TYPICALLY` behind it, and its line says so: `premium took its default (a MAYBE left out is NOTHING)`.
+- **On the decision service**, the `reasoning` of a `trace=full` answer has a node for it, with the same sentence, then the value, as its `explanation`, and the name as its `exampleCode`.
+  Its `explanation` has two entries, the sentence and then `Result: 3`, where the other nodes have only the result: the result is the last entry of every node's `explanation`.
+  The name is the string the answer's `presumed` list uses for the same default, so the nodes can be matched to the list by comparing the two strings.
+  The nodes come in the order of the tree, which is the order of the steps, and not always the order the defaults were read or the order of `presumed`, so match by name and not by position.
+  The place is the author's own file and line, also when the request went through the service's wrapper.
+  The graph from `l4 trace`, and the service's `graphviz` output, draws it as a node of its own, labelled with the same sentence.
+- **A rule that runs only when the answer is written out** shows the default under the step that read it, as any rule does.
+  Handing back `JUST` the rule, a list of what rules gave, or a deontic function's answer are the usual cases.
+- **A default that no step of the trace can show** hangs under the last step of the whole expression.
+  A function that hands back a record with a defaulted field it never looked at is one: nothing computed with the field, so there is no step to put the line under.
+  A rule with no inputs of its own, which the trace does not open up, that decodes JSON and leaves a field out is the other.
+  A third is a trace that was cut off: a trace stops at 10,000 steps and says `… trace truncated` where it stopped, and a default read after that point is shown under the last step, with its value, and not left out.
+  The one exception is a trace that could not be put together at all, which is a single line saying so and has no step to hang anything under; a plain `#EVAL` says its defaults beside its answer (below), and a `#EVALTRACE` in that state says them there too.
+- **A default filled in by a rule's own `JSONDECODE`** is shown too, and `presumed` lists it as well, in both presumption modes: it is a default the case could not have supplied.
+- **A default written in a section of an imported file is not shown**, and neither is it beside the answer (below).
+  A rule that reads one through an `IMPORT` takes the default with no line in the trace.
+  An `@export` that reaches a section input of an imported file is refused when the file is checked, so this arises wherever a file is evaluated directly (the editor, `l4 run`, `l4 trace`, the REPL) and not through the service.
+
+## Beside an answer
+
+A plain `#EVAL` or `#ASSERT` has no trace, so it says which defaults it took in a line after its answer, one line for each:
+
+```text
+6
+NOTE: the rate took its default 3 (declared at rates.l4:2:44-45)
+```
+
+The line says what the trace says: the name, what it came to, and where its default was written.
+The value is the one the default took.
+A `MAYBE` left out has no `TYPICALLY` to point to, and says `premium took its default (a MAYBE left out is NOTHING)`.
+A directive that supplies the value, such as `#EVAL doubled WITH `the rate` IS 5`, has no such line, and neither has one that never read the default.
+A `#EVALTRACE` shows the default in its trace and does not say it twice.
+A ledger row that a directive writes is shown after its notes, and a default that only the showing of that row reads has no `NOTE:` line: ``#EVAL (RECORD `a` IS Pr WITH x IS doubled, y IS 5)'s y`` prints `5` and a ledger row `Pr OF 6, 5` where the 6 came from a default, with no note.
+
+Where you see the line:
+
+- `l4 run` prints the lines in its `Notes:` block, and in the `notes` of `l4 run --json`.
+- The editor shows them in the directive's diagnostic and in the inspector panel.
+- The REPL shows them after the value.
+  It re-prints the file before it evaluates an expression, so the place it names is in its own copy (`.repl_eval_0.l4`, with the columns of the re-printed text), and not in your file; the name and the value are the ones to read.
+- `l4 batch` and the decision service say it in the answer's `presumed` list instead.
+- The browser playground shows only the value of a directive, as it does for every other note: the JSON its engine returns carries the lines in `notes`, and the page has no place to show them.
 
 ## Examples
 

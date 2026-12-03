@@ -284,7 +284,7 @@ jobs:
   #     `{"result":"1/4"}`. The goldens were first checked with upstream commit
   #     fdf4ccd5, and 1.3.0 contains that commit. The spec records the build on
   #     nye, from d37aca74, which reports 1.2.1 (specs/todo/CATALA-EXPORT-SPEC.md:106-109);
-  #     #786's body says d37aca74 is fdf4ccd5 plus a CLAUDE.md (not re-checked).
+  #     #786's body says d37aca74 is fdf4ccd5 plus a CLAUDE.md; checked 2026-12-02: the two differ by CLAUDE.md alone.
   #   * Everything else is whatever opam-repository resolves on the day of a
   #     cold build and is then frozen by the cache. The `opam list` the verify
   #     step prints is the record of what was resolved.
