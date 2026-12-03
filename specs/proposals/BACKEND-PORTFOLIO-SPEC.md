@@ -443,6 +443,7 @@ sign-off from both sides' specs in their next revision.
   Updated 2026-12-02: #784 merged into `unstable` on 2026-11-12, so route 1 is shipped as `l4 prove`; the two sentences below were re-read on unstable at `ff8a24b01` on 2026-12-02 and still hold; only the line cite moved.
   That PR also closes §8.4's witness gap as a design: `l4 export catala` writes one test scope per realisable combination of a ladder's conditions, calling the real emitted scope with a witness the evaluator checks; z3 only proves combinations impossible or finds a witness when the fixed candidate set has none.
   Running those tests needs catala, which runs on nye and not in CI (`pr-checks.yml:238-243`), so the gap is closed where catala runs and stays open in CI until catala is installed there (legalese/l4-ide#786, an open draft, does that).
+  Updated 2026-12-03: the sentence above is out of date. legalese/l4-ide#786 merged as its carry #918 on 2026-12-02, and the `catala-validate` job of `pr-checks.yml` now installs Catala 1.3.0 and runs `node etc/validate-catala.mjs` over the goldens when a change touches the Catala paths, so Catala runs in CI. I did not re-read whether every test of the witness-gap design above is among the goldens that job runs.
 - **S4 — prose, two producers.** Logical English (#258, a surface over the Prolog image) vs.
   TNR/NLG round-trip (branch `nlg-roundtrip`). Different fidelity contracts (executable surface
   vs. drafting prose); both stand; cross-cite.
