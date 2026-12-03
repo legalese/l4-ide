@@ -153,6 +153,7 @@ library
     L4.ParserCombinators
     L4.Print
     L4.Refusal
+    L4.Safety
     L4.Syntax
     L4.TemporalContext
     L4.TracePolicy
