@@ -77,7 +77,7 @@ DECLARE `Contract Action` IS ONE OF
   LEST
     PARTY `The Borrower`
     MUST `make payment` 12000  -- Original amount plus 20% late fee
-    WITHIN 15  -- 15-day grace period, counted from when the first deadline is found to have passed
+    WITHIN 15  -- 15-day grace period, counted from the missed deadline
     LEST BREACH
 
 -- Landlord repair obligation: Must repair within deadline,

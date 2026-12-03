@@ -373,6 +373,8 @@ Some files that `l4 run` runs give a type error here on every case: among them, 
 If a `#TRACE` ends in a breach for a missed deadline, the result is `{"breached": {"type": "deadline_missed", ...}}`: `eventParty`, `eventAction` and `timestamp` describe the event that showed the deadline had passed, and `obligatedParty`, `obligationAction` and `deadline` describe the duty that was missed.
 When that event is a `WAITUNTIL`, `eventParty` and `eventAction` read `NEVERMATCHESPARTY` and `NEVERMATCHESACT`, since a `WAITUNTIL` only moves the clock.
 `obligationAction` is the action as the rule writes it, so an input of the rule shows by its name: `MUST pay n`, not the amount.
+Inside `breached`, unlike in a `result`, a party or an action that carries data is written by position, `"eventAction":{"pay":[1100]}`, where the same value as a result is `{"pay": {"amount": 1100}}`.
+That holds for `eventParty` and `eventAction` of a missed deadline and for the `party` of an explicit breach.
 
 Natural-language names work too: exported functions and parameters written with backticks and spaces (`` `the base rate` ``) are matched by input keys spelled the same way (`"the base rate": 100`).
 A value is read as the type its parameter declares, whichever kind of file the case comes from.

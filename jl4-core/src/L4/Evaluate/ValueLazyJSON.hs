@@ -10,11 +10,19 @@
 --
 -- Wire-format notes for 'ReasonForBreach':
 --
--- * The field vocabulary of @deadline_missed@ deliberately matches the
---   hand-rolled @serializeBreachReason@ in jl4-service (Backend.Jl4), so the
---   two wire surfaces stay convergent: @eventParty@ / @eventAction@ /
---   @timestamp@ / @obligationAction@ / @deadline@, plus @obligatedParty@
---   (which jl4-service currently drops on its own wire).
+-- * The field names of @deadline_missed@ follow the hand-rolled
+--   @serializeBreachReason@ in jl4-service (Backend.Jl4): @eventParty@ /
+--   @eventAction@ / @timestamp@ / @obligationAction@ / @deadline@, plus
+--   @obligatedParty@ (which jl4-service currently drops on its own wire). The
+--   tag is @type@ here and @reason@ there.
+--
+-- * The values are NOT the same form as jl4-service's for a party or an
+--   action that carries data. 'nfToJsonWithFieldNames' hands a 'ValBreached'
+--   to this instance, which writes the parties and the event's action by
+--   position (@"pay":[1100]@), where jl4-service names the fields
+--   (@"pay":{"amount":1100}@, through its @nfToFnLiteral@), and where a
+--   result of the same value is written with them too. So the two wire
+--   surfaces are not convergent inside a breach.
 --
 -- * For a violated prohibition (SHANT/MUST NOT with no LEST), the machine
 --   reuses the violating event's timestamp as the deadline sentinel, so
