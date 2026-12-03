@@ -91,7 +91,7 @@ exercisable on any case; the Part's rule is exercised as [entry 11.9](11-when-th
 
 > `s 28(1) — "Upon the grant of any probate or letters of administration, the grantee shall take an oath in the prescribed form, faithfully to administer the estate and to account for the same."`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2715`
+> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2716`
 
 **It is doing** naming a role that each case fills differently. The Part opens by naming "the
 grantee" and then talks about him for twenty sections without introducing him again — the role is
@@ -193,14 +193,14 @@ renamed role breaks that for no gain.
 
 > `s 6(6) — "For the purposes of this section, "trust corporation" means the Public Trustee or a corporation licensed as a trust company under the Trust Companies Act 2005."`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:222`
+> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:223`
 
 and then, twenty-two sections later, uses "a trust company" unqualified for a class that is **not**
-the same (`:2715`).
+the same (`:2716`).
 
 **It is doing** confining a definition to one section by its own opening words. The corpus records
 having got this wrong and undone it: "An earlier draft called s 6(6) here and said only that the
-class was s 6(6)'s under another name" (`:2728-2729`).
+class was s 6(6)'s under another name" (`:2729-2730`).
 
 **Write** one definition per section, under that section's own `§` heading — **and keep the source's
 own word**. A `§` heading scopes an ordinary definition exactly as it scopes a section `GIVEN`; the
@@ -781,8 +781,8 @@ _(Checked on the release binary, exit 0, no errors, with an `#ASSERT` over the c
 satisfied. The adoption field's name is shortened here; the corpus carries the whole phrase,
 including the three jurisdictions, for the reason its own note gives.)_ The three rule names are the
 corpus's own:
-`jl4/examples/canon/sg/succession/cleanroom/intestate-succession-act.l4:194`,
-`probate-administration-act.l4:417`, and the cross-check at `family-cases.l4:1016-1019`, whose
+`jl4/examples/canon/sg/succession/cleanroom/intestate-succession-act.l4:195`,
+`probate-administration-act.l4:418`, and the cross-check at `family-cases.l4:1017-1020`, whose
 comment says why it exists — "there are two texts of one definition. What a composition can do is
 assert that they still say the same thing, in one expression that fails if either is edited alone".
 
@@ -978,7 +978,7 @@ find it: a `#EVAL` or `#ASSERT` on every defined term you actually use, not a cl
 redefines one of its words for itself. Section 2 of the Probate and Administration Act 1934 carries
 "the three definitions" for the Act (`jl4/examples/canon/sg/succession/cleanroom/family-domain.l4:1497`),
 while s 6(6) confines a definition of "trust corporation" to s 6 alone
-(`probate-administration-act.l4:222`; entry [1.4](#e1-4)).
+(`probate-administration-act.l4:223`; entry [1.4](#e1-4)).
 
 **It is doing** exactly what its opening words say, and those words are the whole instruction:
 "In this Act" is the instrument, "In this Part" is the Part, "For the purposes of this section" is

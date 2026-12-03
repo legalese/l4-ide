@@ -103,13 +103,22 @@ in OpenFisca, while L4's regulative, temporal, and effect layers do not land in 
 
 **Evidence legend.** **[E]** = read out of the named file at the named commit, or executed.
 **[U]** = believed true, not executed here. Catala facts were read from the checkout at
-`/Volumes/transcend/src/catala`, commit `d37aca74` (2026-08-16, current upstream HEAD). L4 facts
+`/Volumes/transcend/src/catala`, commit `d37aca74` (2026-08-16; upstream master `fdf4ccd5` of 2026-07-30 plus one added `CLAUDE.md`). L4 facts
 were read from `l4-ide` at `8af7d332` (`unstable`). R9's first deliverable is **done**: `catala`
 and `clerk` 1.2.1 are built from that same commit via opam (OCaml 5.2.1 switch named `catala`;
 binaries at `~/.opam/catala/bin`; recipe in §8.9) — so Appendix A and the Mode B fragment are now
 **[E]**: `catala typecheck` green, `clerk test` green, values recorded below. The z3-backed
 `catala-proof` plugin is a separate opam package (`catala-proof.opam`) and is installed the same
 way when P4 needs it.
+
+> **Correction, 2026-10-30 (updated 2026-12-02).**
+> Wherever this spec says "catala 1.2.1" or "`catala`/`clerk` 1.2.1" it means Catala built from upstream commit `fdf4ccd5` (master of 2026-07-30, which reports itself as 1.2.1), not the 1.2.1 release tarball.
+> `d37aca74`, the checkout commit named in the paragraph above, is `fdf4ccd5` plus one added `CLAUDE.md`.
+> On the release, `catala typecheck` and `catala proof` pass on the twelve goldens and `clerk test` fails 41 of 83 tests, because the release's `catala interpret -F json` writes `0.25` and `500.0` where the goldens' `catala-test-cli` blocks hold `"1/4"` and `"500"`, and it crashes on a result that holds an enumerated value (the counts: legalese/l4-ide Actions run 41010257517, which prints `tests` 41 failed, 42 passed, 83 total; the causes: the header of `etc/validate-catala.mjs`, whose author is the same; "reproduced on macOS" is the original author's word).
+> The refusals quoted in this spec (a module name that does not match its file name, a line that starts with `>`, a structure with no fields, a scope call outside a scope) give the same result on the release (the original author's check; no CI run exercises the refusals).
+> The wording differs for the structure with no fields: the release's message has the form "The struct <name> does not have any fields; give it some for Catala to be able to accept it" (the original author's reproduction, with a struct of his own), where the quotation in §8.11 is the commit's.
+> Catala 1.3.0 (released 2026-09-30) contains `fdf4ccd5`; `clerk test` passes all 83 tests on it, measured 2026-10-30 on the goldens as legalese/l4-ide#786 left them (Actions run 41034218632); its carry, legalese/l4-ide#918, merged on 2026-12-02, and on that day the CI job `catala-validate` passed all 15 goldens, 529 tests, on 1.3.0 (run 46857485172).
+> The install route is in `doc/exports/catala.md`, "Which Catala to check it with".
 
 ---
 
@@ -1001,7 +1010,7 @@ fulfilled` to `consequence fulfilled`, which inverts a proviso — and the grid 
    from the atoms — Appendix B's original shape. That needs a solver for the witnesses and is not
    built; saying so is the interim.)
 
-**DISCHARGED as a design, 2026-10-30 (legalese/l4-ide#784; VERIFICATION-BACKEND-LOWERING-SPEC R-V10): the gate now calls the real emitted scope; executing it needs catala, which runs on nye and not in CI (`pr-checks.yml:212-218`).**
+**DISCHARGED as a design, 2026-10-30 (legalese/l4-ide#784; VERIFICATION-BACKEND-LOWERING-SPEC R-V10): the gate now calls the real emitted scope; executing it needs catala, which runs on nye and in CI's `catala-validate` job when a change touches the `catala` paths filter (Catala 1.3.0).**
 For each exported decision whose rule is emitted as a ladder, `l4 export catala` looks for inputs that realise each combination of truth values of the ladder's cover points (`L4.Cli.Coverage`, called from `L4.Cli.CatalaWitness`), and emits, in place of the grid, `#[test]` scopes that call the emitted scope at those inputs and expect the value L4's evaluator computes there (`witnessBlockOf`, `L4.Catala.Lower`).
 The inputs come from a fixed candidate set (each literal the atoms reach, one either side of it, zero, both Booleans, every constructor); the evaluator decides which combination each candidate realises, and each realised combination is tested at up to eight of its candidates, so a threshold is tested at its literal as well as either side.
 z3 is used only to prove a combination impossible, and to find a witness when no candidate realises one, which the emitted prose then says.
@@ -1224,12 +1233,14 @@ directory, ran **no Catala-aware job** — only the four unfiltered ones (`chang
 then failing on somebody else's branch. Same failure class as the corpus-goldens job, and the
 filter is the fix.
 
-A `catala-validate` job now runs `node etc/validate-catala.mjs` under that filter. **State plainly
-what it is worth today:** ubuntu-latest has no OCaml `catala`, so the step prints SKIP and exits 0,
-and a green tick there is _not_ evidence that Catala accepted anything. Only a run with
-`CATALA_CHECK_REQUIRED=1` — a self-hosted runner, or a developer machine — means that. The job
-header says so, so the tick cannot be misread. The paths filter is the half that is load-bearing
-immediately; the job is the seam that makes the rest one env var away.
+A `catala-validate` job runs `node etc/validate-catala.mjs` under that filter.
+**State plainly what it is worth.**
+Written first, the job ran on ubuntu-latest with no OCaml `catala`: the step printed SKIP and exited 0, and a green tick was _not_ evidence that Catala accepted anything.
+With legalese/l4-ide#918 (the carry of #786) the job installs Catala 1.3.0 and `catala-proof` through opam (cached by version) and sets `CATALA_CHECK_REQUIRED=1` whenever the `catala` filter matches: the emitter under `jl4-core/src/L4/Catala/`, `jl4/app/L4/Cli/Catala.hs`, `jl4/tests-cli/CliTest/Catala.hs`, `jl4/examples/catala/**`, the harness, or the workflow file.
+On such a PR a green tick means every golden passed `catala typecheck` and `catala proof`, and `clerk test` ran every test the goldens declare and passed them.
+A missing toolchain, or a test count that differs from the goldens', is a failure there, not a SKIP.
+A PR that matches only the `haskell` filter still runs the job, installs nothing, and the harness prints SKIP; that tick is not evidence about Catala.
+The job header in `.github/workflows/pr-checks.yml` says which Catala and why it is not the 1.2.1 release.
 
 ### 8.10 R10 — `TYPICALLY` on an exported decision's parameter becomes `context`
 
@@ -1429,7 +1440,7 @@ emitted text in `jl4/tests-cli/Main.hs`, and the executed grid in
   module dead code, which the compiler warns about — so the warning text, and hence the expected
   block, depends on which scope is being run. Observed directly: the same grid block passed or
   failed depending on its position among the module's other test blocks.
-- **JSON value shapes, read off catala 1.2.1.** `decimal` → an exact rational as a _string_
+- **JSON value shapes, read off Catala at `fdf4ccd5` (not the 1.2.1 release, which writes numbers as decimals; see the correction at the top).** `decimal` → an exact rational as a _string_
   (`"1000"`, `"5/2"`, `"1/3"`); `boolean` and `condition` → JSON booleans; `date` →
   `"YYYY-MM-DD"`; a payload-free constructor → its own name as a string; a constructor with a
   payload → a one-key object (`{"Blue":"3"}`); `optional of` → `"Absent"` / `{"Present":…}`; a

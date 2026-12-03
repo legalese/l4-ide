@@ -80,13 +80,13 @@ is why they do not raise this trap and this entry does.
 > `"Upon the grant of any probate or letters of administration, the grantee shall take an oath in the prescribed form, faithfully to administer the estate and to account for the same."`
 >
 > — Probate and Administration Act 1934 s 28(1), quoted at
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2715`
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2716`
 
 **It is doing** one of two quite different jobs, and the whole encoding turns on which. Either it
 **imposes a duty** — there is a party who owes it, an act they owe, and an omission that is a wrong
 — or it states a **condition** that some other rule consults, in which case the sentence has no
 addressee and nothing turns on omission. The corpus states the test from the duty's side at
-`probate-administration-act.l4:2683-2687`: "the difference between 'shall' and 'may' is the only
+`probate-administration-act.l4:2684-2688`: "the difference between 'shall' and 'may' is the only
 thing some of them decide. A constitutive predicate cannot carry that difference: it is TRUE or
 FALSE either way." Read that backwards for the other case: where nothing turns on the difference, a
 predicate carries everything the sentence decides.
@@ -222,13 +222,13 @@ entry [5.7](#e5-7) for what to do with the penalty the prohibition attracts.
 > `"the LEST arm is therefore a PERMISSION and not a penalty — s 55(1) says letters "may be granted to the Public Trustee" — so it is a MAY, and an unexercised MAY collapses to FULFILLED rather than to a breach"`
 >
 > — the encoding's note at
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2751-2754`, on
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2752-2755`, on
 > Probate and Administration Act 1934 s 55(1)(c)
 
 **It is doing** conferring a power on a **named actor** — the mark of the real permission, and what
 separates this from the passive "may be granted" of entry [5.1](#e5-1). Not exercising it is not a
 wrong, so an unexercised `MAY` is `FULFILLED`, not a breach. That is the whole content of
-"discretionary": the contrast the corpus draws at `probate-administration-act.l4:2782-2785` is
+"discretionary": the contrast the corpus draws at `probate-administration-act.l4:2783-2786` is
 between s 18(1) and s 25(2), which are permissive, and s 27, "the one place in this Act where a
 further grant is compelled."
 
@@ -288,7 +288,7 @@ which is not this.
 > — `jl4/examples/canon/uk/bna-1981/bna.l4:433`, on British Nationality Act 1981 s 1(4); and, for the
 > negative, `` `s 64(1) — it shall not be necessary for the Public Trustee to give notice of his
 intention to distribute the estate` `` at
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2677`
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2678`
 
 **It is doing** stating a **status**, not conferring a power. "Is entitled to" says the applicant is
 inside a class; whatever the office-holder then does about it is a separate provision. "Is not
@@ -462,7 +462,7 @@ that shape, three rungs deep: pay, then pay with penalty, then pay everything ou
 > header between `:845` and `:849` the quotation elides. **No offence in `jl4/examples/legal/` and `jl4/examples/canon/`
 > is encoded**. The word "offence" appears there in exactly three `.l4` files, and in each it
 > is a scope-out: that module lists "the s 42 offence" among the provisions it deliberately leaves
-> out (`probate-administration-act.l4:2883-2884`), as does its earlier draft (`sg-paa.l4:1082`), and
+> out (`probate-administration-act.l4:2884-2885`), as does its earlier draft (`sg-paa.l4:1082`), and
 > the Jersey charities module puts "offences" out of scope in its opening note
 > (`jl4/examples/canon/je/charities-2014/charity-test.l4:21-23`). The count is of
 > `jl4/examples/legal/` and `jl4/examples/canon/` only. `jl4/experiments/`, which entry [5.10](#e5-10) draws on for the
@@ -617,11 +617,11 @@ above depends on.
 > `"the probate shall be revoked, and a new probate shall be granted of the will and codicil together"`
 >
 > — Probate and Administration Act 1934 s 12(2), quoted at
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2768` and encoded
-> at `:2773-2779`
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2769` and encoded
+> at `:2774-2780`
 
 **It is doing** imposing a duty and saying nothing about when. Most statutory duties are like this.
-The corpus states the rule at `probate-administration-act.l4:2689-2693`: of the four duties in that
+The corpus states the rule at `probate-administration-act.l4:2690-2694`: of the four duties in that
 Act, one is dated by another section, and "the other three duties are undated in the Act, so they
 carry no `WITHIN`; writing one in would be inventing a period Parliament did not enact."
 
@@ -662,7 +662,7 @@ the false period propagates into every projection of the file.
 
 Where a deadline for the duty lives in **another section**, take it, and say in a comment that the
 two come from different provisions — the corpus does exactly this for s 29(7), dated by s 55(1)(c)
-(`probate-administration-act.l4:2749-2751`).
+(`probate-administration-act.l4:2750-2752`).
 
 **See** [regulative.md](../regulative.md), "`WITHIN` — deadlines" and "`#TRACE` — simulating contract
 execution"; entry [4.3](04-dates-and-periods.md#e4-3), which measures the residual and the

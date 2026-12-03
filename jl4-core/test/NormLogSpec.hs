@@ -33,7 +33,7 @@ import qualified Data.Text as Text
 
 import L4.API.VirtualFS (VFS, vfsFromList, checkWithImports)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
-import L4.Evaluate.Ledger (LedgerEvent (..), LedgerStore (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore' (..))
 import L4.Evaluate.NormLog
 import L4.Evaluate.NormLog.Read
   ( BearerPattern (..), BranchPattern (..), NormPattern (..), NormState (..), NormView (..), Refusal (..)
@@ -167,10 +167,11 @@ keyPrefix' = \case
 -- | A constructor party's key prints unforced fields as heap addresses; keep
 -- the text up to it.
 -- | The result as it would print with the writer off: its norm ledger is the
--- one part of the output the writer is allowed to add.
+-- one part of the output the writer is allowed to add. It is taken out of the
+-- shown ledger as well, which is the one that prints.
 withoutNormLog :: EvalDirectiveResult -> EvalDirectiveResult
-withoutNormLog (MkEvalDirectiveResult a b c l d e) =
-  MkEvalDirectiveResult a b c (l {normLedger = mempty}) d e
+withoutNormLog (MkEvalDirectiveResult a b c l d e s) =
+  MkEvalDirectiveResult a b c (l {normLedger = mempty}) d e (fmap (\ st -> st {normLedger = mempty}) s)
 
 keyPrefix :: Text.Text -> Text.Text
 keyPrefix = Text.takeWhile (/= '&')
