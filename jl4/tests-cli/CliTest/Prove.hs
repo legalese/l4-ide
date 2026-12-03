@@ -36,7 +36,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
-  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture :: FilePath
+  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -70,13 +70,14 @@ sameFieldFixture     = fixtureDir </> "prove" </> "same-field" </> "main.l4"
 lazySubjectFixture   = fixtureDir </> "prove" </> "lazy-subject.l4"
 lazyEqualsFixture    = fixtureDir </> "prove" </> "lazy-equals.l4"
 raisesFixture        = fixtureDir </> "prove" </> "raises.l4"
+circularLocalsFixture = fixtureDir </> "prove" </> "circular-locals.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
-           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture
+           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -549,6 +550,16 @@ spec bin = describe "l4 prove" $ do
       Output _ report _ <- runL4 bin ["prove", numbersFixture]
       help `shouldSatisfy` ("the `not attempted:' line names them" `isInfixOf`)
       report `shouldSatisfy` ("\nnot attempted: " `isInfixOf`)
+
+  describe "what the report says of a rule the safety check refuses" $ do
+    it "says it in the words of a rule author, with no clause code and no name of an evaluator error" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 13 sout `shouldBe` "unknown"
+      let row = unwords (rowFor 13 sout)
+      row `shouldSatisfy` ("out of fragment: the local definitions of a WHERE or LET refer to each other in a circle" `isInfixOf`)
+      row `shouldNotSatisfy` ("L12" `isInfixOf`)
+      row `shouldNotSatisfy` ("BlackholeForced" `isInfixOf`)
 
   describe "the check of a proof" $ do
     it "asks the evaluator at values of a record nested three deep, and not at none" $ withZ3 $ do

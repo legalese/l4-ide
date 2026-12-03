@@ -1,0 +1,13 @@
+-- Two local definitions that refer to each other and are never used. The
+-- safety analysis refuses the rule, and the report says so in plain words (it
+-- once said "out of fragment (L12): ... (BlackholeForced)").
+ASSUME x IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`same` n MEANS n
+  WHERE
+    a MEANS b
+    b MEANS a
+
+#ASSERT `same` x EQUALS x
