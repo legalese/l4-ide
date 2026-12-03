@@ -108,12 +108,12 @@ Each `#ASSERT` gets one line.
   Usually `out of fragment: …`, which means the assertion uses something `l4 prove` cannot reason about (see the limits below); sometimes a timeout, or the solver itself saying it does not know.
 - **`decided`**: not sent to the solver at all, because the assertion reads no `ASSUME`, so `l4 run` already decides it.
   It is still counted in the exit status: if the evaluator found the assertion FALSE, or it raised an error, the file fails as a refutation does.
-- **`ENCODING DEFECT`**: `l4 prove`'s own translation of your rules and L4 disagree, so it will not give a verdict it cannot stand behind.
-  The disagreement shows up in a few ways: a counterexample that does not fail when the evaluator runs it, or fails in a different way from what the solver said (the solver says the assertion raises and the evaluator says it is false, say); a proof that fails one of the evaluator's spot checks (below); or a fault found before any solver is asked, such as a script that declares a name twice, or a solver answer that cannot be read.
-  It is a bug in `l4 prove`, not a fact about your rules, and it exits with status 4 so that nobody reads it as a verdict.
+- **`ENCODING DEFECT`**: `l4 prove`'s own translation of your rules and L4's evaluator disagree, so it will not give a verdict it cannot stand behind.
+  The disagreement shows up in a few ways: the evaluator says the assertion holds at a counterexample the solver found; the solver counts the assertion as defined at its counterexample where the evaluator says it raises an error; a proof fails one of the evaluator's spot checks (below); or something is wrong before any solver is asked, such as the text written for the solver declaring a name twice, or a solver answer that cannot be read.
+  It is a bug in `l4 prove`, with one exception that is known and not fixed (a record read whole, under Limits), and not a fact about your rules; it exits with status 4 so that nobody reads it as a verdict.
   What to do: do not rely on that assertion's line, either way.
   The line says where the two disagree, and running `l4 run` at those values in a copy of your rule shows which side is right.
-  Then report it, with the file, at [smucclaw/l4-ide](https://github.com/smucclaw/l4-ide/issues); `--emit-smt` (below) gives the exact question the solver was asked.
+  Then report it, with the file, at [smucclaw/l4-ide](https://github.com/smucclaw/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
   The other assertions in the file keep the verdicts they were given.
 
 The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (an assertion sent to the solver is called an _obligation_ there); what was not attempted; and the version of each solver that was asked.
@@ -195,7 +195,10 @@ These are stated here because you would otherwise find them out from a wrong con
 - **A record is read whole once it is passed to a rule, returned by one, or held inside another record.** L4 looks only at the parts of a record that an assertion uses.
   Where the record is built in the assertion or in a rule's own body, and a field is read, compared with `EQUALS` or matched by a `CONSIDER`, `l4 prove` does the same.
   A record passed to another rule, returned by one, or held in a field of another record is treated as raising if any part of it would, even where L4 would never look at that part.
-  The replay catches the difference and reports it as an `ENCODING DEFECT` rather than a counterexample, so it can cost you a verdict but cannot give you a wrong one.
+  Every counterexample is run through the evaluator, and the difference shows there.
+  If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.
+  If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`, and this is the known case that the `ENCODING DEFECT` entry above means.
+  Either way it can cost you a verdict but cannot give you a wrong one.
 - **A type with no values** (a record that contains itself and nothing else, even as a field of another type) gives `unknown`: there is nothing to build, so nothing could check a proof over it, and the solver is not asked.
 - **A question that is too large** is `unknown`, with "too large to send to a solver" as the reason.
   A chain of `WHERE` or `LET` names, each built from the one before and used more than once, and `ROUND`s inside `ROUND`s, are each written once and used by name, so they do not do it.

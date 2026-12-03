@@ -114,9 +114,10 @@ proveBound =
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
-    , "  64 sample points, fractions among them. A disagreement in either"
-    , "  direction is printed as an ENCODING DEFECT: a bug in this command,"
-    , "  not a fact about the rules."
+    , "  64 sample points, fractions among them. Where the evaluator says"
+    , "  something else (a counterexample that holds, a proof that fails at a"
+    , "  point), the line is an ENCODING DEFECT: a bug in this command, or one"
+    , "  of the limits in the documentation, and never a fact about the rules."
     , ""
     , "  Not attempted: the well-definedness obligations that no #ASSERT"
     , "  asks for (every division, every CONSIDER), the #ASSERTs of imported"
@@ -663,8 +664,17 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
             mismatch what = Defect ("the solver says the assertion " <> claim <> " at " <> showBinding shown
                                     <> ", but the evaluator " <> what)
         pure case r of
-          EvFalse | agrees SaysFalse -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
-                  | otherwise -> mismatch "says it is FALSE there"
+          -- The assertion fails there, which is what a counterexample is. Where
+          -- the solver reached the failure as a raise and L4 reaches it as
+          -- FALSE, the encoding was stricter than L4 (a record is read whole,
+          -- not field by field, once it is passed to a rule: a documented limit),
+          -- which cannot hide a failure, so it is a counterexample with a note.
+          -- The reverse, the solver counting it defined where L4 raises, is
+          -- an encoding too lenient, which could prove too much: a defect.
+          EvFalse | Just SaysHolds <- says -> mismatch "says it is FALSE there"
+                  | Just SaysRaises <- says ->
+                      Refuted shown "the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: this command reads a record more strictly than L4 does, see the limits)"
+                  | otherwise -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
           EvRaised msg | agrees SaysRaises -> Refuted shown ("the evaluator agrees: the assertion raises there: " <> msg)
                        | otherwise -> mismatch ("says it raises there: " <> msg)
           EvTrue -> Defect ("the solver says the assertion fails at " <> showBinding shown

@@ -37,7 +37,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
   typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture,
-  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, noValueFieldFixture :: FilePath
+  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, strictRuleFalseFixture, noValueFieldFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -79,6 +79,7 @@ roundsFixture        = fixtureDir </> "prove" </> "rounds.l4"
 bandsFixture         = fixtureDir </> "prove" </> "bands.l4"
 localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
 wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
+strictRuleFalseFixture = fixtureDir </> "prove" </> "strict-rule-false.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 
 fixtures :: [FilePath]
@@ -87,7 +88,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
            , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture
-           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, strictRuleFalseFixture, noValueFieldFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -529,12 +530,14 @@ spec bin = describe "l4 prove" $ do
   describe "the solver's own reading of its model" $ do
     let sat defined goal x = Says ("sat\n((l4_x " <> x <> ") (l4.defined " <> defined <> ") (l4.goal " <> goal <> "))") 0
 
-    it "reports a counterexample where the solver says the assertion raises and the evaluator says it is FALSE" $
+    -- The solver reaches the failure as a raise and L4 as FALSE: the encoding was
+    -- stricter than L4, which cannot hide a failure. A counterexample, with a note.
+    it "reports as refuted, with a note, a counterexample where the solver says the assertion raises and the evaluator says it is FALSE" $
       withStubSolvers [("z3", sat "false" "false" "(- 1.0)")] \_ env -> do
         Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondFailsFixture]
-        code `shouldBe` ExitFailure 4
-        verdictOf 6 sout `shouldBe` "ENCODING"
-        unwords (rowFor 6 sout) `shouldSatisfy` ("the solver says the assertion raises at x = -1, but the evaluator says it is FALSE there" `isInfixOf`)
+        code `shouldBe` ExitFailure 2
+        verdictOf 6 sout `shouldBe` "refuted"
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
 
     it "reports a counterexample where the solver says the assertion is FALSE and the evaluator says it raises" $
       withStubSolvers [("z3", sat "true" "false" "0.0")] \_ env -> do
@@ -682,6 +685,14 @@ spec bin = describe "l4 prove" $ do
       verdictOf 15 sout `shouldBe` "unknown"
       unwords (rowFor 15 sout) `shouldSatisfy` ("the type `Loop` has no values that can be built" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "reports as refuted, with a note, and as an ENCODING DEFECT, the two assertions that a record read whole turns the wrong way" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", strictRuleFalseFixture]
+      code `shouldBe` ExitFailure 4
+      verdictOf 16 sout `shouldBe` "refuted"
+      unwords (rowFor 16 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
+      verdictOf 19 sout `shouldBe` "ENCODING"
+      unwords (rowFor 19 sout) `shouldSatisfy` ("the evaluator says it holds there" `isInfixOf`)
 
   secondSolverSpec bin
 
