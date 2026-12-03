@@ -33,6 +33,7 @@
     type ShareStatus,
   } from '$lib/components/share-panel.svelte'
   import InspectorPanel from '$lib/components/inspector-panel.svelte'
+  import { loadSavedProgram, saveProgram } from '$lib/saved-program'
   import {
     EvalDirectiveResultRequestType,
     QueryPlanRequestType,
@@ -87,6 +88,10 @@
 
   // Set from URL search params as early as possible to avoid flicker
   const ownUrl = new URL(window.location.href)
+
+  // An editor embedded in another site's page opens what that page gives it,
+  // and its edits don't replace the program saved in this browser
+  const keepsProgram = window.self === window.top
 
   // Fetched while the editor loads, so the editor opens with the shared
   // program instead of showing the starter program first
@@ -408,7 +413,8 @@
       })
 
       // The program to open with: a #program= fragment, else ?program=, else
-      // the shared ?id=, else the starter program
+      // the shared ?id=, else the program saved in this browser, else the
+      // starter program
       const shared = await sharedProgram
       let queryProgram: string | undefined
       const programParam = ownUrl.searchParams.get('program')
@@ -425,7 +431,7 @@
         queryProgram ??
         (shared?.status === 'found' && shared.program
           ? shared.program
-          : starterProgram)
+          : ((keepsProgram ? loadSavedProgram() : undefined) ?? starterProgram))
 
       editor = monaco.editor.create(editorElement, {
         value: initialProgram,
@@ -439,9 +445,10 @@
       })
 
       refreshHistoryButtons(true)
-      editor.onDidChangeModelContent((event) =>
+      editor.onDidChangeModelContent((event) => {
         refreshHistoryButtons(event.isFlush)
-      )
+        scheduleSave()
+      })
 
       // Prevent the suggestion widget from auto-popping after Enter (new line).
       // When the widget IS visible, this command doesn't fire so Enter still accepts suggestions.
@@ -961,6 +968,28 @@
     canRedo = versionId < lastVersionId
   }
 
+  // Saved half a second after the last edit, and straight away when the page
+  // is hidden (another tab, a closed window)
+  let saveTimer: ReturnType<typeof setTimeout> | undefined
+
+  function scheduleSave() {
+    if (!keepsProgram) return
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(saveNow, 500)
+  }
+
+  function saveNow() {
+    clearTimeout(saveTimer)
+    saveTimer = undefined
+    if (editor) saveProgram(editor.getValue())
+  }
+
+  function handleVisibilityChange() {
+    if (document.visibilityState === 'hidden' && saveTimer !== undefined) {
+      saveNow()
+    }
+  }
+
   function toggleSidebar() {
     showSidebar = !showSidebar
     docsOpened ||= showSidebar
@@ -1155,6 +1184,7 @@
 </script>
 
 <svelte:window onmessage={handleDocsMessage} onhashchange={handleHashChange} />
+<svelte:document onvisibilitychange={handleVisibilityChange} />
 
 {#if showFrame}
   <div class="top-bar">
