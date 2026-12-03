@@ -10,6 +10,7 @@
 ## Write and check rules
 
 - [Test your rules](getting-started/testing-your-rules.md)
+- [Find gaps and contradictions](getting-started/checking-rules.md)
 - [Fix errors](getting-started/debugging-type-errors.md)
 - [Encode legislation](getting-started/encoding-legislation.md)
 - [Make rules read like law](natural-language-functions/optimising-natural-language-generation.md)

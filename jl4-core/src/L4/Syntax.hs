@@ -460,6 +460,19 @@ foldDecides
   :: forall n m. (Monoid m) => (Decide n -> m) -> Decide n -> m
 foldDecides = Optics.foldMapOf $ Optics.cosmosOf (Optics.gplate @(Decide n))
 
+-- | Every sub-expression of an expression, the expression itself first and the
+-- children in order: the same expressions in the same order as
+-- @Optics.cosmosOf (Optics.gplate \@(Expr Resolved))@, found by a walk that takes
+-- one level of 'Optics.gplate' at a time.
+--
+-- Use it where the expression can be large: counting the nodes of a
+-- 13,500-node expression took 1.8 s through 'Optics.cosmosOf' and 0.03 s
+-- through this.
+cosmosExpr :: Optics.Fold (Expr Resolved) (Expr Resolved)
+cosmosExpr = Optics.folding (\ e -> universe e [])
+  where
+    universe e rest = e : foldr universe rest (Optics.toListOf (Optics.gplate @(Expr Resolved)) e)
+
 overImports :: forall nodeType n. (Optics.GPlate (Import n) (nodeType n)) => (Import n -> Import n) -> nodeType n -> nodeType n
 overImports = Optics.over Optics.gplate
 

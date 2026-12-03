@@ -14,6 +14,7 @@ import Options.Applicative
   , command
   , customExecParser
   , footer
+  , footerDoc
   , fullDesc
   , header
   , helper
@@ -25,6 +26,7 @@ import Options.Applicative
   )
 import qualified Data.Text as Text
 import qualified Options.Applicative as Options
+import qualified Options.Applicative.Help.Pretty as Pretty
 import System.IO (hSetEncoding, stdin, stdout, stderr)
 
 import LSP.L4.BuildInfo (buildInfoLine)
@@ -45,13 +47,16 @@ import L4.Cli.Deploy
   , undeployCmd
   , undeployOptionsParser
   )
+import L4.Cli.Coverage (CoverageOptions, coverageBound, coverageCmd, coverageOptionsParser)
 import L4.Cli.Format (FormatOptions, formatCmd, formatOptionsParser)
 import L4.Cli.Install (InstallOptions, installCmd, installOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
+import L4.Cli.Prove (ProveOptions, proveBound, proveCmd, proveOptionsParser)
 import L4.Cli.Render (RenderOptions, renderCmd, renderOptionsParser)
 import L4.Cli.Run (RunOptions, runCmd, runOptionsParser)
 import L4.Cli.StateGraph (StateGraphOptions, stateGraphCmd, stateGraphOptionsParser)
 import L4.Cli.Trace (TraceOptions, traceCmd, traceOptionsParser)
+import L4.Cli.Verify (VerifyOptions, propositionalBound, verifyCmd, verifyOptionsParser)
 
 ----------------------------------------------------------------------------
 -- Top-level command
@@ -72,6 +77,9 @@ data Command
   | CmdDeployments DeploymentsOptions
   | CmdInstall    InstallOptions
   | CmdNlg        NlgOptions
+  | CmdProve      ProveOptions
+  | CmdVerify     VerifyOptions
+  | CmdCoverage   CoverageOptions
 
 commandParser :: Parser Command
 commandParser =
@@ -127,6 +135,18 @@ commandParser =
       <> command "nlg"
            (info (helper <*> (CmdNlg <$> nlgOptionsParser))
              (progDesc "Linearize a module's directives to natural-language prose (the .nlg golden payload)"))
+      <> command "prove"
+           (info (helper <*> (CmdProve <$> proveOptionsParser))
+             (progDesc "Prove or refute, with an SMT solver (z3, then cvc5 if installed), each #ASSERT that reads an ASSUME"
+               <> footerDoc (Just (verbatim proveBound))))
+      <> command "verify"
+           (info (helper <*> (CmdVerify <$> verifyOptionsParser))
+             (progDesc "Find contradictions, dead branches and redundant conditions in the AND/OR structure of each BOOLEAN DECIDE"
+               <> footerDoc (Just (verbatim propositionalBound))))
+      <> command "coverage"
+           (info (helper <*> (CmdCoverage <$> coverageOptionsParser))
+             (progDesc "List every combination of the conditions each DECIDE branches on, with an input that reaches it or a proof that none does"
+               <> footerDoc (Just (verbatim coverageBound))))
 
 commandInfo :: ParserInfo Command
 commandInfo = info (helper <*> versionOption <*> commandParser)
@@ -183,6 +203,13 @@ main = do
     CmdDeployments opts -> deploymentsCmd opts
     CmdInstall    opts -> installCmd    opts
     CmdNlg        opts -> nlgCmd        opts
+    CmdProve      opts -> proveCmd      opts
+    CmdVerify     opts -> verifyCmd     opts
+    CmdCoverage   opts -> coverageCmd   opts
+
+-- | A @--help@ footer printed as written, line breaks and all.
+verbatim :: String -> Pretty.Doc
+verbatim = Pretty.vsep . fmap Pretty.pretty . lines
 
 -- Silence unused-imports warning when we only import Options for types
 -- indirectly via re-exports.

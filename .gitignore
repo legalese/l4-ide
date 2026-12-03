@@ -12,6 +12,10 @@ cabal.project.local
 cabal.project.local~
 *.code-workspace
 coverage
+# ...but not the `l4 coverage` sources and fixtures (on a case-insensitive
+# file system, `coverage` also matches `Coverage`)
+!jl4-core/src/L4/Coverage/
+!jl4/tests-cli/fixtures/coverage/
 # Debug
 # Dependencies
 .direnv

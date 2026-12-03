@@ -9,6 +9,11 @@ module L4.Decision.BooleanDecisionQuery (
   CompiledDecisionQuery (..),
   compileDecisionQuery,
   queryDecision,
+
+  -- * Many satisfiability checks over one BDD
+  SatSession,
+  newSatSession,
+  satisfiableIn,
 ) where
 
 import Data.List (sortOn)
@@ -24,7 +29,7 @@ data BoolExpr v
   | BNot !(BoolExpr v)
   | BAnd ![BoolExpr v]
   | BOr ![BoolExpr v]
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Ord, Show)
 
 type NodeId = Int
 
@@ -208,37 +213,69 @@ compileDecisionQuery order expr =
         , root
         , bdd = bdd0
         }
+
+compile :: (Ord v) => Map v Int -> BoolExpr v -> Bdd -> (NodeId, Bdd)
+compile vToIdx = \case
+  BTrue -> \bdd -> (1, bdd)
+  BFalse -> \bdd -> (0, bdd)
+  BVar v ->
+    case Map.lookup v vToIdx of
+      Nothing -> error "Internal error: var not found in order"
+      Just idx -> \bdd -> var idx bdd
+  BNot e ->
+    \bdd ->
+      let (nid, bdd1) = compile vToIdx e bdd
+       in neg nid bdd1
+  BAnd es ->
+    \bdd ->
+      foldl
+        (\(acc, bddAcc) e ->
+          let (nid, bddE) = compile vToIdx e bddAcc
+           in apply OpAnd acc nid bddE
+        )
+        (1, bdd)
+        es
+  BOr es ->
+    \bdd ->
+      foldl
+        (\(acc, bddAcc) e ->
+          let (nid, bddE) = compile vToIdx e bddAcc
+           in apply OpOr acc nid bddE
+        )
+        (0, bdd)
+        es
+
+-- | Many satisfiability checks over one BDD. Each conjunct is compiled once,
+-- memoised by its expression, and a conjunction is taken left to right, so
+-- that checks whose conjuncts share a prefix share its work through the apply
+-- memo. 'compileDecisionQuery' compiles its whole formula afresh, which for a
+-- caller asking about every part of one large formula, each against the
+-- rest, costs the whole formula every time.
+data SatSession v = SatSession
+  { ssVToIdx :: Map v Int
+  , ssBdd :: Bdd
+  , ssCompiled :: Map (BoolExpr v) NodeId
+  }
+
+-- | A session over these variables, in this order (the BDD's).
+newSatSession :: (Ord v) => [v] -> SatSession v
+newSatSession order = SatSession (Map.fromList (zip order [0 ..])) emptyBdd Map.empty
+
+-- | Is the conjunction of these satisfiable?
+satisfiableIn :: (Ord v) => [BoolExpr v] -> SatSession v -> (Bool, SatSession v)
+satisfiableIn = go 1
  where
-  compile :: (Ord v) => Map v Int -> BoolExpr v -> Bdd -> (NodeId, Bdd)
-  compile vToIdx = \case
-    BTrue -> \bdd -> (1, bdd)
-    BFalse -> \bdd -> (0, bdd)
-    BVar v ->
-      case Map.lookup v vToIdx of
-        Nothing -> error "Internal error: var not found in order"
-        Just idx -> \bdd -> var idx bdd
-    BNot e ->
-      \bdd ->
-        let (nid, bdd1) = compile vToIdx e bdd
-         in neg nid bdd1
-    BAnd es ->
-      \bdd ->
-        foldl
-          (\(acc, bddAcc) e ->
-            let (nid, bddE) = compile vToIdx e bddAcc
-             in apply OpAnd acc nid bddE
-          )
-          (1, bdd)
-          es
-    BOr es ->
-      \bdd ->
-        foldl
-          (\(acc, bddAcc) e ->
-            let (nid, bddE) = compile vToIdx e bddAcc
-             in apply OpOr acc nid bddE
-          )
-          (0, bdd)
-          es
+  go acc [] s = (acc /= 0, s)
+  go 0 _ s = (False, s)
+  go acc (c : cs) s =
+    let (nid, s1) = compiledIn c s
+        (acc', bdd') = if acc == 1 then (nid, s1.ssBdd) else apply OpAnd acc nid s1.ssBdd
+     in go acc' cs s1 {ssBdd = bdd'}
+  compiledIn c s = case Map.lookup c s.ssCompiled of
+    Just nid -> (nid, s)
+    Nothing ->
+      let (nid, bdd') = compile s.ssVToIdx c s.ssBdd
+       in (nid, s {ssBdd = bdd', ssCompiled = Map.insert c nid s.ssCompiled})
 
 queryDecision :: (Ord v) => CompiledDecisionQuery v -> Map v Bool -> DecisionQueryResult v
 queryDecision compiled bindings =

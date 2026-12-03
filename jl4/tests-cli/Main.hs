@@ -73,6 +73,8 @@ import Network.Wai.Handler.Warp (testWithApplication)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import qualified Language.LSP.Protocol.Types as LSP
 
+import qualified Analysis
+
 ----------------------------------------------------------------------------
 -- Locating the l4 binary
 ----------------------------------------------------------------------------
@@ -775,7 +777,7 @@ main = do
   bin <- locateL4Binary
   putStrLn ("Using l4 binary: " ++ bin)
   -- Sanity check fixtures exist (test suite must be run from repo root).
-  for_ [ cleanFixture, evalFixture, errorFixture, garbageFixture
+  for_ ([ cleanFixture, evalFixture, errorFixture, garbageFixture
        , batchEscapeFixture, batchEscapeInput, batchEscapeRoundtripJson, batchEscapeCellsCsv
        , evalTraceFixture, traceOverflowFixture, traceLoopFixture, refTrailingFixture
        , langEnHintFixture, langEnThenHeFixture, langTagCaseFixture
@@ -797,7 +799,7 @@ main = do
        , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
        , slotScope, slotScopeSentence, nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
        , nlgPositionalMain, nlgPositionalLib
-       , buildIdentityScript, buildIdentityPackageJson ] \fp -> do
+       , buildIdentityScript, buildIdentityPackageJson ] <> Analysis.fixtures) \fp -> do
     ok <- doesFileExist fp
     unless ok $ do
       putStrLn ("Missing fixture: " ++ fp)
@@ -5100,6 +5102,11 @@ spec bin = do
       Output _ _ astErr <- runIn ["ast", "importer.l4"]
       occurrences warning astErr `shouldBe` 1
       removePathForcibly work
+
+  -- l4 prove, l4 verify and l4 coverage, in a module of their own.
+  Analysis.spec bin \menv args -> do
+    Output code sout serr <- runL4WithEnv menv bin args
+    pure (code, sout, serr)
 
   buildVersionSpec bin
   buildIdentitySpec

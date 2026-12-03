@@ -1,0 +1,49 @@
+-- An OR of 22 two-condition ANDs. Its normal form has 2^22 clauses, so it is
+-- skipped (--max-nodes), and told so before that normal form is built: built,
+-- it takes 12 GB.
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN,
+      a8 IS A BOOLEAN, b8 IS A BOOLEAN,
+      a9 IS A BOOLEAN, b9 IS A BOOLEAN,
+      a10 IS A BOOLEAN, b10 IS A BOOLEAN,
+      a11 IS A BOOLEAN, b11 IS A BOOLEAN,
+      a12 IS A BOOLEAN, b12 IS A BOOLEAN,
+      a13 IS A BOOLEAN, b13 IS A BOOLEAN,
+      a14 IS A BOOLEAN, b14 IS A BOOLEAN,
+      a15 IS A BOOLEAN, b15 IS A BOOLEAN,
+      a16 IS A BOOLEAN, b16 IS A BOOLEAN,
+      a17 IS A BOOLEAN, b17 IS A BOOLEAN,
+      a18 IS A BOOLEAN, b18 IS A BOOLEAN,
+      a19 IS A BOOLEAN, b19 IS A BOOLEAN,
+      a20 IS A BOOLEAN, b20 IS A BOOLEAN,
+      a21 IS A BOOLEAN, b21 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `any of the exemptions` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 a8 b8 a9 b9 a10 b10 a11 b11 a12 b12 a13 b13 a14 b14 a15 b15 a16 b16 a17 b17 a18 b18 a19 b19 a20 b20 a21 b21 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+    OR (a8 AND b8)
+    OR (a9 AND b9)
+    OR (a10 AND b10)
+    OR (a11 AND b11)
+    OR (a12 AND b12)
+    OR (a13 AND b13)
+    OR (a14 AND b14)
+    OR (a15 AND b15)
+    OR (a16 AND b16)
+    OR (a17 AND b17)
+    OR (a18 AND b18)
+    OR (a19 AND b19)
+    OR (a20 AND b20)
+    OR (a21 AND b21)

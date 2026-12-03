@@ -93,6 +93,9 @@ l4VerbTable =
   , ("deployments", NotResult "lists a service's deployments")
   , ("install", NotResult "installs a companion tool")
   , ("nlg", NotResult "writes a module's directives as prose, from its type check")
+  , ("verify", NotResult "reads the AND/OR shape of each BOOLEAN decision, and evaluates nothing")
+  , ("prove", NotRunHere "asks a solver about each #ASSERT that reads an ASSUME, and leaves the others to the evaluator; l4-cli-test's \"reports a REFUSE as the evaluator's refusal, and as out of fragment under an ASSUME\" pins its refusal")
+  , ("coverage", NotRunHere "evaluates each decision at the inputs it finds, and shows the answer there; l4-cli-test's \"shows where a decision REFUSEs, with its reason, as an answer and not an error\" pins its refusal")
   ]
 
 replTable :: [(T.Text, Entry)]

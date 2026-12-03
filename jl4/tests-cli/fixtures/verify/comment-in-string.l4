@@ -1,0 +1,9 @@
+-- A condition is quoted from the source up to a comment; a -- inside a
+-- string is not one.
+GIVEN s IS A STRING
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `odd rule` s b IF
+      s EQUALS "x--y"
+  AND b
+  AND NOT s EQUALS "x--y"
