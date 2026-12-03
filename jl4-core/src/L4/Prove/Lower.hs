@@ -257,6 +257,12 @@ lowerObligation env goal = do
            , SList [Atom "check-sat"]
            , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free <> [Atom definedSymbol, Atom goalSymbol])]
            ]
+  let typeName u = case [ nameOf r | Just (MkDeclare _ _ (MkAppForm _ r _ _) _) <- [Map.lookup u env.peTypes] ] of
+        n : _ -> n
+        [] -> "?"
+  case uninhabitedTypes st.lsTypes of
+    [] -> pure ()
+    (u : _) -> Left ("the type `" <> typeName u <> "` has no values that can be built (it contains itself and has no other form), so there is nothing to prove over")
   when (exceedsAtoms commands) $ Left tooLarge
   pure Obligation
     { obCommands  = commands
@@ -266,6 +272,20 @@ lowerObligation env goal = do
     , obLiterals  = Set.toList st.lsLiterals
     , obReached   = Map.keysSet st.lsFunsDone
     }
+
+-- | The types, among those the script declares, that have no value: one is
+-- inhabited when some constructor of it has fields that are all inhabited. z3
+-- rejects a script that declares one ("datatype is not well-founded"), even
+-- when it is only a field of a type that does have values.
+uninhabitedTypes :: Map Unique [CtorDef] -> [Unique]
+uninhabitedTypes ts = [ u | u <- Map.keys ts, not (Set.member u (grow Set.empty)) ]
+ where
+  grow acc =
+    let acc' = Set.fromList [ u | (u, cds) <- Map.toList ts, any (all (inhabited acc) . (.cdFields)) cds ]
+    in if acc' == acc then acc else grow acc'
+  inhabited acc = \case
+    SData v -> Set.member v acc
+    _ -> True
 
 emptyState :: LState
 emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty

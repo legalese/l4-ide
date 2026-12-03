@@ -196,7 +196,7 @@ These are stated here because you would otherwise find them out from a wrong con
   Where the record is built in the assertion or in a rule's own body, and a field is read, compared with `EQUALS` or matched by a `CONSIDER`, `l4 prove` does the same.
   A record passed to another rule, returned by one, or held in a field of another record is treated as raising if any part of it would, even where L4 would never look at that part.
   The replay catches the difference and reports it as an `ENCODING DEFECT` rather than a counterexample, so it can cost you a verdict but cannot give you a wrong one.
-- **A type with no values** (a record that contains itself and nothing else) gives `unknown`: there is nothing to build, so a proof over it could not be checked, and the solver is not asked.
+- **A type with no values** (a record that contains itself and nothing else, even as a field of another type) gives `unknown`: there is nothing to build, so nothing could check a proof over it, and the solver is not asked.
 - **A question that is too large** is `unknown`, with "too large to send to a solver" as the reason.
   A chain of `WHERE` or `LET` names, each built from the one before and used more than once, and `ROUND`s inside `ROUND`s, are each written once and used by name, so they do not do it.
   What does is a question whose full text is enormous, such as comparing with `EQUALS` two records that nest many levels deep and that rules return, where every pair of fields has to be written out.

@@ -608,18 +608,8 @@ readReply strict ob = \case
 solve
   :: ProveOptions -> EvalConfig -> Rules.TypeCheckResult -> Environment -> Chain
   -> Maybe SrcRange -> Expr Resolved -> Obligation -> IO (Verdict, Asked)
-solve opts evalConfig tc importEnv chain mr e ob = case noValues of
-  -- A proof is checked by running the evaluator at sample values of what the
-  -- assertion reads, so a type with nothing to sample (a record that contains
-  -- itself and nothing else has no values at all, and z3 rejects it as not
-  -- well-founded) leaves nothing to check a proof against. Not asked at all:
-  -- a verdict nothing can check is not given.
-  _ : _ -> pure (Unknown ("the type of " <> Text.intercalate ", " [ "`" <> fv.fvName <> "`" | fv <- noValues ]
-                          <> " has no values that can be built (a record that contains itself and has no other form), so there is nothing to prove over"),
-                 Asked [] Nothing)
-  [] -> askSolver True chain.chFirst []
+solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst []
  where
-  noValues = [ fv | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
   -- Ask one solver; on no answer, the next, with the same script and the
   -- whole --timeout. An obligation no solver answers is unknown for the
   -- first solver's reason, and the report adds the others'.
@@ -687,8 +677,8 @@ solve opts evalConfig tc importEnv chain mr e ob = case noValues of
     let points = samplePoints [ (fv, proofSampleValues ob fv.fvSort) | fv <- ob.obFree ]
     bad <- firstBad points
     pure case bad of
-      -- 'points' is not empty: 'solve' does not ask about an obligation with a
-      -- variable that has no sample values, and only that empties it
+      -- 'points' is not empty: the lowering refuses an obligation with a variable
+      -- of a type that has no value, and only that empties it
       Nothing -> Proved (length points)
       Just (shown, what) -> Defect ("the solver proved it, but at " <> showBinding shown <> " the evaluator " <> what)
 

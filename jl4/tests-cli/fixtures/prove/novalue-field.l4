@@ -1,0 +1,15 @@
+-- A type with no values, held in a field of a type that has some: Wrap is
+-- Empty or a Full with a Loop, and a Loop is a record that holds a Loop. z3
+-- rejects the whole script ("datatype is not well-founded"), which used to be
+-- reported as an ENCODING DEFECT for a file L4 accepts.
+DECLARE Loop HAS
+    next IS A Loop
+    n    IS A NUMBER
+
+DECLARE Wrap IS ONE OF
+    Empty
+    Full HAS l IS A Loop
+
+ASSUME w IS A Wrap
+
+#ASSERT w EQUALS w

@@ -37,7 +37,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
   typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture,
-  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture :: FilePath
+  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, noValueFieldFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -79,6 +79,7 @@ roundsFixture        = fixtureDir </> "prove" </> "rounds.l4"
 bandsFixture         = fixtureDir </> "prove" </> "bands.l4"
 localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
 wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
+noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -86,7 +87,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
            , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture
-           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture
+           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, noValueFieldFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -662,13 +663,22 @@ spec bin = describe "l4 prove" $ do
         Output code sout _ <- runL4WithEnv (Just env) bin ["prove", noValuesFixture]
         code `shouldBe` ExitFailure 3
         verdictOf 9 sout `shouldBe` "unknown"
-        unwords (rowFor 9 sout) `shouldSatisfy` ("the type of `f` has no values that can be built" `isInfixOf`)
+        unwords (rowFor 9 sout) `shouldSatisfy` ("the type `Forever` has no values that can be built" `isInfixOf`)
         wasAsked dir "z3" `shouldReturn` False
 
     it "gives the same answer with the real solver, where it used to be an ENCODING DEFECT" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", noValuesFixture]
       code `shouldBe` ExitFailure 3
       verdictOf 9 sout `shouldBe` "unknown"
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    -- a type with no values held in a field of one that has some: z3 rejects the
+    -- whole script, so the check has to look through the fields
+    it "refuses a type with no values held in a field of a type that has values, as unknown" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", noValueFieldFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 15 sout `shouldBe` "unknown"
+      unwords (rowFor 15 sout) `shouldSatisfy` ("the type `Loop` has no values that can be built" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
   secondSolverSpec bin
