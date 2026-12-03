@@ -95,6 +95,23 @@ resultsOf onNote out = case Aeson.decodeStrict (Text.encodeUtf8 (Text.pack out))
             _ -> [] )
       v -> (Nothing, Just v, [])
 
+-- | A contract run by a trace whose second event is dated before its first.
+orderSource :: Text.Text -> Text.Text -> Text.Text -> Text.Text
+orderSource start shipped delivered = Text.unlines
+  [ "IMPORT prelude"
+  , "IMPORT daydate"
+  , ""
+  , "DECLARE Person IS ONE OF Buyer, Seller"
+  , "DECLARE Action IS ONE OF ship, deliver"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`chain` MEANS PARTY Buyer MUST ship WITHIN 10 HENCE (PARTY Seller MUST deliver WITHIN 5)"
+  , ""
+  , "#TRACE `chain` AT " <> start <> " WITH"
+  , "  PARTY Buyer DOES ship AT " <> shipped
+  , "  PARTY Seller DOES deliver AT " <> delivered
+  ]
+
 -- | A dated note as its twin prints it: each @YYYY-MM-DD, Weekday@ written
 -- back as the day serial it names. The note about a start that cannot be
 -- worked out is dropped: only a dated trace says it.
@@ -142,3 +159,21 @@ spec bin = describe "dated traces (Time Units U4)" $ do
       -- the dated run's notes hold dates, and the twin's do not
       concat [ ns | (_, _, ns) <- resultsOf pure dated ] `shouldSatisfy` any ("2026-06-02, Tuesday" `Text.isInfixOf`)
       resultsOf undated dated `shouldBe` resultsOf pure twin
+
+  -- A dated trace's events run in the order they are written, so one dated
+  -- before the clock is refused, loudly; the same trace started at a number
+  -- runs as it always did (condition 5).
+  it "refuses a dated trace whose events are out of date order, and leaves its number twin alone" $
+    withSystemTempDirectory "l4-dated-order" \ work -> do
+      let dated = work </> "order.l4"
+          number = work </> "order-number.l4"
+          serial d = "(DATE_SERIAL " <> d <> ")"
+      Text.writeFile dated (orderSource "(YMD 2026 6 1)" "(YMD 2026 6 3)" "(YMD 2026 6 2)")
+      Text.writeFile number (orderSource (serial "(YMD 2026 6 1)") (serial "(YMD 2026 6 3)") (serial "(YMD 2026 6 2)"))
+      Output c1 out1 err1 <- runL4 bin ["run", dated]
+      Output c2 out2 err2 <- runL4 bin ["run", number]
+      (c1 /= ExitSuccess, c2) `shouldBe` (True, ExitSuccess)
+      (out1 <> err1) `shouldSatisfy` ("an event at 2026-06-02, Tuesday is written after 2026-06-03, Wednesday" `isInfixOf`)
+      -- the twin ran, and was not refused
+      out2 `shouldSatisfy` ("Result:" `isInfixOf`)
+      (out2 <> err2) `shouldSatisfy` (not . ("date order" `isInfixOf`))

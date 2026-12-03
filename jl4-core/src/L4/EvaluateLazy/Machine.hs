@@ -3882,6 +3882,23 @@ backwardContractFrame val = \ case
     pushCFrame (Contract4 ScrutinizeDue {ev'time = val, ..})
     continueRef time
   Contract4 frame@ScrutinizeDue {..} -> do
+    -- On a dated trace (Time Units U4) the events are taken in the order they
+    -- are written: their stamps are expressions, which the literal-stamp sort
+    -- ('sortByStablePinned') cannot order. An event dated before the clock
+    -- (the trace's start, or the last event this obligation looked at) would
+    -- be read as though time ran backwards, and a residual and @l4 lts@ would
+    -- count from different instants, so it is refused, naming both dates
+    -- (review of U4, 2026-12-03; decided by Claude, pending Meng's review). A
+    -- number trace is not checked: its order is what it always was.
+    asks (.traceClock) >>= \ case
+      DatedClock -> do
+        stamp <- assertTime ev'time
+        clockAt <- assertTime val
+        when (stamp < clockAt) $ userException $ UserError $
+          "This #TRACE's events must be written in date order: an event at "
+          <> renderInstant DatedClock stamp <> " is written after "
+          <> renderInstant DatedClock clockAt <> ", the trace's start or an event before it."
+      NumberClock -> pure ()
     -- 'val' is the frame's clock, forced. The window's OPENING edge comes
     -- first (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5, 2026-09-16), because a
     -- bare WITHIN beside an AFTER counts from the instant the window opens

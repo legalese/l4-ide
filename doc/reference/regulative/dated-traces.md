@@ -55,7 +55,7 @@ A deadline that is not a whole day, say `WITHIN 1.5`, prints its time of day too
 A residual's closing edge prints with `BEFORE` and its opening edge with `AFTER`, the words that mean those instants in L4 source: an act on the `BEFORE` date is in time, exactly as it is for a `BEFORE date` you write yourself.
 
 Events run in the order you write them, so write them in date order.
-A trace that starts at a number sorts the events whose time is a plain number; dated events are not sorted.
+A trace that starts at a number sorts the events whose time is a plain number; dated events are not sorted, so an event dated before the one written above it (or before the start) stops the run, naming both dates.
 
 ## Mixing the two is refused
 
@@ -102,11 +102,13 @@ Others give an answer that looks normal, so they are listed separately.
 
 - A number as an event's time, or in a `WAITUNTIL`, on a dated trace: refused when the file is checked (above).
 - A date as an event's time on a trace that starts at a number: refused, as it always was.
+- An event written after a later one, or dated before the start: "This #TRACE's events must be written in date order: an event at 2026-06-02, Tuesday is written after 2026-06-03, Wednesday, the trace's start or an event before it." `l4 run` exits 1. A trace that starts at a number is not checked for this, as before.
 - A start that cannot be worked out, on a trace with events. A section `GIVEN` is the usual case: it has no value when a trace runs. The first event needs the start, so the run stops and names what was missing: "I could not continue evaluating, because I needed to know the value of `contract start` but it is an assumed term." `l4 run` exits 1.
 
 **Quiet, with a note: the same start, on a trace with no events.**
 Nothing needs the start, so the run does not stop.
-The residual's deadlines are printed as days counted from that start, `WITHIN 14`, because there is no date to count from, and a note under the result says so, and why.
+A deadline that counts from that start is printed as the days it counts, `WITHIN 14`, because there is no date to count from, and a note under the result says so, and why.
+A deadline that needs no start, a `BEFORE` date or an `AFTER` date, is still printed as a date, and then no note is needed.
 `l4 run` exits 0.
 `l4 lts` names each instant it counts from that start by how long after "the start" it falls, and says why it could not try each move; `l4 lts --json` gives the clock as `null`.
 
@@ -119,7 +121,7 @@ If a trace you started at a date prints no date and no note says why, report it.
 
 ## The limits
 
-- **Only text output prints dates.** That is `l4 run`, `l4 lts` and the editor. `l4 run --json` prints a residual as the evaluator holds it, its deadlines counted in days from its own clock (`WITHIN 14`); its notes are the text `l4 run` prints, dates included. `l4 lts --json` prints every instant as a day number, as `DATE_SERIAL` counts it (1 June 2026 is 740132). `l4 explore` explores a dated trace on day numbers and prints numbers; the `#TRACE` it prints for you to paste back is the exception, and writes each time as `DATE_FROM_DMY day month year`.
+- **Only text output prints dates.** That is `l4 run`, `l4 lts` and the editor, in VS Code and in the browser. `l4 run --json` prints a residual as the evaluator holds it, its deadlines counted in days from its own clock (`WITHIN 14`); its notes are the text `l4 run` prints, dates included. `l4 lts --json` prints every instant as a day number, as `DATE_SERIAL` counts it (1 June 2026 is 740132). `l4 explore` explores a dated trace on day numbers and prints numbers; the `#TRACE` it prints for you to paste back is the exception, and writes each time as `DATE_FROM_DMY day month year`.
 - **An event value built outside the trace is not checked against the start.** The check above covers the events written in the `#TRACE` itself. An `EVENT` built by a rule elsewhere still takes a number as its time, and nothing compares that number with the trace's dates.
 - **`EVALTRACE` stays as it was.** Written by hand, it takes a number as its start, and its instants print as numbers.
 - **A residual's edge that cannot be worked out prints as written.** The printed copy works each edge out from the residual's own clock. An edge whose value the run could not find (an anchor that names a position the obligation does not have, say) prints as the evaluator left it, and so does the other edge of its window, so a window is never half dates and half numbers.
