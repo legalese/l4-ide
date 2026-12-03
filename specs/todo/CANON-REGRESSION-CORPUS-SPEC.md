@@ -9,6 +9,7 @@ carried the mirror to 90; and §4 deleted 45 files from `jl4/examples/legal/`. T
 from `unstable` `388f8605` and canon `mengwong/drafts` `299dd490`, taken the evening of 2026-09-15.
 **§4.2 (LODGER) BUILT 2026-09-23:** the remaining canon-bound subjects moved, the mirror carries
 `registers/*.json`, with twelve blessed rows. **The pin is on canon `main`** as of 2026-09-26 (`6b6476d6`); see M7.
+**§4.3 DONE 2026-12-02:** `sg/child-support` left the mirror, ruled by Meng, because commons moved it out of its own `main` on 2026-10-19; eleven blessed rows, and §4.3 names the recovery point and the ways back.
 
 ## 1. The ruling, verbatim
 
@@ -403,6 +404,50 @@ That page, and the licence itself (read from an Internet Archive capture, becaus
 - **Reg CF's `source/` is not vendored.**
   So `register-validate`'s digest checks over the Reg CF cleanroom bundle report _skip_ in this repository.
   They pass in canon, where the bytes are.
+
+### 4.3 `sg/child-support` leaves the mirror — RULED by Meng 2026-12-02, DONE the same day
+
+**Ruling (Meng, typed in the GM session on 2026-12-02 and relayed by GM; each sentence verbatim):**
+
+> i think, let's remove the child-support stuff from l4-ide. i'll ask him what was behind the decision and we can put it back.
+
+> i don't think the 24 goldens will be a great loss
+
+> if we need to put it back we can vendor it from solutions
+
+**What forced it.**
+Commons commit `699efaaff` (2026-10-19, "sg: keep only baseline encodings in commons; move 27 others to legalese/solutions (Litigate.4/sg)") moved the encoding out of commons `main`.
+On commons `main` today `subjects/sg/child-support/` holds `subject.json` and no `encodings/` directory, so no pin on `main` can hold the mirror's `sg/child-support`, and `etc/sync-canon.mjs --bump` to a `main` commit refuses with "blessed directory is not present at the pin".
+The commit's own message says the encodings moved "unchanged"; this spec did not compare them.
+
+**What was done.**
+One commit, made against the old pin `2ae4fee7d` so the mirror stays self-consistent (`node etc/sync-canon.mjs --check` read "mirror matches legalese/commons@2ae4fee7de47" after it, 2026-12-02):
+the `sg/child-support` entry is dropped from `blessed` in `etc/canon-pin.json`, which now has eleven rows where it had twelve, and the 35 tracked files under `jl4/examples/canon/sg/child-support/` are deleted (6 sources, 24 goldens, `encoding.json`, `SOURCE-LICENSE.md` and three registers).
+Nothing else in the mirror moved.
+
+**The condition.**
+Meng is asking the author of `699efaaff` why the encoding left commons on 2026-10-19, and it may be put back.
+That reason is not known to this spec, and nothing here says the removal is permanent.
+
+**The recovery point is `legalese/commons` commit `ba32c99b83f9ad5bfa523a1c8f85ee08728ea08a`, the parent of `699efaaff`.**
+It is on commons `main`'s history, and `subjects/sg/child-support/encodings/legalese` holds 16 entries there (checked 2026-12-02).
+It gives the PRE-move state, which differs from what the mirror held at `2ae4fee7d` in one file, `tests/sg-child-support-cases.nlg.golden`, re-blessed on the pin's branch (`git diff ba32c99b8 2ae4fee7d -- subjects/sg/child-support/encodings/legalese`, checked 2026-12-02).
+
+**Putting it back is NOT a plain revert of the removal commit.**
+Reverting the commit would restore the 35 files and the blessed row, but the row would point at a path that is not on any commons `main` commit, and a pin on `main` could not satisfy it.
+There are three ways back; Meng named the first:
+
+1. **Vendor it from `legalese/solutions`** (`Litigate.4/sg/child-support/legalese`), which is Meng's route ("if we need to put it back we can vendor it from solutions").
+   That gives the CURRENT state of the encoding, not the pre-move one, and its goldens are blessed in this tree by the ordinary procedure, as `jl4/examples/legal/` is.
+   It would be a vendored copy, not a mirror: there is no pin to check it against.
+2. **Take it from `ba32c99b8`** in commons: the pre-move state, as a frozen in-tree copy, with the same consequence.
+3. **Commons returns the encoding to its own `main`.** Then the blessed row is re-added and the mirror follows the pin as before.
+
+**The restore itself is a separate decision with Meng's word at that time, after he has heard the reason for the move, because the first route puts the content of a private repository into a public one.**
+
+**What else changed in this commit (each citation of a file that left, or a count it made stale).**
+`IMPLICIT-PROPS-DESIGN.md`, `PATTERN-REFERENCE-RULE-SPEC.md`, `TYPICALLY-ONE-BEHAVIOUR-SPEC.md`, `RELATIVE-IMPORTS-SPEC.md` and `etc/apply-clitic-sweep.mjs` each gain one dated line naming the recovery point where they cite `sg-csp.l4`, `sg-childcare-leave.l4`, `sg-child-support-domain.l4` or the child-support registers.
+Their original sentences are measurements of the day they were written and are left as written.
 
 ## 5. The CI challenge the cross-repo shape has, stated plainly (why §3B was chosen)
 
