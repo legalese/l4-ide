@@ -490,6 +490,9 @@ lestLayoutFixture = fixtureDir </> "lest-layout.l4"
 lestLayoutHanging = fixtureDir </> "lest-layout-hanging.l4"
 lestLayoutHenceAfterLest = fixtureDir </> "lest-layout-hence-after-lest.l4"
 
+clauseLayoutOutside :: FilePath
+clauseLayoutOutside = fixtureDir </> "clause-layout-1074-outside.l4"
+
 clauseLayoutHeadline, clauseLayoutSecondLest :: FilePath
 clauseLayoutHeadline = fixtureDir </> "clause-layout-1074-headline.l4"
 clauseLayoutSecondLest = fixtureDir </> "clause-layout-1074-second-lest.l4"
@@ -808,7 +811,7 @@ main = do
        , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
        , slotScope, slotScopeSentence, nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
        , lestLayoutRepro, lestLayoutFixture, lestLayoutHanging, lestLayoutHenceAfterLest
-       , clauseLayoutHeadline, clauseLayoutSecondLest
+       , clauseLayoutHeadline, clauseLayoutSecondLest, clauseLayoutOutside
        , nlgPositionalMain, nlgPositionalLib
        , buildIdentityScript, buildIdentityPackageJson ] \fp -> do
     ok <- doesFileExist fp
@@ -4101,6 +4104,15 @@ spec bin = do
       code `shouldBe` ExitFailure 1
       filter (/= '\r') serr `shouldSatisfy`
         ("This LEST is part of the rule that starts with PARTY at line 10, column 9, because it is on that rule's first line. That rule already has a LEST, and a rule has one. To give it to the rule that one is nested in, write it on a line of its own at column 3, in line with that rule's clauses." `isInfixOf`)
+
+    -- smucclaw/l4-ide#1074 (F3, ruled by Meng 2026-11-22: Clause Layout
+    -- Rulings F3 A; this test goes with the commit that refuses it): a LEST
+    -- at column 1 used to be a bare "unexpected LEST".
+    it "refuses a LEST left of its definition, naming the rule above it and where to write it" $ do
+      Output code _ serr <- runL4 bin ["check", clauseLayoutOutside]
+      code `shouldBe` ExitFailure 1
+      filter (/= '\r') serr `shouldSatisfy`
+        ("This LEST is at column 1, so it is not part of the rule that starts with PARTY at line 9, column 3: on a later line, a LEST at column 1, where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. To make it that rule's LEST, put what follows its HENCE in brackets, and write the LEST at column 3, in line with that rule's clauses." `isInfixOf`)
 
   describe "l4 batch" $ do
     it "streams one NDJSON row per input (default format)" $ do
