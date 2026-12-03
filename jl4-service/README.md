@@ -916,6 +916,10 @@ The service enforces several resource limits to protect against abuse:
   A plan has no memory limit.
 - **Compilation timeout**: Bundle compilation is limited to `--compile-timeout` seconds, whether it is a deploy or a deployment being loaded from the store at startup. The limit is on wall-clock time.
 - **Compilation memory**: `--max-compile-memory-mb` sets a GHC allocation counter on the thread that compiles. Measured with 8 MB and with 2048 MB, at deploy (a large example file) and at restart (a store of 110 deployments), and again on a store of 105 deployments with values from 8 MB to 2 GB, at deploy and at restart, it stopped no compile: every deployment still compiled. Do not rely on it to stop a large compile.
+  Until smucclaw/l4-ide#1131 was fixed, a deploy also left the limit on after its compile, on the thread that goes on to save the bundle and register the deployment, where only the metadata-cache write has a handler of its own.
+  A limit too small for that work stopped the job somewhere after its compile, and the update stayed `compiling`; in the runs measured, nothing was logged after `Compilation complete`, and depending on where the job stopped, the bundle could already have been saved to the store.
+  A synthetic bundle of sixty rules was stopped that way at 1 MB and 2 MB and applied at 4 MB (measured 2026-12-02 with a calibration version of `CompileLimitSpec`).
+  The limit is now lifted when the compile ends, at deploy as it already was when a deployment is loaded from the store.
 - **Zip size**: Upload rejected with `400` if larger than `--max-zip-size`.
 - **File count**: Upload rejected with `400` if zip contains more than `--max-file-count` entries.
 - **Deployment count**: New deployment rejected with `400` if `--max-deployments` is reached.

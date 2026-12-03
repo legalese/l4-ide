@@ -21,6 +21,7 @@ module L4.EvaluateLazy.Machine
 , resetUnknownSteps
 , resetBudget
 , withTracedWorkLimit
+, tryOutsideCountedBudgets
 , budgetSpent
 , moduleRules
 , runStoppedAt
@@ -28,6 +29,9 @@ module L4.EvaluateLazy.Machine
 , tickLimits
 , DirectiveLimits (..)
 , LimitClock (..)
+, tickDisplaySteps
+, startDisplayBudget
+, stopDisplayBudget
 , reachedUnknowns
 , unknownNames
 , withPoppedFrame
@@ -132,8 +136,8 @@ import L4.Annotation
 import L4.Evaluate.Ledger
   ( EventRoute (..)
   , Ledger
-  , LedgerEvent (..)
-  , LedgerStore (..)
+  , LedgerEvent, LedgerEvent' (..)
+  , LedgerStore, LedgerStore' (..)
   , Provenance (..)
   , anonymousParty
   , readCellBitemporal
@@ -597,6 +601,12 @@ data EvalState =
     , limitClock :: !(IORef LimitClock)
       -- ^ where this directive's time and allocation started, and how many
       -- steps until 'tickLimits' next reads them. Reset per directive.
+    , displaySteps :: !(IORef Int)
+      -- ^ the display pass's own step budget (LED, 2026-10-24): negative
+      -- while no ledger row is being forced for display, then the machine
+      -- steps the current row may still take. Started and stopped per row
+      -- by 'L4.EvaluateLazy.nfDirectiveWith'; running out raises
+      -- 'DisplayBudgetExhausted', which that pass catches for the row.
     , unknownReached :: !(IORef [Term])
       -- ^ every input, or field of one, that reached a §4.3 site in this
       -- directive, first first: what a directive that runs out of steps is
@@ -1009,7 +1019,8 @@ tellFate e = do
   mutant <- asks (.normLogMutant)
   when (mutant == MutantOfficial) do
     now <- asks (.evalTime)
-    let prov = MkProvenance {party = "", source = "COMMIT", txTime = now, vtFrom = Nothing}
+    here <- getTemporalContext
+    let prov = MkProvenance {party = "", source = "COMMIT", txTime = now, vtFrom = Nothing, writeCtx = here}
     liftIO (modifyIORef' store (storeAppendOfficial (Assign ["norm log"] (ValNumber 1) prov)))
 
 -- | A lifecycle with its parent link replaced. A constructor call, because
@@ -1785,6 +1796,32 @@ tickUnknownSteps = do
       else liftIO (writeIORef stepsRef (steps - 1))
 {-# INLINE tickUnknownSteps #-}
 
+-- | One machine step against the display budget: counted only while a
+-- ledger row is being forced for display, and running out raises
+-- 'DisplayBudgetExhausted' (LED, 2026-10-24).
+tickDisplaySteps :: Eval ()
+tickDisplaySteps = do
+  stepsRef <- asks (.displaySteps)
+  steps <- liftIO (readIORef stepsRef)
+  if steps < 0
+    then pure ()
+    else if steps == 0
+      then userException DisplayBudgetExhausted
+      else liftIO (writeIORef stepsRef (steps - 1))
+{-# INLINE tickDisplaySteps #-}
+
+-- | Give the next display force a full budget of 'maximumDisplaySteps'.
+startDisplayBudget :: Eval ()
+startDisplayBudget = do
+  stepsRef <- asks (.displaySteps)
+  liftIO (writeIORef stepsRef maximumDisplaySteps)
+
+-- | Stop counting against the display budget.
+stopDisplayBudget :: Eval ()
+stopDisplayBudget = do
+  stepsRef <- asks (.displaySteps)
+  liftIO (writeIORef stepsRef (-1))
+
 -- | Start a directive with the counter stopped and nothing reached.
 resetUnknownSteps :: Eval ()
 resetUnknownSteps = do
@@ -1916,6 +1953,33 @@ withTracedWorkLimit (MkEval f) = MkEval \ s -> f s
   { applicationLimit = s.tracedApplicationLimit
   , usualApplicationLimit = if s.tracedApplicationLimit == s.applicationLimit then Nothing else Just s.applicationLimit
   }
+
+-- | Force a ledger row for display outside ruling L2's counted budgets
+-- (smucclaw/l4-ide#1075), caught as 'tryEval' catches. Decided by Claude
+-- 2026-12-02, pending Meng's review, under card LED (showing the ledger
+-- must not change whether a run ends): the display pass forces values the
+-- program may never have forced, after the directive's verdict is fixed, so
+-- its work is not the directive's. With the open and work numbers off, no
+-- force raises 'OpenObligations', 'JoinedBreaches' or
+-- 'ClosureApplications'; the display budget ('startDisplayBudget') bounds it
+-- instead. The counters are put back as they were, raise or not, so they go
+-- on counting the directive's work only. The opt-in time and memory limits
+-- ('tickLimits') are left on: going over one here is caught like any other
+-- raise and shown in the row, and only the directive's own result can stop the
+-- run ('L4.EvaluateLazy.nfDirectiveWith').
+tryOutsideCountedBudgets :: Eval a -> Eval (Either EvalException a)
+tryOutsideCountedBudgets m = do
+  refs <- traverse asks [(.armings), (.closes), (.applications)]
+  saved <- liftIO (traverse readIORef refs)
+  r <- tryEval (uncounted m)
+  liftIO (zipWithM_ writeIORef refs saved)
+  pure r
+  where
+    uncounted (MkEval f) = MkEval \ s -> f s
+      { openLimit = Nothing
+      , applicationLimit = Nothing
+      , usualApplicationLimit = Nothing
+      }
 
 -- | One step of work, at a place in the source when it has one: counted,
 -- and stopped with 'ClosureApplications' past the limit. The place is read
@@ -2116,7 +2180,9 @@ termValue = \ case
 --
 -- UNCATCHABLE, and that is the point. 'tryEval' is the only @try@ over an
 -- 'EvalException' anywhere in the tree, and it is used only at the directive
--- boundary ('L4.EvaluateLazy.nfDirective') and in @withEvalClauses@ (which
+-- boundary ('L4.EvaluateLazy.nfDirective', including its display-only pass
+-- over the ledger AFTER the verdict is fixed, which turns a refusal into the
+-- text of a refusal and never into a value) and in @withEvalClauses@ (which
 -- rethrows). There is no user-facing catch construct, and A REFUSAL IS NEVER
 -- TURNED INTO A VALUE: not by a CONSIDER arm, not by a boolean connective, not
 -- by a WHERE\/LET binding. One frame does observe a refusal as it unwinds: the
@@ -5995,15 +6061,20 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   -- axis is read through the instrumented reader per the READER CONTRACT;
   -- the enclosing force is write-poisoned by 'tellEventRouted' anyway, so
   -- the observation can never install a context-fingerprint cache entry.
+  -- The whole context is stamped on the row as well ('writeCtx'), raw: it
+  -- affects no value here, only where the row's value is later forced for
+  -- display, and that force runs under it (see 'Provenance').
   evalNow <- getEvalTime
   mVt     <- readTcValidTime
+  ctx     <- getTemporalContext
   mParty  <- getCurrentParty
   let prov = MkProvenance
-        { party  = fromMaybe "" mParty
-        , source = if isOfficial then "COMMIT"
-                   else maybe "RECORD" (const "NOTIFY") mRecipientKey
-        , txTime = evalNow
-        , vtFrom = mVt
+        { party    = fromMaybe "" mParty
+        , source   = if isOfficial then "COMMIT"
+                     else maybe "RECORD" (const "NOTIFY") mRecipientKey
+        , txTime   = evalNow
+        , vtFrom   = mVt
+        , writeCtx = ctx
         }
       -- NOTIFY v1: a recipient-qualified RECORD routes the write to the named
       -- recipient's own ledger ('RouteNotify recipientKey'); a bare RECORD routes

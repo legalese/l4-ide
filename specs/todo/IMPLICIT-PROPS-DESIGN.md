@@ -786,6 +786,7 @@ against an `ASSUME` is a check error).
 **`legalese/canon` is untouched** and holds exactly one `ASSUME`,
 `subjects/sg/child-support/encodings/legalese/sg-csp.l4:79`, refusal-role ("no Baby Bonus Cash
 Gift rate is encoded for a birth before 2015-01-01"); it is the GM's to queue.
+_Note 2026-12-02: `sg-csp.l4` left l4-ide's mirror that day and is at `legalese/commons@ba32c99b8`, same path (`CANON-REGRESSION-CORPUS-SPEC.md` §4.3); and "exactly one" is not true of the mirror, which holds two other live `ASSUME`s, `us/regcf/regcf.l4:143` and `:494` (`grep -rn ASSUME jl4/examples/canon --include=*.l4`, checked 2026-12-02)._
 
 **What this does not decide.** Whether `daydate.l4`'s out-of-range `YMD` should answer `EITHER`
 (the taxonomy row §2.8 puts it in) rather than refuse: that is a change to the library's
@@ -1277,7 +1278,7 @@ review changed"):
   `GIVEN p IS A Person YIELD bankrupt` is refused as it was before (the selector's type).
 - **Nothing inside an `EVENT`, a regulative (`PARTY ... MUST ...`) or an inert element opens.**
   The precedent never descended into them and this build keeps the exclusion, so
-  `probate-administration-act.l4:2744`'s `ELSE PARTY `the grantee``under`GIVEN gr IS A Grantee`
+  `probate-administration-act.l4:2745`'s `ELSE PARTY `the grantee``under`GIVEN gr IS A Grantee`
   — a constructor that is also a field of the opened record — still names the constructor. Opening
   inside regulatives is where the interesting encodings (a contract's parties) live; it is owed,
   and it needs the constructor question below answered first.
@@ -1593,6 +1594,7 @@ sites across 9 `.l4` files" and "**0 sites in canon**".
 `no Baby Bonus Cash Gift rate is encoded for a birth before 2015-01-01`, is a pre-commencement
 bottom of exactly this shape. There are **five** `dmn/not-ok` fixtures with floor arms, not four; a
 sixth, `dated-chain-regulative.l4`, declares no floor and is not counted.
+_Note 2026-12-02: the `canon` row names a file that left l4-ide's mirror that day (`subjects/sg/child-support/encodings/legalese/sg-csp.l4:79` at `legalese/commons@ba32c99b8`), so the table counts a tree that held it._
 
 **A correction to this paragraph's own first version, kept because the method error is the reusable
 part.** It said **25**, and blamed the difference on `gst-rate.l4`'s second arm. Both were wrong.
@@ -1641,7 +1643,7 @@ These ten are not one population, and the migration must classify per site rathe
 say _the law was not in force_ — `regcf.l4:143`, `dmn/gst-rate.l4:65`, `dmn/ymd-dates.l4:86`, the
 five fixtures — and belong in the gate row. Two say _this encoding does not carry that period_:
 `regcf-denovo.l4:211` ("no encoding of Part 227 exists for rule dates before 2022-09-20") and
-canon's `sg-csp.l4:79`, whose own comment at `:70-78` says the encoding lacks the earlier rates.
+canon's `sg-csp.l4:79`, whose own comment at `:70-78` says the encoding lacks the earlier rates (the file left l4-ide's mirror on 2026-12-02; `legalese/commons@ba32c99b8` holds it).
 Those are the `REFUSE` row of R7's taxonomy, not the gate row, even though both are guarded on a
 date — and canon's is guarded on the **child's date of birth**, not on `RULES EFFECTIVE DATE`, so no
 rule-version axis can answer it at all.
@@ -1987,6 +1989,7 @@ glob, so it is carried on the `--verify` oracle alone (6 identical, 1 differing 
 number quoted by a pre-existing lexer error). Measured 2026-09-05:
 `canon` holds exactly one `ASSUME`, `subjects/sg/child-support/encodings/legalese/sg-csp.l4:79`,
 and it is refusal-role — **no canon change is owed by this item.**
+_Note 2026-12-02: that `ASSUME`, `sg-csp.l4:79`, is in a file that left l4-ide's mirror that day (`legalese/commons@ba32c99b8`), and the mirror holds two other live `ASSUME`s, `us/regcf/regcf.l4:143` and `:494`, so "exactly one" does not describe the mirror._
 
 **Answer-preservation.** An oracle (`--verify`) diffs `l4 run --json` for every changed file, HEAD
 against worktree: 58 identical, 1 reordered, 4 different, and all five non-identical results are one

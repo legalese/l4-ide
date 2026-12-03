@@ -98,8 +98,8 @@ runWith policy src = do
   where
     outcomeOf res = case res.result of
       Reduction (ReducedErrored e) -> Stopped (Text.unwords (Text.words (Text.unlines (prettyEvalException e))))
-      Reduction (Reduced nf)       -> Ran (prettyLayout nf) (prettyLedger res.ledger)
-      other                        -> Ran (Text.pack (show other)) (prettyLedger res.ledger)
+      Reduction (Reduced nf)       -> Ran (prettyLayout nf) (foldMap prettyLedger res.shownLedger)
+      other                        -> Ran (Text.pack (show other)) (foldMap prettyLedger res.shownLedger)
 
 warnings :: Text.Text -> IO [SiblingRead]
 warnings src = do

@@ -321,6 +321,7 @@ printUserEvalExceptionShort (DivisionByZero _)              = "division by zero"
 printUserEvalExceptionShort (NotAnInteger _ _)              = "not an integer"
 printUserEvalExceptionShort (Stuck _)                       = "stuck"
 printUserEvalExceptionShort RanOutOfSteps                   = "gave up"
+printUserEvalExceptionShort DisplayBudgetExhausted          = "gave up showing"
 printUserEvalExceptionShort (UserError _)                   = "user error"
 printUserEvalExceptionShort (OverBudget b)                  = case b of
   OpenObligations _ _     -> "stopped: too many obligations open"

@@ -1063,10 +1063,28 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     AppNamed   _ n namedExpr _ ->
       case filter (not . isDefaultFill) namedExpr of
         []      -> printWithLayout n <+> "WITHAL"
+        [one]   -> printWithLayout n <+> "WITH" <+> printWithLayout one
+        -- Several arguments print on ONE line, comma-separated, except that a
+        -- value which breaks lines itself (such as CONSIDER, LET, WHERE or
+        -- BRANCH) still does.
+        -- They used to print one to a line, aligned under the first, and that
+        -- text fails to re-parse in one place: a directive whose bracketed
+        -- multi-line WITH is followed by an operator that continues the
+        -- directive's top-level expression, as in
+        -- @#ASSERT (f WITH a IS 1 / b IS 2) EQUALS 3@ with the arguments on two
+        -- lines (smucclaw/l4-ide#1091). The directive reader parses such an
+        -- operator only on the line the directive started on, or after a
+        -- continuation marker ('L4.Parser.singleLineExpressionCont').
+        -- Where a value does break lines, that directive still fails to
+        -- re-parse: that is the parser half of #1091, not touched here.
+        -- The printer does not know whether it sits in a directive, so it
+        -- prints this way everywhere. A value that has an open tail of its own,
+        -- such as a comma list, is bracketed so that the comma after it is this
+        -- list's.
         written ->
               printWithLayout n
           <+> "WITH"
-          <+> align (vcatHard (fmap printWithLayout written))
+          <+> hsep (punctuate comma (fmap printNamedArgument written))
     IfThenElse _ cond then' else' ->
       -- Use single-line format to avoid layout/indentation issues when re-parsing
       "IF" <+> parensIfNeeded cond
@@ -1602,6 +1620,14 @@ instance LayoutPrinterWithName a => LayoutPrinter (NamedExpr a) where
   printWithLayout = \ case
     MkNamedExpr _ name e ->
       printWithLayout name <+> "IS" <+> printWithLayout e
+
+-- | One argument of a @WITH@ list that shares a line with the others
+-- ('printWithLayout' of an 'AppNamed'): the value is bracketed when its own
+-- rendering is open-tailed ('parensIfOpenTailed').
+printNamedArgument :: LayoutPrinterWithName a => NamedExpr a -> Doc ann
+printNamedArgument = \ case
+  MkNamedExpr _ name e ->
+    printWithLayout name <+> "IS" <+> parensIfOpenTailed e
 
 -- | Print a LocalDecl in LET context (without DECIDE keyword and without type signature)
 -- Uses "BE" as the binding keyword in honour of The Beatles' "Let It Be"
