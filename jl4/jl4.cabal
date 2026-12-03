@@ -196,6 +196,7 @@ test-suite l4-cli-test
     CliTest.Catala
     CliTest.Common
     CliTest.Coverage
+    CliTest.DatedTrace
     CliTest.Deploy
     CliTest.DmnBpmn
     CliTest.Docassemble
@@ -232,5 +233,6 @@ test-suite l4-cli-test
     process,
     temporary,
     text,
+    time,
     wai,
     warp,

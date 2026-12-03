@@ -141,6 +141,11 @@ and L4 does not record. `WITHIN` takes a bare `NUMBER` on the same nameless time
 timestamps in a `#TRACE`. Nothing in the language, the type-checker or the output says that your
 `14` means days; if a later section says "within 3 months" and you write `WITHIN 3`, the two rules
 are silently on different scales and nothing will tell you.
+A `#TRACE` that starts at a date, `AT (YMD 2026 6 1)` with each event stamped by a date, does fix
+the trace's scale: it counts calendar days, so `WITHIN 14` traced there runs fourteen days, and
+every instant it prints is a date (`doc/reference/regulative/dated-traces.md`). The rule itself
+still records no unit, and the same rule traced from `AT 0` counts nameless units again, so the
+comment below is still owed.
 
 **Write** the number, and put the unit where a reader will meet it: in the comment carrying the
 verbatim words, and in the `BECAUSE` string, which is the one part of the deontic that reaches an

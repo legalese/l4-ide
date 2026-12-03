@@ -111,7 +111,7 @@ parseErrorToDiagnostic err = SimpleDiagnostic
 -- | Convert an evaluation result to a platform-agnostic diagnostic, with the
 -- severity 'evalResultSeverity' gives it.
 evalResultToDiagnostic :: EL.EvalDirectiveResult -> SimpleDiagnostic
-evalResultToDiagnostic r@(EL.MkEvalDirectiveResult mrange res _mtrace _ledger _notes _ _) = SimpleDiagnostic
+evalResultToDiagnostic r@(EL.MkEvalDirectiveResult mrange res _mtrace _ledger _notes _ _ _) = SimpleDiagnostic
   { sdLocation = RangeLoc <$> mrange
   , sdSeverity = evalResultSeverity res
   , sdMessage  = EL.prettyEvalDirectiveResult r

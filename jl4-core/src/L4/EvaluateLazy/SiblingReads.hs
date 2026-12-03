@@ -132,7 +132,6 @@ import Data.IntMap.Strict (IntMap)
 import Data.Sequence (Seq, (|>))
 import qualified Data.Sequence as Seq
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
-import L4.Utils.Ratio (prettyRatio)
 
 -- | Which ledger a cell lives in: the shared official record (@COMMIT@,
 -- @ATTEST@, @RECALL OFFICIAL's@) or one party's own (@RECORD@, @NOTIFY@,
@@ -353,11 +352,11 @@ earlier s a b = case (a.acInstant, b.acInstant) of
 --    order of their instants (or at one instant, where no order between them
 --    is the trace's), and the read's answer depends on that order: the last
 --    entry for @RECALL@, the whole list for @RECALL ALL@.
-checkRead :: LedgerKey -> Text -> Bool -> Maybe SrcRange -> SiblingState -> Either Text SiblingState
-checkRead key cell readAll site st
+checkRead :: LedgerKey -> Text -> Bool -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkRead key cell readAll site inst st
   | not (inCompound st) = Right st
   | otherwise =
-      case future <|> outOfOrder <|> unrunMissed st key cell theRead of
+      case future <|> outOfOrder <|> unrunMissed inst st key cell theRead of
         Just msg -> Left msg
         Nothing  -> Right st {ssCells = Map.insert (key, cell) cl {clReads = theRead : cl.clReads} st.ssCells}
   where
@@ -365,12 +364,12 @@ checkRead key cell readAll site st
     writes = toList cl.clWrites
     theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if readAll then "RECALL ALL" else "RECALL") (takenOn st.ssPath st) Nothing
     future = listToMaybe
-      [ refusal st key cell (FutureSeen w) theRead w s
+      [ refusal inst st key cell (FutureSeen w) theRead w s
       | w <- writes, Just s <- [divergence theRead.acPath w.acPath]
       , not (earlier s w theRead) ]
     outOfOrder
       | readAll = listToMaybe
-          [ refusal st key cell (OutOfOrder a) theRead b s
+          [ refusal inst st key cell (OutOfOrder a) theRead b s
           | (i, a) <- zip [0 :: Int ..] writes, (j, b) <- zip [0 ..] writes, i < j
           , Just s <- [divergence a.acPath b.acPath]
           , not (earlier s a b) ]
@@ -379,7 +378,7 @@ checkRead key cell readAll site st
           -- order gives the same one only when it is later than every entry a
           -- sibling of it made, or the two have an order the trace knows
           lastW : _ -> listToMaybe
-            [ refusal st key cell (OutOfOrder w) theRead lastW s
+            [ refusal inst st key cell (OutOfOrder w) theRead lastW s
             | w <- writes, Just s <- [divergence w.acPath lastW.acPath]
             , not (earlier s w lastW) ]
           [] -> Nothing
@@ -388,9 +387,9 @@ checkRead key cell readAll site st
 -- differently: one on another side of a compound from an unrun alternative
 -- that can make a record of the cell, unless the read is strictly earlier
 -- than the @ROR@'s start.
-unrunMissed :: SiblingState -> LedgerKey -> Text -> Access -> Maybe Text
-unrunMissed st key cell r = listToMaybe
-  [ unrunRefusal st key cell r un pw s
+unrunMissed :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> Access -> Maybe Text
+unrunMissed inst st key cell r = listToMaybe
+  [ unrunRefusal inst st key cell r un pw s
   | un <- st.ssUnrun, pw <- un.unWrites, possiblyWrites pw key cell
   , Just s <- [divergence r.acPath un.unPath]
   , not (beforeStart st r un) ]
@@ -411,8 +410,8 @@ beforeStart st r un = case (r.acInstant, instantOf st un.unClock) of
 -- its left alternative was fulfilled, and it can make these records: refuse
 -- if a read already made on another side could have seen one of them, and
 -- otherwise remember them for the reads still to come ('unrunMissed').
-registerUnrun :: Int -> OperandPath -> Clock -> [PossibleWrite] -> SiblingState -> Either Text SiblingState
-registerUnrun scope outer clock writes st
+registerUnrun :: Int -> OperandPath -> Clock -> [PossibleWrite] -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+registerUnrun scope outer clock writes inst st
   | null writes = Right st
   | otherwise = case listToMaybe missed of
       Just msg -> Left msg
@@ -424,7 +423,7 @@ registerUnrun scope outer clock writes st
       | ((key, cell), cl0) <- Map.toList st.ssCells
       , let cl = resolved st cl0
       , r <- reverse cl.clReads
-      , Just msg <- [unrunMissed st {ssUnrun = [un]} key cell r] ]
+      , Just msg <- [unrunMissed inst st {ssUnrun = [un]} key cell r] ]
 
 -- | A @RECORD@, @COMMIT@, @ATTEST@ or @NOTIFY@ of @cell@ into @key@'s ledger,
 -- with @value@ ('acValue'), made now. Rules 2, 4 and 5; the write is logged
@@ -451,8 +450,8 @@ registerUnrun scope outer clock writes st
 --    gets the wrong last entry. So it is refused, as N10's option B refuses
 --    what goal A is not yet built to order. Equal values are not refused: the
 --    last entry has the same value either way.
-checkWrite :: LedgerKey -> Text -> Text -> Maybe Text -> Maybe SrcRange -> SiblingState -> Either Text SiblingState
-checkWrite key cell verb value site st
+checkWrite :: LedgerKey -> Text -> Text -> Maybe Text -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkWrite key cell verb value site inst st
   | not (inCompound st) = Right st
   | otherwise =
       case missed <|> clash of
@@ -462,11 +461,11 @@ checkWrite key cell verb value site st
     cl = resolved st (Map.findWithDefault (MkCellLog Seq.empty []) (key, cell) st.ssCells)
     theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site verb (takenOn st.ssPath st) value
     missed = listToMaybe
-      [ refusal st key cell PastMissed r theWrite s
+      [ refusal inst st key cell PastMissed r theWrite s
       | r <- reverse cl.clReads, Just s <- [divergence r.acPath theWrite.acPath]
       , not (earlier s r theWrite) ]
     clash = listToMaybe
-      [ writeRefusal st key cell (if simultaneous s p theWrite then TwoValues else LateRecord) p theWrite s
+      [ writeRefusal inst st key cell (if simultaneous s p theWrite then TwoValues else LateRecord) p theWrite s
       | p <- toList cl.clWrites, Just s <- [divergence p.acPath theWrite.acPath]
       , not (knownEqual p theWrite)
       , simultaneous s p theWrite || not (earlier s p theWrite) ]
@@ -494,8 +493,8 @@ siblingWriteMarker = "record one cell"
 
 -- | The message for two sides' records of one cell ('checkWrite', rules 4
 -- and 5): @p@ was made first, @w@ now; @s@ is where their operands part.
-writeRefusal :: SiblingState -> LedgerKey -> Text -> WriteRule -> Access -> Access -> Int -> Text
-writeRefusal st key cell rule p w s = Text.unwords $ case rule of
+writeRefusal :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> WriteRule -> Access -> Access -> Int -> Text
+writeRefusal inst st key cell rule p w s = Text.unwords $ case rule of
   TwoValues ->
     [ "The two sides of " <> opName <> " " <> siblingWriteMarker <> " with different values at one event, and evaluation stops here."
     , who p <> " records " <> record <> valueOf p <> at p <> site p <> ","
@@ -536,7 +535,7 @@ writeRefusal st key cell rule p w s = Text.unwords $ case rule of
       (s', side) : _ | Just sc <- IntMap.lookup s' st.ssScopes -> if side == 0 then sc.scLeft else sc.scRight
       _ -> "One side"
     valueOf a = maybe "" (" as " <>) a.acValue
-    at a = maybe "" (\ t -> " at " <> prettyRatio t) a.acInstant
+    at a = maybe "" (\ t -> " at " <> inst t) a.acInstant
     site a = case a.acSite of
       Just rng -> " (" <> a.acVerb <> ", line " <> Text.pack (show (lineOf rng)) <> ")"
       Nothing  -> " (" <> a.acVerb <> ")"
@@ -547,8 +546,8 @@ writeRefusal st key cell rule p w s = Text.unwords $ case rule of
 
 -- | The message: what stopped, the two places, the
 -- instants, why it matters, and what to do.
-refusal :: SiblingState -> LedgerKey -> Text -> Rule -> Access -> Access -> Int -> Text
-refusal st key cell rule r w s = Text.unwords $
+refusal :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> Rule -> Access -> Access -> Int -> Text
+refusal inst st key cell rule r w s = Text.unwords $
   [ "The two sides of " <> opName <> " " <> siblingReadMarker <> ","
   , "so what the read saw depends on which side L4 runs first, not on when the record was made,"
   , "and evaluation stops here."
@@ -623,7 +622,7 @@ refusal st key cell rule r w s = Text.unwords $
         , "then one by " <> whoAt w <> at w <> site w <> ","
         , "on the other side of the " <> op <> "."
         ]
-    at a = maybe "" (\ t -> " at " <> prettyRatio t) a.acInstant
+    at a = maybe "" (\ t -> " at " <> inst t) a.acInstant
     site a = case a.acSite of
       Just rng -> " (" <> a.acVerb <> ", line " <> Text.pack (show (lineOf rng)) <> ")"
       Nothing  -> " (" <> a.acVerb <> ")"
@@ -635,12 +634,12 @@ refusal st key cell rule r w s = Text.unwords $
 -- | The message for a read that an unrun @ROR@ alternative could have
 -- answered differently ('unrunMissed'). @s@ is the compound where the read
 -- and the alternative part.
-unrunRefusal :: SiblingState -> LedgerKey -> Text -> Access -> Unrun -> PossibleWrite -> Int -> Text
-unrunRefusal st key cell r un pw s = Text.unwords
+unrunRefusal :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> Access -> Unrun -> PossibleWrite -> Int -> Text
+unrunRefusal inst st key cell r un pw s = Text.unwords
   [ "The sides of " <> opName <> " " <> siblingReadMarker <> ","
   , "so what the read saw depends on how the alternatives of an ROR are written, not on when records are made,"
   , "and evaluation stops here."
-  , readerName <> " read " <> record <> maybe "" (\ t -> " at " <> prettyRatio t) r.acInstant <> siteOf r.acVerb r.acSite <> ","
+  , readerName <> " read " <> record <> maybe "" (\ t -> " at " <> inst t) r.acInstant <> siteOf r.acVerb r.acSite <> ","
   , "but " <> unrunName <> ", an alternative of an ROR, can make that record" <> siteOf pw.pwVerb pw.pwSite <> ","
   , "and L4 never ran it: it runs no more of an ROR once an earlier alternative, " <> winnerName <> ", is fulfilled."
   , "Written the other way round, " <> unrunName <> " would have run first and could have made the record" <> start <> "."
@@ -659,8 +658,8 @@ unrunRefusal st key cell r un pw s = Text.unwords
       (s', side) : _ | Just sc' <- IntMap.lookup s' st.ssScopes -> if side == 0 then sc'.scLeft else sc'.scRight
       _ -> "A read"
     start = case instantOf st un.unClock of
-      Just t | Just x <- r.acInstant, x == t -> " at " <> prettyRatio t <> ", the instant of the read"
-      Just t  -> " at any instant from " <> prettyRatio t <> ", when the ROR started"
+      Just t | Just x <- r.acInstant, x == t -> " at " <> inst t <> ", the instant of the read"
+      Just t  -> " at any instant from " <> inst t <> ", when the ROR started"
       Nothing -> ""
     record = keyName key <> " `" <> cell <> "`"
     siteOf verb = \ case

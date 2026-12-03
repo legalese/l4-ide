@@ -14,6 +14,8 @@ module L4.EvaluateLazy
 , parseFixedNow
 , readFixedNowEnv
 , EvalDirectiveResult (..)
+, DatedDisplay (..)
+, TraceClock (..)
 , EvalDirectiveValue(..)
 , AssertionOutcome(..)
 , ReductionOutcome(..)
@@ -41,6 +43,7 @@ module L4.EvaluateLazy
 , evalExceptionCode
 , prettyEvalDirectiveResult
 , prettyEvalDirectiveResultWithFields
+, datedOr
 , prettyNotes
 , defaultNotes
 , prettyAssertionOutcome
@@ -93,6 +96,7 @@ import L4.Evaluate.Ledger
   )
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy
+import L4.Instant (TraceClock (..), serialToUTCTime)
 import L4.Evaluate.ValueLazyJSON () -- ToJSON instances for NF/Value/ReasonForBreach (batch --json)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Annotation
@@ -109,6 +113,7 @@ import Data.Int (Int64)
 import System.Mem.StableName (StableName, hashStableName, makeStableName)
 import GHC.Conc (setAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import Data.Time (UTCTime, getCurrentTime)
+import qualified Data.Time as Time
 import qualified Data.Time.Format.ISO8601 as ISO8601
 import System.Environment (lookupEnv)
 import qualified Data.Aeson as Aeson
@@ -480,7 +485,7 @@ nfDirective disp d = fst <$> nfDirectiveWith disp False d
 -- nothing regulative — and it is off again before the ledger is snapshotted.
 -- With the flag off this IS 'nfDirective': the same code path, an empty list.
 nfDirectiveWith :: LedgerDisplay -> Bool -> EvalDirective -> Eval (EvalDirectiveResult, [DeonticStep])
-nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env) = withFreshLedger $ do
+nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk) = withFreshLedger $ local (\ st -> st {traceClock = clk}) $ do
   -- T6: open a fresh, directive-local context-read span. (Exceptional
   -- unwinding closes spans as it pops UpdateThunk frames — see
   -- 'unwindFrame' — but a successful directive legitimately leaves its own
@@ -569,7 +574,8 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env) = 
     -- a trace cut off before it reached a default's step still shows the default,
     -- except the fallback for a trace that could not be built: it stays the
     -- fallback, which 'traceUnavailable' and @l4 trace@'s exit status read
-    shownTrace = (\ t -> if traceUnavailable t then t else completeDefaults valuedDefaults t) <$> finalTrace
+    shownTrace = completeShown <$> finalTrace
+    completeShown t = if traceUnavailable t then t else completeDefaults valuedDefaults t
     v' = case assertKind of
       NotAnAssert -> Reduction
         case v of
@@ -636,6 +642,95 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env) = 
           Right nfv | reachesOmitted nfv -> Errored (UserEvalException ValueTooDeep)
           Right _  -> FailsBecause "expected a refusal, but the expression produced a value"
     quoted t = "\"" <> t <> "\""
+  let
+    -- a dated trace whose events are out of date order is refused, whatever
+    -- its run gave, unless the run already stopped on an error of its own
+    -- (the same refusal, raised where an obligation looked at the event):
+    -- the refusal that then replaces the result ('orderRefusal', below)
+    refusalFor why = case v' of
+      Reduction outcome | not (isErrored outcome) -> Just (UserEvalException (UserError why))
+      _ -> Nothing
+    isErrored = \ case
+      ReducedErrored _ -> True
+      _                -> False
+  -- Time Units U4 (D5): a dated trace's result also carries a copy for the
+  -- text printers, its residual's edges made absolute. Built after
+  -- everything above has been read, so nothing it does reaches the result.
+  (datedPart, startNote, refusedOrder) <- case clk of
+    NumberClock -> pure (Nothing, [], Nothing)
+    DatedClock  -> do
+      -- the unknown-step counter (C4) is put back once this block is done,
+      -- as the notes are inside it: the ledger's display pass
+      -- below reads that counter, and must find it as the run left it, not
+      -- started or spent by this block (review of the merge with the shown
+      -- ledger, 2026-12-03)
+      unknownStepsRef <- asks (.unknownSteps)
+      unknownSteps0 <- liftIO (readIORef unknownStepsRef)
+      -- and so is the defaults log, once it has been read. A @TYPICALLY@
+      -- default first forced below is named in a note of its own when what
+      -- forced it shows the reader a date: an obligation of the residual
+      -- with an edge made a date ('datedDisplayResidual'), or a date-order
+      -- refusal that replaces the result (every default its walk of the
+      -- stamps forced). What an obligation left in days, or an order check
+      -- that finds the events in order, forced is taken back out of the log
+      -- ('takeBackPresumed'), so a later read of the same default names it.
+      -- None is added to the run's ('directivePresumed', read above), which
+      -- lists what the run read (decided by Claude 2026-12-03, pending
+      -- Meng's review). Two limits, both rare: a default the start reads
+      -- is named when any date is shown, one that does not count from the
+      -- start included (a BEFORE date), since every obligation reads its
+      -- clock; and one an obligation left in days reached through a value
+      -- a later, dated, obligation then reads already worked out (a WHERE
+      -- that adds to it) is not named, silently.
+      presumedRef   <- asks (.presumed)
+      presumedAtRun <- liftIO (readIORef presumedRef)
+      startAt <- datedStartSerial env expr
+      presumedAtStart <- liftIO (readIORef presumedRef)
+      -- a run a limit stopped is not checked: its own error is the result
+      -- whatever the check found, and the check would spend more of what
+      -- ran out
+      outOfOrder <- case v of
+        Left (UserEvalException (OverBudget _))     -> pure Nothing
+        Left (UserEvalException (NotEvaluated _ _)) -> pure Nothing
+        Left (UserEvalException RanOutOfSteps)      -> pure Nothing
+        _ -> datedOrderRefusal env expr startAt
+      let refusalShown = isJust (outOfOrder >>= refusalFor)
+      unless refusalShown (takeBackPresumed presumedAtStart)
+      (shown, clockAt, unread, datedAnEdge) <- case v' of
+        Reduction (Reduced nfv) | isNothing outOfOrder -> datedDisplayResidual nfv
+        _ -> pure (Nothing, Nothing, Nothing, False)
+      presumedAtDisplay <- liftIO (readIORef presumedRef)
+      liftIO (writeIORef unknownStepsRef unknownSteps0)
+      liftIO (writeIORef presumedRef presumedAtRun)
+      let -- the log only grows ('tellPresumed'), so a step's defaults are
+          -- what follows the log as it stood before the step; what was taken
+          -- back is no longer there
+          forcedBetween before after = drop (length (presumedEvents before)) (presumedEvents after)
+          shownDefaults =
+               [ d | refusalShown || datedAnEdge, d <- forcedBetween presumedAtRun presumedAtStart ]
+            <> forcedBetween presumedAtStart presumedAtDisplay
+      forDates <- for shownDefaults \ (p, rf) ->
+        (\ mnf -> p { valueText = defaultValueText <$> mnf }) <$> (peekWHNF rf >>= traverse peekNF)
+      putTemporalContext ambientCtx
+      let latest = case catMaybes [startAt, clockAt] of
+            [] -> Nothing
+            cs -> Just (maximum cs)
+      pure (Just (MkDatedDisplay shown latest), maybe [] (pure . unknownStartNote) unread <> map datedDefaultNote forDates, outOfOrder)
+  let
+    orderRefusal = refusedOrder >>= refusalFor
+    v'' = maybe v' (Reduction . ReducedErrored) orderRefusal
+    -- and a traced directive's root says so, in place of whatever the run's
+    -- root said, a refusal or a result not yet known included, as the result
+    -- does (decided by Claude 2026-12-03, pending Meng's review), with the
+    -- defaults the run took completed onto it, as on any other trace
+    -- ('shownTrace'). The REPL's :trace and :traceascii trace every
+    -- directive of a loaded file, a #TRACE among them.
+    finalTrace' = case orderRefusal of
+      Just exc -> completeShown . rootSays exc <$> postprocessed
+      Nothing  -> shownTrace
+    rootSays exc = \ case
+      t@(Trace l steps' _) | not (traceUnavailable t) -> Trace l steps' (Left exc)
+      t -> t
   -- The ledger as the reader will see it: every stored value forced to
   -- normal form, for display only. A RECORD stores its value at WHNF, so a
   -- constructor's fields and a list's cells are still heap references at the
@@ -657,7 +752,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env) = 
   shownLedger <- case disp of
     LedgerNotShown -> pure Nothing
     ShowLedger     -> Just <$> showStore directiveLedger
-  pure (MkEvalDirectiveResult r v' shownTrace directiveLedger directiveNotes directivePresumed shownLedger, steps)
+  pure (MkEvalDirectiveResult r v'' finalTrace' directiveLedger (directiveNotes <> startNote) directivePresumed shownLedger datedPart, steps)
   where
     showStore :: LedgerStore -> Eval (LedgerStore' ShownValue)
     showStore store =
@@ -683,9 +778,11 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env) = 
     -- counter from the directive's unknown-step counter (C4), but not one
     -- that replaces it: once that counter has started, in the directive or
     -- while the ledger is shown (it restarts for each directive, not for each
-    -- row), every step of this pass ticks it as well. It never counts down
-    -- past zero, so once it has run out, in the directive or in a row, every
-    -- later row that takes a step shows that in its value column instead.
+    -- row, and a dated trace's display copy, worked out just before this
+    -- pass, puts it back as it found it), every step of this pass ticks it as
+    -- well. It never counts down past zero, so once it has run out, in the
+    -- directive or in a row, every later row that takes a step shows that in
+    -- its value column instead.
     --
     -- The row is forced outside ruling L2's counted budgets
     -- ('tryOutsideCountedBudgets'; decided by Claude 2026-12-02, pending Meng's
@@ -829,7 +926,108 @@ data EvalDirectiveResult =
       -- RECORD of a record or a list. 'Nothing' when the run was told not to
       -- force it ('EvalConfig.ledgerDisplay'), on a surface that prints no
       -- ledger; the printers here then print none.
+    , dated :: !(Maybe DatedDisplay)
+      -- ^ 'Just' for a dated @#TRACE@ (one whose start is a DATE, Time Units
+      -- card U4, accepted by Meng 2026-12-02): the text printers then print
+      -- every instant of the result as a date ('L4.Instant.renderInstant').
+      -- 'Nothing' for every other directive, whose output is as it was.
+      -- 'result' is the machine's value either way, so @l4 lts@ and every
+      -- JSON encoder read the same numbers as before.
     }
+  deriving stock (Generic, Show)
+  deriving anyclass NFData
+
+-- | A dated trace's start, as the day serial the machine ran it on: the
+-- directive's expression is the run of the contract ('contractToEvalDirective'),
+-- whose start is already lowered with DATE_SERIAL. Evaluated afresh, after
+-- the directive's own run, with the notes it raises put back as they were
+-- (a @TYPICALLY@ default it forces is the caller's to name, 'nfDirectiveWith').
+-- 'Nothing' when it cannot be worked out (a section
+-- GIVEN has no value when a trace runs), or for any other expression.
+datedStartSerial :: Environment -> Expr Resolved -> Eval (Maybe Rational)
+datedStartSerial env = \ case
+  App _ f [_, start, _] | getUnique f == TypeCheck.evalContractUnique -> do
+    notesRef <- asks (.notes)
+    notes0   <- liftIO (readIORef notesRef)
+    r <- tryEval (runConfig (ForwardMachine env start))
+    liftIO (writeIORef notesRef notes0)
+    pure case r of
+      Right w -> either (const Nothing) Just (anchorInstant w)
+      Left _  -> Nothing
+  _ -> pure Nothing
+
+-- | A dated trace's event list checked as a whole, after the run: each
+-- stamp must be no earlier than the start and than the stamp written before
+-- it ('outOfDateOrder' when one is). The machine refuses such an event where
+-- an obligation looks at it; this catches one that no obligation looks at,
+-- written after the contract has ended (review of U4, 2026-12-03). The list
+-- is the run's own, already lowered to day serials, evaluated afresh with
+-- the notes it raises put back (a default it forces is the caller's to
+-- name). A stamp that cannot be worked
+-- out ends the check there, without a refusal, as does a start that cannot
+-- be ('Nothing'); 'Nothing' for any other expression.
+datedOrderRefusal :: Environment -> Expr Resolved -> Maybe Rational -> Eval (Maybe Text)
+datedOrderRefusal env e startAt = case (e, startAt) of
+  (App _ f [_, _, evs], Just start) | getUnique f == TypeCheck.evalContractUnique -> do
+    notesRef <- asks (.notes)
+    notes0   <- liftIO (readIORef notesRef)
+    r <- tryEval (runConfig (ForwardMachine env evs)) >>= \ case
+      Right w -> walk start w
+      Left _  -> pure Nothing
+    liftIO (writeIORef notesRef notes0)
+    pure r
+  _ -> pure Nothing
+  where
+    walk :: Rational -> WHNF -> Eval (Maybe Text)
+    walk clockAt = \ case
+      ValCons hd tl -> stampOf hd >>= \ case
+        Nothing -> pure Nothing
+        Just stamp
+          | stamp < clockAt -> pure (Just (outOfDateOrder stamp clockAt))
+          | otherwise -> forceRef tl >>= maybe (pure Nothing) (walk stamp)
+      _ -> pure Nothing
+    stampOf :: Reference -> Eval (Maybe Rational)
+    stampOf ref = forceRef ref >>= \ case
+      Just (ValEvent _ _ t) -> forceRef t >>= pure . \ case
+        Just w -> either (const Nothing) Just (anchorInstant w)
+        Nothing -> Nothing
+      _ -> pure Nothing
+    forceRef :: Reference -> Eval (Maybe WHNF)
+    forceRef ref = either (const Nothing) Just <$> tryEval (runConfig (EvalRefMachine ref))
+
+-- | A @TYPICALLY@ default that only working out a dated trace's dates read,
+-- for a step that shows the reader a date ('nfDirectiveWith'): the line a
+-- default the run took has ('defaultNoteText'), and what it was read for.
+datedDefaultNote :: Presumed -> Text
+datedDefaultNote p = defaultNoteText p <> ", to work out a date shown above"
+
+-- | The note a dated trace's result carries when an obligation's clock could
+-- not be read ('datedDisplayResidual'), so that a residual printed in days
+-- from an unknown start says why it shows no dates (Time Units U4; decided
+-- by Claude 2026-12-03, pending Meng's review).
+unknownStartNote :: Text -> Text
+unknownStartNote why =
+  "This #TRACE starts at a date that could not be worked out here, so a"
+  <> " deadline in its result that counts from that start is printed as the"
+  <> " days it counts, not as a date: " <> why
+
+-- | What printing a dated trace's result needs beyond the value itself.
+data DatedDisplay = MkDatedDisplay
+  { displayResidual :: Maybe NF
+    -- ^ a copy of the residual for display only, its deadlines and openings
+    -- made absolute dates ('datedDisplayResidual'); 'Nothing' when the result
+    -- is not a residual, or no copy could be built, and the residual then
+    -- prints as the machine left it
+  , displayClock :: Maybe Rational
+    -- ^ the latest of the trace's start ('datedStartSerial') and the clocks
+    -- the residual's obligations stand at, as the machine bound them
+    -- ('L4.EvaluateLazy.Machine.lifecycleClockUnique'): the stamp of the last
+    -- event an obligation looked at. @l4 lts@ reads the start from here,
+    -- which is not a literal on a dated trace, whatever the result's shape (a
+    -- FULFILLED has no obligation to read it from; review of U4, 2026-12-03).
+    -- 'Nothing' only when neither could be worked out: the start reads what
+    -- a run does not supply, and no event dated an obligation
+  }
   deriving stock (Generic, Show)
   deriving anyclass NFData
 
@@ -1057,8 +1255,8 @@ renderProvenance prov =
 -- the trace if present, and the ledger section if the directive wrote anything.
 --
 prettyEvalDirectiveResult :: EvalDirectiveResult -> Text
-prettyEvalDirectiveResult (MkEvalDirectiveResult _range res mtrace _ledger ns presumed shown) =
-   prettyEvalDirectiveValue res
+prettyEvalDirectiveResult (MkEvalDirectiveResult _range res mtrace _ledger ns presumed shown dated) =
+   datedOr prettyEvalDirectiveValue dated res
    <> prettyNotes ns
    <> prettyNotes (defaultNotes mtrace presumed)
    <> foldMap prettyLedger shown
@@ -1069,14 +1267,22 @@ prettyEvalDirectiveResult (MkEvalDirectiveResult _range res mtrace _ledger ns pr
 -- | Like 'prettyEvalDirectiveResult' but uses named-field syntax (WITH / IS)
 -- for constructors whose field names are provided.
 prettyEvalDirectiveResultWithFields :: ConstructorFieldNames -> EvalDirectiveResult -> Text
-prettyEvalDirectiveResultWithFields fields (MkEvalDirectiveResult _range res mtrace _ledger ns presumed shown) =
-   prettyEvalDirectiveValueWithFields fields res
+prettyEvalDirectiveResultWithFields fields (MkEvalDirectiveResult _range res mtrace _ledger ns presumed shown dated) =
+   datedOr (prettyEvalDirectiveValueWithFields fields) dated res
    <> prettyNotes ns
    <> prettyNotes (defaultNotes mtrace presumed)
    <> foldMap prettyLedger shown
    <> case mtrace of
         Nothing -> Text.empty
         Just t  -> "\n─────\n" <> prettyLayout t
+
+-- | A dated trace's value as 'L4.Print.prettyDatedNF' prints it, from the
+-- display copy its result carries (Time Units U4); any other value as the
+-- given printer prints it.
+datedOr :: (EvalDirectiveValue -> Text) -> Maybe DatedDisplay -> EvalDirectiveValue -> Text
+datedOr plain dated res = case dated of
+  Just MkDatedDisplay {displayResidual = Just shown} -> prettyDatedNF shown
+  _ -> plain res
 
 -- | The run's notes, one @NOTE:@ line each after the value; nothing when
 -- there are none (the usual case), so no older output moves.
@@ -1112,7 +1318,7 @@ defaultValueText = Text.intercalate " " . map Text.strip . Text.lines . prettyLa
 -- ----------------------------------------------------------------------------
 
 instance Aeson.ToJSON EvalDirectiveResult where
-  toJSON (MkEvalDirectiveResult _range res _trace _ledger ns _presumed _shown) = Aeson.object $
+  toJSON (MkEvalDirectiveResult _range res _trace _ledger ns _presumed _shown _dated) = Aeson.object $
     [ "result" Aeson..= res
     , "trace"  Aeson..= Aeson.Null
     ]
@@ -1190,6 +1396,217 @@ prettyEvalDirectiveValueWithFields _fields (Reduction (ReducedErrored exc)) = Te
 prettyEvalDirectiveValueWithFields _fields (Reduction (ReducedRefused r))   = Text.unlines (prettyRefusal r)
 prettyEvalDirectiveValueWithFields _fields (Reduction o@(ReducedUndetermined _)) = prettyReductionOutcome o
 prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = prettyLayoutNF fields v
+
+-- | A dated trace's residual for display (Time Units card U4, accepted by
+-- Meng 2026-12-02, D5 of its design): the same value, each obligation's
+-- edges made the absolute instants they stand for, a @DATE@ for a whole day
+-- and a UTC @DATETIME@ otherwise, for 'L4.Print.prettyDatedNF' to print.
+--
+-- The machine keeps each edge as a number relative to the obligation's
+-- clock once the obligation has looked at an event, and as its source form
+-- before that ('L4.Evaluate.ValueLazy.ValObligation'), and the residual
+-- carries its own clock only on a dated directive
+-- ('L4.EvaluateLazy.Machine.lifecycleClockUnique', bound at @Contract1@).
+-- Each edge is worked out with the machine's own sums, cited per case; a
+-- source form is evaluated in the obligation's own environment, as the
+-- machine evaluates it at its first event (@Contract4@ to @Contract5@).
+--
+-- Partly sandboxed: the notes an evaluation here raises are put back as
+-- they were (a @TYPICALLY@ default it forces is the caller's to name, and
+-- to take back out of the log), any exception it meets leaves that edge
+-- as the machine left it, and the caller reads the directive's ledger,
+-- notes, defaults and trace before calling this. Two effects are NOT undone
+-- here: the step counters tick (the caller, 'nfDirectiveWith', puts the
+-- unknown-step counter back, which the ledger's display pass reads next, and
+-- the budgets are reset per directive), and a thunk in the
+-- obligation's environment that an edge forces stays forced, holding the
+-- value any later reader of that environment would compute. A residual with
+-- no clock is returned as it is. 'Nothing' for anything but a residual or
+-- a breach (@FULFILLED@, a value the normal form did not reach), which then
+-- prints exactly as on any other directive, named fields and all
+-- ('prettyLayoutNF').
+--
+-- Beside the copy, the latest clock any obligation of the residual stands
+-- at ('DatedDisplay.displayClock'), read after the edges, which have forced
+-- each clock already, and inside the same sandbox; and, when an
+-- obligation's clock could not be read at all, why not. That happens when
+-- the start cannot be worked out (a section GIVEN has no value when a trace
+-- runs) and no event forced it, so the run did not stop: the obligation
+-- then prints as the machine left it, relative, and the caller says why in
+-- a note ('unknownStartNote'), so the fallback is not silent. And whether
+-- any edge was made a date. A @TYPICALLY@ default an obligation forced is
+-- taken back out of the log when none of its edges is made a date
+-- ('takeBackPresumed'), so what is left is named ('nfDirectiveWith').
+datedDisplayResidual :: NF -> Eval (Maybe NF, Maybe Rational, Maybe Text, Bool)
+datedDisplayResidual = \ case
+  MkNF v | datedShape v -> do
+    notesRef <- asks (.notes)
+    notes0   <- liftIO (readIORef notesRef)
+    unreadRef <- liftIO (newIORef Nothing)
+    datedRef  <- liftIO (newIORef False)
+    shown <- displayValue unreadRef datedRef v
+    clockAt <- latestClock v
+    unread <- liftIO (readIORef unreadRef)
+    datedAnEdge <- liftIO (readIORef datedRef)
+    liftIO (writeIORef notesRef notes0)
+    pure (Just (MkNF shown), clockAt, unread, datedAnEdge)
+  _ -> pure (Nothing, Nothing, Nothing, False)
+  where
+    latestClock :: Value NF -> Eval (Maybe Rational)
+    latestClock = \ case
+      ValObligation env _ _ _ _ _ _
+        | Just clockRef <- Map.lookup lifecycleClockUnique env -> instantOfRef clockRef
+      ValROp _ _ l r -> do
+        a <- either (const (pure Nothing)) latestClock l
+        b <- either (const (pure Nothing)) latestClock r
+        pure (maximumMay (catMaybes [a, b]))
+      _ -> pure Nothing
+    maximumMay = \ case
+      [] -> Nothing
+      xs -> Just (maximum xs)
+
+    datedShape = \ case
+      ValObligation {} -> True
+      ValROp {}        -> True
+      ValBreached {}   -> True
+      _                -> False
+
+    displayValue :: IORef (Maybe Text) -> IORef Bool -> Value NF -> Eval (Value NF)
+    displayValue unreadRef datedRef = \ case
+      ValObligation env p a o t f l
+        | Just clockRef <- Map.lookup lifecycleClockUnique env -> do
+            -- the defaults this obligation forces are named only if one of
+            -- its edges is made a date ('nfDirectiveWith')
+            presumedRef  <- asks (.presumed)
+            presumedHere <- liftIO (readIORef presumedRef)
+            -- the clock, or why it cannot be read: then only an edge that
+            -- needs no clock (a BEFORE date, an AFTER date) can be dated
+            known <- instantOfRefWhy clockRef
+            let clock = either (const Nothing) Just known
+            opening <- openingAt env clock o
+            closing <- closingAt env clock o opening t
+            -- both edges, or neither: a dated edge beside one the machine
+            -- left relative (or one written in the source, which may count
+            -- from the other) would read as a window it is not
+            case (opening, closing) of
+              (Just open, Just close) -> do
+                let toOpen = case open of
+                      -- the window opens later than the clock: still to
+                      -- open, which the machine prints as an AFTER
+                      -- ('relOpening': only while @open > stamp@). With no
+                      -- clock no event has been looked at, so it is to open
+                      Just at | maybe True (at >) clock -> Just at
+                      _ -> Nothing
+                    o' = case toOpen of
+                      Just at -> Right (Just (instantValue at))
+                      -- open already, or no AFTER at all
+                      Nothing -> case o of
+                        Left Nothing -> o
+                        _            -> Right Nothing
+                    t' = maybe t (Right . instantValue) close
+                if isJust toOpen || isJust close
+                  then liftIO (writeIORef datedRef True)
+                  else takeBackPresumed presumedHere
+                pure (ValObligation env p a o' t' f l)
+              _ -> do
+                takeBackPresumed presumedHere
+                -- an edge stays counted from a clock that cannot be read
+                for_ (either Just (const Nothing) known) \ why ->
+                  liftIO (modifyIORef' unreadRef (Just . fromMaybe why))
+                pure (ValObligation env p a o t f l)
+      ValROp env op l r -> ValROp env op <$> traverse (displayValue unreadRef datedRef) l <*> traverse (displayValue unreadRef datedRef) r
+      v -> pure v
+
+    -- The opening's absolute instant: @Just Nothing@ when there is no
+    -- @AFTER@ or the window has opened, 'Nothing' when it cannot be worked
+    -- out here.
+    openingAt :: Environment -> Maybe Rational -> Either (Maybe (Opening Resolved)) (Maybe (Value NF)) -> Eval (Maybe (Maybe Rational))
+    openingAt env clock = \ case
+      Left Nothing  -> pure (Just Nothing)
+      Right Nothing -> pure (Just Nothing)
+      -- after an event: the time still to run until it opens, from the clock
+      -- ('relOpening')
+      Right (Just (ValNumber untilOpen)) -> pure (Just . (+ untilOpen) <$> clock)
+      Right (Just _) -> pure Nothing
+      -- before any event: as @Contract4o@ resolves it, a NUMBER offset from
+      -- its anchor or from the clock (the arming, since no event has been
+      -- looked at), a DATE as the instant itself
+      Left (Just (MkOpening _ offset mAnchor)) -> do
+        base <- maybe (pure clock) (anchorAt env) mAnchor
+        evalIn env offset >>= \ case
+          Just (ValNumber d) -> pure (Just . (+ d) <$> base)
+          Just w@(ValDate _) -> pure (Just <$> either (const Nothing) Just (anchorInstant w))
+          _ -> pure Nothing
+
+    -- The closing edge's absolute instant: @Just Nothing@ when there is no
+    -- closing edge, 'Nothing' when it cannot be worked out here.
+    closingAt
+      :: Environment -> Maybe Rational
+      -> Either (Maybe (Opening Resolved)) (Maybe (Value NF))
+      -> Maybe (Maybe Rational)
+      -> Either (Maybe (Deadline Resolved)) (Value NF)
+      -> Eval (Maybe (Maybe Rational))
+    closingAt env clock o opening = \ case
+      -- after an event: the REMAINING due, from the clock, or from the
+      -- opening while the window is still to open ('relativeDue' at
+      -- @Contract5@; the next scrutiny adds it back to the same instant)
+      Right (ValNumber due) -> pure $ case o of
+        Right (Just (ValNumber untilOpen)) -> Just . (+ (untilOpen + due)) <$> clock
+        Right (Just _)                     -> Nothing
+        _                                  -> Just . (+ due) <$> clock
+      Right _ -> pure Nothing
+      Left Nothing -> pure (Just Nothing)
+      -- before any event, as @Contract5@ resolves it: an anchored WITHIN from
+      -- its anchor (@Contract4b@); a bare one from the opening when there is
+      -- an AFTER (re-anchor, R-X5 as amended) and from the clock otherwise; a
+      -- DATE is the instant itself
+      Left (Just (MkDeadline _ duration mAnchor)) -> do
+        origin <- case mAnchor of
+          Just anchor -> anchorAt env anchor
+          Nothing -> pure case opening of
+            Just (Just open) -> Just open
+            Just Nothing     -> clock
+            Nothing          -> Nothing
+        evalIn env duration >>= \ case
+          Just (ValNumber d) -> pure (Just . (+ d) <$> origin)
+          Just w@(ValDate _) -> pure (Just <$> either (const Nothing) Just (anchorInstant w))
+          _ -> pure Nothing
+      Left (Just (MkBefore _ e)) -> evalIn env e >>= \ case
+        Just w@(ValDate _) -> pure (Just <$> either (const Nothing) Just (anchorInstant w))
+        _ -> pure Nothing
+
+    -- An anchor's instant, as @Contract4b@ resolves it ('resolveAnchor'): a
+    -- lifecycle position from the obligation's own environment (THE ARMING is
+    -- always there: 'withOwnArming'), an @OF e@ by evaluating @e@ there,
+    -- either lowered by 'anchorInstant'.
+    anchorAt :: Environment -> Anchor Resolved -> Eval (Maybe Rational)
+    anchorAt env = \ case
+      AnchorJoin _     -> maybe (pure Nothing) instantOfRef (lifecycleOf env >>= (.join))
+      AnchorDeadline _ -> maybe (pure Nothing) instantOfRef (lifecycleOf env >>= (.deadline))
+      AnchorArming _   -> maybe (pure Nothing) instantOfRef ((.armed) <$> lifecycleOf env)
+      AnchorAt _ e     -> evalIn env e >>= pure . \ case
+        Just w -> either (const Nothing) Just (anchorInstant w)
+        Nothing -> Nothing
+
+    instantOfRef :: Reference -> Eval (Maybe Rational)
+    instantOfRef r = either (const Nothing) Just <$> instantOfRefWhy r
+
+    -- the same, with the reason when it cannot be read, as the run would
+    -- have said it, on one line
+    instantOfRefWhy :: Reference -> Eval (Either Text Rational)
+    instantOfRefWhy r = tryEval (runConfig (EvalRefMachine r)) >>= pure . \ case
+      Right w  -> anchorInstant w
+      Left exc -> Left (Text.unwords (concatMap Text.words (prettyEvalException exc)))
+
+    evalIn :: Environment -> Expr Resolved -> Eval (Maybe WHNF)
+    evalIn env e = either (const Nothing) Just <$> tryEval (runConfig (ForwardMachine env e))
+
+    -- an absolute instant as a value the printer recognises: a DATE for a
+    -- whole day, a UTC DATETIME otherwise
+    instantValue :: Rational -> Value NF
+    instantValue r
+      | r == fromInteger (floor r) = ValDate (Time.utctDay (serialToUTCTime r))
+      | otherwise                  = ValDateTime (serialToUTCTime r) "UTC"
 
 -- | Evaluate WHNF to NF, with a cutoff (which possibly could be made configurable).
 nf :: WHNF -> Eval NF
@@ -1389,7 +1806,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
   pure MkEvalState
-    { moduleUri, stack, supply, instantSupply, evalTrace, envLedger, currentParty, siblings, siblingStarts, traceMuted, entityInfo
+    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, siblings, siblingStarts, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
     , normLog = evalConfig.normLog
     , normLogMutant = evalConfig.normLogMutant

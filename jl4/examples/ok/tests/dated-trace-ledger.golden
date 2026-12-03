@@ -1,0 +1,36 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+dated-trace-ledger.l4:33:1-34:47:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-24, Wednesday HENCE FULFILLED
+  Ledger (Seller):
+    RECORD `orders` IS Purchase OF 2, (LIST Item OF "Lozenges", 3, Item OF "Syrup", 12)   [party=Seller, source=RECORD, at=2025-01-31T15:45:30Z]
+dated-trace-ledger.l4:38:1-39:33:
+  PARTY Buyer MUST pay 100 WITHIN 14 HENCE FULFILLED
+  Ledger (Seller):
+    RECORD `orders` IS Purchase OF 2, (LIST Item OF "Lozenges", 3, Item OF "Syrup", 12)   [party=Seller, source=RECORD, at=2025-01-31T15:45:30Z]
+dated-trace-ledger.l4:50:1-51:47:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-24, Wednesday HENCE FULFILLED
+  Ledger (Seller):
+    RECORD `orders` IS <refused: the day is not known>   [party=Seller, source=RECORD, at=2025-01-31T15:45:30Z]
+dated-trace-ledger.l4:54:1-56:47:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      deliver
+    at
+      2026-07-30, Thursday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-06-24, Wednesday
+  Ledger (Seller):
+    RECORD `orders` IS Purchase OF 2, (LIST Item OF "Lozenges", 3, Item OF "Syrup", 12)   [party=Seller, source=RECORD, at=2025-01-31T15:45:30Z]
+dated-trace-ledger.l4:60:1-63:46:
+  This #TRACE's events must be written in date order: an event at 2026-06-11, Thursday is written after 2026-06-12, Friday, the trace's start or an event before it.
+  
+  Ledger (Seller):
+    RECORD `orders` IS Purchase OF 2, (LIST Item OF "Lozenges", 3, Item OF "Syrup", 12)   [party=Seller, source=RECORD, at=2025-01-31T15:45:30Z]

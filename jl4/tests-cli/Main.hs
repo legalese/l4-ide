@@ -74,6 +74,7 @@ import qualified CliTest.BuildIdentity as BuildIdentity
 import qualified CliTest.BuildVersion as BuildVersion
 import qualified CliTest.Catala as Catala
 import qualified CliTest.Coverage as Coverage
+import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.DmnBpmn as DmnBpmn
 import qualified CliTest.Ledger as Ledger
 import qualified CliTest.Lint as Lint
@@ -1191,6 +1192,7 @@ runSuite = do
          , Explore.fixtures
          , RunImported.fixtures
          , SiblingReads.fixtures
+         , DatedTrace.fixtures
          , WithOverride.fixtures
          , Budgets.fixtures
          , JsonDecode.fixtures
@@ -8805,6 +8807,7 @@ spec bin = do
   Explore.spec bin
   RunImported.spec bin
   SiblingReads.spec bin
+  DatedTrace.spec bin
   WithOverride.spec bin
   Deploy.spec bin
   Budgets.spec bin
