@@ -444,15 +444,17 @@ spec bin = describe "l4 prove" $ do
       verdictOf 8 sout `shouldBe` "refuted"
       unwords (rowFor 8 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
 
-    -- The example of doc/tutorials/getting-started/proving-assertions.md.
+    -- The example of doc/tutorials/getting-started/proving-assertions.md: the
+    -- fixture is refund-example.l4 with the page's two assertions added after a
+    -- blank line each, so the positions below are the ones the page prints.
     it "is refuted at a negative price and proved for a price that is not negative, as the tutorial says" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", refundFixture]
       code `shouldBe` ExitFailure 2
-      verdictOf 12 sout `shouldBe` "refuted"
+      verdictOf 10 sout `shouldBe` "refuted"
       -- a negative price, whichever one the solver chooses; the evaluator must agree
-      unwords (rowFor 12 sout) `shouldSatisfy` ("counterexample: the price paid = -" `isInfixOf`)
-      unwords (rowFor 12 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
-      verdictOf 14 sout `shouldBe` "proved"
+      unwords (rowFor 10 sout) `shouldSatisfy` ("counterexample: the price paid = -" `isInfixOf`)
+      unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      verdictOf 12 sout `shouldBe` "proved"
 
     it "is unknown, naming the ASSUME, when the ASSUME is declared in an imported file" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", importedAssumeFixture]

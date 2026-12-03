@@ -460,7 +460,12 @@ classify entryUri env outcomes safety mr e = case outcome of
   -- reaches a ROUND makes it raise a type error, and one that is the scrutinee
   -- of a CONSIDER with an OTHERWISE arm makes it take that arm, so the
   -- assertion comes out TRUE or FALSE as if the ASSUME were a choice that
-  -- matches no WHEN. So the assertion is an obligation, and the evaluator is
+  -- matches no WHEN. Nor is it Stuck where the ASSUME is on the right of an
+  -- EQUALS whose left side is a value (`5 EQUALS x`, `red EQUALS c`): only an
+  -- assumed left side is Stuck (Machine.hs:2357), and the right one falls to
+  -- the last clause, which reports an equality on types that do not support it
+  -- (Machine.hs:2358), a different error (as of 2026-12-03). So the assertion
+  -- is an obligation, and the evaluator is
   -- asked again, at values, once the solver has answered. (An assertion that
   -- raises whatever the ASSUMEs are comes back refuted, the evaluator agreeing
   -- that it raises at the point the solver found.)

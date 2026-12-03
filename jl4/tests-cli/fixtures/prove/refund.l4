@@ -1,7 +1,5 @@
--- refund.l4
--- A refund of nine tenths of the price paid, with the two assertions that
--- doc/tutorials/getting-started/proving-assertions.md adds to
--- doc/tutorials/getting-started/refund-example.l4 and reports on.
+-- refund-example.l4
+-- A refund of nine tenths of the price paid.
 
 ASSUME `the price paid` IS A NUMBER
 
