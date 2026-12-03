@@ -320,12 +320,21 @@ parameters of that function and must be supplied by the caller — they behave
 just like `GIVEN` parameters at the API boundary. ASSUMEs not referenced by
 any exported function remain internal assumptions.
 
-**Function-typed inputs are not allowed for `@export`.** Neither a `GIVEN`
-parameter nor a referenced `ASSUME` may have a `FUNCTION FROM … TO …` type
-on an exported function: GIVENs can't be passed over JSON, and function-typed
-ASSUMEs stay uninterpreted at runtime (any call fails with a stuck
-"assumed term" error). The typechecker and `jl4-service` deploy both reject
-such bundles with `Function type inputs are not supported for @export`.
+**Only a type with a JSON form can cross the `@export` boundary.** Every
+input (a `GIVEN`, or a referenced `ASSUME`) and the result must be a `NUMBER`,
+`BOOLEAN`, `STRING`, `DATE`, `TIME`, `DATETIME`, a `LIST OF` or `MAYBE` of
+those, or a record or enumeration of those. A `FUNCTION FROM … TO …`, an
+`EVENT`, a `DEONTIC` (a contract rule, as an input or as the result) and a type
+variable have no JSON form yet, so an `@export` of a rule with one gets a
+warning at the `@export` and is not deployed: the deployment serves the file's
+other exports without it, naming it in `refusedExports` (a deployment whose
+every export is refused fails). The warning says "`r` cannot be deployed,
+because its input `x` is a function" (or "its result", or "an EVENT", or "a
+DEONTIC, a contract rule"). `l4 check` still passes, and the rule still
+evaluates in the editor with its `#EVAL` and `#EVALTRACE`. Remove the
+`@export`, or pass the parts of an event as separate inputs and build it
+inside the rule. Function-typed ASSUMEs also stay uninterpreted at runtime
+(any call fails with a stuck "assumed term" error).
 
 ### `@desc` — document parameters
 

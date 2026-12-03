@@ -1,0 +1,67 @@
+{
+    "$defs": {
+        "Holder": {
+            "properties": {
+                "n": {
+                    "type": "number"
+                },
+                "s": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "t": {
+                    "anyOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "n"
+            ],
+            "type": "object"
+        }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "reads a holder",
+    "properties": {
+        "h": {
+            "$ref": "#/$defs/Holder"
+        },
+        "x": {
+            "anyOf": [
+                {
+                    "type": "number"
+                },
+                {
+                    "type": "null"
+                }
+            ]
+        },
+        "y": {
+            "anyOf": [
+                {
+                    "type": "number"
+                },
+                {
+                    "type": "null"
+                }
+            ]
+        }
+    },
+    "required": [
+        "h"
+    ],
+    "title": "f",
+    "type": "object"
+}

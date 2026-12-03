@@ -1,0 +1,28 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+export-unsendable-types.l4:26:1-18:
+  [export warning] `who acted` cannot be deployed, because its input `e` is an EVENT.
+  Take the party, the action and the time as separate inputs, and build the event inside the rule.
+export-unsendable-types.l4:33:1-22:
+  [export warning] `make event` cannot be deployed, because its result is an EVENT.
+  Take the party, the action and the time as separate inputs, and build the event inside the rule.
+export-unsendable-types.l4:38:1-17:
+  [export warning] `the duty` cannot be deployed, because its result is a DEONTIC, a contract rule.
+  Contract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.
+export-unsendable-types.l4:42:1-21:
+  [export warning] `maybe a duty` cannot be deployed, because its result is a MAYBE whose value is a DEONTIC, a contract rule.
+  Contract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.
+export-unsendable-types.l4:46:1-23:
+  [export warning] `apply the test` cannot be deployed, because its input `test` is a function.
+  Pass the values the function would work on, and apply the function inside the rule.
+export-unsendable-types.l4:51:1-23:
+  [export warning] `is it positive` is published with @export, but its input `n` has no written type.
+  Write one in the GIVEN, so that the schema says what to send.
+export-unsendable-types.l4:63:1-21:
+  JUST OF (PARTY alice
+  MUST ping
+  WITHIN 3
+  HENCE FULFILLED)
+export-unsendable-types.l4:64:1-40:
+  5
