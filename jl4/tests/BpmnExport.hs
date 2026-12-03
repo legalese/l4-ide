@@ -713,10 +713,7 @@ acyclicGraph =
 --------------------------------------------------------------------------------
 
 graphsFor :: [Text] -> [StateGraph]
-graphsFor body =
-  case checkWithImports emptyVFS (Text.unlines (preamble <> body)) of
-    Left errs -> error ("fixture failed to typecheck: " <> show errs)
-    Right r -> extractStateGraphs r.tcdModule
+graphsFor body = extractStateGraphs (checkedFixture (Text.unlines (preamble <> body))).tcdModule
 
 graphNamed :: Text -> [Text] -> StateGraph
 graphNamed nm body = case [g | g <- graphsFor body, g.sgName == nm] of
