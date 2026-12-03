@@ -200,6 +200,7 @@ These are stated here because you would otherwise find them out from a wrong con
 - **A question that is too large** is `unknown`, with "too large to send to a solver" as the reason.
   A chain of `WHERE` or `LET` names, each built from the one before and used more than once, and `ROUND`s inside `ROUND`s, are each written once and used by name, so they do not do it.
   What does is a question whose full text is enormous, such as comparing with `EQUALS` two records that nest many levels deep and that rules return, where every pair of fields has to be written out.
+- **A record nested very deep** gives `unknown`: if the smallest value of its type has more than half a million parts (two fields at each of twenty levels, say), the evaluator cannot be asked to check a proof over it, so the proof is not given.
 - **What the evaluator says at a counterexample is shown as it is.** Where it raises, the line carries its message, which can name things you did not write: a field read on the wrong kind of a choice is reported as a `CONSIDER` with no branch for a value written as an internal reference (`square OF &119@rules.l4`), and the advice to add a `WHEN` branch is about a `CONSIDER` your rule does not contain.
 
 ---

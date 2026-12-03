@@ -128,7 +128,9 @@ proveBound =
     , "  be enormous (two deeply nested records, each returned by a rule, compared"
     , "  with EQUALS, say): it is unknown, \"too large to send to a solver\". A"
     , "  chain of WHERE or LET names, each built from the one before, and nested"
-    , "  ROUNDs are written out once, and do not reach it."
+    , "  ROUNDs are written out once, and do not reach it. A record nested so deep"
+    , "  that its smallest value has more than half a million parts leaves the"
+    , "  evaluator nothing it can check a proof against: that is unknown too."
     , ""
     , "  There is no evaluation limit: a rule that does not terminate at one"
     , "  of the points the evaluator is asked about stops this command."
@@ -677,8 +679,14 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
     let points = samplePoints [ (fv, proofSampleValues ob fv.fvSort) | fv <- ob.obFree ]
     bad <- firstBad points
     pure case bad of
-      -- 'points' is not empty: the lowering refuses an obligation with a variable
-      -- of a type that has no value, and only that empties it
+      -- A proof the evaluator was never asked to check is not a proof: with no
+      -- point to ask at, the check would pass with nothing to fail. A type has no
+      -- sample value only when its smallest value is too large for the evaluator
+      -- ('proofSampleValues'; a type with no value at all is refused earlier).
+      Nothing | null points ->
+        Unknown ("the smallest value of the type of "
+                 <> Text.intercalate ", " [ "`" <> fv.fvName <> "`" | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
+                 <> " is too large for the evaluator to check a proof against, so the proof was not checked")
       Nothing -> Proved (length points)
       Just (shown, what) -> Defect ("the solver proved it, but at " <> showBinding shown <> " the evaluator " <> what)
 

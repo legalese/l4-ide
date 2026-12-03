@@ -56,6 +56,7 @@ import Base
 import Control.Applicative ((<|>))
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
+import Data.Ord (comparing)
 import Data.Ratio (denominator, numerator)
 import qualified Data.Text as Text
 
@@ -301,9 +302,10 @@ emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing 
 -- fields is written out. Past the limit the verdict is unknown, with a reason,
 -- instead of a run that fills the memory or outlasts any timeout (the timeout
 -- bounds the solver, not the writing of its question).
-maxSteps, maxAtoms :: Int
+maxSteps, maxAtoms, maxSampleNodes :: Int
 maxSteps = 2000000
 maxAtoms = 2000000
+maxSampleNodes = 500000
 
 tooLarge :: Text
 tooLarge = "too large to send to a solver: written out in full, the question would be far bigger than this command will handle"
@@ -1038,32 +1040,42 @@ proofSampleValues ob = samplesOver ob (nubOrd (fractions <> whole))
   whole = 0 : concat [ [r, r - 1, r + 1] | r <- ob.obLiterals ]
 
 samplesOver :: Obligation -> [Rational] -> Sort -> [Expr Resolved]
-samplesOver ob numbers = goS (2 :: Int)
+samplesOver ob numbers = map snd . goS (2 :: Int)
  where
+  -- Each value comes with its size, in parts, and one of more than
+  -- 'maxSampleNodes' is left out: a record of twenty levels with two fields at
+  -- each has a smallest value of two million parts, which the evaluator would
+  -- take seconds and a gigabyte to compare with itself. A type left with no
+  -- value at all makes the proof unknown (see "L4.Cli.Prove"), never proved.
   goS depth = \case
-    SBool -> [App emptyAnno TC.trueRef [], App emptyAnno TC.falseRef []]
-    SReal -> [ Lit emptyAnno (NumericLit emptyAnno r) | r <- numbers ]
+    SBool -> [(1 :: Int, App emptyAnno TC.trueRef []), (1, App emptyAnno TC.falseRef [])]
+    SReal -> [ (1, Lit emptyAnno (NumericLit emptyAnno r)) | r <- numbers ]
     SData u
       | depth <= 0 -> smallest Set.empty (SData u)
       | otherwise ->
-          concat
-            [ map (App emptyAnno cd.cdResolved) (diagonal (map (goS (depth - 1)) cd.cdFields))
-            | cd <- ctors u ]
+          [ (n, App emptyAnno cd.cdResolved (map snd fs))
+          | cd <- ctors u
+          , fs <- diagonal (map (goS (depth - 1)) cd.cdFields)
+          , let n = 1 + sum (map fst fs)
+          , n <= maxSampleNodes ]
   -- Below the depth that gets every combination, one value per constructor:
-  -- each field is the first value of its own type (a type with no value of its
-  -- own, such as a record that contains itself, leaves its constructor out).
+  -- each field is the smallest value of its own type (a type with no value of
+  -- its own, such as a record that contains itself, leaves its constructor out).
   -- Without these, a record nested three deep had no sample values at all,
   -- and neither had anything that contained it.
   smallest seen = \case
-    SBool -> [App emptyAnno TC.trueRef []]
-    SReal -> [ Lit emptyAnno (NumericLit emptyAnno r) | r <- take 1 numbers ]
+    SBool -> [(1, App emptyAnno TC.trueRef [])]
+    SReal -> [ (1, Lit emptyAnno (NumericLit emptyAnno r)) | r <- take 1 numbers ]
     SData u
       | Set.member u seen -> []
       | otherwise ->
-          [ App emptyAnno cd.cdResolved (concatMap (take 1) fields)
+          [ (n, App emptyAnno cd.cdResolved (map snd fs))
           | cd <- ctors u
           , let fields = map (smallest (Set.insert u seen)) cd.cdFields
-          , all (not . null) fields ]
+          , all (not . null) fields
+          , let fs = [ minimumBy (comparing fst) f | f <- fields ]
+                n = 1 + sum (map fst fs)
+          , n <= maxSampleNodes ]
   ctors u = Map.findWithDefault [] u ob.obDatatypes
   -- every combination of the fields' samples while there are at most 256;
   -- past that, one per sample of the longest field, each field shifted by its

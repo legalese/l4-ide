@@ -624,12 +624,14 @@ spec bin = describe "l4 prove" $ do
       forM_ [47, 51] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
-    it "stops, as too large, on two records nested twenty deep that come out of a rule, and says why in plain words" $ withZ3 $ do
+    it "stops, as too large, on two records nested twenty deep, whether or not they come out of a rule, and says why in plain words" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", wideEqualsFixture]
       code `shouldBe` ExitFailure 3
-      verdictOf 73 sout `shouldBe` "unknown"
-      unwords (rowFor 73 sout) `shouldSatisfy` ("too large to send to a solver" `isInfixOf`)
-      unwords (rowFor 73 sout) `shouldNotSatisfy` (\t -> any (`isInfixOf` t) ["steps", "symbols and numbers"])
+      verdictOf 77 sout `shouldBe` "unknown"
+      unwords (rowFor 77 sout) `shouldSatisfy` ("is too large for the evaluator to check a proof against" `isInfixOf`)
+      verdictOf 78 sout `shouldBe` "unknown"
+      unwords (rowFor 78 sout) `shouldSatisfy` ("too large to send to a solver" `isInfixOf`)
+      forM_ [77, 78] \n -> unwords (rowFor n sout) `shouldNotSatisfy` (\t -> any (`isInfixOf` t) ["steps", "symbols and numbers"])
 
   describe "what the report says of a rule the safety check refuses" $ do
     it "says it in the words of a rule author, with no clause code and no name of an evaluator error" $ withZ3 $ do
