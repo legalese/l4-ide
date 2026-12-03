@@ -11,6 +11,10 @@
 
 **One-line summary.** `IMPORT` takes a bare module name and nothing else; a name that looks like a path is silently reduced to its basename (`takeBaseName`, `Rules.hs:935`), so `IMPORT \`../other-row/mod\``resolves to whatever`mod.l4`sits beside the importer, or to nothing, with no diagnostic that says so; this spec adds a path form that is reached only when the name contains a`/`, resolves importer-relative and nowhere else, keys the module by its normalised path so a diamond stays one module, and is confined to the bundle in the service and to the supplied files in wasm, leaving every bare-name import byte-for-byte as it resolves today.
 
+**Not silent since 2026-12-04.** An `IMPORT` whose name has a folder in front of it now gets a warning, `import/folder-ignored`, raised by `GetImports` (`folderIgnoredDiagnostic` in `jl4-lsp/src/LSP/L4/Rules.hs`); it resolves exactly as before, and the not-found error is unchanged.
+So "with no diagnostic" above, and "reports nothing" in §0 #4, describe the tree before that change; the reduction itself is as §0 #3 says.
+A name written with its extension, or dotted, gets no warning (§0 #3 says both are shortened too; not re-checked here), and the web playground gives none: `jl4-wasm` does not depend on `jl4-lsp`, where the warning is raised.
+
 ---
 
 ## 0. Verified ground
