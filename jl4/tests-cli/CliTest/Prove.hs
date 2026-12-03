@@ -36,7 +36,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
-  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture :: FilePath
+  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -73,13 +73,14 @@ raisesFixture        = fixtureDir </> "prove" </> "raises.l4"
 circularLocalsFixture = fixtureDir </> "prove" </> "circular-locals.l4"
 operatorsFixture     = fixtureDir </> "prove" </> "operators.l4"
 localsChainFixture   = fixtureDir </> "prove" </> "locals-chain.l4"
+lazySubpatternFixture = fixtureDir </> "prove" </> "lazy-subpattern.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
-           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture
+           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -497,6 +498,14 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitFailure 2
       map (`verdictOf` sout) [12, 14, 16] `shouldBe` ["proved", "proved", "proved"]
       map (`verdictOf` sout) [18, 20] `shouldBe` ["refuted", "refuted"]
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "matches the parts of a constructor pattern in turn, and does not evaluate one after the first that fails to match" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", lazySubpatternFixture]
+      code `shouldBe` ExitFailure 2
+      verdictOf 13 sout `shouldBe` "proved"
+      verdictOf 17 sout `shouldBe` "refuted"
+      unwords (rowFor 17 sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
     it "stops comparing two records at the first field that differs, and does not look at the fields of two constructors" $ withZ3 $ do

@@ -1,0 +1,19 @@
+-- A constructor pattern looks at the parts of the subject in turn, left to
+-- right, and stops at the first that does not match: a part after that is never
+-- evaluated.
+DECLARE Colour IS ONE OF red, green
+
+DECLARE Pair HAS
+    a IS A Colour
+    b IS A Colour
+
+ASSUME k IS A Colour
+
+-- first sub-pattern does not match, the second would raise: the second is never looked at
+#ASSERT CONSIDER Pair green (IF 1 DIVIDED BY 0 EQUALS 0 THEN red ELSE green)
+        WHEN Pair red red THEN FALSE
+        OTHERWISE k EQUALS k
+-- first sub-pattern matches, the second raises when it is looked at
+#ASSERT CONSIDER Pair red (IF 1 DIVIDED BY 0 EQUALS 0 THEN red ELSE green)
+        WHEN Pair red red THEN FALSE
+        OTHERWISE k EQUALS k
