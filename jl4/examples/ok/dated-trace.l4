@@ -82,3 +82,38 @@ GIVETH A DEONTIC Person Action
 #TRACE `pay the arming` AT (YMD 2026 6 1) WITH
   PARTY Buyer DOES pay 1 AT (YMD 2026 6 3)
   WAITUNTIL (YMD 2026 6 16)
+
+-- The start may be any expression of type DATE, and each form below is read
+-- as a dated trace: a name, a name in brackets, a function call and a WHERE.
+-- Each is run once with no event, which prints the deadline of 15 June, and
+-- once with a payment on 20 June, which is late.
+GIVETH A DATE
+`the first of june` MEANS YMD 2026 6 1
+
+GIVEN y IS A NUMBER
+GIVETH A DATE
+`the first of june in` y MEANS YMD y 6 1
+
+GIVETH A DEONTIC Person Action
+`pay in a fortnight` MEANS
+  PARTY Buyer MUST pay 100 WITHIN 14
+
+#TRACE `pay in a fortnight` AT `the first of june` WITH
+
+#TRACE `pay in a fortnight` AT `the first of june` WITH
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 20)
+
+#TRACE `pay in a fortnight` AT (`the first of june`) WITH
+
+#TRACE `pay in a fortnight` AT (`the first of june`) WITH
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 20)
+
+#TRACE `pay in a fortnight` AT (`the first of june in` 2026) WITH
+
+#TRACE `pay in a fortnight` AT (`the first of june in` 2026) WITH
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 20)
+
+#TRACE `pay in a fortnight` AT (s WHERE s MEANS YMD 2026 6 1) WITH
+
+#TRACE `pay in a fortnight` AT (s WHERE s MEANS YMD 2026 6 1) WITH
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 20)

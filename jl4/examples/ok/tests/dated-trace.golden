@@ -48,3 +48,67 @@ dated-trace.l4:82:1-84:28:
       MUST pay (THE ARMING)
     before their deadline, which was at
       2026-06-15, Monday
+dated-trace.l4:101:1-56:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-15, Monday HENCE FULFILLED
+dated-trace.l4:103:1-104:46:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay OF 100
+    at
+      2026-06-20, Saturday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-06-15, Monday
+dated-trace.l4:106:1-58:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-15, Monday HENCE FULFILLED
+dated-trace.l4:108:1-109:46:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay OF 100
+    at
+      2026-06-20, Saturday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-06-15, Monday
+dated-trace.l4:111:1-66:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-15, Monday HENCE FULFILLED
+dated-trace.l4:113:1-114:46:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay OF 100
+    at
+      2026-06-20, Saturday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-06-15, Monday
+dated-trace.l4:116:1-67:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-15, Monday HENCE FULFILLED
+dated-trace.l4:118:1-119:46:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay OF 100
+    at
+      2026-06-20, Saturday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-06-15, Monday
