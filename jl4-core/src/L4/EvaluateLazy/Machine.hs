@@ -8684,10 +8684,18 @@ contractToEvalDirective contract t evs = do
     | not dated = e
     | Lit _ (NumericLit _ _) <- e = e
     | otherwise = App emptyAnno TypeCheck.dateSerialRef [e]
-  lowerEvent = \ case
-    Event ann (MkEvent a p act stamp atFirst) -> Event ann (MkEvent a p act (lower stamp) atFirst)
-    App ann f [x] | getUnique f == TypeCheck.waitUntilUnique -> App ann f [lower x]
-    o -> o
+  -- Every event and every WAITUNTIL written anywhere inside an element, not
+  -- only at its top: the checker stamps them all with a DATE, because
+  -- 'datedTraceList' holds while the whole element is checked, so an IF's
+  -- branches and a WHERE-bound WAITUNTIL are lowered too (review of U4,
+  -- 2026-12-03: those type-checked and then met a DATE where the machine
+  -- wants a NUMBER, an internal error). A number trace is not walked.
+  lowerEvent
+    | not dated = id
+    | otherwise = Optics.transformOf (Optics.gplate @(Expr Resolved)) \ case
+        Event ann (MkEvent a p act stamp atFirst) -> Event ann (MkEvent a p act (lower stamp) atFirst)
+        App ann f [x] | getUnique f == TypeCheck.waitUntilUnique -> App ann f [lower x]
+        o -> o
   -- A trace is a SET of timestamped facts that must be processed in time order.
   -- STABLE-sort the authored #TRACE/EVALTRACE WITH event list by AT (nondecreasing),
   -- preserving authored order for equal timestamps. This is the single point where the

@@ -64,19 +64,20 @@ twinOf = Text.unlines . map twinLine . Text.lines
       , (pre, start) <- Text.breakOnEnd " AT " body
       , not (Text.null pre)
       = pre <> "(DATE_SERIAL (" <> start <> ")) WITH"
-      | " DOES " `Text.isInfixOf` l
-      , (pre, stamp) <- Text.breakOnEnd " AT " l
-      , not (Text.null pre)
-      = pre <> wrapYmd stamp
-      | "WAITUNTIL (YMD " `Text.isInfixOf` l = wrapYmd l
+      -- an event line: every stamp on it, so both branches of an IF are
+      -- wrapped (an action's own input may be a date already wrapped)
+      | " DOES " `Text.isInfixOf` l = wrapAfter "AT " l
+      -- a WAITUNTIL line: every date on it, a WHERE-bound one too
+      | "WAITUNTIL" `Text.isInfixOf` l = wrapAfter "" l
       | otherwise = l
-    -- (YMD y m d) -> (DATE_SERIAL (YMD y m d)); YMD's inputs hold no bracket
-    wrapYmd t = case Text.breakOn "(YMD " t of
+    -- marker (YMD y m d) -> marker (DATE_SERIAL (YMD y m d)), each time;
+    -- YMD's inputs hold no bracket
+    wrapAfter marker t = case Text.breakOn (marker <> "(YMD ") t of
       (pre, rest)
         | Text.null rest -> t
         | otherwise ->
-            let (inner, post) = Text.breakOn ")" rest
-            in pre <> "(DATE_SERIAL " <> inner <> "))" <> wrapYmd (Text.drop 1 post)
+            let (inner, post) = Text.breakOn ")" (Text.drop (Text.length marker) rest)
+            in pre <> marker <> "(DATE_SERIAL " <> inner <> "))" <> wrapAfter marker (Text.drop 1 post)
 
 -- | The results of @l4 run --json@: each one's value, and its notes, each
 -- passed through the function given. The source range is left out: the twin

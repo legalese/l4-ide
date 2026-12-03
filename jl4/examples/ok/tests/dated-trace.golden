@@ -146,6 +146,24 @@ dated-trace.l4:166:1-170:46:
       MUST Keys
     before their deadline, which was at
       2026-06-14, Sunday
-dated-trace.l4:181:1-53:
+dated-trace.l4:177:1-178:110:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-17, Wednesday HENCE FULFILLED
+dated-trace.l4:180:1-181:46:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2026-06-20, Saturday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-06-15, Monday
+dated-trace.l4:183:1-184:72:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-15, Monday HENCE FULFILLED
+dated-trace.l4:195:1-53:
   PARTY Buyer MUST pay 100 WITHIN 14 HENCE FULFILLED
   NOTE: This #TRACE starts at a date that could not be worked out here, so the deadlines in its result count, in days, from that start, and are not printed as dates: I could not continue evaluating, because I needed to know the value of `contract start` but it is an assumed term.

@@ -169,6 +169,20 @@ GIVETH A DEONTIC Signer Signing
   PARTY carol DOES Sign carol AT (YMD 2026 6 9)
   PARTY Landlord DOES Keys AT (YMD 2026 6 16)
 
+-- An event or a WAITUNTIL need not stand at the top of its line: inside an
+-- IF, or with its date bound by a WHERE, it is dated all the same. Delivery
+-- on 3 June: payment is due by 17 June. Waiting until 20 June passes the
+-- fortnight's deadline, 15 June, so the buyer is in breach; waiting until
+-- 5 June leaves the payment owed by 15 June.
+#TRACE `pay after delivery` AT (YMD 2026 6 1) WITH
+  (IF TRUE THEN PARTY Seller DOES deliver AT (YMD 2026 6 3) ELSE PARTY Seller DOES deliver AT (YMD 2026 6 4))
+
+#TRACE `pay in a fortnight` AT (YMD 2026 6 1) WITH
+  (WAITUNTIL d WHERE d MEANS (YMD 2026 6 20))
+
+#TRACE `pay in a fortnight` AT (YMD 2026 6 1) WITH
+  (IF TRUE THEN WAITUNTIL (YMD 2026 6 5) ELSE WAITUNTIL (YMD 2026 6 2))
+
 -- A start that cannot be worked out: a section GIVEN has no value when a
 -- trace runs. With no event nothing needs it, so the run does not stop; the
 -- deadline is printed as the days it counts from that start, WITHIN 14, and

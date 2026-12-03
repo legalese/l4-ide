@@ -600,11 +600,15 @@ nfDirectiveWith withSteps (MkEvalDirective r traced assertKind expr env clk) = w
   (datedPart, startNote) <- case clk of
     NumberClock -> pure (Nothing, [])
     DatedClock  -> do
+      startAt <- datedStartSerial env expr
       (shown, clockAt, unread) <- case v' of
         Reduction (Reduced nfv) -> datedDisplayResidual nfv
         _                       -> pure (Nothing, Nothing, Nothing)
       putTemporalContext ambientCtx
-      pure (Just (MkDatedDisplay shown clockAt), maybe [] (pure . unknownStartNote) unread)
+      let latest = case catMaybes [startAt, clockAt] of
+            [] -> Nothing
+            cs -> Just (maximum cs)
+      pure (Just (MkDatedDisplay shown latest), maybe [] (pure . unknownStartNote) unread)
   pure (MkEvalDirectiveResult r v' finalTrace directiveLedger (directiveNotes <> startNote) directivePresumed datedPart, steps)
   where
     captureSteps :: Eval a -> Eval (a, [DeonticStep])
@@ -727,6 +731,27 @@ data EvalDirectiveResult =
   deriving stock (Generic, Show)
   deriving anyclass NFData
 
+-- | A dated trace's start, as the day serial the machine ran it on: the
+-- directive's expression is the run of the contract ('contractToEvalDirective'),
+-- whose start is already lowered with DATE_SERIAL. Evaluated afresh, after
+-- the directive's own run, with the notes and @TYPICALLY@ defaults it raises
+-- put back as they were. 'Nothing' when it cannot be worked out (a section
+-- GIVEN has no value when a trace runs), or for any other expression.
+datedStartSerial :: Environment -> Expr Resolved -> Eval (Maybe Rational)
+datedStartSerial env = \ case
+  App _ f [_, start, _] | getUnique f == TypeCheck.evalContractUnique -> do
+    notesRef    <- asks (.notes)
+    presumedRef <- asks (.presumed)
+    notes0    <- liftIO (readIORef notesRef)
+    presumed0 <- liftIO (readIORef presumedRef)
+    r <- tryEval (runConfig (ForwardMachine env start))
+    liftIO (writeIORef notesRef notes0)
+    liftIO (writeIORef presumedRef presumed0)
+    pure case r of
+      Right w -> either (const Nothing) Just (anchorInstant w)
+      Left _  -> Nothing
+  _ -> pure Nothing
+
 -- | The note a dated trace's result carries when an obligation's clock could
 -- not be read ('datedDisplayResidual'), so that a residual printed in days
 -- from an unknown start says why it shows no dates (Time Units U4; decided
@@ -745,11 +770,14 @@ data DatedDisplay = MkDatedDisplay
     -- is not a residual, or no copy could be built, and the residual then
     -- prints as the machine left it
   , displayClock :: Maybe Rational
-    -- ^ the latest clock an obligation of the residual stands at, as the
-    -- machine bound it ('L4.EvaluateLazy.Machine.lifecycleClockUnique'): the
-    -- stamp of the last event it looked at, else the trace's start. @l4 lts@
-    -- reads the start from here, which is not a literal on a dated trace.
-    -- 'Nothing' when the result is not a residual
+    -- ^ the latest of the trace's start ('datedStartSerial') and the clocks
+    -- the residual's obligations stand at, as the machine bound them
+    -- ('L4.EvaluateLazy.Machine.lifecycleClockUnique'): the stamp of the last
+    -- event an obligation looked at. @l4 lts@ reads the start from here,
+    -- which is not a literal on a dated trace, whatever the result's shape (a
+    -- FULFILLED has no obligation to read it from; review of U4, 2026-12-03).
+    -- 'Nothing' only when neither could be worked out: the start reads what
+    -- a run does not supply, and no event dated an obligation
   }
   deriving stock (Generic, Show)
   deriving anyclass NFData
