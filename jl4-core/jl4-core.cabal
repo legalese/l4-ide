@@ -259,6 +259,7 @@ test-suite jl4-core-test
     Paths_jl4_core
     LinearTime
     CyclesSpec
+    InstantSpec
     ImportResolutionSpec
     ModuleNameCaseSpec
     TemporalContextSpec

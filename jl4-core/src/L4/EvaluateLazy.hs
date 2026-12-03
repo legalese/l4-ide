@@ -13,6 +13,7 @@ module L4.EvaluateLazy
 , parseFixedNow
 , readFixedNowEnv
 , EvalDirectiveResult (..)
+, TraceClock (..)
 , EvalDirectiveValue(..)
 , AssertionOutcome(..)
 , ReductionOutcome(..)
@@ -86,6 +87,7 @@ import L4.Evaluate.Ledger
   )
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy
+import L4.Instant (TraceClock (..))
 import L4.Evaluate.ValueLazyJSON () -- ToJSON instances for NF/Value/ReasonForBreach (batch --json)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Annotation
@@ -443,7 +445,7 @@ nfDirective d = fst <$> nfDirectiveWith False d
 -- nothing regulative — and it is off again before the ledger is snapshotted.
 -- With the flag off this IS 'nfDirective': the same code path, an empty list.
 nfDirectiveWith :: Bool -> EvalDirective -> Eval (EvalDirectiveResult, [DeonticStep])
-nfDirectiveWith withSteps (MkEvalDirective r traced assertKind expr env) = withFreshLedger $ do
+nfDirectiveWith withSteps (MkEvalDirective r traced assertKind expr env clk) = withFreshLedger $ local (\ st -> st {traceClock = clk}) $ do
   -- T6: open a fresh, directive-local context-read span. (Exceptional
   -- unwinding closes spans as it pops UpdateThunk frames — see
   -- 'unwindFrame' — but a successful directive legitimately leaves its own
@@ -1192,7 +1194,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
   pure MkEvalState
-    { moduleUri, stack, supply, instantSupply, evalTrace, envLedger, currentParty, siblings, siblingStarts, traceMuted, entityInfo
+    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, siblings, siblingStarts, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
     , normLog = evalConfig.normLog
     , normLogMutant = evalConfig.normLogMutant

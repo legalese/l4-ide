@@ -63,6 +63,9 @@ module L4.EvaluateLazy.Machine
 -- the lifecycle an environment carries, and the anchor's lowering.
 , lifecycleOf
 , anchorInstant
+, lifecycleClockUnique
+, datedClockGuard
+, Lifecycle (..)
 , currentLedgerEval
 , readEvalRef
 , Note (..)
@@ -164,7 +167,7 @@ import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
 import L4.Utils.Ratio
-import L4.Instant (dayNumberFromDay, secondsPerDay, serialToUTCTime)
+import L4.Instant (TraceClock (..), dayNumberFromDay, isDatedStart, renderInstant, secondsPerDay, serialToUTCTime)
 import Text.Read (readMaybe)
 import qualified Data.Scientific as Sci
 import System.IO.Unsafe (unsafePerformIO)
@@ -459,6 +462,11 @@ data EvalState =
     , stack      :: !(IORef Stack)
     , supply     :: !(IORef Int)   -- used for uniques and addresses
     , instantSupply :: !(IORef Int)
+    , traceClock :: !TraceClock
+                                     -- ^ the clock of the directive being evaluated: a dated
+                                     -- @#TRACE@ (Time Units U4) prints its instants as dates
+                                     -- ('instantRenderer'); set per directive by
+                                     -- 'L4.EvaluateLazy.nfDirectiveWith'
                                      -- ^ how many instant carriers (@THE INSTANT@, one per
                                      -- guard evaluation) this evaluation has made; the
                                      -- next one's index in 'instantCarrierAddress'
@@ -796,6 +804,14 @@ newtype Note = MkNote Text
 -- re-armed window is a fresh frame each time; keying on the source
 -- position would separate the @RAND@ case only. Whether multiplicity
 -- belongs in the note is a ruling, not taken here.
+-- | How this directive prints an instant on its contract's clock: a number,
+-- or, on a dated trace (Time Units U4), a date with its weekday
+-- ('L4.Instant.renderInstant'). A NUMBER @EVALTRACE@ evaluated inside a
+-- dated @#TRACE@'s contract would have its instants printed as dates too:
+-- the clock is the directive's, not the inner trace's.
+instantRenderer :: Eval (Rational -> Text)
+instantRenderer = renderInstant <$> asks (.traceClock)
+
 tellNote :: Text -> Eval ()
 tellNote t = do
   notesRef <- asks (.notes)
@@ -1154,9 +1170,31 @@ peekWHNF rf = liftIO (readIORef rf.pointer) >>= pure . \ case
 
 -- | The contract clock held in a reference, if it has been forced.
 peekClock :: Reference -> Eval (Maybe Rational)
-peekClock rf = peekWHNF rf >>= pure . \ case
-  Just (ValNumber t) -> Just t
-  _                  -> Nothing
+peekClock rf = peekWHNF rf >>= \ case
+  Just (ValNumber t) -> pure (Just t)
+  Just v             -> Nothing <$ datedClockGuard "a clock the machine peeked at" v
+  Nothing            -> pure Nothing
+
+-- | Time Units U4 (D5a): on a dated trace every clock and every stamp inside
+-- the machine is a day serial, because the trace's start, stamps and
+-- WAITUNTILs are lowered where the trace is built ('contractToEvalDirective').
+-- A DATE or DATETIME found where a clock should be means the lowering was
+-- missed (the checker's marker on the start was not found), and the sites
+-- that skip a clock that is not a number would otherwise print a wrong
+-- answer with no error; so on a dated directive it is refused loudly. On a
+-- number trace this does nothing, and those sites skip it exactly as before.
+datedClockGuard :: Text -> WHNF -> Eval ()
+datedClockGuard site v = do
+  clock <- asks (.traceClock)
+  let isDate = case v of
+        ValDate _       -> True
+        ValDateTime _ _ -> True
+        _               -> False
+  when (clock == DatedClock && isDate) $
+    internalException $ RuntimeTypeError $
+      site <> " is a date, not a day serial, on a #TRACE that starts at a DATE:"
+      <> " the trace was not lowered to day serials where it was built (Time Units U4)."
+      <> " This is a defect in L4, not in the program."
 
 -- | The event at the head of a stream, when it is a copy RE-OFFERED to a
 -- continuation (Contract5's expiry: the event that revealed a missed
@@ -2216,11 +2254,11 @@ maximumStalledReoffers = 1_000
 -- 2026-11-20: @x MEANS PARTY Alice MUST NOT tick WITHIN 0 HENCE x@ on
 -- @WAIT UNTIL 5@ is refused here (deadlines never past 0), as @MUST tick
 -- WITHIN 0 LEST x@ is; with @WITHIN 1@ it runs to a value.
-stalledChainRefusal :: Rational -> Rational -> Text
-stalledChainRefusal highWater stamp = Text.unwords
-  [ "A chain of HENCE or LEST continuations has stalled: the event at " <> prettyRatio stamp
+stalledChainRefusal :: (Rational -> Text) -> Rational -> Rational -> Text
+stalledChainRefusal inst highWater stamp = Text.unwords
+  [ "A chain of HENCE or LEST continuations has stalled: the event at " <> inst stamp
   , "has been handed on " <> Text.textShow maximumStalledReoffers <> " times in a row to"
-  , "continuations whose deadlines never advanced past " <> prettyRatio highWater <> ","
+  , "continuations whose deadlines never advanced past " <> inst highWater <> ","
   , "a deadline it had already revealed the expiry of, so no continuation this"
   , "chain reaches can ever be open to it. A continuation that names itself and"
   , "is already past its deadline when it is entered - a negative WITHIN, a"
@@ -2348,7 +2386,7 @@ noteClockWHNF = \ case
   ValNumber c -> do
     sref <- asks (.siblings)
     liftIO (modifyIORef' sref \ st -> if inCompound st then st {ssClock = At c} else st)
-  _ -> pure ()
+  v -> datedClockGuard "the sibling-read check's clock" v
 
 -- | Every record an @ROR@ alternative the machine did not run could have
 -- made: the @RECORD@s, @COMMIT@s and @NOTIFY@s in its expression or residual,
@@ -3819,7 +3857,16 @@ backwardContractFrame val = \ case
           logStep l (plainStep clock Nothing NoEvent norm Waiting)
         -- NORM-LOG-SPEC N3: the residual may be armed again in another trace
         residualEnv <- withoutHandoffStamp env
-        continueBackward (ValObligation residualEnv party act opens due followup lest)
+        -- Time Units U4: on a dated trace the residual keeps its own clock,
+        -- so that its edges, which are relative to that clock, can be printed
+        -- as dates ('L4.EvaluateLazy.datedDisplayResidual'). Under a key no
+        -- program can name, and on a dated directive only: a number trace's
+        -- residual is exactly what it was.
+        clock <- asks (.traceClock)
+        let residualEnv' = case clock of
+              DatedClock  -> Map.insert lifecycleClockUnique time residualEnv
+              NumberClock -> residualEnv
+        continueBackward (ValObligation residualEnv' party act opens due followup lest)
       _ -> internalException $ RuntimeTypeError $
         "expected LIST EVENT but found: " <> prettyLayout val <> " when scrutinizing regulative events"
   Contract2 ScrutinizeEvent {..} -> case val of
@@ -3907,7 +3954,7 @@ backwardContractFrame val = \ case
     case (opens, due) of
       (Left (Just opening), Left (Just closing)) -> forM_ openT \ open ->
         when (open > deadline) $
-          tellNote (emptyWindowNote opening closing openAbsolute (origin == Just time') open deadline)
+          do { inst <- instantRenderer; tellNote (emptyWindowNote inst opening closing openAbsolute (origin == Just time') open deadline) }
       _ -> pure ()
     let
       -- NOTE: the new due is the current due minus the time that has passed
@@ -4046,7 +4093,7 @@ backwardContractFrame val = \ case
         let effective = maybe deadline (max deadline) armedT
         clockR <- case armedT of
           Just a | a > deadline -> do
-            tellNote (armedAfterDeadlineNote act.modal act.action due a deadline)
+            do { inst <- instantRenderer; tellNote (armedAfterDeadlineNote inst act.modal act.action due a deadline) }
             allocateValue (ValNumber a)
           _ -> pure deadlineR
         -- P2b: the 'Expired' step. It is built here, where the deadline and
@@ -4087,7 +4134,7 @@ backwardContractFrame val = \ case
                 Nothing -> pure MkReoffered {highWater = deadline, stalled = 0}
                 Just m
                   | deadline > m.highWater -> pure MkReoffered {highWater = deadline, stalled = 0}
-                  | m.stalled >= maximumStalledReoffers -> userException (UserError (stalledChainRefusal m.highWater stamp))
+                  | m.stalled >= maximumStalledReoffers -> do { inst <- instantRenderer; userException (UserError (stalledChainRefusal inst m.highWater stamp)) }
                   | otherwise -> pure m {stalled = m.stalled + 1}
               ev'timeR <- allocateValue ev'time
               evR <- allocateValue (ValEvent ev'party ev'act ev'timeR)
@@ -4205,7 +4252,7 @@ backwardContractFrame val = \ case
             deadlineAt = case due of
               Right (ValNumber remaining) -> Just (open + remaining)
               _                           -> Nothing
-        tellNote (earlyActNote act.modal partyNF act.action stamp open deadlineAt)
+        do { inst <- instantRenderer; tellNote (earlyActNote inst act.modal partyNF act.action stamp open deadlineAt) }
         -- P2b: the look is logged, as every other look at an event is (one
         -- record per scrutiny, 'DeonticStep'): a pass-over that names the
         -- opening, so a what-if can say WHY the act was not taken and a
@@ -4246,6 +4293,7 @@ backwardContractFrame val = \ case
               -- there); THE DEADLINE is the window's end, which is NOT the
               -- clock here
               let seenAt = case time of { ValNumber t -> Just t; _ -> Nothing }
+              datedClockGuard "the instant a hand-off is seen at" time
               origin <- handoffOrigin norm ViaLest seenAt
               let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed, origin}
               continueWithFollowup (Just (partyKeyWHNF party)) lifecycle (env `Map.union` henceEnv) lestFollowup events timeR seen
@@ -4279,6 +4327,7 @@ backwardContractFrame val = \ case
             -- continuation counts from here, so OF THE JOIN is the default
             -- said out loud)
             let seenAt = case time of { ValNumber t -> Just t; _ -> Nothing }
+            datedClockGuard "the instant a hand-off is seen at" time
             origin <- handoffOrigin norm ViaHence seenAt
             let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed, origin}
             continueWithFollowup (Just (partyKeyWHNF party)) lifecycle (env `Map.union` henceEnv) followup events timeR seen
@@ -4342,6 +4391,7 @@ backwardContractFrame val = \ case
       tellBreached reason (Just timing.effective) (Just timing.observed)
       continueBackward (ValBreached (restamp timing reason))
     _ -> do
+      datedClockGuard "the clock a declared breach is stamped with" val
       tellBreached reason Nothing Nothing
       continueBackward (ValBreached reason)
   -- EVERY, the roll call. One cons cell of the roll per step. A roll, or the
@@ -5670,7 +5720,7 @@ barrierStateLest ctx lestExpr tRef cellRef = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique :: Unique
+lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -5683,6 +5733,12 @@ lifecycleOriginUnique   = MkUnique 'l' 4 lifecycleUri
 -- guard is matched against. Not a hand-off position: 'bindLifecycle' neither
 -- sets nor deletes it, because a guard is not an obligation's continuation.
 lifecycleInstantUnique  = MkUnique 'l' 5 lifecycleUri
+-- | Time Units U4: a dated trace's residual's own clock, bound when its
+-- event stream runs out (@Contract1@ at 'ValNil'), on a dated directive only,
+-- and read by the printer's display copy
+-- ('L4.EvaluateLazy.datedDisplayResidual'). Not an anchor: no program can
+-- read it, and nothing the machine computes reads it.
+lifecycleClockUnique    = MkUnique 'l' 6 lifecycleUri
 
 lifecycleUri :: NormalizedUri
 lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
@@ -8563,23 +8619,27 @@ evalDirective env (LazyEval ann expr) = do
   let shouldTrace = case tracePolicy.evalDirectiveTrace of
         TracePolicy.NoTrace -> False
         TracePolicy.CollectTrace _ -> True
-  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env NumberClock]
 evalDirective env (LazyEvalTrace ann expr) = do
   tracePolicy <- getTracePolicy
   let shouldTrace = case tracePolicy.evaltraceDirectiveTrace of
         TracePolicy.NoTrace -> False
         TracePolicy.CollectTrace _ -> True
-  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env NumberClock]
 evalDirective _env (Check _ann _expr) =
   pure []
-evalDirective env (Contract ann expr t evs) =
-  evalDirective env . LazyEval ann =<< contractToEvalDirective expr t evs
+evalDirective env (Contract ann expr t evs) = do
+  ds <- evalDirective env . LazyEval ann =<< contractToEvalDirective expr t evs
+  -- a trace whose start the checker found to be a DATE is dated (Time Units
+  -- U4): its instants print as dates ('L4.Instant.isDatedStart')
+  let clk = if isDatedStart t then DatedClock else NumberClock
+  pure [ MkEvalDirective r traced kind e env' clk | MkEvalDirective r traced kind e env' _ <- ds ]
 evalDirective env (Assert ann expr) = do
   tracePolicy <- getTracePolicy
   let shouldTrace = case tracePolicy.evalDirectiveTrace of
         TracePolicy.NoTrace -> False
         TracePolicy.CollectTrace _ -> True
-  pure [MkEvalDirective (rangeOf ann) shouldTrace AssertHolds expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace AssertHolds expr env NumberClock]
 evalDirective env (AssertRefused ann expr mmsg) = do
   tracePolicy <- getTracePolicy
   let shouldTrace = case tracePolicy.evalDirectiveTrace of
@@ -8601,12 +8661,30 @@ evalDirective env (AssertRefused ann expr mmsg) = do
   let wanted = case mmsg of
         Just (Lit _ (StringLit _ t)) -> Just t
         _                            -> Nothing
-  pure [MkEvalDirective (rangeOf ann) shouldTrace (AssertRefuses wanted) expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace (AssertRefuses wanted) expr env NumberClock]
 
 contractToEvalDirective :: Expr Resolved -> Expr Resolved -> [Expr Resolved] -> Machine (Expr Resolved)
 contractToEvalDirective contract t evs = do
-  pure $ App emptyAnno TypeCheck.evalContractRef [contract, t, evListExpr]
+  pure $ App emptyAnno TypeCheck.evalContractRef [contract, lower t, evListExpr]
   where
+  -- A DATED trace (its start is a DATE, Time Units U4) runs on day serials:
+  -- its start, each stamp written in its events and each WAITUNTIL's
+  -- argument become their DATE_SERIAL here, so everything after this point is
+  -- the machine as it was, THE JOIN, THE DEADLINE and THE ARMING are day
+  -- numbers (U4 condition 7), and a trace started at a NUMBER takes no new
+  -- path. A literal number stamp is left alone: the checker refuses one in a
+  -- dated trace's source, so only a stamp a tool synthesised has one (the
+  -- what-if's hypothetical acts and ticks, already serials). These Apps exist
+  -- only at run time, like the EVALTRACE App itself.
+  dated = isDatedStart t
+  lower e
+    | not dated = e
+    | Lit _ (NumericLit _ _) <- e = e
+    | otherwise = App emptyAnno TypeCheck.dateSerialRef [e]
+  lowerEvent = \ case
+    Event ann (MkEvent a p act stamp atFirst) -> Event ann (MkEvent a p act (lower stamp) atFirst)
+    App ann f [x] | getUnique f == TypeCheck.waitUntilUnique -> App ann f [lower x]
+    o -> o
   -- A trace is a SET of timestamped facts that must be processed in time order.
   -- STABLE-sort the authored #TRACE/EVALTRACE WITH event list by AT (nondecreasing),
   -- preserving authored order for equal timestamps. This is the single point where the
@@ -8622,7 +8700,7 @@ contractToEvalDirective contract t evs = do
   -- an unkeyed element. This is why we use a comparison that only orders when both keys
   -- are present, rather than a plain @sortOn@ (which would float unkeyed entries to one
   -- end and scramble positional markers like WAITUNTIL).
-  evListExpr = List emptyAnno $ map eventExpr (sortByStablePinned eventAtKey evs)
+  evListExpr = List emptyAnno $ map (eventExpr . lowerEvent) (sortByStablePinned eventAtKey evs)
 
 -- | Sort key for an authored event: the literal AT timestamp as a 'Rational'.
 -- Non-literal or already-desugared events yield 'Nothing'.
@@ -8830,6 +8908,7 @@ data EvalDirective =
     , assertKind :: !AssertKind -- ^ whether, and how, it is to be treated as an assertion
     , expr     :: !(Expr Resolved) -- ^ expression to evaluate
     , env      :: !Environment -- ^ environment to evaluate the expression in
+    , clock    :: !TraceClock -- ^ a dated @#TRACE@ (Time Units U4) prints its instants as dates
     }
   deriving stock (Generic, Show)
 
@@ -9176,6 +9255,8 @@ lowerInstant what armed v = do
       armedT <- readThunk armed >>= \ case
         WHNF (ValNumber t)         -> pure (Just t)
         WHNFWhen _ (ValNumber t) _ _ -> pure (Just t)
+        WHNF w                     -> Nothing <$ datedClockGuard "the arming instant" w
+        WHNFWhen _ w _ _           -> Nothing <$ datedClockGuard "the arming instant" w
         _                          -> pure Nothing
       -- the arming instant is a forced NUMBER on every path that reaches an
       -- edge ('App1' hands the frames the trace's clock); should it not be,
@@ -9226,10 +9307,10 @@ floatingClockRefusal what d t = Text.unwords
 -- would stop the whole trace, its @LEST@ (the drafter's own answer to a
 -- failure) included. So it runs, fails (or lapses, or is kept) the moment
 -- it is entered rather than before it existed, and the run says so here.
-armedAfterDeadlineNote :: DeonticModal -> Pattern Resolved -> MaybeEvaluated' (Maybe (Deadline Resolved)) -> Rational -> Rational -> Text
-armedAfterDeadlineNote modal actPat due entered deadline = Text.unwords $
+armedAfterDeadlineNote :: (Rational -> Text) -> DeonticModal -> Pattern Resolved -> MaybeEvaluated' (Maybe (Deadline Resolved)) -> Rational -> Rational -> Text
+armedAfterDeadlineNote inst modal actPat due entered deadline = Text.unwords $
   [ what <> ", " <> modalWord <> " " <> act <> ","
-  , "was entered at " <> prettyRatio entered <> ", after its own deadline of " <> prettyRatio deadline <> ","
+  , "was entered at " <> inst entered <> ", after its own deadline of " <> inst deadline <> ","
   ] <> outcome <> cause <> [ "(EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)" ]
   where
     act = Text.strip (docText (printActionPattern actPat))
@@ -9239,9 +9320,9 @@ armedAfterDeadlineNote modal actPat due entered deadline = Text.unwords $
       DMay     -> ("A permission", "MAY")
       DMustNot -> ("A prohibition", "SHANT")
     outcome = case modal of
-      DMustNot -> [ "so nothing could violate it: it is kept at " <> prettyRatio entered <> ", when it was entered." ]
-      DMay     -> [ "so it could never be exercised in time: it lapses at " <> prettyRatio entered <> ", when it was entered." ]
-      _        -> [ "so it could never be met in time: it fails at " <> prettyRatio entered <> ", when it was entered." ]
+      DMustNot -> [ "so nothing could violate it: it is kept at " <> inst entered <> ", when it was entered." ]
+      DMay     -> [ "so it could never be exercised in time: it lapses at " <> inst entered <> ", when it was entered." ]
+      _        -> [ "so it could never be met in time: it fails at " <> inst entered <> ", when it was entered." ]
     cause = case due of
       Left (Just (MkDeadline _ _ (Just a)))
         | lifecyclePointOfAnchor a == Just LifecycleArming ->
@@ -9253,21 +9334,21 @@ armedAfterDeadlineNote modal actPat due entered deadline = Text.unwords $
         [ "Its BEFORE date had already passed." ]
       _ -> []
 
-earlyActNote :: DeonticModal -> NF -> Pattern Resolved -> Rational -> Rational -> Maybe Rational -> Text
-earlyActNote modal partyNF actPat stamp open deadlineAt = Text.unwords $
+earlyActNote :: (Rational -> Text) -> DeonticModal -> NF -> Pattern Resolved -> Rational -> Rational -> Maybe Rational -> Text
+earlyActNote inst modal partyNF actPat stamp open deadlineAt = Text.unwords $
   [ "PARTY " <> prettyLayout partyNF <> " did " <> Text.strip (docText (printActionPattern actPat))
-  , "at " <> prettyRatio stamp <> ", before the window opened at " <> prettyRatio open <> ":"
+  , "at " <> inst stamp <> ", before the window opened at " <> inst open <> ":"
   ] <> case (modal, closedBeforeOpen) of
     (DMustNot, Just d) ->
       [ "the prohibition had not started, so this is not a violation. It stays"
-      , "in force until " <> prettyRatio d <> ", before the window opens, so nothing"
+      , "in force until " <> inst d <> ", before the window opens, so nothing"
       , "can violate it." ]
     (DMustNot, Nothing) ->
       [ "the prohibition had not started, so this is not a violation. It stays"
       , "in force" <> untilClose <> "." ]
     (_, Just d) ->
       [ "the act does not count as performance. The obligation stays live, but"
-      , "its window closes at " <> prettyRatio d <> ", before it opens, so no act can"
+      , "its window closes at " <> inst d <> ", before it opens, so no act can"
       , "be in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)" ]
     (_, Nothing) ->
       [ "the act does not count as performance. The obligation stays live," <> clockClause
@@ -9281,9 +9362,9 @@ earlyActNote modal partyNF actPat stamp open deadlineAt = Text.unwords $
     -- with a closing edge the deadline is what the early act leaves alone;
     -- without one (AFTER alone) there is no deadline to speak of
     clockClause = case deadlineAt of
-      Just d  -> " with its deadline untouched (the window closes at " <> prettyRatio d <> "),"
+      Just d  -> " with its deadline untouched (the window closes at " <> inst d <> "),"
       Nothing -> " with no closing edge,"
-    untilClose = maybe "" (\ d -> " (the window closes at " <> prettyRatio d <> ")") deadlineAt
+    untilClose = maybe "" (\ d -> " (the window closes at " <> inst d <> ")") deadlineAt
 
 -- | An empty window met at run time (§5.1.2.2): the closing instant is
 -- before the opening one. Worded per the shape of the two edges as written
@@ -9303,9 +9384,9 @@ earlyActNote modal partyNF actPat stamp open deadlineAt = Text.unwords $
 -- WITHIN's anchor). The second says whether the @WITHIN@'s anchor instant
 -- IS the obligation's own clock — the join under @HENCE@, say — in which
 -- case a bare @AFTER@ shares it and the ruled advice applies.
-emptyWindowNote :: Opening Resolved -> Deadline Resolved -> Bool -> Bool -> Rational -> Rational -> Text
-emptyWindowNote (MkOpening _ _ moa) closing openAbsolute anchorIsClock open close = Text.unwords $
-  [ "This window closes at " <> prettyRatio close <> ", before it opens at " <> prettyRatio open <> ":" ]
+emptyWindowNote :: (Rational -> Text) -> Opening Resolved -> Deadline Resolved -> Bool -> Bool -> Rational -> Rational -> Text
+emptyWindowNote inst (MkOpening _ _ moa) closing openAbsolute anchorIsClock open close = Text.unwords $
+  [ "This window closes at " <> inst close <> ", before it opens at " <> inst open <> ":" ]
   <> shape
   <> [ "so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)" ]
   where
