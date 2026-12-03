@@ -21,6 +21,7 @@ module TestData (
   assumeBooleanJL4,
   hyphenatedInputsJL4,
   hyphenatedAssumeJL4,
+  hyphenatedMotorwayJL4,
   importedRecordDeclJL4,
   importedRecordMainJL4,
   partialClausesJL4,
@@ -1250,4 +1251,20 @@ GIVEN `is resident` IS A BOOLEAN
       `unused flag` IS A BOOLEAN
 GIVETH A BOOLEAN
 eligible MEANS `is resident` AND NOT `on-record`
+|]
+
+-- | A BOOLEAN input whose name needs backticks but contains no space, in a
+-- function whose answer depends on it. A @{}@ on the other input sends the
+-- request through the generated wrapper.
+hyphenatedMotorwayJL4 :: Text
+hyphenatedMotorwayJL4 =
+  [i|
+@export default speed limit
+GIVEN `on-motorway` IS A BOOLEAN
+      `unused flag` IS A BOOLEAN
+GIVETH A NUMBER
+`speed limit` MEANS
+    IF   `on-motorway`
+    THEN 70
+    ELSE 30
 |]

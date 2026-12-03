@@ -58,7 +58,7 @@ import System.IO.Temp (createTempDirectory, getCanonicalTemporaryDirectory)
 import System.IO.Error (isPermissionError)
 import TestData (inputThenInputJL4, synonymKindsJL4, synonymParamJL4, synonymWrapperJL4)
 
-import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, missingBooleanJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, importedRecordDeclJL4, importedRecordMainJL4, wireProbeJL4, declineLabelsJL4, twoDatesJL4, lineBreakJL4, clauseGroupEnumJL4, handEnumJL4, letEnumJL4, clauseGroupMixedJL4, handMixedJL4, clauseGroupSingleJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, clauseGroupLetResultJL4, letChainJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, partialClausesJL4)
+import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, missingBooleanJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, hyphenatedMotorwayJL4, importedRecordDeclJL4, importedRecordMainJL4, wireProbeJL4, declineLabelsJL4, twoDatesJL4, lineBreakJL4, clauseGroupEnumJL4, handEnumJL4, letEnumJL4, clauseGroupMixedJL4, handMixedJL4, clauseGroupSingleJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, clauseGroupLetResultJL4, letChainJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, partialClausesJL4)
 
 spec :: SpecWith ()
 spec = describe "integration" do
@@ -752,6 +752,23 @@ spec = describe "integration" do
           [ "arguments" Aeson..= Aeson.object
               [ "is resident" Aeson..= True, "unused flag" Aeson..= uncertain, "on-record" Aeson..= uncertain ] ]
         assertStopsOn resp "on-record"
+
+    -- `on-motorway` is read by the rule, and the input beside it carries the
+    -- {} that sends the request through the wrapper.
+    it "answers when a hyphenated BOOLEAN that the rule reads is supplied, true or false" do
+      withServiceFromSources "hy-motorway" [("speed.l4", hyphenatedMotorwayJL4)] \baseUrl mgr -> do
+        let call onMotorway = evalFunction baseUrl mgr "hy-motorway" "speed%20limit" $ Aeson.object
+              [ "arguments" Aeson..= Aeson.object [ "on-motorway" Aeson..= (onMotorway :: Bool), "unused flag" Aeson..= uncertain ] ]
+        on <- call True
+        on `shouldCarry` Answers (Aeson.Number 70)
+        off <- call False
+        off `shouldCarry` Answers (Aeson.Number 30)
+
+    it "stops and names a hyphenated BOOLEAN that the rule reads and the request leaves out" do
+      withServiceFromSources "hy-motorway-missing" [("speed.l4", hyphenatedMotorwayJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-motorway-missing" "speed%20limit" $ Aeson.object
+          [ "arguments" Aeson..= Aeson.object [ "unused flag" Aeson..= uncertain ] ]
+        assertStopsOn resp "on-motorway (not supplied)"
 
   describe "field name sanitization (hyphen remapping)" do
     it "accepts hyphenated field names and hyphenated function name in URL" do
