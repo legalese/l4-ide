@@ -144,7 +144,7 @@ are silently on different scales and nothing will tell you.
 A `#TRACE` that starts at a date, `AT (YMD 2026 6 1)` with each event stamped by a date, does fix
 the trace's scale: it counts calendar days, so `WITHIN 14` traced there runs fourteen days, and
 every instant it prints in text output is a date (`doc/reference/regulative/dated-traces.md`; the
-JSON outputs print day numbers). The rule itself
+JSON outputs and `l4 explore` print day numbers). The rule itself
 still records no unit, and the same rule traced from `AT 0` counts nameless units again, so the
 comment below is still owed.
 
