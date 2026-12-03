@@ -18,7 +18,8 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 
 import L4.API.VirtualFS (ResolvedImport (..), TypeCheckWithDepsResult (..), checkWithImportsAndUri, vfsFromList)
-import L4.Refusal (refusalReasons)
+import L4.Cycles (apiLibraryFile)
+import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReasons, refusalReasonsApart)
 import L4.Syntax (AppForm (..), Decide (..), Module, Resolved, foldTopLevelDecides, getActual, rawName, rawNameToText)
 import L4.TypeCheck (severity)
 import L4.TypeCheck.Types (CheckResult (..), Severity (..))
@@ -47,6 +48,18 @@ reasonsOf :: [(Text, Text)] -> [Text] -> IO (Set.Set Text)
 reasonsOf imports srcLines = do
   mods <- checkedModules imports srcLines
   refusalReasons mods <$> decideNamed "rule" mods
+
+-- | What the main module's definition @rule@ may refuse with, and what it
+-- reaches that ruling R7 sets apart: the prelude's @TBD@, found as the API's
+-- pipeline finds the library.
+refusalsApartOf :: [(Text, Text)] -> [Text] -> IO Refusals
+refusalsApartOf imports srcLines = do
+  mods <- checkedModules imports srcLines
+  refusalReasonsApart (placeholderDefinitions apiLibraryFile mods) mods <$> decideNamed "rule" mods
+
+-- | The reason of the prelude's @TBD@.
+tbdReason :: Text
+tbdReason = "TBD: this rule has not been written yet"
 
 -- | A rule over a number that answers 100 from the year 2000 and otherwise
 -- the given expression, after the given definitions.
@@ -234,3 +247,29 @@ spec = do
       mods <- checkedModules importDiamond ("IMPORT older" : "IMPORT newer" : "" : feeInYear [] "`the old fee in year` y")
       rule <- decideNamed "rule" mods
       refusalReasons (mods <> mods) rule `shouldBe` refusalReasons mods rule
+
+  describe "with the prelude's TBD set apart (ruling R7)" do
+    it "keeps the reason of TBD apart from the reasons of the refusals" do
+      r <- refusalsApartOf [] ("IMPORT prelude" : "" : feeInYear [] "TBD")
+      (r.reasons, r.apart) `shouldBe` (Set.empty, Set.singleton tbdReason)
+    it "holds the reason of another refusal beside it, and not that of TBD" do
+      r <- refusalsApartOf [] ("IMPORT prelude" : "" : feeInYear oldFeeRefuses "IF y < 0 THEN TBD ELSE `the old fee`")
+      (r.reasons, r.apart) `shouldBe` (oldFee, Set.singleton tbdReason)
+    it "sets nothing apart for a definition that does not reach TBD" do
+      r <- refusalsApartOf [] ("IMPORT prelude" : "" : feeInYear oldFeeRefuses "`the old fee`")
+      (r.reasons, r.apart) `shouldBe` (oldFee, Set.empty)
+    it "does not set apart a TBD of the file's own, found by where it is defined and not by its name" do
+      r <- refusalsApartOf [] (feeInYear ["GIVETH A NUMBER", "TBD MEANS REFUSE \"this TBD is the file's own\""] "TBD")
+      (r.reasons, r.apart) `shouldBe` (Set.singleton "this TBD is the file's own", Set.empty)
+    it "does not set apart a REFUSE worded like the prelude's TBD" do
+      r <- refusalsApartOf [] (feeInYear [] ("REFUSE \"" <> tbdReason <> "\""))
+      (r.reasons, r.apart) `shouldBe` (Set.singleton tbdReason, Set.empty)
+    it "leaves refusalReasons as it was: the reason of TBD is among its reasons" do
+      mods <- checkedModules [] ("IMPORT prelude" : "" : feeInYear [] "TBD")
+      rule <- decideNamed "rule" mods
+      refusalReasons mods rule `shouldBe` Set.singleton tbdReason
+    it "sets apart nothing when nothing is given to set apart" do
+      mods <- checkedModules [] ("IMPORT prelude" : "" : feeInYear oldFeeRefuses "IF y < 0 THEN TBD ELSE `the old fee`")
+      rule <- decideNamed "rule" mods
+      let r = refusalReasonsApart Set.empty mods rule
+      (r.reasons, r.apart) `shouldBe` (refusalReasons mods rule, Set.empty)

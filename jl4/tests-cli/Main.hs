@@ -883,11 +883,13 @@ verifyUnfoldNamedCallsFixture = fixtureDir </> "verify-unfold-named-calls.l4"
 -- A rule that may refuse is DECLINED, not analysed and not listed clean. One
 -- file per way a refusal can be in reach of a rule, and the controls: the rule
 -- itself, a refusal on one path or in a local definition, a rule that only
--- reads a rule that refuses, a refusal reached through an import (the prelude's
--- TBD among them), no refusal at all, and a declined rule beside a real finding.
+-- reads a rule that refuses, a refusal reached through an import, the prelude's
+-- TBD, which ruling R7 sets apart (analysed, and warned of, unless another
+-- refusal is in reach), a TBD of a file's own, which it does not, no refusal at
+-- all, and a declined rule beside a real finding.
 verifyRefuseFixture, verifyRefuseOnePathFixture, verifyRefuseCallsFixture :: FilePath
 verifyRefuseImportsFixture, verifyRefuseLibFixture, verifyRefuseNoneFixture, verifyRefuseMixedFixture :: FilePath
-verifyRefuseMidFixture, verifyRefuseTwoHopFixture, verifyRefuseQuotedFixture :: FilePath
+verifyRefuseMidFixture, verifyRefuseTwoHopFixture, verifyRefuseQuotedFixture, verifyRefuseOwnTbdFixture :: FilePath
 verifyRefuseFixture         = fixtureDir </> "verify-refuse.l4"
 verifyRefuseOnePathFixture  = fixtureDir </> "verify-refuse-one-path.l4"
 verifyRefuseCallsFixture    = fixtureDir </> "verify-refuse-calls.l4"
@@ -898,6 +900,7 @@ verifyRefuseMixedFixture    = fixtureDir </> "verify-refuse-mixed.l4"
 verifyRefuseMidFixture      = fixtureDir </> "verify-refuse-mid.l4"
 verifyRefuseTwoHopFixture   = fixtureDir </> "verify-refuse-twohop.l4"
 verifyRefuseQuotedFixture   = fixtureDir </> "verify-refuse-quoted.l4"
+verifyRefuseOwnTbdFixture   = fixtureDir </> "verify-refuse-own-tbd.l4"
 
 -- The `l4 nlg` differential pair. These goldens are written by
 -- jl4-test's `jl4NlgAnnotationsGolden`, and `l4 nlg` must reproduce them BYTE
@@ -1277,7 +1280,7 @@ coreFixtures =
   , verifyUnfoldRecursiveFixture
   , verifyRefuseFixture, verifyRefuseOnePathFixture, verifyRefuseCallsFixture
   , verifyRefuseImportsFixture, verifyRefuseLibFixture, verifyRefuseNoneFixture, verifyRefuseMixedFixture
-  , verifyRefuseMidFixture, verifyRefuseTwoHopFixture, verifyRefuseQuotedFixture
+  , verifyRefuseMidFixture, verifyRefuseTwoHopFixture, verifyRefuseQuotedFixture, verifyRefuseOwnTbdFixture
   , nlgRegcfSource, nlgRegcfGolden, nlgWizardSource, nlgWizardGolden
   , nlgPromissorySource, nlgPromissoryGolden, nlgShowcaseSource, nlgShowcaseGolden
   , traceOverflowFixture, traceLoopFixture, langTagCaseFixture, bilingualFramesRegionFixture
@@ -8887,20 +8890,46 @@ spec bin = do
       (objField env "summary" >>= (`objField` "analysed")) `shouldBe` Just (Number 0)
 
     -- The refusal may be in another file: a call to an imported rule that may
-    -- refuse, and the prelude's TBD, which refuses. A call to an imported rule
-    -- with no refusal in reach is still analysed.
-    it "declines a rule whose refusal is reached through an import, the prelude's TBD included" $ do
+    -- refuse. A call to an imported rule with no refusal in reach is still
+    -- analysed. The prelude's TBD, which refuses, is set apart by ruling R7: a
+    -- rule whose only refusal in reach is TBD is analysed, and warned of; one with
+    -- another refusal in reach is declined, and its reasons do not list TBD.
+    it "declines a rule whose refusal is reached through an import, and sets the prelude's TBD apart (R7)" $ do
       env <- jsonEnvelope bin ["verify", verifyRefuseImportsFixture, "--format", "json"]
       declinedByDecision env `shouldBe`
         [ ("`reads an imported refusal`", ["the age limit is not modelled"])
-        , ("`reads TBD`", ["TBD: this rule has not been written yet"])
+        , ("`reads TBD and a refusal`", ["the age limit is not modelled"])
         ]
       lookup "`reads a plain import`" (findingsByDecision env) `shouldBe` Just []
+      lookup "`reads TBD`" (findingsByDecision env) `shouldBe` Just []
+      placeholdersByDecision env `shouldBe` [("`reads TBD`", ["TBD: this rule has not been written yet"])]
       case objField env "summary" of
         Just summ -> do
-          objField summ "analysed" `shouldBe` Just (Number 1)
+          objField summ "analysed" `shouldBe` Just (Number 2)
           objField summ "declined" `shouldBe` Just (Number 2)
+          objField summ "placeholders" `shouldBe` Just (Number 1)
         Nothing -> expectationFailure "expected a summary"
+      -- The text warns separately, and counts the warning in the summary.
+      Output _ text0 _ <- runL4 bin ["verify", verifyRefuseImportsFixture]
+      let text = filter (/= '\r') text0
+      text `shouldSatisfy`
+        ("    warning: reaches a placeholder (TBD), which refuses with \"TBD: this rule has not been written yet\"" `isInfixOf`)
+      text `shouldSatisfy`
+        ("1 of the analysed decision(s) reach TBD, the placeholder for a rule not yet written, which this analysis reads as an opaque leaf; each is named above." `isInfixOf`)
+      text `shouldSatisfy` (not . ("`reads TBD`  \8212 NOT ANALYSED" `isInfixOf`))
+
+    -- R7 sets apart the prelude's TBD, found by where it is defined: a TBD of the
+    -- file's own, and a REFUSE that says what the prelude's TBD says, are
+    -- refusals like any other, and the rules that reach them are declined.
+    it "declines a rule that reaches a TBD of the file's own, or a REFUSE worded like the prelude's" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseOwnTbdFixture, "--format", "json"]
+      declinedByDecision env `shouldBe`
+        [ ("TBD", ["this TBD is the file's own"])
+        , ("`reads its own TBD`", ["this TBD is the file's own"])
+        , ("`says what the prelude's TBD says`", ["TBD: this rule has not been written yet"])
+        ]
+      placeholdersByDecision env `shouldBe` []
+      (objField env "summary" >>= (`objField` "placeholders")) `shouldBe` Just (Number 0)
 
     -- A refusal two imports away. The file imports `verify-refuse-mid`, which
     -- imports `verify-refuse-lib`, where the REFUSE is: no module the file imports
@@ -9041,6 +9070,15 @@ decisionObjects env =
   | Just (Array ds) <- [objField env "decisions"]
   , d <- toList ds
   , Just (String nm) <- [objField d "name"]
+  ]
+
+-- | Each analysed decision of an @l4 verify@ JSON envelope that reaches a
+-- placeholder (ruling R7), with the reasons of the placeholders, in report order.
+placeholdersByDecision :: Value -> [(String, [String])]
+placeholdersByDecision env =
+  [ (nm, [T.unpack r | Array rs <- [fromMaybe Null (objField d "placeholders")], String r <- toList rs])
+  | (nm, d) <- decisionObjects env
+  , isJust (objField d "placeholders")
   ]
 
 -- | Each decision an @l4 verify@ declined because it may refuse, with the

@@ -92,7 +92,8 @@ import qualified LSP.L4.Viz.VizExpr as VizExpr
 
 import L4.Parser.SrcSpan (SrcPos (..), prettySrcPos)
 import L4.Print (prettyLayout)
-import L4.Refusal (refusalReasons)
+import L4.Cycles (libraryFile)
+import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReasonsApart)
 import L4.Syntax
 
 import L4.Cli.Common
@@ -155,9 +156,9 @@ propositionalBound =
     , "  DECLINED. It is listed as NOT ANALYSED (declined), with each reason"
     , "  it may refuse with, and counted (summary.declined, a part of"
     , "  summary.skipped). It may refuse if a REFUSE is written in it, or in a"
-    , "  rule it calls, in this file or one it imports (the prelude's TBD is"
-    , "  one). That is read off what is written, so a REFUSE that no input"
-    , "  reaches still declines the rule. A refusal is not a value this"
+    , "  rule it calls, in this file or one it imports. That is read off what"
+    , "  is written, so a REFUSE that no input reaches still declines the"
+    , "  rule. A refusal is not a value this"
     , "  command models, so anything it said of such a rule, even \"no"
     , "  findings\", would be about a different rule. A declined rule gives no"
     , "  finding and does not change the exit code. A DECIDE that cannot be"
@@ -167,7 +168,12 @@ propositionalBound =
     , "  declined even where the date is valid, as `YMD 2026 5 1' is, because"
     , "  YMD refuses an out-of-range month or day and this reads what is"
     , "  written. The query planners on the main branch decline a rule on the"
-    , "  same test."
+    , "  same test, TBD included."
+    , "  The prelude's TBD, a placeholder for a rule not yet written, is set"
+    , "  apart (ruling R7): a rule whose only refusal in reach is TBD is"
+    , "  analysed, with TBD one more opaque leaf, and gets a warning that"
+    , "  names it, counted in summary.placeholders; a rule with another"
+    , "  refusal in reach is declined, and its reasons do not list TBD."
     , ""
     , "  A DECIDE whose body is the literal TRUE or FALSE, as written, with no"
     , "  WHERE or LET, is a CONSTANT: it is listed as one and counted"
@@ -387,6 +393,13 @@ data Analysis = Analysis
   -- ^ The literal the body is, for a decision whose body as written is the
   -- literal TRUE or FALSE ('literalBody'). Such a decision has nothing to check
   -- and no findings; it is listed as a constant (smucclaw/l4-ide#1095).
+  , anPlaceholders :: [Text]
+  -- ^ The reasons of the placeholders the decision reaches, which ruling R7 sets
+  -- apart from its refusals: the prelude's @TBD@ ('placeholderDefinitions'). A
+  -- decision whose only refusal in reach is one is analysed, with a warning that
+  -- names it, and counted in @summary.placeholders@; one that reaches another
+  -- refusal is declined. Empty for nearly every decision (decided by Claude
+  -- 2026-12-03, pending Meng's review).
   }
 
 data DecisionReport = DecisionReport
@@ -404,12 +417,16 @@ data NotAnalysed
   -- ^ This command could not read the decision as a boolean skeleton, and says why.
   | Declined [Text]
   -- ^ The decision would have been analysed, but may refuse to answer
-  -- ('refusalReasons'), with each of these reasons: the messages of the
+  -- ('refusalReasonsApart'), with each of these reasons: the messages of the
   -- @REFUSE@s it may reach, in alphabetical order.
   -- A refusal is not a value this command models, so it gives no verdict on the
   -- rule, not even "no findings". A decline is a skip with a reason, counted
   -- among the skipped and in @summary.declined@ (decided by Claude 2026-12-03,
   -- pending Meng's review).
+
+-- | How many analysed decisions reach a placeholder ('anPlaceholders').
+placeholderCount :: [DecisionReport] -> Int
+placeholderCount reports = length [() | r <- reports, Right a <- [r.drResult], not (null a.anPlaceholders)]
 
 -- | The sentence that says why a decision was not analysed.
 notAnalysedWhy :: NotAnalysed -> Text
@@ -420,9 +437,18 @@ notAnalysedWhy = \case
       <> orList [quoted r | r <- reasons]
       <> "; this command does not model a refusal, so it gives no verdict on the rule"
   where
-    -- A message is shown the way a string literal is written, so that a quote or a
-    -- line break in it cannot run into the sentence round it.
-    quoted r = "\"" <> Text.concatMap escape r <> "\""
+    quoted = shownAsLiteral
+    orList = \case
+      [] -> ""
+      [r] -> r
+      [r1, r2] -> r1 <> " or " <> r2
+      r : rs -> r <> ", " <> orList rs
+
+-- | A refusal message shown the way a string literal is written, so that a quote
+-- or a line break in it cannot run into the sentence round it.
+shownAsLiteral :: Text -> Text
+shownAsLiteral r = "\"" <> Text.concatMap escape r <> "\""
+  where
     escape = \case
       '"' -> "\\\""
       '\\' -> "\\\\"
@@ -430,11 +456,6 @@ notAnalysedWhy = \case
       '\r' -> "\\r"
       '\t' -> "\\t"
       c -> Text.singleton c
-    orList = \case
-      [] -> ""
-      [r] -> r
-      [r1, r2] -> r1 <> " or " <> r2
-      r : rs -> r <> ", " <> orList rs
 
 declinedCount :: [DecisionReport] -> Int
 declinedCount reports = length [() | r <- reports, Left (Declined _) <- [r.drResult]]
@@ -478,6 +499,9 @@ instance Aeson.ToJSON DecisionReport where
           -- Present only on a constant, and a string, so that a reader testing
           -- the field for truth is not told a constant FALSE is no constant.
           <> ["constant" .= literalText b | Just b <- [a.anConstant]]
+          -- Present only on a decision that reaches a placeholder, and a list of
+          -- its reasons, as "refusals" is on a declined one.
+          <> ["placeholders" .= a.anPlaceholders | not (null a.anPlaceholders)]
 
 reportFindings :: DecisionReport -> [Finding]
 reportFindings d = either (const []) (.anFindings) d.drResult
@@ -526,7 +550,7 @@ emit opts = \case
 
 analyseModule :: VerifyOptions -> Rules.TypeCheckResult -> [DecisionReport]
 analyseModule opts tc =
-  [ analyseDecide opts callees cfg (mayRefuseWith decide) decide
+  [ analyseDecide opts callees cfg (refusalsOf decide) decide
   | decide <- topLevelDecides tc
   -- Filter on the name as written BEFORE analysing: a report's name comes out of
   -- the analysis, so filtering on it analysed every decision just to discard
@@ -536,10 +560,12 @@ analyseModule opts tc =
   where
     callees = unfoldableRules tc
     -- Whether a decision may refuse is read off what is written in it and in what
-    -- it calls, in this file or one it imports ('refusalReasons'), so it is given
-    -- the file and every module it reaches, which its Haddock asks for. Applied
-    -- once, it builds its map of the definitions once for the whole file.
-    mayRefuseWith = Set.toList . refusalReasons (map (.module') (Map.elems (modulesReached tc)))
+    -- it calls, in this file or one it imports ('refusalReasonsApart'), so it is
+    -- given the file and every module it reaches, which its Haddock asks for. The
+    -- prelude's TBD is set apart (ruling R7). Applied once, it builds its map of
+    -- the definitions once for the whole file.
+    mods = map (.module') (Map.elems (modulesReached tc))
+    refusalsOf = refusalReasonsApart (placeholderDefinitions libraryFile mods) mods
     -- ONE config for the whole file. It carries the key environment, which walks
     -- the module, so a config made per decision (or per call a decision reads
     -- through) paid for that walk each time: quadratic in the size of the file.
@@ -554,11 +580,11 @@ topLevelDecides :: Rules.TypeCheckResult -> [Decide Resolved]
 topLevelDecides tc = foldTopLevelDecides (\d -> [d]) tc.module'
 
 -- | A decision that may refuse to answer, with the reasons it may refuse with
--- ('refusalReasons'): not analysed, and no verdict on it. Before this, a
+-- ('refusalReasonsApart'): not analysed, and no verdict on it. Before this, a
 -- @REFUSE@ was an opaque leaf like any other, so @`combo` y IF `eligible` y AND
 -- REFUSE "..."@, which can only refuse or be FALSE, was listed as having "no
 -- propositional findings". A rule that calls one that may refuse may refuse
--- itself ('refusalReasons' follows every name), so it is declined too, and no
+-- itself ('refusalReasonsApart' follows every name), so it is declined too, and no
 -- rule that is analysed reads through to one that may refuse.
 declinedReport :: Text -> [Text] -> DecisionReport
 declinedReport name reasons =
@@ -671,13 +697,15 @@ asConstant a = case a.anConstant of
 -- context, say — is not reported here. The callee has its own entry in the report,
 -- where its structure is its own text. See specs/todo/WHERE-INLINING-SPEC.md §9.
 --
--- The list is the reasons the decision may refuse with ('refusalReasons'), lazy,
--- and read only once the decision is known to be one that would be analysed: a
--- decision that may refuse is then declined ('declinedReport'), and one that
--- cannot be read, such as one that does not return a boolean, keeps the reason
--- it could not be read for, whether or not it may refuse.
+-- 'Refusals' says what the decision may refuse with ('refusalReasonsApart'),
+-- lazy, and is read only once the decision is known to be one that would be
+-- analysed: a decision that may refuse is then declined ('declinedReport'), and
+-- one that cannot be read, such as one that does not return a boolean, keeps the
+-- reason it could not be read for, whether or not it may refuse. What it reaches
+-- of the placeholders R7 sets apart is not a refusal here: it goes on the
+-- analysis ('anPlaceholders').
 analyseDecide
-  :: VerifyOptions -> Callees -> LadderViz.VizConfig -> [Text] -> Decide Resolved -> DecisionReport
+  :: VerifyOptions -> Callees -> LadderViz.VizConfig -> Refusals -> Decide Resolved -> DecisionReport
 analyseDecide opts callees cfg refusals decide0 =
   case LadderViz.doVisualize decide cfg of
     Left err ->
@@ -703,7 +731,7 @@ analyseDecide opts callees cfg refusals decide0 =
     -- A rule that may refuse, and that is neither of the two above nor too large
     -- below, is one this command would have analysed: it is declined instead.
     Right (ladderInfo, _)
-      | reasons@(_ : _) <- refusals
+      | reasons@(_ : _) <- Set.toList refusals.reasons
       , ladderNodeCount opts.verifyMaxNodes ladderInfo.funDecl.body <= opts.verifyMaxNodes ->
           declinedReport ladderInfo.funDecl.fnName.label reasons
     Right (ladderInfo, vizState) ->
@@ -741,6 +769,7 @@ analyseDecide opts callees cfg refusals decide0 =
                           Analysis
                             { anAtoms = length order
                             , anConstant = constant
+                            , anPlaceholders = Set.toList refusals.apart
                             , anAtomClasses = length order'
                             , anLadderNodes = nodes
                             , anFindings =
@@ -1620,6 +1649,8 @@ jsonEnvelope opts reports total nested =
           , -- Skipped decisions that may refuse to answer: listed with the reasons
             -- they may refuse with, and given no verdict. A subset of "skipped".
             "declined" .= declinedCount reports
+          , -- Analysed decisions that reach a placeholder (R7): the prelude's TBD.
+            "placeholders" .= placeholderCount reports
           , "findings" .= total
           , "byKind" .= Map.fromListWith (+) [(f.findingKind, 1 :: Int) | f <- allFindings]
           , "mergedAtomOccurrences" .= sum [a.anAtoms - a.anAtomClasses | a <- analysed]
@@ -1691,6 +1722,8 @@ textReport opts reports total nested =
                )
         ]
           <> [ "    call left as a leaf: " <> why | why <- r.drUnfolding.leftOpaque ]
+          <> [ "    warning: reaches a placeholder (TBD), which refuses with " <> shownAsLiteral why
+             | why <- a.anPlaceholders ]
           <> concatMap finding a.anFindings
 
     finding f =
@@ -1713,6 +1746,13 @@ textReport opts reports total nested =
                 "\n  "
                   <> Text.pack (show (declinedCount reports))
                   <> " of the skipped decision(s) were declined: each may refuse, and none is reported as clean."
+           )
+        <> ( if placeholderCount reports == 0
+              then ""
+              else
+                "\n  "
+                  <> Text.pack (show (placeholderCount reports))
+                  <> " of the analysed decision(s) reach TBD, the placeholder for a rule not yet written, which this analysis reads as an opaque leaf; each is named above."
            )
         <> ( if nested == 0
               then ""
