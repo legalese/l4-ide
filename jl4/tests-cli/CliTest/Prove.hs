@@ -36,7 +36,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
-  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture :: FilePath
+  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -71,13 +71,14 @@ lazySubjectFixture   = fixtureDir </> "prove" </> "lazy-subject.l4"
 lazyEqualsFixture    = fixtureDir </> "prove" </> "lazy-equals.l4"
 raisesFixture        = fixtureDir </> "prove" </> "raises.l4"
 circularLocalsFixture = fixtureDir </> "prove" </> "circular-locals.l4"
+operatorsFixture     = fixtureDir </> "prove" </> "operators.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
-           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture
+           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -416,7 +417,9 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitFailure 2
       verdictOf 11 sout `shouldBe` "proved"
       verdictOf 14 sout `shouldBe` "refuted"
-      unwords (rowFor 14 sout) `shouldSatisfy` ("counterexample: the price = -1" `isInfixOf`)
+      -- a negative price: which one is the solver's choice (z3 4.16 says -1, an
+      -- older z3 may say another), and the assertion is false at every one
+      unwords (rowFor 14 sout) `shouldSatisfy` ("counterexample: the price = -" `isInfixOf`)
       unwords (rowFor 14 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
       -- this one reads no ASSUME: the evaluator decides it, and it is not an obligation
       verdictOf 17 sout `shouldBe` "decided"
@@ -445,7 +448,9 @@ spec bin = describe "l4 prove" $ do
       Output code sout _ <- runL4 bin ["prove", refundFixture]
       code `shouldBe` ExitFailure 2
       verdictOf 12 sout `shouldBe` "refuted"
-      unwords (rowFor 12 sout) `shouldSatisfy` ("counterexample: the price paid = -1" `isInfixOf`)
+      -- a negative price, whichever one the solver chooses; the evaluator must agree
+      unwords (rowFor 12 sout) `shouldSatisfy` ("counterexample: the price paid = -" `isInfixOf`)
+      unwords (rowFor 12 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
       verdictOf 14 sout `shouldBe` "proved"
 
     it "is unknown, naming the ASSUME, when the ASSUME is declared in an imported file" $ withZ3 $ do
@@ -550,6 +555,22 @@ spec bin = describe "l4 prove" $ do
       Output _ report _ <- runL4 bin ["prove", numbersFixture]
       help `shouldSatisfy` ("the `not attempted:' line names them" `isInfixOf`)
       report `shouldSatisfy` ("\nnot attempted: " `isInfixOf`)
+
+  -- The operators the lowering encodes by hand. Each line is proved or refuted,
+  -- and the evaluator, which does the sum itself, must agree: a wrong encoding
+  -- of one gives an ENCODING DEFECT or the wrong verdict here (measured with
+  -- ROUND at a half sent to the upper whole number: three lines fail).
+  describe "the arithmetic operators" $ do
+    it "encodes MODULO, CEILING, FLOOR, a percentage and ROUND (to the even whole number at a half) as the evaluator computes them" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", operatorsFixture]
+      code `shouldBe` ExitFailure 2
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+      map (`verdictOf` sout) [10, 14, 18, 19, 20, 21, 26, 27, 29, 31] `shouldBe` replicate 10 "proved"
+      map (`verdictOf` sout) [12, 16, 23, 24] `shouldBe` replicate 4 "refuted"
+      -- a MODULO of a number that is not whole, or by zero, raises; the others are FALSE
+      forM_ [12, 16] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
+      forM_ [23, 24] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      sout `shouldSatisfy` ("14 obligations: 10 proved, 4 refuted, 0 unknown" `isInfixOf`)
 
   describe "what the report says of a rule the safety check refuses" $ do
     it "says it in the words of a rule author, with no clause code and no name of an evaluator error" $ withZ3 $ do
