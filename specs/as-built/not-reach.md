@@ -1,7 +1,11 @@
 # The one-line NOT refusal (as built)
 
-Status, 2026-11-21: on the local branch `fix/not-single-line-main`, not merged to `main` and not pushed.
-Verified on that branch by `cabal test all` (with `JL4_LIBRARY_PATH` pinned) and `doc/test-docs.sh` with the branch's `l4` first on `PATH`, which is what `main`'s CI runs (`main` has no `etc/verify-branch.sh`), and by a run of the branch's `l4 check` over every `.l4` file the repository tracks.
+Status, 2026-12-03: PR #846 (`legalese/l4-ide`, from `fix/not-single-line-main` into `main`, opened 2026-11-21) is open and not merged, and serrynaimo asked for changes on 2026-12-01.
+The two points of that review are addressed in the commits after the merge of `origin/main` (164cdc41a) on 2026-12-03: the `@nlg` descriptions of the two `excel-date` functions, and the message and docs for every spelling of a connective.
+Checked on 2026-12-03, on the host `nye`, at 36496ed08 (the commit before the one that wrote this status), by `etc/verify-branch.sh --base origin/main` from `unstable` (`main` has no such script) and `jl4-lsp-test`: `cabal build all` and the suites `jl4-test` (1925 examples), `l4-cli-test` (460), `jl4-core-test` (920), `jl4-service-test` (581) and `jl4-lsp-test` (139) pass with no failures; `doc/test-docs.sh` with the branch's own `l4` first on `PATH` passes; prettier 3.4.2 over the changed files passes.
+Seven steps of that script did not run, because the five scripts they call (`etc/check-corpus-goldens.mjs`, `etc/check-canon-citations.mjs`, `etc/sync-canon.mjs`, `etc/probe-service-restart.mjs`, `etc/probe-cli-crlf.mjs`) are not on `main`: nothing was checked by them.
+Not run: `jl4-mlir-test` and `l4-agreement-test`, the other two suites of `cabal test all`, which `main`'s CI runs (`.github/workflows/pr-checks.yml`) beside `./doc/test-docs.sh`; the evaluation differential; and CI itself.
+The record of 2026-11-21 that stood here, `cabal test all`, `doc/test-docs.sh` and an `l4 check` over every `.l4` file the repository tracks, was of the branch before this merge of `main`; that is a different tree and it was not repeated.
 Source spec: `specs/todo/SET-OPERATORS-SPEC.md` §18.1 to §18.3 (ruling R-NOT-1), which lives on `unstable` and not on `main`.
 This page describes only what the port gives `main`.
 Ported from `unstable` 1d0610096, 2eee7eb2e and 5171acee2 (legalese/l4-ide#356).
