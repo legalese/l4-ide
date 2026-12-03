@@ -8,6 +8,8 @@ import qualified Data.Text as Text
 import L4.API.VirtualFS
 import L4.TypeCheck.Types (CheckResult(errors))
 import qualified Data.Map.Strict as Map
+import System.Directory (doesFileExist, listDirectory)
+import System.FilePath (takeBaseName, takeExtension, (</>))
 
 spec :: Spec
 spec = describe "Import Resolution" $ do
@@ -24,6 +26,21 @@ spec = describe "Import Resolution" $ do
       lookupEmbeddedLibrary "math" `shouldSatisfy` \case
         Just _ -> True
         Nothing -> False
+
+    -- A library file added to the folder is embedded only when
+    -- L4.API.EmbeddedLibraries is compiled again (its header says why), so a
+    -- build that reuses an earlier dist-newstyle, CI's cache among them, can
+    -- make a binary without it, and every suite that pins JL4_LIBRARY_PATH
+    -- would still pass. Names only: an edit to a library already embedded is
+    -- re-embedded whenever GHC runs, and comparing the text would fail every
+    -- library-only change built from a cache.
+    it "embeds every library file in jl4-core/libraries (change L4.API.EmbeddedLibraries to re-embed)" $ do
+      -- the folder, from the package directory (cabal test) or the repository root
+      inPackage <- doesFileExist ("libraries" </> "prelude.l4")
+      let dir = if inPackage then "libraries" else "jl4-core" </> "libraries"
+      files <- filter ((== ".l4") . takeExtension) <$> listDirectory dir
+      files `shouldSatisfy` elem "prelude.l4"
+      [f | f <- files, Map.notMember (Text.pack (takeBaseName f)) embeddedLibraries] `shouldBe` []
 
   describe "Type checking without imports" $ do
     it "type-checks a simple declaration" $ do
