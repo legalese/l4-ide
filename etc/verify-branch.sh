@@ -19,7 +19,7 @@
 # USAGE
 #   etc/verify-branch.sh [--quick] [--serial] [--base <ref>] <absolute-worktree-path>
 #
-#     --quick        skip jl4-test (~12 min). Everything else still runs.
+#     --quick        skip jl4-test (602 s on nye alone, as one process, 2026-12-02). Everything else still runs.
 #     --serial       run the test suites one after another. The default runs them at
 #                    the same time, after one serial build of all of them, because
 #                    two cabal processes that BUILD in one worktree corrupt each
@@ -181,7 +181,8 @@ suite_start() { # suite_start <cabal test target | jl4-test:<slice>>
 }
 # jl4-test as four processes, chosen by hspec example path. Whatever the three named slices do not select
 # lands in "rest", so no example is missed; the example counts are checked against hspec's own count below.
-# Measured on nye (10 cores): 299 s against 663-679 s for one process; the slowest slice is prettyLayout.
+# Measured on nye (10 cores), each alone, 2026-12-02: 602 s for one process, and 77, 78, 281 and 288 s for the four slices
+# (canon, ok files outside canon, prettyLayout, everything else); the carried change recorded 299 s against 663-679 s earlier, with no date.
 shard_opts() { # shard_opts <slice> sets SHARD_OPTS
   case "$1" in
     canon)        SHARD_OPTS=(--match "ok files/canon/") ;;

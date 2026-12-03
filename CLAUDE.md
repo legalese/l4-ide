@@ -151,14 +151,18 @@ etc/verify-branch.sh [--quick] [--serial] [--base <ref>] <ABSOLUTE-worktree-path
 It runs the build, `jl4-test`, `l4-cli-test`, `jl4-core-test`, `jl4-service-test`,
 `check-corpus-goldens`, `check-canon-citations`, the canon-mirror check (`sync-canon.mjs --check`),
 `doc/test-docs.sh` and prettier, pins `JL4_LIBRARY_PATH` for you, and exits non-zero on any failure.
-`--quick` skips `jl4-test`, which is the ~12-minute one.
+`--quick` skips `jl4-test`, which took 602 s on nye run alone as one process (2026-12-02).
 The docs check type-checks every `.l4` file under `doc/` with a copy of the worktree's own `l4`, put first on `PATH`, so an older installed `l4` (§3.1) cannot decide it; with no build to copy it falls back to `--no-l4`, which checks links and orphans only, and the summary says so.
 
 By default the test suites run at the same time, after one serial `cabal build` of all of them, and the file and node checks run beside them.
 `jl4-test` runs as four processes chosen by hspec example path, and the gate fails unless their four example counts add up to the count `jl4-test --dry-run` gives, because a slice that selects nothing exits 0.
 On a host with fewer than 8 cores the four `jl4-test` processes start after the other suites instead of beside them, because on lhs (4 cores) they made `jl4-service-test`'s batch examples time out.
 `--serial` runs everything one after another, in the old order, which is the way to tell a failure caused by running together from one that is not.
-Measured on 2026-10-16 for the full gate: nye 964 s with `--serial` and 380 to 421 s by default; lhs 2080 s with `--serial` and 1129 to 1145 s by default.
+Measured on 2026-12-02 for the full gate on nye (10 cores), at the head `1d2705235` of the branch that carried this change: 791 s and 788 s by default, each started with no other cabal job on the host and a one-minute load under 5.
+`--serial` took 2259 s (2026-12-02) and 2926 s (2026-12-03), but both started with two other cabal jobs on the host (a wait for a quiet host timed out both times), so read them as upper bounds and not as a ratio.
+Run alone on nye at the same head, `jl4-test` as one process took 602 s and its four slices 77, 78, 281 and 288 s (2026-12-02), `jl4-core-test` 326 s and `jl4-service-test` 669 s, each started on a quiet host (2026-12-03), and `l4-cli-test` 873 s on a host that was not quiet (2026-12-03).
+The carried change recorded, for 2026-10-16, and these were not re-measured: nye 964 s with `--serial` and 380 to 421 s by default; lhs 2080 s with `--serial` and 1129 to 1145 s by default.
+Why the default gate on nye took about twice as long in December as the October figure is not measured here.
 
 **The worktree is an argument, not a `cd`, and it must be absolute.** That is the point of the
 script rather than an inconvenience: the working directory of a shell command is not stable between
