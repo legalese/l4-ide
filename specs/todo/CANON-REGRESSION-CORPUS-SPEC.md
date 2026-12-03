@@ -8,8 +8,9 @@ now false: §3B added a CI job, a golden glob and 85 files under `jl4/examples/c
 carried the mirror to 90; and §4 deleted 45 files from `jl4/examples/legal/`. The measurements are
 from `unstable` `388f8605` and canon `mengwong/drafts` `299dd490`, taken the evening of 2026-09-15.
 **§4.2 (LODGER) BUILT 2026-09-23:** the remaining canon-bound subjects moved, the mirror carries
-`registers/*.json`, with twelve blessed rows. **The pin is on canon `main`** as of 2026-09-26 (`6b6476d6`); see M7.
+`registers/*.json`, with twelve blessed rows. ~~**The pin is on canon `main`** as of 2026-09-26 (`6b6476d6`).~~ It was a commons BRANCH commit from 2026-11-01 to 2026-12-02 and is on commons `main` again as of 2026-12-02 (`5c5fb2f5a`, §4.4); see M7.
 **§4.3 DONE 2026-12-02:** `sg/child-support` left the mirror, ruled by Meng, because commons moved it out of its own `main` on 2026-10-19; eleven blessed rows, and §4.3 names the recovery point and the ways back.
+**§4.4 DONE 2026-12-02:** the pin caught up to commons `main`; 42 goldens were red against it, 7 stale, 12 missing and 23 stale after commons edited the sources, and none is a compiler behaviour change.
 
 ## 1. The ruling, verbatim
 
@@ -163,7 +164,7 @@ what was implemented, with the two departures named under _What review changed_.
   sg-succession's deposits, `app/` and `cleanroom-2026-08/`. `legal/chubb` now contains no `.l4`
   at all, so the `legal/**` glob yields nothing from it.
 - **The merge-queue requirement.** `Canon Mirror` is not a required check in the ruleset.
-- **The pin is on canon `main`**, as §3A.4 and §3B.6 require. It has been there since 2026-09-26 (`6b6476d6`, `"ref": "main"` in `etc/canon-pin.json`). Canon#2 moved the drafts shelf onto `main` that day, and `--check` confirmed every blessed `from` directory was byte-identical at both SHAs.
+- **The pin is on canon `main`**, as §3A.4 and §3B.6 require. ~~It has been there since 2026-09-26 (`6b6476d6`, `"ref": "main"` in `etc/canon-pin.json`).~~ That was false from 2026-11-01 to 2026-12-02, when the pin was a commons BRANCH commit; it is true again as of 2026-12-02 (§4.4). Canon#2 moved the drafts shelf onto `main` on 2026-09-26, and `--check` confirmed every blessed `from` directory was byte-identical at both SHAs.
 
 **What review changed** (two read-only adversarial refuters, plus GM's own reading):
 
@@ -449,6 +450,62 @@ There are three ways back; Meng named the first:
 `IMPLICIT-PROPS-DESIGN.md`, `PATTERN-REFERENCE-RULE-SPEC.md`, `TYPICALLY-ONE-BEHAVIOUR-SPEC.md`, `RELATIVE-IMPORTS-SPEC.md` and `etc/apply-clitic-sweep.mjs` each gain one dated line naming the recovery point where they cite `sg-csp.l4`, `sg-childcare-leave.l4`, `sg-child-support-domain.l4` or the child-support registers.
 Their original sentences are measurements of the day they were written and are left as written.
 
+### 4.4 The pin catches up to commons `main` — DONE 2026-12-02
+
+**What it was.**
+The pin was a commons BRANCH commit from 2026-11-01 (the second branch pin, in `etc/canon-pin.json`'s history) to 2026-12-02, and commons `main` was 2,914 commits ahead of it.
+`etc/canon-pin.json` had said "catching the mirror up to main is a separate job, NOT done here" since 2026-11-01.
+
+**What the catch-up measured.**
+`jl4-test` against the mirror at commons `main` (`e98a80e7e`), with `unstable` `ff8a24b01` as the compiler (it includes l4-ide#910): 5502 examples and 42 failures, in 42 golden files of 21 sources, none in `sg/child-support` (removed, §4.3).
+None is a compiler behaviour change and none is unexplained: in none of them does a type-check, an evaluation or an assertion fail, and the satisfied-assertion counts are unchanged in all six parse-and-check goldens of group C (352, 404, 381, 429, 341, 79).
+
+| group | goldens | what it is                                                     | cause                                                                                                 |
+| ----- | ------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| A     | 7       | commons `main` lacks re-blesses the old pin carried            | `e1b7780e1` (l4-ide #802), `50d3655e6` (#803), `96b2b09a8` (#804), `20d325ff7` (smucclaw/l4-ide#1097) |
+| B     | 12      | three sources on commons `main` with no goldens at all         | `6371fbd2f` (2026-10-19, the penal-code seat layer) and `6f3153f94` (2026-10-21, `ymd-shim.l4`)       |
+| C     | 23      | `sg/succession` goldens stale after commons edited the sources | `6f3153f94` (2026-10-21) and `6479e7db2` (2026-11-02, commons#29, `YMD` renamed to `YearMonthDay`)    |
+
+**Group A** is the nlg goldens of `sg-miles-card` `citi-rewards`, `il/ofek-hadash-2008` `ofek-cases`, `ofek-placement`, `ofek-salary-table` and `ofek-worktime`, and `us/regcf` `regcf-wizard`, plus the parse-and-check golden of `regcf-denovo` (18 new "I found a problem" warnings, nothing else changed).
+`b38cd5ab` is in the chain for `ofek-cases`.
+The compiler's output equals the old pin's golden byte for byte, in all 7.
+
+**Group B**: all three sources parse and type-check; `penal-code-cases-seat` evaluates with 39 assertions satisfied and its 39 position blocks are its 39 `#ASSERT` lines; `penal-code-seat` and `ymd-shim` hold no assertions and no `@export`, so their nlg goldens are empty and their schemas read `No @export annotations found in file`.
+
+**Group C**, by an independent review over all 5152 changed lines: 1030 are `YMD` becoming `YearMonthDay` (`6479e7db2`); 268 (134 pairs) are a date literal that printed as `26 June 1992` now printing as a call; 3756 are line numbers and end columns in the parse-and-check goldens; **80 are source edits made by `6f3153f94` and never blessed**; and 18 are git-alignment artefacts.
+The 80 are 60 lines for 30 negations that gained parentheses (`NOT x` is now `(NOT x)`: `family-cases` 3, `guardianship-of-infants-act` 1, `intestate-succession-act` 7, `probate-administration-act` 9, `wills-act` 10), 15 lines in `sg-succession-domain.l4` (an inline definition of the date shim, two `TYPICALLY TRUE` defaults commented out, and a "Returned to Commons 2026-10-21" comment) and the 5 added `IMPORT ymd-shim` lines, one in each of the five Acts.
+Each of the five Acts has that import at `6f3153f94` (the commit that returned the Acts to commons) and none at `699efaaff~1` (the last commit before they left, where all five Acts exist), and `6479e7db2` adds none (checked in commons 2026-12-02 with `git show <rev>:<path>`), so the first version of this section, which put the 5 lines under `6479e7db2` and counted 75, was wrong; found by the independent review of #912.
+Who made what, checked in commons on 2026-12-02: `6f3153f94`, `6371fbd2f` and `699efaaff` are by one author outside the Commons session (co-author line Claude Opus 5.5, no `Claude-Session` trailer), so the never-blessed lines are theirs; `6479e7db2`, the rename, carries the Commons session's own `Claude-Session` trailer.
+The author's comment says no answer changes, and the reviewer measured on the base sources that both constructions of `Interpretation` set both fields explicitly; nobody ran the old defaults against the new ones.
+
+**What was done.**
+**Commit C is also decided by Claude 2026-12-02, pending Meng's review**, as B is: it blesses goldens for sources written by others that carry 80 lines nobody had blessed, two commented-out `TYPICALLY TRUE` defaults among them, and 134 NLG lines that read worse than before.
+Its commons commit message names the unblessed lines and carries no label, and a commit already on commons `main` is not amended, so the label is here and in the PR body.
+Commons `main` gained three commits on 2026-12-02, no force, in one push: `88aec4e30` (A), `3f6b15e29` (C) and `88cc8aab9` (B, labelled "decided by Claude 2026-12-02, pending Meng's review: blessed goldens for sources written by others, from the output of unstable ff8a24b01"; it reverts alone).
+The first pin of the catch-up was `88cc8aab9`; the review below moved it to `5c5fb2f5a`, recorded `--ref main`, and `jl4-test` on its mirror reads 5460 examples and 0 failures (run while the pin named the port's first branch commit; the 331 mirror files are the same blobs at `5c5fb2f5a`).
+
+**What the first version of this catch-up missed.**
+The independent review of #912 found that pinning `88cc8aab9` reverted three comment-only edits to `theft-378-379.l4`, `cbt-407-409.l4` and `robbery-390-392.l4` and to their three exactprint goldens, which the l4-ide mirror had carried since 2026-11-26 from the branch the pin then named.
+They had never been put on commons `main`; the NOTES line beside them had not either.
+Both were ported to commons `main` as `69f64b0ba` and `5c5fb2f5a`, and the pin moved to the second.
+The port leaves out two things on purpose: the `subjects/README.md` sentence, which `main` already has, and two sentences in `notes/forks.md` that point at `legalese-whole-code`'s forks P-22 and P-23, which exist on `main` although the side branch's parent lacked them.
+An independent review of the port found its source edits comment-only (stripped of comments the three files equal `main`'s, `l4 check` and `l4 run` agree on all 14 modules of the directory with 303 assertions satisfied, `l4 nlg` is identical) and found that last point.
+With the port the mirror differs from #911's first head in 56 files, 18 changed and 3 added sources and 23 changed and 12 added goldens, where the first pin had 62; against `ae1996904` it differs in 91 files (15 added, 35 deleted and 41 changed), because #911's 35 removals come on top.
+A fresh reviewer that had not seen this classification found A 7 of 7 blob-identical to the old pin, found no error recorded in any B golden, and classified C as above.
+
+**Information, not a defect of ours.**
+L4's NLG prints a calendar date only when the callee comes from `daydate.l4` or is `DATE_FROM_DMY` (`jl4-core/src/L4/Nlg.hs`, `daydateLiteral`: "a user's own YMD is not touched"), and commons' shim is neither, so group C records `` `YearMonthDay` with 1992, 6 and 26 `` where the old goldens read `26 June 1992`.
+The shim is also defined twice: inline in `sg-succession-domain.l4` and in `ymd-shim.l4`.
+
+**For Meng: `YMD` becoming `YearMonthDay` is a change of constructor, not only a rename.**
+Before commons `6f3153f94`, `sg/succession` used `daydate`'s `YMD`, the STRICT constructor, which refuses an out-of-range month or day (`jl4-core/libraries/daydate.l4:111-130`: `YMD 2026 28 7`, a transposition, and `YMD 2023 2 29` are refused).
+The shim `YearMonthDay y m d MEANS Date d m y` is the LENIENT `Date d m y`, which rolls an out-of-range component forward, so a bad date literal in `sg/succession` would now be accepted silently.
+Lines naming `YMD` in the mirror's `.l4` files fell from 913 at `ae1996904` to 374 at this pin (`git grep -w -c YMD <rev> -- 'jl4/examples/canon/*.l4'`; `sg/succession` 518 to 7, the 7 being comment lines, and `sg/child-support`'s 28 left in #911), and 517 lines of `sg/succession` now name `YearMonthDay`.
+The satisfied-assertion counts are equal, so no literal in the corpus is known to be out of range today; what is gone is the check on the next one.
+
+**Where commons `main`'s version wins in the mirror**, by commit: `73726481a` (`sg-miles-card`, 2 files), `6371fbd2f` and `6f3153f94` (`sg/penal-code-1871`, 3 non-golden files: `encoding.json` and the two seat sources), `6f3153f94`, `6479e7db2`, `91e7c26a6` and `443329724` (`sg/succession`, 16 non-golden files) and `699efaaff`, the move whose files `6f3153f94` brought back.
+`sg/child-support` is the one place `main` has nothing to offer, §4.3.
+
 ## 5. The CI challenge the cross-repo shape has, stated plainly (why §3B was chosen)
 
 Two repos means two blessing cadences, and a required cross-repo check can deadlock: the compiler
@@ -459,6 +516,14 @@ one extra step per output-changing compiler PR, and it is the step that today is
 (§2's `daydate.l4:104` finding is what skipping it looks like). The alternative — tracking canon
 `main` — makes every l4-ide PR's CI depend on what someone merged to canon that morning, which is
 the one-repo assumption in a worse form.
+
+**How a branch pin ends (decided by Claude 2026-12-02, GM's condition, pending Meng's review).**
+The branch pin above stays allowed; this adds a way to see one that has lingered and a way to end it.
+`etc/sync-canon.mjs --check` and `--bump` print one NOTE line, and still exit 0, when the pinned commit is not an ancestor of its repository's `main`, and `--check` writes the same line to the `Canon Mirror` job summary.
+The reason is that a commit that lives only on a branch is lost when the branch is deleted or force-pushed, after which `--check` fails on every PR for a reason none of them caused.
+The pin was on a commons branch from 2026-11-01 (the second branch pin, in `etc/canon-pin.json`'s history), and on 2026-12-02 commons `main` was 2,914 commits ahead of it.
+To end a branch pin, push the re-bless to commons `main` as one commit, then `node etc/sync-canon.mjs --bump <that sha> --ref main`; commons `main` is not protected.
+There is no deadline after which the note turns fatal, because a fatal check would reverse the flow this section designs; whether to set one is Meng's.
 
 ## 6. Not decided here
 

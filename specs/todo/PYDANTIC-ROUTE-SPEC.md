@@ -1,8 +1,8 @@
 # The Pydantic route, and the JSON Schema repair it needs (slice 1)
 
 **Status:** proposed, not landed; written 2026-12-01, revised 2026-12-02 (version 2: an independent red team's findings, then Meng's rulings on M1, M2 and M3; §10 records every change).
-**Build status, 2026-12-02:** A1 and A2, which this file's §3.0 calls PR1, are built and are in pull request legalese/l4-ide#910, open and not merged.
-A1 is the generator change with its unit tests, goldens and notes; A2 is the 19 re-blessed canon goldens, which `legalese/commons` holds on its branch `rebless-json-schema-defs-at-pin` (commit `2ae4fee7d`), and `etc/canon-pin.json` names that branch, not yet a commons `main` SHA.
+**Build status, 2026-12-02:** A1 and A2, which this file's §3.0 calls PR1, are built and merged into `unstable`: pull request legalese/l4-ide#910, merge commit `ff8a24b01`, 2026-12-02 07:44 UTC.
+A1 is the generator change with its unit tests, goldens and notes; A2 is the 19 re-blessed canon goldens, which `legalese/commons` holds on `main` (commit `e98a80e7e`, a cherry-pick of `2ae4fee7d`), and `etc/canon-pin.json` names a commons `main` commit (`5c5fb2f5a`) as of the pin catch-up (`CANON-REGRESSION-CORPUS-SPEC.md` §4.4).
 Nothing else in this file is built (PR2 to PR6 and their slices).
 Where a section below says "read, not run" or "not run" (§8.1), §8.1 says which of those A1 has since settled.
 It becomes true when pull requests PR1, PR2, PR6 and PR4 of §3.0 are merged into `unstable`; the route is complete for choice types whose alternatives carry data only when PR3, a decoder feature with its own spec, also lands, and for agents only when PR5, the service fix, lands.
@@ -746,7 +746,7 @@ F7, a seventh, is not filed: PR5's designer will measure it, then comment on #10
 - The unique on the name a record or a choice type is declared under is the one a `TyApp` naming it carries: yes, by the unit test `the unique on a record's or a choice type's name is the one a use of it carries` (and the red team's Q2 of §10 is answered by it).
 - An `ASSUME T IS A TYPE` is a top-level `Assume` whose declared type is `TYPE`, found in a section too; both spellings of a type with no JSON form (a bodiless `DECLARE` and `ASSUME`) behave alike in the unit tests.
 - `TYPICALLY` on a field of an opaque type: the checker refuses it (`check/typically-value-not-a-literal` for a term, `check/type-mismatch` for a literal), so there is no refusal test for it.
-- The 19 canon goldens were regenerated: each gains `$defs` entries only (pure insertion, no line deleted), and they are one commit (`2ae4fee7d`) on the `legalese/commons` branch `rebless-json-schema-defs-at-pin`, which the pin of pull request legalese/l4-ide#910 names.
+- The 19 canon goldens were regenerated: each gains `$defs` entries only (pure insertion, no line deleted), and they are one commit (`2ae4fee7d`) on the `legalese/commons` branch `rebless-json-schema-defs-at-pin`, which the pin of pull request legalese/l4-ide#910 named; it is `e98a80e7e` on commons `main` now, and the pin names `main` (`5c5fb2f5a`), `CANON-REGRESSION-CORPUS-SPEC.md` §4.4.
 
 **Known, predating PR1, and not fixed by it:**
 

@@ -615,7 +615,7 @@ EVERY d
 > **Measured (2026-09-06, `unstable` @ `cd4d4680`), still true and still relevant if the words are
 > wanted for Patterns C/D:** neither `JOINTLY` nor `SEVERALLY` is a lexer keyword; the only bare
 > uppercase corpus occurrences are two lines of one `--` comment in
-> `sg-succession/cleanroom-2026-08/guardianship-of-infants-act.l4:1294`; the source texts use the
+> `sg-succession/cleanroom-2026-08/guardianship-of-infants-act.l4:1295`; the source texts use the
 > words — 45 files under `jl4/examples`, 20 under `canon` — many in Reg CF's arithmetic sense
 > ("calculated jointly with that person's spouse"), a third sense the phrasebook must keep apart.
 
