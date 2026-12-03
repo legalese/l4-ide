@@ -217,11 +217,15 @@ us or from a wrong answer.
   does not parse. That is stricter than it needs to be for the grammar's sake, and deliberately so —
   the comparison is decided statically, so a payload the evaluator could not read would degrade into
   "this directive constrains nothing", i.e. an assertion satisfied by _any_ refusal reason.
-- **`l4 verify` does not know about refusals.** The propositional verifier treats `REFUSE` as an
-  opaque leaf, like any other expression it cannot lower, so a decision that can only ever refuse —
-  `` `combo` y MEANS `eligible` y AND REFUSE "…" `` — is reported clean, with no findings. This
-  follows from `verify`'s stated "every leaf is an opaque atom" model rather than from anything
-  specific to refusals, and the fix is `Ref(f)` below.
+- **`l4 verify` does not analyse a rule that may refuse; it declines it.**
+  The propositional verifier has no place for a refusal in the questions it draws, and it used to read a `REFUSE` as one more opaque leaf.
+  So a rule that can only ever refuse or be false, such as `` `combo` y MEANS `eligible` y AND REFUSE "…" ``, was reported clean, with no findings.
+  Now a rule that may refuse is listed as `NOT ANALYSED (declined)`, with each reason it may refuse with, and counted in the summary: `declined` in the JSON, a part of `skipped`.
+  A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one (the prelude's `TBD` is one).
+  That is read off what is written, not worked out from the inputs, so a `REFUSE` on one path only, or one that no input reaches, still declines the rule.
+  A rule that `l4 verify` could not read for another reason, such as one that does not return a boolean, is listed with that reason, whether or not it may refuse.
+  A declined rule has no finding, so the findings `l4 verify` reports are those of the rules it did analyse, and the exit code is the one a skipped rule gets: 0 unless another rule has a finding.
+  Modelling a refusal in the analysis, so that such a rule could be checked instead of declined, is not built.
 - **Order-dependence under lazy `AND` / `OR`**, as above, and no demand order at all under
   `RAND` / `ROR`.
 - **The query plan sees a refusal only where it can name one**: a `REFUSE` written in the rule, or
