@@ -1431,6 +1431,10 @@ spec = describe "l4 explore" do
     it "a literal start is as before: AT 4 puts the deadline at 7" do
       g <- exploreTraced (startedSrc "4") defaultExploreOptions
       holdsFrom 4 7 g
+    -- Time Units U4: 1 June 2026 is day 740132 as DATE_SERIAL counts it
+    it "a dated start is read as its serial, and the exploration counts on day numbers" do
+      g <- exploreTraced (startedSrc "(DATE_FROM_DMY 1 6 2026)") defaultExploreOptions
+      holdsFrom 740132 740135 g
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))
