@@ -65,6 +65,8 @@ module L4.EvaluateLazy.Machine
 , anchorInstant
 , lifecycleClockUnique
 , datedClockGuard
+, outOfDateOrder
+, pattern ValEvent
 , Lifecycle (..)
 , currentLedgerEval
 , readEvalRef
@@ -1174,6 +1176,17 @@ peekClock rf = peekWHNF rf >>= \ case
   Just (ValNumber t) -> pure (Just t)
   Just v             -> Nothing <$ datedClockGuard "a clock the machine peeked at" v
   Nothing            -> pure Nothing
+
+-- | The refusal of a dated trace's event written after a later one (Time
+-- Units U4): its stamp, and the clock it falls before. Raised where an
+-- obligation looks at the event (@Contract4@), and, for an event no
+-- obligation looks at, by the check of the whole list after the run
+-- ('L4.EvaluateLazy.datedOrderRefusal').
+outOfDateOrder :: Rational -> Rational -> Text
+outOfDateOrder stamp clockAt =
+  "This #TRACE's events must be written in date order: an event at "
+  <> renderInstant DatedClock stamp <> " is written after "
+  <> renderInstant DatedClock clockAt <> ", the trace's start or an event before it."
 
 -- | Time Units U4 (D5a): on a dated trace every clock and every stamp inside
 -- the machine is a day serial, because the trace's start, stamps and
@@ -3897,10 +3910,7 @@ backwardContractFrame val = \ case
       DatedClock -> do
         stamp <- assertTime ev'time
         clockAt <- assertTime val
-        when (stamp < clockAt) $ userException $ UserError $
-          "This #TRACE's events must be written in date order: an event at "
-          <> renderInstant DatedClock stamp <> " is written after "
-          <> renderInstant DatedClock clockAt <> ", the trace's start or an event before it."
+        when (stamp < clockAt) $ userException $ UserError $ outOfDateOrder stamp clockAt
       NumberClock -> pure ()
     -- 'val' is the frame's clock, forced. The window's OPENING edge comes
     -- first (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5, 2026-09-16), because a

@@ -597,19 +597,31 @@ nfDirectiveWith withSteps (MkEvalDirective r traced assertKind expr env clk) = w
   -- Time Units U4 (D5): a dated trace's result also carries a copy for the
   -- text printers, its residual's edges made absolute. Built after
   -- everything above has been read, so nothing it does reaches the result.
-  (datedPart, startNote) <- case clk of
-    NumberClock -> pure (Nothing, [])
+  (datedPart, startNote, refusedOrder) <- case clk of
+    NumberClock -> pure (Nothing, [], Nothing)
     DatedClock  -> do
       startAt <- datedStartSerial env expr
+      outOfOrder <- datedOrderRefusal env expr startAt
       (shown, clockAt, unread) <- case v' of
-        Reduction (Reduced nfv) -> datedDisplayResidual nfv
-        _                       -> pure (Nothing, Nothing, Nothing)
+        Reduction (Reduced nfv) | isNothing outOfOrder -> datedDisplayResidual nfv
+        _ -> pure (Nothing, Nothing, Nothing)
       putTemporalContext ambientCtx
       let latest = case catMaybes [startAt, clockAt] of
             [] -> Nothing
             cs -> Just (maximum cs)
-      pure (Just (MkDatedDisplay shown latest), maybe [] (pure . unknownStartNote) unread)
-  pure (MkEvalDirectiveResult r v' finalTrace directiveLedger (directiveNotes <> startNote) directivePresumed datedPart, steps)
+      pure (Just (MkDatedDisplay shown latest), maybe [] (pure . unknownStartNote) unread, outOfOrder)
+  let
+    -- a dated trace whose events are out of date order is refused, whatever
+    -- its run gave, unless the run already stopped on an error of its own
+    -- (the same refusal, raised where an obligation looked at the event)
+    v'' = case (refusedOrder, v') of
+      (Just why, Reduction outcome) | not (isErrored outcome) ->
+        Reduction (ReducedErrored (UserEvalException (UserError why)))
+      _ -> v'
+    isErrored = \ case
+      ReducedErrored _ -> True
+      _                -> False
+  pure (MkEvalDirectiveResult r v'' finalTrace directiveLedger (directiveNotes <> startNote) directivePresumed datedPart, steps)
   where
     captureSteps :: Eval a -> Eval (a, [DeonticStep])
     captureSteps m
@@ -751,6 +763,47 @@ datedStartSerial env = \ case
       Right w -> either (const Nothing) Just (anchorInstant w)
       Left _  -> Nothing
   _ -> pure Nothing
+
+-- | A dated trace's event list checked as a whole, after the run: each
+-- stamp must be no earlier than the start and than the stamp written before
+-- it ('outOfDateOrder' when one is). The machine refuses such an event where
+-- an obligation looks at it; this catches one that no obligation looks at,
+-- written after the contract has ended (review of U4, 2026-12-03). The list
+-- is the run's own, already lowered to day serials, evaluated afresh with
+-- the notes and defaults it raises put back. A stamp that cannot be worked
+-- out ends the check there, without a refusal, as does a start that cannot
+-- be ('Nothing'); 'Nothing' for any other expression.
+datedOrderRefusal :: Environment -> Expr Resolved -> Maybe Rational -> Eval (Maybe Text)
+datedOrderRefusal env e startAt = case (e, startAt) of
+  (App _ f [_, _, evs], Just start) | getUnique f == TypeCheck.evalContractUnique -> do
+    notesRef    <- asks (.notes)
+    presumedRef <- asks (.presumed)
+    notes0    <- liftIO (readIORef notesRef)
+    presumed0 <- liftIO (readIORef presumedRef)
+    r <- tryEval (runConfig (ForwardMachine env evs)) >>= \ case
+      Right w -> walk start w
+      Left _  -> pure Nothing
+    liftIO (writeIORef notesRef notes0)
+    liftIO (writeIORef presumedRef presumed0)
+    pure r
+  _ -> pure Nothing
+  where
+    walk :: Rational -> WHNF -> Eval (Maybe Text)
+    walk clockAt = \ case
+      ValCons hd tl -> stampOf hd >>= \ case
+        Nothing -> pure Nothing
+        Just stamp
+          | stamp < clockAt -> pure (Just (outOfDateOrder stamp clockAt))
+          | otherwise -> forceRef tl >>= maybe (pure Nothing) (walk stamp)
+      _ -> pure Nothing
+    stampOf :: Reference -> Eval (Maybe Rational)
+    stampOf ref = forceRef ref >>= \ case
+      Just (ValEvent _ _ t) -> forceRef t >>= pure . \ case
+        Just w -> either (const Nothing) Just (anchorInstant w)
+        Nothing -> Nothing
+      _ -> pure Nothing
+    forceRef :: Reference -> Eval (Maybe WHNF)
+    forceRef ref = either (const Nothing) Just <$> tryEval (runConfig (EvalRefMachine ref))
 
 -- | The note a dated trace's result carries when an obligation's clock could
 -- not be read ('datedDisplayResidual'), so that a residual printed in days

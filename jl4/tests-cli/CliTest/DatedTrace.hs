@@ -112,6 +112,25 @@ orderSource start shipped delivered = Text.unlines
   , "  PARTY Seller DOES deliver AT " <> delivered
   ]
 
+-- | A contract FULFILLED by its first two events, with a third written after
+-- them and dated before both; each time passed through the function given.
+lateSource :: (Text.Text -> Text.Text) -> Text.Text
+lateSource at = Text.unlines
+  [ "IMPORT prelude"
+  , "IMPORT daydate"
+  , ""
+  , "DECLARE Person IS ONE OF Buyer, Seller"
+  , "DECLARE Action IS ONE OF pay, deliver"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`pay then deliver` MEANS PARTY Buyer MUST pay WITHIN 14 HENCE (PARTY Seller MUST deliver WITHIN 3)"
+  , ""
+  , "#TRACE `pay then deliver` AT " <> at "(YMD 2026 6 1)" <> " WITH"
+  , "  PARTY Buyer DOES pay AT " <> at "(YMD 2026 6 10)"
+  , "  PARTY Seller DOES deliver AT " <> at "(YMD 2026 6 12)"
+  , "  PARTY Buyer DOES pay AT " <> at "(YMD 2026 6 2)"
+  ]
+
 -- | A dated note as its twin prints it: each @YYYY-MM-DD, Weekday@ written
 -- back as the day serial it names. The note about a start that cannot be
 -- worked out is dropped: only a dated trace says it.
@@ -177,3 +196,15 @@ spec bin = describe "dated traces (Time Units U4)" $ do
       -- the twin ran, and was not refused
       out2 `shouldSatisfy` ("Result:" `isInfixOf`)
       (out2 <> err2) `shouldSatisfy` (not . ("date order" `isInfixOf`))
+      -- an event out of order after the contract has ended, which no
+      -- obligation looks at, is refused too; its twin still runs
+      let late = work </> "late.l4"
+          lateNumber = work </> "late-number.l4"
+      Text.writeFile late (lateSource id)
+      Text.writeFile lateNumber (lateSource serial)
+      Output c3 out3 err3 <- runL4 bin ["run", late]
+      Output c4 out4 err4 <- runL4 bin ["run", lateNumber]
+      (c3 /= ExitSuccess, c4) `shouldBe` (True, ExitSuccess)
+      (out3 <> err3) `shouldSatisfy` ("an event at 2026-06-02, Tuesday is written after 2026-06-12, Friday" `isInfixOf`)
+      out4 `shouldSatisfy` ("Result:" `isInfixOf`)
+      (out4 <> err4) `shouldSatisfy` (not . ("date order" `isInfixOf`))
