@@ -93,10 +93,6 @@
   // and its edits don't replace the program saved in this browser
   const keepsProgram = window.self === window.top
 
-  // Editing and running L4 work offline. Sharing, shared links and the docs
-  // need a connection: used offline, they say so and carry on once it's back.
-  let online = $state(navigator.onLine)
-
   // Fetched while the editor loads, so the editor opens with the shared
   // program instead of showing the starter program first
   const sharedProgramId = ownUrl.searchParams.get('id')
@@ -110,9 +106,6 @@
     | { status: 'missing' }
     | { status: 'failed'; reason: string }
     | { status: 'offline' }
-
-  // A shared link opened offline, whose program opens once the connection is back
-  let sharedProgramWaiting = false
 
   async function loadSharedProgram(
     url: string,
@@ -143,11 +136,13 @@
   let showSidebar = $state(false)
   // The docs iframe stays mounted once opened, so reopening keeps the reader's place
   let docsOpened = $state(false)
-  // Offline, the sidebar says so instead of showing the browser's error page
+  // Offline, the sidebar says so instead of showing the browser's error page,
+  // until the reader opens it again or clicks Try again
   let docsFrameMounted = $state(false)
-  $effect(() => {
-    if (docsOpened && online) docsFrameMounted = true
-  })
+
+  function loadDocs() {
+    if (navigator.onLine) docsFrameMounted = true
+  }
   let docsFrame: HTMLIFrameElement | undefined = $state(undefined)
   let showVisualizer = $state(false)
   let rightPaneView: 'ladder' | 'inspector' = $state('ladder')
@@ -575,9 +570,9 @@
         )
         toast.push('Could not load the shared program. Reload to try again.')
       } else if (shared?.status === 'offline') {
-        sharedProgramWaiting = true
+        // The id stays in the address, so a reload tries again
         toast.push(
-          'You’re offline, so the shared program can’t open yet. It opens when you’re back online.',
+          'You’re offline, so the shared program can’t open. Reload to try again once you’re back online.',
           { duration: 8000 }
         )
       }
@@ -950,6 +945,9 @@
     }
   }
 
+  // Offline, Share says so and the reader tries again later. As with the docs
+  // and shared links, nothing that needs a connection runs by itself once the
+  // connection is back.
   async function handleShare() {
     if (!navigator.onLine) {
       shareStatus = 'offline'
@@ -973,35 +971,6 @@
           text: 'L4 document',
         })
         .catch(() => {})
-    }
-  }
-
-  function handleOnline() {
-    online = true
-    // The panel still open means the share is still wanted
-    if (shareStatus === 'offline') handleShare()
-    if (sharedProgramWaiting) openWaitingSharedProgram()
-  }
-
-  // A shared link opened offline: once the connection is back, its program
-  // replaces what's in the editor as an edit, so undo brings that back
-  async function openWaitingSharedProgram() {
-    if (!sessionUrl || !sharedProgramId || !sharedProgramWaiting) return
-    sharedProgramWaiting = false
-    const shared = await loadSharedProgram(sessionUrl, sharedProgramId)
-    if (shared.status === 'offline') {
-      sharedProgramWaiting = true
-      return
-    }
-    if (shared.status === 'found') {
-      openProgram(
-        shared.program,
-        'Opened the shared program. Undo brings back your program.'
-      )
-    } else if (shared.status === 'missing') {
-      toast.push('The shared program could not be found.')
-    } else {
-      toast.push('Could not load the shared program. Reload to try again.')
     }
   }
 
@@ -1047,6 +1016,7 @@
   function toggleSidebar() {
     showSidebar = !showSidebar
     docsOpened ||= showSidebar
+    if (showSidebar) loadDocs()
   }
 
   // The docs in the sidebar ask whether they're in the editor (l4-docs-hello).
@@ -1064,18 +1034,16 @@
       event.data?.type === 'l4-open-program' &&
       typeof event.data.program === 'string'
     ) {
-      openProgram(event.data.program, EXAMPLE_OPENED)
+      openDocsExample(event.data.program)
     }
   }
 
-  const EXAMPLE_OPENED = 'Opened the example. Undo brings back your program.'
-
-  function openProgram(program: string, message: string) {
+  function openDocsExample(program: string) {
     const model = editor?.getModel()
     if (!editor || !model) return
     // An edit rather than setValue, so undo brings back the previous program
     editor.pushUndoStop()
-    editor.executeEdits('open-program', [
+    editor.executeEdits('docs-example', [
       { range: model.getFullModelRange(), text: program },
     ])
     editor.pushUndoStop()
@@ -1086,7 +1054,9 @@
     if (window.matchMedia('(max-width: 1023px)').matches) {
       showSidebar = false
     }
-    toast.push(message, { duration: 6000 })
+    toast.push('Opened the example. Undo brings back your program.', {
+      duration: 6000,
+    })
   }
 
   // A program too long for an 8 KB URL limit comes in the fragment,
@@ -1116,7 +1086,7 @@
     const program = programFromFragment(new URL(window.location.href))
     if (program === undefined) return
     clearProgramFragment()
-    openProgram(program, EXAMPLE_OPENED)
+    openDocsExample(program)
   }
 
   function handleLoadFile() {
@@ -1237,12 +1207,7 @@
   }
 </script>
 
-<svelte:window
-  onmessage={handleDocsMessage}
-  onhashchange={handleHashChange}
-  ononline={handleOnline}
-  onoffline={() => (online = false)}
-/>
+<svelte:window onmessage={handleDocsMessage} onhashchange={handleHashChange} />
 <svelte:document onvisibilitychange={handleVisibilityChange} />
 
 {#if showFrame}
@@ -1464,9 +1429,10 @@
           referrerpolicy="strict-origin-when-cross-origin"
         ></iframe>
       {:else}
-        <p class="docs-offline">
-          You’re offline. The documentation opens when you’re back online.
-        </p>
+        <div class="docs-offline">
+          <p>You’re offline. The documentation needs a connection.</p>
+          <button onclick={loadDocs}>Try again</button>
+        </div>
       {/if}
     </div>
   {/if}
@@ -1607,6 +1573,22 @@
     font-family: 'Merriweather', Times, serif;
     font-size: 0.85rem;
     color: rgba(30, 29, 28, 0.7);
+  }
+  .docs-offline p {
+    margin: 0 0 0.8em;
+  }
+  /* As the Share panel's buttons */
+  .docs-offline button {
+    padding: 0.3em 0.7em;
+    font: inherit;
+    color: rgb(30, 29, 28);
+    cursor: pointer;
+    background: #f3f2f1;
+    border: 1px solid rgba(30, 29, 28, 0.2);
+    border-radius: 2px;
+  }
+  .docs-offline button:hover {
+    background: #e8e6e4;
   }
   .panes {
     position: absolute;

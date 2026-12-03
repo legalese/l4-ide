@@ -114,20 +114,16 @@
       <button class="action" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button
       >
     </div>
-  {:else if status === 'failed'}
+  {:else if status === 'failed' || status === 'offline'}
     <div class="heading">
-      <p aria-live="polite">Could not create a share link.</p>
-      <button class="close" onclick={onClose} aria-label="Close">×</button>
-    </div>
-    <button class="action" onclick={onRetry}>Try again</button>
-  {:else if status === 'offline'}
-    <div class="heading">
-      <!-- The page makes the link once the connection is back -->
       <p aria-live="polite">
-        You’re offline. The link is made when you’re back online.
+        {status === 'offline'
+          ? 'You’re offline. Sharing needs a connection.'
+          : 'Could not create a share link.'}
       </p>
       <button class="close" onclick={onClose} aria-label="Close">×</button>
     </div>
+    <button class="action" onclick={onRetry}>Try again</button>
   {/if}
   <div
     bind:this={turnstileElement}
