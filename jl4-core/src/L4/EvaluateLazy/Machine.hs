@@ -462,14 +462,14 @@ data EvalState =
     , stack      :: !(IORef Stack)
     , supply     :: !(IORef Int)   -- used for uniques and addresses
     , instantSupply :: !(IORef Int)
+                                     -- ^ how many instant carriers (@THE INSTANT@, one per
+                                     -- guard evaluation) this evaluation has made; the
+                                     -- next one's index in 'instantCarrierAddress'
     , traceClock :: !TraceClock
                                      -- ^ the clock of the directive being evaluated: a dated
                                      -- @#TRACE@ (Time Units U4) prints its instants as dates
                                      -- ('instantRenderer'); set per directive by
                                      -- 'L4.EvaluateLazy.nfDirectiveWith'
-                                     -- ^ how many instant carriers (@THE INSTANT@, one per
-                                     -- guard evaluation) this evaluation has made; the
-                                     -- next one's index in 'instantCarrierAddress'
     , evalTrace  :: !(Maybe (IORef (DList EvalTraceAction)))
     , envLedger  :: !(IORef LedgerStore) -- append-only event store (M0 substrate, M4
                                          -- per-party + official record); always collected
@@ -804,6 +804,12 @@ newtype Note = MkNote Text
 -- re-armed window is a fresh frame each time; keying on the source
 -- position would separate the @RAND@ case only. Whether multiplicity
 -- belongs in the note is a ruling, not taken here.
+tellNote :: Text -> Eval ()
+tellNote t = do
+  notesRef <- asks (.notes)
+  liftIO $ modifyIORef' notesRef \ ns ->
+    if MkNote t `elem` DList.toList ns then ns else ns `DList.snoc` MkNote t
+
 -- | How this directive prints an instant on its contract's clock: a number,
 -- or, on a dated trace (Time Units U4), a date with its weekday
 -- ('L4.Instant.renderInstant'). A NUMBER @EVALTRACE@ evaluated inside a
@@ -811,12 +817,6 @@ newtype Note = MkNote Text
 -- the clock is the directive's, not the inner trace's.
 instantRenderer :: Eval (Rational -> Text)
 instantRenderer = renderInstant <$> asks (.traceClock)
-
-tellNote :: Text -> Eval ()
-tellNote t = do
-  notesRef <- asks (.notes)
-  liftIO $ modifyIORef' notesRef \ ns ->
-    if MkNote t `elem` DList.toList ns then ns else ns `DList.snoc` MkNote t
 
 data Stack =
   MkStack
@@ -1178,11 +1178,14 @@ peekClock rf = peekWHNF rf >>= \ case
 -- | Time Units U4 (D5a): on a dated trace every clock and every stamp inside
 -- the machine is a day serial, because the trace's start, stamps and
 -- WAITUNTILs are lowered where the trace is built ('contractToEvalDirective').
--- A DATE or DATETIME found where a clock should be means the lowering was
--- missed (the checker's marker on the start was not found), and the sites
--- that skip a clock that is not a number would otherwise print a wrong
--- answer with no error; so on a dated directive it is refused loudly. On a
--- number trace this does nothing, and those sites skip it exactly as before.
+-- A DATE or DATETIME found where a clock should be means a stamp escaped
+-- that lowering on a trace already recognised as dated, and the sites that
+-- skip a clock that is not a number would otherwise print a wrong answer
+-- with no error; so on a dated directive it is refused loudly. It cannot
+-- catch a LOST marker: a trace whose start the checker did not mark is a
+-- number trace here, and the guard does nothing (the corpus goldens are the
+-- signal for that; see 'L4.Instant.isDatedStart'). On a number trace this
+-- does nothing, and those sites skip it exactly as before.
 datedClockGuard :: Text -> WHNF -> Eval ()
 datedClockGuard site v = do
   clock <- asks (.traceClock)
