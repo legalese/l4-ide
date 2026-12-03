@@ -108,7 +108,6 @@ instance ToSchema ParameterMismatch
 instance ToSchema ResponseWithReason
 instance ToSchema Reasoning
 instance ToSchema FnArguments
-instance ToSchema TraceEvent
 instance ToSchema DeploymentMetadata where
   declareNamedSchema _ = do
     fnsRef <- declareSchemaRef (Proxy @[FunctionSummary])

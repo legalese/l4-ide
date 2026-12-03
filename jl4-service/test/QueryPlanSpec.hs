@@ -185,8 +185,6 @@ svcQP cache bindings =
   Service.queryPlan "test" cache FnArguments
     { fnEvalBackend = Nothing
     , fnArguments = Map.fromList [(k, Just (FnLitBool v)) | (k, v) <- bindings]
-    , startTime = Nothing
-    , events = Nothing
     }
 
 -- | Run an LSP query plan.
