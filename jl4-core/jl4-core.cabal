@@ -331,6 +331,7 @@ test-suite jl4-core-test
     BitemporalSubstrateSpec
     BitemporalRecallSpec
     BreachClocksSpec
+    DatedTraceSpec
     SiblingReadsSpec
     TraceOrderingSpec
     StateGraphSpec

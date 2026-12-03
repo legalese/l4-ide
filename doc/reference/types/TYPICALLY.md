@@ -742,6 +742,7 @@ A `MAYBE` left out has no `TYPICALLY` to point to, and says `premium took its de
 A directive that supplies the value, such as `#EVAL doubled WITH `the rate` IS 5`, has no such line, and neither has one that never read the default.
 A `#EVALTRACE` shows the default in its trace and does not say it twice.
 A ledger row that a directive writes is shown after its notes, and a default that only the showing of that row reads has no `NOTE:` line: ``#EVAL (RECORD `a` IS Pr WITH x IS doubled, y IS 5)'s y`` prints `5` and a ledger row `Pr OF 6, 5` where the 6 came from a default, with no note.
+A trace that starts at a date prints a deadline its run has not reached yet as a date, and working that date out can read a default the run did not; that default has a line of its own, which ends `, to work out a date shown above` (see [traces on the calendar](../regulative/dated-traces.md)).
 
 Where you see the line:
 

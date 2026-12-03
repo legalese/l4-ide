@@ -83,6 +83,7 @@ module L4.EvaluateLazy.Machine
 , presumedOwner
 , emptyPresumedLog
 , presumedEvents
+, takeBackPresumed
 , peekWHNF
 , peekNF
 , renderPresumedPath
@@ -726,6 +727,23 @@ tellPresumed p rf = do
     in if key `Set.member` l.seen
          then l
          else MkPresumedLog (l.events `DList.snoc` (p, rf)) (Set.insert key l.seen)
+
+-- | Take the defaults reported since an earlier reading of the log back out
+-- of it, and mark each one a default again ('registerPresumable'), so that
+-- the next force of the same reference reports it: 'notePresumedForce' runs
+-- on every force ('evalRef'), an evaluated reference included. The log only
+-- grows ('tellPresumed'), so what was reported since is what follows that
+-- reading, and the registry is left as it stood at that reading for those
+-- references. For a caller that forced defaults for something it then does
+-- not show (Time Units U4: an edge of a dated trace left in days,
+-- 'L4.EvaluateLazy.nfDirectiveWith').
+takeBackPresumed :: PresumedLog -> Eval ()
+takeBackPresumed before = do
+  psRef <- asks (.presumed)
+  after <- liftIO (readIORef psRef)
+  liftIO (writeIORef psRef before)
+  for_ (drop (length (presumedEvents before)) (presumedEvents after)) \ (p, rf) ->
+    registerPresumable rf p
 
 -- | Mark a reference as a default, so that forcing it reports one.
 registerPresumable :: Reference -> Presumed -> Eval ()

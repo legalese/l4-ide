@@ -112,6 +112,15 @@ A deadline that needs no start, a `BEFORE` date or an `AFTER` date, is still pri
 `l4 run` exits 0.
 `l4 lts` names each instant it counts from that start by how long after "the start" it falls, and says why it could not try each move; `l4 lts --json` gives the clock as `null`.
 
+**Quiet, with a note: a date worked out from a default.**
+A deadline the run has not reached yet is still printed as a date, and working that date out can read an input's `TYPICALLY` default that the run itself never read: `WITHIN grace`, where `grace` was left out and has a default of 14.
+That default then has a note of its own under the result: "grace took its default 14 (declared at …), to work out a date shown above".
+A default the run did read has the note every directive has for it (see [`TYPICALLY`](../types/TYPICALLY.md#beside-an-answer)), and not a second one.
+A default read only by work that shows no date has no note: a deadline left in days because the start is unknown, or an event's time read only to check that the events are in date order, when they are.
+If they are not, the refusal names that time as a date, and its default has the note.
+Two exceptions, both rare: a default the start reads has the note whenever a date is shown, even one that does not count from the start, such as a `BEFORE` date; and a default that reaches a dated deadline only through a value first worked out for a deadline left in days has no note.
+On a trace that starts at a number, the same deadline prints as it is written, `WITHIN grace`, and nothing reads the default.
+
 **Silent: a dated trace that is not recognised as one.**
 A trace is dated because the checker marks its start as a `DATE`.
 If that mark were ever lost for some form of start (a defect in L4, not in your file), the trace would fall back to the number wording without a word: with no events, its residual would print `WITHIN 14` where it should print `BEFORE 2026-06-15, Monday`, with no note, and `l4 run` would exit 0.

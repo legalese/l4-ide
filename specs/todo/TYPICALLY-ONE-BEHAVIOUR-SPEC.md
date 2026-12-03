@@ -496,6 +496,15 @@ Reverting the graph commit or the W11 commit alone conflicts with later commits 
    _Alternative:_ drop such an event.
 7. The REPL and the WASM API's JSON also say which defaults a directive took (the commit "repl, api: ...").
 
+**Decided by Claude 2026-12-03 (in the pull request that builds Time Units U4, dated traces), pending Meng's review.**
+
+8. A dated trace prints a deadline its run has not reached as a date, and working that date out can force a default the run never read.
+   That default has a `NOTE:` line of its own, the W11 line followed by `, to work out a date shown above`, among the directive's notes and not in `presumed`, which keeps listing what the run read.
+   Only when what forced it shows a date: an obligation with an edge made a date, or a date-order refusal that replaces the result. What an obligation left in days, or an order check that finds the events in order, forced is taken back out of the log and marked a default again (`takeBackPresumed`), so a later read names it; the review of the change measured both printing the line beside no date before this.
+   Two limits: a default the start reads is named whenever a date is shown, a `BEFORE` date included, since every obligation reads its clock; and one reached only through a value an obligation left in days worked out first, which a later dated obligation reads already worked out, is not named.
+   Measured on the U4 branch before the change: `WITHIN grace`, with `grace` a `TYPICALLY 14` the run never forced, printed `BEFORE 2026-06-24, Wednesday` and no line; `jl4/examples/ok/dated-trace-default.l4` now pins it.
+   _Alternatives:_ list it in `presumed` like a default the run took, or leave such an edge relative, as a trace that starts at a number prints it.
+
 **What the carry changed, and why** (each found by a failing test, read before it was fixed):
 `Presumed` and `PresumedOrigin` live in `Trace` with `unstable`'s `FromNamedApp`, and `presumedName` names it as `requestPresumed` does (`WITH callee: input`); a rule's own `JSONDECODE` default is in `presumed` in both modes since O1 condition 3 (DECODERRING, ruled 2026-10-11), so the carried service test that expected it absent now expects it present; the `check.sh` test sets `L4_TARGET=unstable` because `check.sh` now compares with a main build by default; two #1118 tests (`l4 run` of an imported contract against the same rules in one file) compare results without the `Notes:` block, because a note quotes the file and the range, and because of the limit below; against `unstable`, twenty-one existing goldens under `jl4/examples` gained `NOTE:` lines and nothing else (none lost a line; the 21st is `typically-multiarg`, which landed in #926 while this was being carried), and the new corpus files `typically-trace` and `typically-trace-where` come with their own.
 
