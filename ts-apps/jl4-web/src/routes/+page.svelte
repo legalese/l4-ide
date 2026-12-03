@@ -94,7 +94,7 @@
   const keepsProgram = window.self === window.top
 
   // Editing and running L4 work offline. Sharing, shared links and the docs
-  // need a connection: offline, they say so and carry on once it's back.
+  // need a connection: used offline, they say so and carry on once it's back.
   let online = $state(navigator.onLine)
 
   // Fetched while the editor loads, so the editor opens with the shared
@@ -111,8 +111,8 @@
     | { status: 'failed'; reason: string }
     | { status: 'offline' }
 
-  // Shown while a shared program waits for the connection
-  let sharedProgramToast: number | undefined
+  // A shared link opened offline, whose program opens once the connection is back
+  let sharedProgramWaiting = false
 
   async function loadSharedProgram(
     url: string,
@@ -575,9 +575,10 @@
         )
         toast.push('Could not load the shared program. Reload to try again.')
       } else if (shared?.status === 'offline') {
-        sharedProgramToast = toast.push(
+        sharedProgramWaiting = true
+        toast.push(
           'You’re offline, so the shared program can’t open yet. It opens when you’re back online.',
-          { initial: 0 }
+          { duration: 8000 }
         )
       }
 
@@ -979,21 +980,19 @@
     online = true
     // The panel still open means the share is still wanted
     if (shareStatus === 'offline') handleShare()
-    if (sharedProgramToast !== undefined) openWaitingSharedProgram()
+    if (sharedProgramWaiting) openWaitingSharedProgram()
   }
 
   // A shared link opened offline: once the connection is back, its program
   // replaces what's in the editor as an edit, so undo brings that back
   async function openWaitingSharedProgram() {
-    const waitingToast = sharedProgramToast
-    if (!sessionUrl || !sharedProgramId || waitingToast === undefined) return
-    sharedProgramToast = undefined
+    if (!sessionUrl || !sharedProgramId || !sharedProgramWaiting) return
+    sharedProgramWaiting = false
     const shared = await loadSharedProgram(sessionUrl, sharedProgramId)
     if (shared.status === 'offline') {
-      sharedProgramToast = waitingToast
+      sharedProgramWaiting = true
       return
     }
-    toast.pop(waitingToast)
     if (shared.status === 'found') {
       openProgram(
         shared.program,
@@ -1251,15 +1250,6 @@
     <div>
       <h3>L4 Editor</h3>
     </div>
-    {#if !online}
-      <span
-        class="offline-badge"
-        role="status"
-        title="Editing and running L4 still work. Sharing and the docs need a connection."
-      >
-        You’re offline
-      </span>
-    {/if}
     {#if showDocsToggle}
       <button
         class="fab fab-sidebar {showSidebar ? 'open' : ''}"
@@ -1593,14 +1583,6 @@
   }
   .spacer {
     flex: 1;
-  }
-  .offline-badge {
-    padding: 0.15em 0.65em;
-    font-size: 0.75rem;
-    white-space: nowrap;
-    background: #f3f2f1;
-    border: 1px solid rgba(30, 29, 28, 0.2);
-    border-radius: 999px;
   }
   :root {
     --sidebar-width: max(30%, 380px);
