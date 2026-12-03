@@ -51,7 +51,32 @@ Any other letters after the time are refused.
 A time zone abbreviation does not fix an instant: `CST` is US Central Standard Time to one reader and China Standard Time to another.
 An offset does fix the instant, but it is not a rule about local time.
 "11pm local" is a different offset in summer than in winter wherever daylight saving applies, and Arizona keeps one offset all year.
-A rule about local time needs an IANA zone name such as `"America/Phoenix"`, which the document's `TIMEZONE IS` line and the last input of `Datetime` both take.
+A rule about local time needs an IANA zone name such as `"America/Phoenix"`, which the document's `TIMEZONE IS` line and the last input of `Datetime` both take, and which the text can carry itself, as the next section shows.
+
+### A zone name in brackets
+
+After a `Z` or an offset, the text may name the zone in square brackets, as in `"2026-07-01T23:00:00-05:00[America/Chicago]"`.
+This is RFC 9557, the extension of RFC 3339 made for this purpose.
+
+- The offset before the bracket fixes the instant, as always.
+- The name becomes the zone of the DATETIME, so `Timezone of` gives `"America/Chicago"`, and `Time of` and `the hour of` give local time by that zone's rules.
+  `"2026-07-01T23:00:00-05:00[America/Chicago]"` and `"2026-01-01T23:00:00-06:00[America/Chicago]"` are both 23:00 local, one in summer and one in winter.
+  Without the name, `"2026-07-01T23:00:00-05:00"` is the instant 04:00 UTC on 2 July, and its zone is the document's `TIMEZONE IS` zone, or UTC when the document has none, so `the hour of` gives 4 in a document with no `TIMEZONE IS` line.
+- A `Z` before the name fixes the instant and leaves the zone to the name: `"2026-07-01T04:00:00Z[America/Chicago]"` is 23:00 local.
+- On the night the clocks go back, a local time such as 01:30 occurs twice, and the offset says which one is meant: `-05:00` is the first, `-06:00` the second.
+- A `!` straight after the opening bracket, `[!America/Chicago]`, is read as the name without it.
+
+These are refused, with NOTHING from `Datetime` and `TODATETIME` and a message from JSON input:
+
+- An offset that is not the zone's offset at that time, as in `"2026-07-01T23:00:00-06:00[America/Chicago]"`. The message gives the offset the zone has then.
+- A name the time zone database does not list, or lists spelt another way: `[Nowhere/Land]`, `[asia/singapore]`, `[]`. A name is looked up in the database only, so a path such as `[../../etc/hosts]` is just an unknown name.
+- A name with no offset, as in `"2026-07-01T23:00:00[Asia/Singapore]"`. On the night the clocks go back such a time occurs twice, and on the night they go forward not at all, so the text does not fix an instant.
+- An offset inside the brackets, such as `[+08:00]`, and anything after the first bracket, such as RFC 9557's `[u-ca=gregory]` tag.
+
+The name is read and not written back.
+`JSONENCODE` writes a DATETIME in UTC, so `"2026-07-01T23:00:00+08:00[Asia/Singapore]"` comes out as `"2026-07-01T15:00:00Z"`: the instant survives and the name does not.
+`TOSTRING` writes the local time with its offset, `2026-07-01T23:00:00+0800`, and no name.
+A rule that needs the zone has to take it from the DATETIME while it is still in the document, with `Timezone of`.
 
 ## Reading a DATETIME
 

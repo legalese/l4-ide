@@ -1,0 +1,27 @@
+`read` with 2026-07-01T23:00:00+08:00[Asia/Singapore] is equal to `JUST` with `eleven pm in Singapore`
+`zone of` with 2026-07-01T23:00:00+08:00[Asia/Singapore] is equal to Asia/Singapore
+`zone of` with 2026-07-01 23:00:00+08:00[Asia/Singapore] is equal to Asia/Singapore
+`zone of` with 2026-07-01T23:00:00.5+0800[Asia/Singapore] is equal to Asia/Singapore
+`zone of` with 2026-07-01T23:00:00+08:00[!Asia/Singapore] is equal to Asia/Singapore
+`local hour of` with 2026-07-01T23:00:00-05:00[America/Chicago] is equal to 23
+`local hour of` with 2026-01-01T23:00:00-06:00[America/Chicago] is equal to 23
+`local hour of` with 2026-07-01T23:00:00-05:00 is equal to 4
+`local hour of` with 2026-07-01T04:00:00Z[America/Chicago] is equal to 23
+`zone of` with 2026-07-01T04:00:00Z[America/Chicago] is equal to America/Chicago
+`read` with 2026-11-01T01:30:00-05:00[America/Chicago] is equal to `JUST` with `06:30 in UTC`
+`read` with 2026-11-01T01:30:00-06:00[America/Chicago] is equal to `JUST` with `07:30 in UTC`
+`read` with 2026-07-01T23:00:00-06:00[America/Chicago] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00+09:00[Asia/Singapore] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00+00:00[Europe/London] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00+08:00[Nowhere/Land] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00+08:00[asia/singapore] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00+08:00[] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00+08:00[../../etc/hosts] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00+08:00[Asia/../Asia/Singapore] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00[Asia/Singapore] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00+08:00[+08:00] is equal to `NOTHING`
+`read` with 2026-07-01T23:00:00+08:00[Asia/Singapore][u-ca=gregory] is equal to `NOTHING`
+`decode` with "2026-07-01T23:00:00-05:00[America/Chicago]"
+`decode` with "2026-07-01T23:00:00-06:00[America/Chicago]"
+`decode` with "2026-07-01T23:00:00+08:00[Nowhere/Land]"
+`decode` with "2026-07-01T23:00:00[Asia/Singapore]"

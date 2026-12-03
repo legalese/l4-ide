@@ -1,0 +1,84 @@
+-- The text that TODATETIME and JSONDECODE read as a DATETIME may end, after the
+-- offset, in an IANA zone name in square brackets: 2026-07-01T23:00:00-05:00[America/Chicago]
+-- (RFC 9557, the extension of RFC 3339 for exactly this).
+-- The offset fixes the instant. The name says which rules the zone follows, so
+-- that "23:00 local" is still 23:00 local in January, when the offset is -06:00.
+-- A bare local time with a name and no offset is refused: a clock change makes
+-- such a time occur twice, or not at all.
+-- (decided by Claude 2026-11-30, pending Meng's review)
+IMPORT prelude
+
+GIVEN s IS A STRING
+GIVETH A MAYBE DATETIME
+`read` s MEANS TODATETIME s
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING DATETIME
+`decode` s MEANS JSONDECODE s
+
+GIVEN s IS A STRING
+GIVETH A STRING
+`zone of` s MEANS
+  CONSIDER `read` s
+  WHEN JUST d THEN DATETIME_TZ d
+  WHEN NOTHING THEN "refused"
+
+GIVEN s IS A STRING
+GIVETH A NUMBER
+`local hour of` s MEANS
+  CONSIDER `read` s
+  WHEN JUST d THEN TIME_HOUR (DATETIME_TIME d)
+  WHEN NOTHING THEN -1
+
+GIVETH A DATETIME
+`eleven pm in Singapore` MEANS DATETIME_FROM_DTZ (DATE_FROM_DMY 1 7 2026) (TIME_FROM_HMS 23 0 0) "Asia/Singapore"
+
+GIVETH A DATETIME
+`06:30 in UTC` MEANS DATETIME_FROM_DTZ (DATE_FROM_DMY 1 11 2026) (TIME_FROM_HMS 6 30 0) "Etc/UTC"
+
+GIVETH A DATETIME
+`07:30 in UTC` MEANS DATETIME_FROM_DTZ (DATE_FROM_DMY 1 11 2026) (TIME_FROM_HMS 7 30 0) "Etc/UTC"
+
+-- Read: the offset fixes the instant, the name becomes the zone of the DATETIME
+#ASSERT `read` "2026-07-01T23:00:00+08:00[Asia/Singapore]" EQUALS JUST `eleven pm in Singapore`
+#ASSERT `zone of` "2026-07-01T23:00:00+08:00[Asia/Singapore]" EQUALS "Asia/Singapore"
+#ASSERT `zone of` "2026-07-01 23:00:00+08:00[Asia/Singapore]" EQUALS "Asia/Singapore"
+#ASSERT `zone of` "2026-07-01T23:00:00.5+0800[Asia/Singapore]" EQUALS "Asia/Singapore"
+#ASSERT `zone of` "2026-07-01T23:00:00+08:00[!Asia/Singapore]" EQUALS "Asia/Singapore"
+
+-- The rules come with the name: 23:00 local in summer and in winter
+#ASSERT `local hour of` "2026-07-01T23:00:00-05:00[America/Chicago]" EQUALS 23
+#ASSERT `local hour of` "2026-01-01T23:00:00-06:00[America/Chicago]" EQUALS 23
+-- Without the name there is no local time to speak of: the zone is the document's (UTC here)
+#ASSERT `local hour of` "2026-07-01T23:00:00-05:00" EQUALS 4
+
+-- Z fixes the instant and leaves the zone to the name
+#ASSERT `local hour of` "2026-07-01T04:00:00Z[America/Chicago]" EQUALS 23
+#ASSERT `zone of` "2026-07-01T04:00:00Z[America/Chicago]" EQUALS "America/Chicago"
+
+-- The hour that clocks repeat: the offset says which of the two 01:30s is meant
+#ASSERT `read` "2026-11-01T01:30:00-05:00[America/Chicago]" EQUALS JUST `06:30 in UTC`
+#ASSERT `read` "2026-11-01T01:30:00-06:00[America/Chicago]" EQUALS JUST `07:30 in UTC`
+
+-- Refused: an offset that is not the zone's offset at that time
+#ASSERT `read` "2026-07-01T23:00:00-06:00[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2026-07-01T23:00:00+09:00[Asia/Singapore]" EQUALS NOTHING
+#ASSERT `read` "2026-07-01T23:00:00+00:00[Europe/London]" EQUALS NOTHING
+
+-- Refused: a name the time zone database does not list, however it is spelt
+#ASSERT `read` "2026-07-01T23:00:00+08:00[Nowhere/Land]" EQUALS NOTHING
+#ASSERT `read` "2026-07-01T23:00:00+08:00[asia/singapore]" EQUALS NOTHING
+#ASSERT `read` "2026-07-01T23:00:00+08:00[]" EQUALS NOTHING
+#ASSERT `read` "2026-07-01T23:00:00+08:00[../../etc/hosts]" EQUALS NOTHING
+#ASSERT `read` "2026-07-01T23:00:00+08:00[Asia/../Asia/Singapore]" EQUALS NOTHING
+
+-- Refused: a name with no offset, an offset in the brackets, a second bracket
+#ASSERT `read` "2026-07-01T23:00:00[Asia/Singapore]" EQUALS NOTHING
+#ASSERT `read` "2026-07-01T23:00:00+08:00[+08:00]" EQUALS NOTHING
+#ASSERT `read` "2026-07-01T23:00:00+08:00[Asia/Singapore][u-ca=gregory]" EQUALS NOTHING
+
+-- The refusal names the fix
+#EVAL `decode` "\"2026-07-01T23:00:00-05:00[America/Chicago]\""
+#EVAL `decode` "\"2026-07-01T23:00:00-06:00[America/Chicago]\""
+#EVAL `decode` "\"2026-07-01T23:00:00+08:00[Nowhere/Land]\""
+#EVAL `decode` "\"2026-07-01T23:00:00[Asia/Singapore]\""

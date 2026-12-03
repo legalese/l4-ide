@@ -6690,13 +6690,16 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
           -- DATETIME fields in JSON should be ISO-8601 strings with timezone
           case jsonValue of
             Aeson.String s -> do
-              case parseDatetimeText s of
-                Just utc -> do
-                  -- instrumented read: the tz affects the result value (T6)
-                  mTzName <- readTcDocumentTimezone
-                  let tzName = fromMaybe "Etc/UTC" mTzName
+              case parseDatetimeZoned s of
+                Right (utc, named) -> do
+                  -- A zone the text names is the DATETIME's zone. Otherwise the
+                  -- document's is, and that read is instrumented: the tz affects
+                  -- the result value (T6)
+                  tzName <- case named of
+                    Just name -> pure name
+                    Nothing   -> fromMaybe "Etc/UTC" <$> readTcDocumentTimezone
                   pure $ ValDateTime utc tzName
-                Nothing -> userException $ UserError $ datetimeRefusal s
+                Left refusal -> userException $ UserError refusal
             _ -> userException $ UserError $
                   "Expected JSON string for DATETIME" <> atField at <> " but got: " <> Text.pack (show jsonValue)
 
@@ -7348,15 +7351,17 @@ runBuiltin es op mTy = do
       continueBackward $ ValString tzName
     UnaryToDatetime -> do
       str <- expectString es
-      case parseDatetimeText str of
-        Just utc -> do
-          -- Use document timezone as default for the stored tz name
+      case parseDatetimeZoned str of
+        Right (utc, named) -> do
+          -- A zone the text names is the DATETIME's zone. Otherwise the
+          -- document timezone is the default for the stored tz name
           -- (instrumented read: the tz affects the result value, T6)
-          mTzName <- readTcDocumentTimezone
-          let tzName = fromMaybe "Etc/UTC" mTzName
+          tzName <- case named of
+            Just name -> pure name
+            Nothing   -> fromMaybe "Etc/UTC" <$> readTcDocumentTimezone
           dtRef <- allocateValue (ValDateTime utc tzName)
           continueBackward $ ValConstructor TypeCheck.justRef [dtRef]
-        Nothing ->
+        Left _ ->
           continueBackward $ ValConstructor TypeCheck.nothingRef []
     -- Numeric unary operations (catch-all)
     _ -> do
@@ -9589,14 +9594,81 @@ parseTimeText raw =
 -- stand for the offset 0. No other zone name is read: @CST@ is US Central to
 -- one reader and China Standard Time to another, so the text does not fix an
 -- instant. 'datetimeRefusal' says so when a text is refused.
+--
+-- After an offset or @Z@ the text may carry an IANA zone name in square
+-- brackets, @2026-07-01T23:00:00-05:00[America/Chicago]@ (RFC 9557). The
+-- offset still fixes the instant; 'parseDatetimeZoned' also returns the name.
 parseDatetimeText :: Text -> Maybe UTCTime
-parseDatetimeText raw =
+parseDatetimeText = either (const Nothing) (Just . fst) . parseDatetimeZoned
+
+-- | 'parseDatetimeText', and the IANA zone the text named, when it named one,
+-- or the reason it was refused. A name is taken only when
+--
+-- * the time zone database lists it, spelt as the database spells it ('knownTZ',
+--   which opens no file, because the name is input text);
+-- * an offset before it is that zone's offset at that instant, or the offset is
+--   @Z@, which says the UTC time and leaves the zone to the name.
+--
+-- A name with no offset before it is refused: on the day the clocks go back a
+-- local time occurs twice, and on the day they go forward not at all, so the
+-- text would not fix an instant. A second bracket, such as RFC 9557's
+-- @[u-ca=gregory]@ tag, is refused as well.
+parseDatetimeZoned :: Text -> Either Text (UTCTime, Maybe Text)
+parseDatetimeZoned raw = case splitZoneName (Text.strip raw) of
+  Nothing -> case parseDatetimeInstant raw of
+    Just (utc, _) -> Right (utc, Nothing)
+    Nothing       -> Left (datetimeRefusal raw)
+  Just (core, bracket) -> case parseDatetimeInstant core of
+    Nothing
+      | isJust (parseDatetimeInstant (core <> "Z")) ->
+          Left $ refused "a zone name needs the offset before it, as in 2026-07-01T23:00:00+08:00[Asia/Singapore]: on the day the clocks change a local time occurs twice, or not at all, so the name alone does not fix an instant."
+      | otherwise ->
+          Left $ "Could not parse datetime string '" <> raw <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]"
+    Just (utc, written) ->
+      let name = fromMaybe bracket (Text.stripPrefix "!" bracket)
+      in case knownTZ name of
+           Nothing ->
+             Left $ refused $ "'" <> name <> "' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it."
+           Just tz
+             | Just given <- written
+             , let actual = Time.timeZoneMinutes (TZ.timeZoneForUTCTime tz utc)
+             , given /= actual ->
+                 Left $ refused $ "the offset " <> offsetText given <> " is not the offset of " <> name
+                   <> " at that time, which is " <> offsetText actual
+                   <> ". Write the offset the zone has at that time, or leave the zone name out."
+             | otherwise -> Right (utc, Just name)
+  where
+    refused why = "Could not parse datetime string '" <> raw <> "': " <> why
+
+-- | The text split at its last @[@: what comes before, and what is inside the
+-- brackets, when the text ends in a bracket. @Nothing@ for a text that does not.
+splitZoneName :: Text -> Maybe (Text, Text)
+splitZoneName t = do
+  inner <- Text.stripSuffix "]" t
+  let (open, name) = Text.breakOnEnd "[" inner
+  core <- Text.stripSuffix "[" open
+  pure (core, name)
+
+-- | An offset in minutes as @+08:00@ or @-05:00@.
+offsetText :: Int -> Text
+offsetText m = Text.pack (sign : two (abs m `div` 60) <> ":" <> two (abs m `mod` 60))
+  where
+    sign = if m < 0 then '-' else '+'
+    two n = (if n < 10 then "0" else "") <> show n
+
+-- | The instant a datetime text stands for when it carries no zone name, and the
+-- offset it wrote in minutes (@Nothing@ when it wrote @Z@, @UTC@ or @GMT@). The
+-- time ends in @Z@, in a numeric offset, or in the word @UTC@ or @GMT@.
+parseDatetimeInstant :: Text -> Maybe (UTCTime, Maybe Int)
+parseDatetimeInstant raw =
   listToMaybe
-    [ utc
-    | fmt <- formats
-    , Just utc <- [TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt (Text.unpack zoned)]
+    [ (Time.zonedTimeToUTC zt, if offsetWritten then Just (Time.timeZoneMinutes (Time.zonedTimeZone zt)) else Nothing)
+    | (fmt, offsetWritten) <- formats
+    , Just zt <- [parseZoned fmt (Text.unpack zoned)]
     ]
   where
+    parseZoned :: String -> String -> Maybe Time.ZonedTime
+    parseZoned = TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale
     trimmed = Text.strip raw
     -- the word touches the time, as it did when the zone was read by name
     zoned = case [ body
@@ -9608,12 +9680,12 @@ parseDatetimeText raw =
       body : _ -> body <> "Z"
       []       -> trimmed
     formats =
-      [ "%Y-%m-%dT%H:%M:%SZ"
-      , "%Y-%m-%dT%H:%M:%S%QZ"
-      , "%Y-%m-%dT%H:%M:%S%z"
-      , "%Y-%m-%dT%H:%M:%S%Q%z"
-      , "%Y-%m-%d %H:%M:%SZ"
-      , "%Y-%m-%d %H:%M:%S%z"
+      [ ("%Y-%m-%dT%H:%M:%SZ", False)
+      , ("%Y-%m-%dT%H:%M:%S%QZ", False)
+      , ("%Y-%m-%dT%H:%M:%S%z", True)
+      , ("%Y-%m-%dT%H:%M:%S%Q%z", True)
+      , ("%Y-%m-%d %H:%M:%SZ", False)
+      , ("%Y-%m-%d %H:%M:%S%z", True)
       ]
 
 -- | What is said of a text that 'parseDatetimeText' refused. It names the fix:

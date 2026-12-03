@@ -1,0 +1,57 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+datetime-text-zone-names.l4:43:1-96:
+  assertion satisfied
+datetime-text-zone-names.l4:44:1-86:
+  assertion satisfied
+datetime-text-zone-names.l4:45:1-86:
+  assertion satisfied
+datetime-text-zone-names.l4:46:1-87:
+  assertion satisfied
+datetime-text-zone-names.l4:47:1-87:
+  assertion satisfied
+datetime-text-zone-names.l4:50:1-79:
+  assertion satisfied
+datetime-text-zone-names.l4:51:1-79:
+  assertion satisfied
+datetime-text-zone-names.l4:53:1-61:
+  assertion satisfied
+datetime-text-zone-names.l4:56:1-74:
+  assertion satisfied
+datetime-text-zone-names.l4:57:1-83:
+  assertion satisfied
+datetime-text-zone-names.l4:60:1-87:
+  assertion satisfied
+datetime-text-zone-names.l4:61:1-87:
+  assertion satisfied
+datetime-text-zone-names.l4:64:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:65:1-74:
+  assertion satisfied
+datetime-text-zone-names.l4:66:1-73:
+  assertion satisfied
+datetime-text-zone-names.l4:69:1-72:
+  assertion satisfied
+datetime-text-zone-names.l4:70:1-74:
+  assertion satisfied
+datetime-text-zone-names.l4:71:1-60:
+  assertion satisfied
+datetime-text-zone-names.l4:72:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:73:1-82:
+  assertion satisfied
+datetime-text-zone-names.l4:76:1-68:
+  assertion satisfied
+datetime-text-zone-names.l4:77:1-66:
+  assertion satisfied
+datetime-text-zone-names.l4:78:1-88:
+  assertion satisfied
+datetime-text-zone-names.l4:81:1-64:
+  RIGHT OF (2026-07-01T23:00:00-0500)
+datetime-text-zone-names.l4:82:1-64:
+  Could not parse datetime string '2026-07-01T23:00:00-06:00[America/Chicago]': the offset -06:00 is not the offset of America/Chicago at that time, which is -05:00. Write the offset the zone has at that time, or leave the zone name out.
+datetime-text-zone-names.l4:83:1-61:
+  Could not parse datetime string '2026-07-01T23:00:00+08:00[Nowhere/Land]': 'Nowhere/Land' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it.
+datetime-text-zone-names.l4:84:1-57:
+  Could not parse datetime string '2026-07-01T23:00:00[Asia/Singapore]': a zone name needs the offset before it, as in 2026-07-01T23:00:00+08:00[Asia/Singapore]: on the day the clocks change a local time occurs twice, or not at all, so the name alone does not fix an instant.
