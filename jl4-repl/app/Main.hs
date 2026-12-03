@@ -48,13 +48,14 @@ import qualified LSP.L4.Viz.Ladder as LadderViz
 import qualified LSP.L4.Viz.QueryPlan as LspQueryPlan
 import qualified LSP.L4.Viz.VizExpr as VizExpr
 
-import L4.EvaluateLazy (EvalConfig (..), EvalLimits(..), applyEvalLimits, resolveEvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyEvalException, prettyAssertionOutcome, prettyReductionOutcome, prettyUndetermined, prettyRefusal, prettyNotes)
+import L4.EvaluateLazy (EvalConfig (..), EvalLimits(..), applyEvalLimits, resolveEvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), DatedDisplay (..), prettyEvalException, prettyAssertionOutcome, prettyReductionOutcome, prettyUndetermined, prettyRefusal, prettyNotes)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import L4.EvaluateLazy.Exceptions (maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications)
 import L4.TracePolicy (fullTracePolicy, replDefaultPolicy)
 import L4.DirectiveFilter (filterIdeDirectives)
 import qualified L4.Print as Print
+import qualified L4.Evaluate.ValueLazy as Lazy
 import L4.Syntax (Module (..), Resolved, RawName (..), Unique, rawName, rawNameToText, getActual, Name (..), Decide (..), TopDecl (..), Section (..), AppForm (..))
 import L4.Annotation (Anno_(..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
@@ -942,7 +943,7 @@ formatResults results = Text.unlines $ map formatResult results
 -- one @NOTE:@ line each, as they do in every other renderer; nothing when
 -- there are none.
 formatResult :: EvalDirectiveResult -> Text
-formatResult (MkEvalDirectiveResult _range res _trace _ledger ns _ _) = (<> prettyNotes ns) case res of
+formatResult (MkEvalDirectiveResult _range res _trace _ledger ns _ dated) = (<> prettyNotes ns) case res of
   Assertion Holds            -> "True (assertion passed)"
   Assertion Fails            -> "False (assertion failed)"
   Assertion a@(FailsBecause _) -> "False (" <> prettyAssertionOutcome a <> ")"
@@ -951,7 +952,7 @@ formatResult (MkEvalDirectiveResult _range res _trace _ledger ns _ _) = (<> pret
   Assertion a@(Errored _)    -> "Error: " <> prettyAssertionOutcome a
   -- as the Stuck it used to be (UNKNOWN-EVALUATION-SPEC §4.7.4)
   Assertion a@(Undetermined _) -> "Error: " <> prettyAssertionOutcome a
-  Reduction (Reduced nf)     -> Print.prettyLayout nf
+  Reduction (Reduced nf)     -> datedLayout dated nf
   Reduction (ReducedRefused r) -> refusedReply r
   Reduction (ReducedErrored err) -> "Error: " <> Text.unlines (prettyEvalException err)
   Reduction o@(ReducedUndetermined _) -> "Error: " <> prettyReductionOutcome o
@@ -1084,12 +1085,19 @@ traceLine st uri tc = do
     [ Shake.use Rules.GetImports uri >>= traverse \ imports -> snd <$> Rules.evaluateOn traced imports tc ]
   pure r
 
+-- | A value as the REPL prints it; a dated trace's residual from the copy its
+-- result carries, its deadlines as dates (Time Units U4), as @l4 run@ prints it.
+datedLayout :: Maybe DatedDisplay -> Lazy.NF -> Text
+datedLayout dated nf = case dated of
+  Just MkDatedDisplay {displayResidual = Just shown} -> Print.prettyDatedNF shown
+  _ -> Print.prettyLayout nf
+
 -- | Format evaluation results showing ASCII trace
 formatAsciiTraceResults :: [EvalDirectiveResult] -> Text
 formatAsciiTraceResults results = Text.unlines $ map formatAsciiTraceResult results
 
 formatAsciiTraceResult :: EvalDirectiveResult -> Text
-formatAsciiTraceResult (MkEvalDirectiveResult _range res mtrace _ledger _notes _ _) =
+formatAsciiTraceResult (MkEvalDirectiveResult _range res mtrace _ledger _notes _ dated) =
   let resultText = case res of
         Assertion Holds              -> "Result: True (assertion passed)"
         Assertion Fails              -> "Result: False (assertion failed)"
@@ -1097,7 +1105,7 @@ formatAsciiTraceResult (MkEvalDirectiveResult _range res mtrace _ledger _notes _
         Assertion (Refused r)        -> refusedReply r
         Assertion a@(Errored _)      -> "Error: " <> prettyAssertionOutcome a
         Assertion a@(Undetermined _) -> "Error: " <> prettyAssertionOutcome a
-        Reduction (Reduced nf)         -> "Result: " <> Print.prettyLayout nf
+        Reduction (Reduced nf)         -> "Result: " <> datedLayout dated nf
         Reduction (ReducedRefused r)   -> refusedReply r
         Reduction (ReducedErrored err) -> "Error: " <> Text.unlines (prettyEvalException err)
         Reduction o@(ReducedUndetermined _) -> "Error: " <> prettyReductionOutcome o

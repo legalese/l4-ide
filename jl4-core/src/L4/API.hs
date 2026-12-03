@@ -313,7 +313,7 @@ l4EvalDirective source line col directiveType =
         Nothing ->
           pure $ encodeJson $ Aeson.object
             [ "error" .= ("No directive result found at the given position" :: Text) ]
-        Just (EL.MkEvalDirectiveResult mRange res _mtrace _ledger _notes _ _) ->
+        Just (EL.MkEvalDirectiveResult mRange res _mtrace _ledger _notes _ dated) ->
           -- `range` mirrors the LSP-server shape: 1-indexed SrcPos
           -- objects {line, column}. The WASM eval path never lacks
           -- a range in practice (we matched on it above), but we
@@ -331,7 +331,8 @@ l4EvalDirective source line col directiveType =
                     ]
           in pure $ encodeJson $ Aeson.object $
             [ "directiveType" .= directiveType
-            , "prettyText" .= prettyEvalResult conFields res
+            -- a dated trace's residual with its deadlines as dates (Time Units U4)
+            , "prettyText" .= EL.datedOr (prettyEvalResult conFields) dated res
             , "success" .= case res of
                 EL.Assertion EL.Holds            -> Aeson.toJSON True
                 EL.Assertion EL.Fails            -> Aeson.toJSON False
@@ -597,7 +598,7 @@ typeFunction _ = error "Internal error: negative arity of type constructor"
 -- | Convert an evaluation result to JSON.
 evalResultToJson :: ConstructorFieldNames -> EL.EvalDirectiveResult -> Aeson.Value
 evalResultToJson fields edr = Aeson.object $
-  [ "result" .= prettyEvalResult fields edr.result
+  [ "result" .= EL.datedOr (prettyEvalResult fields) edr.dated edr.result
   , "success" .= isSuccess edr.result
   , "severity" .= Diagnostic.severityToInt (evalResultSeverity edr.result)
   ] ++
