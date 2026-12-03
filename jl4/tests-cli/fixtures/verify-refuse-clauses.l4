@@ -1,0 +1,11 @@
+-- A BOOLEAN rule written as DECIDE clauses over a MAYBE input, one clause of
+-- which refuses. The ladder cannot break the column down (it matches JUST TRUE,
+-- JUST FALSE and NOTHING), so `l4 verify` could not have analysed the rule
+-- either way, and says so: it keeps that reason, and the rule is skipped, not
+-- declined, although it may refuse. A rule is declined only if it would
+-- otherwise have been analysed.
+GIVEN m IS A MAYBE BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `flag is set` (JUST TRUE)  IS TRUE
+DECIDE `flag is set` (JUST FALSE) IS FALSE
+DECIDE `flag is set` NOTHING      IS REFUSE "an unset flag is not modelled"

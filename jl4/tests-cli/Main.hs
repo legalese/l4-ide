@@ -890,6 +890,7 @@ verifyUnfoldNamedCallsFixture = fixtureDir </> "verify-unfold-named-calls.l4"
 verifyRefuseFixture, verifyRefuseOnePathFixture, verifyRefuseCallsFixture :: FilePath
 verifyRefuseImportsFixture, verifyRefuseLibFixture, verifyRefuseNoneFixture, verifyRefuseMixedFixture :: FilePath
 verifyRefuseMidFixture, verifyRefuseTwoHopFixture, verifyRefuseQuotedFixture, verifyRefuseOwnTbdFixture :: FilePath
+verifyRefuseClausesFixture, verifyRefuseTbdFixture, verifyRefuseTbdLibFixture, verifyRefuseTbdOnlyFixture :: FilePath
 verifyRefuseFixture         = fixtureDir </> "verify-refuse.l4"
 verifyRefuseOnePathFixture  = fixtureDir </> "verify-refuse-one-path.l4"
 verifyRefuseCallsFixture    = fixtureDir </> "verify-refuse-calls.l4"
@@ -901,6 +902,10 @@ verifyRefuseMidFixture      = fixtureDir </> "verify-refuse-mid.l4"
 verifyRefuseTwoHopFixture   = fixtureDir </> "verify-refuse-twohop.l4"
 verifyRefuseQuotedFixture   = fixtureDir </> "verify-refuse-quoted.l4"
 verifyRefuseOwnTbdFixture   = fixtureDir </> "verify-refuse-own-tbd.l4"
+verifyRefuseClausesFixture  = fixtureDir </> "verify-refuse-clauses.l4"
+verifyRefuseTbdFixture      = fixtureDir </> "verify-refuse-tbd.l4"
+verifyRefuseTbdLibFixture   = fixtureDir </> "verify-refuse-tbd-lib.l4"
+verifyRefuseTbdOnlyFixture  = fixtureDir </> "verify-refuse-tbd-only.l4"
 
 -- The `l4 nlg` differential pair. These goldens are written by
 -- jl4-test's `jl4NlgAnnotationsGolden`, and `l4 nlg` must reproduce them BYTE
@@ -1281,6 +1286,7 @@ coreFixtures =
   , verifyRefuseFixture, verifyRefuseOnePathFixture, verifyRefuseCallsFixture
   , verifyRefuseImportsFixture, verifyRefuseLibFixture, verifyRefuseNoneFixture, verifyRefuseMixedFixture
   , verifyRefuseMidFixture, verifyRefuseTwoHopFixture, verifyRefuseQuotedFixture, verifyRefuseOwnTbdFixture
+  , verifyRefuseClausesFixture, verifyRefuseTbdFixture, verifyRefuseTbdLibFixture, verifyRefuseTbdOnlyFixture
   , nlgRegcfSource, nlgRegcfGolden, nlgWizardSource, nlgWizardGolden
   , nlgPromissorySource, nlgPromissoryGolden, nlgShowcaseSource, nlgShowcaseGolden
   , traceOverflowFixture, traceLoopFixture, langTagCaseFixture, bilingualFramesRegionFixture
@@ -8902,20 +8908,22 @@ spec bin = do
         ]
       lookup "`reads a plain import`" (findingsByDecision env) `shouldBe` Just []
       lookup "`reads TBD`" (findingsByDecision env) `shouldBe` Just []
-      placeholdersByDecision env `shouldBe` [("`reads TBD`", ["TBD: this rule has not been written yet"])]
+      -- Both rules that reach TBD are warned of, the declined one too.
+      placeholdersByDecision env `shouldBe`
+        [ ("`reads TBD`", [tbdReason]), ("`reads TBD and a refusal`", [tbdReason]) ]
       case objField env "summary" of
         Just summ -> do
           objField summ "analysed" `shouldBe` Just (Number 2)
           objField summ "declined" `shouldBe` Just (Number 2)
-          objField summ "placeholders" `shouldBe` Just (Number 1)
+          objField summ "placeholders" `shouldBe` Just (Number 2)
         Nothing -> expectationFailure "expected a summary"
-      -- The text warns separately, and counts the warning in the summary.
+      -- The text warns separately, and counts the warnings in the summary.
       Output _ text0 _ <- runL4 bin ["verify", verifyRefuseImportsFixture]
       let text = filter (/= '\r') text0
+      length (filter ("    warning: reaches a placeholder (TBD), which refuses with \"TBD: this rule has not been written yet\"" `isInfixOf`) (lines text))
+        `shouldBe` 2
       text `shouldSatisfy`
-        ("    warning: reaches a placeholder (TBD), which refuses with \"TBD: this rule has not been written yet\"" `isInfixOf`)
-      text `shouldSatisfy`
-        ("1 of the analysed decision(s) reach TBD, the placeholder for a rule not yet written, which this analysis reads as an opaque leaf; each is named above." `isInfixOf`)
+        ("TBD, the placeholder for a rule not yet written, is reached by 2 of the decision(s) above; each is named there." `isInfixOf`)
       text `shouldSatisfy` (not . ("`reads TBD`  \8212 NOT ANALYSED" `isInfixOf`))
 
     -- R7 sets apart the prelude's TBD, found by where it is defined: a TBD of the
@@ -8930,6 +8938,85 @@ spec bin = do
         ]
       placeholdersByDecision env `shouldBe` []
       (objField env "summary" >>= (`objField` "placeholders")) `shouldBe` Just (Number 0)
+
+    -- Ruling R7 warns of the prelude's TBD on every decision that reaches it,
+    -- whatever becomes of the decision: analysed, through an import or through a
+    -- helper in the file; skipped, here a rule that does not return a boolean;
+    -- or declined for another refusal, whose reason is then the only one listed.
+    it "warns of TBD on every decision that reaches it: analysed, skipped or declined" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseTbdFixture, "--format", "json"]
+      placeholdersByDecision env `shouldBe`
+        [ ("`reads TBD through an import`", [tbdReason])
+        , ("`the helper`", [tbdReason])
+        , ("`reads TBD through a helper`", [tbdReason])
+        , ("`a number that reads TBD`", [tbdReason])
+        , ("`reads TBD and a refusal in numbers`", [tbdReason])
+        ]
+      declinedByDecision env `shouldBe` [("`reads TBD and a refusal in numbers`", ["the lib number is not modelled"])]
+      case [d | (nm, d) <- decisionObjects env, nm == "`a number that reads TBD`"] of
+        [d] -> do
+          objField d "analysed" `shouldBe` Just (Bool False)
+          objField d "declined" `shouldBe` Nothing
+        other -> expectationFailure ("expected one entry for the number rule, got " ++ show (length other))
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "decisions" `shouldBe` Just (Number 5)
+          objField summ "analysed" `shouldBe` Just (Number 3)
+          objField summ "skipped" `shouldBe` Just (Number 2)
+          objField summ "declined" `shouldBe` Just (Number 1)
+          objField summ "placeholders" `shouldBe` Just (Number 5)
+        Nothing -> expectationFailure "expected a summary"
+      Output _ text0 _ <- runL4 bin ["verify", verifyRefuseTbdFixture]
+      let text = filter (/= '\r') text0
+      length (filter ("    warning: reaches a placeholder (TBD)" `isInfixOf`) (lines text)) `shouldBe` 5
+
+    -- TBD is the prelude's when `l4` reads the prelude built into it, or one in a
+    -- checkout's jl4-core/libraries; a prelude it loads from another directory is
+    -- not recognised, so its TBD is an ordinary refusal and the rule is declined,
+    -- with TBD's reason, and not warned of as a placeholder. The same file under
+    -- the built-in prelude is the control.
+    it "does not recognise a prelude loaded from another directory: its TBD is an ordinary refusal" $
+      withSystemTempDirectory "l4-verify-libcopy" \dir -> do
+        absDir <- makeAbsolute dir
+        let libcopy = absDir </> "libcopy"
+        createDirectoryIfMissing True libcopy
+        copyFile (".." </> "jl4-core" </> "libraries" </> "prelude.l4") (libcopy </> "prelude.l4")
+        copyFile verifyRefuseTbdOnlyFixture (absDir </> "tbd-only.l4")
+        parentEnv <- getEnvironment
+        let copyEnv = ("JL4_LIBRARY_PATH", libcopy) : filter ((/= "JL4_LIBRARY_PATH") . fst) parentEnv
+            builtInEnv = filter ((/= "JL4_LIBRARY_PATH") . fst) parentEnv
+            decode out = case eitherDecode (BSL8.fromStrict (TE.encodeUtf8 (T.pack out))) of
+              Right v -> pure v
+              Left err -> expectationFailure ("JSON parse failed: " ++ err ++ "\nstdout:\n" ++ out) >> error "unreachable"
+        Output _ copied _ <- runL4WithEnv (Just copyEnv) bin ["verify", absDir </> "tbd-only.l4", "--format", "json"]
+        envCopy <- decode copied
+        declinedByDecision envCopy `shouldBe` [("`reads TBD`", [tbdReason])]
+        placeholdersByDecision envCopy `shouldBe` []
+        Output _ builtIn _ <- runL4WithEnv (Just builtInEnv) bin ["verify", absDir </> "tbd-only.l4", "--format", "json"]
+        envBuiltIn <- decode builtIn
+        declinedByDecision envBuiltIn `shouldBe` []
+        placeholdersByDecision envBuiltIn `shouldBe` [("`reads TBD`", [tbdReason])]
+        lookup "`reads TBD`" (findingsByDecision envBuiltIn) `shouldBe` Just []
+
+    -- A rule that may refuse is declined only if it would have been analysed. One
+    -- too large for --max-nodes keeps that reason, and so does a clause group the
+    -- ladder cannot break down, though each may refuse.
+    it "keeps the reason a rule that may refuse could not be analysed for, and does not decline it" $ do
+      let reasonOf nm env = case [d | (n, d) <- decisionObjects env, n == nm] of
+            [d] -> case objField d "reason" of
+              Just (String t) -> (objField d "analysed", objField d "declined", T.unpack t)
+              _ -> (objField d "analysed", objField d "declined", "")
+            _ -> (Nothing, Nothing, "")
+      big <- jsonEnvelope bin ["verify", verifyRefuseFixture, "--format", "json", "--max-nodes", "3"]
+      declinedByDecision big `shouldBe` []
+      let (bigAnalysed, bigDeclined, bigReason) = reasonOf "combo" big
+      (bigAnalysed, bigDeclined) `shouldBe` (Just (Bool False), Nothing)
+      bigReason `shouldSatisfy` ("exceeds --max-nodes=3" `isInfixOf`)
+      clauses <- jsonEnvelope bin ["verify", verifyRefuseClausesFixture, "--format", "json"]
+      declinedByDecision clauses `shouldBe` []
+      let (clAnalysed, clDeclined, clReason) = reasonOf "`flag is set`" clauses
+      (clAnalysed, clDeclined) `shouldBe` (Just (Bool False), Nothing)
+      clReason `shouldSatisfy` ("not broken down into questions" `isInfixOf`)
 
     -- A refusal two imports away. The file imports `verify-refuse-mid`, which
     -- imports `verify-refuse-lib`, where the REFUSE is: no module the file imports
@@ -9061,6 +9148,10 @@ tooLongCalleeSource = unlines $
     <> [ "DECIDE bigrule m k IS FALSE", ""
        , "GIVEN p IS A MAYBE NUMBER", "      q IS A MAYBE NUMBER", "      f IS A BOOLEAN", "GIVETH A BOOLEAN"
        , "DECIDE caller p q f IS bigrule p q OR f" ]
+
+-- | The reason of the prelude's @TBD@.
+tbdReason :: String
+tbdReason = "TBD: this rule has not been written yet"
 
 -- | Each decision object in an @l4 verify@ JSON envelope, with its name, in
 -- report order.

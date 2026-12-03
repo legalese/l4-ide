@@ -268,8 +268,13 @@ spec = do
       mods <- checkedModules [] ("IMPORT prelude" : "" : feeInYear [] "TBD")
       rule <- decideNamed "rule" mods
       refusalReasons mods rule `shouldBe` Set.singleton tbdReason
-    it "sets apart nothing when nothing is given to set apart" do
+    it "sets nothing apart when the recogniser does not know the prelude: its TBD is an ordinary refusal" do
+      mods <- checkedModules [] ("IMPORT prelude" : "" : feeInYear [] "TBD")
+      rule <- decideNamed "rule" mods
+      let r = refusalReasonsApart (placeholderDefinitions (const Nothing) mods) mods rule
+      (r.reasons, r.apart) `shouldBe` (Set.singleton tbdReason, Set.empty)
+    it "sets apart nothing when nothing is given to set apart: every reason, TBD's too, is a reason" do
       mods <- checkedModules [] ("IMPORT prelude" : "" : feeInYear oldFeeRefuses "IF y < 0 THEN TBD ELSE `the old fee`")
       rule <- decideNamed "rule" mods
       let r = refusalReasonsApart Set.empty mods rule
-      (r.reasons, r.apart) `shouldBe` (refusalReasons mods rule, Set.empty)
+      (r.reasons, r.apart) `shouldBe` (Set.insert tbdReason oldFee, Set.empty)

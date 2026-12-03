@@ -152,11 +152,19 @@ refusalReasonsApart setApart mods = reasonsOf
     in go (seen <> named) acc' ([b | u <- Set.toList followed, Just b <- [Map.lookup u bodies]] <> es)
 
 -- | The definitions that stand for a rule not yet written, to set apart for R7
--- ('refusalReasonsApart'): the top-level definition named @TBD@ in the module
+-- ('refusalReasonsApart'): the top-level definition named @TBD@ in a module
 -- that @library@ says is the library file @prelude.l4@ (@L4.Cycles.libraryFile@,
--- or @apiLibraryFile@ for the API's pipeline). Recognised by what it is and
--- where it is defined: a @TBD@ of a project's own, or a @REFUSE@ written with
--- the same words as the prelude's, is a refusal like any other.
+-- or @apiLibraryFile@ for the API's pipeline).
+--
+-- The test is a definition's name and the library its module is loaded from,
+-- not its body. So a @TBD@ of a project's own, and a @REFUSE@ written with the
+-- same words as the prelude's, are refusals like any other. A prelude that
+-- @library@ does not recognise has no placeholders, so its @TBD@ is an ordinary
+-- refusal, and the rule that reaches it is declined: @libraryFile@ recognises
+-- only the copy compiled into the binary and a path under
+-- @/jl4-core/libraries/@, so a copy of the libraries that @JL4_LIBRARY_PATH@
+-- names elsewhere, or the data directory's, is not one. A module that @library@
+-- does recognise is trusted as the prelude by its path, whatever its body says.
 placeholderDefinitions :: (NormalizedUri -> Maybe Text) -> [Module Resolved] -> Set Unique
 placeholderDefinitions library mods =
   Set.fromList
