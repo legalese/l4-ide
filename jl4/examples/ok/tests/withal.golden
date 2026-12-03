@@ -1,0 +1,79 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+withal.l4:24:1-20:
+  Paint OF Red, NOTHING, "plain", FALSE, 2
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
+withal.l4:25:1-29:
+  Red
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+withal.l4:26:1-27:
+  NOTHING
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+withal.l4:27:1-28:
+  "plain"
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+withal.l4:28:1-27:
+  FALSE
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+withal.l4:29:1-28:
+  2
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
+withal.l4:33:1-118:
+  assertion satisfied
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
+withal.l4:34:1-53:
+  assertion satisfied
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
+withal.l4:35:1-72:
+  assertion satisfied
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
+withal.l4:38:1-59:
+  assertion satisfied
+withal.l4:39:1-54:
+  assertion satisfied
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
+withal.l4:47:1-43:
+  assertion satisfied
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
+withal.l4:52:1-86:
+  assertion satisfied
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
+withal.l4:59:1-50:
+  assertion satisfied
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+withal.l4:60:1-48:
+  assertion satisfied
+withal.l4:61:1-46:
+  assertion satisfied
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+withal.l4:72:1-38:
+  assertion satisfied
+  NOTE: weight took its default 3 (declared at withal.l4:69:36-37)
+withal.l4:73:1-40:
+  assertion satisfied
+  NOTE: baked took its default TRUE (declared at withal.l4:70:37-41)
+withal.l4:82:1-35:
+  assertion satisfied
+withal.l4:88:1-24:
+  assertion satisfied

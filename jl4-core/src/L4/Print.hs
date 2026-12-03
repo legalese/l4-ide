@@ -740,6 +740,11 @@ instance LayoutPrinterWithName a => LayoutPrinter (Decide a) where
         <> [ "@nonassertable"
            | Just _ <- [Optics.view annNonassertable ann]
            ]
+        -- And for @ends-because: the reason is the author's, and a re-print
+        -- that dropped it would leave a definition vouched for by nobody.
+        <> [ endsBecauseLine eb
+           | Just eb <- [Optics.view annEndsBecause ann]
+           ]
         <> case writtenClauses ann appForm expr of
           -- A multi-clause group prints as the clauses the drafter wrote. Its
           -- tree is what they compile to, and that names things the desugarer
@@ -768,6 +773,14 @@ instance LayoutPrinterWithName a => LayoutPrinter (Decide a) where
             , "DECIDE" <+> printWithLayout appForm <+> "IS"
             , indent 2 (printWithLayout expr)
             ]
+
+-- | The line @\@ends-because <reason>@ a definition is printed under.
+endsBecauseLine :: EndsBecause -> Doc ann
+endsBecauseLine eb
+  | Text.null reason = "@ends-because"
+  | otherwise = "@ends-because" <+> pretty reason
+  where
+    reason = getEndsBecauseReason eb
 
 -- | The clauses of a multi-clause group, printed from the AST: each clause's
 -- patterns from the clause matrix the parser kept ('PmMatrix'), in which
@@ -1031,10 +1044,44 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     App        _ n es -> printWithLayout n <> case es of
       [] -> mempty
       exprs@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
+    -- A named argument the checker ADDED from a TYPICALLY default
+    -- ('DefaultFill') is not part of what the author wrote, and printing it
+    -- would turn the default into an explicit value: the module re-checked from
+    -- this text (@l4 batch@ re-emits one) would no longer take the default, and
+    -- so could not report that it did.
+    --
+    -- A @WITH@ always writes at least one argument (the parser reads a list of
+    -- one or more), so a named application with NONE written is the other
+    -- spelling: @T WITHAL@, which the parser leaves with an empty list and the
+    -- checker fills with every field's default. It prints as it was written.
+    -- Bare @T@ would be the constructor itself, a different expression, so
+    -- this is a correctness path for @l4 batch@ and the REPL, which print a
+    -- module and run it again.
     AppNamed   _ n namedExpr _ ->
-          printWithLayout n
-      <+> "WITH"
-      <+> align (vcatHard (fmap printWithLayout namedExpr))
+      case filter (not . isDefaultFill) namedExpr of
+        []      -> printWithLayout n <+> "WITHAL"
+        [one]   -> printWithLayout n <+> "WITH" <+> printWithLayout one
+        -- Several arguments print on ONE line, comma-separated, except that a
+        -- value which breaks lines itself (such as CONSIDER, LET, WHERE or
+        -- BRANCH) still does.
+        -- They used to print one to a line, aligned under the first, and that
+        -- text fails to re-parse in one place: a directive whose bracketed
+        -- multi-line WITH is followed by an operator that continues the
+        -- directive's top-level expression, as in
+        -- @#ASSERT (f WITH a IS 1 / b IS 2) EQUALS 3@ with the arguments on two
+        -- lines (smucclaw/l4-ide#1091). The directive reader parses such an
+        -- operator only on the line the directive started on, or after a
+        -- continuation marker ('L4.Parser.singleLineExpressionCont').
+        -- Where a value does break lines, that directive still fails to
+        -- re-parse: that is the parser half of #1091, not touched here.
+        -- The printer does not know whether it sits in a directive, so it
+        -- prints this way everywhere. A value that has an open tail of its own,
+        -- such as a comma list, is bracketed so that the comma after it is this
+        -- list's.
+        written ->
+              printWithLayout n
+          <+> "WITH"
+          <+> hsep (punctuate comma (fmap printNamedArgument written))
     IfThenElse _ cond then' else' ->
       -- Use single-line format to avoid layout/indentation issues when re-parsing
       "IF" <+> parensIfNeeded cond
@@ -1517,12 +1564,25 @@ instance LayoutPrinterWithName a => LayoutPrinter (NamedExpr a) where
     MkNamedExpr _ name e ->
       printWithLayout name <+> "IS" <+> printWithLayout e
 
+-- | One argument of a @WITH@ list that shares a line with the others
+-- ('printWithLayout' of an 'AppNamed'): the value is bracketed when its own
+-- rendering is open-tailed ('parensIfOpenTailed').
+printNamedArgument :: LayoutPrinterWithName a => NamedExpr a -> Doc ann
+printNamedArgument = \ case
+  MkNamedExpr _ name e ->
+    printWithLayout name <+> "IS" <+> parensIfOpenTailed e
+
 -- | Print a LocalDecl in LET context (without DECIDE keyword and without type signature)
 -- Uses "BE" as the binding keyword in honour of The Beatles' "Let It Be"
 printLetBinding :: LayoutPrinterWithName a => LocalDecl a -> Doc ann
 printLetBinding = \ case
-  LocalDecide _ (MkDecide _ _tySig appForm expr) ->
-    Prettyprinter.group $ printWithLayout appForm <+> "BE" <+> Prettyprinter.align (printWithLayout expr)
+  LocalDecide _ (MkDecide dann _tySig appForm expr) ->
+    let binding = Prettyprinter.group $ printWithLayout appForm <+> "BE" <+> Prettyprinter.align (printWithLayout expr)
+    in case Optics.view annEndsBecause dann of
+      -- The one annotation a LET binding keeps: a printed module must not
+      -- drop a reason its author wrote (see the 'Decide' instance).
+      Just eb -> vcatHard [endsBecauseLine eb, binding]
+      Nothing -> binding
   LocalAssume _ t -> printWithLayout t
 
 instance LayoutPrinterWithName a => LayoutPrinter (LocalDecl a) where
@@ -2148,6 +2208,14 @@ formatDateTimeIso utc tzName =
 tryLoadTZPure :: Text -> Maybe TZ.TZ
 tryLoadTZPure name = unsafePerformIO $ tryLoadTZ (Text.unpack name)
 {-# NOINLINE tryLoadTZPure #-}
+
+-- | The zone an IANA name stands for, when the name is one the time zone
+-- database lists, spelt exactly as it lists it (@Asia/Singapore@, not
+-- @asia/singapore@). Unlike 'tryLoadTZ' it opens no file, and it reads the
+-- copy of the database compiled into the binary, so a name that arrives in
+-- input text cannot name a path: @../../etc/hosts@ is not in the list.
+knownTZ :: Text -> Maybe TZ.TZ
+knownTZ name = TZAll.tzByLabel <$> TZAll.fromTZName (TE.encodeUtf8 name)
 
 -- | Load a timezone by its IANA name; 'Nothing' if the name is unknown.
 --

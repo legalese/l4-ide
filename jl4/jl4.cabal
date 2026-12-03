@@ -78,6 +78,7 @@ executable l4
     L4.Cli.Export
     L4.Cli.Format
     L4.Cli.Install
+    L4.Cli.Lint
     L4.Cli.Lts
     L4.Cli.Nlg
     L4.Cli.OpenFisca
@@ -121,7 +122,6 @@ executable jl4-schema
     jl4-lsp,
     aeson-pretty,
     bytestring,
-    containers,
     directory,
     lsp-types,
     optparse-applicative,
@@ -182,12 +182,16 @@ test-suite l4-cli-test
     CliTest.Catala
     CliTest.Common
     CliTest.Coverage
+    CliTest.Deploy
     CliTest.DmnBpmn
     CliTest.Docassemble
     CliTest.Ledger
+    CliTest.Lint
     CliTest.Explore
+    CliTest.RunImported
     CliTest.JsonDecode
     CliTest.SiblingReads
+    CliTest.WithOverride
     CliTest.OpenFisca
     CliTest.Prove
     CliTest.Yscript
@@ -205,9 +209,11 @@ test-suite l4-cli-test
     directory,
     filepath,
     hspec,
+    http-types,
     jl4-core,
     lsp-types,
     process,
     temporary,
     text,
-
+    wai,
+    warp,

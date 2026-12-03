@@ -11,7 +11,7 @@ One area of the phrasebook. The index, the preamble and the other ten areas are 
 
 > `s 28(2) — "Subsection (1) shall not apply where the grantee is the Public Trustee or a trust company."`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2715`
+> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2716`
 
 **It is doing** switching something off — and the scale matters. A whole Act (a gate consulted
 first), one section (an outcome the caller must handle), one duty (an exemption), or one limb of a
@@ -19,7 +19,7 @@ calculation.
 
 **Write**, for a duty, the duty **not arising at all**. "s 28(2) is an exemption from the duty
 [capitals in the original], not a permission to omit it, so it is encoded by the duty not arising at
-all rather than by a `MAY`" (`:2716-2717`).
+all rather than by a `MAY`" (`:2717-2718`).
 
 ```l4
 @ref Probate and Administration Act 1934 s 28(1), s 28(2)
@@ -126,8 +126,8 @@ five more sites in that file). Every occurrence in `regcf.l4` is of that kind. T
 operator does appear, in the succession files, and there it is handled by technique 3 above: the
 override is written into the **name** of the rule — `` `s 8(3) — probate may be granted to one or
 more of the persons so appointed, subject to section 6` ``
-(`jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:898`), whose first
-rung carries the words themselves as an inert string, `"Subject to section 6,"` (`:899`). Read which
+(`jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:899`), whose first
+rung carries the words themselves as an inert string, `"Subject to section 6,"` (`:900`). Read which
 one you have before encoding it.
 
 **Not** an override of a refusal. A "subject to" provision overrides a **conclusion**; a refusal is
@@ -148,7 +148,7 @@ X applies".
 
 > `s 5A(1): "This section applies where — (a) the court makes an order under section 5 (called in this section the access order) giving a person (X) access to a child; and (b) the order is breached by the person (Y) who is required by the order to give X access to the child."`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/guardianship-of-infants-act.l4:587-592`
+> — `jl4/examples/canon/sg/succession/cleanroom/guardianship-of-infants-act.l4:588-593`
 
 **It is doing** stating the facts that have to hold before the provision has anything to say.
 Statutory "where" is almost always "if": it introduces a condition, not a place and not a scope.
@@ -536,7 +536,7 @@ readings through decided cases in which the same court read the same word both w
 
 > `s 5A(6): "In respect of a breach of an access order, X may do either, but not both, of the following: (a) make an application under subsection (2); (b) bring proceedings to punish Y for contempt of court in respect of that breach."`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/guardianship-of-infants-act.l4:685`
+> — `jl4/examples/canon/sg/succession/cleanroom/guardianship-of-infants-act.l4:686`
 
 **It is doing** two different things depending on the three words after "either". Bare "either … or"
 is ordinary inclusive disjunction — write `OR` and stop. "Either, but not both" is an **election**:
@@ -563,7 +563,7 @@ DECIDE `X has kept within the election permitted by section 5A(6)` IF
 ```
 
 The corpus calls this `"THE ONE GENUINE EXCLUSIVE CHOICE IN THE ACT … Four states, not two booleans"`
-(`guardianship-of-infants-act.l4:686-687`). "Both … and" is the mirror image and needs nothing
+(`guardianship-of-infants-act.l4:687-688`). "Both … and" is the mirror image and needs nothing
 special: it is `AND`.
 
 **Write** the enumeration in the source's own order, and give the "neither" state a name. A drafter
@@ -573,7 +573,7 @@ encoding that cannot express "neither" has decided that question by accident.
 **Not** two independent booleans. Both flags set is then an ordinary value of the record, `OR` over
 them answers `TRUE`, and nothing anywhere in the file says the section forbids it — "a pair of
 independent flags would let a reader think the section merely prefers one route"
-(`guardianship-of-infants-act.l4:688-689`).
+(`guardianship-of-infants-act.l4:689-690`).
 
 **See** [drafting-patterns.md](../drafting-patterns.md), "Total enum over `MAYBE` — where the source
 names the absent case", for the same move applied to outcomes;

@@ -351,7 +351,20 @@ nameOf = nameToText . getOriginal
 -- one spelling (a shadowed name, the same name in two modules) get @#2@, @#3@
 -- … after the second, so the script never conflates them.
 symbolFor :: Text -> Resolved -> L Text
-symbolFor prefix r = do
+symbolFor = symbolWith escapeName "#"
+
+-- | A constructor's symbol, which is always a simple symbol inside its bars,
+-- so that its tester can name it bare ('constructorTester'): the name is
+-- spelled by 'simpleName', and a second constructor of one spelling (the same
+-- choice name in two types) gets @_2@, @_3@ … instead of @#2@. Where a
+-- character's spelling begins in 'simpleName''s output, @_@ is followed by
+-- @_@ or @u@, never by a digit, so the suffix cannot be read as part of a
+-- name and cannot collide with one.
+constructorSymbolFor :: Resolved -> L Text
+constructorSymbolFor = symbolWith simpleName "_" "l4C_"
+
+symbolWith :: (Text -> Text) -> Text -> Text -> Resolved -> L Text
+symbolWith spell sep prefix r = do
   st <- get
   let u = getUnique r
   case Map.lookup u st.lsSymbols of
@@ -359,8 +372,10 @@ symbolFor prefix r = do
     Nothing -> do
       let spelling = prefix <> nameOf r
           n = Map.findWithDefault 0 spelling st.lsSpellings + 1
-          -- '#' is escaped inside a name, so the suffix cannot collide with one
-          s = "|" <> prefix <> escapeName (nameOf r) <> (if n == 1 then "" else "#" <> Text.pack (show n)) <> "|"
+          -- the suffix cannot be read as part of a spelled name: '#' never
+          -- occurs in 'escapeName''s output, and in 'simpleName''s an '_'
+          -- where a character's spelling begins is never followed by a digit
+          s = "|" <> prefix <> spell (nameOf r) <> (if n == 1 then "" else sep <> Text.pack (show n)) <> "|"
       put st { lsSymbols = Map.insert u s st.lsSymbols
              , lsSpellings = Map.insert spelling n st.lsSpellings }
       pure s
@@ -401,7 +416,7 @@ datatypeSort env r (MkDeclare _ (MkTypeSig _ (MkGivenSig _ tparams) _) _ td) = d
     -- registered before the fields are sorted, so a recursive type terminates
     modify \st -> st { lsTypes = Map.insert u [] st.lsTypes, lsTypeOrder = u : st.lsTypeOrder }
     defs <- for cs \(c, fs) -> do
-      csym <- symbolFor "l4C_" c
+      csym <- constructorSymbolFor c
       fsorts <- for fs \(MkTypedName _ f ty _ computed) -> do
         when (isJust computed) $
           refuse ("out of fragment: the computed field `" <> nameOf f <> "` of `" <> nameOf r <> "`")
@@ -530,7 +545,7 @@ lowerExpr env cx = \case
             -- a field read on the wrong constructor of a multi-constructor type raises
             let tester = case ctors of
                   [_] -> tru
-                  _   -> SList [SList [Atom "_", Atom "is", Atom cd.cdSymbol], te.val]
+                  _   -> constructorTester cd.cdSymbol te.val
                 fieldDef = case te.fdefs of
                   Just (c, fds) | c == cd.cdSymbol, i < length fds -> sAnd [te.hdef, fds !! i]
                   Just _ -> fls
@@ -628,7 +643,7 @@ lowerPattern env s srt' = \case
           when (length subs /= length cd.cdFields) $ refuse "out of fragment: a constructor pattern of the wrong arity"
           let test = case ctors of
                 [_] -> tru
-                _   -> SList [SList [Atom "_", Atom "is", Atom cd.cdSymbol], s]
+                _   -> constructorTester cd.cdSymbol s
           inner <- for (zip3 subs cd.cdSelectors cd.cdFields) \(p, sel, fs) ->
             lowerPattern env (SList [Atom sel, s]) fs p
           pure (sAnd (test : map fst inner), concatMap snd inner)

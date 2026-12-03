@@ -187,9 +187,9 @@ export type State = "live" | "inert" | "dead" | "eliminable";
  * are load-bearing:
  *
  * 1. **Collapse at the eliminator, never in the data.** The grounded reading drives
- *    CONDUCTION (energize / lamps / `complete`) only. Render state — box ink, the
- *    open-contact break — keeps reading the honest three-valued evaluation, so an
- *    assumed atom still draws grey-and-unbroken, never as a tested-and-false contact.
+ *    CONDUCTION (energize / lamps / `complete`) only. Render state — box ink — keeps
+ *    reading the honest three-valued evaluation, so an assumed atom still draws grey,
+ *    never as a tested-and-false contact.
  *    §25.4 reads N/A off exactly that ink, and a grounding switch must not forge it.
  * 2. **It defaults for silence; it never overrules speech.** Grounding applies only
  *    where the source said nothing. An L4 author who wrote `holds p` in one clause and
@@ -229,6 +229,24 @@ export type ConnectiveStyle =
   | "above-wire"
   | "below-wire"
   | "straddle-wire";
+
+/**
+ * Word-wrap the label of a LEAF box (`ViewSpec.leafWrap`, DESIGN §28). Off unless a caller
+ * sets it, because a statute's own words make long labels and a box is as wide as its label.
+ *
+ *  - `maxTextWidth` — the widest a line of the label may be, in the units of the injected
+ *    `TextMetrics` (pixels for the SVG target). A label whose whole text is no wider than
+ *    this is left exactly as it was.
+ *  - `maxLines` — the most lines the label may take. A label that will not fit in that many
+ *    lines under `maxTextWidth` still takes that many, with the widest line as narrow as
+ *    the words allow, and the box is wider than `maxTextWidth` by as much as it takes: no
+ *    word is ever dropped and no ellipsis is drawn. A word is never split: one wider than
+ *    `maxTextWidth` stays whole, and the box is at least as wide as that word.
+ */
+export interface LeafWrap {
+  readonly maxTextWidth: number;
+  readonly maxLines: number;
+}
 
 export interface ViewSpec {
   readonly foldSet: ReadonlySet<NodeId>;
@@ -292,8 +310,7 @@ export interface ViewSpec {
   /**
    * Draw the decision's own NAME as a terminal box immediately before the sink,
    * so the diagram reads the way a Layman Allen normalised diagram does: leftmost
-   * node the subject, rightmost node the consequent (Woon, *Essential Criminal
-   * Law* ch 8 — "Offender" at the left margin, "Commits Robbery" at the right).
+   * node the subject, rightmost node the consequent.
    *
    * Default **false**, and that is the whole reason this is a knob rather than a
    * change: every existing figure, golden and test keeps its current geometry.
@@ -311,6 +328,17 @@ export interface ViewSpec {
    *    head. Say so wherever both are published together.
    */
   readonly headAsSink: boolean;
+  /**
+   * Wrap the label of a LEAF box onto several lines (`LeafWrap`, DESIGN §28). Absent by
+   * default, and that is the whole reason this is a knob rather than a change: with it
+   * unset every figure, golden and test keeps its current geometry, byte for byte.
+   *
+   * Only boxes with role `leaf` wrap. A folded group's placeholder, the decision's own box,
+   * a call panel's name, the text of a connective and a NOT's label draw as they always did.
+   * A substrate whose geometry sets `Geometry.LEAF_WRAP` to `false` (the character grid)
+   * ignores it.
+   */
+  readonly leafWrap?: LeafWrap;
 }
 
 export function defaultViewSpec(partial: Partial<ViewSpec> = {}): ViewSpec {
@@ -328,6 +356,8 @@ export function defaultViewSpec(partial: Partial<ViewSpec> = {}): ViewSpec {
     grounding: partial.grounding ?? "none",
     respectDefaults: partial.respectDefaults ?? true,
     headAsSink: partial.headAsSink ?? false,
+    // no key at all when unset: a default ViewSpec is the object it always was
+    ...(partial.leafWrap ? { leafWrap: partial.leafWrap } : {}),
   };
 }
 
@@ -380,6 +410,16 @@ export type ScenePrim =
       folded?: boolean;
       /** riding a TYPICALLY presumption (DESIGN §22) — render fine-dashed/tentative. */
       tentative?: boolean;
+      /**
+       * This leaf is the negand of a NOT drawn IMMEDIATELY round it (DESIGN §21): the NOT's
+       * bubble sits on the leaf's own output wire, so the leaf's value reaches the rest of
+       * the circuit only through the inversion. Set by `layout` on that one case and absent
+       * everywhere else (a leaf deeper inside a negated group, a folded group under a NOT,
+       * the outer NOT of a double negation, which marks nothing: the inner NOT marks its
+       * own leaf), so a scene with no such NOT is exactly what it was. Nothing in the
+       * ASCII or Mermaid carriers reads it.
+       */
+      negated?: true;
       act?: ClickAct;
     }
   | {
@@ -389,6 +429,38 @@ export type ScenePrim =
       state: State;
       act?: ClickAct;
       flow?: Flow;
+      /**
+       * Only on the wire from a negated leaf (`box.negated`) to its NOT's bubble: the flow of
+       * the wire on the far side of that bubble, i.e. what the NOT passes on. `flow` on this
+       * wire is the leaf's OWN conduction (so a false leaf under a NOT draws it `open`, as
+       * it always has); `onward` is the current that, through the NOT, reaches the bubble and
+       * keeps going. A renderer that wants to show the current arriving at the bubble draws
+       * the stronger of the two. Absent when current flow is off and everywhere else.
+       */
+      onward?: Flow;
+      /**
+       * Set together with `onward` and nowhere else: the id of the negated leaf this wire
+       * leaves, which is also the id of its box. It lets a renderer ask what the box says
+       * (its value, so its ink) when it draws the wire that carries the NOT's current on.
+       */
+      leaf?: NodeId;
+      /**
+       * Only on a connector between two elements of a series, and only when its `flow` is
+       * `streamer` for one reason alone: the box it runs INTO is a plain TRUE leaf, which
+       * conducts on its own, while the wire carries no current from its source side: it
+       * comes out of a leaf box or a NOT that passes nothing (a leaf that is FALSE or
+       * unanswered, a NOT that does not conduct; the leader did not get through it and it
+       * does not conduct on its own), with only inert text between that element and the box
+       * if anything. The box's thick line is then the one mark of its local closure. A wire
+       * out of a group, a fold or an implication is not tagged, and nor is one into a
+       * box that is a NOT, a group or a fold. `flow` is
+       * unchanged, so every carrier that does not read this field (the ASCII carrier, the ink
+       * theme, the outline look) draws what it always drew; the weight look
+       * draws the wire as an open one. Absent everywhere else and when current display is off
+       * (that it is a tag and not a change of `flow`: decided by Claude 2026-11-30, pending
+       * Meng's review).
+       */
+      unfed?: true;
     }
   /** cubic Bézier connector (DESIGN §17a) — the organic fan from a group's port to
    *  each rung, contrasting the rectilinear boxes. Horizontal tangents at both ends. */
@@ -406,17 +478,11 @@ export type ScenePrim =
   | {
       kind: "glyph";
       at: Pt;
-      role: "open-contact" | "power-terminal" | "inverter" | "changeover";
-      /** For `open-contact` only: whose break is this? A `dead` break is a settled fact
-       *  and draws in the firm dead ink; an `eliminable` one is a ghost (DESIGN §15.1).
-       *  Absent ⇒ ghost, the pre-existing behaviour. */
-      state?: State;
-      /** …and is the FALSITY itself only presumed (DESIGN §22)? A `TYPICALLY FALSE` leaf
-       *  really is false and really does break the circuit, so it earns a break — but a
-       *  rebuttable one. Takes §22's fine dash, matching the box it hangs off: the closure
-       *  side is already softened this way, and a break is just closure with the sign
-       *  flipped. Without this, a presumed-false contact reports as firmly as a tested one. */
-      tentative?: boolean;
+      /** There is no open-contact (break) role: a dead element is told by its ink, and an
+       *  eliminable one by its dash and, on a leaf or folded group, its tag; neither draws a
+       *  break (Meng, 2026-11-27: "the colour should be sufficient to indicate that the
+       *  current stops", then "get rid of the open switch on the eliminable too"). */
+      role: "power-terminal" | "inverter" | "changeover";
       /** For `inverter` only: the NOT's OUTPUT value, so the bubble can be filled with it —
        *  green when the negand is false (the NOT conducts), the mild red when the negand is
        *  true, plain when unknown (Meng, 2026-10-05). Read from the honest three-valued
@@ -486,6 +552,17 @@ export type ScenePrim =
        *  used by renderers for click targets and FLIP matching. */
       id?: NodeId;
       act?: ClickAct;
+      /**
+       * Only on the label of a leaf box that `ViewSpec.leafWrap` broke onto several lines
+       * (DESIGN §28), and nowhere else: the lines, top to bottom, which joined by single
+       * spaces are `text` with its runs of whitespace made one space (the whole label stays
+       * in `text`, so a carrier that does not read
+       * `lines` draws the label on one line, as it always did). `at` is the centre of the
+       * block, the box's own centre, and `pitch` is the distance between two lines'
+       * baselines, the injected metrics' line height. Set together with `pitch`.
+       */
+      lines?: readonly string[];
+      pitch?: number;
     };
 
 export interface Scene {

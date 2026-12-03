@@ -43,7 +43,11 @@ GIVETH A DEONTIC Party Action
 - A plain deadline counts from the moment its rule becomes active: from the start time for the first rule, from the event that completed the rule before it for a rule after `HENCE`, and from the moment the rule before it failed (its missed deadline) for a rule after `LEST`, not from the later event that brought the failure to light. Above, the buyer confirms at 10, so the seller must deliver by 15. [When the next clock starts](#when-the-next-clock-starts) has the `LEST` case.
 - To count from something else, anchor the deadline with `OF` ([below](#anchoring-a-deadline-with-of)), or name a date with [`BEFORE`](#before).
 - As events are read, the time left shrinks: after an event at 12, what was `WITHIN 14` from 0 has 2 left.
-- A rule without `WITHIN` has no deadline. It waits for its action however long it takes, and time alone never takes it to `LEST`.
+- A rule without `WITHIN` (or [`BEFORE`](#before)) has no deadline.
+  It waits for its action however long it takes, and time alone never takes it to `LEST`.
+  So a `LEST` on a `MUST`, `DO` or `MAY` with no deadline can never be reached, and `l4 check` and the editor warn about it ([A LEST that can never be reached](../errors/README.md#lint-lest-without-deadline)): add a `WITHIN`, or remove the `LEST`.
+  A `MUST NOT` (or `SHANT`) is not warned about, because its `LEST` follows the forbidden act, deadline or not.
+  Under [`EVERY`](EVERY.md), a `WITHIN` on the `ONCE` or `UPON EACH` line is a deadline too.
 - L4 finds that a deadline has passed when it reads an event, or a `WAITUNTIL` (see [EVENT](EVENT.md)), with a later time. That event only shows that time has moved on: it is offered in turn to the rule that follows, so a late payment that is the first thing recorded can still discharge the `LEST` reparation it was written for.
 
 ### Anchoring a deadline with OF
@@ -238,7 +242,7 @@ Read as days, that boundary is the counting rule most statutes use: **the day yo
 
 Two neighbours of that rule are yours to write, not the language's:
 
-- **"Beginning with" the anchor day** (§ 187(2) BGB, and some contracts) counts the first day too, so fourteen days beginning with day 10 end on day 23: write `WITHIN 13 OF 10`.
+- **"Beginning with" the anchor day** (§ 187(2) BGB, and some contracts) counts the first day too, so fourteen days beginning with day 10 end on day 23: write `WITHIN 13 OF 10`. For a month the same advice goes wrong when the month has no such day (`add months` then uses the month's last day): `add months … MINUS 1` on 31 January 2027 gives 27 February, while a statute that counts a month from its start day (the Commonwealth rule, Cth s 2G, as the commons encoding `au-time-rules.l4` has it: the last day is the day before the corresponding day, or the end of the month if it has none) ends on 28 February, so use the named start-day function instead, such as `the last day of months counted straight to the corresponding day` in `subjects/au/_jurisdiction/library/au-time-rules.l4` in `legalese/commons`: L4 ships none, so copy that file beside your module, as its header says. (Ruled 2 December 2026, Time Units bench card U5.)
 - **Months, month-ends, business days and public holidays** are calendar questions, and the calendar belongs to a library rather than to `WITHIN`: compute the day with the date library and anchor on it (`WITHIN 0 OF <that day>`, or `BEFORE <that date>`). Numbers on their own are just days on the trace's clock.
 
 (Ruled 21 September 2026, EVERY bench card B6.)
@@ -484,6 +488,37 @@ GIVETH A DEONTIC Party Action
 ```
 
 The payment of 50 does not count; the payment of 150 fulfils the rule. Without `PROVIDED`, the condition is TRUE.
+
+### The time of the event: THE INSTANT
+
+Inside a `PROVIDED`, `THE INSTANT` is the time of the event being checked, a `NUMBER` on the same clock as the times in a `#TRACE`.
+It lets a condition depend on _when_ the act happened, not only on what it was.
+
+```l4
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF `pay invoice` HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Party Action
+`discounted payment` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF THE INSTANT <= 10 THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+
+#TRACE `discounted payment` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 12
+  PARTY Buyer DOES `pay invoice` 100 AT 13
+```
+
+The discounted 80 counts only if it arrives by day 10.
+At day 12 it does not, so the payment of 80 is skipped, and the payment of 100 at day 13 fulfils the rule.
+**Example file:** [the-instant-example.l4](the-instant-example.l4)
+
+What to know about it:
+
+- **It is the event's time, not the obligation's.** The obligation above was entered at 0, and the event came at 12; `THE INSTANT` is 12. For the time the obligation was entered, use `THE ARMING` (see [The anchor words as values](#the-anchor-words-as-values) above).
+- **It is only available inside a `PROVIDED`.** Written anywhere else, at the top level, in a `WHERE` of the rule (a `WHERE` inside the condition itself is part of it, and is fine), in a `HENCE` or `LEST`, as an anchor after `OF`, or in the body of a function, it is a check error that says so, because there is no event there for it to be the time of. To use it in a function, pass it in: `PROVIDED late THE INSTANT`, where `late` takes a number.
+- **It is not `NOW`.** `NOW` is the computer's own clock at the moment the program runs, and so are `TODAY` and `CURRENTTIME`; a `PROVIDED` that reads any of them gets a warning. `THE INSTANT` is a time in the contract's own timeline, so the same trace gives the same answer however and whenever it is run.
 
 ## Action patterns: reference or wildcard
 

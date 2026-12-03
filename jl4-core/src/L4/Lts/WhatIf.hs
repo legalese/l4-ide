@@ -62,9 +62,15 @@ module L4.Lts.WhatIf
     Rig (..)
   , Trace (..)
   , tracesOf
+  , decidesOf
+  , ruleNamed
+  , withoutDirectives
     -- * The position: the trace as written, replayed
   , Position (..)
+  , Pending (..)
   , position
+  , obligationsOf
+  , carryBreach
     -- * Hypotheticals
   , Hypothetical (..)
   , hypotheticalExpr
@@ -73,8 +79,24 @@ module L4.Lts.WhatIf
   , BoundAct (..)
   , BoundScope (..)
   , candidatesOf
+  , candidatesWith
   , tickPast
   , deadlineOf
+  , openingOf
+    -- * A deadline written as a name or an expression
+  , Closed (..)
+  , closedIn
+  , closedInWith
+  , literalOnly
+  , evalInModule
+  , outcomeValue
+  , RunRead (..)
+  , ModuleReads (..)
+  , moduleReads
+  , moduleReadsAtDefaults
+  , runReadRules
+  , reachableRules
+  , namesIn
     -- * The replay
   , whatIf
   , tryCandidate
@@ -90,6 +112,7 @@ module L4.Lts.WhatIf
   , Outcome (..)
   , EnabledSet (..)
   , enabledSet
+  , enabledSetWith
   , discharging
   , breaching
   , advancing
@@ -101,6 +124,7 @@ module L4.Lts.WhatIf
   , binderTypes
   , fillBinders
   , closedAction
+  , actionReads
   , openLocals
   , reifyExpr
   , reifyNF
@@ -113,8 +137,11 @@ import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
 import qualified Optics
+import Language.LSP.Protocol.Types (uriToFilePath)
+import System.FilePath (takeBaseName, takeFileName)
 
-import L4.Annotation (emptyAnno)
+import L4.Annotation (emptyAnno, rangeOf)
+import L4.Discharge (Binder (..), implicitSupplySites, sectionBinders)
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy
   ( EvalConfig
@@ -131,6 +158,7 @@ import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), StepOutcome 
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleOf)
 import L4.Lts.Marking
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
@@ -166,6 +194,260 @@ tracesOf (MkModule _ _ section) = sectionTraces section
       Section _ s -> sectionTraces s
       _ -> []
 
+-- | Every @DECIDE@ in a section and the sections under it, in source order.
+decidesOf :: Section Resolved -> [Decide Resolved]
+decidesOf (MkSection _ _ _ _ decls) = concatMap go decls
+  where
+    go = \ case
+      Decide _ d  -> [d]
+      Section _ s -> decidesOf s
+      _           -> []
+
+-- | The rule a @--contract NAME@ names, as a reference to it: a rule that takes
+-- no inputs, at the top level or under a @§@ heading at any depth. The name is
+-- matched as written, without backticks: @the tenancy@ finds @`the tenancy`
+-- MEANS …@. @l4 lts@ ("L4.Lts.List.freshTrace") and @l4 explore@
+-- ("L4.Lts.Explore.startNamed") both look a name up here, so they find the
+-- same rule, and refuse the same names in the same words
+-- (before smucclaw/l4-ide#1106 @l4 lts@ looked only at the top
+-- level and said "no top-level rule named …" of a rule under a @§@).
+--
+-- Rules in two sections: a bare name that more than one section defines is
+-- refused, each candidate listed by the spelling the language prints for it
+-- (@First.`the duty`@, 'TypeCheck.qualifiedOwner') and the line it is defined
+-- on, since two sections of one heading print alike, with the way to pick one
+-- (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings, option C0
+-- with a hint). Where every rule of the name is positively not a contract,
+-- the refusal gives each rule's type and line instead (below). A rule at the
+-- top level wins over rules of the name under a heading when they have the
+-- same type, as the language ranks a mention of it by nearness among rules of
+-- one type. A rule in a section with no heading is as near as a top-level
+-- rule (the section adds nothing to a qualified name), so two of them, or one
+-- beside a top-level rule, are refused too; where the rules are of one type
+-- the language calls the name ambiguous (ruled by Meng 2026-11-29, card S2:
+-- a rule in each of two sections, and root and section resolve as the
+-- language does). A top-level contract beside a number declared with @GIVETH@
+-- in a section with no heading is refused too, since both count as at the top
+-- level (below) and only one may, where the language takes the contract
+-- (decided by Claude 2026-11-30, pending Meng's review). A qualified
+-- spelling of @--contract@ itself is not built, and is to be ruled separately.
+--
+-- The rest is decided by Claude 2026-11-30, pending Meng's review, and is
+-- checked against the language (a @#TRACE NAME AT 0 WITH@ before the first
+-- section) shape by shape. It refuses more than the ruling does, never takes
+-- a rule the ruling would not, and is built so that anything it is unsure of
+-- is handed on as before or refused:
+--
+-- * One rule of the name is taken, as on unstable, unless the checker's type
+--   for it, after the checker's own expansion of a type synonym
+--   ('expandSynonyms'), is positively not a contract: a number, a text, a
+--   record, a function. Then it is refused, with its type and line, where
+--   unstable handed it to the evaluator. A type the checker left open is
+--   not evidence, and the rule is taken.
+-- * Several rules of the name are refused when every one is positively not
+--   a contract (each listed with its type and line), and when it is not so
+--   that all of the following hold: exactly one is at the top level (a
+--   section with no heading adds nothing to the path, so its rule counts as a
+--   top-level one; two rules at the top level outside any section were taken
+--   first, as on unstable, before this); every one declares its type with @GIVETH@, because the
+--   language reads a rule whose type is not yet inferred as matching any;
+--   every one is a contract; and every one has the same declared type as the
+--   language groups them by, its unexpanded type key ('TypeCheck.typeKey'),
+--   since the language ranks by nearness only among rules of one type
+--   (@doc/reference/syntax/sections.md@). Only then is the top-level one
+--   taken.
+-- * An imported rule of the name is not looked at: a local rule is taken
+--   where the language calls the mention ambiguous (a known limit, as on
+--   unstable).
+--
+-- This is the only lookup of a @--contract@ name. Its callers are @l4 lts@
+-- and @l4 explore@ ("L4.Cli.Lts", "L4.Cli.Explore"); the service, the MCP
+-- tools and the language server do not call it. It takes the checker's entity
+-- information, which holds each rule's type.
+--
+-- A rule under a @§@ whose heading has a @GIVEN@ is found too, and does take
+-- no inputs of its own: a section @GIVEN@ is an @ASSUME@ in that section
+-- ("L4.Desugar.desugarSectionGivens"), not an input the rule is applied to.
+ruleNamed :: EntityInfo -> Module Resolved -> Text -> Either Text (Expr Resolved)
+ruleNamed info (MkModule _ _ section) wanted =
+  case candidates of
+    [] -> Left ("no rule named `" <> wanted <> "` that takes no inputs")
+    [c] | kindOf c == NotContract -> Left (notAContract wanted candidates)
+        | otherwise -> Right (reference c)
+    cs | all ((== NotContract) . kindOf) cs -> Left (notAContract wanted cs)
+       | [c] <- [ c | c <- cs, null c.names ]
+       , all (isJust . (.declared)) cs
+       , all ((== IsContract) . kindOf) cs
+       , all (\ o -> fmap TypeCheck.typeKey o.declared == fmap TypeCheck.typeKey c.declared) cs
+       -> Right (reference c)
+       | otherwise -> Left (ambiguousRules info wanted cs)
+  where
+    reference c = Var emptyAnno (Ref c.name c.unique c.name)
+    candidates =
+      [ MkNamedRule
+          { names = stack, unique = u, name = n
+          , ty = resultTypeOf info u
+          , declared = case tysig of
+              MkTypeSig _ _ (Just (MkGivethSig _ t)) -> Just t
+              MkTypeSig _ _ Nothing -> Nothing }
+      | (stack, MkDecide _ tysig (MkAppForm _ (Def u n) [] _) _) <- decidesUnder [] section
+      , nameToText n == wanted ]
+    kindOf c = maybe Unclear (kindOfType info) c.ty
+
+-- | A rule that a @--contract@ name may mean, with the sections it is declared
+-- under, outermost first, each as every name it can be called by: its heading
+-- and then its @AKA@ names (a section with no heading adds none, as in the
+-- language's own qualified names); its type as the checker settled it, and as
+-- its @GIVETH@ declares it, when it has one.
+data NamedRule = MkNamedRule
+  { names    :: [[Text]]
+  , unique   :: Unique
+  , name     :: Name
+  , ty       :: Maybe (Type' Resolved)
+  , declared :: Maybe (Type' Resolved)
+  }
+
+-- | The headings of the sections a rule is declared under, outermost first.
+headingsOfRule :: NamedRule -> [Text]
+headingsOfRule c = concatMap (take 1) c.names
+
+-- | The type of a rule that takes no inputs, as the checker recorded it.
+resultTypeOf :: EntityInfo -> Unique -> Maybe (Type' Resolved)
+resultTypeOf info u = case Map.lookup u info of
+  Just (_, TypeCheck.KnownTerm t _) -> Just (strip t)
+  _ -> Nothing
+  where
+    strip = \ case
+      Forall _ _ t -> strip t
+      Fun _ [] t   -> strip t
+      t            -> t
+
+-- | What a rule's type says about whether the rule is a contract.
+data Kindness
+  = IsContract
+  | NotContract
+    -- ^ positive evidence: a type constructor the checker knows, other than
+    -- @DEONTIC@, or a function
+  | Unclear
+    -- ^ an inference variable, a type variable, anything else
+  deriving stock (Eq)
+
+-- | The type with the checker's own expansion of a type synonym, as
+-- 'L4.TypeCheck' expands one where it has to look through it (the
+-- synonym's body, its parameters replaced by the arguments), a bounded number
+-- of times.
+expandSynonyms :: EntityInfo -> Type' Resolved -> Type' Resolved
+expandSynonyms info = go (16 :: Int)
+  where
+    go 0 t = t
+    go k t = case t of
+      TyApp _ r ts
+        | Just (_, TypeCheck.KnownType _ params (Just body)) <- Map.lookup (getUnique r) info
+        -> go (k - 1) (TypeCheck.substituteType (Map.fromList (zipWith (\ p x -> (getUnique p, x)) params ts)) body)
+      _ -> t
+
+-- | Whether a type is a contract type, @DEONTIC party action@ however spelt
+-- (@PROVISION@ is the same constructor, and a synonym is looked through), a
+-- type that is none, or neither known.
+kindOfType :: EntityInfo -> Type' Resolved -> Kindness
+kindOfType info t = case expandSynonyms info t of
+  e | TypeCheck.isContractType e -> IsContract
+  TyApp _ r _
+    | getUnique r == TypeCheck.contractUnique -> Unclear
+    | Just (_, TypeCheck.KnownType {}) <- Map.lookup (getUnique r) info -> NotContract
+  Fun {} -> NotContract
+  _ -> Unclear
+
+-- | The refusal of a name that has no contract: its type and line, for each
+-- rule of the name, as the checker prints a type.
+notAContract :: Text -> [NamedRule] -> Text
+notAContract wanted = \ case
+  [c] -> "`" <> wanted <> "` is not a contract: its type is " <> typeAt c <> "."
+  cs -> "`" <> wanted <> "` is not a contract: its rules have the types " <> Text.intercalate ", " (map typeAt cs) <> "."
+  where
+    typeAt c = maybe "unknown" prettyLayout c.ty <> " (line " <> lineOfRule c <> ")"
+
+-- | The line a rule is defined on.
+lineOfRule :: NamedRule -> Text
+lineOfRule c = maybe "?" (\ r -> Text.pack (show r.start.line)) (rangeOf c.name)
+
+-- | 'decidesOf', each rule with the names of the sections it is declared
+-- under, as the checker pushes them on its section stack ('withSectionStack').
+decidesUnder :: [[Text]] -> Section Resolved -> [([[Text]], Decide Resolved)]
+decidesUnder stack (MkSection _ _ _ _ decls) = concatMap go decls
+  where
+    go = \ case
+      Decide _ d -> [(stack, d)]
+      Section _ s@(MkSection _ mname maka _ _) ->
+        decidesUnder (stack <> foldMap (\ r -> [spelling r : akaNames maka]) mname) s
+      _ -> []
+    spelling r = rawNameToText (rawName (getOriginal r))
+    akaNames = \ case
+      Just (MkAka _ ns) -> map spelling ns
+      Nothing -> []
+
+-- | The refusal of a bare name that more than one rule has: each candidate,
+-- and the way to pick one.
+ambiguousRules :: EntityInfo -> Text -> [NamedRule] -> Text
+ambiguousRules info wanted cs = Text.intercalate "\n" $
+  [ "`" <> wanted <> "` names more than one rule that takes no inputs, so I cannot tell which you mean:" ]
+  <> [ "  " <> spelt c <> " (line " <> lineOfRule c <> ")" | c <- cs ]
+  <> hint
+  where
+    spelt c = prettyLayout (TypeCheck.qualifiedOwner (headingsOfRule c) c.name)
+    -- every spelling a rule can be written by: the checker registers one for
+    -- each combination of the names of the sections it is under, a heading or
+    -- an AKA name of each ('TypeCheck.qualifiedAliases')
+    spellings c = [ prettyLayout (TypeCheck.qualifiedOwner q c.name) | q <- sequence c.names ]
+    -- the example names a rule by a spelling no other candidate has, under its
+    -- heading or an AKA name, which picks it whatever the types. The language
+    -- also picks by type (a #TRACE wants a contract), and by nearness among
+    -- rules it reads as one type, a rule with no GIVETH among them; this
+    -- lookup models neither, so the other lines of the hint make no claim
+    -- about what a #TRACE cannot pick (measured 2026-11-30: a contract and a
+    -- number under one heading, picked by type; a top-level contract with no
+    -- GIVETH beside a section's of the same type, picked by nearness)
+    -- (a rule at the top level has no qualified spelling, and a rule that is
+    -- positively no contract is not offered, as the #TRACE would not run it)
+    alone =
+      [ c | c <- cs, not (null c.names), maybeContract c
+          , spelt c `notElem` concat [ spellings o | o <- cs, o.unique /= c.unique ] ]
+    -- a rule that is not positively a non-contract: the example may name it,
+    -- and a rename picks it, where renaming a number does not make --contract
+    -- take it
+    maybeContract c = maybe True ((/= NotContract) . kindOfType info) c.ty
+    -- the rules that answer to a rule's spelling, itself included
+    twinsOf c = [ o | o <- cs, spelt c `elem` spellings o ]
+    twinGroups = foldr (\ (s, g) acc -> if any (\ (_, g') -> map (.unique) g == map (.unique) g') acc then acc else (s, g) : acc) []
+      [ (spelt c, g) | c <- cs, not (null c.names), let g = twinsOf c, length g > 1 ]
+    rename =
+      [ s <> " names more than one of these rules (" <> linesOf twins <> "): to be sure of picking one of those, give it another name."
+      | (s, twins) <- twinGroups ]
+    -- the rules with no qualified name that a rename can make --contract take
+    top = [ c | c <- cs, null c.names, maybeContract c ]
+    topNote
+      | [c] <- top = [ "The rule at " <> linesOf [c] <> " has no qualified name: to be sure of picking it, give it another name." ]
+      | not (null top) = [ "The rules at " <> linesOf top <> " have no qualified name: to be sure of picking one of them, give it another name." ]
+      | otherwise = []
+    linesOf rs = case reverse (map lineOfRule rs) of
+      [l] -> "line " <> l
+      last' : earlier -> "lines " <> Text.intercalate ", " (reverse earlier) <> " and " <> last'
+      [] -> ""
+    hint = case alone of
+      c : _ -> [ "To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE " <> spelt c <> " AT 0 WITH) and run the command without --contract, or give one of the rules another name." ] <> rename <> topNote
+      [] -> [ "To be sure of picking one, give one of the rules another name." ]
+
+-- | A module with no directives: whoever runs it adds the one it wants
+-- answered ("L4.Lts.Explore"'s replays, 'evalInModule').
+withoutDirectives :: Module Resolved -> Module Resolved
+withoutDirectives (MkModule a uri section) = MkModule a uri (go section)
+  where
+    go (MkSection sa sn saka sg decls) = MkSection sa sn saka sg (mapMaybe keep decls)
+    keep = \ case
+      Directive _ _ -> Nothing
+      Section sa s  -> Just (Section sa (go s))
+      other         -> Just other
+
 -- | The trace as written, replayed: the residual and its marking, the steps
 -- the run logged, and the contract clock the residual is relative to.
 data Position = MkPosition
@@ -178,6 +460,13 @@ data Position = MkPosition
   , posClock    :: !Rational
     -- ^ the stamp of the last event scrutinised (else the @AT@): the clock
     -- every 'Remaining' countdown in the marking counts from
+  , posPending :: ![Pending]
+    -- ^ what a BREACHED position is still waiting on, which its own residual
+    -- no longer says ('carryBreach'); empty for every other position
+  , posUnread :: ![NormKey]
+    -- ^ norms the log shows waiting behind a breach that no obligation the
+    -- explorer holds accounts for: usually armed after the breach, so the
+    -- breached value, which keeps only its blame, never held them
   , posReplayScope :: !(Set Unique)
     -- ^ the names the replay resolves when it evaluates a hypothetical: the
     -- module's own top-level bindings, as the replay's own pass built them
@@ -187,6 +476,107 @@ data Position = MkPosition
     -- @GIVEN@-bound name — is not among them, which is how 'openLocals'
     -- tells the two apart without a second resolver.
   }
+
+-- | An obligation a breached position is still waiting on. @A RAND B@ with @A@
+-- breached is decided at once (@ValBreached@ holds the blame and nothing of
+-- @B@), and yet the evaluator goes on scrutinising @B@ against every later
+-- event, and later time adds its blame (smucclaw/l4-ide#1087). @B@'s
+-- obligations are not in the breached position's residual, so they are carried
+-- from the position the breach came of ('carryBreach').
+data Pending = MkPending
+  { pdRaw :: !(RawObligation NF)
+    -- ^ as the position that held it had it, with its countdown moved to the
+    -- clock of the position it is carried to, so that every reader of an
+    -- obligation in force ('deadlineOf', 'openingOf', 'renderLive') reads it
+    -- as it would read a live one
+  , pdKey :: !NormKey
+    -- ^ the log's own name for it, activation included, which is how a later
+    -- position's log is held to still show the same obligation waiting
+  }
+
+-- | The obligations a position is waiting on: those of its residual, and, for a
+-- breached one, those carried ('carryBreach').
+obligationsOf :: Position -> [RawObligation NF]
+obligationsOf pos = maybe [] liveObligations pos.posResidual <> map (.pdRaw) pos.posPending
+
+-- | The position a replay reached from this one, with what a breach left
+-- standing carried over.
+--
+-- Only a position whose residual is @ValBreached@ is touched. What is still
+-- waiting is what the log says: the 'Waiting' steps of the child. Each is held
+-- to be an obligation of this position (its own residual's, or one it had
+-- carried) by site, ACTIVATION and bearer, the activation so that a norm that
+-- re-entered its site after the old one was taken is not mistaken for it, and
+-- a bearer that one side has not forced yet agreeing with any. A waiting norm
+-- that no obligation here accounts for is, usually, one armed after the breach,
+-- by the continuation of one that was taken (the right side's @HENCE@): the
+-- breached value never held it. It can also be a member of an @EVERY@ that the
+-- position did not hold as an obligation of its own (measured 2026-11-23 on
+-- @every/run-lest.l4@). Either way no act or tick can be built for it, and it
+-- is listed in 'posUnread' to be named, never dropped.
+--
+-- The carried obligation's countdown is moved to the child's clock from its
+-- absolute deadline and opening, read at the clock they were counted from. A
+-- deadline that cannot be read is carried as it was and reported by whoever
+-- offers its tick. A deadline written as a name or an expression is read
+-- through the 'Closed' reader, as 'deadlineOf' reads it anywhere else: carried
+-- unread, its expression would be counted afresh from the child's clock, and
+-- the deadline would land late by the gap.
+carryBreach :: Closed -> Position -> Position -> IO Position
+carryBreach closed parent child = case child.posResidual of
+  Just (ValBreached _) -> do
+    carried <- for (known parent) \ (raw, key) -> do
+      moved <- retime closed parent child.posClock raw
+      pure (MkPending {pdRaw = moved, pdKey = key})
+    let waiting = [ k | s <- child.posSteps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm] ]
+        still = [ p | p <- carried, any (sameKey p.pdKey) waiting ]
+        unread = [ k | k <- waiting, not (any (\ p -> sameKey p.pdKey k) still) ]
+    pure child {posPending = still, posUnread = unread}
+  _ -> pure child
+  where
+    known pos = case pos.posResidual of
+      Just (ValBreached _) -> [ (p.pdRaw, p.pdKey) | p <- pos.posPending ]
+      Just residual ->
+        [ (raw, key)
+        | raw <- liveObligations residual
+        , [key] <- [keysFor pos raw] ]
+      Nothing -> []
+    -- the 'Waiting' steps a raw obligation is the subject of: its site, and its
+    -- bearer when the position has forced it
+    keysFor pos raw =
+      let live = renderLive pos.posContext raw
+          waits = [ k | s <- pos.posSteps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm], k.nkSite == live.lnSite ]
+      in case live.lnBearer of
+           KnownParty name -> [ k | k <- waits, maybe True (== name) k.nkBearerName ]
+           UnforcedParty _ -> waits
+    sameKey a b = a.nkSite == b.nkSite && a.nkActivation == b.nkActivation && bearerAgrees a b
+    bearerAgrees a b = case (a.nkBearerName, b.nkBearerName) of
+      (Just x, Just y) -> x == y
+      _                -> True
+
+-- | An obligation, with the countdowns it counted from one clock moved to
+-- count from another: the deadline and the opening are read as instants at the
+-- first ('deadlineOf', 'openingOf') and written back as remaining at the
+-- second. One whose deadline is not known is left as it was. The first clock
+-- is the position's the obligation was read in.
+retime :: Closed -> Position -> Rational -> RawObligation NF -> IO (RawObligation NF)
+retime closed from dest raw
+  | origin == dest = pure raw
+  | otherwise = do
+      due <- deadlineOf closed from raw
+      open <- openingOf origin raw
+      let opensLater = case open of
+            Just (Right o) | o > dest -> Just o
+            _                      -> Nothing
+          opens' = case open of
+            Just (Right _) -> Right (fmap (\ o -> ValNumber (o - dest)) opensLater)
+            _              -> raw.roOpens
+          due' = case due of
+            Right d -> Right (ValNumber (d - fromMaybe dest opensLater))
+            Left _  -> raw.roDue
+      pure raw {roOpens = opens', roDue = due'}
+  where
+    origin = from.posClock
 
 -- | Replay the trace as written.
 position :: Rig -> Trace -> IO (Maybe Position)
@@ -210,7 +600,16 @@ positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, steps) ->
       , posResidual = residual
       , posContext  = ctx
       , posMarking  = maybe [] (markingOf ctx) residual
-      , posClock    = maximum (0 : literalStamps <> loggedClocks)
+      -- no floor: a trace that starts below 0 has its clock below 0. A trace
+      -- with no stamp the replay can read at all (a start that is not a
+      -- literal, no event yet) is read as 0, which is the one case left where the
+      -- clock is a guess; "L4.Lts.Explore" reads such a start first and hands
+      -- the replay a literal
+      , posClock    = case literalStamps <> loggedClocks of
+          [] -> 0
+          stamps -> maximum stamps
+      , posPending  = []
+      , posUnread   = []
       , posReplayScope = Map.keysSet topLevel <> Map.keysSet rig.rigEnv
       }
 
@@ -252,9 +651,9 @@ data CandidateKind
     -- ^ a tick past this deadline (absolute, on the contract clock), and the
     -- obligations whose countdown ends there
   | NoTick !LiveNorm
-    -- ^ this obligation's deadline could not be read — its @WITHIN@ was
-    -- never evaluated and is not a literal — so no tick is offered for it;
-    -- listed rather than dropped
+    -- ^ this obligation's deadline could not be read ('deadlineOf' says
+    -- why: its @WITHIN@ reads something only a run works out, or working it
+    -- out failed), so no tick is offered for it; listed rather than dropped
   deriving stock (Eq, Show)
 
 data Candidate = MkCandidate
@@ -336,12 +735,38 @@ data BoundScope
 -- Each candidate's 'LiveNorm' is rendered ('renderLive') from the very
 -- 'RawObligation' its act is built from, so the label and the act cannot
 -- come apart; the position's 'posMarking' is not consulted here.
+--
+-- A deadline is read as the reader given to 'candidatesWith' reads it.
+-- 'candidatesOf' gives 'literalOnly', which works nothing out, so its
+-- callers read deadlines as they did before smucclaw/l4-ide#1107: the durable
+-- ledger ("L4.Ledger.Replay"), whose due ticks would otherwise change, opted
+-- in to nothing. @l4 lts@ gives 'closedIn' ('enabledSetWith'), and @l4
+-- explore@ its own cached one.
+--
+-- The ledger reads a deadline at two call sites, and each is on
+-- 'literalOnly'. This function, which @Replay.replay@ calls, dates the due
+-- ticks and the position's @nextDeadline@ ('L4.Ledger.Append.positionOf'
+-- takes it from the replay), so the service's @deadlinePassed@, which it
+-- says only of a @nextDeadline@ it has, is @false@ of a deadline written as
+-- a name until an event. 'enabledSet', which @Replay.positionAt@ calls,
+-- words the position's enabled set and its @deadlineNotKnown@, and so says
+-- "not known here" of a deadline @l4 lts@ now dates. The position's reply is
+-- one for the route and for the MCP tool (@positionReply@). Reading both
+-- sites as @l4 lts@ does means changing both.
+--
+-- That the ledger stays literal-only at both is ruled by Meng 2026-11-29
+-- (card S4, Explore Deadline Rulings, option A): the target is that it reads as @l4 lts@ does,
+-- to land, or be ruled out, before the instance ledger first reaches @main@.
 candidatesOf :: Rig -> Trace -> Position -> IO [Candidate]
-candidatesOf rig tr pos = case pos.posResidual of
+candidatesOf = candidatesWith literalOnly
+
+candidatesWith :: Closed -> Rig -> Trace -> Position -> IO [Candidate]
+candidatesWith closed rig tr pos = case pos.posResidual of
   Nothing -> pure []
-  Just residual -> do
-    let raws   = liveObligations residual
+  Just _ -> do
+    let raws   = obligationsOf pos
         paired = [ (raw, renderLive pos.posContext raw) | raw <- raws ]
+        known  = actionReads closed rig
     acts <- for paired \ (raw, live) -> do
       party <- either (fmap Just . reifyExpr raw.roEnv) (reifyValue reifyNF) raw.roParty
       shape <- patternExpr raw.roEnv raw.roAction.action
@@ -354,14 +779,14 @@ candidatesOf rig tr pos = case pos.posResidual of
               Just b  -> case b.baWitness of
                 Left why -> Left (noWitness b why)
                 Right vs -> Right (fillBinders vs s)
-            a <- closedAction pos.posReplayScope raw.roEnv filled
+            a <- closedAction known pos.posReplayScope raw.roEnv filled
             pure Act {hyParty = p, hyAction = a, hyAt = pos.posClock}
       pure MkCandidate
         { cdKind = ActBy live
         , cdHypothetical = hyp
         , cdShape = either (const Nothing) Just shape
         , cdBound = bound }
-    dues <- for paired \ (raw, live) -> (live,) <$> deadlineOf pos.posClock raw
+    dues <- for paired \ (raw, live) -> (live,) <$> deadlineOf closed pos raw
     let deadlines =
           Map.fromListWith (<>) [ (d, [live]) | (live, Right d) <- dues ]
         ticks =
@@ -391,9 +816,12 @@ candidatesOf rig tr pos = case pos.posResidual of
 -- armed by the last event), not a proof. If it is wrong the tick lands
 -- short of the real deadline by the gap and reveals nothing — which
 -- 'confirmTick' turns into an 'Untried' naming this function, so the
--- failure is loud. The expression is read after 'reifyExpr'; if it is
--- still not a literal, the deadline is not known here and the reason says
--- so.
+-- failure is loud. The expression is read after 'reifyExpr'; if it is still
+-- not a literal — a name (@WITHIN `ten days`@) or arithmetic (@WITHIN 5
+-- PLUS 5@) — it is worked out by the evaluator when it is CLOSED, and is
+-- otherwise not known here, the reason saying why ('closedDeadline'; since
+-- smucclaw/l4-ide#1107: before it any such @WITHIN@ was "never
+-- evaluated and is not a literal", and its breach was never explored).
 --
 -- An ANCHORED unforced @WITHIN d OF …@ (R-Q7B\/C) is absolute: the anchor's
 -- instant plus @d@, not the clock plus @d@. The anchor is read the way the
@@ -402,9 +830,10 @@ candidatesOf rig tr pos = case pos.posResidual of
 -- in this environment ('lifecycleOf', from the machine), THE ARMING with no
 -- enclosing obligation being this obligation's own arming — the clock, by
 -- the reasoning above; an @OF e@ is the value @e@ names; and either is
--- lowered by the machine's own 'anchorInstant'. An anchor that is not yet
--- forced, or a lifecycle position this hand-off does not have, leaves the
--- deadline unknown, and the reason says which.
+-- lowered by the machine's own 'anchorInstant'. An @OF e@ that is not yet
+-- forced is worked out as the @WITHIN@'s duration is, when it is closed; a
+-- lifecycle position this hand-off does not have, or an @OF e@ that is not
+-- closed, leaves the deadline unknown, and the reason says which.
 --
 -- The window's OPENING edge (@AFTER@, EVERY-EACH-QUANTIFIER-SPEC §5.1.2,
 -- read here since 2026-09-17) moves the origin in two ways, both the
@@ -415,11 +844,12 @@ candidatesOf rig tr pos = case pos.posResidual of
 -- first, exactly as @Contract4@ does at the next scrutiny; and a bare
 -- unforced @WITHIN@ beside an @AFTER@ re-anchors on the opening (§5.1.2.2,
 -- R-X5 as amended), so its origin is the opening's instant — the
--- @AFTER@'s anchor (or the clock) plus its offset, read the same way the
--- closing edge's anchor is. An @AFTER@ whose offset is not a literal (a
--- date) leaves the deadline unknown, as an unforced @BEFORE@ does.
-deadlineOf :: Rational -> RawObligation NF -> IO (Either Text Rational)
-deadlineOf clock raw = case raw.roDue of
+-- @AFTER@'s anchor (or the clock) plus its offset, read as 'openingOf'
+-- reads them: from what the residual forced, and never worked out by the
+-- evaluator. An @AFTER@ whose offset is not a literal (a date, a name)
+-- leaves the deadline unknown, as an unforced @BEFORE@ does.
+deadlineOf :: Closed -> Position -> RawObligation NF -> IO (Either Text Rational)
+deadlineOf closed pos raw = case raw.roDue of
   Right (ValNumber r) -> pure $ case raw.roOpens of
     Right (Just (ValNumber untilOpen)) -> Right (clock + untilOpen + r)
     Right (Just other) -> Left ("the residual opening is not a number: " <> Text.pack (show other))
@@ -427,12 +857,17 @@ deadlineOf clock raw = case raw.roDue of
   Right other         -> pure (Left ("the residual deadline is not a number: " <> Text.pack (show other)))
   Left Nothing        -> pure (Left "no WITHIN: the obligation has no deadline to tick past")
   Left (Just (MkDeadline _ e anchor)) -> do
-    duration <- reifyExpr raw.roEnv e >>= pure . \ case
-      Lit _ (NumericLit _ r) -> Right r
-      _ -> Left "the WITHIN was never evaluated and is not a literal, so its deadline is not known here"
+    duration <- case closed.clEval of
+      Nothing -> reifyExpr raw.roEnv e >>= pure . \ case
+        Lit _ (NumericLit _ r) -> Right r
+        _ -> Left "the WITHIN was never evaluated and is not a literal, so its deadline is not known here"
+      Just ev -> closedDeadline ev closed.clReads pos raw "the WITHIN" e >>= pure . \ case
+        Right (ValNumber r) -> Right r
+        Right other -> Left ("the WITHIN is " <> notANumber other <> ", so its deadline is not known here")
+        Left why -> Left why
     origin <- case anchor of
       Nothing -> openingInstant
-      Just a  -> anchorOf a
+      Just a  -> anchorInstantOf clock raw (closedAnchor <$> closed.clEval) a
     pure ((+) <$> origin <*> duration)
   -- a BEFORE date (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5) is lowered by
   -- the machine at Contract5, from an application (@YMD …@), not a literal;
@@ -440,7 +875,17 @@ deadlineOf clock raw = case raw.roDue of
   Left (Just (MkBefore _ _)) ->
     pure (Left "the BEFORE date was never evaluated, so its deadline is not known here")
   where
-    lifecycle = lifecycleOf raw.roEnv
+    clock = pos.posClock
+    -- the AFTER's anchor is read as 'openingOf' reads it, so that the two
+    -- never disagree about where a window opens
+    anchorOf = anchorInstantOf clock raw Nothing
+    -- an OF e the residual did not force, worked out as the duration is; an
+    -- instant is a NUMBER or a DATE, as the machine lowers an anchor
+    closedAnchor ev e = closedDeadline ev closed.clReads pos raw "the anchor of the WITHIN" e >>= pure . \ case
+      Right (ValNumber r) -> Right r
+      Right (ValDate d)   -> anchorInstant (ValDate d)
+      Right other -> Left ("the anchor of the WITHIN is " <> notANumber other <> ", so its deadline is not known here")
+      Left why -> Left why
     -- what a bare WITHIN counts from: the window's opening when the act
     -- has one that is still to open, the clock otherwise
     openingInstant = case raw.roOpens of
@@ -454,20 +899,41 @@ deadlineOf clock raw = case raw.roDue of
           _ -> Left "the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its deadline is not known here"
         base <- maybe (pure (Right clock)) anchorOf mAnchor
         pure ((+) <$> base <*> off)
-    anchorOf = \ case
-      AnchorJoin _     -> lifecyclePosition "THE JOIN" (lifecycle >>= (.join))
-      AnchorDeadline _ -> lifecyclePosition "THE DEADLINE" (lifecycle >>= (.deadline))
-      AnchorArming _   -> maybe (pure (Right clock)) (lifecyclePosition "THE ARMING" . Just) ((.armed) <$> lifecycle)
-      AnchorAt _ e     -> case e of
-        -- @OF (THE JOIN)@, a lifecycle value as the whole anchor (§2.6 B1),
-        -- names what the bare noun does
-        Lifecycle _ LifecycleJoin     -> lifecyclePosition "THE JOIN" (lifecycle >>= (.join))
-        Lifecycle _ LifecycleDeadline -> lifecyclePosition "THE DEADLINE" (lifecycle >>= (.deadline))
-        Lifecycle _ LifecycleArming   -> maybe (pure (Right clock)) (lifecyclePosition "THE ARMING" . Just) ((.armed) <$> lifecycle)
-        Var _ r | Just rf <- Map.lookup (getUnique r) raw.roEnv -> instantOf "the anchor" rf
-        _ -> reifyExpr raw.roEnv e >>= pure . \ case
-          Lit _ (NumericLit _ r) -> Right r
-          _ -> Left "the anchor of the WITHIN is not a literal, so its deadline is not known here"
+
+-- | The instant an anchor names, read the way the machine resolves it at
+-- @Contract4@ (§2.4: not re-derived): a lifecycle anchor is the binding the
+-- enclosing obligation's hand-off left in the obligation's environment, THE
+-- ARMING with no enclosing obligation being the obligation's own arming (the
+-- clock), an @OF e@ is the value @e@ names. An @OF e@ that the residual has
+-- not forced is handed to the reader given, when there is one ('deadlineOf'
+-- passes the 'Closed' one for the closing edge); without one, only a literal
+-- is read.
+anchorInstantOf
+  :: Rational -> RawObligation NF -> Maybe (Expr Resolved -> IO (Either Text Rational))
+  -> Anchor Resolved -> IO (Either Text Rational)
+anchorInstantOf clock raw unforced = \ case
+  AnchorJoin _     -> lifecyclePosition "THE JOIN" (lifecycle >>= (.join))
+  AnchorDeadline _ -> lifecyclePosition "THE DEADLINE" (lifecycle >>= (.deadline))
+  AnchorArming _   -> maybe (pure (Right clock)) (lifecyclePosition "THE ARMING" . Just) ((.armed) <$> lifecycle)
+  AnchorAt _ e     -> case e of
+    -- @OF (THE JOIN)@, a lifecycle value as the whole anchor (§2.6 B1),
+    -- names what the bare noun does
+    Lifecycle _ LifecycleJoin     -> lifecyclePosition "THE JOIN" (lifecycle >>= (.join))
+    Lifecycle _ LifecycleDeadline -> lifecyclePosition "THE DEADLINE" (lifecycle >>= (.deadline))
+    Lifecycle _ LifecycleArming   -> maybe (pure (Right clock)) (lifecyclePosition "THE ARMING" . Just) ((.armed) <$> lifecycle)
+    Var _ r | Just rf <- Map.lookup (getUnique r) raw.roEnv -> readIORef rf.pointer >>= \ case
+      WHNF v           -> pure (anchorInstant v)
+      WHNFWhen _ v _ _ -> pure (anchorInstant v)
+      Unevaluated{}    -> case unforced of
+        Just readIt -> readIt e
+        Nothing     -> pure (Left "the anchor was never forced, so the deadline is not known here")
+    _ -> case unforced of
+      Just readIt -> readIt e
+      Nothing -> reifyExpr raw.roEnv e >>= pure . \ case
+        Lit _ (NumericLit _ r) -> Right r
+        _ -> Left "the anchor of the WITHIN is not a literal, so its deadline is not known here"
+  where
+    lifecycle = lifecycleOf raw.roEnv
     lifecyclePosition name = \ case
       Nothing -> pure (Left (name <> " names a position the enclosing obligation's hand-off did not have, so the deadline is not known here"))
       Just rf -> instantOf name rf
@@ -476,12 +942,520 @@ deadlineOf clock raw = case raw.roDue of
       WHNFWhen _ v _ _ -> anchorInstant v
       Unevaluated{}    -> Left (name <> " was never forced, so the deadline is not known here")
 
+-- | The absolute instant the obligation's window opens at (@AFTER@):
+-- 'Nothing' when it has no opening edge, 'Left' with the reason when it has
+-- one whose instant is not known here. Read as 'deadlineOf' reads the same
+-- edge: a residual opening is the time still to run, counted from the clock;
+-- an unforced one is an offset from its anchor, or from the clock. Unlike the
+-- @WITHIN@ ('deadlineOf'), an unforced @AFTER@ written as a name or an
+-- expression is not worked out by the evaluator: it is not known here
+-- (decided by Claude 2026-11-25, pending Meng's review, as outside
+-- smucclaw/l4-ide#1107, which is about the closing edge).
+openingOf :: Rational -> RawObligation NF -> IO (Maybe (Either Text Rational))
+openingOf clock raw = case raw.roOpens of
+  Left Nothing  -> pure Nothing
+  Right Nothing -> pure Nothing
+  Right (Just (ValNumber untilOpen)) -> pure (Just (Right (clock + untilOpen)))
+  Right (Just other) -> pure (Just (Left ("the residual opening is not a number: " <> Text.pack (show other))))
+  Left (Just (MkOpening _ offset mAnchor)) -> fmap Just do
+    off <- reifyExpr raw.roEnv offset >>= pure . \ case
+      Lit _ (NumericLit _ r) -> Right r
+      _ -> Left "the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its opening is not known here"
+    base <- maybe (pure (Right clock)) (anchorInstantOf clock raw Nothing) mAnchor
+    pure ((+) <$> base <*> off)
+
+----------------------------------------------------------------------------
+-- A deadline written as a name or an expression
+----------------------------------------------------------------------------
+
+-- | How a deadline that the residual still holds as an expression is worked
+-- out: a @WITHIN `ten days`@, a @WITHIN 5 PLUS 5@, an @OF `the start of
+-- term`@ (smucclaw/l4-ide#1107). The machine itself works such a @WITHIN@
+-- out at the first event the obligation looks at (@Contract4@); before that
+-- the residual holds the expression, and the what-if needs the number to
+-- offer the tick that would breach it.
+--
+-- The rule, decided by Claude 2026-11-25, pending Meng's review, for every
+-- item of this list but the section @GIVEN@, which is ruled (below): the
+-- expression, with what the residual has forced read back into it
+-- ('reifyExpr'), is worked out ONLY when it is CLOSED, meaning that nowhere
+-- in it ('namesIn': every name, at every node) does it name
+--
+-- * a local the replay cannot resolve ('openRefs': a @GIVEN@, a @WHERE@
+--   local, a pattern-bound value the residual holds unforced);
+-- * a lifecycle value (@THE JOIN@, @THE DEADLINE@, @THE ARMING@);
+-- * something a run supplies and one @#EVAL@ in the module does not see as
+--   the run does ('RunRead'): a ledger (a @RECALL@ of its own) or a section
+--   @GIVEN@ that something may supply (below);
+-- * a rule of the module, or of a module it imports, that reads one of
+--   those, directly or through another ('runReadRules').
+--
+-- A closed expression means the same in every run, so one @#EVAL@ of it in
+-- the module ('evalInModule') is the evaluator's own answer for it, which
+-- §2.4 asks for: nothing here re-derives arithmetic. Anything not closed is
+-- not known here, and the reason says what it reads. The tick the answer
+-- leads to is still held to 'confirmTick'.
+--
+-- Three of those are easy to miss, and an @#EVAL@ gets each wrong: a
+-- @RECALL@ written in the @WITHIN@ itself, a rule reached by a named call or
+-- a genitive ('namesIn'), and a section @GIVEN@, which is not a module
+-- constant. "L4.Discharge" makes a section @GIVEN@ a parameter of every rule
+-- that reads it UNDER THE GIVEN'S OWN UNIQUE, which is also a top-level name
+-- ('posReplayScope'), so a check on scope alone lets it through, and an
+-- @#EVAL@ reads it at its @TYPICALLY@ default: under @`the duty` WITH `the
+-- period` IS 10 PLUS 10@ the run's deadline is 20 and the @#EVAL@'s 30. On
+-- unstable, @l4 explore@ works an @OF@ anchor that reads one out so, and gets
+-- 35 where the run has 20 (measured 2026-11-25, the 30 as an @#EVAL@ on
+-- unstable). A call of a rule that reads one, evaluated outside the run as
+-- the residual holds it, with the @GIVEN@ already passed, stops with the
+-- evaluator's internal error ("given signatures' values' lengths do not
+-- match"), the discharged call meeting a second discharge (on unstable the
+-- replay of the act @pay (`the total` OF 20)@ gives it).
+--
+-- A read of a section @GIVEN@ is open (ruled by Meng 2026-11-29, card S1 of Explore Deadline Rulings, option B) unless nothing supplies it: it has a @TYPICALLY@ default
+-- and no @WITH@ in the module or in any module it imports names it
+-- ('moduleReadsAtDefaults', 'mrAtDefault'), in which case a run reads the
+-- default and so does the worked out expression ('openGivens'). That is
+-- module-wide: one @WITH@ keeps every read of the @GIVEN@ open, a rule that
+-- supplies it itself, and a rule of the module that does not reach the
+-- @WITH@, and so leaves unknown the deadline of a rule whose @GIVEN@ nothing
+-- supplies, which its default gives a run too. A @GIVEN@ with no default
+-- stays open, and so does a deadline that reaches a @GIVEN@ through a rule
+-- ('mrRules'), whatever supplies it: a known limit of this build, loud
+-- (untried), which the ruling does not name (its fifth condition names acts
+-- only) and which is therefore decided by Claude 2026-11-30, pending Meng's
+-- review; 'moduleReadsAtDefaults' says why.
+--
+-- The rules of the modules the file imports are read too, when the caller
+-- passes them ('closedInWith'; @l4 lts@ and @l4 explore@ do, from the type
+-- checker's resolved modules, as @l4 explore@ already did for its @RECALL@
+-- sites). The rig holds the imports as heaps, not as source, so without
+-- them a deadline naming an imported rule that reads a ledger, the clock,
+-- the world outside the file or a section @GIVEN@ would be worked out
+-- outside a run: an imported @fromMaybe 10 (RECALL `period`)@ as 10, and an
+-- imported @TODAY@ reader, the standard library's @`Today serial`@ among
+-- them, as 8 or 5 by @--fixed-now@ (measured 2026-11-25, each as an @#EVAL@
+-- on unstable).
+data Closed = MkClosed
+  { clEval  :: Maybe (Expr Resolved -> IO (Either Text (Value NF)))
+    -- ^ the evaluator's answer for a closed expression, or what stopped it;
+    -- 'Nothing' to work nothing out ('literalOnly')
+  , clReads :: ModuleReads
+    -- ^ what in the module a run supplies: 'moduleReads'
+  }
+
+-- | The reader for one rig, with no cache: one @#EVAL@ for each deadline
+-- read. It reads the rules of the rig's own module only; 'closedInWith'
+-- reads those of the modules it imports too.
+closedIn :: Rig -> Closed
+closedIn = closedInWith []
+
+-- | 'closedIn', reading the rules of these imported modules as well, so a
+-- deadline that names one of them is held to what it reads ('runReadRules').
+closedInWith :: [Module Resolved] -> Rig -> Closed
+closedInWith imported rig = MkClosed
+  { clEval = Just (fmap outcomeValue . evalInModule rig)
+  , clReads = moduleReadsAtDefaults rig.rigModule imported
+  }
+
+-- | The reader that works nothing out: a deadline the residual holds as an
+-- expression is known only when it is a literal, word for word as before
+-- smucclaw/l4-ide#1107 ('candidatesOf', 'enabledSet'). The durable ledger's
+-- due ticks and the service's @/position@ read with it (ruled by Meng
+-- 2026-11-29, card S4 of Explore Deadline Rulings; 'candidatesOf' says why).
+literalOnly :: Closed
+literalOnly = MkClosed {clEval = Nothing, clReads = noModuleReads}
+
+-- | What an expression reads that a run supplies, so that one @#EVAL@ of it
+-- in the module, outside any run, would not see it as the run does.
+data RunRead
+  = ReadsLedger
+    -- ^ a @RECALL@: outside a run the ledger is empty
+  | ReadsSectionGiven Name (Maybe Text)
+    -- ^ a section @GIVEN@, which a @WITH@ supplies in a run; outside one it
+    -- is its @TYPICALLY@ default, or nothing. With the name of the imported
+    -- file that declares it, when it is not the module's own: only a @WITH@
+    -- inside that file can supply it, and the module itself gets
+    -- @check/not-a-function@ for trying
+  | ReadsClock Text
+    -- ^ the clock, as written: @TODAY@, @NOW@, @CURRENTTIME@, and @RULES
+    -- EFFECTIVE DATE@, which falls back to today. The machine reads the
+    -- system time of the run it is in, so two runs on two days differ, and
+    -- @--fixed-now@ pins only the one command
+  | ReadsOutside Text
+    -- ^ the world outside the file, as written: @FETCH@, @ENV@, @POST@
+  deriving stock (Eq, Show)
+
+-- | What in a module and its imports a run supplies ('RunRead'), read off
+-- their source.
+data ModuleReads = MkModuleReads
+  { mrSectionGivens :: Map Unique (Maybe Text)
+    -- ^ every section @GIVEN@ of the module and of the modules the caller
+    -- gave as its imports ("L4.Discharge".'sectionBinders'), an imported one
+    -- with the name of the file that declares it ('ReadsSectionGiven'); the
+    -- imports of a reader that is given none ('literalOnly', 'closedIn') are
+    -- not among them
+  , mrRules         :: Map Unique RunRead
+    -- ^ 'runReadRules'
+  , mrSectionRules  :: Map Unique RunRead
+    -- ^ the rules that read a section @GIVEN@, directly or through another,
+    -- each with the first it reads; an action is held to these
+    -- ('closedAction'), and 'mrRules' may name another read first
+  , mrLocals        :: Map Unique Text
+    -- ^ what each name the module binds locally is, for a reason: 'localKinds'
+  , mrAtDefault     :: Set Unique
+    -- ^ the section @GIVEN@s that a read NAMING THEM is a read of their
+    -- @TYPICALLY@ default ('moduleReadsAtDefaults'); empty for every other
+    -- reader, which holds open the section @GIVEN@s of the module and of the
+    -- imports it was given, and none of an import it was not given
+  }
+
+noModuleReads :: ModuleReads
+noModuleReads = MkModuleReads {mrSectionGivens = Map.empty, mrRules = Map.empty, mrSectionRules = Map.empty, mrLocals = Map.empty, mrAtDefault = Set.empty}
+
+-- | 'ModuleReads' of a module, with the modules it imports: their rules and
+-- section @GIVEN@s count as the module's own do. A unique carries its
+-- module's URI, so the rules of two modules cannot be taken for each other.
+moduleReads :: Module Resolved -> [Module Resolved] -> ModuleReads
+moduleReads m imported = MkModuleReads
+  { mrSectionGivens = givens
+  , mrRules = runReadRules givens rules
+  , mrSectionRules = rulesReaching (\ body -> listToMaybe [ ReadsSectionGiven (getOriginal r) f | r <- namesIn body, Just f <- [Map.lookup (getUnique r) givens] ]) rules
+  , mrLocals = localKinds m
+  , mrAtDefault = Set.empty }
+  where
+    -- the module's own last, so that it wins should it be among the imports
+    givens = Map.fromList
+      ([ (u, Just (moduleFileName i)) | i <- imported, u <- Map.keys (sectionBinders i) ]
+       <> [ (u, Nothing) | u <- Map.keys (sectionBinders m) ])
+    rules = reachableRules m imported
+
+-- | 'moduleReads', with the section @GIVEN@s that nothing supplies read at
+-- their @TYPICALLY@ default, which is what a run does with them (ruled by
+-- Meng 2026-11-29, card S1 of Explore Deadline Rulings, option B, "conservative and module-wide").
+--
+-- A @GIVEN@ is read at its default when it HAS one, and no @WITH@ anywhere in
+-- the module, or in any module it imports, names it: the test is
+-- 'implicitSupplySites' over each of them, in every place a @WITH@ can sit
+-- (a rule, a @WHERE@ or @LET@, an @#EVAL@ or @#TRACE@).
+--
+-- The match is not the one the ruling names, "the name-matching helper at
+-- Discharge.hs:431" ('L4.Discharge.suppliesBinder'). It matches a @WITH@'s
+-- name by unique, or by unqualified spelling against EVERY binder, without
+-- that helper's condition that the spelling be the only one in the read-set.
+-- So it counts a supply wherever the helper would, and also where the helper
+-- declines to guess: of two sections that each declare @foo@, a @WITH foo@
+-- keeps both open. The difference can only make a read untried, which is loud;
+-- decided by Claude 2026-11-30, pending Meng's review. It is there because
+-- the helper alone, with a @WITH foo IS foo@ in the second of two such
+-- sections, read the first @foo@ at its default and passed the awaited act
+-- over in silence (explore-actions/section-siblings.l4).
+--
+-- A qualified spelling in a @WITH@ (@Terms.foo IS 5@) parses, and the type
+-- checker refuses it (@check/not-a-function@ when the callee takes no inputs,
+-- @check/unknown-identifier@ when it does), so it never reaches a checked
+-- module and the scan. It is module-wide on purpose: one @WITH@ for the name
+-- keeps every read of the @GIVEN@ open, in a rule it does not reach too,
+-- since the cost of a @WITH@ that supplies nothing the run reads is an
+-- untried act, and the cost of one missed is a silent wrong answer
+-- (@l4 explore@ draws no pay edge, with nothing untried and exit 0, where the
+-- run is fulfilled by the supplied amount).
+--
+-- Only a read of the @GIVEN@ that NAMES it is of the default ('mrAtDefault').
+-- A rule that reads one, which a deadline or an act names, is held open as
+-- before ('mrRules', 'mrSectionRules'): outside a run, the call of such a
+-- rule as the residual holds it, with the @GIVEN@ already passed, stops with
+-- the evaluator's internal error, so it is not tried. That is a known limit
+-- of this build and loud (untried); the ruling names acts only, and the
+-- deadline half is kept as it was, decided by Claude 2026-11-30, pending
+-- Meng's review.
+--
+-- The caller says it has given EVERY module the module imports, transitively:
+-- 'importsGiven' checks it against the @IMPORT@s of the module and of each
+-- module given, and reads nothing at its default if one is missing. A caller
+-- that gathers no imports ('moduleReads', 'closedIn' of a module that imports)
+-- therefore reads none of the module's own defaults, which stay held open, and
+-- holds none of an import's section @GIVEN@s open either, so a read of an
+-- imported @GIVEN@ is tried at its default there, silently wrong where the
+-- import supplies it with a @WITH@ (LtsListSpec case 9c, for the service's
+-- position, which is such a caller).
+-- The reader that works nothing out ('literalOnly', the service's
+-- @\/position@) does not call this: it holds open the section @GIVEN@s of its
+-- own module and none of its imports' (see 'actionReads').
+moduleReadsAtDefaults :: Module Resolved -> [Module Resolved] -> ModuleReads
+moduleReadsAtDefaults m imported
+  | importsGiven m imported = base {mrAtDefault = atDefault}
+  | otherwise = base
+  where
+    base = moduleReads m imported
+    modules = m : imported
+    supplied = [ r | md <- modules, (_, r) <- implicitSupplySites md ]
+    suppliedUniques = Set.fromList (map getUnique supplied)
+    suppliedSpellings = Set.fromList (map spelling supplied)
+    spelling = unqualifiedNameToText . getOriginal
+    atDefault = Set.fromList
+      [ u
+      | md <- modules
+      , (u, b) <- Map.toList (sectionBinders md)
+      , isJust b.typically
+      , not (Set.member u suppliedUniques)
+      , not (Set.member (spelling b.resolved) suppliedSpellings) ]
+
+-- | Whether these are every module that the module imports, and every module
+-- those import: each @IMPORT@ of the module and of each of them names, by its
+-- base name as the language server resolves it ('takeBaseName' of the name
+-- written), the file of one of them (the base name of the module's uri, with
+-- its percent-escapes undone, so that @IMPORT `my lib`@ meets @my%20lib.l4@).
+-- The resolved module does not keep the uri an @IMPORT@ found ('MkImport' has
+-- the place for it, and the checker leaves it empty, measured 2026-11-29), so
+-- the names are compared. A name that none of them has, which includes a
+-- module that is missing from a list the caller did not gather, fails it; two
+-- files of one name in different places could not be told apart, which can
+-- only make a caller that gathered both of them think it has the one it
+-- lacks, and the language server resolves an import to one file by name
+-- alone.
+importsGiven :: Module Resolved -> [Module Resolved] -> Bool
+importsGiven m imported = all covered (m : imported)
+  where
+    have = Set.fromList [ takeBaseName (uriPath uri) | MkModule _ uri _ <- imported ]
+    covered md = and
+      [ Set.member (takeBaseName (Text.unpack (nameToText (getOriginal n)))) have
+      | MkImport _ n _ <- Optics.toListOf (Optics.gplate @(Import Resolved)) md ]
+
+-- | The file path a module's uri names, with its percent-escapes undone
+-- (@my%20lib.l4@ is @my lib.l4@), or the text of the uri when it is not a
+-- file uri (an embedded library).
+uriPath :: NormalizedUri -> FilePath
+uriPath uri = fromMaybe (Text.unpack (fromNormalizedUri uri).getUri) (uriToFilePath (fromNormalizedUri uri))
+
+-- | The section @GIVEN@s a read of which is open: all but those read at their
+-- default ('mrAtDefault').
+openGivens :: ModuleReads -> Map Unique (Maybe Text)
+openGivens known = Map.withoutKeys known.mrSectionGivens known.mrAtDefault
+
+-- | A module's file name without its directory, as a source range prints it
+-- ("L4.Parser.SrcSpan".'prettySrcRange'), with the uri's percent-escapes
+-- undone ('uriPath').
+moduleFileName :: Module Resolved -> Text
+moduleFileName (MkModule _ uri _) = Text.pack (takeFileName (uriPath uri))
+
+-- | Every rule of the module, and every rule of its imports that the module
+-- reaches by name, directly or through another: its name, its inputs and
+-- its body. The imports' other rules are not read, which keeps the prelude
+-- out of the way of a file that names a few of its functions.
+reachableRules :: Module Resolved -> [Module Resolved] -> [(Resolved, [Resolved], Expr Resolved)]
+reachableRules m imported = rulesOf m <> go seeds Set.empty
+  where
+    rulesOf (MkModule _ _ section) =
+      [ (name, args, body) | MkDecide _ _ (MkAppForm _ name args _) body <- decidesOf section ]
+    pool = Map.fromList [ (getUnique name, r) | r@(name, _, _) <- concatMap rulesOf imported ]
+    seeds = map getUnique (Optics.toListOf (Optics.gplate @Resolved) m)
+    go [] _ = []
+    go (u : us) seen
+      | Set.member u seen = go us seen
+      | Just r@(_, _, body) <- Map.lookup u pool =
+          r : go (map getUnique (namesIn body) <> us) (Set.insert u seen)
+      | otherwise = go us (Set.insert u seen)
+
+-- | What each name the module binds locally is, in the words of the reason a
+-- deadline that reads it is given ('closedDeadline'): an input of a rule (a
+-- @GIVEN@, of a rule or of a definition under a @WHERE@), a name a @WHERE@ or
+-- a @LET@ defines, or a value an event carried (bound by the act an
+-- obligation names, @PARTY Alice MUST Pay n@). A name bound any other way (a
+-- lambda's input, a @CONSIDER@ pattern) is not here, and the reason calls it
+-- a name local to the rule. (Until review of smucclaw/l4-ide#1107 every one of
+-- them was "an input of the rule, or a name local to it".)
+localKinds :: Module Resolved -> Map Unique Text
+localKinds m = Map.fromList (events <> definitions <> inputs)
+  where
+    everywhere :: forall a. Optics.GPlate a a => [a] -> [a]
+    everywhere = concatMap (Optics.toListOf (Optics.cosmosOf (Optics.gplate @a)))
+    decides = everywhere (Optics.toListOf (Optics.gplate @(Decide Resolved)) m)
+    inputs =
+      [ (getUnique n, "an input of the rule")
+      | MkDecide _ (MkTypeSig _ (MkGivenSig _ otns) _) (MkAppForm _ _ args _) _ <- decides
+      , n <- [ o | MkOptionallyTypedName _ o _ _ <- otns ] <> args ]
+    definitions =
+      [ (getUnique n, "a name the rule defines with WHERE or LET")
+      | LocalDecide _ (MkDecide _ _ (MkAppForm _ n _ _) _) <- everywhere (Optics.toListOf (Optics.gplate @(LocalDecl Resolved)) m) ]
+    events =
+      [ (getUnique n, "a value an event carried")
+      | act <- everywhere (Optics.toListOf (Optics.gplate @(RAction Resolved)) m)
+      , PatVar _ n <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Pattern Resolved))) act.action ]
+
+-- | What an expression itself reads that a run supplies, in the order met:
+-- first what a construct of its own reads (a @RECALL@, a @FETCH@, an @ENV@, a
+-- @POST@), then a name that is a section @GIVEN@ or a builtin that reads the
+-- clock or the world ('namesIn'). The clock and the world are open by a
+-- choice decided by Claude 2026-11-25, pending Meng's review: an @#EVAL@
+-- answers for the day and the environment the command ran in, so a @WITHIN@
+-- of @(DATE_SERIAL TODAY) MODULO 7 PLUS 3@ comes out 8 under one
+-- @--fixed-now@ and 5 under another. The builtins that only switch the time
+-- an expression is read at (@EVAL UNDER VALID TIME@, @EVER BETWEEN@ and their
+-- kin) are not open on their own: they take the time as an argument.
+directReads :: Map Unique (Maybe Text) -> Expr Resolved -> [RunRead]
+directReads givens e =
+  [ r | x <- subExprs e, Just r <- [construct x] ]
+  <> [ r | n <- namesIn e, Just r <- [named n] ]
+  where
+    construct = \ case
+      ReadCell {} -> Just ReadsLedger
+      Fetch {}    -> Just (ReadsOutside "FETCH")
+      Env {}      -> Just (ReadsOutside "ENV")
+      Post {}     -> Just (ReadsOutside "POST")
+      _           -> Nothing
+    named r
+      | Just f <- Map.lookup u givens = Just (ReadsSectionGiven (getOriginal r) f)
+      | u `elem` clock = Just (ReadsClock spelt)
+      | u `elem` outside = Just (ReadsOutside spelt)
+      | otherwise = Nothing
+      where
+        u = getUnique r
+        spelt = unqualifiedNameToText (getOriginal r)
+    clock =
+      [ TypeCheck.todaySerialUnique, TypeCheck.nowSerialUnique
+      , TypeCheck.currentTimeUnique, TypeCheck.rulesEffectiveDateUnique ]
+    outside = [TypeCheck.fetchUnique, TypeCheck.envUnique, TypeCheck.postUnique]
+
+-- | The rules among these ('reachableRules') whose answer depends on the run
+-- they are forced in, not on the modules alone, each with what it reads
+-- ('RunRead'): those that read a ledger, a section @GIVEN@, the clock or the
+-- world, directly or by naming one that does ('namesIn').
+-- An @#EVAL@ outside a run does not see what a run supplies, so a deadline
+-- that names one of them is not worked out ('Closed').
+runReadRules :: Map Unique (Maybe Text) -> [(Resolved, [Resolved], Expr Resolved)] -> Map Unique RunRead
+runReadRules givens = rulesReaching (listToMaybe . directReads givens)
+
+-- | The rules among these whose body has what @direct@ finds, or that name
+-- one that does, directly or through another, each with what was found.
+rulesReaching :: (Expr Resolved -> Maybe a) -> [(Resolved, [Resolved], Expr Resolved)] -> Map Unique a
+rulesReaching found decides = grow direct
+  where
+    rules = [ (getUnique name, body, map getUnique (namesIn body)) | (name, _, body) <- decides ]
+    direct = Map.fromList [ (u, r) | (u, body, _) <- rules, Just r <- [found body] ]
+    grow known =
+      let reached = Map.fromList
+            [ (u, r)
+            | (u, _, names) <- rules
+            , not (Map.member u known)
+            , r : _ <- [ [ r' | n <- names, Just r' <- [Map.lookup n known] ] ]
+            ]
+      in if Map.null reached then known else grow (known <> reached)
+
+-- | One @#EVAL@ of an expression in the module, after every directive the
+-- module carries is taken out ('withoutDirectives'), so that the one result
+-- is this expression's. Run on the rig's own configuration, so its limits
+-- apply, and a stop at one is recorded as any other run's is.
+evalInModule :: Rig -> Expr Resolved -> IO (Maybe ReductionOutcome)
+evalInModule rig e = do
+  let MkModule a uri (MkSection sa sn saka sg decls) = withoutDirectives rig.rigModule
+      m' = MkModule a uri (MkSection sa sn saka sg (decls <> [Directive emptyAnno (LazyEval emptyAnno e)]))
+  (_, results) <- execEvalModuleWithDeonticLog rig.rigConfig rig.rigEntityInfo rig.rigEnv m'
+  pure case results of
+    ((res, _) : _) | Reduction o <- res.result -> Just o
+    _ -> Nothing
+
+-- | What an 'evalInModule' came to: the value, or the evaluator's own words
+-- for why there is none, on one line, since they end up inside a reason.
+outcomeValue :: Maybe ReductionOutcome -> Either Text (Value NF)
+outcomeValue = \ case
+  Just (Reduced (MkNF v))      -> Right v
+  Just (Reduced Omitted)       -> Left "the evaluator omitted it"
+  Just (ReducedRefused ref)    -> Left (oneLine (prettyRefusal ref))
+  Just (ReducedErrored exc)    -> Left (oneLine (prettyEvalException exc))
+  Just o@(ReducedUndetermined _) -> Left (oneLine [prettyReductionOutcome o])
+  Nothing                      -> Left "the evaluator gave no answer"
+  where
+    oneLine = Text.unwords . concatMap Text.words
+
+-- | Every name an expression mentions, at every node: a variable, the head of
+-- an application whether its arguments are positional or named (@`f` WITH x
+-- IS 1@), the rule a genitive applies (@Bob's `period for`@), and any other
+-- place a constructor of 'Expr' or of what it holds keeps a name, in the
+-- order a generic traversal meets them. It is generic on purpose: one that
+-- matches only variables and positional applications, as @l4 explore@'s
+-- kept answers did on unstable, does not see a rule that reads a ledger
+-- named with @WITH@ or as a genitive, and a deadline naming it would be
+-- worked out against an empty ledger. A constructor added to 'Expr' later
+-- cannot hide a name from it.
+namesIn :: Expr Resolved -> [Resolved]
+namesIn = Optics.toListOf (Optics.gplate @Resolved)
+
+-- | The expression of a deadline the residual has not forced, worked out when
+-- it is closed ('Closed'): its value, or why it is not known here. @what@
+-- names the expression for the reason ("the WITHIN", "the anchor of the
+-- WITHIN"). A literal, after what the residual forced is read back, is its own
+-- value and is not evaluated.
+closedDeadline
+  :: (Expr Resolved -> IO (Either Text (Value NF))) -> ModuleReads
+  -> Position -> RawObligation NF -> Text -> Expr Resolved -> IO (Either Text (Value NF))
+closedDeadline eval known pos raw what e = do
+  e' <- reifyExpr raw.roEnv e
+  case e' of
+    Lit _ (NumericLit _ r) -> pure (Right (ValNumber r))
+    _ | (v : _) <- openRefs pos.posReplayScope raw.roEnv e' ->
+          pure (Left (what <> " reads " <> quoted v <> ", " <> Map.findWithDefault "a name local to the rule" (getUnique v) known.mrLocals <> ", which the contract has not worked out yet, so its deadline is not known here"))
+      | not (null [ () | Lifecycle {} <- subExprs e' ]) ->
+          pure (Left (what <> " is not a literal, so its deadline is not known here"))
+      -- a rule first, so that the reason names what the rule wrote: after
+      -- "L4.Discharge" a call of a rule that reads a section GIVEN passes
+      -- the GIVEN too, which the rule's author did not write
+      | ((v, rr) : _) <- [ (r, rr) | r <- namesIn e', Just rr <- [Map.lookup (getUnique r) known.mrRules] ] ->
+          pure (Left (what <> " reads " <> quoted v <> ", which reads " <> runReadText False rr <> inARun))
+      | (rr : _) <- directReads (openGivens known) e' ->
+          pure (Left (what <> " reads " <> runReadText True rr <> inARun))
+      | otherwise -> eval e' >>= pure . \ case
+          Right v  -> Right v
+          Left why -> Left ("working out " <> what <> " failed (" <> why <> "), so its deadline is not known here")
+  where
+    quoted r = "`" <> unqualifiedNameToText (getOriginal r) <> "`"
+    inARun = ", so it is worked out only in a run and its deadline is not known here"
+
+-- | What a 'RunRead' is, for a reason line: @written@ when the deadline
+-- itself has it, rather than a rule it names. A section @GIVEN@ an imported
+-- file declares is said to be that file's: the file the reason is read in
+-- cannot supply it with a @WITH@ (review of smucclaw/l4-ide#1107, measured
+-- 2026-11-25: it gets @check/not-a-function@).
+runReadText :: Bool -> RunRead -> Text
+runReadText written = \ case
+  ReadsLedger | written   -> "a ledger with RECALL"
+              | otherwise -> "a ledger"
+  ReadsSectionGiven n Nothing -> "`" <> unqualifiedNameToText n <> "`, a section GIVEN, which a WITH can supply"
+  ReadsSectionGiven n (Just f) -> "`" <> unqualifiedNameToText n <> "`, a section GIVEN of " <> f <> ", which a WITH can supply only inside that file"
+  ReadsClock t -> "the clock (" <> t <> ")"
+  ReadsOutside t -> "the world outside the file (" <> t <> ")"
+
+-- | 'openLocals' over every name in the expression ('namesIn'), not only its
+-- variables: a local applied as a function (@`f` 3@, @`f` WITH x IS 3@) is
+-- one too. The deadline's check uses this; an action's ('closedAction') asks
+-- 'openLocals' first, whose refusal the list's consumers key on, and this
+-- only for a local it applies.
+openRefs :: Set Unique -> Environment -> Expr Resolved -> [Resolved]
+openRefs scope env e =
+  [ r
+  | r <- namesIn e
+  , let u = getUnique r
+  , Map.member u env
+  , u.sort /= 'b'
+  , not (Set.member u scope)
+  ]
+
+-- | A value that is not a number, for a reason line.
+notANumber :: Value NF -> Text
+notANumber v = "not a number but " <> Text.unwords (Text.words (prettyLayout (MkNF v)))
+
 -- | The stamp that reveals the expiry of deadline @d@ and of no later one:
 -- the machine expires on @stamp > deadline@, so a tick AT @d@ shows
--- nothing. One unit past @d@ (the corpus clock counts days), or half-way to
--- the next live deadline when that is nearer.
+-- nothing, and a tick one unit past @d@ shows @d@'s expiry and not that of a
+-- deadline a unit later (measured 2026-11-22: deadlines 3 and 4, a tick at 4
+-- breaches the first alone, a tick at 5 both). Contract time is discrete
+-- (T2), so one unit past @d@ is the answer; it is only when the next live
+-- deadline is LESS than a unit away, which a whole-numbered contract does not
+-- have, that the tick goes half-way to it. (Until smucclaw/l4-ide#1081 it
+-- went half-way whenever the next deadline was less than TWO units away, so
+-- two deadlines a unit apart gave the tick @d + 0.5@.)
 tickPast :: [Rational] -> Rational -> Rational
-tickPast deadlines d = d + minimum (1 : [ (d' - d) / 2 | d' <- deadlines, d' > d ])
+tickPast deadlines d = d + minimum (1 : [ gap / 2 | d' <- deadlines, let gap = d' - d, gap > 0, gap < 1 ])
 
 -- | What the evaluator said the hypothetical does. Only the machine's own
 -- terminals are read: @FULFILLED@ discharges, @BREACHED@ breaches, and
@@ -623,6 +1597,10 @@ tryCandidateFrom rig tr pos cand = case cand.cdHypothetical of
 confirmAct :: CandidateKind -> [DeonticStep] -> Verdict -> Verdict
 confirmAct kind steps verdict = case (kind, verdict) of
   (ActBy n, Advancing _) | not (eventTaken steps) -> PassedOver (reasonFor n)
+  -- a position that is already breached stays breached whatever it is told
+  -- (the obligations it still waits on, 'carryBreach'), so "breached" says
+  -- nothing about whether the act was taken
+  (ActBy n, Breaching _) | not (eventTaken steps) -> PassedOver (reasonFor n)
   _ -> verdict
   where
     reasonFor n =
@@ -811,10 +1789,14 @@ data EnabledSet = MkEnabledSet
   }
 
 enabledSet :: Rig -> Trace -> IO (Maybe EnabledSet)
-enabledSet rig tr = position rig tr >>= \ case
+enabledSet = enabledSetWith literalOnly
+
+-- | 'enabledSet', with deadlines read by the reader given ('candidatesWith').
+enabledSetWith :: Closed -> Rig -> Trace -> IO (Maybe EnabledSet)
+enabledSetWith closed rig tr = position rig tr >>= \ case
   Nothing -> pure Nothing
   Just pos -> do
-    cands <- candidatesOf rig tr pos
+    cands <- candidatesWith closed rig tr pos
     outcomes <- for cands (tryCandidate rig tr pos)
     pure (Just MkEnabledSet {esPosition = pos, esOutcomes = outcomes})
 
@@ -1162,16 +2144,84 @@ nullaryConstructors info ty =
 cannotChoose :: Name -> Text
 cannotChoose v = "the action binds `" <> unqualifiedNameToText v <> "`, which the what-if cannot choose"
 
+-- | The refusal wording for a function local to the rule that the action
+-- applies (@pay (f 3)@, with @f@ an input of the rule or a @WHERE@ local),
+-- which the replay cannot resolve and the residual cannot read back: a
+-- function is not a value 'reifyRef' can spell. Until review of
+-- smucclaw/l4-ide#1107 such an act reached the replay, and its reason was
+-- the evaluator's "Internal error: f is not in scope. Please report this as
+-- a bug." (measured 2026-11-25, on unstable as on #1107).
+appliesLocal :: Name -> Text
+appliesLocal f = "the action applies `" <> unqualifiedNameToText f <> "`, a function local to the rule, which the what-if cannot supply"
+
 -- | An instantiated action the replay can evaluate, or the reason it
 -- cannot: the first local it still names that the residual holds unforced
 -- and the replay's scope does not resolve. Asked BEFORE the replay, so the
 -- refusal is the what-if's own sentence and never the evaluator's
 -- "Internal error: amount is not in scope" (which is what a replay of such
 -- an action produced until 2026-09-19).
-closedAction :: Set Unique -> Environment -> Expr Resolved -> Either Text (Expr Resolved)
-closedAction scope env e = case openLocals scope env e of
+--
+-- Nor may it read a section @GIVEN@ the residual has not forced, itself or
+-- through a rule ('actionReads'), the rule a deadline is held to too
+-- ('closedDeadline'). "L4.Discharge" makes the @GIVEN@ a parameter under
+-- its own unique, which is also a top-level name, so 'openLocals' passes it,
+-- and the replay, which evaluates the act in the module's scope, read its
+-- @TYPICALLY@ default and not what a @WITH@ supplied: under @`the deal`
+-- MEANS `the duty` WITH `the price` IS 10 PLUS 10@ the act @pay `the price`@
+-- was tried as @pay 30@ and passed over, so @l4 explore@ drew no pay edge
+-- and @l4 lts@ said it was not the act awaited, where the run is fulfilled
+-- by @pay 20@ (measured 2026-11-25, on unstable as on #1107; through a rule,
+-- the replay stopped with an internal error instead). The cost is an act
+-- whose @GIVEN@ nothing supplies, in a module in which a @WITH@ elsewhere
+-- names it, which the replay would have tried at the default the run uses
+-- too: it is untried as well. Where the @GIVEN@ has a default and no @WITH@
+-- in the module or in any module it imports names it, the act is tried at
+-- the default, as the run takes it ('openGivens'); an act that reaches the
+-- @GIVEN@ through a rule is untried whatever supplies it, a known limit that
+-- the ruling's fifth condition names for an act. Ruled by Meng 2026-11-29
+-- (card S1, Explore Deadline Rulings, option B), for a deadline as for an act,
+-- except that a deadline through a rule is untried by a choice of Claude's,
+-- decided 2026-11-30, pending Meng's review ('moduleReadsAtDefaults').
+closedAction :: ModuleReads -> Set Unique -> Environment -> Expr Resolved -> Either Text (Expr Resolved)
+closedAction known scope env e = case openLocals scope env e of
   (v : _) -> Left (cannotChoose v)
-  []      -> Right e
+  []
+    -- a local named where 'openLocals' does not look, the head of an
+    -- application (@f 3@, @`twice` WITH y IS 3@): 'cannotChoose' would say
+    -- the act binds it, which it does not
+    | (f : _) <- openRefs scope env e -> Left (appliesLocal (getOriginal f))
+    | Map.null known.mrSectionGivens -> Right e
+    -- a rule first, as for a deadline: after "L4.Discharge" a call of a rule
+    -- that reads a section GIVEN passes the GIVEN too, which the act did not
+    -- spell
+    | ((r, g) : _) <- [ (r, g) | r <- names, Just g <- [Map.lookup (getUnique r) known.mrSectionRules] ] ->
+        Left ("the action reads " <> quoted r <> ", which reads " <> runReadText False g <> inARun)
+    | ((r, f) : _) <- [ (r, f) | r <- names, Just f <- [Map.lookup (getUnique r) (openGivens known)] ] ->
+        Left ("the action reads " <> runReadText True (ReadsSectionGiven (getOriginal r) f) <> inARun)
+    | otherwise -> Right e
+  where
+    names = namesIn e
+    quoted r = "`" <> unqualifiedNameToText (getOriginal r) <> "`"
+    inARun = ", so the act is known only in a run and the what-if cannot try it"
+
+-- | What an action is held to ('closedAction'): the reader's 'ModuleReads'
+-- when it has them, and, when it works nothing out ('literalOnly', which
+-- @/position@ and the durable ledger read with), those of the rig's own
+-- module alone ('moduleReads' with no imports, not 'moduleReadsAtDefaults').
+--
+-- So the service's position holds open every section @GIVEN@ of the deployed
+-- file itself, and does not try it at its default, a @WITH@ for it or not.
+-- That is new in this PR: on unstable the position tried such an act at its
+-- default. Card S1 of Explore Deadline Rulings, condition 4, leaves @/position@ as the PR has it.
+-- It holds none of an import's open: an act that reads a section @GIVEN@ of
+-- an imported file is tried at its default there, as on unstable, and where
+-- the imported file supplies the @GIVEN@ with a @WITH@ the awaited act is
+-- passed over with nothing untried (measured, "LtsListSpec" case 9c), where
+-- @l4 lts@ and @l4 explore@, which give the imports, hold it untried.
+actionReads :: Closed -> Rig -> ModuleReads
+actionReads closed rig = case closed.clEval of
+  Just _  -> closed.clReads
+  Nothing -> moduleReads rig.rigModule []
 
 -- | The names in an expression that the replay cannot resolve and the
 -- residual cannot supply: each @Var@ whose unique the obligation's

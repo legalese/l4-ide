@@ -127,6 +127,8 @@ library
     L4.Catala.Emit
     L4.Catala.Equivalence
     L4.Citations
+    L4.Cycles
+    L4.Cycles.Warning
     L4.Desugar
     L4.Diagnostic
     L4.DirectiveFilter
@@ -142,11 +144,14 @@ library
     L4.Evaluate.ValueLazy
     L4.Evaluate.ValueLazyJSON
     L4.Evaluate.Ledger
+    L4.Evaluate.NormLog
+    L4.Evaluate.NormLog.Read
     L4.EvaluateLazy
     L4.EvaluateLazy.Machine
     L4.EvaluateLazy.SiblingReads
     L4.EvaluateLazy.ContractFrame
     L4.EvaluateLazy.DeonticStep
+    L4.EvaluateLazy.Fates
     L4.EvaluateLazy.Exceptions
     L4.EvaluateLazy.GraphViz2
     L4.EvaluateLazy.GraphVizOptions
@@ -185,6 +190,7 @@ library
     L4.Lint.AndOrDepth
     L4.Lint.NotReach
     L4.Lint.SiblingReads
+    L4.Lint.Override
     L4.Mixfix
     L4.Names
     L4.Nlg
@@ -252,6 +258,7 @@ test-suite jl4-core-test
   other-modules:
     Paths_jl4_core
     LinearTime
+    CyclesSpec
     ImportResolutionSpec
     ModuleNameCaseSpec
     TemporalContextSpec
@@ -263,6 +270,7 @@ test-suite jl4-core-test
     AtomKeySpec
     LadderFreshIdSpec
     LadderDoubleNegationSpec
+    OverrideLintSpec
     MixfixParserSpec
     NestedParenParserSpec
     ClauseLayoutParserSpec
@@ -276,6 +284,7 @@ test-suite jl4-core-test
     ExportReadSetSpec
     ExportValidationSpec
     NonassertableSpec
+    EndsBecauseSpec
     CatalaLowerSpec
     ProveSmtSpec
     DisambiguationWarningsSpec
@@ -290,6 +299,8 @@ test-suite jl4-core-test
     OverloadScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec
+    TraceFractionalStampSpec
+    LestWithoutDeadlineSpec
     ResolutionCascadeSpec
     RefAnnotationSpec
     NlgPercentSpec
@@ -308,6 +319,8 @@ test-suite jl4-core-test
     LedgerSubstrateSpec
     LedgerThunkCacheSpec
     InterruptedForceSpec
+    ImportedHeapFreshSpec
+    ApiImportsSpec
     RecordLedgerSpec
     LedgerRenderingSpec
     M4PartyLedgerSpec
@@ -320,6 +333,8 @@ test-suite jl4-core-test
     TraceOrderingSpec
     StateGraphSpec
     DeonticStepSpec
+    NormLogSpec
+    NormLogReadSpec
     LtsEmitSpec
     LtsExploreSpec
     LtsListSpec

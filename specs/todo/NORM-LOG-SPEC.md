@@ -1,16 +1,18 @@
 # Specification: the norm log — letting a contract read its own deontic history
 
-> **Status (2026-11-22): PROPOSED, build starting; none of the norm log is on `unstable`.**
-> Checked 2026-11-22 against `origin/unstable` @ `a12991789`, by reading the code and the landed commits; the measurements in §7 and in the notes of §6.1 were not re-run unless an entry says so.
+> **Status (2026-11-23): P1, the fates writer, is built (legalese/l4-ide#868); P2, the read side, is partly built in this change (branch `feat/norm-log-read`): the reader, `THE INSTANT` and the `NOW` warning, not the read's spelling or its evaluator form; P3 onwards is proposed, not landed.**
+> The text below P1 was checked 2026-11-22 against `origin/unstable` @ `a12991789`, by reading the code and the landed commits; P1's own claims (§6.2 and §6.3) were checked 2026-11-23, on `lhs`, by running `etc/verify-branch.sh`, `NormLogSpec` and `jl4-test` with the writer forced on, in the merge gate; §6.3 says what that did not cover.
+> The measurements in §7 and in the notes of §6.1 were not re-run unless an entry says so.
 > All twenty rulings are answered (§6.1): N1–N6 by Meng on 2026-09-27, N8 on 2026-09-28, N10 and N11 on 2026-10-11, N13 and N14 on 2026-10-14, and N7, N9, N12 (option D only), N15, N16 and N17–N20 on 2026-10-26; N20 amends N10.
 > N12's contract instants are held, not ruled.
 > N12 says they are re-posed in the PR that lands N10's goal A; that goal has landed for `RAND` only (next paragraph), so the re-posing is still owed.
 > What `unstable` has of this: N10's goal A for a `RAND` and for the members of an `UPON EACH` fork, with a run-time refusal of a read that the operands' order would decide, and N19's check of two sides' records of one cell (legalese/l4-ide#827, merged 2026-11-13, for smucclaw/l4-ide#1069).
 > It is not the whole of N10's A, N17–N19 or N20 (§6.1 N10 says what is left).
 > Draft legalese/l4-ide#753 (head `57c285d1c`) is another implementation of the `RAND` slice; it is open, it was never merged, and its code is not what is on `unstable`.
-> Nothing else is built: no norm entry, no fate read, no spelling of the contract-clock name (N4), no `EFFECTIVE` on a write (N15), no run note for a backdated write (N16), and the ledger read cache is still not keyed on the ledger's version (N12, option D; smucclaw/l4-ide#1034 is open).
-> The build is planned in four phases, each ending at a green gate and a review before the next (decided by Claude 2026-11-22, pending Meng's review): P1 the fates writer into its own ledger (N1–N3, N5–N8; N7's rule (3) waits for N12's instants), P2 the read side and the contract-clock name (N4), P3 N13's outstanding counts, N16's run note and N18's tagging (the tag has no setter until P5), P4 the how-to page and the waiver tutorial (N5's note, N9), then P5 N17's `ROR` and barrier members in step (it sets N18's tag), P6 N19's snapshot rule and N20's settle-first round with the backward-stamp note, P7 N15's `EFFECTIVE` as its own change, and P8 N12's option D (the cache; smucclaw/l4-ide#1034). P7 and P8 depend on nothing before them.
-> §6.2 lists, ruling by ruling, what is built and where it is planned.
+> P1 adds the norm entries and the ledger that holds them, and nothing that reads them: it has no syntax, no CLI flag and no printed output unless `EvalConfig.normLog` is set, which only tests set (§6.3).
+> Nothing else is built: no fate read, no spelling of the contract-clock name (N4), no `EFFECTIVE` on a write (N15), no run note for a backdated write (N16), and the ledger read cache is still not keyed on the ledger's version (N12, option D; smucclaw/l4-ide#1034 is open).
+> The build is planned in eight phases, each ending at a green gate and a review before the next (decided by Claude 2026-11-22, pending Meng's review): P1 the fates writer into its own ledger (N1–N3, N5–N8; N7's rule (3) waits for N12's instants), P2 the read side and the contract-clock name (N4), P3 N13's outstanding counts, N16's run note and N18's tagging (the tag has no setter until P5), P4 the how-to page and the waiver tutorial (N5's note, N9), then P5 N17's `ROR` and barrier members in step (it sets N18's tag), P6 N19's snapshot rule and N20's settle-first round with the backward-stamp note, P7 N15's `EFFECTIVE` as its own change, and P8 N12's option D (the cache; smucclaw/l4-ide#1034). P7 and P8 depend on nothing before them.
+> §6.2 lists, ruling by ruling, what is built and where it is planned, and §6.3 says what P1's gate measured.
 > The rulings are posed with evidence, recommendations and an independent skeptic's objection on a bench published 2026-09-26 (claude.ai artifact `VW7xe4F73mi5qLST8PB1CJ`, private to the account mengwong@gmail.com, marks in its db collection `norm-log-rulings`); a ruling is recorded here, not there.
 > §7's measurements come from a throwaway probe on the local branch `probe/norm-log`, which projects the deontic step log into the ledger behind an environment variable; that branch exists to answer §6's questions and will never merge.
 > Everything else in this document was cited to `unstable` @ `20e71b65d` and has been re-read at `a12991789`.
@@ -290,6 +292,12 @@ _Not part of the ruling — SEESAW's direction, reported by session `every-each`
 That is this ruling applied to compounds, so "a compound breach takes its instant from SEESAW" should be read as "its two instants"; nothing is built against the singular.
 The review adds an invariant, effective ≤ observed, and one caution for as-of reads: under `RAND` a compound's blame can list entries whose effective instant is later than the compound's own, so an as-of read filters each entry by its **own** observed instant, not the compound's.
 SEESAW also floors a failure's effective instant at the arming of the layer that failed, max(deadline, arming), which differs from this ruling for a norm armed after its own deadline.
+_Settled 2026-11-23 (decided by the GM session, assumed, for Meng's review), after the review of P1:_ the two instants of an `armed` entry follow this ruling's own definitions.
+A norm armed by a `HENCE` or a `LEST` is effective at the hand-off's clock and observed at the stamp of the event that revealed the hand-off, which for a `LEST` is later (a `LEST` norm armed at the missed deadline 3 on an event stamped 100 is `effective=3, observed=100`).
+P1's first build wrote the hand-off clock in both fields, so `observed` went backwards in log position (0, 100, 3, 100) on a stream with a single stamp.
+A root norm has no hand-off and is seen when it is armed.
+The stamp belongs to the trace the hand-off happened in: a residual obligation, whose events ran out, that is traced again keeps its parent link but not the stamp, and is seen where it is armed (decided by Claude 2026-11-23, pending Meng's review, after the re-verification of P1 found a norm armed at 9 written as observed 5; `NormLogSpec` "W2b").
+Three exceptions to "`observed` does not go backwards in log position" remain, and a reader that windows on time orders by (observed, log position): an `armed` entry is written when the machine first forces the clock the norm was armed at, which can be after another norm's fate with a later stamp; a compound's entry and a declared `BREACH`'s carry SEESAW's instants, the earliest moment the breach could be known; and an `ROR` runs its left operand over the whole trace before its right, because N17 is not built.
 **Amended by SEESAW, ruled 2026-10-09:** a failure's `effective` is max(missed deadline, the failed obligation's own arming), not the missed deadline alone, and whenever that floor engages — an obligation entered after its own deadline — the run emits a note on the existing notes channel, a note and not an error because the deadline is a run-time value and an error would stop the trace before the drafter's own `LEST` ran; Meng's words with the ruling: "re N3, surely we should warn/error loudly about the impossible to satisfy obligation" (`EVERY-EACH-QUANTIFIER-SPEC.md` §6.1.2 rule 4 and card A2, built and landed on `unstable` in legalese/l4-ide#640, merge `c56278dd7`, 2026-10-13; the run-time note is `armedAfterDeadlineNote` in `Machine.hs`, and the witness is `jl4/examples/ok/breach-clocks.l4`, whose goldens show the note firing, re-run 2026-10-13 on an `l4` installed from `unstable` after #640).
 
 **N4 — ANSWERED 2026-09-27: implicit write, explicit read, for legibility.**
@@ -304,6 +312,16 @@ It reads in the family of `THE JOIN`, `THE DEADLINE` and `THE ARMING`, which alr
 So P2 builds the contract-clock name as `THE INSTANT`: the contract-clock instant of the evaluation point, a `NUMBER` on the trace's own clock.
 `NOW` keeps meaning the wall clock and gets the warning this ruling requires.
 Changing the spelling later is one token, so this settles nothing the ruling reserved.
+_Built in P2 (2026-11-23):_ `THE INSTANT` parses as the fourth lifecycle noun and reads the stamp of the event a `PROVIDED` guard is matched against, a `NUMBER` on the trace's clock.
+It is available inside a guard and nowhere else (decided by Claude 2026-11-23, pending Meng's review: the ruling says "a guard" needs a name for its own clock, and the contract-clock instant of a continuation is a different question, because a `LEST`'s hand-off has two instants, effective and observed, and nothing here says which a continuation means).
+Written elsewhere (at the top level, in a `WHERE` of the rule, in a `HENCE` or `LEST`, as an anchor after `OF`, in the body of a function) it is a check error naming the reason, which is the loud failure; a guard that calls a function passes it in as an argument.
+It takes no address from the evaluation's supply, so a guard that does not mention it prints what it printed before.
+A `NOW` inside a guard draws the warning the ruling requires (`lint/now-in-provided`); `NOW` is still the wall clock.
+So do `TODAY` and `CURRENTTIME`, which read the same clock (decided by Claude 2026-11-24, pending Meng's review: the ruling names only `NOW`).
+A wall-clock read reached through a top-level helper that the guard calls is not warned: only the guard's own expression is walked.
+`INSTANT` is now a noun after `THE`, so a program that defines a value spelled `INSTANT` and writes `THE INSTANT` gets the lifecycle-noun-hides-name warning, and `jl4-service` refuses to deploy it, as it does for `JOIN`, `DEADLINE` and `ARMING`.
+No `.l4` file under `jl4/examples` (the canon mirror included), `jl4-core/libraries` or `doc` uses `INSTANT` as a name (`grep -w`, case-sensitive, 2026-11-23), so nothing in the tree changes meaning; a program outside it that wrote `THE INSTANT` for its own value would, and the warning is its notice.
+The spelling of the read itself, which this ruling says returns as its own question, is not built.
 
 **N5 — ANSWERED 2026-09-27: a separate constructor, in a ledger of its own.**
 Norm entries get a new `LedgerEvent` constructor and are kept in a ledger of their own, neither a party's nor the official record.
@@ -383,7 +401,22 @@ _Settled 2026-11-22 (decided by Claude, pending Meng's review), before the build
 - **A compound inside a `LEST`** (`LEST (x RAND y)`): each operand's parent is the failed norm, with origin `LEST`, and the compound's join entry has the same parent. For a `RAND`, `a` is cured only if the whole compound is `FULFILLED` and every performance in it was by the failing party; for an `ROR`, only if the alternative that settled the choice was.
 - **`EVERY` members:** a member's parent is whatever armed the `EVERY`. A member's own `HENCE` and `LEST` children have the member as parent. A barrier's shared continuation has the join's entry as parent, and the join's entry has the norm that armed the `EVERY`. This agrees with N7's rule (2): under a barrier a bare `BREACH` names nobody and links to the join's failure.
   Not settled by this: how a parent link is carried at run time which is an implementation question with a failing test to prove it, not a ruling (proposed: the `Lifecycle` record that a `HENCE` or `LEST` hand-off already rebinds).
+  _Built in P1, and what the review of P1 found (2026-11-23):_ the link is carried as the `Lifecycle` record's fourth unique, a number that keys the log's own table of hand-offs.
+  A compound's entry carries the same link as its operands (the `LEST (x RAND y)` case above), and an identity of its own: its site is the place of its first operand that is still an expression (the site the machine already keeps for the compound; none when both operands are values) and its activation counts the times that site was entered, so two compounds in one trace are told apart.
+  A continuation defined in an imported module is shared between directives, and carries the key its first evaluation made; the key now carries the evaluation's epoch, and one made by another evaluation is dropped, not read against this evaluation's table (read as it was, it named an unrelated `LEST`'s norm as the parent of a `HENCE` norm).
+  (Since smucclaw/l4-ide#1116 each directive of a file reads an imported module's rules over its own copy of the imports' heap, so a continuation defined in an imported module is no longer shared between the directives of one file; the sentence above and the next two describe the evaluator as it was when P1 was built.
+  The epoch check stays, for any route that evaluates on a heap it keeps.)
+  So a norm armed by a shared continuation in a later directive has no parent link.
+  N11 rules the norm log per evaluation, like the ledger; the review's control run with the writer off found the same gap in the ledger (a second `#EVAL` of a shared imported residual prints no ledger), so it is inherited from import sharing, not added by the writer.
+  The link is not recoverable across evaluations, and the entry says nothing rather than something wrong.
+  Not built: a norm armed by a barrier's state-layer `LEST` (the `ONCE … WITHIN` deadline) has the state deadline as its observed instant, because the last completion that revealed the miss is two frames back.
   With N8 answered, N2's condition is met: a read can tell a same-action cure from the primary obligation by its branch.
+  _Built in P2 (the reader, `L4.Evaluate.NormLog.Read`; decided by Claude 2026-11-24, pending Meng's review, after the review of P2's first half):_ a violated `SHANT` is repaired by its own `LEST` as a failed `MUST` is, so `a`'s failure is cured when the violation's `LEST` continuation was fulfilled by the party that failed; a violation with nothing armed after it is a breach and is not cured.
+  An `ROR` in a reparation is settled by an alternative that was itself fulfilled: its norm performed (or kept, exercised or lapsed) and everything its own continuation armed fulfilled in turn, so an alternative whose `HENCE` reached a breach did not settle it, and neither did one whose continuation is still owed or failed (decided by Claude 2026-11-24, pending Meng's review; the first version took the alternative whose first norm came first, which the delta review of P2's first half showed to be wrong).
+  The other alternative's miss does not count; the reader reads the cure from the alternative that settled it.
+  With two alternatives fulfilled, the earliest by its own norm's instant settled it; if two share an instant and the cure answers differ, or one was fulfilled by a reparation and so cannot be placed by its own norm, or an alternative is itself a compound, or the log holds no fulfilling fate at all, the reader refuses by name, because a fulfilment carries no time.
+  The machine as built never arms an `ROR`'s right alternative once its left was fulfilled (N17 is not built), so a log it wrote has one fulfilled alternative at most.
+  A reparation that is a `MAY` nobody takes up lapses, which is `FULFILLED` with no performance, so the reader counts it as a cure: N8's wording read literally (decided by Claude 2026-11-24, pending Meng's review, as a meaning question, not a ruling); a `MAY` that lapses into a `BREACH` is not a cure, and a one-word change in `Read.hs` (`Lapsed`) would flip the first reading if Meng rules the other way.
 
 **N9 — ANSWERED 2026-10-26 (option B, revised): waiver is an idiom, not a primitive.**
 Bench card N9 (https://claude.ai/artifact/VW7xe4F73mi5qLST8PB1CJ), marked accept, option B, at 2026-10-26 06:47:50Z; Meng's note: none.
@@ -468,7 +501,9 @@ Its commits run from 2026-10-24 to 2026-10-27 (solutions `81f5803` to `4041f63`)
 **Does this ruling interfere with delivering it? No**, on two grounds, both read from the files at solutions `4041f63`, neither run.
 First, every `RECALL` in them sits in a contract continuation, in an `explore` property's `WHEN … THEN` row, or as an argument handed to a rule as an input (`(RECALL ALL OFFICIAL's …)`); none is in a rule with no inputs, which is the only shape D changes, and `laptop-party-properties.l4:25-29` says that is deliberate.
 Second, the norm log writes into a ledger of its own that `RECALL` cannot see (N5), so no answer a `RECALL` gives these files can change when it lands.
-What can change is their printed output: the new ledger is not printed unless the writer is on, and N5's printer fix changes the verb that a `NOTIFY` or `ATTEST` entry prints with (`RECORD` today).
+What can change is their printed output: the new ledger is not printed unless the writer is on, and N5's printer fix changes the verb that a `NOTIFY` entry prints with (`RECORD` before it).
+An `ATTEST` entry prints as `COMMIT` and still does: the write node carries one official-or-own flag, so nothing tells `ATTEST` from `COMMIT` (read 2026-11-23: the `ATTEST` line of `jl4/examples/ok/ledger/tests/record-flat.golden`, unchanged by P1).
+An earlier version of this document, and the design note behind it, said the fix would also change `ATTEST`; that was wrong.
 So each phase's gate compares `l4 run` over these five files, before and after, on a snapshot binary, and a difference in answers or exit codes, or in anything in the existing listing blocks except that verb, fails the phase.
 
 **N13 — ANSWERED 2026-10-14 (in chat, word HINDSIGHT): "not satisfied" means outstanding, not failed.**
@@ -476,7 +511,7 @@ No bench card; Meng ruled in prose while discussing the two inks, which he defin
 That is the reading `norm-log-howto-draft.md` already gives the two inks, so it stands.
 Meng's ruling, verbatim: _"i guess "not satisfied" means the second LEST hasn't fired; indeed it means the corresponding HENCE hasn't fired. so it means outstanding, not failed."_
 So a norm has three readable states, and the history expressions must spell them apart: **outstanding** (armed, and no fate yet: for any modal, none of performed, failed, violated, kept, exercised or lapsed), **failed** (a `MUST`/`DO`'s `LEST` fired; a `MAY`'s `LEST` on lapse and a `SHANT`'s on violation are N1's lapsed and violated, not failures, `DeonticStep.hs:308-311`), and **failed and not cured** (N8: failed, and the whole `LEST` continuation was not then done by the failing party).
-"Satisfied" is already L4's word for an assertion that holds (`EvaluateLazy.hs:642`, "assertion satisfied"), so the predicate is not spelled `NOT SATISFIED`; `OUTSTANDING` is a placeholder like the how-to's other spellings, since N4 left the spelling open.
+"Satisfied" is already L4's word for an assertion that holds (`prettyAssertionOutcome`, `EvaluateLazy.hs:782`, "assertion satisfied"), so the predicate is not spelled `NOT SATISFIED`; `OUTSTANDING` is a placeholder like the how-to's other spellings, since N4 left the spelling open.
 Consequences recorded with the ruling, none of them built.
 _Corrected 2026-10-14, the same day, after a skeptic's check (re-run here): the first and fourth bullets missed compounds, the third named no axis, and the last misdated a fact; the corrections are marked._
 
@@ -485,6 +520,17 @@ _Corrected 2026-10-14, the same day, after a skeptic's check (re-run here): the 
 - A reparation that is armed and not yet due is outstanding, so a clause keyed to this fires before the deadline (the acceleration reading); the drafter who means overdue writes `FAILED`.
 - In a single `LEST … MUST … LEST` chain the filter catches the frontier: once a reparation fails, it is failed, and the norm its `LEST` armed is what is outstanding; after a terminal `BREACH` nothing in that chain is outstanding, though nothing was paid, and that case is `FAILED AND NOT CURED`. In a compound the sibling of a breached operand is left armed with no fate, which the join condition in the first bullet covers (corrected: the first version said nothing was outstanding after a terminal `BREACH` without limiting it to one chain; a `RAND` whose left operand breaches leaves the right one "still waiting" under "both parts together: breached", re-run here).
 - An operand of a compound reparation is a norm with its own key and fate, and the compound's join outcome is a further entry (N1), so a count of failures must say whether it ranges over the compound or its leaves, or `THE NUMBER OF` counts one fine twice (corrected: the first version said "after SEESAW"; operands had their own keys before #640, `armNormKey`). `OUTSTANDING` itself is unaffected, since a compound has no `armed` entry of its own.
+
+_Built in P2, as a pure reader with no surface yet (`L4.Evaluate.NormLog.Read`; corrected 2026-11-24 after the review of P2's first half):_ a norm is outstanding as at `d` when its armed entry was observed at or before `d` and no fate was; a compound or an `EVERY ... ONCE` barrier that has decided at or before `d` leaves it `DecidedWithout`, which is the join condition above.
+A member of a barrier carries the barrier in its `neEnclosing`, and a barrier's failure, expiry, release or stall counts as its decision, because a barrier that fails leaves the members whose deadline is later armed with no fate (the first version carried only the compounds that are `AND` or `OR`, and read those members as outstanding for ever).
+A compound decided with a fulfilment has no instant, so the reader refuses by name (`CompoundNoInstant`) where it cannot place a read against it, with two exceptions it can answer: a `RAND` cannot have decided before its last direct operand's fate, so an earlier read is not refused; and a norm whose own fate is a performance is read as it is.
+A miss or a violation under a compound that an `ROR` fulfilled is a refusal too, because the machine runs an `ROR`'s left operand over the whole trace and the log then holds a miss the contract never had, and a fulfilment cannot say whether the miss came first (N17 and N18 are not built; the ruled answer is that the dropped alternative's entries are skipped).
+The cost of that refusal is stated here because it is easy to miss: the miss may be a real one, inside the alternative that won (`(Alice MUST deliver LEST Alice MUST pay 1) ROR (Bob MUST pay 2)`, where `deliver` failed and its reparation settled the `ROR`), and the reader cannot tell it from the loser's.
+So a read whose pattern matches such a miss refuses at every instant, and `anyNorm` is one, including a read of the top level; a read whose pattern leaves the miss out (another action constructor, or another branch) answers.
+It refuses from the instant that norm is armed, because from then on the reader cannot say whether the `ROR` had already decided, which is the same reason as for any norm armed inside an `ROR` that was fulfilled and has no fate yet.
+A second limit of the same kind, found by the second delta review of P2's first half (X4) and pinned by an example: an `ROR` alternative that is fulfilled only through its own reparation (`pay 1 WITHIN 2 LEST pay 3`, with `pay 3` done at 8) makes a read before 8 refuse where "not cured yet" is knowable, because the reader looks for a fulfilling fate among the alternatives' own norms and not in their continuations; a read at or after 8 answers.
+A fix would look through the continuations, and has not been built.
+A bearer filter refuses on every norm whose party the machine never forced, whoever the filter names, and the party of an ordinary `PARTY name MUST ...` is known only as written while the norm is outstanding, so until N7's rule (3) is built a bearer pattern is usable on norms that have performed or failed and on the members of an `EVERY`, not on the norms still owed.
 
 **N14 — ANSWERED 2026-10-14 (in chat, word HINDSIGHT): black-ink corrections may be written at any valid time.**
 No bench card when ruled; recorded on the bench afterwards, with its mark written from these words.
@@ -589,30 +635,262 @@ _Options not taken, as the card printed them:_
 
 The phase column is the build plan of the status header (decided by Claude 2026-11-22, pending Meng's review).
 
-| ruling  | on `unstable` today                                                                                                                                                                                   | phase                                              |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| **N1**  | nothing: the step log (`DeonticStep.hs`) is an observer, off by default, and `armed` is not a `StepOutcome`                                                                                           | P1                                                 |
-| **N2**  | nothing; `NormKey` has the site, activation ordinal, bearer, modal and `EVERY` membership, but no branch of origin and no parent link                                                                 | P1 (the fields), P2 (the pattern read)             |
-| **N3**  | the two instants exist on a breach value (`Timing`, `Evaluate/ValueLazy.hs:240`, SEESAW, legalese/l4-ide#640), and on no ledger entry                                                                 | P1                                                 |
-| **N4**  | nothing                                                                                                                                                                                               | P2                                                 |
-| **N5**  | nothing; `LedgerEvent` has the one constructor `Assign`, and the printer defect at `EvaluateLazy.hs:703-712` stands                                                                                   | P1                                                 |
-| **N6**  | nothing                                                                                                                                                                                               | P1                                                 |
-| **N7**  | the per-reach stamp of a declared breach is built (SEESAW, `Machine.hs:2600-2612`, `:3529`); the per-reach log write, the bearer on the entry and rule (4) are not; rule (3) waits for N12's instants | P1 (rules (1), (2), (4))                           |
-| **N8**  | nothing                                                                                                                                                                                               | P1                                                 |
-| **N9**  | the draft `norm-log-waiver-userspace-draft.md` and its experiment; no doc page                                                                                                                        | P4 (the page waits for N4's name and N12)          |
-| **N10** | goal A for `RAND` and `UPON EACH`, and the run-time refusal of what order would still decide (legalese/l4-ide#827); not `ROR`, barriers or N20's settle-first round (§6.1 N10)                        | P5 (`ROR`, barriers), P6 (settle-first)            |
-| **N11** | the requirement is recorded in `STATEFUL-CONTRACT-DEPLOYMENT.md` §3.1; nothing is built                                                                                                               | none: it binds a later feature                     |
-| **N12** | nothing: the read cache is not keyed on the ledger's version (smucclaw/l4-ide#1034 open); the contract instants are held                                                                              | P8 (the cache); the instants are re-posed after P6 |
-| **N13** | nothing                                                                                                                                                                                               | P2 (the read), P3 (the counts)                     |
-| **N14** | the write side is shipped (`EVAL UNDER VALID TIME` around a `RECORD`); nothing is owed on the write side                                                                                              | none                                               |
-| **N15** | nothing: `EFFECTIVE` is not a keyword of `RECORD`, `COMMIT`, `ATTEST` or `NOTIFY`                                                                                                                     | P7 (its own change)                                |
-| **N16** | nothing: no note fires for a backdated answer                                                                                                                                                         | P3                                                 |
-| **N17** | nothing: an `ROR` still runs its left side over the whole trace first                                                                                                                                 | P5                                                 |
-| **N18** | nothing                                                                                                                                                                                               | P3 (the tag has no setter until P5)                |
-| **N19** | the refusal of two sides' records of one cell, not the snapshot rule                                                                                                                                  | P6                                                 |
-| **N20** | nothing of the settle-first round or the backward-stamp run note                                                                                                                                      | P6                                                 |
+| ruling  | on `unstable` today                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | phase                                              |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| **N1**  | built in P1: `Fate` entries for all four modals (`L4.Evaluate.NormLog`), projected from the step log's own sites (`L4.EvaluateLazy.Fates.fatesOfStep`) plus one new site for `armed` (`tellArmed`); the step log itself is unchanged and still off by default; not built: a fulfilled compound has no instants (`FULFILLED` carries no time, so there is nothing to date it by), nor does a barrier whose `MAY` member lapsed (`barrierFinish` keeps only a flag for the lapsed member)                                                                                                                                                              | P1 (built)                                         |
+| **N2**  | built in P1: each entry carries the site and activation, the modal, the bearer, the action as printed, the `EVERY` membership and the parent link (N8); P2 adds the action's constructor to the entry (`neActionHead`, from the syntax) and a pure reader over bearer, constructor, modal and how the norm was armed (`L4.Evaluate.NormLog.Read`); not built: an argument pattern other than a wildcard (an entry holds the action as written, not as evaluated), the surface that names a pattern in a contract, and the lint for a pattern that matches more than one site                                                                         | P1 (the fields, built), P2 (the pattern read)      |
+| **N3**  | built in P1: `neEffective` and `neObserved` on every entry; a failure's effective instant is the missed deadline floored at the arming, its observed instant the stamp of the revealing event; a norm armed by a `HENCE` or `LEST` is effective at the hand-off clock and observed at the event that revealed the hand-off (§6.1 N3, decided by the GM session 2026-11-23, assumed); a breached compound is dated by SEESAW's rule 2 (a `RAND` at the earlier effective instant, an `ROR` at the later), and a barrier's failure by its failing member's instants; `observed` does not go backwards in log position, with three exceptions (§6.1 N3) | P1 (built)                                         |
+| **N4**  | built in P2: `THE INSTANT`, a fourth lifecycle noun, available inside a `PROVIDED` guard and nowhere else (assumed, not ruled: §6.1 N4), and a warning for `NOW` inside a guard; not built: the spelling of the read itself, which is its own question (§6.1 N4)                                                                                                                                                                                                                                                                                                                                                                                     | P2                                                 |
+| **N5**  | built in P1: `LedgerEvent` has the constructor `Fate`, `LedgerStore` a `normLedger` that `RECALL` does not read, the listing a "Norm log:" block with its own verb, and a `NOTIFY` entry prints as `NOTIFY` (its own commit)                                                                                                                                                                                                                                                                                                                                                                                                                         | P1 (built)                                         |
+| **N6**  | built in P1 as ruled: a separate always-available writer, off unless `EvalConfig.normLog`; what it costs is in §6.3, and whether that is material is not ruled; the fallback (on only when a module in the import closure has a fate read) is not built                                                                                                                                                                                                                                                                                                                                                                                              | P1 (built)                                         |
+| **N7**  | built in P1: a declared breach is written once per reach (`tellBreached`, at the `StampBreach` frame), with the bearer of rules (2) and (4); rule (3) waits for N12's instants and an unforced party is stored as written                                                                                                                                                                                                                                                                                                                                                                                                                            | P1 (rules (1), (2), (4), built)                    |
+| **N8**  | built in P1: each entry names the norm whose `HENCE` or `LEST` armed it, and which of the two (`NormOrigin`), carried as a fourth lifecycle unique, for a compound's entry as for its operands'; the three open cases are settled as the note under N8 says; a link made in another evaluation (a continuation shared from an imported module) is dropped; not built: the observed instant of a norm armed by a barrier's state-layer `LEST`                                                                                                                                                                                                         | P1 (built)                                         |
+| **N9**  | the draft `norm-log-waiver-userspace-draft.md` and its experiment; no doc page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | P4 (the page waits for N4's name and N12)          |
+| **N10** | goal A for `RAND` and `UPON EACH`, and the run-time refusal of what order would still decide (legalese/l4-ide#827); not `ROR`, barriers or N20's settle-first round (§6.1 N10)                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | P5 (`ROR`, barriers), P6 (settle-first)            |
+| **N11** | the requirement is recorded in `STATEFUL-CONTRACT-DEPLOYMENT.md` §3.1; nothing is built                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | none: it binds a later feature                     |
+| **N12** | nothing: the read cache is not keyed on the ledger's version (smucclaw/l4-ide#1034 open); the contract instants are held                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | P8 (the cache); the instants are re-posed after P6 |
+| **N13** | P2 builds the reader's states (`L4.Evaluate.NormLog.Read`: outstanding, performed, failed and the rest, as at an instant, with the join condition) and the field the join condition needs (`neEnclosing`); no surface reads it yet; the counts are P3                                                                                                                                                                                                                                                                                                                                                                                                | P2 (the read), P3 (the counts)                     |
+| **N14** | the write side is shipped (`EVAL UNDER VALID TIME` around a `RECORD`); nothing is owed on the write side                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | none                                               |
+| **N15** | nothing: `EFFECTIVE` is not a keyword of `RECORD`, `COMMIT`, `ATTEST` or `NOTIFY`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | P7 (its own change)                                |
+| **N16** | nothing: no note fires for a backdated answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | P3                                                 |
+| **N17** | nothing: an `ROR` still runs its left side over the whole trace first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | P5                                                 |
+| **N18** | nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | P3 (the tag has no setter until P5)                |
+| **N19** | the refusal of two sides' records of one cell, not the snapshot rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | P6                                                 |
+| **N20** | nothing of the settle-first round or the backward-stamp run note                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | P6                                                 |
+
+### 6.3 What P1's gate measured (2026-11-23, on `lhs`, after the review of P1)
+
+Read from the run logs, not recalled.
+The gate ran five times on `lhs`: on the first build, after the forcing mutant was added, after the review's fixes (the third gate), after the cost fix (the fourth gate), and after the merge with `unstable` @ `b33800df7` and the fix for the re-verification's finding (the merge gate).
+The merge gate is the one that ran on the code in this change; a figure from an earlier gate says which.
+A figure the reviewers measured says so, and says on which build.
+The branch's own commits are not cited by hash; a figure says which gate it came from.
+
+**What the writer is.**
+It is off unless `EvalConfig.normLog` is set, and only tests set it (`NormLogSpec`, and `jl4-test` when `JL4_TEST_NORM_LOG` is in the environment).
+No syntax, CLI flag or printed output of `l4 run` depends on it, which is why P1 has no `doc/` page: a user cannot invoke it (`CLAUDE.md` §6 applies from P2, which adds the read).
+
+**The observer property (N6).**
+`jl4-test` with `JL4_TEST_NORM_LOG=1` reproduces every golden once the "Norm log:" block is removed from the output: 5,077 examples, 0 failures at the merge gate (5,031 and 0 at the earlier gates, which ran before the merge).
+The first such run found one real difference, in `ok/every/run-lifecycle-values.l4`: the carrier of N8's parent link took an address from the evaluation's supply, which moved the heap address that a ledger listing prints for a party with an unforced field.
+The carrier now takes none, and `NormLogSpec` has the shape as a fixture.
+Two deliberately wrong writers show that the differential can go red.
+`JL4_TEST_NORM_LOG=mutant` also writes the official record, and fails 38 goldens (run in the first gate, not repeated since).
+`JL4_TEST_NORM_LOG=mutant-force` evaluates a party at arming, which is the writer the ruling cares about.
+It fails exactly one golden, `ok/every/run-lifecycle-values.l4` (run in the fourth gate, before the merge; repeated on the merged tree at the start of P2 and at P2's first-half head, §6.4): the heap address of the unforced party moves, from `&1436@` to `&1432@` in the reviewers' run.
+No corpus file's answer changes when a party is evaluated early, so the differential catches that writer by one printed address and by nothing else.
+An earlier version of this section said the golden differential alone would not catch it; the review of P1 showed that was wrong.
+The fixture where the answer does change stays: `NormLogSpec` carries a party that cannot be evaluated (a trace with no events, so nothing needs it), where the forcing writer's printed result differs from the writer-off result and the real writer's does not.
+Both mutants are values of a test-only field of `EvalConfig` (`normLogMutant`); nothing reads it outside a test, but it is a field of a production type.
+
+**What the observer property does not cover.**
+`jl4-test`'s goldens print the answer, the trace and the ledger listing.
+They do not print a directive's list of `TYPICALLY` defaults it forced (`EvalState.presumed`, shown by `l4 batch` and `jl4-service`), so a writer that changed that list would not move a golden, and the differential did not run those two surfaces.
+The step log and the norm log are not both on in any run made here: `NormLogSpec` never calls `captureDeonticSteps`, and whether the forced-on `jl4-test` reaches `execEvalModuleWithDeonticLog` was not checked.
+The writer was not run through `jl4-service`, `l4 batch`, the REPL or the ledger replay (`L4.Ledger.Replay`), under an allocation limit, or with an exception escaping a directive.
+
+**Overhead (N6).**
+Wall time of `jl4-test` on `lhs`, one run each: writer off 1,301 s (an earlier draft of the branch, in a job that began 2026-11-22 at 23:42, +08:00); writer forced on 1,291 s, 1,312 s and 1,323 s in the first three gates.
+At the merge gate the forced-on run took 1,380 s for 5,077 examples, with a load average of 0.20 at the start of the job and 1.00 at the end of the run; the writer-off run inside `etc/verify-branch.sh` prints no wall time, so the merge gate has no off-and-on pair, and the 1,380 s is not comparable with the 1,301 s (a different tree, 46 more examples).
+The load average printed at the start of those jobs was between 0.02 and 0.42.
+In the fourth gate the forced-on run took 1,721 s and the `mutant-force` run 1,746 s, in one job that shared `lhs` with a second job (load 1.08 at its start, 2.00 at its end).
+Both runs are about 30 per cent slower than the earlier ones, and the cost fix removes work, so the difference is probably the load; that is an inference, because the writer-off suite was not run under that load.
+The wall times of different jobs are not comparable, and the suite is dominated by parsing and type-checking, so the wall time over the corpus says little about the writer's cost on one long trace; the allocation figures below are the measure.
+
+The cost on one long trace is the heap allocated by one `jl4-test` process on one file with `+RTS -s`, the writer on less the writer off, less the same difference for a twin of the same file size whose trace writes no fate (the twin's difference is under 0.2 MB).
+The scripts that made them are not in the repository; the long traces are the reviewers' generator, and the `EVERY` is the one below.
+The reviewers measured on their own machine and the other columns on `lhs`, so only the last two columns compare with each other.
+
+An `EVERY` of N members traced with no events, so that every member is armed with its clock still a thunk (the worst case for the Armed rows that wait for a clock):
+
+| members                        | reviewers' build                     | third gate                           | fourth gate                        |
+| ------------------------------ | ------------------------------------ | ------------------------------------ | ---------------------------------- |
+| 800                            | +346 MB                              | +447 MB (whole process 1.14 times)   | +191 MB (whole process 1.06 times) |
+| 3,200                          | +3,903 MB (whole process 1.31 times) | +5,502 MB (whole process 1.44 times) | +776 MB (whole process 1.06 times) |
+| growth for 4 times the members | 11.3                                 | 12.3                                 | 4.06                               |
+
+The reviewers found it superlinear.
+The first fix, holding the waiting rows newest first, did not remove it: at the third gate it was still superlinear, 12.3 for a step of 4.
+The cause was that each member logs a `Waiting` step when its events run out and every logged step walked all the waiting rows; a step that writes no fate now skips the walk (`NormLogSpec` "S2/cost" compares the evaluation's allocation with the writer on and off at 400 members and at 1,600, and asks the excess to grow by less than 6 for a step of 4; it measured 16.5 before the fix).
+
+The reviewers' long traces, at 400 and at 800 norms:
+
+| trace   | 400: excess | 400: whole process | 800: excess | 800: whole process | growth for 2 times |
+| ------- | ----------- | ------------------ | ----------- | ------------------ | ------------------ |
+| chain   | +159 MB     | 1.11 times         | +320 MB     | 1.12 times         | 2.01               |
+| lest    | +238 MB     | 1.17 times         | +480 MB     | 1.17 times         | 2.02               |
+| fork    | +745 MB     | 1.11 times         | +2,160 MB   | 1.11 times         | 2.90               |
+| barrier | +341 MB     | 1.10 times         | +1,067 MB   | 1.14 times         | 3.12               |
+
+`chain` and `lest` are linear.
+`fork` and `barrier` are not: the excess grows by about 2.9 and 3.1 for a doubling.
+The evaluation's own allocation on those files grows by 2.7 and 2.2, so the writer's excess keeps pace with it on `fork` and outruns it on `barrier`, where the whole-process ratio rises from 1.10 to 1.14.
+That is not fixed and its cause is not found: the next step would be to count what the writer does per member inside a barrier.
+These excesses include rendering the "Norm log:" block, which `jl4-test` prints when the writer is on; that is not separated from the writer's own cost.
+`chain` at 400 costs 159 MB for what the shape of its file makes 800 fates (400 norms, each armed and performed), about 0.2 MB each; the fates were not counted by running.
+The reviewers also measured their purity probe `n6000` at 2.07 GB allocated with the writer off and 5.43 GB on, on their build.
+It was not re-run, so it is the largest whole-process ratio in this section and has not been re-measured since the cost fix.
+
+Whether that is material is N6's question and Meng's to answer, and it is owed before the writer is on for anything but a test.
+N6's fallback (on only when a module in the import closure has a fate read) is the plan if it is material; P2 adds that reader.
+
+**The laptop files.**
+`l4 run` on the five agent-shopping laptop files and the `shopping-rules` module they import (`legalese/solutions` @ `4041f63`), with `JL4_FIXED_NOW` pinned, before (unstable @ `a12991789`) and after, on snapshot binaries: every run exits 0 on both, and the output differs only in the verb of a `NOTIFY` line, in two of the six files, `laptop-party-reread` (38 lines) and `laptop-service-party` (54 lines).
+That verb is N5's printer fix (a `NOTIFY` entry used to print as `RECORD`, §6.1 N5).
+The check normalises that verb in the new output and requires the rest to be byte-identical; it ran, and did not just find no difference, because each old output is between 178 and 530 lines.
+It ran at the fourth gate and was not repeated at the merge gate.
+
+**The gate.**
+`etc/verify-branch.sh` passed on `lhs`: build, `jl4-test`, `l4-cli-test`, `jl4-core-test`, `jl4-service-test`, `check-corpus-goldens`, `check-canon-citations`, the canon mirror, `doc/test-docs.sh`, prettier and the commit trailers.
+At the merge gate it ran with `--base` set to `unstable` @ `b33800df7`, on the head that carries the merge and the fix for the re-verification's finding, and counted 5,077 examples in `jl4-test`, 1,185 in `l4-cli-test` (141 pending), 2,338 in `jl4-core-test` (26 pending, `NormLogSpec` among them, with the `W3c` fixture) and 877 in `jl4-service-test` (1 pending), all with no failure.
+Then `jl4-test` ran again with the writer forced on, which is the 5,077 above under "The observer property".
+This section was edited after that run, in a commit that changes no code.
+The cost measurements and the forcing mutant were not repeated at the merge gate, although the merge changed `Machine.hs`.
+It did not run `jl4-lsp-test`, `jl4-mlir-test`, `jl4-websessions-test`, the proleg suites, the DMN harnesses, WASM or TypeScript, and a green run is not a green CI.
+`lhs` builds with GHC 9.10.3 and CI pins 9.10.2.
+
+**What an entry cannot say yet, and why.**
+Each of these is "not built, because", not a gap nobody saw.
+
+- A norm armed on a trace that never forces its clock (no events at all) has no instants: `neEffective` and `neObserved` are `Nothing` (`NormLogSpec` example 7).
+  The writer never forces, and nothing has asked the clock.
+- A compound's join outcome (`FateJoinedFulfilled`) carries no instants, because a `FULFILLED` value carries no time; N7's rule (4) makes a time-windowed read of one an error when the reader lands in P2.
+  A barrier whose `MAY` member lapsed has none either (`barrierFinish` keeps only a flag for the lapsed member).
+- A compound is named by the place of its first operand that is still an expression (`operandsSite`, which the machine also uses for the work and open-obligation limits of #1075): an operand that arrived as a value gives the other's place, and two values give none.
+- A norm armed by a barrier's state-layer `LEST` has no observed instant of its own from the hand-off: `barrierStateLest` has no revealing event in hand, so its entry is observed at its arming clock.
+  N17 moves barrier members into the step layer, and the instant arrives with it.
+- `observed` goes backwards in log position under `ROR`, whose left side still runs over the whole trace first (§6.1 N3); N17 is the phase that ends it.
+- A parent link made in another evaluation is dropped: a continuation shared from an imported module carries the link of the evaluation that made it, and N11 makes the norm log per evaluation (§6.1 N8).
+  (Between the directives of one file this lapsed with smucclaw/l4-ide#1116: each directive makes an imported residual itself, and the link it carries is its own.)
+- A party the machine never forced is stored as written (`WrittenBearer`), and N7's rule (3) waits for N12's instants.
+
+**What the review of P1 changed (2026-11-23).**
+Kept so that a later editor does not un-change a repair.
+
+- M1: `NormLogSpec` evaluated no import, because `runIn` used an empty environment; it now evaluates them as `l4 run` does, and the extra-corpus control is per file.
+- L1: a bearer that prints over several lines now prints one row per line, so the "Norm log:" block can be stripped by line.
+- S1: the sentence on the forcing mutant above.
+- S2: the figures above, which replace "allocations were not measured".
+- L2: the `origin=` field of a row names the parent's line as well as its activation.
+- S3 and S4: the N8 row of §6.2 and the invariant on `neNorm` in `L4.Evaluate.NormLog` now describe what is built.
+- W1: a foreign parent link is dropped (the origin key carries the evaluation's epoch).
+- W2: a norm armed by a `HENCE` or `LEST` is observed at the event that revealed the hand-off (§6.1 N3, decided by the GM session, assumed).
+- W3: a compound's entry has its identity, its parent link and the two instants of the breach it reduced to; a barrier's entries name nobody.
+- W4: a declared `BREACH` flushes the waiting Armed rows first, so the Armed row precedes it.
+- Cost: the `Waiting` walk above.
+
+**What the re-verification of P1 changed (2026-11-23).**
+
+- W2b: a residual obligation armed by a `HENCE` or `LEST`, whose events ran out and which was traced again, carried the first trace's hand-off stamp into the second, so a norm armed at 9 was written `effective=9, observed=5`, which breaks N3's invariant, with a right answer and no error.
+  The residual now keeps its parent link and drops the stamp (decided by Claude 2026-11-23, pending Meng's review: the lineage stays, because the residual still descends from the same hand-off).
+- W2c: two identical directives over an imported residual armed the norm at different instants: the re-verifier saw observed 5 in the first directive and 0 in the second; the red run here saw the first (effective 0, observed 5) and stopped at that assertion.
+  Both directives now write 0 and 0.
+  (After smucclaw/l4-ide#1116 the second directive makes the residual itself, as the first does, and writes what the first writes (effective 3 and observed 5, then 0 and 0), which is also what the rules written in the file give; `NormLogSpec` W2c pins both.)
+- M1b: the extra corpus's control did not reach a file whose only trace is an imported `#EVAL r`; it follows the import closure now, by text (`runsATrace`), so a file that mentions `TRACE` only in a comment would count as one that runs a trace.
+- The N3 property of every entry covers every directive of a fixture, not only the first.
+- The merge with `unstable` @ `b33800df7` (the work and open-obligation limits of #1075) kept one way to name a compound's place, `unstable`'s `rsite` and its `operandsSite`, and deleted the norm log's own `operandsSite`.
+  A compound's entry is therefore named by the place of its first operand that is still an expression, not by the span of both operands (decided by Claude 2026-11-23, pending Meng's review: two ways to say where a compound is would drift, and the norm reference is found by `scope`, not by the site).
 
 ---
+
+### 6.4 What P2's first half measured (2026-11-23, on `lhs`)
+
+P2 is built in two halves (decided by Claude 2026-11-23, pending Meng's review), because the second half, the read's own syntax, waits for a ruling on its spelling.
+The first half is the two new entry fields, the pure reader, `THE INSTANT` and the `NOW` warning.
+Read from the run logs, on the head that carries them.
+
+**What passed.**
+`etc/verify-branch.sh` against the P1 head: `jl4-test` 5,077 examples, `l4-cli-test` 1,185, `jl4-core-test` 2,377, `jl4-service-test` 877, no failure; the corpus goldens (647 files), the canon checks, prettier and the trailers.
+`jl4-test` with the writer forced on is 5,077 examples with no failure, in 1,356 s on a host with a load of 1.0.
+The unchanged `jl4-test` count and goldens are the evidence that `THE INSTANT` took no address from the evaluation's supply: a guard that does not mention it prints what it printed before.
+
+**What failed first, and what was done.**
+The docs check (`doc/test-docs.sh`) failed once, on one orphaned file: the example file of the new docs section was named in the text and not linked.
+It is linked now, and the check passes (1,821 links, 121 `.l4` files type-checked, 265 pages linked, none orphaned).
+The parse-time probe (`etc/probe-parse-scaling.mjs`, which the gate runs when the parser changes) could not run on `lhs`, which has no `/usr/bin/time`.
+It was run there with a shim that prints the same `-p` output, on the binary built at the head: 1,000 lines against 4,000 take 0.90 s and 3.53 s of CPU for distinct names (ratio 3.9) and 0.84 s and 3.44 s for one repeated name (ratio 4.1), where linear is 4 and the limit is 8.
+That is the probe's own script with its one constant changed, not the unmodified probe.
+
+**What was not run.**
+Mutants of the reader (`NormLogReadSpec`: five, each caught) and of the guard binding (`THE INSTANT` left unbound: `I1` goes red) were run; the forcing mutant of P1 (`mutant-force`) and the allocation measurements were not repeated for this half, although the guard path of the machine changed.
+The editor highlighter's word lists do not name the other three lifecycle nouns, so none was added for `THE INSTANT` (`ARMING` is in no file of `ts-shared` or the extension).
+The suites listed under 6.3 as not run are still not run, except the three below.
+
+**Suites the gate does not run, run by hand.**
+A new lint code must also be in `jl4-lsp/DIAGNOSTIC-CODES.md`, and the test that enforces it is in `jl4-lsp-test`, which `etc/verify-branch.sh` does not run, so the gate was green with `lint/now-in-provided` missing from the list.
+That was found after the gate, by a search for the lifecycle noun `ARMING`; the row was added, and `jl4-lsp-test` then ran on `lhs`: 336 examples, no failure.
+`jl4-mlir-test` and `jl4-websessions-test` exited 0; their example counts were not read.
+
+**The review of the first half, and the second gate (2026-11-24).**
+An independent reviewer built the head in its own worktree and probed the reader and `THE INSTANT` on real traces with the writer on.
+`THE INSTANT` and the `NOW` warning stood: in every guard path tried it read the stamp of the matched event, and it was refused everywhere else.
+The reader did not, in four answers that were wrong with exit 0:
+
+- **S0.** A member of an `EVERY ... ONCE` barrier, left armed when the barrier failed, read as outstanding for ever in a contract that was breached, whenever the members' deadlines differ (equal deadlines hide it, which is why the fixtures missed it). A barrier is not an `AND` or an `OR`, so no compound named it. A member now carries its barrier in `neEnclosing`, and a barrier's failure, expiry, release or stall counts as its decision.
+- **S1.** The machine runs an `ROR`'s left operand over the whole trace, so a fulfilled contract had a failure in its log, and the reader reported it as a failure, where the first commit of the reader said it would refuse. It refuses now.
+- **S2.** A failure cured through `LEST (x ROR y)` read as not cured when the losing alternative had failed first. The cure is read from the alternative fulfilled first.
+- **S3.** A violated `SHANT` whose own `LEST` was performed by the failing party read as not cured, against N8's text. It is repaired by its continuation as a failed `MUST` is (§6.1 N8, decided by Claude 2026-11-24, pending Meng's review).
+
+Each was reproduced as a failing example on a real trace before it was fixed: 11 of 268 examples were red.
+Two written claims were false and are corrected: that a read of one bearer is not stopped by another's unknown party (it is, until N7's rule (3) is built), and that a settled `ROR` refused by name.
+The reviewer's four mutants of the cure survived the first 32 examples of `NormLogReadSpec`; there are now eleven mutants of the reader, each caught: a kept or lapsed norm's continuation ignored, an exercised one's, a violated `SHANT` not recursed into and one recursed into when nothing followed it, a breached compound not counted, a miss under a fulfilled `ROR` not refused, a barrier's failure not a decision, the `RAND` bound ignored, the latest alternative taken as the one that settled an `ROR`, a nested alternative not refused, and an unknown settler guessed.
+One of those survived once, because the nested alternative's own norm refused by another route; the example was changed so that the nested check is the only thing that refuses.
+
+The second gate ran at the head that carries the fixes (`etc/verify-branch.sh` against the P1 head): `jl4-test` 5,077 examples, `l4-cli-test` 1,185, `jl4-core-test` 2,398, `jl4-service-test` 877, no failure, and every other step passes except the parse-time probe, which cannot run on `lhs` (no `/usr/bin/time`).
+Run there with the shim described above it gives 0.94 s and 3.74 s of CPU for distinct names (ratio 4.0) and 0.88 s and 3.57 s for one repeated name (ratio 4.1).
+`jl4-test` with the writer forced on is 5,077 examples with no failure, in 1,361 s at a load of 1.0.
+`jl4-lsp-test` is 336 examples with no failure; `jl4-mlir-test` and `jl4-websessions-test` exited 0.
+That a guard that does not mention `THE INSTANT` prints what it printed before rests on the unchanged goldens: the reviewer did not re-run them.
+
+**The delta review (2026-11-24), and the third gate.**
+The same reviewer built the head with the fixes and re-ran every probe.
+S0 to S3, the `RAND` bound, the wall-clock lint and `THE INSTANT` all re-ran correctly on real traces.
+It found one more silent wrong answer (D1) and one refusal that was true but unstated (D2).
+
+- **D1.** The cure of a failure through `LEST (x ROR y)` took as the winner the alternative whose first norm was performed earliest, and never asked whether that alternative was itself fulfilled. `LEST ((Alice MUST pay 1 HENCE BREACH) ROR (Alice MUST pay 2))`, with Alice paying 1 and then 2, is `FULFILLED` to `l4`, and the reader said not cured. The winner is now an alternative that was itself fulfilled (§6.1 N8, decided by Claude 2026-11-24, pending Meng's review). Reproduced first: 5 of 276 examples red, then 279 green.
+- **Found while fixing D1.** A norm armed by an alternative's own `HENCE` shares the alternative's compounds, so it was being read as another alternative of the `ROR`; norms are now grouped by the compounds new to them. The loser's continuation, failed or still owed (the reviewer's T1 and T2), used to refuse where the answer is definite, and answers now.
+- **D2.** A real miss inside the alternative that won an `ROR` makes every read that matches it refuse, `anyNorm` and a top-level read among them, from the instant the norm is armed; a read that leaves it out answers. This was what §6.1 N13 said without its cost; the cost is stated there now, and a real-trace fixture pins both halves.
+
+The reviewer's surviving mutants are caught: `settledByRor` reading only the innermost compound (a barrier member under an `ROR`), the `RAND` bound at its boundary, and the same-instant tie.
+The mutation run over the new logic had 21 mutants of the reader: 16 were caught at once, 3 survived (a kept norm's continuation ignored, a lone settler read with compounds, an unplaceable settler guessed) and 2 did not compile (an unused binding under `-Werror`).
+Each survivor has an example now. The 2 that did not compile were rewritten, and they were run again with the 3 survivors and with the lapsed half of the kept-or-lapsed mutant on its own, 6 runs in all after a green check: every one is caught.
+
+The third gate ran at the head with these fixes (`etc/verify-branch.sh` against the P1 head, on `lhs`): `jl4-test` 5,077 examples, `l4-cli-test` 1,185, `jl4-core-test` 2,407, `jl4-service-test` 877, no failure, and every other step passes except the parse-time probe, which cannot run on `lhs` (no `/usr/bin/time`).
+Run there with the same shim it gives ratios 4.0 and 4.0 (0.94 s and 3.72 s of CPU for distinct names, 0.89 s and 3.55 s for one repeated name).
+`jl4-test` with the writer forced on is 5,077 examples with no failure, in 1,351 s at a load of 1.0.
+`jl4-lsp-test` is 336 examples with no failure; `jl4-mlir-test` and `jl4-websessions-test` exited 0.
+The reader's own suites are `NormLog` and `NormLogRead`, 279 examples with no failure.
+
+**The runs P1's merge gate owed, made at P2's first-half head (2026-11-24, on `lhs`).**
+P1's merge gate did not repeat the forcing mutant or the allocation measurements, and the first half of P2 changed the machine again (the guard path, the barrier member's `neEnclosing`), so both were run at the head.
+`JL4_TEST_NORM_LOG=mutant-force` fails 5,077 examples with 1 failure, the same golden as before, `ok/every/run-lifecycle-values.l4`, whose heap address moves from `&1436@` to `&1432@`, in 1,323 s at a load of 1.0.
+The same run was made on the merged P1 tree on 2026-11-23, with the same one failure.
+The allocation figures are within one per cent of P1's, and the shapes do not change:
+
+| trace                    | P1's fourth gate      | P2's first-half head  |
+| ------------------------ | --------------------- | --------------------- |
+| `EVERY` of 800 members   | +191 MB               | +191 MB               |
+| `EVERY` of 3,200 members | +776 MB               | +778 MB               |
+| chain, 400 and 800       | +159 MB and +320 MB   | +159 MB and +320 MB   |
+| lest, 400 and 800        | +238 MB and +480 MB   | +238 MB and +480 MB   |
+| fork, 400 and 800        | +745 MB and +2,160 MB | +750 MB and +2,181 MB |
+| barrier, 400 and 800     | +341 MB and +1,067 MB | +344 MB and +1,077 MB |
+
+`fork` and `barrier` are still superlinear, as in §6.3, and nothing was done about it here; the barrier's extra prepend per member costs about 1 per cent.
+The whole-process ratios are within 0.002 of P1's: 1.06 on the `EVERY` files; at 400 norms 1.111, 1.165, 1.106 and 1.102 (chain, lest, fork, barrier); at 800, 1.115, 1.171, 1.115 and 1.143.
+
+**What CI's WASM job found (2026-11-24), and what was done.**
+The required "WASM Build & Test" job of the pull request was red on `Machine.hs`: `instantCarrier` took `negate (1099511627776 + hashUnique u)` as the address of the reference `THE INSTANT` reads, and an `Int` is 32 bits on the WASM target, so the literal is out of range (`-Woverflowed-literals`, fatal under `-Werror`).
+Neither the native build nor `etc/verify-branch.sh` builds WASM, so no gate of the first half could have shown it; I did not build WASM myself, and CI's job is the check.
+The defect was more than a literal: `hashUnique` is the value of a process-wide counter, so the address also depended on how many unique values the process had already made, and on a 32-bit `Int` a sum with it wraps to a positive address, which belongs to the supply of the evaluation.
+The carrier addresses are now one plan in `L4.Evaluate.NormLog` (decided by Claude 2026-11-24, pending Meng's review): the negative 32-bit range is split in two halves of 2^30; the parent-link carriers of a directive's log are numbered from -1 down, and the instant carriers of an evaluation from -2^30 down, each from a counter of its own (the second is a field of the evaluation's state, not a global).
+The numbers cannot meet, and a counter that reaches the end of its half stops the evaluation with a named error, never a wrapped address, which would be a silent wrong answer.
+The limits are 2^30 - 1 parent-link carriers per directive and 2^30 instants read per evaluation; an evaluation that reads `THE INSTANT` once per guard would need a billion guards to reach the second.
+Two properties are tests (`NormLogSpec`, "carrier addresses fit a 32-bit Int"): every address is within the range of a 32-bit `Int`, and the two halves are disjoint.
+They were run first against the old address, as red: `NormLog` and `NormLogRead`, 282 examples, 2 failures (the address for the extreme hash is outside 32 bits, and a wrapped address is positive).
+Then the gate was run again on `lhs` at the head that carries the fix (`etc/verify-branch.sh` against the P1 head, with `jl4-test` forced on): `jl4-test` 5,077 examples, `l4-cli-test` 1,185, `jl4-core-test` 2,412, `jl4-service-test` 877, no failure, and every other step passes except the parse-time probe, which cannot run on `lhs` and was run with the shim described above, ratios 3.9 and 4.1 (0.91 s and 3.57 s of CPU for distinct names, 0.86 s and 3.50 s for one repeated name).
+`jl4-test` with the writer forced on is 5,077 examples with no failure, in 1,337 s; `jl4-lsp-test` is 336 examples with no failure; `jl4-mlir-test` and `jl4-websessions-test` exited 0.
+A scan of the first half's Haskell diff for any other literal of nine or more digits found none (`originKey`'s 2^40 is a `Rational`).
 
 ## 7. Probe — what a crude projection shows
 

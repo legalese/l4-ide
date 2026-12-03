@@ -1,5 +1,356 @@
 {
     "$defs": {
+        "Aggravated CBT Facts": {
+            "properties": {
+                "a banker": {
+                    "description": "… carried on as a banker? None of the six words in paragraph (b) is defined in the section, so each bears its ordinary meaning.",
+                    "type": "boolean"
+                },
+                "a broker": {
+                    "description": "… as a broker?",
+                    "type": "boolean"
+                },
+                "a factor": {
+                    "description": "… as a factor — an agent entrusted with possession of goods for sale in his own name?",
+                    "type": "boolean"
+                },
+                "a merchant": {
+                    "description": "… as a merchant?",
+                    "type": "boolean"
+                },
+                "an agent": {
+                    "description": "… as an agent? Illustration (c) to s 405, the Penang agent, is a person entrusted in the way of his business as an agent.",
+                    "type": "boolean"
+                },
+                "an attorney": {
+                    "description": "… as an attorney?",
+                    "type": "boolean"
+                },
+                "being an employee": {
+                    "description": "Was the accused an employee? \"Employee\" includes a person engaged in a capacity with the same fundamental qualities as an employee (s 408(2)(a)), and a person can be an employee or so engaged even though they receive no salary or other remuneration for the employment or engagement (s 408(2)(b)). Whether someone is an employee is a question of fact; CPF contributions are a strong indicator but not the test.",
+                    "type": "boolean"
+                },
+                "breach of trust": {
+                    "$ref": "#/$defs/CBT Facts",
+                    "description": "The entrustment and what became of the property — the section 405 case these sections are built on. Its own `particulars` are not read by the charges below."
+                },
+                "entrusted in such capacity": {
+                    "description": "Was the entrustment made to the accused IN THAT CAPACITY — as the employee he was? It is NOT enough that a person who happened to be an employee was entrusted with something; a manager who is handed a neighbour's house keys is entrusted in a private capacity, and section 408 does not reach it.",
+                    "type": "boolean"
+                },
+                "for the purpose of storage for rent or charge": {
+                    "description": "Was the property entrusted to the accused FOR THE PURPOSE of storing it for rent or for a charge? The section's own Illustration gives a warehouse owner or warehouse operator as the example.",
+                    "type": "boolean"
+                },
+                "for the purpose of transportation for hire": {
+                    "description": "Was the property entrusted to the accused FOR THE PURPOSE of transporting it for hire? The section's own Illustration gives a carrier as the example. The purpose is the test, not the occupation: before 2019 the section named \"a carrier, wharfinger or keeper of a warehouse\", and it no longer does.",
+                    "type": "boolean"
+                },
+                "his business": {
+                    "description": "Was it made in the way of his BUSINESS?",
+                    "type": "boolean"
+                },
+                "his profession": {
+                    "description": "Was it made in the way of his PROFESSION?",
+                    "type": "boolean"
+                },
+                "his trade": {
+                    "description": "Was the entrustment made in the way of the accused's TRADE?",
+                    "type": "boolean"
+                },
+                "in his capacity as a director of a corporation": {
+                    "description": "Was the entrustment made to the accused as a director of a corporation? \"Director\" includes anyone occupying the position of director by whatever name called, a person on whose directions the directors are accustomed to act, an alternate or substitute director, and — where a corporation's affairs are managed by its members — such a member (s 409(2)). An unpaid director is still a director (s 409(3)(a)).",
+                    "type": "boolean"
+                },
+                "in his capacity as a fiduciary": {
+                    "description": "Was it made to him as a fiduciary — a person who has undertaken to act for or on behalf of another in circumstances giving rise to a relationship of trust, confidence and loyalty, including an executor, administrator, liquidator, receiver or trustee (but not the trustee of an implied, constructive or resulting trust) (s 409(2))? A person may be a fiduciary even though the contract between the parties says a fiduciary relationship does not arise (s 409(3)(b)).",
+                    "type": "boolean"
+                },
+                "in his capacity as a key executive": {
+                    "description": "Was it made to him as a key executive — a person who, whether or not an employee, and whether alone or with others, has general control and management of the administration of the body (s 409(2))? An unpaid key executive is still a key executive (s 409(3)(a)).",
+                    "type": "boolean"
+                },
+                "in his capacity as a partner in a partnership": {
+                    "description": "Was it made to him as a partner in a partnership? \"Partner\" includes a person purporting to act as a partner, and \"partnership\" includes a limited partnership and a limited liability partnership within the meaning of section 2(1) of the Limited Liability Partnerships Act 2005 (s 409(2)). An unpaid partner is still a partner (s 409(3)(a)).",
+                    "type": "boolean"
+                },
+                "in his capacity as a public servant": {
+                    "description": "Was the entrustment made to the accused in his capacity as a public servant (defined in s 21)?",
+                    "type": "boolean"
+                },
+                "in his capacity as an officer of an unincorporated association": {
+                    "description": "Was it made to him as an officer of an unincorporated association other than a partnership? \"Officer\" means the president, the secretary or any committee member, and includes anyone holding an analogous position, anyone on whose directions they are accustomed to act, and anyone purporting to act in such a capacity (s 409(2)). An unpaid officer is still an officer (s 409(3)(a)).",
+                    "type": "boolean"
+                },
+                "in his professional capacity, other than by way of a trade, profession or business mentioned in paragraph (b)": {
+                    "description": "Was the entrustment made to the accused in a PROFESSIONAL capacity that is NOT one of the ways paragraph (b) names? The exclusion is what makes this limb residual: if the accused was entrusted in the way of his trade, profession or business as a banker, merchant, factor, broker, attorney or agent, that is paragraph (b) and this leaf is FALSE. Answer TRUE only for a professional capacity paragraph (b) does not reach.",
+                    "type": "boolean"
+                },
+                "of a corporation": {
+                    "description": "… and the body he is key executive of is a corporation?",
+                    "type": "boolean"
+                },
+                "of a partnership": {
+                    "description": "… or a partnership?",
+                    "type": "boolean"
+                },
+                "of an unincorporated association": {
+                    "description": "… or an unincorporated association?",
+                    "type": "boolean"
+                },
+                "particulars": {
+                    "$ref": "#/$defs/Particulars",
+                    "description": "Who is charged, and when and where the offence was committed"
+                }
+            },
+            "required": [
+                "particulars",
+                "breach of trust",
+                "for the purpose of transportation for hire",
+                "for the purpose of storage for rent or charge",
+                "being an employee",
+                "entrusted in such capacity",
+                "in his capacity as a public servant",
+                "his trade",
+                "his profession",
+                "his business",
+                "a banker",
+                "a merchant",
+                "a factor",
+                "a broker",
+                "an attorney",
+                "an agent",
+                "in his professional capacity, other than by way of a trade, profession or business mentioned in paragraph (b)",
+                "in his capacity as a director of a corporation",
+                "in his capacity as an officer of an unincorporated association",
+                "in his capacity as a partner in a partnership",
+                "in his capacity as a key executive",
+                "of a corporation",
+                "of an unincorporated association",
+                "of a partnership",
+                "in his capacity as a fiduciary"
+            ],
+            "type": "object"
+        },
+        "CBT Facts": {
+            "properties": {
+                "any direction of law prescribing the mode in which such trust is to be discharged": {
+                    "description": "Was that use or disposal in violation of a direction of law prescribing how the trust was to be discharged? (Illustration (a): an executor who disobeys the law directing him to divide the estate according to the will.)",
+                    "type": "boolean"
+                },
+                "any legal contract, express or implied, which he has made touching the discharge of such trust": {
+                    "description": "Was that use or disposal in violation of a legal contract, express or implied, that the accused had made about how the trust was to be discharged? (Illustration (c): an agent who invests a remittance in his own business instead of as directed.)",
+                    "type": "boolean"
+                },
+                "converts that property to his own use": {
+                    "description": "Did the accused convert THE PROPERTY NAMED ABOVE to his own use?",
+                    "type": "boolean"
+                },
+                "dishonestly": {
+                    "description": "Did the accused act dishonestly — intending a wrongful gain or a wrongful loss, or in a way reasonable and honest people would call dishonest, knowing that (s 24)?",
+                    "type": "boolean"
+                },
+                "disposes of that property": {
+                    "description": "Did the accused dispose of THE PROPERTY NAMED ABOVE?",
+                    "type": "boolean"
+                },
+                "entrusted by": {
+                    "description": "The person or body that entrusted the property to the accused, as it is to read after \"being entrusted by\" — for example \"Trans-Pacific Credit Pte Ltd\"; leave blank if the charge does not name them",
+                    "type": "string"
+                },
+                "entrusted with dominion over property": {
+                    "description": "Was the accused entrusted not with the property itself but with dominion over it — a power to deal with it belonging to someone else?",
+                    "type": "boolean"
+                },
+                "entrusted with property": {
+                    "description": "Was the accused entrusted with the property named above, in any manner? \"Property\" means money and all other property, movable or immovable, including things in action and virtual currency (s 22).",
+                    "type": "boolean"
+                },
+                "intentionally suffers any other person to do so": {
+                    "description": "Did the accused deliberately allow someone else to do — DISHONESTLY, and with THE PROPERTY NAMED ABOVE — any of the things the first two limbs describe: to misappropriate it or convert it to his own use, or to use or dispose of it IN VIOLATION OF a direction of law prescribing how the trust was to be discharged, or of a legal contract, express or implied, touching the discharge of the trust? The section's \"so\" carries all of that, so answering TRUE asserts the other person's dishonesty as well, and, where what he did was a use or a disposal, the violation too. Mere carelessness is not enough — the section says \"intentionally\".",
+                    "type": "boolean"
+                },
+                "misappropriates that property": {
+                    "description": "Did the accused misappropriate THE PROPERTY NAMED ABOVE — the very property entrusted, not its proceeds and not anything bought with it? Section 405 says \"that property\", and a charge that answers about anything else discloses no offence (Carl Elias Moses v PP; Viswanathan Ramachandran v PP).",
+                    "type": "boolean"
+                },
+                "particulars": {
+                    "$ref": "#/$defs/Particulars",
+                    "description": "Who is charged, and when and where the offence was committed"
+                },
+                "property": {
+                    "description": "THE ONE PROPERTY IN THIS CHARGE. What the accused was entrusted with, as it is to read after \"namely,\" — for example \"2,000 Overseas Union Bank Warrant 1994\". Every later clause of the charge speaks of this same thing, because section 405 speaks of \"that property\".",
+                    "type": "string"
+                },
+                "property, in short": {
+                    "description": "A short back-reference to the SAME property, as it is to read after \"the said\" — for example \"warrants\", or \"proceeds\" where the property entrusted was the proceeds of a sale. Leave blank to repeat the property in full.",
+                    "type": "string"
+                },
+                "purpose of the entrustment": {
+                    "description": "What the accused was entrusted with the property for, as it is to read after the property — for example \"for the purpose of delivering these warrants on behalf of the company to DBS Securities Pte Ltd\"",
+                    "type": "string"
+                },
+                "uses that property": {
+                    "description": "Did the accused use THE PROPERTY NAMED ABOVE?",
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "particulars",
+                "entrusted by",
+                "property",
+                "property, in short",
+                "purpose of the entrustment",
+                "entrusted with property",
+                "entrusted with dominion over property",
+                "dishonestly",
+                "misappropriates that property",
+                "converts that property to his own use",
+                "uses that property",
+                "disposes of that property",
+                "any direction of law prescribing the mode in which such trust is to be discharged",
+                "any legal contract, express or implied, which he has made touching the discharge of such trust",
+                "intentionally suffers any other person to do so"
+            ],
+            "type": "object"
+        },
+        "Cheating Facts": {
+            "properties": {
+                "body": {
+                    "description": "… in body?",
+                    "type": "boolean"
+                },
+                "by remote communication": {
+                    "description": "Was the cheating done by remote communication (s 420(2))?",
+                    "type": "boolean"
+                },
+                "cause the delivery": {
+                    "description": "Was the victim induced to cause property to be delivered to anyone?",
+                    "type": "boolean"
+                },
+                "causes": {
+                    "description": "Did that act or omission cause damage or harm?",
+                    "type": "boolean"
+                },
+                "consent that any person shall retain any property": {
+                    "description": "Was the victim induced to consent to anyone keeping property?",
+                    "type": "boolean"
+                },
+                "damage": {
+                    "description": "Damage to any person?",
+                    "type": "boolean"
+                },
+                "deceived the victim": {
+                    "description": "Did the accused deceive the victim? A dishonest concealment of facts is a deception (Explanation 1); a representation made through an agent counts (Explanation 3); a company can be deceived (Explanation 4).",
+                    "type": "boolean"
+                },
+                "deliver": {
+                    "description": "Was the victim induced to deliver property to anyone?",
+                    "type": "boolean"
+                },
+                "dishonestly": {
+                    "description": "Did the accused act dishonestly — intending a wrongful gain or a wrongful loss, or in a way reasonable and honest people would call dishonest, knowing that (s 24)?",
+                    "type": "boolean"
+                },
+                "do": {
+                    "description": "Was the victim induced to do something they would not have done but for the deception?",
+                    "type": "boolean"
+                },
+                "fraudulently": {
+                    "description": "Did the accused act fraudulently — with intent to deceive, and by means of the deception, for an advantage to anyone or a detriment to anyone else (s 25)?",
+                    "type": "boolean"
+                },
+                "harm": {
+                    "description": "Harm to any person?",
+                    "type": "boolean"
+                },
+                "intentionally": {
+                    "description": "Did the accused intend to induce the victim to act, or to refrain from acting, as they did?",
+                    "type": "boolean"
+                },
+                "likely to cause": {
+                    "description": "Was that act or omission likely to cause damage or harm?",
+                    "type": "boolean"
+                },
+                "make, alter or destroy a valuable security": {
+                    "description": "Was the victim induced to make, alter or destroy the whole or any part of a valuable security, or anything signed or sealed that could be converted into one?",
+                    "type": "boolean"
+                },
+                "mind": {
+                    "description": "… in mind?",
+                    "type": "boolean"
+                },
+                "omit to do": {
+                    "description": "Was the victim induced to leave undone something they would otherwise have done?",
+                    "type": "boolean"
+                },
+                "particulars": {
+                    "$ref": "#/$defs/Particulars",
+                    "description": "Who is charged, and when and where the offence was committed"
+                },
+                "property": {
+                    "description": "… in property?",
+                    "type": "boolean"
+                },
+                "reputation": {
+                    "description": "… in reputation?",
+                    "type": "boolean"
+                },
+                "the act or omission": {
+                    "description": "What the victim did or left undone, as it is to read after \"to\" — for example \"hand over the keys to the flat\"",
+                    "type": "string"
+                },
+                "the deception": {
+                    "description": "What the victim was deceived into, as it is to read after \"by deceiving him/her\" — for example \"to believe that the price of a pencil casing is worth $5.25, when in actual fact, you knew that the price of the said item is worth $16.95\"",
+                    "type": "string"
+                },
+                "the property": {
+                    "description": "What was delivered or retained, as it is to read after \"to deliver to you\" — for example \"the said item for only $5.25\"",
+                    "type": "string"
+                },
+                "victim": {
+                    "description": "The name of the person deceived, as it is to appear in the charge — for example \"Wong Fei Hsia\"",
+                    "type": "string"
+                },
+                "victim described as": {
+                    "description": "How the charge describes the person deceived, after the name — for example \"the cashier of Seiyu Departmental Store\"; leave blank if not needed",
+                    "type": "string"
+                },
+                "victim pronoun": {
+                    "$ref": "#/$defs/Pronoun",
+                    "description": "The pronoun the charge uses for the person deceived"
+                }
+            },
+            "required": [
+                "particulars",
+                "victim",
+                "victim described as",
+                "victim pronoun",
+                "deceived the victim",
+                "the deception",
+                "fraudulently",
+                "dishonestly",
+                "deliver",
+                "cause the delivery",
+                "consent that any person shall retain any property",
+                "the property",
+                "intentionally",
+                "do",
+                "omit to do",
+                "the act or omission",
+                "causes",
+                "likely to cause",
+                "damage",
+                "harm",
+                "body",
+                "mind",
+                "reputation",
+                "property",
+                "make, alter or destroy a valuable security",
+                "by remote communication"
+            ],
+            "type": "object"
+        },
         "Complaint": {
             "properties": {
                 "breach of trust": {
@@ -49,6 +400,605 @@
                 "breach of trust",
                 "intimidation",
                 "hurt"
+            ],
+            "type": "object"
+        },
+        "Criminal Intimidation Facts": {
+            "properties": {
+                "an offence punishable with death or with imprisonment for 7 years or more": {
+                    "description": "Was the threat a threat to cause an offence punishable with death, or with imprisonment for a term which may extend to 7 years or more?",
+                    "type": "boolean"
+                },
+                "cause alarm": {
+                    "description": "Did the accused make the threat intending to cause alarm to the person threatened? Alarm the person in fact felt is evidence of this intent and is not the same thing as it.",
+                    "type": "boolean"
+                },
+                "death": {
+                    "description": "Was the threat a threat to cause death?",
+                    "type": "boolean"
+                },
+                "do an act not legally bound to do": {
+                    "description": "Did the accused intend the threat to make the person threatened do something they were under no legal duty to do?",
+                    "type": "boolean"
+                },
+                "grievous hurt": {
+                    "description": "Was the threat a threat to cause grievous hurt within section 320 — for example emasculation, loss of sight or hearing, or a fracture or dislocation of a bone?",
+                    "type": "boolean"
+                },
+                "language": {
+                    "description": "The language the threat was uttered in — for example \"Hokkien\"; leave blank if it does not need stating",
+                    "type": "string"
+                },
+                "omit an act legally entitled to do": {
+                    "description": "Did the accused intend the threat to make the person threatened leave undone something they were legally entitled to do?",
+                    "type": "boolean"
+                },
+                "particulars": {
+                    "$ref": "#/$defs/Particulars",
+                    "description": "Who is charged, and when and where the offence was committed"
+                },
+                "person": {
+                    "description": "Did the threat threaten injury to the body of the person threatened — for example a threat to kill, to shoot or to beat?",
+                    "type": "boolean"
+                },
+                "person of one in whom interested": {
+                    "description": "Did the threat threaten injury to the body of somebody else the person threatened is interested in — for example their child?",
+                    "type": "boolean"
+                },
+                "property": {
+                    "description": "Did the threat threaten injury to the property of the person threatened — for example a threat to burn their house?",
+                    "type": "boolean"
+                },
+                "reputation": {
+                    "description": "Did the threat threaten injury to the reputation of the person threatened — for example a threat to publish something defamatory of them?",
+                    "type": "boolean"
+                },
+                "reputation of one in whom interested": {
+                    "description": "Did the threat threaten injury to the reputation of somebody else the person threatened is interested in? The Explanation puts a threat to injure the reputation of a DECEASED person they are interested in within the section.",
+                    "type": "boolean"
+                },
+                "the destruction of any property by fire": {
+                    "description": "Was the threat a threat to destroy any property by fire?",
+                    "type": "boolean"
+                },
+                "threat words": {
+                    "description": "The words of the threat, verbatim, as they are to be quoted after \"by uttering\" — for example \"I will shoot her to death\"; leave blank if the threat was not spoken",
+                    "type": "string"
+                },
+                "threatened the victim": {
+                    "description": "Did the accused threaten the person named? A threat may be made by words, in writing or by conduct.",
+                    "type": "boolean"
+                },
+                "victim": {
+                    "description": "The name of the person threatened, as it is to appear in the charge — for example \"SSSgt Jessie Lim Geok Hwee\"",
+                    "type": "string"
+                },
+                "victim described as": {
+                    "description": "How the charge describes the person threatened, after the name; leave blank if not needed",
+                    "type": "string"
+                },
+                "victim pronoun": {
+                    "$ref": "#/$defs/Pronoun",
+                    "description": "The pronoun the charge uses for the person threatened"
+                }
+            },
+            "required": [
+                "particulars",
+                "victim",
+                "victim described as",
+                "victim pronoun",
+                "threat words",
+                "language",
+                "threatened the victim",
+                "person",
+                "reputation",
+                "property",
+                "person of one in whom interested",
+                "reputation of one in whom interested",
+                "cause alarm",
+                "do an act not legally bound to do",
+                "omit an act legally entitled to do",
+                "death",
+                "grievous hurt",
+                "the destruction of any property by fire",
+                "an offence punishable with death or with imprisonment for 7 years or more"
+            ],
+            "type": "object"
+        },
+        "Extortion Facts": {
+            "properties": {
+                "any other person": {
+                    "description": "Was the harm feared harm to somebody other than the victim? Illustration (b): the threat was to keep Z's child in wrongful confinement, and the fear was Z's.",
+                    "type": "boolean"
+                },
+                "any property": {
+                    "description": "Was property delivered — money or property of any description (s 22)?",
+                    "type": "boolean"
+                },
+                "anything signed or sealed which may be converted into a valuable security": {
+                    "description": "Was something signed or sealed delivered which may be turned into a valuable security? Illustration (d): a blank paper the victim was made to sign.",
+                    "type": "boolean"
+                },
+                "body": {
+                    "description": "… harm in body — death, hurt, confinement, or any other harm to the person?",
+                    "type": "boolean"
+                },
+                "dishonestly": {
+                    "description": "Did the accused act dishonestly — intending a wrongful gain or a wrongful loss, or in a way reasonable and honest people would call dishonest, knowing that (s 24)? It does not matter that the threatened harm was one the accused was entitled to cause; a creditor who frightens a debtor into paying what is actually owed gains nothing wrongfully.",
+                    "type": "boolean"
+                },
+                "induced the person so put in fear": {
+                    "description": "Was the delivery brought about BY that fear? Somebody who is in fear but who hands the thing over for an unrelated reason has not been extorted.",
+                    "type": "boolean"
+                },
+                "intentionally": {
+                    "description": "Did the accused mean to put the victim in fear, as opposed to frightening them by accident or in passing?",
+                    "type": "boolean"
+                },
+                "mind": {
+                    "description": "… harm in mind?",
+                    "type": "boolean"
+                },
+                "particulars": {
+                    "$ref": "#/$defs/Particulars",
+                    "description": "Who is charged, and when and where the offence was committed"
+                },
+                "property": {
+                    "description": "… harm in property?",
+                    "type": "boolean"
+                },
+                "put the victim in fear": {
+                    "description": "Was the victim in fact put in fear? A threat that the victim shrugs off has not put them in fear.",
+                    "type": "boolean"
+                },
+                "reputation": {
+                    "description": "… harm in reputation? Illustration (a): a threat to publish a defamatory libel.",
+                    "type": "boolean"
+                },
+                "that person": {
+                    "description": "Was the harm feared harm to the victim themselves?",
+                    "type": "boolean"
+                },
+                "the fear": {
+                    "description": "What the victim was put in fear of, as it is to read after \"in fear\" — for example \"that you would continue to keep his cousin, one Md Faruq Ahmed [“Faruq”], M/23 yrs, in wrongful confinement\"",
+                    "type": "string"
+                },
+                "the property extorted": {
+                    "description": "What was delivered up, as it is to read after \"did extort\" — for example \"cash of $200/-\"",
+                    "type": "string"
+                },
+                "valuable security": {
+                    "description": "Was a valuable security delivered?",
+                    "type": "boolean"
+                },
+                "victim": {
+                    "description": "The name of the person put in fear, as it is to appear in the charge — for example \"Mohammad Sharful Islam [“Sharful”]\"",
+                    "type": "string"
+                },
+                "victim described as": {
+                    "description": "How the charge describes that person, after the name — for example \"M/27 yrs\"; leave blank if not needed",
+                    "type": "string"
+                },
+                "victim pronoun": {
+                    "$ref": "#/$defs/Pronoun",
+                    "description": "The pronoun the charge uses for the person put in fear"
+                }
+            },
+            "required": [
+                "particulars",
+                "victim",
+                "victim described as",
+                "victim pronoun",
+                "the property extorted",
+                "the fear",
+                "intentionally",
+                "put the victim in fear",
+                "that person",
+                "any other person",
+                "body",
+                "mind",
+                "reputation",
+                "property",
+                "dishonestly",
+                "induced the person so put in fear",
+                "any property",
+                "valuable security",
+                "anything signed or sealed which may be converted into a valuable security"
+            ],
+            "type": "object"
+        },
+        "Hurt Facts": {
+            "properties": {
+                "cause hurt": {
+                    "description": "Did the act in fact cause hurt to somebody? If it caused none, there is no offence under this section however dangerous the act was.",
+                    "type": "boolean"
+                },
+                "grievous": {
+                    "description": "Was the hurt the accused actually caused grievous hurt within section 320 — for example a fracture or dislocation of a bone?",
+                    "type": "boolean"
+                },
+                "intention of causing hurt": {
+                    "description": "Did the accused do the act intending to cause hurt to somebody? Hurt is bodily pain, disease or infirmity — it need not be serious.",
+                    "type": "boolean"
+                },
+                "knowledge of being likely to cause hurt": {
+                    "description": "Did the accused do the act knowing that it was likely to cause hurt to somebody, whether or not they wanted it to?",
+                    "type": "boolean"
+                },
+                "not grievous": {
+                    "description": "Was the hurt the accused intended, or knew himself likely to cause, something LESS than grievous hurt within section 320? Answer no if the accused was aiming at an injury such as a fracture — that case is section 325, not this one.",
+                    "type": "boolean"
+                },
+                "particulars": {
+                    "$ref": "#/$defs/Particulars",
+                    "description": "Who is charged, and when and where the offence was committed"
+                },
+                "the manner": {
+                    "description": "The particulars CPC s 125 requires, as they are to read after \"to wit,\" — what the accused did, and how it led to the hurt; for example \"by using both hands to push the chest of the said Lam Mian Sern once, causing him to fall backward\"",
+                    "type": "string"
+                },
+                "victim": {
+                    "description": "The name of the person hurt, as it is to appear in the charge — for example \"Lam Mian Sern\"",
+                    "type": "string"
+                },
+                "victim described as": {
+                    "description": "How the charge describes the person hurt, after the name; leave blank if not needed",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "particulars",
+                "victim",
+                "victim described as",
+                "the manner",
+                "intention of causing hurt",
+                "knowledge of being likely to cause hurt",
+                "cause hurt",
+                "not grievous",
+                "grievous"
+            ],
+            "type": "object"
+        },
+        "Misappropriation Facts": {
+            "properties": {
+                "converts to his own use": {
+                    "description": "Did the accused convert the property to his own use — deal with it in a manner INCONSISTENT WITH THE RIGHTS OF THE TRUE OWNER (Wong Seng Kwan v PP [2012] SGHC 81 at [42]–[46])? Conversion is a subset of misappropriation, so an answer of YES here should normally carry YES above; the converse does not follow. Illustration (c): the joint owner who sells the horse and takes the proceeds.",
+                    "type": "boolean"
+                },
+                "dishonestly": {
+                    "description": "Did the accused act dishonestly — intending a wrongful gain or a wrongful loss, or in a way reasonable and honest people would call dishonest, knowing that (s 24)? THE FINDER'S SAFE HARBOUR IS HERE: a person who finds property in nobody's possession and takes it in order to protect it for the owner or restore it to the owner does NOT take or misappropriate it dishonestly and is not guilty (Explanation 2); he becomes guilty if he appropriates it to his own use when he knows or has the means of discovering the owner, or before he has used reasonable means to find and notify the owner and has kept it a reasonable time for the owner to claim it. What is reasonable is a question of fact. He need not know who the owner is — it is enough that when he appropriates it he does not believe it to be his own and does not in good faith believe the real owner cannot be found. Illustration (c) to the section: a joint owner who takes the horse merely to use it, as he is entitled to, is not dishonest.",
+                    "type": "boolean"
+                },
+                "misappropriates": {
+                    "description": "Did the accused misappropriate the property — set it apart or assign it to the wrong person or the wrong use (Wong Seng Kwan v PP [2012] SGHC 81 at [42]–[46])? A misappropriation FOR A TIME ONLY counts: intending to give the thing back later does not take you outside this section (Explanation 1, and its illustration — pledging another's promissory note with a banker, meaning to redeem it, is an offence).",
+                    "type": "boolean"
+                },
+                "movable property": {
+                    "description": "Was the thing movable property — property of every description EXCEPT immovable property, that is, except land, benefits to arise out of land, things attached to the earth, and things permanently fastened to anything attached to the earth (s 22)? Note that this section is narrower than ss 404 and 405, which reach \"property\" of any kind, movable or immovable. Writings relating to property or rights are movable property (s 22 Illustration); so is money in a bank account.",
+                    "type": "boolean"
+                },
+                "particulars": {
+                    "$ref": "#/$defs/Particulars",
+                    "description": "Who is charged, and when and where the offence was committed"
+                },
+                "the property": {
+                    "description": "What was misappropriated or converted, as it is to read after \"movable property, to wit,\" — for example \"a valuable ring\". There is deliberately no owner field: unlike theft, this section does not ask whose possession the thing was in, and most of its illustrations are of property in nobody's possession at all.",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "particulars",
+                "the property",
+                "dishonestly",
+                "misappropriates",
+                "converts to his own use",
+                "movable property"
+            ],
+            "type": "object"
+        },
+        "Particulars": {
+            "properties": {
+                "accused": {
+                    "description": "The accused person's full name, as it is to appear in the charge",
+                    "type": "string"
+                },
+                "co-accused": {
+                    "description": "Anyone charged jointly with the accused, as they are to be named in the charge; leave blank if none",
+                    "type": "string"
+                },
+                "common intention": {
+                    "description": "Was the act done in furtherance of a common intention shared with the co-accused, so that section 34 is read with the charge?",
+                    "type": "boolean"
+                },
+                "date": {
+                    "description": "The date of the offence, as it is to read after \"on or about\" — for example \"the 24th day of April 2000\"",
+                    "type": "string"
+                },
+                "place": {
+                    "description": "Where the offence was committed, as it is to read after \"at\" — \"Singapore\" is added for you",
+                    "type": "string"
+                },
+                "time": {
+                    "description": "The time of day, as it is to read after \"at about\" — for example \"8.10 pm\"; leave blank if not known",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "accused",
+                "date",
+                "time",
+                "place",
+                "co-accused",
+                "common intention"
+            ],
+            "type": "object"
+        },
+        "Pronoun": {
+            "enum": [
+                "he",
+                "she",
+                "they"
+            ],
+            "type": "string"
+        },
+        "Robbery Facts": {
+            "properties": {
+                "any other person jointly concerned in committing or attempting to commit such robbery": {
+                    "description": "If somebody else caused the hurt, was the accused nonetheless jointly concerned in committing or attempting to commit the robbery?",
+                    "type": "boolean"
+                },
+                "attempting to commit robbery": {
+                    "description": "If the robbery was not completed, was it attempted? s 394 reaches an attempt; s 392 does not.",
+                    "type": "boolean"
+                },
+                "attempts to cause": {
+                    "description": "Did the accused try to cause it, whether or not they succeeded?",
+                    "type": "boolean"
+                },
+                "causes": {
+                    "description": "Did the accused actually cause the harm?",
+                    "type": "boolean"
+                },
+                "committed after 7 p.m. and before 7 a.m.": {
+                    "description": "Was the robbery committed after 7 p.m. and before 7 a.m.? This changes the punishment s 392 prescribes and nothing else — the offence is made out either way.",
+                    "type": "boolean"
+                },
+                "death": {
+                    "description": "… death?",
+                    "type": "boolean"
+                },
+                "extortion": {
+                    "$ref": "#/$defs/Extortion Facts",
+                    "description": "The extortion s 390(3) upgrades, if the robbery is an extortion-robbery; leave every leaf FALSE if it is not"
+                },
+                "fear of instant death": {
+                    "description": "… fear of instant death?",
+                    "type": "boolean"
+                },
+                "fear of instant hurt": {
+                    "description": "… fear of instant hurt?",
+                    "type": "boolean"
+                },
+                "fear of instant wrongful restraint": {
+                    "description": "… fear of instant wrongful restraint?",
+                    "type": "boolean"
+                },
+                "for that end": {
+                    "description": "Was the violence done FOR THE PURPOSE of the theft? Illustration (a): the wrongful restraint was caused \"in order to the committing of that theft\". Violence that merely happens to accompany a theft is not robbery.",
+                    "type": "boolean"
+                },
+                "hurt": {
+                    "description": "… hurt?",
+                    "type": "boolean"
+                },
+                "in attempting to carry away property obtained by the theft": {
+                    "description": "Was the violence done AFTERWARDS, while trying to make off with what had been taken?",
+                    "type": "boolean"
+                },
+                "in carrying away property obtained by the theft": {
+                    "description": "Was the violence done AFTERWARDS, while making off with what had been taken?",
+                    "type": "boolean"
+                },
+                "in committing the theft": {
+                    "description": "Was the violence done WHILE the theft was being committed?",
+                    "type": "boolean"
+                },
+                "in order to commit theft": {
+                    "description": "Was the violence done BEFORE the theft, to bring it about?",
+                    "type": "boolean"
+                },
+                "in the presence of the person put in fear": {
+                    "description": "Was the accused present when the extortion was committed? Present means sufficiently near to put the other person in fear of instant death, instant hurt or instant wrongful restraint (Explanation). Illustration (d): a threat about a child held elsewhere by a gang is not made in anyone's presence.",
+                    "type": "boolean"
+                },
+                "instant death": {
+                    "description": "… instant death?",
+                    "type": "boolean"
+                },
+                "instant hurt": {
+                    "description": "… instant hurt? Illustration (b): showing a pistol and demanding a purse.",
+                    "type": "boolean"
+                },
+                "instant wrongful restraint": {
+                    "description": "… instant wrongful restraint?",
+                    "type": "boolean"
+                },
+                "particulars": {
+                    "$ref": "#/$defs/Particulars",
+                    "description": "Who is charged, and when and where the offence was committed"
+                },
+                "such person": {
+                    "description": "Is the accused the person who voluntarily caused that hurt?",
+                    "type": "boolean"
+                },
+                "the hurt": {
+                    "description": "How the hurt was caused, as it is to read after \"to wit, by\" in a s 394 charge — for example \"slapping him and banging his head against the wall\"; leave blank if no s 394 charge is laid",
+                    "type": "string"
+                },
+                "theft": {
+                    "$ref": "#/$defs/Theft Facts",
+                    "description": "The theft s 390(2) upgrades, if the robbery is a theft-robbery; leave every leaf FALSE if it is not"
+                },
+                "then and there": {
+                    "description": "Was the thing delivered up on the spot, then and there, rather than later? Illustration (d): property sent to a gang afterwards is extortion, not robbery.",
+                    "type": "boolean"
+                },
+                "to some other person": {
+                    "description": "Was it harm to somebody else? Illustration (c): the child on the high road.",
+                    "type": "boolean"
+                },
+                "to that person": {
+                    "description": "Was the instant harm feared harm to the person put in fear themselves?",
+                    "type": "boolean"
+                },
+                "voluntarily": {
+                    "description": "Was it done VOLUNTARILY? The adverb governs both limbs of “voluntarily causes or attempts to cause”, so it is asked once and of both. Section 39 defines it: caused by means he intended to cause it by, or by means he knew or had reason to believe likely to cause it.",
+                    "type": "boolean"
+                },
+                "voluntarily causes hurt": {
+                    "description": "Did any person voluntarily cause hurt in committing or attempting to commit the robbery? It need not have been the accused — s 394 reaches everyone jointly concerned.",
+                    "type": "boolean"
+                },
+                "wrongful restraint": {
+                    "description": "… wrongful restraint — obstructing someone so as to prevent them going where they have a right to go? A group closing round a person restrains them.",
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "particulars",
+                "theft",
+                "extortion",
+                "the hurt",
+                "in order to commit theft",
+                "in committing the theft",
+                "in carrying away property obtained by the theft",
+                "in attempting to carry away property obtained by the theft",
+                "for that end",
+                "voluntarily",
+                "causes",
+                "attempts to cause",
+                "death",
+                "hurt",
+                "wrongful restraint",
+                "fear of instant death",
+                "fear of instant hurt",
+                "fear of instant wrongful restraint",
+                "in the presence of the person put in fear",
+                "instant death",
+                "instant hurt",
+                "instant wrongful restraint",
+                "to that person",
+                "to some other person",
+                "then and there",
+                "committed after 7 p.m. and before 7 a.m.",
+                "attempting to commit robbery",
+                "voluntarily causes hurt",
+                "such person",
+                "any other person jointly concerned in committing or attempting to commit such robbery"
+            ],
+            "type": "object"
+        },
+        "Theft Facts": {
+            "properties": {
+                "dishonestly": {
+                    "description": "Did the accused act dishonestly — intending a wrongful gain or a wrongful loss, or in a way reasonable and honest people would call dishonest, knowing that (s 24)? Illustration (i): taking back one's own watch from a jeweller who has no lien over it is not dishonest.",
+                    "type": "boolean"
+                },
+                "in order to such taking": {
+                    "description": "Was the moving done FOR THE PURPOSE of that taking? Illustration (a): severing a tree is theft the moment it is severed, because the severing was done in order to the taking — a moving done for some other reason is not theft.",
+                    "type": "boolean"
+                },
+                "intending to take": {
+                    "description": "Did the accused intend to TAKE the property — to assume it as their own — as opposed to merely handling, damaging or using it where it lay?",
+                    "type": "boolean"
+                },
+                "movable property": {
+                    "description": "Was the thing taken movable property — property of any description other than land, things attached to the earth, and things permanently fastened to anything so attached (s 22)? A thing attached to the earth becomes capable of theft as soon as it is severed (Explanation 1); money in a bank account is (Explanation 6).",
+                    "type": "boolean"
+                },
+                "moves that property": {
+                    "description": "Did the accused move the property? Removing an obstacle that prevented it from moving, or separating it from another thing, counts as much as carrying it (Explanation 3); causing an animal to move it counts (Explanation 4); transferring intangible property from one account to another counts (Explanation 6).",
+                    "type": "boolean"
+                },
+                "out of the possession of any person": {
+                    "description": "Was the property in the possession of some person at the moment it was moved? Illustration (g): a ring lying on the high road is in nobody's possession, so there is nothing to take it out of — that is misappropriation, not theft.",
+                    "type": "boolean"
+                },
+                "particulars": {
+                    "$ref": "#/$defs/Particulars",
+                    "description": "Who is charged, and when and where the offence was committed"
+                },
+                "the property": {
+                    "description": "What was taken, as it is to read after \"did commit theft of\" — for example \"a handphone valued at about $450/-\"",
+                    "type": "string"
+                },
+                "victim": {
+                    "description": "The name of the person out of whose possession the property was taken, as it is to appear in the charge — for example \"Ng Juin Chye Joel\"",
+                    "type": "string"
+                },
+                "victim described as": {
+                    "description": "How the charge describes that person, after the name — for example \"the owner of the said stall\"; leave blank if not needed",
+                    "type": "string"
+                },
+                "victim pronoun": {
+                    "$ref": "#/$defs/Pronoun",
+                    "description": "The pronoun the charge uses for that person"
+                },
+                "without that person's consent": {
+                    "description": "Was the property moved WITHOUT the consent of the person in possession? Consent may be express or implied, and may be given by the person in possession or by anyone having authority for that purpose, express or implied (Explanation 5). Illustration (m): a friend who borrows a book from an absent friend's library may well have implied consent.",
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "particulars",
+                "victim",
+                "victim described as",
+                "victim pronoun",
+                "the property",
+                "intending to take",
+                "dishonestly",
+                "movable property",
+                "out of the possession of any person",
+                "without that person's consent",
+                "moves that property",
+                "in order to such taking"
+            ],
+            "type": "object"
+        },
+        "Theft in Dwelling Facts": {
+            "properties": {
+                "as a human dwelling": {
+                    "description": "Was that SAME building, tent or vessel used as a human dwelling? \"Human dwelling\" is not defined in the Penal Code 1871, so the ordinary meaning governs: somewhere a human being lives.",
+                    "type": "boolean"
+                },
+                "building": {
+                    "description": "Was the theft committed in a BUILDING? A shop or other commercial premises is a building as much as a home is.",
+                    "type": "boolean"
+                },
+                "for the custody of property": {
+                    "description": "Was it used FOR THE CUSTODY OF PROPERTY? A shop is — goods are kept there — and so is a warehouse or a store room. This is the limb that makes shop theft an offence under s 380.",
+                    "type": "boolean"
+                },
+                "tent": {
+                    "description": "Was it committed in a TENT?",
+                    "type": "boolean"
+                },
+                "theft": {
+                    "$ref": "#/$defs/Theft Facts",
+                    "description": "The taking itself. s 380 adds a place to a theft, so the seven elements of s 378 are asked here and asked once."
+                },
+                "vessel": {
+                    "description": "Was it committed in a VESSEL?",
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "theft",
+                "building",
+                "tent",
+                "vessel",
+                "as a human dwelling",
+                "for the custody of property"
             ],
             "type": "object"
         }

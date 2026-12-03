@@ -1,9 +1,10 @@
 # Verification Backend Lowering Specification
 
-**Status:** Proposal. **Phase 1 is ruled, and partly built on a branch not yet merged.** R-V1–R-V10 were answered by Meng on 2026-09-07 (§"Phase 1 rulings").
-`l4 prove` is built on `feat/l4-prove`, draft legalese/l4-ide#784 (2026-10-30), not merged into `unstable`; until it merges, `l4 prove` does not exist in the tree, and this document's present-tense mentions of it are still plans.
-What #784 builds, by ruling: R-V2's unfolding (every reached `DECIDE` a `define-fun`), not its generated obligations; R-V3's selection of obligations (an `#ASSERT` that reads a section binder and that the evaluator did not decide), not its diagnostic reword; R-V4 (each `analyzeSafety` clause a side condition or a named refusal); R-V5; R-V6 with z3 only; R-V7 except `STRING`; R-V8.
-**R-V10 is discharged as a design** in #784 (2026-10-30): the Mode A/B gate now calls the real emitted scope at a witness per realisable combination; executing it needs catala, which runs on nye and not in CI (`pr-checks.yml:212-218`). See CATALA-EXPORT-SPEC §8.4's discharge note.
+**Status:** Proposal. **Phase 1 is ruled, and partly built: `l4 prove` is on `unstable`.** R-V1–R-V10 were answered by Meng on 2026-09-07 (§"Phase 1 rulings").
+`l4 prove` was built on `feat/l4-prove` and merged into `unstable` by legalese/l4-ide#784 on 2026-11-12 (merge commit `2818cc21e`).
+What #784 built, by ruling: R-V2's unfolding (every reached `DECIDE` a `define-fun`), not its generated obligations; R-V3's selection of obligations (an `#ASSERT` that reads a section binder and that the evaluator did not decide), not its diagnostic reword; R-V4 (each `analyzeSafety` clause a side condition or a named refusal); R-V5; R-V6 with z3 only; R-V7 except `STRING`; R-V8.
+`l4 prove` has since gained cvc5 as a second solver, asked where z3 gives no answer (2026-11-25, smucclaw/l4-ide#1098; decided by Claude 2026-11-25, pending Meng's review; see the note under R-V6).
+**R-V10 is discharged as a design** in #784 (2026-10-30): the Mode A/B gate now calls the real emitted scope at a witness per realisable combination; executing it needs catala, which runs on nye and in CI's `catala-validate` job when a change touches the `catala` paths filter (Catala 1.3.0). See CATALA-EXPORT-SPEC §8.4's discharge note.
 R-V3's `deferred` outcome and its `l4 run` exit-code change are withdrawn: UNKNOWN-EVALUATION-SPEC U1b (ruled 2026-10-01) supersedes them, by Meng's firing of PECKINGORDER on 2026-10-30; see the note under R-V3.
 **Author:** Meng Wong
 **Date:** 2026-06-29 (Phase 1 rulings appended 2026-09-07)
@@ -407,6 +408,27 @@ The lowering's input now includes the evaluator's residual term language (#526 �
 One lowering from that language to SMT-LIB2 serves both `l4 prove` and the query planner's arithmetic atoms, and the term language is kept close to SMT-LIB2 so that swapping z3 for cvc5 stays a change to this emitter.
 Nothing else in this ruling changes.
 
+**A second solver, 2026-11-25 (smucclaw/l4-ide#1098; decided by Claude 2026-11-25, pending Meng's review).**
+`l4 prove` gives cvc5 the same script where z3 gives no answer (a timeout, a failure to start, or z3's own `unknown`), when cvc5 is installed: `CVC5_EXE` first, where a set path that does not exist is a hard failure as `Z3_EXE`'s is, even in a run z3 answers completely, then `cvc5` on `PATH`.
+A z3 that starts and then prints nothing it can read, a crash among them, is an encoding defect as it was before, and cvc5 is not asked.
+The two are asked one after the other, each with the whole `--timeout`, not raced: the two solvers give different models for the same script (on `hash-name.l4`'s, cvc5 gives `x = -1` and z3 `x = 0`), so a race would make the printed counterexample depend on which finished first.
+cvc5's answers pass through R-V5's two checks, as z3's do.
+For that, cvc5 is run with `--dag-thresh=0`, which makes it print each model value in full: by default it abbreviates a part that occurs twice with `let`, which the model reader does not read, so a counterexample whose two fields held equal records was `unknown` (found by review, 2026-11-25).
+Output from cvc5 that cannot be read is no answer, not an encoding defect, so unreadable output from it never turns an `unknown` into a defect; a cvc5 answer the evaluator disagrees with is still one, and z3's output is read as strictly as before.
+Strictness goes by the order asked, not by the solver: under `--solver`, whichever solver is asked first is read strictly, and only the one asked second leniently.
+That output from cvc5 that cannot be read counts as no answer is ruled by Meng 2026-11-25, as built; his note: "Haha, this is Just False vs Nothing all over again, isn't it? Yes, call it "no answer."" (source: session GM's chat, 2026-11-25T09:15:22Z); the other choices in this note remain decided by Claude, pending his review.
+Without cvc5, a run is z3's alone and its report is unchanged, except for one line counting the obligations z3 gave no answer to, printed only when there are any.
+`--solver` chooses the solvers and their order, and a solver it names is required.
+What drove it: the issue's claim about a rounded product, where z3 4.16.0 gives no answer in 30 s and cvc5 1.4.2 proves the same emitted script in 0.02 to 0.19 s (measured 2026-11-25); and, as the issue reports and not re-measured here, 10 of 5,146 scripts from a public L4 corpus where z3 gives no answer in 150 s and cvc5 says `unsat` in under 0.5 s, and 12 where cvc5 gives up and z3 answers. With z3 asked first and cvc5 after it, an obligation either solver answers within `--timeout` is answered, whichever of the two it is, except where z3's own answer settles the row: a z3 model with a value that is not a rational stays `unknown`, and z3 output that cannot be read stays an encoding defect, and cvc5 is asked about neither.
+This uses the ruling's "free second opinion" as a second chance: cvc5 is not asked to confirm z3's `unsat`.
+`l4 coverage` and `l4 export catala` still ask z3 alone.
+
+**A tester's constructor written bare, 2026-12-03 (decided by Claude 2026-12-03, pending Meng's review).**
+cvc5 1.1.2 refuses a quoted symbol as the index of a constructor tester, `((_ is |l4C_red|) x)`, though SMT-LIB 2.6 §3.3 allows one; z3 4.8.12 reads both spellings (measured 2026-12-03).
+So a constructor's symbol is always a simple symbol inside its bars, and the tester writes it without them (`constructorTester` and `bareIfSimple` in `jl4-core/src/L4/Prove/Smt.hs`), which SMT-LIB makes the same symbol.
+A constructor's name is spelled by `simpleName`, an injective escape into simple-symbol characters (`pale blue` is `l4C_pale_u20_blue`), and a second constructor of one spelling, the same choice name in two types, is numbered `_2` instead of `#2` (`constructorSymbolFor` in `Lower.hs`).
+Declarations keep their bars; the other symbols are spelled as before.
+
 ### R-V7 — Encode rounding, modulo and dates exactly; reject transcendentals by name. ANSWERED 2026-09-07.
 
 `BOOLEAN` → `Bool`; `NUMBER` → `Real`, which is **faithful** rather than approximate because L4
@@ -500,7 +522,7 @@ three-band rate table that `catala typecheck` was green on.
 When this lands, `CATALA-EXPORT-SPEC.md` §8.4's disclosed-open item is discharged **in the same PR**
 or it is not discharged.
 
-**Built 2026-10-30 in legalese/l4-ide#784 (draft, not merged), as a design: the gate now calls the real emitted scope; executing it needs catala, which runs on nye and not in CI (`pr-checks.yml:212-218`).**
+**Built 2026-10-30 in legalese/l4-ide#784 (merged 2026-11-12), as a design: the gate now calls the real emitted scope; executing it needs catala, which runs on nye and in CI's `catala-validate` job when a change touches the `catala` paths filter (Catala 1.3.0).**
 `l4 export catala` replaces the grid of each ladder with `#[test]` scopes that call the emitted scope at witness inputs (up to eight per realisable combination of its atoms) and expect L4's value there; z3 only proves the other combinations impossible, or finds a witness the fixed candidates miss.
 The grid's cap of 8 does not bind a gated ladder. The measurements (all goldens pass; a flipped consequence that the grid passes now fails; a nine-atom ladder gated) are in CATALA-EXPORT-SPEC §8.4's discharge note, which is the record.
 The conditions the gate enumerates are the leaves of the ladder's rungs, so `a OR b` is two; that criterion, its limits and its fallback to rung level are in the same section of CATALA-EXPORT-SPEC.

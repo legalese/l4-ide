@@ -262,7 +262,7 @@ Evaluate the left operand first.
 If it decides the connective (`FALSE` for `AND`, `TRUE` for `OR`, `FALSE` for `IMPLIES`), stop, as today.
 If it is known and does not decide, the answer is the right operand, as today.
 Only if it is unknown is the right operand evaluated and the K3 table applied.
-This is McCarthy's sequential reading of the connectives; Plotkin's parallel-or, which would make `⊥ ∨ T = T`, is not proposed.
+This is McCarthy's sequential reading of the connectives; Plotkin's parallel-or, which would make `⊥ ∨ T = T`, is not proposed for the connectives; U14 (§9) takes it for a section's alternative routes only (ruled 2026-11-02, not landed).
 
 **(c) Residuals.**
 An undecided result is not a bare `U` but the term it is waiting on: a formula over the atoms it depends on, with `IMPLIES` kept as its own node (§3.7).
@@ -447,7 +447,9 @@ It starts the first time a site in §4.3's table receives a term operand, which 
 It resets per directive, per batch row and per service request (C4).
 It counts steps, not depth: the existing cap is on frame depth only (`maximumFrameDepth`, `Exceptions.hs:159`, checked in `pushFrame`, `Machine.hs:857`), and arms run one after another, so depth cannot see a join's blow-up.
 **Running out of steps** unwinds as today's exceptions do, restoring every thunk it passes (`restoreThunkOnUnwind`, `Machine.hs:818`), and becomes **`gave-up [c]`** at the join or connective that catches it, so no thunk ever caches a give-up (C4); `c` is the path condition that frame was working under: the conjunction of the term conditions whose unknownness caused the evaluation in progress, innermost last.
-That mechanism alone does not give C4's "no thunk ever caches a give-up": a thunk whose body contains the catching join is still written back (`UpdateThunk`'s backward arm, `Machine.hs:1919`), and an imported module's thunks outlive the directive (its base environment is "allocated once", `EvaluateLazy.hs:816`), so `UpdateThunk` must also decline to write back a value that carries a `gave-up` (assumed, not ruled; §8 step 5).
+That mechanism alone does not give C4's "no thunk ever caches a give-up": a thunk whose body contains the catching join is still written back (`UpdateThunk`'s backward arm, `Machine.hs:1919`), so `UpdateThunk` must also decline to write back a value that carries a `gave-up` (assumed, not ruled; §8 step 5).
+(This sentence used to give a second reason, that an imported module's thunks outlive the directive because its base environment is allocated once.
+It lapsed with smucclaw/l4-ide#1116: each directive of a module run through `forEachDirectiveFreshHeap` now forces its own copy of the imports' heap, so what a directive writes back there is not seen by the next one.)
 Once the counter has run out nothing new is evaluated: every pending operand and arm becomes `gave-up` under its own path condition, and the values already computed combine with the leaves by the tables (C3).
 §9 (O3) amends that sentence: work continues under a second budget of its own, charged for closure bodies too, and only when the second budget runs out does every pending operand and arm become `gave-up`.
 Read literally, it turns every operand of row 59 still pending into a leaf, so every assignment meets some guard and the report would be a bare "gave up" (traced by hand in the Track B audit, in either arm order).
@@ -629,7 +631,7 @@ A residual is printed as L4 source over the input names, `x AND NOT y`, and a jo
   Its critique (`:19-30`) is that comparing three-valued results "can label variables as irrelevant when they actually influence whether the result becomes determined later" (`:29`), and that "once non-boolean predicates appear (`age >= 21`), the cofactor approach needs a consistent 'atomic predicate' layer anyway" (`:30`); its answer is to compile once to a reduced diagram and read determination and support off the restricted diagram (`:34-43`).
   §4.6's atoms are that predicate layer, and §4.7.2 is that read-off.
 - `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md` owns what this evaluator declines to do, arithmetic over the atoms (§4.7.3).
-- `specs/todo/ladder-diagrams-2026/DESIGN.md` §23 (`:927`) is the membrane and §25f (`:1489`) is the seam; `BooleanDecisionQuery.hs:27-43` and `layout.ts:209-268` are the two places that already keep `IMPLIES` as a node.
+- `specs/todo/ladder-diagrams-2026/DESIGN.md` §23 (`:986`) is the membrane and §25f (`:1549`) is the seam; `BooleanDecisionQuery.hs:27-43` and `layout.ts:209-268` are the two places that already keep `IMPLIES` as a node.
 - `Machine.hs:2749-2753` is the precedent inside the evaluator itself: `RBinOp2` returns the operator applied to its evaluated operands when neither table row applies (§3.5).
 
 **Outside this tree.**
@@ -840,7 +842,11 @@ Built on `fix/runaway-lest-1075` (2026-11-21), the same branch, with three choic
 (1) The REPL applies the limits without the run stop (`applyEvalLimits`, not `withRunStop`), so a time or memory stop ends that line and not the session, because `withRunStop`'s own comment forbids a run stop on a configuration that outlives one run.
 (2) No command reads an answer off an evaluation a limit stopped (`isLimitStop`): `l4 prove` calls the assertion unknown rather than refuted or decided, `l4 coverage` leaves the decision uncovered rather than read the input as raising, `l4 explore` refuses when it could not work out the outset or a deadline's anchor rather than leave that deadline out, and `l4 trace` names the stop and fails rather than draw nothing and exit 0.
 (3) `l4 lts` keeps its exit status of 0 for a trace it could not work out, as before, and lists the stop as that trace's standing.
+Since smucclaw/l4-ide#1107 the explorer works out a deadline written as a name or an expression, its `WITHIN` as well as its `OF` anchor, and a limit stop there refuses the exploration as (2) says (for a `WITHIN`, decided by Claude 2026-11-25, pending Meng's review); `l4 lts` lists the same stop as the reason that deadline's tick could not be tried, and still exits 0.
 Measured on the build: the REPL keeps a record of every step, so 1,000,000 steps there took 14.5 s and 10.6 GB, against 1.0 s and 55 MB under `l4 run`; at the default work number a runaway REPL line runs out of memory before the count stops it (reported for review, not decided).
+Under (2), a time or memory stop, which ends the whole run, fails each command it ends: `l4 coverage`, `l4 explore`, `l4 lts`, `l4 prove` and `l4 verify` name the limit and where it stopped, and exit 1 whatever their own exit would have been (`guardRunStop`, `jl4/app/L4/Cli/Common.hs`), as `l4 run` already did under L2 (`jl4/app/L4/Cli/Run.hs`).
+So (3) holds for a count's stop, which ends one trace, and not for a time or memory stop, after which `l4 lts` exits 1.
+Filing this under (2), rather than reading it as L2's own carried to these commands by the extension, is decided by Claude 2026-11-27, pending Meng's review.
 **AMENDED 2026-11-21**, decided by Claude 2026-11-21, pending Meng's review: the REPL's default work number is 100,000 steps (`replMaximumSteps`, `jl4-repl/app/Main.hs`), and `--max-steps` still overrides it; the `l4` commands keep 10,000,000.
 Measured on the build: the runaway line above then stops in 3.3 s with 1.3 GB resident, and the next line runs.
 **AMENDED 2026-11-21** (decided by Claude 2026-11-21, pending Meng's review; the REPL never showed the trace it dropped): a plain REPL line runs as an `#EVAL`, whose trace `formatResult` (`jl4-repl/app/Main.hs`) throws away unread, so `replDefaultPolicy` (`jl4-core/src/L4/TracePolicy.hs`) no longer collects one; `:trace` and `:traceascii` run the line as an `#EVALTRACE`, which still collects.
@@ -855,6 +861,13 @@ A traced stop at its own number carries the usual one (`ClosureApplications`' th
 Measured on a runaway `#EVALTRACE` before: under `l4 run` 978 MB at `--max-steps 100000` and 7.0 GB at 1,000,000, so at the 10,000,000 default it ran out of memory first.
 After, with no flags: `l4 run` and `l4 trace` stop it at 100,000 in 1.5 s with 974 MB and 978 MB, and a `:traceascii` line in 3.2 s with 918 MB; with `--max-steps 1000`, at 1,000 with 64 MB and the usual message.
 No `#EVALTRACE` in the corpus, the docs or the CLI fixtures (15 files, each under `l4 run` and `l4 trace`) is stopped by it.
+**AMENDED 2026-12-02**, decided by Claude 2026-12-02, pending Meng's review, in the carry of legalese/l4-ide#745, where card LED (`specs/done/STATE-AS-LEDGER-SPEC.md`, under M4) gives each ledger row a display budget of its own: forcing a ledger row for display is outside both counts.
+It is not counted against the directive's open or work number, it cannot raise their stops, and the counters are put back after each row (`tryOutsideCountedBudgets`); the display budget (`maximumDisplaySteps`) bounds a row in their place.
+C4's own counter, the one this section defines, is not suspended: once it has started, in the directive or while the ledger is shown (it restarts for each directive, not for each row), the display steps tick it too, and a row that runs it out shows that in its value column.
+It never counts down past zero, so once it has run out, in the directive or in a row, every later row that takes a step shows it too, as `RanOutOfSteps` itself, where a directive's result is rewritten into `Stuck` naming the inputs that started the count, when there are any.
+The opt-in time and memory limits stay on, measured from the directive's start (`resetBudget`, once per directive) and read every 4,096 steps: once one has run out, in the directive or while the ledger is shown, the first row forced past a reading shows it in its value column, in words that say only that the limit had run out by the time the value was shown, and so does any later row of that ledger that runs long enough to be read, while a shorter row still shows. It does not stop the run, because only the directive's own result can (`nfDirectiveWith`), and the next directive starts the limits afresh.
+Measured 2026-12-02 with `l4 run --max-eval-memory-mb` on an earlier build of the carry's commit that made this amendment, whose later changes to that commit are comments and the row wording: at 10 MB, two rows that each force `sum (upto 300000)` both show the limit's row wording, a third row holding `LIST 1` shows its value, and the next directive answers; at 400 MB, a row forcing `sum (upto 20000)` runs out its display budget when shown alone but the memory limit when it follows a row that used its whole display budget, and a directive evaluating `sum (upto 10000)` after that one answers 50005000, as it does alone.
+The test is in `jl4-core/test/BudgetSpec.hs`, "showing the ledger stays outside the counted budgets".
 U4: "a cumulative step counter, explore mode only".
 U7b: "Every evaluation is lifted; there is no evaluation mode."
 A counter that runs from the first step of every evaluation would turn a long but fully supplied computation into a `gave-up`, which breaks §4.3's conservativity.
@@ -1010,6 +1023,7 @@ An assumption is not a ruling: a builder who finds one wrong changes it here, in
 Row 58, every corpus directive not stuck after build step 1, holds from step 2 on; each step measures it by rerunning §2.6's census on its own build and comparing every directive's result kind and value with the tree after step 1, while §7's item 4 measures wall clock.
 
 **Steps 4 to 7 are parked** (Meng, 2026-10-02, MOTHBALL): they are not planned until a user asks for them, and the build stops after step 3.
+_Un-parked in part, 2026-10-10:_ step 6's two dependencies (W1's placeholders extended to every input that is not a `MAYBE`, and lazy binding on the direct path) were accepted on bench card C1 of the Presumption and Assertion bench, recorded in `presumption-assertion/CONTRACT.md` §5.4; the rest of steps 4 to 7 stays parked.
 Their text below, and the rulings whose full form lands in them, stay as recorded, so that a later build starts from the decisions already made; none is reversed.
 Where steps 1 to 3 carry an interim for such a ruling (step 3's step counter, its re-raising of an error or refusal under an unknown as `Stuck`, and `IF`, `BRANCH` and `CONSIDER` on a term staying `Stuck`), the interim is what ships.
 The decision followed a review that weighed this spec, none of whose §4 to §8 was built then, against §2.6's census: 9 stuck results among the corpus's 7,211.
@@ -1053,6 +1067,8 @@ The decision followed a review that weighed this spec, none of whose §4 to §8 
    - The new value form forces every operand through `autoApplyDischargedImport` (`Machine.hs:3959`), never through a bare `continueRef`.
      Today's closure bodies reach their operands through `forwardExpr`'s `Var` arm, which applies a discharged imported reader, and a bare `continueRef` would hand back the reader's closure, so `#ASSERT TRUE AND <imported reader>` would report "assertion failed" with exit 0.
      Probe `s2skeptic/flagmain.l4`, which imports a module whose section `GIVEN` has a `TYPICALLY`, shows both sides today: `TRUE AND` the imported Boolean reader is `TRUE`, while the imported numeric reader `PLUS 1` is an internal error, because a binary built-in forces both operands by `continueRef` (`Machine.hs:1572-1573`, `:1515-1517`).
+     Fixed 2026-11-26 (smucclaw/l4-ide#1115): `allocate_` gives such a reference a thunk that applies the reader, so the numeric reader's `PLUS 1` answers, and so does every other operand; `ok/section-given-import-operand-call.l4` pins it.
+     The same reader written as an operand of `RAND` or `ROR` needed a second change: fixed 2026-11-26 (smucclaw/l4-ide#1118), the compound pushes an `App1Operand` frame, not an `App1`, to hand its operand the time and the events, so `forwardExpr` no longer reads it as the reference's own call; `ok/section-given-import-contract-call.l4` pins it.
      A two-file positive control beside `ok/section-given-import-def.l4` and `ok/section-given-import-call.l4` puts a bare imported reader in each operand position.
    - When a known left operand does not decide, the right operand continues in tail position, with no new frame and no Boolean check, which keeps the prelude's `x AND and xs` (`prelude.l4:230`) flat and does not implement step 1's bare-result change by accident.
    - The frames emit no trace node of their own: the call site's application is the connective's node, with a child per operand labelled with its source text and value (§4.4, decided by Claude overnight 2026-10-02, pending Meng's review); in a text trace the right operand, which runs in tail position, is the connective's next step, and in the service's reasoning that makes it the node's last child; a skipped operand is left out of both and drawn only as GraphViz's stub (§4.4, decided by Claude overnight 2026-10-03, pending Meng's review); an exception from the left operand shows as the bare `• ↯` node the arithmetic built-ins already produce (`lazytrace-exception.golden:145`).
@@ -1394,6 +1410,35 @@ The amendment, as stated when the word was fired:
 
 **What U13b changes.** §4.5's agreeing arms and §4.6's identity rule carry the term's guarded leaves, §4.7.2 states the case in which no assignment escapes every guard, rows 78 to 80 of §4.12 are its positive controls and row 82 tests it, and §8 step 4 builds the decision while step 5 builds the leaves.
 Clause (2) narrows U13's clauses 2 and 3 for the case in which no assignment escapes every guard: U13 covers a refusal reached only under an undetermined guard, and option B was declined because it answers "refuses" where the answer is `FALSE` whenever `x` is `FALSE`; when every assignment refuses with one reason, neither holds, and the refusal is the answer.
+
+### U14 — A section's alternative routes are not an `OR`
+
+Proposed, not landed: no such operator exists in the tree, and nothing in §4 or §8 builds it.
+It lands when a construct (or a library operator) for a section's alternative routes is built with the rule below and with the order-swap positive control.
+
+**The question.** A section that grants something by any of several routes (WA Interpretation Act 1984 s 50(1) and (2); AU Acts Interpretation Act 1901 s 15AB(1)(a), (b)(i), (b)(ii)) is today written as an `OR` of its routes.
+Under U1's left-sequential order and `REFUSE.md`'s "Order matters, and it is left to right", `r OR TRUE` refuses while `TRUE OR r` is `TRUE`, so whether the section answers depends on which route the encoder wrote first.
+A lawyer would answer yes whenever any route is met, whatever another route does.
+The commons negation page of questions (`commons-negation-1030`, card N1b, option C) proposes a step at the section that turns "no route met" into the section's no or into "not covered"; this asks how that step treats a refused route.
+**RULED 2026-11-02 (in chat, 02:54Z).** Meng: _"ok, let's take the second."_
+The option taken, as printed in the message Meng answered:
+
+> **Make the section operator a separate construct with its own rule:** look at every route, and let a met route outweigh a refused one. This matches how `RAND`/`ROR` avoid committing to an order, and what SEESAW did for blame. Plain `AND`/`OR` would stay left to right.
+
+The option declined: keep U1 everywhere, so a section's route order matters when one refuses, and the encoder puts the most decisive route first.
+
+**What it does not change.** U1, U1b, U11 and U13 stand: plain `AND`, `OR` and `IMPLIES` keep left-sequential order, and `REFUSE.md`'s order paragraph stays true.
+The rule is Plotkin's parallel-or, which §4.1(b) did not propose for the connectives; it is taken here for the section's routes only.
+The precedent is `RAND`/`ROR`, which force neither side eagerly (`doc/reference/control-flow/REFUSE.md`, "Order matters"), and SEESAW (legalese/l4-ide#640, merged 2026-10-13), which made a compound breach's date and blame independent of operand order.
+
+**Not ruled** (decided by Claude 2026-11-02, pending Meng's review; set out in a memo written before this question was put, with its order corrected on 2026-11-28, see "What review changed" below): after "any route met gives yes", the order is any route undetermined gives undetermined, even when another route refused; then, with no route undetermined, any route refused gives the refusal; then the section's `closed` or `open` mode gives its no or "not covered".
+Undetermined comes before refused because the refusal is then the answer only if the undetermined route is not met, a position U13 rules on: the directive is undetermined, never a determinate refusal; and the ruling's "let a met route outweigh a refused one" forbids refusing while the undetermined route may yet be met.
+A provision that overrides the section ("subject to", "notwithstanding") is not a route: if it refuses, the section refuses, because whether it overrode cannot be known.
+Whether the section's default mode, absent a marker word, is `open`, `closed`, or set by the kind of question is not ruled here; it is card N1b's.
+
+**What review changed** (review of this record, 2026-11-28): the order above first read "any route refused gives the refusal, then any route undetermined gives undetermined".
+With one route refused and another undetermined on `x`, that gave a determinate refusal, although `x` met would have made the section yes; that contradicted the ruling's "let a met route outweigh a refused one" and U13's clauses 1 to 3, so undetermined now comes before refused.
+The order now gives yes for a refused route with a met one, undetermined for a refused route with an undetermined one, and the refusal for a refused route with one that is not met.
 
 ### D1 — Build the evaluator, buy the solver
 

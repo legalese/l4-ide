@@ -7,3 +7,5 @@ schema-synonym-chain.l4:66:1-52:
   RIGHT OF (Holder OF NOTHING, NOTHING, 1)
 schema-synonym-chain.l4:67:1-26:
   RIGHT OF (Holder OF NOTHING, NOTHING, 1)
+  NOTE: s took its default (a MAYBE left out is NOTHING)
+  NOTE: t took its default (a MAYBE left out is NOTHING)

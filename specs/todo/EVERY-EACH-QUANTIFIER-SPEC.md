@@ -52,6 +52,7 @@
 >   the anchor slot ruled to become a trace expression (§5.1.3, direction only, not built)**, and
 >   **the roll call, how a run gets its cast (§11.0, ANSWERED and BUILT)**, and
 >   **the roll said outright, `EVERY Cast v IN xs` (§11.0.2, RULED by Meng and BUILT)**.
+>   The Time Units in Deontics bench was ruled on 2026-12-02: U1–U4 at the end of §5.1.2.1, none built, and U5 under `DATE-LIBRARY-SPEC.md` R-D3.
 >   Under R-Q1 there is
 >   one quantifier word, `EVERY`, and a
 >   mandatory join line under it whenever a continuation follows: `ONCE ALL HAVE` (barrier) or
@@ -614,7 +615,7 @@ EVERY d
 > **Measured (2026-09-06, `unstable` @ `cd4d4680`), still true and still relevant if the words are
 > wanted for Patterns C/D:** neither `JOINTLY` nor `SEVERALLY` is a lexer keyword; the only bare
 > uppercase corpus occurrences are two lines of one `--` comment in
-> `sg-succession/cleanroom-2026-08/guardianship-of-infants-act.l4:1294`; the source texts use the
+> `sg-succession/cleanroom-2026-08/guardianship-of-infants-act.l4:1295`; the source texts use the
 > words — 45 files under `jl4/examples`, 20 under `canon` — many in Reg CF's arithmetic sense
 > ("calculated jointly with that person's spouse"), a third sense the phrasebook must keep apart.
 
@@ -2675,7 +2676,7 @@ the scratch `FINDINGS-round2.md`). In past tense, one line each:
 - Raised and refuted: none by both checkers. Refuted in part: R2-2's verdict (one checker; the
   observation stood with both).
 
-##### 5.1.2.1 The absolute forms need an origin, and now have one — RULED 2026-09-09 (T1)
+##### 5.1.2.1 The absolute forms need an origin, and now have one — RULED 2026-09-09 (T1); Time Units bench U1–U4 RULED 2026-12-02, not built
 
 **The mark.** Bench card `T1`, collection `time-rulings`, artifact "Contract Time Model". Meng's
 words: _"I prefer a and b."_ Recorded as **b**, because b's text is "**Also** make date, duration and
@@ -2741,6 +2742,62 @@ compile-time one will be surprised by the floating case.
 are the two things to build, named here, and they stay named. R-X5 no longer waits for them: it
 was built on 2026-09-16 (§5.1.2's build block), with a run-time refusal standing in for the
 type — a date is refused on a clock that no calendar date has a serial for — until T1 is.
+
+**Time Units in Deontics bench, ruled 2026-12-02** (Meng; bench https://claude.ai/artifact/RVgwe8LAx2ye2sWuha8gA4, collection `l4-timeunits-1119`; every mark was made after the recommendation was opened).
+An accept binds the card's recommendation as printed, with every condition; U1 to U4 are recorded here, each with its accepted recommendation word for word from the published bench page (version 5), which is the authority.
+Line numbers inside the quoted cards are of `unstable` at 2a731d6d3, where the bench page measured them, and some have moved since (for example, the cards' `consequences.md:195` is `:199` at fbff37ed0).
+In the cards, `#914` and `#961` are smucclaw/l4-ide issues and `#744` is a legalese/l4-ide pull request; "the study" is the company-law study the bench's evidence names.
+Nothing these five rulings ask to be built is built in this repository on the date of this record; what already held is said under U5.
+
+- **U4, marked accept.** The accepted recommendation:
+  - **Accept: build the dated-trace slice now, without the wire change.**
+  - Why: your direction is that a residual states its last day as a date with its weekday, and the trace’s start, which you proposed as the origin when T1 was ruled, is the smallest place for the machine to learn that the clock counts calendar days. Authors already stamp traces with dates by hand.
+  - 1. A trace is dated when its start is a `DATE`. On a dated trace, every stamp and every `WAIT UNTIL` written in the trace’s own event list must be a `DATE`; a number there is a check error. An event value built elsewhere is still a number and is not checked: that hole stays open until T1 re-types `EVENT`. On a number trace a `DATE` stamp stays the error it is today.
+  - 2. On a dated trace, every instant in the output (a residual’s last day, `l4 lts`, run-time notes) prints as an ISO date with its weekday, for example `2026-06-30, Tuesday`. The exact layout is shown in the PR’s goldens, and you can change it there.
+  - 3. A `BEFORE` date that needs no event is evaluated and printed as a date; one that depends on an event keeps “not known here”.
+  - 4. A non-integer instant on a dated trace prints as the date with its time of day, in UTC (the scale `DATETIME_SERIAL` counts in, `doc/reference/builtins/README.md:84`), and says UTC. No new unit keyword.
+  - 5. A trace started at a number is untouched: no existing golden moves, and the 365 test stays for those traces. The 74 hand-written `DATE_SERIAL`/`Day` stamp lines keep working as they are.
+  - 6. Not in this slice: the service’s wire format and the MLIR runtime, the ledger’s Unix-second clock, `COMMENCING`, and what a decision with no trace does. They go to T1’s own bench, with a syntax dossier and #914’s question. So a dated trace exists under `l4 run`, `l4 lts` and the editor only; over `jl4-service` nothing changes, and a client still sends and receives numbers.
+  - 7. `THE JOIN`, `THE DEADLINE` and `THE ARMING` stay day numbers in this slice (the date’s serial), so the anchor-slot form and the calendar library’s day-number entry forms (card U2) work unchanged; T1 re-types them.
+  - 8. The same PR adds the doc page and updates `consequences.md:195`, `AFTER.md:68-80` and the skill’s date-stamp guidance, and the `l4-plugin` bundle is regenerated after it lands.
+  - 9. If card U1 is marked B, a period’s last day is printed the same way.
+- **U1, marked accept, option B.** The accepted recommendation:
+  - **B: let `WITHIN` and `AFTER` take a library-defined period as well as a number.**
+  - Why: form A makes the author restate the anchor, and the right anchor word changes with position (`consequences.md:64`, `:191`, `:201-202`); a period counts from wherever the edge already counts from. Both forms give the same last day.
+  - 1. A period resolves only on a trace whose start is a `DATE` (card U4). On a trace started at a number it is refused when the rule runs, naming the trace’s start, as `BEFORE` a date is refused on a floating clock today (probe p7, an error, exit 1). It cannot be a check error: the rule is checked apart from the trace that runs it. The below-365 test is not relied on.
+  - 2. Sequencing: built after U4’s dated traces. If U4 is declined, this waits for T1. U4 leaves the service’s wire format alone, so until T1’s bench a rule that uses a period runs under `l4 run`, `l4 lts` and the editor, and is refused over `jl4-service`, whose `startTime` is a number.
+  - 3. A period is its own typed value, declared in the library. This card rules that much of “is a unit a type?”: a calendar period (working days, months) is typed. It does not rule that a bare number becomes typed, and it does not say the period type is T1’s duration sort: a month or a working day has no fixed length, and T1’s bench decides whether its duration sort absorbs the period or sits beside it. `WITHIN f OF x` with a function `f` keeps today’s error.
+  - 4. Form A stays valid and nothing written today changes meaning; a bare `WITHIN n` stays n clock units.
+  - 5. Library periods follow B6's counting rule (the day counted from is not counted, the last day is) and say so; the language states no second rule.
+  - 6. The first step is a probe branch. If any existing golden moves, or the checker cannot tell a period from a number without annotations, the work stops and comes back to you.
+  - 7. Exports: a period of days or weeks maps to an ISO timer as a bare number does today, with the same note. A period of months, years or business days gets no timer and a blocking note, because no engine’s timer has been measured against the month-end rule or a holiday calendar. MLIR fails closed on every period.
+  - 8. The period words are proposed to you as a list on the PR, as the roll names were on card CAL. Migration (Reg CF in `legalese/commons` first, then the canon mirror; `regcf-denovo.l4:2362`; its `AT 0` traces; the skill at `05-duties-powers-consequences.md:380-410`; `consequences.md:242-244`; the spec row `:1439`; the `l4-plugin` bundle) is in the same change.
+  - 9. The study does not wait: it writes form A, which is built.
+  - Not measured: the size of the compiler change. The estimate is one to two weeks.
+- **U2, marked accept, option B.** The accepted recommendation:
+  - **B: a calendar is a predicate over `DATE`.**
+  - Why: the language already has calendars over `DATE` (the `WHEN NEXT` family), every calendar in our trees and the skill is written over `DATE`, and #961 asked for exactly this type. A holiday list on the wrong scale then fails the check instead of being silently ignored.
+  - 1. #744 is reworked on its branch: merge `unstable`, retype the calendar, write the 24 `@nlg` sentences, re-bless the library goldens, repeat the mutation run and report its count on the PR, and run `etc/verify-branch.sh`. The ruled CAL names do not change.
+  - 2. The roll and count functions keep a day-number entry form for `THE JOIN`, as a stated transitional convenience until T1; its refusal below 365 stays. The 693,960 spreadsheet guard is not decided by this card.
+  - 3. `weekdays except` takes a `LIST OF DATE`; the number-list form goes.
+  - 4. This card decides nothing else in the spec. TRUE means a business day, the 366-day search bound and `business days between` not counting its first day stay as the spec labels them, each revertible alone.
+  - 5. The same PR corrects the skill where it tells authors to hand-write the predicate because no library has one (`04-dates-and-periods.md:744`, `:972`; `builtins.md:214`); the vendored canon copy of Reg CF (`regcf-denovo.l4:425`) is corrected in commons first. The `l4-plugin` bundle is regenerated after it lands.
+- **U3, marked accept, option A.** Meng's lean, typed before he opened the recommendation, is recorded as a lean and not as a ruling beyond the accepted option: _"can we allow the spec to just talk in terms of working days? the evaluator would still have to know the specific dates."_
+  The accepted recommendation:
+  - **A: jurisdiction holiday tables live in `legalese/commons`.**
+  - Why: keep the core library small, as you said for the standards libraries, and keep each table’s provenance (official source, licence, retrieval date) beside the data, which is how commons already treats sources. A correction then reaches an encoding by a checked file copy rather than by a release on two tracks.
+  - 1. This reads “the library” in B6 as including a commons module imported by copy. The jurisdiction-free calendar functions from #744 stay in `jl4-core/libraries`.
+  - 2. Condition precedent: a commons check that fails when a recorded copy’s sha256 differs from its original lands with the first table.
+  - 3. One module per jurisdiction at `subjects/<jur>/_jurisdiction/library/`; where holidays differ within it, the predicate takes a place argument, as `feiertage.l4` takes a `Land`. Typed as card U2 rules.
+  - 4. Each module states its official source, licence, retrieval date, and the first and last day it covers. Where a holiday can be computed (a fixed date, a movable feast), it is computed; only proclaimed days are tabulated.
+  - 5. Outside its window the calendar refuses, naming the table and its last day. Because a refusal inside a deadline is a Warning with exit 0, the study’s gate reads diagnostics for it, not exit codes. A second calendar whose name says it is provisional counts weekends only beyond the table, for planning.
+  - 6. An encoding that imports a table holds a copy and records the original’s path and sha256; a deployment ships its copy in the bundle.
+  - 7. Singapore, the United Kingdom and Israel come first. Israel’s table is transcribed, not computed. Whether each official source can be fetched is checked before its module is promised.
+  - 8. The skill’s holiday advice (`04-dates-and-periods.md:744`, `builtins.md:214`) is updated to say where tables live and how to copy one.
+- **U5, marked accept, option A.** Its record, the accepted recommendation word for word with Meng's note verbatim, is the line under R-D3 of `DATE-LIBRARY-SPEC.md`, with a pointer under R-D7 (legalese/l4-ide#919).
+  That record discharges the first sentence of U5's condition 5, and #919 also added condition 6's sentence to `doc/reference/regulative/consequences.md`.
+  Condition 1's first sentence holds (`add months` and `add years`, `jl4-core/libraries/daydate.l4:497` and `:513`, unchanged); its second, that the month and year period words call them, waits for U1's period words, U1 having been marked B.
+  The named alternatives (2) and the whole-number refusal (4) are not built (`add months` floors a fractional count, `daydate.l4:500`).
 
 ##### 5.1.2.2 `AFTER d1 WITHIN d2` re-anchors — RULED 2026-09-16 (Meng; R-X5 amended)
 

@@ -1,0 +1,8 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+section-given-import-operand-mid.l4:17:1-26:
+  34
+  NOTE: bonus took its default 4 (declared at section-given-import-operand-mid.l4:9:39-40)
+section-given-import-operand-mid.l4:18:1-23:
+  31

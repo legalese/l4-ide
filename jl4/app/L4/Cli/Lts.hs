@@ -21,6 +21,7 @@ module L4.Cli.Lts
   ) where
 
 import Base (catMaybes, for)
+import qualified Base.Set as Set
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Encode.Pretty as AesonPretty
@@ -35,12 +36,13 @@ import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
 import L4.Lts.List
-import L4.Lts.WhatIf (Rig (..), Trace (..), tracesOf)
+import L4.Lts.WhatIf (Rig (..), Trace (..), closedInWith, tracesOf)
 import L4.Print (prettyLayout)
 import L4.Syntax (Module, Resolved)
 
 import L4.Cli.Common
-import L4.EvaluateLazy (EvalConfig)
+import L4.Cli.Explore (importedModules)
+import L4.EvaluateLazy (EvalConfig, skipLedgerDisplay)
 
 ----------------------------------------------------------------------------
 -- Options
@@ -63,7 +65,7 @@ ltsOptionsParser = LtsOptions
   <*> many (strOption
         ( long "contract"
         <> metavar "NAME"
-        <> help "List this top-level rule at its outset (as `#TRACE NAME AT 0 WITH` with no events) instead of the file's own #TRACE directives; repeatable"
+        <> help "List this rule, at the top level or under a § heading, at its outset (as `#TRACE NAME AT 0 WITH` with no events) instead of the file's own #TRACE directives; repeatable"
         ))
   <*> fixedNowParser
   <*> evalLimitsParserNoting ". These steps are units of work, not the entries of the step log that --steps prints"
@@ -80,10 +82,10 @@ ltsCmd opts = do
 -- | 'ltsCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
 ltsWith :: LtsOptions -> EvalConfig -> IO ()
 ltsWith opts evalConfig = do
-  (errs, mRig) <- runOneshot evalConfig opts.ltsFile \nfp -> do
+  (errs, mLoaded) <- runOneshot (skipLedgerDisplay evalConfig) opts.ltsFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    mTc <- Shake.use Rules.SuccessfulTypeCheck uri
+    mTc <- Rules.useEvaluableTypeCheck uri
     case mTc of
       Nothing -> pure Nothing
       Just tcRes -> do
@@ -93,21 +95,27 @@ ltsWith opts evalConfig = do
         imports <- Shake.use_ Rules.GetImports uri
         deps <- Shake.uses (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) (map (.moduleUri) imports)
         let env = mconcat (fst <$> catMaybes deps)
-        pure $ Just MkRig
-          { rigConfig = evalConfig
-          , rigEntityInfo = tcRes.entityInfo
-          , rigEnv = env
-          , rigModule = tcRes.module'
-          }
-  case mRig of
+        -- every module imported, transitively, so that a deadline naming an
+        -- imported rule is held to what that rule reads, as in l4 explore
+        imported <- importedModules (Set.singleton uri) (map (.moduleUri) imports)
+        pure $ Just
+          ( MkRig
+              { rigConfig = skipLedgerDisplay evalConfig
+              , rigEntityInfo = tcRes.entityInfo
+              , rigEnv = env
+              , rigModule = tcRes.module'
+              }
+          , imported )
+  case mLoaded of
     Nothing -> do
       putDiagnostics errs
       hPutStrLn stderr "Type checking failed — nothing to list"
       exitFailure
-    Just rig -> do
+    Just (rig, imported) -> do
       (rig', traces) <- selectTraces rig opts.ltsContracts
+      let closed = closedInWith imported rig'
       reports <- fmap catMaybes $ for traces \tr -> do
-        mr <- reportOf rig' tr
+        mr <- reportOfWith closed rig' tr
         case mr of
           Nothing -> do
             hPutStrLn stderr ("A #TRACE produced no result and is not listed: " <> Text.unpack (prettyLayout tr.trContract))
@@ -128,7 +136,7 @@ selectTraces rig names = go rig.rigModule [] names
   where
     go :: Module Resolved -> [Trace] -> [Text.Text] -> IO (Rig, [Trace])
     go m acc [] = pure (rig {rigModule = m}, reverse acc)
-    go m acc (n : ns) = case freshTrace m n of
+    go m acc (n : ns) = case freshTrace rig.rigEntityInfo m n of
       Left why -> do
         hPutStrLn stderr ("--contract: " <> Text.unpack why)
         exitFailure

@@ -174,10 +174,12 @@ test-suite jl4-lsp-test
     CosmosExprSpec
     DiagnosticCodesSpec
     EmbeddedLibrarySpec
+    ExportedDefaultsSpec
     FileCheckedSpec
     HoverDisplaySpec
     ImportDiagnosticSpec
     ImportUriSpec
+    InspectorTraceSpec
     KeyEnvSharingSpec
     LadderAtomIdSpec
     LadderCallExpansionSpec

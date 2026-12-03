@@ -56,6 +56,7 @@ import L4.Cli.Explore (ExploreCliOptions, exploreCmd, exploreOptionsParser)
 import L4.Cli.Export (ExportOptions, exportBpmnOptionsParser, exportCmd, exportDmnMarkdownOptionsParser, exportDmnOptionsParser)
 import L4.Cli.Format (FormatOptions, formatCmd, formatOptionsParser)
 import L4.Cli.Install (InstallOptions, installCmd, installOptionsParser)
+import L4.Cli.Lint (LintOptions, lintCmd, lintOptionsParser)
 import L4.Cli.Lts (LtsOptions, ltsCmd, ltsOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
 import L4.Cli.OpenFisca (OpenFiscaOptions, openFiscaCmd, openFiscaOptionsParser)
@@ -98,6 +99,7 @@ data Command
   | CmdUndeploy   UndeployOptions
   | CmdDeployments DeploymentsOptions
   | CmdInstall    InstallOptions
+  | CmdLint       LintOptions
 
 commandParser :: Parser Command
 commandParser =
@@ -160,7 +162,7 @@ commandParser =
                <> footerDoc (Just (verbatim (propositionalBound <> "\n" <> verifyLimitsNote)))))
       <> command "prove"
            (info (helper <*> (CmdProve <$> proveOptionsParser))
-             (progDesc "Prove or refute, with an SMT solver (z3), each #ASSERT the evaluator cannot decide because it reads a section GIVEN"
+             (progDesc "Prove or refute, with an SMT solver (z3, then cvc5 where z3 gives no answer, if it is installed), each #ASSERT the evaluator cannot decide because it reads a section GIVEN"
                <> footerDoc (Just (verbatim proveBound))))
       <> command "coverage"
            (info (helper <*> (CmdCoverage <$> coverageOptionsParser))
@@ -187,6 +189,9 @@ commandParser =
       <> command "install"
            (info (helper <*> (CmdInstall <$> installOptionsParser))
              (progDesc "Install a companion tool: `l4 install legalese` (the Legalese Cloud CLI)"))
+      <> command "lint"
+           (info (helper <*> (CmdLint <$> lintOptionsParser))
+             (progDesc "Semantic linter, advisory: it checks what a module means, not its style or layout. Today it runs one check: that the \"subject to\" and \"notwithstanding\" phrases a decision cites are honoured by the decisions it calls"))
 
     -- One subcommand per foreign notation (CLI-SURFACE-SPEC C1). Each was a
     -- top-level verb, or a `--to` value on `l4 export`, until 2026-09-24.
@@ -308,6 +313,7 @@ main = do
     CmdUndeploy   opts -> undeployCmd   opts
     CmdDeployments opts -> deploymentsCmd opts
     CmdInstall    opts -> installCmd    opts
+    CmdLint       opts -> lintCmd       opts
 
 -- Silence unused-imports warning when we only import Options for types
 -- indirectly via re-exports.

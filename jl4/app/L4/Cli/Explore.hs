@@ -65,6 +65,7 @@ module L4.Cli.Explore
   ( ExploreCliOptions (..)
   , exploreOptionsParser
   , exploreCmd
+  , importedModules
   ) where
 
 import Base (catMaybes, for, for_, unless, when)
@@ -90,7 +91,7 @@ import Language.LSP.Protocol.Types (NormalizedUri, normalizedFilePathToUri)
 import L4.Lts.Explore
 import L4.Lts.Explore.Check
 import L4.Lts.Explore.Emit
-import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..))
+import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), skipLedgerDisplay)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Lts.WhatIf (Rig (..))
 import L4.Syntax (Module, Resolved)
@@ -109,6 +110,8 @@ data ExploreCliOptions = ExploreCliOptions
   , exMaxDepth  :: Int
   , exMaxStates :: Int
   , exMaxActs   :: Int
+  , exMaxInstants :: Int
+  , exChains    :: Bool
   , exGrid      :: Maybe Rational
   , exKeep      :: [Text.Text]
   , exKeepLatest :: [Text.Text]
@@ -165,10 +168,20 @@ exploreOptionsParser = ExploreCliOptions
         <> value defaultExploreOptions.eoMaxActs
         <> help "Refuse a variable whose type names more than N acts (default 4096)"
         )
+  <*> option auto
+        ( long "max-instants"
+        <> metavar "N"
+        <> value defaultExploreOptions.eoMaxInstants
+        <> help "Try one act at no more than N instants in one state; the rest are named on the coverage line as untried (default 256)"
+        )
+  <*> switch
+        ( long "chains"
+        <> help "Also search the ties that need a chain of acts: an act that starts a deadline sets the limit the next act's tie must be inside, so where the first act falls decides whether the second can tie. Larger graphs; without it the coverage line says which acts it would add instants to"
+        )
   <*> optional (option rationalReader
         ( long "grid"
         <> metavar "N"
-        <> help "Fire acts on a grid of N and keep the clock in the state, for a guard that reads the clock arithmetically; sound only when every event time and deadline is a multiple of N"
+        <> help "Fire acts at every multiple of N from the first instant their window is open to the next deadline, and keep the clock in the state, for a guard that reads the clock arithmetically. A deadline or opening that is not a multiple of N, or no deadline and no --until, is named on the coverage line as untried"
         ))
   <*> many (strOption
         ( long "keep"
@@ -247,10 +260,10 @@ exploreCmd opts = do
 -- | 'exploreCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
 exploreWith :: ExploreCliOptions -> EvalConfig -> IO ()
 exploreWith opts evalConfig = do
-  (errs, mLoaded) <- runOneshot evalConfig opts.exFile \nfp -> do
+  (errs, mLoaded) <- runOneshot (skipLedgerDisplay evalConfig) opts.exFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    mTc <- Shake.use Rules.SuccessfulTypeCheck uri
+    mTc <- Rules.useEvaluableTypeCheck uri
     case mTc of
       Nothing -> pure Nothing
       Just tcRes -> do
@@ -263,7 +276,7 @@ exploreWith opts evalConfig = do
         imported <- importedModules (Set.singleton uri) (map (.moduleUri) imports)
         pure $ Just
           ( MkRig
-              { rigConfig = evalConfig
+              { rigConfig = skipLedgerDisplay evalConfig
               , rigEntityInfo = tcRes.entityInfo
               , rigEnv = env
               , rigModule = tcRes.module'
@@ -277,7 +290,7 @@ exploreWith opts evalConfig = do
     Just (rig, imported) -> do
       starts <- case opts.exContracts of
         [] -> pure (startsOf rig.rigModule)
-        names -> for names \ n -> case startNamed rig.rigModule n opts.exAt of
+        names -> for names \ n -> case startNamed rig.rigEntityInfo rig.rigModule n opts.exAt of
           Left why -> do
             hPutStrLn stderr ("--contract: " <> Text.unpack why)
             exitWith (ExitFailure 1)
@@ -314,6 +327,10 @@ exploreWith opts evalConfig = do
       unless (null emitCells) $
         hPutStrLn stderr ("--emit with no property named keeps, in the state, every cell a property of the file or its imports reads: "
           <> Text.unpack (Text.intercalate ", " [ "`" <> c <> "`" | c <- Set.toList (Set.fromList (map fst emitCells)) ]))
+      -- a grid of 0 or less has no points to try acts at
+      unless (maybe True (> 0) opts.exGrid) do
+        hPutStrLn stderr "--grid N: N must be a positive number"
+        exitWith (ExitFailure 1)
       let sites = keepCells ([ (c, True) | c <- opts.exKeep ] <> [ (c, False) | c <- opts.exKeepLatest ] <> propertyCells props <> emitCells)
                     (readSitesOf rig.rigModule imported)
           options = defaultExploreOptions
@@ -322,6 +339,8 @@ exploreWith opts evalConfig = do
             , eoUntil = opts.exUntil
             , eoTime = maybe Regions Grid opts.exGrid
             , eoMaxActs = opts.exMaxActs
+            , eoMaxInstants = opts.exMaxInstants
+            , eoChains = opts.exChains
             }
       results <- for starts \ s -> explore options sites rig s
       graphs <- fmap catMaybes $ for (zip starts results) \ (s, r) -> case r of
@@ -333,7 +352,7 @@ exploreWith opts evalConfig = do
         then pure (g, [], mempty)
         else do
           original <- TIO.readFile opts.exFile
-          (rs, labels) <- checkGraph options rig (Just (sourceReplay evalConfig opts.exFile original)) g props
+          (rs, labels) <- checkGraph options rig (Just (sourceReplay (skipLedgerDisplay evalConfig) opts.exFile original)) g props
           pure (g, rs, labels)
       -- a --fair that names no act is a typo, and a typo here would leave
       -- the agent unfair without a word

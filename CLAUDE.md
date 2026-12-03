@@ -198,12 +198,15 @@ Generate goldens by running `cabal test jl4-test` once (it creates them and fail
 Read them before committing: blessing output you have not looked at is how a wrong answer becomes the expected answer.
 
 **The canon glob is the one exception to that procedure, and it is a prohibition.**
-`jl4/examples/canon/` is a VENDORED MIRROR of blessed directories in `legalese/canon`, at the SHA
+`jl4/examples/canon/` is a VENDORED MIRROR of blessed directories in `legalese/commons` (GitHub redirects the old name `legalese/canon`), at the SHA
 in `etc/canon-pin.json`. Do not edit it, and **do not bless its goldens by the procedure above** —
 deleting the stale golden and running the suite twice is right everywhere else and is exactly the
 wrong move here, because it makes this repository's copy disagree with canon silently. Edit the
 file in canon, re-bless it there, then `node etc/sync-canon.mjs --bump <sha> --ref <branch>`. The
-`Canon Mirror` CI job fails when the mirror and canon at the pin disagree.
+`Canon Mirror` CI job fails when a mirror source differs from canon at the pin or any file is missing
+or extra, goldens included; a differing golden is printed under `DIFFERING goldens` and is not fatal
+(`report` in `etc/sync-canon.mjs`), so read `--check`'s output, not its exit code, before believing
+the mirror is clean.
 
 **A merge can edit the mirror for you, with no conflict and no red test.** When one branch moves a
 file into the mirror and another edits it at its old path, git's rename detection carries the edit
@@ -354,9 +357,12 @@ change).
 
 - **A `.l4` file cannot `IMPORT` a library sharing its own basename.** The failure is a silent
   `GraphException`, not a "not found" error.
-- **Library resolution order** is `JL4_LIBRARY_PATH → root → importer-relative → embedded → XDG →
-bundle`. The embedded stdlib is seeded into the VFS under the `jl4-embedded` URI scheme
-  specifically so it cannot collide with a real file path.
+- **Library resolution order** is `JL4_LIBRARY_PATH → root → importer-relative → embedded → XDG → bundle`, and the first copy found wins.
+  **In the `l4` CLI and the language server, setting `JL4_LIBRARY_PATH` removes the embedded tier; it does not merely add a tier above it** (`jl4-lsp/src/LSP/L4/Rules.hs:630`, the `cands` line of `resolveLibraryFor`; `specs/as-built/import-resolution.md:104`, "tier 4 is removed from the probe list"; line numbers as of 2026-11-28).
+  A module the directory does not hold, `prelude` included, then resolves from the root, the importer's directory, XDG or the bundle, whatever version is there, or not at all, with the warning `Module not found (JL4_LIBRARY_PATH is set, embedded libs skipped)`.
+  So a directory you point it at must hold every library the code imports (checked 2026-11-12 with an empty directory: `IMPORT prelude` failed on a dev build and on 1.6.110).
+  `jl4-service` is outside all of this: it does not read `JL4_LIBRARY_PATH`, resolves a deployment's imports against the bundle's own files and the embedded stdlib only, and, when the variable is set, logs `JL4_LIBRARY_PATH is set and ignored` at start-up (`jl4-service/src/Application.hs:126-128`; `bundleScope` in `jl4-service/src/Backend/Jl4.hs:160`).
+  The embedded stdlib is seeded into the VFS under the `jl4-embedded` URI scheme specifically so it cannot collide with a real file path.
 - **`ASSUME` is uninterpreted** — modules in that style typecheck but do not evaluate. Idiomatic L4
   threads a record as one `GIVEN` parameter instead.
 

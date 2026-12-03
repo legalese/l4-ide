@@ -7,6 +7,7 @@
 ## Quick links
 
 - [Types](reference/types/README.md)
+  - [WITHAL](reference/types/WITHAL.md)
 - [Functions](reference/functions/README.md)
 - [Control Flow](reference/control-flow/README.md)
   - [REFUSE](reference/control-flow/REFUSE.md)
@@ -19,12 +20,14 @@
   - [Every position a contract can reach: `l4 explore`](reference/regulative/explore.md)
   - [State graph and `--dominators`](reference/regulative/STATE-GRAPH.md)
   - [The instance ledger](reference/regulative/ledger.md)
+  - [Rules that start themselves again](reference/regulative/rules-that-start-themselves-again.md)
 - [Built-ins](reference/builtins/README.md)
 - [Libraries](reference/libraries/README.md)
 - [Patterns](tutorials/getting-started/common-patterns.md)
 - [Errors and Troubleshooting](reference/errors/README.md)
 - [Proving an assertion: `l4 prove`](concepts/reviewing/proving-assertions.md)
 - [Which combinations a rule has been tried on: `l4 coverage`](concepts/reviewing/coverage.md)
+- [Does the encoding keep its "subject to"? `l4 lint`](reference/lint/overrides.md)
 
 ## Exports
 

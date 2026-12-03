@@ -89,6 +89,7 @@ import L4.EvaluateLazy
   , EvalDirectiveValue(..)
   , AssertionOutcome(..)
   , ReductionOutcome(..)
+  , defaultNotes
   , parseFixedNow
   , prettyAssertionOutcome
   , prettyReductionOutcome
@@ -200,10 +201,12 @@ withEvalLimits lims cfg = withRunStop (applyEvalLimits lims cfg)
 
 -- | Do a command's work under its configuration's run stop, and when a time
 -- or memory limit stopped the run, say so on the error output, naming the
--- limit and where, and fail, whatever the work's own exit. A command that
+-- limit (L2, which Meng extended on 2026-11-21 to every command that
+-- evaluates) and where it stopped, and fail, whatever the work's own exit. A command that
 -- evaluates many inputs or traces reports each one after the stop as not
 -- evaluated; this is what says why, and makes sure the command does not
--- exit 0 on an answer that was cut short (ruled by Meng 2026-11-21, extending L2).
+-- exit 0 on an answer that was cut short (decided by Claude 2026-11-21,
+-- pending Meng's review: L2 extension, choice 2).
 guardRunStop :: Text -> EvalConfig -> IO a -> IO a
 guardRunStop command cfg work = do
   outcome <- try @ExitCode work
@@ -492,7 +495,7 @@ traceTextModeReader = eitherReader \input ->
     other -> Left $ "Invalid trace MODE: " <> Text.unpack other <> " (expected none|full)"
 
 renderEvalOutput :: TraceTextMode -> Int -> EvalDirectiveResult -> Text
-renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, trace = mTrace, ledger = led, notes = ns} =
+renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, trace = mTrace, shownLedger = led, notes = ns0, presumed} =
   Text.intercalate "\n\n" $ catMaybes
     [ Just headerLine
     , Just ("Result:\n" <> indentBlockText (renderEvalValue result))
@@ -502,7 +505,9 @@ renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, tra
     ]
   where
     -- what the run reported without failing (an early act, R-X6; an empty
-    -- window): dropped when there is nothing, like the ledger
+    -- window), and each TYPICALLY default it took (W11): dropped when there
+    -- is nothing, like the ledger
+    ns = ns0 <> defaultNotes mTrace presumed
     notesSection = case ns of
       [] -> Nothing
       _  -> Just ("Notes:\n" <> indentBlockText (Text.intercalate "\n" ns))
@@ -514,7 +519,7 @@ renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, tra
     -- RECORD/COMMIT/ATTEST writes). 'prettyLedger' returns empty for a directive
     -- that wrote nothing, so we drop the section in that case.
     ledgerSection =
-      let body = prettyLedger led
+      let body = foldMap prettyLedger led
       in if Text.null body then Nothing else Just (Text.dropWhile (== '\n') body)
     traceSection = case traceMode of
       TraceTextNone -> Nothing

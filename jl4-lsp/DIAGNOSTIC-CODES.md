@@ -100,7 +100,8 @@ Match it with `^\s*Code:\s+(\S+)$`.
 | `check/join-without-every`                  | A join line (ONCE ...) under a single PARTY, not an EVERY.                               |
 | `check/jsondecode-at-type-parameter`        | A JSONDECODE applied where the type to decode into mentions a type parameter.            |
 | `check/jsondecode-passed-at-type-parameter` | A bare JSONDECODE handed on as a function at a type that mentions a type parameter.      |
-| `check/lifecycle-unavailable`               | THE JOIN or THE DEADLINE as a value where that position does not exist.                  |
+| `check/lifecycle-unavailable`               | THE JOIN or THE DEADLINE with no such position; THE INSTANT outside a PROVIDED guard.    |
+| `check/means-on-alternative-field`          | A MEANS clause on a payload field of an enum constructor.                                |
 | `check/misattached-section-given`           | A column-1 GIVEN declares a name the declaration below it never uses.                    |
 | `check/misdelivered-implicit-supply`        | A WITH value checked against one section input would reach another of the same spelling. |
 | `check/nonassertable-on-non-definition`     | `@nonassertable` above something that is not a definition.                               |
@@ -110,6 +111,7 @@ Match it with `^\s*Code:\s+(\S+)$`.
 | `check/opening-not-an-instant`              | The value after AFTER is neither a NUMBER nor a DATE.                                    |
 | `check/regulative-actor-mismatch`           | A party performs an action that belongs to another actor.                                |
 | `check/restated-section-binder`             | A definition's GIVEN restates a name a section GIVEN binds.                              |
+| `check/typically-on-computed-field`         | A TYPICALLY default on a computed field.                                                 |
 | `check/typically-on-type-variable`          | A TYPICALLY default on a type.                                                           |
 | `check/typically-requires-type`             | A TYPICALLY default on a name with no explicit type.                                     |
 | `check/typically-value-not-a-literal`       | A TYPICALLY default that is not a literal.                                               |
@@ -117,6 +119,10 @@ Match it with `^\s*Code:\s+(\S+)$`.
 | `check/whose-not-a-field`                   | The first word of a WHOSE line is not a field of the cast.                               |
 | `check/whose-operand-not-bare`              | A WHOSE line does not begin with a bare word.                                            |
 | `check/whose-without-cast`                  | WHOSE under an EVERY with no cast to take fields from.                                   |
+| `check/ends-because-needs-reason`           | An `@ends-because` with no reason after it on its line.                                  |
+| `check/ends-because-on-non-definition`      | `@ends-because` above something that is not a definition, such as an input.              |
+| `check/withal-fields-without-default`       | A record's WITHAL names fields that declare no TYPICALLY.                                |
+| `check/withal-misused`                      | WITHAL on something that is not a record whose defaults it can take.                     |
 
 ## lint/
 
@@ -142,11 +148,13 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/spaced-nlg-slot`                 | `parser` | A `% name %` slot with spaces, which prints as plain text.                                 |
 | `lint/unreachable-clause`              | `check`  | A clause that is never used.                                                               |
 | `lint/action-pattern-reference`        | `check`  | A bare name in an action was read as a reference to what it names. Severity Information.   |
+| `lint/fractional-trace-stamp`          | `check`  | A fractional `#TRACE` event stamp, which `l4 explore` ignores. Severity Information.       |
 | `lint/deprecated-assume`               | `check`  | An ASSUME, which is deprecated.                                                            |
 | `lint/deprecated-exactly`              | `check`  | An EXACTLY in an action, which is deprecated.                                              |
 | `lint/fixity-ignored-non-binary`       | `check`  | A fixity annotation on a definition that is not a binary infix operator.                   |
 | `lint/fixity-not-attached`             | `parser` | A fixity annotation attached to nothing.                                                   |
-| `lint/lifecycle-noun-hides-name`       | `check`  | THE JOIN, THE DEADLINE or THE ARMING where the program defines that word.                  |
+| `lint/lifecycle-noun-hides-name`       | `check`  | THE JOIN, THE DEADLINE, THE ARMING or THE INSTANT where the program defines that word.     |
+| `lint/now-in-provided`                 | `check`  | NOW, TODAY or CURRENTTIME in a PROVIDED, the wall clock; THE INSTANT is the event's time.  |
 | `lint/nonassertable-not-attached`      | `parser` | `@nonassertable` attached to nothing.                                                      |
 | `lint/nonassertable-same-line`         | `parser` | `@nonassertable` on the line of the definition it marks.                                   |
 | `lint/nonassertable-superseded`        | `parser` | A `@nonassertable` that a later one supersedes.                                            |
@@ -155,33 +163,45 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/sibling-ledger-read`             | `check`  | Two operands of a RAND, ROR or UPON EACH can read and write one ledger cell.               |
 | `lint/suspicious-binder-pattern`       | `check`  | A CONSIDER branch binds a new name close to a value in scope. Severity Information.        |
 | `lint/suspicious-clause-pattern`       | `check`  | A clause pattern is a new name close to a value of its input's type. Severity Information. |
+| `lint/ends-because-noted`              | `check`  | What an `@ends-because` did, with its reason. Severity Information.                        |
+| `lint/ends-because-not-attached`       | `parser` | `@ends-because` attached to nothing.                                                       |
+| `lint/ends-because-off-cycle`          | `check`  | An `@ends-because` above a rule L4 finds no way back to itself from.                       |
+| `lint/ends-because-same-line`          | `parser` | `@ends-because` on the line of the definition it marks.                                    |
+| `lint/ends-because-superseded`         | `parser` | An `@ends-because` that a later one supersedes.                                            |
+| `lint/not-shown-to-end`                | `check`  | A rule whose HENCE or LEST leads back to it, not shown to come to an end.                  |
+| `lint/starts-again-with-no-time`       | `check`  | A rule that starts itself again with no time passing.                                      |
+| `lint/starts-copies-at-once`           | `check`  | A rule that starts two or more copies of itself at once.                                   |
+| `lint/lest-without-deadline`           | `check`  | A LEST on a MUST, DO or MAY with no deadline, which nothing can reach.                     |
+
+- `lint/lest-without-deadline`: Scope ruled HOURGLASS, Meng 2026-11-25: MUST, DO and MAY with neither WITHIN nor BEFORE; not MUST NOT; not an EVERY with no join line.
 
 ## eval/
 
 Severity Information for `eval/result` and `eval/assertion-passed`, Warning for `eval/refused`, Error for the rest. An `#ASSERT` that raises has the code of what it raised, not `eval/assertion-failed`.
 
-| Code                             | Meaning                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `eval/assertion-failed`          | An `#ASSERT` evaluated to FALSE.                                                           |
-| `eval/assertion-passed`          | An `#ASSERT` evaluated to TRUE.                                                            |
-| `eval/division-by-zero`          | A division by zero.                                                                        |
-| `eval/infinite-loop`             | A value defined in terms of itself.                                                        |
-| `eval/internal-error`            | A bug in the evaluator.                                                                    |
-| `eval/non-exhaustive-patterns`   | No branch or clause matched a value at run time.                                           |
-| `eval/not-an-integer`            | An operation that needs integers got something else.                                       |
-| `eval/not-evaluated`             | Not evaluated: an earlier directive went over a time or memory limit, which stops the run. |
-| `eval/over-memory-limit`         | A directive allocated more than `--max-eval-memory-mb`; the run stops.                     |
-| `eval/over-time-limit`           | A directive ran longer than `--eval-timeout`; the run stops.                               |
-| `eval/refused`                   | A rule reached a REFUSE: it declined to answer.                                            |
-| `eval/result`                    | The result of a directive.                                                                 |
-| `eval/stack-overflow`            | Evaluation went too deep.                                                                  |
-| `eval/stuck`                     | Evaluation needs the value of an ASSUME'd term.                                            |
-| `eval/too-many-joined-failures`  | A RAND, ROR or EVERY would join more failures into one breach than `--max-open`.           |
-| `eval/too-many-open-obligations` | More obligations open at once than `--max-open`.                                           |
-| `eval/too-many-steps`            | More function applications and contract hand-offs than `--max-steps`.                      |
-| `eval/unsupported-equality`      | Equality on values that do not support it.                                                 |
-| `eval/user-error`                | A user-facing evaluation error, such as a missing TIMEZONE.                                |
-| `eval/value-too-deep`            | An #ASSERT REFUSED value too deep to read: undecided.                                      |
+| Code                             | Meaning                                                                                                                                  |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `eval/assertion-failed`          | An `#ASSERT` evaluated to FALSE.                                                                                                         |
+| `eval/assertion-passed`          | An `#ASSERT` evaluated to TRUE.                                                                                                          |
+| `eval/division-by-zero`          | A division by zero.                                                                                                                      |
+| `eval/infinite-loop`             | A value defined in terms of itself.                                                                                                      |
+| `eval/internal-error`            | A bug in the evaluator.                                                                                                                  |
+| `eval/non-exhaustive-patterns`   | No branch or clause matched a value at run time.                                                                                         |
+| `eval/not-an-integer`            | An operation that needs integers got something else.                                                                                     |
+| `eval/not-evaluated`             | Not evaluated: an earlier directive went over a time or memory limit, which stops the run.                                               |
+| `eval/over-memory-limit`         | A directive allocated more than `--max-eval-memory-mb`; the run stops.                                                                   |
+| `eval/over-time-limit`           | A directive ran longer than `--eval-timeout`; the run stops.                                                                             |
+| `eval/refused`                   | A rule reached a REFUSE: it declined to answer.                                                                                          |
+| `eval/result`                    | The result of a directive.                                                                                                               |
+| `eval/stack-overflow`            | Evaluation went too deep.                                                                                                                |
+| `eval/stuck`                     | Evaluation needs the value of an ASSUME'd term.                                                                                          |
+| `eval/too-many-joined-failures`  | A RAND, ROR or EVERY would join more failures into one breach than `--max-open`.                                                         |
+| `eval/too-many-open-obligations` | More obligations open at once than `--max-open`.                                                                                         |
+| `eval/too-many-steps`            | More function applications and contract hand-offs than `--max-steps`.                                                                    |
+| `eval/too-many-steps-to-show`    | Never shown as a directive's code: a ledger row whose value took more steps to show than its own budget prints that in its value column. |
+| `eval/unsupported-equality`      | Equality on values that do not support it.                                                                                               |
+| `eval/user-error`                | A user-facing evaluation error, such as a missing TIMEZONE.                                                                              |
+| `eval/value-too-deep`            | An #ASSERT REFUSED value too deep to read: undecided.                                                                                    |
 
 ## import/
 

@@ -1,0 +1,17 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+withal-decode.l4:24:1-54:
+  assertion satisfied
+  NOTE: colour took its default "red" (declared at withal-decode.l4:21:36-41)
+  NOTE: colour took its default "red" (declared at withal-decode.l4:21:36-41)
+  NOTE: coats took its default 2 (declared at withal-decode.l4:22:36-37)
+  NOTE: coats took its default 2 (declared at withal-decode.l4:22:36-37)
+withal-decode.l4:32:1-87:
+  assertion satisfied
+  NOTE: limit took its default 10 (declared at withal-decode.l4:29:35-37)
+  NOTE: note took its default (a MAYBE left out is NOTHING)
+withal-decode.l4:33:1-27:
+  RIGHT OF (Settings OF 10, NOTHING)
+  NOTE: limit took its default 10 (declared at withal-decode.l4:29:35-37)
+  NOTE: note took its default (a MAYBE left out is NOTHING)
