@@ -152,6 +152,8 @@ library
     L4.Parser.SrcSpan
     L4.ParserCombinators
     L4.Print
+    L4.Prove.Lower
+    L4.Prove.Smt
     L4.Refusal
     L4.Safety
     L4.Syntax
@@ -228,6 +230,7 @@ test-suite jl4-core-test
     HoverApiSpec
     WarningViableForkSpec
     NegationAsFailureSpec
+    ProveSmtSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:
