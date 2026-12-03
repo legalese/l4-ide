@@ -217,6 +217,7 @@ data LState = LState
   , lsFree      :: ![FreeVar]                -- newest first
   , lsNonLinear :: !(Maybe Text)
   , lsLiterals  :: !(Set Rational)
+  , lsSteps     :: !Int                      -- expressions lowered so far (see 'maxSteps')
   }
 
 type L = StateT LState (Either Text)
@@ -250,6 +251,9 @@ lowerObligation env goal = do
            , SList [Atom "check-sat"]
            , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free <> [Atom definedSymbol, Atom goalSymbol])]
            ]
+  when (exceedsAtoms commands) $
+    Left ("too large to send to a solver: the script for the assertion would hold more than "
+          <> Text.pack (show maxAtoms) <> " symbols and numbers")
   pure Obligation
     { obCommands  = commands
     , obFree      = free
@@ -260,7 +264,37 @@ lowerObligation env goal = do
     }
 
 emptyState :: LState
-emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0
+
+-- | The most expressions one obligation may lower, and the most atoms its
+-- script may hold. A local definition (WHERE or LET) is written out where it
+-- is used, so a chain of twenty, each defined from the one before it and used
+-- twice, comes to a script of 12 MB and a million expansions, and each more
+-- doubles it. The limits turn that into a named refusal, instead of a run
+-- that fills the memory or goes on past any timeout (the timeout bounds the
+-- solver, not the writing of its question). Assumed, not ruled: sharing the
+-- local definitions in the script (SMT @let@) would lift the limit, but a
+-- definition's definedness would have to be shared with it, and is not.
+maxSteps, maxAtoms :: Int
+maxSteps = 2000000
+maxAtoms = 2000000
+
+tooLarge :: Text
+tooLarge =
+  "too large to send to a solver: with each local definition (WHERE or LET) written out where it is used, the assertion comes to more than "
+    <> Text.pack (show maxSteps) <> " steps"
+
+-- | Is the script bigger than the limit? It stops counting at the limit, so a
+-- script far past it is not walked to its end.
+exceedsAtoms :: [SExpr] -> Bool
+exceedsAtoms cmds = spendAll maxAtoms cmds < 0
+ where
+  spendAll b [] = b
+  spendAll b (x : xs) | b < 0 = b
+                      | otherwise = spendAll (spend b x) xs
+  spend b _ | b < 0 = b
+  spend b (Atom _) = b - 1
+  spend b (SList ys) = spendAll (b - 1) ys
 
 -- | Everything a script declares before its own assertions: options, logic,
 -- datatypes, the free constants, and the unfolded definitions.
@@ -419,7 +453,14 @@ sApp f [] = Atom f
 sApp f xs = SList (Atom f : xs)
 
 lowerExpr :: ProveEnv -> Ctx -> Expr Resolved -> L Term
-lowerExpr env cx = \case
+lowerExpr env cx e = do
+  n <- gets (.lsSteps)
+  when (n >= maxSteps) $ refuse tooLarge
+  modify \st -> st { lsSteps = n + 1 }
+  lowerNode env cx e
+
+lowerNode :: ProveEnv -> Ctx -> Expr Resolved -> L Term
+lowerNode env cx = \case
   And _ a b -> do
     ta <- bool a; tb <- bool b
     pure (term (SList [Atom "and", ta.val, tb.val]) (sAnd [ta.def, sImplies ta.val tb.def]) SBool)
