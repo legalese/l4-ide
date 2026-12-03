@@ -84,6 +84,7 @@ library l4-cli
     L4.Cli.Extensions
     L4.Cli.Format
     L4.Cli.Install
+    L4.Cli.Lint
     L4.Cli.Lts
     L4.Cli.Main
     L4.Cli.Nlg
@@ -199,6 +200,7 @@ test-suite l4-cli-test
     CliTest.DmnBpmn
     CliTest.Docassemble
     CliTest.Ledger
+    CliTest.Lint
     CliTest.Explore
     CliTest.RunImported
     CliTest.JsonDecode

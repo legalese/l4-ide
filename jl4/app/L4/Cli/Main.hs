@@ -68,6 +68,7 @@ import L4.Cli.Export (ExportOptions, exportBpmnOptionsParser, exportCmd, exportD
 import L4.Cli.Extensions (ExtCommand (..), Extensions (..), checkExtensions, extensionLabel)
 import L4.Cli.Format (FormatOptions, formatCmd, formatOptionsParser)
 import L4.Cli.Install (InstallOptions, installCmd, installOptionsParser)
+import L4.Cli.Lint (LintOptions, lintCmd, lintOptionsParser)
 import L4.Cli.Lts (LtsOptions, ltsCmd, ltsOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
 import L4.Cli.OpenFisca (OpenFiscaOptions, openFiscaCmd, openFiscaOptionsParser)
@@ -110,6 +111,7 @@ data Command
   | CmdUndeploy   UndeployOptions
   | CmdDeployments DeploymentsOptions
   | CmdInstall    InstallOptions
+  | CmdLint       LintOptions
   | CmdExtension  (IO ())
 
 commandParser :: Extensions -> Parser Command
@@ -165,7 +167,7 @@ commandParser exts =
              <> footer "Exit status: 0 complete, and every property named holds; 1 the file or an option failed, or an emitted file could not be written; 2 an act was refused (a variable whose type has no finite set of values) or a candidate could not be tried; 3 the depth or state bound stopped it; 4 a property is violated; 5 a property's verdict is unknown (every liveness property: run the emitted model). No sample is ever tried in a refused act's place."
              ))
       -- Every subcommand carries `helper` (measured 2026-10-30 on nineteen, and
-      -- 2026-12-02 on all 21: `l4 <cmd> --help` exits 0 for each), so
+      -- 2026-12-03 on all 22: `l4 <cmd> --help` exits 0 for each), so
       -- `explore` and `verify` can deliver their honesty about their own limits
       -- through `footer`. A caveat nobody can reach is not a caveat.
       <> command "verify"
@@ -201,6 +203,9 @@ commandParser exts =
       <> command "install"
            (info (helper <*> (CmdInstall <$> installOptionsParser))
              (progDesc "Install a companion tool: `l4 install legalese` (the Legalese Cloud CLI)"))
+      <> command "lint"
+           (info (helper <*> (CmdLint <$> lintOptionsParser))
+             (progDesc "Semantic linter, advisory: it checks what a module means, not its style or layout. Today it runs one check: that the \"subject to\" and \"notwithstanding\" phrases a decision cites are honoured by the decisions it calls"))
       -- Added by an extension, after the built-in ones (empty in the community build).
       <> foldMap extensionCommand exts.extCommands
 
@@ -353,6 +358,7 @@ mainWith exts = do
     CmdUndeploy   opts -> undeployCmd   opts
     CmdDeployments opts -> deploymentsCmd opts
     CmdInstall    opts -> installCmd    opts
+    CmdLint       opts -> lintCmd       opts
     CmdExtension  act  -> act
 
 -- Silence unused-imports warning when we only import Options for types
