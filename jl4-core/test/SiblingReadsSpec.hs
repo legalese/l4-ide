@@ -500,6 +500,23 @@ rorSelf compound = Text.unlines
   , "    PARTY P DOES go AT 10"
   ]
 
+-- | 'rorSelf' on a dated trace (Time Units U4): the same events on 5 and
+-- 10 June 2026, so the refusal names its instants as dates.
+rorSelfDated :: Text.Text
+rorSelfDated = Text.unlines
+  [ "DECLARE Party IS ONE OF P, Q"
+  , "DECLARE Act IS ONE OF go, w"
+  , "GIVETH A DEONTIC Party Act"
+  , "`reads` MEANS PARTY P MUST go PROVIDED (RECALL OFFICIAL's `x`) EQUALS NOTHING WITHIN 100"
+  , "GIVETH A DEONTIC Party Act"
+  , "`writes` MEANS PARTY Q MAY w WITHIN 100 HENCE COMMIT `x` IS TRUE HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`whole` MEANS `reads` ROR `writes`"
+  , "#TRACE `whole` AT (DATE_FROM_DMY 1 6 2026) WITH"
+  , "    PARTY Q DOES w AT (DATE_FROM_DMY 5 6 2026)"
+  , "    PARTY P DOES go AT (DATE_FROM_DMY 10 6 2026)"
+  ]
+
 -- | An ROR armed at 20, after the other side of the RAND read the cell at 5.
 rorLate :: Text.Text -> Text.Text
 rorLate compound = Text.unlines
@@ -715,6 +732,12 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
           r `shouldMention` ["read each other's records", "`reads` read OFFICIAL's `x` at 10", "`writes`", "never ran"]
           map (Text.takeWhile (/= '[')) (entriesOf "x" a') `shouldBe` ["COMMIT `x` IS TRUE   "]
         _ -> expectationFailure ("expected one directive each, got " <> show (refused, answered))
+
+    it "names a dated trace's instants as dates (Time Units U4)" do
+      refused <- run rorSelfDated
+      case refused of
+        [r] -> r `shouldMention` ["read each other's records", "`reads` read OFFICIAL's `x` at 2026-06-10, Wednesday", "never ran"]
+        _ -> expectationFailure ("expected one directive, got " <> show refused)
 
     it "does not refuse a read made before the ROR started, nor an unrun alternative whose record nobody reads" do
       for_ ["`c` RAND `armer`", "`armer` RAND `c`"] \ compound -> do

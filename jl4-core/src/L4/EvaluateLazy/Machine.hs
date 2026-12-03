@@ -2349,7 +2349,7 @@ putCurrentParty = writeEvalRef (.currentParty)
 -- logged and nothing is compared.
 
 -- | One step of the check: refuse on a 'Left', else keep the new state.
-siblingCheck :: (SiblingState -> Either Text SiblingState) -> Eval ()
+siblingCheck :: ((Rational -> Text) -> SiblingState -> Either Text SiblingState) -> Eval ()
 siblingCheck stepIt = do
   sref <- asks (.siblings)
   st0 <- liftIO (readIORef sref)
@@ -2364,7 +2364,10 @@ siblingCheck stepIt = do
         st = foldl' (\ acc (s, c) -> startKnown s c acc) st0 found
     unless (null found) $
       liftIO (writeIORef tref (foldl' (flip IntMap.delete) pending (map fst found)))
-    case stepIt st of
+    -- a refusal prints its instants on the directive's clock (Time Units
+    -- U4): as dates on a dated trace
+    inst <- instantRenderer
+    case stepIt inst st of
       Left msg  -> userException (UserError msg)
       Right st' -> liftIO (writeIORef sref st')
 
