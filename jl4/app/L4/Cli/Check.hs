@@ -49,6 +49,9 @@ checkCmd opts = do
   (errs, diags, mTc) <- runOneshotWithDiagnostics evalConfig opts.checkFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
+    -- The export check warns about an @export that cannot be deployed. It is a
+    -- rule of its own, not part of the typecheck, so it is asked for here.
+    _ <- Shake.use Rules.ExportCheck uri
     Shake.use Rules.SuccessfulTypeCheck uri
 
   let typecheckOk = case mTc of

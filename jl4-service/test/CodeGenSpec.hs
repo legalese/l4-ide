@@ -7,7 +7,7 @@ import Test.Hspec
 import qualified Data.Aeson as Aeson
 import qualified Data.Text as Text
 import Backend.Api (TraceLevel (..))
-import Backend.CodeGen (inputFieldName, transformJsonKeys, escapeAsL4String, generateEvalWrapper, generateDeonticEvalWrapper, GeneratedCode (..), AnswerShape (..), RequiredInput (..))
+import Backend.CodeGen (inputFieldName, transformJsonKeys, escapeAsL4String, generateEvalWrapper, GeneratedCode (..), AnswerShape (..), RequiredInput (..))
 import L4.TypeCheck.Environment (boolean, date, maybeType, number)
 
 spec :: SpecWith ()
@@ -17,10 +17,6 @@ spec = describe "CodeGen" $ do
   describe "answerShape of a function with no inputs" $ do
     it "is Bare for an ordinary function" $
       fmap (.answerShape) (generateEvalWrapper "f" [] [] (Aeson.object []) TraceNone)
-        `shouldBe` Right Bare
-
-    it "is Bare for a deontic function" $
-      fmap (.answerShape) (generateDeonticEvalWrapper "f" [] [] (Aeson.object []) 0 [] Nothing Nothing TraceNone)
         `shouldBe` Right Bare
 
   -- The wrapper unwraps every input that is neither a BOOLEAN nor a MAYBE,

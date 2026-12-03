@@ -30,9 +30,7 @@ This change keeps main's request handling and carries #562's handling of the wra
   The value is core's `refusalMarker` (`jl4-core/src/L4/EvaluateLazy/Exceptions.hs`), written for the service by `EvaluatorRefused`'s `ToJSON` (`jl4-service/src/Backend/Api.hs`).
   The reason is the rule's, verbatim: the MCP door does not rewrite input names in it, as it does in an error's message.
   A task, with which the service answers an MCP tool call from a client that asks for one while the deployment is still compiling, has as its result the text the call would have answered: `runEvalWorker` evaluates the call with `runMcpEvaluationIO`, as a call answered at once is evaluated.
-  For a function that does not return `DEONTIC`, two doors read some inputs as main reads them, and so can answer without reaching a refusal that a batch case reaches.
-  Its MCP tool drops an input that it lists as `startTime`, `events` or `arguments`, and answers the call as a call without that input is answered (`buildArgPairs`, `jl4-service/src/McpServer.hs`).
-  The evaluation endpoint takes a function with inputs named `startTime` and `events` for one that returns `DEONTIC`, and answers with an error a request for it that does not give both at its top level (`evalFunctionHandler`, `jl4-service/src/DataPlane.hs`).
+  Two doors used to read some inputs differently: the MCP tool dropped an input named `startTime`, `events` or `arguments`, and the evaluation endpoint took a function with inputs named `startTime` and `events` for a contract rule. Both went with the contract path (2026-12-02), since contract rules cannot be deployed, so every door now reads such an input as any other.
 
 ## Where it lives
 
@@ -55,7 +53,7 @@ This change keeps main's request handling and carries #562's handling of the wra
 - Otherwise the required temporal string the wrapper's own parser rejects is quoted; when several are rejected, the message names them all, without quoting.
   The check uses the parsers `TODATE`, `TOTIME` and `TODATETIME` use, so a string the wrapper read is never blamed: with `"2026/01/31"` and `"2026-02-30"`, the second is named.
   #562 checked with the service's own ISO parsers (`parseIsoDate` and its siblings), which accept `2026-02-30` and reject `2026/01/31`; #570 (`a982e3060`) fixed that on unstable, and this change carries it.
-- A value of the wrong JSON type is not a decline: JSONDECODE stops with its own error (`Expected JSON number but got: String "abc"`), as on main.
+- A value of the wrong JSON type is not a decline: JSONDECODE stops with its own error (`Expected JSON number but got: "abc"`; main wrote the value in Haskell's notation, `String "abc"`).
   JSONDECODE answers `LEFT`, which the wrapper also turns into `NOTHING`, only when the JSON text does not parse (`decodeJsonToValueTyped`, `jl4-core/src/L4/EvaluateLazy/Machine.hs:1373-1377`); the service writes that text itself.
 - A `MAYBE (MAYBE x)` answer cannot tell `NOTHING` from `JUST NOTHING`: both are `null`. Main answered `"NOTHING"` and `{"JUST": ["NOTHING"]}`.
 - The dedup shortcut is keyed on content hash AND requested id.

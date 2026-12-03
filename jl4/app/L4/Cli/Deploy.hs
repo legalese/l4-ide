@@ -33,7 +33,7 @@ import qualified Base.Text as Text
 import qualified Codec.Archive.Zip as Zip
 import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, try)
-import Control.Monad (forM, unless, when)
+import Control.Monad (forM, forM_, unless, when)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
@@ -63,6 +63,7 @@ import Language.LSP.Protocol.Types
   , normalizedFilePathToUri
   , uriToNormalizedFilePath
   )
+import qualified L4.Export as Export
 import L4.Syntax (Module(..))
 
 import L4.Cli.Cloud
@@ -235,11 +236,27 @@ publish mode opts = do
           fns = maybe [] (mapMaybe (textField "name") . arrayField "functions") meta
           version = meta >>= textField "deploymentVersion"
           url = Text.pack (t.baseUrl <> deploymentPath t depName)
+          -- The @exports the service left out because they cannot be sent
+          -- (a service built before it left them out sends none), each with
+          -- its file, and whether an @export whose name matches it is served,
+          -- so the name still answers. The exit status stays 0: the
+          -- deployment is live, with the rest of its rules.
+          refused =
+            [ ( n
+              , fromMaybe "" (textField "file" r)
+              , objectBool "nameServed" r
+              , mapMaybe (\case Aeson.String s -> Just s; _ -> Nothing) (arrayValues "reasons" r) )
+            | r <- maybe [] (arrayField "refusedExports") meta
+            , Just n <- [textField "name" r]
+            ]
       if opts.jsonOut
         then BSL8.putStrLn $ Aeson.encode $ result status
           [ "version"   Aeson..= version
           , "functions" Aeson..= fns
           , "url"       Aeson..= url
+          , "refused"   Aeson..=
+              [ Aeson.object (["name" Aeson..= n] <> ["file" Aeson..= f | not (Text.null f)] <> ["nameServed" Aeson..= True | served] <> ["reasons" Aeson..= rs])
+              | (n, f, served, rs) <- refused ]
           ]
         else do
           Text.putStrLn $
@@ -249,6 +266,15 @@ publish mode opts = do
                    [] -> "."
                    _ -> " with " <> plural (length fns) "function" <> ":"
           mapM_ (Text.putStrLn . ("  " <>)) fns
+          unless (null refused) $ do
+            Text.putStrLn $ "Left out " <> plural (length refused) "function"
+              <> " that cannot be deployed (`l4 check` warns about "
+              <> (if length refused == 1 then "it" else "them") <> "):"
+            forM_ refused \(n, f, served, rs) -> do
+              Text.putStrLn ("  " <> n <> (if Text.null f then "" else " (" <> f <> ")"))
+              mapM_ (Text.putStrLn . ("    " <>)) rs
+              when served $
+                Text.putStrLn ("    `" <> n <> "` is still served, by an @export whose name matches it.")
           Text.putStrLn ("API: " <> url)
   where
     verb = case mode of
@@ -281,18 +307,27 @@ bundle fp = do
   present <- doesFileExist absFp
   unless present $ die ("No such file: " <> Text.pack fp)
   evalConfig <- makeEvalConfig (FixedNowOpt Nothing)
-  (errs, diags, mTc) <- runOneshotWithDiagnostics evalConfig absFp \nfp -> do
+  (errs, diags, (mTc, exportErrs)) <- runOneshotWithDiagnostics evalConfig absFp \nfp -> do
+    let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    Shake.use Rules.SuccessfulTypeCheck (normalizedFilePathToUri nfp)
+    exportErrs <- Shake.use Rules.ExportCheck uri
+    mtc <- Shake.use Rules.SuccessfulTypeCheck uri
+    pure (mtc, fromMaybe [] exportErrs)
   -- The rule of @l4 check@: the file typechecks and no blocking Error was
   -- published anywhere in its import closure. The entry file's own result can
   -- look fine when a file it imports is broken, when an IMPORT finds no module,
-  -- or when imports form a cycle.
+  -- or when imports form a cycle. A refused @export is a warning, so it does
+  -- not stop the upload: jl4-service leaves it out and deploys the rest.
   tc <- case mTc of
     Just tc | tc.success, not (hasBlockingError diags) -> pure tc
     _ -> do
       putDiagnostics errs
       die (Text.pack fp <> " doesn't typecheck; fix it before deploying (see `l4 check`).")
+  -- Say so before the upload, so that it is said with --no-wait too.
+  let refused = filter Export.isRefusal exportErrs
+  unless (null refused) $ do
+    note "These rules cannot be deployed (`l4 check` warns about them):"
+    forM_ refused \e -> mapM_ (note . ("  " <>)) (Export.prettyExportError e)
 
   let paths = absFp : mapMaybe moduleFile (drop 1 (flatten tc))
   -- A standard library the typechecker took from the copies built into l4 has
@@ -473,6 +508,16 @@ objectField :: Text -> Aeson.Object -> Maybe Aeson.Object
 objectField k o = case KeyMap.lookup (Key.fromText k) o of
   Just (Aeson.Object x) -> Just x
   _ -> Nothing
+
+arrayValues :: Text -> Aeson.Object -> [Aeson.Value]
+arrayValues k o = case KeyMap.lookup (Key.fromText k) o of
+  Just (Aeson.Array a) -> Vector.toList a
+  _ -> []
+
+-- | A boolean field, false when it is absent (as a service leaves out a flag
+-- that is false) or not a boolean.
+objectBool :: Text -> Aeson.Object -> Bool
+objectBool k o = KeyMap.lookup (Key.fromText k) o == Just (Aeson.Bool True)
 
 arrayField :: Text -> Aeson.Object -> [Aeson.Object]
 arrayField k o = case KeyMap.lookup (Key.fromText k) o of
