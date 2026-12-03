@@ -130,7 +130,7 @@ import qualified L4.TypeCheck as TC
 import L4.Viz.GuardedRows (GuardedRows (..), hasEffectfulNode, normaliseGuarded)
 import L4.Interchange.Fidelity
 
-import qualified L4.Safety as A
+import qualified L4.Dmn.Analysis as A
 import L4.Dmn.IR
 
 ------------------------------------------------------------------------
@@ -2604,7 +2604,7 @@ renderFeelIn names ctors oracle top = let (_, txt, frag) = go top in MkFeelExpr 
     --
     -- __What stops it laundering.__ @null@ on its own would be exactly the
     -- silent wrong answer §2.4 exists to close, so the honesty is carried by the
-    -- other three halves of the ruling, all in this module or "L4.Dmn.Analysis":
+    -- other three halves of the ruling, all in this module or "L4.Safety":
     -- a refusal WITHDRAWS @DMN-SAFE@ ('A.analyzeSafety'\'s @REFUSE@ clause, and
     -- its propagation to callers), it raises a @D-REFUSE@ note at the severity
     -- the existing call-site calibration sets ('refuseNotes'), and the reason
@@ -4165,8 +4165,9 @@ lowerModule opts modul@(MkModule _ uri _) =
     ]
 
   ------------------------------------------------------------------------
-  -- Phase 4: the call-graph analysis (L4.Dmn.Analysis), over the FULL
-  -- decide population — the population filter itself is one of its outputs.
+  -- Phase 4: the call-graph analysis (L4.Safety), over the FULL decide
+  -- population — the population filter itself (L4.Dmn.Analysis) is one of its
+  -- outputs.
   ------------------------------------------------------------------------
 
   -- The imported constants (#1102) are in the call graph and the safety
