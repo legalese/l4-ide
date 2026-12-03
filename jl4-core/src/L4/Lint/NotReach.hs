@@ -64,7 +64,7 @@ import Control.Applicative ((<|>))
 import qualified Optics
 
 import L4.Annotation
-import L4.Lexer (PosToken (..), TKeywords (..), TSymbols (..), TokenType (..), displayPosToken)
+import L4.Lexer (PosToken (..), TKeywords (..), TSymbols (..), TokenType (..), computedPayload, displayTokenType)
 import L4.Parser.SrcSpan
 import L4.Syntax
 
@@ -78,8 +78,15 @@ data NotReachSite = MkNotReachSite
     -- ^ The connective as the author wrote it, token for token: @AND@, @OR@,
     -- @IMPLIES@, @UNLESS@, @&&@, @||@, @=>@, @...@ or @..@. Not the name of the
     -- node the parser built for it: @UNLESS@ is an @And@ node, and the author
-    -- never wrote an @AND@. See 'connectiveReading' for what the readings in
-    -- the message print instead.
+    -- never wrote an @AND@. A ditto mark (@^@) stands for the token it copies
+    -- ('computedPayload'), and that token is named here, with 'copied' set.
+    -- See 'connectiveReading' for what the readings in the message print
+    -- instead.
+  , copied     :: Bool
+    -- ^ The author wrote the connective as a ditto mark, @^@, which the lexer
+    -- resolves to the token at the same column on the line above. The advice
+    -- to move the connective to a line of its own would then be wrong as
+    -- written: on a line of its own a @^@ copies whatever is above it there.
   , operand    :: Expr Name
     -- ^ Everything the @NOT@ took — the wide reading, @NOT (operand)@.
   , unit       :: Expr Name
@@ -106,10 +113,11 @@ detectSameLineNotReach m = mapMaybe sameLineNotReach (allExprs m)
 sameLineNotReach :: Expr Name -> Maybe NotReachSite
 sameLineNotReach (Not ann e) = do
   notRange <- notKeyword ann
-  (connective, connRange) <- firstSameLineConnective notRange.start.line e
+  tok <- firstSameLineConnective notRange.start.line e
   pure MkNotReachSite
-    { range = notRange { end = connRange.end, length = spanLength notRange connRange }
-    , connective
+    { range = notRange { end = tok.range.end, length = spanLength notRange tok.range }
+    , connective = displayTokenType (computedPayload tok)
+    , copied = tok.payload /= computedPayload tok
     , operand = e
     , unit = leftmostUnit e
     , narrowed = narrow e
@@ -118,17 +126,16 @@ sameLineNotReach _ = Nothing
 
 -- | A connective that the @NOT@ on the given line reaches over: a bare
 -- @And@\/@Or@\/@Implies@ node whose connective token sits on that line, named
--- by that token as the author wrote it ('displayPosToken'), so an @UNLESS@ is
--- @UNLESS@ and not the @AND@ node it is built as. A bracketed node ends the
--- search below it: its brackets are its own, and a connective inside them was
--- grouped by the writer.
+-- by that token as the author wrote it, so an @UNLESS@ is @UNLESS@ and not the
+-- @AND@ node it is built as. A bracketed node ends the search below it: its
+-- brackets are its own, and a connective inside them was grouped by the writer.
 --
 -- The search goes down from the root of the operand and tries a node's own
 -- token before its left operand, so on a line with connectives of different
 -- precedence it names the outermost one and not the leftmost: @NOT a AND b
 -- UNLESS c@ names @UNLESS@, and once that is moved to its own line the
 -- remaining @AND@ is named in its turn.
-firstSameLineConnective :: Int -> Expr Name -> Maybe (Text, SrcRange)
+firstSameLineConnective :: Int -> Expr Name -> Maybe PosToken
 firstSameLineConnective line = go
  where
   go = \ case
@@ -140,7 +147,7 @@ firstSameLineConnective line = go
     | bracketed ann = Nothing
     | isLabel l = go r
     | Just tok <- connectiveToken ann
-    , tok.range.start.line == line = Just (displayPosToken tok, tok.range)
+    , tok.range.start.line == line = Just tok
     | otherwise = go l <|> go r
 
 -- | What the readings in the message print in place of the connective the

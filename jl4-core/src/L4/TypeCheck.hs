@@ -4958,7 +4958,14 @@ prettyCheckError (NotReachesConnective site)               =
   , ""
   , "or move the " <> site.connective <> " to a line of its own, starting in the same"
   , "column as the NOT or further left."
-  ] <> case connectiveReading site.connective of
+  ] <> concat
+    [ [ ""
+      , "The ^ stands for " <> site.connective <> " here. On a line of its own it would"
+      , "copy whatever is above it there, so write " <> site.connective <> " out."
+      ]
+    | site.copied
+    ]
+    <> case connectiveReading site.connective of
     Nothing      -> []
     Just reading ->
       [ ""

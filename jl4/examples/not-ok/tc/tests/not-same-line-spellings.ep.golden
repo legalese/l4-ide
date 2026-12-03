@@ -6,9 +6,10 @@
 -- the symbols && and ... (AND), || and .. (OR) and => (IMPLIES). The message
 -- names the connective the author wrote, so an author who wrote UNLESS is not
 -- told to move an AND, and says that the readings it prints spell it as
--- AND NOT, the way L4 reads it. The NOT-REACH-OK markers are for the text
--- checker (etc/check-not-precedence.mjs), which sweeps this directory too and
--- would otherwise report these on purpose.
+-- AND NOT, the way L4 reads it. A ditto mark ^ copies the connective above it,
+-- and the message names the connective it stands for. The NOT-REACH-OK markers
+-- belong to unstable's text checker (etc/check-not-precedence.mjs); main has no
+-- such script, so here they are comments.
 
 -- UNLESS: accepted by the parser, and read as NOT (a AND (NOT b))
 GIVEN `is a resident` IS A BOOLEAN, `is exempt` IS A BOOLEAN
@@ -30,3 +31,10 @@ notEllipsis a b MEANS NOT a ... b -- NOT-REACH-OK
 
 GIVEN a IS A BOOLEAN, b IS A BOOLEAN
 notEllipsisOr a b MEANS NOT a .. b -- NOT-REACH-OK
+
+-- the ditto mark: the ^ copies the AND above it, at the same column, so this
+-- reads as NOT (c AND d)
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN, d IS A BOOLEAN
+notDitto a b c d MEANS
+    a         AND b
+    AND NOT c ^ d -- NOT-REACH-OK

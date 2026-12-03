@@ -25,11 +25,14 @@ The message names the connective the author wrote, token for token (`displayPosT
 It used to name the node the parser built (`AND` for `UNLESS`, `&&` and `...`; `OR` for `||` and `..`; `IMPLIES` for `=>`).
 The readings it prints are still `L4.Print.prettyLayout`'s, which has one spelling per connective, so for any spelling other than `AND`, `OR` and `IMPLIES` the message ends with one more sentence: "The readings above write UNLESS as AND NOT, which is how L4 reads it." (`&&` and `...` as `AND`, `||` and `..` as `OR`, `=>` as `IMPLIES`; `connectiveReading` in `NotReach.hs` is the table.)
 
+A ditto mark `^` that stands for a connective (the lexer resolves it to the token at the same column on the line above) is named by the connective it copies, so `NOT c ^ d` under an `AND` is told to move the `AND`, not a `^`.
+The message then adds "The ^ stands for AND here. On a line of its own it would copy whatever is above it there, so write AND out.", because moving a `^` to a line of its own changes what it copies.
+
 Not refused: `(NOT a) AND b`, `NOT (a AND b)`, every multi-line form (the columns decide), a `NOT` last on its line (`a AND NOT b`), comparisons (`NOT n EQUALS 0`), the `NOT` that `UNLESS` produces (no keyword on the page; a `NOT` the author wrote before an `UNLESS` is refused, see above), and the statutory-label idiom `NOT "(3)" ... x`, where the left operand of the implicit `AND` is an inert string.
 
 ## Where it lives
 
-- `jl4-core/src/L4/Lint/NotReach.hs`: `NotReachSite` (`:72`), `detectSameLineNotReach` (`:96`), `sameLineNotReach` (`:106`), `firstSameLineConnective` (`:131`), `connectiveReading` (`:151`) and `isLabel` (`:183`).
+- `jl4-core/src/L4/Lint/NotReach.hs`: `NotReachSite` (`:72`), `detectSameLineNotReach` (`:103`), `sameLineNotReach` (`:113`), `firstSameLineConnective` (`:138`), `connectiveReading` (`:158`) and `isLabel` (`:190`).
   It walks the parsed module, before desugaring and name resolution, and reads token positions off the annotations.
 - `jl4-core/src/L4/TypeCheck.hs:192-193`: the sites are added to the structural errors of `doCheckProgramWithDependencies`, beside the computed-field cycle errors, so the rest of the module is still checked.
 - `jl4-core/src/L4/TypeCheck.hs:4946`: the message, in `prettyCheckError`.
@@ -83,7 +86,7 @@ The connective is any of `AND`, `&&`, `...`, `OR`, `||`, `..`, `IMPLIES`, `=>` a
 ## Tests and fixtures that pin it
 
 - `jl4/examples/not-ok/tc/not-same-line-connective.l4` (six sites) and `not-bracketed-operand.l4` (three) pin the refused spellings and the message.
-- `jl4/examples/not-ok/tc/not-same-line-spellings.l4` (six sites) pins the message for `UNLESS`, `&&`, `||`, `=>`, `...` and `..`, including the connective it names and the sentence that says how the readings spell it.
+- `jl4/examples/not-ok/tc/not-same-line-spellings.l4` (seven sites) pins the message for `UNLESS`, `&&`, `||`, `=>`, `...`, `..` and a `^` that copies an `AND`, including the connective it names and the sentences that say how the readings spell it and what the `^` stands for.
 - `jl4/examples/ok/not-reach-accepted.l4` evaluates every accepted spelling, with `unstable`'s six-row table of readings as assertions, and ends with two more: the message's advice followed for `UNLESS` and `&&` (the connective on a line of its own, in the `NOT`'s column) is accepted and reads narrow.
 - `jl4-service/test/QueryPlanSpec.hs` spells its narrow case `(NOT a) AND b`.
 - No test on `main` pins the printer change: `main`'s `jl4/tests/Main.hs` has no `prettyLayout` round-trip block, which is what pins it on `unstable`.
@@ -99,3 +102,6 @@ The connective is any of `AND`, `&&`, `...`, `OR`, `||`, `..`, `IMPLIES`, `=>` a
 - When one line holds connectives of different precedence, the message names the outermost, not the leftmost: `NOT a AND b UNLESS c` names the `UNLESS` (probed 2026-12-03 on this branch's `l4`: the range ends at the `UNLESS`), and with the `UNLESS` moved to a line of its own the same `NOT` is refused again, naming the `AND`.
   The code has always tried a node's own token before its left operand (`firstSameLineConnective`); before 2026-12-03 the name was that of the node the parser built, which for this line was `AND` as well.
   Not changed: naming the leftmost one would settle it in one move, and is a separate change.
+- On a line with more than one spelling the added sentence explains only the connective the message names.
+  Probed 2026-12-03 on this branch's `l4`: `NOT a AND b && c` names the `AND` and prints the `&&` as `AND` in the readings with no comment, and `NOT a AND (b UNLESS c)` prints the bracketed `UNLESS` as `AND (NOT c)` with no comment.
+  `NOT a && b AND c` names the `&&` and explains it.
