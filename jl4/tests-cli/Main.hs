@@ -4803,6 +4803,26 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-branch-under-and.l4") (fixtureDir </> "batch-branch-under-and.json") "ok"
         `shouldReturn` Bool True
 
+  -- The same, for the other places a BRANCH can stand. One BRANCH anywhere in a
+  -- module has to print as source that parses, or no export of it runs, so each
+  -- export here puts one in a different place; the expected answers are the
+  -- fixture's own #EVAL lines under `l4 run`, for x = 7.
+  describe "l4 batch keeps a BRANCH wherever it stands" $ do
+    let contexts = fixtureDir </> "batch-branch-contexts.l4"
+        row      = fixtureDir </> "batch-branch-contexts.json"
+    it "prints a BRANCH that is the whole body of a rule" $
+      batchAnswer bin contexts row "branch as body" `shouldReturn` Number 20
+    it "prints a BRANCH inside the OTHERWISE of another" $
+      batchAnswer bin contexts row "branch in otherwise" `shouldReturn` Number 20
+    it "prints arm conditions that are conjunctions and disjunctions" $
+      batchAnswer bin contexts row "branch arm conditions" `shouldReturn` Number 20
+    it "prints a BRANCH that is an arithmetic operand" $
+      batchAnswer bin contexts row "branch in sum" `shouldReturn` Number 21
+    it "prints a BRANCH that is the argument of a call" $
+      batchAnswer bin contexts row "branch in call" `shouldReturn` Number 21
+    it "prints a BRANCH that is the condition of an IF" $
+      batchAnswer bin contexts row "branch in if" `shouldReturn` Number 1
+
   -- `l4 batch` prints the checked module back and checks it again beside a
   -- generated record with a field for each input. An annotation that names an
   -- input (`%a%`) would then have two candidates and no expected type to choose

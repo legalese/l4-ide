@@ -539,8 +539,20 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
       "IF" <+> parensIfNeeded cond
         <+> "THEN" <+> parensIfNeeded then'
         <+> "ELSE" <+> parensIfNeeded else'
+    -- `hang 2`: every arm must be indented STRICTLY past the BRANCH keyword's
+    -- own column ('L4.Parser.multiWayIf' reads the arms with the keyword's
+    -- position, 'parseGuardedExpr'), and `hang` measures from the keyword rather
+    -- than from the enclosing nesting level, so a BRANCH nested inside another
+    -- construct still indents relative to itself. Arms at the keyword's own
+    -- column, as this printed them, fail with `parse/indentation` even as the
+    -- body of a DECIDE.
+    -- `vcatHard`, not `vcat`: an AND or OR chain ('prettyConj') is a `group`,
+    -- and under the Unbounded layout a plain `vcat` inside one flattens to
+    -- nothing, which printed `b AND (BRANCHIF x GREATER THAN 1 THEN
+    -- TRUEOTHERWISE FALSE)` for a BRANCH operand. Decided by Claude 2026-12-04,
+    -- pending Meng's review.
     MultiWayIf _ conds o ->
-      vcat $
+      hang 2 $ vcatHard $
         [ "BRANCH" ]
         <> map (\(MkGuardedExpr _ a b) -> "IF" <+> printWithLayout a <+> "THEN" <+> printWithLayout b) conds
         <> [ "OTHERWISE" <+> printWithLayout o ]
