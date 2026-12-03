@@ -67,14 +67,17 @@ spec = describe "L4.Prove.Smt" $ do
 
   -- Audit of #784: the unsat-side spot check sampled 0 and +-1 only, all
   -- whole, so an encoding defect behind an ISINTEGER guard passed it.
-  it "samples fractions for the proof check, with the whole numbers after them" $ do
+  it "samples the numbers a rule mentions first, then the fractions, then the whole numbers beside them" $ do
     let ob = Obligation [] [] Map.empty Nothing [0, 10] Set.empty
         nums xs = [ r | Lit _ (NumericLit _ r) <- xs ]
         proofNums = nums (proofSampleValues ob SReal)
     proofNums `shouldSatisfy` (\ns -> all (`elem` ns) [1 / 2, -1 / 2, 21 / 2, 19 / 2, 5, 0, 10, 9, 11, -1, 1])
-    -- fractions first, so a capped product keeps them
-    take 9 proofNums `shouldBe` [1 / 2, -1 / 2, 1 / 3, -1 / 3, 1 / 7, -1 / 7, 10 + 1 / 2, 10 - 1 / 2, 5]
-    drop 9 proofNums `shouldBe` [0, -1, 1, 10, 9, 11]
+    -- the literals first, then zero's own fractions, so a capped product keeps them
+    take 9 proofNums `shouldBe` [0, 10, 1 / 2, -1 / 2, 1 / 3, -1 / 3, 1 / 7, -1 / 7, -1]
+    drop 9 proofNums `shouldBe` [1, 9, 11, 21 / 2, 19 / 2, 5]
+    -- however many numbers the rule mentions, each is among the first 64
+    let many = Obligation [] [] Map.empty Nothing (map fromInteger [1000, 2000 .. 70000]) Set.empty
+    take 64 (nums (proofSampleValues many SReal)) `shouldSatisfy` (\ns -> all (`elem` ns) (map fromInteger [1000, 2000 .. 64000]))
 
   -- smucclaw/l4-ide#1098: cvc5's model values are read by the reader z3's are.
   -- A negative fraction may come as `(/ (- 1) 3)` or as `(- (/ 1 3))`, and a

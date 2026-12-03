@@ -37,7 +37,8 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
   typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture,
-  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, strictRuleFalseFixture, noValueFieldFixture :: FilePath
+  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, strictRuleFalseFixture, noValueFieldFixture,
+  sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -81,6 +82,11 @@ localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
 wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
 strictRuleFalseFixture = fixtureDir </> "prove" </> "strict-rule-false.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
+sampleLiteralsFixture = fixtureDir </> "prove" </> "sample-literals.l4"
+sampleDiagonalFixture = fixtureDir </> "prove" </> "sample-diagonal.l4"
+sampleDeepFixture    = fixtureDir </> "prove" </> "sample-deep.l4"
+sampleBigArmFixture  = fixtureDir </> "prove" </> "sample-bigarm.l4"
+sampleWideFixture    = fixtureDir </> "prove" </> "sample-wide.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -89,6 +95,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
            , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture
            , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, strictRuleFalseFixture, noValueFieldFixture
+           , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -656,6 +663,50 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitFailure 3
       verdictOf 24 sout `shouldBe` "unknown"
       unwords (rowFor 24 sout) `shouldSatisfy` ("out of fragment" `isInfixOf`)
+
+  -- A solver that says "unsat" to everything stands for a wrong encoding that
+  -- proves too much, and a z3 that is right cannot show what the evaluator's
+  -- check of a proof misses: so each of these asserts something that is false
+  -- at a point only a careful enough check tries, and the check must find it.
+  describe "the evaluator's check of a proof, against a solver that says unsat to everything" $ do
+    let againstUnsat fixture body = withStubSolvers [("z3", stubUnsat)] \_ env -> do
+          out <- runL4WithEnv (Just env) bin ["prove", fixture]
+          body out
+
+    it "tries a number the rule mentions, however many it mentions" $
+      againstUnsat sampleLiteralsFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        verdictOf 7 sout `shouldBe` "ENCODING"
+        unwords (rowFor 7 sout) `shouldSatisfy` ("at x = 5000 the evaluator says it is FALSE" `isInfixOf`)
+
+    it "does not give two inputs the same value at every point" $
+      againstUnsat sampleDiagonalFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        verdictOf 7 sout `shouldBe` "ENCODING"
+        unwords (rowFor 7 sout) `shouldSatisfy` ("the evaluator says it is FALSE" `isInfixOf`)
+
+    it "tries a number held three records deep at more than one value" $
+      againstUnsat sampleDeepFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        map (`verdictOf` sout) [9, 10] `shouldBe` ["ENCODING", "ENCODING"]
+
+    it "says which constructors no sample value could use, when every value built with one is too large" $
+      againstUnsat sampleBigArmFixture \(Output code sout _) -> do
+        code `shouldBe` ExitSuccess
+        map (`verdictOf` sout) [74, 76] `shouldBe` ["proved", "proved"]
+        forM_ [74, 76] \n ->
+          unwords (rowFor n sout) `shouldSatisfy` ("no value built with `Big` was small enough to check" `isInfixOf`)
+
+  -- ... and a check at many points of a huge record would take as long as
+  -- they add up to, so it stops adding points once the parts it has handed to
+  -- the evaluator come to a million (at least one point is always asked).
+  describe "the size of the evaluator's check of a proof" $ do
+    it "asks at a few points, and not sixty-four, of two records of about a hundred thousand parts each" $
+      withStubSolvers [("z3", stubUnsat)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", sampleWideFixture]
+        code `shouldBe` ExitSuccess
+        verdictOf 56 sout `shouldBe` "proved"
+        unwords (rowFor 56 sout) `shouldSatisfy` ("the evaluator agreed at 6 sample points" `isInfixOf`)
 
   describe "the check of a proof" $ do
     it "asks the evaluator at values of a record nested three deep, and not at none" $ withZ3 $ do

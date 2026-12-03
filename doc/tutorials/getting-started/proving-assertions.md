@@ -139,8 +139,15 @@ So it does not take the solver's word for anything:
 - A **counterexample** is run back through the ordinary L4 evaluator, the same one `l4 run` uses, with the solver's values filled in.
   It is reported as `refuted` only if the evaluator agrees the assertion fails there.
 - A **proof** is spot-checked: the evaluator is run at up to 64 sample points, and must say TRUE at each.
-  The points are fractions first (a half, a third and a seventh either side of zero, a half either side of each number your rule mentions, and the midpoint between each two of those numbers), then zero and each number with one either side of it, both truth values, and every option of a choice.
-  A rule that misbehaves only on numbers that are not whole is caught too.
+  For a number, the values it tries are, in this order: each number your rule mentions, zero, a half, a third and a seventh either side of zero, the whole number either side of each number your rule mentions, a half either side of each of those numbers, and the midpoint between each two neighbouring ones.
+  For a true-or-false value, both; for a choice, every option.
+  With several inputs it tries every combination when there are at most 64, and otherwise 64 points that give the inputs different values.
+  Only the first 64 points are tried, so a rule that mentions more than about sixty numbers is checked at the first of them only.
+  It also stops adding points once the values it has handed to the evaluator add up to a million parts, so two very large records are checked at a few points, and the line says how many.
+  A number held in a record that is itself three or more records down is tried at three values.
+  A constructor whose every value is too large for the evaluator to check against (more than half a million parts) is left out, and the line says which.
+  This catches a translation that proves too much.
+  It is a spot check: a rule that is wrong only at a number that is none of these can pass it, and the solver's answer is what proves.
 
 Both checks apply to every answer, whichever solver gave it.
 

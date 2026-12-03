@@ -114,10 +114,11 @@ proveBound =
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
-    , "  64 sample points, fractions among them. Where the evaluator says"
-    , "  something else (a counterexample that holds, a proof that fails at a"
-    , "  point), the line is an ENCODING DEFECT: a bug in this command, or one"
-    , "  of the limits in the documentation, and never a fact about the rules."
+    , "  64 sample points (fewer for very large records), fractions among them."
+    , "  Where the evaluator says something else (a counterexample that holds,"
+    , "  a proof that fails at a point), the line is an ENCODING DEFECT: a bug"
+    , "  in this command, or one of the limits in the documentation, and never"
+    , "  a fact about the rules."
     , ""
     , "  Not attempted: the well-definedness obligations that no #ASSERT"
     , "  asks for (every division, every CONSIDER), the #ASSERTs of imported"
@@ -344,7 +345,8 @@ twiceNamed ks = listToMaybe [ k | (k, n) <- [ (k, length (filter (== k) ks)) | k
 ----------------------------------------------------------------------------
 
 data Verdict
-  = Proved Int                 -- ^ sample points the evaluator agreed at
+  = Proved Int [Text]          -- ^ sample points the evaluator agreed at, and the constructors
+                               -- no sample value could use because every value built with one is too large
   | Refuted [(Text, Text)] Text -- ^ the counterexample, and what the evaluator said there
   | Unknown Text
   | Defect Text
@@ -687,7 +689,7 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
   -- must say TRUE at every point it is asked about. A point where it does not
   -- is an over-constrained encoding, which would otherwise prove everything.
   sampleCheck = do
-    let points = samplePoints [ (fv, proofSampleValues ob fv.fvSort) | fv <- ob.obFree ]
+    let points = withinBudget (samplePoints [ (fv, proofSampleValues ob fv.fvSort) | fv <- ob.obFree ])
     bad <- firstBad points
     pure case bad of
       -- A proof the evaluator was never asked to check is not a proof: with no
@@ -698,8 +700,11 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
         Unknown ("the smallest value of the type of "
                  <> Text.intercalate ", " [ "`" <> fv.fvName <> "`" | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
                  <> " is too large for the evaluator to check a proof against, so the proof was not checked")
-      Nothing -> Proved (length points)
+      Nothing -> Proved (length points) skipped
       Just (shown, what) -> Defect ("the solver proved it, but at " <> showBinding shown <> " the evaluator " <> what)
+
+  -- the constructors left out of the check for size, named in the row
+  skipped = nubOrd [ nameToText (getOriginal r) | fv <- ob.obFree, r <- tooLargeConstructors ob fv.fvSort ]
 
   -- The first point the evaluator disagrees at.
   firstBad [] = pure Nothing
@@ -764,10 +769,14 @@ data SolverSays = SaysRaises | SaysFalse | SaysHolds
   deriving stock (Eq)
 
 -- | The proof check's points: all of the product when it is at most 64;
--- otherwise first one point per position of the longest sample list, each
--- variable taking its own k-th value (so every sample value of every variable
--- appears at least once, the fractions that 'proofSampleValues' puts first
--- among them), then the deterministic spread, up to 64 in all.
+-- otherwise one point per position of the longest sample list, the k-th point
+-- giving each variable the value k places along its own list, moved on by the
+-- variable's place among the variables (so that two variables are not always
+-- given the same value), then the deterministic spread, and the first 64 of
+-- them in all.
+-- A list longer than 64 is therefore sampled up to its 64th value and no
+-- further, which is why 'proofSampleValues' puts the numbers a rule mentions
+-- first.
 samplePoints :: [(FreeVar, [Expr Resolved])] -> [[(FreeVar, Expr Resolved)]]
 samplePoints vars
   | any (null . snd) vars = []
@@ -775,7 +784,7 @@ samplePoints vars
   | otherwise = take 64 (nubOrdOn key (diagonal <> samplePointsUpTo 64 vars))
  where
   diagonal =
-    [ [ (fv, xs !! (k `mod` length xs)) | (fv, xs) <- vars ]
+    [ [ (fv, xs !! ((k + j) `mod` length xs)) | (j, (fv, xs)) <- zip [0 ..] vars ]
     | k <- [0 .. maximum [ length xs | (_, xs) <- vars ] - 1] ]
   key = map (prettyLayout . snd)
 
@@ -790,6 +799,28 @@ samplePointsUpTo limit vars
   pick ixs = [ (fv, xs !! fromInteger i) | ((fv, xs), i) <- zip vars ixs ]
   mixedRadix k = snd (mapAccumL (\q n -> (q `div` n, q `mod` n)) k sizes)
   spread k = [ (k * 7919 + toInteger j * 104729 + (k * k * 31)) `mod` n | (j, n) <- zip [0 :: Int ..] sizes ]
+
+-- | The points up to the one that takes the parts handed to the evaluator past
+-- 'sampleBudget': at least one point, and at most 64 as before. The evaluator
+-- takes time in proportion to what it is given: for two records eighteen
+-- levels deep, two fields at each level, 64 points took 16.8 s and one point
+-- 1.3 s. A check at a few points of a huge record is what the budget leaves
+-- (decided by Claude 2026-12-04, pending Meng's review: the budget).
+withinBudget :: [[(FreeVar, Expr Resolved)]] -> [[(FreeVar, Expr Resolved)]]
+withinBudget = go 0
+ where
+  go _ [] = []
+  go used (p : ps)
+    | used >= sampleBudget = []
+    | otherwise = p : go (used + sum [ parts x | (_, x) <- p ]) ps
+  parts = \case
+    App _ _ args -> 1 + sum (map parts args)
+    _ -> 1 :: Int
+
+-- | The most parts, in all the points of one proof's check, that the evaluator
+-- is given before the check stops adding points.
+sampleBudget :: Int
+sampleBudget = 1000000
 
 showBinding :: [(Text, Text)] -> Text
 showBinding xs = Text.intercalate ", " [ n <> " = " <> v | (n, v) <- xs ]
@@ -838,7 +869,11 @@ render opts rows refusedCount crossNames solverLines =
  where
   renderRow r = verdictLines r <> map ("      " <>) (maybe [] (attribution r.rowResult) r.rowAsked)
   verdictLines r = case r.rowResult of
-    Proved n -> [ line "proved " <> "  (the evaluator agreed at " <> tshow n <> " sample point" <> plural n <> ")" ]
+    Proved n skipped ->
+      [ line "proved " <> "  (the evaluator agreed at " <> tshow n <> " sample point" <> plural n
+          <> (if null skipped then ""
+              else "; no value built with " <> Text.intercalate ", " (map quote skipped) <> " was small enough to check")
+          <> ")" ]
     Refuted cex said ->
       [ line "refuted"
       , "      counterexample: " <> showBinding cex
@@ -860,7 +895,7 @@ render opts rows refusedCount crossNames solverLines =
   -- be given) settled nothing, so the row says what the solver said, and the
   -- line above it why that is no verdict.
   lead v by said = case v of
-    Proved _ -> "proved by " <> by
+    Proved _ _ -> "proved by " <> by
     Refuted _ _ -> "refuted by " <> by
     Unknown _ -> by <> " said " <> said
     _ -> "answered by " <> by
@@ -871,7 +906,7 @@ render opts rows refusedCount crossNames solverLines =
       <> tshow proved <> " proved, " <> tshow refuted <> " refuted, " <> tshow unknown <> " unknown"
       <> (if defects > 0 then ", " <> tshow defects <> " ENCODING DEFECT" else "")
   decided = count \case Decided _ _ -> True; _ -> False
-  proved  = count \case Proved _ -> True; _ -> False
+  proved  = count \case Proved _ _ -> True; _ -> False
   refuted = count \case Refuted _ _ -> True; _ -> False
   unknown = count \case Unknown _ -> True; _ -> False
   defects = count \case Defect _ -> True; _ -> False
