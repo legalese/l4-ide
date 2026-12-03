@@ -131,3 +131,78 @@ GIVETH A DEONTIC Person Action
 
 #TRACE `notice as a number` AT (YMD 2026 6 1) WITH
   PARTY Seller DOES deliver AT (YMD 2026 6 3)
+
+-- The twins the cases above lack. A year from 29 February 2028 ends on 28
+-- February 2029, so a delivery that day is in time.
+#TRACE `a year` AT (YMD 2028 2 29) WITH
+  PARTY Seller DOES deliver AT (YMD 2029 2 28)
+
+-- Paid on the last day of the month after the delivery on 31 January.
+#TRACE `pay within a month of delivery` AT (YMD 2026 1 20) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 1 31)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 2 28)
+
+-- From noon on 1 June, two days end on 3 June: in time on 3 June, late on 4.
+#TRACE `from noon` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 3)
+
+#TRACE `from noon` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 4)
+
+-- An opening edge anchored to the join: the window opens a week after the
+-- delivery on 31 January, on 7 February, and closes two weeks after it, on
+-- 14 February. A payment on 6 February is before the window and counts for
+-- nothing.
+GIVETH A DEONTIC Person Action
+`pay in the second week after delivery` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE (PARTY Buyer MUST pay 100 AFTER 1 weeks OF THE JOIN WITHIN 2 weeks OF THE JOIN)
+
+#TRACE `pay in the second week after delivery` AT (YMD 2026 1 20) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 1 31)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 2 14)
+
+#TRACE `pay in the second week after delivery` AT (YMD 2026 1 20) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 1 31)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 2 15)
+
+#TRACE `pay in the second week after delivery` AT (YMD 2026 1 20) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 1 31)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 2 6)
+
+-- The window is closed at both ends: a payment on 7 February, the day it
+-- opens, is in time.
+#TRACE `pay in the second week after delivery` AT (YMD 2026 1 20) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 1 31)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 2 7)
+
+-- A period under a LEST counts from the missed deadline, not from the event
+-- that showed it was missed (consequences.md, "When the next clock
+-- starts"): the delivery was due by 3 June, so the week runs to 10 June.
+GIVETH A DEONTIC Person Action
+`a week to make good` MEANS
+  PARTY Seller MUST deliver WITHIN 2 days
+  LEST (PARTY Seller MUST pay 100 WITHIN 1 weeks)
+
+#TRACE `a week to make good` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES order AT (YMD 2026 6 5)
+  PARTY Seller DOES pay 100 AT (YMD 2026 6 10)
+
+#TRACE `a week to make good` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES order AT (YMD 2026 6 5)
+  PARTY Seller DOES pay 100 AT (YMD 2026 6 11)
+
+-- A period on each member of an EVERY: each owes a delivery by 3 June.
+people MEANS LIST Buyer, Seller
+
+GIVETH A DEONTIC Person Action
+`each delivers within two days` MEANS
+  EVERY p IN people MUST deliver WITHIN 2 days
+
+#TRACE `each delivers within two days` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES deliver AT (YMD 2026 6 2)
+  PARTY Seller DOES deliver AT (YMD 2026 6 3)
+
+#TRACE `each delivers within two days` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES deliver AT (YMD 2026 6 2)
+  PARTY Seller DOES deliver AT (YMD 2026 6 4)

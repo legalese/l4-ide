@@ -73,3 +73,56 @@ GIVETH A DEONTIC Person Action
 -- period-deadline-dated.l4.
 #TRACE `literal count` AT (YMD 2026 6 1) WITH
   PARTY Seller DOES deliver AT (YMD 2026 6 10)
+
+-- Each other way of reaching the edge, run on a dated trace, with a twin a
+-- day later wherever being late is the question.
+
+-- A count from an input: three days from 1 June end on 4 June.
+#TRACE (`count from an input` 3) AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 4)
+
+#TRACE (`count from an input` 3) AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 5)
+
+-- A period from an input: two weeks from 1 June end on 15 June.
+#TRACE (`period from an input` (2 weeks)) AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 15)
+
+#TRACE (`period from an input` (2 weeks)) AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 16)
+
+-- A period bound in a WHERE: three weeks from 1 June end on 22 June.
+#TRACE `period from a WHERE` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 22)
+
+#TRACE `period from a WHERE` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 23)
+
+-- A window after the join: delivered on 10 June, the window opens a week
+-- later (17 June) and closes a month after the join (10 July).
+#TRACE `period from the join` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 7 10)
+
+#TRACE `period from the join` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 7 11)
+
+-- A module's own period, counted straight: a month from 15 January ends on
+-- the day before the corresponding day, 14 February, where `months` would
+-- end on 15 February.
+#TRACE `period of its own` AT (YMD 2026 1 15) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 2 14)
+
+#TRACE `period of its own` AT (YMD 2026 1 15) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 2 15)
+
+-- A bare number beside a period on a dated trace: ten days from 1 June
+-- end on 11 June, and a year from that delivery ends on 11 June 2027.
+#TRACE `number beside a period` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 11)
+  PARTY Buyer DOES pay 100 AT (YMD 2027 6 11)
+
+#TRACE `number beside a period` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 11)
+  PARTY Buyer DOES pay 100 AT (YMD 2027 6 12)

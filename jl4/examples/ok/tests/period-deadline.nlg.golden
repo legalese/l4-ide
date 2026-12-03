@@ -1,3 +1,15 @@
 executing contract `literal count` at 0 with the following events: party `Seller` did `deliver` at 9
 executing contract `number beside a period` at 0 with the following events: party `Seller` did `deliver` at 9 party `Buyer` did `pay` with 100 at 12
 executing contract `literal count` at 1 June 2026 with the following events: party `Seller` did `deliver` at 10 June 2026
+executing contract `count from an input` with 3 at 1 June 2026 with the following events: party `Seller` did `deliver` at 4 June 2026
+executing contract `count from an input` with 3 at 1 June 2026 with the following events: party `Seller` did `deliver` at 5 June 2026
+executing contract `period from an input` with a period of 2 weeks at 1 June 2026 with the following events: party `Seller` did `deliver` at 15 June 2026
+executing contract `period from an input` with a period of 2 weeks at 1 June 2026 with the following events: party `Seller` did `deliver` at 16 June 2026
+executing contract `period from a WHERE` at 1 June 2026 with the following events: party `Seller` did `deliver` at 22 June 2026
+executing contract `period from a WHERE` at 1 June 2026 with the following events: party `Seller` did `deliver` at 23 June 2026
+executing contract `period from the join` at 1 June 2026 with the following events: party `Seller` did `deliver` at 10 June 2026 party `Buyer` did `pay` with 100 at 10 July 2026
+executing contract `period from the join` at 1 June 2026 with the following events: party `Seller` did `deliver` at 10 June 2026 party `Buyer` did `pay` with 100 at 11 July 2026
+executing contract `period of its own` at 15 January 2026 with the following events: party `Seller` did `deliver` at 14 February 2026
+executing contract `period of its own` at 15 January 2026 with the following events: party `Seller` did `deliver` at 15 February 2026
+executing contract `number beside a period` at 1 June 2026 with the following events: party `Seller` did `deliver` at 11 June 2026 party `Buyer` did `pay` with 100 at 11 June 2027
+executing contract `number beside a period` at 1 June 2026 with the following events: party `Seller` did `deliver` at 11 June 2026 party `Buyer` did `pay` with 100 at 12 June 2027

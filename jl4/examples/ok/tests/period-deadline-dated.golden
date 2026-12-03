@@ -100,3 +100,76 @@ period-deadline-dated.l4:132:1-133:46:
   I could not continue evaluating, because I needed to know the value of
     notice
   but it is an assumed term.
+period-deadline-dated.l4:137:1-138:47:
+  FULFILLED
+period-deadline-dated.l4:141:1-143:46:
+  FULFILLED
+period-deadline-dated.l4:146:1-147:46:
+  FULFILLED
+period-deadline-dated.l4:149:1-150:46:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      deliver
+    at
+      2026-06-04, Thursday
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      2026-06-03, Wednesday
+period-deadline-dated.l4:161:1-163:46:
+  FULFILLED
+period-deadline-dated.l4:165:1-167:46:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay OF 100
+    at
+      2026-02-15, Sunday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-02-14, Saturday
+period-deadline-dated.l4:169:1-171:45:
+  PARTY Buyer MUST pay 100 AFTER 2026-02-07, Saturday BEFORE 2026-02-14, Saturday HENCE FULFILLED
+  NOTE: PARTY Buyer did pay 100 at 2026-02-06, Friday, before the window opened at 2026-02-07, Saturday: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 2026-02-14, Saturday), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
+period-deadline-dated.l4:175:1-177:45:
+  FULFILLED
+period-deadline-dated.l4:187:1-189:47:
+  FULFILLED
+period-deadline-dated.l4:191:1-193:47:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      pay OF 100
+    at
+      2026-06-11, Thursday
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-06-10, Wednesday
+period-deadline-dated.l4:202:1-204:46:
+  FULFILLED
+period-deadline-dated.l4:206:1-208:46:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      deliver
+    at
+      2026-06-04, Thursday
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      2026-06-03, Wednesday
