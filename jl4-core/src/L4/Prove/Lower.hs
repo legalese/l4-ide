@@ -217,7 +217,13 @@ data LState = LState
   , lsFree      :: ![FreeVar]                -- newest first
   , lsNonLinear :: !(Maybe Text)
   , lsLiterals  :: !(Set Rational)
-  , lsSteps     :: !Int                      -- expressions lowered so far (see 'maxSteps')
+  , lsSteps     :: !Int                      -- work done so far (see 'maxSteps')
+  , lsFresh     :: !Int                      -- the last number given to a let-bound name
+  , lsGroups    :: !Int                      -- the last number given to a WHERE / LET group
+  , lsShared    :: !(Map (Int, Unique) Term) -- the locals of a group already lowered, by group
+  , lsBound     :: !(Map Int [[(Text, SExpr)]])
+    -- ^ what each group's locals were bound to, newest local first: the
+    -- let-bindings that its WHERE / LET puts around its result
   }
 
 type L = StateT LState (Either Text)
@@ -228,7 +234,7 @@ refuse = lift . Left
 -- | What a name means inside the term being lowered.
 data Local
   = LTerm !Term
-  | LPending (Map Unique Local) !(Expr Resolved)   -- a 0-ary WHERE / LET binding
+  | LPending Int (Map Unique Local) !(Expr Resolved)   -- a 0-ary WHERE / LET binding, of this group
     -- The map is LAZY on purpose: it is the binding group itself, tied in a
     -- knot ('withLocals'), and a strict field forced the knot and looped
     -- (a zero-parameter WHERE or LET local used to loop here).
@@ -251,9 +257,7 @@ lowerObligation env goal = do
            , SList [Atom "check-sat"]
            , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free <> [Atom definedSymbol, Atom goalSymbol])]
            ]
-  when (exceedsAtoms commands) $
-    Left ("too large to send to a solver: the script for the assertion would hold more than "
-          <> Text.pack (show maxAtoms) <> " symbols and numbers")
+  when (exceedsAtoms commands) $ Left tooLarge
   pure Obligation
     { obCommands  = commands
     , obFree      = free
@@ -264,25 +268,32 @@ lowerObligation env goal = do
     }
 
 emptyState :: LState
-emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty
 
--- | The most expressions one obligation may lower, and the most atoms its
--- script may hold. A local definition (WHERE or LET) is written out where it
--- is used, so a chain of twenty, each defined from the one before it and used
--- twice, comes to a script of 12 MB and a million expansions, and each more
--- doubles it. The limits turn that into a named refusal, instead of a run
--- that fills the memory or goes on past any timeout (the timeout bounds the
--- solver, not the writing of its question). Assumed, not ruled: sharing the
--- local definitions in the script (SMT @let@) would lift the limit, but a
--- definition's definedness would have to be shared with it, and is not.
+-- | A backstop, not the way a large rule is handled: the most work one
+-- obligation may take to write down (counted in expressions lowered, and, for
+-- the comparison of two records, in the pairs of fields compared), and the
+-- most atoms its script may hold. A local definition (WHERE or LET) is bound
+-- once in the script and used by name, and so is the argument of a ROUND, so
+-- a chain of them stays small however long it is; what is still caught is a
+-- question that is large for another reason, such as two deeply nested
+-- records, each returned by a rule, compared with EQUALS, whose every pair of
+-- fields is written out. Past the limit the verdict is unknown, with a reason,
+-- instead of a run that fills the memory or outlasts any timeout (the timeout
+-- bounds the solver, not the writing of its question).
 maxSteps, maxAtoms :: Int
 maxSteps = 2000000
 maxAtoms = 2000000
 
 tooLarge :: Text
-tooLarge =
-  "too large to send to a solver: with each local definition (WHERE or LET) written out where it is used, the assertion comes to more than "
-    <> Text.pack (show maxSteps) <> " steps"
+tooLarge = "too large to send to a solver: written out in full, the question would be far bigger than this command will handle"
+
+-- | Spend @n@ units of the work allowance, or refuse.
+charge :: Int -> L ()
+charge n = do
+  used <- gets (.lsSteps)
+  when (used + n > maxSteps) $ refuse tooLarge
+  modify \st -> st { lsSteps = used + n }
 
 -- | Is the script bigger than the limit? It stops counting at the limit, so a
 -- script far past it is not walked to its end.
@@ -454,9 +465,7 @@ sApp f xs = SList (Atom f : xs)
 
 lowerExpr :: ProveEnv -> Ctx -> Expr Resolved -> L Term
 lowerExpr env cx e = do
-  n <- gets (.lsSteps)
-  when (n >= maxSteps) $ refuse tooLarge
-  modify \st -> st { lsSteps = n + 1 }
+  charge 1
   lowerNode env cx e
 
 lowerNode :: ProveEnv -> Ctx -> Expr Resolved -> L Term
@@ -584,9 +593,18 @@ lowerNode env cx = \case
   isInt x = SList [Atom "is_int", x]
   nonConstantDivisor _ = Just "a division by a non-constant term"
 
+  -- A local is lowered where it is first used, once, and bound in the script
+  -- by a let around the whole WHERE / LET: every use is then a name, not a copy
+  -- of the local's expression, which would double the script at each local that
+  -- is built from the one before and used twice (see 'shareLocal'). Its
+  -- definedness is charged where it is USED, as before: a use is the name of
+  -- the local's definedness, and a local nothing uses is never lowered, so it
+  -- cannot make the assertion raise.
   withLocals locals body = do
+    gid <- gets ((+ 1) . (.lsGroups))
+    modify \st -> st { lsGroups = gid }
     let pending = Map.fromList
-          [ (getUnique r, LPending locals' e)
+          [ (getUnique r, LPending gid locals' e)
           | LocalDecide _ (MkDecide _ _ (MkAppForm _ r [] _) e) <- locals
           ]
         locals' = pending <> cx.cxLocals
@@ -596,11 +614,73 @@ lowerNode env cx = \case
       LocalAssume _ (MkAssume _ _ (MkAppForm _ r _ _) _) ->
         refuse ("out of fragment: the local ASSUME `" <> nameOf r <> "`")
       _ -> pure ()
-    lowerExpr env cx { cxLocals = locals' } body
+    t <- lowerExpr env cx { cxLocals = locals' } body
+    bound <- gets (reverse . Map.findWithDefault [] gid . (.lsBound))
+    modify \st -> st { lsBound = Map.delete gid st.lsBound
+                     , lsShared = Map.filterWithKey (\(g, _) _ -> g /= gid) st.lsShared }
+    pure (if null bound then t else mapTermExprs (wrapShared bound) t)
 
 
 isConstant :: SExpr -> Bool
 isConstant = isJust . readRational
+
+-- | Every expression a term holds, so that a let can be put round all of them.
+mapTermExprs :: (SExpr -> SExpr) -> Term -> Term
+mapTermExprs f t = case t.fdefs of
+  Nothing -> let d = f t.def in TermF (f t.val) d t.srt d Nothing
+  Just (c, fds) -> TermF (f t.val) (f t.def) t.srt (f t.hdef) (Just (c, map f fds))
+
+-- | Bind a local that has just been lowered, and give back the term that stands
+-- for it at each use: its value, its definedness, and for a record built by one
+-- constructor its head's and each field's definedness, as names. A part that is
+-- already a name or a number is not bound, so that a constant stays a constant
+-- for the checks that look for one. The bindings are kept, oldest last, for the
+-- WHERE / LET that owns the local ('wrapShared').
+shareLocal :: Int -> Unique -> Term -> L Term
+shareLocal gid u t = do
+  k <- gets ((+ 1) . (.lsFresh))
+  modify \st -> st { lsFresh = k }
+  let name c i = "|l4." <> c <> Text.pack (show k) <> maybe "" (\n -> "." <> Text.pack (show n)) (i :: Maybe Int) <> "|"
+      share c sym | isSmall c = ([], c)
+                  | otherwise = ([(sym, c)], Atom sym)
+      (bv, v') = share t.val (name "v" Nothing)
+      (bd, d') = share t.def (name "d" Nothing)
+      (bh, h', fdefs') = case t.fdefs of
+        Nothing -> ([], d', Nothing)
+        Just (c, fds) ->
+          let (bh0, h0) = share t.hdef (name "h" Nothing)
+              fs = [ share fd (name "f" (Just i)) | (i, fd) <- zip [0 ..] fds ]
+          in (bh0 <> concatMap fst fs, h0, Just (c, map snd fs))
+      shared = TermF v' d' t.srt h' fdefs'
+      binds = bv <> bd <> bh
+  modify \st -> st { lsShared = Map.insert (gid, u) shared st.lsShared
+                   , lsBound = if null binds then st.lsBound else Map.insertWith (<>) gid [binds] st.lsBound }
+  pure shared
+ where
+  isSmall = \case
+    Atom _ -> True
+    c -> isConstant c
+
+-- | Put the let-bindings of a WHERE / LET round one expression of its result,
+-- keeping only those the expression needs, directly or through another binding
+-- it needs, in the order they were made (each binding refers only to earlier
+-- ones, or to names bound further out).
+wrapShared :: [[(Text, SExpr)]] -> SExpr -> SExpr
+wrapShared groups c = foldr wrap c (needed (symbolsIn c) (reverse groups) [])
+ where
+  wrap bs acc = SList [Atom "let", SList [ SList [Atom sym, e] | (sym, e) <- bs ], acc]
+  needed _ [] acc = acc
+  needed want (g : gs) acc =
+    case [ b | b@(sym, _) <- g, Set.member sym want ] of
+      [] -> needed want gs acc
+      bs -> needed (want <> foldMap (symbolsIn . snd) bs) gs (bs : acc)
+
+symbolsIn :: SExpr -> Set Text
+symbolsIn = go Set.empty
+ where
+  go acc = \case
+    Atom a -> Set.insert a acc
+    SList xs -> foldl' go acc xs
 
 lowerConsider :: ProveEnv -> Ctx -> Expr Resolved -> [Branch Resolved] -> L Term
 lowerConsider env cx scrut branches = do
@@ -685,7 +765,12 @@ fieldOf cd i t = term (SList [Atom (cd.cdSelectors !! i), t.val]) fieldDef (cd.c
 -- compared already, further out, and are read strictly.
 equalsDefined :: Set Unique -> Term -> Term -> L SExpr
 equalsDefined seen a b = case a.srt of
+  -- two terms that are defined all the way down have nothing that can raise
+  _ | a.def == tru, b.def == tru -> pure tru
   SData u | not (Set.member u seen) -> do
+    -- a pair of records costs a pair of fields at each level: charged as it is
+    -- written out, so that two deeply nested records stop the build early
+    charge 16
     ctors <- gets (Map.findWithDefault [] u . (.lsTypes))
     let same cd = case ctors of
           [_] -> tru
@@ -704,11 +789,16 @@ lowerApp :: ProveEnv -> Ctx -> Resolved -> [Expr Resolved] -> L Term
 lowerApp env cx r args
   | Just bound <- Map.lookup u cx.cxLocals, null args = case bound of
       LTerm t -> pure t
-      LPending env' e
-        | Set.member u cx.cxExpanding ->
-            refuse ("out of fragment: the local definition `" <> nameOf r <> "` refers to itself")
-        | otherwise ->
-            lowerExpr env Ctx { cxLocals = env', cxExpanding = Set.insert u cx.cxExpanding } e
+      LPending gid env' e -> do
+        done <- gets (Map.lookup (gid, u) . (.lsShared))
+        case done of
+          Just shared -> pure shared
+          Nothing
+            | Set.member u cx.cxExpanding ->
+                refuse ("out of fragment: the local definition `" <> nameOf r <> "` refers to itself")
+            | otherwise -> do
+                t <- lowerExpr env Ctx { cxLocals = env', cxExpanding = Set.insert u cx.cxExpanding } e
+                shareLocal gid u t
   | u == TC.trueUnique, null args = pure (term tru tru SBool)
   | u == TC.falseUnique, null args = pure (term fls tru SBool)
   | Just a <- Map.lookup u env.peAssumes = freeVar a
@@ -768,7 +858,16 @@ lowerApp env cx r args
     | [x] <- args, u == TC.floorUnique = unary x \v -> SList [Atom "to_real", SList [Atom "to_int", v]]
     | [x] <- args, u == TC.ceilingUnique = unary x \v ->
         SList [Atom "-", SList [Atom "to_real", SList [Atom "to_int", SList [Atom "-", v]]]]
-    | [x] <- args, u == TC.roundUnique = unary x bankers
+    | [x] <- args, u == TC.roundUnique = do
+        t <- lowerExpr env cx x
+        unless (t.srt == SReal) $ refuse ("out of fragment: `" <> nameOf r <> "` of a non-NUMBER")
+        -- bankers writes its argument out five times: bind it once
+        v <- if isSmallVal t.val then pure (bankers t.val) else do
+          k <- gets ((+ 1) . (.lsFresh))
+          modify \st -> st { lsFresh = k }
+          let sym = "|l4.r" <> Text.pack (show k) <> "|"
+          pure (SList [Atom "let", SList [SList [Atom sym, t.val]], bankers (Atom sym)])
+        pure (term v t.def SReal)
     | [x] <- args, u == TC.isIntegerUnique = do
         t <- lowerExpr env cx x
         unless (t.srt == SReal) $ refuse "out of fragment: ISINTEGER of a non-NUMBER"
@@ -776,6 +875,10 @@ lowerApp env cx r args
     | u `elem` transcendental =
         refuse ("out of fragment: the transcendental function `" <> nameOf r <> "`, whose results are not in general rational)")
     | otherwise = refuse ("out of fragment: a call to `" <> nameOf r <> "`")
+
+  isSmallVal = \case
+    Atom _ -> True
+    c -> isConstant c
 
   unary x f = do
     t <- lowerExpr env cx x

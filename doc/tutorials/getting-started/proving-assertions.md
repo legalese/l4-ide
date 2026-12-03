@@ -197,9 +197,9 @@ These are stated here because you would otherwise find them out from a wrong con
   A record passed to another rule, returned by one, or held in a field of another record is treated as raising if any part of it would, even where L4 would never look at that part.
   The replay catches the difference and reports it as an `ENCODING DEFECT` rather than a counterexample, so it can cost you a verdict but cannot give you a wrong one.
 - **A type with no values** (a record that contains itself and nothing else) gives `unknown`: there is nothing to build, so a proof over it could not be checked, and the solver is not asked.
-- **Local definitions that multiply** make the question too large.
-  Each `WHERE` or `LET` name is written out wherever it is used, so a chain of them, each built from the one before and used twice, doubles at every step.
-  Eighteen in a row are fine; twenty, which would come to a question of more than twelve megabytes, are `unknown`, with "too large to send to a solver" as the reason.
+- **A question that is too large** is `unknown`, with "too large to send to a solver" as the reason.
+  A chain of `WHERE` or `LET` names, each built from the one before and used more than once, and `ROUND`s inside `ROUND`s, are each written once and used by name, so they do not do it.
+  What does is a question whose full text is enormous, such as comparing with `EQUALS` two records that nest many levels deep and that rules return, where every pair of fields has to be written out.
 - **What the evaluator says at a counterexample is shown as it is.** Where it raises, the line carries its message, which can name things you did not write: a field read on the wrong kind of a choice is reported as a `CONSIDER` with no branch for a value written as an internal reference (`square OF &119@rules.l4`), and the advice to add a `WHEN` branch is about a `CONSIDER` your rule does not contain.
 
 ---

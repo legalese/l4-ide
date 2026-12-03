@@ -1,8 +1,8 @@
--- Local definitions (WHERE, LET) are written out in the solver's script where
--- they are used. A chain of them, each defined from the one before and used
--- twice, doubles the script at every step: six of them are small, and
--- twenty-two would come to a script of 50 MB, with the time to write it. The
--- second assertion is refused as too large instead.
+-- Local definitions (WHERE, LET) are bound once in the solver's question and used
+-- by name. A chain of them, each defined from the one before and used twice,
+-- would double the question at every step if each use were a copy: six are
+-- small either way, and twenty-two would have come to a question of 50 MB. Both
+-- are proved.
 ASSUME x IS A NUMBER
 
 GIVEN n IS A NUMBER

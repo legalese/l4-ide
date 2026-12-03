@@ -11,3 +11,14 @@ GIVETH A NUMBER
     b MEANS a
 
 #ASSERT `same` x EQUALS x
+
+-- the same cycle, in a rule where the locals are used: refused as well, never
+-- bound by a let that refers to itself
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`used circle` n MEANS a PLUS 1
+  WHERE
+    a MEANS b
+    b MEANS a
+
+#ASSERT `used circle` x AT LEAST 0
