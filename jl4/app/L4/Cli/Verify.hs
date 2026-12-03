@@ -163,6 +163,11 @@ propositionalBound =
     , "  finding and does not change the exit code. A DECIDE that cannot be"
     , "  read for another reason, such as one that does not return BOOLEAN,"
     , "  is listed with that reason, whether or not it may refuse."
+    , "  A rule that writes a date with YMD from the daydate library is"
+    , "  declined even where the date is valid, as `YMD 2026 5 1' is, because"
+    , "  YMD refuses an out-of-range month or day and this reads what is"
+    , "  written. The query planners on the main branch decline a rule on the"
+    , "  same test."
     , ""
     , "  A DECIDE whose body is the literal TRUE or FALSE, as written, with no"
     , "  WHERE or LET, is a CONSTANT: it is listed as one and counted"
@@ -415,7 +420,16 @@ notAnalysedWhy = \case
       <> orList [quoted r | r <- reasons]
       <> "; this command does not model a refusal, so it gives no verdict on the rule"
   where
-    quoted r = "\"" <> r <> "\""
+    -- A message is shown the way a string literal is written, so that a quote or a
+    -- line break in it cannot run into the sentence round it.
+    quoted r = "\"" <> Text.concatMap escape r <> "\""
+    escape = \case
+      '"' -> "\\\""
+      '\\' -> "\\\\"
+      '\n' -> "\\n"
+      '\r' -> "\\r"
+      '\t' -> "\\t"
+      c -> Text.singleton c
     orList = \case
       [] -> ""
       [r] -> r
@@ -1696,10 +1710,9 @@ textReport opts reports total nested =
         <> ( if declinedCount reports == 0
               then ""
               else
-                " "
+                "\n  "
                   <> Text.pack (show (declinedCount reports))
-                  <> " of the skipped decision(s) were declined: each may refuse to answer, and none is\n  \
-                     \reported as clean."
+                  <> " of the skipped decision(s) were declined: each may refuse, and none is reported as clean."
            )
         <> ( if nested == 0
               then ""

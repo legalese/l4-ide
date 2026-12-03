@@ -852,6 +852,7 @@ verifyUnfoldNamedCallsFixture = fixtureDir </> "verify-unfold-named-calls.l4"
 -- TBD among them), no refusal at all, and a declined rule beside a real finding.
 verifyRefuseFixture, verifyRefuseOnePathFixture, verifyRefuseCallsFixture :: FilePath
 verifyRefuseImportsFixture, verifyRefuseLibFixture, verifyRefuseNoneFixture, verifyRefuseMixedFixture :: FilePath
+verifyRefuseMidFixture, verifyRefuseTwoHopFixture, verifyRefuseQuotedFixture :: FilePath
 verifyRefuseFixture         = fixtureDir </> "verify-refuse.l4"
 verifyRefuseOnePathFixture  = fixtureDir </> "verify-refuse-one-path.l4"
 verifyRefuseCallsFixture    = fixtureDir </> "verify-refuse-calls.l4"
@@ -859,6 +860,9 @@ verifyRefuseImportsFixture  = fixtureDir </> "verify-refuse-imports.l4"
 verifyRefuseLibFixture      = fixtureDir </> "verify-refuse-lib.l4"
 verifyRefuseNoneFixture     = fixtureDir </> "verify-refuse-none.l4"
 verifyRefuseMixedFixture    = fixtureDir </> "verify-refuse-mixed.l4"
+verifyRefuseMidFixture      = fixtureDir </> "verify-refuse-mid.l4"
+verifyRefuseTwoHopFixture   = fixtureDir </> "verify-refuse-twohop.l4"
+verifyRefuseQuotedFixture   = fixtureDir </> "verify-refuse-quoted.l4"
 
 -- The `l4 nlg` differential pair. These goldens are written by
 -- jl4-test's `jl4NlgAnnotationsGolden`, and `l4 nlg` must reproduce them BYTE
@@ -1237,6 +1241,7 @@ coreFixtures =
   , verifyUnfoldRecursiveFixture
   , verifyRefuseFixture, verifyRefuseOnePathFixture, verifyRefuseCallsFixture
   , verifyRefuseImportsFixture, verifyRefuseLibFixture, verifyRefuseNoneFixture, verifyRefuseMixedFixture
+  , verifyRefuseMidFixture, verifyRefuseTwoHopFixture, verifyRefuseQuotedFixture
   , nlgRegcfSource, nlgRegcfGolden, nlgWizardSource, nlgWizardGolden
   , nlgPromissorySource, nlgPromissoryGolden, nlgShowcaseSource, nlgShowcaseGolden
   , traceOverflowFixture, traceLoopFixture, langTagCaseFixture, bilingualFramesRegionFixture
@@ -8714,7 +8719,8 @@ spec bin = do
       text `shouldSatisfy` (not . ("combo  (" `isInfixOf`))
       text `shouldSatisfy` ("eligible  (1 atoms, 1 ladder nodes) \8212 no propositional findings" `isInfixOf`)
       text `shouldSatisfy` ("1 decision(s) analysed, 1 skipped, 0 finding(s)." `isInfixOf`)
-      text `shouldSatisfy` ("1 of the skipped decision(s) were declined" `isInfixOf`)
+      -- The sentence is whole, on one line: no line break inside it.
+      text `shouldSatisfy` ("1 of the skipped decision(s) were declined: each may refuse, and none is reported as clean." `isInfixOf`)
       env <- jsonEnvelope bin ["verify", verifyRefuseFixture, "--format", "json"]
       declinedByDecision env `shouldBe` [("combo", ["minors are not modelled"])]
       case [d | (nm, d) <- decisionObjects env, nm == "combo"] of
@@ -8742,12 +8748,14 @@ spec bin = do
 
     -- A refusal on one path only, and one in a local definition, are refusals a
     -- rule may reach, so the rule is declined; one with two reasons names both.
-    it "declines a rule that refuses on one path only, in a local definition, or twice" $ do
+    it "declines a rule that refuses on one path only, in a BRANCH, in a WHERE or a LET, or twice" $ do
       env <- jsonEnvelope bin ["verify", verifyRefuseOnePathFixture, "--format", "json"]
       declinedByDecision env `shouldBe`
         [ ("`refuses on one path`", ["the rule does not say what happens when y is false"])
         , ("`refuses in a local definition`", ["the rest is not modelled"])
         , ("`refuses twice`", ["the first reason", "the second reason"])
+        , ("`refuses in a BRANCH`", ["no row of the branch applies"])
+        , ("`refuses in a LET`", ["the rest is not modelled, in a LET"])
         ]
       Output _ text0 _ <- runL4 bin ["verify", verifyRefuseOnePathFixture]
       filter (/= '\r') text0 `shouldSatisfy`
@@ -8755,8 +8763,8 @@ spec bin = do
       case objField env "summary" of
         Just summ -> do
           objField summ "analysed" `shouldBe` Just (Number 0)
-          objField summ "skipped" `shouldBe` Just (Number 3)
-          objField summ "declined" `shouldBe` Just (Number 3)
+          objField summ "skipped" `shouldBe` Just (Number 5)
+          objField summ "declined" `shouldBe` Just (Number 5)
         Nothing -> expectationFailure "expected a summary"
 
     -- A rule that only READS a rule that refuses has no REFUSE written in it, but
@@ -8786,6 +8794,31 @@ spec bin = do
           objField summ "analysed" `shouldBe` Just (Number 1)
           objField summ "declined" `shouldBe` Just (Number 2)
         Nothing -> expectationFailure "expected a summary"
+
+    -- A refusal two imports away. The file imports `verify-refuse-mid`, which
+    -- imports `verify-refuse-lib`, where the REFUSE is: no module the file imports
+    -- writes one, so a rule is declined only if the modules read are every module
+    -- reached, and not only the ones imported directly.
+    it "declines a rule whose refusal is two imports away" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseTwoHopFixture, "--format", "json"]
+      declinedByDecision env `shouldBe`
+        [ ("`reads the age limit, two imports away`", ["the age limit is not modelled"]) ]
+      lookup "`reads the plain rule, two imports away`" (findingsByDecision env) `shouldBe` Just []
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "analysed" `shouldBe` Just (Number 1)
+          objField summ "declined" `shouldBe` Just (Number 1)
+        Nothing -> expectationFailure "expected a summary"
+
+    -- A message with a double quote, a backslash and a line break is shown in the
+    -- text the way a string literal is written, so the sentence stays on one line;
+    -- the JSON `refusals` hold it as it is.
+    it "shows a refusal message that holds a quote or a line break as a string literal" $ do
+      Output _ text0 _ <- runL4 bin ["verify", verifyRefuseQuotedFixture]
+      filter (/= '\r') text0 `shouldSatisfy`
+        ("with the reason \"say \\\"no\\\" to 5\\\\6\\nthen stop\"; this command does not model a refusal" `isInfixOf`)
+      env <- jsonEnvelope bin ["verify", verifyRefuseQuotedFixture, "--format", "json"]
+      declinedByDecision env `shouldBe` [("`a message with a quote`", ["say \"no\" to 5\\6\nthen stop"])]
 
     -- The control: no refusal in the file, so nothing is declined, the report
     -- says nothing of declining, and the finding on the contradiction is still
