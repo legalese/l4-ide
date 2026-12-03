@@ -193,6 +193,15 @@ spec = do
           bytes = AesonPretty.encodePretty' cfg (map (reportJson True) reports)
       goldenOf c.csStem ".json" (Text.decodeUtf8 (BL.toStrict bytes) <> "\n")
 
+  -- Time Units U4: the text report dates a dated trace's instants; the JSON
+  -- keeps the day numbers it has always printed (decided by Claude
+  -- 2026-12-03, pending Meng's review)
+  describe "a dated trace's JSON" $
+    it "prints each instant as its day number, and no date" $ do
+      reports <- concat <$> traverse reportsOf [ c | c <- cases, c.csStem == "dated" ]
+      let json = Text.decodeUtf8 (BL.toStrict (AesonPretty.encodePretty (map (reportJson True) reports)))
+      (not (null reports), "740132" `Text.isInfixOf` json, "2026-" `Text.isInfixOf` json) `shouldBe` (True, True, False)
+
   describe "the text names no constructor" $ forM_ cases \ c ->
     it c.csStem $ do
       reports <- reportsOf c
