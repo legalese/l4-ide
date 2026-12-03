@@ -4795,6 +4795,14 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-division.l4") (fixtureDir </> "batch-division.json") "divided"
         `shouldReturn` Number 2
 
+  -- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
+  -- inside an AND has to print as source that parses. The expected answer is the
+  -- fixture's own: x is 2 and b is true, so the BRANCH is TRUE and so is the AND.
+  describe "l4 batch keeps a BRANCH inside an AND" $
+    it "answers instead of refusing the printed module" $
+      batchAnswer bin (fixtureDir </> "batch-branch-under-and.l4") (fixtureDir </> "batch-branch-under-and.json") "ok"
+        `shouldReturn` Bool True
+
   -- `l4 batch` prints the checked module back and checks it again beside a
   -- generated record with a field for each input. An annotation that names an
   -- input (`%a%`) would then have two candidates and no expected type to choose
