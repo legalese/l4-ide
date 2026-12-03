@@ -46,6 +46,7 @@ Measured 2026-11-21 by running the branch's `l4 check` over all 702 tracked `.l4
 - `jl4-core/libraries/excel-date.l4`, `ExcelWorkday` and `ExcelNetworkDays`: `isWorkday MEANS NOT weekend AND NOT holiday` meant `NOT (weekend AND NOT holiday)`, so both functions counted a weekday holiday as a working day.
   Two value goldens move, January 2024 with one holiday: 23 working days before, 22 after (`ok/tests/excel-date-tests.golden`, `ok/excel-date/tests/workdays.golden`).
   `unstable` made the same fix in cf58afa29.
+  Their `@nlg` descriptions said "weekdays, and weekend days listed in" the holiday list, which described the old code and not the fixed one (serrynaimo's review of #846, 2026-12-01); they now say "skipping weekends and the days listed in" the list, and the two `nlg` goldens that quote them moved with them (`ok/excel-date/tests/workdays.nlg.golden`, `ok/tests/excel-date-tests.nlg.golden`).
   Every file that imports the library was flagged through it until it was fixed.
 - The XOR snippet `OR NOT x AND y`, which meant `OR NOT (x AND y)`: `ok/xor.l4`, `ok/ref.l4`, `lsp/semantic-tokens/annotations.l4`, `tests-cli/fixtures/clean.l4`, and the copy in `jl4/README.md`.
 - `jl4/experiments/query-planner-tests/03-dont-care-branch.l4` and `06-reactive-relevance.l4`: `(NOT c AND alt)` meant `NOT (c AND alt)`; their header comments state the narrow formula.
