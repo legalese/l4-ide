@@ -36,7 +36,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
-  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture :: FilePath
+  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -69,13 +69,14 @@ dupFieldFixture      = fixtureDir </> "prove" </> "dup-field.l4"
 sameFieldFixture     = fixtureDir </> "prove" </> "same-field" </> "main.l4"
 lazySubjectFixture   = fixtureDir </> "prove" </> "lazy-subject.l4"
 lazyEqualsFixture    = fixtureDir </> "prove" </> "lazy-equals.l4"
+raisesFixture        = fixtureDir </> "prove" </> "raises.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
-           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture
+           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -495,6 +496,43 @@ spec bin = describe "l4 prove" $ do
       map (`verdictOf` sout) [16, 20] `shouldBe` ["proved", "proved"]
       map (`verdictOf` sout) [18, 22] `shouldBe` ["refuted", "refuted"]
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  -- The script asks the solver for the two parts of the negated assertion
+  -- (`l4.defined` and `l4.goal`), and what the evaluator finds at the model
+  -- has to be what they say. Stub solvers give models that disagree: a real
+  -- solver does so only when the encoding is wrong.
+  describe "the solver's own reading of its model" $ do
+    let sat defined goal x = Says ("sat\n((l4_x " <> x <> ") (l4.defined " <> defined <> ") (l4.goal " <> goal <> "))") 0
+
+    it "reports a counterexample where the solver says the assertion raises and the evaluator says it is FALSE" $
+      withStubSolvers [("z3", sat "false" "false" "(- 1.0)")] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondFailsFixture]
+        code `shouldBe` ExitFailure 4
+        verdictOf 6 sout `shouldBe` "ENCODING"
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the solver says the assertion raises at x = -1, but the evaluator says it is FALSE there" `isInfixOf`)
+
+    it "reports a counterexample where the solver says the assertion is FALSE and the evaluator says it raises" $
+      withStubSolvers [("z3", sat "true" "false" "0.0")] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", raisesFixture]
+        code `shouldBe` ExitFailure 4
+        verdictOf 6 sout `shouldBe` "ENCODING"
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the solver says the assertion is FALSE at x = 0, but the evaluator says it raises there" `isInfixOf`)
+
+    it "reports a counterexample where the solver's values say the assertion holds and the evaluator says it is FALSE" $
+      withStubSolvers [("z3", sat "true" "true" "(- 1.0)")] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondFailsFixture]
+        code `shouldBe` ExitFailure 4
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the solver says the assertion holds at x = -1, but the evaluator says it is FALSE there" `isInfixOf`)
+
+    it "still reports a counterexample where the two agree, whether FALSE or a raise" $ do
+      withStubSolvers [("z3", sat "true" "false" "(- 1.0)")] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondFailsFixture]
+        code `shouldBe` ExitFailure 2
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      withStubSolvers [("z3", sat "false" "false" "0.0")] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", raisesFixture]
+        code `shouldBe` ExitFailure 2
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
 
   describe "the check of a proof" $ do
     it "asks the evaluator at values of a record nested three deep, and not at none" $ withZ3 $ do

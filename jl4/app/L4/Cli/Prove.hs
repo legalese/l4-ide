@@ -623,9 +623,30 @@ solve opts evalConfig tc importEnv chain mr e ob = case noValues of
       Right binding -> do
         r <- evalAt binding
         let shown = [ (fv.fvName, oneLine (prettyLayout (exactValue x))) | (fv, x) <- binding ]
+            -- what the solver's own model says about the assertion: the script
+            -- asks for the two parts of the negated assertion, and the
+            -- evaluator has to give the same answer as they do
+            said k = case Map.lookup k values of
+              Just (Atom "true") -> Just True
+              Just (Atom "false") -> Just False
+              _ -> Nothing
+            says = case (said "l4.defined", said "l4.goal") of
+              (Just False, _) -> Just SaysRaises
+              (Just True, Just False) -> Just SaysFalse
+              (Just True, Just True) -> Just SaysHolds
+              _ -> Nothing
+            agrees want = maybe True (== want) says
+            claim = case says of
+              Just SaysRaises -> "raises"
+              Just SaysHolds -> "holds"
+              _ -> "is FALSE"
+            mismatch what = Defect ("the solver says the assertion " <> claim <> " at " <> showBinding shown
+                                    <> ", but the evaluator " <> what)
         pure case r of
-          EvFalse -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
-          EvRaised msg -> Refuted shown ("the evaluator agrees: the assertion raises there: " <> msg)
+          EvFalse | agrees SaysFalse -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
+                  | otherwise -> mismatch "says it is FALSE there"
+          EvRaised msg | agrees SaysRaises -> Refuted shown ("the evaluator agrees: the assertion raises there: " <> msg)
+                       | otherwise -> mismatch ("says it raises there: " <> msg)
           EvTrue -> Defect ("the solver says the assertion fails at " <> showBinding shown
                             <> ", but the evaluator says it holds there")
           EvOther what -> Defect ("the solver says the assertion fails at " <> showBinding shown
@@ -670,6 +691,11 @@ solve opts evalConfig tc importEnv chain mr e ob = case noValues of
         Reduction (Reduced (MkNF (ValAssumed a))) -> EvOther (stuckOn a)
         Reduction (ReducedErrored (UserEvalException (Stuck a))) -> EvOther (stuckOn a)
         Reduction (Reduced _) -> EvOther "returned a value that is not BOOLEAN"
+        -- A defect of the evaluator, which the lowering cannot model and an
+        -- assertion cannot be said to raise: only errors a rule's author can
+        -- cause (dividing by zero, a CONSIDER with no branch) count as raising.
+        Reduction (ReducedErrored exc@(InternalEvalException _)) ->
+          EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
         Reduction (ReducedErrored exc) -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
         Reduction (ReducedRefused r) -> EvOther ("refuses there: " <> oneLine (Text.unlines (prettyRefusal r)))
         Assertion _ -> EvOther "returned an assertion outcome for an expression"
@@ -692,6 +718,13 @@ bindAssumes values (MkModule ann uri sec) = MkModule ann uri (inSection sec)
 
 -- | What the evaluator said at one point.
 data EvalAt = EvTrue | EvFalse | EvRaised Text | EvOther Text
+
+-- | What the solver's own values for the two parts of the assertion say about
+-- its model: the assertion raises (it is not defined there), is FALSE
+-- (defined, and its goal does not hold), or holds (which no model of the
+-- negation can say).
+data SolverSays = SaysRaises | SaysFalse | SaysHolds
+  deriving stock (Eq)
 
 -- | The proof check's points: all of the product when it is at most 64;
 -- otherwise first one point per position of the longest sample list, each
