@@ -45,14 +45,14 @@ A section `GIVEN` is a `DATE` too, but it has no value when the trace runs; see 
 | the start, `AT …`                                 | a `DATE`                                                    |
 | each event's time, `PARTY … DOES … AT …`          | a `DATE`                                                    |
 | `WAITUNTIL …`                                     | a `DATE`                                                    |
-| `WITHIN n`, `AFTER n`                             | a number of days, as before                                 |
+| `WITHIN n`, `AFTER n`                             | a number of days                                            |
 | `BEFORE date`, `AFTER date`                       | a `DATE`, as before                                         |
 | `THE ARMING`, `THE JOIN`, `THE DEADLINE`          | still numbers: the day number `DATE_SERIAL` counts in       |
 | the residual's deadlines, a breach's times, notes | printed as dates with their weekdays: `2026-06-30, Tuesday` |
 
 A deadline that is not a whole day, say `WITHIN 1.5`, prints its time of day too, in UTC: `2026-06-02, Tuesday, 12:00 UTC`.
 
-A residual's closing edge prints with `BEFORE` and its opening edge with `AFTER`, the words that mean those instants in L4 source: an act on the `BEFORE` date is in time, exactly as it is for a `BEFORE date` you write yourself.
+A residual's closing edge prints with `BEFORE` and its opening edge with `AFTER`, the words that mean those instants in L4 source, and both dates count: an act on the `BEFORE` date is in time, and an act on the `AFTER` date is not too early, exactly as for a `BEFORE date` or an `AFTER date` you write yourself.
 
 Events run in the order you write them, so write them in date order.
 A trace that starts at a number sorts the events whose time is a plain number; dated events are not sorted, so an event dated before the one written above it (or before the start) stops the run, naming both dates.
@@ -121,7 +121,7 @@ If a trace you started at a date prints no date and no note says why, report it.
 
 ## The limits
 
-- **Only text output prints dates.** That is `l4 run`, `l4 lts` and the editor, in VS Code and in the browser. `l4 run --json` prints a residual as the evaluator holds it, its deadlines counted in days from its own clock (`WITHIN 14`); its notes are the text `l4 run` prints, dates included. `l4 lts --json` prints every instant as a day number, as `DATE_SERIAL` counts it (1 June 2026 is 740132). `l4 explore` explores a dated trace on day numbers and prints numbers; the `#TRACE` it prints for you to paste back is the exception, and writes each time as `DATE_FROM_DMY day month year`.
+- **Only text output prints dates.** That is `l4 run`, `l4 lts` and the editor, in VS Code and in the browser. `l4 run --json` prints a residual as the evaluator holds it, its deadlines counted in days from its own clock (`WITHIN 14`), and a breach's times as day numbers (`740161`); its notes are the text `l4 run` prints, dates included. `l4 lts --json` prints every instant as a day number, as `DATE_SERIAL` counts it (1 June 2026 is 740132). `l4 explore` explores a dated trace on day numbers and prints numbers; the `#TRACE` it prints for you to paste back is the exception, and writes each time as `DATE_FROM_DMY day month year`, unless the path has a time of day in it, when the whole pasted trace is written on the day-number scale (`#TRACE … AT 740132 WITH`).
 - **An event value built outside the trace is not checked against the start.** The check above covers the events written in the `#TRACE` itself. An `EVENT` built by a rule elsewhere still takes a number as its time, and nothing compares that number with the trace's dates.
 - **`EVALTRACE` stays as it was.** Written by hand, it takes a number as its start, and its instants print as numbers.
 - **A residual's edge that cannot be worked out prints as written.** The printed copy works each edge out from the residual's own clock. An edge whose value the run could not find (an anchor that names a position the obligation does not have, say) prints as the evaluator left it, and so does the other edge of its window, so a window is never half dates and half numbers.

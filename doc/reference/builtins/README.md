@@ -131,7 +131,7 @@ See `jl4/examples/ok/temporal-pin-deep.l4` and the ruling in `specs/todo/TEMPORA
 
 | Function    | Inputs                                 | Gives       | What it does                                                                                        |
 | ----------- | -------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------- |
-| `WAITUNTIL` | NUMBER                                 | EVENT a b   | An event that matches no party and no action; in a `#TRACE` it moves time forward to the given time |
+| `WAITUNTIL` | NUMBER (a DATE in a dated `#TRACE`)    | EVENT a b   | An event that matches no party and no action; in a `#TRACE` it moves time forward to the given time |
 | `EVALTRACE` | DEONTIC a b, NUMBER, LIST OF EVENT a b | DEONTIC a b | The function behind `#TRACE`: what remains of a rule after the events, starting at the given time   |
 
 In a `#TRACE` that starts at a date, a `WAITUNTIL` written in its events takes a `DATE` instead of a `NUMBER`; see [Traces on the calendar](../regulative/dated-traces.md).
