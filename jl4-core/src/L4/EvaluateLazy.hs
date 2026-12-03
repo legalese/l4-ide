@@ -633,6 +633,13 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
   (datedPart, startNote, refusedOrder) <- case clk of
     NumberClock -> pure (Nothing, [], Nothing)
     DatedClock  -> do
+      -- the unknown-step counter (C4) is put back once this block is done,
+      -- as the notes and defaults are inside it: the ledger's display pass
+      -- below reads that counter, and must find it as the run left it, not
+      -- started or spent by this block (review of the merge with the shown
+      -- ledger, 2026-12-03)
+      unknownStepsRef <- asks (.unknownSteps)
+      unknownSteps0 <- liftIO (readIORef unknownStepsRef)
       startAt <- datedStartSerial env expr
       -- a run a limit stopped is not checked: its own error is the result
       -- whatever the check found, and the check would spend more of what
@@ -645,6 +652,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
       (shown, clockAt, unread) <- case v' of
         Reduction (Reduced nfv) | isNothing outOfOrder -> datedDisplayResidual nfv
         _ -> pure (Nothing, Nothing, Nothing)
+      liftIO (writeIORef unknownStepsRef unknownSteps0)
       putTemporalContext ambientCtx
       let latest = case catMaybes [startAt, clockAt] of
             [] -> Nothing
@@ -713,9 +721,11 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
     -- counter from the directive's unknown-step counter (C4), but not one
     -- that replaces it: once that counter has started, in the directive or
     -- while the ledger is shown (it restarts for each directive, not for each
-    -- row), every step of this pass ticks it as well. It never counts down
-    -- past zero, so once it has run out, in the directive or in a row, every
-    -- later row that takes a step shows that in its value column instead.
+    -- row, and a dated trace's display copy, worked out just before this
+    -- pass, puts it back as it found it), every step of this pass ticks it as
+    -- well. It never counts down past zero, so once it has run out, in the
+    -- directive or in a row, every later row that takes a step shows that in
+    -- its value column instead.
     --
     -- The row is forced outside ruling L2's counted budgets
     -- ('tryOutsideCountedBudgets'; decided by Claude 2026-12-02, pending Meng's
@@ -1321,8 +1331,10 @@ prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = pr
 -- Partly sandboxed: the notes and @TYPICALLY@ defaults an evaluation here
 -- raises are put back as they were, any exception it meets leaves that edge
 -- as the machine left it, and the caller reads the directive's ledger,
--- notes, defaults and trace before calling this. Two effects are NOT undone:
--- the step counters tick (they are reset per directive), and a thunk in the
+-- notes, defaults and trace before calling this. Two effects are NOT undone
+-- here: the step counters tick (the caller, 'nfDirectiveWith', puts the
+-- unknown-step counter back, which the ledger's display pass reads next, and
+-- the budgets are reset per directive), and a thunk in the
 -- obligation's environment that an edge forces stays forced, holding the
 -- value any later reader of that environment would compute. A residual with
 -- no clock is returned as it is. 'Nothing' for anything but a residual or
