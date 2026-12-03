@@ -74,7 +74,12 @@ data EvalConfig = EvalConfig
     -- of its entry module and no other's (@l4 run@) sets it to that module, so
     -- that an @#EVALTRACE@ in an imported module costs no more than an @#EVAL@
     -- does. The rules read it where a module is evaluated, 'LSP.L4.Rules'
-    -- ('GetLazyEvaluationDependenciesFile').
+    -- ('GetLazyEvaluationDependenciesFile'), and nowhere else:
+    -- 'execEvalModuleWithEnv' evaluates the module it is given under
+    -- 'tracePolicy' whatever this says, so 'L4.API' (which calls it directly
+    -- for the module and for each import, and sets no such field) gives every
+    -- module the full policy, and so would any new caller that evaluates
+    -- modules itself instead of through the rules.
   , safeMode :: !Bool  -- ^ When True, HTTP operations (FETCH/POST) return errors instead of making requests
   , answerInJust :: !Bool
     -- ^ When True, a directive that answers @JUST x@ reads @x@ as deep as a

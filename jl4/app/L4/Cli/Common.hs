@@ -51,7 +51,7 @@ import Data.Maybe (catMaybes)
 import Data.Time (UTCTime)
 import Options.Applicative (ReadM, eitherReader, long, metavar, help, option, optional)
 import qualified Options.Applicative as Options
-import Control.Exception (finally)
+import Control.Exception (bracket_, finally)
 import System.IO (BufferMode (..), hFlush, hGetBuffering, hSetBuffering, stderr)
 import Control.Applicative ((<|>))
 
@@ -483,12 +483,16 @@ graphVizFormatToTraceFormat = \case
 -- diagnostic can be long: an @#EVALTRACE@'s trace is part of its directive's
 -- diagnostic, and a rule that calls itself 1,000 times makes it 10 MB. So the
 -- lines go through a block buffer, which is flushed, and the handle is left as
--- it was.
+-- it was on every path out: 'bracket_' sets the buffer under a mask, so an
+-- exception cannot arrive between the change and the restore, and the restore
+-- runs when the flush itself throws (a closed pipe).
 putDiagnostics :: [Text] -> IO ()
 putDiagnostics diags = do
   mode <- hGetBuffering stderr
-  hSetBuffering stderr (BlockBuffering Nothing)
-  mapM_ (Text.hPutStrLn stderr) diags `finally` (hFlush stderr >> hSetBuffering stderr mode)
+  bracket_
+    (hSetBuffering stderr (BlockBuffering Nothing))
+    (hFlush stderr `finally` hSetBuffering stderr mode)
+    (mapM_ (Text.hPutStrLn stderr) diags)
 
 -- | Convert a list of rendered diagnostic lines to a JSON array of strings.
 -- A richer structured-diagnostics shape is a future upgrade; for now the

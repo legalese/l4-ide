@@ -1040,11 +1040,17 @@ spec bin = do
       serr `shouldNotSatisfy` ("─────" `isInfixOf`)
 
     -- `l4 run` shows the directives of the file it is given and of no other
-    -- module, so it asks the rules for a trace of that file alone. This pins
-    -- the wiring: were the entry file named wrongly, its own trace would be
-    -- the one that went missing. That an imported module's #EVALTRACE collects
-    -- no trace is not visible in what `l4 run` prints, and is pinned by
-    -- TraceScopeSpec in jl4-lsp-test.
+    -- module, so it asks the rules for a trace of that file alone
+    -- ('traceOnlyIn'). What pins what:
+    --   * TraceScopeSpec (jl4-lsp-test) sets the field itself and asks whether
+    --     the imported module's directive HAS a trace: the rules honour it.
+    --   * This example: an importing file still shows its own trace and
+    --     nothing of the module it imports. Were `l4 run` to name its entry
+    --     file wrongly, its own trace would be the one that went missing.
+    --   * Nothing pins that `l4 run` sets the field at all. This suite sees
+    --     only what the binary prints, and a trace collected for an imported
+    --     module costs time and memory but changes no output, so deleting
+    --     the assignment in `makeRunEvalConfig` leaves every test green.
     it "shows the entry file's #EVALTRACE, and nothing of the module it imports" $ do
       Output code sout _ <- runL4 bin ["run", runEvalTraceImporterFixture]
       code `shouldBe` ExitSuccess
@@ -1052,10 +1058,20 @@ spec bin = do
       sout `shouldSatisfy` ("┌ doubleNot OF FALSE" `isInfixOf`)
       sout `shouldNotSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
 
-    -- The entry file is named to the rules by the path as given, so a relative
-    -- path must find its own trace as an absolute one does.
-    it "shows the trace of a file given by a relative path" $ do
+    -- The entry file is named to the rules by the path as given, so a path must
+    -- find its own trace however it is spelled. Every other call in this suite
+    -- passes a path relative to the package directory with a directory in it
+    -- (`fixtureDir` is relative). These two are the other spellings: a bare
+    -- file name, run from inside the fixture directory (the root directory is
+    -- then "."), and an absolute path.
+    it "shows the trace of a file given by a bare file name" $ do
       Output code sout _ <- runL4In (Just fixtureDir) Nothing bin ["run", "run-evaltrace.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+
+    it "shows the trace of a file given by an absolute path" $ do
+      absFile <- makeAbsolute runEvalTraceFixture
+      Output code sout _ <- runL4 bin ["run", absFile]
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
 
@@ -1900,8 +1916,9 @@ spec bin = do
 
   -- A REFUSE that a directive reaches stops that directive, which reports the
   -- refusal and its reason. A refusal is an answer the program gives, not a
-  -- failure of the run, so the run exits 0, as it does for a failed #ASSERT;
-  -- an #ASSERT that RAISES still exits 1, and the two must not be conflated.
+  -- failure of the run, so the run exits 0. A failed #ASSERT exits 1 (a test
+  -- that fails fails the run), and so does an #ASSERT that RAISES; a refusal
+  -- must not be conflated with either.
   describe "l4 run on a directive that refuses" $ do
     let refuseEvalFixture = fixtureDir </> "refuse-eval.l4"
         refuseAssertFixture = fixtureDir </> "refuse-assert.l4"
