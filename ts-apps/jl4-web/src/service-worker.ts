@@ -17,7 +17,10 @@
 //   also cached the first time it loads. On the first visit, before the
 //   service worker runs, the workers land in the HTTP cache, which still has
 //   them for the first offline start.
-// - Everything else (shared programs, the docs, fonts, Turnstile) goes to the
+// - The Google Fonts the page uses are kept in a cache of their own, which
+//   outlives builds: font files (their URLs never change) come from it, and
+//   stylesheets come from it while a fresh copy is fetched for next time.
+// - Everything else (shared programs, the docs, Turnstile) goes to the
 //   network as before.
 
 import { base, build, files, version } from '$service-worker'
@@ -27,6 +30,9 @@ const sw = self as unknown as ServiceWorkerGlobalScope
 
 const CACHE_PREFIX = 'l4-editor-'
 const CACHE = `${CACHE_PREFIX}${version}`
+const FONTS = `${CACHE_PREFIX}fonts`
+const FONT_STYLESHEETS = 'https://fonts.googleapis.com'
+const FONT_FILES = 'https://fonts.gstatic.com'
 const PAGE = `${base}/`
 const IMMUTABLE = `${sw.location.origin}${base}/_app/immutable/`
 const ASSETS = [...build, ...files, wasmUrl, wasmJsUrl]
@@ -47,7 +53,10 @@ sw.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+            .filter(
+              (key) =>
+                key.startsWith(CACHE_PREFIX) && key !== CACHE && key !== FONTS
+            )
             .map((key) => caches.delete(key))
         )
       )
@@ -63,6 +72,8 @@ sw.addEventListener('fetch', (event) => {
     event.respondWith(openPage(request))
   } else if (CACHED.has(url) || url.startsWith(IMMUTABLE)) {
     event.respondWith(fromCache(event, url.startsWith(IMMUTABLE)))
+  } else if (url.startsWith(FONT_STYLESHEETS) || url.startsWith(FONT_FILES)) {
+    event.respondWith(fromFontCache(event, url.startsWith(FONT_STYLESHEETS)))
   }
 })
 
@@ -97,6 +108,26 @@ async function fromCache(
     event.waitUntil(cache.put(event.request, response.clone()))
   }
   return response
+}
+
+// Stylesheets load without CORS, so their responses are opaque: kept as they
+// are, since the page can't tell a failed one from a good one either
+async function fromFontCache(
+  event: FetchEvent,
+  refresh: boolean
+): Promise<Response> {
+  const cache = await caches.open(FONTS)
+  const cached = await cache.match(event.request)
+  const fetchAndKeep = () =>
+    fetch(event.request).then((response) => {
+      if (response.ok || response.type === 'opaque') {
+        event.waitUntil(cache.put(event.request, response.clone()))
+      }
+      return response
+    })
+  if (!cached) return fetchAndKeep()
+  if (refresh) event.waitUntil(fetchAndKeep().catch(() => {}))
+  return cached
 }
 
 // The cached page is never replaced by a newer one from the network: it has
