@@ -758,9 +758,9 @@ datedStartSerial env = \ case
 -- by Claude 2026-12-03, pending Meng's review).
 unknownStartNote :: Text -> Text
 unknownStartNote why =
-  "This #TRACE starts at a date that could not be worked out here, so the"
-  <> " deadlines in its result count, in days, from that start, and are not"
-  <> " printed as dates: " <> why
+  "This #TRACE starts at a date that could not be worked out here, so a"
+  <> " deadline in its result that counts from that start is printed as the"
+  <> " days it counts, not as a date: " <> why
 
 -- | What printing a dated trace's result needs beyond the value itself.
 data DatedDisplay = MkDatedDisplay
@@ -1154,49 +1154,54 @@ datedDisplayResidual = \ case
     displayValue :: IORef (Maybe Text) -> Value NF -> Eval (Value NF)
     displayValue unreadRef = \ case
       ValObligation env p a o t f l
-        | Just clockRef <- Map.lookup lifecycleClockUnique env -> instantOfRefWhy clockRef >>= \ case
-            Left why -> do
-              liftIO (modifyIORef' unreadRef (Just . fromMaybe why))
-              pure (ValObligation env p a o t f l)
-            Right clock -> do
-              opening <- openingAt env clock o
-              closing <- closingAt env clock o opening t
-              -- both edges, or neither: a dated edge beside one the machine
-              -- left relative (or one written in the source, which may count
-              -- from the other) would read as a window it is not
-              pure case (opening, closing) of
-                (Just open, Just close) ->
-                  let o' = case open of
-                        -- the window opens later than the clock: still to
-                        -- open, which the machine prints as an AFTER
-                        -- ('relOpening': only while @open > stamp@)
-                        Just at | at > clock -> Right (Just (instantValue at))
-                        -- open already, or no AFTER at all
-                        _ -> case o of
-                          Left Nothing -> o
-                          _            -> Right Nothing
-                      t' = maybe t (Right . instantValue) close
-                  in ValObligation env p a o' t' f l
-                _ -> ValObligation env p a o t f l
+        | Just clockRef <- Map.lookup lifecycleClockUnique env -> do
+            -- the clock, or why it cannot be read: then only an edge that
+            -- needs no clock (a BEFORE date, an AFTER date) can be dated
+            known <- instantOfRefWhy clockRef
+            let clock = either (const Nothing) Just known
+            opening <- openingAt env clock o
+            closing <- closingAt env clock o opening t
+            -- both edges, or neither: a dated edge beside one the machine
+            -- left relative (or one written in the source, which may count
+            -- from the other) would read as a window it is not
+            case (opening, closing) of
+              (Just open, Just close) ->
+                let o' = case open of
+                      -- the window opens later than the clock: still to
+                      -- open, which the machine prints as an AFTER
+                      -- ('relOpening': only while @open > stamp@). With no
+                      -- clock no event has been looked at, so it is to open
+                      Just at | maybe True (at >) clock -> Right (Just (instantValue at))
+                      -- open already, or no AFTER at all
+                      _ -> case o of
+                        Left Nothing -> o
+                        _            -> Right Nothing
+                    t' = maybe t (Right . instantValue) close
+                in pure (ValObligation env p a o' t' f l)
+              _ -> do
+                -- an edge stays counted from a clock that cannot be read
+                for_ (either Just (const Nothing) known) \ why ->
+                  liftIO (modifyIORef' unreadRef (Just . fromMaybe why))
+                pure (ValObligation env p a o t f l)
       ValROp env op l r -> ValROp env op <$> traverse (displayValue unreadRef) l <*> traverse (displayValue unreadRef) r
       v -> pure v
 
     -- The opening's absolute instant: @Just Nothing@ when there is no
     -- @AFTER@ or the window has opened, 'Nothing' when it cannot be worked
     -- out here.
-    openingAt :: Environment -> Rational -> Either (Maybe (Opening Resolved)) (Maybe (Value NF)) -> Eval (Maybe (Maybe Rational))
+    openingAt :: Environment -> Maybe Rational -> Either (Maybe (Opening Resolved)) (Maybe (Value NF)) -> Eval (Maybe (Maybe Rational))
     openingAt env clock = \ case
       Left Nothing  -> pure (Just Nothing)
       Right Nothing -> pure (Just Nothing)
       -- after an event: the time still to run until it opens, from the clock
       -- ('relOpening')
-      Right (Just (ValNumber untilOpen)) -> pure (Just (Just (clock + untilOpen)))
+      Right (Just (ValNumber untilOpen)) -> pure (Just . (+ untilOpen) <$> clock)
       Right (Just _) -> pure Nothing
       -- before any event: as @Contract4o@ resolves it, a NUMBER offset from
       -- its anchor or from the clock (the arming, since no event has been
       -- looked at), a DATE as the instant itself
       Left (Just (MkOpening _ offset mAnchor)) -> do
-        base <- maybe (pure (Just clock)) (anchorAt env) mAnchor
+        base <- maybe (pure clock) (anchorAt env) mAnchor
         evalIn env offset >>= \ case
           Just (ValNumber d) -> pure (Just . (+ d) <$> base)
           Just w@(ValDate _) -> pure (Just <$> either (const Nothing) Just (anchorInstant w))
@@ -1205,7 +1210,7 @@ datedDisplayResidual = \ case
     -- The closing edge's absolute instant: @Just Nothing@ when there is no
     -- closing edge, 'Nothing' when it cannot be worked out here.
     closingAt
-      :: Environment -> Rational
+      :: Environment -> Maybe Rational
       -> Either (Maybe (Opening Resolved)) (Maybe (Value NF))
       -> Maybe (Maybe Rational)
       -> Either (Maybe (Deadline Resolved)) (Value NF)
@@ -1215,9 +1220,9 @@ datedDisplayResidual = \ case
       -- opening while the window is still to open ('relativeDue' at
       -- @Contract5@; the next scrutiny adds it back to the same instant)
       Right (ValNumber due) -> pure $ case o of
-        Right (Just (ValNumber untilOpen)) -> Just (Just (clock + untilOpen + due))
+        Right (Just (ValNumber untilOpen)) -> Just . (+ (untilOpen + due)) <$> clock
         Right (Just _)                     -> Nothing
-        _                                  -> Just (Just (clock + due))
+        _                                  -> Just . (+ due) <$> clock
       Right _ -> pure Nothing
       Left Nothing -> pure (Just Nothing)
       -- before any event, as @Contract5@ resolves it: an anchored WITHIN from
@@ -1229,7 +1234,7 @@ datedDisplayResidual = \ case
           Just anchor -> anchorAt env anchor
           Nothing -> pure case opening of
             Just (Just open) -> Just open
-            Just Nothing     -> Just clock
+            Just Nothing     -> clock
             Nothing          -> Nothing
         evalIn env duration >>= \ case
           Just (ValNumber d) -> pure (Just . (+ d) <$> origin)

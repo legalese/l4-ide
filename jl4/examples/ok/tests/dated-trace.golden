@@ -166,4 +166,4 @@ dated-trace.l4:183:1-184:72:
   PARTY Buyer MUST pay 100 BEFORE 2026-06-15, Monday HENCE FULFILLED
 dated-trace.l4:195:1-53:
   PARTY Buyer MUST pay 100 WITHIN 14 HENCE FULFILLED
-  NOTE: This #TRACE starts at a date that could not be worked out here, so the deadlines in its result count, in days, from that start, and are not printed as dates: I could not continue evaluating, because I needed to know the value of `contract start` but it is an assumed term.
+  NOTE: This #TRACE starts at a date that could not be worked out here, so a deadline in its result that counts from that start is printed as the days it counts, not as a date: I could not continue evaluating, because I needed to know the value of `contract start` but it is an assumed term.
