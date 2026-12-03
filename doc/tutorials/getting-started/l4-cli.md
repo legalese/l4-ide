@@ -244,7 +244,7 @@ On a terminal you will see the trace twice.
 It also appears in the messages L4 prints on the error stream, where warnings and errors go, ahead of the results.
 Add `2>/dev/null` to the command to hide that stream and see the trace once.
 
-Traces are on by default.
+Traces are on by default, and a trace costs time and memory in proportion to the work the directive does: a rule that calls itself 100,000 times takes about 2 s and 1.3 GB with its trace, against about 0.25 s and 0.2 GB without.
 If a file has many `#EVALTRACE` lines and you want only the results, add `--trace none`:
 
 ```bash

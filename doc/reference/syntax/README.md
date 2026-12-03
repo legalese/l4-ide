@@ -287,9 +287,12 @@ What it does not do:
 - A trace past a fixed size is cut off, and the cut is marked `• "… trace truncated (exceeded maximum display size)"`.
   In a test with a rule that adds 1 each time it calls itself, 600 calls printed in full and 1,000 were cut.
 - Lines can be very wide: each level of nesting adds a character of indentation, so that rule called 600 times prints lines more than 600 characters wide.
-- Keeping a trace takes memory, and nothing limits it.
-  The cut-off limits what is shown, not what is kept: that rule called 100,000 times used about 1.3 GB, against about 0.2 GB without the trace.
-  For a large computation, run with `--trace none`.
+- A trace is printed twice: under `Trace:` on standard output, and again in the directive's message on standard error.
+  That rule called 1,000 times printed about 10 MB on each, and the whole run took about 0.2 s with both going to a file or a pipe.
+- Keeping a trace takes memory and time, and nothing limits either.
+  The cut-off limits what is shown, not what is kept: that rule called 100,000 times used about 1.3 GB and took about 2 s, against about 0.2 GB and 0.25 s without the trace.
+  A file whose `#EVALTRACE` lines stay in it, and that a script runs on every change, pays this on every run.
+  For a large computation, or in a script, run with `--trace none`.
 
 **Example:** [evaltrace-example.l4](evaltrace-example.l4)
 

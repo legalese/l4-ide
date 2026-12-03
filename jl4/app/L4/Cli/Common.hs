@@ -51,7 +51,8 @@ import Data.Maybe (catMaybes)
 import Data.Time (UTCTime)
 import Options.Applicative (ReadM, eitherReader, long, metavar, help, option, optional)
 import qualified Options.Applicative as Options
-import System.IO (hPutStrLn, stderr)
+import Control.Exception (finally)
+import System.IO (BufferMode (..), hFlush, hGetBuffering, hSetBuffering, stderr)
 import Control.Applicative ((<|>))
 
 import LSP.Core.Types.Diagnostics (FileDiagnostic(..))
@@ -476,8 +477,18 @@ graphVizFormatToTraceFormat = \case
 ----------------------------------------------------------------------------
 
 -- | Write collected diagnostic lines to stderr, one per line.
+--
+-- stderr is unbuffered, and base writes to an unbuffered handle one character
+-- at a time, a system call for each, whatever the size of the text. A
+-- diagnostic can be long: an @#EVALTRACE@'s trace is part of its directive's
+-- diagnostic, and a rule that calls itself 1,000 times makes it 10 MB. So the
+-- lines go through a block buffer, which is flushed, and the handle is left as
+-- it was.
 putDiagnostics :: [Text] -> IO ()
-putDiagnostics = mapM_ (hPutStrLn stderr . Text.unpack)
+putDiagnostics diags = do
+  mode <- hGetBuffering stderr
+  hSetBuffering stderr (BlockBuffering Nothing)
+  mapM_ (Text.hPutStrLn stderr) diags `finally` (hFlush stderr >> hSetBuffering stderr mode)
 
 -- | Convert a list of rendered diagnostic lines to a JSON array of strings.
 -- A richer structured-diagnostics shape is a future upgrade; for now the
