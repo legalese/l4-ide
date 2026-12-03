@@ -489,6 +489,11 @@ cautionary datapoint outside the tree is Bedrock's Automated Reasoning checks: *
 The prover imports `L4.Dmn.Analysis` and `LSP.L4.Viz.QueryPlan` as they stand; the follow-up PR is a
 pure move with no behaviour change.
 
+**Follow-up, the safety half, done 2026-12-03:** the call graph, tiering and `analyzeSafety` moved from `L4.Dmn.Analysis` to `L4.Safety`, with no change in behaviour, and `l4 prove` imports `L4.Safety`.
+`L4.Dmn.Analysis` keeps the DMN population filter and re-exports the rest, so the DMN exporter is unchanged.
+The query-plan half (`vizExprToBoolExpr` under `LSP.L4.Viz`) has not moved.
+So where R-V4 above and this ruling name `L4.Dmn.Analysis` as the analysis's home, read `L4.Safety`.
+
 **What drove it:** a feature PR that is only a feature, and a rename PR that is only a rename — the
 combination is what makes review hard and bisection worse. The second consumer is also what reveals
 which parts are genuinely general, so the move is better informed after it exists.

@@ -559,7 +559,7 @@ every list-touching decision, and the design collapses. The cheap check that sav
 
 The positions are those of the call's arguments, so they number the value parameters of the `GIVEN`
 only: a type parameter (`a IS A TYPE`) is a binder with no argument, and counting it shifted every
-position by one (smucclaw/l4-ide#1077; `selfRecursionIssues`, `jl4-core/src/L4/Dmn/Analysis.hs`).
+position by one (smucclaw/l4-ide#1077; `selfRecursionIssues`, `jl4-core/src/L4/Safety.hs`).
 
 That certifies `foldr`/`foldl`/`map`/`filter`/`sum`/`count`/`and`/`or`/`reverse`/`maximum1`/
 `minimum1`/`at` in `prelude.l4` automatically. Mutual recursion and `NUMBER`-measure recursion
@@ -5361,7 +5361,7 @@ DECIDE `two clause partial` Green IS 2
 reports **two `Advisory` notes** (`D-ORDERDEPENDENT`, `D-INLINEDLOCAL`) and **no `D-PARTIAL`**.
 The model passes `--fail-on blocking` and answers `null` for `Blue`.
 
-**Why L1 cannot catch it.** `considerIssues` (`Dmn/Analysis.hs:543-557`) fires on
+**Why L1 cannot catch it.** `considerIssues` (in `jl4-core/src/L4/Safety.hs`) fires on
 `reportedMissing` — the oracle's warning ranges — or on `suppressed && not hasOtherwise`, where
 `suppressed` means an _opaque or literal_ pattern. A constructor-pattern group is neither, so with
 the warning gone both disjuncts are false. `matchClauses` (`Parser.hs:952`) makes this total for
