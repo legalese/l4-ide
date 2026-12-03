@@ -125,10 +125,7 @@
           inp.arguments && typeof inp.arguments === 'object'
             ? (inp.arguments as Record<string, unknown>)
             : {}
-        argsObj =
-          inp.startTime !== undefined || inp.events !== undefined
-            ? { arguments: inner, startTime: inp.startTime, events: inp.events }
-            : inner
+        argsObj = inner
       }
     }
     return {

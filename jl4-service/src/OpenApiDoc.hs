@@ -366,29 +366,11 @@ stringEnum values = Aeson.object ["type" .= ("string" :: Text), "enum" .= values
 
 -- | Build the request body schema for evaluation endpoints.
 -- Always wraps function parameters in an "arguments" key.
--- Deontic functions additionally require "startTime" and "events".
 evalRequestSchema :: FunctionSummary -> Aeson.Value
 evalRequestSchema fn =
-  let baseProps = Aeson.KeyMap.fromList
+  let props = Aeson.KeyMap.fromList
         [ ("arguments", stripNonOpenApiFields $ Aeson.toJSON fn.fsParameters) ]
-      baseRequired = ["arguments" :: Text]
-      (props, required)
-        | fn.fsIsDeontic =
-            ( baseProps
-              <> Aeson.KeyMap.fromList
-                [ ("startTime", Aeson.object
-                    [ "type" .= ("number" :: Text)
-                    , "description" .= ("Start time for contract simulation" :: Text)
-                    ])
-                , ("events", Aeson.object
-                    [ "type" .= ("array" :: Text)
-                    , "description" .= ("Events for contract simulation (each: {party, action, at})" :: Text)
-                    , "items" .= Aeson.object ["type" .= ("object" :: Text)]
-                    ])
-                ]
-            , baseRequired <> ["startTime", "events"]
-            )
-        | otherwise = (baseProps, baseRequired)
+      required = ["arguments" :: Text]
   in Aeson.object
     [ "type" .= ("object" :: Text)
     , "properties" .= Aeson.Object props
