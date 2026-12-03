@@ -36,7 +36,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
-  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture :: FilePath
+  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -67,13 +67,15 @@ nestedDeepFixture    = fixtureDir </> "prove" </> "nested-deep.l4"
 noValuesFixture      = fixtureDir </> "prove" </> "no-values.l4"
 dupFieldFixture      = fixtureDir </> "prove" </> "dup-field.l4"
 sameFieldFixture     = fixtureDir </> "prove" </> "same-field" </> "main.l4"
+lazySubjectFixture   = fixtureDir </> "prove" </> "lazy-subject.l4"
+lazyEqualsFixture    = fixtureDir </> "prove" </> "lazy-equals.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
-           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture
+           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -475,6 +477,24 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitFailure 2
       verdictOf 10 sout `shouldBe` "refuted"
       unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+
+  -- Where the encoding is stricter than the evaluator, a counterexample the
+  -- evaluator does not share is reported as an ENCODING DEFECT, though nothing
+  -- is wrong with the rule: these run the cases that were.
+  describe "what the evaluator looks at" $ do
+    it "does not evaluate the subject of a CONSIDER that only a variable or OTHERWISE binds, or a field no pattern or body reads" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", lazySubjectFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [12, 14, 16] `shouldBe` ["proved", "proved", "proved"]
+      map (`verdictOf` sout) [18, 20] `shouldBe` ["refuted", "refuted"]
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "stops comparing two records at the first field that differs, and does not look at the fields of two constructors" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", lazyEqualsFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [16, 20] `shouldBe` ["proved", "proved"]
+      map (`verdictOf` sout) [18, 22] `shouldBe` ["refuted", "refuted"]
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
   describe "the check of a proof" $ do
     it "asks the evaluator at values of a record nested three deep, and not at none" $ withZ3 $ do

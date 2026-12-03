@@ -435,7 +435,8 @@ lowerExpr env cx = \case
   Equals _ a b -> do
     ta <- go a; tb <- go b
     when (ta.srt /= tb.srt) $ refuse "out of fragment: EQUALS between two different types"
-    pure (term (SList [Atom "=", ta.val, tb.val]) (sAnd [ta.def, tb.def]) SBool)
+    d <- equalsDefined Set.empty ta tb
+    pure (term (SList [Atom "=", ta.val, tb.val]) d SBool)
   Leq _ a b -> compareOp "<=" a b
   Geq _ a b -> compareOp ">=" a b
   Lt  _ a b -> compareOp "<" a b
@@ -566,45 +567,97 @@ lowerConsider env cx scrut branches = do
   arms <- for branches \(MkBranch _ lhs body) -> case lhs of
     Otherwise _ -> do
       tb <- lowerExpr env cx body
-      pure (tru, tb)
+      pure (tru, tru, tb)
     When _ pat -> do
-      (test, binds) <- lowerPattern env ts.val ts.srt pat
-      tb <- lowerExpr env cx { cxLocals = Map.fromList [ (u, LTerm t) | (u, t) <- binds ] <> cx.cxLocals } body
-      pure (test, tb)
+      m <- lowerPattern env ts pat
+      tb <- lowerExpr env cx { cxLocals = Map.fromList [ (u, LTerm t) | (u, t) <- m.pmBinds ] <> cx.cxLocals } body
+      pure (m.pmTest, m.pmDef, tb)
   case arms of
     [] -> refuse "out of fragment: a CONSIDER with no branches"
-    ((_, t0) : _) -> do
-      unless (all ((== t0.srt) . (.srt) . snd) arms) $ refuse "out of fragment: CONSIDER branches of different types"
+    ((_, _, t0) : _) -> do
+      unless (all (\(_, _, tb) -> tb.srt == t0.srt) arms) $ refuse "out of fragment: CONSIDER branches of different types"
       -- no branch matched: the value is immaterial, and evaluation raises
       let unmatched = term t0.val fls t0.srt
-          step (test, tb) acc = term (sIte test tb.val acc.val) (sIte test tb.def acc.def) tb.srt
-          folded = foldr step unmatched arms
-      pure (term folded.val (sAnd [ts.def, folded.def]) folded.srt)
+          -- an arm is tried only when the ones before it did not match, and
+          -- trying it raises if it needs a part of the subject that raises:
+          -- the subject itself is evaluated only by a pattern that looks at
+          -- it (a plain variable, or OTHERWISE, binds it unevaluated), and a
+          -- body that uses the variable evaluates it then
+          step (test, pdef, tb) acc =
+            term (sIte test tb.val acc.val) (sAnd [pdef, sIte test tb.def acc.def]) tb.srt
+      pure (foldr step unmatched arms)
 
--- | A pattern's test on the scrutinee, and what it binds.
-lowerPattern :: ProveEnv -> SExpr -> Sort -> Pattern Resolved -> L (SExpr, [(Unique, Term)])
-lowerPattern env s srt' = \case
-  PatVar _ r -> pure (tru, [(getUnique r, term s tru srt')])
+-- | What a pattern says about a scrutinee: whether it matches, whether trying
+-- it raises (the evaluator looks only at what the pattern asks for), and what
+-- it binds.
+data PatternMatch = PatternMatch
+  { pmTest  :: !SExpr
+  , pmDef   :: !SExpr
+  , pmBinds :: ![(Unique, Term)]
+  }
+
+lowerPattern :: ProveEnv -> Term -> Pattern Resolved -> L PatternMatch
+lowerPattern env t = \case
+  PatVar _ r -> pure (PatternMatch tru tru [(getUnique r, t)])
   PatApp _ c []
-    | getUnique c == TC.trueUnique, srt' == SBool -> pure (s, [])
-    | getUnique c == TC.falseUnique, srt' == SBool -> pure (SList [Atom "not", s], [])
+    | getUnique c == TC.trueUnique, t.srt == SBool -> pure (PatternMatch t.val t.def [])
+    | getUnique c == TC.falseUnique, t.srt == SBool -> pure (PatternMatch (SList [Atom "not", t.val]) t.def [])
   PatApp _ c subs -> case Map.lookup (getUnique c) env.peCtors of
-    Just (tyU, _, _) | srt' == SData tyU -> do
+    Just (tyU, _, _) | t.srt == SData tyU -> do
       ctors <- gets (Map.findWithDefault [] tyU . (.lsTypes))
       case [ cd | cd <- ctors, getUnique cd.cdResolved == getUnique c ] of
         [cd] -> do
           when (length subs /= length cd.cdFields) $ refuse "out of fragment: a constructor pattern of the wrong arity"
           let test = case ctors of
                 [_] -> tru
-                _   -> constructorTester cd.cdSymbol s
-          inner <- for (zip3 subs cd.cdSelectors cd.cdFields) \(p, sel, fs) ->
-            lowerPattern env (SList [Atom sel, s]) fs p
-          pure (sAnd (test : map fst inner), concatMap snd inner)
+                _   -> constructorTester cd.cdSymbol t.val
+          inner <- for (zip3 [0 ..] subs cd.cdFields) \(i, p, _) ->
+            lowerPattern env (fieldOf cd i t) p
+          -- the constructor is looked at first, then each sub-pattern in turn,
+          -- and the first one that does not match ends the matching
+          let rest = foldr (\m acc -> sAnd [m.pmDef, sImplies m.pmTest acc]) tru inner
+          pure (PatternMatch (sAnd (test : map (.pmTest) inner))
+                             (sAnd [t.hdef, sImplies test rest])
+                             (concatMap (.pmBinds) inner))
         _ -> refuse ("out of fragment: the pattern `" <> nameOf c <> "`")
     _ -> refuse ("out of fragment: the pattern `" <> nameOf c <> "`")
   PatCons {} -> refuse "out of fragment: a LIST pattern"
   PatExpr {} -> refuse "out of fragment: an expression pattern"
   PatLit {}  -> refuse "out of fragment: a literal pattern"
+
+-- | Field @i@ of a term that is built by the constructor @cd@, where that is
+-- what it is (the caller's test says so): its value, and when evaluating it
+-- raises. Where the term's own fields are known, only that field counts;
+-- otherwise the whole term must be defined, which can only be more cautious.
+fieldOf :: CtorDef -> Int -> Term -> Term
+fieldOf cd i t = term (SList [Atom (cd.cdSelectors !! i), t.val]) fieldDef (cd.cdFields !! i)
+ where
+  fieldDef = case t.fdefs of
+    Just (c, fds) | c == cd.cdSymbol, i < length fds -> fds !! i
+    Just _ -> fls
+    Nothing -> t.def
+
+-- | When @a EQUALS b@ raises. The evaluator looks at both sides to their first
+-- constructor, and when the two are the same constructor compares the fields
+-- one pair at a time, left to right, stopping at the first pair that differs,
+-- so a field after that is never looked at. The types in @seen@ are being
+-- compared already, further out, and are read strictly.
+equalsDefined :: Set Unique -> Term -> Term -> L SExpr
+equalsDefined seen a b = case a.srt of
+  SData u | not (Set.member u seen) -> do
+    ctors <- gets (Map.findWithDefault [] u . (.lsTypes))
+    let same cd = case ctors of
+          [_] -> tru
+          _   -> sAnd [constructorTester cd.cdSymbol a.val, constructorTester cd.cdSymbol b.val]
+    perCtor <- for [ cd | cd <- ctors, not (null cd.cdFields) ] \cd -> do
+      pairs <- for (zip [0 ..] cd.cdFields) \(i, _) -> do
+        let fa = fieldOf cd i a
+            fb = fieldOf cd i b
+        d <- equalsDefined (Set.insert u seen) fa fb
+        pure (d, SList [Atom "=", fa.val, fb.val])
+      pure (sImplies (same cd) (foldr (\(d, eq) acc -> sAnd [d, sImplies eq acc]) tru pairs))
+    pure (sAnd (a.hdef : b.hdef : perCtor))
+  _ -> pure (sAnd [a.def, b.def])
 
 lowerApp :: ProveEnv -> Ctx -> Resolved -> [Expr Resolved] -> L Term
 lowerApp env cx r args
