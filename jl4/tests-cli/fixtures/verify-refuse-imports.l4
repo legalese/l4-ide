@@ -1,0 +1,21 @@
+-- A refusal reached only through an IMPORT. A rule that calls an imported rule
+-- that may refuse may refuse too, and so does one that reaches the prelude's
+-- TBD, which refuses. Both are declined. `reads a plain import` calls an
+-- imported rule with no refusal in reach and is analysed as before.
+
+IMPORT prelude
+IMPORT `verify-refuse-lib`
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads an imported refusal` y z IF y AND `the age limit is modelled` z
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads TBD` y IF y AND TBD
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads a plain import` y z IF y AND `the plain rule` z

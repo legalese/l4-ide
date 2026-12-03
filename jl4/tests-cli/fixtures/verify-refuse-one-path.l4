@@ -1,0 +1,31 @@
+§ `VerifyRefuseOnePath`
+
+-- A rule that refuses on ONE path only is still a rule that may refuse, so
+-- `l4 verify` declines it: a verdict on its boolean skeleton would be a
+-- verdict on a rule that does not always answer. The refusal may sit in an
+-- IF, in a BRANCH, or in a local definition (WHERE or LET) of the rule, and a
+-- rule with two of them is declined with both reasons.
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `refuses on one path` y z IF
+  IF y
+  THEN z
+  ELSE REFUSE "the rule does not say what happens when y is false"
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `refuses in a local definition` y z IF
+  y AND `the rest`
+  WHERE
+    `the rest` MEANS z OR REFUSE "the rest is not modelled"
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `refuses twice` y z IF
+  IF y
+  THEN REFUSE "the first reason"
+  ELSE z AND REFUSE "the second reason"
