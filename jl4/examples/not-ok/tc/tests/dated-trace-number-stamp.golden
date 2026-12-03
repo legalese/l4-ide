@@ -50,3 +50,18 @@ File: dated-trace-number-stamp.l4
     but is here of type
 
       DATE
+
+File: dated-trace-number-stamp.l4
+  Hidden: no
+  Range: 31:29-31:34
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find a definition for the identifier
+
+      junee
+
+    which I have inferred to be of type: 
+
+      NUMBER

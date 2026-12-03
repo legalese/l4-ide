@@ -1553,13 +1553,24 @@ inferDirective (Contract ann e t evs) = errorContext (WhileCheckingExpression e)
   re <- prune $ checkExpr ExpectRegulativeContractContext e contractT
   -- A trace is DATED when its start is a DATE (Time Units card U4, accepted
   -- by Meng 2026-12-02, condition 1). A start that checks as a NUMBER is a
-  -- number trace, exactly as before, even if it would also check as a DATE;
-  -- one that checks as neither is checked as a NUMBER, so its error is the
-  -- one it always was.
+  -- number trace, exactly as before, even if it would also check as a DATE.
+  -- A start that checks as neither is broken. Its trace is read as dated
+  -- when it has events and every one of them checks as dated, so that the
+  -- one error is the start's own; otherwise it is checked as a NUMBER, so its
+  -- error is the one it always was. (Review of U4: a typo inside a DATE
+  -- start was also reported once for each stamp, as a NUMBER expected, and
+  -- named NUMBER for the start; decided by Claude 2026-12-03, pending Meng's
+  -- review.)
   startIsNumber <- speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t number))
-  dated <- if startIsNumber
+  startIsDate <- if startIsNumber
     then pure False
     else speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t date))
+  dated <- if
+    | startIsNumber -> pure False
+    | startIsDate   -> pure True
+    | null evs      -> pure False
+    | otherwise     -> speculate $ local (\ env -> env {datedTraceList = True}) $
+        True <$ traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
   rt <- if dated
     -- the start's own node records that the trace is dated: the evaluator,
     -- `l4 lts` and `l4 explore` read it there ('L4.Instant.isDatedStart')

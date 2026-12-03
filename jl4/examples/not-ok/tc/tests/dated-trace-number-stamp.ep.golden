@@ -25,3 +25,9 @@ GIVETH A DEONTIC Person Action
 -- a date stamp on a number trace: today's error, unchanged
 #TRACE `pay` AT 0 WITH
   PARTY Buyer DOES pay 100 AT (YMD 2026 6 8)
+
+-- a typo inside a DATE start, with DATE stamps: the one error is the typo,
+-- not one more for each stamp
+#TRACE `pay` AT (YMD 2026 6 junee) WITH
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 3)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 4)
