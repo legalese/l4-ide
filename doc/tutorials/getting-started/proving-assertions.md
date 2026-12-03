@@ -20,8 +20,8 @@ The mistakes that matter are the ones at an input nobody wrote down: a boundary,
 
 So write the assertion about _any_ price, by making the price an `ASSUME`.
 An `ASSUME` gives a name and a type to a fact whose value is not given: here, the price paid, whatever it is.
-Today, write an input that the file leaves open as an `ASSUME`: it is how `main` does it now, and it is being replaced, so the way you write the open input will change.
-`l4 prove` works with what `main` has now, and the examples on this page will change with it.
+`ASSUME` is how L4 writes an input that a file leaves open today, and it is being replaced, so the way you write that input will change.
+`l4 prove` works with what exists now, and the examples on this page will change with it.
 Take the file `refund-example.l4`:
 
 ```l4
@@ -35,7 +35,7 @@ GIVETH A NUMBER
 `refund for` price MEANS price TIMES 0.9
 ```
 
-and add this line at the end:
+and add this line at the end of your copy:
 
 ```l4
 #ASSERT `refund for` `the price paid` AT MOST `the price paid`
@@ -61,7 +61,7 @@ No solver settles every question, and these two are good at different ones: each
 Install z3 (`brew install z3`, `apt install z3`, or a release from the z3 repository), then:
 
 ```bash
-l4 prove refund.l4
+l4 prove refund-example.l4
 ```
 
 `l4 prove` looks for the solver in `Z3_EXE` if you set that variable, and otherwise for `z3` on your `PATH`.
@@ -73,18 +73,18 @@ Without it, `l4 prove` works as it does with z3 alone; [Two solvers](#two-solver
 A `CVC5_EXE` you set is taken as an instruction, though: if it names a file that does not exist, `l4 prove` stops with status 1, as it does for `Z3_EXE`, even when z3 would have answered everything.
 A cvc5 that is there but cannot be run is treated as absent, and the last line of the report says why.
 
-Here is the report for `refund.l4`, which is `refund-example.l4` with the assertion above and then a second one, each after a blank line, that says the same thing for a price that is not negative:
+Here is the report for `refund-example.l4` with the assertion above added and then a second one, each after a blank line, that says the same thing for a price that is not negative:
 
 ```l4
 #ASSERT `the price paid` AT LEAST 0 IMPLIES `refund for` `the price paid` AT MOST `the price paid`
 ```
 
 ```
-l4 prove: refund.l4
-  refuted  refund.l4:10:1-63  #ASSERT (`refund for` OF `the price paid`) AT MOST `the price paid`
+l4 prove: refund-example.l4
+  refuted  refund-example.l4:10:1-63  #ASSERT (`refund for` OF `the price paid`) AT MOST `the price paid`
       counterexample: the price paid = -1
       the evaluator agrees: the assertion is FALSE there
-  proved   refund.l4:12:1-99  #ASSERT (`the price paid` AT LEAST 0) IMPLIES ((`refund for` OF `the price paid`) AT MOST `the price paid`)  (the evaluator agreed at 15 sample points)
+  proved   refund-example.l4:12:1-99  #ASSERT (`the price paid` AT LEAST 0) IMPLIES ((`refund for` OF `the price paid`) AT MOST `the price paid`)  (the evaluator agreed at 15 sample points)
 coverage: 2 #ASSERT: 0 decided by evaluation, not re-proved; 2 obligations: 1 proved, 1 refuted, 0 unknown
 not attempted: well-definedness obligations that no #ASSERT asks for; #ASSERTs in imported files
 solver: Z3 version 4.16.0 - 64 bit
@@ -125,8 +125,8 @@ An `#ASSERT` that reads an `ASSUME` says something about every value the `ASSUME
 It does not always stop, though.
 A `CONSIDER` that has an `OTHERWISE` arm takes that arm when the thing it looks at is an `ASSUME`, as if the value were a choice that none of the `WHEN` arms names, and the assertion comes out `TRUE` or `FALSE` from a value nobody gave.
 `ROUND` of an `ASSUME` stops with an internal error instead.
-Both are described in [smucclaw/l4-ide#1135](https://github.com/smucclaw/l4-ide/issues/1135), a fault of the evaluator on `main`.
-(An equality with the `ASSUME` on its right, `5 EQUALS x`, is neither stuck nor in that issue: it is reported as an equality that cannot be checked.)
+Both are described in [smucclaw/l4-ide#1135](https://github.com/smucclaw/l4-ide/issues/1135), a fault in L4's evaluator.
+(A third case, not in that issue: an equality with the `ASSUME` on its right, as in `5 EQUALS x`, is reported by `l4 run` as an equality on types that do not support it.)
 The editor shows the same evaluator answers as `l4 run`, so the answer it shows beside such an `#ASSERT` is no better than `l4 run`'s here.
 So `l4 prove` does not take `l4 run`'s word for any assertion that reads an `ASSUME`, even when it has an answer: it sends it to the solver, and checks what the solver says against the evaluator at real values.
 It also sends an assertion such as `TRUE OR x EQUALS 1`, whose answer does not depend on `x`, and proves it.
@@ -168,9 +168,9 @@ So `l4 prove rules.l4 && l4 deploy rules.l4` stops at an assertion that is refut
 ### Seeing what was sent to the solver
 
 `l4 prove FILE --emit-smt DIR` writes the formula for each assertion to `DIR`, one `.smt2` file each, and stops without running a solver.
-Each file is named after the source file and the assertion's line and column (`refund-10-1.smt2`), starts with a comment naming the assertion's position, and is the same text, byte for byte, that `l4 prove` gives each solver when it does run one, so any other solver can be given exactly the same question.
-The name carries only the file's base name, so give each source file its own `DIR`: a second run over another `refund.l4` would overwrite the first run's files.
-Within one run, two scripts that would land on one name stop the run with an error and write neither.
+Each file is named after the source file and the assertion's line and column (`refund-example-10-1.smt2`), starts with a comment naming the assertion's position, and is the same text, byte for byte, that `l4 prove` gives each solver when it does run one, so any other solver can be given exactly the same question.
+The name carries only the file's base name, so give each source file its own `DIR`: a second run over another `refund-example.l4` would overwrite the first run's files.
+Within one run, two formulas that would land on one name stop the run with an error and write neither.
 The files are standard SMT-LIB2, the solvers' common text format; every name from your file is prefixed (`|l4_the price paid|`), so none can collide with a name the solver reserves for itself, such as `pi`.
 
 ---
