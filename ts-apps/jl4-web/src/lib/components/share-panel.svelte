@@ -1,5 +1,10 @@
 <script lang="ts" module>
-  export type ShareStatus = 'closed' | 'working' | 'ready' | 'failed'
+  export type ShareStatus =
+    | 'closed'
+    | 'working'
+    | 'ready'
+    | 'failed'
+    | 'offline'
 </script>
 
 <script lang="ts">
@@ -31,7 +36,7 @@
   let copied = $state(false)
   let arrowRight = $state(0)
 
-  const dismissable = $derived(status === 'ready' || status === 'failed')
+  const dismissable = $derived(status !== 'closed' && status !== 'working')
 
   async function copy() {
     try {
@@ -115,6 +120,14 @@
       <button class="close" onclick={onClose} aria-label="Close">×</button>
     </div>
     <button class="action" onclick={onRetry}>Try again</button>
+  {:else if status === 'offline'}
+    <div class="heading">
+      <!-- The page makes the link once the connection is back -->
+      <p aria-live="polite">
+        You’re offline. The link is made when you’re back online.
+      </p>
+      <button class="close" onclick={onClose} aria-label="Close">×</button>
+    </div>
   {/if}
   <div
     bind:this={turnstileElement}

@@ -93,6 +93,10 @@
   // and its edits don't replace the program saved in this browser
   const keepsProgram = window.self === window.top
 
+  // Editing and running L4 work offline. Sharing, shared links and the docs
+  // need a connection: offline, they say so and carry on once it's back.
+  let online = $state(navigator.onLine)
+
   // Fetched while the editor loads, so the editor opens with the shared
   // program instead of showing the starter program first
   const sharedProgramId = ownUrl.searchParams.get('id')
@@ -105,6 +109,10 @@
     | { status: 'found'; program: string }
     | { status: 'missing' }
     | { status: 'failed'; reason: string }
+    | { status: 'offline' }
+
+  // Shown while a shared program waits for the connection
+  let sharedProgramToast: number | undefined
 
   async function loadSharedProgram(
     url: string,
@@ -121,7 +129,9 @@
       // Throttled or a server error: keep the id so a reload can retry
       return { status: 'failed', reason: `status ${response.status}` }
     } catch (e) {
-      return { status: 'failed', reason: `${e}` }
+      return navigator.onLine
+        ? { status: 'failed', reason: `${e}` }
+        : { status: 'offline' }
     }
   }
 
@@ -133,6 +143,11 @@
   let showSidebar = $state(false)
   // The docs iframe stays mounted once opened, so reopening keeps the reader's place
   let docsOpened = $state(false)
+  // Offline, the sidebar says so instead of showing the browser's error page
+  let docsFrameMounted = $state(false)
+  $effect(() => {
+    if (docsOpened && online) docsFrameMounted = true
+  })
   let docsFrame: HTMLIFrameElement | undefined = $state(undefined)
   let showVisualizer = $state(false)
   let rightPaneView: 'ladder' | 'inspector' = $state('ladder')
@@ -559,6 +574,11 @@
           `could not load session ${sharedProgramId}, ${shared.reason}`
         )
         toast.push('Could not load the shared program. Reload to try again.')
+      } else if (shared?.status === 'offline') {
+        sharedProgramToast = toast.push(
+          'You’re offline, so the shared program can’t open yet. It opens when you’re back online.',
+          { initial: 0 }
+        )
       }
 
       if (programParam) {
@@ -915,7 +935,7 @@
   // Most of a share's wait is the Turnstile check, so it starts when the
   // pointer reaches Share (or Share gets focus) rather than on the click
   function warmUpShare() {
-    if (turnstileSiteKey) {
+    if (turnstileSiteKey && navigator.onLine) {
       warmUpTurnstileToken(turnstileSiteKey, turnstileHost())
     }
   }
@@ -930,10 +950,14 @@
   }
 
   async function handleShare() {
+    if (!navigator.onLine) {
+      shareStatus = 'offline'
+      return
+    }
     shareStatus = 'working'
     const sessionId = await handlePersist()
     if (!sessionId) {
-      shareStatus = 'failed'
+      shareStatus = navigator.onLine ? 'failed' : 'offline'
       return
     }
     shareLink = `${window.location.origin}${window.location.pathname}?id=${sessionId}`
@@ -948,6 +972,37 @@
           text: 'L4 document',
         })
         .catch(() => {})
+    }
+  }
+
+  function handleOnline() {
+    online = true
+    // The panel still open means the share is still wanted
+    if (shareStatus === 'offline') handleShare()
+    if (sharedProgramToast !== undefined) openWaitingSharedProgram()
+  }
+
+  // A shared link opened offline: once the connection is back, its program
+  // replaces what's in the editor as an edit, so undo brings that back
+  async function openWaitingSharedProgram() {
+    const waitingToast = sharedProgramToast
+    if (!sessionUrl || !sharedProgramId || waitingToast === undefined) return
+    sharedProgramToast = undefined
+    const shared = await loadSharedProgram(sessionUrl, sharedProgramId)
+    if (shared.status === 'offline') {
+      sharedProgramToast = waitingToast
+      return
+    }
+    toast.pop(waitingToast)
+    if (shared.status === 'found') {
+      openProgram(
+        shared.program,
+        'Opened the shared program. Undo brings back your program.'
+      )
+    } else if (shared.status === 'missing') {
+      toast.push('The shared program could not be found.')
+    } else {
+      toast.push('Could not load the shared program. Reload to try again.')
     }
   }
 
@@ -1010,16 +1065,18 @@
       event.data?.type === 'l4-open-program' &&
       typeof event.data.program === 'string'
     ) {
-      openDocsExample(event.data.program)
+      openProgram(event.data.program, EXAMPLE_OPENED)
     }
   }
 
-  function openDocsExample(program: string) {
+  const EXAMPLE_OPENED = 'Opened the example. Undo brings back your program.'
+
+  function openProgram(program: string, message: string) {
     const model = editor?.getModel()
     if (!editor || !model) return
     // An edit rather than setValue, so undo brings back the previous program
     editor.pushUndoStop()
-    editor.executeEdits('docs-example', [
+    editor.executeEdits('open-program', [
       { range: model.getFullModelRange(), text: program },
     ])
     editor.pushUndoStop()
@@ -1030,9 +1087,7 @@
     if (window.matchMedia('(max-width: 1023px)').matches) {
       showSidebar = false
     }
-    toast.push('Opened the example. Undo brings back your program.', {
-      duration: 6000,
-    })
+    toast.push(message, { duration: 6000 })
   }
 
   // A program too long for an 8 KB URL limit comes in the fragment,
@@ -1062,7 +1117,7 @@
     const program = programFromFragment(new URL(window.location.href))
     if (program === undefined) return
     clearProgramFragment()
-    openDocsExample(program)
+    openProgram(program, EXAMPLE_OPENED)
   }
 
   function handleLoadFile() {
@@ -1183,7 +1238,12 @@
   }
 </script>
 
-<svelte:window onmessage={handleDocsMessage} onhashchange={handleHashChange} />
+<svelte:window
+  onmessage={handleDocsMessage}
+  onhashchange={handleHashChange}
+  ononline={handleOnline}
+  onoffline={() => (online = false)}
+/>
 <svelte:document onvisibilitychange={handleVisibilityChange} />
 
 {#if showFrame}
@@ -1191,6 +1251,15 @@
     <div>
       <h3>L4 Editor</h3>
     </div>
+    {#if !online}
+      <span
+        class="offline-badge"
+        role="status"
+        title="Editing and running L4 still work. Sharing and the docs need a connection."
+      >
+        You’re offline
+      </span>
+    {/if}
     {#if showDocsToggle}
       <button
         class="fab fab-sidebar {showSidebar ? 'open' : ''}"
@@ -1394,15 +1463,21 @@
   </div>
   {#if showDocsToggle && docsOpened}
     <div class="sidebar" class:hidden-pane={!showSidebar}>
-      <!-- No allow-top-navigation: the docs can't navigate the editor away -->
-      <iframe
-        bind:this={docsFrame}
-        class="docs-frame"
-        src={docsUrl}
-        title="L4 documentation"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-        referrerpolicy="strict-origin-when-cross-origin"
-      ></iframe>
+      {#if docsFrameMounted}
+        <!-- No allow-top-navigation: the docs can't navigate the editor away -->
+        <iframe
+          bind:this={docsFrame}
+          class="docs-frame"
+          src={docsUrl}
+          title="L4 documentation"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+          referrerpolicy="strict-origin-when-cross-origin"
+        ></iframe>
+      {:else}
+        <p class="docs-offline">
+          You’re offline. The documentation opens when you’re back online.
+        </p>
+      {/if}
     </div>
   {/if}
   <div class="panes" class:with-sidebar={showSidebar}>
@@ -1519,6 +1594,14 @@
   .spacer {
     flex: 1;
   }
+  .offline-badge {
+    padding: 0.15em 0.65em;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    background: #f3f2f1;
+    border: 1px solid rgba(30, 29, 28, 0.2);
+    border-radius: 999px;
+  }
   :root {
     --sidebar-width: max(30%, 380px);
   }
@@ -1536,6 +1619,12 @@
     width: 100%;
     height: 100%;
     border: none;
+  }
+  .docs-offline {
+    margin: 1.5em;
+    font-family: 'Merriweather', Times, serif;
+    font-size: 0.85rem;
+    color: rgba(30, 29, 28, 0.7);
   }
   .panes {
     position: absolute;
