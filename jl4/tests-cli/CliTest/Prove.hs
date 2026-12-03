@@ -572,6 +572,11 @@ spec bin = describe "l4 prove" $ do
       ls `shouldContain` ["WHAT A VERDICT MEANS, AND WHAT IT DOES NOT"]
       ls `shouldContain` ["  Every #ASSERT that reads an ASSUME is sent to the solver: it states"]
 
+    it "gives exit status 0 as the page does: nothing refuted, unknown or in defect" $ do
+      Output _ help _ <- runL4 bin ["prove", "--help"]
+      help `shouldSatisfy` ("0 nothing refuted, unknown or in defect" `isInfixOf`)
+      help `shouldNotSatisfy` ("0 every obligation proved" `isInfixOf`)
+
     it "names the line of the report that lists what was not attempted, as the report spells it" $ withZ3 $ do
       Output _ help _ <- runL4 bin ["prove", "--help"]
       Output _ report _ <- runL4 bin ["prove", numbersFixture]
