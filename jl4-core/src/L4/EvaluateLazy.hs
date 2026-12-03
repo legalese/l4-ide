@@ -597,15 +597,15 @@ nfDirectiveWith withSteps (MkEvalDirective r traced assertKind expr env clk) = w
   -- Time Units U4 (D5): a dated trace's result also carries a copy for the
   -- text printers, its residual's edges made absolute. Built after
   -- everything above has been read, so nothing it does reaches the result.
-  datedPart <- case clk of
-    NumberClock -> pure Nothing
+  (datedPart, startNote) <- case clk of
+    NumberClock -> pure (Nothing, [])
     DatedClock  -> do
-      (shown, clockAt) <- case v' of
+      (shown, clockAt, unread) <- case v' of
         Reduction (Reduced nfv) -> datedDisplayResidual nfv
-        _                       -> pure (Nothing, Nothing)
+        _                       -> pure (Nothing, Nothing, Nothing)
       putTemporalContext ambientCtx
-      pure (Just (MkDatedDisplay shown clockAt))
-  pure (MkEvalDirectiveResult r v' finalTrace directiveLedger directiveNotes directivePresumed datedPart, steps)
+      pure (Just (MkDatedDisplay shown clockAt), maybe [] (pure . unknownStartNote) unread)
+  pure (MkEvalDirectiveResult r v' finalTrace directiveLedger (directiveNotes <> startNote) directivePresumed datedPart, steps)
   where
     captureSteps :: Eval a -> Eval (a, [DeonticStep])
     captureSteps m
@@ -726,6 +726,16 @@ data EvalDirectiveResult =
     }
   deriving stock (Generic, Show)
   deriving anyclass NFData
+
+-- | The note a dated trace's result carries when an obligation's clock could
+-- not be read ('datedDisplayResidual'), so that a residual printed in days
+-- from an unknown start says why it shows no dates (Time Units U4; decided
+-- by Claude 2026-12-03, pending Meng's review).
+unknownStartNote :: Text -> Text
+unknownStartNote why =
+  "This #TRACE starts at a date that could not be worked out here, so the"
+  <> " deadlines in its result count, in days, from that start, and are not"
+  <> " printed as dates: " <> why
 
 -- | What printing a dated trace's result needs beyond the value itself.
 data DatedDisplay = MkDatedDisplay
@@ -1072,20 +1082,27 @@ prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = pr
 --
 -- Beside the copy, the latest clock any obligation of the residual stands
 -- at ('DatedDisplay.displayClock'), read after the edges, which have forced
--- each clock already, and inside the same sandbox.
-datedDisplayResidual :: NF -> Eval (Maybe NF, Maybe Rational)
+-- each clock already, and inside the same sandbox; and, when an
+-- obligation's clock could not be read at all, why not. That happens when
+-- the start cannot be worked out (a section GIVEN has no value when a trace
+-- runs) and no event forced it, so the run did not stop: the obligation
+-- then prints as the machine left it, relative, and the caller says why in
+-- a note ('unknownStartNote'), so the fallback is not silent.
+datedDisplayResidual :: NF -> Eval (Maybe NF, Maybe Rational, Maybe Text)
 datedDisplayResidual = \ case
   MkNF v | datedShape v -> do
     notesRef    <- asks (.notes)
     presumedRef <- asks (.presumed)
     notes0    <- liftIO (readIORef notesRef)
     presumed0 <- liftIO (readIORef presumedRef)
-    shown <- displayValue v
+    unreadRef <- liftIO (newIORef Nothing)
+    shown <- displayValue unreadRef v
     clockAt <- latestClock v
+    unread <- liftIO (readIORef unreadRef)
     liftIO (writeIORef notesRef notes0)
     liftIO (writeIORef presumedRef presumed0)
-    pure (Just (MkNF shown), clockAt)
-  _ -> pure (Nothing, Nothing)
+    pure (Just (MkNF shown), clockAt, unread)
+  _ -> pure (Nothing, Nothing, Nothing)
   where
     latestClock :: Value NF -> Eval (Maybe Rational)
     latestClock = \ case
@@ -1106,12 +1123,14 @@ datedDisplayResidual = \ case
       ValBreached {}   -> True
       _                -> False
 
-    displayValue :: Value NF -> Eval (Value NF)
-    displayValue = \ case
+    displayValue :: IORef (Maybe Text) -> Value NF -> Eval (Value NF)
+    displayValue unreadRef = \ case
       ValObligation env p a o t f l
-        | Just clockRef <- Map.lookup lifecycleClockUnique env -> instantOfRef clockRef >>= \ case
-            Nothing -> pure (ValObligation env p a o t f l)
-            Just clock -> do
+        | Just clockRef <- Map.lookup lifecycleClockUnique env -> instantOfRefWhy clockRef >>= \ case
+            Left why -> do
+              liftIO (modifyIORef' unreadRef (Just . fromMaybe why))
+              pure (ValObligation env p a o t f l)
+            Right clock -> do
               opening <- openingAt env clock o
               closing <- closingAt env clock o opening t
               -- both edges, or neither: a dated edge beside one the machine
@@ -1131,7 +1150,7 @@ datedDisplayResidual = \ case
                       t' = maybe t (Right . instantValue) close
                   in ValObligation env p a o' t' f l
                 _ -> ValObligation env p a o t f l
-      ValROp env op l r -> ValROp env op <$> traverse displayValue l <*> traverse displayValue r
+      ValROp env op l r -> ValROp env op <$> traverse (displayValue unreadRef) l <*> traverse (displayValue unreadRef) r
       v -> pure v
 
     -- The opening's absolute instant: @Just Nothing@ when there is no
@@ -1206,9 +1225,14 @@ datedDisplayResidual = \ case
         Nothing -> Nothing
 
     instantOfRef :: Reference -> Eval (Maybe Rational)
-    instantOfRef r = tryEval (runConfig (EvalRefMachine r)) >>= pure . \ case
-      Right w -> either (const Nothing) Just (anchorInstant w)
-      Left _  -> Nothing
+    instantOfRef r = either (const Nothing) Just <$> instantOfRefWhy r
+
+    -- the same, with the reason when it cannot be read, as the run would
+    -- have said it, on one line
+    instantOfRefWhy :: Reference -> Eval (Either Text Rational)
+    instantOfRefWhy r = tryEval (runConfig (EvalRefMachine r)) >>= pure . \ case
+      Right w  -> anchorInstant w
+      Left exc -> Left (Text.unwords (concatMap Text.words (prettyEvalException exc)))
 
     evalIn :: Environment -> Expr Resolved -> Eval (Maybe WHNF)
     evalIn env e = either (const Nothing) Just <$> tryEval (runConfig (ForwardMachine env e))

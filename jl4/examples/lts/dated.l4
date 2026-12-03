@@ -41,3 +41,14 @@ GIVETH A DEONTIC Person Action
   PARTY Buyer MUST pay 100 BEFORE (YMD 2026 6 30)
 
 #TRACE `by june` AT (YMD 2026 6 1) WITH
+
+-- A start that cannot be worked out (a section GIVEN has no value when a
+-- trace runs): the list counts each instant from "the start", and the JSON
+-- clock is null. A BEFORE date needs no start, so the tick past it is still
+-- dated; the line owed gives the BEFORE as written.
+§ `Terms`
+    GIVEN `contract start` IS A DATE
+
+#TRACE `sale` AT `contract start` WITH
+
+#TRACE `by june` AT `contract start` WITH

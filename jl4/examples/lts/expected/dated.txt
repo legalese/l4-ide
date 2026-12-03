@@ -60,3 +60,41 @@ sale — after 2 events, the clock stands at 2026-07-01, Wednesday (the #TRACE o
 
   Steps, in order:
     at —: Buyer (as written; not yet resolved) MUST — no more events; still waiting
+
+sale — before anything has happened, the clock stands at the start, a date this list could not work out (the #TRACE on line 52)
+  Standing: in progress.
+
+  Owed now:
+    - Seller MUST deliver — due within 30 from now
+
+  What could not be tried:
+    - Seller does deliver now (at the start) — I could not continue evaluating, because I needed to know the value of
+  `contract start`
+but it is an assumed term.
+    - nothing happens by 30 after the start (the clock reaches 31 after the start) — I could not continue evaluating, because I needed to know the value of
+  `contract start`
+but it is an assumed term.
+
+  Next deadline: not known here — Seller: deliver has a deadline this list could not work out
+
+  Steps, in order:
+    at —: Seller (as written; not yet resolved) MUST — no more events; still waiting
+
+`by june` — before anything has happened, the clock stands at the start, a date this list could not work out (the #TRACE on line 54)
+  Standing: in progress.
+
+  Owed now:
+    - Buyer MUST pay OF 100 — due BEFORE YMD OF 2026, 6, 30
+
+  What could not be tried:
+    - Buyer does pay OF 100 now (at the start) — I could not continue evaluating, because I needed to know the value of
+  `contract start`
+but it is an assumed term.
+    - nothing happens by 2026-06-30, Tuesday (the clock reaches 2026-07-01, Wednesday) — I could not continue evaluating, because I needed to know the value of
+  `contract start`
+but it is an assumed term.
+
+  Next deadline: not known here — Buyer: pay OF 100 has a deadline this list could not work out
+
+  Steps, in order:
+    at —: Buyer (as written; not yet resolved) MUST — no more events; still waiting

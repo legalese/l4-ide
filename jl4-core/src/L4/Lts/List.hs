@@ -106,6 +106,10 @@ data TraceReport = MkTraceReport
     -- ^ how the text report prints an instant: as a date on a dated trace
     -- (Time Units U4), as the number it is otherwise. The JSON report
     -- prints numbers either way
+  , rpClockKnown :: !Bool
+    -- ^ 'False' on a dated trace whose start could not be worked out and no
+    -- event dates ('L4.Lts.WhatIf.posClockKnown'): the text report then
+    -- counts every instant from "the start"
   , rpStanding :: !Standing
   , rpOwed     :: ![NormPlacement]
     -- ^ the marking: empty when the contract has ended
@@ -164,6 +168,7 @@ reportFrom tr es =
     , rpEvents   = map (Text.unwords . Text.words . prettyLayout) tr.trEvents
     , rpClock    = pos.posClock
     , rpInstants = if isDatedStart tr.trStart then DatedClock else NumberClock
+    , rpClockKnown = pos.posClockKnown
     , rpStanding = standing
     , rpOwed     = case standing of
         InProgress -> pos.posMarking
@@ -246,11 +251,27 @@ renderReport withSteps rp = Text.unlines $
             [] -> "before anything has happened"
             es -> "after " <> count (length es) "event")
       <> ", the clock stands at " <> inst rp.rpClock
+      <> (if startUnknown then ", a date this list could not work out" else "")
       <> maybe "" (\ l -> " (the #TRACE on line " <> textShow l <> ")") rp.rpLine
 
     -- an instant on the contract clock; a duration ("5 from now") stays a
-    -- number on every trace
-    inst = renderInstant rp.rpInstants
+    -- number on every trace. On a dated trace whose start could not be
+    -- worked out, the clock is 0, standing for that start: an instant
+    -- counted from it is named by how far after the start it falls, and an
+    -- absolute one (a BEFORE date, which needs no start) is still a date.
+    -- The two are told apart by size: a date's serial is at least 365
+    -- (1 January of the year 1), and every date a contract names is far
+    -- above a century of days, which no count from a start reaches unless
+    -- the contract counts more than a century (decided by Claude 2026-12-03,
+    -- pending Meng's review)
+    inst
+      | startUnknown = fromTheStart
+      | otherwise = renderInstant rp.rpInstants
+    fromTheStart t
+      | t == 0 = "the start"
+      | t < 36525 = prettyRatio t <> " after the start"
+      | otherwise = renderInstant rp.rpInstants t
+    startUnknown = rp.rpInstants == DatedClock && not rp.rpClockKnown
 
     standingLine = case rp.rpStanding of
       InProgress     -> "Standing: in progress."
@@ -708,7 +729,7 @@ reportJson withSteps rp = Aeson.object $
   , "contract"   .= rp.rpContract
   , "line"       .= rp.rpLine
   , "events"     .= rp.rpEvents
-  , "clock"      .= ratio rp.rpClock
+  , "clock"      .= (if rp.rpClockKnown then Just (ratio rp.rpClock) else Nothing)
   , "standing"   .= standingJson rp.rpStanding
   , "owed"       .= map (placementJson rp.rpDeadlines rp.rpActions rp.rpClock) rp.rpOwed
   , "discharging" .= [ candidateJson o | o <- rp.rpEnabled, Discharging <- [o.ocVerdict] ]

@@ -369,5 +369,149 @@
       }
     ],
     "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": null,
+    "contract": "sale",
+    "deadlineNotKnown": [
+      {
+        "action": "deliver",
+        "modal": "MUST",
+        "party": "Seller"
+      }
+    ],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 52,
+    "nextDeadline": null,
+    "owed": [
+      {
+        "action": "deliver",
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Seller"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Seller"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "deliver",
+          "at": 0,
+          "kind": "act",
+          "party": "Seller"
+        },
+        "why": "I could not continue evaluating, because I needed to know the value of\n  `contract start`\nbut it is an assumed term."
+      },
+      {
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "deliver",
+              "modal": "MUST",
+              "party": "Seller"
+            }
+          ]
+        },
+        "why": "I could not continue evaluating, because I needed to know the value of\n  `contract start`\nbut it is an assumed term."
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": null,
+    "contract": "`by june`",
+    "deadlineNotKnown": [
+      {
+        "action": "pay OF 100",
+        "modal": "MUST",
+        "party": "Buyer"
+      }
+    ],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 54,
+    "nextDeadline": null,
+    "owed": [
+      {
+        "action": "pay OF 100",
+        "dueBefore": "YMD OF 2026, 6, 30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "pay OF 100",
+          "at": 0,
+          "kind": "act",
+          "party": "Buyer"
+        },
+        "why": "I could not continue evaluating, because I needed to know the value of\n  `contract start`\nbut it is an assumed term."
+      },
+      {
+        "event": {
+          "at": 740162,
+          "deadline": 740161,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 100",
+              "modal": "MUST",
+              "party": "Buyer"
+            }
+          ]
+        },
+        "why": "I could not continue evaluating, because I needed to know the value of\n  `contract start`\nbut it is an assumed term."
+      }
+    ]
   }
 ]

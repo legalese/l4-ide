@@ -168,3 +168,14 @@ GIVETH A DEONTIC Signer Signing
   PARTY bob   DOES Sign bob   AT (YMD 2026 6 3)
   PARTY carol DOES Sign carol AT (YMD 2026 6 9)
   PARTY Landlord DOES Keys AT (YMD 2026 6 16)
+
+-- A start that cannot be worked out: a section GIVEN has no value when a
+-- trace runs. With no event nothing needs it, so the run does not stop; the
+-- deadline is printed as the days it counts from that start, WITHIN 14, and
+-- a note says why there is no date. (With an event the run would stop and
+-- name `contract start`; that trace is left out of this file, whose every
+-- trace must run.)
+§ `Terms`
+    GIVEN `contract start` IS A DATE
+
+#TRACE `pay in a fortnight` AT `contract start` WITH

@@ -461,6 +461,11 @@ data Position = MkPosition
   , posClock    :: !Rational
     -- ^ the stamp of the last event scrutinised (else the @AT@): the clock
     -- every 'Remaining' countdown in the marking counts from
+  , posClockKnown :: !Bool
+    -- ^ 'False' only on a dated trace (Time Units U4) that nothing dates: no
+    -- event was taken and its start could not be worked out (a section
+    -- GIVEN has no value when a trace runs). 'posClock' is then 0, standing
+    -- for that start, and every instant counts from it
   , posPending :: ![Pending]
     -- ^ what a BREACHED position is still waiting on, which its own residual
     -- no longer says ('carryBreach'); empty for every other position
@@ -623,6 +628,7 @@ positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, steps) ->
       , posClock    = case fromMaybe (literalStamps <> loggedClocks) datedStamps of
           [] -> 0
           stamps -> maximum stamps
+      , posClockKnown = maybe True (not . null) datedStamps
       , posPending  = []
       , posUnread   = []
       , posReplayScope = Map.keysSet topLevel <> Map.keysSet rig.rigEnv
