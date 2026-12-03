@@ -36,7 +36,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
-  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture :: FilePath
+  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -65,13 +65,16 @@ typecheckErrorFixture = fixtureDir </> "typecheck-error.l4"
 cleanFixture         = fixtureDir </> "clean.l4"
 nestedDeepFixture    = fixtureDir </> "prove" </> "nested-deep.l4"
 noValuesFixture      = fixtureDir </> "prove" </> "no-values.l4"
+dupFieldFixture      = fixtureDir </> "prove" </> "dup-field.l4"
+sameFieldFixture     = fixtureDir </> "prove" </> "same-field" </> "main.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
-           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture
+           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture
+           , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -457,6 +460,21 @@ spec bin = describe "l4 prove" $ do
     Output code sout _ <- runL4 bin ["prove", typecheckErrorFixture]
     code `shouldBe` ExitFailure 1
     sout `shouldNotSatisfy` ("coverage:" `isInfixOf`)
+
+  -- A field's selector is a symbol of its own, one for each definition of a
+  -- field, whatever its name; two of one name were once one symbol, and the
+  -- run was reported as an ENCODING DEFECT before any solver saw it.
+  describe "the names of fields in the script" $ do
+    it "gives two constructors of one type that share a field name a selector each" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", dupFieldFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 10 sout `shouldBe` "proved"
+
+    it "gives two imported types of one name, each with a field of one name, a selector each" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", sameFieldFixture]
+      code `shouldBe` ExitFailure 2
+      verdictOf 10 sout `shouldBe` "refuted"
+      unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
 
   describe "the check of a proof" $ do
     it "asks the evaluator at values of a record nested three deep, and not at none" $ withZ3 $ do
