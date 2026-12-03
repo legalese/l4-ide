@@ -270,7 +270,7 @@ spec bin = describe "l4 prove" $ do
     Output code sout _ <- runL4 bin ["prove", defectFixture]
     code `shouldBe` ExitFailure 4
     verdictOf 17 sout `shouldBe` "ENCODING"
-    unwords (rowFor 17 sout) `shouldSatisfy` ("fails at p = 0, but the evaluator says it holds there" `isInfixOf`)
+    unwords (rowFor 17 sout) `shouldSatisfy` ("counted the assertion as undefined at p = 0, but the evaluator says it holds there" `isInfixOf`)
 
   -- Soundness: a guard such as ISINTEGER is a hypothesis of its own
   -- obligation and never changes a NUMBER's sort, or the unguarded assertion
@@ -725,14 +725,14 @@ spec bin = describe "l4 prove" $ do
       withStubSolvers [("z3", stubUnsat)] \dir env -> do
         Output code sout _ <- runL4WithEnv (Just env) bin ["prove", noValuesFixture]
         code `shouldBe` ExitFailure 3
-        verdictOf 9 sout `shouldBe` "unknown"
-        unwords (rowFor 9 sout) `shouldSatisfy` ("the type `Forever` has no values that can be built" `isInfixOf`)
+        verdictOf 10 sout `shouldBe` "unknown"
+        unwords (rowFor 10 sout) `shouldSatisfy` ("the type `Forever` contains itself and has no other form, which the solver cannot represent" `isInfixOf`)
         wasAsked dir "z3" `shouldReturn` False
 
     it "gives the same answer with the real solver, where it used to be an ENCODING DEFECT" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", noValuesFixture]
       code `shouldBe` ExitFailure 3
-      verdictOf 9 sout `shouldBe` "unknown"
+      verdictOf 10 sout `shouldBe` "unknown"
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
     -- a type with no values held in a field of one that has some: z3 rejects the
@@ -740,8 +740,8 @@ spec bin = describe "l4 prove" $ do
     it "refuses a type with no values held in a field of a type that has values, as unknown" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", noValueFieldFixture]
       code `shouldBe` ExitFailure 3
-      verdictOf 15 sout `shouldBe` "unknown"
-      unwords (rowFor 15 sout) `shouldSatisfy` ("the type `Loop` has no values that can be built" `isInfixOf`)
+      verdictOf 17 sout `shouldBe` "unknown"
+      unwords (rowFor 17 sout) `shouldSatisfy` ("the type `Loop` contains itself and has no other form, which the solver cannot represent" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
     it "reports as refuted, with a note, and as an ENCODING DEFECT, the two assertions that a record read whole turns the wrong way" $ withZ3 $ do
@@ -750,7 +750,7 @@ spec bin = describe "l4 prove" $ do
       verdictOf 16 sout `shouldBe` "refuted"
       unwords (rowFor 16 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
       verdictOf 19 sout `shouldBe` "ENCODING"
-      unwords (rowFor 19 sout) `shouldSatisfy` ("the evaluator says it holds there" `isInfixOf`)
+      unwords (rowFor 19 sout) `shouldSatisfy` ("the solver counted the assertion as undefined at x = 0, but the evaluator says it holds there" `isInfixOf`)
 
   secondSolverSpec bin
 

@@ -264,7 +264,7 @@ lowerObligation env goal = do
         [] -> "?"
   case uninhabitedTypes st.lsTypes of
     [] -> pure ()
-    (u : _) -> Left ("the type `" <> typeName u <> "` has no values that can be built (it contains itself and has no other form), so there is nothing to prove over")
+    (u : _) -> Left ("the type `" <> typeName u <> "` contains itself and has no other form, which the solver cannot represent, so l4 prove does not try")
   when (exceedsAtoms commands) $ Left tooLarge
   pure Obligation
     { obCommands  = commands

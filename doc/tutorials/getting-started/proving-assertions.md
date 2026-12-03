@@ -116,7 +116,7 @@ Each `#ASSERT` gets one line.
   Then report it, with the file, at [smucclaw/l4-ide](https://github.com/smucclaw/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
   The other assertions in the file keep the verdicts they were given.
 
-The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (an assertion sent to the solver is called an _obligation_ there); what was not attempted; and the version of each solver that was asked.
+The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (an assertion that reads an `ASSUME` and so is not decided by the evaluator is called an _obligation_ there, whether or not it could be sent to the solver: one that is out of fragment is counted as an unknown obligation); what was not attempted; and the version of each solver that was asked.
 
 ### Every assertion that reads an ASSUME is sent to the solver
 
@@ -196,19 +196,25 @@ These are stated here because you would otherwise find them out from a wrong con
 - **Only this file's assertions.** The `#ASSERT`s of imported files are not attempted, and neither are `#ASSERT REFUSED` lines.
 - **Rules from other files are followed but not pre-checked.** A safety check that runs before the solver (for side effects, refusals, recursion and the like) sees only the file you named; when a proof relies on rules from an imported file, the report names them.
 - **No time limit on the evaluator.** `--timeout` limits the solvers, not the evaluator, which is run at up to 64 values to check a proof and once at each counterexample.
-  A rule that never finishes at one of those values, a rule that loops, makes `l4 prove` not finish either.
+  A rule that never finishes at one of those values, a rule that loops, makes `l4 prove` not finish either, and the report, which is printed once every assertion has been checked, is then not printed at all: there is no row for any assertion in that file.
 - **A counterexample that needs an irrational number** (for `x TIMES x EQUALS 2`, say) cannot be given as an L4 value, so the verdict is `unknown (model value not a rational: …)`, even though the assertion is refutable.
 - **Arithmetic that multiplies two unknowns together** is harder for any solver; z3 often still decides it, cvc5 sometimes decides what z3 cannot, and when neither does the verdict is `unknown` with that reason.
 - **cvc5 is a second chance, not a second opinion.** It is not asked to confirm what z3 proved or refuted; the evaluator's checks above are what stand behind every answer.
   And when z3 finds a counterexample that cannot be written as an L4 number (above), cvc5 is not asked for another.
-- **A record is read whole once it is passed to a rule, returned by one, or held inside another record.** L4 looks only at the parts of a record that an assertion uses.
-  Where the record is built in the assertion or in a rule's own body, and a field is read, compared with `EQUALS` or matched by a `CONSIDER`, `l4 prove` does the same.
-  A record passed to another rule, returned by one, or held in a field of another record is treated as raising if any part of it would, even where L4 would never look at that part.
+- **The solver takes a record's definedness as a whole, where L4 reads only the fields it needs.**
+  L4 looks only at the parts of a record that an assertion uses.
+  Where a record is built by one constructor right where a field is read, compared with `EQUALS` or matched by a `CONSIDER`, `l4 prove` does the same.
+  Where it is not, the record is treated as raising if any part of it would, even where L4 would never look at that part.
+  That is so for a record passed to another rule, returned by one, or held in a field of another record, and also for a record built inside the assertion by an `IF`, `BRANCH` or `CONSIDER` and read only in part.
   Every counterexample is run through the evaluator, and the difference shows there.
   If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.
-  If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`, and this is the known case that the `ENCODING DEFECT` entry above means.
+  If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`.
+  Where the solver counted the assertion as undefined, the line says so, and this is the known case that the `ENCODING DEFECT` entry above means, if a record is read whole there.
   Either way it can cost you a verdict but cannot give you a wrong one.
-- **A type with no values** (a record that contains itself and nothing else, even as a field of another type) gives `unknown`: there is nothing to build, so nothing could check a proof over it, and the solver is not asked.
+- **A type that contains itself with no other form** (a record whose only way to be built is from another of itself, even as a field of another type) gives `unknown`, and the solver is not asked: the solver cannot represent such a type, so `l4 prove` does not try.
+  L4 can build a value of such a type, lazily, so it is not a type without values, and a choice that has one in an arm is refused as a whole, though its other options could have been proved over.
+- **A proof about a recursive type covers its finite values.**
+  L4 can also build a value that refers to itself (`DECIDE ring IS Link 1 ring`, for a `Link` that holds the rest of the chain), and a proof does not cover it.
 - **A question that is too large** is `unknown`, with "too large to send to a solver" as the reason.
   A chain of `WHERE` or `LET` names, each built from the one before and used more than once, and `ROUND`s inside `ROUND`s, are each written once and used by name, so they do not do it.
   What does is a question whose full text is enormous, such as comparing with `EQUALS` two records that nest many levels deep and that rules return, where every pair of fields has to be written out.
