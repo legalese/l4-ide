@@ -224,6 +224,12 @@ us or from a wrong answer.
   A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one (the prelude's `TBD` is one).
   That is read off what is written, not worked out from the inputs, so a `REFUSE` on one path only, or one that no input reaches, still declines the rule.
   A rule that `l4 verify` could not read for another reason, such as one that does not return a boolean, is listed with that reason, whether or not it may refuse.
+  **A rule that writes a date with `YMD` from the `daydate` library is declined, even when the date is valid, as `YMD 2026 5 1` is.**
+  `YMD` refuses an out-of-range month or day, such as `YMD 2026 28 7`, and `l4 verify` reads what is written, not what the inputs are, so any rule that reaches `YMD` may refuse.
+  The reason listed for it is then `YMD refused an out-of-range month or day`, beside a date that is plainly in range.
+  The prelude's `TBD` is declined in the same way.
+  The query planners on the `main` branch decline a rule for the same reason (legalese/l4-ide#762).
+  That is how it stands today.
   A declined rule has no finding, so the findings `l4 verify` reports are those of the rules it did analyse, and the exit code is the one a skipped rule gets: 0 unless another rule has a finding.
   Modelling a refusal in the analysis, so that such a rule could be checked instead of declined, is not built.
 - **Order-dependence under lazy `AND` / `OR`**, as above, and no demand order at all under

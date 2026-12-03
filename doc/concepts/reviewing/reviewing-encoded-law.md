@@ -127,6 +127,12 @@ In the JSON report its entry has `"declined": true` and a `refusals` list, and `
 A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one; the prelude's `TBD` is one.
 That is read off what is written, so a `REFUSE` on one path only, or one no input reaches, still declines the rule.
 A rule that `l4 verify` could not read for another reason, such as one that does not return a boolean, is listed with that reason, whether or not it may refuse.
+A rule that writes a date with `YMD` from the `daydate` library is declined, even when the date is valid, as `YMD 2026 5 1` is.
+`YMD` refuses an out-of-range month or day, and `l4 verify` reads what is written, not what the inputs are, so any rule that reaches `YMD` may refuse.
+You will then see `YMD refused an out-of-range month or day` as the reason beside a date that is plainly in range, and the rule gets no check.
+A rule that reaches `TBD`, the prelude's placeholder for a rule not yet written, is declined in the same way.
+The query planners on the `main` branch decline a rule for the same reason.
+That is how it stands today.
 A declined rule has no finding, and it does not change the exit code, any more than a skipped one does: a run that ends `0 finding(s)` with a declined rule in it has not looked at that rule, so read the count as well as the exit code.
 See [`REFUSE`](../../reference/control-flow/REFUSE.md) for what a refusal is.
 
