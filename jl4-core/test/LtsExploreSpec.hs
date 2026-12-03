@@ -1435,6 +1435,17 @@ spec = describe "l4 explore" do
     it "a dated start is read as its serial, and the exploration counts on day numbers" do
       g <- exploreTraced (startedSrc "(DATE_FROM_DMY 1 6 2026)") defaultExploreOptions
       holdsFrom 740132 740135 g
+    it "a dated path pasted back writes its stamps as DATEs, or, with a time of day, on the number scale" do
+      let src = startedSrc "(DATE_FROM_DMY 1 6 2026)"
+      g <- exploreTraced src defaultExploreOptions
+      let dated    = traceText g.gStart "c" [hypotheticalExpr (Tick 740136)]
+          numbered = traceText g.gStart "c" [hypotheticalExpr (Tick (740135 + 1 / 2))]
+      dated `shouldBe` Text.unlines
+        [ "-- c", "#TRACE started AT (DATE_FROM_DMY OF 1, 6, 2026) WITH", "    (WAITUNTIL OF (DATE_FROM_DMY OF 5, 6, 2026))" ]
+      numbered `shouldBe` Text.unlines
+        [ "-- c", "#TRACE started AT 740132 WITH", "    (WAITUNTIL OF 740135.5)" ]
+      forM_ [dated, numbered] \ t ->
+        sourceReplayOf src t >>= either (expectationFailure . Text.unpack) (const (pure ()))
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))
