@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture :: FilePath
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -66,12 +66,13 @@ lazyEqualsFixture    = fixtureDir </> "prove" </> "lazy-equals.l4"
 lazySubpatternFixture = fixtureDir </> "prove" </> "lazy-subpattern.l4"
 raisesFixture        = fixtureDir </> "prove" </> "raises.l4"
 strictRuleFalseFixture = fixtureDir </> "prove" </> "strict-rule-false.l4"
+circularLocalsFixture = fixtureDir </> "prove" </> "circular-locals.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
-           , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture
+           , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -505,6 +506,16 @@ spec bin = describe "l4 prove" $ do
       unwords (rowFor 19 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
       verdictOf 22 sout `shouldBe` "ENCODING"
       unwords (rowFor 22 sout) `shouldSatisfy` ("the evaluator says it holds there" `isInfixOf`)
+
+  describe "what the report says of a rule the safety check refuses" $ do
+    it "says it in the words of a rule author, with no clause code and no name of an evaluator error" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 17 sout `shouldBe` "unknown"
+      let row = unwords (rowFor 17 sout)
+      row `shouldSatisfy` ("out of fragment: the local definitions of a WHERE or LET refer to each other in a circle" `isInfixOf`)
+      row `shouldNotSatisfy` ("L12" `isInfixOf`)
+      row `shouldNotSatisfy` ("BlackholeForced" `isInfixOf`)
 
   secondSolverSpec bin
 

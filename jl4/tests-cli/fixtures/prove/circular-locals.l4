@@ -1,0 +1,17 @@
+-- Two local definitions that refer to each other and are never used. The
+-- safety analysis refuses the rule, and the report says so in plain words (it
+-- once said "out of fragment (L12): ... (BlackholeForced)"). The comparison
+-- with 0 is there so that unstable's evaluator cannot decide the assertion by
+-- itself; it is then an obligation.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`same` n MEANS n
+  WHERE
+    a MEANS b
+    b MEANS a
+
+§ `circular locals`
+    GIVEN x IS A NUMBER
+
+#ASSERT `same` x AT LEAST 0

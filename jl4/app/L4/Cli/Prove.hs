@@ -116,8 +116,8 @@ proveBound =
     , "  Not attempted: the well-definedness obligations R-V2 generates with no"
     , "  #ASSERT (every division, every CONSIDER), the #ASSERTs of imported"
     , "  files, and #ASSERT REFUSED. Decisions in other modules are unfolded"
-    , "  but were not certified by the safety analysis, which sees only this"
-    , "  module; the coverage line names them."
+    , "  but were not covered by the safety check, which reads only this file;"
+    , "  the `not attempted:' line names them."
     , ""
     , "  Two solvers. z3 (Z3_EXE, else z3 on PATH) is asked first. Where it"
     , "  gives no answer (a timeout, or its own unknown), cvc5 (CVC5_EXE, else"
@@ -492,11 +492,28 @@ classify entryUri env outcomes safety mr e = case outcome of
   -- matching branch, and the TOTAL a caller inherits from one), and named
   -- refusals otherwise.
   refusalsIn ob =
-    [ "out of fragment (" <> i.safClause <> "): " <> i.safDetail
+    [ "out of fragment: " <> plainIssue i
     | u <- Set.toList ob.obReached
     , i <- Map.findWithDefault [] u safety
     , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL"]
     ]
+
+-- | What the safety analysis found, in the words of a rule author. The analysis
+-- names its clauses by code and its details by the evaluator's exceptions
+-- (`L12`, `BlackholeForced`), which mean nothing to a reader of a report; the
+-- analysis is shared and keeps those words, so the translation is made here.
+-- A clause not listed already reads plainly (an I/O operation, a REFUSE with its
+-- author's own sentence, the clock).
+plainIssue :: Safety.SafetyIssue -> Text
+plainIssue i = case i.safClause of
+  "L5" -> "a square root, logarithm or inverse sine or cosine, which has no answer for some inputs"
+  "L6" -> "a date or time built from a value that may not make one"
+  "L7" -> "an equality between values that hold a function, which L4 cannot compare"
+  "L8" -> "a conversion to text of a value that has no text form"
+  "L12" -> "the local definitions of a WHERE or LET refer to each other in a circle, so none of them can be worked out"
+  "TERMINATES" -> "a rule that calls itself, or another rule that calls it back, and cannot be shown to stop"
+  "PURE" | "UserError" `Text.isInfixOf` i.safDetail -> "a JSON decoding, which fails on text that is not valid JSON"
+  _ -> i.safDetail
 
 -- | 'Safety.analyzeSafety' over this module, with the checker's own
 -- exhaustiveness warnings, extracted as @l4 export dmn@ extracts them.
@@ -711,7 +728,7 @@ solve opts evalConfig tc importEnv chain mr e ob = case noValues of
               EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
           | otherwise -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
         Reduction (ReducedRefused r) -> EvOther ("refuses there: " <> oneLine (Text.unlines (prettyRefusal r)))
-        Reduction (ReducedUndetermined _) -> EvOther "still cannot decide it there, so the lowering missed an input"
+        Reduction (ReducedUndetermined _) -> EvOther "still cannot decide it there, so this command missed an input"
         Assertion _ -> EvOther "returned an assertion outcome for an expression"
 
 -- | What the evaluator said at one point. 'EvStopped' is a limit (a count,
@@ -796,7 +813,7 @@ render opts rows refusedCount crossNames solverLines =
            <> "; #ASSERTs in imported files"
            <> (if refusedCount > 0 then "; " <> tshow refusedCount <> " #ASSERT REFUSED" else "")
            <> (if null crossNames then ""
-               else "; safety analysis of the imported decisions unfolded (" <> Text.intercalate ", " (map quote crossNames) <> ")")
+               else "; imported rules followed without the safety check, which reads only this file (" <> Text.intercalate ", " (map quote crossNames) <> ")")
        ]
     <> solverLines
  where
