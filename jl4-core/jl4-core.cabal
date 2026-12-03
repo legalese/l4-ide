@@ -132,7 +132,6 @@ library
     L4.Desugar
     L4.Diagnostic
     L4.DirectiveFilter
-    L4.Dmn.Analysis
     L4.Dmn.IR
     L4.Dmn.Lower
     L4.Dmn.Emit
@@ -215,6 +214,7 @@ library
     L4.Print.Layout
     L4.SmartPunctuation
     L4.Refusal
+    L4.Safety
     L4.Syntax
     L4.TemporalContext
     L4.TracePolicy

@@ -130,7 +130,7 @@ import qualified L4.TypeCheck as TC
 import L4.Viz.GuardedRows (GuardedRows (..), hasEffectfulNode, normaliseGuarded)
 import L4.Interchange.Fidelity
 
-import qualified L4.Dmn.Analysis as A
+import qualified L4.Safety as A
 import L4.Dmn.IR
 
 ------------------------------------------------------------------------

@@ -30,7 +30,7 @@
 -- flips the measured tier-2 rate from ~4% to ~70% and inverts the analysis
 -- (§2.4.3). The fixture criterion (§2.5.7 (b),(c)) must INCLUDE them — they
 -- are its load-bearing evidence.
-module L4.Dmn.Analysis
+module L4.Safety
   ( -- * The call graph
     CallGraph (..)
   , CallSite (..)
