@@ -207,10 +207,11 @@ orphanGraph = StateGraph
   , sgInitialState = 0
   }
  where
-  -- the fourth field is the window's opening edge (AFTER, EVERY-EACH-QUANTIFIER-SPEC §5.1.2);
-  -- the ninth is the site the edge was drawn from (P2g, LTS-VISUALISER §4.8)
-  act p a = TransitionLabel (Just p) (Just DMust) a Nothing Nothing Nothing Nothing Nothing Nothing Nothing
-  timeout = TransitionLabel Nothing (Just DMust) "timeout" Nothing Nothing Nothing Nothing Nothing Nothing Nothing
+  -- the fifth field is the window's opening edge (AFTER, EVERY-EACH-QUANTIFIER-SPEC §5.1.2);
+  -- the tenth is the site the edge was drawn from (P2g, LTS-VISUALISER §4.8);
+  -- the eleventh is the deadline's calendar period (Time Units U1)
+  act p a = TransitionLabel (Just p) (Just DMust) a Nothing Nothing Nothing Nothing Nothing Nothing Nothing Nothing
+  timeout = TransitionLabel Nothing (Just DMust) "timeout" Nothing Nothing Nothing Nothing Nothing Nothing Nothing Nothing
 
 --------------------------------------------------------------------------------
 -- Tests

@@ -110,8 +110,11 @@ When a number a period depends on is not known (a section `GIVEN` with no value,
 ## The limits
 
 - **Only a trace that starts at a date.** `jl4-service` starts every run at a number, so there a rule that reaches a period is refused when it runs, as on any trace that starts at a number.
-- **The exports do not turn a period into a timer.**
-  The BPMN export gives a deadline written as a period no timer: the boundary event carries the deadline's text as a condition, with a blocking `P-DEADLINE` note, and a period after `AFTER` gets the blocking `P-WINDOW-OPENING` note any `AFTER` gets.
+- **The exports turn only a period of days or weeks into a timer.**
+  The BPMN export draws `WITHIN 2 days` as the timer `P2D` and `WITHIN 3 weeks` as `P21D`, with an advisory note: a timer runs from the moment its activity starts, not to the end of a calendar day.
+  A period of months or years, one whose count is not a whole number written out, or a period of no days, gets no timer: the boundary event carries the deadline's text as a condition, with a blocking note.
+  So does an anchored period, `WITHIN (2 days) OF THE JOIN`, as any anchored deadline does, and a period after `AFTER` gets the blocking `P-WINDOW-OPENING` note any `AFTER` gets.
+  Only a period written out at the deadline is read: one given by name or as an input (`WITHIN p`) gets no timer and the note any unreadable deadline gets.
   The MLIR/WASM export fails closed on a period, as it does on any deadline that is not a number written out.
   The DMN export leaves regulative rules out whatever their deadline.
   See [DMN and BPMN](../../exports/dmn-bpmn.md#what-doesnt-survive).

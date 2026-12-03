@@ -68,6 +68,7 @@ module L4.Bpmn.IR
   , BpmnOptions (..)
   , defaultBpmnOptions
   , DeadlineUnitPolicy (..)
+  , LibraryModules (..)
   ) where
 
 import Base
@@ -194,11 +195,28 @@ data BpmnOptions = BpmnOptions
     -- gateway keeps its opaque @conditionExpression@ and @P-BRANCHGUARD@ keeps
     -- reporting the loss. Supplying it is what discharges the loss, per
     -- @specs\/todo\/lexipedia-superset\/PROCESS-TRACK.md@ §8.3.
+  , optLibraryModules :: LibraryModules
+    -- ^ Which loaded modules are the standard library, so that a calendar
+    -- period (Time Units U1) is drawn as a timer only when its word is the
+    -- @periods@ library's own. The BPMN counterpart of
+    -- 'L4.Dmn.Lower.dloLibraryModule', and the CLI fills both from one
+    -- verdict ('L4.Cli.Export.dmnLibraryModule').
   }
   deriving stock (Eq, Show)
 
+-- | Which loaded modules are the standard library.
+data LibraryModules
+  = CompiledInLibrary
+    -- ^ only the copies compiled into this binary (@jl4-embedded:\/periods.l4@),
+    -- as 'L4.Dmn.Lower.embeddedLibraryModule' reads them: the default, which
+    -- trusts nothing a caller has not judged
+  | LibraryModulesAt (Map NormalizedUri Text)
+    -- ^ exactly these modules, each with its library file name
+    -- (@periods.l4@), as the caller judged them
+  deriving stock (Eq, Show)
+
 defaultBpmnOptions :: BpmnOptions
-defaultBpmnOptions = BpmnOptions {optDeadlineUnit = AssumeDays, optWiring = Nothing}
+defaultBpmnOptions = BpmnOptions {optDeadlineUnit = AssumeDays, optWiring = Nothing, optLibraryModules = CompiledInLibrary}
 
 --------------------------------------------------------------------------------
 -- Process structure
