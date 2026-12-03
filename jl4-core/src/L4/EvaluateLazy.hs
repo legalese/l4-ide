@@ -600,11 +600,11 @@ nfDirectiveWith withSteps (MkEvalDirective r traced assertKind expr env clk) = w
   datedPart <- case clk of
     NumberClock -> pure Nothing
     DatedClock  -> do
-      shown <- case v' of
+      (shown, clockAt) <- case v' of
         Reduction (Reduced nfv) -> datedDisplayResidual nfv
-        _                       -> pure Nothing
+        _                       -> pure (Nothing, Nothing)
       putTemporalContext ambientCtx
-      pure (Just (MkDatedDisplay shown))
+      pure (Just (MkDatedDisplay shown clockAt))
   pure (MkEvalDirectiveResult r v' finalTrace directiveLedger directiveNotes directivePresumed datedPart, steps)
   where
     captureSteps :: Eval a -> Eval (a, [DeonticStep])
@@ -728,12 +728,18 @@ data EvalDirectiveResult =
   deriving anyclass NFData
 
 -- | What printing a dated trace's result needs beyond the value itself.
-newtype DatedDisplay = MkDatedDisplay
+data DatedDisplay = MkDatedDisplay
   { displayResidual :: Maybe NF
     -- ^ a copy of the residual for display only, its deadlines and openings
     -- made absolute dates ('datedDisplayResidual'); 'Nothing' when the result
     -- is not a residual, or no copy could be built, and the residual then
     -- prints as the machine left it
+  , displayClock :: Maybe Rational
+    -- ^ the latest clock an obligation of the residual stands at, as the
+    -- machine bound it ('L4.EvaluateLazy.Machine.lifecycleClockUnique'): the
+    -- stamp of the last event it looked at, else the trace's start. @l4 lts@
+    -- reads the start from here, which is not a literal on a dated trace.
+    -- 'Nothing' when the result is not a residual
   }
   deriving stock (Generic, Show)
   deriving anyclass NFData
@@ -1059,10 +1065,15 @@ prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = pr
 -- the step counters tick (they are reset per directive), and a thunk in the
 -- obligation's environment that an edge forces stays forced, holding the
 -- value any later reader of that environment would compute. A residual with
--- no clock is returned as it is. 'Nothing' for anything but a residual or a breach (@FULFILLED@, a
--- value the normal form did not reach), which then prints exactly as on any
--- other directive, named fields and all ('prettyLayoutNF').
-datedDisplayResidual :: NF -> Eval (Maybe NF)
+-- no clock is returned as it is. 'Nothing' for anything but a residual or
+-- a breach (@FULFILLED@, a value the normal form did not reach), which then
+-- prints exactly as on any other directive, named fields and all
+-- ('prettyLayoutNF').
+--
+-- Beside the copy, the latest clock any obligation of the residual stands
+-- at ('DatedDisplay.displayClock'), read after the edges, which have forced
+-- each clock already, and inside the same sandbox.
+datedDisplayResidual :: NF -> Eval (Maybe NF, Maybe Rational)
 datedDisplayResidual = \ case
   MkNF v | datedShape v -> do
     notesRef    <- asks (.notes)
@@ -1070,11 +1081,25 @@ datedDisplayResidual = \ case
     notes0    <- liftIO (readIORef notesRef)
     presumed0 <- liftIO (readIORef presumedRef)
     shown <- displayValue v
+    clockAt <- latestClock v
     liftIO (writeIORef notesRef notes0)
     liftIO (writeIORef presumedRef presumed0)
-    pure (Just (MkNF shown))
-  _ -> pure Nothing
+    pure (Just (MkNF shown), clockAt)
+  _ -> pure (Nothing, Nothing)
   where
+    latestClock :: Value NF -> Eval (Maybe Rational)
+    latestClock = \ case
+      ValObligation env _ _ _ _ _ _
+        | Just clockRef <- Map.lookup lifecycleClockUnique env -> instantOfRef clockRef
+      ValROp _ _ l r -> do
+        a <- either (const (pure Nothing)) latestClock l
+        b <- either (const (pure Nothing)) latestClock r
+        pure (maximumMay (catMaybes [a, b]))
+      _ -> pure Nothing
+    maximumMay = \ case
+      [] -> Nothing
+      xs -> Just (maximum xs)
+
     datedShape = \ case
       ValObligation {} -> True
       ValROp {}        -> True

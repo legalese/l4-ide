@@ -1,0 +1,43 @@
+-- `l4 lts` over dated traces (Time Units card U4, accepted 2026-12-02).
+-- Read by jl4/tests/LtsList.hs, case `dated`; the goldens are
+-- examples/lts/expected/dated.txt and dated.json.
+--
+-- Each trace starts at a DATE, so every instant the text report prints, the
+-- clock, a due date, the opening of a window, a step's time, a breach's
+-- deadline, is a date with its weekday. A duration ("14 from now") is still
+-- a number of days. The JSON report prints every instant as the day number
+-- it is, as DATE_SERIAL counts it.
+IMPORT prelude
+IMPORT daydate
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
+                         deliver
+
+-- The seller delivers within 30 days of 1 June; the buyer then pays after a
+-- three-day wait and within 14 days of the window opening.
+GIVETH A DEONTIC Person Action
+`sale` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE (PARTY Buyer MUST pay 100 AFTER 3 WITHIN 14)
+  LEST  BREACH
+
+-- Nothing has happened: the delivery is due by 1 July.
+#TRACE `sale` AT (YMD 2026 6 1) WITH
+
+-- Delivered on 10 June: the payment window opens on 13 June and closes on
+-- 27 June.
+#TRACE `sale` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+
+-- Paid on 1 July, after the window closed: a breach, dated.
+#TRACE `sale` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 7 1)
+
+-- A BEFORE date that needs no event is worked out and printed as a date.
+GIVETH A DEONTIC Person Action
+`by june` MEANS
+  PARTY Buyer MUST pay 100 BEFORE (YMD 2026 6 30)
+
+#TRACE `by june` AT (YMD 2026 6 1) WITH

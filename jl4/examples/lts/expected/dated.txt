@@ -1,0 +1,62 @@
+sale — before anything has happened, the clock stands at 2026-06-01, Monday (the #TRACE on line 26)
+  Standing: in progress.
+
+  Owed now:
+    - Seller MUST deliver — due by 2026-07-01, Wednesday (30 from now)
+
+  What would put someone in breach:
+    - nothing happens by 2026-07-01, Wednesday (the clock reaches 2026-07-02, Thursday) → the contract is in breach (no party is named)
+
+  What would move things along (neither ends nor breaches it):
+    - Seller does deliver now (at 2026-06-01, Monday) → then:
+          · Buyer MUST pay 100 — due AFTER 3 WITHIN 14
+
+  Next deadline: 2026-07-01, Wednesday (Seller: deliver)
+
+  Steps, in order:
+    at —: Seller (as written; not yet resolved) MUST — no more events; still waiting
+
+sale — after 1 event, the clock stands at 2026-06-10, Wednesday (the #TRACE on line 30)
+    PARTY Seller DOES deliver AT YMD OF 2026, 6, 10
+  Standing: in progress.
+
+  Owed now:
+    - Buyer MUST pay OF 100 — due by 2026-06-27, Saturday (AFTER 3 WITHIN 14)
+
+  What would put someone in breach:
+    - nothing happens by 2026-06-27, Saturday (the clock reaches 2026-06-28, Sunday) → Buyer is in breach: MUST pay 100 was due by 2026-06-27, Saturday; the clock reached 2026-06-28, Sunday without it
+
+  What the contract would pass over (nothing changes):
+    - Buyer does pay OF 100 now (at 2026-06-10, Wednesday) — the window has not opened yet (it opens at 2026-06-13, Saturday; an act before then counts for nothing)
+
+  Next deadline: 2026-06-27, Saturday (Buyer: pay OF 100)
+
+  Steps, in order:
+    at 2026-06-10, Wednesday: Seller does deliver at 2026-06-10, Wednesday; Seller MUST — done; on to what follows
+    at 2026-06-10, Wednesday: Buyer (as written; not yet resolved) MUST — no more events; still waiting
+
+sale — after 2 events, the clock stands at 2026-07-01, Wednesday (the #TRACE on line 34)
+    PARTY Seller DOES deliver AT YMD OF 2026, 6, 10
+    PARTY Buyer DOES pay OF 100 AT YMD OF 2026, 7, 1
+  Standing: BREACHED — Buyer is in breach: MUST pay 100 was due by 2026-06-27, Saturday; seen at 2026-07-01, Wednesday, when pay OF 100 happened instead.
+
+  Steps, in order:
+    at 2026-06-10, Wednesday: Seller does deliver at 2026-06-10, Wednesday; Seller MUST — done; on to what follows
+    at 2026-06-10, Wednesday: Buyer does something at 2026-07-01, Wednesday; Buyer MUST — deadline 2026-06-27, Saturday passed without the act; that is a breach
+
+`by june` — before anything has happened, the clock stands at 2026-06-01, Monday (the #TRACE on line 43)
+  Standing: in progress.
+
+  Owed now:
+    - Buyer MUST pay OF 100 — due by 2026-06-30, Tuesday (BEFORE YMD OF 2026, 6, 30)
+
+  What would discharge it (the contract ends fulfilled):
+    - Buyer does pay OF 100 now (at 2026-06-01, Monday) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 2026-06-30, Tuesday (the clock reaches 2026-07-01, Wednesday) → Buyer is in breach: MUST pay 100 was due by 2026-06-30, Tuesday; the clock reached 2026-07-01, Wednesday without it
+
+  Next deadline: 2026-06-30, Tuesday (Buyer: pay OF 100)
+
+  Steps, in order:
+    at —: Buyer (as written; not yet resolved) MUST — no more events; still waiting

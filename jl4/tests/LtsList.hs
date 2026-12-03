@@ -84,6 +84,9 @@ cases =
     -- bracketed spelling, so the arms in 'L4.Lts.WhatIf' that read it could
     -- be deleted with nothing failing.
   , MkCase "lifecycle-anchors" (\ d -> d </> "examples" </> "lts" </> "lifecycle-anchors.l4") []
+    -- Time Units U4: traces that start at a DATE list every instant as a
+    -- date in the text, and as a day number in the JSON
+  , MkCase "dated" (\ d -> d </> "examples" </> "lts" </> "dated.l4") []
   ]
 
 -- | The repository root, from the @jl4@ data dir: one level up. `cabal
