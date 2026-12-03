@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture :: FilePath
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -61,12 +61,15 @@ nestedDeepFixture    = fixtureDir </> "prove" </> "nested-deep.l4"
 noValuesFixture      = fixtureDir </> "prove" </> "no-values.l4"
 dupFieldFixture      = fixtureDir </> "prove" </> "dup-field.l4"
 sameFieldFixture     = fixtureDir </> "prove" </> "same-field" </> "main.l4"
+lazySubjectFixture   = fixtureDir </> "prove" </> "lazy-subject.l4"
+lazyEqualsFixture    = fixtureDir </> "prove" </> "lazy-equals.l4"
+lazySubpatternFixture = fixtureDir </> "prove" </> "lazy-subpattern.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
-           , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture
+           , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -425,6 +428,34 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitFailure 2
       verdictOf 11 sout `shouldBe` "refuted"
       unwords (rowFor 11 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+
+  -- Where the encoding is stricter than the evaluator, a counterexample the
+  -- evaluator does not share is reported as an ENCODING DEFECT, though nothing
+  -- is wrong with the rule: these run the cases that were. Each assertion starts
+  -- with a test of x that always holds, so that the evaluator cannot decide the
+  -- assertion by itself and it is an obligation.
+  describe "what the evaluator looks at" $ do
+    it "does not evaluate the subject of a CONSIDER that only a variable or OTHERWISE binds, or a field no pattern or body reads" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", lazySubjectFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [13, 15, 17] `shouldBe` ["proved", "proved", "proved"]
+      map (`verdictOf` sout) [19, 21] `shouldBe` ["refuted", "refuted"]
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "stops comparing two records at the first field that differs, and does not look at the fields of two constructors" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", lazyEqualsFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [17, 21] `shouldBe` ["proved", "proved"]
+      map (`verdictOf` sout) [19, 23] `shouldBe` ["refuted", "refuted"]
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "matches the parts of a constructor pattern in turn, and does not evaluate one after the first that fails to match" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", lazySubpatternFixture]
+      code `shouldBe` ExitFailure 2
+      verdictOf 15 sout `shouldBe` "proved"
+      verdictOf 19 sout `shouldBe` "refuted"
+      unwords (rowFor 19 sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
   secondSolverSpec bin
 
