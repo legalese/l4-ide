@@ -808,6 +808,7 @@ data ExpectationContext =
     -- written.
   | ExpectRegulativeDeadlineContext -- within clause of obligation
   | ExpectRegulativeTimestampContext -- timestamp of a regulative event
+  | ExpectDatedTraceStampContext -- a time written in the events of a #TRACE that starts at a DATE (Time Units U4)
   | ExpectRegulativeFollowupContext -- hence clause of regulative rule
   | ExpectRegulativeContractContext -- when invoking a contract directive
   | ExpectRegulativeEventContext -- check an event expr
@@ -1539,6 +1540,13 @@ data CheckEnv =
     -- 'L4.TypeCheck.checkLifecycle') is refused as the bare anchor is
     -- (refusal 3, §5.1.1.1): that @WITHIN@ is what defines both. Set via
     -- 'local' in 'L4.TypeCheck.checkDeadline'; never carried across imports.
+    , datedTraceList       :: !Bool
+    -- ^ Are we checking the events written in a @#TRACE@ whose start is a
+    -- @DATE@ (a dated trace, Time Units card U4, accepted 2026-12-02)? There
+    -- each event's @AT@ is a @DATE@ ('L4.TypeCheck.inferEvent') and so is
+    -- the argument of a @WAITUNTIL@ written in the list. Set via 'local' in
+    -- 'L4.TypeCheck.inferDirective'; an event built anywhere else is
+    -- checked with a NUMBER stamp, as before.
     , inGuard              :: !Bool
     -- ^ Are we checking a @PROVIDED@ guard? There @THE INSTANT@ is bound to
     -- the stamp of the event being matched ('L4.EvaluateLazy.Machine'),
@@ -1658,6 +1666,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , onJoinLine = False
+    , datedTraceList = False
     , inGuard = False
     , inOwnSlots = False
     , errorContext = None
@@ -3145,6 +3154,7 @@ extendEnv cis env =
     , inNonexhaustiveDecide = e.inNonexhaustiveDecide
     , enclosingObligation = e.enclosingObligation
     , onJoinLine = e.onJoinLine
+    , datedTraceList = e.datedTraceList
     , inGuard = e.inGuard
     , inOwnSlots = e.inOwnSlots
     , sectionStack = e.sectionStack
