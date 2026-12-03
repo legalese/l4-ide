@@ -127,6 +127,7 @@ test-suite l4-cli-test
     L4.Cli.Common
     L4.Cli.Run
     RunConfigSpec
+    CliTest.Common
     Paths_jl4
   autogen-modules:
     Paths_jl4
