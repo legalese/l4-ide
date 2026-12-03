@@ -448,7 +448,7 @@ They differ for a field declared `MAYBE` with no `TYPICALLY`: the decode fills i
 
 ### 4.4 W8's trace rendering and W11, carried from #552 (2026-12-03)
 
-**Status.** Carried 2026-12-03 from legalese/l4-ide#552 (`feat/typically-w8`, 22 commits, a draft since 2026-10-03) onto `unstable` fbff37ed0, on `feat/typically-trace-default-552`: the 13 commits of #552 that change code or its tests, a commit of the tests and goldens that the move to `unstable` changed, and this section with the reference pages.
+**Status.** Carried 2026-12-03 from legalese/l4-ide#552 (`feat/typically-w8`, 22 commits, a draft since 2026-10-03) onto the `unstable` of 2026-12-03 (after #926 and #928), on `feat/typically-trace-default-552`: the 13 commits of #552 that change code or its tests, a commit of the tests and goldens that the move to `unstable` changed, and this section with the reference pages.
 #552's own spec and documentation commits were not carried; this section and the pages are written from the tree.
 The review history of #552 is in its PR body (a first review found six silent defects: five were fixed, and one, F5 below, was deferred) and, for the second round, at its last commit, `718fc0113` (a branch that is not merged), whose spec text is the longer record of what each fix was.
 The event it renders (W2+W3, #539, §4.1) was already on `unstable`.
@@ -480,7 +480,8 @@ Every surface says it with one function, `defaultEventText`:
 - A default that was never read has no line; a default is shown once per directive, where it was first read; a `MAYBE` left out with no `TYPICALLY` reads `took its default (a MAYBE left out is NOTHING)`.
 
 **Decided by Claude 2026-10-03 (on #552), carried unchanged, pending Meng's review.**
-Each has a commit of its own on this branch, but a later commit touches the code of the graph commit and of the W11 commit, so reverting one of those alone conflicts (checked for the graph commit).
+Items 1, 3, 5, 6 and 7 each have commits of their own on this branch; items 2 and 4 were built into the first trace commits and have none.
+Reverting the graph commit or the W11 commit alone conflicts with later commits (checked for both).
 
 1. The graph draws a default as a node of its own (the commit "graphviz: draw a default's event as a node").
    _Alternative:_ leave the graph as it was.
@@ -500,6 +501,7 @@ Each has a commit of its own on this branch, but a later commit touches the code
 **Not built, or open.**
 _F5 (the name #552's review gave it; W3's registry)._ A section default read through an `IMPORT` has no event, no note and no `presumed` entry; the trace, the note and `presumed` agree.
 Run on the carried `l4`: a rule imported from another file that reads a section `GIVEN` with a default of 7 gives 8, with no line in `#EVALTRACE` and no `NOTE:`.
+_A ledger row that rests on a default_ has no note: the ledger is forced for display after the notes are taken (unstable's ledger-display pass, which may not change a directive's result), so ``#EVAL (RECORD `a` IS Pr WITH x IS doubled, y IS 5)'s y``, where `doubled` reads a `TYPICALLY 3`, prints `5` and the row `Pr OF 6, 5` with no `NOTE:`; run on the final tree.
 _The REPL_ names its own copy of the file (`.repl_eval_0.l4`) and the columns of the re-printed text.
 _The browser playground_ shows the value only: the JSON its engine returns has the notes (`L4.API`), and the page's bridge (`ts-apps/jl4-web/src/lib/wasm/wasm-bridge.ts`) has no field for them.
 _A default read by a reader that peeks without forcing_ (the deontic machinery) had no event and no `presumed` entry in #552's text; that was not re-measured on this tree.
@@ -507,7 +509,7 @@ _A name with a space_ reads as the name is written, without backticks: `NOTE: th
 Nothing was filed for any of these.
 _Owed after this merges:_ the `l4-plugin` bundle is regenerated for the sentence this adds to `skills/encoding-a-subject/assets/check.sh` (repo `CLAUDE.md` §1.0), and the two copies of an older `check.sh` outside this repository that count by a one-line grep (canon's `subjects/sg/penal-code-1871/encodings/legalese-whole-code/check.sh` and `pc-encode/deposit/check.sh`, named in #552's spec text, not re-checked here) are not touched.
 
-**Checks run.** Filled in below when the gate has run; a local run is not a CI run.
+**Checks run** are recorded in the pull request's body and gate comment, not here, so that no count in this file can go stale; a local run is not a CI run.
 
 ## 5. Rulings this needs
 

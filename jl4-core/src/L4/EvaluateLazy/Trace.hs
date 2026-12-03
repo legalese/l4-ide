@@ -457,7 +457,7 @@ presumedName fieldName p = case (p.origin, p.path) of
   (FromDecode root, path)     -> "JSONDECODE " <> root <> ": " <> renderPresumedPath path
   (FromNamedApp callee, path) -> "WITH " <> callee <> ": " <> renderPresumedPath path
   (_, n : rest)               -> renderPresumedPath (fieldName n : rest)
-  (_, [])                 -> ""
+  (_, [])                     -> ""
 
 -- | Rewrite the default events of a trace, wherever they hang, and their steps.
 mapDefaultEvents :: (Presumed -> Presumed) -> EvalTrace -> EvalTrace

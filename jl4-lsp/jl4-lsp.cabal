@@ -179,8 +179,8 @@ test-suite jl4-lsp-test
     HoverDisplaySpec
     ImportDiagnosticSpec
     ImportUriSpec
-    KeyEnvSharingSpec
     InspectorTraceSpec
+    KeyEnvSharingSpec
     LadderAtomIdSpec
     LadderCallExpansionSpec
     LadderTermKeySpec

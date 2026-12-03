@@ -1,12 +1,12 @@
 {-# LANGUAGE OverloadedRecordDot #-}
--- | W8 (TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4.2): the editor shows an evaluation
+-- | W8 (TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4.4): the editor shows an evaluation
 -- trace only as text, in the results inspector and in the diagnostic on the
 -- directive, and both are the one printer ('prettyEvalDirectiveResult' and
 -- its named-field variant). So a default that took effect shows in the editor
 -- exactly when the text trace has it, and these cases hold that to what the
 -- inspector actually sends: the real oneshot pipeline, the LSP's own trace
 -- policy, and the inspector's own conversion. A directive with no trace
--- (an @#EVAL@) says it in a NOTE line after its answer (W11, §4.3).
+-- (an @#EVAL@) says it in a NOTE line after its answer (W11, §4.4).
 module InspectorTraceSpec (spec) where
 
 import qualified Data.Text as T
@@ -77,7 +77,7 @@ spec = describe "a TYPICALLY default in the editor's trace (W8)" do
         -- the value was given, so nothing was presumed
         inspector supplied `shouldSatisfy` (not . T.isInfixOf "took its default")
         -- and an #EVAL has no trace to show it in: it says so in a NOTE line
-        -- after its answer (W11, TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4.3), in
+        -- after its answer (W11, TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4.4), in
         -- the inspector and in the diagnostic alike
         T.lines (T.strip (inspector plain))
           `shouldBe` ["6", "NOTE: the rate took its default 3 (declared at w8-inspector.l4:2:44-45)"]

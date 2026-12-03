@@ -560,16 +560,16 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env) = 
     -- inside a JUST, or at the end of a list) is not in it, and its root would
     -- show the answer's head as though it were the answer.
     finalTrace = rootCarriesOutcome v <$> postprocessed
-    -- a trace cut off before it reached a default's step still shows the default,
-    -- except the fallback for a trace that could not be built: it stays the
-    -- fallback, which 'traceUnavailable' and @l4 trace@'s exit status read
-    shownTrace = (\ t -> if traceUnavailable t then t else completeDefaults valuedDefaults t) <$> finalTrace
     -- ... except the fallback for a trace that could not be built, whose only
     -- content is that it could not be: rewriting it leaves a node with no label
     -- and no reason, which reads as a trace of nothing.
     rootCarriesOutcome (Left exc) t@(Trace l steps' (Right _))
       | not (traceUnavailable t) = Trace l steps' (Left exc)
     rootCarriesOutcome _ t = t
+    -- a trace cut off before it reached a default's step still shows the default,
+    -- except the fallback for a trace that could not be built: it stays the
+    -- fallback, which 'traceUnavailable' and @l4 trace@'s exit status read
+    shownTrace = (\ t -> if traceUnavailable t then t else completeDefaults valuedDefaults t) <$> finalTrace
     v' = case assertKind of
       NotAnAssert -> Reduction
         case v of
@@ -1083,7 +1083,7 @@ prettyEvalDirectiveResultWithFields fields (MkEvalDirectiveResult _range res mtr
 prettyNotes :: [Text] -> Text
 prettyNotes = foldMap (\ n -> "\nNOTE: " <> n)
 
--- | W11 (TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4.3): a directive that took a
+-- | W11 (TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4.4): a directive that took a
 -- @TYPICALLY@ default says so beside its value, one line for each default that
 -- took effect, with its value and where it was declared ('defaultNoteText'):
 --

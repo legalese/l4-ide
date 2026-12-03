@@ -1,4 +1,4 @@
--- W8 (TYPICALLY-ONE-BEHAVIOUR-SPEC.md, §4.2): where the "took its default"
+-- W8 (TYPICALLY-ONE-BEHAVIOUR-SPEC.md, §4.4): where the "took its default"
 -- event hangs when the rule that read the default does not run among the
 -- main expression's own steps.
 --

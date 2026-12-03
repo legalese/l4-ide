@@ -133,10 +133,12 @@ resultIn n o = evalBlockIn n (filter (/= '\r') o.outStdout)
 resultBodyIn :: Int -> Output -> T.Text
 resultBodyIn n o =
   let body = fst (T.breakOn "Trace:" (snd (T.breakOn "Result:" (resultIn n o))))
-      (beforeNotes, fromNotes) = T.breakOn "Notes:" body
-      -- the block after the notes, if any, is the ledger: keep it
-      ledger = snd (T.breakOn "Ledger:" fromNotes)
-  in beforeNotes <> ledger
+      dropNotes ls = case break (== "Notes:") ls of
+        (pre, []) -> pre
+        -- the notes are the indented lines under the header; the next section
+        -- (a ledger, whose header is not indented) is kept
+        (pre, _ : rest) -> pre <> dropWhile (\ l -> T.null l || "  " `T.isPrefixOf` l) rest
+  in T.unlines (dropNotes (T.lines body))
 
 -- | The diagnostic that @l4 run@ printed on standard error against a range
 -- starting at column 1 of the given line: from its @Range:@ row to the next

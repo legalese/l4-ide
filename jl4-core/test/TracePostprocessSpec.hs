@@ -84,7 +84,7 @@ t7Spec = describe "trace post-processing (T7 regression)" $ do
 
 -- ---------------------------------------------------------------------------
 -- W8: a TYPICALLY default is an event in the trace
--- (TYPICALLY-ONE-BEHAVIOUR-SPEC.md, Note [Defaults in the trace])
+-- (Note [Defaults in the trace] in L4.EvaluateLazy.Trace)
 -- ---------------------------------------------------------------------------
 
 uriOf :: Text.Text -> NormalizedUri

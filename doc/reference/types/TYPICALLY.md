@@ -704,7 +704,7 @@ A default filled in at a named call or a construction (see [On a rule's own `GIV
   The rule `FALSE AND` _the defaulted name_ is settled before the name is read, so its trace says nothing about it.
 - **A default is shown once**, where it was first read.
   A rule that reads the same name afterwards shows only its value, with no line of its own.
-  Two defaults that share a name but were written in different places are two defaults, and each is shown once.
+  Two defaults that share a name but were written in different places are two defaults, and each is shown once (the service's `presumed` list names them once, as it does for two declarations of one name under the same sections).
   To see every default an answer rests on, take the first line of each, or on the decision service read the answer's `presumed` list.
 - **The place is a line and a column.**
   `rates.l4:2:44-45` is where the value `3` is written, on line 2, columns 44 to 45: the value itself, which is narrower than the whole line.
@@ -725,7 +725,7 @@ A default filled in at a named call or a construction (see [On a rule's own `GIV
 - **A default filled in by a rule's own `JSONDECODE`** is shown too, and `presumed` lists it as well, in both presumption modes: it is a default the case could not have supplied.
 - **A default written in a section of an imported file is not shown**, and neither is it beside the answer (below).
   A rule that reads one through an `IMPORT` takes the default with no line in the trace.
-  An `@export` that reaches a section input of an imported file is refused when the file is checked, so this arises in the editor and in `l4 trace` only.
+  An `@export` that reaches a section input of an imported file is refused when the file is checked, so this arises wherever a file is evaluated directly (the editor, `l4 run`, `l4 trace`, the REPL) and not through the service.
 
 ## Beside an answer
 
@@ -741,6 +741,7 @@ The value is the one the default took.
 A `MAYBE` left out has no `TYPICALLY` to point to, and says `premium took its default (a MAYBE left out is NOTHING)`.
 A directive that supplies the value, such as `#EVAL doubled WITH `the rate` IS 5`, has no such line, and neither has one that never read the default.
 A `#EVALTRACE` shows the default in its trace and does not say it twice.
+A ledger row that a directive writes is shown after its notes, and a default that only the showing of that row reads has no `NOTE:` line: ``#EVAL (RECORD `a` IS Pr WITH x IS doubled, y IS 5)'s y`` prints `5` and a ledger row `Pr OF 6, 5` where the 6 came from a default, with no note.
 
 Where you see the line:
 
