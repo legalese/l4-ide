@@ -823,11 +823,26 @@ samplesOver ob numbers = goS (2 :: Int)
     SBool -> [App emptyAnno TC.trueRef [], App emptyAnno TC.falseRef []]
     SReal -> [ Lit emptyAnno (NumericLit emptyAnno r) | r <- numbers ]
     SData u
-      | depth <= 0 -> [ App emptyAnno cd.cdResolved [] | cd <- ctors u, null cd.cdFields ]
+      | depth <= 0 -> smallest Set.empty (SData u)
       | otherwise ->
           concat
             [ map (App emptyAnno cd.cdResolved) (diagonal (map (goS (depth - 1)) cd.cdFields))
             | cd <- ctors u ]
+  -- Below the depth that gets every combination, one value per constructor:
+  -- each field is the first value of its own type (a type with no value of its
+  -- own, such as a record that contains itself, leaves its constructor out).
+  -- Without these, a record nested three deep had no sample values at all,
+  -- and neither had anything that contained it.
+  smallest seen = \case
+    SBool -> [App emptyAnno TC.trueRef []]
+    SReal -> [ Lit emptyAnno (NumericLit emptyAnno r) | r <- take 1 numbers ]
+    SData u
+      | Set.member u seen -> []
+      | otherwise ->
+          [ App emptyAnno cd.cdResolved (concatMap (take 1) fields)
+          | cd <- ctors u
+          , let fields = map (smallest (Set.insert u seen)) cd.cdFields
+          , all (not . null) fields ]
   ctors u = Map.findWithDefault [] u ob.obDatatypes
   -- every combination of the fields' samples while there are at most 256;
   -- past that, one per sample of the longest field, each field shifted by its

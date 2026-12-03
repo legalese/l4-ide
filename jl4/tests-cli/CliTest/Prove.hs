@@ -36,7 +36,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
-  typecheckErrorFixture, cleanFixture :: FilePath
+  typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -63,13 +63,15 @@ importedAssumeFixture = fixtureDir </> "prove" </> "imports" </> "main.l4"
 refundFixture        = fixtureDir </> "prove" </> "refund.l4"
 typecheckErrorFixture = fixtureDir </> "typecheck-error.l4"
 cleanFixture         = fixtureDir </> "clean.l4"
+nestedDeepFixture    = fixtureDir </> "prove" </> "nested-deep.l4"
+noValuesFixture      = fixtureDir </> "prove" </> "no-values.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
-           , typecheckErrorFixture, cleanFixture
+           , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -99,6 +101,11 @@ data StubReply
     -- ^ the reply paired with the first text the script contains, else the
     -- last; a script's first line names its #ASSERT's position, so
     -- @"f.l4:7:"@ picks the obligation on line 7
+
+-- | What cvc5 and z3 print for `unsat`: the answer, and then the error a solver
+-- gives for the script's closing get-value (on standard output, exit status 0).
+stubUnsat :: StubReply
+stubUnsat = Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN response.\")" 0
 
 -- | Run the body with stub solvers on a @PATH@ of their own.
 --
@@ -451,6 +458,31 @@ spec bin = describe "l4 prove" $ do
     code `shouldBe` ExitFailure 1
     sout `shouldNotSatisfy` ("coverage:" `isInfixOf`)
 
+  describe "the check of a proof" $ do
+    it "asks the evaluator at values of a record nested three deep, and not at none" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", nestedDeepFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 16 sout `shouldBe` "proved"
+      unwords (rowFor 16 sout) `shouldNotSatisfy` ("at 0 sample points" `isInfixOf`)
+
+    -- An assertion over a type with no value: a proof could not be checked, so
+    -- none is given (z3 itself, asked, rejects the type as not well-founded,
+    -- which used to be reported as an ENCODING DEFECT). The solver is not asked:
+    -- the stub that says `unsat` is the evidence, a z3 that would have said so.
+    it "does not report a proof it had no value to check, and does not ask the solver for one" $
+      withStubSolvers [("z3", stubUnsat)] \dir env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", noValuesFixture]
+        code `shouldBe` ExitFailure 3
+        verdictOf 9 sout `shouldBe` "unknown"
+        unwords (rowFor 9 sout) `shouldSatisfy` ("the type of `f` has no values that can be built" `isInfixOf`)
+        wasAsked dir "z3" `shouldReturn` False
+
+    it "gives the same answer with the real solver, where it used to be an ENCODING DEFECT" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", noValuesFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 9 sout `shouldBe` "unknown"
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
   secondSolverSpec bin
 
 -- | smucclaw/l4-ide#1098: where z3 gives no answer, cvc5 is asked the same
@@ -465,7 +497,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
   -- closing get-value, on standard output, with exit status 0.
   let run env args = runL4WithEnv (Just env) bin ("prove" : args)
       unknownReply = Says "unknown\n((l4_x 0.0) (l4.defined true) (l4.goal true))" 0
-      unsatReply = Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN response.\")" 0
+      unsatReply = stubUnsat
       -- a counterexample to second-fails.l4
       cvc5Refutes = Says "sat\n((l4_x (/ (- 1) 3)) (l4.defined true) (l4.goal false))" 0
       -- a "counterexample" at which second-fails.l4 holds: a wrong model
