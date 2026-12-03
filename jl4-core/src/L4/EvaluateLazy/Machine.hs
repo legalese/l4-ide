@@ -1193,11 +1193,21 @@ peekClock rf = peekWHNF rf >>= \ case
 -- obligation looks at the event (@Contract4@), and, for an event no
 -- obligation looks at, by the check of the whole list after the run
 -- ('L4.EvaluateLazy.datedOrderRefusal').
+--
+-- A stamp before the year 1000 is no contract's date: it is almost always
+-- an @EVENT@ built outside the trace with a small number as its time, which
+-- a dated trace reads as a day serial, so the refusal says how to write it.
 outOfDateOrder :: Rational -> Rational -> Text
 outOfDateOrder stamp clockAt =
   "This #TRACE's events must be written in date order: an event at "
   <> renderInstant DatedClock stamp <> " is written after "
   <> renderInstant DatedClock clockAt <> ", the trace's start or an event before it."
+  <> (if stamp < firstPlausibleDay
+        then " An event this early is usually an EVENT built outside the #TRACE with a number as its time,"
+             <> " which a #TRACE that starts at a date reads as a day number: write that time as DATE_SERIAL (YMD year month day)."
+        else "")
+  where
+    firstPlausibleDay = fromInteger (dayNumberFromDay (Time.fromGregorian 1000 1 1))
 
 -- | Time Units U4 (D5a): on a dated trace every clock and every stamp inside
 -- the machine is a day serial, because the trace's start, stamps and

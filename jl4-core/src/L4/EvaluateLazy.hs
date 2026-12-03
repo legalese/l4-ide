@@ -634,7 +634,14 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
     NumberClock -> pure (Nothing, [], Nothing)
     DatedClock  -> do
       startAt <- datedStartSerial env expr
-      outOfOrder <- datedOrderRefusal env expr startAt
+      -- a run a limit stopped is not checked: its own error is the result
+      -- whatever the check found, and the check would spend more of what
+      -- ran out
+      outOfOrder <- case v of
+        Left (UserEvalException (OverBudget _))     -> pure Nothing
+        Left (UserEvalException (NotEvaluated _ _)) -> pure Nothing
+        Left (UserEvalException RanOutOfSteps)      -> pure Nothing
+        _ -> datedOrderRefusal env expr startAt
       (shown, clockAt, unread) <- case v' of
         Reduction (Reduced nfv) | isNothing outOfOrder -> datedDisplayResidual nfv
         _ -> pure (Nothing, Nothing, Nothing)
@@ -647,13 +654,18 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
     -- a dated trace whose events are out of date order is refused, whatever
     -- its run gave, unless the run already stopped on an error of its own
     -- (the same refusal, raised where an obligation looked at the event)
-    v'' = case (refusedOrder, v') of
+    orderRefusal = case (refusedOrder, v') of
       (Just why, Reduction outcome) | not (isErrored outcome) ->
-        Reduction (ReducedErrored (UserEvalException (UserError why)))
-      _ -> v'
+        Just (UserEvalException (UserError why))
+      _ -> Nothing
+    v'' = maybe v' (Reduction . ReducedErrored) orderRefusal
     isErrored = \ case
       ReducedErrored _ -> True
       _                -> False
+    -- and a traced directive's root says so, as it says any other error
+    finalTrace' = case orderRefusal of
+      Just exc -> rootCarriesOutcome (Left exc `asTypeOf` v) <$> postprocessed
+      Nothing  -> finalTrace
   -- The ledger as the reader will see it: every stored value forced to
   -- normal form, for display only. A RECORD stores its value at WHNF, so a
   -- constructor's fields and a list's cells are still heap references at the
@@ -675,7 +687,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
   shownLedger <- case disp of
     LedgerNotShown -> pure Nothing
     ShowLedger     -> Just <$> showStore directiveLedger
-  pure (MkEvalDirectiveResult r v'' finalTrace directiveLedger (directiveNotes <> startNote) directivePresumed shownLedger datedPart, steps)
+  pure (MkEvalDirectiveResult r v'' finalTrace' directiveLedger (directiveNotes <> startNote) directivePresumed shownLedger datedPart, steps)
   where
     showStore :: LedgerStore -> Eval (LedgerStore' ShownValue)
     showStore store =

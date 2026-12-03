@@ -131,6 +131,25 @@ lateSource at = Text.unlines
   , "  PARTY Buyer DOES pay AT " <> at "(YMD 2026 6 2)"
   ]
 
+-- | A dated trace whose one event is an EVENT built outside it, with a
+-- number as its time.
+prebuiltSource :: Text.Text
+prebuiltSource = Text.unlines
+  [ "IMPORT prelude"
+  , "IMPORT daydate"
+  , ""
+  , "DECLARE Person IS ONE OF Buyer, Seller"
+  , "DECLARE Action IS ONE OF pay HAS amount IS A NUMBER"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`pay` MEANS PARTY Buyer MUST pay 100 WITHIN 14"
+  , ""
+  , "early MEANS EVENT Buyer (pay 100) 10"
+  , ""
+  , "#TRACE `pay` AT (YMD 2026 6 1) WITH"
+  , "  early"
+  ]
+
 -- | A dated note as its twin prints it: each @YYYY-MM-DD, Weekday@ written
 -- back as the day serial it names. The note about a start that cannot be
 -- worked out is dropped: only a dated trace says it.
@@ -208,3 +227,11 @@ spec bin = describe "dated traces (Time Units U4)" $ do
       (out3 <> err3) `shouldSatisfy` ("an event at 2026-06-02, Tuesday is written after 2026-06-12, Friday" `isInfixOf`)
       out4 `shouldSatisfy` ("Result:" `isInfixOf`)
       (out4 <> err4) `shouldSatisfy` (not . ("date order" `isInfixOf`))
+      -- an EVENT built elsewhere with a small number as its time is a day in
+      -- the year 0 on a dated trace: refused, saying how to write it
+      let prebuilt = work </> "prebuilt.l4"
+      Text.writeFile prebuilt prebuiltSource
+      Output c5 out5 err5 <- runL4 bin ["run", prebuilt]
+      c5 `shouldNotBe` ExitSuccess
+      (out5 <> err5) `shouldSatisfy` ("an event at 0000-01-12, Wednesday" `isInfixOf`)
+      (out5 <> err5) `shouldSatisfy` ("write that time as DATE_SERIAL (YMD year month day)" `isInfixOf`)
