@@ -121,7 +121,9 @@ A finding on a rule that reads through a constant names the constant when it is 
 It says “which is the constant `FALSE`” when the rule called is itself listed as a constant, and “whose meaning is `FALSE`” when that rule comes out `FALSE` only once it is read through.
 
 A rule that may refuse is **declined**: `l4 verify` does not analyse it.
-`REFUSE` is not a condition but a stop, and the boolean skeleton this command reads has no place for one, so a check that read it as one more opaque leaf would say nothing about a rule that can only refuse or be false, such as ``DECIDE `combo` y IF `eligible` y AND REFUSE "minors are not modelled"``, and say it with the same words as for a rule with nothing wrong.
+`REFUSE` is not a condition but a stop, and the boolean skeleton this command reads has no place for one.
+A check that read it as one more opaque leaf would find nothing wrong with a rule that can only refuse or be false, such as ``DECIDE `combo` y IF `eligible` y AND REFUSE "minors are not modelled"``.
+It would say so in the same words as for a rule that has nothing wrong with it.
 So the rule is listed as `NOT ANALYSED (declined)` with each reason it may refuse with, and is never reported as clean.
 In the JSON report its entry has `"declined": true` and a `refusals` list, and `summary.declined` counts these rules, which `summary.skipped` counts too.
 A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one.
@@ -130,14 +132,15 @@ A rule that `l4 verify` could not read for another reason, such as one that does
 A rule that writes a date with `YMD` from the `daydate` library is declined, even when the date is valid, as `YMD 2026 5 1` is.
 `YMD` refuses an out-of-range month or day, and `l4 verify` reads what is written, not what the inputs are, so any rule that reaches `YMD` may refuse.
 You will then see `YMD refused an out-of-range month or day` as the reason beside a date that is plainly in range, and the rule gets no check.
-The query planners on the `main` branch decline a rule for the same reason.
-That is how it stands today.
-The prelude's `TBD`, the placeholder for a rule not yet written, is the exception, by ruling R7 (`specs/todo/IMPLICIT-PROPS-DESIGN.md` §11.9: a refusal is reported per reason, with `TBD` excluded and warned separately).
-A rule whose only refusal in reach is `TBD` is checked as before, with `TBD` as one more opaque leaf, and the report warns that it reaches `TBD`, which refuses with `TBD: this rule has not been written yet`.
+The prelude's `TBD`, the placeholder for a rule not yet written, is the exception, by ruling R7: a refusal is reported per reason, with `TBD` excluded and warned separately.
+A rule whose only refusal in reach is `TBD` is checked as before, with `TBD` as one more opaque leaf.
+Every rule that reaches `TBD`, whether it was checked, declined or skipped, gets a warning that it reaches a placeholder which refuses with `TBD: this rule has not been written yet`.
 In the JSON report its entry has a `placeholders` list, and `summary.placeholders` counts these rules.
+Warning on every rule that reaches `TBD`, and not only on the ones that were checked, is an assumption, not a ruling.
 A rule with any other refusal in reach is declined, and the reasons listed for it do not include `TBD`'s.
-A `TBD` of your own, or a `REFUSE` worded like the prelude's, is a refusal like any other.
-The query planners on the `main` branch do not set `TBD` apart.
+`TBD` is recognised by its name and by where it is defined, not by what it says, so a `TBD` of your own, or a `REFUSE` worded like the prelude's, is a refusal like any other.
+It is the prelude's only when `l4` reads the prelude built into it, or the one in the `jl4-core/libraries` directory of a checkout of the L4 source.
+A copy of the prelude that `l4` loads from another directory, such as one that `JL4_LIBRARY_PATH` names, is not recognised, so its `TBD` counts as an ordinary refusal and the rule that reaches it is declined.
 A declined rule has no finding, and it does not change the exit code, any more than a skipped one does: a run that ends `0 finding(s)` with a declined rule in it has not looked at that rule, so read the count as well as the exit code.
 See [`REFUSE`](../../reference/control-flow/REFUSE.md) for what a refusal is.
 
