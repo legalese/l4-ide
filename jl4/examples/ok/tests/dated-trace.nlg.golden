@@ -6,6 +6,8 @@ executing contract `by june` at 1 June 2026 with the following events: party `Bu
 executing contract `by june` at 1 June 2026 with the following events: party `Buyer` did `pay` with 100 at 1 July 2026
 executing contract `by june` at 1 June 2026 with the following events: party `Buyer` did `pay` with 100 at 2 June 2026
 executing contract `both` at 1 June 2026 with the following events: party `Seller` did `deliver` at 5 June 2026
+executing contract `either` at 1 June 2026 with the following events:
+executing contract `either` at 1 June 2026 with the following events: `WAITUNTIL` with 15 June 2026
 executing contract `a day and a half` at 1 June 2026 with the following events:
 executing contract `pay the arming` at 1 June 2026 with the following events: party `Buyer` did `pay` with `DATE_SERIAL` with 1 June 2026 at 3 June 2026
 executing contract `pay the arming` at 1 June 2026 with the following events: party `Buyer` did `pay` with 1 at 3 June 2026 `WAITUNTIL` with 16 June 2026
@@ -17,3 +19,6 @@ executing contract `pay in a fortnight` at `the first of june in` with 2026 with
 executing contract `pay in a fortnight` at `the first of june in` with 2026 with the following events: party `Buyer` did `pay` with 100 at 20 June 2026
 executing contract `pay in a fortnight` at `s` where  with the following events:
 executing contract `pay in a fortnight` at `s` where  with the following events: party `Buyer` did `pay` with 100 at 20 June 2026
+executing contract `the tenancy` at 1 June 2026 with the following events: party `alice` did `Sign` with `alice` at 2 June 2026 party `bob` did `Sign` with `bob` at 3 June 2026
+executing contract `the tenancy` at 1 June 2026 with the following events: party `alice` did `Sign` with `alice` at 2 June 2026 party `bob` did `Sign` with `bob` at 3 June 2026 party `carol` did `Sign` with `carol` at 9 June 2026
+executing contract `the tenancy` at 1 June 2026 with the following events: party `alice` did `Sign` with `alice` at 2 June 2026 party `bob` did `Sign` with `bob` at 3 June 2026 party `carol` did `Sign` with `carol` at 9 June 2026 party `Landlord` did `Keys` at 16 June 2026

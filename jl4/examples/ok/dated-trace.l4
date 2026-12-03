@@ -59,6 +59,19 @@ GIVETH A DEONTIC Person Action
 #TRACE `both` AT (YMD 2026 6 1) WITH
   PARTY Seller DOES deliver AT (YMD 2026 6 5)
 
+-- One obligation or the other: both deadlines are dated, 11 and 21 June.
+GIVETH A DEONTIC Person Action
+`either` MEANS
+      (PARTY Seller MUST deliver WITHIN 10)
+  ROR (PARTY Buyer MUST pay 100 WITHIN 20)
+
+#TRACE `either` AT (YMD 2026 6 1) WITH
+
+-- On 15 June the seller's deadline has passed and the buyer's has not; the
+-- breach says when, and the buyer's obligation still shows its own date.
+#TRACE `either` AT (YMD 2026 6 1) WITH
+  (WAITUNTIL (YMD 2026 6 15))
+
 -- A deadline that is not a whole day prints its time of day, in UTC: a day
 -- and a half from 1 June is noon on 2 June.
 GIVETH A DEONTIC Person Action
@@ -117,3 +130,41 @@ GIVETH A DEONTIC Person Action
 
 #TRACE `pay in a fortnight` AT (s WHERE s MEANS YMD 2026 6 1) WITH
   PARTY Buyer DOES pay 100 AT (YMD 2026 6 20)
+
+-- A roll call: every tenant must sign within 14 days of 1 June. With two of
+-- three signed, Carol's signature is due by 15 June. The landlord's five
+-- days run from the last signature, on 9 June, so the keys are due by
+-- 14 June, and handing them over on 16 June is late.
+DECLARE Signer IS ONE OF Tenant HAS name IS A STRING
+                         Landlord
+DECLARE Signing IS ONE OF Sign HAS signer IS A Signer
+                          Keys
+
+alice   MEANS Tenant OF "Alice"
+bob     MEANS Tenant OF "Bob"
+carol   MEANS Tenant OF "Carol"
+tenants MEANS LIST alice, bob, carol
+
+GIVETH A DEONTIC Signer Signing
+`the tenancy` MEANS
+    EVERY Tenant t IN tenants
+        MUST   Sign t
+        WITHIN 14
+        ONCE   ALL HAVE
+        HENCE  (PARTY Landlord MUST Keys WITHIN 5)
+        LEST   BREACH
+
+#TRACE `the tenancy` AT (YMD 2026 6 1) WITH
+  PARTY alice DOES Sign alice AT (YMD 2026 6 2)
+  PARTY bob   DOES Sign bob   AT (YMD 2026 6 3)
+
+#TRACE `the tenancy` AT (YMD 2026 6 1) WITH
+  PARTY alice DOES Sign alice AT (YMD 2026 6 2)
+  PARTY bob   DOES Sign bob   AT (YMD 2026 6 3)
+  PARTY carol DOES Sign carol AT (YMD 2026 6 9)
+
+#TRACE `the tenancy` AT (YMD 2026 6 1) WITH
+  PARTY alice DOES Sign alice AT (YMD 2026 6 2)
+  PARTY bob   DOES Sign bob   AT (YMD 2026 6 3)
+  PARTY carol DOES Sign carol AT (YMD 2026 6 9)
+  PARTY Landlord DOES Keys AT (YMD 2026 6 16)
