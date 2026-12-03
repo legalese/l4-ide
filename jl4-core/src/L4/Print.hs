@@ -530,10 +530,17 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     App        _ n es -> printWithLayout n <> case es of
       [] -> mempty
       exprs@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
+    -- Several arguments go one to a line, aligned under the first. `vcatHard`,
+    -- not `vcat`: an AND or OR chain ('prettyConj') is a `group`, and under the
+    -- Unbounded layout a plain `vcat` inside one flattens to nothing, which
+    -- printed `b AND (diff WITH p IS bq IS x GREATER THAN 5)`: the second
+    -- argument's name fused to the first one's value, parse/unexpected-AND at
+    -- the AND. Outside a group the text is the same as before. Decided by
+    -- Claude 2026-12-04, pending Meng's review.
     AppNamed   _ n namedExpr _ ->
           printWithLayout n
       <+> "WITH"
-      <+> hang 2 (align (vcat (fmap printWithLayout namedExpr)))
+      <+> hang 2 (align (vcatHard (fmap printWithLayout namedExpr)))
     IfThenElse _ cond then' else' ->
       -- Use single-line format to avoid layout/indentation issues when re-parsing
       "IF" <+> parensIfNeeded cond

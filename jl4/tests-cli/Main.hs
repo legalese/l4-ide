@@ -4823,6 +4823,22 @@ spec bin = do
     it "prints a BRANCH that is the condition of an IF" $
       batchAnswer bin contexts row "branch in if" `shouldReturn` Number 1
 
+  -- A named call with several arguments jams the same way a BRANCH does inside
+  -- an AND or an OR: a layout that breaks lines is flattened by the group the
+  -- connective opens, and the printed module has to survive that. `first only`
+  -- is not symmetric in its arguments, so an argument that lost its name, or
+  -- swapped with its neighbour, would change the answer: x is 2 and b is true,
+  -- and each expected answer is the fixture's own #EVAL under `l4 run`.
+  describe "l4 batch keeps a named call with several arguments inside an AND or an OR" $ do
+    let named = fixtureDir </> "batch-with-under-and.l4"
+        row   = fixtureDir </> "batch-with-under-and.json"
+    it "prints two arguments inside an AND" $
+      batchAnswer bin named row "with under and" `shouldReturn` Bool True
+    it "prints two arguments, written in the other order, inside an OR" $
+      batchAnswer bin named row "with under or" `shouldReturn` Bool True
+    it "prints three arguments inside an AND" $
+      batchAnswer bin named row "three with under and" `shouldReturn` Bool True
+
   -- `l4 batch` prints the checked module back and checks it again beside a
   -- generated record with a field for each input. An annotation that names an
   -- input (`%a%`) would then have two candidates and no expected type to choose
