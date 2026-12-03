@@ -240,6 +240,7 @@ library
     L4.Viz.GuardedRows
     L4.Viz.Ladder
     L4.Viz.VizExpr
+    L4.Instant
     L4.Import.Resolution
     L4.Import.ModuleNameCase
     L4.Interchange.Fidelity

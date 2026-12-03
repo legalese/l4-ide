@@ -164,6 +164,7 @@ import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
 import L4.Utils.Ratio
+import L4.Instant (dayNumberFromDay, secondsPerDay, serialToUTCTime)
 import Text.Read (readMaybe)
 import qualified Data.Scientific as Sci
 import System.IO.Unsafe (unsafePerformIO)
@@ -9361,29 +9362,8 @@ peekNF = go (8 :: Int)
       WHNFWhen _ w _ _ -> go d w
       Unevaluated{}    -> pure Omitted
 
-dayNumberFromDay :: Time.Day -> Integer
-dayNumberFromDay day =
-  Time.diffDays day l4EpochDay - 1
-
-l4EpochDay :: Time.Day
-l4EpochDay = Time.fromGregorian 0 1 1
-
-secondsPerDay :: Rational
-secondsPerDay = 86400
-
-serialToUTCTime :: Rational -> Time.UTCTime
-serialToUTCTime serial =
-  -- `floor` (not `properFraction`/`truncate`) so the fractional part is always
-  -- in [0,1): `properFraction` truncates toward zero, which for a negative
-  -- serial yields a negative `fraction`, hence a negative DiffTime and an
-  -- invalid UTCTime. `floor` == `truncate` for all non-negative serials, so
-  -- this is behaviour-preserving on every real (all non-negative) input.
-  let wholeDays = floor serial :: Integer
-      fraction  = serial - fromInteger wholeDays
-      day = Time.addDays (wholeDays + 1) l4EpochDay
-      seconds :: Pico
-      seconds = realToFrac (fraction * secondsPerDay)
-  in Time.UTCTime day (realToFrac seconds)
+-- The serial helpers ('dayNumberFromDay', 'l4EpochDay', 'secondsPerDay',
+-- 'serialToUTCTime') are in "L4.Instant", which the printers can import.
 
 dateFormats :: [String]
 dateFormats =
