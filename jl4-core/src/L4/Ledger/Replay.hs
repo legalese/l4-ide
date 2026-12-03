@@ -49,7 +49,7 @@ import System.Timeout (timeout)
 import Control.Exception (evaluate)
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
-import L4.Evaluate.Ledger (LedgerEvent (..), LedgerStore (..), Path)
+import L4.Evaluate.Ledger (LedgerEvent, LedgerEvent' (..), LedgerStore, LedgerStore' (..), Path)
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), execEvalModuleWithEnv)

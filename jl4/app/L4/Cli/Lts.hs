@@ -42,7 +42,7 @@ import L4.Syntax (Module, Resolved)
 
 import L4.Cli.Common
 import L4.Cli.Explore (importedModules)
-import L4.EvaluateLazy (EvalConfig)
+import L4.EvaluateLazy (EvalConfig, skipLedgerDisplay)
 
 ----------------------------------------------------------------------------
 -- Options
@@ -82,7 +82,7 @@ ltsCmd opts = do
 -- | 'ltsCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
 ltsWith :: LtsOptions -> EvalConfig -> IO ()
 ltsWith opts evalConfig = do
-  (errs, mLoaded) <- runOneshot evalConfig opts.ltsFile \nfp -> do
+  (errs, mLoaded) <- runOneshot (skipLedgerDisplay evalConfig) opts.ltsFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     mTc <- Rules.useEvaluableTypeCheck uri
@@ -100,7 +100,7 @@ ltsWith opts evalConfig = do
         imported <- importedModules (Set.singleton uri) (map (.moduleUri) imports)
         pure $ Just
           ( MkRig
-              { rigConfig = evalConfig
+              { rigConfig = skipLedgerDisplay evalConfig
               , rigEntityInfo = tcRes.entityInfo
               , rigEnv = env
               , rigModule = tcRes.module'

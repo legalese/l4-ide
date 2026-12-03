@@ -196,7 +196,7 @@ typecheckAndEvalBundle
         )
 typecheckAndEvalBundle moduleContext evalFiles = do
   fixedNow <- Eval.readFixedNowEnv
-  evalConfig <- Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  evalConfig <- Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
 
   -- Core libraries (prelude, …) to register as virtual files, unless the
   -- deployment ships a file of the same basename. They are registered at
@@ -867,6 +867,9 @@ requestEvalConfig policy presumption viaWrapper = do
     { Eval.presumeDefaults = presumption == PresumeSoft
     , Eval.requestRecord   = if viaWrapper then Just requestRecordName else Nothing
     , Eval.allocationLimit = limit
+      -- The service never prints a ledger row (its JSON drops the ledger),
+      -- so it does not force the rows for display. Assumed, not ruled.
+    , Eval.ledgerDisplay   = Eval.LedgerNotShown
     }
 
 -- | A top-level @null@ is the same request on every surface: a key with no
@@ -1772,7 +1775,7 @@ buildImportEnvironment
   -> IO EvalEnv.Environment
 buildImportEnvironment filepath source moduleContext _entityInfo = do
   fixedNow <- Eval.readFixedNowEnv
-  evalConfig <- Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  evalConfig <- Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
 
   result <- oneshotL4ActionAndErrorsIn bundleScope evalConfig filepath $ \nfp -> do
     let uri = normalizedFilePathToUri nfp
@@ -2161,7 +2164,7 @@ serializeBreachReason ei = \case
 typecheckModule :: (MonadIO m) => FilePath -> Text -> ModuleContext -> m ([Text], Maybe Rules.TypeCheckResult)
 typecheckModule file input moduleContext = do
   fixedNow <- liftIO Eval.readFixedNowEnv
-  evalConfig <- liftIO $ Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  evalConfig <- liftIO $ Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
   liftIO $ oneshotL4ActionAndErrorsIn bundleScope evalConfig file \nfp -> do
     let
       uri = normalizedFilePathToUri nfp

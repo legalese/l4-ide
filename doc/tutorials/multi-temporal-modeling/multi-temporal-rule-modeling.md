@@ -341,7 +341,7 @@ history live in the ledger:
 fromMaybe FALSE (`EVAL UNDER VALID TIME` (Date 1 6 2004) (RECALL `is a British citizen`))
 ```
 
-Three things worth knowing before you reach for it:
+Four things worth knowing before you reach for it:
 
 - **One directive is one ledger.** Writes and the reads that depend on them
   must share a single `#EVAL`, usually as a `LIST` whose elements evaluate
@@ -352,6 +352,18 @@ Three things worth knowing before you reach for it:
 - **A plain `RECORD`, with no valid time in scope, is stamped with the
   transaction day.** A read at an earlier valid time will not see it. If a
   fact began before today, say so when you write it.
+- **The `Ledger:` block shows each recorded value worked out in full**, as of
+  the time it was written. Working a value out for display has a budget of
+  its own; a value that would take longer shows
+  `<could not be evaluated: showing this value took more than … steps>` in
+  its place, and the run still finishes. The value itself, and the answer
+  the directive gave, are not affected.
+  The count that `--max-steps` sets does not apply to it. A time or memory
+  limit (`--eval-timeout`, `--max-eval-memory-mb`) does, counted from the
+  start of the directive and checked every few thousand steps: once it has
+  run out, a value still being worked out when it is next checked shows the
+  limit in its place, while a quicker one may still show, and running out
+  while a value is shown does not stop the run.
 
 ### Both axes at once
 
