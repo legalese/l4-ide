@@ -44,6 +44,8 @@ a draft and never updated after its final rebase (corrected 2026-08-28).
 | P5     | **PROPOSED**                                    | collision & sequencing protocol, §8                                                                                                |
 | V1     | **RULED 2026-10-30, amended 2026-12-02 (cvc5)** | community and enterprise editions (private `legalese/l4-verify` compiled in when present), and the restricted-licence rule, §2.5.1 |
 
+**ANSWERED 2026-12-03.** Meng, typed in the GM session, on three passages of this document: "2. S5 line 447 is technically incorrect now because we have done Lean and F\*, or at least started substantially. why not say that they're in the EE? keep section 3 item 2. re line 250, no need to replace the two codenames; we're deep enough in the internals docs here that it's okay to have weird codenames." Decided by Meng. S5 and the other places that said "future" now say what he said; section 3 item 2 and the "Tool limitations" table are unchanged.
+
 ## 1. The thesis
 
 A corporation — and a statute book — is the sum of its rules; the system of record for those rules
@@ -70,7 +72,7 @@ that already has users, semantics, and tooling. Three consequences organise this
 | **interchange**   | hand the law to a system | DMN, BPMN, JSON schema, Rulemapping's RUML (researched 2026-09-09, unpublished)         |
 | **interaction**   | ask the citizen          | DocAssemble, Blawx (front half), web wizards, DataLex/yscript (researched 2026-09-08)   |
 | **reasoning**     | query and explain        | swipl, ASP/clingo (s(CASP) dialect), PROLEG, Logical English, ErgoAI (added 2026-09-02) |
-| **verification**  | prove or refute the law  | Z3, Alloy, TLA+, NuSMV/nuXmv, UPPAAL, TAPAAL, SPIN, Maude; future Lean, F\*             |
+| **verification**  | prove or refute the law  | Z3, Alloy, TLA+, NuSMV/nuXmv, UPPAAL, TAPAAL, SPIN, Maude; Lean, F\* (enterprise)       |
 | **documentation** | show the law             | Markdown, NLG/TNR round-trip, ladder diagrams, literate weave, state-graph              |
 
 Blawx deliberately straddles interaction and reasoning: its reasoner is s(CASP) (the reasoning
@@ -178,7 +180,7 @@ Blawx did consume it as a fifth consumer rather than growing a lowering of its o
 | Z3 (`l4 prove`), with cvc5 where z3 gives no answer                              | **SHIPPED** on `unstable`: `l4 prove`, #784, merged 2026-11-12; cvc5, smucclaw/l4-ide#1098 (legalese/l4-ide#876), 2026-11-25 **[E]**         | `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md`; `jl4/app/L4/Cli/Prove.hs`            |
 | Alloy 6, TLA+/Apalache, NuSMV/nuXmv, UPPAAL, TAPAAL, SPIN/Promela, Maude         | **PROPOSED** — fan-out design, phased (after Z3) Alloy → timed → unbounded; which edition each belongs to: §2.5.1, Decisions 1 and 2 **[E]** | `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md` (elaborates BOUNDED-DEONTICS Phase 2) |
 | TLA+ (TLC), NuSMV, mCRL2 (`.aut`), PNML, Graphviz, from the explicit state graph | **SHIPPED** on `unstable`: `l4 explore --emit`, #759, merged 2026-10-27 **[E]**                                                              | `specs/proposals/REGULATIVE-LOWERING-SPEC.md` §6; `jl4-core/src/L4/Lts/Explore/Emit/`         |
-| Lean, F\*                                                                        | **FUTURE** — enterprise edition (§2.5.1, Decision 1); named here, no spec                                                                    | this document, §7 S5                                                                          |
+| Lean, F\*                                                                        | **ENTERPRISE EDITION** (§2.5.1, Decision 1): done, or at least started substantially (Meng, 2026-12-03); no spec in this repository          | this document, §7 S5                                                                          |
 | L4-native: `#CHECK`, exhaustiveness oracle, ROBDD, `l4 state-graph`, `#TRACE`    | **SHIPPED**                                                                                                                                  | in-tree                                                                                       |
 
 The verification family is the **only** family that consumes the regulative and temporal layers
@@ -444,11 +446,13 @@ sign-off from both sides' specs in their next revision.
 - **S4 — prose, two producers.** Logical English (#258, a surface over the Prolog image) vs.
   TNR/NLG round-trip (branch `nlg-roundtrip`). Different fidelity contracts (executable surface
   vs. drafting prose); both stand; cross-cite.
-- **S5 — Lean/F\* (future provers).** In no spec today. Two notes so the eventual spec starts
-  ahead: Catala's kernel is formalised in F\*, so an indirect L4→Catala→F\* path exists in
-  principle **[E]**; and the verification spec's fan-out principle (choose the tool by the
+- **S5 — Lean/F\* (enterprise edition).** Meng, 2026-12-03: the Lean and F\* work is "done, or at
+  least started substantially", and it belongs to the enterprise edition (§2.5.1, Decision 1),
+  whose design documents live with that edition and not in this repository's public `specs/`.
+  Two notes stand: Catala's kernel is formalised in F\*, so an indirect L4→Catala→F\* path exists
+  in principle **[E]**; and the verification spec's fan-out principle (choose the tool by the
   question) applies — mechanised provers answer _metatheory and deep-correctness_ questions no
-  model checker reaches. A future `PROVER-BACKENDS-SPEC` would join the verification family.
+  model checker reaches.
 
 ## 8. Collision and sequencing protocol (P5)
 
@@ -493,8 +497,8 @@ sign-off from both sides' specs in their next revision.
 
 This document does not own per-target rulings (§6 is an index); does not decide L4-side language
 changes (defeasibility belongs to SUBJECT-TO, temporal to the TEMPORAL series); does not replace
-the two family specs it indexes; and does not schedule the FUTURE rows (Lean/F\*) beyond naming
-them.
+the two family specs it indexes; and does not schedule the Lean/F\* rows, which are the enterprise
+edition's (§2.5.1), beyond naming them.
 
 ---
 
