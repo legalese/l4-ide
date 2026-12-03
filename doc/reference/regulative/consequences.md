@@ -193,6 +193,12 @@ A contract written that way now reads as its layout shows.
 Some layouts that earlier versions accepted are now refused, by the paragraph above: a second `LEST` or `HENCE`, or a `HENCE` after a `LEST`, written where the column points at a rule that already has one.
 Earlier versions gave such a keyword to another rule, with no error.
 
+**Rulings.** Meng ruled two of the refusals in **What is refused** on 2026-11-22 (Clause Layout Rulings, cards F1 and F3, option A each, with no note): a second `LEST` on a rule's own first line is refused (F1), and a `HENCE` or `LEST` at or left of its definition's column is refused by name rather than given to the rule (F3).
+The F1 ruling also keeps the first sentence of **What is refused**, which came with legalese/l4-ide#825.
+Both accept the plain "unexpected" errors listed above, and F3 accepts that moving a keyword without its body can break the body's indentation.
+On `main` the named F3 refusal has the code `parse/syntax-error`, and the plain one `parse/unexpected-LEST` or `parse/unexpected-HENCE`.
+The cards' conditions as printed are in the same section of this page on `unstable` (commit f58755da1).
+
 ## FULFILLED and BREACH
 
 `FULFILLED` and `BREACH` are the two end states. `FULFILLED` means nothing more is owed; `BREACH` means a party failed and nothing absorbed the failure.
