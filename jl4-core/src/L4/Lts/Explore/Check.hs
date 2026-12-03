@@ -119,7 +119,7 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Optics
 
 import L4.Annotation (emptyAnno)
-import L4.Evaluate.Ledger (LedgerEvent (..), LedgerStore (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..))
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy
   ( EntityInfo

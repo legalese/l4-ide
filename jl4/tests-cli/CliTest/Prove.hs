@@ -35,7 +35,8 @@ import CliTest.Common
 
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
-  secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture :: FilePath
+  secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
+  fieldReadFixture, ctorNamesFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -54,11 +55,14 @@ secondFailsFixture   = fixtureDir </> "prove" </> "second-fails.l4"
 floorMonotoneFixture = fixtureDir </> "prove" </> "floor-monotone.l4"
 secondMixedFixture   = fixtureDir </> "prove" </> "second-mixed.l4"
 twinModelFixture     = fixtureDir </> "prove" </> "twin-model.l4"
+fieldReadFixture     = fixtureDir </> "prove" </> "field-read.l4"
+ctorNamesFixture     = fixtureDir </> "prove" </> "ctor-names.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
-           , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture]
+           , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
+           , fieldReadFixture, ctorNamesFixture]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
 -- the fixture: its verdict line, and the indented lines under it.
@@ -321,6 +325,48 @@ spec bin = describe "l4 prove" $ do
       script `shouldSatisfy` ("(declare-const |l4_x| Real)" `isInfixOf`)
       script `shouldSatisfy` ("(declare-const |l4_x#2| Real)" `isInfixOf`)
       script `shouldSatisfy` ("(declare-const |l4_x_h2| Real)" `isInfixOf`)
+
+  -- cvc5 1.1.2 refuses a quoted symbol as the index of `_ is` (measured
+  -- 2026-12-03), and SMT-LIB makes `|c|` and `c` one symbol when `c` is
+  -- simple, so a tester's constructor is written bare; its declaration keeps
+  -- the bars. A tester comes from a pattern (`CONSIDER`, as here) or from a
+  -- field read on a type with several constructors (the next test).
+  it "writes a constructor's tester with the constructor bare, the spelling cvc5 1.1.2 needs" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", recordsFixture, "--emit-smt", dir]
+      code `shouldBe` ExitSuccess
+      script <- readFile (dir </> "records-19-1.smt2")
+      script `shouldSatisfy` ("((_ is l4C_red) |l4p_c|)" `isInfixOf`)
+      script `shouldNotSatisfy` ("(_ is |" `isInfixOf`)
+      script `shouldSatisfy` ("((|l4C_red|) (|l4C_green|) (|l4C_blue|))" `isInfixOf`)
+
+  it "writes the tester of a field read on a type with several constructors bare too" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", fieldReadFixture, "--emit-smt", dir]
+      code `shouldBe` ExitSuccess
+      script <- readFile (dir </> "field-read-12-1.smt2")
+      script `shouldSatisfy` ("(_ is l4C_circle)" `isInfixOf`)
+      script `shouldNotSatisfy` ("(_ is |" `isInfixOf`)
+
+  -- A choice name with a space, and a second `red`, would need bars as they
+  -- stand; they are spelled in simple-symbol characters instead.
+  it "spells a spaced choice name and a shared one so that their testers are bare too" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", ctorNamesFixture, "--emit-smt", dir]
+      code `shouldBe` ExitSuccess
+      script <- readFile (dir </> "ctor-names-34-1.smt2")
+      script `shouldSatisfy` ("(_ is l4C_pale_u20_blue)" `isInfixOf`)
+      script `shouldSatisfy` ("(_ is l4C_red)" `isInfixOf`)
+      script `shouldSatisfy` ("(_ is l4C_red_2)" `isInfixOf`)
+      script `shouldNotSatisfy` ("(_ is |" `isInfixOf`)
+
+  it "proves and refutes over those names, reading a spelled constructor back from the model" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", ctorNamesFixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 34 sout `shouldBe` "proved"
+    verdictOf 38 sout `shouldBe` "refuted"
+    unwords (rowFor 38 sout) `shouldSatisfy` ("counterexample: y = red, x = `pale blue`" `isInfixOf`)
+    unwords (rowFor 38 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
 
   it "refutes an assertion over the three, the evaluator agreeing" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", hashNameFixture]
@@ -688,3 +734,12 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
         `shouldBe` ["proved", "proved", "proved", "refuted", "refuted", "decided"]
       Output _ records _ <- runL4 bin ["prove", recordsFixture, "--solver", "cvc5"]
       map (`verdictOf` records) [19, 22] `shouldBe` ["proved", "refuted"]
+
+    -- Every one of these scripts tests for a constructor, which cvc5 1.1.2
+    -- reads only when the tester names it bare (measured 2026-12-03).
+    it "reaches z3's verdicts on a field read and on spelled choice names" $ withCvc5 $ do
+      Output _ fieldRead _ <- runL4 bin ["prove", fieldReadFixture, "--solver", "cvc5"]
+      verdictOf 12 fieldRead `shouldBe` "refuted"
+      Output _ names _ <- runL4 bin ["prove", ctorNamesFixture, "--solver", "cvc5"]
+      map (`verdictOf` names) [34, 38] `shouldBe` ["proved", "refuted"]
+      unwords (rowFor 38 names) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
