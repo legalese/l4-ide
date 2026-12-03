@@ -68,7 +68,8 @@ import LSP.Logger
   )
 import qualified LSP.Core.Shake as Shake
 import qualified Data.Set as Set
-import Language.LSP.Protocol.Types (NormalizedFilePath, NormalizedUri)
+import Language.LSP.Protocol.Types (NormalizedFilePath, NormalizedUri, normalizedFilePathToUri)
+import LSP.Core.Types.Location (normalizeFilePath)
 import Development.IDE.Graph (Action)
 
 import L4.Lexer (LangTag(..), isLangTagChar)
@@ -76,7 +77,7 @@ import qualified LSP.L4.Rules as Rules
 import L4.Syntax (Module (..), Resolved)
 import qualified Data.List as List
 import L4.EvaluateLazy
-  ( EvalConfig
+  ( EvalConfig(traceOnlyIn)
   , EvalDirectiveResult(..)
   , EvalDirectiveValue(..)
   , parseFixedNow
@@ -191,12 +192,17 @@ makeEvalConfig (FixedNowOpt mClock) = do
   envFixed <- readFixedNowEnv
   resolveEvalConfig (mClock <|> envFixed) makeTracePolicyForEval
 
--- | The `EvalConfig` for `l4 run`. Same clock handling as 'makeEvalConfig';
--- the trace policy follows the @--trace@ mode, see 'makeTracePolicyForRun'.
-makeRunEvalConfig :: TraceTextMode -> FixedNowOpt -> IO EvalConfig
-makeRunEvalConfig traceMode (FixedNowOpt mClock) = do
+-- | The `EvalConfig` for `l4 run FILE`. Same clock handling as 'makeEvalConfig';
+-- the trace policy follows the @--trace@ mode, see 'makeTracePolicyForRun', and
+-- it holds for @FILE@ alone: a module that @FILE@ imports is evaluated with no
+-- trace, because @l4 run@ prints the results of @FILE@ and of no other module.
+makeRunEvalConfig :: TraceTextMode -> FixedNowOpt -> FilePath -> IO EvalConfig
+makeRunEvalConfig traceMode (FixedNowOpt mClock) file = do
   envFixed <- readFixedNowEnv
-  resolveEvalConfig (mClock <|> envFixed) (makeTracePolicyForRun traceMode)
+  cfg <- resolveEvalConfig (mClock <|> envFixed) (makeTracePolicyForRun traceMode)
+  -- The entry module is named the way 'oneshotL4ActionWithDiags' names it to
+  -- the rules: 'normalizeFilePath' of the path as given.
+  pure cfg { traceOnlyIn = Just (normalizedFilePathToUri (normalizeFilePath file)) }
 
 -- | No trace for anything: the policy of every verb that prints only results.
 makeTracePolicyForEval :: TracePolicy
@@ -211,14 +217,14 @@ makeTracePolicyForEval =
 -- @full@. A plain @#EVAL@ (or @#ASSERT@) never collects one, whatever the mode,
 -- and keeps its "no trace captured" line.
 --
--- The policy is global, not per module. 'LSP.L4.Rules' evaluates every module
--- in the import closure with the one 'EvalConfig', and @l4 run@ prints only the
--- entry module's results, so an @#EVALTRACE@ inside an IMPORTed module is
--- collected and then discarded: its cost is paid and its trace shown nowhere.
--- (Measured on unstable for legalese/l4-ide#555, on a 100000-step
--- @#EVALTRACE@ in a library: 0.57 s and 205 MB before this policy, 2.59 s and
--- 1.4 GB after.) A policy that depends on the module is the real fix; it is
--- not built.
+-- The policy is for the entry module alone ('makeRunEvalConfig' sets
+-- 'traceOnlyIn'). @l4 run@ prints only the entry module's results, so an
+-- @#EVALTRACE@ inside an IMPORTed module is evaluated, as an @#EVAL@ is, and
+-- collects no trace. Before that, 'LSP.L4.Rules' evaluated every module in the
+-- import closure under the one policy, and the trace was collected and then
+-- discarded. (Measured 2026-12-03 on nye for the review of legalese/l4-ide#850,
+-- on a 100000-step @#EVALTRACE@ in an imported module: 1.7 s and 1.0 GB with
+-- the trace collected, 0.25 s and 0.2 GB with it not.)
 makeTracePolicyForRun :: TraceTextMode -> TracePolicy
 makeTracePolicyForRun = \case
   TraceTextNone -> makeTracePolicyForEval

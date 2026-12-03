@@ -282,8 +282,7 @@ What it does not do:
   Its `Trace:` line says so: `(no trace captured; add #EVALTRACE to the directive)`.
   That is not a fault in your file; change the `#EVAL` to `#EVALTRACE` to see the working.
 - `l4 run --json` carries no trace, whatever `--trace` says.
-- An `#EVALTRACE` inside a module that other files `IMPORT` is worked out but not shown: `l4 run` prints only the results of the file you gave it, yet still collects the trace, which costs time and memory for nothing.
-  Leave `#EVALTRACE` out of modules that other files import.
+- An `#EVALTRACE` inside a module that other files `IMPORT` is not shown: `l4 run` prints only the results of the file you gave it, and keeps no trace for a directive in any other module, so such a directive costs no more than an `#EVAL` does.
 - A trace grows with the work done: a rule that calls itself 100 times prints a trace of about a thousand lines.
 - A trace past a fixed size is cut off, and the cut is marked `• "… trace truncated (exceeded maximum display size)"`.
   In a test with a rule that adds 1 each time it calls itself, 600 calls printed in full and 1,000 were cut.

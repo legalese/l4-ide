@@ -64,7 +64,7 @@ runCmd opts = do
   -- time and memory for a value that is dropped (and put its text into the
   -- diagnostics). So --json asks for none.
   let traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
-  evalConfig <- makeRunEvalConfig traceMode opts.runFixedNow
+  evalConfig <- makeRunEvalConfig traceMode opts.runFixedNow opts.runFile
   (errs, diags, (mTc, mEval)) <- runOneshotWithDiagnostics evalConfig opts.runFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp

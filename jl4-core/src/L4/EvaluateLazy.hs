@@ -66,6 +66,15 @@ data EvalConfig = EvalConfig
     -- ^ 'Nothing' means use the wall-clock at each evaluation (live mode).
     -- 'Just t' means use a fixed time (for tests / JL4_FIXED_NOW).
   , tracePolicy :: !TracePolicy
+  , traceOnlyIn :: !(Maybe NormalizedUri)
+    -- ^ 'Nothing', the default, evaluates every module of an import closure
+    -- under 'tracePolicy'. @Just uri@ does so for the module at @uri@ alone:
+    -- every other module's directives are evaluated all the same, and their
+    -- results kept, but collect no trace. A caller that shows the directives
+    -- of its entry module and no other's (@l4 run@) sets it to that module, so
+    -- that an @#EVALTRACE@ in an imported module costs no more than an @#EVAL@
+    -- does. The rules read it where a module is evaluated, 'LSP.L4.Rules'
+    -- ('GetLazyEvaluationDependenciesFile').
   , safeMode :: !Bool  -- ^ When True, HTTP operations (FETCH/POST) return errors instead of making requests
   , answerInJust :: !Bool
     -- ^ When True, a directive that answers @JUST x@ reads @x@ as deep as a
@@ -85,7 +94,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy safe False postprocessTrace)
+  pure (EvalConfig mTime tracePolicy Nothing safe False postprocessTrace)
 
 -- | Resolve the eval time: use the fixed time if set, otherwise get the wall clock.
 resolveEvalTime :: EvalConfig -> IO UTCTime

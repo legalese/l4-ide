@@ -528,6 +528,11 @@ assertFailsFixture = fixtureDir </> "assert-fails.l4"
 runEvalTraceFixture :: FilePath
 runEvalTraceFixture = fixtureDir </> "run-evaltrace.l4"
 
+-- | Imports 'runEvalTraceFixture' and has an @#EVALTRACE@ of its own: @l4 run@
+-- shows and keeps the trace of the second only.
+runEvalTraceImporterFixture :: FilePath
+runEvalTraceImporterFixture = fixtureDir </> "run-evaltrace-importer.l4"
+
 cleanFixture, evalFixture, errorFixture, garbageFixture :: FilePath
 cleanFixture   = fixtureDir </> "clean.l4"
 evalFixture    = fixtureDir </> "eval.l4"
@@ -1033,6 +1038,26 @@ spec bin = do
       -- the diagnostics are still there; only the trace is not
       serr `shouldSatisfy` ("DiagnosticSeverity_Information" `isInfixOf`)
       serr `shouldNotSatisfy` ("─────" `isInfixOf`)
+
+    -- `l4 run` shows the directives of the file it is given and of no other
+    -- module, so it asks the rules for a trace of that file alone. This pins
+    -- the wiring: were the entry file named wrongly, its own trace would be
+    -- the one that went missing. That an imported module's #EVALTRACE collects
+    -- no trace is not visible in what `l4 run` prints, and is pinned by
+    -- TraceScopeSpec in jl4-lsp-test.
+    it "shows the entry file's #EVALTRACE, and nothing of the module it imports" $ do
+      Output code sout _ <- runL4 bin ["run", runEvalTraceImporterFixture]
+      code `shouldBe` ExitSuccess
+      T.count "Evaluation[" (T.pack sout) `shouldBe` 1
+      sout `shouldSatisfy` ("┌ doubleNot OF FALSE" `isInfixOf`)
+      sout `shouldNotSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+
+    -- The entry file is named to the rules by the path as given, so a relative
+    -- path must find its own trace as an absolute one does.
+    it "shows the trace of a file given by a relative path" $ do
+      Output code sout _ <- runL4In (Just fixtureDir) Nothing bin ["run", "run-evaltrace.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
 
     it "`--json` keeps the trace out of its diagnostics" $ do
       env <- jsonEnvelope bin ["run", runEvalTraceFixture, "--json"]

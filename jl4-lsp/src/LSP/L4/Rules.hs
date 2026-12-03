@@ -21,6 +21,7 @@ import L4.Parser.AnnotationWarning (annotationWarningCode, annotationWarningMess
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.Parser.SrcSpan
 import L4.Syntax
+import L4.TracePolicy (cliDefaultPolicy)
 import L4.TypeCheck (CheckErrorWithContext (..), CheckResult (..), Substitution, applyFinalSubstitution, toResolved)
 import qualified L4.TypeCheck as TypeCheck
 import qualified L4.Lint.AndOrDepth as Lint
@@ -1244,7 +1245,14 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
     tcRes   <- use_  SuccessfulTypeCheck f
     deps    <- fmap catMaybes $ uses GetLazyEvaluationDependenciesFile $ map (.moduleUri) imports
     let environment = mconcat (fst <$> deps)
-    (ownEnv, ownDirectives) <- liftIO (EvaluateLazy.execEvalModuleWithEnv evalConfig tcRes.entityInfo environment tcRes.module')
+    -- A caller that shows the directives of one module only has the others
+    -- evaluated with no trace ('EvaluateLazy.traceOnlyIn'): collecting a trace
+    -- nobody reads costs time and memory in proportion to the work the
+    -- directive does.
+    let moduleConfig = case evalConfig.traceOnlyIn of
+          Just entry | entry /= f -> evalConfig { EvaluateLazy.tracePolicy = cliDefaultPolicy }
+          _                       -> evalConfig
+    (ownEnv, ownDirectives) <- liftIO (EvaluateLazy.execEvalModuleWithEnv moduleConfig tcRes.entityInfo environment tcRes.module')
     pure ([], Just (ownEnv <> environment, ownDirectives))
 
   define shakeRecorder $ \EvaluateLazy uri -> do
