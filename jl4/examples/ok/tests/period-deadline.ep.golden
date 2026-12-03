@@ -68,7 +68,8 @@ GIVETH A DEONTIC Person Action
   PARTY Seller DOES deliver AT 9
   PARTY Buyer DOES pay 100 AT 12
 
--- On a dated trace. PROBE STAGE: the counting is not built yet, so this is
--- refused too, and says so.
+-- On a dated trace the period is counted: two months from 1 June end on
+-- 1 August, so the delivery on 10 June is in time. More cases are in
+-- period-deadline-dated.l4.
 #TRACE `literal count` AT (YMD 2026 6 1) WITH
   PARTY Seller DOES deliver AT (YMD 2026 6 10)

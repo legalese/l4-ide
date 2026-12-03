@@ -68,6 +68,10 @@ module L4.EvaluateLazy.Machine
 -- the lifecycle an environment carries, and the anchor's lowering.
 , lifecycleOf
 , anchorInstant
+-- and a calendar period's last day (Time Units U1), counted as the machine
+-- counts it at an edge
+, isPeriodValue
+, countPeriodFrom
 , lifecycleClockUnique
 , datedClockGuard
 , outOfDateOrder
@@ -4022,15 +4026,19 @@ backwardContractFrame val = \ case
     -- the offset, forced: a duration from the opening's anchor (or from the
     -- clock, i.e. the arming on this first evaluation), or a DATE — the
     -- opening instant itself — lowered by its serial (the checker has
-    -- refused an anchor on a DATE)
+    -- refused an anchor on a DATE), or a calendar period, counted from the
+    -- day of the instant a NUMBER would be added to ('periodEdge'), which
+    -- comes back here as the NUMBER of days to its last day
     time' <- assertTime time
-    (open, absolute) <- case val of
-      ValNumber d -> pure (fromMaybe time' openAnchorT + d, False)
-      ValDate _   -> (, True) <$> lowerInstant "AFTER" armed val
-      v | isPeriodValue v -> periodRefused "AFTER" armed
-      v -> internalException $ RuntimeTypeError $
-        "expected a NUMBER or a DATE after AFTER but got: " <> prettyLayout v
-    scrutinizeDue time (Just open) absolute (dueFrameOfOpening frame)
+    if isPeriodValue val
+      then periodEdge "AFTER" armed val (fromMaybe time' openAnchorT) (Contract4o frame)
+      else do
+        (open, absolute) <- case val of
+          ValNumber d -> pure (fromMaybe time' openAnchorT + d, False)
+          ValDate _   -> (, True) <$> lowerInstant "AFTER" armed val
+          v -> internalException $ RuntimeTypeError $
+            "expected a NUMBER or a DATE after AFTER but got: " <> prettyLayout v
+        scrutinizeDue time (Just open) absolute (dueFrameOfOpening frame)
   Contract4b ScrutinizeAnchor {..} -> do
     -- the anchor's instant, lowered to the trace's clock: a DATE by its
     -- serial (what DATE_SERIAL computes), a NUMBER as it is ('lowerInstant',
@@ -4038,6 +4046,23 @@ backwardContractFrame val = \ case
     instant <- lowerInstant "The anchor of the WITHIN" armed val
     pushCFrame (Contract5 CheckTiming {origin = Just instant, ..})
     continueExpr env duration
+  -- A calendar period as the closing edge (Time Units U1): counted from the
+  -- day of the instant a NUMBER would be added to ('periodEdge'), it comes
+  -- back to the alternative below as the NUMBER of days to its last day, so
+  -- the deadline is that day's serial and the edge stays a WITHIN.
+  Contract5 frame@CheckTiming {..} | isPeriodValue val -> do
+    time' <- assertTime time
+    periodEdge "WITHIN" armed val (fromMaybe time' origin) (Contract5 frame)
+  -- The last day of a period an edge met has been forced: go on with that
+  -- edge, handing it the period as a number of days from its origin.
+  ContractPeriod PeriodLastDay {..} -> do
+    lastDay <- case val of
+      ValDate d -> pure d
+      v | Just ns <- unknownNames v -> stuckOn ns
+      v -> internalException $ RuntimeTypeError $
+        "expected a DATE as a calendar period's last day but got: " <> prettyLayout v
+    pushCFrame resume
+    continueBackward (ValNumber (fromInteger (dayNumberFromDay lastDay) - base))
   Contract5 CheckTiming {..} -> do
     stamp <- assertTime ev'time
     time' <- assertTime time
@@ -4055,7 +4080,6 @@ backwardContractFrame val = \ case
     deadline <- case val of
       ValNumber due' -> pure (fromMaybe time' origin + due')
       ValDate _      -> lowerInstant "BEFORE" armed val
-      v | isPeriodValue v -> periodRefused "WITHIN" armed
       v -> internalException $ RuntimeTypeError $
         "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
     -- The empty window (§5.1.2.2): a window that closes before it opens.
@@ -9404,13 +9428,29 @@ isPeriodValue = \ case
   ValConstructor n [_] -> n `sameResolved` TypeCheck.periodCountedByRef
   _ -> False
 
--- | A calendar period after @WITHIN@ or @AFTER@ (Time Units U1, card U1
--- condition 1). On a trace started at a number it is refused, as a date is
--- there ('floatingClockRefusal'): a period counts calendar days, and that
--- trace's clock is in floating units. PROBE STAGE: on a dated trace it is
--- refused too, because the counting is not built yet.
-periodRefused :: Text -> Reference -> Machine a
-periodRefused what armed = asks (.traceClock) >>= \ case
+-- | A calendar period after @WITHIN@ or @AFTER@, forced (Time Units U1).
+-- @base@ is the instant the edge would add a NUMBER to, and @resume@ the
+-- edge itself.
+--
+-- On a dated trace the period's counting function is applied to the day
+-- @base@ falls on ('countPeriodFrom'), and its last day comes back to
+-- 'ContractPeriod', which resumes the edge. The deadline is the last day's
+-- serial, the start of that day. Every stamp written in a dated trace's own
+-- event list is a DATE (card U4, condition 1), so an act stamped on the last
+-- day meets it, as it meets @BEFORE@ that day: the two forms give the same
+-- last day (card U1). An event built elsewhere is not checked and may carry
+-- a time of day; part-way through the last day it is late, for @BEFORE@ that
+-- day too. @base@ itself need not be whole (@AFTER 0.5@): it is counted from
+-- the day it falls on.
+--
+-- On a trace started at a number it is refused (card U1, condition 1), as
+-- a date is there ('floatingClockRefusal'): a period counts calendar days,
+-- and that trace's clock is in floating units.
+periodEdge :: Text -> Reference -> WHNF -> Rational -> ContractFrame -> Machine Config
+periodEdge what armed v base resume = asks (.traceClock) >>= \ case
+  DatedClock -> do
+    pushFrame (ContractFrame (ContractPeriod PeriodLastDay {resume, base}))
+    countPeriodFrom v (Time.utctDay (serialToUTCTime base))
   NumberClock -> do
     armedT <- readThunk armed >>= \ case
       WHNF (ValNumber t)           -> pure (Just t)
@@ -9424,8 +9464,21 @@ periodRefused what armed = asks (.traceClock) >>= \ case
       , "Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates,"
       , "or write the edge as a number of the trace's units."
       ]
-  DatedClock -> userException $ UserError $
-    what <> " takes a calendar period here; counting a period on a dated trace is not built yet (Time Units U1, in progress)."
+
+-- | Apply a calendar period's counting function to the day it is counted
+-- from (Time Units U1). The result, the period's last day, goes to the
+-- frame on top of the stack. The machine's edges ('periodEdge') and the
+-- residual printer ("L4.EvaluateLazy", 'datedDisplayResidual') both count a
+-- period through this, so a run and a printed residual cannot disagree
+-- about a period's last day.
+countPeriodFrom :: WHNF -> Time.Day -> Machine Config
+countPeriodFrom v day = case v of
+  ValConstructor _ [counting] -> do
+    from <- allocateValue (ValDate day)
+    pushFrame (App1 [from] Nothing)
+    evalRef counting
+  _ -> internalException $ RuntimeTypeError $
+    "expected a PERIOD but got: " <> prettyLayout v
 
 -- | The serial of the earliest calendar date, @DATE_SERIAL (YMD 1 1 1)@: a
 -- clock reading below it is not on the date-serial scale ('lowerInstant').

@@ -1,0 +1,16 @@
+executing contract `two days` at 1 June 2026 with the following events: party `Seller` did `deliver` at 3 June 2026
+executing contract `two days` at 1 June 2026 with the following events: party `Seller` did `deliver` at 4 June 2026
+executing contract `a month` at 31 January 2026 with the following events: party `Seller` did `deliver` at 28 February 2026
+executing contract `a month` at 31 January 2026 with the following events: party `Seller` did `deliver` at 1 March 2026
+executing contract `a year` at 29 February 2028 with the following events: party `Seller` did `deliver` at 1 March 2029
+executing contract `two weeks` at 1 June 2026 with the following events: party `Buyer` did `order` at 2 June 2026
+executing contract `two weeks` at 1 June 2026 with the following events:
+executing contract `a week's notice` at 1 June 2026 with the following events: party `Seller` did `deliver` at 22 June 2026
+executing contract `a week's notice` at 1 June 2026 with the following events: party `Seller` did `deliver` at 23 June 2026
+executing contract `a week's notice` at 1 June 2026 with the following events: party `Buyer` did `order` at 2 June 2026
+executing contract `a week's notice` at 1 June 2026 with the following events:
+executing contract `pay within a month of delivery` at 20 January 2026 with the following events: party `Seller` did `deliver` at 31 January 2026 party `Seller` did `order` at 1 February 2026
+executing contract `pay within a month of delivery` at 20 January 2026 with the following events: party `Seller` did `deliver` at 31 January 2026 party `Buyer` did `pay` with 100 at 1 March 2026
+executing contract `from noon` at 1 June 2026 with the following events: party `Buyer` did `order` at 2 June 2026
+executing contract `pay within the grace period` at 1 June 2026 with the following events:
+executing contract `notice in days` at 1 June 2026 with the following events: party `Seller` did `deliver` at 3 June 2026

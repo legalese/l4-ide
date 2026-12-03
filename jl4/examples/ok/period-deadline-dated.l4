@@ -1,0 +1,125 @@
+IMPORT prelude
+IMPORT daydate
+IMPORT periods
+
+-- Calendar periods on a dated trace (Time Units card U1, option B, accepted
+-- by Meng 2026-12-02). A period counts the way B6 says: the day it is
+-- counted from is not counted, and its last day is. An act stamped on the
+-- last day is in time; an act the day after is late. Each case below that
+-- is in time has a twin one day later that is late, so a count that is off
+-- by a day turns one of the pair round.
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
+                         deliver
+                         order
+
+GIVETH A DEONTIC Person Action
+`two days` MEANS
+  PARTY Seller MUST deliver WITHIN 2 days
+
+-- From Monday 1 June 2026, two days end on Wednesday 3 June.
+#TRACE `two days` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 3)
+
+#TRACE `two days` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 4)
+
+GIVETH A DEONTIC Person Action
+`a month` MEANS
+  PARTY Seller MUST deliver WITHIN 1 months
+
+-- A month from 31 January ends on the last day of February (`add months`).
+#TRACE `a month` AT (YMD 2026 1 31) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 2 28)
+
+#TRACE `a month` AT (YMD 2026 1 31) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 3 1)
+
+GIVETH A DEONTIC Person Action
+`a year` MEANS
+  PARTY Seller MUST deliver WITHIN 1 years
+
+-- A year from 29 February 2028 ends on 28 February 2029 (`add years`).
+#TRACE `a year` AT (YMD 2028 2 29) WITH
+  PARTY Seller DOES deliver AT (YMD 2029 3 1)
+
+GIVETH A DEONTIC Person Action
+`two weeks` MEANS
+  PARTY Seller MUST deliver WITHIN 2 weeks
+
+-- An event by someone else makes the run work the deadline out; the
+-- residual then names the period's last day, Monday 15 June.
+#TRACE `two weeks` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES order AT (YMD 2026 6 2)
+
+-- With no event at all, the residual names the same last day.
+#TRACE `two weeks` AT (YMD 2026 6 1) WITH
+
+-- An opening edge. A bare WITHIN beside an AFTER counts from the instant
+-- the window opens (EVERY-EACH-QUANTIFIER-SPEC 5.1.2.2), so the window
+-- opens on Monday 8 June and closes two weeks later, on Monday 22 June.
+-- The four traces below give the same window: an act on its last day, an
+-- act the day after, an event by someone else, and no event at all.
+GIVETH A DEONTIC Person Action
+`a week's notice` MEANS
+  PARTY Seller MUST deliver AFTER 1 weeks WITHIN 2 weeks
+
+#TRACE `a week's notice` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 22)
+
+#TRACE `a week's notice` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 23)
+
+#TRACE `a week's notice` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES order AT (YMD 2026 6 2)
+
+#TRACE `a week's notice` AT (YMD 2026 6 1) WITH
+
+-- A period anchored to the join: the buyer pays within a month of the
+-- delivery, which was on 31 January, so by 28 February.
+GIVETH A DEONTIC Person Action
+`pay within a month of delivery` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE (PARTY Buyer MUST pay 100 WITHIN 1 months OF THE JOIN)
+
+#TRACE `pay within a month of delivery` AT (YMD 2026 1 20) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 1 31)
+  PARTY Seller DOES order AT (YMD 2026 2 1)
+
+#TRACE `pay within a month of delivery` AT (YMD 2026 1 20) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 1 31)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 3 1)
+
+-- A period counted from an instant that is not a whole day is counted from
+-- the day that instant falls on. The window opens at noon on 1 June, and
+-- the two days run from 1 June, so they end on 3 June, a whole day.
+GIVETH A DEONTIC Person Action
+`from noon` MEANS
+  PARTY Seller MUST deliver AFTER 0.5 WITHIN 2 days
+
+#TRACE `from noon` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES order AT (YMD 2026 6 2)
+
+-- A count with a TYPICALLY default that only working out the residual's
+-- date reads: the run names the default it took to show that date.
+§ `Grace`
+    GIVEN `grace` IS A NUMBER TYPICALLY 14
+
+GIVETH A DEONTIC Person Action
+`pay within the grace period` MEANS
+  PARTY Buyer MUST pay 100 WITHIN `grace` days
+
+#TRACE `pay within the grace period` AT (YMD 2026 6 1) WITH
+
+-- A count that is not known: the period is not known either, and the run
+-- says what it waits on.
+§ `Notice not yet given`
+    GIVEN `notice` IS A NUMBER
+
+GIVETH A DEONTIC Person Action
+`notice in days` MEANS
+  PARTY Seller MUST deliver WITHIN `notice` days
+
+#TRACE `notice in days` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 3)
