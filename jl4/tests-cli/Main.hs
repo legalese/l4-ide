@@ -4839,6 +4839,26 @@ spec bin = do
     it "prints three arguments inside an AND" $
       batchAnswer bin named row "three with under and" `shouldReturn` Bool True
 
+  -- A LET is another layout that breaks lines, and the group a connective opens
+  -- flattens its line breaks: the bindings ran into the IN. Each export puts a
+  -- LET in a different place; the expected answers are the fixture's own #EVAL
+  -- lines under `l4 run`, for x = 7 and b true.
+  describe "l4 batch keeps a LET wherever it stands" $ do
+    let contexts = fixtureDir </> "batch-let-contexts.l4"
+        row      = fixtureDir </> "batch-let-contexts.json"
+    it "prints a LET that is an operand of an AND" $
+      batchAnswer bin contexts row "let under and" `shouldReturn` Bool True
+    it "prints a LET with two bindings that is an operand of an AND" $
+      batchAnswer bin contexts row "let two bindings under and" `shouldReturn` Bool True
+    it "prints a LET that is an arithmetic operand" $
+      batchAnswer bin contexts row "let in sum" `shouldReturn` Number 15
+    it "prints a LET in the OTHERWISE of a BRANCH" $
+      batchAnswer bin contexts row "let in otherwise" `shouldReturn` Number 16
+    it "prints a LET that is the argument of a call" $
+      batchAnswer bin contexts row "let in call" `shouldReturn` Number 15
+    it "prints a LET that is the condition of an IF" $
+      batchAnswer bin contexts row "let in if" `shouldReturn` Number 1
+
   -- `l4 batch` prints the checked module back and checks it again beside a
   -- generated record with a field for each input. An annotation that names an
   -- input (`%a%`) would then have two candidates and no expected type to choose

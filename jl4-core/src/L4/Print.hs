@@ -595,10 +595,17 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
         , "WHERE"
         , indent 2 (vsep $ fmap printWithLayout decls)
         ]
+    -- `align` and `vcatHard`: 'L4.Parser.letInExpr' reads the bindings and the
+    -- body from the LET keyword's own column, so an inline LET (`1 PLUS (LET
+    -- ...`) has to indent from where LET actually sits and not from the
+    -- enclosing statement, and a plain `vcat` or `vsep` inside a `group` (an
+    -- AND or OR chain opens one) flattens to nothing under the Unbounded
+    -- layout, which printed `LET  y BE xIN  y`. Decided by Claude 2026-12-04,
+    -- pending Meng's review.
     LetIn _ decls e1 ->
-      vcat
+      align $ vcatHard
         [ "LET"
-        , indent 2 (vsep $ fmap printLetBinding decls)
+        , indent 2 (vcatHard $ fmap printLetBinding decls)
         , "IN"
         , indent 2 (printWithLayout e1)
         ]
