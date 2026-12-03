@@ -55,6 +55,9 @@ Match it with `^\s*Code:\s+(\S+)$`.
 
 The `check/export-*` codes of the export check (source `export`) are warnings: the `@export` is not deployed, and the file still checks.
 
+`check/negation-reaches-over-connective` is raised for every spelling of the connective after the NOT: `AND`, `&&` and `...`; `OR`, `||` and `..`; `IMPLIES` and `=>`; and `UNLESS`.
+Its message names the one the author wrote.
+
 | Code                                     | Meaning                                                            |
 | ---------------------------------------- | ------------------------------------------------------------------ |
 | `check/ambiguous-identifier`             | Several definitions fit this name, and none can be chosen.         |
@@ -76,7 +79,7 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/mixfix-mismatch`                  | An expression does not match the mixfix form of a rule.            |
 | `check/name-not-in-definition`           | A name in the signature is not in the definition.                  |
 | `check/name-not-in-signature`            | A name in the definition is not in the signature.                  |
-| `check/negation-reaches-over-connective` | A NOT on one line reaches over an AND, OR or IMPLIES after it.     |
+| `check/negation-reaches-over-connective` | A NOT on one line reaches over an AND, OR, IMPLIES or UNLESS.      |
 | `check/not-a-function`                   | Something that is not a function is applied to arguments.          |
 | `check/result`                           | The answer to a `#CHECK`. Severity Information.                    |
 | `check/supplied-computed-field`          | A record constructor supplies a computed field.                    |

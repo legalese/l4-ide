@@ -1,0 +1,32 @@
+§ `NOT reaching over a connective is refused in every spelling of it (SET-OPERATORS-SPEC §18.1, R-NOT-1)`
+
+-- not-same-line-connective.l4 pins the refusal for the connectives written
+-- AND, OR and IMPLIES. These are the other spellings the parser reads as the
+-- same connectives: UNLESS, which it builds as an AND with a NOT inside, and
+-- the symbols && and ... (AND), || and .. (OR) and => (IMPLIES). The message
+-- names the connective the author wrote, so an author who wrote UNLESS is not
+-- told to move an AND, and says that the readings it prints spell it as
+-- AND NOT, the way L4 reads it. The NOT-REACH-OK markers are for the text
+-- checker (etc/check-not-precedence.mjs), which sweeps this directory too and
+-- would otherwise report these on purpose.
+
+-- UNLESS: accepted by the parser, and read as NOT (a AND (NOT b))
+GIVEN `is a resident` IS A BOOLEAN, `is exempt` IS A BOOLEAN
+DECIDE `must pay the levy` IF NOT `is a resident` UNLESS `is exempt` -- NOT-REACH-OK: the refused spelling, on purpose
+
+-- the symbols, one per connective
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+notAndSymbol a b MEANS NOT a && b -- NOT-REACH-OK
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+notOrSymbol a b MEANS NOT a || b -- NOT-REACH-OK
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+notImpliesSymbol a b MEANS NOT a => b -- NOT-REACH-OK
+
+-- the asyndetic spellings of AND and OR
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+notEllipsis a b MEANS NOT a ... b -- NOT-REACH-OK
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+notEllipsisOr a b MEANS NOT a .. b -- NOT-REACH-OK

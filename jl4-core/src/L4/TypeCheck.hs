@@ -124,7 +124,7 @@ import qualified Base.Set as Set
 import Data.Function (on)
 import Control.Exception (assert)
 import L4.Desugar (desugarComputedFields, detectComputedFieldCycles, extractComputedFieldNames)
-import L4.Lint.NotReach (NotReachSite (..), detectSameLineNotReach)
+import L4.Lint.NotReach (NotReachSite (..), connectiveReading, detectSameLineNotReach)
 
 mkInitialCheckState :: Substitution -> CheckState
 mkInitialCheckState substitution =
@@ -4958,7 +4958,12 @@ prettyCheckError (NotReachesConnective site)               =
   , ""
   , "or move the " <> site.connective <> " to a line of its own, starting in the same"
   , "column as the NOT or further left."
-  ]
+  ] <> case connectiveReading site.connective of
+    Nothing      -> []
+    Just reading ->
+      [ ""
+      , "The readings above write " <> site.connective <> " as " <> reading <> ", which is how L4 reads it."
+      ]
 prettyCheckError (OutOfScopeError n t)                     =
   [ "I could not find a definition for the identifier"
   , ""

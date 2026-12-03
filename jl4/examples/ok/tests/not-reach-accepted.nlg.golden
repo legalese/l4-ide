@@ -15,3 +15,5 @@ not `stopped` with `FALSE` and `FALSE`
 `swallowed` with `FALSE` and `FALSE`
 not `stoppedLeft` with `FALSE` and `FALSE`
 `lastOnLine` with `TRUE` and `FALSE`
+not `stoppedUnless` with `FALSE` and `TRUE`
+not `stoppedSymbol` with `FALSE` and `FALSE`

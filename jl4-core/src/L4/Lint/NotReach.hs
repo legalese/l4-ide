@@ -21,8 +21,11 @@
 -- sites in @unstable@'s corpus did, one of them declaring a dead, unwilling
 -- representative willing to act (§18.2). The ruling keeps the layout rule and
 -- refuses the one spelling that is silently wrong: a @NOT@ whose operand
--- contains a connective — @AND@, @OR@ or @IMPLIES@ — on the @NOT@'s own line,
--- outside any bracket of its own.
+-- contains a connective on the @NOT@'s own line, outside any bracket of its
+-- own. A connective is any spelling of @AND@, @OR@ or @IMPLIES@ — @AND@, @&&@
+-- and @...@; @OR@, @||@ and @..@; @IMPLIES@ and @=>@ — and @UNLESS@, which the
+-- parser builds as an @AND@ with a @NOT@ inside. The message names the one the
+-- author wrote ('connective').
 --
 -- What is NOT refused, and why:
 --
@@ -53,6 +56,7 @@ module L4.Lint.NotReach
   ( NotReachSite (..)
   , detectSameLineNotReach
   , sameLineNotReach
+  , connectiveReading
   ) where
 
 import Base
@@ -60,7 +64,7 @@ import Control.Applicative ((<|>))
 import qualified Optics
 
 import L4.Annotation
-import L4.Lexer (PosToken (..), TKeywords (..), TSymbols (..), TokenType (..))
+import L4.Lexer (PosToken (..), TKeywords (..), TSymbols (..), TokenType (..), displayPosToken)
 import L4.Parser.SrcSpan
 import L4.Syntax
 
@@ -71,7 +75,11 @@ data NotReachSite = MkNotReachSite
     -- exactly the stretch of text that the reader and the parser group
     -- differently.
   , connective :: Text
-    -- ^ The connective as the reader would name it: @AND@, @OR@ or @IMPLIES@.
+    -- ^ The connective as the author wrote it, token for token: @AND@, @OR@,
+    -- @IMPLIES@, @UNLESS@, @&&@, @||@, @=>@, @...@ or @..@. Not the name of the
+    -- node the parser built for it: @UNLESS@ is an @And@ node, and the author
+    -- never wrote an @AND@. See 'connectiveReading' for what the readings in
+    -- the message print instead.
   , operand    :: Expr Name
     -- ^ Everything the @NOT@ took — the wide reading, @NOT (operand)@.
   , unit       :: Expr Name
@@ -108,24 +116,47 @@ sameLineNotReach (Not ann e) = do
     }
 sameLineNotReach _ = Nothing
 
--- | The first connective, in source order, that the @NOT@ on the given line
--- reaches over: a bare @And@\/@Or@\/@Implies@ node whose keyword sits on that
--- line. A bracketed node ends the search below it: its brackets are its own,
--- and a connective inside them was grouped by the writer.
+-- | A connective that the @NOT@ on the given line reaches over: a bare
+-- @And@\/@Or@\/@Implies@ node whose connective token sits on that line, named
+-- by that token as the author wrote it ('displayPosToken'), so an @UNLESS@ is
+-- @UNLESS@ and not the @AND@ node it is built as. A bracketed node ends the
+-- search below it: its brackets are its own, and a connective inside them was
+-- grouped by the writer.
+--
+-- The search goes down from the root of the operand and tries a node's own
+-- token before its left operand, so on a line with connectives of different
+-- precedence it names the outermost one and not the leftmost: @NOT a AND b
+-- UNLESS c@ names @UNLESS@, and once that is moved to its own line the
+-- remaining @AND@ is named in its turn.
 firstSameLineConnective :: Int -> Expr Name -> Maybe (Text, SrcRange)
 firstSameLineConnective line = go
  where
   go = \ case
-    And ann l r     -> binary "AND" ann l r
-    Or ann l r      -> binary "OR" ann l r
-    Implies ann l r -> binary "IMPLIES" ann l r
+    And ann l r     -> binary ann l r
+    Or ann l r      -> binary ann l r
+    Implies ann l r -> binary ann l r
     _               -> Nothing
-  binary kw ann l r
+  binary ann l r
     | bracketed ann = Nothing
     | isLabel l = go r
-    | Just kwRange <- connectiveKeyword ann
-    , kwRange.start.line == line = Just (kw, kwRange)
+    | Just tok <- connectiveToken ann
+    , tok.range.start.line == line = Just (displayPosToken tok, tok.range)
     | otherwise = go l <|> go r
+
+-- | What the readings in the message print in place of the connective the
+-- author wrote, when that is not the word they print: 'L4.Print.prettyLayout'
+-- has one spelling for each connective, so @&&@ and @...@ come out as @AND@,
+-- @||@ and @..@ as @OR@, @=>@ as @IMPLIES@, and @UNLESS@ as @AND (NOT …)@.
+-- 'Nothing' for the spelling the printer uses itself.
+connectiveReading :: Text -> Maybe Text
+connectiveReading = \ case
+  "UNLESS" -> Just "AND NOT"
+  "&&"     -> Just "AND"
+  "..."    -> Just "AND"
+  "||"     -> Just "OR"
+  ".."     -> Just "OR"
+  "=>"     -> Just "IMPLIES"
+  _        -> Nothing
 
 -- | Down the left spine, through every bare connective, to the thing a
 -- reader takes the @NOT@ to be about.
@@ -181,14 +212,14 @@ bracketed ann =
   opensBracket (AnnoCsn _ c) = any ((== TSymbols TPOpen) . (.payload)) (writtenClusterTokens c)
   opensBracket AnnoHole{}    = False
 
--- | The keyword of a binary node: the first token the user wrote after the
--- first child.
-connectiveKeyword :: Anno -> Maybe SrcRange
-connectiveKeyword ann =
+-- | The connective token of a binary node: the first token the user wrote
+-- after the first child, whichever of its spellings that is.
+connectiveToken :: Anno -> Maybe PosToken
+connectiveToken ann =
   case dropWhile (not . isHole) ann.payload of
     _ : rest ->
       listToMaybe
-        [ tok.range
+        [ tok
         | AnnoCsn _ c <- rest
         , tok <- writtenClusterTokens c
         ]

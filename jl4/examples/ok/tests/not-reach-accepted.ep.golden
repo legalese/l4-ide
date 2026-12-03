@@ -74,3 +74,20 @@ isNotZero n MEANS NOT n EQUALS 0
 #ASSERT swallowed FALSE FALSE
 #ASSERT NOT (stoppedLeft FALSE FALSE)
 #ASSERT lastOnLine TRUE FALSE
+
+-- The refusal's advice, followed for the spellings that are not AND, OR or
+-- IMPLIES (not-ok/tc/not-same-line-spellings.l4): the connective on a line of
+-- its own, starting in the NOT's column. It stops the NOT, so these are the
+-- narrow readings (NOT a) AND (NOT b) and (NOT a) AND b.
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+stoppedUnless a b MEANS
+    NOT a
+    UNLESS b
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+stoppedSymbol a b MEANS
+    NOT a
+    && b
+
+#ASSERT NOT (stoppedUnless FALSE TRUE)
+#ASSERT NOT (stoppedSymbol FALSE FALSE)

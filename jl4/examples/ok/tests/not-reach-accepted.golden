@@ -35,3 +35,7 @@ not-reach-accepted.l4:75:1-38:
   assertion satisfied
 not-reach-accepted.l4:76:1-30:
   assertion satisfied
+not-reach-accepted.l4:92:1-39:
+  assertion satisfied
+not-reach-accepted.l4:93:1-40:
+  assertion satisfied
