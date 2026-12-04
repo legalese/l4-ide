@@ -3735,8 +3735,9 @@ ncName raw =
 
 -- | The @P-TYPICALLY@ notes a process owes for the @TYPICALLY@ defaults its rule
 -- depends on: the rule's own @GIVEN@s, and the section @GIVEN@s, @ASSUME@s and
--- record fields it reads or handles, through any rule it reaches. What counts,
--- and why a reached rule's own @GIVEN@ does not, is 'decideDefaultSites'.
+-- record fields it reads or handles, through any rule it reaches, plus a
+-- reached rule's @GIVEN@ when a call leaves it to the default. What counts, and
+-- why, is 'decideDefaultSites'.
 --
 -- BPMN has no default for a process variable, and this exporter does not even
 -- carry the variable: a @PROVIDED@ condition becomes an opaque
@@ -3762,7 +3763,12 @@ bpmnDefaultNotes imports modul sg = case sg.sgDecide of
         , severity = Lossy
         , element  = s.name
         , range    = s.range
-        , message  = describeSite s <> " carries TYPICALLY " <> describeDefault (classifyDefault s.value)
+        , message  = if s.kind == DefaultOnRuleGiven && s.ownerUnique /= Just u
+                     then describeSite s <> " carries TYPICALLY " <> describeDefault (classifyDefault s.value)
+                       <> ", and a call this process reaches leaves `" <> s.name <> "` to that default: "
+                       <> "BPMN prints a call as it is written, so nothing in the process says "
+                       <> describeDefault (classifyDefault s.value)
+                     else describeSite s <> " carries TYPICALLY " <> describeDefault (classifyDefault s.value)
                        <> ", and BPMN has no default for a process variable: "
                        <> (case (s.kind, s.owner) of
                              (k, Just r) | k == DefaultOnRecordField || k == DefaultOnConstructorField ->

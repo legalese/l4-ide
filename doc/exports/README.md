@@ -98,26 +98,22 @@ it quietly, and none of them replaces it with a default of the target's own.**
 
 Four things the table cannot show:
 
-- **A default the checker does not yet accept still gets one of these answers.** `TYPICALLY` must
-  be a literal today. When it is allowed to be an expression, OpenFisca will turn it into a formula
-  that a supplied input overrides (and refuse an expression it cannot lower), Catala will lower it
-  as the in-scope definition, DMN, BPMN and Blawx will print it in their notes, docassemble will
-  refuse the module, and yscript will refuse it. No export is left with an arm that never saw one.
-  (docassemble already refuses the module for a default it cannot pre-fill that the checker does
-  accept: `TYPICALLY NOTHING` on a `MAYBE`. The refusal is whole-module, so it does not matter whether
+- **A default that is not a literal would still get one of these answers.** `TYPICALLY` must be a
+  literal (a number, a string, or a constructor with no fields), and the checker refuses anything else,
+  so no module that checks reaches this. The exports keep an answer for it all the same: OpenFisca and
+  yscript refuse it, docassemble refuses the module, Catala lowers a rule `GIVEN`'s or a section
+  `GIVEN`'s as the in-scope definition and notes an `ASSUME`'s, and DMN, BPMN and Blawx print it in their
+  notes. (docassemble already refuses the module for a default the checker does accept and it cannot
+  pre-fill: `TYPICALLY NOTHING` on a `MAYBE`. The refusal is whole-module, so it does not matter whether
   the rule carrying it is the default export.)
-- **The field of a sum type's constructor is a fifth place.** A default written as
-  `Circle HAS radius IS A NUMBER TYPICALLY 1` inside `DECLARE Shape IS ONE OF ...` is accepted by the
-  checker, and is neither a record field nor a `GIVEN`. docassemble pre-fills the follow-up question it
-  asks when that constructor is chosen; Catala, DMN, dmn-md, BPMN and Blawx say the default is dropped
-  (DMN adds that it keeps no payload for a sum type at all); OpenFisca refuses the module, naming the
-  field. yscript has no types, and refuses a rule with a parameter before it could meet one.
 - **A default written in an imported file counts when the export reads it.** DMN, dmn-md, BPMN and
-  Catala report it, and name the imported module in the note. OpenFisca, Blawx, docassemble and
-  yscript refuse an imported `ASSUME` or an imported record field that the exported rule reads
-  (measured on the 2026-10-03 build: exit 1, nothing written), so none of them can carry one away
-  unannounced. A default on an imported rule's own `GIVEN` is not reported, because the exported
-  rule reaches that rule by calling it, and a call supplies every argument.
+  Catala report it; DMN, dmn-md and BPMN name the imported module in the note, and so does Catala's note
+  for an `ASSUME`. OpenFisca, Blawx, docassemble and yscript refuse an imported `ASSUME` or an imported
+  record field that the exported rule reads (exit 1, nothing written), so none of them can carry one away
+  unannounced. A default on an imported rule's own `GIVEN` is not reported by DMN, dmn-md or Catala: a
+  call that leaves it out is a named call, which Catala refuses and DMN writes as its L4 text with a
+  blocking note. BPMN, which prints a call as written, reports it when a call it reaches leaves the input
+  to its default.
 - **OpenFisca is the one target that cannot be left to say nothing.** It gives every variable a
   default whether or not you wrote one (`0.0`, `False`, the first member of an enum), so a
   `TYPICALLY` it did not write out would be silently replaced by that. It maps every default, and

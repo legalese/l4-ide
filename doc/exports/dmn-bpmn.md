@@ -459,11 +459,12 @@ field of a record the rule handles, whether it names the field (``PROVIDED s's `
 helper takes the record apart; the note is raised for each defaulted field, read or not, and says what the
 process lost: an instance that holds an `s` without it does not get the default.
 
-Two things are left out on purpose. The `GIVEN` of a rule the drawn one reaches, by `HENCE` or from a
-condition, is not reported: the call supplies every argument, so the source does not rely on that
-default in this process. What the process loses there is the argument itself, which BPMN has never drawn,
-and which has no note of its own (it is older than `TYPICALLY`). And a default on an input of an unrelated
-rule is not this process's loss.
+The `GIVEN` of a rule the drawn one reaches, by `HENCE` or from a condition, is reported only when a call
+leaves that input to its default, which a named call may do; BPMN prints a call as it is written, so the
+default would otherwise be gone without a word. A call that supplies the argument does not rely on the
+default. What the process loses there is the argument itself, which BPMN has never drawn, and which has no
+note of its own (it is older than `TYPICALLY`). And a default on an input of an unrelated rule is not this
+process's loss.
 
 Neither note is `blocking` (the notations are not at fault for lacking a default), so
 `--fail-on=lossy` is the setting that makes a default you meant to carry stop a pipeline.

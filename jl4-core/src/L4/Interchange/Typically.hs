@@ -19,13 +19,12 @@
 --    field's default and cannot carry a section @GIVEN@ at all, and no target
 --    keeps a constructor field's — and because a note that says "a @GIVEN@"
 --    about an @ASSUME@ sends the reader to the wrong line.
--- 2. __What is the default?__ ('classifyDefault'). Today the checker accepts
---    only literals, so a default is a number, a string, @TRUE@\/@FALSE@, or a
---    nullary constructor. R8 rule 3 (W7 of the spec) widens that to expressions
---    on another branch. A backend that matches on 'DefaultValue' and has an arm
---    for 'DefComputed' therefore handles the widening without a change here; a
---    backend that only knows literals reaches its "cannot map" path, which is
---    the point of keeping the constructor.
+-- 2. __What is the default?__ ('classifyDefault'). The checker accepts only
+--    literals, so a default is a number, a string, @TRUE@\/@FALSE@, or a nullary
+--    constructor. Expression defaults (R8 rule 3, W7 of the spec) were withdrawn
+--    on 2026-10-12 (HAIRCUT, spec §4). The 'DefComputed' arm is kept, so that a
+--    widening could not drop a default without a word: a backend that matches on
+--    'DefaultValue' has an arm for it, or reaches its "cannot map" path.
 --
 -- The module deliberately builds no 'FidelityNote's of its own: each target says
 -- something different about what it lost, and a note with the wrong "lost" line
@@ -52,6 +51,7 @@ import qualified Base.Set as Set
 import qualified Base.Text as Text
 import qualified Data.Map.Strict as Map
 import Data.Ratio (denominator, numerator)
+import Optics (cosmosOf, gplate, toListOf)
 import System.FilePath (takeBaseName)
 
 import L4.Annotation (rangeOf)
@@ -196,8 +196,10 @@ ruleGivenSites (MkDecide _ (MkTypeSig _ (MkGivenSig _ names) _) (MkAppForm _ rul
 --
 -- Each site is tagged with the module it was written in ('origin'). A rule's own
 -- @GIVEN@ in an imported module is left out on purpose: the exported rule only
--- reaches an imported rule by calling it, and a call supplies every argument, so
--- there is nothing for the default to do and nothing lost. Whether an imported
+-- reaches an imported rule by calling it, and a call supplies every argument
+-- (since W4 the checker writes a default a call leaves out into the call). BPMN,
+-- which prints a call as written, adds the ones a call leaves to the default
+-- itself ('decideDefaultSites'). Whether an imported
 -- site is /read/ is the caller's question, because "read" means something
 -- different to a lowering that emits a model (every name its bodies name) and
 -- to one that draws a process.
@@ -225,15 +227,20 @@ moduleLabel (MkModule _ uri _) =
 --
 -- __What counts, by site__
 --
--- * A rule's own @GIVEN@: only the /drawn/ rule's. It is a process input, so the
---   source's presumption is what an instance that never set it should get. The
---   @GIVEN@ of a rule the drawn one reaches is not: whether it is reached by
---   @HENCE@ or called from a condition, the call supplies every argument
---   positionally, so the source never relies on that default in this process.
---   (What the process does lose there is the argument the @HENCE@ passes, which
---   BPMN does not draw and which has no note of its own: that is older than
---   @TYPICALLY@. A note about the default pointed the reader at the wrong loss,
---   and said the source presumed a value in a process where it supplied one.)
+-- * A rule's own @GIVEN@: the /drawn/ rule's, because it is a process input, so
+--   the source's presumption is what an instance that never set it should get;
+--   and a reached rule's @GIVEN@ only when a call this process reaches leaves
+--   that input to its default. Since W4 a named application may omit a defaulted
+--   input; the checker then writes the default in, marked ('isDefaultFill'),
+--   and BPMN prints a call as it was written, without it. A call that supplies
+--   the argument does not rely on the default, whether it is a @HENCE@ or a call
+--   in a condition. (What the process does lose there is the argument the
+--   @HENCE@ passes, which BPMN does not draw and which has no note of its own:
+--   that is older than @TYPICALLY@. A note about the default pointed the reader
+--   at the wrong loss, and said the source presumed a value in a process where it
+--   supplied one.) Decided by Claude 2026-12-04, pending Meng's review: the
+--   alternative is to report a reached rule's @GIVEN@ never, as before W4, and
+--   let a defaulted argument go unmentioned.
 -- * A section @GIVEN@ or an @ASSUME@: when the rule's body reads it, directly or
 --   through any rule it reaches, in this module or an imported one.
 -- * A record field: when its record (or the sum type whose constructor carries
@@ -248,13 +255,21 @@ moduleLabel (MkModule _ uri _) =
 -- The first argument is the modules the checked one imports. The call graph is
 -- followed through their rules too: a condition that calls an imported helper
 -- reads whatever the helper reads, and the imported file's @ASSUME@ is as lost
--- as a local one. An imported rule's own @GIVEN@ is never reported (see
--- 'importedDefaultSites').
+-- as a local one. An imported rule's own @GIVEN@ is reported only on the second
+-- ground above (a call this process reaches leaves it to the default).
 decideDefaultSites :: [Module Resolved] -> Module Resolved -> Decide Resolved -> [DefaultSite]
 decideDefaultSites imports modul self@(MkDecide _ _ (MkAppForm _ selfName _ _) body) =
   [ s | s <- moduleDefaultSites modul, wanted s ]
   <>
   [ s | s <- importedDefaultSites imports, wanted s ]
+  <>
+  -- 'importedDefaultSites' leaves a rule's own GIVEN out; one that a reached
+  -- call leaves to its default is the exception.
+  [ s { origin = Just (moduleLabel m) }
+  | m <- imports
+  , s <- moduleDefaultSites m
+  , s.kind == DefaultOnRuleGiven
+  , Set.member s.unique filled ]
  where
   allModules = modul : imports
 
@@ -263,7 +278,7 @@ decideDefaultSites imports modul self@(MkDecide _ _ (MkAppForm _ selfName _ _) b
               (Map.unions (map decideBodiesFromModule allModules)) body
 
   wanted s = case s.kind of
-    DefaultOnRuleGiven    -> s.ownerUnique == Just (getUnique selfName)
+    DefaultOnRuleGiven    -> s.ownerUnique == Just (getUnique selfName) || Set.member s.unique filled
     DefaultOnSectionGiven -> Set.member s.unique readSet
     DefaultOnAssume       -> Set.member s.unique readSet
     DefaultOnRecordField  -> Set.member s.unique readSet || handled s
@@ -272,6 +287,17 @@ decideDefaultSites imports modul self@(MkDecide _ _ (MkAppForm _ selfName _ _) b
     DefaultOnConstructorField -> handled s
 
   handled s = maybe False (`Set.member` typesHandled) s.ownerUnique
+
+  -- The inputs a call in the drawn rule, or in a rule it reaches, leaves to
+  -- their default. (A record constructed that way is marked too; a record
+  -- field is reported for the type being handled, whether or not it is.)
+  filled = Set.fromList
+    [ getUnique n
+    | MkDecide _ _ _ b <- reachedRules
+    , AppNamed _ _ nes _ <- toListOf (cosmosOf (gplate @(Expr Resolved))) b
+    , ne@(MkNamedExpr _ n _) <- nes
+    , isDefaultFill ne
+    ]
 
   -- The drawn rule and every rule its body reaches.
   reachedRules = self :
@@ -346,9 +372,9 @@ data DefaultValue
   | DefConstructor Resolved
     -- ^ @NOTHING@ or a constructor of a user's enum
   | DefComputed (Expr Resolved)
-    -- ^ anything else. The checker does not produce one today (R8 rule 3 is
-    -- unbuilt), so a backend reaches this arm only on a module whose checker
-    -- accepts expression defaults, or on an AST edited after checking.
+    -- ^ anything else. The checker does not produce one (expression defaults
+    -- were withdrawn, HAIRCUT), so a backend reaches this arm only on a tree
+    -- edited after checking.
   deriving stock (Eq, Show)
 
 classifyDefault :: Expr Resolved -> DefaultValue

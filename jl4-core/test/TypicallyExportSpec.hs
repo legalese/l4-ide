@@ -376,6 +376,29 @@ bpmnHenceSrc = Text.unlines
   , "    WITHIN 30"
   , "    HENCE `the acknowledgement` TRUE"
   ]
+-- | A condition that calls a helper by name and leaves its defaulted input out
+-- (W4), so the source relies on the helper's own GIVEN default.
+bpmnFilledSrc, bpmnFilledHelper, bpmnFilledDuty :: Text
+bpmnFilledSrc = bpmnFilledHelper <> bpmnFilledDuty
+bpmnFilledHelper = Text.unlines
+  [ "GIVEN grace IS A NUMBER TYPICALLY 5"
+  , "      days IS A NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "`in time` grace days MEANS days LESS THAN grace"
+  , ""
+  ]
+bpmnFilledDuty = Text.unlines
+  [ "DECLARE Actor IS ONE OF Member"
+  , "DECLARE Action IS ONE OF pay"
+  , ""
+  , "GIVETH A DEONTIC Actor Action"
+  , "`the duty` MEANS"
+  , "    PARTY Member"
+  , "    MUST pay"
+  , "    PROVIDED `in time` WITH days IS 2"
+  , "    WITHIN 14"
+  ]
+
 -- | The drawn rule reaches another through HENCE, and that rule reads an ASSUME
 -- that carries a default. (bpmnHenceSrc has the default on the reached rule's GIVEN.)
 bpmnHenceAssumeSrc :: Text
@@ -924,6 +947,23 @@ spec = do
 
     it "reports nothing when the module writes no TYPICALLY" $
       bpmnNotes (moduleOf bpmnPlainSrc) "the duty" `shouldBe` []
+
+    -- Since W4 a named application may leave a defaulted input to its default,
+    -- and BPMN prints the call as written, without it.
+    it "reports a reached rule's GIVEN default when a call leaves the input to it, and not when it supplies it" $ do
+      let omitted = bpmnNotes (moduleOf bpmnFilledSrc) "the duty"
+      map (.element) omitted `shouldBe` ["grace"]
+      map (.message) omitted `shouldSatisfy`
+        mentions "a call this process reaches leaves `grace` to that default"
+      bpmnNotes (moduleOf (Text.replace "WITH days IS 2" "WITH grace IS 5, days IS 2" bpmnFilledSrc)) "the duty"
+        `shouldBe` []
+
+    it "reports it for a helper in an IMPORTED file too, and names the module" $ do
+      let tcI = checkedIn [("timelib", bpmnFilledHelper)] ("IMPORT timelib\n\n" <> bpmnFilledDuty)
+          ns  = bpmnNotesWith (importsOf tcI) tcI.tcdModule "the duty"
+      map (.element) ns `shouldBe` ["grace"]
+      map (.message) ns `shouldSatisfy`
+        mentions "the GIVEN `grace` of `in time` (in the imported module `timelib`) carries TYPICALLY 5"
 
     it "reports a default on an ASSUME the rule reads through an IMPORT, and names the module" $ do
       let tcI = checkedIn [("ratelib", importedLib)] importedBpmnMain
