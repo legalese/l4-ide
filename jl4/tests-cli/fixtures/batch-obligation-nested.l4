@@ -1,0 +1,81 @@
+-- `l4 batch` re-prints the module and checks the printed text again, so an
+-- obligation that is nested inside another's HENCE or LEST, or is the arm of a
+-- BRANCH, has to print as source that parses. The parser reads each part of an
+-- obligation from the column of its own PARTY, so the lines of a nested one have
+-- to sit under it, and not at the column the enclosing obligation's lines use.
+-- `t` is trivial: the point is that the module still re-parses and re-checks,
+-- since `l4 batch` refuses to run a module whose printed text does not. The
+-- rules do not run.
+
+DECLARE Who IS ONE OF Seller, Buyer
+DECLARE Act IS ONE OF
+  deliver
+  pay HAS amount IS A NUMBER
+
+GIVEN lim IS A NUMBER
+GIVETH DEONTIC Who Act
+`in a hence` lim MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST pay n PROVIDED n AT LEAST lim
+    WITHIN 5
+
+GIVEN lim IS A NUMBER
+GIVETH DEONTIC Who Act
+`in a lest` lim MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 3
+  HENCE FULFILLED
+  LEST
+    PARTY Buyer
+    MUST pay n PROVIDED n AT LEAST lim
+    WITHIN 5
+
+GIVEN lim IS A NUMBER
+GIVETH DEONTIC Who Act
+`two deep` lim MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 3
+  HENCE
+    (PARTY Buyer
+     MUST pay n PROVIDED n AT LEAST lim
+     WITHIN 5
+     HENCE
+       (PARTY Seller
+        MUST deliver
+        WITHIN 7))
+
+GIVEN lim IS A NUMBER
+GIVETH DEONTIC Who Act
+`in a branch` lim MEANS
+  BRANCH
+    IF lim GREATER THAN 5 THEN
+      (PARTY Seller
+       MUST deliver
+       WITHIN 3)
+    OTHERWISE FULFILLED
+
+GIVEN lim IS A NUMBER
+GIVETH DEONTIC Who Act
+`in a hence with a branch` lim MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST pay n PROVIDED BRANCH
+                          IF lim GREATER THAN 3 THEN n AT LEAST lim
+                          OTHERWISE n EQUALS 0
+    WITHIN 5
+
+@export default A rule that does not mention the obligations
+GIVEN x IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A NUMBER
+DECIDE t x b IS
+  IF b THEN x PLUS 1 ELSE x

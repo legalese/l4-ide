@@ -4867,6 +4867,16 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-obligation-chain.l4") (fixtureDir </> "batch-obligation-chain.json") "t"
         `shouldReturn` Number 3
 
+  -- An obligation that is nested in another's HENCE or LEST, or is the arm of a
+  -- BRANCH, is not the first thing on its line, and the parser reads its parts
+  -- from the column of its own PARTY. The module has to survive the print and
+  -- the check again; `t` answers 3 for x = 2 and b true, whatever the
+  -- obligations are.
+  describe "l4 batch keeps an obligation nested in another" $
+    it "re-prints nested obligations as source that checks" $
+      batchAnswer bin (fixtureDir </> "batch-obligation-nested.l4") (fixtureDir </> "batch-obligation-nested.json") "t"
+        `shouldReturn` Number 3
+
   -- `l4 batch` prints the checked module back and checks it again beside a
   -- generated record with a field for each input. An annotation that names an
   -- input (`%a%`) would then have two candidates and no expected type to choose

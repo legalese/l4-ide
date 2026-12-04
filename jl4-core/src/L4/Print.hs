@@ -741,13 +741,16 @@ prettyObligation
 -- `vcatHard`, not `vcat`: an obligation that is an operand of RAND or ROR is
 -- printed inside the `group` of 'prettyConj', where a plain `vcat` flattens to
 -- nothing under the Unbounded layout and printed `(PARTY BuyerMUST pay n ...`.
--- Outside a group `vcat` and `vcatHard` both give a newline. Decided by Claude
--- 2026-12-04, pending Meng's review: an obligation that is nested in another's
--- HENCE or LEST, or the arm of a BRANCH, still prints its later lines at the
--- enclosing column, which the parser does not read as its own; aligning those
--- moves two goldens (promissory-note, export-unsendable-types), so it is left.
+-- Outside a group `vcat` and `vcatHard` both give a newline.
+-- `align`: 'L4.Parser.obligation' reads each part of an obligation from the
+-- column of its own PARTY, so the later lines have to sit under it, also when
+-- the obligation is not the first thing on its line: the HENCE or LEST of
+-- another, or the arm of a BRANCH. Printed at the enclosing column they did not
+-- parse. An obligation that starts its line prints as before; one that does not
+-- changes in indentation, which shows in the text `#EVAL` prints for it.
+-- Decided by Claude 2026-12-04, pending Meng's review.
 prettyObligation p a t f l =
-  vcatHard $
+  align $ vcatHard $
     [ "PARTY" <+> printWithLayout p
     , printWithLayout a
     ]
