@@ -597,12 +597,12 @@ analyzeSafety inp cg decides =
     -- RULES EFFECTIVE DATE is deliberately NOT here: this exporter already
     -- binds law time as an inputData (§15.2), so reading it is deterministic
     -- in the emitted artifact.
-    -- the checker turns FETCH and GETENV into applications of builtins, so they
+    -- the checker turns FETCH and ENV into applications of builtins, so they
     -- are met here; POST stays an expression of its own, and is met above
     | u == TC.fetchUnique =
         [issue "PURE" e "FETCH performs I/O"]
     | u == TC.envUnique =
-        [issue "PURE" e "GETENV reads the environment"]
+        [issue "PURE" e "ENV reads the environment"]
     | u `elem` [TC.todaySerialUnique, TC.nowSerialUnique, TC.currentTimeUnique, TC.timezoneUnique] =
         [issue "DETERMINISTIC" e "reads the clock/timezone; the artifact would answer differently on different days"]
     | u == TC.jsonDecodeUnique =

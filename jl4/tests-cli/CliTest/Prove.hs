@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, noValueFieldFixture,
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -74,6 +74,7 @@ localsChainFixture   = fixtureDir </> "prove" </> "locals-chain.l4"
 localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
 wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
 deepEqualsFixture    = fixtureDir </> "prove" </> "deep-equals.l4"
+envUnusedFixture     = fixtureDir </> "prove" </> "env-unused.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 sampleLiteralsFixture = fixtureDir </> "prove" </> "sample-literals.l4"
 sampleDiagonalFixture = fixtureDir </> "prove" </> "sample-diagonal.l4"
@@ -86,7 +87,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
-           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
@@ -661,6 +662,19 @@ spec bin = describe "l4 prove" $ do
       row `shouldSatisfy` ("out of fragment: the local definitions of a WHERE or LET refer to each other in a circle" `isInfixOf`)
       row `shouldNotSatisfy` ("L12" `isInfixOf`)
       row `shouldNotSatisfy` ("BlackholeForced" `isInfixOf`)
+
+    -- A local that nothing uses is never lowered and never evaluated, and was
+    -- proved even when it called ENV or FETCH; the safety check now refuses the
+    -- rule, as it already refused one whose unused local calls POST, and names
+    -- the keyword L4 has (ENV), not the builtin behind it.
+    it "refuses a rule whose unused local reads the environment or calls FETCH, naming the keyword" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", envUnusedFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 23 sout `shouldBe` "unknown"
+      unwords (rowFor 23 sout) `shouldSatisfy` ("out of fragment: ENV reads the environment" `isInfixOf`)
+      verdictOf 24 sout `shouldBe` "unknown"
+      unwords (rowFor 24 sout) `shouldSatisfy` ("out of fragment: FETCH performs I/O" `isInfixOf`)
+      sout `shouldNotSatisfy` ("GETENV" `isInfixOf`)
 
     it "refuses locals that refer to each other in a circle also where they are used" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]

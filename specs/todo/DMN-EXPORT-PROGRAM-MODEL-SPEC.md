@@ -534,7 +534,7 @@ this is a plausible exporter hang and not merely a wrong answer, so L12 is also 
 the exporter itself. The check is a cycle test on the locals' dependency graph, which `Lower`
 already needs in order to order the inlining.
 
-**`PURE(d)`**: no `FETCH`, `POST`, `GETENV`, `JSON DECODE`, and no `RECALL`/`RECORD`/`ATTEST`. The
+**`PURE(d)`**: no `FETCH`, `POST`, `ENV`, `JSON DECODE`, and no `RECALL`/`RECORD`/`ATTEST`. The
 JSON decoder's dozen `UserError` sites are reachable only through these, so they are subsumed.
 **`DETERMINISTIC(d)`**: no clock reader at all. `TODAY` is total once `TIMEZONE IS` is declared, but
 DMN has no clock — kept separate from L10 because the remedy differs: partiality routes to a
