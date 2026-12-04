@@ -135,9 +135,10 @@ proveBound =
     , "  has more than half a million parts leaves the evaluator nothing it can"
     , "  check a proof against: that is unknown too."
     , ""
-    , "  z3 is given 2048 MB of memory. A solver that crashes, is killed or runs"
-    , "  out of memory without printing an answer has given none: the assertion"
-    , "  is unknown, with the reason in the row, unless the second solver (below)"
+    , "  z3 is given 2048 MB of memory. A solver that crashes, is killed, stops"
+    , "  with a status other than 0 and 1, prints nothing or runs out of memory"
+    , "  has given no answer, whatever it printed first: the assertion is"
+    , "  unknown, with the reason in the row, unless the second solver (below)"
     , "  answers. The question that used up z3's memory is the one given to"
     , "  cvc5, whose memory is not limited."
     , ""
@@ -266,18 +267,30 @@ outOfMemory = Text.isInfixOf "(error \"out of memory\")"
 memoryText :: Text
 memoryText = "the solver ran out of memory (limit " <> tshow z3MemoryMB <> " MB)"
 
--- | What to say of a solver that stopped with a failure status and printed
--- nothing: a crash, a kill, a limit it enforces on itself.
-describeExit :: ExitCode -> String -> Text
-describeExit code err
-  | outOfMemory (Text.pack err) = memoryText
-  | otherwise = "the solver " <> what <> " and printed nothing" <> (if Text.null why then "" else ": " <> why)
+-- | What to say of a solver that has given no answer, though it ran: it
+-- crashed, was killed, stopped at a limit it enforces on itself, or printed
+-- nothing. @out@ is what it printed on standard output, @err@ on standard error.
+describeExit :: ExitCode -> String -> String -> Text
+describeExit code err out =
+  "the solver " <> what <> printed <> (if Text.null why then "" else ": " <> why)
  where
   what = case code of
     ExitFailure n | n < 0 -> "was killed by signal " <> tshow (negate n)
                   | otherwise -> "exited with status " <> tshow n
-    ExitSuccess -> "exited"
+    ExitSuccess -> "exited normally"
+  printed | Text.null (Text.strip (Text.pack out)) = " and printed nothing"
+          | otherwise = " after printing part of an answer"
   why = Text.take 200 (oneLine (Text.pack err))
+
+-- | Did the solver stop on a signal, or with a status that is neither 0 nor 1?
+-- z3 exits 1 after the @(error ...)@ it prints beside an @unsat@ (the script's
+-- closing get-value has no model to read, measured on z3 4.16.0), so 0 and 1
+-- are statuses of a solver that answered; 101 is its out-of-memory status, and
+-- 134 and 139 are an abort and a segmentation fault.
+stoppedAbnormally :: ExitCode -> Bool
+stoppedAbnormally = \case
+  ExitSuccess -> False
+  ExitFailure n -> n < 0 || n >= 2
 
 readSolverKind :: String -> Either String SolverKind
 readSolverKind = \case
@@ -314,11 +327,16 @@ openSolver k exe = do
             Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
             Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))
             Just (Right (code, out', err'))
-              -- A failure status with no answer on standard output is no
-              -- answer, and says why. An answer that is printed is read as it
-              -- is, whatever the status: z3 exits with a failure status after
-              -- an `(error ...)` it prints on the way to a verdict.
-              | code /= ExitSuccess, Text.null (Text.strip (Text.pack out')) -> Left (describeExit code err')
+              -- How the solver stopped is read before what it printed, since a
+              -- solver that died has not answered, whatever it got as far as
+              -- printing: `sat` and then a crash is not a `sat`, `unsat` and
+              -- then a crash is not an `unsat`, and part of a model is no model.
+              -- (Decided by Claude 2026-12-04, pending Meng's review: a crash,
+              -- a status other than 0 and 1, and a solver that exits 0 and
+              -- prints nothing, are each no answer, and the next solver is asked.)
+              | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left memoryText
+              | stoppedAbnormally code -> Left (describeExit code err' out')
+              | Text.null (Text.strip (Text.pack out')) -> Left (describeExit code err' out')
               | otherwise -> Right (Text.pack out')
       }
 

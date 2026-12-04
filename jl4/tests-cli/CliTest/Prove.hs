@@ -125,6 +125,7 @@ verdictOf n sout = case rowFor n sout of
 data StubReply
   = Says String Int  -- ^ print this, then exit with this status
   | SaysOnStderr String Int -- ^ print this on standard error and nothing on standard output
+  | SaysBoth String String Int -- ^ print the first on standard output, the second on standard error, and exit with this status
   | Hangs            -- ^ never answer, so that the driver's --timeout fires
   | ByPosition [(String, StubReply)] StubReply
     -- ^ the reply paired with the first text the script contains, else the
@@ -182,6 +183,8 @@ writeStub dir path name reply = do
   replyLines = \case
     Says out code -> ["/bin/cat <<'L4_STUB_END'", out, "L4_STUB_END", "exit " <> show code]
     SaysOnStderr err code -> ["/bin/cat >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
+    SaysBoth out err code ->
+      ["/bin/cat <<'L4_STUB_END'", out, "L4_STUB_END", "/bin/cat >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
     Hangs -> ["exec /bin/sleep 60"]
     ByPosition cases fallback ->
       ["case \"$script\" in"]
@@ -1022,6 +1025,51 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       verdictOf 6 sout `shouldBe` "unknown"
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver exited with status 139 and printed nothing" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  -- How a solver stopped is read before what it printed: a solver that died
+  -- has not answered, whatever it got as far as printing. (Real z3 exits 1
+  -- after the `(error ...)` it prints beside an `unsat`, so statuses 0 and 1
+  -- are those of a solver that answered.)
+  describe "a solver that prints part of an answer and then stops" $ do
+    let askedOnce reply body = withStubSolvers [("z3", reply)] \dir env -> do
+          out <- run env [secondHoldsFixture]
+          body dir out
+        unknownNotDefect (Output code sout _) what = do
+          code `shouldBe` ExitFailure 3
+          verdictOf 6 sout `shouldBe` "unknown"
+          unwords (rowFor 6 sout) `shouldSatisfy` (what `isInfixOf`)
+          sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "gives no answer after `sat` and then a crash, and says what it printed" $
+      askedOnce (Says "sat" 139) \_ o -> unknownNotDefect o "the solver exited with status 139 after printing part of an answer"
+
+    it "gives no answer after the start of a model and then a crash" $
+      askedOnce (Says "sat\n((|l4_x| 0.0)\n (|l4.def" 139) \_ o -> unknownNotDefect o "the solver exited with status 139 after printing part of an answer"
+
+    it "gives no answer after `unsat` and then a crash, and is not read as unsat" $
+      askedOnce (Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN response.\")" 139) \_ o -> do
+        unknownNotDefect o "the solver exited with status 139 after printing part of an answer"
+        let Output _ sout _ = o
+        sout `shouldNotSatisfy` ("proved " `isInfixOf`)
+
+    it "reports `sat` and then running out of memory as running out of memory, naming the limit" $
+      askedOnce (SaysBoth "sat" "(error \"out of memory\")" 101) \_ o -> unknownNotDefect o "the solver ran out of memory (limit 2048 MB)"
+
+    it "gives no answer when it exits normally and prints nothing" $
+      askedOnce (Says "" 0) \_ o -> unknownNotDefect o "the solver exited normally and printed nothing"
+
+    it "asks cvc5 after any of these, as after a timeout" $
+      withStubSolvers [("z3", Says "sat" 139), ("cvc5", unsatReply)] \dir env -> do
+        Output code sout _ <- run env [secondHoldsFixture]
+        code `shouldBe` ExitSuccess
+        verdictOf 6 sout `shouldBe` "proved"
+        wasAsked dir "cvc5" `shouldReturn` True
+
+    -- the status of real z3 beside an unsat: the answer is read
+    it "still reads an unsat from a solver that exits 1 after the error beside it, as z3 does" $
+      askedOnce (Says "unsat\n(error \"line 9 column 42: model is not available\")" 1) \_ (Output code sout _) -> do
+        code `shouldBe` ExitSuccess
+        verdictOf 6 sout `shouldBe` "proved"
 
   -- z3 is started with a memory limit, and says so when it stops at it: what
   -- it prints is `(error "out of memory")`, on standard error, and its status is
