@@ -844,6 +844,8 @@ spec bin = describe "l4 prove" $ do
         verdictOf n sout `shouldBe` "unknown"
         unwords (rowFor n sout) `shouldSatisfy` ("is too large for the evaluator to check a proof against" `isInfixOf`)
         unwords (rowFor n sout) `shouldNotSatisfy` (\t -> any (`isInfixOf` t) ["steps", "symbols and numbers", "too large to send"])
+        -- two inputs, so not read as one type
+        unwords (rowFor n sout) `shouldSatisfy` ("the smallest value of the type of each of `x` and `y` is too large" `isInfixOf`)
 
   describe "what the report says of a rule the safety check refuses" $ do
     it "says it in the words of a rule author, with no clause code and no name of an evaluator error" $ withZ3 $ do
