@@ -15,7 +15,7 @@ DECLARE Action IS ONE OF deliver
 
 GIVETH A DEONTIC Person Action
 `deliver within a month` MEANS
-  PARTY Seller MUST deliver WITHIN 1 months
+  PARTY Seller MUST deliver WITHIN 1 month
 
 #TRACE `deliver within a month` AT (YMD 2026 1 31) WITH
   PARTY Seller DOES deliver AT (YMD 2026 3 1)
@@ -62,10 +62,11 @@ A bare number keeps its meaning beside a period: `WITHIN 30` is still 30 days on
 
 ## The words
 
-`IMPORT periods` gives four words, each taking a number: `days`, `weeks`, `months` and `years`.
-
-**These four words are proposed, and may change before they are released.**
-The `periods` library says so too.
+`IMPORT periods` gives a word for each of four units, each taking a number: `days`, `weeks`, `months` and `years`.
+Each has a singular, `day`, `week`, `month` and `year`, which means exactly what its plural means, here and in the exports.
+Either goes with any count, so `WITHIN 1 month`, `WITHIN 1 months` and `WITHIN 3 month` are all accepted; nothing checks that the word agrees with the count.
+`calendar days` and `calendar day` mean exactly what `days` means; they are two words, so write them in backticks: ``WITHIN 3 `calendar days` ``.
+None of the words counts business days.
 
 ## A period of your own
 
@@ -120,6 +121,7 @@ When a number a period depends on is not known (a section `GIVEN` with no value,
   See [DMN and BPMN](../../exports/dmn-bpmn.md#what-doesnt-survive).
 - **`l4 lts` does not work out a period the run has not reached.** Before any event, `l4 lts` lists a deadline written as a period as not known, with the reason (`the WITHIN is not a number but PERIOD_COUNTED_BY OF <function>`), although `l4 run` prints its last day. Once an event has made the run work it out, `l4 lts` shows the date too.
 - **An empty window is found only by the run.** The check for a window that closes before it opens, made when the rule is checked, reads only edges that are numbers written out. With a period on either edge it is not made then; the run adds a note when it gets there.
+- **The words take their names.** `IMPORT periods` defines `days`, `weeks`, `months` and `years`, and their singulars, as functions of a count written before them, so in a file that imports it a function of one input with one of those names, called on its input, is read as the period word and fails the check with a type error: `excel-date`'s `day`, `month` and `year` of a date do. A value of your own with one of those names can be read as the word too, with what is written before it as its count: with `day MEANS 15`, `` `double` day `` fails the same way. A record's field read with `'s` (`s's month`), and a function's input called `month` in arithmetic (`month PLUS 1`), still work; other uses of such a name are not measured. For a date's parts, use the built-ins `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR`, which need no import, or leave `periods` out of that file. The checker's fault is [smucclaw/l4-ide#1137](https://github.com/smucclaw/l4-ide/issues/1137).
 - **Not on an `EVERY`'s join line.** The `WITHIN` on a `ONCE` or `UPON` line takes a number only; a period there is refused when the rule is checked. A period on the act itself, `EVERY p IN people MUST deliver WITHIN 2 days`, is counted for each member.
 - **A time of day on the last day is late.** The deadline is the start of the period's last day, and every stamp written in a dated trace is a whole day, so an act stamped with that day's date is in time. An event built outside the trace can carry a time of day ([Traces on the calendar](dated-traces.md#the-limits)), and one stamped part-way through the last day is late, as it is for `BEFORE` that day.
 
