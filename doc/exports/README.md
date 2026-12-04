@@ -106,10 +106,14 @@ Four things the table cannot show:
   notes. (docassemble already refuses the module for a default the checker does accept and it cannot
   pre-fill: `TYPICALLY NOTHING` on a `MAYBE`. The refusal is whole-module, so it does not matter whether
   the rule carrying it is the default export.)
-- **A default written in an imported file counts when the export reads it.** DMN, dmn-md, BPMN and
-  Catala report it; DMN, dmn-md and BPMN name the imported module in the note, and so does Catala's note
-  for an `ASSUME`. For a decision that names an imported `ASSUME`, DMN and dmn-md go further and refuse
-  the export (see [DMN and BPMN](dmn-bpmn.md)). OpenFisca, Blawx, docassemble and yscript refuse an imported `ASSUME` or an imported
+- **A default written in an imported file counts when the export reads it.** BPMN reports it, also when
+  a function or constant of the imported file is what reads it. DMN and dmn-md report it when the rules
+  of the file you export read it; one read only inside a function or constant of the imported file gets
+  no `D-TYPICALLY` note, because the model names that function or constant as L4 text, with a blocking
+  note. Catala reports it, or refuses the module (it cannot compile a helper that reads an imported
+  `ASSUME`). DMN, dmn-md and BPMN name the imported module in the note, and so does Catala's note for an
+  `ASSUME`. Where the model would name an imported `ASSUME`, DMN and dmn-md go further and refuse the
+  export (see [DMN and BPMN](dmn-bpmn.md)). OpenFisca, Blawx, docassemble and yscript refuse an imported `ASSUME` or an imported
   record field that the exported rule reads (exit 1, nothing written), so none of them can carry one away
   unannounced. A default on an imported rule's own `GIVEN` is not reported by DMN, dmn-md or Catala: a
   call that leaves it out is a named call, which Catala refuses and DMN writes as its L4 text with a

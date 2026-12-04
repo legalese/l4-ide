@@ -1361,6 +1361,9 @@ DECIDE `is adult` IF age >= 18
 - _A kind of thing with no stated parts_ (`ASSUME Person IS A TYPE`): a [`DECLARE Person`](../types/DECLARE.md#opaque-types) with nothing after the name — what the DECLARE page calls an **"opaque type"**, a type that is named but not described. That message ends "The manual explains the move: doc/reference/types/DECLARE.md, under Opaque Types".
 - _A name that could be of any type_ (`GIVEN a IS A TYPE` followed by `ASSUME gap IS AN a`, with no inputs): no value can ever be supplied for it, so that message offers [`REFUSE`](../control-flow/REFUSE.md) alone and ends "The manual explains the move: doc/reference/control-flow/REFUSE.md." An `ASSUME` with no type written at all (`ASSUME w`) is a different case: the message asks you to write the type in, on a `GIVEN` line with a `<type>` hole.
 
+One export is different for a file that imports the `ASSUME`.
+`l4 export dmn` and `dmn-md` write nothing for a model that would name an `ASSUME` declared in an imported file, because no input would stand behind the name (see [DMN and BPMN](../../exports/dmn-bpmn.md#what-they-consume)).
+
 **How to fix it:** Move the declaration under the heading of the section whose rules read it, and indent it past the `§`:
 
 ```l4
