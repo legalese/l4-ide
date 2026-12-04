@@ -37,7 +37,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
   typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture,
-  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, strictRuleFalseFixture, noValueFieldFixture,
+  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, strictRuleFalseFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -82,6 +82,7 @@ localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
 wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
 deepEqualsFixture    = fixtureDir </> "prove" </> "deep-equals.l4"
 envUnusedFixture     = fixtureDir </> "prove" </> "env-unused.l4"
+safetyClausesFixture = fixtureDir </> "prove" </> "safety-clauses.l4"
 strictRuleFalseFixture = fixtureDir </> "prove" </> "strict-rule-false.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 sampleLiteralsFixture = fixtureDir </> "prove" </> "sample-literals.l4"
@@ -96,7 +97,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
            , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture
-           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, strictRuleFalseFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, strictRuleFalseFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
@@ -686,6 +687,40 @@ spec bin = describe "l4 prove" $ do
       verdictOf 21 sout `shouldBe` "unknown"
       unwords (rowFor 21 sout) `shouldSatisfy` ("out of fragment: FETCH performs I/O" `isInfixOf`)
       sout `shouldNotSatisfy` ("GETENV" `isInfixOf`)
+
+    -- Every clause of the analysis that `l4 prove` can print, each reached
+    -- through a local that nothing uses (the lowering never sees it): twelve
+    -- rules, for L5, L6, L7, L12, TERMINATES, REFUSE (its own and a callee's),
+    -- PURE (POST, FETCH, ENV, JSONDECODE) and DETERMINISTIC. Not here: L1, L3, L4
+    -- and TOTAL, which the lowering encodes and the report leaves out, and L8,
+    -- which the checker rejects. A clause added to the analysis needs a rule here.
+    it "says each clause it can refuse a rule by in a rule author's words, with no code, exception name or export" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", safetyClausesFixture]
+      code `shouldBe` ExitFailure 3
+      let expected =
+            [ (89, "a square root, logarithm or inverse sine or cosine")
+            , (90, "a date or time built from a value that may not make one")
+            , (91, "an equality between values that hold a function")
+            , (92, "refer to each other in a circle")
+            , (93, "a rule that calls itself")
+            , (94, "refuses: not modelled")
+            , (95, "calls `refuses`, which can refuse")
+            , (96, "POST performs I/O")
+            , (97, "FETCH performs I/O")
+            , (98, "ENV reads the environment")
+            , (99, "a JSON decoding")
+            , (100, "reads the clock/timezone, so its answer can differ from one day to the next")
+            ]
+          -- L1, L3 and L4 are not printed by the report; "L4" is also what a sentence
+          -- calls the language, so only the codes of the clauses that are printed
+          codes = [ "L" <> show k | k <- [5 .. 12 :: Int] ]
+          names = [ "TERMINATES", "PURE", "DETERMINISTIC", "TOTAL", "BlackholeForced", "UserError", "DivisionByZero"
+                  , "NotAnInteger", "NonExhaustivePatterns", "EqualityOnUnsupportedType", "GETENV", "DMN", "FEEL", "artifact" ]
+      forM_ expected \(n, plain) -> do
+        verdictOf n sout `shouldBe` "unknown"
+        let row = unwords (rowFor n sout)
+        row `shouldSatisfy` (plain `isInfixOf`)
+        row `shouldSatisfy` \t -> not (any (`isInfixOf` t) names) && not (any (`elem` codes) (words (map (\c -> if c `elem` ("(),:;." :: String) then ' ' else c) t)))
 
     it "refuses locals that refer to each other in a circle also where they are used" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]
