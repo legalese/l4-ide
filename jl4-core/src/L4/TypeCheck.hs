@@ -1319,7 +1319,7 @@ inferAssume origin (MkAssume ann _tysig appForm (Just (Type _tann)) _mTypically)
     d <- lookupAssumeCheckedByAnno ann
     let MkAssume _ _ rappForm _ _ = d.payload
     warnDeprecatedAssume origin ann (getName appForm) AssumeTypeRole
-      (Just ("DECLARE " <> prettyLayout rappForm)) []
+      (Just ("DECLARE " <> prettyLayout rappForm)) [] Nothing
     pure (d.payload, d.publicNames)
 inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
   -- declaration of a term
@@ -1351,9 +1351,11 @@ inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
           -- the suggested line: a section @GIVEN@ carries one the same way.
           let declaredType = fromMaybe dHead.resultType rmt
               role = assumeRoleOf dHead declaredType
+          let replacementLine = assumeReplacementLine dHead declaredType rTypically role
           warnDeprecatedAssume origin ann headName role
-            (assumeReplacementLine dHead declaredType rTypically role)
+            replacementLine
             (assumeAliases dHead.rappForm)
+            (assumeCarriedDefault replacementLine rTypically)
 
           -- See Note [Adding type information to all binders]
           assume <-
@@ -1367,9 +1369,9 @@ inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
 
 -- | The deprecation warning for an author-written @ASSUME@ ('DeprecatedAssume');
 -- nothing for the checker's own section-@GIVEN@ elaborations.
-warnDeprecatedAssume :: AssumeOrigin -> Anno -> Name -> AssumeRole -> Maybe Text -> [Name] -> Check ()
-warnDeprecatedAssume SectionGivenElaboration _ _ _ _ _ = pure ()
-warnDeprecatedAssume origin ann n role mReplacement aliases =
+warnDeprecatedAssume :: AssumeOrigin -> Anno -> Name -> AssumeRole -> Maybe Text -> [Name] -> Maybe Text -> Check ()
+warnDeprecatedAssume SectionGivenElaboration _ _ _ _ _ _ = pure ()
+warnDeprecatedAssume origin ann n role mReplacement aliases carried =
   addWarning $ DeprecatedAssume MkDeprecatedAssumeInfo
     { name = n
     , role
@@ -1379,6 +1381,7 @@ warnDeprecatedAssume origin ann n role mReplacement aliases =
     , replacement = mReplacement
     , aliases
     , annotated = isJust ann.extra.desc || isJust (view annRef ann)
+    , carriesDefault = carried
     }
 
 -- | R3: the deprecation warning for an @EXACTLY@ written in a regulative
@@ -1512,6 +1515,17 @@ assumeReplacementLine dHead declaredType mTypically = \ case
       Fun _ opts t'  -> any (\ (MkOptionallyNamedType _ _ ty) -> mentionsOwnTypeVariable ty) opts || mentionsOwnTypeVariable t'
       Forall _ _ t'  -> mentionsOwnTypeVariable t'
       InfVar {}      -> False
+
+-- | The @TYPICALLY@ default, as printed, that the suggested line of a
+-- @DeprecatedAssume@ carries across, if it does. The line carries it exactly
+-- when it ends with it ('assumeReplacementLine' leaves it off when the type is a
+-- hole), so that is what this reads, and the advice never claims a default the
+-- line it shows does not have.
+assumeCarriedDefault :: Maybe Text -> Maybe (Expr Resolved) -> Maybe Text
+assumeCarriedDefault (Just line) (Just e)
+  | (" TYPICALLY " <> d) `Text.isSuffixOf` line = Just d
+  where d = prettyLayout e
+assumeCarriedDefault _ _ = Nothing
 
 -- | The literal time stamp one of a @#TRACE@'s events carries, when it is not
 -- a whole number: the @AT@ of @PARTY p DOES a AT t@, or the argument of
@@ -10184,11 +10198,25 @@ prettyCheckWarning = \ case
         , "REFUSE \"<the reason>\" -- see doc/reference/control-flow/REFUSE.md.)"
         ]
       manual page = ["", "The manual explains the move: " <> page]
+      -- An ASSUME's TYPICALLY is checked and kept and no run uses it; the GIVEN
+      -- the advice offers carries it across, and on a GIVEN it counts. Say so,
+      -- so that the move is not taken for a respelling (S2).
+      defaultNote = case info.carriesDefault of
+        Nothing -> []
+        Just d ->
+          [ ""
+          , "This one carries TYPICALLY " <> d <> ". As an ASSUME the default is checked"
+          , "and kept, and no run uses it. The GIVEN above carries it across, and on a"
+          , "GIVEN it counts, so a case that leaves the fact out takes " <> d <> " where"
+          , "today it has to be supplied. That can change an answer, so this is more"
+          , "than a respelling. To keep what the file does now, write the GIVEN"
+          , "without the TYPICALLY."
+          ]
       body = case info.role of
         AssumeTermRole ->
           [ "This one leaves", "", shown, ""
           , "open for somebody outside the file to supply. Say that"
-          ] <> givenAdvice <> annotationsNote <> aliasNote <> refuseAside
+          ] <> givenAdvice <> defaultNote <> annotationsNote <> aliasNote <> refuseAside
             <> manual "doc/reference/types/ASSUME.md."
         AssumeUntypedRole ->
           [ "This one leaves", "", shown, ""

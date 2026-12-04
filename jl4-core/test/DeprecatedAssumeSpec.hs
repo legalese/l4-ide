@@ -28,6 +28,16 @@ deprecations source = case checkWithImports emptyVFS source of
       ]
     )
 
+-- | For each deprecation warning a module draws, the @TYPICALLY@ default its
+-- suggested line carries across, as printed ('carriesDefault').
+carried :: Text -> IO [Maybe Text]
+carried source = case checkWithImports emptyVFS source of
+  Left errs -> fail ("parse/import: " <> Text.unpack (Text.unlines errs))
+  Right r -> pure
+    [ info.carriesDefault
+    | MkCheckErrorWithContext (CheckWarning (DeprecatedAssume info)) _ <- r.tcdErrors
+    ]
+
 spec :: Spec
 spec = describe "ASSUME deprecation warning" $ do
   it "is a warning, never an error: the module still checks successfully" $ do
@@ -122,3 +132,15 @@ spec = describe "ASSUME deprecation warning" $ do
       [ (AssumeTermRole, Just "GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN")
       , (AssumeTermRole, Just "GIVEN rate IS A NUMBER TYPICALLY 0.2")
       ]
+
+  -- S2 (TYPICALLY-ONE-BEHAVIOUR-SPEC.md): an ASSUME's default is checked and kept
+  -- and no run uses it, and the GIVEN the warning suggests carries it across,
+  -- where it counts. The warning says so exactly when the line it shows carries
+  -- a default, so it never describes one the line lacks.
+  it "says when the suggested line carries a TYPICALLY across, and only then" $ do
+    ws <- carried $ Text.unlines
+      [ "ASSUME age IS A NUMBER"
+      , "ASSUME rate IS A NUMBER TYPICALLY 0.2"
+      , "ASSUME `applicable law` IS A STRING TYPICALLY \"Singapore\""
+      ]
+    ws `shouldBe` [Nothing, Just "0.2", Just "\"Singapore\""]
