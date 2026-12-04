@@ -84,7 +84,7 @@ paramsOf names = MkParameters
   , required = []
   }
  where
-  strParam = Parameter "string" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing
+  strParam = Parameter "string" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing Nothing
 
 -- | The names that stress the two sanitisers: a letter outside the BMP (U+20000)
 -- placed where the 60-character cut falls, two names that collide once cut (so that

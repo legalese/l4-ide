@@ -60,26 +60,27 @@ spec = do
               , parameterRequired = Nothing
               , parameterL4Type = Just "Child Order"
               , parameterDefault = Nothing
+              , parameterOneOf = Nothing
               }
         case Aeson.toJSON p of
           Aeson.Object o ->
             Aeson.KeyMap.lookup "x-l4-type" o `shouldBe` Just (Aeson.String "Child Order")
           v -> expectationFailure ("Expected JSON object, got: " <> show v)
       it "omits x-l4-type when parameterL4Type is Nothing" do
-        let p = Parameter "string" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing
+        let p = Parameter "string" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing Nothing
         case Aeson.toJSON p of
           Aeson.Object o ->
             Aeson.KeyMap.member "x-l4-type" o `shouldBe` False
           v -> expectationFailure ("Expected JSON object, got: " <> show v)
       it "serialises parameterDefault as \"default\" only when set" do
-        let p = (Parameter "boolean" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing)
+        let p = (Parameter "boolean" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
                   { parameterDefault = Just (Aeson.Bool True) }
         case Aeson.toJSON p of
           Aeson.Object o ->
             Aeson.KeyMap.lookup "default" o `shouldBe` Just (Aeson.Bool True)
           v -> expectationFailure ("Expected JSON object, got: " <> show v)
       it "omits default when parameterDefault is Nothing" do
-        let p = Parameter "boolean" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing
+        let p = Parameter "boolean" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing Nothing
         case Aeson.toJSON p of
           Aeson.Object o ->
             Aeson.KeyMap.member "default" o `shouldBe` False
@@ -90,7 +91,7 @@ spec = do
       -- "default": null. Read back from the metadata cache it must still be a
       -- default, or a redeploy that changes it is not reported.
       it "reads an explicit null default back as a default, not as none" do
-        let p = (Parameter "number" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing)
+        let p = (Parameter "number" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
                   { parameterDefault = Just Aeson.Null }
         Aeson.fromJSON (Aeson.toJSON p) `shouldBe` Aeson.Success p
         (.parameterDefault) <$> (Aeson.eitherDecode "{\"type\":\"number\",\"default\":null}" :: Either String Parameter)
@@ -122,7 +123,7 @@ spec = do
     -- the generated wrapper as source, not decoded, so its schema is not an
     -- argument's.
     describe "eventRecordParameter" do
-      let param t = Parameter t Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing
+      let param t = Parameter t Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing Nothing
           withDefault v p = p { parameterDefault = Just v }
           record l4Type fields = (param "object")
             { parameterProperties = Just (Map.fromList fields)
@@ -271,7 +272,7 @@ instance Arbitrary Parameters where
 instance Arbitrary Parameter where
   arbitrary = Q.sized $ \n ->
     if n <= 0
-      then Parameter <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> pure Nothing <*> pure Nothing <*> pure Nothing <*> pure Nothing <*> pure Nothing <*> pure Nothing
+      then Parameter <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> pure Nothing <*> pure Nothing <*> pure Nothing <*> pure Nothing <*> pure Nothing <*> pure Nothing <*> pure Nothing
       else
         Parameter
           <$> arbitrary
@@ -285,6 +286,7 @@ instance Arbitrary Parameter where
           <*> Q.resize (n `div` 4) arbitrary
           <*> arbitrary
           <*> pure Nothing
+          <*> Q.resize (n `div` 4) arbitrary
 
 instance Arbitrary Function where
   arbitrary = Types.Function <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
@@ -420,6 +422,10 @@ instance Arbitrary DeploymentMetadata where
     <*> arbitrary
     <*> arbitrary
     <*> arbitrary
+    <*> arbitrary
+
+instance Arbitrary RefusedExport where
+  arbitrary = RefusedExport <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
 
 instance Arbitrary FunctionSummary where
   arbitrary = FunctionSummary <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary

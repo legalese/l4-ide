@@ -1,14 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 -- | Both schema generators decide from the resolved type, not from its name: a
--- type named like a builtin, declared here or imported, is that type.
+-- type named like a builtin, declared here or imported, is that type. Both
+-- render the shape the export check gives it ('L4.Export.Shape.jsonShape').
 module SchemaBuiltinNameSpec (spec) where
 
 import Control.Monad (forM_)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Map.Strict as Map
-import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Aeson.Key as Key
@@ -16,7 +16,8 @@ import Test.Hspec
 
 import L4.API.VirtualFS (checkWithImports, emptyVFS, vfsFromList)
 import L4.Export (ExportedFunction(..), ExportedParam(..), getExportedFunctions)
-import L4.FunctionSchema (Parameter(..), declaresFromModule, typeToParameter)
+import L4.Export.Shape (ShapeEnv, moduleDeclares, shapeEnvFromDeclares)
+import L4.FunctionSchema (Parameter(..), typeToParameter)
 import L4.Import.Resolution (ResolvedImport(..), TypeCheckWithDepsResult(..))
 import L4.JsonSchema
   ( JsonSchema(..), RefusalKind(..), SchemaContext(..), SchemaRefusal(..), SchemaType(..)
@@ -118,6 +119,26 @@ synonyms = Text.unlines
   , "      extra IS AN Optional NUMBER"
   , "GIVETH A NUMBER"
   , "total h extra MEANS h's n"
+  ]
+
+-- | Types the export check accepts that the generators used to describe on
+-- their own: an EITHER, a type with parameters used at two types, and a
+-- constructor that carries fields.
+shapes :: Text
+shapes = Text.unlines
+  [ "DECLARE Box a HAS"
+  , "  @desc What is in the box"
+  , "  contents IS AN a"
+  , "@desc A shape that carries its size"
+  , "DECLARE Figure IS ONE OF Dot, Circle HAS radius IS A NUMBER"
+  , ""
+  , "@export default takes what the check accepts"
+  , "GIVEN e IS AN EITHER STRING NUMBER"
+  , "      nb IS A Box NUMBER"
+  , "      sb IS A Box STRING"
+  , "      f IS A Figure"
+  , "GIVETH A NUMBER"
+  , "g e nb sb f MEANS 1"
   ]
 
 -- | Synonyms for MAYBE twenty deep, without an argument and with one.
@@ -417,15 +438,20 @@ export r = case getExportedFunctions r.tcdModule of
   e : _ -> e
   [] -> error "no @export"
 
--- | What the service does: it looks declarations up across the module and the
--- modules it imports (jl4-service Compiler.hs).
+-- | What the export check reads types from: the declarations of the module and
+-- of the modules it imports. Both generators render the shape it gives.
+shapeEnv :: TypeCheckWithDepsResult -> ShapeEnv
+shapeEnv r =
+  shapeEnvFromDeclares
+    (foldMap moduleDeclares (r.tcdModule : map (\i -> i.riTypeChecked.program) r.tcdResolvedImports))
+    r.tcdEntityInfo
+
+-- | What the service publishes for one input (jl4-service Compiler.hs).
 parameter :: TypeCheckWithDepsResult -> Text -> Parameter
 parameter r name =
   case [ p.paramType | p <- (export r).exportParams, p.paramName == name ] of
-    Just ty : _ -> typeToParameter declares Set.empty ty
+    Just ty : _ -> either (error . show) id (typeToParameter (shapeEnv r) ty)
     _ -> error ("no typed parameter " <> show name)
- where
-  declares = Map.unions (declaresFromModule r.tcdModule : map (\i -> declaresFromModule i.riTypeChecked.program) r.tcdResolvedImports)
 
 -- | The context @jl4-schema@ builds: every declaration of the module and of the
 -- modules it imports, by unique.
@@ -434,7 +460,7 @@ contextOf r = schemaContextFor r.tcdModule (map (\i -> i.riTypeChecked.program) 
 
 -- | What @jl4-schema@ makes of the export: a schema, or the reason it refuses.
 generated :: TypeCheckWithDepsResult -> Either SchemaRefusal JsonSchema
-generated r = generateJsonSchema (contextOf r) (export r)
+generated r = generateJsonSchema (contextOf r) (shapeEnv r) (export r)
 
 -- | The schema, for an export that is not refused.
 schemaOf :: TypeCheckWithDepsResult -> JsonSchema
@@ -593,8 +619,11 @@ spec = describe "a type named like a builtin" $ do
       let r = checked [] bare
           (required, field) = requiredAndFields r "Holder"
       required `shouldBe` ["o", "w"]
-      field "o" `shouldBe` Aeson.object [("$ref", "#/$defs/Optional")]
-      field "w" `shouldBe` Aeson.object [("$ref", "#/$defs/maybe")]
+      -- A type with parameters is named with what it is given: its fields are
+      -- those of that type.
+      field "o" `shouldBe` Aeson.object [("$ref", "#/$defs/Optional OF NUMBER")]
+      field "w" `shouldBe` Aeson.object [("$ref", "#/$defs/maybe OF NUMBER")]
+      KeyMap.lookup "properties" (jsonDefinition (checked [] optionals) "maybe OF NUMBER") `shouldBe` Just (Aeson.object [("v", Aeson.object (jsonType "number"))])
       field "m" `shouldBe` Aeson.object [("anyOf", Aeson.toJSON [Aeson.object (jsonType "number"), Aeson.object (jsonType "null")])]
       [ n | n <- ["o", "m", "w"], not (nullable r (field n)) ] `shouldBe` required
 
@@ -603,7 +632,10 @@ spec = describe "a type named like a builtin" $ do
           props = maybe (error "no properties") id p.parameterProperties
           field n = maybe (error ("no field " <> show n)) id (Map.lookup n props)
       p.parameterRequired `shouldBe` Just ["o", "w"]
-      (field "o").parameterEnum `shouldBe` ["Absent", "Present"]
+      -- a constructor with a field and one without: the names and the tagged
+      -- constructor (HATBOX, MULLET)
+      fmap (map (\m -> (m.parameterType, m.parameterEnum, fmap Map.keys m.parameterProperties))) (field "o").parameterOneOf
+        `shouldBe` Just [("string", ["Absent"], Nothing), ("object", [], Just ["Present"])]
       fmap Map.keys (field "w").parameterProperties `shouldBe` Just ["v"]
       (field "m").parameterType `shouldBe` "number"
 
@@ -614,7 +646,8 @@ spec = describe "a type named like a builtin" $ do
           number = Aeson.object (jsonType "number")
       required `shouldBe` ["xs", "n"]
       field "o" `shouldBe` Aeson.object [("anyOf", Aeson.toJSON [number, Aeson.object (jsonType "null")])]
-      field "p" `shouldBe` Aeson.object [("$ref", "#/$defs/OptNum")]
+      -- A synonym is written as what it stands for, as the check sees it.
+      field "p" `shouldBe` Aeson.object [("anyOf", Aeson.toJSON [number, Aeson.object (jsonType "null")])]
       field "xs" `shouldBe` Aeson.object [("items", number), ("type", "array")]
       [ n | n <- ["o", "p", "xs", "n"], not (nullable r (field n)) ] `shouldBe` required
       jsonProperty r "extra" `shouldBe` Aeson.object [("anyOf", Aeson.toJSON [number, Aeson.object (jsonType "null")])]
@@ -937,3 +970,135 @@ spec = describe "a type named like a builtin" $ do
       danglingRefsInJson (document raw known) `shouldBe` raw
       -- the percent sign is escaped once, not twice
       danglingRefsInJson (document ["#/$defs/Rate %2525"] known) `shouldBe` ["#/$defs/Rate %2525"]
+
+  describe "both generators render the shape the export check gives a type" $ do
+    -- jl4-schema wrote "$ref": "#/$defs/EITHER" with no $defs, and the service
+    -- an object with nothing in it. Both now describe the form the encoder
+    -- writes, {"LEFT":[v]} or {"RIGHT":[v]} (wire-form bench, card J3, option B,
+    -- ruled 2026-10-15). A Parameter has no oneOf, so the service's says both
+    -- keys may be there, and requires neither.
+    it "an EITHER is LEFT or RIGHT, each an array of one side, with no dangling reference" $ do
+      let r = checked [] shapes
+          side key ty = Aeson.object
+            [ ("properties", Aeson.object [(key, Aeson.object [("items", Aeson.object [("type", ty)]), ("type", "array")])])
+            , ("required", Aeson.toJSON [key])
+            , ("type", "object")
+            ]
+      jsonProperty r "e" `shouldBe` Aeson.object [("oneOf", Aeson.toJSON [side "LEFT" "string", side "RIGHT" "number"])]
+      let p = parameter r "e"
+          sideOf k = p.parameterProperties >>= Map.lookup k
+      p.parameterType `shouldBe` "object"
+      p.parameterRequired `shouldBe` Nothing
+      fmap (.parameterType) (sideOf "LEFT") `shouldBe` Just "array"
+      fmap (.parameterType) (sideOf "LEFT" >>= (.parameterItems)) `shouldBe` Just "string"
+      fmap (.parameterType) (sideOf "RIGHT" >>= (.parameterItems)) `shouldBe` Just "number"
+
+    it "a type with parameters has the fields of the type it is given, once for each" $ do
+      let r = checked [] shapes
+      jsonProperty r "nb" `shouldBe` Aeson.object [("$ref", "#/$defs/Box OF NUMBER")]
+      jsonProperty r "sb" `shouldBe` Aeson.object [("$ref", "#/$defs/Box OF STRING")]
+      KeyMap.lookup "properties" (jsonDefinition r "Box OF NUMBER")
+        `shouldBe` Just (Aeson.object [("contents", Aeson.object [("description", " What is in the box"), ("type", "number")])])
+      KeyMap.lookup "properties" (jsonDefinition r "Box OF STRING")
+        `shouldBe` Just (Aeson.object [("contents", Aeson.object [("description", " What is in the box"), ("type", "string")])])
+      let contents n = (parameter r n).parameterProperties >>= Map.lookup "contents"
+      fmap (.parameterType) (contents "nb") `shouldBe` Just "number"
+      fmap (.parameterType) (contents "sb") `shouldBe` Just "string"
+      (parameter r "nb").parameterL4Type `shouldBe` Just "Box"
+
+    it "a type that contains itself refers to its definition, and to none that is not there" $ do
+      let r = checked [] (Text.unlines
+            [ "DECLARE Tree HAS kids IS A LIST OF Tree"
+            , "DECLARE Grows a HAS"
+            , "  v IS AN a"
+            , "  next IS A MAYBE (Grows OF (LIST OF a))"
+            , ""
+            , "@export default holds both"
+            , "GIVEN t IS A Tree"
+            , "      g IS A Grows OF NUMBER"
+            , "GIVETH A NUMBER"
+            , "f t g MEANS 1"
+            ])
+      KeyMap.lookup "properties" (jsonDefinition r "Tree")
+        `shouldBe` Just (Aeson.object [("kids", Aeson.object [("items", Aeson.object [("$ref", "#/$defs/Tree")]), ("type", "array")])])
+      KeyMap.lookup "properties" (jsonDefinition r "Grows OF NUMBER")
+        `shouldBe` Just (Aeson.object
+          [ ("v", Aeson.object (jsonType "number"))
+          , ("next", Aeson.object [("anyOf", Aeson.toJSON [Aeson.object [("properties", Aeson.object []), ("type", "object")], Aeson.object (jsonType "null")])])
+          ])
+
+    -- A constructor that carries fields is tagged, {"Circle": {"radius": 2}},
+    -- and one that carries none is its name, "Dot" (wire-form card J1, option
+    -- A; HATBOX). A type with both is a oneOf of the two forms on both
+    -- generators (MULLET). A @desc is carried as written, with the space after
+    -- the keyword.
+    it "a type with a constructor that carries fields and one that carries none is a oneOf of names and tagged objects" $ do
+      let r = checked [] shapes
+          d = jsonDefinition r "Figure"
+          circle = Aeson.object
+            [ ("properties", Aeson.object [("Circle", Aeson.object
+                [ ("properties", Aeson.object [("radius", Aeson.object (jsonType "number"))])
+                , ("required", Aeson.toJSON ["radius" :: Text])
+                , ("type", "object") ])])
+            , ("required", Aeson.toJSON ["Circle" :: Text])
+            , ("type", "object") ]
+      KeyMap.lookup "oneOf" d `shouldBe` Just (Aeson.toJSON
+        [ Aeson.object [("enum", Aeson.toJSON ["Dot" :: Text]), ("type", "string")], circle ])
+      KeyMap.lookup "description" d `shouldBe` Just " A shape that carries its size"
+      let p = parameter r "f"
+      p.parameterType `shouldBe` ""
+      p.parameterDescription `shouldBe` " A shape that carries its size"
+      p.parameterL4Type `shouldBe` Just "Figure"
+      fmap (map (\m -> (m.parameterType, m.parameterEnum, fmap Map.keys m.parameterProperties))) p.parameterOneOf
+        `shouldBe` Just [("string", ["Dot"], Nothing), ("object", [], Just ["Circle"])]
+      fmap (map (\m -> (.parameterRequired) <$> (Map.lookup "Circle" =<< m.parameterProperties))) p.parameterOneOf
+        `shouldBe` Just [Nothing, Just (Just ["radius"])]
+
+    it "a type whose constructors all carry fields is the tagged object alone" $ do
+      let r = checked [] (Text.unlines
+            [ "DECLARE Cut IS ONE OF"
+            , "  Slice HAS width IS A NUMBER"
+            , "  Wedge HAS angle IS A NUMBER"
+            , "@export cut"
+            , "GIVEN c IS A Cut"
+            , "GIVETH A NUMBER"
+            , "cutting c MEANS 1"
+            ])
+          p = parameter r "c"
+      (p.parameterType, p.parameterOneOf, fmap Map.keys p.parameterProperties) `shouldBe` ("object", Nothing, Just ["Slice", "Wedge"])
+      -- no `required`, where a record's object always has one: the service's
+      -- compatibility gate reads its keys as alternatives by that
+      (p.parameterRequired, (.parameterRequired) <$> (Map.lookup "Slice" =<< p.parameterProperties))
+        `shouldBe` (Nothing, Just (Just ["width"]))
+      KeyMap.lookup "oneOf" (jsonDefinition r "Cut") `shouldSatisfy` maybe False (\v -> case v of Aeson.Array a -> length a == 2; _ -> False)
+
+    -- One constructor, named like the type, that carries fields is what
+    -- DECLARE T HAS declares, to the evaluator, which reads and writes it as a
+    -- record: both generators describe it so, its fields alone (assumed, not
+    -- ruled; review of #779, 2026-11-19).
+    it "a type whose only constructor is named like it is a record, on both generators" $ do
+      let r = checked [] (Text.unlines
+            [ "DECLARE `Deposit Refund` IS ONE OF"
+            , "  `Deposit Refund` HAS amount IS A NUMBER"
+            , "@export refund"
+            , "GIVEN r IS A `Deposit Refund`"
+            , "GIVETH A NUMBER"
+            , "refunding r MEANS 1"
+            ])
+          p = parameter r "r"
+      (p.parameterType, p.parameterOneOf, fmap Map.keys p.parameterProperties, p.parameterRequired, p.parameterL4Type)
+        `shouldBe` ("object", Nothing, Just ["amount"], Just ["amount"], Just "Deposit Refund")
+      KeyMap.lookup "properties" (jsonDefinition r "Deposit Refund")
+        `shouldBe` Just (Aeson.object [("amount", Aeson.object (jsonType "number"))])
+      KeyMap.lookup "required" (jsonDefinition r "Deposit Refund") `shouldBe` Just (Aeson.toJSON ["amount" :: Text])
+
+    it "an enumeration whose constructors carry nothing is still the names" $ do
+      let r = checked [] (Text.unlines
+            [ "DECLARE Hue IS ONE OF Red, Blue"
+            , "@export hue"
+            , "GIVEN h IS A Hue"
+            , "GIVETH A Hue"
+            , "same h MEANS h"
+            ])
+          p = parameter r "h"
+      (p.parameterType, p.parameterEnum, p.parameterOneOf) `shouldBe` ("string", ["Red", "Blue"], Nothing)

@@ -15,6 +15,54 @@ packages:
 -- L4.Cli.Extensions (AGENTS.md, "Extending the l4 command line").
 optional-packages: etc/verify/*.cabal
 
-index-state: 2025-03-31T10:46:26Z
+index-state: 2026-12-01T00:00:00Z
 
 allow-newer: all
+
+-- The index-state moved to pick up tls >= 2.4, whose clients offer the
+-- hybrid post-quantum key exchange X25519MLKEM768 by default.
+--
+-- allow-newer: all lifts upper bounds, so the solver would otherwise also take
+-- every new major version on Hackage, several of which do not build together.
+-- Outside tls and what it needs (crypton and its x509/asn1 packages,
+-- http-client-tls, crypton-connection, unix-time), packages stay on the major
+-- series they were on before the move.
+constraints:
+  Diff < 2.0,
+  QuickCheck < 2.16,
+  aeson < 2.3,
+  ansi-wl-pprint < 1.1,
+  base-compat < 0.15,
+  base-compat-batteries < 0.15,
+  fast-logger < 3.3,
+  generic-lens < 2.3,
+  generic-lens-core < 2.3,
+  any.happy < 2.2,
+  any.happy-lib < 2.2,
+  haskell-src-exts < 1.24,
+  hls-graph < 2.11,
+  http-api-data < 0.7,
+  http-semantics < 0.4,
+  http2 < 5.4,
+  insert-ordered-containers < 0.3,
+  iproute < 1.8,
+  lsp < 2.8,
+  lsp-types < 2.4,
+  megaparsec < 9.8,
+  network-control < 0.2,
+  optparse-applicative < 0.19,
+  parallel < 3.3,
+  parser-regex < 0.3,
+  prettyprinter-compat-ansi-wl-pprint < 1.1,
+  semialign < 1.4,
+  servant-multipart < 0.13,
+  servant-multipart-api < 0.13,
+  some < 1.1,
+  string-interpolate < 1.0,
+  tagged < 0.9,
+  text-iso8601 < 0.2,
+  time-manager < 0.3,
+  transformers-compat < 0.8,
+  tree-diff < 0.4,
+  wai-app-static < 3.2,
+  zip-archive < 0.5

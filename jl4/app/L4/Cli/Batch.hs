@@ -94,6 +94,8 @@ import L4.Export
   , getExportedFunctions
   , honouredDefault
   , isRequiredInput
+  , prettyExportError
+  , refusalsOf
   , rewriteModuleAssumes
   )
 import L4.Discharge (Binder (..), readSets, sectionBinders)
@@ -109,6 +111,7 @@ import L4.EvaluateLazy
   , EvalDirectiveValue(..)
   , AssertionOutcome(..)
   , ReductionOutcome(..)
+  , evalDirectiveResultToJsonWithFields
   , prettyEvalException
   , prettyRefusal
   , prettyUndetermined
@@ -116,13 +119,13 @@ import L4.EvaluateLazy
 import L4.IgnoredAnnotation (ignoredAnnotations, renderIgnoredAnnotation)
 import L4.Lexer (execLexer, showStringLit)
 import L4.Presumption (choiceExpectation, choiceNameMiss, couldNotDecodeText, nearestName, requestRecordName, unrecognisedMessage)
-import L4.Print (prettyLayout, restoreMixfixPatterns)
+import L4.Print (extractConstructorFieldNames, prettyLayout, restoreMixfixPatterns)
 import L4.Syntax
   ( AppForm(..), Assume(..), ConDecl(..), Declare(..), Decide(..), Expr, GivenSig(..), Module(..), Resolved
   , Type'(..), TypeDecl(..), TypedName(..), TypeSig(..), Unique, getActual, getUnique, rawName
   , rawNameToText, unqualifiedRawNameToText
   )
-import L4.TypeCheck.Environment (listUnique, maybeUnique)
+import L4.TypeCheck.Environment (eitherUnique, listUnique, maybeUnique)
 
 import L4.Cli.Common
 
@@ -305,9 +308,11 @@ batchCmd opts = do
   (initErrs, mTc) <- runOneshot evalConfig opts.batchFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    Rules.useEvaluableTypeCheck uri
-  tcRes <- case mTc of
-    Just tc | tc.success -> pure tc
+    tc <- Rules.useEvaluableTypeCheck uri
+    exportErrs <- Shake.use Rules.ExportCheck uri
+    pure ((,) <$> tc <*> exportErrs)
+  (tcRes, exportErrs) <- case mTc of
+    Just (tc, errs) | tc.success -> pure (tc, errs)
     _ -> do
       putDiagnostics initErrs
       TIO.putStrLn "Error: type checking failed"
@@ -316,6 +321,13 @@ batchCmd opts = do
     Right ef -> pure ef
     Left err -> do
       TIO.putStrLn $ "Error: " <> err
+      exitFailure
+  -- A rule the export check refuses is not deployed, so batch does not run it
+  -- either: it runs what the service would.
+  case concatMap prettyExportError (refusalsOf exportErrs exportFn) of
+    [] -> pure ()
+    says -> do
+      mapM_ (TIO.putStrLn . ("Error: " <>)) says
       exitFailure
   -- 'getExportedFunctions' lists the GIVEN parameters first and then the
   -- ASSUMEs the export reads (directly or through any helper it reaches).
@@ -539,6 +551,18 @@ processRow opts evalConfig filteredSource exportFn givenParams reads' defaults s
             , Key.fromString "errors" Aeson..= errs
             ]
       in pure (env, if ok then RowFine else RowFailed)
+  -- An input typed EITHER, sent in another form than {"LEFT": [v]} or
+  -- {"RIGHT": [v]}, is refused here, naming the input; the wrapper's
+  -- JSONDECODE would refuse it too, but without the input's name.
+  | errs@(_ : _) <- eitherFieldErrors synonyms schema input = pure
+      ( Aeson.object
+          [ Key.fromString "input"       Aeson..= input
+          , Key.fromString "output"      Aeson..= Aeson.Null
+          , Key.fromString "status"      Aeson..= ("error" :: Text)
+          , Key.fromString "presumed"    Aeson..= ([] :: [Text])
+          , Key.fromString "diagnostics" Aeson..= errs
+          ]
+      , RowFailed )
   | otherwise = do
       let wrapperCode     = generateBatchWrapper exportFn.exportName givenParams reads' defaults input
           combinedProgram = filteredSource <> wrapperCode
@@ -554,15 +578,24 @@ processRow opts evalConfig filteredSource exportFn givenParams reads' defaults s
       (evalErrs, mEval) <- runOneshot rowConfig virtualPath \nfp -> do
         let uri = normalizedFilePathToUri nfp
         _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) combinedProgram
-        Shake.use Rules.EvaluateLazy uri
+        results <- Shake.use Rules.EvaluateLazy uri
+        tc <- Shake.use Rules.SuccessfulTypeCheck uri
+        pure ((,) <$> results <*> tc)
       let presumed = case mEval of
-            Nothing          -> []
-            Just evalResults -> rowPresumed schema evalResults
+            Nothing               -> []
+            Just (evalResults, _) -> rowPresumed schema evalResults
+          -- A constructor that carries data is written with its fields' names,
+          -- {"Injury": {"days off work": 3}}, as the service answers it and as
+          -- an input of its type is read, so a result can be sent back
+          -- (review of #779, 2026-11-20); it was written positionally,
+          -- {"Injury": [3]}.
+          encode (evalResults, tc) =
+            Aeson.toJSON (map (evalDirectiveResultToJsonWithFields (extractConstructorFieldNames tc.entityInfo)) evalResults)
           (status, outputJson, diags) = case mEval of
             Nothing ->
               -- The wrapper failed to typecheck/parse (e.g. a schema mismatch).
               ("error" :: Text, Aeson.Null, Aeson.toJSON evalErrs)
-            Just evalResults ->
+            Just evaluated@(evalResults, _) ->
               -- The wrapper evaluated; a row still "fails" if evaluation raised
               -- an exception (e.g. JSONDECODE could not coerce a cell to the
               -- declared type). Those surface as `Reduction (ReducedErrored …)`.
@@ -574,21 +607,21 @@ processRow opts evalConfig filteredSource exportFn givenParams reads' defaults s
                   undMsgs = concatMap resultUndeterminedMsgs evalResults
                   refMsgs = concatMap resultRefusalMsgs evalResults
               in if not (null excMsgs)
-                   then ("error",   Aeson.toJSON evalResults, Aeson.toJSON excMsgs)
+                   then ("error",   encode evaluated, Aeson.toJSON excMsgs)
                    -- An UNDETERMINED row is not a failure either: the row did
                    -- not supply something the rule needs, and the messages
                    -- name it. It never stops the batch, but the batch exits 1
                    -- once every row has run (UNKNOWN-EVALUATION-SPEC §4.7.4,
                    -- U7b, build step 3).
                    else if not (null undMsgs)
-                   then ("undetermined", Aeson.toJSON evalResults, Aeson.toJSON undMsgs)
+                   then ("undetermined", encode evaluated, Aeson.toJSON undMsgs)
                    -- A REFUSED row is a determinate answer, not a failure: the
                    -- model declined to answer this input and said why. It gets
                    -- its own terminal status and, crucially, does NOT stop the
                    -- batch (see the 'status == "error"' test below).
                    else if not (null refMsgs)
-                   then ("refused", Aeson.toJSON evalResults, Aeson.toJSON refMsgs)
-                   else ("success", Aeson.toJSON evalResults, Aeson.Array mempty)
+                   then ("refused", encode evaluated, Aeson.toJSON refMsgs)
+                   else ("success", encode evaluated, Aeson.Array mempty)
           env = Aeson.object
             [ Key.fromString "input"       Aeson..= input
             , Key.fromString "output"      Aeson..= outputJson
@@ -597,7 +630,7 @@ processRow opts evalConfig filteredSource exportFn givenParams reads' defaults s
             , Key.fromString "diagnostics" Aeson..= diags
             ]
       pure (env, case status of
-        "error" | any stoppedTheRun (concat mEval) -> RowStopped
+        "error" | any stoppedTheRun (maybe [] fst mEval) -> RowStopped
                 | otherwise -> RowFailed
         "undetermined" -> RowUndetermined
         _              -> RowFine)
@@ -707,8 +740,8 @@ resultRefusalMsgs (MkEvalDirectiveResult _ res _ _ _ _ _ _) = case res of
 -- M1), and likewise inside a record an input holds, where a field left out
 -- takes its default.
 validateRow :: Presumption -> Map.Map Unique (Type' Resolved) -> [ExportedParam] -> TypeShapes -> Aeson.Value -> [Text]
-validateRow presumption synonyms schema shapes (Aeson.Object o) =
-  unknownAtRoot <> concatMap checkParam schema
+validateRow presumption synonyms schema shapes input@(Aeson.Object o) =
+  unknownAtRoot <> concatMap checkParam schema <> eitherFieldErrors synonyms schema input
     <> concat [ unknownIn presumption shapes.records [p.paramName] ty v
               | p <- schema, Just ty <- [p.paramType], Just v <- [KeyMap.lookup (Key.fromText p.paramName) o] ]
     <> concat [ choiceIssues synonyms shapes [p.paramName] ty v
@@ -842,6 +875,30 @@ unknownIn presumption shapes path ty v = case (ty, v) of
            <> concat [ unknownIn presumption shapes (path <> [f]) fty x
                      | (f, fty, _) <- fields, Just x <- [KeyMap.lookup (Key.fromText f) o] ]
   _ -> []
+
+-- | An input whose type is an EITHER (behind MAYBEs and synonyms) sent in
+-- another form than @{"LEFT": [v]}@ or @{"RIGHT": [v]}@ (the wire-form bench,
+-- card J3, option B), by name. A missing or null input is left to the checks
+-- for those; an EITHER further down, in a record or a list, is refused by
+-- JSONDECODE when the row is evaluated.
+eitherFieldErrors :: Map.Map Unique (Type' Resolved) -> [ExportedParam] -> Aeson.Value -> [Text]
+eitherFieldErrors synonyms schema (Aeson.Object o) =
+  [ "Field '" <> p.paramName <> "': an EITHER is written {\"LEFT\": [value]} or {\"RIGHT\": [value]}"
+  | p <- schema
+  , Just ty <- [p.paramType]
+  , TyApp _ name [_, _] <- [throughMaybe synonyms ty]
+  , getUnique name == eitherUnique
+  , Just v <- [KeyMap.lookup (Key.fromText p.paramName) o]
+  , v /= Aeson.Null
+  , not (eitherForm v)
+  ]
+  where
+    eitherForm = \case
+      Aeson.Object kv
+        | [(k, Aeson.Array vec)] <- KeyMap.toList kv
+        , Vector.length vec == 1 -> Key.toText k `elem` ["LEFT", "RIGHT"]
+      _ -> False
+eitherFieldErrors _ _ _ = []
 
 data PrimKind = KNum | KBool | KStr
 
@@ -1357,9 +1414,17 @@ generateInputRecord defaults params = Text.unlines $
   map formatField params
   where
     formatField (name, mty) =
-      let tyText      = maybe "A NUMBER" prettyLayout mty
+      let tyText      = maybe "A NUMBER" (bracketed . prettyLayout) mty
           typically   = maybe "" ((" TYPICALLY " <>) . prettyLayout) (Map.lookup name defaults)
       in "  " <> quoteIdent name <> " IS " <> tyText <> typically
+    -- A type of more than one word is bracketed, as the service's wrapper
+    -- brackets one ('Backend.MaybeLift.liftTypeText'): written with commas
+    -- between fields, the comma that started the next field was read as one
+    -- more of its arguments (@h IS Holding OF NUMBER@ then @, pad IS ...@ was a
+    -- parse error).
+    bracketed t
+      | Text.any (== ' ') t = "(" <> t <> ")"
+      | otherwise = t
 
 generateDecoder :: Text
 generateDecoder = Text.unlines

@@ -52,7 +52,12 @@ An `@export` anywhere else, such as between `GIVETH` and `DECIDE`, is not picked
 
 ## Step 2: Check what will be published
 
-In VS Code, open the file, open the **L4** sidebar and select the **Deploy** tab. It lists every exported rule in the file, with its description, inputs and result type. If the list is empty, the file has no `@export` or does not type-check. The badge **ENTRY POINT** marks the rule `l4 batch` runs when you name none: the one marked `@export default`, or the first exported rule. The service has no such rule: a caller always names the rule. The badge does not mean the rule has a default value.
+In VS Code, open the file, open the **L4** sidebar and select the **Deploy** tab. It lists the exported rules that can be published, with their descriptions, inputs and result types. The badge **ENTRY POINT** marks the rule `l4 batch` runs when you name none: the one marked `@export default`, or the first exported rule. The service has no such rule: a caller always names the rule. The badge does not mean the rule has a default value.
+
+A rule whose input or result has a type that cannot be sent as JSON yet, such as a function, cannot be published. It is left out of the list and is not deployed, and VS Code underlines its `@export` line as a warning, with the reason in the **Problems** panel ([An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)).
+While the file has such a rule, the sidebar says how many errors block deploying it, and **Deploy** stays off, as it does for any other error.
+
+If the list is empty, the file has no `@export`, or it does not type-check, or every rule it exports is one that cannot be published; the red underlines and the **Problems** panel say which.
 
 ### Defaults
 
@@ -161,7 +166,7 @@ What the check compares:
 
 ### From the command line
 
-The `l4` command deploys the same way. Sign in once with the `legalese` command (`l4 install legalese`, then `legalese login`), then run `l4 deploy insurance-premium.l4` to create the deployment and `l4 redeploy insurance-premium.l4` to update it; `redeploy` refuses breaking changes unless you add `--force`. `l4 deployments` lists your deployments and `l4 undeploy NAME` removes one. With `--server`, the same commands deploy to a jl4-service you run yourself. See [Using the l4 CLI](../getting-started/l4-cli.md).
+The `l4` command deploys the same way. Sign in once with the `legalese` command (`l4 install legalese`, then `legalese login`), then run `l4 deploy insurance-premium.l4` to create the deployment and `l4 redeploy insurance-premium.l4` to update it; `redeploy` refuses breaking changes unless you add `--force`. Unlike the sidebar, `l4 deploy` uploads a file that has a rule whose input or result cannot be sent: the service deploys the other rules, and `l4 deploy` lists the one it left out, with the reason. `l4 deployments` lists your deployments and `l4 undeploy NAME` removes one. With `--server`, the same commands deploy to a jl4-service you run yourself. See [Using the l4 CLI](../getting-started/l4-cli.md).
 
 A changed default is not a breaking change. If an update changes the default of an input, the value a rule uses when a caller leaves that input out, the service applies the update and reports each such change (the rule, the input, the old value and the new one) in the result of the deploy, and `l4 deploy` and `l4 redeploy` print it. The report sees only a default that is a plain value on both versions; a rate written in the body of a rule is not a default, and a change to one is not reported. An input whose type changed is reported as a breaking change and its defaults are not compared, so a rejection for a retyped input lists no changed default for it.
 

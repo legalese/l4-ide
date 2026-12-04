@@ -6,6 +6,7 @@ module Backend.CodeGen
   , GeneratedCode(..)
   , AnswerShape(..)
   , RequiredInput(..)
+  , stringConversionFn
   -- Exported for testing
   , inputFieldName
   , transformJsonKeys
@@ -524,6 +525,8 @@ maybeConvertedVar name
 
 -- | Check if a type is DEONTIC a b (contract type with two type parameters).
 -- 'isContractType', so that the service and the editor ask the same question.
+-- The export check accepts such a result, and only such a one, as a contract,
+-- with the same test ('L4.Export.isContractResult').
 isDeonticType :: Type' Resolved -> Bool
 isDeonticType = isContractType
 

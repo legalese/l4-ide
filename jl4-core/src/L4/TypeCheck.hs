@@ -316,13 +316,12 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 -- Combine mixfix registry from imports with this module's local definitions
                 -- so importing modules can use mixfix functions defined here
                 combinedMixfixRegistry = unionMixfixRegistry localMixfixRegistry env.mixfixRegistry
-                -- The entity info still holds the inference variables that the
-                -- substitution solves, and the result of a definition with no
-                -- GIVETH is one of them. Nothing is zonked unless an @export
-                -- has to read an inferred result.
+                -- The checks on an @export that stay here (R-X4's assumed
+                -- rule, and a GIVEN that clashes with an ASSUME). What an
+                -- @export may take and give back is checked by
+                -- 'Export.checkExports', a pass of its own (#779).
                 exportErrs =
-                  Export.validateExportInputs
-                    (applyFinalSubstitution s'.substitution checkEnv.moduleUri env.entityInfo) rprog
+                  Export.validateExportInputs rprog
                   ++
                   -- §11.19 / OF-7: the refusal comes BEFORE the closure. An
                   -- export that reaches an imported reader validates rows it
@@ -9509,12 +9508,6 @@ prettyCheckError (TypicallyOnTypeVariable n) =
   [ quotedName n <> " is a type, which cannot carry a TYPICALLY default value."
   , "TYPICALLY can give a default to a DECLARE field, a GIVEN input, or an ASSUME."
   ]
-prettyCheckError (ExportFunctionTypeInput _fnName paramName) =
-  [ "Function type inputs are not supported for @export."
-  , "The input "
-      <> quotedName (getActual paramName)
-      <> " has a function type."
-  ]
 prettyCheckError (ExportAssumeArityInput fnName paramName arity) =
   [ "The @export rule " <> quotedName (getActual fnName)
       <> " reads " <> quotedName (getActual paramName)
@@ -9835,15 +9828,6 @@ prettyCheckError (RegulativeActorMismatch party performer actionName) =
   , "  " <> quotedName (getActual actionName)
       <> " is performed by " <> quotedName (getActual performer)
       <> ", not by " <> quotedName (getActual party) <> "."
-  ]
-prettyCheckError (ExportEventType _ fnName (Just paramName)) =
-  [ quotedName (getActual fnName) <> " is published with @export, but its input "
-      <> quotedName (getActual paramName) <> " has a type that is or contains an EVENT."
-  , "@export does not support an EVENT as an input yet."
-  ]
-prettyCheckError (ExportEventType _ fnName Nothing) =
-  [ quotedName (getActual fnName) <> " is published with @export, but its result has a type that is or contains an EVENT."
-  , "@export does not support an EVENT as a result yet."
   ]
 
 -- | Pretty print mixfix match errors with helpful suggestions.

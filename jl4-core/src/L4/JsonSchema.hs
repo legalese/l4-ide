@@ -1,5 +1,6 @@
 module L4.JsonSchema (
   generateJsonSchema,
+  shapeToJsonSchema,
   schemaContextFor,
   danglingRefs,
   danglingRefsInJson,
@@ -26,15 +27,9 @@ import qualified Data.Text.Encoding.Error as TEE
 import Data.Word (Word8)
 
 import L4.Export (ExportedFunction (..), ExportedParam (..), honouredDefault, isRequiredInput)
+import L4.Export.Shape (JsonConstructor (..), JsonField (..), JsonShape (..), ShapeEnv (..), ShapeName (..), jsonShape, unsendableWhat)
 import L4.FunctionSchema (typicallyToJson)
-import L4.TypeSynonym (expandSynonymsWith)
 import L4.Syntax
-import L4.TypeCheck.Environment
-  ( booleanUnique, dateUnique, datetimeUnique, listUnique, maybeUnique
-  , numberUnique, stringUnique, timeUnique
-  )
-import L4.TypeCheck.Environment.TH (builtinUri)
-import Optics
 
 data JsonSchema = JsonSchema
   { schemaVersion :: !Text
@@ -53,6 +48,8 @@ data SchemaType
   | SNull
   | SArray !SchemaType !(Maybe Text)
   | SObject ![(Text, SchemaType, Bool, Maybe Aeson.Value)] !(Maybe Text)
+    -- ^ Each property: its name, its schema, whether it is required, and its
+    -- @TYPICALLY@ default, which is written as its @default@.
   | SRef !Text !(Maybe Text)
     -- ^ A reference to the definition under this key. The key is the declared
     -- name as it is; it is escaped for the pointer when the schema is written
@@ -73,8 +70,8 @@ data SchemaType
 data RefusalKind
   = Refused
     -- ^ This export cannot be described, and the message says why: a type
-    -- that takes parameters, a type no JSON value can be, two different types
-    -- with one name.
+    -- with no JSON form ('jsonShape'), a type no JSON value can be, two
+    -- different types with one name.
   | Internal
     -- ^ The generator reached a state it is built not to reach. It is a bug
     -- in the generator, never a property of the export, and must not be taken
@@ -89,11 +86,13 @@ data SchemaRefusal = SchemaRefusal
   }
   deriving stock (Eq, Show)
 
--- | What the generator knows about the types of a module and of everything it
--- imports. Every declaration is keyed by the 'Unique' of its name, not by the
--- name as it was written: a type reached through a section qualifier or an
--- @AKA@ alias is the one declaration it refers to, and two declarations that
--- share a name stay two.
+-- | What the generator knows about the declarations of a module and of
+-- everything it imports, besides the 'ShapeEnv' it reads their JSON forms
+-- from: where each one sits, which a refusal of two types of one name says.
+-- Every declaration is keyed by the 'Unique' of its name, not by the name as
+-- it was written: a type reached through a section qualifier or an @AKA@ alias
+-- is the one declaration it refers to, and two declarations that share a name
+-- stay two.
 data SchemaContext = SchemaContext
   { ctxDeclares :: !(Map Unique (Declare Resolved))
   , ctxAssumed :: !(Map Unique Text)
@@ -317,32 +316,25 @@ danglingRefsInJson doc =
     _ -> []
 
 -- ---------------------------------------------------------------------------
--- The walk: collect, key, render
+-- The schema: refuse, check the names, render
 -- ---------------------------------------------------------------------------
 
--- | What the walk holds besides the context: the types no JSON value can be.
-data SchemaEnv = SchemaEnv
-  { envCtx :: !SchemaContext
-  , envNoForm :: !(Set Unique)
-  }
-
-mkEnv :: SchemaContext -> SchemaEnv
-mkEnv ctx = SchemaEnv{envCtx = ctx, envNoForm = noFormTypes ctx}
-
--- | The schema for the inputs of one exported rule, in three steps: collect the
--- declarations its inputs reach (refusing a type nothing reads correctly, or
--- that no JSON value can be), give each a key over the whole set at once
--- (refusing two different declarations of one name), and render, taking every
--- @$defs@ key and every @$ref@ from that one map.
-generateJsonSchema :: SchemaContext -> ExportedFunction -> Either SchemaRefusal JsonSchema
-generateJsonSchema ctx export = do
-  let env = mkEnv ctx
-  reach <- collectReachable env export
-  keys <- keyDeclarations env reach
-  props <- traverse (renderParam env keys) export.exportParams
-  defs <- for (Map.toList reach) \(u, decl) -> case Map.lookup u keys of
-    Nothing -> Left (internalRefusal "a reachable declaration has no key")
-    Just key -> (\definition -> (key, definition)) <$> renderDeclare env keys decl
+-- | The JSON Schema of an exported rule's inputs, rendered from the shape the
+-- export check gives each of their types ('jsonShape'), so an @\@export@ that
+-- the check accepts is described as the check sees it (#779). A declared type is
+-- written once, under @$defs@, keyed by its declared name, and referred to
+-- wherever it is used.
+--
+-- It is refused ('Refused') when an input's type has no shape, when two
+-- different declarations of one name are reached (a definition is keyed by the
+-- name alone), and where a type no JSON value can be ('JOpaque') stands where
+-- a value must. The 'SchemaContext' says where each declaration sits, for that
+-- second message.
+generateJsonSchema :: SchemaContext -> ShapeEnv -> ExportedFunction -> Either SchemaRefusal JsonSchema
+generateJsonSchema ctx env export = do
+  shapes <- traverse shapeOf export.exportParams
+  checkNames ctx env [ty | ExportedParam{paramType = Just ty} <- export.exportParams]
+  (props, defs) <- runStateT (traverse property shapes) Map.empty
   pure
     JsonSchema
       { schemaVersion = "https://json-schema.org/draft/2020-12/schema"
@@ -352,8 +344,36 @@ generateJsonSchema ctx export = do
             then Nothing
             else Just export.exportDescription
       , schemaType = SObject props Nothing
-      , schemaDefs = Map.fromList defs
+      , schemaDefs = defs
       }
+ where
+  shapeOf param = case param.paramType of
+    Nothing -> Right (param, Nothing)
+    Just ty -> case jsonShape env ty of
+      Left why ->
+        Left $ SchemaRefusal Refused $
+          "no schema for the input `" <> param.paramName <> "`, which is " <> unsendableWhat why
+      Right shape -> Right (param, Just shape)
+
+  -- An input with a default a caller may omit is not required (R8; W2 of
+  -- TYPICALLY-ONE-BEHAVIOUR-SPEC.md), and its default is published. One with no
+  -- written type is described as a string.
+  property (param, Nothing) =
+    pure (param.paramName, SString param.paramDescription, isRequiredInput param, defaultOf param)
+  property (param, Just shape) = do
+    schema <- shapeToJsonSchema param.paramName shape
+    pure
+      ( param.paramName
+      , withDescription param.paramDescription schema
+      , isRequiredInput param{paramRequired = not (isOptional shape)}
+      , defaultOf param
+      )
+
+  defaultOf param = typicallyToJson =<< honouredDefault param
+
+  isOptional = \case
+    JOptional _ -> True
+    _ -> False
 
 -- | The generator's own broken invariant, as opposed to a refusal of the export.
 internalRefusal :: Text -> SchemaRefusal
@@ -364,139 +384,93 @@ internalRefusal = SchemaRefusal Internal
 originalText :: Resolved -> Text
 originalText = rawNameToText . rawName . getOriginal
 
--- | The name as written, qualifier and all; what a field or a constructor is
--- called in JSON.
-resolvedToText :: Resolved -> Text
-resolvedToText =
-  rawNameToText . rawName . getActual
-
-lookupDeclare :: SchemaContext -> Resolved -> Maybe (Declare Resolved)
-lookupDeclare ctx ref = Map.lookup (getUnique ref) ctx.ctxDeclares
-
--- | Is this the builtin MAYBE, or a synonym for it, the types whose schema can
--- be null? Decided from the resolved, synonym-expanded type, as the decoder
--- decides whether a field may be left out: a type a module declares and calls
--- @Optional@ or @Maybe@ is a @$ref@ to that type, which cannot be null, so
--- leaving it out of @required@ would describe an input that may be omitted but
--- not be null.
-isMaybeOrOptionalType :: SchemaContext -> Type' Resolved -> Bool
-isMaybeOrOptionalType ctx ty = case expandSynonymsWith (lookupDeclare ctx) ty of
-  TyApp _ name [_] -> getUnique name == maybeUnique
-  _ -> False
-
--- | The types that have no JSON form: no JSON value is a valid one, whatever
--- the rule does with it. An opaque type (a bodiless @DECLARE@), an @ASSUME T IS
--- A TYPE@ name, a synonym for one, and a record with a required field of one.
--- The least set with those properties, found by adding until nothing is added.
---
--- A choice type with a payload field of such a type is not in it: its
--- alternatives are not read here, and the field is refused where the walk
--- reaches it ('walkField'), as any other position that cannot hold one is.
-noFormTypes :: SchemaContext -> Set Unique
-noFormTypes ctx = grow start
+-- | A shape as JSON Schema, with the declared types it reaches added to the
+-- @$defs@ it is given. A MAYBE may be @null@. The 'Text' is where the shape
+-- sits, the input and the fields below it (@v.badge@, @v.items[]@), for a
+-- refusal.
+shapeToJsonSchema :: Text -> JsonShape -> StateT (Map Text SchemaType) (Either SchemaRefusal) SchemaType
+shapeToJsonSchema path = \case
+  JNumber -> pure (SNumber Nothing)
+  JString -> pure (SString Nothing)
+  JBool -> pure (SBoolean Nothing)
+  JDate -> pure (SStringFormat "date" Nothing)
+  JTime -> pure (SStringFormat "time" Nothing)
+  JDateTime -> pure (SStringFormat "date-time" Nothing)
+  -- A type no JSON value can be: a LIST OF it can only be empty, and a MAYBE
+  -- of it only null, and it is refused anywhere else.
+  JArray (JOpaque named) -> pure (SOpaqueArray (defName named) Nothing)
+  JOptional (JOpaque named) -> pure (SOpaqueNull (defName named) Nothing)
+  JOpaque named -> lift (Left (refuse path (noFormMessage (defName named))))
+  JArray inner -> (`SArray` Nothing) <$> shapeToJsonSchema (path <> "[]") inner
+  JOptional inner -> (\s -> SAnyOf [s, SNull] Nothing) <$> shapeToJsonSchema path inner
+  JEither left right -> eitherSchema <$> shapeToJsonSchema path left <*> shapeToJsonSchema path right
+  JEnum named constructors -> define named (pure (SEnum constructors named.shapeTypeDescription))
+  -- A constructor that carries fields is an object with its name as the one
+  -- key, {"Card": {"card fee": 2}}, and one that carries none is its name,
+  -- "Cash" (the wire-form bench, card J1, option A; HATBOX, Meng,
+  -- 2026-11-18). A type that has both is a oneOf of the names and of one object
+  -- for each constructor that carries fields (MULLET, Meng, 2026-11-18); one
+  -- object for each, with its key required, says that exactly one constructor
+  -- is there, which one object with every key optional would not (assumed, not
+  -- ruled).
+  JTagged named constructors ->
+    define named do
+      let bare = [c.constructorName | c <- constructors, null c.constructorFields]
+      tagged <- for [c | c <- constructors, not (null c.constructorFields)] \c -> do
+        props <- traverse property c.constructorFields
+        pure (SObject [(c.constructorName, SObject props Nothing, True, Nothing)] Nothing)
+      pure $ case [SEnum bare Nothing | not (null bare)] <> tagged of
+        [one] -> withDescription named.shapeTypeDescription one
+        members -> SOneOf members named.shapeTypeDescription
+  JRecord named fields ->
+    define named do
+      props <- traverse property fields
+      pure (SObject props named.shapeTypeDescription)
+  -- A record that contains itself refers to its definition. One that contains
+  -- itself given a larger type (@Grows OF (LIST OF a)@ in @Grows a@) has a
+  -- definition for each size, and no finite schema: past the first, it is an
+  -- object, as the service writes it.
+  JRecursive named -> do
+    let key = defName named
+    known <- gets (Map.member key)
+    pure (if known then SRef key Nothing else SObject [] Nothing)
  where
-  start =
-    Set.union (Map.keysSet ctx.ctxAssumed) $
-      Set.fromList
-        [ u | (u, MkDeclare _ _ (MkAppForm _ _ [] _) (OpaqueDecl _)) <- Map.toList ctx.ctxDeclares ]
+  -- A field, with its @desc, and its TYPICALLY as its default: a field with
+  -- one may be left out, because the JSON decoders fill it from the DECLARE
+  -- (T1b), a payload field's as a record field's (L7, ruled 2026-10-12).
+  property f = do
+    schema <- shapeToJsonSchema (path <> "." <> f.fieldName) f.fieldShape
+    pure (f.fieldName, withDescription f.fieldDescription schema, f.fieldRequired, typicallyToJson =<< f.fieldDefault)
 
-  grow known =
-    let added =
-          Set.fromList
-            [ u
-            | (u, decl) <- Map.toList ctx.ctxDeclares
-            , not (Set.member u known)
-            , hasNoForm known decl
-            ]
-     in if Set.null added then known else grow (Set.union known added)
+  -- Each declared type is written once. The name is taken before its body is
+  -- written, so a type that contains itself refers to itself.
+  define named body = do
+    let key = defName named
+    known <- gets (Map.member key)
+    unless known do
+      modify' (Map.insert key (SObject [] Nothing))
+      schema <- body
+      modify' (Map.insert key schema)
+    pure (SRef key Nothing)
 
-  -- A type with parameters is refused whenever it is applied, so it is never
-  -- one that has no form.
-  hasNoForm known (MkDeclare _ _ (MkAppForm _ _ params _) typeDecl)
-    | not (null params) = False
-    | otherwise = case typeDecl of
-        OpaqueDecl _ -> True
-        SynonymDecl _ body -> typeHasNoForm known body
-        RecordDecl _ _ fields -> any (requiredWithNoForm known) fields
-        EnumDecl _ _ -> False
-
-  requiredWithNoForm known (MkTypedName _ _ ty mTypically _) =
-    isNothing mTypically
-      && not (isMaybeOrOptionalType ctx ty)
-      && typeHasNoForm known ty
-
-  typeHasNoForm known ty = case expandSynonymsWith (lookupDeclare ctx) ty of
-    TyApp _ name [] -> Set.member (getUnique name) known
-    _ -> False
-
--- | A type where it is used.
-data Shape
-  = ShPrimitive !SchemaType
-  | ShList !(Type' Resolved)
-  | ShMaybe !(Type' Resolved)
-  | ShDeclared !Unique !(Declare Resolved)
-    -- ^ A declaration with a JSON form, written as a reference to its definition.
-  | ShNoForm !Text
-    -- ^ A type no JSON value can be, by its declared name.
-  | ShRefused !Text
-    -- ^ A type that is not described, and why.
-
-classify :: SchemaEnv -> Type' Resolved -> Shape
-classify env ty0 = case expandApplied ty0 of
-  Type _ -> ShPrimitive (SString Nothing)
-  Fun _ _ retTy -> classify env retTy
-  Forall _ _ inner -> classify env inner
-  InfVar _ _ _ -> ShPrimitive (SString Nothing)
-  TyApp _ name args -> classifyApp env name args
- where
-  -- A synonym with arguments is decided by what it stands for, as the decoder
-  -- does: its definition would hold the bare parameter. One without is kept
-  -- as a reference to its definition, which holds what it stands for.
-  expandApplied ty = case ty of
-    TyApp _ _ (_ : _) -> expandSynonymsWith (lookupDeclare env.envCtx) ty
-    _ -> ty
-
-classifyApp :: SchemaEnv -> Resolved -> [Type' Resolved] -> Shape
-classifyApp env name args = case args of
-  -- Decide from the resolved type, not from its name. A name says nothing: a
-  -- module may declare, or import, its own `Text`, `Date` or `Time`, and each
-  -- of those is that record or enum, not a JSON string. The builtins have
-  -- uniques of their own, so only they reach these arms.
-  [] | unique == numberUnique -> ShPrimitive (SNumber Nothing)
-     | unique == stringUnique -> ShPrimitive (SString Nothing)
-     | unique == booleanUnique -> ShPrimitive (SBoolean Nothing)
-     | unique == dateUnique -> ShPrimitive (SStringFormat "date" Nothing)
-     | unique == datetimeUnique -> ShPrimitive (SStringFormat "date-time" Nothing)
-     | unique == timeUnique -> ShPrimitive (SStringFormat "time" Nothing)
-  [inner]
-    | unique == listUnique -> ShList inner
-    | unique == maybeUnique -> ShMaybe inner
-  -- A type is named by its declaration, not by how this use of it is spelled:
-  -- the spelling carries the section qualifier or the @AKA@ alias it was
-  -- reached by (@al.Widget@), and the declared name is what a reader of the
-  -- schema finds under @$defs@.
-  _ -> case Map.lookup unique env.envCtx.ctxDeclares of
-    Just decl@(MkDeclare _ _ (MkAppForm _ declared params _) _)
-      | not (null params) || not (null args) -> ShRefused (parameterised (originalText declared))
-      | Set.member unique env.envNoForm -> ShNoForm (originalText declared)
-      | otherwise -> ShDeclared unique decl
+-- | An EITHER, in the form the encoder writes it: one of @{"LEFT": [v]}@ and
+-- @{"RIGHT": [v]}@, the value in an array of one (the wire-form bench, card J3,
+-- option B, ruled by Meng on 2026-10-15).
+eitherSchema :: SchemaType -> SchemaType -> SchemaType
+eitherSchema left right =
+  SOneOf
+    [ SObject [("LEFT", SArray left Nothing, True, Nothing)] Nothing
+    , SObject [("RIGHT", SArray right Nothing, True, Nothing)] Nothing
+    ]
     Nothing
-      | Just assumed <- Map.lookup unique env.envCtx.ctxAssumed -> ShNoForm assumed
-      | not (null args) && builtin -> ShRefused (parameterised written)
-      | builtin -> ShRefused ("the type " <> written <> " is built in and has no JSON form")
-      | otherwise ->
-          ShRefused
-            ( "the type " <> written
-                <> " has no declaration the schema can describe (a type variable, or a name that is neither declared nor built in)"
-            )
- where
-  unique = getUnique name
-  -- All that is known of a name that has no declaration.
-  written = originalText name
-  builtin = unique.moduleUri == builtinUri
-  parameterised shown =
-    "the type " <> shown
-      <> " takes type arguments, and none of L4's JSON readers reads such a type correctly, so no schema is written for it"
+
+-- | The name a declared type has under @$defs@: its own, and for a type with
+-- parameters the types it is given, as L4 writes them (@Box OF NUMBER@), since
+-- each of those has fields of its own.
+defName :: ShapeName -> Text
+defName named = case named.shapeTypeArgs of
+  [] -> named.shapeTypeName
+  args -> named.shapeTypeName <> " OF " <> Text.intercalate ", " args
 
 -- | What a refusal says about a type no JSON value can be.
 noFormMessage :: Text -> Text
@@ -510,71 +484,21 @@ noFormMessage shown =
 refuse :: Text -> Text -> SchemaRefusal
 refuse path why = SchemaRefusal Refused (path <> ": " <> why)
 
--- ---------------------------------------------------------------------------
--- Step 1: collect
--- ---------------------------------------------------------------------------
-
--- | The declarations the export's inputs reach, by 'Unique', refusing on the
--- way. The path names an input and the fields below it (@v.badge@, @v.items[]@).
-collectReachable :: SchemaEnv -> ExportedFunction -> Either SchemaRefusal (Map Unique (Declare Resolved))
-collectReachable env export =
-  foldM
-    ( \reach param -> case param.paramType of
-        Nothing -> Right reach
-        Just ty -> walkType env param.paramName ty reach
-    )
-    Map.empty
-    export.exportParams
-
-walkType :: SchemaEnv -> Text -> Type' Resolved -> Map Unique (Declare Resolved) -> Either SchemaRefusal (Map Unique (Declare Resolved))
-walkType env path ty reach = case classify env ty of
-  ShPrimitive _ -> Right reach
-  ShList inner -> walkCollapsible env (path <> "[]") inner reach
-  ShMaybe inner -> walkCollapsible env path inner reach
-  ShDeclared u decl
-    | Map.member u reach -> Right reach
-    | otherwise -> walkDeclare env path decl (Map.insert u decl reach)
-  ShNoForm shown -> Left (refuse path (noFormMessage shown))
-  ShRefused why -> Left (refuse path why)
-
--- | The element of a list, or what a MAYBE may hold: a type no JSON value can be
--- is allowed here, because the list can be empty and the MAYBE null.
-walkCollapsible :: SchemaEnv -> Text -> Type' Resolved -> Map Unique (Declare Resolved) -> Either SchemaRefusal (Map Unique (Declare Resolved))
-walkCollapsible env path inner reach = case classify env inner of
-  ShNoForm _ -> Right reach
-  _ -> walkType env path inner reach
-
-walkDeclare :: SchemaEnv -> Text -> Declare Resolved -> Map Unique (Declare Resolved) -> Either SchemaRefusal (Map Unique (Declare Resolved))
-walkDeclare env path (MkDeclare _ _ _ typeDecl) reach = case typeDecl of
-  RecordDecl _ _ fields -> foldM (walkField env path) reach fields
-  EnumDecl _ constructors ->
-    foldM (\acc (MkConDecl _ _ fields) -> foldM (walkField env path) acc fields) reach constructors
-  SynonymDecl _ body -> walkType env path body reach
-  OpaqueDecl _ -> Right reach
-
-walkField :: SchemaEnv -> Text -> Map Unique (Declare Resolved) -> TypedName Resolved -> Either SchemaRefusal (Map Unique (Declare Resolved))
-walkField env path reach (MkTypedName _ fieldName fieldTy _ _) =
-  walkType env (path <> "." <> resolvedToText fieldName) fieldTy reach
-
--- ---------------------------------------------------------------------------
--- Step 2: key
--- ---------------------------------------------------------------------------
-
--- | A key for every reachable declaration: its declared name, computed over the
--- whole set so that two different declarations of one name are seen. They are
--- refused, not merged and not renamed: choosing names that keep them apart is a
--- question of identity this generator does not answer.
-keyDeclarations :: SchemaEnv -> Map Unique (Declare Resolved) -> Either SchemaRefusal (Map Unique Text)
-keyDeclarations env reach =
+-- | Two different declarations of one name, both reached from the inputs, are
+-- refused, not merged and not renamed: a definition is keyed by the declared
+-- name ('defName'), so one schema cannot hold both, and choosing names that
+-- keep them apart is a question of identity this generator does not answer.
+checkNames :: SchemaContext -> ShapeEnv -> [Type' Resolved] -> Either SchemaRefusal ()
+checkNames ctx env tys =
   case Map.toList (Map.filter ((> 1) . length) byName) of
-    [] -> Right (Map.fromList [ (u, name) | (name, [u]) <- Map.toList byName ])
+    [] -> Right ()
     collisions -> Left (SchemaRefusal Refused (Text.intercalate " " (map collision collisions)))
  where
   byName :: Map Text [Unique]
   byName =
     Map.fromListWith
       (flip (<>))
-      [ (declaredName decl, [u]) | (u, decl) <- Map.toList reach ]
+      [ (declaredName decl, [u]) | (u, decl) <- Map.toList (reachedDeclarations env tys) ]
 
   declaredName (MkDeclare _ _ (MkAppForm _ name _ _) _) = originalText name
 
@@ -590,10 +514,33 @@ keyDeclarations env reach =
 
   site u =
     ( Text.takeWhileEnd (/= '/') (percentDecode (fromNormalizedUri u.moduleUri).getUri)
-    , case Map.findWithDefault [] u env.envCtx.ctxSites of
+    , case Map.findWithDefault [] u ctx.ctxSites of
         [] -> "outside any section"
         sections -> "§ " <> Text.intercalate " > " sections
     )
+
+-- | The declarations a list of types reaches through the 'ShapeEnv': the
+-- declared types they name, and those named in the fields, constructors,
+-- bodies and arguments of those, by 'Unique'.
+reachedDeclarations :: ShapeEnv -> [Type' Resolved] -> Map Unique (Declare Resolved)
+reachedDeclarations env = foldl' (flip typ) Map.empty
+ where
+  typ ty acc = case ty of
+    TyApp _ name args ->
+      let acc' = foldr typ acc args
+          u = getUnique name
+       in case Map.lookup u env.declared of
+            Just d | not (Map.member u acc') -> declaration d (Map.insert u d acc')
+            _ -> acc'
+    Fun _ args result -> foldr typ (typ result acc) [t | MkOptionallyNamedType _ _ t <- args]
+    Forall _ _ inner -> typ inner acc
+    _ -> acc
+
+  declaration (MkDeclare _ _ _ body) acc = case body of
+    RecordDecl _ _ fields -> foldr typ acc [t | MkTypedName _ _ t _ _ <- fields]
+    EnumDecl _ cons -> foldr typ acc [t | MkConDecl _ _ fields <- cons, MkTypedName _ _ t _ _ <- fields]
+    SynonymDecl _ t -> typ t acc
+    OpaqueDecl _ -> acc
 
 -- | A URI with its percent-escapes decoded, as UTF-8: a file called
 -- @two Länder.l4@ is written @two%20L%C3%A4nder.l4@ in the URI of its module,
@@ -616,97 +563,21 @@ percentDecode =
     | b >= 97 && b <= 102 = Just (b - 87)
     | otherwise = Nothing
 
--- ---------------------------------------------------------------------------
--- Step 3: render
--- ---------------------------------------------------------------------------
-
-type Field = (Text, SchemaType, Bool, Maybe Aeson.Value)
-
-renderParam :: SchemaEnv -> Map Unique Text -> ExportedParam -> Either SchemaRefusal Field
-renderParam env keys param =
-  -- An input with a default a caller may omit is not required (R8; W2 of
-  -- TYPICALLY-ONE-BEHAVIOUR-SPEC.md), and its default is published.
-  --
-  -- Whether the type is MAYBE is decided here, with the synonyms of every
-  -- module the export reads, as the service decides it
-  -- ('L4.Export.expandRequired'): 'getExportedFunctions' read only the
-  -- module's own, so an input typed with an imported synonym for MAYBE would
-  -- be required here while a record field of that type is not.
-  let mdef = typicallyToJson =<< honouredDefault param
-      required = case param.paramType of
-        Just ty -> isRequiredInput param{paramRequired = not (isMaybeOrOptionalType env.envCtx ty)}
-        Nothing -> isRequiredInput param
-   in case param.paramType of
-        Nothing -> Right (param.paramName, SString param.paramDescription, required, mdef)
-        Just ty -> do
-          schema <- renderType env keys ty
-          pure (param.paramName, addDescription schema param.paramDescription, required, mdef)
-
-renderType :: SchemaEnv -> Map Unique Text -> Type' Resolved -> Either SchemaRefusal SchemaType
-renderType env keys ty = case classify env ty of
-  ShPrimitive schema -> Right schema
-  ShList inner -> case classify env inner of
-    ShNoForm shown -> Right (SOpaqueArray shown Nothing)
-    _ -> (\items -> SArray items Nothing) <$> renderType env keys inner
-  ShMaybe inner -> case classify env inner of
-    ShNoForm shown -> Right (SOpaqueNull shown Nothing)
-    _ -> (\held -> SAnyOf [held, SNull] Nothing) <$> renderType env keys inner
-  ShDeclared u _ -> case Map.lookup u keys of
-    Just key -> Right (SRef key Nothing)
-    Nothing -> Left (internalRefusal "a reference has no key")
-  ShNoForm shown -> Left (internalRefusal ("the type " <> shown <> " has no JSON form and was not refused"))
-  ShRefused why -> Left (internalRefusal ("a refused type was not refused: " <> why))
-
-renderDeclare :: SchemaEnv -> Map Unique Text -> Declare Resolved -> Either SchemaRefusal SchemaType
-renderDeclare env keys (MkDeclare ann _ _ typeDecl) =
-  let desc = fmap getDesc (ann ^. annDesc)
-   in case typeDecl of
-        RecordDecl _ _ fields ->
-          (\props -> SObject props desc) <$> traverse (renderField env keys) fields
-        EnumDecl _ constructors ->
-          renderEnum env keys desc constructors
-        SynonymDecl _ ty ->
-          (\schema -> addDescription schema desc) <$> renderType env keys ty
-        OpaqueDecl _ ->
-          Left (internalRefusal "an opaque type was given a definition")
-
-renderField :: SchemaEnv -> Map Unique Text -> TypedName Resolved -> Either SchemaRefusal Field
-renderField env keys (MkTypedName fieldAnn fieldName fieldTy mTypically _mMeans) = do
-  fieldSchema <- renderType env keys fieldTy
-  let fieldDesc = fmap getDesc (fieldAnn ^. annDesc)
-      -- A field with a TYPICALLY may be left out: the JSON decoders fill it
-      -- from this DECLARE (T1b). A payload field's is optional the same way
-      -- (L7, ruled 2026-10-12): a construction that leaves it out takes the
-      -- default, so a payload that omits it is a valid one.
-      isRequired = not (isMaybeOrOptionalType env.envCtx fieldTy) && isNothing mTypically
-  pure (resolvedToText fieldName, addDescription fieldSchema fieldDesc, isRequired, typicallyToJson =<< mTypically)
-
-renderEnum :: SchemaEnv -> Map Unique Text -> Maybe Text -> [ConDecl Resolved] -> Either SchemaRefusal SchemaType
-renderEnum env keys desc constructors
-  | any hasFields constructors = (\options -> SOneOf options desc) <$> traverse option constructors
-  | otherwise = Right (SEnum [ resolvedToText name | MkConDecl _ name _ <- constructors ] desc)
- where
-  hasFields (MkConDecl _ _ fields) = not (null fields)
-
-  option (MkConDecl _ name fields) = do
-    props <- traverse (renderField env keys) fields
-    pure (SObject (("tag", SConst (resolvedToText name) Nothing, True, Nothing) : props) Nothing)
-
-addDescription :: SchemaType -> Maybe Text -> SchemaType
-addDescription st Nothing = st
-addDescription st (Just desc) = case st of
-  SRef refName _ -> SRef refName (Just desc)
-  SString _ -> SString (Just desc)
-  SNumber _ -> SNumber (Just desc)
-  SInteger _ -> SInteger (Just desc)
-  SBoolean _ -> SBoolean (Just desc)
-  SArray items _ -> SArray items (Just desc)
-  SObject props _ -> SObject props (Just desc)
-  SOneOf opts _ -> SOneOf opts (Just desc)
-  SEnum vals _ -> SEnum vals (Just desc)
-  SConst val _ -> SConst val (Just desc)
-  SAnyOf opts _ -> SAnyOf opts (Just desc)
-  SStringFormat fmt _ -> SStringFormat fmt (Just desc)
-  SOpaqueNull name _ -> SOpaqueNull name (Just desc)
-  SOpaqueArray name _ -> SOpaqueArray name (Just desc)
+withDescription :: Maybe Text -> SchemaType -> SchemaType
+withDescription Nothing st = st
+withDescription (Just d) st = case st of
+  SRef refName _ -> SRef refName (Just d)
+  SString _ -> SString (Just d)
+  SNumber _ -> SNumber (Just d)
+  SInteger _ -> SInteger (Just d)
+  SBoolean _ -> SBoolean (Just d)
+  SArray items _ -> SArray items (Just d)
+  SObject props _ -> SObject props (Just d)
+  SOneOf opts _ -> SOneOf opts (Just d)
+  SEnum vals _ -> SEnum vals (Just d)
+  SConst val _ -> SConst val (Just d)
+  SAnyOf opts _ -> SAnyOf opts (Just d)
+  SStringFormat fmt _ -> SStringFormat fmt (Just d)
+  SOpaqueNull name _ -> SOpaqueNull name (Just d)
+  SOpaqueArray name _ -> SOpaqueArray name (Just d)
   SNull -> SNull

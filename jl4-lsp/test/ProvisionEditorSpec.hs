@@ -20,7 +20,7 @@ import Language.LSP.Protocol.Types (DocumentSymbol (..), SymbolKind (..))
 
 import CheckSource (checkSource)
 import qualified L4.Export as Export
-import qualified L4.FunctionSchema as FSchema
+import qualified L4.Export.Shape as Shape
 import LSP.L4.DocumentSymbols (documentSymbols)
 import qualified LSP.L4.Inspector as Inspector
 import LSP.L4.Rules (TypeCheckResult (..))
@@ -114,7 +114,7 @@ nestedKinds tc =
 exported :: TypeCheckResult -> [(T.Text, Bool)]
 exported tc =
   [ (f.name, f.isDeontic)
-  | f <- map (Inspector.exportedFunctionToSummary (FSchema.declaresFromModule tc.module'))
+  | f <- map (Inspector.exportedFunctionToSummary (Shape.shapeEnvFromDeclares (Shape.moduleDeclares tc.module') tc.entityInfo))
            (Export.enrichReturnTypes tc.entityInfo (Export.getExportedFunctions tc.module'))
   ]
 
