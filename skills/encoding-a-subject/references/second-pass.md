@@ -38,6 +38,7 @@ Lenses that have paid off:
 
 - **The answer table.** For every cell the brief asks for, in each vintage, read the source cell yourself and probe the encoding for the same cell. A number that matches for the wrong reason — the wrong provision cited, the wrong thing it attaches to — is a finding.
 - **The law and its dates.** Check every provision in scope line by line: thresholds, routes through each schedule, validity and renewal, commencement and transitional dates. Probe boundary values — a threshold exactly at the limit, a date exactly on the edge. Every earlier-of or later-of deserves a probe on each side.
+- **The lists.** For every list in the source, inside a phrase too: is each alternative its own leaf? For a list used twice, is the way the formula combines them the reading the source supports? Does a noun exist only through its qualities? Does any `@desc`, caption or finding state a narrower reading than the formula?
 - **Refusals, defaults and scope.** Find every place the encoding answers something the sources do not: a default supplied where the text is silent, a vintage borrowing a number from another, a `FALSE` or `0` where `REFUSE` was owed. Check the reverse too: a `REFUSE` where the source does answer.
 
 Then a repair session — or you — takes each finding, verifies it against the source, and either fixes the encoding and adds an assertion that would have caught it, or records why it does not hold.

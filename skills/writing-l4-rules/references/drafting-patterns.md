@@ -869,6 +869,143 @@ the definition, which the corpus does not encode at all.
 **Test:** if the source defines the span, it is one atom regardless of how many `or`s are inside it. If the
 source merely runs disjuncts together without defining them, decompose.
 
+### Split every list inside a phrase — one leaf for each alternative
+
+**Asked for by Meng, 2026-12-04**, reading an encoding of a harassment offence whose inputs carried the Act's lists inside their names: split the disjunctions, in inert style, put the facts in a record, and let a leaf read as `accused's intent's harassment`.
+This is the resolution to write new encodings at, and it goes further than the ruling above: that one is about a list of limbs, and this one is about every list, including a list of adjectives, nouns, mental states or harms inside a single phrase.
+The advice below on readings, tests and failures is decided by Claude 2026-12-04, pending Meng's review.
+Some examples earlier on this page keep a list inside one name (`` `the landlord's spouse, civil partner or cohabitant` ``); they quote a corpus as committed, at the coarser resolution.
+
+The source, a by-law invented for this page:
+
+> A person must not, with intent to cause another person alarm or distress, —
+> (a) use threatening, abusive or insulting words or behaviour; or
+> (b) send any threatening, abusive or insulting message,
+> and as a result cause any person alarm or distress.
+
+The coarse form, which checks, passes its tests and hides every list:
+
+```l4
+GIVEN `intended to cause alarm or distress`                       IS A BOOLEAN
+      `used threatening, abusive or insulting words or behaviour` IS A BOOLEAN
+      `sent a threatening, abusive or insulting message`          IS A BOOLEAN
+      `caused alarm or distress`                                  IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `offence, coarse` IF
+        `intended to cause alarm or distress`
+    AND (    `used threatening, abusive or insulting words or behaviour`
+         OR  `sent a threatening, abusive or insulting message` )
+    AND `caused alarm or distress`
+```
+
+The split form:
+
+```l4
+DECLARE Harm HAS
+    alarm    IS A BOOLEAN
+    distress IS A BOOLEAN
+
+-- One type, because the by-law uses the same three qualities twice.
+DECLARE Quality HAS
+    threatening IS A BOOLEAN
+    abusive     IS A BOOLEAN
+    insulting   IS A BOOLEAN
+
+DECLARE Accused HAS
+    intent           IS A Harm
+    conduct          IS A Quality
+    words            IS A BOOLEAN
+    behaviour        IS A BOOLEAN
+    message          IS A Quality
+    `sent a message` IS A BOOLEAN
+    effect           IS A Harm
+
+GIVEN accused IS AN Accused
+GIVETH A BOOLEAN
+DECIDE `offence under by-law 3` IF
+            "A person must not, with intent to cause another person"
+    ...     (    `accused's intent`'s alarm
+             OR  `accused's intent`'s distress )
+    ...     (       (       "(a) use"
+                        ... (    `accused's conduct`'s threatening
+                             ..  `accused's conduct`'s abusive
+                             OR  `accused's conduct`'s insulting )
+                        ... (    accused's words
+                             OR  accused's behaviour ) )
+             OR     (       "(b) send any"
+                        ... (    `accused's message`'s threatening
+                             ..  `accused's message`'s abusive
+                             OR  `accused's message`'s insulting )
+                        ... accused's `sent a message` ) )
+    ...     "and as a result cause any person"
+    AND     (    `accused's effect`'s alarm
+             OR  `accused's effect`'s distress )
+    WHERE
+        -- Each of these only names a part of the record, so that a box in the diagram reads as the whole path.
+        `accused's intent`  MEANS accused's intent
+        `accused's conduct` MEANS accused's conduct
+        `accused's message` MEANS accused's message
+        `accused's effect`  MEANS accused's effect
+```
+
+None of this needs `unstable`: the snippets in this section check, and their assertions pass, on `unstable-20261126-1be4053` and on `main` 1.6.113 and build 98 (run 2026-12-04).
+
+**How to build it.**
+
+1. **One leaf for each alternative the source lists.** "alarm or distress" is two leaves, "threatening, abusive or insulting" is three, "words or behaviour" is two.
+2. **A list of qualities in front of a list of things is two groups joined by `...`.** Three qualities and two things make five leaves, not six combinations and not one sentence.
+3. **The source's punctuation picks the token.** Its commas become `..` (`...` in a list joined by "and"), and its final "or" or "and" is spelled `OR` or `AND` (see "Spell the last connective").
+4. **The words between the lists are inert strings**, copied from the source and joined with `...`. None of them repeats a leaf (see "Inert never shadows active").
+5. **When splitting makes the `GIVEN` list long, put the facts in a record** named for what they are about (`Accused`). A list the source uses twice gets one type (`Harm`, `Quality`).
+6. **Let the genitive read as the source reads.** `'s` chains from the left, so `accused's intent's alarm` is the `alarm` of the accused's `intent`. Name the fields as in "The genitive supplies the verb".
+7. **Name the inner records in a `WHERE`** so that a diagram box has no brackets. Drawn on `unstable-20261126-1be4053`, a box for the plain chain reads `(accused's intent)'s alarm`; with the alias it reads `accused's intent's alarm`. The effect of the alias on DMN, wizard and generated prose has not been measured.
+
+**What splitting changes. None of these produces an error.**
+
+- **Separate lists accept every combination.** The split form says an accused who intends alarm and causes only distress commits the offence. The coarse form allowed the same without showing it. If the by-law can be read the other way, write that reading beside the one you take and register the fork:
+
+  ```l4
+  GIVEN accused IS AN Accused
+  GIVETH A BOOLEAN
+  `caused a harm that was intended` MEANS
+          ( accused's intent's alarm    AND accused's effect's alarm )
+      OR  ( accused's intent's distress AND accused's effect's distress )
+
+  -- Intends alarm, uses abusive words, causes only distress: the two readings part here.
+  `facts 1` MEANS
+      Accused WITH
+          intent           IS Harm WITH alarm IS TRUE, distress IS FALSE
+          conduct          IS Quality WITH threatening IS FALSE, abusive IS TRUE, insulting IS FALSE
+          words            IS TRUE
+          behaviour        IS FALSE
+          message          IS Quality WITH threatening IS FALSE, abusive IS FALSE, insulting IS FALSE
+          `sent a message` IS FALSE
+          effect           IS Harm WITH alarm IS FALSE, distress IS TRUE
+
+  #ASSERT `offence under by-law 3` `facts 1`
+  #ASSERT NOT `caused a harm that was intended` `facts 1`
+  ```
+
+- **Lists joined by `AND` can be satisfied from different events.** One abusive remark and another person's distress on another day would answer `TRUE`. Say in the `@desc` and the notes that the facts are read for one act and one victim, or model the act and the victim.
+- **A noun left only inside a list of qualities is assumed to exist.** `` `sent a message` `` is its own leaf for that reason. If you leave such a noun out, say on the field that a `TRUE` quality implies it, and register that.
+- **Descriptions drift.** Reread every `@desc`, caption and finding after splitting: a sentence written for the coarse form often states the narrower reading ("caused that harm").
+
+**One failure that does announce itself:** a rule applied to a record literal written in brackets on the following line does not parse (`unexpected (`). Give each case a name, as `facts 1` does, and assert on the name.
+
+**Tests.**
+Keep the coarse form's assertions, with the same quotations and expected answers, restated over the record.
+Add, for each alternative, a case in which it is the only true member of its list and the answer is `TRUE`, and, for each list, a case in which nothing in it is true and the answer is `FALSE`; a dropped or mistyped leaf then turns a test red.
+If the coarse form still exists, also compare the two over every assignment: for the by-law above, with the coarse inputs computed from the record, they agree on all 8,192 assignments of its thirteen facts, and a deliberately wrong comparison fails (run 2026-12-04 on `unstable-20261126-1be4053` and `main` 1.6.113).
+
+**Finding what is left to split.** List the names that still hold a list, and give each a reason:
+
+```
+grep -n -o -E '`[^`]*`' module.l4 | grep ' or '
+```
+
+A span the source defines stays whole (above), and so does a doublet that names one thing ("null and void").
+If you can describe a case in which one word applies and the other does not, split.
+
 ### Inert never shadows active — quote the label, not the sentence
 
 **Ruling (Meng, 2026-08-03), applied to the Reg CF, BNA and Jersey charities corpora.** An inert string
