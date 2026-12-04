@@ -28,7 +28,7 @@ make -C jl4/examples/explore/harness check OUT=<work dir>
 | `JOBS`                  | tool runs at a time                                 | 4                                                           |
 
 The `l4` must have `l4 explore --emit`: an `l4` installed before the explorer cannot run this, so the harness looks for this tree's build first and says which binary it used.
-Finding that build runs `cabal list-bin`, which is a `cabal` in this tree; while another `cabal` builds here, set `L4` instead (two at once corrupt each other, l4-ide's `CLAUDE.md` §2.1).
+Finding that build runs `cabal list-bin`, which is a `cabal` in this tree; while another `cabal` builds here, set `L4` instead (two at once corrupt each other, l4-ide's `AGENTS.md` §2.1).
 Everything the run writes, emitted models, logs, TLC's state directories and Java's temporary files among them, goes to the work directory; it writes nothing into the tree.
 It needs Python 3.9 or later and nothing outside the standard library.
 
