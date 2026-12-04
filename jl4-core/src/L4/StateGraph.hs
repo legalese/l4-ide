@@ -252,7 +252,8 @@ data TransitionLabel = TransitionLabel
   , labelDeadlinePeriod :: Maybe CalendarPeriod
     -- ^ Time Units U1: when 'labelDeadline' is an unanchored @WITHIN@ whose
     -- duration is a calendar period written as one of the period words, the
-    -- word, the module that defines it and its count. Set beside the text,
+    -- word as written, the unit it counts, the module that defines it and
+    -- its count. Set beside the text,
     -- never instead of it, and only from the same 'Deadline' the text was
     -- printed from ('calendarPeriodOf'). Whether the defining module is the
     -- @periods@ library is the consumer's call, because the URI that names a
@@ -266,8 +267,13 @@ data TransitionLabel = TransitionLabel
 -- on the strength of its spelling: 'periodModule' says where it was defined.
 data CalendarPeriod = MkCalendarPeriod
   { periodWord   :: Text
-    -- ^ the period word, without the slot its count fills: @days@, @weeks@,
-    -- @months@ or @years@
+    -- ^ the period word as written, without the slot its count fills:
+    -- @days@ or @day@, and so on
+  , periodUnit   :: Text
+    -- ^ the unit it counts, always plural: @days@, @weeks@, @months@ or
+    -- @years@. Exporters match this, never 'periodWord', so that the
+    -- singular and the plural, which mean the same with any count (card PW,
+    -- 2026-12-04), are drawn alike
   , periodModule :: NormalizedUri
     -- ^ the module that defines it
   , periodCount  :: Maybe Integer
@@ -405,7 +411,7 @@ memberDeadlinePeriod l = case l.labelDeadline of
   Nothing -> Nothing
 
 -- | A closing edge that is an unanchored @WITHIN@ applying one of the period
--- words (@days@, @weeks@, @months@, @years@) to one argument, read off the
+-- words (@days@, @weeks@, @months@, @years@, or their singulars) to one argument, read off the
 -- syntax (Time Units U1). An anchored @WITHIN … OF …@ is left out: the BPMN
 -- lowering resolves no anchor, and says so on its own. A @BEFORE@ is a date,
 -- not a period. Any other duration, a period built some other way among
@@ -422,14 +428,25 @@ calendarPeriodOf :: Deadline Resolved -> Maybe CalendarPeriod
 calendarPeriodOf = \ case
   MkDeadline _ (App _ f [count]) Nothing
     | Just word <- Text.stripPrefix "_ " (unqualifiedNameToText (getOriginal f))
-    , word `elem` ["days", "weeks", "months", "years"] ->
+    , Just unit <- lookup word periodWords ->
         Just MkCalendarPeriod
           { periodWord   = word
+          , periodUnit   = unit
           , periodModule = (getUnique f).moduleUri
           , periodCount  = wholeCount count
           }
   _ -> Nothing
  where
+  -- Each word of the periods library, singular or plural, and the unit it
+  -- counts. The singular is the library's alias for the plural
+  -- (@n \`day\` MEANS n \`days\`@), so the call resolves to its own name,
+  -- @_ day@, and must be listed here too, or it gets no timer and a note that
+  -- blames its unit; so
+  -- must @calendar days@ and @calendar day@, the aliases of @days@ (card
+  -- PW2, 2026-12-04).
+  periodWords =
+    [ (w, plural) | plural <- ["days", "weeks", "months", "years"], w <- [plural, Text.dropEnd 1 plural] ]
+      <> [("calendar days", "days"), ("calendar day", "days")]
   wholeCount = \ case
     Lit _ (NumericLit _ r) | denominator r == 1, r >= 0 -> Just (numerator r)
     _ -> Nothing

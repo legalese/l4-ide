@@ -1680,6 +1680,39 @@ spec = do
       map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(years OF 1)")]
       severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
 
+    -- The singulars (card PW, 2026-12-04) are the library's aliases of the
+    -- plurals, so a call resolves to the singular's own name, `_ day`, and
+    -- the lowering must read it as the plural's unit, whatever the count.
+    it "draws a singular day or week as its plural, with any count" $ do
+      let one = within api "1 day"
+      map (.nodeKind) (boundaries one) `shouldBe` [Boundary "Task_0" (TimerAfter "P1D")]
+      severities "P-DEADLINE-PERIOD" one `shouldBe` [Advisory]
+      map (.nodeKind) (boundaries (within api "3 day")) `shouldBe` [Boundary "Task_0" (TimerAfter "P3D")]
+      map (.nodeKind) (boundaries (within api "1 week")) `shouldBe` [Boundary "Task_0" (TimerAfter "P7D")]
+      map (.nodeKind) (boundaries (within api "2 week")) `shouldBe` [Boundary "Task_0" (TimerAfter "P14D")]
+
+    -- `calendar days` and `calendar day` (card PW2, 2026-12-04) are aliases
+    -- of `days`, each resolving to its own name.
+    it "draws calendar days, plural or singular, as days" $ do
+      let three = within api "3 `calendar days`"
+      map (.nodeKind) (boundaries three) `shouldBe` [Boundary "Task_0" (TimerAfter "P3D")]
+      severities "P-DEADLINE-PERIOD" three `shouldBe` [Advisory]
+      map (.nodeKind) (boundaries (within api "1 `calendar day`")) `shouldBe` [Boundary "Task_0" (TimerAfter "P1D")]
+      map (.nodeKind) (boundaries (within api "2 `calendar day`")) `shouldBe` [Boundary "Task_0" (TimerAfter "P2D")]
+
+    it "gives a singular period of no days the note its plural gets" $ do
+      let bx = within api "0 day"
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(day OF 0)")]
+      severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
+
+    it "gives a singular month or year no timer, and a blocking note, as its plural" $ do
+      let m = within api "1 month"
+          y = within api "2 year"
+      map (.nodeKind) (boundaries m) `shouldBe` [Boundary "Task_0" (WhenCondition "(month OF 1)")]
+      severities "P-DEADLINE-PERIOD" m `shouldBe` [Blocking]
+      map (.nodeKind) (boundaries y) `shouldBe` [Boundary "Task_0" (WhenCondition "(year OF 2)")]
+      severities "P-DEADLINE-PERIOD" y `shouldBe` [Blocking]
+
     it "gives a period of days whose count is not written out no timer" $ do
       let bx = periodExportOf api periodImports "late" (["`grace` MEANS 3", ""] <> duty "grace days")
       map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF grace)")]

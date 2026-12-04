@@ -2549,7 +2549,9 @@ boundaryTrigger opts modal elemId lestLabel mperiod = \case
   -- is days and XML Schema's duration has no week designator. A period of
   -- no days ends on the day it is counted from, and a timer of zero fires
   -- at once, so it gets no timer either.
-  periodTrigger p raw = case (p.periodWord, p.periodCount) of
+  -- It matches the unit, which is plural however the word was written
+  -- (@1 day@, @3 day@ and @3 days@ alike), never the word itself.
+  periodTrigger p raw = case (p.periodUnit, p.periodCount) of
     (w, Just 0) | w `elem` ["days", "weeks"] ->
       ( WhenCondition raw
       , [ note
