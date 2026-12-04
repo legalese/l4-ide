@@ -1352,10 +1352,11 @@ inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
           let declaredType = fromMaybe dHead.resultType rmt
               role = assumeRoleOf dHead declaredType
           let replacementLine = assumeReplacementLine dHead declaredType rTypically role
+          carried <- assumeCarriedDefault replacementLine rTypically
           warnDeprecatedAssume origin ann headName role
             replacementLine
             (assumeAliases dHead.rappForm)
-            (assumeCarriedDefault replacementLine rTypically)
+            carried
 
           -- See Note [Adding type information to all binders]
           assume <-
@@ -1475,7 +1476,8 @@ termInputTypesOf dHead = [ ty | MkCheckInfo _ (KnownTerm ty _) <- dHead.argument
 -- the parser and is the spelling every page teaches; a @FOR ALL@ type takes
 -- none, because @IS A FOR ALL …@ does not parse); a head with inputs
 -- (@ASSUME f x IS A BOOLEAN@ under @GIVEN x IS A BOOLEAN@) becomes a @GIVEN@ of
--- the corresponding function type; a @TYPICALLY@ default is carried across.
+-- the corresponding function type; a @TYPICALLY@ default is carried across,
+-- except by a head with inputs (see @typically@ below).
 -- The type is replaced by a @<type>@ hole when it cannot be written down at
 -- the destination: it mentions one of the declaration's own type variables
 -- (a section @GIVEN@ has no @GIVEN a IS A TYPE@ of its own), it still holds
@@ -1504,7 +1506,14 @@ assumeReplacementLine dHead declaredType mTypically = \ case
     spellType t = case t of
       Forall {} -> prettyLayout t
       _         -> "A " <> prettyLayout t
-    typically = maybe "" (\ e -> " TYPICALLY " <> prettyLayout e) mTypically
+    -- A head with inputs becomes a @GIVEN@ of function type, and its default is
+    -- for the result, which that @GIVEN@ cannot take: @GIVEN f IS A FUNCTION
+    -- FROM NUMBER TO NUMBER TYPICALLY 5@ is a type mismatch. So the line leaves
+    -- it off; a run never takes an @ASSUME@'s default as the fact's value, so nothing
+    -- the file does is lost.
+    typically
+      | null (termInputTypesOf dHead) = maybe "" (\ e -> " TYPICALLY " <> prettyLayout e) mTypically
+      | otherwise = ""
     fullType = case termInputTypesOf dHead of
       [] -> declaredType
       tys -> Fun emptyAnno [ MkOptionallyNamedType emptyAnno Nothing ty | ty <- tys ] declaredType
@@ -1520,12 +1529,17 @@ assumeReplacementLine dHead declaredType mTypically = \ case
 -- @DeprecatedAssume@ carries across, if it does. The line carries it exactly
 -- when it ends with it ('assumeReplacementLine' leaves it off when the type is a
 -- hole), so that is what this reads, and the advice never claims a default the
--- line it shows does not have.
-assumeCarriedDefault :: Maybe Text -> Maybe (Expr Resolved) -> Maybe Text
+-- line it shows does not have. Only a literal is reported: any other default is
+-- an error already.
+assumeCarriedDefault :: Maybe Text -> Maybe (Expr Resolved) -> Check (Maybe Text)
 assumeCarriedDefault (Just line) (Just e)
-  | (" TYPICALLY " <> d) `Text.isSuffixOf` line = Just d
+  | (" TYPICALLY " <> d) `Text.isSuffixOf` line = do
+      -- A default that is no literal is already an error of its own, and the
+      -- line prints it without the brackets it needs; say nothing about it.
+      literal <- isTypicallyLiteral e
+      pure (if literal then Just d else Nothing)
   where d = prettyLayout e
-assumeCarriedDefault _ _ = Nothing
+assumeCarriedDefault _ _ = pure Nothing
 
 -- | The literal time stamp one of a @#TRACE@'s events carries, when it is not
 -- a whole number: the @AT@ of @PARTY p DOES a AT t@, or the argument of
@@ -10198,7 +10212,8 @@ prettyCheckWarning = \ case
         , "REFUSE \"<the reason>\" -- see doc/reference/control-flow/REFUSE.md.)"
         ]
       manual page = ["", "The manual explains the move: " <> page]
-      -- An ASSUME's TYPICALLY is checked and kept and no run uses it; the GIVEN
+      -- An ASSUME's TYPICALLY is checked and kept but a run never takes it as the
+      -- fact's value; the GIVEN
       -- the advice offers carries it across, and on a GIVEN it counts. Say so,
       -- so that the move is not taken for a respelling (S2).
       defaultNote = case info.carriesDefault of
@@ -10206,11 +10221,11 @@ prettyCheckWarning = \ case
         Just d ->
           [ ""
           , "This one carries TYPICALLY " <> d <> ". As an ASSUME the default is checked"
-          , "and kept, and no run uses it. The GIVEN above carries it across, and on a"
-          , "GIVEN it counts, so a case that leaves the fact out takes " <> d <> " where"
-          , "today it has to be supplied. That can change an answer, so this is more"
-          , "than a respelling. To keep what the file does now, write the GIVEN"
-          , "without the TYPICALLY."
+          , "and kept, but a run never takes it as the fact's value. The GIVEN above"
+          , "carries it across, and on a GIVEN it counts, so a case that leaves the"
+          , "fact out takes " <> d <> ", where today the file supplies no value for it."
+          , "That can change an answer, so this is more than a respelling. To keep"
+          , "what the file does now, write the GIVEN without the TYPICALLY."
           ]
       body = case info.role of
         AssumeTermRole ->

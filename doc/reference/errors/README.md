@@ -1335,14 +1335,17 @@ When the `ASSUME` carries a `TYPICALLY`, the suggested `GIVEN` line carries it a
 
 ```
 This one carries TYPICALLY 0.2. As an ASSUME the default is checked
-and kept, and no run uses it. The GIVEN above carries it across, and on a
-GIVEN it counts, so a case that leaves the fact out takes 0.2 where
-today it has to be supplied. That can change an answer, so this is more
-than a respelling. To keep what the file does now, write the GIVEN
-without the TYPICALLY.
+and kept, but a run never takes it as the fact's value. The GIVEN above
+carries it across, and on a GIVEN it counts, so a case that leaves the
+fact out takes 0.2, where today the file supplies no value for it.
+That can change an answer, so this is more than a respelling. To keep
+what the file does now, write the GIVEN without the TYPICALLY.
 ```
 
-`l4 check` and `l4 run` print it under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
+A head with inputs (`ASSUME f x IS A NUMBER TYPICALLY 5`) is the exception.
+Its suggested `GIVEN` is of function type, which cannot take a default for the result, so the line leaves the `TYPICALLY` off and the message adds nothing.
+
+`l4 check` and `l4 run` print the warning under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
 
 **What you wrote:**
 

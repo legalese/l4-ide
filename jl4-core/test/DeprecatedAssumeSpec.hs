@@ -38,6 +38,15 @@ carried source = case checkWithImports emptyVFS source of
     | MkCheckErrorWithContext (CheckWarning (DeprecatedAssume info)) _ <- r.tcdErrors
     ]
 
+-- | Each deprecation warning a module draws, as the message the user reads.
+rendered :: Text -> IO [Text]
+rendered source = case checkWithImports emptyVFS source of
+  Left errs -> fail ("parse/import: " <> Text.unpack (Text.unlines errs))
+  Right r -> pure
+    [ Text.unlines (TC.prettyCheckError err)
+    | MkCheckErrorWithContext err@(CheckWarning (DeprecatedAssume _)) _ <- r.tcdErrors
+    ]
+
 spec :: Spec
 spec = describe "ASSUME deprecation warning" $ do
   it "is a warning, never an error: the module still checks successfully" $ do
@@ -134,13 +143,56 @@ spec = describe "ASSUME deprecation warning" $ do
       ]
 
   -- S2 (TYPICALLY-ONE-BEHAVIOUR-SPEC.md): an ASSUME's default is checked and kept
-  -- and no run uses it, and the GIVEN the warning suggests carries it across,
+  -- but a run never takes it as the fact's value, and the GIVEN the warning suggests carries it across,
   -- where it counts. The warning says so exactly when the line it shows carries
   -- a default, so it never describes one the line lacks.
-  it "says when the suggested line carries a TYPICALLY across, and only then" $ do
+  it "records the TYPICALLY the suggested line carries across, and only then" $ do
     ws <- carried $ Text.unlines
-      [ "ASSUME age IS A NUMBER"
+      [ "GIVEN n IS A NUMBER"
+      , "ASSUME age IS A NUMBER"
       , "ASSUME rate IS A NUMBER TYPICALLY 0.2"
       , "ASSUME `applicable law` IS A STRING TYPICALLY \"Singapore\""
+      -- a head with inputs becomes a GIVEN of function type, which cannot take
+      -- a default for the result, so its line leaves the TYPICALLY off
+      , "ASSUME `is large` n IS A NUMBER TYPICALLY 5"
       ]
-    ws `shouldBe` [Nothing, Just "0.2", Just "\"Singapore\""]
+    ws `shouldBe` [Nothing, Just "0.2", Just "\"Singapore\"", Nothing]
+    -- a type hole: the line cannot carry the default either
+    holeWs <- carried $ Text.unlines
+      [ "GIVEN b IS A TYPE"
+      , "ASSUME lst IS A LIST OF b TYPICALLY EMPTY"
+      ]
+    holeWs `shouldBe` [Nothing]
+    -- a default that is no literal is an error of its own, and the advice says
+    -- nothing about it
+    nonLiteralWs <- carried $ Text.unlines
+      [ "ASSUME x IS A NUMBER TYPICALLY (1 PLUS 2)"
+      ]
+    nonLiteralWs `shouldBe` [Nothing]
+    (_, lines') <- deprecations $ Text.unlines
+      [ "GIVEN n IS A NUMBER"
+      , "ASSUME `is large` n IS A NUMBER TYPICALLY 5"
+      ]
+    lines' `shouldBe` [(AssumeTermRole, Just "GIVEN `is large` IS A FUNCTION FROM NUMBER TO NUMBER")]
+
+  it "says it in the message, after the suggested line, naming that default and no other" $ do
+    msgs <- rendered $ Text.unlines
+      [ "GIVEN n IS A NUMBER"
+      , "ASSUME age IS A NUMBER"
+      , "ASSUME rate IS A NUMBER TYPICALLY 0.2"
+      , "ASSUME `is large` n IS A NUMBER TYPICALLY 5"
+      ]
+    case msgs of
+      [plain, withDefault, headWithInputs] -> do
+        let carriesNote m = "This one carries TYPICALLY" `Text.isInfixOf` m
+            appearsBefore a b m = case Text.breakOn a m of
+              (_, rest) | Text.null rest -> False
+                        | otherwise -> b `Text.isInfixOf` Text.drop (Text.length a) rest
+        carriesNote plain `shouldBe` False
+        carriesNote headWithInputs `shouldBe` False
+        withDefault `shouldSatisfy` carriesNote
+        withDefault `shouldSatisfy` Text.isInfixOf "This one carries TYPICALLY 0.2."
+        withDefault `shouldSatisfy` Text.isInfixOf "takes 0.2,"
+        withDefault `shouldSatisfy` appearsBefore "GIVEN rate IS A NUMBER TYPICALLY 0.2" "This one carries TYPICALLY 0.2."
+        mapM_ (`shouldSatisfy` Text.isInfixOf "Nothing is broken") msgs
+      _ -> expectationFailure ("expected three warnings, got " <> show (length msgs))
