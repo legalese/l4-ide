@@ -41,6 +41,12 @@ lookupEmbeddedLibrary = flip Map.lookup embeddedLibraries
 -- | Embedded libraries as a Map from name to source code.
 -- The name is without the .l4 extension.
 -- This is computed at compile time using Template Haskell.
+--
+-- A library file added to @libraries/@ is embedded only when GHC compiles this
+-- module again: 'embedLibrariesFromDir' registers a dependency on each file it
+-- finds, not on the directory, so a build that reuses a cached @dist-newstyle@
+-- can keep the old list. A change to this file makes the module compile again;
+-- this note was added with @negation-as-failure@ for that reason.
 embeddedLibraries :: Map Text Text
 embeddedLibraries = Map.fromList $ map (\(n, c) -> (Text.pack n, Text.pack c)) $(do
   -- Get the data directory at compile time
