@@ -1,0 +1,145 @@
+# Traces on the calendar: starting a `#TRACE` at a date
+
+A `#TRACE` runs a contract against a list of events and tells you where it stands afterwards: what is still owed, by whom and by when, or who is in breach.
+Its clock can count in one of two ways.
+
+- **Start it at a number** (`AT 0`) and it counts in units nobody has named. `WITHIN 30` means thirty of them, and every instant it prints is a number. This is how traces have always worked, and nothing about them has changed.
+- **Start it at a date** (`AT (YMD 2026 6 1)`) and it counts calendar days. `WITHIN 30` means thirty days, every time you write in its events is a date, and every instant it prints is a date with its weekday.
+
+The second is a **dated trace**.
+Use it whenever the contract's deadlines are dates in the real world: a lease, a loan, a statutory period.
+
+```l4
+IMPORT prelude
+IMPORT daydate
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
+                         deliver
+
+GIVETH A DEONTIC Person Action
+`pay after delivery` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE (PARTY Buyer MUST pay 100 WITHIN 14)
+  LEST  BREACH
+
+#TRACE `pay after delivery` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+```
+
+`l4 run` on this file says the buyer now owes payment by 24 June:
+
+```
+Result:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-24, Wednesday HENCE FULFILLED
+```
+
+`YMD` comes from the `daydate` library (`IMPORT daydate`).
+Any expression that gives a `DATE` will do as the start: a name, a name in brackets, a function call, or a `WHERE`.
+A section `GIVEN` is a `DATE` too, but it has no value when the trace runs; see [When something goes wrong](#when-something-goes-wrong).
+
+## What is a date, and what is still a number
+
+| You write or read                                 | On a dated trace                                            |
+| ------------------------------------------------- | ----------------------------------------------------------- |
+| the start, `AT …`                                 | a `DATE`                                                    |
+| each event's time, `PARTY … DOES … AT …`          | a `DATE`                                                    |
+| `WAITUNTIL …`                                     | a `DATE`                                                    |
+| `WITHIN n`, `AFTER n`                             | a number of days                                            |
+| `BEFORE date`, `AFTER date`                       | a `DATE`, as before                                         |
+| `THE ARMING`, `THE JOIN`, `THE DEADLINE`          | still numbers: the day number `DATE_SERIAL` counts in       |
+| the residual's deadlines, a breach's times, notes | printed as dates with their weekdays: `2026-06-30, Tuesday` |
+
+A deadline that is not a whole day, say `WITHIN 1.5`, prints its time of day too, in UTC: `2026-06-02, Tuesday, 12:00 UTC`.
+
+A residual's closing edge prints with `BEFORE` and its opening edge with `AFTER`, the words that mean those instants in L4 source, and both dates count: an act on the `BEFORE` date is in time, and an act on the `AFTER` date is not too early, exactly as for a `BEFORE date` or an `AFTER date` you write yourself.
+
+Events run in the order you write them, so write them in date order.
+A trace that starts at a number sorts the events whose time is a plain number; dated events are not sorted, so an event dated before the one written above it (or before the start) stops the run, naming both dates.
+
+## Mixing the two is refused
+
+A trace is dated or it is not; the start decides.
+A number written as an event's time in a dated trace is refused when the file is checked, with a message that says the trace starts at a date:
+
+```
+This #TRACE starts at a DATE, so each time written in its events, and each WAITUNTIL, is a DATE too.
+The time here is expected to be of type
+
+  DATE
+
+but is here of type
+
+  NUMBER
+```
+
+The other way round is refused as it always was: a date as an event's time in a trace that starts at a number.
+
+## `l4 lts` on a dated trace
+
+[`l4 lts`](lts-list.md) lists, for each `#TRACE`, what is owed now and what could happen next.
+On a dated trace its text report prints every instant as a date: the clock, each due date, the opening of a window, each step's time, a breach's deadline.
+A duration is still a number of days:
+
+```
+sale — after 1 event, the clock stands at 2026-06-10, Wednesday (the #TRACE on line 30)
+    PARTY Seller DOES deliver AT YMD OF 2026, 6, 10
+  Standing: in progress.
+
+  Owed now:
+    - Buyer MUST pay OF 100 — due by 2026-06-27, Saturday (AFTER 3 WITHIN 14)
+```
+
+A `BEFORE` date that needs no event is worked out and listed as a date.
+One that depends on what a run supplies is listed as not known here, with the reason.
+
+## When something goes wrong
+
+Some of these stop the check or the run and say why.
+Others give an answer that looks normal, so they are listed separately.
+
+**Loud: the check or the run stops and says what is wrong.**
+
+- A number as an event's time, or in a `WAITUNTIL`, on a dated trace: refused when the file is checked (above).
+- A date as an event's time on a trace that starts at a number: refused, as it always was.
+- An event written after a later one, or dated before the start: "This #TRACE's events must be written in date order: an event at 2026-06-02, Tuesday is written after 2026-06-03, Wednesday, the trace's start or an event before it." `l4 run` exits 1. This holds whether or not the contract still looks at that event: one written after the contract has ended is refused too, and the refusal replaces whatever the run would otherwise have given, a model's refusal or a result not yet known included. A trace that starts at a number is not checked for this, as before.
+- A start that cannot be worked out, on a trace with events. A section `GIVEN` is the usual case: it has no value when a trace runs. The first event needs the start, so the run stops and names what was missing: "I could not continue evaluating, because I needed to know the value of `contract start` but it is an assumed term." `l4 run` exits 1.
+
+**Quiet, with a note: the same start, on a trace with no events.**
+Nothing needs the start, so the run does not stop.
+A deadline that counts from that start is printed as the days it counts, `WITHIN 14`, because there is no date to count from, and a note under the result says so, and why.
+A deadline that needs no start, a `BEFORE` date or an `AFTER` date, is still printed as a date, and then no note is needed.
+`l4 run` exits 0.
+`l4 lts` names each instant it counts from that start by how long after "the start" it falls, and says why it could not try each move; `l4 lts --json` gives the clock as `null`.
+
+**Quiet, with a note: a date worked out from a default.**
+A deadline the run has not reached yet is still printed as a date, and working that date out can read an input's `TYPICALLY` default that the run itself never read: `WITHIN grace`, where `grace` was left out and has a default of 14.
+That default then has a note of its own under the result: "grace took its default 14 (declared at …), to work out a date shown above".
+A default the run did read has the note every directive has for it (see [`TYPICALLY`](../types/TYPICALLY.md#beside-an-answer)), and not a second one.
+A default read only by work that shows no date has no note: a deadline left in days because the start is unknown, or an event's time read only to check that the events are in date order, when they are.
+If they are not, the refusal names that time as a date, and its default has the note.
+Two exceptions, both rare: a default the start reads has the note whenever a date is shown, even one that does not count from the start, such as a `BEFORE` date; and a default that reaches a dated deadline only through a value first worked out for a deadline left in days has no note.
+On a trace that starts at a number, the same deadline prints as it is written, `WITHIN grace`, and nothing reads the default.
+
+**Silent: a dated trace that is not recognised as one.**
+A trace is dated because the checker marks its start as a `DATE`.
+If that mark were ever lost for some form of start (a defect in L4, not in your file), the trace would fall back to the number wording without a word: with no events, its residual would print `WITHIN 14` where it should print `BEFORE 2026-06-15, Monday`, with no note, and `l4 run` would exit 0.
+With events, the run would stop with an internal error instead.
+What would catch it is L4's own test suite: its goldens run a dated trace from each form of start, a name, a name in brackets, a function call and a `WHERE`, and a lost mark changes their output.
+If a trace you started at a date prints no date and no note says why, report it.
+
+## The limits
+
+- **Only text output prints dates.** That is `l4 run`, `l4 lts` and the editor, in VS Code and in the browser. `l4 run --json` prints a residual as the evaluator holds it, its deadlines counted in days from its own clock (`WITHIN 14`), and a breach's times as day numbers (`740161`); its notes are the text `l4 run` prints, dates included. `l4 lts --json` prints every instant as a day number, as `DATE_SERIAL` counts it (1 June 2026 is 740132). `l4 explore` explores a dated trace on day numbers and prints numbers; the `#TRACE` it prints for you to paste back is the exception, and writes each time as `DATE_FROM_DMY day month year`, unless the path has a time of day in it, when the whole pasted trace is written on the day-number scale (`#TRACE … AT 740132 WITH`).
+- **An event value built outside the trace keeps a number as its time.** The checks above cover the events written in the `#TRACE` itself. An `EVENT` built by a rule elsewhere still takes a number as its time, and on a dated trace that number is read as a day number, as `DATE_SERIAL` counts it: built with `DATE_SERIAL (YMD 2026 6 3)`, it is 3 June 2026; built with a small number such as `10`, it is a day in the year 0, and the event is refused as out of date order; the refusal then says to write its time with `DATE_SERIAL`.
+- **Events must be written in date order, for now.** A dated trace stops at an event written after a later one (listed under "Loud", above). That is a provisional rule. An event can really be recorded after something that happened later than it, and L4 already tells when a fact held from when it was recorded (see [multi-temporal rules](../../tutorials/multi-temporal-modeling/multi-temporal-rule-modeling.md)); how a trace should read such an event alongside that has not been decided. Until it is, the trace stops rather than guess.
+- **The date-order check stops at a time it cannot work out.** Once the run is over, the times are read again in the order written, and at the first one that cannot be worked out (one that names a section `GIVEN`, say) the reading stops without a refusal. An event written after that one, which the contract never looked at, is not checked. An event the contract does look at needs its time, so the run itself stops there and says why.
+- **`EVALTRACE` stays as it was.** Written by hand, it takes a number as its start, and its instants print as numbers.
+- **A residual's edge that cannot be worked out prints as written.** The printed copy works each edge out from the residual's own clock. An edge whose value the run could not find (an anchor that names a position the obligation does not have, say) prints as the evaluator left it, and so does the other edge of its window, so a window is never half dates and half numbers.
+
+## See also
+
+- [AFTER](AFTER.md), for the window's two edges and their absolute forms.
+- [Consequences](consequences.md), for when each clock starts.
+- [EVENT](EVENT.md), for what an event is.
+- [`l4 lts`](lts-list.md), for what the listing shows.

@@ -146,6 +146,7 @@ import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy
   ( EvalConfig
   , EvalDirectiveResult (..)
+  , DatedDisplay (..)
   , EvalDirectiveValue (..)
   , EntityInfo
   , ReductionOutcome (..)
@@ -154,7 +155,7 @@ import L4.EvaluateLazy
   , prettyReductionOutcome
   , prettyRefusal
   )
-import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleOf)
 import L4.Lts.Marking
@@ -460,6 +461,11 @@ data Position = MkPosition
   , posClock    :: !Rational
     -- ^ the stamp of the last event scrutinised (else the @AT@): the clock
     -- every 'Remaining' countdown in the marking counts from
+  , posClockKnown :: !Bool
+    -- ^ 'False' only on a dated trace (Time Units U4) that nothing dates: no
+    -- event was taken and its start could not be worked out (a section
+    -- GIVEN has no value when a trace runs). 'posClock' is then 0, standing
+    -- for that start, and every instant counts from it
   , posPending :: ![Pending]
     -- ^ what a BREACHED position is still waiting on, which its own residual
     -- no longer says ('carryBreach'); empty for every other position
@@ -594,6 +600,20 @@ positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, steps) ->
         _                            -> Nothing
       literalStamps = mapMaybe literalStamp (tr.trStart : tr.trEvents <> extra)
       loggedClocks  = mapMaybe (.dsClock) steps
+      -- A dated trace (Time Units U4) writes its start and stamps as DATEs,
+      -- none of them a literal, and the machine runs it on their serials. So
+      -- its clock is read from the run: the stamp of every event the log
+      -- shows taken, as the machine lowered it, and, for the start, the
+      -- clock the residual stands at ('DatedDisplay.displayClock'), beside
+      -- the hypothetical's own stamp, which is a serial already. A number
+      -- trace is read exactly as before.
+      datedStamps = case res.dated of
+        Nothing -> Nothing
+        Just d  -> Just $
+          mapMaybe literalStamp extra
+          <> loggedClocks
+          <> [ e.ekStamp | s <- steps, Just e <- [s.dsEvent] ]
+          <> maybeToList d.displayClock
   in MkPosition
       { posResult   = res
       , posSteps    = steps
@@ -605,9 +625,10 @@ positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, steps) ->
       -- literal, no event yet) is read as 0, which is the one case left where the
       -- clock is a guess; "L4.Lts.Explore" reads such a start first and hands
       -- the replay a literal
-      , posClock    = case literalStamps <> loggedClocks of
+      , posClock    = case fromMaybe (literalStamps <> loggedClocks) datedStamps of
           [] -> 0
           stamps -> maximum stamps
+      , posClockKnown = maybe True (not . null) datedStamps
       , posPending  = []
       , posUnread   = []
       , posReplayScope = Map.keysSet topLevel <> Map.keysSet rig.rigEnv
@@ -870,10 +891,21 @@ deadlineOf closed pos raw = case raw.roDue of
       Just a  -> anchorInstantOf clock raw (closedAnchor <$> closed.clEval) a
     pure ((+) <$> origin <*> duration)
   -- a BEFORE date (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5) is lowered by
-  -- the machine at Contract5, from an application (@YMD …@), not a literal;
-  -- an unforced one is not known here
-  Left (Just (MkBefore _ _)) ->
-    pure (Left "the BEFORE date was never evaluated, so its deadline is not known here")
+  -- the machine at Contract5, from an application (@YMD …@), not a literal.
+  -- On a dated trace (Time Units U4, condition 3) one that needs no event is
+  -- worked out as a closed @WITHIN@ is, and lowered as the machine lowers it
+  -- ('anchorInstant': a DATE by its serial); one that reads what a run
+  -- supplies stays unknown, and the reason says what. On a number trace an
+  -- unforced one is not known here, as before.
+  Left (Just (MkBefore _ e))
+    | isJust pos.posResult.dated, Just ev <- closed.clEval ->
+        closedDeadline ev closed.clReads pos raw "the BEFORE date" e >>= pure . \ case
+          Right (ValNumber r) -> Right r
+          Right (ValDate d)   -> anchorInstant (ValDate d)
+          Right other -> Left ("the BEFORE date is " <> notANumber other <> ", so its deadline is not known here")
+          Left why -> Left why
+    | otherwise ->
+        pure (Left "the BEFORE date was never evaluated, so its deadline is not known here")
   where
     clock = pos.posClock
     -- the AFTER's anchor is read as 'openingOf' reads it, so that the two

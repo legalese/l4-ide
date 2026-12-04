@@ -216,6 +216,7 @@ library
     L4.Print.Layout
     L4.SmartPunctuation
     L4.Refusal
+    L4.Safety
     L4.Syntax
     L4.TemporalContext
     L4.TracePolicy
@@ -241,6 +242,7 @@ library
     L4.Viz.GuardedRows
     L4.Viz.Ladder
     L4.Viz.VizExpr
+    L4.Instant
     L4.Import.Resolution
     L4.Import.ModuleNameCase
     L4.Interchange.Fidelity
@@ -259,6 +261,7 @@ test-suite jl4-core-test
     Paths_jl4_core
     LinearTime
     CyclesSpec
+    InstantSpec
     ImportResolutionSpec
     ModuleNameCaseSpec
     TemporalContextSpec
@@ -329,6 +332,7 @@ test-suite jl4-core-test
     BitemporalSubstrateSpec
     BitemporalRecallSpec
     BreachClocksSpec
+    DatedTraceSpec
     SiblingReadsSpec
     TraceOrderingSpec
     StateGraphSpec

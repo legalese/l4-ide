@@ -697,10 +697,11 @@ So `valid` means a case has the right shape, not that the rules will accept ever
 
 #### What the rules and the file have to be
 
-`l4 batch` does not run your rules file as it stands. It checks the file, prints the checked module back as source with its directives taken out, and for each case adds a small wrapper that reads the case and applies the exported function; then it checks and runs that text. Four things follow.
+`l4 batch` does not run your rules file as it stands. It checks the file, prints the checked module back as source with its directives taken out, and for each case adds a small wrapper that reads the case and applies the exported function; then it checks and runs that text. Five things follow.
 
 - **The printed module has to be valid source.** If it is not, every case is an `error` line with the parser's message, and the cause is the rules file and not the cases. One shape that does this is a bare quoted string used as a condition inside a boolean expression, such as `a AND "and also" AND TRUE`.
 - **An exported function whose `MAYBE` input is followed by another input cannot be run.** The wrapper it needs is not valid, and every case is an `error` line. Put the `MAYBE` input last.
+- **An exported function whose input is a record, an enumeration or a list of one may not run when the file declares another type of the same name in a different section.** Whether it fails depends on where the sections fall: the wrapper is added after the printed module, so, as far as the code has been read, it sits in the file's last section and looks the type's name up from there. When it fails, every case that is run is an `error` line (`check/type-mismatch` or `check/ambiguous-type`) and the exit status is 1, and without `--continue-on-error` the run stops at the first. The same file runs under `l4 run`. Give the two types different names.
 - **Every case checks the whole module again,** and the modules it imports, so a large rules file with many cases takes time.
 - **A CSV file has to be UTF-8** (in Excel, save as "CSV UTF-8"). A file in another encoding stops the command at the first bad byte, with an error message from the Haskell runtime and a backtrace, exit status 1, and no `Error:` line; in the default streaming output, the cases before the bad byte have already run and printed.
 

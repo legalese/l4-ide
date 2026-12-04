@@ -1,0 +1,517 @@
+[
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "deliver",
+          "at": 740132,
+          "kind": "act",
+          "party": "Seller"
+        },
+        "then": [
+          {
+            "action": "pay 100",
+            "dueWithin": "14",
+            "kind": "owed",
+            "modal": "MUST",
+            "opensAfter": "3",
+            "party": "Buyer"
+          }
+        ]
+      }
+    ],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {}
+          ]
+        },
+        "event": {
+          "at": 740163,
+          "deadline": 740162,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "deliver",
+              "modal": "MUST",
+              "party": "Seller"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 740132,
+    "contract": "sale",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 26,
+    "nextDeadline": {
+      "at": 740162,
+      "whose": [
+        {
+          "action": "deliver",
+          "modal": "MUST",
+          "party": "Seller"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "deliver",
+        "dueBy": 740162,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Seller"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Seller"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 740158,
+          "missed": "MUST pay 100",
+          "names": [
+            {
+              "due": 740158,
+              "missed": "MUST pay 100",
+              "party": "Buyer"
+            }
+          ],
+          "party": "Buyer",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 740159
+        },
+        "event": {
+          "at": 740159,
+          "deadline": 740158,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 100",
+              "modal": "MUST",
+              "party": "Buyer"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 740141,
+    "contract": "sale",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Seller DOES deliver AT YMD OF 2026, 6, 10"
+    ],
+    "format": 1,
+    "line": 30,
+    "nextDeadline": {
+      "at": 740158,
+      "whose": [
+        {
+          "action": "pay OF 100",
+          "modal": "MUST",
+          "party": "Buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 100",
+        "dueBy": 740158,
+        "dueWithin": "14",
+        "kind": "owed",
+        "modal": "MUST",
+        "opensAfter": "3",
+        "party": "Buyer"
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 100",
+          "at": 740141,
+          "kind": "act",
+          "party": "Buyer"
+        },
+        "opensAt": 740144,
+        "reason": "tooEarly",
+        "why": "the window has not opened yet (it opens at 740144; an act before then counts for nothing)"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 740141,
+        "event": {
+          "action": "deliver",
+          "at": 740141,
+          "kind": "act",
+          "party": "Seller"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Seller"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 740141,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 740162,
+    "contract": "sale",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Seller DOES deliver AT YMD OF 2026, 6, 10",
+      "PARTY Buyer DOES pay OF 100 AT YMD OF 2026, 7, 1"
+    ],
+    "format": 1,
+    "line": 34,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "breach": {
+        "anchor": 0,
+        "due": 740158,
+        "missed": "MUST pay 100",
+        "names": [
+          {
+            "due": 740158,
+            "missed": "MUST pay 100",
+            "party": "Buyer"
+          }
+        ],
+        "party": "Buyer",
+        "reason": "revealed by Buyer doing pay OF 100",
+        "seenAt": 740162
+      },
+      "status": "breached"
+    },
+    "steps": [
+      {
+        "clock": 740141,
+        "event": {
+          "action": "deliver",
+          "at": 740141,
+          "kind": "act",
+          "party": "Seller"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Seller"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 740141,
+        "event": {
+          "action": null,
+          "at": 740162,
+          "kind": "act",
+          "party": "Buyer"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Buyer"
+        },
+        "outcome": {
+          "deadline": 740158,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 740161,
+          "missed": "MUST pay 100",
+          "names": [
+            {
+              "due": 740161,
+              "missed": "MUST pay 100",
+              "party": "Buyer"
+            }
+          ],
+          "party": "Buyer",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 740162
+        },
+        "event": {
+          "at": 740162,
+          "deadline": 740161,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 100",
+              "modal": "MUST",
+              "party": "Buyer"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 740132,
+    "contract": "`by june`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay OF 100",
+        "at": 740132,
+        "kind": "act",
+        "party": "Buyer"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 43,
+    "nextDeadline": {
+      "at": 740161,
+      "whose": [
+        {
+          "action": "pay OF 100",
+          "modal": "MUST",
+          "party": "Buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 100",
+        "dueBefore": "YMD OF 2026, 6, 30",
+        "dueBy": 740161,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": null,
+    "contract": "sale",
+    "deadlineNotKnown": [
+      {
+        "action": "deliver",
+        "modal": "MUST",
+        "party": "Seller"
+      }
+    ],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 52,
+    "nextDeadline": null,
+    "owed": [
+      {
+        "action": "deliver",
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Seller"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Seller"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "deliver",
+          "at": 0,
+          "kind": "act",
+          "party": "Seller"
+        },
+        "why": "I could not continue evaluating, because I needed to know the value of\n  `contract start`\nbut it is an assumed term."
+      },
+      {
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "deliver",
+              "modal": "MUST",
+              "party": "Seller"
+            }
+          ]
+        },
+        "why": "I could not continue evaluating, because I needed to know the value of\n  `contract start`\nbut it is an assumed term."
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": null,
+    "contract": "`by june`",
+    "deadlineNotKnown": [
+      {
+        "action": "pay OF 100",
+        "modal": "MUST",
+        "party": "Buyer"
+      }
+    ],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 54,
+    "nextDeadline": null,
+    "owed": [
+      {
+        "action": "pay OF 100",
+        "dueBefore": "YMD OF 2026, 6, 30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "pay OF 100",
+          "at": 0,
+          "kind": "act",
+          "party": "Buyer"
+        },
+        "why": "I could not continue evaluating, because I needed to know the value of\n  `contract start`\nbut it is an assumed term."
+      },
+      {
+        "event": {
+          "at": 740162,
+          "deadline": 740161,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 100",
+              "modal": "MUST",
+              "party": "Buyer"
+            }
+          ]
+        },
+        "why": "I could not continue evaluating, because I needed to know the value of\n  `contract start`\nbut it is an assumed term."
+      }
+    ]
+  }
+]

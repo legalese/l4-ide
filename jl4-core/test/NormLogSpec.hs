@@ -170,8 +170,8 @@ keyPrefix' = \case
 -- one part of the output the writer is allowed to add. It is taken out of the
 -- shown ledger as well, which is the one that prints.
 withoutNormLog :: EvalDirectiveResult -> EvalDirectiveResult
-withoutNormLog (MkEvalDirectiveResult a b c l d e s) =
-  MkEvalDirectiveResult a b c (l {normLedger = mempty}) d e (fmap (\ st -> st {normLedger = mempty}) s)
+withoutNormLog (MkEvalDirectiveResult a b c l d e s f) =
+  MkEvalDirectiveResult a b c (l {normLedger = mempty}) d e (fmap (\ st -> st {normLedger = mempty}) s) f
 
 keyPrefix :: Text.Text -> Text.Text
 keyPrefix = Text.takeWhile (/= '&')

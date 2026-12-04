@@ -37,6 +37,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [Module not found](#module-not-found)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
+- [A folder in front of a module name](#import-folder-ignored)
 - [Import cycle](#import-cycle)
 - [An imported module has errors](#import-module-has-errors)
 
@@ -673,7 +674,7 @@ When the only near match is the file you are in, as for `IMPORT foo` written in 
 
 **How to fix it:**
 
-- Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored.
+- Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored, with a warning ([A folder in front of a module name](#import-folder-ignored)).
 - Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`. A file that checked on a Mac or a Windows computer before this rule may stop checking there now; it already failed on Linux, in the web playground and on Legalese Cloud.
 - Put your own module in the project's root folder or beside the file that imports it.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
@@ -707,6 +708,34 @@ When the file passed over is the file the `IMPORT` is in, as for `Math.l4` that 
 - If you meant the module L4 used, nothing needs to change, but the warning stays until your file has a name that is not that module's in any capitals.
 
 [Reading the resolver's output](../libraries/resolution.md#reading-the-resolvers-output) gives every wording of this warning and when it appears.
+
+---
+
+<a id="import-folder-ignored"></a>
+
+### A folder in front of a module name
+
+**Warning:**
+
+```
+This IMPORT is read as `helpers`: L4 ignores the folder `rules` in front of the module name, and looks for `helpers` where it looks for any module.
+Importing from a folder is not built yet.
+Write the IMPORT with the module name alone, `helpers`, and keep `helpers.l4` in the project's root folder or beside the importing file.
+```
+
+An `IMPORT` takes a module name, not a path, so ``IMPORT `rules/helpers` `` drops the folder `rules` and looks for a module named `helpers`, in the same places as `IMPORT helpers` would.
+If there is a `helpers.l4` beside the importing file or in the project's root folder, that is the one used, even when another `helpers.l4` is in `rules/`.
+If no module of that name is found, the [Module not found](#import-module-not-found) error follows, naming `helpers`.
+This is a warning: a project that keeps all its modules in one folder still checks and runs as it did before the warning existed.
+
+Importing from a folder is not built; [smucclaw/l4-ide#1036](https://github.com/smucclaw/l4-ide/issues/1036) tracks it.
+Only a folder is reported: a name written with its extension, ``IMPORT `helpers.l4` ``, is also read as `helpers`, and gets no warning.
+The web playground does not give this warning.
+
+**How to fix it:**
+
+- Write the `IMPORT` with the module name alone: `IMPORT helpers`.
+- Keep the module in the project's root folder or beside the file that imports it.
 
 ---
 
@@ -1314,7 +1343,7 @@ DECIDE `is adult` IF age >= 18
 
 **What went wrong:** Nothing is broken. The file still checks, runs and exports exactly as it did, and it will until the keyword is removed. `ASSUME` was one keyword doing four unrelated jobs, three of which the warning can tell apart from the shape of the declaration alone ([ASSUME](../types/ASSUME.md) has the table). The warning reads that shape and names the spelling that replaces it:
 
-- _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it carries a `TYPICALLY` default across, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe to take: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
+- _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it carries a `TYPICALLY` default across, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe for an export: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. It is not always a respelling. When the `ASSUME` carries a `TYPICALLY`, the `GIVEN` takes that default, which the `ASSUME` never did: a rule that needed the fact stops on it as an assumed term, and with the `GIVEN` it works out the default's value, and `l4 batch` and the decision service stop asking for the fact ([`TYPICALLY`](../types/TYPICALLY.md#on-an-assume-checked-and-recorded-not-used)). Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
 - _A kind of thing with no stated parts_ (`ASSUME Person IS A TYPE`): a [`DECLARE Person`](../types/DECLARE.md#opaque-types) with nothing after the name — what the DECLARE page calls an **"opaque type"**, a type that is named but not described. That message ends "The manual explains the move: doc/reference/types/DECLARE.md, under Opaque Types".
 - _A name that could be of any type_ (`GIVEN a IS A TYPE` followed by `ASSUME gap IS AN a`, with no inputs): no value can ever be supplied for it, so that message offers [`REFUSE`](../control-flow/REFUSE.md) alone and ends "The manual explains the move: doc/reference/control-flow/REFUSE.md." An `ASSUME` with no type written at all (`ASSUME w`) is a different case: the message asks you to write the type in, on a `GIVEN` line with a `<type>` hole.
 

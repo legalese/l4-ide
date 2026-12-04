@@ -266,7 +266,13 @@ program may not name a value `AFTER` (a backticked name is unaffected).
 - `AFTER (YMD 2026 6 10)`, `BEFORE (YMD 2026 6 30)` — the absolute forms. `WITHIN` takes a
   duration and `BEFORE` a date; `WITHIN (YMD …)` and `BEFORE 30` are check errors that name the
   other word. A date is refused by name at run time on a trace that starts `AT 0` (the clock is
-  not on the date-serial scale); stamp the trace `AT (DATE_SERIAL (YMD …))`.
+  not on the date-serial scale). Start the trace at a date instead, `AT (YMD …)`, and stamp each
+  event `AT (YMD …)`: a dated trace counts calendar days and, in text output, prints every instant
+  as a date with its weekday (`doc/reference/regulative/dated-traces.md`; the JSON outputs and
+  `l4 explore` print day numbers, and the `#TRACE` that `l4 explore` prints for you to paste back
+  writes each time as `DATE_FROM_DMY day month year`, unless the path has a time of day in it).
+  `AT (DATE_SERIAL (YMD …))` with serial stamps counts on the same days and prints them as
+  numbers.
 - Order: `AFTER` first, then `WITHIN` or `BEFORE`; `WITHIN 30 AFTER 3` is a parse error that
   says so. No `AFTER` on a join line; `BEFORE` on a join line is refused — write the date there
   as `WITHIN 0 OF date`.

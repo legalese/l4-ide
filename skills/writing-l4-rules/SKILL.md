@@ -163,6 +163,8 @@ user documentation, `doc/tutorials/refuse/when-a-rule-cannot-answer.md`.
 
 **Isomorphic encoding** — match the logical shape of the source text. If legislation has sections numbered 1.1 / 1.2 / 1.3 with three clauses joined by AND, your L4 should have three conjuncts in the same order. This keeps the rule auditable against the statute.
 
+**Encode lists at full resolution, in inert style.** Where the source lists alternatives, even inside one phrase ("threatening, abusive or insulting words or behaviour"), give each alternative its own leaf, let quoted strings carry the connecting words, and gather the facts in a record so that a leaf reads as a path (`accused's intent's alarm`). A name that still contains " or " is usually a list not yet split (a span the source defines stays whole). Splitting also exposes readings the long name hid: read "Split every list inside a phrase" in [references/drafting-patterns.md](references/drafting-patterns.md).
+
 In inert style, when the target is `unstable`, also consider **field opening** (a bare `building` for `f's building` inside a rule whose input is a record). It is experimental: `main` rejects it (`references/dialects.md`, probe 41), and running an `unstable` binary does not make a `main` target able to read it. See "Field opening" in [references/drafting-patterns.md](references/drafting-patterns.md).
 
 For formalizing legislation specifically — proviso/negative/gate limbs, enumerated cases, statutory tables as data, leap-safe date windows, and mandatory-vs-discretionary outcomes — see [references/drafting-patterns.md](references/drafting-patterns.md), a catalogue of "when the statute says… → the L4 shape" idioms.

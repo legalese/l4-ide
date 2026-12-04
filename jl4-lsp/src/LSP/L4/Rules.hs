@@ -1724,8 +1724,50 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
           Import _a i@(MkImport _ n _) -> Ap do
             (r, modName, outcome) <- mkImportPath i
             (diag, mu) <- mkImportUri (r, modName, outcome)
-            pure [(diag, MkImportResult n r <$> mu)]
+            pure [(folderIgnoredDiagnostic r n modName <> diag, MkImportResult n r <$> mu)]
           _ -> pure []
+
+        -- A folder in front of the module name, as in IMPORT `rules/helpers`,
+        -- is dropped by 'mkImportPath' ('takeBaseName'), so the IMPORT gets
+        -- whichever module of that name the search finds first, which may be
+        -- another file, and until 2026-12-04 nothing said so. Importing by
+        -- path is not built (smucclaw/l4-ide#1036; the parked draft
+        -- legalese/l4-ide#748 builds it, and would replace this warning). A
+        -- Warning, not an Error, so a flat upload that relies on the cut
+        -- still checks and deploys. It is raised here only:
+        -- 'GetMixfixRegistry', 'GetImportEdges' and 'unresolvedImports' read
+        -- the same IMPORT and would repeat it. It is raised whether or not the
+        -- shortened name resolves, and the not-found error beside it is
+        -- unchanged. The message does not say the folder is skipped: for
+        -- `./helpers` the folder is the importer's own, which the search
+        -- covers anyway. Only a folder is reported; an extension or a dot
+        -- that 'takeBaseName' also drops is not, and neither is a name that
+        -- ends in a folder separator, which shortens to nothing and gets only
+        -- the not-found error. Decided by Claude 2026-12-04, pending Meng's
+        -- review, as are the code and the wording.
+        folderIgnoredDiagnostic :: Maybe SrcRange -> Name -> String -> [FileDiagnostic]
+        folderIgnoredDiagnostic range n modName =
+          [ mkSimpleFileDiagnostic uri Diagnostic
+              { _range = srcSpanToLspRange (fromSrcRange <$> range)
+              , _severity = Just LSP.DiagnosticSeverity_Warning
+              , _code = diagnosticCode "import/folder-ignored"
+              , _codeDescription = diagnosticCodeDescription "import/folder-ignored"
+              , _source = Just "import"
+              , _message = Text.unlines
+                  [ "This IMPORT is read as `" <> m <> "`: L4 ignores the folder `" <> Text.pack (takeDirectory written) <> "` in front of the module name, and looks for `" <> m <> "` where it looks for any module."
+                  , "Importing from a folder is not built yet."
+                  , "Write the IMPORT with the module name alone, `" <> m <> "`, and keep `" <> m <> ".l4` in the project's root folder or beside the importing file."
+                  ]
+              , _tags = Nothing
+              , _relatedInformation = Nothing
+              , _data_ = Nothing
+              }
+          | takeFileName written /= written
+          , not (null modName)
+          ]
+          where
+            written = Text.unpack (rawNameToText (rawName n))
+            m = Text.pack modName
 
 
     prog <- use_ GetParsedAst uri
@@ -2144,7 +2186,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         }
 
     evalLazyResultToDiagnostic :: EvaluateLazy.EvalDirectiveResult -> Diagnostic
-    evalLazyResultToDiagnostic r@(EvaluateLazy.MkEvalDirectiveResult range res _mtrace _ledger _notes _ _) = do
+    evalLazyResultToDiagnostic r@(EvaluateLazy.MkEvalDirectiveResult range res _mtrace _ledger _notes _ _ _) = do
       Diagnostic
         { _range = srcRangeToLspRange range
         , _severity =

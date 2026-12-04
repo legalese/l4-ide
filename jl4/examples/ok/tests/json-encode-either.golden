@@ -1,15 +1,41 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-json-encode-either.l4:8:1-26:
-  "{\"LEFT\":1}"
-json-encode-either.l4:9:1-36:
-  "{\"RIGHT\":\"approved\"}"
-json-encode-either.l4:10:1-36:
-  "{\"LEFT\":[1,2]}"
-json-encode-either.l4:11:1-34:
-  "{\"RIGHT\":3}"
-json-encode-either.l4:12:1-63:
-  "[{\"LEFT\":\"missing document\"},{\"RIGHT\":250}]"
-json-encode-either.l4:13:1-74:
-  "{\"applicant\":\"Kim\",\"outcome\":{\"RIGHT\":250}}"
+json-encode-either.l4:11:1-26:
+  "{\"LEFT\":[1]}"
+json-encode-either.l4:12:1-36:
+  "{\"RIGHT\":[\"approved\"]}"
+json-encode-either.l4:13:1-36:
+  "{\"LEFT\":[[1,2]]}"
+json-encode-either.l4:14:1-34:
+  "{\"RIGHT\":[3]}"
+json-encode-either.l4:15:1-63:
+  "[{\"LEFT\":[\"missing document\"]},{\"RIGHT\":[250]}]"
+json-encode-either.l4:16:1-74:
+  "{\"applicant\":\"Kim\",\"outcome\":{\"RIGHT\":[250]}}"
+json-encode-either.l4:23:1-57:
+  assertion satisfied
+json-encode-either.l4:24:1-85:
+  assertion satisfied
+json-encode-either.l4:30:1-78:
+  assertion satisfied
+json-encode-either.l4:33:1-36:
+  "{\"RIGHT\":[{\"LEFT\":[\"a\"]}]}"
+json-encode-either.l4:39:1-58:
+  assertion satisfied
+json-encode-either.l4:40:1-78:
+  assertion satisfied
+json-encode-either.l4:43:1-33:
+  "{\"RIGHT\":[null]}"
+json-encode-either.l4:49:1-71:
+  assertion satisfied
+json-encode-either.l4:50:1-73:
+  assertion satisfied
+json-encode-either.l4:57:1-158:
+  assertion satisfied
+json-encode-either.l4:63:1-132:
+  assertion satisfied
+json-encode-either.l4:70:1-41:
+  RIGHT OF (RIGHT OF 5)
+json-encode-either.l4:71:1-39:
+  Could not decode {"RIGHT":5} as EITHER OF STRING, NUMBER: an EITHER is written as an object with one key, LEFT or RIGHT, holding an array of one value: {"LEFT": [value]} or {"RIGHT": [value]}.

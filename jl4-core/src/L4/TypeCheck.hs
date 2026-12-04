@@ -182,6 +182,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , onJoinLine = False
+    , datedTraceList = False
     , inGuard = False
     , inOwnSlots = False
     , moduleUri
@@ -883,8 +884,8 @@ withExtraMixfix mixfixAdds =
     -- positional match: 'mixfixRegistry' is a duplicated field name, so a
     -- record update here would be ambiguous under DuplicateRecordFields
     updateMixfix :: MixfixRegistry -> CheckEnv -> CheckEnv
-    updateMixfix adds (MkCheckEnv a b c d e f g reg cf sb sd idf ir ne eo jl ig os h i lb apos uo) =
-      MkCheckEnv a b c d e f g (unionMixfixRegistry adds reg) cf sb sd idf ir ne eo jl ig os h i lb apos uo
+    updateMixfix adds (MkCheckEnv a b c d e f g reg cf sb sd idf ir ne eo jl dt ig os h i lb apos uo) =
+      MkCheckEnv a b c d e f g (unionMixfixRegistry adds reg) cf sb sd idf ir ne eo jl dt ig os h i lb apos uo
 
 -- | Make the input defaults of a @WHERE@ or @LET@'s own rules visible to the
 -- expression the bindings scope over, which is checked after the bindings'
@@ -1550,8 +1551,37 @@ inferDirective (Contract ann e t evs) = errorContext (WhileCheckingExpression e)
   let contractT = contract partyT actionT
       eventT = event partyT actionT
   re <- prune $ checkExpr ExpectRegulativeContractContext e contractT
-  rt <- prune $ checkExpr ExpectRegulativeTimestampContext t number
-  revs <- traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
+  -- A trace is DATED when its start is a DATE (Time Units card U4, accepted
+  -- by Meng 2026-12-02, condition 1). A start that checks as a NUMBER is a
+  -- number trace, exactly as before, even if it would also check as a DATE.
+  -- A start that checks as neither is broken. Its trace is read as dated
+  -- when it has events and every one of them checks as dated, so that the
+  -- one error is the start's own; otherwise it is checked as a NUMBER, so its
+  -- error is the one it always was. (Review of U4: a typo inside a DATE
+  -- start was also reported once for each stamp, as a NUMBER expected, and
+  -- named NUMBER for the start; decided by Claude 2026-12-03, pending Meng's
+  -- review.)
+  startIsNumber <- speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t number))
+  startIsDate <- if startIsNumber
+    then pure False
+    else speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t date))
+  dated <- if
+    | startIsNumber -> pure False
+    | startIsDate   -> pure True
+    | null evs      -> pure False
+    | otherwise     -> speculate $ local (\ env -> env {datedTraceList = True}) $
+        True <$ traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
+  rt <- if dated
+    -- the start's own node records that the trace is dated: the evaluator,
+    -- `l4 lts` and `l4 explore` read it there ('L4.Instant.isDatedStart')
+    then setAnnResolvedType date Nothing =<< prune (checkExpr ExpectRegulativeTimestampContext t date)
+    else prune $ checkExpr ExpectRegulativeTimestampContext t number
+  -- On a dated trace each event written here, and each WAITUNTIL, is stamped
+  -- with a DATE ('datedTraceList'); an event value built elsewhere keeps its
+  -- NUMBER stamp and is not checked against the start: that hole stays open
+  -- until EVENT is re-typed (T1).
+  revs <- local (\ env -> env {datedTraceList = dated}) $
+    traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
   -- a stamp that is not a whole number is used as written; what is worth
   -- saying is what @l4 explore@ does not do with it. The start, @rt@, is
   -- left out on purpose: the explorer reads it (see 'fractionalTraceStamp')
@@ -4673,7 +4703,7 @@ inferFlatApp argContext preambleErr ann n es = do
             -- one-success fallback skip unsound; force the fallback then.
             let preambleDiag = preambleErr || isJust mMixfixError
             resolveTermFiltered preambleDiag (const True) viab actualFuncName \ (rn, pt) -> do
-              t <- instantiate pt
+              t <- datedWaitUntil rn =<< instantiate pt
               (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t actualArgs
               let finalAnn = if needsAnnoRebuild
                              then rebuildMixfixAppAnno ann actualFuncName actualArgs
@@ -5884,6 +5914,17 @@ isPrimitiveType ty = case ty of
     getUnique tyRef `elem` [numberUnique, stringUnique, dateUnique]
   _ -> False
 
+-- | @WAITUNTIL@ takes a DATE where it is written in the events of a dated
+-- trace ('datedTraceList', Time Units U4), and a NUMBER everywhere else, as
+-- its declared type says ('L4.TypeCheck.Environment.waitUntilInfo').
+datedWaitUntil :: Resolved -> Type' Resolved -> Check (Type' Resolved)
+datedWaitUntil rn t = do
+  dated <- asks (.datedTraceList)
+  pure case t of
+    Fun a [MkOptionallyNamedType oa argName _] res
+      | dated, getUnique rn == waitUntilUnique -> Fun a [MkOptionallyNamedType oa argName date] res
+    _ -> t
+
 inferEvent :: Event Name -> Check (Event Resolved, Type' Resolved)
 inferEvent (MkEvent ann party action timestamp atFirst) = do
   partyT <- fresh (NormalName "party")
@@ -5894,7 +5935,11 @@ inferEvent (MkEvent ann party action timestamp atFirst) = do
   -- @PARTY Drinker DOES eat@ event is rejected even though the union contract
   -- type accepts it. This is what makes cross-actor /driving/ actor-correct.
   checkRegulativeActorAgreement partyT party' (Just action')
-  timestamp' <- checkExpr ExpectRegulativeTimestampContext timestamp number
+  -- on a dated trace's own event list, the stamp is a DATE (Time Units U4)
+  dated <- asks (.datedTraceList)
+  timestamp' <- if dated
+    then checkExpr ExpectDatedTraceStampContext timestamp date
+    else checkExpr ExpectRegulativeTimestampContext timestamp number
   pure (MkEvent ann party' action' timestamp' atFirst, event partyT actionT)
 
 -- | The goal here is to not just infer the type of the named application,
@@ -10435,6 +10480,10 @@ prettyTypeMismatch ExpectRegulativeContractContext expected given =
   standardTypeMismatch [ "The contract passed to a TRACE directive is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeTimestampContext expected given =
   standardTypeMismatch [ "The timestamp passed to an event in a TRACE directive is expected to be of type" ] expected given
+prettyTypeMismatch ExpectDatedTraceStampContext expected given =
+  standardTypeMismatch
+    [ "This #TRACE starts at a DATE, so each time written in its events, and each WAITUNTIL, is a DATE too."
+    , "The time here is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeEventContext expected given =
   standardTypeMismatch [ "The event expr passed to a TRACE directive is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeProvidedContext expected given =

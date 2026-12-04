@@ -333,6 +333,9 @@ application's employee's nationality
 
 This is the ONLY form of field access. No `.field`, no `->`, no `[]`.
 
+A chain associates to the left: `accused's intent's alarm` is `(accused's intent)'s alarm`.
+A diagram prints those brackets in a box's label; naming the inner record in a `WHERE` removes them (see "Split every list inside a phrase" in [drafting-patterns.md](drafting-patterns.md)).
+
 ---
 
 ## `AKA` aliases

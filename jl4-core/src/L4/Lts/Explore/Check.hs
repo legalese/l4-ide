@@ -136,6 +136,8 @@ import L4.Print (prettyLayout)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
 import L4.Utils.Ratio (prettyRatio)
+import L4.Instant (isDatedStart, serialToUTCTime)
+import qualified Data.Time as Time
 
 ----------------------------------------------------------------------------
 -- What is asked
@@ -624,12 +626,40 @@ incompleteText cv = Text.intercalate "; " $ filter (not . Text.null)
 -- | The path as runnable source: a @#TRACE@ of the start with the path's
 -- events, preceded by a comment saying what it shows. Pasted into the file
 -- explored, @l4 run@ replays it (§5.4).
+--
+-- A dated trace (Time Units U4) is explored on day serials, so its path's
+-- stamps are serials, which its own start refuses. Pasted back, each stamp
+-- is written as the DATE it stands for, @DATE_FROM_DMY d m y@, a builtin, so
+-- the trace needs no import and checks as a dated trace (decided by Claude
+-- 2026-12-03, pending Meng's review). A stamp with a time of day cannot be a
+-- DATE; a path with one is written on the number scale instead, from the
+-- start's serial, which replays the same run.
 traceText :: Start -> Text -> [Expr Resolved] -> Text
 traceText start comment events = Text.unlines $
   [ "-- " <> comment
-  , "#TRACE " <> operand start.stContract <> " AT " <> operand start.stAt <> " WITH" ]
-  <> [ "    " <> eventText e | e <- events ]
+  , "#TRACE " <> operand start.stContract <> " AT " <> operand at <> " WITH" ]
+  <> [ "    " <> eventText e | e <- events' ]
   where
+    (at, events') = case start.stClock of
+      Just clock | isDatedStart start.stAt ->
+        if all wholeDay (mapMaybe stampOf events)
+          then (start.stAt, map (onStamp asDate) events)
+          else (Lit emptyAnno (NumericLit emptyAnno clock), events)
+      _ -> (start.stAt, events)
+    wholeDay r = r == fromInteger (floor r)
+    stampOf = \ case
+      Event _ (MkEvent _ _ _ (Lit _ (NumericLit _ r)) _) -> Just r
+      App _ f [Lit _ (NumericLit _ r)] | getUnique f == TypeCheck.waitUntilUnique -> Just r
+      _ -> Nothing
+    onStamp g = \ case
+      Event a (MkEvent b p act (Lit _ (NumericLit _ r)) atFirst) -> Event a (MkEvent b p act (g r) atFirst)
+      App a f [Lit _ (NumericLit _ r)] | getUnique f == TypeCheck.waitUntilUnique -> App a f [g r]
+      e -> e
+    asDate r =
+      let (y, m, d) = Time.toGregorian (Time.utctDay (serialToUTCTime r))
+          num :: Integer -> Expr Resolved
+          num = Lit emptyAnno . NumericLit emptyAnno . fromInteger
+      in App emptyAnno TypeCheck.dateFromDMYRef [num (toInteger d), num (toInteger m), num y]
     -- an event of a party is written as it prints; any other event (the
     -- tick, a WAITUNTIL) in brackets, as an authored trace writes it
     eventText e = case e of

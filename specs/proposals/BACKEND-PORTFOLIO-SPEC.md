@@ -212,10 +212,10 @@ Everything already landed here stays.
 **The enterprise edition, built when the private repository `legalese/l4-verify` is present:** every verification backend not built on 2026-10-30 (Promela/Spin, Alloy, Maude, Lean, F\*, a cvc5 cross-check mode of `l4 prove` (not built; the community fallback is not it), the Model Checking Contest tools, Apalache and TAPAAL runs), and the product layer: running every installed checker on a user's rules and comparing verdicts, counterexample explanation for lawyers, LLM-in-the-loop formalisation, capability comparisons, and any hosted service.
 The design documents and user documentation for enterprise features live in `l4-verify`, not in this repository's public `specs/` and `doc/`.
 
-**Mechanism** (proposed, not landed, except that the repository now exists: on 2026-12-02 `cabal.project` has no `optional-packages:` and #780, the draft that adds the extension hook, is open; the private `legalese/l4-verify` was created on 2026-10-30 and holds `l4-verify.cabal` and an executable `l4-ee`):
+**Mechanism** (items 1 and 2 landed on 2026-12-03 UTC with legalese/l4-ide#923, the carry of #780, merged as 0dd4bfd8d. Items 3 and 4 are written, on the other side, but neither has yet built against what landed: the private `legalese/l4-verify`, created on 2026-10-30, holds `l4-verify.cabal`, an executable `l4-ee` that is `mainWith` the enterprise extensions with the edition `enterprise` (item 3; shipping it as `l4` in a distribution is not built), and a workflow that builds `l4-ee` against the head of `unstable` every 12 hours (item 4). Until #923 merged on 2026-12-03, that build could not succeed, because `unstable` had no `library l4-cli` for it to link; whether `l4-ee` builds against 0dd4bfd8d is not measured here. Until that merge this line read: on 2026-12-02 `cabal.project` has no `optional-packages:` and #780, the draft that adds the extension hook, is open):
 
-1. `l4`'s command table moves from the `l4` executable's private modules (`jl4/app/L4/Cli/*`, today `other-modules` of `executable l4` in `jl4/jl4.cabal`) into a library with an extension hook, so another package can add verbs and `--emit` targets. The community `l4` is that library with no extensions.
-2. `cabal.project` gains `optional-packages:` pointing at a gitignored clone of `l4-verify` (the way `etc/go/` holds `l4-pipeline`, `.gitignore:85`, except that `etc/go/` is not built: no tracked build file names it). Measured 2026-10-30 with cabal-install 3.16.0.0 on a two-package scratch project: with the directory absent the plan has only the base package and no error; with it present the plan adds the optional package and its executable.
+1. `l4`'s command table moves from the `l4` executable's private modules (`jl4/app/L4/Cli/*`, until #923 `other-modules` of `executable l4` in `jl4/jl4.cabal`) into a library with an extension hook, so another package can add verbs and `--emit` targets. The community `l4` is that library with no extensions. **Landed:** the public sublibrary `l4-cli` of `jl4` (`jl4/jl4.cabal:35-37`), whose `L4.Cli.Extensions` (`jl4/app/L4/Cli/Extensions.hs`) says what an extension can add; `executable l4` is `mainWith noExtensions` (`jl4/l4/Main.hs:10`).
+2. `cabal.project` gains `optional-packages:` pointing at a gitignored clone of `l4-verify` (the way `etc/go/` holds `l4-pipeline`, `.gitignore:85`, except that `etc/go/` is not built: no tracked build file names it). Measured 2026-10-30 with cabal-install 3.16.0.0 on a two-package scratch project: with the directory absent the plan has only the base package and no error; with it present the plan adds the optional package and its executable. **Landed:** `optional-packages: etc/verify/*.cabal` (`cabal.project:16`), with `/etc/verify/` gitignored (`.gitignore:90`); `AGENTS.md` says how a contributor uses it and how to recover when a package there breaks every cabal command.
 3. `l4-verify` provides an executable `l4-ee` (community commands plus its own), shipped as `l4` in the enterprise distribution; `l4 --version` names the edition.
 4. Because the enterprise code uses jl4-core internals that have no stable API, a refactor here can break the enterprise build while this repository's CI stays green. So `l4-verify`'s CI builds against every `unstable` head of this repository; that failure is otherwise silent from this side.
 
@@ -459,10 +459,11 @@ sign-off from both sides' specs in their next revision.
 
 - **Docs-only spec PRs are parallel-safe** and should stay docs-only (the three bridge specs and
   this document all are).
-- **Implementation hotspots:** `jl4/app/Main.hs` (verb table), `jl4.cabal`/`jl4-core.cabal`
+- **Implementation hotspots:** `jl4/app/L4/Cli/Main.hs` (verb table; it was `jl4/app/Main.hs` before the CLI extension hook), `jl4.cabal`/`jl4-core.cabal`
   (module lists), shared golden directories. The footprint is named precisely (per the
   DocAssemble M1 measurement, 2026-08-16): the **OpenFisca five-edit shape** — Main.hs import,
-  `Command` constructor, subparser entry, dispatch arm, `jl4.cabal` other-modules — plus three
+  `Command` constructor, subparser entry, dispatch arm, `jl4.cabal` other-modules (now the
+  `exposed-modules` of `library l4-cli`) — plus three
   `exposed-modules` lines in `jl4-core.cabal`. Every bridge touches the same lines; conflicts are
   trivial and named in advance, and the second and third implementers should expect exactly these
   on rebase. First two implementation PRs: sequence through the

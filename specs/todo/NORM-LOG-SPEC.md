@@ -8,7 +8,8 @@
 > N12 says they are re-posed in the PR that lands N10's goal A; that goal has landed for `RAND` only (next paragraph), so the re-posing is still owed.
 > What `unstable` has of this: N10's goal A for a `RAND` and for the members of an `UPON EACH` fork, with a run-time refusal of a read that the operands' order would decide, and N19's check of two sides' records of one cell (legalese/l4-ide#827, merged 2026-11-13, for smucclaw/l4-ide#1069).
 > It is not the whole of N10's A, N17–N19 or N20 (§6.1 N10 says what is left).
-> Draft legalese/l4-ide#753 (head `57c285d1c`) is another implementation of the `RAND` slice; it is open, it was never merged, and its code is not what is on `unstable`.
+> Draft legalese/l4-ide#753 (head `57c285d1c`) is another implementation of the `RAND` slice; it was never merged, and its code is not what is on `unstable`.
+> Meng ruled on 2026-12-04 that it be closed and its branch `lang/lockstep` kept (§6.1, "Draft #753"); whether the pull request is closed is for `gh pr view 753`, not for this sentence.
 > P1 adds the norm entries and the ledger that holds them, and nothing that reads them: it has no syntax, no CLI flag and no printed output unless `EvalConfig.normLog` is set, which only tests set (§6.3).
 > Nothing else is built: no fate read, no spelling of the contract-clock name (N4), no `EFFECTIVE` on a write (N15), no run note for a backdated write (N16), and the ledger read cache is still not keyed on the ledger's version (N12, option D; smucclaw/l4-ide#1034 is open).
 > The build is planned in eight phases, each ending at a green gate and a review before the next (decided by Claude 2026-11-22, pending Meng's review): P1 the fates writer into its own ledger (N1–N3, N5–N8; N7's rule (3) waits for N12's instants), P2 the read side and the contract-clock name (N4), P3 N13's outstanding counts, N16's run note and N18's tagging (the tag has no setter until P5), P4 the how-to page and the waiver tutorial (N5's note, N9), then P5 N17's `ROR` and barrier members in step (it sets N18's tag), P6 N19's snapshot rule and N20's settle-first round with the backward-stamp note, P7 N15's `EFFECTIVE` as its own change, and P8 N12's option D (the cache; smucclaw/l4-ide#1034). P7 and P8 depend on nothing before them.
@@ -473,6 +474,15 @@ Record it as an amendment to N10 in `NORM-LOG-SPEC.md` §6.1.
 _Options not taken, as the card printed them:_
 **B:** sort every stream by stamp, `WAIT UNTIL` and computed stamps included, and unrule B outright; `nonmono.l4`'s first trace changes from BREACHED to FULFILLED, and a late report can no longer be written.
 **C:** refuse a stream whose stamps go backwards, and unrule B outright; traces that run today are rejected.
+
+**Draft #753 — ANSWERED 2026-12-04 (option A): close it; #827's build stays and #753's branch is kept.**
+Bench card N753 on "Balls in Court" (https://claude.ai/artifact/AwhqqAi3H2G2DoH1jkihzn, collection `gm-court-1203`), marked accept, option A, at 2026-12-04 12:37:06Z; Meng's note: none.
+Option A as the card printed it (version 34, read from the rulings board's record of that bench): "close #753, keeping its branch `lang/lockstep`, which confirms #827's design"; option B was to keep #753 open until Meng had looked at the choice between the two builds.
+_Not part of the ruling; decided by Claude 2026-12-02 (Norm-Log), pending Meng's review:_ the kept branch is for P6.
+Three of its fixtures in `jl4/examples/ok/lockstep`, `library-t4`, `settle-idle-tick` and `settle-two-lests`, are P6's acceptance targets, because the installed `l4` stopped each with a refusal, which is the case N20's settle-first round answers: a read that depends on operand order for the first two (N10's option B), and two sides' records of one cell out of time order for the third (N19's check, as built in #827).
+Nine more, `arming-drift`, `arming-read-p3b`, `breached-side`, `dinner-roll-alice-bob`, `dinner-roll-bob-alice`, `menu-fork`, `nested-continuation`, `own-write` and `party-scope`, are regression fixtures; the installed `l4` gave their expected answers.
+Its other three, `barrier-island`, `barrier-island-2` and `ror-island`, pin the answers of an `ROR` or a barrier member run after its sibling, which N17 (option B) overturns when P5 puts them in step, and are not wanted.
+Measured 2026-12-02 with the installed `l4` (a development build whose commit was not recorded), not with `unstable` at a SHA: each fixture's result text and ledger entries were compared with #753's own golden after removing stamps, the `Message:` prefix and the `NOTIFY`/`RECORD` label of a ledger entry; 12 of the 15 agreed, and the 3 above stopped with the refusals.
 
 **N11 — ANSWERED 2026-10-11 (word GOLDFISH): the norm log is per evaluation, and a resumable residual must carry the whole ledger.**
 Bench card N11; Meng's note: none.
