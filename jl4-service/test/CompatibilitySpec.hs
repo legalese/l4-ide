@@ -429,14 +429,14 @@ defaultChangesSpec = describe "Compatibility.detectDefaultChanges" do
     -- A deployment restarted and not yet compiled is compared from its cached
     -- metadata, which is JSON: the default NOTHING is `"default": null` there.
     it "reports a change from NOTHING read back from the metadata cache" do
-      let summary = FunctionSummary "f" "" (ps [("m", withDefault Aeson.Null (prim "number"))] []) "BOOLEAN" Nothing Nothing False Nothing
+      let summary = FunctionSummary "f" "" (ps [("m", withDefault Aeson.Null (prim "number"))] []) "BOOLEAN" Nothing Nothing Nothing
           cached = Aeson.decode (Aeson.encode summary) :: Maybe FunctionSummary
           new = ifaceWith [("m", withDefault (Aeson.Number 1) (prim "number"))]
       fmap (\c -> detectDefaultChanges [ifaceFromSummary c] [new]) cached
         `shouldBe` Just [DefaultChange "f" "m" Aeson.Null (Aeson.Number 1)]
 
     it "treats a cached summary with no default key as unknown, not as a change" do
-      let summary = FunctionSummary "f" "" (ps [("m", prim "number")] []) "BOOLEAN" Nothing Nothing False Nothing
+      let summary = FunctionSummary "f" "" (ps [("m", prim "number")] []) "BOOLEAN" Nothing Nothing Nothing
           cached = Aeson.decode (Aeson.encode summary) :: Maybe FunctionSummary
           new = ifaceWith [("m", withDefault (Aeson.Number 1) (prim "number"))]
       fmap (\c -> detectDefaultChanges [ifaceFromSummary c] [new]) cached `shouldBe` Just []

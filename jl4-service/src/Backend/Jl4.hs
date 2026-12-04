@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, evaluateWithCompiledDeontic, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -44,7 +44,7 @@ import qualified Data.Set as Set
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 
 import Backend.Api
-import Backend.CodeGen (generateEvalWrapper, generateDeonticEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..), stringConversionFn)
+import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..), stringConversionFn)
 import L4.Export (AssumeRewrite(..), extractAssumeParamResolveds, rewriteModuleAssumes)
 import L4.Export.Shape (recordLikeConstructor)
 import L4.Discharge (Binder (..), sectionBinders)
@@ -963,13 +963,8 @@ buildFunctionCallExpr funName args =
 -- type. The test is conservative: the direct path could express some of
 -- these (a @null@ in a MAYBE slot is NOTHING in 'fnLiteralToExprTyped'), but
 -- not all. It handles everything else, records, enums and lists included.
--- A DEONTIC function, and a module that did not precompile, take the wrapper
--- path whatever this says ('evaluateWithCompiledDeontic', 'createFunction').
--- A DEONTIC function takes it on every surface: @/evaluation@, MCP and batch
--- all replay its trace through 'DeonticTrace.runDeonticLimited', and none of
--- them calls it through 'evaluateWithCompiled', which has no trace to give it
--- (MCP and batch used to, and answered the initial obligation whatever the
--- trace).
+-- A module that did not precompile takes the wrapper path whatever this says
+-- ('createFunction').
 --
 -- A 'Nothing' does not take it. That is a parameter left out, a top-level
 -- @null@ on the single evaluation endpoint, which 'FnArguments' decodes as a
@@ -1082,8 +1077,6 @@ requestEvalConfig policy presumption viaWrapper = do
 -- (smucclaw/l4-ide#1021). Read as a key with no value, it is T3's @null@: an
 -- input that is not a MAYBE is refused, naming it, and never takes its
 -- default ('L4.Presumption.fillDecision', 'RefuseNull'); a MAYBE takes NOTHING.
--- A DEONTIC function takes the wrapper path on every surface and decodes both
--- the same way, so it does not come through here.
 topLevelNull :: (Text, Maybe FnLiteral) -> (Text, Maybe FnLiteral)
 topLevelNull (name, Just FnUnknown) = (name, Nothing)
 topLevelNull param = param
@@ -1176,9 +1169,9 @@ refuseTopLevelNulls presumption compiled inputMap =
           [fillDecision (presumption == PresumeSoft) (isJust (stripMaybe (expandSyn mi ty))) (Map.lookup name defaults) (suppliedIn inputMap name)]
       ]
 
--- | How the wrapper path decodes one request, decided once for the three
--- places that build a wrapper ('evaluateWithWrapper', the deontic one, and
--- 'createFunction''s fallback).
+-- | How the wrapper path decodes one request, decided once for the two
+-- places that build a wrapper ('evaluateWithWrapper' and 'createFunction''s
+-- fallback).
 data WrapperPlan = WrapperPlan
   { wpBinders   :: [(Text, Type' Resolved)]
     -- ^ the section GIVENs the wrapper still supplies with @WITH@
@@ -1266,9 +1259,8 @@ wrapperPresumed plan =
 --   decoder fills the field from that copy, so the range is of the generated
 --   text; it is replaced by the range of the author's own default
 --   ('inputDefaults');
--- * the module under evaluation is named for the wrapper, which for a deontic
---   function is the function's name and not the author's file; a range in it
---   is put back in the module the function was compiled from. Its lines are the
+-- * a range in the module under evaluation, which is named for the wrapper, is
+--   put back in the module the function was compiled from. Its lines are the
 --   author's, because the directives filtered from the source leave blank lines
 --   ('filterIdeDirectivesText').
 --
@@ -1326,140 +1318,6 @@ checkWireForms compiled params =
       v <- mVal
       err <- wireFormError mi ty v
       pure (label <> ": " <> err)
-
--- | Evaluate a deontic function with startTime and events via EVALTRACE wrapper.
--- Always uses the wrapper path since events need to go through L4 typechecking.
-evaluateWithCompiledDeontic
-  :: FilePath
-  -> FunctionDeclaration
-  -> CompiledModule
-  -> Text  -- ^ Original source text
-  -> ModuleContext  -- ^ Module context for IMPORT resolution
-  -> [(Text, Maybe FnLiteral)]
-  -> Scientific.Scientific   -- ^ Start time for contract simulation
-  -> [TraceEvent]             -- ^ Events to replay
-  -> Maybe Text               -- ^ Party type name (for formatting events)
-  -> Maybe Text               -- ^ Action type name (for formatting events)
-  -> TraceLevel
-  -> Bool
-  -> Presumption
-  -> ExceptT EvaluatorError IO ResponseWithReason
-evaluateWithCompiledDeontic filepath fnDecl compiled sourceText modContext params startTime traceEvents mPartyType mActionType traceLevel includeGraphViz presumption = do
-  let givenParamTypes = extractParamTypes compiled.compiledDecide
-      (binderParamTypes0, assumeParamTypes) = splitAssumeParams compiled.compiledModule compiled.compiledDecide
-      plan = wrapperPlan presumption compiled.compiledModule compiled.compiledDecide params
-               (givenParamTypes, binderParamTypes0, assumeParamTypes)
-
-  refuseUnknownArguments presumption
-    (inputDefaults compiled.compiledModule compiled.compiledDecide)
-    (inputNames compiled.compiledModule compiled.compiledDecide) params
-
-  refuseEventRecordGaps (buildModuleInfo compiled.compiledAllDeclares) mPartyType mActionType traceEvents
-
-  checkWireForms compiled params
-
-  -- Convert input parameters to JSON
-  inputJson <- paramsToJson (todateReadable (givenParamTypes <> assumeParamTypes) plan.wpArguments)
-
-  -- Generate deontic wrapper code with EVALTRACE
-  genCode <- case generateDeonticEvalWrapper fnDecl.name givenParamTypes plan.wpBinders assumeParamTypes plan.wpFields inputJson startTime traceEvents mPartyType mActionType traceLevel of
-    Left err -> throwError $ InterpreterError err
-    Right gc -> pure gc
-
-  -- Evaluate the wrapper in the context of the precompiled module
-  (errs, mEvalRes) <- liftIO $ evaluateWrapperInContext presumption filepath genCode.generatedWrapper sourceText modContext
-
-  -- Handle result
-  case mEvalRes of
-    Nothing -> throwError $ InterpreterError (mconcat errs)
-    Just [r@Eval.MkEvalDirectiveResult{result}] ->
-      handleEvalResult compiled.compiledEntityInfo result (wrapperTrace compiled.compiledModule compiled.compiledDecide r) fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz compiled.compiledModule
-        (wrapperPresumed plan r.presumed)
-    Just [] -> throwError $ InterpreterError "L4: No #EVAL found in the program."
-    Just _xs -> throwError $ InterpreterError "L4: More than ONE #EVAL found in the program."
-
--- | Refuse an event whose party or action record leaves out a field that has a
--- @TYPICALLY@ default (W5, T4b; review silent F2, 2026-10-03).
---
--- The wrapper turns each event's record into SOURCE
--- (@`event party 0` MEANS Driver WITH name IS "Alice"@, 'Backend.CodeGen.prepareEvents'),
--- and since W5 the checker fills a field a construction leaves out from its
--- @TYPICALLY@. That would make a request's own record take a default the request
--- could have supplied, under @"presumption": "hard"@ as well, and list it as a
--- default "no request could supply": the answer changes (the event no longer
--- matches the party it names) and the switch that exists to withdraw such
--- defaults does nothing. Before W5 the omission failed to check, loudly.
---
--- So an event's record keeps what it always had: every field is written. A
--- record nested inside it is generated as source too, and is held to the same
--- (review rulings R2-2). The request's arguments are not affected, because
--- their records are decoded from JSON, where the switch applies.
---
--- This is a stop-gap and not T1's reading: T1 says a field absent in JSON takes
--- its default under soft and is refused under hard. The record here is written
--- as source, so a default it took would be a construction's: listed in both
--- modes under the record's name, and not withdrawn by hard. Card O4
--- (ruled 2026-10-11, option B) makes listing such a default the target and
--- keeps this refusal until the listing holds. It does not hold yet: option B
--- was built and reviewed twice, and is parked (2026-11-18; see
--- specs/todo/O4-B-EVENT-DEFAULTS-PARKED.md on the branch
--- feat/o4-b-event-defaults), so this refusal is the rule, in both modes. Not
--- built: decoding the event records as the arguments are, so that soft takes a
--- default and lists it as @events[0].party.licence@, and hard refuses it.
-refuseEventRecordGaps
-  :: Monad m
-  => ModuleInfo -> Maybe Text -> Maybe Text -> [TraceEvent] -> ExceptT EvaluatorError m ()
-refuseEventRecordGaps mi mParty mAction events =
-  unless (null gaps) $
-    throwError $ InterpreterError $ Text.intercalate "\n"
-      [ "Missing required field '" <> path <> "." <> field <> "' (" <> con <> "): "
-          <> "an event's record is part of the request, so it never takes the field's TYPICALLY default. "
-          <> "Give every field of it."
-      | (path, con, field) <- gaps
-      ]
-  where
-    -- constructor name -> its fields that have a TYPICALLY
-    defaultedFields :: Map Text [Text]
-    defaultedFields = Map.fromList
-      [ (rawNameToText (rawName (getActual ctor)), [ f | (f, _, Just _) <- fields ])
-      | (ctor, fields) <- Map.elems mi.miRecords
-      ]
-
-    gaps =
-      [ (path, con, field)
-      | (i, ev) <- zip [0 :: Int ..] events
-      , (label, mType, lit) <- [("party", mParty, ev.party), ("action", mAction, ev.action)]
-      , (path, con, given) <- recordsIn ("events[" <> Text.textShow i <> "]." <> label) mType lit
-      , field <- Map.findWithDefault [] con defaultedFields
-      , field `notElem` given
-      ]
-
-    -- Every record 'Backend.CodeGen.fnLiteralToL4ExprWithType' and
-    -- 'Backend.CodeGen.fnLiteralToL4Expr' turn into @Con WITH field IS value, ...@
-    -- in this literal, with the path the request wrote it at and the fields it
-    -- gives. With the type name known the top level is a record of that type
-    -- (any object); without it, a one-key object whose value is an object names
-    -- the constructor itself.
-    --
-    -- A record INSIDE it is generated as source too, so it fills a field it
-    -- leaves out from the field's TYPICALLY exactly as the top level would
-    -- (review rulings R2-2): the walk follows the codegen's own cases, a
-    -- constructor-keyed object, an array, or a constructor applied to one
-    -- argument, down to the leaves. Below the top level the type name is never
-    -- known, so a nested record is always constructor-keyed.
-    recordsIn :: Text -> Maybe Text -> FnLiteral -> [(Text, Text, [Text])]
-    recordsIn path (Just t) (FnObject fs@(_ : _)) = (path, t, map fst fs) : inFields path fs
-    recordsIn path Nothing  (FnObject [(c, FnObject fs)]) = (path, c, map fst fs) : inFields path fs
-    recordsIn path _        lit = nested path lit
-
-    inFields path fs = concat [ nested (path <> "." <> k) v | (k, v) <- fs ]
-
-    nested :: Text -> FnLiteral -> [(Text, Text, [Text])]
-    nested path = \case
-      FnArray xs -> concat [ nested (path <> "[" <> Text.textShow i <> "]") x | (i, x) <- zip [0 :: Int ..] xs ]
-      FnObject [(c, FnObject fs)] -> (path <> "." <> c, c, map fst fs) : inFields (path <> "." <> c) fs
-      FnObject [(c, v)] -> nested (path <> "." <> c) v
-      _ -> []
 
 -- | Direct AST evaluation (fast path), for a request with no @{}@ in it and
 -- no @null@ the decoder kept as a value ('requiresWrapperEvaluation');

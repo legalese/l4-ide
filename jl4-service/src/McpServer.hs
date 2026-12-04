@@ -18,8 +18,7 @@ import FileBrowser (searchIdentifier, searchTextWith, SearchMatch (..))
 import SearchPattern (compilePatterns, identifierSyntax, invalidPatternNote, noMatchHint, patternSyntax)
 import Logging (logInfo, logWarn)
 import L4.FunctionSchema (Parameters (..))
-import DeonticTrace (isDeonticFunction, isStrayTraceField, noTraceForOtherFunctions, runDeonticLimited, traceFromJSON)
-import Shared (collectMetadataEntries, collectDeploymentMetadata, collectRefusedExports, findRefused, refusedExportReason, jsonError, sanitizeParameters, presumptionKey, presumptionSchema, presumptionCollision, inputSanitizedTo, buildPropertyReverseMap, remapFnLiteralKeys, remapTraceKeys, sanitizeFieldNamesInText)
+import Shared (collectMetadataEntries, collectDeploymentMetadata, collectRefusedExports, findRefused, refusedExportReason, jsonError, sanitizeParameters, presumptionKey, presumptionSchema, presumptionCollision, inputSanitizedTo, buildPropertyReverseMap, remapFnLiteralKeys, sanitizeFieldNamesInText)
 import Types
 
 import Control.Monad (forM)
@@ -296,7 +295,7 @@ buildToolList vis mScope = do
       env <- ask
       listable <- fmap concat $ forM toolNames \t@(tn, deployId, fn) ->
         case presumptionCollision fn.fsParameters of
-          Just input | not fn.fsIsDeontic -> do
+          Just input -> do
             liftIO $ logWarn env.logger "MCP tool not listed: an input is named like the reserved presumption key"
               [ ("toolName", Aeson.toJSON tn)
               , ("deploymentId", Aeson.toJSON deployId)
@@ -333,26 +332,7 @@ addPresumption = \case
   v -> v
 
 mcpToolSchema :: FunctionSummary -> Aeson.Value
-mcpToolSchema fn
-  | fn.fsIsDeontic =
-      Aeson.object
-        [ "type" .= ("object" :: Text)
-        , "properties" .= Aeson.object
-            [ "arguments" .= sanitizeParameters fn.fsParameters
-            , Aeson.Key.fromText presumptionKey .= presumptionSchema
-            , "startTime" .= Aeson.object
-                [ "type" .= ("number" :: Text)
-                , "description" .= ("Start time for contract simulation" :: Text)
-                ]
-            , "events" .= Aeson.object
-                [ "type" .= ("array" :: Text)
-                , "description" .= ("Events for contract simulation (each: {party, action, at})" :: Text)
-                , "items" .= Aeson.object ["type" .= ("object" :: Text)]
-                ]
-            ]
-        , "required" .= (["arguments", "startTime", "events"] :: [Text])
-        ]
-  | otherwise = addPresumption (sanitizeParameters fn.fsParameters)
+mcpToolSchema fn = addPresumption (sanitizeParameters fn.fsParameters)
 
 fileToolDefinitions :: [Aeson.Value]
 fileToolDefinitions =
@@ -508,7 +488,7 @@ callFunctionTool vis mScope reqId toolName tasksRequested presumptionBesideArgum
   env <- ask
   entries <- collectMetadataEntries mScope
   let toolMap = Map.fromList
-        [ (tn, (deployId, fn.fsName, fn.fsParameters, fn.fsIsDeontic))
+        [ (tn, (deployId, fn.fsName, fn.fsParameters))
         | (tn, deployId, fn) <- buildToolNames entries
         ]
 
@@ -528,7 +508,7 @@ callFunctionTool vis mScope reqId toolName tasksRequested presumptionBesideArgum
           liftIO $ logWarn env.logger "MCP tool not found"
             [("toolName", Aeson.toJSON toolName)]
           pure $ jsonRpcError reqId (-32602) ("Unknown tool: " <> toolName)
-    Just (deployId, fnName, params, isDeontic) -> do
+    Just (deployId, fnName, params) -> do
       liftIO $ logInfo env.logger "MCP tool called"
         [ ("toolName", Aeson.toJSON toolName)
         , ("deploymentId", Aeson.toJSON deployId)
@@ -546,10 +526,9 @@ callFunctionTool vis mScope reqId toolName tasksRequested presumptionBesideArgum
       -- `presumption?` would be reported as 'presumption').
       let refuse msg = pure $ evalResultToToolResponse reqId Map.empty
             (Left (Text.Encoding.decodeUtf8 (LBS.toStrict (jsonError msg))))
-      case (presumptionCollision params, buildMcpCall reverseMap params isDeontic arguments) of
-        _ | presumptionBesideArguments -> refuse (presumptionBesideArgumentsMessage isDeontic)
-        (Just input, _) | not isDeontic || not (hasArgumentsObject arguments) ->
-          refuse (presumptionCollisionMessage input)
+      case (presumptionCollision params, buildMcpCall reverseMap params arguments) of
+        _ | presumptionBesideArguments -> refuse presumptionBesideArgumentsMessage
+        (Just input, _) -> refuse (presumptionCollisionMessage input)
         (_, Left msg) -> refuse msg
         (_, Right call) -> do
           let did = DeploymentId deployId
@@ -588,36 +567,19 @@ misplacedPresumption obj =
 -- | Why a call whose params carry a @presumption@ beside @arguments@ is
 -- refused, and where the key goes. A request that asked for @"hard"@ and had the
 -- key dropped would be answered soft with a success.
-presumptionBesideArgumentsMessage :: Bool -> Text
-presumptionBesideArgumentsMessage isDeontic =
+presumptionBesideArgumentsMessage :: Text
+presumptionBesideArgumentsMessage =
   "presumption was sent beside `arguments` in the request's params, where it is not read. "
-    <> "It is an argument of the tool: put it inside the call's `arguments`"
-    <> if isDeontic
-         then ", beside the rule's own `arguments`: {\"arguments\": {\"arguments\": {...}, \"presumption\": \"hard\"}}."
-         else ", with the rule's inputs: {\"arguments\": {\"presumption\": \"hard\", ...}}."
+    <> "It is an argument of the tool: put it inside the call's `arguments`, "
+    <> "with the rule's inputs: {\"arguments\": {\"presumption\": \"hard\", ...}}."
 
--- | Why a call to a flat tool with an @arguments@ wrapper is refused, and where
--- the inputs go. A flat tool's schema lists the rule's inputs at the top level.
+-- | Why a call with an @arguments@ wrapper is refused, and where the inputs go.
+-- A tool's schema lists the rule's inputs at the top level.
 strayArgumentsMessage :: Text
 strayArgumentsMessage =
   "`arguments` is not an input of this rule, so this call is refused: put the rule's inputs, "
-    <> "and `presumption` if you send it, at the top level of the call, not inside an `arguments` object "
-    <> "(that nesting is for a rule that returns a contract): {\"some input\": ..., \"presumption\": \"hard\"}."
-
--- | Why a DEONTIC call that has @presumption@ inside its @arguments@, which the
--- rule has no input of that name for, is refused: the key would be read as an
--- input the rule does not have and the request answered soft.
-presumptionInsideArgumentsMessage :: Text
-presumptionInsideArgumentsMessage =
-  "presumption is not an input of this rule, so it cannot go inside `arguments`: "
-    <> "put it beside `arguments`, among the tool's own arguments: {\"arguments\": {...}, \"presumption\": \"hard\"}."
-
--- | Whether a call carries an @arguments@ object, the shape in which a DEONTIC
--- tool reads its inputs and 'presumptionKey' is a sibling of them.
-hasArgumentsObject :: Aeson.Value -> Bool
-hasArgumentsObject = \case
-  Aeson.Object obj | Just (Aeson.Object _) <- Aeson.KeyMap.lookup "arguments" obj -> True
-  _ -> False
+    <> "and `presumption` if you send it, at the top level of the call, not inside an `arguments` object: "
+    <> "{\"some input\": ..., \"presumption\": \"hard\"}."
 
 -- | Why a call to a rule with an input named like the reserved key is refused.
 -- Where the key would be read as the switch, the input of that name could
@@ -631,108 +593,49 @@ presumptionCollisionMessage input =
     <> "Rename the input in the rule, or call the rule over HTTP, where the inputs are nested under \"arguments\"."
 
 -- | What a @tools/call@ carries once its arguments are split: the function's
--- inputs, and the trace fields a DEONTIC export is replayed against.
---
--- The trace fields are kept as the client sent them. Whether they are read
--- depends on the function ('isDeonticFunction'), which a call to a deployment
--- that is still compiling does not have yet. A call to a function that is not
--- DEONTIC carries a trace only by mistake, and is refused when it is evaluated
--- ('runMcpEvaluationIO'), with the message @/evaluation@ gives.
+-- inputs, and the presumption switch.
 data McpCall = McpCall
   { inputs    :: [(Text, Maybe FnLiteral)]
-  , startTime :: Maybe Aeson.Value
-  , events    :: Maybe Aeson.Value
   , presumption :: Presumption
   -- ^ The call's reserved @presumption@ argument ('presumptionKey'); soft when
   -- the call does not send one, as @/evaluation@ reads it.
   }
 
--- | Split a tools/call invocation into a 'McpCall'.
--- Splits deontic vs non-deontic arg layout and applies the reverse-mapping
--- from sanitized JSON keys to original L4 identifiers. The flag and the
+-- | Split a tools/call invocation into a 'McpCall', applying the
+-- reverse-mapping from sanitized JSON keys to original L4 identifiers. The
 -- function's parameters are the ones its tool was listed with
--- ('FunctionSummary.fsIsDeontic', 'FunctionSummary.fsParameters').
+-- ('FunctionSummary.fsParameters').
 --
--- For a DEONTIC tool, @tools/list@ advertises @startTime@ and @events@ twice:
--- beside @arguments@, and inside it (the function's parameters, which carry
--- them). Both places are read. When both are given the TOP-LEVEL one wins, the
--- shape the README documents and @/evaluation@ takes, where @startTime@ and
--- @events@ are siblings of @arguments@; a @null@ is a field left out, so it
--- does not shadow the other place. Whichever place they came from, they are
--- not inputs, and are not passed on as such. A DEONTIC call with no
--- @arguments@ object at all is read flat, the inputs and the trace side by
--- side, which is how a call written for a flat tool arrives.
---
--- The trace is mapped through the reverse map, as the inputs are: the schema
--- @tools/list@ gives for @events@ is the function's own, so the record fields
--- of a party or an action are advertised under their sanitized names, and the
--- call is read back under the names the rule has ('remapTraceKeys'). A name
--- that is not a sanitized one is left as it was sent, so a client that sends
--- the rule's own names is read as well. @/evaluation@ and a batch read the
--- names as sent.
---
--- A tool that is not DEONTIC is flat, and a @startTime@ or @events@ on it is
--- a trace unless the function declares an input of that name ('isStrayTraceField'),
--- in which case it is an input as any other. A stray one is not an input and is
--- kept in the 'McpCall' so that the call can be refused. An @arguments@ on it is
--- refused ('strayArgumentsMessage') unless the function declares an input of
--- that name, as the tool lists it ('inputSanitizedTo'), in which case it is an input as any other.
+-- A tool is flat: the rule's inputs are the call's arguments. An @arguments@ on
+-- it is refused ('strayArgumentsMessage') unless the function declares an input
+-- of that name, as the tool lists it ('inputSanitizedTo'), in which case it is
+-- an input as any other. Every other key is an input, @startTime@ and @events@
+-- included; they have no meaning of their own.
 --
 -- The reserved @presumption@ argument ('presumptionKey') is read on every
--- function tool and is never an input: beside @arguments@ on a DEONTIC tool, as
--- in HTTP, and among the arguments on a flat tool, where a rule with an input of
--- that name is refused before this is called ('presumptionCollision'). It is
--- @"soft"@ or @"hard"@ and anything else is refused ('Left'), naming what was
--- sent, rather than read as soft; a @null@ is a key left out, as in HTTP.
-buildMcpCall :: Map Text Text -> Parameters -> Bool -> Aeson.Value -> Either Text McpCall
-buildMcpCall reverseMap params isDeontic arguments = case arguments of
+-- function tool and is never an input; a rule with an input of that name is
+-- refused before this is called ('presumptionCollision'). It is @"soft"@ or
+-- @"hard"@ and anything else is refused ('Left'), naming what was sent, rather
+-- than read as soft; a @null@ is a key left out, as in HTTP.
+buildMcpCall :: Map Text Text -> Parameters -> Aeson.Value -> Either Text McpCall
+buildMcpCall reverseMap params arguments = case arguments of
   Aeson.Object obj -> do
-    presumption <- readPresumption (present (Aeson.Key.fromText presumptionKey) obj Aeson.KeyMap.empty)
-    -- Inside a DEONTIC tool's `arguments` the key is an input, and a rule that
-    -- has no input of that name has none to read: a hard request put there is
-    -- not read, so it is refused instead of answered soft. A null is a key left
-    -- out, here as everywhere else.
+    presumption <- readPresumption (present (Aeson.Key.fromText presumptionKey) obj)
+    -- A key called `arguments` that is not one of the rule's inputs is a
+    -- wrapper put around the inputs. It used to be dropped and the call
+    -- answered from what was left: a MAYBE read as NOTHING, a defaulted input
+    -- taking its default, with a success. It is refused, saying where the
+    -- inputs go. A null is a key left out, and a rule that has an input of that
+    -- name reads it as that input.
     case Aeson.KeyMap.lookup "arguments" obj of
-      Just (Aeson.Object argsObj)
-        | isDeontic
-        , Just notNull <- Aeson.KeyMap.lookup (Aeson.Key.fromText presumptionKey) argsObj
-        , notNull /= Aeson.Null
-        , Maybe.isNothing (presumptionCollision params) -> Left presumptionInsideArgumentsMessage
-      -- On a flat tool a key called `arguments` that is not one of the rule's
-      -- inputs is a wrapper put around the inputs, as a DEONTIC tool takes
-      -- them. It used to be dropped and the call answered from what was left:
-      -- a MAYBE read as NOTHING, a defaulted input taking its default, with a
-      -- success. It is refused, saying where the inputs go. A null is a key left
-      -- out, and a rule that has an input of that name reads it as that input.
-      Just v | not isDeontic, v /= Aeson.Null, Maybe.isNothing (inputSanitizedTo "arguments" params) -> Left strayArgumentsMessage
+      Just v | v /= Aeson.Null, Maybe.isNothing (inputSanitizedTo "arguments" params) -> Left strayArgumentsMessage
       _ -> Right ()
-    pure $ case () of
-      _ | isDeontic
-        , Just (Aeson.Object argsObj) <- Aeson.KeyMap.lookup "arguments" obj ->
-            McpCall
-              { inputs = pairs (without (traceKeys <> [ presumptionKey | Maybe.isNothing (presumptionCollision params) ]) argsObj)
-              , startTime = present "startTime" obj argsObj
-              , events = remapTraceKeys reverseMap <$> present "events" obj argsObj
-              , presumption
-              }
-        | isDeontic ->
-            McpCall
-              { inputs = pairs (without ("arguments" : presumptionKey : traceKeys) obj)
-              , startTime = present "startTime" obj Aeson.KeyMap.empty
-              , events = remapTraceKeys reverseMap <$> present "events" obj Aeson.KeyMap.empty
-              , presumption
-              }
-        | otherwise ->
-            let strays = filter (isStrayTraceField params) traceKeys
-            in McpCall
-              { inputs = pairs (without (presumptionKey : strays) obj)
-              , startTime = if "startTime" `elem` strays then present "startTime" obj Aeson.KeyMap.empty else Nothing
-              , events = if "events" `elem` strays then present "events" obj Aeson.KeyMap.empty else Nothing
-              , presumption
-              }
-  _ -> Right McpCall { inputs = [], startTime = Nothing, events = Nothing, presumption = PresumeSoft }
+    pure McpCall
+      { inputs = pairs (without [presumptionKey] obj)
+      , presumption
+      }
+  _ -> Right McpCall { inputs = [], presumption = PresumeSoft }
  where
-  traceKeys = ["startTime", "events"]
   readPresumption = \case
     Nothing -> Right PresumeSoft
     Just v -> case Aeson.Types.parseEither Aeson.parseJSON v of
@@ -745,11 +648,11 @@ buildMcpCall reverseMap params isDeontic arguments = case arguments of
     [ (Map.findWithDefault k k reverseMap, remapFnLiteralKeys reverseMap <$> parseFnLiteral v)
     | (k, v) <- kvs
     ]
-  -- the first of the two places that holds the field, with a null as absent
-  present key outer inner =
-    case [ v | Just v <- [Aeson.KeyMap.lookup key outer, Aeson.KeyMap.lookup key inner], v /= Aeson.Null ] of
-      v : _ -> Just v
-      []    -> Nothing
+  -- the field, with a null as absent
+  present key o =
+    case Aeson.KeyMap.lookup key o of
+      Just v | v /= Aeson.Null -> Just v
+      _ -> Nothing
 
 -- | Convert the synchronous evaluation result (Left err | Right resultText)
 -- into the MCP @tools/call@ JSON-RPC response shape.
@@ -806,22 +709,8 @@ runMcpEvaluation vf call = do
 -- | Run an MCP call's evaluation. The tasks worker calls it too, so it takes
 -- the options and not the request's environment.
 --
--- A DEONTIC export is replayed against the call's trace ('runDeonticLimited',
--- the path @/evaluation@ takes), and a call that carries no trace is refused as
--- @/evaluation@ refuses it, with the body of its 400, as an error result.
--- A call to any other function that carries a trace is refused the same way,
--- with @/evaluation@'s message for that. Otherwise the function is called as it
--- always was.
 runMcpEvaluationIO :: Options -> ValidatedFunction -> McpCall -> IO (Either Text Text)
-runMcpEvaluationIO cfg vf call
-  | isDeonticFunction vf =
-      case traceFromJSON call.startTime call.events of
-        Left refusal -> pure $ Left (Text.Encoding.decodeUtf8 (LBS.toStrict (jsonError refusal)))
-        Right (startTime, events) ->
-          mcpOutcome <$> runDeonticLimited cfg vf call.inputs startTime events TraceNone False call.presumption True
-  | Maybe.isJust call.startTime || Maybe.isJust call.events =
-      pure $ Left (Text.Encoding.decodeUtf8 (LBS.toStrict (jsonError noTraceForOtherFunctions)))
-  | otherwise =
+runMcpEvaluationIO cfg vf call =
       case Map.lookup JL4 vf.fnEvaluator of
         Nothing -> pure $ Left "No evaluator available"
         Just runFn ->

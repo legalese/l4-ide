@@ -27,13 +27,6 @@
 -- change of form included, in the same directions, so that the panel's
 -- warning before a redeploy says what this gate decides. A rule changed here
 -- is changed there.
--- There is one difference: the panel strips the DEONTIC envelope
--- (@startTime@, @events@) from both sides first, because the schema its
--- language server builds locally has no envelope. This check compares the
--- envelope too, so a changed party or action type (under @events@) is flagged
--- here and not there, and so is a change in how the service publishes that
--- type: a deployment that was cached by an older run and has not been loaded
--- since (@--lazy-load@) is compared against the old schema.
 --
 -- A type with a constructor that carries fields and one that carries none is
 -- a @oneOf@ of two forms, its names (a string) and its tagged constructors (an
@@ -87,8 +80,7 @@ data FnIface = FnIface
   { ifName         :: !Text
   , ifParams       :: !Parameters
   , ifReturnType   :: !Text
-  -- ^ Display name (e.g. "BOOLEAN", "DEONTIC"); a change here also
-  -- covers deontic ⇄ non-deontic (different request envelope).
+  -- ^ Display name (e.g. "BOOLEAN", "NUMBER").
   , ifReturnSchema :: !(Maybe Parameter)
   -- ^ Structured return schema. Present from the live in-memory
   -- 'Function'; 'Nothing' for cached metadata 'FunctionSummary'.

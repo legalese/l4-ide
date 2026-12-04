@@ -134,7 +134,6 @@ spec = describe "WebMCP script and MCP endpoint (property names)" do
                               , "description" Aeson..= ("" :: Text)
                               , "parameters" Aeson..= params
                               , "returnType" Aeson..= ("BOOLEAN" :: Text)
-                              , "isDeontic" Aeson..= False
                               ]
                           ]
                       ]

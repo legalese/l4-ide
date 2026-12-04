@@ -54,7 +54,6 @@ renderExplorerPageBS registry = LBS.fromStrict $ Text.Encoding.encodeUtf8 $ Text
   , "    .tag-bool { background: #e8f5e9; color: #2e7d32; }"
   , "    .tag-num { background: #e3f2fd; color: #1565c0; }"
   , "    .tag-str { background: #fce4ec; color: #c62828; }"
-  , "    .tag-deontic { background: #f3e5f5; color: #6a1b9a; }"
   , "    .tag-other { background: #f5f5f5; color: #616161; }"
   , "    .tag-status { font-size: 0.7rem; }"
   , "    .tag-ready { background: #e8f5e9; color: #2e7d32; }"
@@ -292,7 +291,7 @@ renderExplorerPageBS registry = LBS.fromStrict $ Text.Encoding.encodeUtf8 $ Text
   , "              h+='<table><thead><tr><th>Name</th><th>Return</th><th>Description</th></tr></thead><tbody>';"
   , "              fns.forEach(function(fn){"
   , "                var rt=(fn.returnType||'').toUpperCase();"
-  , "                var cls=fn.isDeontic?'tag-deontic':rt==='BOOLEAN'?'tag-bool':rt==='NUMBER'?'tag-num':rt==='STRING'?'tag-str':'tag-other';"
+  , "                var cls=rt==='BOOLEAN'?'tag-bool':rt==='NUMBER'?'tag-num':rt==='STRING'?'tag-str':'tag-other';"
   , "                h+='<tr><td>'+escH(fn.name)+'</td><td><span class=\\\"tag '+cls+'\\\">'+escH(rt)+'</span></td><td>'+escH(fn.description||'')+'</td></tr>';"
   , "              });"
   , "              h+='</tbody></table>';"
@@ -430,12 +429,9 @@ renderFileRow fe =
   <> esc (Text.intercalate ", " fe.feExports)
   <> "</td></tr>"
 
--- | Map a rule's return type to a CSS class. A rule that returns a DEONTIC is
--- told by its type ('fsIsDeontic'), not by the name its return type is shown
--- under, which is @PROVISION OF …@ when that is how the rule was written.
+-- | Map a rule's return type to a CSS class.
 tagClass :: FunctionSummary -> Text
 tagClass fs
-  | fs.fsIsDeontic  = "tag-deontic"
   | rt == "BOOLEAN" = "tag-bool"
   | rt == "NUMBER"  = "tag-num"
   | rt == "STRING"  = "tag-str"

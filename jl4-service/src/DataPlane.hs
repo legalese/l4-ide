@@ -18,7 +18,6 @@ import Servant.Multipart
 import Backend.DecisionQueryPlan (CachedDecisionQuery (ladderInfo), buildDecisionQueryCacheFromCompiled, queryPlan, QueryPlanResponse)
 import Shared (AnnotatedFunctionSummary (..), buildPropertyReverseMap, remapArguments, sanitizePropertyName)
 import Backend.Jl4 (CompiledModule (..))
-import DeonticTrace (isDeonticFunction, isStrayTraceField, noDeonticModule, noTraceForOtherFunctions, requireTrace, runDeonticLimited, traceFromJSON)
 import qualified L4.StateGraph as StateGraph
 import qualified L4.StateGraph.Dot as StateGraph
 import qualified LSP.L4.Viz.VizExpr as VizExpr
@@ -40,7 +39,6 @@ import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.DeepSeq (NFData)
 import Control.Concurrent.STM (atomically, modifyTVar', readTVarIO)
 import Control.Exception (bracket_, displayException, evaluate)
-import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (runExceptT)
 import Data.Functor ((<&>))
@@ -49,7 +47,6 @@ import Data.List (find)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import qualified Data.Maybe as Maybe
-import Data.Scientific (Scientific)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import Servant
@@ -231,7 +228,6 @@ getFunctionHandler vis deployId fnName = do
     , fsReturnType = fn.returnType
     , fsReturnSchema = fn.returnSchema
     , fsSection = Nothing
-    , fsIsDeontic = fn.isDeontic
     , fsSourceFile = sourceFile
     }
 
@@ -254,30 +250,14 @@ evalFunctionHandler vis deployId fnName mTraceHeader mTraceParam mGraphViz fnArg
   (fns, meta) <- requireDeploymentReady deployId
   vf <- requireFunction vis meta fns fnName
 
-  -- Does this function return a DEONTIC? (its type, not its parameters' names)
-  let isDeontic = isDeonticFunction vf
-
   -- Build reverse mapping so REST API accepts both hyphenated and spaced field names
   let reverseMap = buildPropertyReverseMap vf.fnImpl.parameters
       rawArgs = Map.toList fnArgs.fnArguments
       remappedArgs = remapArguments reverseMap rawArgs
       presumption = Maybe.fromMaybe PresumeSoft fnArgs.presumption
 
-  (result, allocBytes) <- case (isDeontic, fnArgs.startTime, fnArgs.events) of
-    -- Non-deontic function: reject deontic params
-    (False, Just _, _) ->
-      throwError err400 { errBody = jsonError noTraceForOtherFunctions }
-    (False, _, Just _) ->
-      throwError err400 { errBody = jsonError noTraceForOtherFunctions }
-    -- Non-deontic function: existing path
-    (False, Nothing, Nothing) ->
-      runEvaluatorFor vf fnArgs.fnEvalBackend remappedArgs Nothing mTraceHeader mTraceParam mGraphViz presumption
-    -- Deontic function: require both startTime and events, then replay them
-    (True, mStart, mEvents) -> case requireTrace mStart mEvents of
-      Left msg -> throwError err400 { errBody = jsonError msg }
-      Right (st, evts) ->
-        runDeonticEvaluatorFor vf remappedArgs st evts
-          mTraceHeader mTraceParam mGraphViz presumption
+  (result, allocBytes) <-
+    runEvaluatorFor vf fnArgs.fnEvalBackend remappedArgs Nothing mTraceHeader mTraceParam mGraphViz presumption
   case result of
     SimpleError _ -> throwEvalError allocBytes result
     _ -> pure $ addHeader allocBytes result
@@ -341,20 +321,12 @@ batchFunctionHandler vis deployId fnName mTraceHeader mTraceParam mGraphViz batc
     bracket_ (waitQSem local) (signalQSem local) $
     bracket_ (waitQSem env.batchSlots.shared) (signalQSem env.batchSlots.shared) do
       let presumption' = Maybe.fromMaybe PresumeSoft batchArgs.presumption
-          -- a startTime or events that is not an input is not passed on: a
-          -- non-null one is refused below, and a null one is a field left out
           args = remapArguments reverseMap
-            [ (k, Just v)
-            | (k, v) <- Map.toList inputCase.attributes
-            , not (isStrayTraceField vf.fnImpl.parameters k) ]
+            [ (k, Just v) | (k, v) <- Map.toList inputCase.attributes ]
       -- An exception the case raises by itself is that case's error. It must not
       -- escape 'forConcurrently', which would fail the whole batch.
       r <- trySynchronous $ runAppM env $
-        if isDeonticFunction vf
-          then runDeonticBatchCase vf reverseMap inputCase.attributes traceLevel includeGraphViz presumption'
-          else case strayTraceOfCase vf inputCase.attributes of
-            Just refusal -> pure $ Right (SimpleError (InterpreterError refusal), 0)
-            Nothing -> runEvaluatorForDirectLimited False vf Nothing args outputFilter traceLevel includeGraphViz presumption'
+        runEvaluatorForDirectLimited False vf Nothing args outputFilter traceLevel includeGraphViz presumption'
       case r of
         Left e -> do
           logError env.logger "Batch case raised an exception"
@@ -728,77 +700,10 @@ runEvaluatorForDirectLimited keepReasoning vf engine args outputFilter traceLeve
         Left err -> (SimpleError err, allocBytes)
         Right r -> (SimpleResponse r, allocBytes)
 
--- | Run deontic evaluation with EVALTRACE: @/evaluation@'s half of the shared
--- path ('runDeonticLimited'), which reports a limit hit as a 500.
-runDeonticEvaluatorFor
-  :: ValidatedFunction
-  -> [(Text, Maybe FnLiteral)]
-  -> Scientific       -- ^ Start time
-  -> [TraceEvent]     -- ^ Events
-  -> Maybe Text       -- X-L4-Trace header
-  -> Maybe TraceLevel -- ?trace= query param
-  -> Maybe Bool       -- ?graphviz= query param
-  -> Presumption
-  -> AppM (SimpleResponse, Int64)
-runDeonticEvaluatorFor vf args startTime events mTraceHeader mTraceParam mGraphViz presumption = do
-  let traceLevel = determineTraceLevel mTraceHeader mTraceParam
-      includeGraphViz = traceLevel == TraceFull && Maybe.fromMaybe False mGraphViz
-
-  when (Maybe.isNothing vf.fnCompiled) $
-    throwError err500 { errBody = jsonError noDeonticModule }
-
-  cfg <- asks (.options)
-  limited <- liftIO $ runDeonticLimited cfg vf args startTime events traceLevel includeGraphViz presumption True
-  case limited of
-    Left _ -> resourceLimitExceeded
-    Right (Left err, allocBytes) -> pure (SimpleError err, allocBytes)
-    Right (Right r, allocBytes) -> pure (SimpleResponse r, allocBytes)
-
--- | One case of a batch for a DEONTIC function: the case carries its own
--- @startTime@ and @events@ among its attributes, and the rest are the inputs.
--- A case without them is an errored case, with the refusal @/evaluation@ gives.
---
--- The trace is read from the attributes as the case arrived, before the inputs'
--- names are mapped back to the rule's: @/evaluation@ does not map the events'
--- names either, so a party that is a record reads the same in both.
--- Like any batch case, it does not write the reasoning tree, and drops it before
--- the limits force the outcome ('runDeonticLimited').
-runDeonticBatchCase
-  :: ValidatedFunction
-  -> Map Text Text
-  -> Map Text FnLiteral
-  -> TraceLevel
-  -> Bool
-  -> Presumption
-  -> AppM (Either (LimitHit, Int64) (SimpleResponse, Int64))
-runDeonticBatchCase vf reverseMap attributes traceLevel includeGraphViz presumption =
-  case traceFromJSON (Aeson.toJSON <$> Map.lookup "startTime" attributes) (Aeson.toJSON <$> Map.lookup "events" attributes) of
-    Left msg -> pure $ Right (SimpleError (InterpreterError msg), 0)
-    Right (startTime, events) -> do
-      cfg <- asks (.options)
-      let inputs = remapArguments reverseMap
-            [ (k, Just v) | (k, v) <- Map.toList attributes, k `notElem` ["startTime", "events"] ]
-      limited <- liftIO $ runDeonticLimited cfg vf inputs startTime events traceLevel includeGraphViz presumption False
-      pure $ limited <&> \(evaluationResult, allocBytes) -> case evaluationResult of
-        Left err -> (SimpleError err, allocBytes)
-        Right r -> (SimpleResponse r, allocBytes)
-
 -- | What a batch case says when evaluating it raised an exception of its own.
 -- The exception is in the service log; it is not the client's to read.
 batchCaseFailed :: Text
 batchCaseFailed = "This case could not be evaluated: the service failed on it. The other cases are answered."
-
--- | A batch case for a function that is not DEONTIC, with a trace among its
--- attributes: a @startTime@ or @events@ that is not one of the function's
--- inputs, and is not @null@. The case is an errored case with the refusal
--- @/evaluation@ gives for the same request, and the cases beside it are
--- answered. A function that declares inputs of those names reads them as inputs.
-strayTraceOfCase :: ValidatedFunction -> Map Text FnLiteral -> Maybe Text
-strayTraceOfCase vf attributes
-  | or [ isStrayTraceField vf.fnImpl.parameters k && Aeson.toJSON v /= Aeson.Null
-       | (k, v) <- Map.toList attributes ] = Just noTraceForOtherFunctions
-  | otherwise = Nothing
-
 -- | Run an AppM action in IO with a given environment.
 runAppM :: AppEnv -> AppM a -> IO (Either ServerError a)
 runAppM env action = runHandler $ runReaderT action env

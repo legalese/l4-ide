@@ -236,7 +236,7 @@ data FunctionSummary = FunctionSummary
   , fsDescription :: !Text
   , fsParameters  :: !Parameters
   , fsReturnType  :: !Text
-  -- ^ Display name of the return type (e.g. "BOOLEAN", "NUMBER", "DEONTIC").
+  -- ^ Display name of the return type (e.g. "BOOLEAN", "NUMBER").
   , fsReturnSchema :: !(Maybe Parameter)
   -- ^ Structured JSON Schema of the return type, with x-l4-type annotations
   -- on each record/enum node. Computed at compile time and persisted in the
@@ -244,8 +244,6 @@ data FunctionSummary = FunctionSummary
   -- only when the return type has no structured schema.
   , fsSection     :: !(Maybe Text)
   -- ^ L4 section header (§§) this function belongs to.
-  , fsIsDeontic   :: !Bool
-  -- ^ Whether this function returns a DEONTIC (needs startTime + events params).
   , fsSourceFile  :: !(Maybe Text)
   -- ^ Relative path of the source file this function was exported from.
   -- 'Maybe' for backward compatibility with cached metadata.
@@ -259,7 +257,6 @@ instance ToJSON FunctionSummary where
     , "parameters"  .= fs.fsParameters
     , "returnType"  .= fs.fsReturnType
     , "section"     .= fs.fsSection
-    , "isDeontic"   .= fs.fsIsDeontic
     ] <> maybe [] (\rs -> ["returnSchema" .= rs]) fs.fsReturnSchema
 
 instance FromJSON FunctionSummary where
@@ -270,14 +267,8 @@ instance FromJSON FunctionSummary where
     returnType   <- o .: "returnType"  <|> o .: "fsReturnType"
     returnSchema <- o .:? "returnSchema"
     section      <- o .:? "section"    <|> o .:? "fsSection"
-    -- isDeontic is persisted in the metadata cache, from the function's type.
-    -- For caches written before this field existed, fall back to reading it
-    -- from the display name of the return type, so older deployments are
-    -- still right without waiting for a recompile: DEONTIC, or its deprecated
-    -- alias PROVISION OF, which is the same type. A recompile replaces the
-    -- guess with the type's own answer.
-    isDeontic    <- o .:? "isDeontic" .!=
-      (any (`Text.isPrefixOf` returnType) ["DEONTIC", "PROVISION OF"])
+    -- A cache written before contract rules were refused may hold an
+    -- "isDeontic" key; it is ignored.
     sourceFile   <- o .:? "sourceFile" <|> o .:? "fsSourceFile"
     pure FunctionSummary
       { fsName         = name
@@ -286,7 +277,6 @@ instance FromJSON FunctionSummary where
       , fsReturnType   = returnType
       , fsReturnSchema = returnSchema
       , fsSection      = section
-      , fsIsDeontic    = isDeontic
       , fsSourceFile   = sourceFile
       }
 
@@ -377,18 +367,12 @@ data Function = Function
   , description           :: !Text
   , parameters            :: !Parameters
   , supportedEvalBackend  :: [EvalBackend]
-  , deonticPartyType      :: !(Maybe Text)
-  -- ^ Type name for the party parameter of a DEONTIC function (e.g. "Party", "Driver")
-  , deonticActionType     :: !(Maybe Text)
-  -- ^ Type name for the action parameter of a DEONTIC function (e.g. "Contract Action")
   , returnType            :: !Text
-  -- ^ Display name of the return type (e.g. "BOOLEAN", "NUMBER", "DEONTIC").
+  -- ^ Display name of the return type (e.g. "BOOLEAN", "NUMBER").
   , returnSchema          :: !(Maybe Parameter)
   -- ^ Structured JSON Schema of the return type, with x-l4-type annotations
   -- on each record/enum node. In-memory only — used by the function-schema
   -- endpoint so chat clients can render results back into L4 syntax.
-  , isDeontic             :: !Bool
-  -- ^ Whether this function returns a DEONTIC (needs startTime + events params).
   }
   deriving stock (Show, Read, Ord, Eq, Generic)
 
@@ -404,8 +388,6 @@ instance ToJSON Function where
             , "supportedBackends" .= fn.supportedEvalBackend
             , "returnType" .= fn.returnType
             ] <>
-            maybe [] (\pt -> ["deonticPartyType" .= pt]) fn.deonticPartyType <>
-            maybe [] (\at -> ["deonticActionType" .= at]) fn.deonticActionType <>
             maybe [] (\rs -> ["returnSchema" .= rs]) fn.returnSchema)
       ]
 
@@ -424,11 +406,8 @@ instance FromJSON Function where
             <*> p .: "description"
             <*> p .: "parameters"
             <*> p .: "supportedBackends"
-            <*> p .:? "deonticPartyType"
-            <*> p .:? "deonticActionType"
             <*> p .:? "returnType" .!= "unknown"
             <*> p .:? "returnSchema"
-            <*> p .:? "isDeontic" .!= False
       )
       props
 

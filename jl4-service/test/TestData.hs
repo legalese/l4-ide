@@ -13,12 +13,6 @@ module TestData (
   maybeSynonymJL4,
   synonymWrapperJL4,
   saleContractJL4,
-  deonticExportJL4,
-  deonticDeadlineJL4,
-  deonticShapesJL4,
-  deonticLineBreakJL4,
-  deonticRecordPartyJL4,
-  deonticSpacedPartyJL4,
   spacedFieldsJL4,
   assumeParamJL4,
   assumeHelperJL4,
@@ -30,7 +24,6 @@ module TestData (
   twinLeavesJL4,
   missingBooleanJL4,
   sectionBooleanJL4,
-  deonticBooleanJL4,
   considerBooleanJL4,
   decidedAnywayJL4,
   bareInputJL4,
@@ -47,7 +40,6 @@ module TestData (
   refusingSeamOpenJL4,
   refusingBothArmsJL4,
   conditionalRefuserJL4,
-  deonticConsiderJL4,
   maybeInputsJL4,
   timeInputsJL4,
   wireProbeJL4,
@@ -105,10 +97,6 @@ module TestData (
   headingDecodeJL4,
   withalJL4,
   echoRecordJL4,
-  deonticDefaultJL4,
-  deonticEventRecordsJL4,
-  deonticListPartyJL4,
-  deonticMaybeFieldsJL4,
   spinJL4,
   spinOrRefuseJL4,
   spinWrapperJL4,
@@ -123,14 +111,11 @@ module TestData (
   implicitFlagJL4,
   nameClashJL4,
   lineBreakJL4,
-  deonticFieldDefaultJL4,
-  deonticNestedFieldDefaultJL4,
   takenLibJL4,
   takenMainJL4,
   takenMainAloneJL4,
   takenLocalJL4,
   takenLocalAloneJL4,
-  deonticSectionDefaultJL4,
   directivesAboveDefaultJL4,
   truncatedTraceJL4,
 ) where
@@ -179,11 +164,8 @@ rodentAndVerminFunction = do
                 , required = Map.keys params
                 }
         , supportedEvalBackend = [JL4]
-        , deonticPartyType = Nothing
-        , deonticActionType = Nothing
         , returnType = "BOOLEAN"
         , returnSchema = Nothing
-        , isDeontic = False
         }
   (runFn, mCompiled) <- liftIO $ Jl4.createFunction "vermin_and_rodent.l4" (toDecl fnDecl) rodentAndVerminJL4 Map.empty
   pure $
@@ -256,11 +238,8 @@ constantFunction = do
               , required = []
               }
         , supportedEvalBackend = [JL4]
-        , deonticPartyType = Nothing
-        , deonticActionType = Nothing
         , returnType = "NUMBER"
         , returnSchema = Nothing
-        , isDeontic = False
         }
   (runFn, mCompiled) <- liftIO $ Jl4.createFunction "the_answer.l4" (toDecl fnDecl) constantJL4 Map.empty
   pure $
@@ -650,111 +629,6 @@ GIVETH A DEONTIC Party `Contract Action`
     LEST BREACH
 |]
 
--- | L4 source with an exported deontic function for testing contract simulation.
--- The sale contract has no GIVEN parameters — it's a standalone deontic rule.
-deonticExportJL4 :: Text
-deonticExportJL4 =
-  [i|
-DECLARE Party IS ONE OF `the seller`, `the buyer`
-DECLARE `Contract Action` IS ONE OF `deliver the goods`, `pay the invoice`
-
-@export default sale contract
-GIVETH A DEONTIC Party `Contract Action`
-`the sale contract` MEANS
-    PARTY `the seller`
-    MUST `deliver the goods`
-    WITHIN 14
-    HENCE
-        PARTY `the buyer`
-        MUST `pay the invoice`
-        WITHIN 30
-        HENCE FULFILLED
-        LEST BREACH
-    LEST BREACH
-|]
-
--- | As 'deonticExportJL4', but the seller's obligation has no @LEST@: missing
--- its deadline is a breach the evaluator reports as @deadline_missed@, naming
--- the event that revealed it, the obligation that was missed, and the failure.
-deonticDeadlineJL4 :: Text
-deonticDeadlineJL4 =
-  [i|
-DECLARE Party IS ONE OF `the seller`, `the buyer`
-DECLARE `Contract Action` IS ONE OF `deliver the goods`, `pay the invoice`
-
-@export default sale contract
-GIVETH A DEONTIC Party `Contract Action`
-`the sale contract` MEANS
-    PARTY `the seller`
-    MUST `deliver the goods`
-    WITHIN 14
-|]
-
--- | Four shapes of party and action, each with a space in a name: the operands
--- of a @ROR@ and of a @RAND@, an action the rule does not declare (a binder),
--- and a party that is a @GIVEN@ input.
-deonticShapesJL4 :: Text
-deonticShapesJL4 =
-  [i|
-DECLARE Party IS ONE OF `the seller`, `the buyer`
-DECLARE `Contract Action` IS ONE OF `deliver the goods`, `pay the invoice`, `inspect the goods`
-
-@export default alternative
-GIVETH A DEONTIC Party `Contract Action`
-`the alternative` MEANS
-    (PARTY `the seller` MUST `deliver the goods` WITHIN 14)
-    ROR
-    (PARTY `the buyer` MUST `pay the invoice` WITHIN 30)
-
-@export default conjunction
-GIVETH A DEONTIC Party `Contract Action`
-`the conjunction` MEANS
-    (PARTY `the seller` MUST `deliver the goods` WITHIN 14)
-    RAND
-    (PARTY `the buyer` MUST `pay the invoice` WITHIN 30)
-
-@export default binder
-GIVETH A DEONTIC Party `Contract Action`
-`the binder` MEANS
-    PARTY `the seller`
-    MUST `some act`
-    WITHIN 10
-
-@export default given party
-GIVEN `the payer` IS A Party
-GIVETH A DEONTIC Party `Contract Action`
-`the given party` MEANS
-    PARTY `the payer`
-    MUST `deliver the goods`
-    WITHIN 10
-    HENCE FULFILLED
-    LEST BREACH
-|]
-
--- | A contract whose one action carries a string with a line break in it. The
--- action is rule source, not a name, so the answer prints it escaped (R2,
--- 2026-10-12). Written as plain lines, like 'lineBreakJL4', for the same reason.
-deonticLineBreakJL4 :: Text
-deonticLineBreakJL4 =
-  Text.unlines
-    [ "DECLARE Party IS ONE OF Alice"
-    , "DECLARE Act IS ONE OF"
-    , "  say HAS text IS A STRING"
-    , ""
-    , "@export default the contract"
-    , "GIVETH A DEONTIC Party Act"
-    , "`the contract` MEANS"
-    , "  PARTY Alice"
-    , "  MUST say \"pay\\nnow\""
-    , "  WITHIN 10"
-    , "  HENCE FULFILLED"
-    , "  LEST BREACH"
-    ]
-
--- | L4 source with a deontic function that uses record-typed parties.
--- Tests that events with JSON object parties (e.g. {"name": "Alice"})
--- are correctly formatted as L4 record construction (Driver WITH name IS "Alice")
--- rather than backtick-quoted identifiers.
 -- | L4 source with spaced field names, for testing hyphenated key remapping.
 -- Parameters use backtick identifiers with spaces that get sanitized to hyphens
 -- in the API/MCP schema.
@@ -792,60 +666,6 @@ GIVETH A BOOLEAN
 DECIDE `applicant is an adult` IS applicant's age >= 18
 |]
 
-deonticRecordPartyJL4 :: Text
-deonticRecordPartyJL4 =
-  [i|
-DECLARE Car HAS
-    `number of wheels` IS A NUMBER
-
-DECLARE Driver HAS
-    name IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN car    IS A Car
-      driver IS A Driver
-GIVETH A PROVISION OF Driver, `Driver Action`
-`Seatbelt Requirement` MEANS
-    IF      car's `number of wheels` EQUALS 4
-    THEN    PARTY driver
-            MUST `wear seatbelt`
-            WITHIN 1
-            HENCE
-                PARTY driver
-                MAY `drive`
-    ELSE    PARTY driver
-            MAY `drive`
-|]
-
--- | 'deonticRecordPartyJL4' with a party whose one field has a space in its
--- name, which @tools/list@ advertises as @full-name@.
-deonticSpacedPartyJL4 :: Text
-deonticSpacedPartyJL4 =
-  [i|
-DECLARE Driver HAS
-    `full name` IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver IS A Driver
-GIVETH A DEONTIC Driver `Driver Action`
-`Seatbelt Requirement` MEANS
-    PARTY driver
-    MUST `wear seatbelt`
-    WITHIN 5
-    HENCE
-        PARTY driver
-        MAY `drive`
-    LEST BREACH
-|]
-
 -- | Three BOOLEAN inputs, one of which the rule never reads. A @{}@ on any of
 -- them sends the request through the generated wrapper, which read every
 -- missing BOOLEAN as FALSE until smucclaw/l4-ide#992.
@@ -877,31 +697,6 @@ GIVETH A BOOLEAN
 `may contract` MEANS `has capacity` AND `is adult`
 |]
 
--- | A deontic rule that branches on a BOOLEAN input. Deontic functions always
--- take the wrapper path, so a missing input used to take the ELSE branch.
-deonticBooleanJL4 :: Text
-deonticBooleanJL4 =
-  [i|
-DECLARE Driver HAS
-    name IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver        IS A Driver
-      `is motorway` IS A BOOLEAN
-GIVETH A PROVISION OF Driver, `Driver Action`
-`seatbelt requirement` MEANS
-    IF      `is motorway`
-    THEN    PARTY driver
-            MUST `wear seatbelt`
-            WITHIN 1
-    ELSE    PARTY driver
-            MAY `drive`
-|]
-
 -- | A BOOLEAN input read by a CONSIDER with an OTHERWISE. Until
 -- UNKNOWN-EVALUATION-SPEC §8 step 1, a missing one on the wrapper path failed
 -- the WHEN TRUE pattern and the OTHERWISE took it, so the answer was the
@@ -930,33 +725,6 @@ GIVEN `has criminal record` IS A BOOLEAN
       `unused flag`         IS A BOOLEAN
 GIVETH A BOOLEAN
 eligible MEANS `has criminal record` OR TRUE
-|]
-
--- | 'deonticBooleanJL4' with the branch written as a CONSIDER and an
--- OTHERWISE, which a missing input used to take.
-deonticConsiderJL4 :: Text
-deonticConsiderJL4 =
-  [i|
-DECLARE Driver HAS
-    name IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver        IS A Driver
-      `is motorway` IS A BOOLEAN
-GIVETH A PROVISION OF Driver, `Driver Action`
-`seatbelt requirement` MEANS
-    CONSIDER `is motorway`
-    WHEN TRUE THEN
-        PARTY driver
-        MUST `wear seatbelt`
-        WITHIN 1
-    OTHERWISE
-        PARTY driver
-        MAY `drive`
 |]
 
 -- | A MAYBE DATE and a MAYBE NUMBER input, each followed by another input. On
@@ -1578,113 +1346,6 @@ DECIDE `same defaults` amount IF
 GIVEN amount IS A NUMBER
 GIVETH A BOOLEAN
 DECIDE `within limit` amount IF amount <= (Settings WITHAL)'s limit
-|]
-
--- | A deontic rule with a defaulted BOOLEAN input, which takes the deontic
--- wrapper path.
-deonticDefaultJL4 :: Text
-deonticDefaultJL4 =
-  [i|
-DECLARE Driver HAS
-    name IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver        IS A Driver
-      `is motorway` IS A BOOLEAN TYPICALLY FALSE
-GIVETH A PROVISION OF Driver, `Driver Action`
-`seatbelt requirement` MEANS
-    IF      `is motorway`
-    THEN    PARTY driver
-            MUST `wear seatbelt`
-            WITHIN 1
-    ELSE    PARTY driver
-            MAY `drive`
-|]
-
--- | A deontic rule whose party and action are records with a @TYPICALLY@ field
--- each, and a record nested in the party (O4 of the 2026-10-11 overnight bench).
--- An argument may leave those fields out; an event's record may not. The nested
--- @zhome@ sorts after every other field of @Driver@ on purpose: the service
--- writes an event's record in key order, and a field after a nested record
--- would be taken by the nested record's @WITH@.
-deonticEventRecordsJL4 :: Text
-deonticEventRecordsJL4 =
-  [i|
-DECLARE Address HAS
-    zip IS A NUMBER
-    floor IS A NUMBER TYPICALLY 1
-
-DECLARE Driver HAS
-    name IS A STRING
-    licence IS A STRING TYPICALLY "full"
-    zhome IS AN Address
-
-DECLARE Msg HAS
-    body IS A STRING
-    channel IS A STRING TYPICALLY "email"
-
-@export default seatbelt requirement
-GIVEN driver IS A Driver
-      note IS A Msg
-GIVETH A PROVISION OF Driver, Msg
-`seatbelt requirement` MEANS
-    PARTY driver
-    MUST note
-    WITHIN 5
-|]
-
--- | A deontic rule whose party is a LIST of records, a group acting as one party
--- (O4, review finding 2): the record with a @TYPICALLY@ is the list's element, so
--- the party's own schema is an array, not an object.
-deonticListPartyJL4 :: Text
-deonticListPartyJL4 =
-  [i|
-DECLARE Crew HAS
-    id IS A NUMBER
-    shift IS A NUMBER TYPICALLY 1
-
-DECLARE Msg HAS
-    body IS A STRING
-
-@export default seatbelt requirement
-GIVEN crew IS A LIST OF Crew
-      note IS A Msg
-GIVETH A DEONTIC (LIST OF Crew) Msg
-`seatbelt requirement` MEANS
-    PARTY crew
-    MUST note
-    WITHIN 5
-|]
-
--- | A deontic rule whose party has @MAYBE@ fields, one of them a record (O4,
--- review finding 8). An event writes each as @null@, which reads as @NOTHING@;
--- the argument leaves them out, which does too, so the two parties are equal.
-deonticMaybeFieldsJL4 :: Text
-deonticMaybeFieldsJL4 =
-  [i|
-DECLARE Address HAS
-    zip IS A NUMBER
-
-DECLARE Driver HAS
-    name IS A STRING
-    nickname IS A MAYBE STRING
-    zhome IS A MAYBE Address
-
-DECLARE Msg HAS
-    body IS A STRING
-
-@export default seatbelt requirement
-GIVEN driver IS A Driver
-      note IS A Msg
-GIVETH A PROVISION OF Driver, Msg
-`seatbelt requirement` MEANS
-    PARTY driver
-    MUST note
-    WITHIN 5
 |]
 
 -- | A rule whose cost is set by its input: it counts @n@ down to zero, so one
@@ -2431,19 +2092,15 @@ eligible adult MEANS adult AND `the cap applies`
 
 -- | A MAYBE input followed by another input, on the wrapper path: a synonym for a
 -- MAYBE and a MAYBE NUMBER written out, each first, with a NUMBER after it, and
--- the synonym last as the control; and three DEONTIC functions of the same
--- shapes. The generated wrapper once wrote the input record with a leading comma
--- on every field after the first, which does not parse after a field whose type
--- is an application (@MAYBE OF NUMBER@), so each of these failed with a parser
--- error. Every function takes @y@ and @z@, so one request fits them all.
+-- the synonym last as the control. The generated wrapper once wrote the input
+-- record with a leading comma on every field after the first, which does not
+-- parse after a field whose type is an application (@MAYBE OF NUMBER@), so each
+-- of these failed with a parser error. Every function takes @y@ and @z@, so one
+-- request fits them all.
 inputThenInputJL4 :: Text
 inputThenInputJL4 =
   [i|
 DECLARE MaybeYear IS A MAYBE NUMBER
-
-DECLARE Party IS ONE OF `the seller`, `the buyer`
-
-DECLARE `Contract Action` IS ONE OF `deliver the goods`, `pay the invoice`
 
 @export a synonym for a MAYBE, then a NUMBER
 GIVEN y IS A MaybeYear
@@ -2483,39 +2140,6 @@ GIVETH A NUMBER
   z PLUS (CONSIDER y
             WHEN JUST n THEN n
             WHEN NOTHING THEN 0)
-
-@export a contract with a synonym for a MAYBE first
-GIVEN y IS A MaybeYear
-      z IS A NUMBER
-GIVETH A DEONTIC Party `Contract Action`
-`syn contract` MEANS
-    PARTY `the seller`
-    MUST `deliver the goods`
-    WITHIN 14
-    HENCE FULFILLED
-    LEST BREACH
-
-@export a contract with a MAYBE NUMBER written out first
-GIVEN y IS A MAYBE NUMBER
-      z IS A NUMBER
-GIVETH A DEONTIC Party `Contract Action`
-`plain contract` MEANS
-    PARTY `the seller`
-    MUST `deliver the goods`
-    WITHIN 14
-    HENCE FULFILLED
-    LEST BREACH
-
-@export a contract with the synonym last: the control
-GIVEN z IS A NUMBER
-      y IS A MaybeYear
-GIVETH A DEONTIC Party `Contract Action`
-`control contract` MEANS
-    PARTY `the seller`
-    MUST `deliver the goods`
-    WITHIN 14
-    HENCE FULFILLED
-    LEST BREACH
 |]
 
 -- | A BOOLEAN group of @k@ rows on one NUMBER input, each row's result a sum of
@@ -2623,66 +2247,6 @@ dnfRule k clauses =
   where
     inputs = Text.unwords (concat [ ["a" <> Text.pack (show j), "b" <> Text.pack (show j)] | j <- [1 .. k] ])
 
--- | A deontic rule whose party record has a field with a @TYPICALLY@. The
--- generated wrapper builds each event's party as SOURCE, which since W5 would
--- fill an omitted field from its default (review silent F2, 2026-10-03).
-deonticFieldDefaultJL4 :: Text
-deonticFieldDefaultJL4 =
-  [i|
-DECLARE Driver HAS
-    name IS A STRING
-    licence IS A STRING TYPICALLY "full"
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver IS A Driver
-GIVETH A PROVISION OF Driver, `Driver Action`
-`seatbelt requirement` MEANS
-    PARTY driver
-    MUST `wear seatbelt`
-    WITHIN 1
-    HENCE
-        PARTY driver
-        MAY `drive`
-|]
-
--- | As 'deonticFieldDefaultJL4', with the defaulted field one level down: the
--- party's @zhome@ is an @Address@ whose @floor@ has a @TYPICALLY@ (review
--- rulings R2-2). The nested record is sent constructor-keyed, the shape the
--- service's own answers use, and it is generated as source like the party. It
--- is the party's alphabetically last field on purpose, because a field after
--- it would be attached to the nested record by the generated @WITH@ (an older
--- defect of the wrapper, not this fixture's business).
-deonticNestedFieldDefaultJL4 :: Text
-deonticNestedFieldDefaultJL4 =
-  [i|
-DECLARE Address HAS
-    zip IS A NUMBER
-    floor IS A NUMBER TYPICALLY 1
-
-DECLARE Driver HAS
-    name IS A STRING
-    zhome IS AN Address
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver IS A Driver
-GIVETH A PROVISION OF Driver, `Driver Action`
-`seatbelt requirement` MEANS
-    PARTY driver
-    MUST `wear seatbelt`
-    WITHIN 1
-    HENCE
-        PARTY driver
-        MAY `drive`
-|]
-
 -- | smucclaw/l4-ide#1116. A rule with no inputs that reads a ledger, `taken now`,
 -- beside the reader it calls, in a file of its own. Read against an empty
 -- ledger, as a request is, it is FALSE.
@@ -2758,34 +2322,6 @@ takenLocalJL4 = "IMPORT prelude\n" <> takenRulesJL4 <> takenContractJL4 <> taken
 -- | 'takenMainAloneJL4' with the rules of 'takenLibJL4' written in the file.
 takenLocalAloneJL4 :: Text
 takenLocalAloneJL4 = "IMPORT prelude\n" <> takenRulesJL4 <> takenContractJL4
-
--- | A deontic rule that reads a section GIVEN's default: the wrapper's module
--- is named for the function, so the range the evaluation reports names the
--- function's file and not the author's (W8 review F2).
-deonticSectionDefaultJL4 :: Text
-deonticSectionDefaultJL4 =
-  [i|
-DECLARE Driver HAS
-    name IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-§ `Roads`
-    GIVEN `is motorway` IS A BOOLEAN TYPICALLY FALSE
-
-    @export default belt rule
-    GIVEN driver        IS A Driver
-    GIVETH A PROVISION OF Driver, `Driver Action`
-    `belt rule` MEANS
-        IF      `is motorway`
-        THEN    PARTY driver
-                MUST `wear seatbelt`
-                WITHIN 1
-        ELSE    PARTY driver
-                MAY `drive`
-|]
 
 -- | A section GIVEN's default declared below directives. The wrapper is
 -- evaluated from the source with its directives removed, which used to move
