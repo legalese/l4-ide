@@ -36,7 +36,7 @@
 // visits. Those five were still wrong -- they used the word bare, with no
 // introduction -- but wrong under the "iff introduced" half of the ruling, which is
 // NOT YET ENFORCED MECHANICALLY. Do not read a green run as cover for a reference
-// page. See CLAUDE.md section 7.
+// page. See AGENTS.md section 7.
 //
 // The list is also narrower than the ruling's subject matter: the entry matches
 // `binder`, and deliberately not `binding`. "Symbol binding" is the PLT phrase the
@@ -78,7 +78,7 @@ const RETIRED = [
     term: "binder",
     re: /\bbinder/gi,
     retired: "2026-09-04",
-    ruling: "Meng's vocabulary ruling, recorded at CLAUDE.md §7",
+    ruling: "Meng's vocabulary ruling, recorded at AGENTS.md §7",
     instead:
       'say "section GIVEN" or "rule GIVEN" for the construct, and "input" for what it supplies',
   },
