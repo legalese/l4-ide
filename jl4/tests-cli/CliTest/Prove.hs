@@ -37,7 +37,8 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, localsTrickyFixture, noValueFieldFixture,
-  sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture :: FilePath
+  sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
+  sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -85,6 +86,11 @@ sampleDiagonalFixture = fixtureDir </> "prove" </> "sample-diagonal.l4"
 sampleDeepFixture    = fixtureDir </> "prove" </> "sample-deep.l4"
 sampleBigArmFixture  = fixtureDir </> "prove" </> "sample-bigarm.l4"
 sampleWideFixture    = fixtureDir </> "prove" </> "sample-wide.l4"
+sampleEqualInputsFixture = fixtureDir </> "prove" </> "sample-equal-inputs.l4"
+sampleFirstLiteralFixture = fixtureDir </> "prove" </> "sample-first-literal.l4"
+sampleManyLiteralsFixture = fixtureDir </> "prove" </> "sample-many-literals.l4"
+sampleOptionsFixture = fixtureDir </> "prove" </> "sample-options.l4"
+sampleBudgetArmFixture = fixtureDir </> "prove" </> "sample-budget-arm.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -93,6 +99,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
            , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, localsTrickyFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
+           , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -458,8 +465,75 @@ spec bin = describe "l4 prove" $ do
     it "says which constructors no sample value could use, when every value built with one is too large" $
       againstUnsat sampleBigArmFixture \(Output code sout _) -> do
         code `shouldBe` ExitSuccess
-        verdictOf 77 sout `shouldBe` "proved"
-        unwords (rowFor 77 sout) `shouldSatisfy` ("no value built with `Big` was small enough to check" `isInfixOf`)
+        verdictOf 79 sout `shouldBe` "proved"
+        unwords (rowFor 79 sout) `shouldSatisfy` ("no value built with `Big` was small enough to check" `isInfixOf`)
+
+  -- The points themselves: against a solver that says "unsat" to everything,
+  -- each assertion below is false at points that a scheme which lost one of
+  -- them would never try, and the check must find it.
+  describe "the points of the evaluator's check of a proof, against a solver that says unsat to everything" $ do
+    let againstUnsat fixture body = withStubSolvers [("z3", stubUnsat)] \_ env -> do
+          out <- runL4WithEnv (Just env) bin ["prove", fixture]
+          body out
+        -- the values in "... but at x = 1, y = 2 the evaluator says ..."
+        valuesAt n sout =
+          let row = unwords (rowFor n sout)
+              afterAt = drop 7 (snd (breakOn "but at " row))
+              bindings = fst (breakOn " the evaluator" afterAt)
+          in [ dropWhile (== ' ') (drop 1 (dropWhile (/= '=') b)) | b <- splitOnComma bindings ]
+        breakOn pat str = go "" str
+          where go acc rest | pat `isPrefixOf` rest = (reverse acc, rest)
+                            | otherwise = case rest of [] -> (reverse acc, []); (c : cs) -> go (c : acc) cs
+        splitOnComma str = case break (== ',') str of
+          (a', []) -> [a']
+          (a', _ : rest) -> a' : splitOnComma rest
+
+    -- two inputs are given the same value at some points, and different values at others
+    it "tries two inputs at equal values, however many numbers the rule writes, and counts 64 points of three inputs" $
+      againstUnsat sampleEqualInputsFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        forM_ [14, 16, 18] \n -> do
+          verdictOf n sout `shouldBe` "ENCODING"
+          let vs = valuesAt n sout
+          length vs `shouldSatisfy` (>= 2)
+          vs `shouldSatisfy` (\xs -> case xs of { (v : rest) -> all (== v) rest; [] -> False })
+        verdictOf 21 sout `shouldBe` "proved"
+        unwords (rowFor 21 sout) `shouldSatisfy` ("the evaluator agreed at 64 sample points" `isInfixOf`)
+        -- two inputs of nine values each: 81 combinations, and 64 of them asked
+        verdictOf 25 sout `shouldBe` "proved"
+        unwords (rowFor 25 sout) `shouldSatisfy` ("the evaluator agreed at 64 sample points" `isInfixOf`)
+
+    -- every input takes the smallest number the rule writes, not the first input alone
+    it "gives the second input the smallest number the rule writes, with ten numbers written" $
+      againstUnsat sampleFirstLiteralFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        verdictOf 10 sout `shouldBe` "ENCODING"
+        unwords (rowFor 10 sout) `shouldSatisfy` ("y = 1001" `isInfixOf`)
+
+    -- zero and a half are kept, and so are numbers across the whole range
+    it "keeps a half, and the largest of the numbers a rule writes, when it writes sixty-six" $
+      againstUnsat sampleManyLiteralsFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        verdictOf 11 sout `shouldBe` "ENCODING"
+        unwords (rowFor 11 sout) `shouldSatisfy` ("at x = 0.5 the evaluator says it is FALSE" `isInfixOf`)
+        verdictOf 12 sout `shouldBe` "ENCODING"
+        unwords (rowFor 12 sout) `shouldSatisfy` ("at x = 65001 the evaluator says it is FALSE" `isInfixOf`)
+
+    -- the options of a choice take turns
+    it "tries the second option of a choice before the first has a second value" $
+      againstUnsat sampleOptionsFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        verdictOf 16 sout `shouldBe` "ENCODING"
+        unwords (rowFor 16 sout) `shouldSatisfy` ("p = Beta OF" `isInfixOf`)
+
+    -- the budget never costs a choice an option, and says when it stopped the check
+    it "tries the second option of a choice whose first holds a huge record, and says the check stopped" $
+      againstUnsat sampleBudgetArmFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        verdictOf 82 sout `shouldBe` "ENCODING"
+        unwords (rowFor 82 sout) `shouldSatisfy` ("b = Other OF" `isInfixOf`)
+        verdictOf 83 sout `shouldBe` "proved"
+        unwords (rowFor 83 sout) `shouldSatisfy` ("it stopped adding points when the values given to the evaluator came to a million parts" `isInfixOf`)
 
   -- ... and a check at many points of a huge record would take as long as
   -- they add up to, so it stops adding points once the parts it has handed to

@@ -2,8 +2,10 @@
 -- deep, whose smallest value has about a million and a half parts: more than
 -- the evaluator can be asked to check a proof against. No value built with Big
 -- can be a sample point, so the proof is not checked at one, and the row says
--- so. (Both assertions are tested with a solver that says "unsat", which they
--- are not both entitled to: the second is false at every Big value.)
+-- so. The first assertion is TRUE everywhere, and unstable's evaluator decides it
+-- by itself, so it is not sent to a solver. The second is sent, and the test gives
+-- it a solver that says "unsat", which it is not entitled to say: it is false at
+-- every Big value.
 DECLARE T1 HAS
     l IS A T2
     r IS A T2

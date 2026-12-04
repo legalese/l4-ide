@@ -51,6 +51,7 @@ module L4.Prove.Lower
   , sampleValues
   , proofSampleValues
   , tooLargeConstructors
+  , usableConstructors
   , goalSymbol
   , definedSymbol
   , sameSymbol
@@ -1096,28 +1097,49 @@ sampleValues ob = samplesOver False ob (nubOrd (0 : concat [ [r, r - 1, r + 1] |
 -- an @unsat@ answer: the evaluator is asked at these values, and must say
 -- TRUE at each.
 -- Both Booleans; for a datatype, every constructor over its fields' samples
--- (to depth 2, every combination of them while there are at most 256); for a
--- number, in this order: each literal the obligation reaches, zero and a half,
--- a third and a seventh either side of zero, then the whole number either side
--- of each literal, then a half either side of each literal, then the midpoint
--- of each pair of adjacent distinct literals.
--- The order matters, because a check over more than 64 points keeps the first
--- 64: a rule that is wrong only AT a number it mentions (a boundary, say) is
--- caught as long as the number is among the first, and the fractions after
--- zero are what a wrong encoding behind an @ISINTEGER@ guard cannot hide from
--- (with only 0 and +-1, a wrong @proved@ survived the check).
--- Beyond 64 literals the later ones are not sampled (see @samplePoints@ in
--- "L4.Cli.Prove").
+-- (to depth 2, every combination of them while there are at most 256), the
+-- values of its constructors taken in turn, so that every constructor has had
+-- one before any has a second; for a number, in this order: zero and a half;
+-- each number the rule writes (in ascending order while there are at most 56,
+-- and past that in an order whose every beginning is spread across the whole
+-- range, the smallest and the largest first); a third and a seventh either side
+-- of zero and the other half; the whole number either side of each number
+-- written; a half either side of each; the midpoint of each pair of neighbours.
+-- The order matters, because the check keeps at most 64 points and reads a list
+-- from its start: a rule that is wrong only AT a number it writes (a boundary,
+-- say) is caught as long as the number is among the first, zero and the halves
+-- are what a wrong encoding behind an @ISINTEGER@ guard cannot hide from (with
+-- only 0 and +-1, a wrong @proved@ survived the check), and they come before
+-- the numbers so that they are tried however many numbers the rule writes.
+-- A number is sampled as it is written: @5%@ at 5, and @0 MINUS 5@ at 0 and 5.
+-- (Decided by Claude 2026-12-04, pending Meng's review: this order, the limit
+-- of 56 and spreading past it, the round robin over constructors, and the
+-- three variants of a deep value below.)
 proofSampleValues :: Obligation -> Sort -> [Expr Resolved]
-proofSampleValues ob = samplesOver True ob (nubOrd (lits <> core <> neighbours <> halves <> midpoints))
+proofSampleValues ob = samplesOver True ob (nubOrd (start <> lits <> core <> neighbours <> halves <> midpoints))
  where
-  lits = Set.toAscList (Set.fromList ob.obLiterals)
+  written = Set.toAscList (Set.fromList ob.obLiterals)
+  lits = if length written <= 56 then written else spreadOrder written
+  start = [0, 1 / 2]
   -- thirds and sevenths as well as halves: a bug behind `ISINTEGER (x
   -- TIMES 2)` (or TIMES 4) passes every multiple of 1/2
-  core = 0 : [1 / 2, -1 / 2, 1 / 3, -1 / 3, 1 / 7, -1 / 7]
+  core = [-1 / 2, 1 / 3, -1 / 3, 1 / 7, -1 / 7]
   neighbours = concat [ [r - 1, r + 1] | r <- lits ]
   halves = concat [ [r + 1 / 2, r - 1 / 2] | r <- lits ]
-  midpoints = zipWith (\a b -> (a + b) / 2) lits (drop 1 lits)
+  midpoints = zipWith (\a b -> (a + b) / 2) written (drop 1 written)
+
+-- | A list in an order whose every beginning is spread across the whole of it:
+-- the first and the last, then the middle, then the middles of each half, and
+-- so on. @spreadOrder [1 .. 9]@ begins @1, 9, 5, 3, 7@.
+spreadOrder :: [a] -> [a]
+spreadOrder xs = map (at Map.!) (nubOrd (0 : (n - 1) : go [(0, n - 1)]))
+ where
+  n = length xs
+  at = Map.fromList (zip [0 :: Int ..] xs)
+  go [] = []
+  go ivs = [ mid lo hi | (lo, hi) <- ivs' ] <> go (concat [ [(lo, mid lo hi), (mid lo hi, hi)] | (lo, hi) <- ivs' ])
+   where ivs' = [ iv | iv@(lo, hi) <- ivs, hi - lo > 1 ]
+  mid lo hi = (lo + hi) `div` 2
 
 -- | The constructors a sort reaches that no sample value can use, because
 -- every value built with one has more than 'maxSampleNodes' parts. Only the
@@ -1127,28 +1149,48 @@ proofSampleValues ob = samplesOver True ob (nubOrd (lits <> core <> neighbours <
 tooLargeConstructors :: Obligation -> Sort -> [Resolved]
 tooLargeConstructors ob = nubOrdOn getUnique . go Set.empty
  where
-  ctors u = Map.findWithDefault [] u ob.obDatatypes
   go seen = \case
     SData u
       | Set.member u seen -> []
       | otherwise ->
-          concat [ if big cd then [cd.cdResolved] else concatMap (go (Set.insert u seen)) cd.cdFields
-                 | cd <- ctors u ]
+          concat [ if isBig ob cd then [cd.cdResolved] else concatMap (go (Set.insert u seen)) cd.cdFields
+                 | cd <- Map.findWithDefault [] u ob.obDatatypes ]
     _ -> []
-  big cd = ctorSize sizes cd > maxSampleNodes
+
+-- | Every constructor a sort reaches, through its fields, that is not too large
+-- for a sample value ('tooLargeConstructors' names those, and what can be built
+-- only inside them is not reached here either). The report names those of
+-- them that no point of a check that stopped early used.
+usableConstructors :: Obligation -> Sort -> [Resolved]
+usableConstructors ob = nubOrdOn getUnique . go Set.empty
+ where
+  go seen = \case
+    SData u
+      | Set.member u seen -> []
+      | otherwise ->
+          concat [ cd.cdResolved : concatMap (go (Set.insert u seen)) cd.cdFields
+                 | cd <- Map.findWithDefault [] u ob.obDatatypes, not (isBig ob cd) ]
+    _ -> []
+
+-- | Does every value built with this constructor have more than
+-- 'maxSampleNodes' parts?
+isBig :: Obligation -> CtorDef -> Bool
+isBig ob cd = ctorSize sizes cd > maxSampleNodes
+ where
+  ctors u = Map.findWithDefault [] u ob.obDatatypes
   -- the fewest parts of any value of each type, found by relaxing from
   -- "more than the limit" (which also stands for a type with no value, and
   -- the lowering has refused those before a sample is asked for)
   sizes = iterate step (Map.map (const (maxSampleNodes + 1)) ob.obDatatypes) !! (Map.size ob.obDatatypes + 1)
   step m = Map.mapWithKey (\u _ -> minimum (maxSampleNodes + 1 : map (ctorSize m) (ctors u))) m
-  ctorSize m cd = min (maxSampleNodes + 1) (1 + sum [ sizeOf m f | f <- cd.cdFields ])
+  ctorSize m c = min (maxSampleNodes + 1) (1 + sum [ sizeOf m f | f <- c.cdFields ])
   sizeOf m = \case
     SData v -> Map.findWithDefault (maxSampleNodes + 1) v m
     _ -> 1
 
 -- | The values themselves. With @deep@ (the check of a proof), a datatype
--- nested more than two deep still gets values, one per constructor, so that
--- the check always has a point to ask at; without it (the Catala witness
+-- nested more than two deep still gets values, up to three per constructor
+-- ('smallestOf'), so that the check always has a point to ask at; without it (the Catala witness
 -- search), such a datatype gets only its constructors with no fields, as
 -- before, so that search and the goldens built from it do not change.
 samplesOver :: Bool -> Obligation -> [Rational] -> Sort -> [Expr Resolved]
@@ -1166,12 +1208,18 @@ samplesOver deep ob numbers = map snd . goS (2 :: Int)
     SData u
       | depth <= 0, deep -> concat [ smallestOf j u | j <- [0 .. 2] ]
       | depth <= 0 -> [ (1, App emptyAnno cd.cdResolved []) | cd <- ctors u, null cd.cdFields ]
+      -- The constructors take turns, so that every one has had a value before
+      -- any has a second: a check that keeps the first few values of a list
+      -- (a budget, or the 64 points) still reaches every option of a choice.
+      -- Only for the check of a proof: the candidates of `l4 coverage` and of the
+      -- Catala witness gate keep their order, and the goldens built from it.
       | otherwise ->
-          [ (n, App emptyAnno cd.cdResolved (map snd fs))
-          | cd <- ctors u
-          , fs <- diagonal (map (goS (depth - 1)) cd.cdFields)
-          , let n = 1 + sum (map fst fs)
-          , n <= maxSampleNodes ]
+          (if deep then concat . transpose else concat)
+            [ [ (n, App emptyAnno cd.cdResolved (map snd fs))
+              | fs <- diagonal (map (goS (depth - 1)) cd.cdFields)
+              , let n = 1 + sum (map fst fs)
+              , n <= maxSampleNodes ]
+            | cd <- ctors u ]
   -- Below the depth that gets every combination, a few values per
   -- constructor: each field is the smallest value of its own type (a type with
   -- no value of its own, such as a record that contains itself, leaves its
@@ -1183,6 +1231,7 @@ samplesOver deep ob numbers = map snd . goS (2 :: Int)
   -- alternates, so that a number held three records deep is checked at three
   -- values and not one: three for a constructor that reaches a number, two for
   -- one that reaches only a truth value, one for one that reaches neither.
+  -- (Decided by Claude 2026-12-04, pending Meng's review: three variants.)
   smallestOf j u = [ v | (cd, v) <- smallestCtors j Set.empty u, j < variants cd ]
   variants cd
     | any (reaches (== SReal) Set.empty) cd.cdFields = 3 :: Int
