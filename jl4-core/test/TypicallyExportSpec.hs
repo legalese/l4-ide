@@ -276,6 +276,20 @@ listFieldSrc = Text.unlines
 -- | Two exported decisions that share an input called @x@: the first writes the
 -- given default, the second writes none. (Neither body reads it; an unread GIVEN
 -- is still an input variable.)
+-- | A string default on an input whose type is a synonym of @STRING@.
+synonymDefaultSrc :: Text
+synonymDefaultSrc = Text.unlines
+  [ "DECLARE Label IS A STRING"
+  , ""
+  , "DECLARE Person HAS"
+  , "    base IS A NUMBER"
+  , ""
+  , "@export The fee"
+  , "GIVEN p IS A Person, l IS A Label TYPICALLY \"x\""
+  , "GIVETH A BOOLEAN"
+  , "`fee` p l MEANS l EQUALS \"x\""
+  ]
+
 defaultVsNoneSrc :: Text -> Text -> Text
 defaultVsNoneSrc ty dflt = Text.unlines
   [ "DECLARE Status IS ONE OF single, married"
@@ -819,6 +833,9 @@ spec = do
       refuses (openFiscaRewritten
                  (withDefaultsAs (const (Lit emptyAnno (NumericLit emptyAnno 1)))) listFieldSrc)
         `shouldSatisfy` mentions "`members` is a LIST OF records and carries TYPICALLY 1"
+
+    it "writes a default on a GIVEN of a synonym type, as the synonym expands" $
+      succeeds (openFiscaOf synonymDefaultSrc) `shouldSatisfy` Text.isInfixOf "default_value = 'x'"
 
     it "treats a default equal to OpenFisca's own as no disagreement: 0, FALSE and the first member against none" $ do
       succeeds (openFiscaOf (defaultVsNoneSrc "NUMBER" "TYPICALLY 0")) `shouldSatisfy` Text.isInfixOf "class x(Variable):"
