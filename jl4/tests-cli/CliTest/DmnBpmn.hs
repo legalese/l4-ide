@@ -19,6 +19,7 @@ import System.Directory
 import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode(..))
 import System.FilePath (takeExtension, (</>))
+import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import CliTest.Common
@@ -322,9 +323,10 @@ typicallyOmitCases      = "examples/dmn/defaults-omit-component.cases.json"
 -- defaults; `dmn-main.l4` reads two of them (a record field and an ASSUME) and
 -- `bpmn-main.l4` reads a third. A default in an imported file is lost to the
 -- model exactly as a local one is, and used to be dropped without a note.
-typicallyImportLib, typicallyImportDmn, typicallyImportBpmn, typicallyImportBpmnField, typicallyImportBpmnHelper :: FilePath
+typicallyImportLib, typicallyImportDmn, typicallyImportDmnField, typicallyImportBpmn, typicallyImportBpmnField, typicallyImportBpmnHelper :: FilePath
 typicallyImportLib       = fixtureDir </> "typically-import" </> "ratelib.l4"
 typicallyImportDmn       = fixtureDir </> "typically-import" </> "dmn-main.l4"
+typicallyImportDmnField  = fixtureDir </> "typically-import" </> "dmn-field-main.l4"
 typicallyImportBpmn      = fixtureDir </> "typically-import" </> "bpmn-main.l4"
 typicallyImportBpmnField = fixtureDir </> "typically-import" </> "bpmn-field-main.l4"
 -- reads the imported ASSUME through an imported HELPER (`may act`), never naming it
@@ -582,7 +584,7 @@ fixtures =
   , typicallySource, typicallyGolden, typicallyMarkdownGolden, typicallyEngineCases, typicallyOmitCases
   , bpmnTypicallyGiven, bpmnTypicallySection, bpmnTypicallyAssume, bpmnTypicallyHence
   , bpmnTypicallyField, bpmnTypicallyHenceFalse, bpmnTypicallyHenceAssume, bpmnTypicallyFieldPattern
-  , typicallyImportLib, typicallyImportDmn, typicallyImportBpmn, typicallyImportBpmnField
+  , typicallyImportLib, typicallyImportDmn, typicallyImportDmnField, typicallyImportBpmn, typicallyImportBpmnField
   , typicallyImportBpmnHelper, typicallyConField
   ]
 
@@ -1525,13 +1527,12 @@ spec bin = do
     it "reports a default on an ASSUME that a rule reached through HENCE reads" $
       bpmnReportsTypically bin bpmnTypicallyHenceAssume "the filing"
 
-    it "reports a default it reads through an IMPORT, names the module, and leaves an unread one alone" $ do
-      Output code _ serr <- runL4 bin ["export", "dmn", typicallyImportDmn, "--fidelity-report"]
+    it "reports a field default it reads through an IMPORT, names the module, and leaves an unread one alone" $ do
+      Output code _ serr <- runL4 bin ["export", "dmn", typicallyImportDmnField, "--fidelity-report"]
       code `shouldBe` ExitSuccess
       let notes = filter ("[D-TYPICALLY] lossy" `isInfixOf`) (lines serr)
-      length notes `shouldBe` 2
+      length notes `shouldBe` 1
       serr `shouldSatisfy` ("the field `timeout` of `Config` (in the imported module `ratelib`) carries TYPICALLY 30" `isInfixOf`)
-      serr `shouldSatisfy` ("the ASSUME `allowance` (in the imported module `ratelib`) carries TYPICALLY 100" `isInfixOf`)
       -- an ASSUME nobody reads, and a rule's own GIVEN, are not this model's loss.
       -- (Only the note lines are searched: the library's ASSUME deprecation
       -- warnings, also on stderr, name every ASSUME it declares.)
@@ -1540,21 +1541,32 @@ spec bin = do
       noteLines `shouldSatisfy` (not . any ("library rule" `isInfixOf`))
       -- a defaulted field of the imported record that no decision reads
       noteLines `shouldSatisfy` (not . any ("`grace`" `isInfixOf`))
-      -- The imported ASSUME gets no inputData in the model (the decision's FEEL
-      -- text names it, and nothing declares it), so its note says that, and does
-      -- not describe an inputData that is not there. The field has an
-      -- itemComponent and keeps the wording about one.
-      let assumeLine = [ l | l <- noteLines, "the ASSUME `allowance`" `isInfixOf` l ]
-          fieldLine  = [ l | l <- noteLines, "the field `timeout`" `isInfixOf` l ]
-      assumeLine `shouldSatisfy` all ("the model has no input for it at all" `isInfixOf`)
-      assumeLine `shouldSatisfy` all (not . ("DMN has no default for an inputData" `isInfixOf`))
-      fieldLine `shouldSatisfy` all ("DMN has no default for an itemComponent" `isInfixOf`)
-      fieldLine `shouldSatisfy` all ("builds a `Config` without `timeout`" `isInfixOf`)
+      serr `shouldSatisfy` ("builds a `Config` without `timeout`" `isInfixOf`)
 
-    it "reports the same imported defaults in the dmnmd report" $ do
-      Output code _ serr <- runL4 bin ["export", "dmn-md", typicallyImportDmn, "--fidelity-report"]
+    it "reports the same imported field default in the dmnmd report" $ do
+      Output code _ serr <- runL4 bin ["export", "dmn-md", typicallyImportDmnField, "--fidelity-report"]
       code `shouldBe` ExitSuccess
-      length (filter ("[D-TYPICALLY] lossy" `isInfixOf`) (lines serr)) `shouldBe` 2
+      length (filter ("[D-TYPICALLY] lossy" `isInfixOf`) (lines serr)) `shouldBe` 1
+
+    -- bench card N550 (accept, option A, 2026-12-04): "DMN refuses an imported
+    -- `ASSUME` it cannot declare". Before, the model named `allowance` and
+    -- declared nothing for it, and the export exited 0.
+    forM_ ["dmn", "dmn-md"] $ \target ->
+      it ("refuses to write " <> target <> " for a decision that names an imported ASSUME, and writes nothing") $
+        withSystemTempDirectory "dmn-undeclared" $ \dir -> do
+          let out = dir </> "model.out"
+          Output code sout serr <- runL4 bin ["export", target, typicallyImportDmn, "-o", out]
+          code `shouldBe` ExitFailure 1
+          sout `shouldBe` ""
+          serr `shouldSatisfy`
+            ("`allowance`, an ASSUME in the imported module `ratelib`, read by `the budget`" `isInfixOf`)
+          serr `shouldSatisfy` ("give each rule that reads it a GIVEN of that name" `isInfixOf`)
+          doesFileExist out `shouldReturn` False
+
+    it "still draws BPMN for a rule that reads an imported ASSUME" $ do
+      Output code sout _ <- runL4 bin ["export", "bpmn", typicallyImportBpmn, "--rule", "the duty"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("<bpmn:process" `isInfixOf`)
 
     it "reports P-TYPICALLY for a default on an ASSUME the rule reads through an IMPORT" $ do
       Output code sout serr <-

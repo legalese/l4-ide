@@ -33,7 +33,7 @@ import L4.Blawx.Lower (lowerBlawx)
 import L4.Bpmn.Lower (bpmnDefaultNotes)
 import qualified L4.Catala.Emit as CatalaEmit
 import qualified L4.Catala.Lower as Catala
-import L4.Dmn.IR (Drg (..), DmnFlavor (..), dmnReport)
+import L4.Dmn.IR (Drg (..), DmnFlavor (..), UndeclaredImport (..), dmnReport)
 import L4.Dmn.Lower
   ( DmnLowerOptions (..), ImportedModule (..), checkerClauseMatrixRanges, checkerMissingMatchRanges
   , defaultDmnLowerOptions, embeddedLibraryModule, lowerModule, resolveMaybePredicates )
@@ -563,6 +563,76 @@ importedLib = Text.unlines
   , "`may act` MEANS `is in good standing`"
   ]
 
+-- | Imported @ASSUME@s of each shape: one read through a local helper, one that
+-- takes arguments, one nothing reads, an @ASSUME@d type, a rule of the library
+-- that reads one, and a section @GIVEN@.
+assumeLib, assumeMain, assumeUnnamedMain, assumeViaRuleMain, assumeViaSectionMain, assumeLocalSrc :: Text
+assumeUnnamedMain = Text.unlines
+  [ "IMPORT assumelib"
+  , ""
+  , "DECLARE Box HAS"
+  , "    n IS A NUMBER"
+  , "    total IS A NUMBER MEANS n PLUS threshold"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`plain` x MEANS x PLUS 1"
+  , "    WHERE"
+  , "        `unused` MEANS threshold"
+  ]
+assumeLib = Text.unlines
+  [ "ASSUME Widget IS A TYPE"
+  , "ASSUME threshold IS A NUMBER"
+  , "ASSUME unread IS A NUMBER"
+  , "ASSUME `rate of` IS A FUNCTION FROM NUMBER TO NUMBER"
+  , ""
+  , "GIVETH A NUMBER"
+  , "`reads it` MEANS threshold"
+  , ""
+  , "§ `Params`"
+  , "    GIVEN `a section rate` IS A NUMBER TYPICALLY 2"
+  , ""
+  , "GIVETH A NUMBER"
+  , "`section reader` MEANS `a section rate`"
+  ]
+assumeMain = Text.unlines
+  [ "IMPORT assumelib"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`helper` n MEANS n PLUS threshold"
+  , ""
+  , "@export The sum"
+  , "GIVEN n IS A NUMBER"
+  , "      w IS A Widget"
+  , "GIVETH A NUMBER"
+  , "`the sum` n w MEANS `helper` n PLUS `rate of` n"
+  ]
+assumeViaRuleMain = Text.unlines
+  [ "IMPORT assumelib"
+  , ""
+  , "@export The sum"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`the sum` n MEANS n PLUS `reads it`"
+  ]
+assumeViaSectionMain = Text.unlines
+  -- not @export: the checker refuses an export that reaches an imported section input
+  [ "IMPORT assumelib"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`the sum` n MEANS n PLUS `a section rate`"
+  ]
+assumeLocalSrc = Text.unlines
+  [ "ASSUME threshold IS A NUMBER"
+  , ""
+  , "@export The sum"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`the sum` n MEANS n PLUS threshold"
+  ]
+
 importedDmnMain, importedBpmnMain, importedBpmnFieldMain :: Text
 importedBpmnFieldMain = Text.unlines
   [ "IMPORT ratelib"
@@ -866,27 +936,45 @@ spec = do
       let src = withoutDefault ruleGivenSrc
       dmnTypicallyNotes (dmnDrg (moduleOf src) (checked src)) `shouldBe` []
 
-    it "reports a default it reads through an IMPORT, names the module, and leaves an unread one alone" $ do
+    it "reports a field default it reads through an IMPORT, names the module, and leaves an unread one alone" $ do
       let tcI = checkedIn [("ratelib", importedLib)] importedDmnMain
           ns  = dmnTypicallyNotes (dmnDrg tcI.tcdModule tcI)
-      map (.element) ns `shouldMatchList` ["Config.timeout", "allowance"]
+      -- the imported ASSUME `allowance` is refused, not noted (below)
+      map (.element) ns `shouldBe` ["Config.timeout"]
       map (.message) ns `shouldSatisfy` all (Text.isInfixOf "(in the imported module `ratelib`)")
-      map (.message) ns `shouldSatisfy` (not . mentions "an unrelated fact")
+      map (.message) ns `shouldSatisfy` all (Text.isInfixOf "DMN has no default for an itemComponent")
       -- a rule's own GIVEN default in the library is not this model's loss
       map (.message) ns `shouldSatisfy` (not . mentions "library rule")
       -- nor a defaulted field of the imported record that no decision reads
       map (.message) ns `shouldSatisfy` (not . mentions "`grace`")
-      -- The imported ASSUME has no inputData in the model (free terms come from
-      -- the module being lowered), so its note must not describe one. The field
-      -- of the imported record does have an itemComponent, and keeps that wording.
-      let assumeNote = [ n.message | n <- ns, n.element == "allowance" ]
-          fieldNote  = [ n.message | n <- ns, n.element == "Config.timeout" ]
-      assumeNote `shouldSatisfy` all (Text.isInfixOf "the model has no input for it at all")
-      assumeNote `shouldSatisfy` all (not . Text.isInfixOf "DMN has no default for an inputData")
-      assumeNote `shouldSatisfy` all (Text.isInfixOf "KIE cannot load the model")
-      fieldNote `shouldSatisfy` all (Text.isInfixOf "DMN has no default for an itemComponent")
-      -- the dmnmd report carries them too
-      length [ () | n <- (markdownReport (dmnDrg tcI.tcdModule tcI)).notes, n.code == "D-TYPICALLY" ] `shouldBe` 2
+      -- the dmnmd report carries it too
+      length [ () | n <- (markdownReport (dmnDrg tcI.tcdModule tcI)).notes, n.code == "D-TYPICALLY" ] `shouldBe` 1
+
+    -- bench card N550 (accept, option A, 2026-12-04): "DMN refuses an imported
+    -- `ASSUME` it cannot declare". The lowering names them; the CLI refuses.
+    it "records an imported ASSUME a decision names, which the model cannot declare, with its module" $ do
+      let tcI = checkedIn [("ratelib", importedLib)] importedDmnMain
+      (dmnDrg tcI.tcdModule tcI).drgUndeclaredImports `shouldBe`
+        [ MkUndeclaredImport "allowance" "ratelib" ["the budget"] False ]
+
+    it "records one with no TYPICALLY, through a local helper and with arguments, and nothing it need not" $ do
+      let tcI = checkedIn [("assumelib", assumeLib)] assumeMain
+      (dmnDrg tcI.tcdModule tcI).drgUndeclaredImports `shouldBe`
+        [ MkUndeclaredImport "threshold" "assumelib" ["helper"] False
+        , MkUndeclaredImport "rate of" "assumelib" ["the sum"] True
+        ]
+
+    it "records nothing when the model never names the ASSUME: an unused WHERE binding, an unused computed field" $ do
+      let tcI = checkedIn [("assumelib", assumeLib)] assumeUnnamedMain
+      (dmnDrg tcI.tcdModule tcI).drgUndeclaredImports `shouldBe` []
+
+    it "records nothing for a function or section GIVEN of the library, or an ASSUME of the exported file" $ do
+      let viaRule    = checkedIn [("assumelib", assumeLib)] assumeViaRuleMain
+          viaSection = checkedIn [("assumelib", assumeLib)] assumeViaSectionMain
+          local      = checked assumeLocalSrc
+      (dmnDrg viaRule.tcdModule viaRule).drgUndeclaredImports `shouldBe` []
+      (dmnDrg viaSection.tcdModule viaSection).drgUndeclaredImports `shouldBe` []
+      (dmnDrg local.tcdModule local).drgUndeclaredImports `shouldBe` []
 
     it "would have said nothing of an imported default before it was handed the imports (the control)" $ do
       let tcI  = checkedIn [("ratelib", importedLib)] importedDmnMain

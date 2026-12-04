@@ -132,7 +132,8 @@ import L4.Interchange.Fidelity
 import L4.Export (transitiveReferencedUniques)
 import L4.Interchange.Typically
   ( DefaultKind (..), DefaultSite (..), classifyDefault, describeDefault, describeSite
-  , importedDefaultSites, moduleDefaultSites )
+  , importedDefaultSites, moduleDefaultSites, moduleLabel )
+import L4.Names (isSectionBinderElaboration, sectionGivenNames)
 
 import qualified L4.Dmn.Analysis as A
 import L4.Dmn.IR
@@ -3878,6 +3879,7 @@ lowerModule opts modul@(MkModule _ uri _) =
         , Just reason <- [Map.lookup (getUnique (decideResolved d)) popVerdict.pvDropped]
         ]
     , drgTakenForFields = map decideName (filter authoredDecide computedSelectorDecides)
+    , drgUndeclaredImports = map snd undeclaredImports
     }
  where
   modelId = sanitiseId opts.dloModelName
@@ -4746,6 +4748,59 @@ lowerModule opts modul@(MkModule _ uri _) =
       (ty : _) -> let (t, _, _) = classifyType typeEnv ty in t
       []       -> DmnAny
 
+  -- The imported ASSUMEs the model names. Bench card N550 (accept, option A,
+  -- 2026-12-04): "DMN refuses an imported `ASSUME` it cannot declare." It can
+  -- declare none of them: free terms are collected from the module being
+  -- lowered ('decideFreeTerms'), so a model that names one declares nothing for
+  -- it. No imported value renders as FEEL ('neHomeUri'), so one reaches the
+  -- model only as raw L4: it is refused when a definition lowered here reads it
+  -- and some raw-L4 text of the model names it. So a definition the population
+  -- filter left out refuses nothing, nor does an unused WHERE binding in a
+  -- decision written as FEEL, nor the computed field of a record nothing uses
+  -- (none of them puts the name in the model); and neither does a function or
+  -- constant of an imported module that reads the ASSUME, because the model
+  -- then names that function or constant, which is refused where it is written
+  -- (#1102). A section GIVEN of an imported module is not an ASSUME the author
+  -- wrote and is left as it was.
+  undeclaredImports :: [(Unique, UndeclaredImport)]
+  undeclaredImports =
+    [ (u, MkUndeclaredImport
+            { uiName     = nameOf n
+            , uiModule   = moduleLabel m
+            , uiReaders  = nubOrd (map snd reads')
+            , uiFunction = assumeTakesArguments a
+            })
+    | MkImportedModule { imModule = m@(MkModule _ mUri _) } <- opts.dloImportedModules
+    , mUri /= uri
+    , a@(MkAssume _ _ (MkAppForm _ n _ _) _ _) <- writtenValueAssumes m
+    , let u = getUnique n
+    , let reads' = Map.findWithDefault [] u definitionReads
+    , any (\(r, _) -> any (namesIdentifier (prettyLayout r)) rawL4Texts) reads'
+    ]
+
+  -- Every name a definition lowered here reads, with the definition's name.
+  definitionReads :: Map Unique [(Resolved, Text)]
+  definitionReads = Map.fromListWith (flip (<>))
+    [ (getUnique r, [(r, decideName d)])
+    | d <- decides <> computedSelectorDecides
+    , r <- freeRefs d
+    ]
+
+  -- Every text of the model that is L4 source because it has no FEEL form.
+  rawL4Texts :: [Text]
+  rawL4Texts =
+       concat [ rawL4 d.dcnLogic | NodeDecision d <- nodes ]
+    <> concat [ rawL4 b.bkmLogic | NodeBkm b <- nodes ]
+   where
+    rawL4 logic = [ e.feText | e <- exprs logic, e.feFragment == L4Verbatim ]
+    exprs = \case
+      LogicLiteral e  -> [e]
+      LogicContext es -> [ ce.ceExpr | ce <- es ]
+      LogicTable t    ->
+           [ c.icExpr | c <- t.dtInputs ]
+        <> [ r.drOutput | r <- t.dtRules ]
+        <> maybeToList t.dtOutput.ocDefault
+
   -- D-TYPICALLY: LOSSY, one per @TYPICALLY@ the model reaches. DMN carries
   -- none of them.
   --
@@ -4770,8 +4825,8 @@ lowerModule opts modul@(MkModule _ uri _) =
   -- section @GIVEN@ or @ASSUME@ is one of the inputData terms, and a record
   -- field is on an itemDefinition (every @DECLARE@d record gets one, read or
   -- not). A default of any shape reaches the same note: the value is printed,
-  -- not interpreted, so an expression default (R8 rule 3, unbuilt) is reported
-  -- the same way instead of being missed.
+  -- not interpreted, so an expression default (R8 rule 3, withdrawn) would be
+  -- reported the same way instead of being missed.
   typicallyNotes :: [FidelityNote]
   typicallyNotes = map note
     ( [ s | s <- moduleDefaultSites modul, reached s ]
@@ -4782,19 +4837,12 @@ lowerModule opts modul@(MkModule _ uri _) =
       -- ('transitiveReferencedUniques'); a reference into an imported rule stops
       -- there, because that rule's body is not emitted.
       <> [ s | s <- importedDefaultSites (map (.imModule) opts.dloImportedModules)
-             , Set.member s.unique readByEmitted ]
+             , Set.member s.unique readByEmitted
+             -- an imported ASSUME the model would name is refused outright
+             , not (Set.member s.unique (Set.fromList (map fst undeclaredImports))) ]
     )
    where
     note s
-      -- An ASSUME written in an imported module that a decision reads has no
-      -- inputData: free terms are collected only from the module being lowered
-      -- (decideFreeTerms), so the FEEL expression names a variable nothing in
-      -- the model declares. The note must not say "DMN has no default for an
-      -- inputData" about an inputData that is not there. Measured 2026-10-03
-      -- (Camunda 8.7.6, KIE 8.44.0.Final) on typically-import/dmn-main.l4:
-      -- KIE refuses to load the model (ERR_COMPILING_FEEL, Unknown variable),
-      -- with the name supplied or not; Camunda answers when the context supplies
-      -- the name and null when it does not.
       -- The payload of a sum type is not in the model, so neither is the field the
       -- default sits on; D-SUMTYPE (blocking) says the payload goes, and this note
       -- says that the default goes with it.
@@ -4806,23 +4854,21 @@ lowerModule opts modul@(MkModule _ uri _) =
                 <> "a model that reads the type sees the constructor's name and nothing it holds" )
             ( "the presumption, with the payload field it belonged to: the source says an omitted "
                 <> tick s.name <> " is " <> dflt s <> ", and the model has no such field" )
-      | undeclared s =
+      -- An imported ASSUME the model names is refused ('drgUndeclaredImports');
+      -- one it does not name (read by an unused WHERE binding, say) is reported
+      -- here, and has no input either.
+      | s.kind == DefaultOnAssume, isJust s.origin =
           dmnNote "D-TYPICALLY" Lossy (dmnElementOf s) s.range
-            ( describeSite s <> " carries TYPICALLY " <> dflt s <> ", and the model has no input for it "
-                <> "at all: a decision reads " <> tick s.name <> ", but nothing in the model declares it "
-                <> "(an imported ASSUME is not turned into an inputData), so KIE cannot load the model "
-                <> "and Camunda 8 reads `null` for it unless the evaluation context supplies it. "
-                <> "Neither applies " <> dflt s )
+            ( describeSite s <> " carries TYPICALLY " <> dflt s <> ", and the model neither declares nor "
+                <> "names it, so nothing applies " <> dflt s )
             ( "the presumption: the source says an omitted input is " <> dflt s
-                <> ", and the model does not even declare the input" )
+                <> ", and the model does not declare the input" )
       | otherwise =
           dmnNote "D-TYPICALLY" Lossy (dmnElementOf s) s.range
             ( describeSite s <> " carries TYPICALLY " <> dflt s <> ", and DMN has no default for "
                 <> carrier s <> ": " <> omission s )
             ( "the presumption: the source says an omitted " <> noun s.kind
                 <> " is " <> dflt s <> ", and the model says it is nothing" )
-
-    undeclared s = s.kind == DefaultOnAssume && isJust s.origin
 
     dflt s = describeDefault (classifyDefault s.value)
 
@@ -7615,6 +7661,47 @@ moduleTitle (MkModule _ _ (MkSection _ mName _ _ decls)) =
     ( [nameOf n | Just n <- [mName]]
         <> [nameOf n | Section _ (MkSection _ (Just n) _ _ _) <- decls]
     )
+
+-- | Does a text name this identifier, as a word of its own? The identifier is
+-- as the printer writes it, so one with a space comes in backticks.
+namesIdentifier :: Text -> Text -> Bool
+namesIdentifier name text
+  | "`" `Text.isPrefixOf` name = name `Text.isInfixOf` text
+  | otherwise = any standsAlone (Text.breakOnAll name text)
+ where
+  standsAlone (before, from) =
+    boundary (Text.takeEnd 1 before) && boundary (Text.take 1 (Text.drop (Text.length name) from))
+  boundary = Text.all (\c -> not (isAlphaNum c || c == '_' || c == '`'))
+
+-- | The @ASSUME@s a module's author wrote that name a value, in any section: a
+-- section @GIVEN@'s elaboration and an @ASSUME@d type are left out.
+writtenValueAssumes :: Module Resolved -> [Assume Resolved]
+writtenValueAssumes (MkModule _ _ sec) = goSection sec
+ where
+  goSection (MkSection _ _ _ mgiven ds) =
+    let binders = sectionGivenNames mgiven
+     in concatMap (goDecl binders) ds
+  goDecl binders d = case d of
+    Assume _ a@(MkAssume _ (MkTypeSig _ _ mGiveth) _ mTy _)
+      | not (isSectionBinderElaboration binders d)
+      , not (any isTypeKind (declaredTypes mTy mGiveth)) -> [a]
+    Section _ sub -> goSection sub
+    _             -> []
+  isTypeKind = \case
+    Type {} -> True
+    _       -> False
+
+-- | Does an @ASSUME@ name something that takes arguments?
+assumeTakesArguments :: Assume Resolved -> Bool
+assumeTakesArguments (MkAssume _ (MkTypeSig _ _ mGiveth) (MkAppForm _ _ args _) mTy _) =
+  not (null args) || any isFunction (declaredTypes mTy mGiveth)
+ where
+  isFunction = \case
+    Fun {} -> True
+    _      -> False
+
+declaredTypes :: Maybe (Type' Resolved) -> Maybe (GivethSig Resolved) -> [Type' Resolved]
+declaredTypes mTy mGiveth = maybeToList mTy <> [ t | MkGivethSig _ t <- maybeToList mGiveth ]
 
 topDecls :: Module Resolved -> [TopDecl Resolved]
 topDecls (MkModule _ _ sec) = section sec

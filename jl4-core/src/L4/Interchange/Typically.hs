@@ -37,6 +37,7 @@ module L4.Interchange.Typically
   , moduleDefaultSites
   , importedDefaultSites
   , decideDefaultSites
+  , moduleLabel
     -- * What the default is
   , DefaultValue (..)
   , classifyDefault

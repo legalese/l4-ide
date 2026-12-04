@@ -4550,6 +4550,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
           , drgNamespace = "ns", drgFlavor = FlavorCamunda
           , drgItemDefs = [], drgNodes = ns, drgNotes = [], drgOmitted = []
           , drgTakenForFields = []
+          , drgUndeclaredImports = []
           }
         lit frag t = LogicLiteral (MkFeelExpr t frag)
         bkmNode nm krs body = NodeBkm MkBkm

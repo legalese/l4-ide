@@ -6444,6 +6444,9 @@ No ruling in this spec covers imported values; the issue offered two options, an
   `renderFeelIn` renders a nullary reference whose `Unique` belongs to neither this module nor the builtins, that is not a constructor, and that names no element of the model (`neHomeUri`) through `verbatim`, so its decision carries the usual Blocking `D-LITERALEXPR` or `D-NONFEELINPUT`.
   That covers a constant that reads an `ASSUME`, law time or an imported `IS ONE OF` value, and an imported `ASSUME` read directly.
   A call to an imported function was already verbatim and is unchanged.
+  **Amended 2026-12-04 by bench card N550** (accept, option A; the ruling is recorded in `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` T5; built on `feat/typically-w9r`, not merged): an imported `ASSUME` that the model would name is no longer written verbatim.
+  `l4 export dmn` and `dmn-md` refuse, write nothing and exit 1, naming the `ASSUME`, its module and the definitions that read it.
+  The other members of option 2 are unchanged, a function or an unclosed constant of an imported module that reads an `ASSUME` among them.
 
 **Measured, 2026-11-25, before (the `unstable` build this branch started from) and after:**
 

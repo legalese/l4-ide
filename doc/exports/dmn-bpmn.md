@@ -115,9 +115,18 @@ The functions are reserved because FEEL looks a function's name up among the var
 **Values from a file you import.** `l4 export dmn` writes one DMN file and no DMN `<import>`, so a decision can read only what is in that file.
 A constant defined in a module you `IMPORT` is copied into the model as a decision of its own when nothing can change its value: a `MEANS` with no `GIVEN` whose body uses only fixed values, L4's built-in operators, functions of the prelude and `daydate` libraries, and other such constants.
 Each copy carries an advisory `D-IMPORTED` note, because the model now holds the value rather than a link to it: if the imported file changes, export again.
+
+One thing is refused outright: a model that would name an `ASSUME` declared in a file you import.
+A model declares inputs only for names declared in the file you export, so there would be nothing behind that name.
+`l4 export dmn` and `dmn-md` write nothing and exit 1, naming the `ASSUME`, the file it is in and the definitions that read it.
+To fix it, give each rule that reads it a `GIVEN` of the same name, or declare a section `GIVEN` under a name of its own and read that; or, if its value never changes, replace the `ASSUME` in the imported file with a `MEANS`, which the export then copies.
+For an `ASSUME` that takes arguments, write the function with `DECIDE` or `MEANS` in your file under a name of its own, and call that.
+(An `ASSUME` that only a function or a constant of the imported file reads is not refused this way: the call or the constant is written as L4 text, as follows.
+Nor is one the model never names, such as one read only by a `WHERE` binding that nothing uses.)
+
 Everything else read from an imported module is written as L4 text with a Blocking note, which, as the next section says, costs the whole file on both engines (with one exception given there):
 
-- a constant that reads an `ASSUME`, `RULES EFFECTIVE DATE`, or an `IS ONE OF` value the imported module declares, and an imported `ASSUME` read directly;
+- a constant that reads an `ASSUME`, `RULES EFFECTIVE DATE`, or an `IS ONE OF` value the imported module declares;
 - any constant from an imported file that has errors of its own or imports a file that has (`l4 check` on your file then reports `import/module-has-errors`), even a constant that reads nothing from the part with the error; the export still exits 0 on such a file, which is [smucclaw/l4-ide#1110](https://github.com/smucclaw/l4-ide/issues/1110);
 - any function of your own imported module, called or passed.
 
@@ -438,12 +447,10 @@ field of every `DECLARE` (the model carries all of them whether a decision reads
 field of a sum type's constructor. For a sum type with more than one constructor DMN keeps the
 constructors' names and not their payload (`D-SUMTYPE`, blocking), so the field and its default are both
 gone, and the note says so. A default
-written in a file the module imports is reported too, when an emitted decision reads the name (an
-imported `ASSUME`, or a field of an imported record), and the note says which module it is in. An
-imported `ASSUME` is a special case: the model gets no `inputData` for it at all (the decision's FEEL
-text names it, and nothing declares it), so KIE cannot load the model, and Camunda 8 reads `null` for
-it unless the evaluation context supplies the name. Its note says that, instead of describing an input
-that is not there. Supply every input the model declares; do not rely on its omission to mean the
+written in a file the module imports is reported too, when an emitted decision reads a field of an
+imported record, and the note says which module it is in. An imported `ASSUME` never gets that far: a
+model that would name one is refused, whether or not it has a default (see "Values from a file you
+import" above). Supply every input the model declares; do not rely on its omission to mean the
 default.
 
 **BPMN** (`P-TYPICALLY`). A process draws no data: a `PROVIDED` condition becomes an opaque

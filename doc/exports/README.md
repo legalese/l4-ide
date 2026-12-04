@@ -108,7 +108,8 @@ Four things the table cannot show:
   the rule carrying it is the default export.)
 - **A default written in an imported file counts when the export reads it.** DMN, dmn-md, BPMN and
   Catala report it; DMN, dmn-md and BPMN name the imported module in the note, and so does Catala's note
-  for an `ASSUME`. OpenFisca, Blawx, docassemble and yscript refuse an imported `ASSUME` or an imported
+  for an `ASSUME`. For a decision that names an imported `ASSUME`, DMN and dmn-md go further and refuse
+  the export (see [DMN and BPMN](dmn-bpmn.md)). OpenFisca, Blawx, docassemble and yscript refuse an imported `ASSUME` or an imported
   record field that the exported rule reads (exit 1, nothing written), so none of them can carry one away
   unannounced. A default on an imported rule's own `GIVEN` is not reported by DMN, dmn-md or Catala: a
   call that leaves it out is a named call, which Catala refuses and DMN writes as its L4 text with a

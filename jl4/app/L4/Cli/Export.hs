@@ -85,7 +85,9 @@ import L4.Bpmn.IR (BpmnExport (..), BpmnOptions (..), DeadlineUnitPolicy (..), L
 import L4.Bpmn.Lower (bpmnDefaultNotes, stateGraphToBpmn)
 import L4.Bpmn.Wiring (wiringFromDrg)
 import L4.Dmn.Emit (emitDrg)
-import L4.Dmn.IR (Drg (..), DmnFlavor (..), DropReason (..), defaultDmnFlavor, dmnReport, drgDecisions)
+import L4.Dmn.IR
+  ( Drg (..), DmnFlavor (..), DropReason (..), UndeclaredImport (..), defaultDmnFlavor, dmnReport
+  , drgDecisions )
 import L4.Dmn.Lower
   ( DmnLowerOptions (..), ImportedModule (..), checkerClauseMatrixRanges
   , checkerMissingMatchRanges, embeddedLibraryModule, loweredLibraryFiles, lowerModule, moduleTitle
@@ -732,6 +734,11 @@ exportDmn opts tcRes = do
   when (null (drgDecisions drg)) do
     hPutStr stderr (Text.unpack (noDecisionsMessage drg))
     exitFailure
+  -- Bench card N550 (accept, option A, 2026-12-04): both DMN targets refuse an
+  -- imported ASSUME the model cannot declare, and write nothing.
+  unless (null drg.drgUndeclaredImports) do
+    hPutStr stderr (Text.unpack (undeclaredImportsMessage opts.exportFile drg.drgUndeclaredImports))
+    exitFailure
   case opts.exportTarget of
     TargetDmnMarkdown -> do
       emitArtifact opts (emitMarkdown drg)
@@ -739,6 +746,33 @@ exportDmn opts tcRes = do
     _ -> do
       emitArtifact opts (emitDrg drg)
       pure (withNotesFirst libraryNotes (dmnReport drg))
+
+-- | Why a model that would name an imported @ASSUME@ is not written: the
+-- @ASSUME@, the file it comes from, who reads it, and what the author can do.
+-- The wording is decided by Claude 2026-12-04, pending Meng's review.
+undeclaredImportsMessage :: FilePath -> [UndeclaredImport] -> Text
+undeclaredImportsMessage file imports =
+  Text.unlines $
+    "l4 export: DMN cannot declare an ASSUME from an imported file, so nothing was written. \
+    \A model declares inputs only for names declared in the file being exported, and would \
+    \name each of these without declaring it:"
+      : map line imports
+ where
+  exported = Text.pack (takeFileName file)
+  line u =
+    "  - `" <> u.uiName <> "`, an ASSUME in the imported module `" <> u.uiModule <> "`, read by "
+      <> Text.intercalate ", " ["`" <> n <> "`" | n <- u.uiReaders] <> ". " <> remedy u
+  -- A name the exported file declares at top level is ambiguous beside the
+  -- imported one, so only a rule's GIVEN may keep the name.
+  remedy u
+    | u.uiFunction =
+        "A DMN input cannot take arguments: write it with DECIDE or MEANS in " <> exported
+          <> " under a name of its own, and call that."
+    | otherwise =
+        "Make it an input of " <> exported <> ": give each rule that reads it a GIVEN of that name, \
+        \or declare a section GIVEN there under a name of its own and read that. If its value never \
+        \changes, define it with MEANS in `" <> u.uiModule <> "` in place of the ASSUME, and the \
+        \export copies it into the model."
 
 -- | Why the model has no decisions, in the reader's words.
 --
