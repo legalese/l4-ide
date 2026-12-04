@@ -139,11 +139,14 @@ So it does not take the solver's word for anything:
 - A **counterexample** is run back through the ordinary L4 evaluator, the same one `l4 run` uses, with the solver's values filled in.
   It is reported as `refuted` only if the evaluator agrees the assertion fails there.
 - A **proof** is spot-checked: the evaluator is run at up to 64 sample points, and must say TRUE at each.
-  For a number, the values it tries are, in this order: each number your rule mentions, zero, a half, a third and a seventh either side of zero, the whole number either side of each number your rule mentions, a half either side of each of those numbers, and the midpoint between each two neighbouring ones.
-  For a true-or-false value, both; for a choice, every option.
-  With several inputs it tries every combination when there are at most 64, and otherwise 64 points that give the inputs different values.
-  Only the first 64 points are tried, so a rule that mentions more than about sixty numbers is checked at the first of them only.
-  It also stops adding points once the values it has handed to the evaluator add up to a million parts, so two very large records are checked at a few points, and the line says how many.
+  For a number, the values it has to try are, in this order: zero and a half; each number your rule writes, as it is written (`5%` is tried at 5, and `0 MINUS 5` at 0 and 5, not at -5); a third and a seventh either side of zero, and the other half; the whole number either side of each number written; a half either side of each; and the midpoint between each two neighbouring numbers written.
+  When the rule writes more than 56 numbers they come in an order that spreads across their whole range, the smallest and the largest first, and not in ascending order.
+  For a true-or-false value, both; for a choice, its options take turns, so every option has had a value before any has a second.
+  With several inputs it tries every combination when there are at most 64.
+  Otherwise it tries 64 points: the first 24 give every input the same place in its own list, so that inputs with the same list take the same value and each takes the first of its values; then 16 that give the inputs different places, and 16 more the other way round, so that they take different values; and the rest are scattered by a fixed rule, so that the points come to 64 wherever the inputs allow.
+  With one input it tries the first 64 values of its list.
+  It stops adding points once the values it has handed to the evaluator add up to a million parts, so two very large records are checked at a few points; the line says so, and names any constructor that no point used.
+  A point that is the first to use a constructor is kept past that limit, so that a huge option of a choice does not cost the choice another option.
   A number held in a record that is itself three or more records down is tried at three values.
   A constructor whose every value is too large for the evaluator to check against (more than half a million parts) is left out, and the line says which.
   This catches a translation that proves too much.
