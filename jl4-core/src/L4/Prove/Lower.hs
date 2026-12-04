@@ -311,6 +311,8 @@ emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing 
 -- Decided by Claude 2026-12-04, pending Meng's review: the two limits, 2,000,000
 -- units of work and 2,000,000 atoms; and keeping them with no fixture that
 -- reaches either.
+-- 'maxSampleNodes', the most parts a sample value may have, is decided by
+-- Claude 2026-12-04, pending Meng's review: half a million.
 maxSteps, maxAtoms, maxSampleNodes :: Int
 maxSteps = 2000000
 maxAtoms = 2000000
@@ -886,7 +888,7 @@ lowerApp env cx r args
           Just shared -> pure shared
           Nothing
             | Set.member u cx.cxExpanding ->
-                refuse ("out of fragment: the local definition `" <> nameOf r <> "` refers to itself")
+                refuse ("out of fragment: the local definition `" <> nameOf r <> "` refers to itself, directly or through other local definitions")
             | otherwise -> do
                 t <- lowerExpr env Ctx { cxLocals = env', cxExpanding = Set.insert u cx.cxExpanding } e
                 shareLocal gid u t
@@ -1154,9 +1156,10 @@ samplesOver deep ob numbers = map snd . goS (2 :: Int)
  where
   -- Each value comes with its size, in parts, and one of more than
   -- 'maxSampleNodes' is left out: a record of twenty levels with two fields at
-  -- each has a smallest value of two million parts, which the evaluator would
-  -- take seconds and a gigabyte to compare with itself. A type left with no
-  -- value at all makes the proof unknown (see "L4.Cli.Prove"), never proved.
+  -- each has a smallest value of 1,572,863 parts, which the evaluator took four
+  -- seconds and a gigabyte and a half to compare with itself (measured before
+  -- the limit existed). A type left with no value at all makes the proof
+  -- unknown (see "L4.Cli.Prove"), never proved.
   goS depth = \case
     SBool -> [(1 :: Int, App emptyAnno TC.trueRef []), (1, App emptyAnno TC.falseRef [])]
     SReal -> [ (1, Lit emptyAnno (NumericLit emptyAnno r)) | r <- numbers ]

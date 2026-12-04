@@ -58,16 +58,16 @@ This is the report for `assert-raises.l4`, a file in L4's own test corpus whose 
 
 ```
 l4 prove: examples/ok/assert-raises.l4
-  decided  assert-raises.l4:7:1-34  #ASSERT (1 DIVIDED BY 0) EQUALS 1
+  decided  assert-raises.l4:11:1-34  #ASSERT (1 DIVIDED BY 0) EQUALS 1
       not an obligation: the evaluator reports an error: Division by zero in the operation: DIVIDED BY
   ...
-  refuted  assert-raises.l4:11:1-19  #ASSERT x EQUALS 1
+  refuted  assert-raises.l4:15:1-19  #ASSERT x EQUALS 1
       counterexample: x = 0
       the evaluator agrees: the assertion is FALSE there
   ...
-  decided  assert-raises.l4:15:1-29  #ASSERT TRUE OR x EQUALS 1
+  decided  assert-raises.l4:19:1-29  #ASSERT TRUE OR x EQUALS 1
       by evaluation: assertion satisfied
-  refuted  assert-raises.l4:21:1-10  #ASSERT b
+  refuted  assert-raises.l4:25:1-10  #ASSERT b
       counterexample: b = FALSE
       the evaluator agrees: the assertion is FALSE there
   ...
