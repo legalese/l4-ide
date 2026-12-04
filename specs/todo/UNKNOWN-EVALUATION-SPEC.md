@@ -229,7 +229,7 @@ The proposal is to give constitutive `AND`/`OR`/`NOT`/`IMPLIES` the same structu
 ### 3.6 The four-cell input model (`RUNTIME-INPUT-STATE-SPEC.md`)
 
 `WithDefault a = Either (Maybe a) (Maybe a)`: `Left Nothing` not asked and no default; `Left (Just v)` not asked, `TYPICALLY v`; `Right Nothing` asked, "I don't know"; `Right (Just v)` asked and answered (`RUNTIME-INPUT-STATE-SPEC.md:62-72`).
-Its status header still reads "BLOCKED (December 2025) — depends on TYPICALLY"; `TYPICALLY` has since landed for section `GIVEN`s, so the header is stale.
+Its status header once read "BLOCKED (December 2025) — depends on TYPICALLY"; it now says superseded (2026-10-09) and that the model is kept as the interview layer's reference.
 The ladder adopted the model as a provenance axis (DESIGN §22) and keeps `Left` as its own map, `ViewSpec.defaults`, beneath `valuation`, with `respectDefaults` to withdraw presumptions (`ViewSpec.defaults` and `ViewSpec.respectDefaults` in `ts-shared/ladder-core/src/types.ts`).
 
 ### 3.7 The ladder's seam constrains the algebra (DESIGN §25f)

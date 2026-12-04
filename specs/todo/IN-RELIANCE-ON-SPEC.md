@@ -21,7 +21,7 @@
 >   executed).
 > - §7.1 (added 2026-08-09, same day) quotes 15 U.S.C. 77d(a)(6)(B)(i), which is **not in the
 >   source bundle** — `source/` holds Part 227 plus two CFR reference files — so that quotation
->   is supplied, not tree-verified; §7.1's repo claims (the strict `max` encoding, the blocked
+>   is supplied, not tree-verified; §7.1's repo claims (the strict `max` encoding, the
 >   four-state model, the wizard's demand-driven policy) are cited to the tree.
 
 # "IN RELIANCE ON": Provenance-of-Act Semantics for L4
@@ -552,8 +552,7 @@ prelude `MAYBE` has a single `NOTHING` constructor (`jl4-core/libraries/prelude.
 show its two-constructor pattern matches), and nothing in the evaluator tags _why_ a value is
 absent. The design that would make the split — the four-state input model distinguishing
 explicit-value / explicit-unknown / not-yet-asked / not-applicable, `Either (Maybe a) (Maybe
-a)` — exists but is marked **BLOCKED** in its own status header
-(`specs/todo/RUNTIME-INPUT-STATE-SPEC.md:3-11`). Today the distinction is representable only
+a)` — exists as a design, and its own status header (`specs/todo/RUNTIME-INPUT-STATE-SPEC.md:3-5`) says it is superseded since 2026-10-09 and was never built in that form. Today the distinction is representable only
 operationally (next paragraph) or by convention.
 
 **The convergence.** Checked against the spec rather than taken on trust: the question-ordering
@@ -717,8 +716,8 @@ exercising the convention on the corpus.
    now as an interpretive fork on the Reg CF corpus, ahead of any implementation? (§8 says
    yes; recorded here as open because the corpus, not this spec, owns its fork register.)
 8. **The runtime representation of the two NOTHINGs.** `MAYBE` cannot carry
-   unknown-vs-unexamined (§7.1), and the four-state design that could is blocked
-   (`RUNTIME-INPUT-STATE-SPEC.md:3-11`). Does the split need a runtime representation in the
+   unknown-vs-unexamined (§7.1), and the four-state design that could was never built in that form
+   (the status header of `RUNTIME-INPUT-STATE-SPEC.md`, `:3-5`, says superseded). Does the split need a runtime representation in the
    object language at all — or is "unexamined" always a _policy-level_ fact (the wizard's
    unasked set) that belongs to the interaction layer, never to the evaluator?
 
@@ -755,7 +754,7 @@ Written so a later editor does not silently un-learn what checking the tree taug
   is Meng's, and it is what made §7.1 worth writing.
 - **The statute is not in the bundle.** `source/` holds Part 227 plus two CFR reference files
   only (verified by listing); the 15 U.S.C. 77d(a)(6)(B)(i) quotation in §7.1 is flagged as
-  supplied, not tree-verified. The wizard-convergence and blocked-four-state claims in §7.1,
+  supplied, not tree-verified. The wizard-convergence and four-state-model claims in §7.1,
   by contrast, were verified against `QUESTION-ORDERING-SPEC.md` and
   `RUNTIME-INPUT-STATE-SPEC.md` rather than taken from the briefing.
 
@@ -791,7 +790,7 @@ Written so a later editor does not silently un-learn what checking the tree taug
 - `specs/todo/SUBJECT-TO-NOTWITHSTANDING-SPEC.md` — the neighbouring taxonomy, esp. §2.6.
 - `specs/todo/QUESTION-ORDERING-SPEC.md` — the demand-driven question policy (§1 scope, §3
   info-gain over the ROBDD): the operational home of §7.1's "unexamined".
-- `specs/todo/RUNTIME-INPUT-STATE-SPEC.md` — the blocked four-state input model
+- `specs/todo/RUNTIME-INPUT-STATE-SPEC.md` — the four-state input model, superseded and kept as a reference
   (explicit-unknown vs not-yet-asked), §7.1's missing runtime split.
 - `specs/todo/single-instruction-demo/SPEC.md` §8 and
   `specs/todo/single-instruction-demo/DENOVO-DIFF-ORACLE.md` — the diff oracle and its

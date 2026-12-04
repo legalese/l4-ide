@@ -144,7 +144,7 @@ This works for a rule in the same file, a rule declared in a
 it), and a rule in a file you [`IMPORT`](../libraries/README.md#import). A default declared in a file you `IMPORT` stays with
 that file: if its `TYPICALLY` value is edited, a call here that leaves the input
 out takes the new value. Writing the input at the call, as
-`scaled WITH base IS 10, rate IS 3`, pins it. Two things it does not do:
+`scaled WITH base IS 10, rate IS 3`, pins it. Three things it does not do:
 
 - **It does not choose between rules of the same name.** A default is not
   allowed to decide which rule the author meant. When the call's own inputs do
@@ -155,7 +155,11 @@ out takes the new value. Writing the input at the call, as
   so the call can only mean the rule.
 - **It does not reach an `ASSUME`.** An `ASSUME` that takes inputs (`ASSUME` is
   deprecated) keeps its inputs' `TYPICALLY` as a note only, in the file that
-  declares it and in a file that imports it alike.
+  declares it and in a file that imports it alike. An `ASSUME` itself is
+  [below](#on-an-assume-checked-and-recorded-not-used).
+- **It does not reach a lambda's own `GIVEN`.** A lambda accepts a `TYPICALLY` on
+  its input and checks it, as anywhere else, and no call can use it: a lambda is
+  called by position, and a call by position gives every input.
 
 ### A rule whose inputs all have a default
 
@@ -348,6 +352,35 @@ What the mark does and does not tell you:
 - **No mark does not mean that no default was used.** The defaults an answer used are listed under `presumed` when it comes from `l4 batch` or the decision service (see [At the boundary](#at-the-boundary-l4-batch-and-the-decision-service) below): a section `GIVEN` default the case left out, a field default in a record the rules decode with `JSONDECODE`, and, whether `presumption` is `soft` or `hard`, one added at a call or a construction inside the rules. The evaluation trace prints the value that was used (`scaled OF 3, 10`) and, below the step that read it, says it was a default ([In a trace](#in-a-trace)); a plain `#EVAL` says it in a `NOTE:` line ([Beside an answer](#beside-an-answer)).
 - **The words are English in `l4 render`, whatever `--lang` says.** `l4 nlg --lang he` prints `כברירת מחדל` from a draft entry in its table of Hebrew phrases, which no Hebrew-speaking lawyer has reviewed, and `l4 render` does not use that table for these words ([the `@nlg` page](../syntax/nlg.md#a-value-the-checker-supplied) says so).
 
+## On an `ASSUME`: checked and recorded, not used
+
+[`ASSUME`](ASSUME.md) is deprecated (ruled 2026-09-04) and is being retired.
+A `TYPICALLY` on one is checked against the type, as anywhere else, and kept, and no run of the rules uses it:
+
+```l4
+ASSUME `person has capacity` IS A BOOLEAN TYPICALLY TRUE
+
+GIVEN `is adult` IS A BOOLEAN
+GIVETH A BOOLEAN
+`may contract` MEANS `is adult` AND `person has capacity`
+
+#EVAL `may contract` TRUE     -- stops: `person has capacity` is an assumed term, not TRUE
+```
+
+- **`#EVAL` and `l4 run`** stop when the rules need the fact, saying it is an assumed term, with the deprecation warning, where a section `GIVEN` would work out `TRUE`.
+- **`l4 batch` and the decision service** still ask for the fact.
+  `l4 batch` refuses a case that leaves it out (`Missing required field 'person has capacity' in JSON object`).
+  The service refuses most requests that leave out such a fact, for a fact that is not a `MAYBE`, before evaluating it, and says it is declared with `ASSUME` (`ASSUME 'age': missing required parameter`); the [service README](../../../jl4-service/README.md) says which requests take which path.
+- **An `ASSUME` that takes inputs** keeps its inputs' `TYPICALLY` as a note only: a call that names the inputs and leaves out one that has a `TYPICALLY` is told it has not supplied it, in the file that declares the `ASSUME` and in a file that imports it.
+- **The question planner still reads it.**
+  The ladder behind it carries a `BOOLEAN` default on an `ASSUME` as the atom's usual value, and the planner builds the prior it orders questions by from those.
+  They order the questions, and never answer for the rules.
+
+To make the default count, move the declaration under its section's heading, as a section `GIVEN`.
+The same rule then works out `TRUE`, and `l4 batch` and the service take the default and list it under `presumed`.
+That changes the answer, so it is more than a respelling.
+The `GIVEN` line the deprecation warning suggests carries the `TYPICALLY` across, and the warning's text still says the file "checks, runs and exports as before".
+
 ## What the default must be
 
 A default is a **literal**, and it is checked when it is written:
@@ -375,7 +408,8 @@ A default is a **literal**, and it is checked when it is written:
   the default can be checked (`GIVEN x TYPICALLY 5` with no type is an error).
 - It cannot appear on a name that stands for a **kind of thing** rather than a
   value: `ASSUME Foo IS A TYPE TYPICALLY 42` is an error.
-- **On an `ASSUME` it is still not used** ([`ASSUME`](ASSUME.md) is deprecated);
+- **On an `ASSUME` it is still not used** ([`ASSUME`](ASSUME.md) is deprecated, and
+  [the section above](#on-an-assume-checked-and-recorded-not-used) says what each tool does);
   move the declaration under its section's heading to make the default count.
 
 ## When the usual value is worked out from other facts
@@ -482,7 +516,7 @@ One gap is known and not closed by this page's behaviour:
   (tracked as [smucclaw/l4-ide#942](https://github.com/smucclaw/l4-ide/issues/942)).
 
 The schema of a published rule carries each default as the JSON Schema `default` keyword, and a defaulted fact is not listed under `required`, the list of facts a caller must supply.
-A `TYPICALLY` on an `ASSUME` is not used here either, and is not published, in the service's schema or in the query plan's.
+A `TYPICALLY` on an `ASSUME` is not used here either, and is not published in the service's schema; the question planner still reads it (see the gap above).
 The one record that does not follow this is an event's party or action, in a request to a rule that describes obligations.
 It is part of the request, so it never takes a default; [An event's party and action record](#an-events-party-and-action-record) says what the schema lists for it and how a request must write it.
 
