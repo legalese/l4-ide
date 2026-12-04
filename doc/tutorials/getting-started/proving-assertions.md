@@ -164,13 +164,13 @@ Without cvc5, an assertion z3 gave no answer to is `unknown`, and a last line of
 
 ### Exit status
 
-| status | meaning                                                                                                                                                                 |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE                             |
-| 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, or `Z3_EXE` or `CVC5_EXE` names a file that does not exist |
-| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                             |
-| 3      | at least one assertion is unknown, and none of the above                                                                                                                |
-| 4      | an encoding defect (outranks the others)                                                                                                                                |
+| status | meaning                                                                                                                                                                                                              |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0 |
+| 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, or `Z3_EXE` or `CVC5_EXE` names a file that does not exist                                              |
+| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                          |
+| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                             |
+| 4      | an encoding defect (outranks the others)                                                                                                                                                                             |
 
 So `l4 prove rules.l4 && l4 deploy rules.l4` stops at an assertion that is refuted, unknown or in defect, which `l4 run` does not do for a failed assertion.
 
