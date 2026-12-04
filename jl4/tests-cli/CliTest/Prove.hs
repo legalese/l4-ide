@@ -39,7 +39,8 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture,
   roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, localsTrickyFixture, strictRuleFalseFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
-  sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture :: FilePath
+  sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
+  sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -98,6 +99,9 @@ sampleFirstLiteralFixture = fixtureDir </> "prove" </> "sample-first-literal.l4"
 sampleManyLiteralsFixture = fixtureDir </> "prove" </> "sample-many-literals.l4"
 sampleOptionsFixture = fixtureDir </> "prove" </> "sample-options.l4"
 sampleBudgetArmFixture = fixtureDir </> "prove" </> "sample-budget-arm.l4"
+sampleUpperLiteralFixture = fixtureDir </> "prove" </> "sample-upper-literal.l4"
+sampleRecordsFixture = fixtureDir </> "prove" </> "sample-records.l4"
+sampleRecordsBareFixture = fixtureDir </> "prove" </> "sample-records-bare.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -108,6 +112,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, localsTrickyFixture, strictRuleFalseFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
+           , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -872,6 +877,36 @@ spec bin = describe "l4 prove" $ do
         unwords (rowFor 81 sout) `shouldSatisfy` ("b = Other OF" `isInfixOf`)
         verdictOf 82 sout `shouldBe` "proved"
         unwords (rowFor 82 sout) `shouldSatisfy` ("it stopped adding points when the values given to the evaluator came to a million parts" `isInfixOf`)
+
+  -- The levels together, in the binary: each assertion is false at one point
+  -- that only a combination that holds at every level reaches (two fields of one
+  -- record, a choice beside a number, a number past the first ones written), so
+  -- the stub that says unsat must be caught by the check at each.
+  describe "the check of a proof, at the levels together, against a solver that says unsat to everything" $ do
+    let againstUnsat fixture body = withStubSolvers [("z3", stubUnsat)] \_ env -> do
+          out <- runL4WithEnv (Just env) bin ["prove", fixture]
+          body out
+        defectAt n sout = do
+          verdictOf n sout `shouldBe` "ENCODING"
+          unwords (rowFor n sout) `shouldSatisfy` ("the evaluator says it is FALSE" `isInfixOf`)
+
+    it "finds the largest number of thirty written with two inputs, one in the upper half, and one of forty held by a choice" $
+      againstUnsat sampleUpperLiteralFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        forM_ [23, 24, 25] \n -> defectAt n sout
+        unwords (rowFor 23 sout) `shouldSatisfy` ("x = 30001" `isInfixOf`)
+        unwords (rowFor 24 sout) `shouldSatisfy` ("y = 25001" `isInfixOf`)
+        unwords (rowFor 25 sout) `shouldSatisfy` ("p = Alpha OF 35001" `isInfixOf`)
+
+    it "finds what is false only where two fields of one record meet: two choices, a choice and a number, two equal numbers" $
+      againstUnsat sampleRecordsFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        forM_ [36, 37, 38, 39, 40] \n -> defectAt n sout
+
+    it "finds what is false only where two choices of one record are both Alpha, with no number written" $
+      againstUnsat sampleRecordsBareFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        defectAt 14 sout
 
   -- ... and a check at many points of a huge record would take as long as
   -- they add up to, so it stops adding points once the parts it has handed to

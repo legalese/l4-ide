@@ -139,18 +139,60 @@ So it does not take the solver's word for anything:
 - A **counterexample** is run back through the ordinary L4 evaluator, the same one `l4 run` uses, with the solver's values filled in.
   It is reported as `refuted` only if the evaluator agrees the assertion fails there.
 - A **proof** is spot-checked: the evaluator is run at up to 64 sample points, and must say TRUE at each.
-  For a number, the values it has to try are, in this order: zero and a half; each number your rule writes, as it is written (`5%` is tried at 5, and `0 MINUS 5` at 0 and 5, not at -5); a third and a seventh either side of zero, and the other half; the whole number either side of each number written; a half either side of each; and the midpoint between each two neighbouring numbers written.
-  When the rule writes more than 56 numbers they come in an order that spreads across their whole range, the smallest and the largest first, and not in ascending order.
-  For a true-or-false value, both; for a choice, its options take turns, so every option has had a value before any has a second.
-  With several inputs it tries every combination when there are at most 64.
-  Otherwise it tries 64 points: the first 24 give every input the same place in its own list, so that inputs with the same list take the same value and each takes the first of its values; then 16 that give the inputs different places, and 16 more the other way round, so that they take different values; and the rest are scattered by a fixed rule, so that the points come to 64 wherever the inputs allow.
-  With one input it tries the first 64 values of its list.
-  It stops adding points once the values it has handed to the evaluator add up to a million parts, so two very large records are checked at a few points; the line says so, and names any constructor that no point used.
-  A point that is the first to use a constructor is kept past that limit, so that a huge option of a choice does not cost the choice another option.
-  A number held in a record that is itself three or more records down is tried at three values.
-  A constructor whose every value is too large for the evaluator to check against (more than half a million parts) is left out, and the line says which.
   This catches a translation that proves too much.
-  It is a spot check: a rule that is wrong only at a number that is none of these can pass it, and the solver's answer is what proves.
+  What the points hold is under "What the spot check tries" below.
+  It is a spot check: a rule that is wrong only at a value that is none of those can pass it, and the solver's answer is what proves.
+
+### What the spot check tries
+
+Each input, and each field of a record, has a list of the values it can take, and the sample points are made from those lists.
+For a number the list is, in this order:
+
+1. zero and a half;
+2. the smallest and the largest number your rule writes, then the rest of the numbers written, in an order that spreads across their whole range, so that however few are tried, the ones tried are spread over it;
+3. a third and a seventh either side of zero, and the other half;
+4. the whole number either side of each number written, and a half either side of each;
+5. the midpoint between each two neighbouring numbers written.
+
+A number is tried as it is written: `5%` is tried at 5, and `0 MINUS 5` at 0 and 5, not at -5.
+For a true-or-false value the list is both values.
+For a choice, its options take turns, so every option has had a value before any has a second.
+A record's fields are combined into the record's own values the way inputs are combined into points, with up to 256 combinations of fields.
+A number held in a record that is itself three or more records down is tried at three values.
+A constructor whose every value is too large for the evaluator to check against (more than half a million parts) is left out, and the line says which.
+
+The points are made from the lists by one rule, whether they combine inputs or fields.
+When the lists give at most 64 combinations, every combination is a point.
+Otherwise there are 64 points, and these are promised, for up to seven inputs unless it says otherwise:
+
+- **Each input's first values.**
+  Every input takes each of its first values: the first 64 for one input, the first 58 for two or three, the first 44 for four or five, the first 22 for six or seven, and the first 64 for eight or more.
+- **Equal and different.**
+  Any two inputs with the same list (two numbers, two choices) take the same value at some point and different values at another.
+- **Pairs of first values.**
+  Any two inputs meet every pair of their first values, the first three for two or three inputs, the first five for four or five, the first seven for six or seven.
+- **Choices.**
+  Every option of a choice has a value among the first values of its list.
+  Two choices take the same option at some point and different options at another.
+  A choice beside a number meets each of its options, when it has no more than the three, five or seven that go with the pairs above, with each of the first three, five or seven numbers.
+- **Numbers.**
+  Zero, a half, and the smallest and the largest number written are always among the first four values of a number.
+  The numbers written are taken in spread order: of N numbers written, the first p taken have no gap of more than 2(N-1)/(p-1), rounded up, places between neighbours in the sorted list.
+- **The same every time.**
+  The points are the same on every run.
+
+It also stops adding points once the values it has handed to the evaluator add up to a million parts, so two very large records are checked at a few points.
+The line says so, and names any constructor that no point used.
+A point that is the first to use a constructor is kept past that limit, so that a huge option of a choice does not cost the choice another option.
+
+What is not promised, because 64 points cannot:
+
+- a number past an input's first values, so a rule that writes more numbers than that is checked at those spread over their range;
+- a pair of values past the first three, five or seven, and a combination of three inputs;
+- any pair of different values when there are eight or more inputs;
+- inside a choice, each option has a share of the first values, so a choice of many options holds fewer of each option's numbers, and a record held by an option holds fewer still.
+
+(These limits of the design are decided by Claude 2026-12-04, pending Meng's review.)
 
 Both checks apply to every answer, whichever solver gave it.
 

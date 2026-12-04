@@ -46,6 +46,9 @@ module L4.Prove.Lower
   , assumesReadBy
   , liftModelValue
   , exactValue
+  , SampleValue (..)
+  , constructorNumbers
+  , proofSamples
   , proofSampleValues
   , tooLargeConstructors
   , usableConstructors
@@ -56,12 +59,14 @@ module L4.Prove.Lower
 
 import Base
 import Control.Applicative ((<|>))
+import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Data.Ord (comparing)
 import Data.Ratio (denominator, numerator)
 import qualified Data.Text as Text
 
+import L4.Prove.Sample
 import L4.Prove.Smt
 import L4.Syntax
 import L4.TypeCheck.Types (CheckEntity (..), EntityInfo)
@@ -1035,53 +1040,46 @@ exactValue = \case
  where
   shortDecimal r = any (\k -> denominator (r * 10 ^ k) == 1) [0 .. 6 :: Int]
 
+-- | One value of a sort for @l4 prove@'s check of a proof, with what the check
+-- needs to know of it without looking inside: its size in parts, and the
+-- constructors it is built with, as numbers ('constructorNumbers'), both worked
+-- out as it is built, from those of its fields, so a value of a million parts
+-- costs nothing to measure.
+-- The expression itself is not looked at until the evaluator is asked.
+-- (The constructors are numbers and not 'Unique's because a set of the latter,
+-- made at every part of a value of two hundred thousand, cost six seconds: a
+-- comparison of two names is not cheap.)
+data SampleValue = SampleValue
+  { svSize  :: !Int
+  , svCtors :: !IntSet.IntSet
+  , svExpr  :: Expr Resolved
+  }
+
 -- | A small, deterministic set of values of a sort, for @l4 prove@'s check of
 -- an @unsat@ answer: the evaluator is asked at these values, and must say
 -- TRUE at each.
--- Both Booleans; for a datatype, every constructor over its fields' samples
--- (to depth 2, every combination of them while there are at most 256), the
--- values of its constructors taken in turn, so that every constructor has had
--- one before any has a second; for a number, in this order: zero and a half;
--- each number the rule writes (in ascending order while there are at most 56,
--- and past that in an order whose every beginning is spread across the whole
--- range, the smallest and the largest first); a third and a seventh either side
--- of zero and the other half; the whole number either side of each number
--- written; a half either side of each; the midpoint of each pair of neighbours.
--- The order matters, because the check keeps at most 64 points and reads a list
--- from its start: a rule that is wrong only AT a number it writes (a boundary,
--- say) is caught as long as the number is among the first, zero and the halves
--- are what a wrong encoding behind an @ISINTEGER@ guard cannot hide from (with
--- only 0 and +-1, a wrong @proved@ survived the check), and they come before
--- the numbers so that they are tried however many numbers the rule writes.
--- A number is sampled as it is written: @5%@ at 5, and @0 MINUS 5@ at 0 and 5.
--- (Decided by Claude 2026-12-04, pending Meng's review: this order, the limit
--- of 56 and spreading past it, the round robin over constructors, and the
--- three variants of a deep value below.)
-proofSampleValues :: Obligation -> Sort -> [Expr Resolved]
-proofSampleValues ob = samplesOver ob (nubOrd (start <> lits <> core <> neighbours <> halves <> midpoints))
- where
-  written = Set.toAscList (Set.fromList ob.obLiterals)
-  lits = if length written <= 56 then written else spreadOrder written
-  start = [0, 1 / 2]
-  -- thirds and sevenths as well as halves: a bug behind `ISINTEGER (x
-  -- TIMES 2)` (or TIMES 4) passes every multiple of 1/2
-  core = [-1 / 2, 1 / 3, -1 / 3, 1 / 7, -1 / 7]
-  neighbours = concat [ [r - 1, r + 1] | r <- lits ]
-  halves = concat [ [r + 1 / 2, r - 1 / 2] | r <- lits ]
-  midpoints = zipWith (\a b -> (a + b) / 2) written (drop 1 written)
+-- Both Booleans; for a number, 'numberOrder' of the numbers the rule writes;
+-- for a datatype, the values of its constructors taken in turn ('roundRobin'),
+-- so that every constructor has had one before any has a second, each the
+-- constructor over its fields' values, combined as 'combineRows' combines the
+-- inputs of an assertion (to depth 2, at most 256 of them; below that, see
+-- 'samplesOver').
+-- The guarantees of the combination, and what is not guaranteed, are written
+-- at "L4.Prove.Sample".
+-- (Decided by Claude 2026-12-04, pending Meng's review: the order of values and
+-- the combination are the ones of that module, and the three variants of a deep
+-- value below.)
+-- | A number for each constructor of each datatype of the obligation, which is
+-- how 'svCtors' names them.
+constructorNumbers :: Obligation -> Map Unique Int
+constructorNumbers ob =
+  Map.fromList (zip [ getUnique cd.cdResolved | cds <- Map.elems ob.obDatatypes, cd <- cds ] [0 ..])
 
--- | A list in an order whose every beginning is spread across the whole of it:
--- the first and the last, then the middle, then the middles of each half, and
--- so on. @spreadOrder [1 .. 9]@ begins @1, 9, 5, 3, 7@.
-spreadOrder :: [a] -> [a]
-spreadOrder xs = map (at Map.!) (nubOrd (0 : (n - 1) : go [(0, n - 1)]))
- where
-  n = length xs
-  at = Map.fromList (zip [0 :: Int ..] xs)
-  go [] = []
-  go ivs = [ mid lo hi | (lo, hi) <- ivs' ] <> go (concat [ [(lo, mid lo hi), (mid lo hi, hi)] | (lo, hi) <- ivs' ])
-   where ivs' = [ iv | iv@(lo, hi) <- ivs, hi - lo > 1 ]
-  mid lo hi = (lo + hi) `div` 2
+proofSamples :: Obligation -> Sort -> [SampleValue]
+proofSamples ob = samplesOver ob (numberOrder ob.obLiterals)
+
+proofSampleValues :: Obligation -> Sort -> [Expr Resolved]
+proofSampleValues ob = map (.svExpr) . proofSamples ob
 
 -- | The constructors a sort reaches that no sample value can use, because
 -- every value built with one has more than 'maxSampleNodes' parts. Only the
@@ -1130,8 +1128,8 @@ isBig ob cd = ctorSize sizes cd > maxSampleNodes
     SData v -> Map.findWithDefault (maxSampleNodes + 1) v m
     _ -> 1
 
-samplesOver :: Obligation -> [Rational] -> Sort -> [Expr Resolved]
-samplesOver ob numbers = map snd . goS (2 :: Int)
+samplesOver :: Obligation -> [Rational] -> Sort -> [SampleValue]
+samplesOver ob numbers = goS (2 :: Int)
  where
   -- Each value comes with its size, in parts, and one of more than
   -- 'maxSampleNodes' is left out: a record of twenty levels with two fields at
@@ -1140,20 +1138,24 @@ samplesOver ob numbers = map snd . goS (2 :: Int)
   -- the limit existed). A type left with no value at all makes the proof
   -- unknown (see "L4.Cli.Prove"), never proved.
   goS depth = \case
-    SBool -> [(1 :: Int, App emptyAnno TC.trueRef []), (1, App emptyAnno TC.falseRef [])]
-    SReal -> [ (1, Lit emptyAnno (NumericLit emptyAnno r)) | r <- numbers ]
+    SBool -> [leaf TC.trueRef, leaf TC.falseRef]
+    SReal -> [ SampleValue 1 IntSet.empty (Lit emptyAnno (NumericLit emptyAnno r)) | r <- numbers ]
     SData u
       | depth <= 0 -> concat [ smallestOf j u | j <- [0 .. 2] ]
       -- The constructors take turns, so that every one has had a value before
       -- any has a second: a check that keeps the first few values of a list
       -- (a budget, or the 64 points) still reaches every option of a choice.
       | otherwise ->
-          concat . transpose $
-            [ [ (n, App emptyAnno cd.cdResolved (map snd fs))
-              | fs <- diagonal (map (goS (depth - 1)) cd.cdFields)
-              , let n = 1 + sum (map fst fs)
-              , n <= maxSampleNodes ]
-            | cd <- ctors u ]
+          roundRobin
+            [ [ v | v <- map (ctorValue no cd) (combineValues 256 (map (goS (depth - 1)) cd.cdFields))
+                  , v.svSize <= maxSampleNodes ]
+            | (no, cd) <- numberedCtors u ]
+  leaf ref = SampleValue 1 IntSet.empty (App emptyAnno ref [])
+  ctorValue no cd fs =
+    SampleValue
+      (1 + sum (map (.svSize) fs))
+      (IntSet.insert no (IntSet.unions (map (.svCtors) fs)))
+      (App emptyAnno cd.cdResolved (map (.svExpr) fs))
   -- Below the depth that gets every combination, a few values per
   -- constructor: each field is the smallest value of its own type (a type with
   -- no value of its own, such as a record that contains itself, leaves its
@@ -1177,27 +1179,21 @@ samplesOver ob numbers = map snd . goS (2 :: Int)
       | otherwise -> any (reaches p (Set.insert v seen)) (concatMap (.cdFields) (ctors v))
     srt -> p srt
   smallest j seen = \case
-    SBool -> [(1, App emptyAnno (if even j then TC.trueRef else TC.falseRef) [])]
-    SReal -> [ (1, Lit emptyAnno (NumericLit emptyAnno r)) | r <- take 1 (drop j numbers) ]
+    SBool -> [leaf (if even j then TC.trueRef else TC.falseRef)]
+    SReal -> [ SampleValue 1 IntSet.empty (Lit emptyAnno (NumericLit emptyAnno r)) | r <- take 1 (drop j numbers) ]
     SData u
       | Set.member u seen -> []
       | otherwise -> map snd (smallestCtors j seen u)
   smallestCtors j seen u =
-    [ (cd, (n, App emptyAnno cd.cdResolved (map snd fs)))
-    | cd <- ctors u
+    [ (cd, v)
+    | (no, cd) <- numberedCtors u
     , let fields = map (smallest j (Set.insert u seen)) cd.cdFields
     , all (not . null) fields
-    , let fs = [ minimumBy (comparing fst) f | f <- fields ]
-          n = 1 + sum (map fst fs)
-    , n <= maxSampleNodes ]
-  ctors u = Map.findWithDefault [] u ob.obDatatypes
-  -- every combination of the fields' samples while there are at most 256;
-  -- past that, one per sample of the longest field, each field shifted by its
-  -- position, so that every sample of every field still appears
-  diagonal [] = [[]]
-  diagonal fields
-    | any null fields = []
-    | product (map (toInteger . length) fields) <= 256 = sequence fields
-    | otherwise =
-        [ [ xs !! ((k + j) `mod` length xs) | (j, xs) <- zip [0 ..] fields ]
-        | k <- [0 .. maximum (map length fields) - 1] ]
+    , let v = ctorValue no cd [ minimumBy (comparing (.svSize)) f | f <- fields ]
+    , v.svSize <= maxSampleNodes ]
+  ctors u = map snd (numberedCtors u)
+  numberedCtors u = Map.findWithDefault [] u numbered
+  -- each constructor with its number, found once for the whole obligation
+  numbered = Map.map (\cds -> [ (numberOf cd, cd) | cd <- cds ]) ob.obDatatypes
+  numberOf cd = Map.findWithDefault 0 (getUnique cd.cdResolved) numberMap
+  numberMap = constructorNumbers ob

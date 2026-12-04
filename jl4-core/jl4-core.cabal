@@ -153,6 +153,7 @@ library
     L4.ParserCombinators
     L4.Print
     L4.Prove.Lower
+    L4.Prove.Sample
     L4.Prove.Smt
     L4.Refusal
     L4.Safety
@@ -230,6 +231,7 @@ test-suite jl4-core-test
     HoverApiSpec
     WarningViableForkSpec
     NegationAsFailureSpec
+    ProveSampleSpec
     ProveSmtSpec
     SafetySpec
   build-tool-depends:

@@ -14,6 +14,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
 import L4.Prove.Lower (Obligation (..), Sort (..), proofSampleValues)
+import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
 import L4.Syntax (Expr (..), Lit (..))
 
@@ -75,13 +76,11 @@ spec = describe "L4.Prove.Smt" $ do
     -- zero and a half first, so a capped product keeps them, then the numbers written
     take 9 proofNums `shouldBe` [0, 1 / 2, 10, -1 / 2, 1 / 3, -1 / 3, 1 / 7, -1 / 7, -1]
     drop 9 proofNums `shouldBe` [1, 9, 11, 21 / 2, 19 / 2, 5]
-    -- with 70 numbers written (more than the 56 kept in ascending order), zero, a half,
-    -- and then the smallest, the largest and the middle of them come first: whatever
-    -- the check keeps of the list is spread across the whole range
+    -- the order is 'numberOrder' of the numbers written, whatever their count
+    -- (its guarantees are tested in ProveSampleSpec)
     let many = Obligation [] [] Map.empty Nothing (map fromInteger [1000, 2000 .. 70000]) Set.empty
-        manyNums = nums (proofSampleValues many SReal)
-    take 5 manyNums `shouldBe` [0, 1 / 2, 1000, 70000, 35000]
-    take 64 manyNums `shouldSatisfy` (\ns -> all (`elem` ns) [1000, 18000, 35000, 52000, 70000])
+    nums (proofSampleValues many SReal) `shouldBe` numberOrder (map fromInteger [1000, 2000 .. 70000])
+    take 5 (nums (proofSampleValues many SReal)) `shouldBe` [0, 1 / 2, 1000, 70000, 35000]
 
   -- smucclaw/l4-ide#1098: cvc5's model values are read by the reader z3's are.
   -- A negative fraction may come as `(/ (- 1) 3)` or as `(- (/ 1 3))`, and a
