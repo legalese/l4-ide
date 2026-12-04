@@ -42,8 +42,9 @@ the third.
 A generated test scope declares no inputs, so it cannot call a decision that
 reads a section `GIVEN` or an `ASSUME`. For those, a hand-written file of the
 same name under `tests/` is appended to the staged copy of the golden before
-anything runs (`tests/defaults.catala_en` pins the `context` defaults of
-`defaults.l4`: omitted, one supplied, both supplied). It is never written into
+anything runs (`tests/defaults.catala_en` pins the `context` default of the
+section `GIVEN` in `defaults.l4`, omitted and supplied; the `ASSUME` there is a
+plain `input`, which every scope supplies). It is never written into
 a golden, and its expected values are worked out from the source and said so,
 not computed by L4's evaluator.
 

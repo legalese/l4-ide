@@ -1,13 +1,16 @@
 -- TYPICALLY on a section GIVEN, an ASSUME and a record field, in one exhibit.
 --
--- A section GIVEN's or an ASSUME's TYPICALLY lowers exactly as a rule's own
--- GIVEN does (R10, see tariff.l4): the scope variable becomes a Catala `context`
--- with an in-scope `definition` of the default, so a Catala caller may leave it
--- out. A record field cannot be mapped the same way, because a Catala structure
--- has no field defaults: the default is dropped and the notes block says so.
+-- A section GIVEN's TYPICALLY lowers exactly as a rule's own GIVEN does (R10,
+-- see tariff.l4): the scope variable becomes a Catala `context` with an in-scope
+-- `definition` of the default, so a Catala caller may leave it out. An ASSUME's
+-- is only noted: the variable stays a plain `input` and the notes block says the
+-- default was dropped (bench card N550, accept option A, 2026-12-04). A record
+-- field cannot be mapped, because a Catala structure has no field defaults: the
+-- default is dropped and the notes block says so.
 --
 -- `rate` (a section GIVEN) is 3 unless a caller says otherwise, `allowance` (an
--- ASSUME) is 100, and `timeout` (a field) is 30 in L4 and nothing in Catala.
+-- ASSUME) is 100 in L4 and must be supplied in Catala, and `timeout` (a field)
+-- is 30 in L4 and nothing in Catala.
 --
 -- There is no directive: a decision that reads a module-level input cannot be a
 -- generated Catala `#[test]` scope (a test scope declares no inputs), and L4 does

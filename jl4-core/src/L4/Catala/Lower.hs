@@ -67,7 +67,9 @@ import L4.Coverage.Rungs (cascadeArms, ladderAtoms, litConsiderArms, peelProviso
 import L4.Export
   ( ExportedFunction (..), ParsedDesc (..), getExportedFunctions
   , isNonexhaustiveDecide, parseDescText )
-import L4.Interchange.Typically (classifyDefault, describeDefault)
+import L4.Interchange.Typically
+  ( DefaultKind (..), DefaultSite (..), classifyDefault, describeDefault, describeSite
+  , importedDefaultSites, moduleDefaultSites )
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Syntax
 import qualified L4.TypeCheck.Environment as TC
@@ -192,9 +194,13 @@ data AssumeInfo = AssumeInfo
   , aiType  :: !(Maybe (Type' Resolved))
   , aiRange :: !(Maybe SrcRange)
   , aiDefault :: !(Maybe (Expr Resolved))
-    -- ^ the @TYPICALLY@ of a section @GIVEN@ or @ASSUME@. Mapped like a rule
-    -- @GIVEN@'s (R10): the scope variable is a @context@ with an in-scope
-    -- default, which a caller may override.
+    -- ^ the @TYPICALLY@ of a section @GIVEN@. Mapped like a rule @GIVEN@'s
+    -- (R10): the scope variable is a @context@ with an in-scope default, which a
+    -- caller may override.
+  , aiNoted :: !(Maybe DefaultSite)
+    -- ^ the @TYPICALLY@ of an @ASSUME@ the author wrote. It is only noted: the
+    -- variable stays a plain @input@, and the notes say the default was dropped
+    -- (bench card N550, accept option A, 2026-12-04).
   }
 
 -- | An exported decision's Catala calling convention.
@@ -367,7 +373,7 @@ ladderTargets imports mod' =
  where
   codeModules = mod' : filter (not . isLibraryModule) imports
   decides = collectDecides codeModules
-  assumes = collectAssumes codeModules
+  assumes = collectAssumes mod' (filter (not . isLibraryModule) imports)
   assumeUse = assumeClosure decides assumes Map.empty
                 [ getUnique (decideName ef.exportDecide) | ef <- getExportedFunctions mod' ]
   isBoolean = \case
@@ -419,7 +425,7 @@ buildModule opts imports mod' efs =
   codeModules = mod' : filter (not . isLibraryModule) imports
 
   decides   = collectDecides codeModules
-  assumes   = collectAssumes codeModules
+  assumes   = collectAssumes mod' (filter (not . isLibraryModule) imports)
   needed    = \m -> Map.filterWithKey (\u _ -> Set.member u neededTypes) m
   typeNames = needed (collectTypeNames declModules)
   rawRecords = needed (collectRecords declModules)
@@ -1567,8 +1573,9 @@ lowerExportDi outer assumes assumeUse di ef path =
   assumeInput ai = case ai.aiType of
     Nothing -> vBad [LowerError di.diName ai.aiRange
                       ("ASSUME `" <> ai.aiL4 <> "` has no declared type")]
-    -- R10, for a section GIVEN or an ASSUME: a TYPICALLY makes the input a
-    -- caller-overridable `context`, exactly as it does for a rule's own GIVEN.
+    -- R10, for a section GIVEN: a TYPICALLY makes the input a caller-overridable
+    -- `context`, exactly as it does for a rule's own GIVEN. An ASSUME's default
+    -- is not applied ('aiNoted'), so its variable is an `input`.
     Just t  -> (\ty -> CatScopeVar ai.aiName ai.aiL4
                          (if isJust ai.aiDefault then VarContext else VarInput)
                          (ShContent ty) Nothing)
@@ -1587,15 +1594,25 @@ lowerExportDi outer assumes assumeUse di ef path =
     , not (Map.member (getUnique (givenName g)) outer.cxElided)
     ]
     <>
-    -- The same mapping for a section GIVEN or an ASSUME the decision reads. No
-    -- claim is made here about an L4 caller: what an L4 evaluation does with an
-    -- omitted section GIVEN or ASSUME default is not the same for the two, and
-    -- is changing (TYPICALLY-ONE-BEHAVIOUR-SPEC W3, W6).
+    -- The same mapping for a section GIVEN the decision reads. No claim is made
+    -- here about an L4 caller: an L4 evaluation takes a section GIVEN's default
+    -- too (TYPICALLY-ONE-BEHAVIOUR-SPEC W3), so the divergence a rule GIVEN's
+    -- note describes does not arise.
     [ "input `" <> ai.aiL4 <> "` of `" <> di.diName <> "` carries a TYPICALLY, so it is "
       <> "emitted as a Catala `context` variable with an in-scope default (R10). A Catala caller "
       <> "that does not supply it gets the default."
     | ai <- assumeVs
     , isJust ai.aiDefault
+    ]
+    <>
+    -- An ASSUME the author wrote is only noted (bench card N550, 2026-12-04):
+    -- its variable stays the plain `input` it was before, and the default is
+    -- reported as dropped, in the words a dropped field default is.
+    [ describeSite s <> " carries TYPICALLY " <> describeDefault (classifyDefault s.value)
+        <> ", which is dropped: Catala is given no default for an ASSUME, so `" <> ai.aiL4
+        <> "` is a plain `input` of `" <> di.diName <> "`, which a Catala caller must supply."
+    | ai <- assumeVs
+    , Just s <- [ai.aiNoted]
     ]
 
   -- R10: the scope defines the TYPICALLY value; the caller may override it, and
@@ -1613,7 +1630,7 @@ lowerExportDi outer assumes assumeUse di ef path =
                         })
                <$> lowerExpr innerCtx d
 
-  -- The ASSUME-side twin of 'typicallyDefault'.
+  -- The section-GIVEN twin of 'typicallyDefault'.
   assumeDefault innerCtx ai = case ai.aiDefault of
     Nothing -> pure Nothing
     Just d  -> (\e -> Just CatRuleDef
@@ -2581,19 +2598,29 @@ collectDecides mods = Map.fromList
                               (MkAppForm _ fnRes appArgs _) body) <- concatMap topDecls mods
   ]
 
-collectAssumes :: [Module Resolved] -> Map Unique AssumeInfo
-collectAssumes mods = Map.fromList
+-- | The module-level inputs of the exported module and of its non-library
+-- imports: section @GIVEN@s (which reach here as the @ASSUME@s the checker
+-- elaborates them into) and @ASSUME@s the author wrote. The two differ only in
+-- what happens to a @TYPICALLY@: see 'aiDefault' and 'aiNoted'.
+collectAssumes :: Module Resolved -> [Module Resolved] -> Map Unique AssumeInfo
+collectAssumes self others = Map.fromList
   [ ( getUnique nRes
     , AssumeInfo
         { aiName  = catIdent (resolvedToText nRes)
         , aiL4    = resolvedToText nRes
         , aiType  = mTy <|> ((\(MkGivethSig _ t) -> t) <$> mGiveth)
         , aiRange = rangeOf a
-        , aiDefault = mDefault
+        , aiDefault = if fromSectionGiven then mDefault else Nothing
+        , aiNoted = if fromSectionGiven then Nothing else Map.lookup (getUnique nRes) written
         } )
   | Assume _ a@(MkAssume _ (MkTypeSig _ _ mGiveth) (MkAppForm _ nRes _ _) mTy mDefault)
-      <- concatMap topDecls mods
+      <- concatMap topDecls (self : others)
+  , let fromSectionGiven = Set.member (getUnique nRes) sectionGivens
   ]
+ where
+  sites = moduleDefaultSites self <> importedDefaultSites others
+  sectionGivens = Set.fromList [ s.unique | s <- sites, s.kind == DefaultOnSectionGiven ]
+  written = Map.fromList [ (s.unique, s) | s <- sites, s.kind == DefaultOnAssume ]
 
 -- ---------------------------------------------------------------------------
 -- The import closure: which modules are code, and which declarations are needed

@@ -993,11 +993,17 @@ spec = do
   describe "Catala: maps a GIVEN's default to a context, and says what it cannot" $ do
     let out = succeeds (catalaOut (moduleOf fourPlaces))
 
-    it "lowers a section GIVEN's and an ASSUME's TYPICALLY to a context with an in-scope default" $ do
+    it "lowers a section GIVEN's TYPICALLY to a context with an in-scope default" $ do
       out `shouldSatisfy` Text.isInfixOf "  context rate content decimal"
-      out `shouldSatisfy` Text.isInfixOf "  context allowance content decimal"
       out `shouldSatisfy` Text.isInfixOf "definition rate\n    equals\n      3.0"
-      out `shouldSatisfy` Text.isInfixOf "definition allowance\n    equals\n      100.0"
+
+    -- bench card N550 (accept, option A, 2026-12-04): an ASSUME's default is
+    -- only noted, and its variable is the plain input it was before
+    it "only notes an ASSUME's TYPICALLY: a plain input, no in-scope default, and a note that it was dropped" $ do
+      out `shouldSatisfy` Text.isInfixOf "  input allowance content decimal"
+      out `shouldSatisfy` (not . Text.isInfixOf "context allowance")
+      out `shouldSatisfy` (not . Text.isInfixOf "definition allowance")
+      out `shouldSatisfy` Text.isInfixOf "the ASSUME `allowance` carries TYPICALLY 100, which is dropped"
 
     it "still lowers a rule GIVEN's TYPICALLY (R10), unchanged" $ do
       out `shouldSatisfy` Text.isInfixOf "  context factor content decimal"
@@ -1007,9 +1013,11 @@ spec = do
       out `shouldSatisfy` Text.isInfixOf "field `timeout` of `Config` carries TYPICALLY 30, which is dropped"
       out `shouldSatisfy` Text.isInfixOf "  data timeout content decimal"
 
-    it "lowers an expression default as the in-scope definition, so a new kind of default is not lost" $
-      succeeds (catalaOut (withComputedDefaults (moduleOf fourPlaces)))
-        `shouldSatisfy` Text.isInfixOf "definition rate\n    equals\n      (3.0 + 1.0)"
+    it "lowers an expression default as the in-scope definition, so a new kind of default is not lost" $ do
+      let rewritten = succeeds (catalaOut (withComputedDefaults (moduleOf fourPlaces)))
+      rewritten `shouldSatisfy` Text.isInfixOf "definition rate\n    equals\n      (3.0 + 1.0)"
+      -- and the ASSUME's, which is noted and not applied, is not lost either
+      rewritten `shouldSatisfy` Text.isInfixOf "the ASSUME `allowance` carries TYPICALLY"
 
     it "writes no context for an input with no TYPICALLY" $
       succeeds (catalaOut (moduleOf (withoutDefault ruleGivenSrc)))
