@@ -45,12 +45,13 @@ spec bin = describe "JSONDECODE at a type fixed by how its result is used (smucc
     Output code sout serr <- runL4 bin ["run", wrongNumber]
     code `shouldBe` ExitFailure 1
     let out = sout <> serr
-    out `shouldSatisfy` ("Expected JSON number but got: String \"seven\"" `isInfixOf`)
+    -- the JSON is shown as JSON, as #779 shows it (jsonForMessage)
+    out `shouldSatisfy` ("Expected JSON number but got: \"seven\"" `isInfixOf`)
     out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
 
   it "l4 run stops, exit 1, naming the JSON string it expected, when a number is decoded where a STRING is used" $ do
     Output code sout serr <- runL4 bin ["run", wrongString]
     code `shouldBe` ExitFailure 1
     let out = sout <> serr
-    out `shouldSatisfy` ("Expected JSON string but got: Number 7.0" `isInfixOf`)
+    out `shouldSatisfy` ("Expected JSON string but got: 7\n" `isInfixOf`)
     out `shouldNotSatisfy` ("Internal error" `isInfixOf`)

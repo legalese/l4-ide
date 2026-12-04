@@ -5957,20 +5957,23 @@ spec bin = do
 
     -- Exit 3 is "this file is refused", with the reason on stderr and nothing
     -- written to stdout; 1 is "this file does not check" (above).
+    -- A type with parameters is described since the sync of main (#779's
+    -- definitions, `Box OF NUMBER`); a type no JSON value can be is still
+    -- refused.
     it "jl4-schema refuses an input it cannot describe, with exit 3 and the reason" $
       withProject \dir -> do
-        writeFile (dir </> "boxed.l4") $ unlines
-          [ "DECLARE Box a HAS content IS AN a"
+        writeFile (dir </> "widget.l4") $ unlines
+          [ "ASSUME Widget IS A TYPE"
           , ""
-          , "@export default reads a box"
-          , "GIVEN x IS A Box OF NUMBER"
+          , "@export default reads a widget"
+          , "GIVEN x IS A Widget"
           , "GIVETH A NUMBER"
           , "f x MEANS 1"
           ]
         schema <- schemaGenerator
-        Output code sout serr <- runL4 schema [dir </> "boxed.l4"]
+        Output code sout serr <- runL4 schema [dir </> "widget.l4"]
         code `shouldBe` ExitFailure 3
-        serr `shouldSatisfy` ("Error: x: the type Box takes type arguments" `isInfixOf`)
+        serr `shouldSatisfy` ("Error: x: the type Widget has no JSON form" `isInfixOf`)
         sout `shouldNotSatisfy` ("$schema" `isInfixOf`)
 
     -- `l4` sets UTF-8 on its handles before anything else (jl4/app/L4/Cli/Main.hs), so
