@@ -146,7 +146,6 @@ Under `--lazy-load` (off by default; it registers each deployment as pending whe
 So an upgrade of the service that changes how a function's schema is published does not by itself make a `PUT` of an unchanged bundle breaking.
 The gate compares the `events` and `startTime` of a `DEONTIC` function, as it does every parameter.
 
-
 #### An `@export` that cannot be sent
 
 An `@export` whose input or result has no JSON form (an `EVENT`, a function, a `DEONTIC` inside a `MAYBE`, and the other types in [the error's reference entry](../doc/reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)) is left out of the deployment, and the file's other exports are deployed.

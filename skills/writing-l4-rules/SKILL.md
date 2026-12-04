@@ -581,9 +581,10 @@ Claude 2026-12-04, pending Meng's review):
 - a `FUNCTION FROM … TO …` type, on a `GIVEN` or an `ASSUME` — the warning
   above, and the rule is left out of the deployment;
 - an `ASSUME` that takes inputs on its head, ``ASSUME `is eligible` p IS A BOOLEAN``,
-  whose declared type is `BOOLEAN` — a type error, `The @export rule … reads …,
-  which is assumed and takes 1 input of its own`, and the service refuses the
-  whole bundle. This one used to pass `l4 check` and then fail on every request.
+  whose declared type is `BOOLEAN` — a type error,
+  `The @export rule … reads …, which is assumed and takes 1 input of its own`,
+  and the service refuses the whole bundle. This one used to pass `l4 check`
+  and then fail on every request.
 
 An `ASSUME` of **no** inputs is a value and stays publishable. The check follows
 every rule the export reaches, so hiding one behind a helper does not help. The
