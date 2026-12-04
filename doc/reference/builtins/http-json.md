@@ -72,7 +72,8 @@ Ruled 2026-12-04, card E1b, option (a), Meng, no note: every surface is to write
 A DATE is written as `"2026-01-31"` and a TIME as `"10:30:00"`, with the fraction of a second after the seconds when there is one (`"10:30:00.5"`).
 A DATETIME is written as RFC 3339 in UTC, whatever timezone it carries: 10:30 on 31 January 2026 in `Asia/Singapore` is `"2026-01-31T02:30:00Z"`, with the fraction of a second after the seconds when there is one (`"2026-01-31T02:30:00.5Z"`).
 A year before 1000 keeps its four digits (`"0099-01-31T10:30:00Z"`), as RFC 3339 requires.
-Meng ruled on 2026-11-22 (card W1, option B) that every writer of a DATETIME as JSON uses this text; this page describes `JSONENCODE`, and the other writers' pages say what they write.
+A year outside 0000 to 9999 is written with a sign or with more digits (`"-0001-01-31T10:30:00Z"`, `"10000-01-31T10:30:00Z"`), which RFC 3339 does not allow; `l4 batch` reads both back, measured on the branch of legalese/l4-ide#860.
+Meng ruled on 2026-11-22 (card W1, option B) that every writer of a DATETIME as JSON uses this text; this page describes `JSONENCODE`, and the other writers' pages say what they write; `jl4-service` still answers with `"2026-01-31 10:30:00 UTC"`, which `Datetime`, `TODATETIME`, `JSONDECODE` and `l4 batch` read (see [datetime](../libraries/datetime.md)).
 It differs from `TOSTRING`, which writes a DATETIME in its own timezone with the offset from UTC (`"2026-01-31T10:30:00+0800"`, and `"...+0000"` for UTC).
 `JSONDECODE` reads each of these back at the same type.
 

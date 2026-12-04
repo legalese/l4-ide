@@ -167,9 +167,12 @@ data DmnWiring = MkDmnWiring
 
 -- | What to do with a deadline that carries no unit.
 --
--- L4 spells a deadline as a bare quantity — @WITHIN 30@ — and the language does
--- not fix the unit: the evaluator only ever adds it to an event timestamp
--- (@L4.EvaluateLazy.Machine@, @deadline = time' + due'@). BPMN's
+-- L4 can spell a deadline as a bare quantity — @WITHIN 30@ — and the rule does
+-- not name its unit. The evaluator adds it to an event timestamp
+-- (@L4.EvaluateLazy.Machine@, the @ValNumber@ case of the closing edge), so it
+-- counts days on a @#TRACE@ that starts at a date and whatever the clock
+-- counts on one that starts at a number. (A period from @IMPORT periods@ names
+-- its unit, and is handled apart from this policy.) BPMN's
 -- @\<timeDuration\>@, by contrast, wants an ISO 8601 duration, which cannot be
 -- written without a unit. Something has to give, so the choice is explicit.
 data DeadlineUnitPolicy

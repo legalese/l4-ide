@@ -600,6 +600,13 @@ batchChoiceFixture, batchChoiceJson :: FilePath
 batchChoiceFixture = fixtureDir </> "batch-choice-input.l4"
 batchChoiceJson    = fixtureDir </> "batch-choice-input.json"
 
+batchDatetimeFixture, batchDatetimeIso, batchDatetimeMore, batchDatetimeService, batchDatetimeYear99 :: FilePath
+batchDatetimeFixture = fixtureDir </> "batch-datetime-result.l4"
+batchDatetimeIso     = fixtureDir </> "batch-datetime-iso.json"
+batchDatetimeMore    = fixtureDir </> "batch-datetime-more.json"
+batchDatetimeService = fixtureDir </> "batch-datetime-service.json"
+batchDatetimeYear99  = fixtureDir </> "batch-datetime-year99.json"
+
 batchEitherInputFixture, batchEitherInputJson :: FilePath
 batchEitherInputFixture = fixtureDir </> "batch-either-input.l4"
 batchEitherInputJson    = fixtureDir </> "batch-either-input.json"
@@ -4979,6 +4986,50 @@ spec bin = do
         _ -> expectationFailure "l4 batch printed fewer than two rows"
       sout `shouldSatisfy` ("The constructor `Circle` carries fields, so it is written {\\\"Circle\\\": {its fields}} for field 's'" `isInfixOf`)
       sout `shouldSatisfy` ("Expected a `Shape` for field 's' written as the name of a constructor that carries no fields (Square) or as {\\\"<constructor>\\\": {its fields}} for one that does (Circle), but got: \\\"Bogus\\\"" `isInfixOf`)
+
+    it "writes a DATETIME result as RFC 3339 in UTC, and reads that text, an offset and the \"... UTC\" text of jl4-service back as a fact" $ do
+      -- #1085: the result was the object {"timezone": ..., "utc": ...}, which
+      -- neither l4 batch nor JSONDECODE reads. Now it is a string, and the
+      -- string, given back as a row, is read as the same instant; so is the
+      -- "2026-01-31 10:30:00 UTC" text jl4-service answers with (its
+      -- fraction of a second is kept), and a time with an offset.
+      let resultOf file = do
+            Output code sout _ <- runL4 bin ["batch", batchDatetimeFixture, "--inputs", file]
+            code `shouldBe` ExitSuccess
+            sout `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+            pure sout
+      fromIso <- resultOf batchDatetimeIso
+      fromIso `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00Z\"" `isInfixOf`)
+      fromIso `shouldSatisfy` (not . ("\"timezone\"" `isInfixOf`))
+      fromService <- resultOf batchDatetimeService
+      fromService `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00Z\"" `isInfixOf`)
+      -- a year before 1000 keeps its four digits, as RFC 3339 has it; the
+      -- writer used formatTime's %Y, which wrote "99-01-31T10:30:00Z"
+      fromOld <- resultOf batchDatetimeYear99
+      fromOld `shouldSatisfy` ("\"result\":\"0099-01-31T10:30:00Z\"" `isInfixOf`)
+
+    it "reads a fraction of a second after \"... UTC\", a time with an offset and a space and UTC after a T, and refuses an abbreviation after a space" $ do
+      -- Rows: "2026-01-31 10:30:00.5 UTC" and "2026-01-31T18:30:00+08:00",
+      -- which are read (#1085), then "2026-01-31 10:30:00 CST", which is not,
+      -- and "2026-01-31T10:30:00 UTC". A case is read with JSONDECODE, which
+      -- since the sync of main into unstable reads a DATETIME with readers of
+      -- its own (#779): they read " UTC" after a T as UTC, where TODATETIME
+      -- refuses it (datetime-text-zones.l4), so the last row is read (decided
+      -- by Claude 2026-12-05, pending Meng's review).
+      Output code sout _ <-
+        runL4 bin ["batch", batchDatetimeFixture, "--inputs", batchDatetimeMore, "--continue-on-error"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      let rows = filter (not . all isSpace) (lines sout)
+      length rows `shouldBe` 4
+      case rows of
+        [fraction, offset, abbreviation, afterT] -> do
+          -- the fraction is kept, and the offset is turned into UTC
+          fraction `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00.5Z\"" `isInfixOf`)
+          offset   `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00Z\"" `isInfixOf`)
+          abbreviation `shouldSatisfy` ("Could not parse datetime string" `isInfixOf`)
+          abbreviation `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
+          afterT `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00Z\"" `isInfixOf`)
+        _ -> expectationFailure "l4 batch did not print the four rows"
 
     it "decodes an EITHER input written as {\"LEFT\": [x]} or {\"RIGHT\": [x]}, and refuses every other JSON" $ do
       -- Rows: {"RIGHT": [5]}, {"LEFT": ["no"]}, then eleven that are refused:

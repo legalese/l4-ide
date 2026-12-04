@@ -1,6 +1,7 @@
 -- The text that TODATETIME reads as a DATETIME ends in Z, in an
--- offset (+0800 or +08:00), or in the word UTC or GMT. It does not end in a
--- time zone abbreviation: CST is US Central to one reader and China Standard
+-- offset (+0800 or +08:00), or in the word UTC or GMT; or, with a space and not
+-- a T between the date and the time, in a space and the word UTC, which is how
+-- jl4-service writes one. It does not end in a time zone abbreviation: CST is US Central to one reader and China Standard
 -- Time to another, so the same text could fix two different instants.
 -- An offset fixes an instant, but it is not a zone: "11pm local" carries a
 -- different offset in summer than in winter, and Arizona keeps one all year.
@@ -36,6 +37,7 @@ GIVETH A DATETIME
 #ASSERT `read` "2026-01-31T10:30:00-0500" EQUALS JUST `three thirty in UTC`
 #ASSERT `read` "2026-01-31T10:30:00UTC" EQUALS JUST `ten thirty in UTC`
 #ASSERT `read` "2026-01-31T10:30:00GMT" EQUALS JUST `ten thirty in UTC`
+#ASSERT `read` "2026-01-31 10:30:00 UTC" EQUALS JUST `ten thirty in UTC`
 
 -- Refused: a zone abbreviation, whether the reader knows it or not
 #ASSERT `read` "2026-01-31T10:30:00CST" EQUALS NOTHING
@@ -45,9 +47,16 @@ GIVETH A DATETIME
 #ASSERT `read` "2026-01-31T10:30:00UT" EQUALS NOTHING
 #ASSERT `read` "2026-01-31T10:30:00SGT" EQUALS NOTHING
 
--- Refused as before: no zone, and a space before the zone word
+-- Refused as before: no zone, and a space before the zone word after a T
 #ASSERT `read` "2026-01-31T10:30:00" EQUALS NOTHING
 #ASSERT `read` "2026-01-31T10:30:00 UTC" EQUALS NOTHING
+
+-- Refused after a space and no T as well: only the word UTC is read there, so
+-- an abbreviation, GMT and a word with an offset after it are not
+#ASSERT `read` "2026-01-31 10:30:00 CST" EQUALS NOTHING
+#ASSERT `read` "2026-01-31 10:30:00 GMT" EQUALS NOTHING
+#ASSERT `read` "2026-01-31 10:30:00 UTC+8" EQUALS NOTHING
+#ASSERT `read` "2026-01-31 10:30:00" EQUALS NOTHING
 
 -- JSONDECODE's refusal names the fix, and it reads no zone as UTC
 #EVAL `decode` "\"2026-01-31T10:30:00CST\""
