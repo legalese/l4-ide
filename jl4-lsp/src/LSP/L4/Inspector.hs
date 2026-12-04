@@ -393,14 +393,11 @@ data ExportedFunctionSummary = ExportedFunctionSummary
   , description :: !Text
   , isDefault :: !Bool
   , returnType :: !Text
-  , isDeontic :: !Bool
   , parameters :: !FSchema.Parameters
   , returnSchema :: !(Maybe FSchema.Parameter)
   -- ^ Structured JSON Schema of the return type (same shape jl4-service
   -- serves from its per-function endpoint), so the deploy sidebar can
   -- recursively diff the return value for backwards compatibility.
-  -- 'Nothing' for DEONTIC functions (the surface return shape is the
-  -- simulation envelope, not the user's record type).
   , srcLine :: !(Maybe Int)
   , unpublishedDefaults :: ![Text]
   -- ^ Inputs whose declared @TYPICALLY@ the schema does not publish: today an
@@ -418,7 +415,6 @@ instance ToJSON ExportedFunctionSummary where
     , "description" .= f.description
     , "isDefault" .= f.isDefault
     , "returnType" .= f.returnType
-    , "isDeontic" .= f.isDeontic
     , "parameters" .= f.parameters
     ]
     ++ maybe [] (\rs -> ["returnSchema" .= rs]) f.returnSchema
@@ -520,20 +516,10 @@ exportedFunctionToSummary env ef =
       Nothing -> "unknown"
       Just ty -> prettyTypeForDisplay ty
 
-    -- A contract rule: one whose result is a DEONTIC itself, by the test the
-    -- export check and the service use ('Export.isContractResult'). A DEONTIC
-    -- anywhere else in the result is refused, and the caller leaves refused
-    -- rules out of the summaries. A rule that returns @PROVISION OF P, A@, the
-    -- deprecated alias of @DEONTIC P A@, has the same type and counts too. The
-    -- deploy sidebar reads this to strip the simulation envelope before it
-    -- diffs the local interface against the deployed one.
-    isDeontic' = maybe False Export.isContractResult ef.exportReturnType
-
-    -- Structured return schema, mirroring jl4-service's Compiler: only for
-    -- non-DEONTIC functions (DEONTIC surfaces the simulation envelope).
+    -- Structured return schema, mirroring jl4-service's Compiler.
     mReturnSchema = case ef.exportReturnType of
-      Just retTy | not isDeontic' -> either (const Nothing) Just (FSchema.typeToParameter env retTy)
-      _ -> Nothing
+      Just retTy -> either (const Nothing) Just (FSchema.typeToParameter env retTy)
+      Nothing -> Nothing
 
     -- Extract line number from the function name's AppForm annotation
     MkDecide _ _ (MkAppForm (Anno _ appRange _) _ _ _) _ = ef.exportDecide
@@ -552,7 +538,6 @@ exportedFunctionToSummary env ef =
       , description = ef.exportDescription
       , isDefault = ef.exportIsDefault
       , returnType = retType
-      , isDeontic = isDeontic'
       , parameters = params
       , returnSchema = mReturnSchema
       , srcLine = fnLine

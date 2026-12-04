@@ -10,7 +10,6 @@
  * No Svelte, no DOM, no VS Code API.
  */
 import {
-  takesDeonticEnvelope,
   type DefaultChangeNotice,
   type ExportedFunctionInfo,
   type RemoteFunctionSchema,
@@ -342,28 +341,6 @@ function diffNode(
 }
 
 /**
- * Remove the DEONTIC simulation-envelope keys ('startTime', 'events')
- * from a parameter schema's top-level properties/required. These keys
- * are present in jl4-service's deployed schema but not in the LSP's
- * local schema, so they would otherwise drive false-positive diffs.
- * Returns the schema unchanged when not deontic or when no properties
- * are present.
- */
-function stripDeonticEnvelope(
-  schema: SchemaNode | undefined,
-  isDeontic: boolean
-): SchemaNode | undefined {
-  if (!isDeontic || !schema || !schema.properties) return schema
-  const props = { ...schema.properties }
-  delete props.startTime
-  delete props.events
-  const required = (schema.required ?? []).filter(
-    (k) => k !== 'startTime' && k !== 'events'
-  )
-  return { ...schema, properties: props, required }
-}
-
-/**
  * Detect backwards-incompatible changes between the local functions
  * and the currently-deployed interface (fetched per-function from
  * jl4-service). New functions and new optional parameters are safe;
@@ -381,9 +358,7 @@ export function detectBreakingChanges(
     const remote = remoteByName.get(local.name)
     if (!remote) continue // new function — not breaking
 
-    // Return type (display name, e.g. BOOLEAN / DEONTIC OF P, A). A
-    // change here also covers deontic ⇄ non-deontic (different request
-    // envelope).
+    // Return type (display name, e.g. BOOLEAN / NUMBER).
     const returnTypeChanged =
       !!remote.returnType &&
       !!local.returnType &&
@@ -398,28 +373,13 @@ export function detectBreakingChanges(
       ])
     }
 
-    // For DEONTIC functions, jl4-service injects 'startTime' and 'events'
-    // into the deployed parameter schema (the simulation envelope), but
-    // the LSP-derived local schema does not. Strip them on both sides
-    // before diffing so the envelope's presence/absence doesn't show up
-    // as a spurious "parameter removed" breaking change.
-    const isDeontic = takesDeonticEnvelope(remote, local)
-    const remoteParams = stripDeonticEnvelope(
-      remote.parameters as unknown as SchemaNode,
-      isDeontic
-    )
-    const localParams = stripDeonticEnvelope(
-      local.parameters as unknown as SchemaNode,
-      isDeontic
-    )
-
     // Recursive parameter (input) diff.
     diffNode(
       local.name,
       'parameter',
       '',
-      remoteParams ?? {},
-      localParams ?? {},
+      (remote.parameters as unknown as SchemaNode | undefined) ?? {},
+      (local.parameters as unknown as SchemaNode | undefined) ?? {},
       'in',
       changes
     )

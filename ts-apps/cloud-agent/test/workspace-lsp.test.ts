@@ -408,7 +408,6 @@ describe('Jl4Lsp', () => {
             description: '',
             isDefault: true,
             returnType: 'NUMBER',
-            isDeontic: false,
             parameters: { type: 'object', properties: {}, required: [] },
           },
         ],

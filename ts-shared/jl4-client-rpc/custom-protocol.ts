@@ -269,9 +269,8 @@ export interface ExportedFunctionInfo {
   description: string
   isDefault: boolean
   returnType: string
-  isDeontic: boolean
   parameters: FunctionParameters
-  /** Structured schema of the return value (absent for DEONTIC functions).
+  /** Structured schema of the return value.
    *  Mirrors jl4-service's per-function `returnSchema`, enabling a
    *  recursive return-value compatibility diff at deploy time. */
   returnSchema?: FunctionParameter

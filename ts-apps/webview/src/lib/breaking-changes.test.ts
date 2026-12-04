@@ -53,7 +53,6 @@ function changes(remote: Fn, local: Fn): string[] {
   const localFn = {
     description: '',
     isDefault: false,
-    isDeontic: false,
     ...local,
   } as unknown as ExportedFunctionInfo
   return detectBreakingChanges(
