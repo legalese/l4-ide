@@ -10,7 +10,7 @@ are disclosed here rather than left to be discovered (R10, R11, §8.4):
 
 - field `timeout` of `Config` carries TYPICALLY 30, which is dropped: a Catala structure's field has no default, so a Catala caller builds the structure with every field.
 - input `rate` of `budget` carries a TYPICALLY, so it is emitted as a Catala `context` variable with an in-scope default (R10). A Catala caller that does not supply it gets the default.
-- input `allowance` of `budget` carries a TYPICALLY, so it is emitted as a Catala `context` variable with an in-scope default (R10). A Catala caller that does not supply it gets the default.
+- the ASSUME `allowance` carries TYPICALLY 100, which is dropped: Catala is given no default for an ASSUME, so `allowance` is a plain `input` of `budget`, which a Catala caller must supply.
 
 ```catala-metadata
 declaration structure Config:
@@ -21,7 +21,7 @@ declaration structure Config:
 declaration scope Budget:
   input c content Config
   context rate content decimal
-  context allowance content decimal
+  input allowance content decimal
   output budget content decimal
 ```
 
@@ -36,10 +36,6 @@ scope Budget:
   definition rate
     equals
       3.0
-
-  definition allowance
-    equals
-      100.0
 
   definition budget
     equals
