@@ -152,12 +152,15 @@ proveBound =
     , "  There is no evaluation limit: a rule that does not terminate at one"
     , "  of the points the evaluator is asked about stops this command."
     , ""
-    , "  z3 is given 2048 MB of memory. A solver that crashes, is killed, stops"
-    , "  with a status other than 0 and 1, prints nothing or runs out of memory"
-    , "  has given no answer, whatever it printed first: the assertion is"
-    , "  unknown, with the reason in the row, unless the second solver (below)"
-    , "  answers. The question that used up z3's memory is the one given to"
-    , "  cvc5, whose memory is not limited."
+    , "  z3 is given 2048 MB of memory. A z3 that crashes, is killed, stops with"
+    , "  a status other than 0 and 1, prints nothing or runs out of memory has"
+    , "  given no answer, whatever it printed first: the assertion is unknown,"
+    , "  with the reason in the row, unless the second solver (below) answers."
+    , "  cvc5's exit statuses have not been measured, so its output is read"
+    , "  whatever its status, and it has given no answer only when it prints"
+    , "  nothing with a failure status, or runs out of memory. The question that"
+    , "  used up z3's memory is the one given to cvc5, whose memory is not"
+    , "  limited."
     , ""
     , "  Two solvers. z3 (Z3_EXE, else z3 on PATH) is asked first. Where it"
     , "  gives no answer (a timeout, a crash, running out of memory, or its own"
@@ -273,12 +276,15 @@ z3MemoryMB :: Int
 z3MemoryMB = 2048
 
 -- | z3 at its memory limit prints @(error "out of memory")@, on standard error
--- (and the row reads it there); on standard output is read too.
+-- (and the row reads it there); on standard output is read too. cvc5, when it
+-- cannot allocate, dies of @std::bad_alloc@ (status 134, on standard error);
+-- that is read as running out of memory too.
 outOfMemory :: Text -> Bool
-outOfMemory = Text.isInfixOf "(error \"out of memory\")"
+outOfMemory t = Text.isInfixOf "(error \"out of memory\")" t || Text.isInfixOf "std::bad_alloc" t
 
-memoryText :: Text
-memoryText = "the solver ran out of memory (limit " <> tshow z3MemoryMB <> " MB)"
+memoryText :: SolverKind -> Text
+memoryText Z3 = "the solver ran out of memory (limit " <> tshow z3MemoryMB <> " MB)"
+memoryText Cvc5 = "the solver ran out of memory (l4 prove gives it no limit)"
 
 -- | What to say of a solver that has given no answer, though it ran: it
 -- crashed, was killed, stopped at a limit it enforces on itself, or printed
@@ -340,16 +346,23 @@ openSolver k exe = do
             Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
             Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))
             Just (Right (code, out', err'))
-              -- How the solver stopped is read before what it printed, since a
-              -- solver that died has not answered, whatever it got as far as
-              -- printing: `sat` and then a crash is not a `sat`, `unsat` and
-              -- then a crash is not an `unsat`, and part of a model is no model.
-              -- (Decided by Claude 2026-12-04, pending Meng's review: a crash,
-              -- a status other than 0 and 1, and a solver that exits 0 and
-              -- prints nothing, are each no answer, and the next solver is asked.)
-              | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left memoryText
-              | stoppedAbnormally code -> Left (describeExit code err' out')
-              | Text.null (Text.strip (Text.pack out')) -> Left (describeExit code err' out')
+              -- How z3 stopped is read before what it printed, since a solver
+              -- that died has not answered, whatever it got as far as printing:
+              -- `sat` and then a crash is not a `sat`, `unsat` and then a crash
+              -- is not an `unsat`, and part of a model is no model.
+              -- (Decided by Claude 2026-12-04, pending Meng's review: for z3, a
+              -- crash, a status other than 0 and 1, and an exit with status 0
+              -- that prints nothing are each no answer, and the next solver is
+              -- asked.)
+              -- This is z3's rule, measured on z3 4.16.0 (it exits 1 after
+              -- `unsat`). cvc5's exit statuses are UNMEASURED here, so cvc5 is
+              -- read as it was before the rule: a failure status with nothing
+              -- printed is no answer, and what is printed is read as it is,
+              -- whatever the status. If a real cvc5 exits with some other status
+              -- after `unsat`, that is how it would be answered.
+              | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left (memoryText k)
+              | k == Z3, stoppedAbnormally code -> Left (describeExit code err' out')
+              | Text.null (Text.strip (Text.pack out')), k == Z3 || code /= ExitSuccess -> Left (describeExit code err' out')
               | otherwise -> Right (Text.pack out')
       }
 
@@ -681,7 +694,8 @@ readReply strict ob = \case
           | otherwise = NoAnswer ("could not read its output: " <> later)
         shown = clip (oneLine txt)
     in case (stopped, exprs) of
-      _ | outOfMemory txt -> NoAnswer memoryText
+      -- (what a solver prints about running out of memory never gets here:
+      -- 'solverRun' reads standard output and standard error for it first)
       (Just perr, _) | strict -> Unreadable ("could not read the solver's output (" <> perr <> "): " <> oneLine txt)
       (_, answer : rest) -> case readCheckSat answer of
         Just CsUnsat -> GotUnsat

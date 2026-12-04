@@ -201,7 +201,8 @@ Both checks apply to every answer, whichever solver gave it.
 z3 is asked about every assertion that goes to a solver.
 cvc5, if you have it, is asked only about an assertion z3 gave no answer to: z3 ran out of time, crashed, ran out of memory, or said itself that it does not know.
 When cvc5 settles one, its line says so and gives z3's reason; when neither does, the verdict is `unknown`, with both reasons.
-A solver that crashes, is killed, stops with a status other than 0 and 1, prints nothing, or runs out of memory has given no answer either, whatever it printed first: `sat` and then a crash is not a `sat`, and its row says what the exit status was.
+A z3 that crashes, is killed, stops with a status other than 0 and 1, prints nothing, or runs out of memory has given no answer either, whatever it printed first: `sat` and then a crash is not a `sat`, and its row says what the exit status was.
+cvc5's exit statuses have not been measured, so cvc5's output is read whatever its status; it has given no answer only when it prints nothing with a failure status, or runs out of memory.
 z3 is started with a limit of 2048 MB of memory, and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason, unless cvc5 is installed and answers it.
 cvc5 is given the same script, and cvc5's memory is not limited by `l4 prove`: the question that used up z3's memory is the very one it gets.
 The two checks above apply to every answer, whichever solver gave it.
