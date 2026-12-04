@@ -5752,15 +5752,13 @@ spec bin = do
     let batchWith entry presumption input =
           jsonEnvelope bin [ "batch", batchTyDirective, "--inputs", input, "--entrypoint", entry
                            , "--presumption", presumption ]
+    -- The contract rule the directive runs is not an export: since DEON (B,
+    -- 2026-12-04) a contract rule cannot be deployed, and l4 batch refuses one.
     it "a row that supplies the field lists nothing, under soft and under hard" $ do
-      envS <- batchWith "seatbelt requirement" "soft" batchTyDirectiveSupplied
-      envH <- batchWith "seatbelt requirement" "hard" batchTyDirectiveSupplied
+      envS <- batchWith "licence of" "soft" batchTyDirectiveSupplied
+      envH <- batchWith "licence of" "hard" batchTyDirectiveSupplied
       objField envS "presumed" `shouldBe` presumedOf []
       objField envH "presumed" `shouldBe` presumedOf []
-
-    it "a row that leaves the field out is not charged with the directive's default either" $ do
-      env <- batchWith "seatbelt requirement" "soft" batchTyDirectiveOmitted
-      objField env "presumed" `shouldBe` presumedOf []
 
     -- the positive control: the row's own evaluation does take the default
     it "still lists the row's own default, and only that one" $ do
@@ -6078,7 +6076,9 @@ spec bin = do
           code `shouldBe` ExitSuccess
           sout `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
 
-    it "still runs a rule that returns a DEONTIC" $
+    -- It runs what the service would serve, so it refuses everything the check
+    -- refuses, not only an input that a row cannot hold.
+    it "refuses a rule that returns a DEONTIC, as the service does" $
       withRule
         [ "DECLARE Party IS ONE OF alice, bob"
         , "DECLARE Act IS ONE OF ping, pong"
@@ -6088,12 +6088,10 @@ spec bin = do
         ]
         "[{}]"
         \file rows -> do
-          Output code sout _ <- runL4 bin ["batch", file, "--inputs", rows]
-          code `shouldBe` ExitSuccess
-          sout `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+          Output code sout serr <- runL4 bin ["batch", file, "--inputs", rows]
+          code `shouldBe` ExitFailure 1
+          (sout <> serr) `shouldSatisfy` ("its result is a DEONTIC" `isInfixOf`)
 
-    -- It runs what the service would serve, so it refuses everything the check
-    -- refuses, not only an input that a row cannot hold.
     it "refuses a rule with an EVENT input, as the service does" $
       withRule
         [ "DECLARE Party IS ONE OF alice, bob"
