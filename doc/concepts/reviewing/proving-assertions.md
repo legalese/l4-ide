@@ -195,8 +195,8 @@ These are stated here because you would otherwise find them out from a wrong con
 - **A proof about a recursive type covers its finite values.**
   L4 can also build a value that refers to itself (`DECIDE ring IS Link 1 ring`, for a `Link` that holds the rest of the chain), and a proof does not cover it.
 - **A question that is too large** is `unknown`, with "too large to send to a solver" as the reason.
-  A chain of `WHERE` or `LET` names, each built from the one before and used more than once, and `ROUND`s inside `ROUND`s, are each written once and used by name, so they do not do it.
-  What does is a question whose full text is enormous, such as comparing with `EQUALS` two records that nest many levels deep and that rules return, where every pair of fields has to be written out.
+  This is a backstop for a question whose full text would be enormous, and no rule we have tried reaches it.
+  A chain of `WHERE` or `LET` names, each built from the one before and used more than once, `ROUND`s inside `ROUND`s, calls of a rule inside calls of it, and the comparison with `EQUALS` of two records that nest many levels deep and that rules return, are each written down once or in one step.
 - **A record nested very deep** gives `unknown`.
   If the smallest value of its type has more than half a million parts (two fields at each of twenty levels, say), the evaluator cannot be asked to check a proof over it, so the proof is not given.
 - **Only assertions.** It proves what you asserted. It does not, on its own, look for divisions that can divide by zero or `CONSIDER`s that miss a case anywhere else in the file.

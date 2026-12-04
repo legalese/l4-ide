@@ -1,12 +1,10 @@
 -- Two records nested twenty levels deep, two fields at each level, compared
--- with EQUALS. Nothing can raise in the first assertion, so the comparison needs
--- no writing out, however deep the records are; but the smallest value of the
--- type has about a million and a half parts, more than the evaluator can be
--- asked to check a proof against, so the proof is not given (it was once given
--- with no point to check it at). In the second
--- assertion the records come out of a rule, the comparison of every pair of
--- fields would have to be written out, and the question is too large to send to
--- a solver at all.
+-- with EQUALS, in the first assertion as they are and in the second as a rule
+-- returns them. Nothing can raise in either, so the comparison needs no writing
+-- out, however deep the records are; but the smallest value of the type has
+-- 1,572,863 parts, more than the evaluator can be asked to check a proof
+-- against, so the proof is not given (it was once given for the first with no
+-- point to check it at).
 DECLARE T1 HAS
     l IS A T2
     r IS A T2

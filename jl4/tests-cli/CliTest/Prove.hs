@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, noValueFieldFixture,
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -73,6 +73,7 @@ bandsFixture         = fixtureDir </> "prove" </> "bands.l4"
 localsChainFixture   = fixtureDir </> "prove" </> "locals-chain.l4"
 localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
 wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
+deepEqualsFixture    = fixtureDir </> "prove" </> "deep-equals.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 sampleLiteralsFixture = fixtureDir </> "prove" </> "sample-literals.l4"
 sampleDiagonalFixture = fixtureDir </> "prove" </> "sample-diagonal.l4"
@@ -85,7 +86,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
-           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
@@ -629,14 +630,27 @@ spec bin = describe "l4 prove" $ do
       forM_ [51, 55] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
-    it "stops, as too large, on two records nested twenty deep, whether or not they come out of a rule, and says why in plain words" $ withZ3 $ do
+    -- EQUALS on records walks the fields only where they are known, which is the
+    -- first constructor and no further: records seventeen levels deep that a rule
+    -- returns are compared in one step, and the proof is checked at a few points.
+    it "proves a comparison of two records seventeen deep that a rule returns, and checks it" $ withZ3 $ do
+      Output code sout _ <- runL4InAMinute bin ["prove", deepEqualsFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 86 sout `shouldBe` "proved"
+      sout `shouldNotSatisfy` ("too large to send to a solver" `isInfixOf`)
+      unwords (rowFor 86 sout) `shouldSatisfy` ("the evaluator agreed at" `isInfixOf`)
+      unwords (rowFor 86 sout) `shouldNotSatisfy` ("at 0 sample points" `isInfixOf`)
+
+    -- No rule is known that reaches the backstop (see 'tooLarge'), so there is no
+    -- test of it. Two records twenty deep are small to write down, and too large
+    -- to check a proof against: both rows say so, in plain words.
+    it "stops two records nested twenty deep, whether or not they come out of a rule, for the size of their values, in plain words" $ withZ3 $ do
       Output code sout _ <- runL4InAMinute bin ["prove", wideEqualsFixture]
       code `shouldBe` ExitFailure 3
-      verdictOf 82 sout `shouldBe` "unknown"
-      unwords (rowFor 82 sout) `shouldSatisfy` ("is too large for the evaluator to check a proof against" `isInfixOf`)
-      verdictOf 83 sout `shouldBe` "unknown"
-      unwords (rowFor 83 sout) `shouldSatisfy` ("too large to send to a solver" `isInfixOf`)
-      forM_ [82, 83] \n -> unwords (rowFor n sout) `shouldNotSatisfy` (\t -> any (`isInfixOf` t) ["steps", "symbols and numbers"])
+      forM_ [80, 81] \n -> do
+        verdictOf n sout `shouldBe` "unknown"
+        unwords (rowFor n sout) `shouldSatisfy` ("is too large for the evaluator to check a proof against" `isInfixOf`)
+        unwords (rowFor n sout) `shouldNotSatisfy` (\t -> any (`isInfixOf` t) ["steps", "symbols and numbers", "too large to send"])
 
   describe "what the report says of a rule the safety check refuses" $ do
     it "says it in the words of a rule author, with no clause code and no name of an evaluator error" $ withZ3 $ do
