@@ -308,10 +308,13 @@ typeHead env name args
   | OutOfScope{} <- name = HasNoShape (UUnresolved text)
   | u `Set.member` env.typeVariables = HasNoShape (UPolymorphic text)
   -- A type the checker knows, with no declaration and no expansion, that is
-  -- not built in: one named by @ASSUME T IS A TYPE@ ('JOpaque').
+  -- not built in: one named by @ASSUME T IS A TYPE@ ('JOpaque'). It is named
+  -- by its own name, as a declared type is, not as this use spells it
+  -- (@al.Widget@, @o.i.Gizmo@) (decided by Claude 2026-12-04, pending Meng's
+  -- review).
   | Just (_, KnownType _ _ Nothing) <- Map.lookup u env.entities
   , u.moduleUri /= builtinUri =
-      HasShape (JOpaque (MkShapeName text [] Nothing))
+      HasShape (JOpaque (MkShapeName (unqualifiedRawNameToText (rawName (getOriginal name))) [] Nothing))
   | otherwise = HasNoShape (UUnknownType text)
  where
   u = getUnique name
@@ -409,7 +412,11 @@ expand env = go Set.empty
               inner = go seen' . substitute (Map.fromList sub)
              in
               case body of
-                SynonymDecl _ t -> inner t
+                -- A synonym for a type no JSON value can be is one too, and is
+                -- named as itself, as a refusal names it.
+                SynonymDecl _ t -> case inner t of
+                  JOpaque _ -> JOpaque named
+                  shape -> shape
                 -- A type none of whose constructors carries fields is the
                 -- constructors' names. One that carries fields is tagged with its
                 -- name (card J1 of the wire-form bench, option A); 'firstUnsendable'

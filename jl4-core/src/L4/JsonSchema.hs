@@ -353,7 +353,7 @@ generateJsonSchema ctx env export = do
       Left why ->
         Left $ SchemaRefusal Refused $
           "no schema for the input `" <> param.paramName <> "`, which is " <> unsendableWhat why
-      Right shape -> Right (param, Just shape)
+      Right shape -> Right (param, Just (collapseOpaque shape))
 
   -- An input with a default a caller may omit is not required (R8; W2 of
   -- TYPICALLY-ONE-BEHAVIOUR-SPEC.md), and its default is published. One with no
@@ -374,6 +374,32 @@ generateJsonSchema ctx env export = do
   isOptional = \case
     JOptional _ -> True
     _ -> False
+
+-- | A record with a field that must be given and that no JSON value can be has
+-- no JSON value either, so it is a type no JSON value can be, named as itself:
+-- a MAYBE of it can only be null, a LIST OF it can only be empty, and it is
+-- refused anywhere else. Found from the leaves up, so a record that needs such
+-- a record is one too; a record reached again inside itself ('JRecursive') is
+-- not counted, so a cycle adds nothing. A choice type's payload field is not
+-- counted either: it is refused where the walk reaches it. (unstable's
+-- jl4-schema read types so before #779 gave both generators one table; kept,
+-- decided by Claude 2026-12-04, pending Meng's review.)
+collapseOpaque :: JsonShape -> JsonShape
+collapseOpaque = \case
+  JArray inner -> JArray (collapseOpaque inner)
+  JOptional inner -> JOptional (collapseOpaque inner)
+  JEither left right -> JEither (collapseOpaque left) (collapseOpaque right)
+  JRecord named fields ->
+    let fields' = [f{fieldShape = collapseOpaque f.fieldShape} | f <- fields]
+     in if or [f.fieldRequired | f <- fields', JOpaque _ <- [f.fieldShape]]
+          then JOpaque named
+          else JRecord named fields'
+  JTagged named constructors ->
+    JTagged named
+      [ c{constructorFields = [f{fieldShape = collapseOpaque f.fieldShape} | f <- c.constructorFields]}
+      | c <- constructors
+      ]
+  shape -> shape
 
 -- | The generator's own broken invariant, as opposed to a refusal of the export.
 internalRefusal :: Text -> SchemaRefusal
