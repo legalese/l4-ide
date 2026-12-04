@@ -1,3 +1,4 @@
+-- Kept on ASSUME deliberately (IMPLICIT-PROPS-DESIGN.md §11.1, R0: ASSUME is deprecated): p4-design/seeds-as-built.md §5.1 cites this file as the measurement of an ASSUMEd TYPE and an ASSUMEd accessor colliding on Blawx mangling; the signature-style shape is the exhibit.
 ASSUME Person IS A TYPE
 ASSUME Conduct IS A TYPE
 
