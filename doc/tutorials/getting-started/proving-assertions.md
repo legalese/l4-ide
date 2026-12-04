@@ -188,8 +188,11 @@ A point past that limit is kept only if it is the first to use a constructor and
 What is not promised, because 64 points cannot:
 
 - a number past an input's first values, so a rule that writes more numbers than that is checked at those spread over their range;
+- an option of a choice past an input's first values, so a choice of more options than that (58 for two or three inputs, 44 for four or five, 22 for six or seven, 64 for one input or for eight or more) is never tried at the later ones;
+- a choice held in a record, beside other inputs, can miss an option even when it has fewer options than that, because the record's own values put other rows among those of the choice, so its options spread over about twice as many places;
+- two choices held in one record, beside other inputs, can miss a pair of their options;
 - a pair of values past the first three, five or seven, and a combination of three inputs;
-- any pair of different values when there are eight or more inputs;
+- any pair of different values when there are eight or more inputs, or eight or more fields of one record, which may be equal at every point;
 - inside a choice, each option has a share of the first values, so a choice of many options holds fewer of each option's numbers, and a record held by an option holds fewer still.
 
 (These limits of the design are decided by Claude 2026-12-04, pending Meng's review.)
@@ -202,7 +205,7 @@ z3 is asked about every assertion that goes to a solver.
 cvc5, if you have it, is asked only about an assertion z3 gave no answer to: z3 ran out of time, crashed, ran out of memory, or said itself that it does not know.
 When cvc5 settles one, its line says so and gives z3's reason; when neither does, the verdict is `unknown`, with both reasons.
 A z3 that crashes, is killed, stops with a status other than 0 and 1, prints nothing, or runs out of memory has given no answer either, whatever it printed first: `sat` and then a crash is not a `sat`, and its row says what the exit status was.
-cvc5's exit statuses have not been measured, so cvc5's output is read whatever its status; it has given no answer only when it prints nothing with a failure status, or runs out of memory.
+cvc5's exit statuses have not been measured, so cvc5's output is read whatever its status; it has given no answer when it prints nothing, prints what cannot be read, says unknown, or runs out of memory.
 z3 is started with a limit of 2048 MB of memory, and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason, unless cvc5 is installed and answers it.
 cvc5 is given the same script, and cvc5's memory is not limited by `l4 prove`: the question that used up z3's memory is the very one it gets.
 The two checks above apply to every answer, whichever solver gave it.

@@ -647,8 +647,8 @@ spec bin = describe "l4 prove" $ do
       Output _ help _ <- runL4 bin ["prove", "--help"]
       let ls = lines help
       ls `shouldContain` ["  gives no answer (a timeout, a crash, running out of memory, or its own"]
-      ls `shouldContain` ["  nothing with a failure status, or runs out of memory. The question that"]
-      ls `shouldContain` ["  used up z3's memory is the one given to cvc5, whose memory is not"]
+      ls `shouldContain` ["  nothing, prints what cannot be read, says unknown, or runs out of"]
+      ls `shouldContain` ["  memory. The question that used up z3's memory is the one given to"]
       -- and that cvc5's exit statuses are unmeasured, so its output is read whatever its status
       ls `shouldContain` ["  cvc5's exit statuses have not been measured, so its output is read"]
 

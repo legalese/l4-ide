@@ -69,14 +69,21 @@
 --
 -- What is not guaranteed, because 64 points cannot: a number held by a factor
 -- past its first @k@ values, which is why 'numberOrder' puts the ones that
--- matter first; a pair of positions past the first @q@; a combination of three
--- factors; any pair of factors when there are 8 or more; and inside a choice
--- the share of each option is @k / c@ values.
+-- matter first; an option of a choice past a factor's first @k@ values, so a
+-- choice of more than @k@ options is never tried at the later ones; a choice
+-- held in a record, beside other factors, can miss an option even when it has
+-- at most @k@, because the record's own rows put pair rows among the aligned
+-- ones and its options spread over about twice as many positions; two choices
+-- held in one record, beside other factors, can miss a pair of options; a pair
+-- of positions past the first @q@; a combination of three factors; any pair of
+-- factors, or of the fields of one record, when there are 8 or more, which may
+-- then be equal at every row; and inside a choice the share of each option is
+-- @k / c@ values.
 --
 -- Decided by Claude 2026-12-04, pending Meng's review: this design, and each
 -- number in it (the @q@ for each count of factors, which is the smallest prime
--- that gives a row for every pair of factors, the 4096 hashed candidates, the
--- order of the values of a number).
+-- that is at least 3 and at least the number of factors, the 4096 hashed
+-- candidates, the order of the values of a number).
 module L4.Prove.Sample
   ( numberOrder
   , spreadOrder
@@ -141,10 +148,11 @@ spreadOrder xs = map (byPos Map.!) (nubOrd (0 : (n - 1) : go [(0, n - 1)]))
 roundRobin :: [[a]] -> [a]
 roundRobin = concat . transpose
 
--- | The smallest prime that gives every pair of @m@ factors a row for each pair
--- of their first values: 3 for two or three factors, 5 for four or five, 7 for
--- six or seven. Zero, meaning no such rows, for one factor (it has no pair),
--- and for eight or more (the rows would not fit).
+-- | The smallest prime that is at least 3 and at least @m@, so that every two of
+-- @m@ factors take each pair of their first @q@ values: 3 for two or three
+-- factors, 5 for four or five, 7 for six or seven. Zero, meaning no such rows,
+-- for one factor (it has no pair), and for eight or more (the rows would not
+-- fit).
 pairModulus :: Int -> Int
 pairModulus m
   | m < 2 || m > 7 = 0
