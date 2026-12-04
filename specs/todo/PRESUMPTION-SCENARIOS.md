@@ -1,6 +1,6 @@
 # Presumptions at the end of a chain: what today's L4 can and cannot say
 
-**Status:** a design note with measurements, written 2026-10-09 and revised the same day after an Opus adversarial review, again on 2026-10-11 for an input rename, and on 2026-12-04 for Meng's ruling on that rename (§9 says what each changed); nothing here is built.
+**Status:** a design note with measurements, written 2026-10-09 and revised the same day after an Opus adversarial review, again on 2026-10-11 for an input rename, and on 2026-12-04 for Meng's ruling on that rename and for new names for two routes (§9 says what each changed); nothing here is built.
 §7 records a ruling Meng made in chat; it is written in its owning document, `UNKNOWN-EVALUATION-SPEC.md` §5, and so decided (repo `CLAUDE.md` §4).
 It answers Meng's question of 2026-10-09: write the Alice scenarios in plain L4 using only what the tree has, run them soft and hard, and report what the language cannot say, or says with a wrong or missing explanation.
 It also measures the footgun Meng named the same day: a `MAYBE` and a `TYPICALLY` are two mechanisms for one idea, and `TYPICALLY NOTHING` sits where they meet.
@@ -29,13 +29,13 @@ A ruling that comes out of this note is recorded in one of those, not here (repo
 `age at` compares year, month and day; `majority for` is SG: voting 21, beer 18; US: voting 18, beer 21, so the two jurisdictions cross.
 The chain birthdate → as_at → age → jurisdiction → purpose → adult is then written four ways:
 
-| route                          | spelling                                                                                | the presumption lives in                    |
-| ------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------- |
-| 1 `adult derived`              | `GIVETH A MAYBE BOOLEAN`; `WHEN NOTHING THEN NOTHING`                                   | nowhere; unknown stays unknown              |
-| 2 `adult presumed`             | a rule ``GIVEN `is adult` IS A BOOLEAN TYPICALLY TRUE``, read only in the `NOTHING` arm | a rule input at the end of the chain        |
-| 2b `adult presumed by section` | the same default as a section `GIVEN`                                                   | a section input                             |
-| 3 `adult stored`               | `citizen's `is adult``                                                                  | a stored field (Meng's model of 2026-10-09) |
-| 3c `stored agrees with chain`  | route 3 compared against the derivation                                                 | an author-written consistency check         |
+| route                               | spelling                                                                                | the presumption lives in                    |
+| ----------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------- |
+| 1 `adult derived`                   | `GIVETH A MAYBE BOOLEAN`; `WHEN NOTHING THEN NOTHING`                                   | nowhere; unknown stays unknown              |
+| 2 `adult with fallback`             | a rule ``GIVEN `is adult` IS A BOOLEAN TYPICALLY TRUE``, read only in the `NOTHING` arm | a rule input at the end of the chain        |
+| 2b `adult with fallback by section` | the same default as a section `GIVEN`                                                   | a section input                             |
+| 3 `adult stored`                    | `citizen's `is adult``                                                                  | a stored field (Meng's model of 2026-10-09) |
+| 3c `stored agrees with chain`       | route 3 compared against the derivation                                                 | an author-written consistency check         |
 
 `as_at` is an input, not `TODAY`, so no run depends on the clock.
 
@@ -61,12 +61,12 @@ Carol becomes an adult for Singapore voting on her 21st birthday and not the day
 
 ### 2.2 Alice with no birthdate, SG Voting
 
-| route                 | `birthdate` absent, soft                              | `birthdate: null`, soft           | absent, hard                                                    | `null`, hard                        |
-| --------------------- | ----------------------------------------------------- | --------------------------------- | --------------------------------------------------------------- | ----------------------------------- |
-| 1 derived             | `null`; presumed `person.birthdate`                   | `null`; presumed none             | refused: `person.birthdate` missing                             | `null`; presumed none               |
-| 2 presumed (rule)     | TRUE; presumed `person.birthdate`, `is adult`         | TRUE; presumed `is adult`         | refused: `is adult` missing                                     | refused: `is adult` missing         |
-| 2b presumed (section) | TRUE; presumed `person.birthdate`, `section is adult` | TRUE; presumed `section is adult` | refused                                                         | refused                             |
-| 3 stored              | TRUE; presumed `citizen.is adult`                     | TRUE; presumed `citizen.is adult` | refused, naming both `citizen.birthdate` and `citizen.is adult` | refused: `citizen.is adult` missing |
+| route                      | `birthdate` absent, soft                              | `birthdate: null`, soft           | absent, hard                                                    | `null`, hard                        |
+| -------------------------- | ----------------------------------------------------- | --------------------------------- | --------------------------------------------------------------- | ----------------------------------- |
+| 1 derived                  | `null`; presumed `person.birthdate`                   | `null`; presumed none             | refused: `person.birthdate` missing                             | `null`; presumed none               |
+| 2 with fallback (rule)     | TRUE; presumed `person.birthdate`, `is adult`         | TRUE; presumed `is adult`         | refused: `is adult` missing                                     | refused: `is adult` missing         |
+| 2b with fallback (section) | TRUE; presumed `person.birthdate`, `section is adult` | TRUE; presumed `section is adult` | refused                                                         | refused                             |
+| 3 stored                   | TRUE; presumed `citizen.is adult`                     | TRUE; presumed `citizen.is adult` | refused, naming both `citizen.birthdate` and `citizen.is adult` | refused: `citizen.is adult` missing |
 
 Supplying `"is adult": false` rebuts route 2 in both modes: FALSE, presumed none.
 Supplying `"is adult": null` is refused in both modes: "null … never takes the TYPICALLY default".
@@ -272,6 +272,14 @@ Meng's note, verbatim:
 
 The mark and the note are as they were reported to the author of this line, who did not read the card's store.
 
+**Route names changed 2026-12-04** (decided by Claude 2026-12-04, pending Meng's review; the note above does not name them).
+The rules of routes 2 and 2b are renamed from `adult presumed` and `adult presumed by section` to `adult with fallback` and `adult with fallback by section`, so that a route's name says how it is spelled and not what its answer rests on; the short labels in §2.2's table and the two `@export` labels in Appendix A follow.
+A route 2 answer rests on a presumption only where the birthdate leaves the question open: Bob, with a known birthdate, answers from it and `presumed` is empty, with `is adult` omitted in soft mode (`presumed-soft.json`) and with it supplied (`presumed-known.json`); under hard, omitting `is adult` is refused whatever the birthdate (`presumed-hard.json`).
+No captured output contains either name, so no output changed.
+The eight outputs of Appendix B that ran with `-e` and the two places in `presumption-assertion/CONTRACT.md` that name the old rule date from before the rename, and were not repeated under the new names on the binaries that printed them.
+A comparison on the installed `l4` (`l4 --version` prints `dev`) ran `chain.json` and `presumed-known.json`, soft and hard, against each of the two rules under its old name and its new name: every output is byte-identical, also with the two `@export` labels renamed, and the old name on the renamed file is refused with "no @export function named".
+The names of routes 1, 3 and 3c, `adult derived`, `adult stored` and `stored agrees with chain`, say how the answer is reached and are not changed.
+
 ---
 
 ## Appendix A. Probe files
@@ -342,14 +350,14 @@ GIVETH A MAYBE BOOLEAN
 
 -- Route 2: derived where it can be, presumed at the end where it cannot.
 -- The presumption is a rule GIVEN with a literal default, read only in the NOTHING arm.
-@export Presumed
+@export WithFallback
 GIVEN person IS A Person
       asat   IS A DATE
       j      IS A Jurisdiction
       p      IS A Purpose
       `is adult` IS A BOOLEAN TYPICALLY TRUE
 GIVETH A BOOLEAN
-`adult presumed` MEANS
+`adult with fallback` MEANS
   CONSIDER person's birthdate
     WHEN JUST b  THEN `age at` b asat AT LEAST `majority for` j p
     WHEN NOTHING THEN `is adult`
@@ -376,13 +384,13 @@ GIVETH A BOOLEAN
 § `Presumptions`
     GIVEN `section is adult` IS A BOOLEAN TYPICALLY TRUE
 
-@export PresumedSection
+@export WithFallbackBySection
 GIVEN person IS A Person
       asat   IS A DATE
       j      IS A Jurisdiction
       p      IS A Purpose
 GIVETH A BOOLEAN
-`adult presumed by section` MEANS
+`adult with fallback by section` MEANS
   CONSIDER person's birthdate
     WHEN JUST b  THEN `age at` b asat AT LEAST `majority for` j p
     WHEN NOTHING THEN `section is adult`
@@ -682,7 +690,8 @@ GIVETH A BOOLEAN
 
 `<name>-<mode>.json` is `l4 batch ... --presumption <mode> -f json -c`; `*-check.txt` is `l4 check`; `*-run.txt` is `l4 run` on the installed binary; `construct-*-installed.txt` and `construct-*-551.txt` are `l4 run` on the two binaries; `tmtowtdi-docassemble.txt` is `l4 export docassemble`.
 The outputs named `presumed`, `presumed-extra` and `presumed-section`, six files, were re-captured on 2026-10-11 under the new input names (§9), and the two `presumed-known` outputs are new that day.
-Each of those eight ran with `-e "adult presumed"`, except the two `presumed-section` ones, which ran with `-e "adult presumed by section"`.
+Each of those eight ran with `-e "adult presumed"`, except the two `presumed-section` ones, which ran with `-e "adult presumed by section"`: those were the rules' names when the runs were made.
+Since 2026-12-04 the rules are named `adult with fallback` and `adult with fallback by section` (§9), and the runs were not repeated under the new names on those binaries, which appear in no output below (§9 says what was compared).
 
 **`out/construct-a-551.txt`**
 
