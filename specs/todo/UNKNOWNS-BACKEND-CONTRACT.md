@@ -97,13 +97,13 @@ So every shipped ladder and the planner treat a defaulted input as unknown until
 What the switch reaches (TY T4b): a section `GIVEN`'s default through discharge (`dischargeModuleWith`), the direct path's root fills (`FillCtx.fcSoft`), and the request's own decode (`EvalConfig.requestRecord`, set by batch and the service wrapper).
 A `JSONDECODE` the rules make of their own fills its defaults in both modes.
 A written `ASSUME … TYPICALLY` is not a default for the evaluator, `l4 batch` or the service (`honouredDefault`, `jl4-core/src/L4/Export.hs`), although the ladder folds it into the planner's priors (`collectTypicallyDefaults`, `jl4-core/src/L4/Viz/Ladder.hs`) and #550's Catala exporter maps it to `context`.
-TY's ruling T2 says it is honoured; its build, W6, is deferred by Meng's word, _"I'd be ok with skipping or deferring W6 as ASSUME is being deprecated"_, which is recorded only in #558's copy of TY (W10, open).
+TY's ruling T2 says it is honoured; its build, W6, is deferred by Meng's word, _"I'd be ok with skipping or deferring W6 as ASSUME is being deprecated"_, which TY's W6 row quotes (§4).
 
 **A `TYPICALLY` takes only a literal** (ruled 2026-10-12, HAIRCUT), so a `MAYBE` input can default only to `NOTHING`, and a `DATE` input cannot carry one at all (_measured_: `TYPICALLY JUST 7` and `TYPICALLY DATE OF 1, 2, 2026` are parse errors, and `TYPICALLY "2026-02-01"` on a `DATE` is a type error).
 Expression defaults were W7, legalese/l4-ide#557; HAIRCUT (2026-10-12) withdrew them, so a fallback that is worked out is written as a `MAYBE … TYPICALLY NOTHING` input plus an ordinary `CONSIDER … WHEN JUST d THEN d OTHERWISE <expr>`.
 
-**Today `#EVAL` honours a section `GIVEN`'s default but not a rule `GIVEN`'s at a named call**: `#EVAL withDefault WITH q IS TRUE`, where `r` is a rule `GIVEN` with `TYPICALLY TRUE`, is a check error (_measured_), while batch and the service fill the same default.
-TY accepts that gap (its R1) until W4 and W5, legalese/l4-ide#551, open.
+**`#EVAL` honours a rule `GIVEN`'s default at a named call** (W4, built 2026-11-17 and merged to `unstable` with #840): `#EVAL withDefault WITH q IS TRUE`, where `r` is a rule `GIVEN` with `TYPICALLY TRUE`, answers `TRUE` (_measured_ 2026-12-04 on an `l4` built that day; the same file without the `TYPICALLY` is `check/missing-named-arguments`).
+Before W4 it was a check error, a gap TY accepted (its R1) until W4 and W5.
 
 ## 4. Stage 3: refuse now, or carry an unknown
 
@@ -323,8 +323,8 @@ Each bullet says which, as checked on `1a2e5e757` on 2026-10-09.
   **Fixed** in #594: UES now strikes the sentence through and marks it superseded by T3c.
 - `jl4-service/README.md`'s limits list said a `CONSIDER` with an `OTHERWISE` does not stop, and so did one with a variable pattern (§7).
   **Fixed**, but not by #594: #553 rewrote the sentence (`c4ae8a64c`), and the README now says the request stops "however the rule reads the input".
-- Meng's deferral of W6 is recorded only in #558's copy of TY; on `unstable` TY still lists W6 with no status.
-  **Still so:** #558 is an open draft, its TY row for W6 says "Deferred, not built" and quotes the deferral, and `unstable`'s row has neither.
+- Meng's deferral of W6 was recorded only in #558's copy of TY, and `unstable`'s TY listed W6 with no status.
+  **Fixed:** `unstable`'s W6 row now says "Deferred, not built" and quotes the deferral (TY §4, the W6 row).
 - `doc/exports/dmn-bpmn.md` does not yet say that an `IF` on `null` takes its `else` arm, which UES U1b asks the DMN limits page to state.
   **Still so:** the page has no sentence about an `IF` on `null`.
 
