@@ -39,7 +39,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, localsTrickyFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
-  sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture :: FilePath
+  sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
@@ -95,6 +95,7 @@ sampleBudgetArmFixture = fixtureDir </> "prove" </> "sample-budget-arm.l4"
 sampleUpperLiteralFixture = fixtureDir </> "prove" </> "sample-upper-literal.l4"
 sampleRecordsFixture = fixtureDir </> "prove" </> "sample-records.l4"
 sampleRecordsBareFixture = fixtureDir </> "prove" </> "sample-records-bare.l4"
+sampleCtorsFixture = fixtureDir </> "prove" </> "sample-ctors.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -104,7 +105,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, localsTrickyFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
-           , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture
+           , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -534,7 +535,8 @@ spec bin = describe "l4 prove" $ do
         verdictOf 16 sout `shouldBe` "ENCODING"
         unwords (rowFor 16 sout) `shouldSatisfy` ("p = Beta OF" `isInfixOf`)
 
-    -- the budget never costs a choice an option, and says when it stopped the check
+    -- the budget never costs a choice an option that is cheap to try, and says when it
+    -- stopped the check
     it "tries the second option of a choice whose first holds a huge record, and says the check stopped" $
       againstUnsat sampleBudgetArmFixture \(Output code sout _) -> do
         code `shouldBe` ExitFailure 4
@@ -572,6 +574,14 @@ spec bin = describe "l4 prove" $ do
       againstUnsat sampleRecordsBareFixture \(Output code sout _) -> do
         code `shouldBe` ExitFailure 4
         defectAt 15 sout
+
+    it "names the options no point used when the budget stopped the check, and does not try each of twelve huge options" $
+      againstUnsat sampleCtorsFixture \(Output code sout _) -> do
+        code `shouldBe` ExitSuccess
+        verdictOf 93 sout `shouldBe` "proved"
+        let row = unwords (rowFor 93 sout)
+        row `shouldSatisfy` ("the evaluator agreed at 6 sample points" `isInfixOf`)
+        row `shouldSatisfy` ("and no point used `X7`, `X8`, `X9`, `X10`, `X11`, `X12`" `isInfixOf`)
 
   -- ... and a check at many points of a huge record would take as long as
   -- they add up to, so it stops adding points once the parts it has handed to

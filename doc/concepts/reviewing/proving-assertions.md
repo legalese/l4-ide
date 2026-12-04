@@ -145,7 +145,7 @@ Otherwise there are 64 points, and these are promised, for up to seven inputs un
 
 It also stops adding points once the values it has handed to the evaluator add up to a million parts, so two very large records are checked at a few points.
 The line says so, and names any constructor that no point used.
-A point that is the first to use a constructor is kept past that limit, so that a huge option of a choice does not cost the choice another option.
+A point past that limit is kept only if it is the first to use a constructor and is small (the parts of all such points together stay under 100,000), so that a huge option of a choice does not cost the choice a cheap one.
 
 What is not promised, because 64 points cannot:
 

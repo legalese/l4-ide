@@ -903,31 +903,42 @@ samplePointsUpTo limit vars
 -- proportion to what it is given: for two records eighteen levels deep, two
 -- fields at each level, 64 points took 16.8 s and one point 1.3 s. A check at a
 -- few points of a huge record is what the budget leaves.
--- A point that is the first to use some constructor is kept past the budget,
--- so that the budget never costs a choice one of its options (a choice whose
--- first option holds a record of two hundred thousand parts and whose second is
--- a number: the second is still tried).
--- The points are never printed or walked: their sizes and constructors come
--- with the values.
--- (Decided by Claude 2026-12-04, pending Meng's review: the budget, and keeping
--- the points that first use a constructor.)
+--
+-- Past the budget a point is kept only if it is the first to use some
+-- constructor, and small: its parts, with those of every other point kept past
+-- the budget, come to at most 'extraBudget'. So the budget never costs a choice
+-- an option that is cheap to try (a choice whose first option holds a record of
+-- two hundred thousand parts and whose second is a number: the second is still
+-- tried), and still bounds what the check costs: a choice of sixteen options,
+-- each a record of four hundred thousand parts, is checked at three points, not
+-- sixteen. The points are never printed or walked: their sizes and constructors
+-- come with the values.
+-- (Decided by Claude 2026-12-04, pending Meng's review: the budget, the small
+-- extra for a point that first uses a constructor, and its size.)
 withinBudget :: [[(FreeVar, SampleValue)]] -> ([[(FreeVar, SampleValue)]], Bool)
 withinBudget pts = (kept, length kept < length pts)
  where
-  kept = go IntSet.empty 0 pts
-  go :: IntSet.IntSet -> Int -> [[(FreeVar, SampleValue)]] -> [[(FreeVar, SampleValue)]]
-  go _ _ [] = []
-  go seen used (p : ps)
-    | used < sampleBudget || not (IntSet.null (IntSet.difference ctors seen)) = p : go (IntSet.union seen ctors) (used + size) ps
-    | otherwise = go seen used ps
+  kept = go 0 0 IntSet.empty pts
+  go :: Int -> Int -> IntSet.IntSet -> [[(FreeVar, SampleValue)]] -> [[(FreeVar, SampleValue)]]
+  go _ _ _ [] = []
+  go used extra seen (p : ps)
+    | used < sampleBudget = keep used extra
+    | not (IntSet.null (IntSet.difference ctors seen)), extra + size <= extraBudget = keep used (extra + size)
+    | otherwise = go used extra seen ps
    where
     size = sum [ v.svSize | (_, v) <- p ]
     ctors = IntSet.unions [ v.svCtors | (_, v) <- p ]
+    keep u e = p : go (u + size) e (IntSet.union seen ctors) ps
 
 -- | The most parts, in all the points of one proof's check, that the evaluator
 -- is given before the check stops adding points.
 sampleBudget :: Int
 sampleBudget = 1000000
+
+-- | The parts that points kept past 'sampleBudget', for using a constructor no
+-- earlier point used, may come to in all.
+extraBudget :: Int
+extraBudget = 100000
 
 showBinding :: [(Text, Text)] -> Text
 showBinding xs = Text.intercalate ", " [ n <> " = " <> v | (n, v) <- xs ]
