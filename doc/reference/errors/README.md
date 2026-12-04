@@ -1804,7 +1804,7 @@ It does not work yet for these, so an `@export` of a rule that takes or returns 
 | the input or result is...                                        | the warning says                                                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | an [EVENT](../regulative/EVENT.md)                               | `an EVENT`                                                                |
-| a `DEONTIC` as an input (see below for a result)                 | `a DEONTIC, a contract rule`                                              |
+| a `DEONTIC`, a contract rule                                     | `a DEONTIC, a contract rule`                                              |
 | a `FUNCTION FROM ... TO ...`                                     | `a function`                                                              |
 | a type variable, in a rule that works for any type               | ``of the type variable `...`, so the rule is generic``                    |
 | a type itself, as in `GIVEN a IS A TYPE`                         | `a type, so the rule is generic`                                          |
@@ -1821,10 +1821,7 @@ A type that you declare to take a type (`DECLARE Box a HAS ...`) has no JSON for
 A rule that builds or reads an `EVENT` inside its body, and does not name one in its inputs or its result, is published as usual.
 
 A rule that gives back a `DEONTIC` is a contract: it says who must do what by when.
-When its result is the `DEONTIC` itself, it is published as usual, and a request to it sends the events so far and gets back where the contract stands.
-A result that holds a `DEONTIC` inside a `LIST`, a `MAYBE` or an `EITHER`, or names it through a type that you declared as another name for it, cannot be sent yet.
-For a result written with such a name, the warning says ``its result is written with `...`, a type name for a DEONTIC``, and the fix is to write the `DEONTIC` type out in the `GIVETH`.
-A rule with no `GIVETH` whose result L4 works out to be such a name gets ``its result is inferred to be `...`, a type name for a DEONTIC``, and the fix is to add a `GIVETH` that writes the `DEONTIC` type out.
+Contract rules cannot be deployed yet, so an `@export` of a contract rule gets this warning too, whether the result is the `DEONTIC` itself or holds one.
 A contract rule that is refused is still evaluated where you write it, so its `#EVAL` and `#EVALTRACE` results still show.
 
 It is a warning, so the rest of the file is not affected: `l4 check` and `l4 run` print it and still exit with status 0, the editor still shows the results of the file's `#EVAL`s and `#EVALTRACE`s, the refused rule's own included, and **Deploy** stays on.
@@ -1857,7 +1854,7 @@ GIVETH A NUMBER
 ```
 
 For a function, pass the values it would work on, and apply the function inside the rule.
-For a contract rule, give back the `DEONTIC` itself, or remove the `@export`.
+For a contract rule, remove the `@export`.
 For a generic rule, one written with `GIVEN a IS A TYPE`, write the type it is used at in its `GIVEN` and `GIVETH`, or publish a small rule that calls it at that type.
 
 ---

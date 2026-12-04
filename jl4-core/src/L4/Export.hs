@@ -65,7 +65,7 @@ import L4.Syntax
 import L4.Names (filterGivenSigTo, getName, isSectionBinderElaboration, sectionGivenNames)
 import L4.TypeSynonym (declaresFromModule, expandSynonyms)
 import L4.TypeCheck.Environment (contractUnique, maybeUnique)
-import L4.Export.Shape (ResultOrigin (..), ShapeEnv (..), Unsendable (..), contractUnderName, isUnresolved, jsonShape, unsendableHint, unsendableWhat)
+import L4.Export.Shape (ShapeEnv (..), Unsendable (..), isUnresolved, jsonShape, unsendableHint, unsendableWhat)
 import L4.TypeCheck.Types (CheckErrorWithContext(..), CheckError(..), CheckEntity(..), CheckErrorContext(..), EntityInfo, Severity (..))
 import Optics
 
@@ -775,7 +775,6 @@ exportErrorCode = \case
     UInArgument _ why -> unsendableCode site why
     UInBuiltin _ why -> unsendableCode site why
     UNotWorkedOut -> "check/export-unsupported-type"
-    UContractUnderName{} -> "check/export-deontic-type"
     UUnresolved _ -> "check/export-unsupported-type"
     UEvent -> "check/export-event-type"
     UFunction -> case site of
@@ -802,14 +801,9 @@ prettyExportError = \case
     ExportInput n -> "input " <> quoted n
     ExportResult -> "result"
 
--- | Is this the result of a contract rule: a DEONTIC itself (or PROVISION,
--- which is the same type), and not inside a MAYBE, a LIST, an EITHER or a
--- synonym? A rule that returns one is published, and the service evaluates it
--- with a startTime and the events so far (Meng, 2026-11-14, ROCKINGCHAIR:
--- "an \@export whose result is a bare DEONTIC is accepted on every surface ...
--- a MAYBE/LIST/EITHER/synonym of a DEONTIC stays refused"). This is the test
--- the service uses to decide that a function is a contract, so that what the
--- check accepts is what the service evaluates as one.
+-- | Is this the type of a contract rule's result: a DEONTIC itself (or
+-- PROVISION, which is the same type)? The export check refuses such a rule, as
+-- jl4-service cannot run a contract yet, so no deployed function has one.
 isContractResult :: Type' Resolved -> Bool
 isContractResult = \case
   TyApp _ name [_, _] -> getUnique name == contractUnique
@@ -821,9 +815,8 @@ isContractResult = \case
 -- must have a JSON form ('jsonShape'). A function, an EVENT, a
 -- DEONTIC (a contract rule), a type variable and a type with no shape yet do
 -- not, so an @\@export@ of a rule with one is refused, with a warning at the
--- @\@export@, and is not deployed. The one exception is a result that is a
--- DEONTIC itself ('isContractResult'), which the service evaluates as a
--- contract. A GIVEN with no written type is a warning that refuses nothing.
+-- @\@export@, and is not deployed. A GIVEN with no written type is a warning
+-- that refuses nothing.
 --
 -- This is its own pass, not a part of type checking: the errors of a type check
 -- stop the file from evaluating, and a refused @\@export@ is no reason to stop
@@ -998,14 +991,8 @@ checkOneExport env mod' assumes decide@(MkDecide _ tySig@(MkTypeSig _ (MkGivenSi
     , Just ty <- [mty <|> extractReturnType aSig]
     ]
   ++ concat
-    [ case contractUnderName envOfRule origin ty of
-        Just why -> [ExportUnsendable exportAt fnName ExportResult why]
-        Nothing -> unsendable ExportResult ty
-    | Just (origin, ty) <-
-        [ ((ResultWritten,) <$> extractReturnType tySig)
-            <|> ((ResultInferred,) <$> inferredReturnType env.entities fnName)
-        ]
-    , not (isContractResult ty)
+    [ unsendable ExportResult ty
+    | Just ty <- [extractReturnType tySig <|> inferredReturnType env.entities fnName]
     ]
  where
   exportAt = getAnno decide ^. annDesc >>= rangeOf

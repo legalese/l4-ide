@@ -2097,8 +2097,8 @@ emptyParam t = Parameter
 -- DEONTIC parameter injection — mirrors jl4-service/src/Compiler.hs
 -- ---------------------------------------------------------------------------
 
--- | Is this a DEONTIC (contract) return type? The same test as the export
--- check's and the service's ('isContractResult').
+-- | Is this a DEONTIC (contract) return type ('isContractResult')? The export
+-- check refuses such a rule, so 'bundleExports' never sees one.
 isDeonticType :: Type' Resolved -> Bool
 isDeonticType = isContractResult
 

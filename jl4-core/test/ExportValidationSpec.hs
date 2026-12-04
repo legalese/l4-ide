@@ -401,11 +401,10 @@ spec = do
         problems src `shouldBe` Right []
 
     describe "DEONTIC" $ do
-      -- Meng, 2026-11-14 (ROCKINGCHAIR): an @export whose result is a DEONTIC
-      -- itself is accepted, as the service evaluates it as a contract; a MAYBE,
-      -- LIST, EITHER or synonym of a DEONTIC stays refused, and so does a
-      -- DEONTIC input.
-      it "accepts a result that is a DEONTIC, written or inferred, or a PROVISION" $ do
+      -- Thomas, 2026-12-02: jl4-service cannot run a contract rule, so a
+      -- DEONTIC is refused wherever it sits, as the result itself too. This
+      -- supersedes ROCKINGCHAIR (Meng, 2026-11-14), which accepted it.
+      it "refuses a result that is a DEONTIC, written or inferred, or a PROVISION" $ do
         let src = Text.unlines $ types ++
               [ "@export Duty"
               , "GIVETH A DEONTIC Party Act"
@@ -420,7 +419,11 @@ spec = do
               , ""
               , "#EVAL `duty`"
               ]
-        problems src `shouldBe` Right []
+        problems src `shouldBe` Right
+          [ (Just 4, "duty", Nothing, "a DEONTIC, a contract rule")
+          , (Just 8, "old name", Nothing, "a DEONTIC, a contract rule")
+          , (Just 12, "inferred", Nothing, "a DEONTIC, a contract rule")
+          ]
         noTypeError src
 
       it "refuses a MAYBE, a LIST, an EITHER or a synonym of a DEONTIC result" $ do
@@ -447,23 +450,18 @@ spec = do
           [ (Just 6, "maybe", Nothing, "a MAYBE whose value is a DEONTIC, a contract rule")
           , (Just 10, "listed", Nothing, "a list whose elements are each a DEONTIC, a contract rule")
           , (Just 14, "either", Nothing, "an EITHER one of whose sides is a DEONTIC, a contract rule")
-          , (Just 18, "named", Nothing, "written with `Duty`, a type name for a DEONTIC")
+          , (Just 18, "named", Nothing, "a DEONTIC, a contract rule")
           ]
 
-      it "says that a result written with a type name for a DEONTIC is refused for that, and what to write" $ do
+      it "says that a contract rule cannot be deployed, and to remove the @export" $ do
         let src = Text.unlines $ types ++
               [ "DECLARE Duty IS A DEONTIC Party Act"
               , "DECLARE `Deposit Duty` IS A Duty"
-              , "DECLARE Owed a IS A DEONTIC Party a"
               , "DECLARE `Maybe Duty` IS A MAYBE (DEONTIC Party Act)"
               , ""
               , "@export Named twice"
               , "GIVETH A `Deposit Duty`"
               , "`named twice` MEANS PARTY alice MUST ping WITHIN 3"
-              , ""
-              , "@export Owed"
-              , "GIVETH AN Owed OF Act"
-              , "`owed` MEANS PARTY alice MUST ping WITHIN 3"
               , ""
               , "@export Maybe named"
               , "GIVETH A `Maybe Duty`"
@@ -474,41 +472,13 @@ spec = do
               , "GIVETH A NUMBER"
               , "`takes one` MEANS 1"
               ]
-            writeOut = "An @export returns a contract only when its GIVETH writes the DEONTIC type out: write GIVETH A DEONTIC OF Party, Act instead."
-            deonticHint = "An @export can return a DEONTIC itself, but it can't take one as an input or return one inside another type yet. Return the DEONTIC itself, or remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE."
+            deonticHint = "Contract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE."
         fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
-          [ ["`named twice` cannot be deployed, because its result is written with `Deposit Duty`, a type name for a DEONTIC.", writeOut]
-          , ["`owed` cannot be deployed, because its result is written with `Owed`, a type name for a DEONTIC.", writeOut]
+          [ ["`named twice` cannot be deployed, because its result is a DEONTIC, a contract rule.", deonticHint]
           , ["`maybe named` cannot be deployed, because its result is a MAYBE whose value is a DEONTIC, a contract rule.", deonticHint]
           , ["`takes one` cannot be deployed, because its input `d` is a DEONTIC, a contract rule.", deonticHint]
           ]
-        noTypeError src
-
-      -- A rule with no GIVETH writes no result type, so the error must not say
-      -- that it does (review of #779, 2026-11-17).
-      it "says that an inferred result is a type name for a DEONTIC, and to add a GIVETH, without saying it is written" $ do
-        let src = Text.unlines $ types ++
-              [ "DECLARE Duty IS A DEONTIC Party Act"
-              , ""
-              , "GIVETH A Duty"
-              , "`the duty` MEANS PARTY alice MUST ping WITHIN 3"
-              , ""
-              , "@export Inferred"
-              , "`inferred` MEANS `the duty`"
-              , ""
-              , "@export Written"
-              , "GIVETH A Duty"
-              , "`written` MEANS `the duty`"
-              ]
-        fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
-          [ [ "`inferred` cannot be deployed, because its result is inferred to be `Duty`, a type name for a DEONTIC."
-            , "An @export returns a contract only when its GIVETH writes the DEONTIC type out, and this rule has no GIVETH: add GIVETH A DEONTIC OF Party, Act."
-            ]
-          , [ "`written` cannot be deployed, because its result is written with `Duty`, a type name for a DEONTIC."
-            , "An @export returns a contract only when its GIVETH writes the DEONTIC type out: write GIVETH A DEONTIC OF Party, Act instead."
-            ]
-          ]
-        fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-deontic-type", "check/export-deontic-type"]
+        fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right (replicate 3 "check/export-deontic-type")
         noTypeError src
 
       it "refuses a DEONTIC input" $ do
@@ -1204,9 +1174,10 @@ spec = do
         `shouldBe` [("export", 2, "`refused` cannot be deployed, because its input `test` is a function.\nPass the values the function would work on, and apply the function inside the rule.")]
     it "reports a MAYBE of a DEONTIC result as l4 check does" $
       l4CheckDiagnostics (refused ["GIVETH A MAYBE (DEONTIC Party Act)"] "`refused` MEANS NOTHING")
-        `shouldBe` [("export", 2, "`refused` cannot be deployed, because its result is a MAYBE whose value is a DEONTIC, a contract rule.\nAn @export can return a DEONTIC itself, but it can't take one as an input or return one inside another type yet. Return the DEONTIC itself, or remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.")]
-    it "has nothing to say of a DEONTIC result" $
-      l4CheckDiagnostics (refused ["GIVETH A DEONTIC Party Act"] "`refused` MEANS PARTY alice MUST ping WITHIN 3") `shouldBe` []
+        `shouldBe` [("export", 2, "`refused` cannot be deployed, because its result is a MAYBE whose value is a DEONTIC, a contract rule.\nContract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.")]
+    it "reports a DEONTIC result as l4 check does" $
+      l4CheckDiagnostics (refused ["GIVETH A DEONTIC Party Act"] "`refused` MEANS PARTY alice MUST ping WITHIN 3")
+        `shouldBe` [("export", 2, "`refused` cannot be deployed, because its result is a DEONTIC, a contract rule.\nContract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE.")]
     it "reports a GIVEN with no written type as a warning" $
       l4CheckDiagnostics (refused ["GIVEN n", "GIVETH A BOOLEAN"] "`refused` MEANS n > 0")
         `shouldBe` [("export", 2, "`refused` is published with @export, but its input `n` has no written type.\nWrite one in the GIVEN, so that the schema says what to send.")]
