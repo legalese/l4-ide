@@ -28,6 +28,7 @@ import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import qualified System.Info as Info
 import System.IO.Temp (withSystemTempDirectory)
+import System.Timeout (timeout)
 import Test.Hspec
 
 import CliTest.Common
@@ -40,7 +41,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, localsTrickyFixture, strictRuleFalseFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
-  backstopFixture, backstopSixFixture,
+  backstopFixture, backstopSixFixture, deepRecordsCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -106,6 +107,7 @@ sampleRecordsBareFixture = fixtureDir </> "prove" </> "sample-records-bare.l4"
 sampleCtorsFixture = fixtureDir </> "prove" </> "sample-ctors.l4"
 backstopFixture = fixtureDir </> "prove" </> "backstop-consider.l4"
 backstopSixFixture = fixtureDir </> "prove" </> "backstop-consider-six.l4"
+deepRecordsCostFixture = fixtureDir </> "prove" </> "deep-records-cost.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -117,7 +119,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
-           , backstopFixture, backstopSixFixture
+           , backstopFixture, backstopSixFixture, deepRecordsCostFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -226,6 +228,20 @@ countLines :: FilePath -> (String -> Bool) -> IO Int
 countLines path p = do
   there <- doesFileExist path
   if there then length . filter p . lines <$> readUtf8 path else pure 0
+
+-- | Run the action, failing the example if it takes more than the given seconds:
+-- a cost that grows with the size of a value does not finish, and a test that
+-- waited for it would hold up the suite instead of failing. (The child of
+-- 'runL4WithEnv' is terminated when the action is interrupted.)
+inSeconds :: Int -> IO a -> IO a
+inSeconds seconds act = do
+  r <- timeout (seconds * 1000000) act
+  case r of
+    Just out -> pure out
+    Nothing -> do
+      let msg = "l4 prove took more than " <> show seconds <> " seconds"
+      expectationFailure msg
+      fail msg
 
 -- | Run the body only when a real cvc5 can be found, as @l4 prove@ finds one
 -- (@CVC5_EXE@, then @cvc5@ on @PATH@). Without one it is reported PENDING,
@@ -929,6 +945,18 @@ spec bin = describe "l4 prove" $ do
   -- ... and a check at many points of a huge record would take as long as
   -- they add up to, so it stops adding points once the parts it has handed to
   -- the evaluator come to a million (at least one point is always asked).
+  -- ... and what that costs does not grow with the parts of a value: one step
+  -- for each level of a record, not for each part. A version that made the value
+  -- of each field once for every occurrence of it took twice as long at every
+  -- level, and a record twenty-eight levels deep ran for minutes.
+  describe "the cost of the evaluator's check of a proof" $ do
+    it "finds that a record twenty-eight levels deep is too large to check against in seconds, not in minutes" $
+      withStubSolvers [("z3", stubUnsat)] \_ env -> do
+        Output code sout _ <- inSeconds 20 (runL4WithEnv (Just env) bin ["prove", deepRecordsCostFixture])
+        code `shouldBe` ExitFailure 3
+        verdictOf 122 sout `shouldBe` "unknown"
+        unwords (rowFor 122 sout) `shouldSatisfy` ("the smallest value of the type of `x` is too large for the evaluator to check a proof against" `isInfixOf`)
+
   describe "the size of the evaluator's check of a proof" $ do
     it "asks at a few points, and not sixty-four, of two records of about a hundred thousand parts each" $
       withStubSolvers [("z3", stubUnsat)] \_ env -> do
