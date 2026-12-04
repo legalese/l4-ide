@@ -806,23 +806,24 @@ spec bin = describe "l4 prove" $ do
 
     -- The stop is of the whole run, not of the one assertion: the check of a
     -- solver's answer runs after every evaluation, so it finds the evaluator
-    -- stopped, and every obligation is unknown; and the status is 1 even where
-    -- the report holds an encoding defect.
-    it "says that a stop at an evaluation limit makes every obligation unknown and exits 1 over an encoding defect, and it does" $ do
+    -- stopped, and every obligation the solver answered is unknown; one whose
+    -- question the solver rejected is still an encoding defect; and the status
+    -- is 1 either way.
+    it "says that a stop at an evaluation limit makes every obligation the solver answered unknown, leaves a rejected question an encoding defect, and exits 1 either way, and it does" $ do
       Output _ help _ <- runL4 bin ["prove", "--help"]
       let ls = lines help
-      ls `shouldContain` ["  after the report, in which every obligation in the file is unknown,"]
-      ls `shouldContain` ["  the report holds an encoding defect); 2 an obligation refuted, or an"]
+      ls `shouldContain` ["  after the report, in which every obligation the solver answered is"]
+      ls `shouldContain` ["  the solver rejected is still an encoding defect, and the status is 1"]
       withStubSolvers [("z3", stubUnsat)] \_ env -> do
         Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--eval-timeout", "1", "--max-eval-memory-mb", "200", evalLimitAfterFixture]
         code `shouldBe` ExitFailure 1
-        forM_ [10, 11] \n -> do
+        forM_ [11, 12] \n -> do
           verdictOf n sout `shouldBe` "unknown"
           unwords (rowFor n sout) `shouldSatisfy` ("stopped at a limit" `isInfixOf`)
       withStubSolvers [("z3", Says "(error \"boom\")" 0)] \_ env -> do
         Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--eval-timeout", "1", "--max-eval-memory-mb", "200", evalLimitAfterFixture]
         code `shouldBe` ExitFailure 1
-        verdictOf 10 sout `shouldBe` "ENCODING"
+        verdictOf 11 sout `shouldBe` "ENCODING"
 
     -- A solver that crashes or runs out of memory has given no answer, and
     -- cvc5 is asked next, as after a timeout; the help said only "unknown".
@@ -830,8 +831,8 @@ spec bin = describe "l4 prove" $ do
       Output _ help _ <- runL4 bin ["prove", "--help"]
       let ls = lines help
       ls `shouldContain` ["  gives no answer (a timeout, a crash, running out of memory, or its own"]
-      ls `shouldContain` ["  nothing with a failure status, or runs out of memory. The question that"]
-      ls `shouldContain` ["  used up z3's memory is the one given to cvc5, whose memory is not"]
+      ls `shouldContain` ["  nothing, prints what cannot be read, says unknown, or runs out of"]
+      ls `shouldContain` ["  memory. The question that used up z3's memory is the one given to"]
       -- and that cvc5's exit statuses are unmeasured, so its output is read whatever its status
       ls `shouldContain` ["  cvc5's exit statuses have not been measured, so its output is read"]
 

@@ -117,10 +117,12 @@ proveBound =
     , "  numbers beside them; for a choice, its options in turn. One rule"
     , "  combines the lists. It takes every combination when there are at most"
     , "  64, and otherwise 64 points that give each input its first values (58"
-    , "  with two or three inputs, 44 with four or five, 22 with six or seven),"
-    , "  give two inputs with one list the same value and different values, and"
-    , "  give every two inputs each pair of their first 3, 5 or 7 values. A"
-    , "  number past an input's first values is not tried; the documentation"
+    , "  with two or three inputs, 44 with four or five, 22 with six or seven)."
+    , "  For up to seven inputs they also give two inputs with one list the"
+    , "  same value and different values, and give every two inputs each pair"
+    , "  of their first 3, 5 or 7 values; with eight or more inputs every input"
+    , "  may take the same value at every point. A number or an option of a"
+    , "  choice past an input's first values is not tried; the documentation"
     , "  says what is and is not promised. Where the values given to the"
     , "  evaluator come to a million parts it stops adding points, and the row"
     , "  says so and names any constructor that no point used."
@@ -151,10 +153,10 @@ proveBound =
     , "  given no answer, whatever it printed first: the assertion is unknown,"
     , "  with the reason in the row, unless the second solver (below) answers."
     , "  cvc5's exit statuses have not been measured, so its output is read"
-    , "  whatever its status, and it has given no answer only when it prints"
-    , "  nothing with a failure status, or runs out of memory. The question that"
-    , "  used up z3's memory is the one given to cvc5, whose memory is not"
-    , "  limited."
+    , "  whatever its status, and it has given no answer when it prints"
+    , "  nothing, prints what cannot be read, says unknown, or runs out of"
+    , "  memory. The question that used up z3's memory is the one given to"
+    , "  cvc5, whose memory is not limited."
     , ""
     , "  Two solvers. z3 (Z3_EXE, else z3 on PATH) is asked first. Where it"
     , "  gives no answer (a timeout, a crash, running out of memory, or its own"
@@ -176,13 +178,13 @@ proveBound =
     , "  file, an option, z3 or a solver --solver names could not be used, or"
     , "  Z3_EXE or CVC5_EXE names a file that does not exist, or an evaluation"
     , "  went past --eval-timeout or --max-eval-memory-mb (the run stops there,"
-    , "  after the report, in which every obligation in the file is unknown,"
-    , "  those before the stop included, because the evaluator's check of a"
-    , "  solver's answer runs after every evaluation; the status is 1 even where"
-    , "  the report holds an encoding defect); 2 an obligation refuted, or an"
-    , "  #ASSERT the evaluator itself found FALSE or that raised; 3 an"
-    , "  obligation unknown and none of those; 4 an encoding defect, when no"
-    , "  evaluation went past a limit."
+    , "  after the report, in which every obligation the solver answered is"
+    , "  unknown, those before the stop included, because the evaluator's check"
+    , "  of a solver's answer runs after every evaluation; one whose question"
+    , "  the solver rejected is still an encoding defect, and the status is 1"
+    , "  even then); 2 an obligation refuted, or an #ASSERT the evaluator"
+    , "  itself found FALSE or that raised; 3 an obligation unknown and none of"
+    , "  those; 4 an encoding defect, when no evaluation went past a limit."
     ]
 
 ----------------------------------------------------------------------------
@@ -360,8 +362,10 @@ openSolver k exe = do
               -- `unsat`). cvc5's exit statuses are UNMEASURED here, so cvc5 is
               -- read as it was before the rule: a failure status with nothing
               -- printed is no answer, and what is printed is read as it is,
-              -- whatever the status. If a real cvc5 exits with some other status
-              -- after `unsat`, that is how it would be answered.
+              -- whatever the status (what cannot be read, or says unknown, or
+              -- is nothing at status 0, is no answer by 'readReply'). If a real
+              -- cvc5 exits with some other status after `unsat`, that is how it
+              -- would be answered.
               | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left (memoryText k)
               | k == Z3, stoppedAbnormally code -> Left (describeExit code err' out')
               | Text.null (Text.strip (Text.pack out')), k == Z3 || code /= ExitSuccess -> Left (describeExit code err' out')

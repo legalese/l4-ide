@@ -1,9 +1,10 @@
 -- Two obligations, then an #ASSERT the evaluator cannot finish (`spin` calls
 -- itself forever). Run with `--max-eval-memory-mb` the evaluation is stopped at
--- the limit, and the run stops there: every obligation in the file is unknown,
--- the two before the stop included, because the evaluator's check of a solver's
--- answer runs after every evaluation and finds the evaluator stopped. The run
--- exits 1, whatever the report holds, an encoding defect included.
+-- the limit, and the run stops there: every obligation the solver answered is
+-- unknown, the two before the stop included, because the evaluator's check of a
+-- solver's answer runs after every evaluation and finds the evaluator stopped.
+-- An obligation whose question the solver rejected is still an encoding defect,
+-- and the run exits 1 even then.
 § `first`
     GIVEN x IS A NUMBER
 
