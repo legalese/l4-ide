@@ -721,6 +721,13 @@ data DeprecatedAssumeInfo = MkDeprecatedAssumeInfo
     -- @AKA@, so the advice names them.
   , annotated :: Bool
     -- ^ A @\@desc@ or @\@ref@ was written above the @ASSUME@; it moves with it.
+  , carriesDefault :: Maybe Text
+    -- ^ The @TYPICALLY@ default, as printed, when the suggested line carries it
+    -- across. An @ASSUME@'s default is checked and kept but a run never takes it
+    -- as the fact's value; as a section @GIVEN@'s it counts, so the advice has to
+    -- say that moving it can change an answer (TYPICALLY-ONE-BEHAVIOUR-SPEC.md,
+    -- S2). 'Nothing' when there is none, when the default is no literal, or when
+    -- the line leaves the type a @\<type\>@ hole and so does not carry it.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData

@@ -379,7 +379,8 @@ GIVETH A BOOLEAN
 To make the default count, move the declaration under its section's heading, as a section `GIVEN`.
 The same rule then works out `TRUE`, and `l4 batch` and the service take the default and list it under `presumed`.
 That changes the answer, so it is more than a respelling.
-The `GIVEN` line the deprecation warning suggests carries the `TYPICALLY` across, and the warning's text still says the file "checks, runs and exports as before".
+The `GIVEN` line the deprecation warning suggests carries the `TYPICALLY` across, and the warning says that moving it can change an answer.
+Its sentence "Nothing is broken: the file still checks, runs and exports as before" is about the file as written, which does not change.
 
 ## What the default must be
 
