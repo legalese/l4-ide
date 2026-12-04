@@ -356,6 +356,7 @@ data Frame =
   | JsonEncodeListFrame [Text] {- -} Reference Bool -- accumulated JSON strings, tail reference, expecting_tail (True = next value is tail, False = next value is element)
   | JsonEncodeNestedFrame [Text] {- -} Reference -- accumulated JSON strings, tail reference (waiting for element encoding to complete)
   | JsonEncodeConstructorFrame [(Text, Text)] Text [(Text, Reference)] -- accumulated (fieldName, encodedJson) pairs, current field name, remaining (fieldName, fieldRef) pairs to encode
+  | JsonEncodeArrayOfOneFrame -- the JSON just encoded goes in an array of one value, @[x]@ (the value of an EITHER's side)
   deriving stock Show
 
 -- | A @RAND@ whose operands run in step (smucclaw/l4-ide#1069; NORM-LOG-SPEC
@@ -1757,6 +1758,7 @@ unwindFrame = \ case
   JsonEncodeListFrame {}        -> pure ()
   JsonEncodeNestedFrame {}      -> pure ()
   JsonEncodeConstructorFrame {} -> pure ()
+  JsonEncodeArrayOfOneFrame {}  -> pure ()
 
 -- | Return an aborted force's thunk to a re-forcible state. If the force had
 -- displaced a stale 'WHNFWhen' cache, put the cache back: it is still
@@ -3882,6 +3884,12 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       _ ->
         -- Should not happen - encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from element encoding"
+  Just JsonEncodeArrayOfOneFrame ->
+    case val of
+      ValString encodedJson -> continueBackward $ ValString ("[" <> encodedJson <> "]")
+      _ ->
+        -- Should not happen - the value's encoding should return ValString
+        internalException $ RuntimeTypeError "Expected ValString from the encoding of an EITHER's value"
   Just (JsonEncodeConstructorFrame acc currentFieldName remaining) -> do
     -- We just finished encoding a field value, val should be a ValString with the JSON
     case val of
@@ -6810,6 +6818,36 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             innerRef <- allocateValue innerVal
             pure $ ValConstructor TypeCheck.justRef [innerRef]
 
+    -- Handle EITHER α β. Without this case an EITHER took the untyped decode
+    -- below, which gave @NOTHING@ for an object, a value of the wrong type
+    -- handed on with no error (smucclaw/l4-ide#1084). An EITHER is read in the
+    -- form Meng ruled for the wire on 2026-10-15 (card J3, "Wire Form of
+    -- Sums", option B): an object with the side as its one key and an array
+    -- of one value under it, @{"LEFT": [a]}@ or @{"RIGHT": [b]}@, the value
+    -- decoded at the type of that side. The array keeps a payload that is
+    -- itself a list apart from the wrapper. Any other JSON, the bare
+    -- @{"RIGHT": 5}@ included, is refused, naming the type.
+    TyApp _anno eitherRef [leftType, rightType]
+      | getUnique eitherRef == TypeCheck.eitherUnique -> do
+        let side = \ case
+              "LEFT"  -> Just (TypeCheck.leftRef, leftType)
+              "RIGHT" -> Just (TypeCheck.rightRef, rightType)
+              _       -> Nothing
+        case jsonValue of
+          Aeson.Object obj
+            | [(key, Aeson.Array payloads)] <- KeyMap.toList obj
+            , Just (conRef, sideType) <- side (Key.toText key)
+            , [payload] <- Vector.toList payloads -> do
+                -- the value is at the EITHER's path, then the side, then the one
+                -- place of the array, @e.RIGHT[0]@, as a list element is at @e[0]@
+                let payloadAt = at { fieldPath = at.fieldPath <> [Key.toText key, "[0]"] }
+                value <- jsonValueToWHNFTyped payloadAt payload sideType
+                valueRef <- allocateValue value
+                pure $ ValConstructor conRef [valueRef]
+          _ ->
+            cannotDecode at (prettyLayout ty) jsonValue
+              "an EITHER is written as an object with one key, LEFT or RIGHT, holding an array of one value: {\"LEFT\": [value]} or {\"RIGHT\": [value]}."
+
     -- Handle custom record types and primitives: TyApp conRef []
     TyApp _anno tyRef [] -> do
       let typeName = nameToText (TypeCheck.getName tyRef)
@@ -7302,9 +7340,15 @@ runBuiltin es op mTy = do
                 case (fieldNames, fields) of
                  ([], [field]) -> do
                   -- One argument without a name, as in LEFT x and RIGHT x:
-                  -- an object keyed by the constructor, {"LEFT": x}, so the
-                  -- two sides of an EITHER stay apart.
+                  -- an object keyed by the constructor, with the value in an
+                  -- array of one, {"LEFT": [x]}, so the two sides of an EITHER
+                  -- stay apart and a value that is itself a list stays apart
+                  -- from the wrapper. It is the form Meng ruled for an EITHER
+                  -- on the wire (card J3, "Wire Form of Sums", option B,
+                  -- 2026-10-15; card E1b, option (a), 2026-12-04), and the one
+                  -- JSONDECODE reads at an EITHER type.
                   pushFrame (JsonEncodeConstructorFrame [] (nameToText (TypeCheck.getName conRef)) [])
+                  pushFrame JsonEncodeArrayOfOneFrame
                   pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
                   continueRef field
                  _ ->
