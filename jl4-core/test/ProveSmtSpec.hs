@@ -13,6 +13,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
 import L4.Prove.Lower (Obligation (..), Sort (..), proofSampleValues, sampleValues)
+import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
 import L4.Syntax (Expr (..), Lit (..))
 
@@ -66,13 +67,19 @@ spec = describe "L4.Prove.Smt" $ do
 
   -- Audit of #784: the unsat-side spot check sampled 0 and +-1 only, all
   -- whole, so an encoding defect behind an ISINTEGER guard passed it.
-  it "samples fractions for the proof check, and keeps the Catala candidates whole" $ do
+  it "samples zero and a half, then the numbers a rule writes, then the other fractions and the whole numbers beside them, and keeps the Catala candidates whole" $ do
     let ob = Obligation [] [] Map.empty Nothing [0, 10] Set.empty
         nums xs = [ r | Lit _ (NumericLit _ r) <- xs ]
         proofNums = nums (proofSampleValues ob SReal)
     proofNums `shouldSatisfy` (\ns -> all (`elem` ns) [1 / 2, -1 / 2, 21 / 2, 19 / 2, 5, 0, 10, 9, 11, -1, 1])
-    -- fractions first, so a capped product keeps them
-    take 9 proofNums `shouldBe` [1 / 2, -1 / 2, 1 / 3, -1 / 3, 1 / 7, -1 / 7, 10 + 1 / 2, 10 - 1 / 2, 5]
+    -- zero and a half first, so a capped product keeps them, then the numbers written
+    take 9 proofNums `shouldBe` [0, 1 / 2, 10, -1 / 2, 1 / 3, -1 / 3, 1 / 7, -1 / 7, -1]
+    drop 9 proofNums `shouldBe` [1, 9, 11, 21 / 2, 19 / 2, 5]
+    -- the order is 'numberOrder' of the numbers written, whatever their count
+    -- (its guarantees are tested in ProveSampleSpec)
+    let many = Obligation [] [] Map.empty Nothing (map fromInteger [1000, 2000 .. 70000]) Set.empty
+    nums (proofSampleValues many SReal) `shouldBe` numberOrder (map fromInteger [1000, 2000 .. 70000])
+    take 5 (nums (proofSampleValues many SReal)) `shouldBe` [0, 1 / 2, 1000, 70000, 35000]
     nums (sampleValues ob SReal) `shouldBe` [0, -1, 1, 10, 9, 11]
 
   -- smucclaw/l4-ide#1098: cvc5's model values are read by the reader z3's are.

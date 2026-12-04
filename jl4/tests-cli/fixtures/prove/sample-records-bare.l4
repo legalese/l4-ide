@@ -1,0 +1,15 @@
+-- Two choices held by one record, and no number written anywhere: false only
+-- where both are Alpha. Every value of an option is a number then, from the few the
+-- check always tries, and the options are what differs.
+DECLARE Pick IS ONE OF
+    Alpha HAS n IS A NUMBER
+    Beta HAS m IS A NUMBER
+
+DECLARE Pair HAS
+    p IS A Pick
+    q IS A Pick
+
+§ `sample records bare`
+    GIVEN r IS A Pair
+
+#ASSERT CONSIDER r's p WHEN Alpha a THEN (CONSIDER r's q WHEN Alpha b THEN FALSE, WHEN Beta c THEN TRUE), WHEN Beta d THEN TRUE
