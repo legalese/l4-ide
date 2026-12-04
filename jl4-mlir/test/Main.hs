@@ -1032,13 +1032,16 @@ testExportMark want imports srcLines =
               putStrLn $ "\n    " <> err
               pure False
             Right (ok, reason) -> do
-              -- The reason is compared by its start: unstable's lowering also
-              -- lifts a helper's diagnostics to its callers (applyDiagnostics),
-              -- which appends "; depends on ..." after the REFUSE reason.
+              -- The reason is found anywhere in the joined reasons: unstable's
+              -- lowering also lifts a helper's diagnostics to its callers
+              -- (applyDiagnostics), which appends "; depends on ..." after the
+              -- REFUSE reason, and an unmarshallable result's own reason comes
+              -- before the reasons #779 gives for the signature ('buildExport'
+              -- in L4.MLIR.Schema joins them all with "; ").
               let got = if ok then Nothing else Just (maybe "" id reason)
                   good = case (want, got) of
                     (Nothing, Nothing) -> reason == Nothing
-                    (Just w, Just g)   -> w `T.isPrefixOf` g
+                    (Just w, Just g)   -> w `T.isInfixOf` g
                     _                  -> False
               if good then pure () else
                 putStrLn $ "\n    wanted " <> show want <> ", got supported=" <> show ok <> " reason=" <> show reason
