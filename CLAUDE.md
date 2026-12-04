@@ -189,8 +189,8 @@ and `failFirstTime` is `True`, so a `.l4` with no `tests/` directory turns the w
 No paths filter that starts the Haskell job matches a `.l4` under `jl4/examples/`, so that job does not run on your PR.
 `etc/check-corpus-goldens.mjs` is what catches the gap: it runs in CI on every event, with no filter and no build (`pr-checks.yml`, job `corpus-goldens`), and names the missing files.
 
-**Which globs, exactly** (`jl4/tests/Main.hs:88-119`; `etc/check-corpus-goldens.mjs:31-74` must be kept in step with every one of them except the two `lsp/` ones, which use a different golden mechanism, so a glob added to one is added to the other in the same commit):
-`ok/**`, `legal/**`, `canon/**`, `not-ok/tc/**`, `not-ok/nlg/**`, `not-ok/export-*.l4`, `not-ok/import/*-refused.l4`, `not-ok/import/unresolved-*.l4`,
+**Which globs, exactly** (`jl4/tests/Main.hs:105-132`; `etc/check-corpus-goldens.mjs:31-68` must be kept in step with every one of them except the two `lsp/` ones, which use a different golden mechanism, so a glob added to one is added to the other in the same commit):
+`ok/**`, `legal/**`, `canon/**`, `not-ok/tc/**`, `not-ok/nlg/**`, `not-ok/import/*-refused.l4`, `not-ok/import/unresolved-*.l4`,
 `lsp/semantic-tokens/**`, `lsp/hover/**`, and `jl4-core/libraries/*.l4`.
 **`jl4/examples/docassemble/` and `jl4/examples/openfisca/` are in NO glob**, which is why their `.l4` files carry no `tests/` directory and adding one there needs no goldens.
 State this rule with its scope wherever you repeat it.
