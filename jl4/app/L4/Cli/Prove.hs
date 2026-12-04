@@ -812,7 +812,7 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
       -- ('proofSampleValues'; a type with no value at all is refused earlier).
       Nothing | null points ->
         Unknown ("the smallest value of the type of "
-                 <> Text.intercalate ", " [ "`" <> fv.fvName <> "`" | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
+                 <> eachOf [ "`" <> fv.fvName <> "`" | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
                  <> " is too large for the evaluator to check a proof against, so the proof was not checked")
       -- Decided by Claude 2026-12-04, pending Meng's review: a proof the budget
       -- cut short stays proved, with the row saying so and naming what no point
@@ -946,6 +946,13 @@ sampleBudget = 1000000
 -- earlier point used, may come to in all.
 extraBudget :: Int
 extraBudget = 100000
+
+-- | "@x@", "each of @x@ and @y@", "each of @x@, @y@ and @z@".
+eachOf :: [Text] -> Text
+eachOf names = case reverse names of
+  [] -> ""
+  [one] -> one
+  final : revInit -> "each of " <> Text.intercalate ", " (reverse revInit) <> " and " <> final
 
 showBinding :: [(Text, Text)] -> Text
 showBinding xs = Text.intercalate ", " [ n <> " = " <> v | (n, v) <- xs ]
