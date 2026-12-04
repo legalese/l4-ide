@@ -10213,9 +10213,15 @@ jsonTimeText s = parseTimeText s <|> do
 -- were joined): it is looked up in the list compiled into the binary
 -- ('knownTZ'), which opens no file, because the name is input text; a name with
 -- no @/@ in it, other than GMT, is not read, because @EST@ and its like are
--- abbreviations, which do not fix one offset (see 'datetimeRefusal'); and a
+-- abbreviations, which do not fix one offset (see 'datetimeRefusal'); a
 -- time after 2037 in a zone that still changes its clocks is refused, as in
--- 'parseDatetimeZoned'.
+-- 'parseDatetimeZoned'; and so is a local time the zone has twice, on the day
+-- its clocks go back, or not at all, on the day they go forward, since the
+-- text then fixes no one instant (decided by Claude 2026-12-04, pending Meng's
+-- review). #779 read such a time with @TZ.localTimeToUTCTZ@, which gives no
+-- sign: in tz 0.1.3.6 it takes the later of the two instants of a time the
+-- zone has twice, and reads a time the zone skips at the offset in force
+-- before the skip.
 jsonDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
 jsonDatetimeRead s = case parseDatetimeZoned s of
   Right (utc, Nothing) -> Right (utc, Nothing)
@@ -10238,16 +10244,25 @@ jsonDatetimeRead s = case parseDatetimeZoned s of
           | hasSeconds
           , Text.any (== '/') name || name == "GMT"
           , Just tz <- knownTZ name ->
-              let utc = TZ.localTimeToUTCTZ tz written
-              in if floor (utcTimeToPOSIXSeconds utc) >= endOf2037 && zoneDataEndsEarly tz
-                   then Just (Left ("Could not parse datetime string '" <> s <> "': the time zone data this program carries cannot be relied on after 2037 for " <> name
-                                     <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
-                                     <> " The program cannot work out local time in this zone after 2037 however the zone is given."))
-                   else Just (Right (utc, Just (name, written)))
+              case TZ.localTimeToUTCFull tz written of
+                TZ.LTUNone _ _ ->
+                  Just (Left (refusedHere ("that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has.")))
+                TZ.LTUAmbiguous u1 u2 _ _ ->
+                  Just (Left (refusedHere ("that local time occurs twice in " <> name <> ", at " <> offsetText (offsetAt tz u1) <> " and "
+                                            <> offsetText (offsetAt tz u2) <> ", because the clocks go back over it, so the name alone does not fix an instant."
+                                            <> " Write the offset meant before the name, in brackets, as in 2026-07-01T23:00:00+08:00[Asia/Singapore].")))
+                TZ.LTUUnique utc _
+                  | floor (utcTimeToPOSIXSeconds utc) >= endOf2037 && zoneDataEndsEarly tz ->
+                      Just (Left (refusedHere ("the time zone data this program carries cannot be relied on after 2037 for " <> name
+                                                <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
+                                                <> " The program cannot work out local time in this zone after 2037 however the zone is given.")))
+                  | otherwise -> Just (Right (utc, Just (name, written)))
         _ -> Nothing
   strictYmd t = case Text.splitOn "-" t of
     [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
     _ -> Nothing
+  refusedHere why = "Could not parse datetime string '" <> s <> "': " <> why
+  offsetAt tz u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
 
 -- | 'jsonDatetimeRead', without the reason for a refusal: what jl4-service's
 -- direct path reads a DATETIME input with, and checks one by.
