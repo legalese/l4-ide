@@ -343,6 +343,8 @@ Its six conditions, as built:
 1. A `MEANS` on any payload field is a check error of its own (`MeansOnAlternativeField`).
 2. The schema stops listing a defaulted payload field as required (`JsonSchema`, `enumWithPayloads`).
 3. The reference page says so, and that `l4 batch` cannot be given an alternative that carries data (`{"tag":"Circle","radius":2}` is not read as a `Circle`), so the default applies where the alternative is built in the rules.
+   Since the sync of `main` into `unstable` on 2026-12-04, a case can give such an alternative, `{"Circle": {"radius": 2}}` (#779; card J1, option A), to `l4 batch` and the service alike, and the reference page now says that every field must then be given: neither reader takes a payload field's default, while the schema of condition 2 still says it may be left out (measured on the merge branch, 2026-12-04).
+   Whether the readers should take it, as L7's reading of records carrying across to records-in-enums suggests, is open and not ruled.
 4. docassemble pre-fills the payload field's follow-up question, and the `DA-TYPICALLY` note lists it.
 5. `T WITHAL` reaches alternatives that carry data (`recordInputDefaults` has an `EnumDecl` case).
 6. This section records it, with `IMPLICIT-PROPS-DESIGN.md` (R8's T1 copy) and the skill's entry 7.4; the l4-plugin bundle is not regenerated here.

@@ -568,11 +568,13 @@ A line with more or fewer cells than the header is refused and counted as an err
 A number given for a `STRING` parameter in a JSON or YAML file is an error, because those files already say which values are strings.
 
 A fact whose type is a list of choices (`DECLARE Colour IS ONE OF Red, Green, Blue`) is given as the name of one choice, written as text: `"c": "Red"`, or a `Red` cell in a CSV file.
-A choice that carries facts of its own, such as `Circle HAS size IS A NUMBER`, cannot be given as input: there is no way yet to write one in a case.
-Anything else given for such a fact, a name that is not one of its choices, a number, or a record, is an error on that line, naming the fact and the choices it accepts:
+A choice that carries facts of its own, such as `Circle HAS size IS A NUMBER`, is given as an object with the choice's name as its one key, holding its facts: `"s": {"Circle": {"size": 3}}`.
+Every one of those facts must be given, even one with a usual value, because `l4 batch` does not fill it in there (see [`TYPICALLY`](../../reference/types/TYPICALLY.md#on-a-field-of-an-alternative-that-carries-data)).
+The choice's name alone, `"s": "Circle"`, is an error that says how to write it.
+Anything else given for such a fact, a name that is not one of its choices, a number, or an object in another form, is an error on that line, naming the fact and the forms it accepts:
 
 ```
-Could not decode "Bogus" as Shape for field 's': it names no constructor of Shape; expected a string naming one of: Square. A constructor with fields (Circle) cannot be given as JSON input.
+Expected a `Shape` for field 's' written as the name of a constructor that carries no fields (Square) or as {"<constructor>": {its fields}} for one that does (Circle), but got: "Bogus"
 ```
 
 `--format ndjson|json|csv|yaml` and `--output FILE` choose the result format and destination; the run stops at the first failing row unless you pass `--continue-on-error` (a time or memory limit is different: see [Stopping a line that runs too long](#stopping-a-line-that-runs-too-long)), and `--validate-only` checks rows against the function's inputs without evaluating them.
@@ -679,7 +681,8 @@ The command exits with status 0 when every case was `success` or `refused`, and 
 
 It checks that every fact the rules need is in the case (with `--presumption soft`, a fact that has a usual value may be left out), that no fact other than a `MAYBE` is `null`, that a value given for a `NUMBER`, `BOOLEAN` or `STRING` fact, or a `MAYBE` of one, is of that type, counting text that spells a number or a boolean as a run does, and that an `EITHER` fact, or a `MAYBE` of one, is written `{"LEFT": [value]}` or `{"RIGHT": [value]}`: a bare value, or a CSV cell, given for one is `invalid`. A fact declared through a synonym (`DECLARE Year IS A NUMBER`) is judged as the type the synonym stands for, and so is a synonym for a `MAYBE`. A synonym that takes a type (`Optional OF NUMBER`) is not: a case can be `valid` that a run refuses, and `invalid` that a run answers.
 
-**It judges those types, and the names of a choice type.** A fact whose type is a choice (`DECLARE Party IS ONE OF Landlord, Tenant`) must be the name of one of its choices, written as text, and a name that is none, or a value that is not text, is `invalid` with the message a run gives: `Could not decode "Lodger" as Party for field 'p': it names no constructor of Party; expected a string naming one of: Landlord, Tenant.` The same is checked for a choice in a record's field, in an element of a list and in a `MAYBE`, and the message names where it sits (`l.guests[1]`).
+**It judges those types, and the forms of a choice type.** A fact whose type is a choice (`DECLARE Party IS ONE OF Landlord, Tenant`) must be the name of one of its choices, written as text, or, for a choice that carries facts, an object with its name as the one key (`{"Circle": {"size": 3}}`). A name that is none, the bare name of a choice that carries facts, or a value in another form is `invalid` with the message a run gives: ``Expected a `Party` for field 'p' written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: "Lodger"``. The same is checked for a choice in a record's field, in an element of a list and in a `MAYBE`, and the message names where it sits (`l.guests[1]`).
+The facts inside a choice that carries them are not judged, as a record's fields are not: `{"Circle": {}}` is `valid`, and the run refuses it for its missing `size`.
 For any other type, such as a `DATE` or a list of numbers, whatever is given is let through, and a bad value fails only when the case is run: an `EITHER` given in another form inside a record is `valid`. With this rule:
 
 ```l4

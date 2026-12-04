@@ -316,15 +316,14 @@ Two limits are particular to alternatives:
 - **A field of an alternative cannot be computed.**
   A `MEANS` clause on one is a check error, because the fields of an alternative are given when it is built and the clause would never be used.
   Only the fields of a record can be computed.
-- **A case cannot give an alternative that carries data, so a default on its field applies only where the rules build it, with `WITH`.**
-  `l4 batch` and the decision service each say so in their own words.
-  A case reaches both as JavaScript Object Notation (JSON) text, the plain-text format in which a case's facts are written, as in `{"is adult": true}`.
-  Take a rule that reads a `Shape` (`Circle` carries a `radius`, `Dot` carries nothing):
-  - `l4 batch` refuses `{"s": {"tag": "Circle"}}` and `{"s": {"tag": "Circle", "radius": 2}}` with `Could not decode … as Shape for field 's': expected a string naming one of: Dot. A constructor with fields (Circle, Rect) cannot be given as JSON input.`
-    The bare string `"Circle"` is refused too, as `Circle has fields, and a constructor with fields cannot be given as JSON input`.
-  - The decision service refuses the two `tag` forms with `Parameter 's': FnObject but expected type is not a known record`.
-    It accepts the bare string `"Circle"`, and the value it reads is a `Circle` with no `radius`, which no `WHEN Circle r` branch takes: a `CONSIDER` with no `OTHERWISE` then stops with `reached a CONSIDER that has no branch for it`, and one with an `OTHERWISE` takes that.
-  - The **schema** the service publishes for such an input (its list of the facts a rule asks for, with each one's type, whether it is required, and any default, written in JSON Schema, a standard way of describing the shape of JSON) lists the names only (`"enum": ["Circle", "Rect", "Dot"]`), so it advertises `"Circle"` as a valid value although a `Circle` needs its `radius`.
+- **A case that gives an alternative that carries data must give every field of it: a default on one applies only where the rules build it, with `WITH`.**
+  A case reaches `l4 batch` and the decision service as JavaScript Object Notation (JSON) text, the plain-text format in which a case's facts are written, as in `{"is adult": true}`.
+  An alternative that carries data is written there as an object with its name as the one key, holding its fields: `{"s": {"Circle": {"radius": 2}}}`.
+  Take a rule that reads the `Shape` above:
+  - Both read `{"s": {"Circle": {"radius": 2}}}` as a `Circle` of radius 2, and `{"s": "Dot"}` as a `Dot`.
+  - Both refuse `{"s": {"Circle": {}}}`, with `Missing required field 's.Circle.radius' in JSON object`: the default of 1 is not taken.
+  - Both refuse the bare string `"Circle"`, saying that `Circle` carries fields and is written `{"Circle": {its fields}}`, and an object in another form, such as `{"s": {"tag": "Circle", "radius": 2}}`, naming the forms a `Shape` is written in.
+  - The **schema** the service publishes for such an input (its list of the facts a rule asks for, with each one's type, whether it is required, and any default, written in JSON Schema, a standard way of describing the shape of JSON) does not agree with them: it gives `radius` its default, `"default": 1`, and does not list it as required, so it says that `{"Circle": {}}` is a value the service takes.
 
 ## In rendered text: `l4 nlg` and `l4 render`
 
