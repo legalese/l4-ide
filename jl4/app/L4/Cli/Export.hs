@@ -605,9 +605,9 @@ dmnDrgFor opts tcRes = do
 -- Blocking note on each refused call that says its body "could not be
 -- rendered as FEEL", which sends the reader to the call, not to the file; and
 -- the likeliest cause is easy to miss, an @l4@ built from other libraries than
--- the @$JL4_LIBRARY_PATH@ folder holds, which includes one built after an edit
--- to @jl4-core/libraries@ alone, since a plain @cabal build@ does not re-embed
--- them (see "L4.API.EmbeddedLibraries.TH" and @jl4-core/libraries/README.md@).
+-- the @$JL4_LIBRARY_PATH@ folder holds, which includes one built before the
+-- last edit to @jl4-core/libraries@, an installed @l4@ among them (see
+-- "L4.API.EmbeddedLibraries.TH" and @jl4-core/libraries/README.md@).
 -- A library file means a module this run took from the compiled-in copies or
 -- from that folder under the name of a compiled-in file; an author's own
 -- @prelude.l4@ elsewhere is the author's module and gets none: its calls are
@@ -680,8 +680,9 @@ dmnLibraryModule deps = do
     \with a Blocking note"
   staleEmbed =
     "This happens when the `l4` was built from other libraries than this folder holds, \
-    \which includes one built after an edit to `jl4-core/libraries` alone: a plain \
-    \`cabal build` does not embed the edited text (see `jl4-core/libraries/README.md`)"
+    \such as an installed `l4`, or one built before the last edit to `jl4-core/libraries`: \
+    \export with an `l4` built from this folder's checkout since that edit, or leave \
+    \JL4_LIBRARY_PATH unset (see `jl4-core/libraries/README.md`)"
   textDiffers f =
     tick f <> " in the JL4_LIBRARY_PATH folder is not the copy compiled into this `l4`: its text \
               \differs (line endings aside), " <> refused f <> ". " <> staleEmbed
