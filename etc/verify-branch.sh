@@ -32,8 +32,13 @@
 # (specs/todo/MAIN-PRE-REVIEW.md):
 #   (a) jl4-core/src/L4/Parser*: `l4 check` CPU time at 1,000 and 4,000 lines
 #       (etc/probe-parse-scaling.mjs). FAIL above a ratio of 8.
-#   (b) jl4-service/: the same calls before and after a restart
-#       (etc/probe-service-restart.mjs). FAIL on any difference.
+#   (b) jl4-service/: the same calls before and after a restart, with the
+#       service started on 127.0.0.1 only, when it has --host
+#       (etc/probe-service-restart.mjs).
+#       FAIL on any difference, or if the service answers outside loopback.
+#       A `WARN:` line from the probe (a binary without --host, or a machine
+#       with no non-loopback IPv4 address: the listener was not checked) does
+#       not fail the step, and is copied into the summary.
 #   (c) jl4/tests-cli/: new assertions comparing output without dropping '\r'
 #       (etc/probe-cli-crlf.mjs). WARN only: it reads text, not behaviour.
 #
@@ -125,8 +130,8 @@ if [ -n "$STRAY" ]; then
 fi
 
 # ---------------------------------------------------------------- logs
-# Each test suite's output goes to a log in a directory made for this run. A
-# suite that passes deletes its log. A suite that fails keeps it, prints its
+# Each test suite's output, and the build's, goes to a log in a directory made
+# for this run. A suite that passes deletes its log. A suite that fails keeps it, prints its
 # path and the failing examples, and the summary names it again.
 #
 # The log's path is chosen HERE and handed to the step. Until 2026-10-08 each
@@ -165,8 +170,33 @@ suite() { # suite <label> <cabal test target> <summary lines to show>
   return 1
 }
 
+# The build passes or fails on cabal's exit code. Until 2026-11-23 it failed on
+# any output line containing "error" in any case and ignored the exit code, so
+# it failed every build that compiled the module LSP.L4.BlockingErrors (added
+# 2026-10-24), whose progress line is `Compiling LSP.L4.BlockingErrors`, and
+# it would have passed a build that failed without printing the word. The
+# output goes to a log in the run's directory, kept only if the build fails;
+# GHC's own errors (`<file>:<line>:<col>: error:`) are shown from it.
+build_all() {
+  local log="$LOGDIR/build.log" rc
+  ( cd "$WT" && cabal build all ) >"$log" 2>&1
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    rm -f "$log"
+    return 0
+  fi
+  KEPT+=("$log")
+  echo "  cabal build all exited $rc; full log: $log"
+  if grep -qE '^[^[:space:]].*: error:' "$log"; then
+    grep -A8 -E '^[^[:space:]].*: error:' "$log" | head -60 | sed 's/^/  | /'
+  else
+    tail -15 "$log" | sed 's/^/  | /'
+  fi
+  return 1
+}
+
 # ---------------------------------------------------------------- the gate
-step "cabal build all" bash -c "cd '$WT' && cabal build all 2>&1 | grep -viE '^ *ld: warning' | grep -iE 'error' && exit 1 || exit 0"
+step "cabal build all" build_all
 
 if [ "$QUICK" = 1 ]; then
   note "jl4-test SKIPPED (--quick)"
@@ -203,8 +233,15 @@ else NOT_PROBED+=("(a) parse time"); fi
 
 if echo "$DIFF_FILES" | grep -q '^jl4-service/'; then
   if SVC_COPY=$(snapshot jl4-service); then
+    PROBE_B_OUT="$PROBEDIR/probe-b.out"
     step "probe (b): jl4-service answers the same after a restart" \
-      bash -c "cd '$WT' && node etc/probe-service-restart.mjs '$SVC_COPY'"
+      bash -c "cd '$WT' && node etc/probe-service-restart.mjs '$SVC_COPY' | tee '$PROBE_B_OUT'; exit \${PIPESTATUS[0]}"
+    # The probe can pass without having checked the listener (a machine with no
+    # non-loopback IPv4 address; a jl4-service without --host) and says so on a
+    # line that starts with WARN:. The summary must not read as if it had.
+    while IFS= read -r warn_line; do
+      note "probe (b) $warn_line"
+    done < <(grep '^WARN: ' "$PROBE_B_OUT" 2>/dev/null)
   else RESULTS+=("FAIL  probe (b): no built jl4-service to start"); FAILED=1; fi
 else NOT_PROBED+=("(b) service restart"); fi
 
@@ -317,7 +354,7 @@ echo "  RESULTS"
 for r in "${RESULTS[@]}"; do echo "    $r"; done
 if [ "${#KEPT[@]}" -gt 0 ]; then
   echo
-  echo "  LOGS of the failed suites, kept:"
+  echo "  LOGS of the failed steps, kept:"
   for k in "${KEPT[@]}"; do echo "    $k"; done
 fi
 echo

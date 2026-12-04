@@ -28,6 +28,7 @@ import type {
   Flow,
   Implies,
   Grounding,
+  LeafWrap,
   Orient,
 } from "./types.js";
 import type { Verdict } from "@repo/boolean-analysis";
@@ -52,6 +53,7 @@ export interface Geometry {
   FONT: number;
   CARET_PAD: number; // extra room beside a fold placeholder's ▸
   TAG_RISE: number; // how far above a box its otiose/typically tag sits
+  TAG_BAND: number; // room above an ELIMINABLE rung's top edge for its otiose tag (see `Measured.tagBand`)
   HEAD_PAD: number; // an OR heading's band = lineHeight + HEAD_PAD
   HEAD_DROP: number; // …and the heading's baseline nudge inside that band
   NOT_PAD_X: number;
@@ -59,10 +61,6 @@ export interface Geometry {
   NOT_LABEL: number;
   NOT_BUBBLE: number; // output room for the inverter bubble
   NOT_R: number; // bubble radius
-  // Extra room between a NOT's negand and its bubble, so a FALSE leaf's open-contact break
-  // (drawn BREAK_CLEAR past the box, bars ±7) clears the bubble instead of poking out above
-  // and below it. 0 where the target draws no such glyph.
-  NOT_BREAK_ROOM: number;
   CONNECTIVE_GAP: number; // clearance between wire and connective text
   STRADDLE_MIN_WIDTH: number; // only wrap connectives wider than this
   // §25 IMPLIES — the seam, the changeover fork, and the two sinks
@@ -78,7 +76,20 @@ export interface Geometry {
   PANEL_PAD_Y: number; // room above and below the contents, past the name band
   PANEL_LABEL: number; // the name band at the top (and its mirror at the bottom)
   PANEL_FONT: number; //  the name's type size
+  /** `false` on a substrate whose boxes cannot hold a second line of label (the character
+   *  grid: a box is three rows tall): `ViewSpec.leafWrap` is then ignored, as an infinite
+   *  `STRADDLE_MIN_WIDTH` switches off the wrapping of connectives. Absent means allowed. */
+  LEAF_WRAP?: boolean;
 }
+
+/** The otiose tag's type size: the one place it is written. `leafBox` sets the tag's `size`
+ *  from it, and `PIXEL_GEOMETRY.TAG_BAND` is derived from it, so the room reserved for the
+ *  tag cannot drift from the text it holds. */
+const OTIOSE_TAG_SIZE = 11;
+const OTIOSE_TAG_TEXT = "otiose — always open";
+/** How far a line of text's ink rises above its baseline, as a fraction of the type size. */
+const ASCENT_RATIO = 0.78;
+const PIXEL_TAG_RISE = 9;
 
 /** The pixel geometry the SVG target has always used. */
 export const PIXEL_GEOMETRY: Geometry = {
@@ -92,7 +103,10 @@ export const PIXEL_GEOMETRY: Geometry = {
   MARGIN: 70,
   FONT: 14,
   CARET_PAD: 8,
-  TAG_RISE: 9,
+  TAG_RISE: PIXEL_TAG_RISE,
+  // the tag's baseline rides TAG_RISE above the box and its ink rises ASCENT_RATIO of its
+  // size above that baseline: this is how far above the box the tag's ink reaches
+  TAG_BAND: PIXEL_TAG_RISE + ASCENT_RATIO * OTIOSE_TAG_SIZE,
   HEAD_PAD: 12,
   HEAD_DROP: 2,
   NOT_PAD_X: 16,
@@ -100,7 +114,6 @@ export const PIXEL_GEOMETRY: Geometry = {
   NOT_LABEL: 16,
   NOT_BUBBLE: 20,
   NOT_R: 5,
-  NOT_BREAK_ROOM: 9, // BREAK_CLEAR 9 + bar 7 + stroke 1 + gap 2 + NOT_R 5 + ring 1 - NOT_PAD_X 16
   CONNECTIVE_GAP: 3,
   STRADDLE_MIN_WIDTH: 160,
   SEAM_W: 66,
@@ -167,19 +180,16 @@ const TB_AXIS: Axis = {
 
 const axisFor = (o: Orient): Axis => (o === "TB" ? TB_AXIS : LR_AXIS);
 
-/** Half-width of the open-contact glyph's bar pair, plus a hair. A dead leaf's break sits
- *  this far past its right edge so BOTH bars clear the box (see `leafBox`). Every context a
- *  leaf can sit in leaves more room than this downstream: GAP_SERIES 44, LEAD 40, SEAM_W 66. */
-const BREAK_CLEAR = 9;
-
 interface Measured {
   w: number;
   h: number;
   state: State; // own state (leaf state, or 'inert' for a group/placeholder/inert)
-  /** Did this element already draw its own open-contact break (DESIGN §15.1)? Set by
-   *  `leafBox` for a `dead` leaf, so a parent does not draw a SECOND break for the same
-   *  failure — the break belongs at the point where current actually stopped. */
-  ownBreak?: boolean;
+  /** How far above this box's own top edge something it draws reaches that its `h` does not
+   *  include: the otiose tag of an ELIMINABLE leaf or folded group (`Geometry.TAG_BAND`).
+   *  An OR stack reads it to keep a connective or heading clear of the tag, and passes it up
+   *  when the rung is the first and the stack's own top edge is that rung's. Absent when the
+   *  box draws nothing above itself, so a scene with no ghost is measured as it always was. */
+  tagBand?: number;
   emit(ox: number, oy: number, out: ScenePrim[]): { inPort: Pt; outPort: Pt };
 }
 
@@ -190,8 +200,8 @@ interface Ctx {
   /** LR or TB, as a projection (see `Axis`). */
   axis: Axis;
   /** HONEST three-valued evaluation — what is actually known. Drives RENDER STATE only
-   *  (box ink, the open-contact break), so the picture never forges a tested contact out
-   *  of an assumption. */
+   *  (the ink of a box or a wire), so the picture never forges a tested contact out of an
+   *  assumption. */
   values: Map<NodeId, UBoolValue>;
   /** The same evaluation READ UNDER `vs.grounding` — unknown atoms collapsed to F or T.
    *  Drives CONDUCTION only (energize, local closure, lamps, `complete`). Identical to
@@ -358,8 +368,9 @@ function groundValues(
 
 /** Which lamp is lit (DESIGN §25.4). The whole verdict, in two booleans.
  *  Neither lit ⇒ **N/A** (the scope did not conduct) or **undetermined** (something
- *  is still `?`). The reader tells those apart by looking at WHERE the break is —
- *  a definitively-open scope shows a clean break; an unknown one is grey. */
+ *  is still `?`). The reader tells those apart by the INK of the scope —
+ *  a definitively-false scope is drawn in the dead ink; an unknown one is grey. (There is
+ *  no break glyph: Meng ruled 2026-11-27 that the colour is enough.) */
 export interface Lamps {
   green: boolean;
   red: boolean;
@@ -545,6 +556,19 @@ const trueConducts = (vals: Map<NodeId, UBoolValue>, n: IRExpr): boolean =>
 const provisionalConducts = (ctx: Ctx, n: IRExpr): boolean =>
   trueConducts(ctx.gvalues, n) && !trueConducts(ctx.strict, n);
 
+/** An atom or a constant: not a group (folded or not), a NOT, an implication or inert text. */
+const isLeafKind = (n: IRExpr): boolean =>
+  n.$type !== "And" &&
+  n.$type !== "Or" &&
+  n.$type !== "Not" &&
+  n.$type !== "Implies" &&
+  n.$type !== "InertE";
+
+/** A box drawn as a leaf and as TRUE, so that it wears the thick half line that is the mark
+ *  of its own local closure. */
+const isTrueLeafBox = (ctx: Ctx, n: IRExpr | undefined): boolean =>
+  !!n && isLeafKind(n) && renderState(ctx, n.id) === "live";
+
 /** Connector flow (DESIGN §20): reached by the leader -> 'closed'; else local closure
  *  nearby -> 'streamer'; else 'open'. `tentative` (DESIGN §22) caps a would-be
  *  'closed' at 'streamer' — a rebuttable presumption closes the circuit only
@@ -580,6 +604,115 @@ function foldLabel(e: And | Or): string {
   return e.$type === "And" ? `ALL of ${n}` : `ANY of ${n}`;
 }
 
+/**
+ * Break a leaf's label at its spaces onto at most `wrap.maxLines` lines (DESIGN §28), or
+ * `undefined` when it is to be drawn on one line as it always was: it is no wider than
+ * `wrap.maxTextWidth`, or it is one word, or `maxLines` is under 2.
+ *
+ * Every width comes from `tm`, the same metrics the box is sized with, so the box and its
+ * lines cannot disagree: the box is the widest line plus the padding. (Under
+ * `estimateMetrics` that is a character count; the SVG typesets in a real font, which the
+ * browser's `canvasMetrics` measures.)
+ *
+ * The lines are as even as the words allow. The fewest lines that fit the cap are used, and
+ * the cap is then tightened to the narrowest that still takes that many, so a label of three
+ * lines' worth does not end on a stub of two words. A label that needs more than `maxLines`
+ * lines under the cap takes `maxLines` lines at the narrowest width that holds it: its box
+ * is wider than the cap, and no word is dropped. A word is never split, so the box is at
+ * least as wide as its widest word, however narrow the cap, and the other words may share its
+ * line as far as the widest line of the split allows.
+ */
+function wrapLabel(
+  label: string,
+  tm: TextMetrics,
+  size: number,
+  wrap: LeafWrap,
+): string[] | undefined {
+  const maxLines = Math.floor(wrap.maxLines);
+  if (!(maxLines >= 2) || !(tm.width(label, size) > wrap.maxTextWidth))
+    return undefined;
+  // ASCII white space only: a no-break space (U+00A0) is not a break point, so `section 11A`
+  // typed with one stays together.
+  const words = label.split(/[ \t\n\r\f\v]+/).filter(Boolean);
+  const m = words.length;
+  if (m < 2) return undefined;
+  const runs = new Map<number, number>();
+  const run = (i: number, j: number): number => {
+    const key = i * (m + 1) + j;
+    let w = runs.get(key);
+    if (w === undefined) {
+      w = tm.width(words.slice(i, j).join(" "), size);
+      runs.set(key, w);
+    }
+    return w;
+  };
+  // Where the line that starts at word `i` ends under a cap: the most words that fit, and
+  // at least one. A run is no narrower than a shorter run with the same start, so the end
+  // is found by bisection, a handful of widths and not one for every word of the line.
+  const reach = (i: number, cap: number): number => {
+    if (run(i, m) <= cap) return m;
+    let lo = i + 1; // taken, even if that word alone is wider than the cap
+    let hi = m; // over the cap
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (run(i, mid) <= cap) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+  // Greedy fill under a cap: the fewest lines that hold the words with none wider than
+  // the cap, except that a word wider than the cap is a line of its own.
+  const fill = (cap: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let i = 0; i < m; ) {
+      const j = reach(i, cap);
+      out.push([i, j]);
+      i = j;
+    }
+    return out;
+  };
+  const widest = Math.max(...words.map((_, i) => run(i, i + 1)));
+  // No label takes more lines than it has words, so a huge `maxLines` (even Infinity) ends
+  // at one word to a line.
+  const limit = Math.min(maxLines, m);
+  // The fewest lines under the cap, at least two; or `limit` when even that is too many, or
+  // when a word is wider than the cap and no line can be.
+  let n = limit;
+  if (wrap.maxTextWidth >= widest) {
+    const k = fill(wrap.maxTextWidth).length;
+    if (k <= limit) n = Math.max(2, k);
+  }
+  // The narrowest cap that still takes `n` lines. `fill` never needs more lines as the cap
+  // grows, so bisect between the widest word, the least any cap can be, and the whole label
+  // on one line, which takes one line. It stops when the two are a billionth apart, and the
+  // lines are those of the wider of them, which are the lines of the narrowest cap itself
+  // unless two runs of words differ in width by less than that.
+  let lo = widest;
+  let hi = run(0, m);
+  if (fill(lo).length <= n) hi = lo;
+  else
+    for (let k = 0; k < 64 && hi - lo > 1e-9 * Math.max(1, hi); k++) {
+      const mid = (lo + hi) / 2;
+      if (fill(mid).length <= n) hi = mid;
+      else lo = mid;
+    }
+  const lines = fill(hi).map(([i, j]) => words.slice(i, j).join(" "));
+  // Guard for a metrics whose widths are not monotone in the words: never more than
+  // `maxLines` lines, and the surplus joins the last, so no word goes missing.
+  if (lines.length > maxLines)
+    lines.splice(
+      maxLines - 1,
+      lines.length,
+      lines.slice(maxLines - 1).join(" "),
+    );
+  return lines.length > 1 ? lines : undefined;
+}
+
+/** The leaf-wrapping option as this layout reads it: the view's, unless the geometry's
+ *  substrate cannot hold a second line (`Geometry.LEAF_WRAP`). */
+const leafWrapOf = (ctx: Ctx): LeafWrap | undefined =>
+  ctx.k.LEAF_WRAP === false ? undefined : ctx.vs.leafWrap;
+
 /** A box for a leaf (click cycles its value) or a folded placeholder (click cycles
  *  the parent's OVERRIDE value; a ▸ caret expands it). DESIGN §19. */
 function leafBox(
@@ -593,21 +726,38 @@ function leafBox(
   /** The small line above the box, when the value is not simply a given fact:
    *  a TYPICALLY presumption from the source, or an assumption from the reader. */
   tag?: { text: string; kind: "typically" | "assumed" },
+  /** Word-wrap the label of a LEAF (`ViewSpec.leafWrap`); a placeholder never wraps. */
+  wrap?: LeafWrap,
 ): Measured {
   const { FONT, PAD_X, PAD_Y, CARET_PAD, TAG_RISE } = k;
   const caretW = role === "placeholder" ? tm.width("▸", FONT) + CARET_PAD : 0;
-  const w = caretW + tm.width(label, FONT) + 2 * PAD_X;
-  const h = tm.lineHeight(FONT) + 2 * PAD_Y;
+  // `lines` is set only when the label wrapped; everything below that reads it is then the
+  // old arithmetic with one line replaced by several, so an unwrapped box is as it was.
+  const lines =
+    wrap && role === "leaf" ? wrapLabel(label, tm, FONT, wrap) : undefined;
+  const lineH = tm.lineHeight(FONT);
+  const textW = lines
+    ? Math.max(...lines.map((l) => tm.width(l, FONT)))
+    : tm.width(label, FONT);
+  // An eliminable box is at least as wide as its tag. The tag is centred over the box, and
+  // a tag wider than the box overhangs it into the lanes where the fan curves arrive and
+  // leave, and into the tag of the next ghost along a series.
+  const w = Math.max(
+    caretW + textW + 2 * PAD_X,
+    state === "eliminable" ? tm.width(OTIOSE_TAG_TEXT, OTIOSE_TAG_SIZE) : 0,
+  );
+  // The ports stay on the box's own vertical centre, which every wire and every neighbour
+  // centres on, so a taller box needs nothing else from the series or the stack it is in.
+  const h = (lines ? lineH * lines.length : lineH) + 2 * PAD_Y;
   return {
     w,
     h,
     state,
-    // A known-FALSE leaf breaks the circuit, and DESIGN §15.1 says so in ink: known-false
-    // is an OPEN GAP, where unknown is a plain grey pass-through. That distinction is
-    // load-bearing — §25.4 tells N/A from undetermined purely by "where the break is" —
-    // so the break is drawn at the leaf that actually stopped the current, not at some
-    // enclosing group.
-    ownBreak: state === "dead" || undefined,
+    ...(state === "eliminable" ? { tagBand: k.TAG_BAND } : {}),
+    // A known-FALSE leaf stops the circuit, and says so in INK alone: `dead` has its own
+    // box stroke and wash, where unknown is the plain grey pass-through. No break glyph is
+    // drawn at it (Meng, 2026-11-27: "the colour should be sufficient to indicate that the
+    // current stops"); §25.4 tells N/A from undetermined by that ink.
     emit(ox, oy, out) {
       const cy = oy + h / 2;
       out.push({
@@ -619,18 +769,6 @@ function leafBox(
         tentative: tentative || undefined,
         act: { t: "value", id },
       });
-      if (state === "dead")
-        out.push({
-          kind: "glyph",
-          // BREAK_CLEAR past the box, not ON it: the glyph is two vertical bars drawn at
-          // ±7 about its centre, so centring it on the out-port put the left-hand bar 7px
-          // INSIDE the box — reading as a stray stroke through the label rather than as a
-          // gap in the wire. The break belongs on the conductor leaving the contact.
-          at: { x: ox + w + BREAK_CLEAR, y: cy },
-          role: "open-contact",
-          state,
-          tentative: tentative || undefined,
-        });
       if (role === "placeholder")
         out.push({
           kind: "text",
@@ -651,16 +789,18 @@ function leafBox(
         // The words are the box for clicking: the label is a sibling of the rect, not a child,
         // so delegation (`closest("[data-value]")`) misses a click on it unless it carries the act.
         act: { t: "value", id },
+        // A wrapped label stays ONE text, centred on the box, and says how it breaks.
+        ...(lines ? { lines, pitch: lineH } : {}),
       });
       if (state === "eliminable")
         out.push({
           kind: "text",
           at: { x: ox + w / 2, y: oy - TAG_RISE },
-          text: "otiose — always open",
+          text: OTIOSE_TAG_TEXT,
           anchor: "middle",
           state,
           tag: "otiose",
-          size: 11,
+          size: OTIOSE_TAG_SIZE,
         });
       else if (tag)
         // riding a TYPICALLY presumption (DESIGN §22) or a grounding assumption
@@ -685,7 +825,7 @@ function leafBox(
 // clearance between the wire and the nearest edge of connective text lives in
 // Geometry.CONNECTIVE_GAP — shared by above-wire / below-wire / straddle-wire so
 // they all hug the line identically. Ascent/descent are derived from the font.
-const ascent = (k: Geometry) => k.FONT * 0.78;
+const ascent = (k: Geometry) => k.FONT * ASCENT_RATIO;
 const descent = (k: Geometry) => k.FONT * 0.22;
 
 /** Split inert prose into two width-balanced lines (for 'straddle-wire'). One word
@@ -844,15 +984,27 @@ function cubicAt(c: Curve, t: number): Pt {
     y: a * c.from.y + b * c.c1.y + d * c.c2.y + e * c.to.y,
   };
 }
-/** The rectangles a connector must not run through: every drawn box, NOT frame and panel. */
-function solidRects(prims: ScenePrim[]): Rect[] {
-  return prims.flatMap((q): Rect[] =>
-    q.kind === "box" || q.kind === "frame"
-      ? [q.rect]
-      : q.kind === "panel"
-        ? [{ x: q.at.x, y: q.at.y, w: q.w, h: q.h }]
-        : [],
-  );
+/** The rectangles a connector must not run through: every drawn box, NOT frame and panel,
+ *  and the N/A note beside an IMPLIES rule's lamps (the ink of the sentence as `tm` measures
+ *  it: it rises `ASCENT_RATIO` of its size above the baseline, which is the note's `at.y`,
+ *  and the rest of the size is its descent). */
+function solidRects(prims: ScenePrim[], tm: TextMetrics): Rect[] {
+  return prims.flatMap((q): Rect[] => {
+    if (q.kind === "box" || q.kind === "frame") return [q.rect];
+    if (q.kind === "panel") return [{ x: q.at.x, y: q.at.y, w: q.w, h: q.h }];
+    if (q.kind === "text" && q.tag === "note") {
+      const size = q.size ?? NOTE_SIZE;
+      return [
+        {
+          x: q.at.x,
+          y: q.at.y - ASCENT_RATIO * size,
+          w: tm.width(q.text, size),
+          h: size,
+        },
+      ];
+    }
+    return [];
+  });
 }
 /** Does the curve pass strictly inside any of the rectangles (1px inset, so a curve that
  *  merely touches an edge does not count)? */
@@ -869,12 +1021,6 @@ function curveCrosses(c: Curve, rects: Rect[]): boolean {
         return true;
   }
   return false;
-}
-function cubicMid(c: Curve): Pt {
-  return {
-    x: (c.from.x + 3 * c.c1.x + 3 * c.c2.x + c.to.x) / 8,
-    y: (c.from.y + 3 * c.c1.y + 3 * c.c2.y + c.to.y) / 8,
-  };
 }
 
 function measure(e: IRExpr, ctx: Ctx): Measured {
@@ -899,8 +1045,7 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
     const BR = k.NOT_R; // bubble radius
     const BUB = k.NOT_BUBBLE; // output room for the bubble
     const band = LBL + NPY; // symmetric top/bottom so the port stays centred
-    // the frame's right padding also holds the negand's own break, clear of the bubble
-    const framW = inner.w + 2 * NPX + k.NOT_BREAK_ROOM;
+    const framW = inner.w + 2 * NPX;
     const w = framW + BUB;
     const h = inner.h + 2 * band;
     return {
@@ -914,8 +1059,19 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
             rect: { x: ox, y: oy, w: framW, h },
             label: "NOT",
           });
+        const at = out.length;
         const p = inner.emit(ox + NPX, oy + band, out);
         const cy = p.inPort.y;
+        // A NOT drawn IMMEDIATELY round a leaf (no frame, so `complex` is false) marks that
+        // leaf's box `negated`; the negand of a NOT with a frame, and an inert or implication
+        // negand, draw no leaf box and mark nothing.
+        let negatedLeaf = false;
+        if (!complex)
+          for (const q of out.slice(at))
+            if (q.kind === "box" && q.id === e.negand.id && q.role === "leaf") {
+              q.negated = true;
+              negatedLeaf = true;
+            }
         if (!complex)
           out.push({
             kind: "text",
@@ -936,6 +1092,12 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
           state: "inert",
           flow: flowFor(ctx.em, !!ctx.em?.get(e.id)?.inE, false),
         });
+        // what the NOT lets on: the flow of the wire past the bubble (below)
+        const onward = flowFor(
+          ctx.em,
+          !!ctx.em?.get(e.id)?.outE,
+          trueConducts(ctx.gvalues, e),
+        );
         // negand output up to the bubble (shows the INSIDE's flow)
         out.push({
           kind: "wire",
@@ -947,6 +1109,10 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
             !!ctx.em?.get(e.negand.id)?.outE,
             trueConducts(ctx.gvalues, e.negand),
           ),
+          // On a negated leaf's wire only: the current the NOT passes on, which a renderer
+          // may show arriving at the bubble, and the leaf it comes from. `flow` above is
+          // unchanged.
+          ...(negatedLeaf && onward ? { onward, leaf: e.negand.id } : {}),
         });
         // The bubble carries the NOT's OUTPUT value so the renderer can fill it (Meng,
         // 2026-10-05): a false negand makes the NOT true, a true one makes it false. Honest
@@ -968,11 +1134,7 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
           ],
           role: "rung",
           state: "inert",
-          flow: flowFor(
-            ctx.em,
-            !!ctx.em?.get(e.id)?.outE,
-            trueConducts(ctx.gvalues, e),
-          ),
+          flow: onward,
         });
         return { inPort: { x: ox, y: cy }, outPort: { x: ox + w, y: cy } };
       },
@@ -1017,6 +1179,7 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
       k,
       declared || assumed || withheld,
       tag,
+      leafWrapOf(ctx),
     );
   }
 
@@ -1196,9 +1359,26 @@ function measureAnd(e: And, ctx: Ctx): Measured {
   const crossE = Math.max(...kids.map((m) => A.cross(m)));
   const mainE =
     kids.reduce((s, m) => s + A.main(m), 0) + GAP_SERIES * (kids.length - 1);
+  // A child's tag reaches above the series' own top edge when the child's top is that edge:
+  // in LR every child is centred on the cross axis, so a shorter one sits (crossE - its
+  // height) / 2 below it, and in TB the series runs down and only the first child's top is
+  // the series' own. The OR that holds this series as a rung reads the result (`tagBand`).
+  const tagBand = Math.max(
+    0,
+    ...kids.map((m, i) =>
+      m.tagBand === undefined
+        ? 0
+        : A.orient === "TB"
+          ? i === 0
+            ? m.tagBand
+            : 0
+          : m.tagBand - (crossE - A.cross(m)) / 2,
+    ),
+  );
   return {
     ...A.size(mainE, crossE),
     state: "inert",
+    ...(tagBand > 0 ? { tagBand } : {}),
     emit(ox, oy, out) {
       const origin = { x: ox, y: oy };
       let mainPos = A.mainOf(origin);
@@ -1215,18 +1395,55 @@ function measureAnd(e: And, ctx: Ctx): Measured {
         n ? trueConducts(ctx.gvalues, n) : false;
       const pc = (n: IRExpr | undefined) =>
         n ? provisionalConducts(ctx, n) : false;
+      // The element the wire at slot `i` comes out of, looking back through inert text, which
+      // passes a wire on as it finds it.
+      const source = (i: number): IRExpr | undefined => {
+        for (let j = i; j >= 0; j--)
+          if (e.args[j].$type !== "InertE") return e.args[j];
+        return undefined;
+      };
+      // The open connector (DESIGN §20): the leader has not reached the wire, and a streamer
+      // would be lit only because the box it runs INTO conducts on its own, while the wire
+      // comes out of a box or a NOT that passes nothing (a leaf that is FALSE or unanswered,
+      // a NOT that does not conduct). Such a wire carries no current, so it is tagged `unfed`
+      // and the weight look draws it open, one open wire from the element that stopped the
+      // current to the box; the box's thick line is the one mark of its closure. A wire out
+      // of a group, a fold or an implication, a box under a NOT, a group or a fold as the box
+      // it runs into, and a box that is not drawn TRUE are left as they were. The caller has
+      // checked that the wire is a streamer and the leader has not arrived.
+      const unfed = (i: number, next: IRExpr | undefined): boolean => {
+        const s = source(i);
+        return (
+          isTrueLeafBox(ctx, next) &&
+          tc(next) &&
+          !!s &&
+          !tc(s) &&
+          (s.$type === "Not" || isLeafKind(s))
+        );
+      };
+      const tag = (
+        flow: Flow | undefined,
+        leader: boolean,
+        i: number,
+        next: IRExpr | undefined,
+      ) =>
+        flow === "streamer" && !leader && unfed(i, next)
+          ? { unfed: true as const }
+          : {};
       // connectors between consecutive children
       for (let i = 0; i < ports.length - 1; i++) {
         const leader = !!ctx.em?.get(e.args[i].id)?.outE;
         const local = tc(e.args[i]) || tc(e.args[i + 1]);
         const tentative = pc(e.args[i]) || pc(e.args[i + 1]); // adjacent presumption (§22)
+        const flow = flowFor(ctx.em, leader, local, tentative);
         out.push({
           kind: "wire",
           path: [ports[i].outPort, ports[i + 1].inPort],
           role: "rung",
           state: "inert",
           act: fold,
-          flow: flowFor(ctx.em, leader, local, tentative),
+          flow,
+          ...tag(flow, leader, i, e.args[i + 1]),
         });
       }
       // spine UNDER each inert connective (a pass-through) — same current as its
@@ -1237,13 +1454,15 @@ function measureAnd(e: And, ctx: Ctx): Measured {
           const leader = !!ctx.em?.get(a.id)?.inE;
           const local = tc(e.args[i - 1]) || tc(e.args[i + 1]);
           const tentative = pc(e.args[i - 1]) || pc(e.args[i + 1]);
+          const flow = flowFor(ctx.em, leader, local, tentative);
           out.push({
             kind: "wire",
             path: [ports[i].inPort, ports[i].outPort],
             role: "rung",
             state: "inert",
             act: fold,
-            flow: flowFor(ctx.em, leader, local, tentative),
+            flow,
+            ...tag(flow, leader, i - 1, e.args[i + 1]),
           });
         });
       return {
@@ -1261,7 +1480,16 @@ function measureAnd(e: And, ctx: Ctx): Measured {
  *
  *  A DISJUNCTIVE MEDIAL inert (an inert BETWEEN two rungs, e.g. "or") just sits
  *  unboxed, centered in the gap between the boxes — the gap only widens if the text
- *  needs the room (DESIGN §17). Not connected to the buses; it carries no current. */
+ *  needs the room (DESIGN §17). Not connected to the buses; it carries no current.
+ *
+ *  A rung that draws a TAG above its box (`Measured.tagBand`: the otiose tag of an
+ *  ELIMINABLE leaf) has to keep it clear of what sits above it. Under a medial inert the
+ *  gap grows by the tag's band, and the inert stays where it was, centered in the part of
+ *  the gap it always had, so the tag has the new room to itself (Meng, 2026-11-27: "we
+ *  need to vertically space out the OR so it doesn't collide with the 'otios -- always
+ *  open'", "otios" being the tag's text). Under a heading the heading's band grows the
+ *  same way. With no connective and no heading the ordinary gap already holds the tag, as
+ *  it always did. */
 function measureOr(e: Or, ctx: Ctx): Measured {
   const { tm } = ctx;
   const { FONT, INERT_PAD, GAP_PARALLEL, BUS_PAD, HEAD_PAD, HEAD_DROP } = ctx.k;
@@ -1291,6 +1519,10 @@ function measureOr(e: Or, ctx: Ctx): Measured {
     gapLabel[k] ? tm.width(gapLabel[k] as string, FONT) + 2 * INERT_PAD : 0;
   const gapH = (k: number) =>
     gapLabel[k] ? Math.max(GAP_PARALLEL, lineH + 8) : GAP_PARALLEL;
+  // The tag band of rung `i`, or 0: what it draws above its own top edge.
+  const tagOf = (i: number) => rungs[i]?.m.tagBand ?? 0;
+  // Extra room under the medial inert in gap `k`, for the tag of the rung below it.
+  const tagRoom = (k: number) => (gapLabel[k] ? tagOf(k + 1) : 0);
   const colW = Math.max(
     0,
     ...rungs.map((r) => r.m.w),
@@ -1299,8 +1531,12 @@ function measureOr(e: Or, ctx: Ctx): Measured {
   const totalW = colW + 2 * BUS_PAD;
   const stackH =
     rungs.reduce((s, r) => s + r.m.h, 0) +
-    gapLabel.reduce((s, _, k) => s + gapH(k), 0);
-  const band = head ? lineH + HEAD_PAD : 0;
+    gapLabel.reduce((s, _, k) => s + gapH(k) + tagRoom(k), 0);
+  // The heading's own band is `headBand`, and the heading is set in it. A first rung that
+  // draws a tag adds that tag's band under the heading, mirrored at the bottom like the
+  // rest of the band so the stack stays centered.
+  const headBand = head ? lineH + HEAD_PAD : 0;
+  const band = headBand + (head ? tagOf(0) : 0);
   const h = stackH + 2 * band;
   // A branch that draws a call panel fills its whole row edge to edge, so the sprung fan —
   // which banks across the column on its way to a narrower, centred branch — cuts that
@@ -1319,6 +1555,9 @@ function measureOr(e: Or, ctx: Ctx): Measured {
     w: totalW,
     h,
     state: "inert",
+    // With no heading, the first rung's top edge is this stack's own, so its tag reaches
+    // above the stack and whatever holds the stack has to make room for it.
+    ...(!head && tagOf(0) > 0 ? { tagBand: tagOf(0) } : {}),
     emit(ox, oy, out) {
       const leftX = ox; // the OR's in-port: a single point all rungs fan from
       const rightX = ox + totalW; // the out-port, where they converge again
@@ -1346,12 +1585,12 @@ function measureOr(e: Or, ctx: Ctx): Measured {
               state: "inert",
               tag: "connective",
             });
-          y += gh;
+          y += gh + tagRoom(k);
         }
         const cx = ox + BUS_PAD + (colW - m.w) / 2; // <-- centered horizontally
         const p = m.emit(cx, y, buf);
         y += m.h;
-        return { node, m, p, buf, rects: solidRects(buf) };
+        return { node, m, p, buf, rects: solidRects(buf, tm) };
       });
       const lanes =
         panelLanes ||
@@ -1404,25 +1643,19 @@ function measureOr(e: Or, ctx: Ctx): Measured {
             act: fold,
             flow: outFlow,
           });
-        // Break on the fan only when the rung has not already drawn its own (a dead LEAF
-        // marks itself, so a second glyph here would double-report one failure). A dead
-        // GROUP still gets one: it says "this whole branch is out", and the interior break
-        // says why.
-        if (m.state === "eliminable" || (m.state === "dead" && !m.ownBreak)) {
-          const mid = cubicMid(inCurve);
-          // current can't pass
-          out.push({
-            kind: "glyph",
-            at: mid,
-            role: "open-contact",
-            state: m.state,
-          });
-        }
+        // No break glyph on the fan, whatever the rung's state. A DEAD rung — a false leaf,
+        // a folded group pinned false, a NOT whose negand is true — says so in ink (Meng,
+        // 2026-11-27: "the colour should be sufficient to indicate that the current
+        // stops"): the dead stroke on a box, the filled NOT bubble and, with current shown,
+        // an unlit wire out of the rung. An ELIMINABLE rung, a ghost that "cannot matter"
+        // (DESIGN §15.1), is the dashed box and fan, with the tag over its box when it is a
+        // leaf; Meng ruled the same for it on the same day ("get rid of the open switch on
+        // the eliminable too").
       });
       if (head)
         out.push({
           kind: "text",
-          at: { x: ox + totalW / 2, y: oy + band / 2 + HEAD_DROP },
+          at: { x: ox + totalW / 2, y: oy + headBand / 2 + HEAD_DROP },
           text: head,
           anchor: "middle",
           state: "inert",
@@ -1434,6 +1667,33 @@ function measureOr(e: Or, ctx: Ctx): Measured {
       return { inPort: groupIn, outPort: groupOut };
     },
   };
+}
+
+/** The type size of the N/A note beside an IMPLIES rule's lamps, and the gap between the
+ *  lamp's edge and the note (also kept clear after the note's last character, so the next
+ *  thing on the rung's wire does not start on the note's ink). `measureImplies` reserves
+ *  room from them and `emit` draws from them, so the two cannot drift. */
+const NOTE_SIZE = 11;
+const NOTE_GAP = 7;
+const NA_NOTE = "N/A — the rule does not reach this case";
+/** …said differently when the scope is false only because unanswered atoms were read as
+ *  false: still N/A, but N/A on an assumption, and the note must not pass that off as a
+ *  finding. */
+const NA_NOTE_ON_READING = "N/A — on this reading of the unanswered facts";
+
+/**
+ * The N/A note an IMPLIES rule draws beside its lamps, or `undefined` when it draws none.
+ *
+ * N/A is not a stamp and not a path — it is BOTH LAMPS DARK, with the scope drawn in the
+ * dead ink. We only say so in words when current reached the rule and its scope is
+ * DEFINITIVELY open under the reading (a `?` scope is merely undetermined, and must not be
+ * reported as N/A). Both `measureImplies` (to reserve the room) and its `emit` (to draw)
+ * take the note from here.
+ */
+function naNote(e: Implies, ctx: Ctx): string | undefined {
+  const inE = !!ctx.em?.get(e.id)?.inE;
+  if (!inE || ctx.gvalues.get(e.scope.id) !== "FalseV") return undefined;
+  return ctx.values.get(e.scope.id) === "FalseV" ? NA_NOTE : NA_NOTE_ON_READING;
 }
 
 /** IMPLIES — the seam, the changeover, and the two sinks (DESIGN §25).
@@ -1453,15 +1713,36 @@ function measureImplies(e: Implies, ctx: Ctx): Measured {
   const r = measure(e.requirement, ctx);
   const seam = e.seam ?? "⇒";
 
+  // The N/A note is the one thing drawn beside the lamps that is not a lamp's label, and it
+  // is a sentence: far wider than the COIL_LABEL room, which is sized for "complies" and
+  // "in breach". So the room after the lamps is the wider of the two, and the note is
+  // reserved ONLY when it will be drawn. `note` is decided here, once, and `emit` below
+  // draws exactly this value, so the width reserved and the text drawn cannot drift.
+  const note = naNote(e, ctx);
   const lampsW = FORK_W + 2 * COIL_R + COIL_LABEL;
-  const w = s.w + SEAM_W + r.w + lampsW;
+  const noteReach =
+    note === undefined
+      ? 0
+      : FORK_W + 2 * COIL_R + NOTE_GAP + tm.width(note, NOTE_SIZE) + NOTE_GAP;
+  const w = s.w + SEAM_W + r.w + Math.max(lampsW, noteReach);
   // tall enough for the widest panel AND for the lamp pair to clear the axis
   const h = Math.max(s.h, r.h, 2 * (COIL_SEP + COIL_R + tm.lineHeight(FONT)));
+  // A tag in the scope or the requirement reaches above the rule's own top edge unless the
+  // rule is taller than that panel: both are centred on the axis, so a shorter one sits
+  // (h - its height) / 2 below the top. The OR that holds this rule as a rung reads the
+  // result (`tagBand`), as it does for a series.
+  const tagBand = Math.max(
+    0,
+    ...[s, r].map((m) =>
+      m.tagBand === undefined ? 0 : m.tagBand - (h - m.h) / 2,
+    ),
+  );
 
   return {
     w,
     h,
     state: renderState(ctx, e.id),
+    ...(tagBand > 0 ? { tagBand } : {}),
     emit(ox, oy, out) {
       const cy = oy + h / 2; // the rule's axis
       const sp = s.emit(ox, cy - s.h / 2, out);
@@ -1563,25 +1844,16 @@ function measureImplies(e: Implies, ctx: Ctx): Measured {
         id: e.id,
       });
 
-      // N/A is not a stamp and not a path — it is BOTH LAMPS DARK, with the break
-      // visible in the scope. We only say so in words when the scope is DEFINITIVELY
-      // open (a `?` scope is merely undetermined, and must not be reported as N/A).
-      if (inE && ctx.gvalues.get(e.scope.id) === "FalseV")
+      // The N/A note (`naNote` says when), in the room `measureImplies` reserved for it.
+      if (note !== undefined)
         out.push({
           kind: "text",
-          at: { x: coilX + COIL_R + 7, y: cy },
-          // …and say so when the "definitively" is the READER's doing rather than the
-          // facts'. A scope that is only false because unanswered atoms were read as
-          // false is still N/A — but N/A on an assumption, and the note must not pass
-          // that off as a finding.
-          text:
-            ctx.values.get(e.scope.id) === "FalseV"
-              ? "N/A — the rule does not reach this case"
-              : "N/A — on this reading of the unanswered facts",
+          at: { x: coilX + COIL_R + NOTE_GAP, y: cy },
+          text: note,
           anchor: "start",
           state: "inert",
           tag: "note",
-          size: 11,
+          size: NOTE_SIZE,
         });
 
       return { inPort: sp.inPort, outPort: { x: ox + w, y: cy } };
@@ -1593,12 +1865,11 @@ function measureImplies(e: Implies, ctx: Ctx): Measured {
  * The HEAD as a terminal node (`ViewSpec.headAsSink`) — the decision's own name, in a
  * box, sitting between the body and the sink terminal.
  *
- * Why it is worth a node at all. A Layman Allen normalised diagram (Woon, *Essential
- * Criminal Law* ch 8) is read left to right and names BOTH ends: `Offender` at the left
- * margin, `Commits Robbery` at the right. Our ladder has always drawn the left end as a
- * power terminal and the right end as another, so the picture said what had to be true
- * and never said what followed — the reader had to carry the rule's name in from the
- * caption. This puts it in the diagram, where a textbook page can be laid beside it.
+ * Why it is worth a node at all. A Layman Allen normalised diagram is read left to right
+ * and names BOTH ends: the subject at the left margin, the consequent at the right. Our
+ * ladder has always drawn the left end as a power terminal and the right end as another,
+ * so the picture said what had to be true and never said what followed — the reader had
+ * to carry the rule's name in from the caption. This puts it in the diagram itself.
  *
  * Three properties, each load-bearing:
  *
@@ -1606,9 +1877,9 @@ function measureImplies(e: Implies, ctx: Ctx): Measured {
  *   so a click that cycled it would be offering to set something that is not settable.
  *   `svg.ts` keys `lad-clickable` off `act`, so omitting it is the whole fix.
  *
- *   NO break glyph. A `dead` head does not draw its own open contact, because the
- *   break belongs where the current actually stopped, which is inside the body (see
- *   `leafBox`'s `ownBreak`). Drawing a second one would report one failure twice.
+ *   NO break glyph. A `dead` head takes the dead ink, as the body does, and nothing
+ *   else: no scene draws an open-contact break for any element any more (Meng,
+ *   2026-11-27: "the colour should be sufficient to indicate that the current stops").
  *
  *   STATE COMES FROM THE BODY, not from `fn.id`. `values` is filled by walking
  *   `fn.body`, so `fn.id` is simply absent from it; reading state off the body's id is

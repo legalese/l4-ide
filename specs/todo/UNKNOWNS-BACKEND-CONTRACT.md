@@ -16,6 +16,10 @@ The merged stack has the same commits as `e1d26be8f` by subject, plus `5bee81f5a
 Every other cell was read from the code at the function it cites.
 Line numbers drift, so a citation leads with the function's name.
 
+**Changed since this page's tree, on branch `feat/typically-gaps` (local, not landed as of 2026-11-17):** a top-level `null` is read the same way on `/evaluation`, MCP `tools/call` and the batch endpoint, and refused for an input that is not a `MAYBE` (smucclaw/l4-ide#1021).
+The "one known leak" paragraph in §2, the table and its two paragraphs in §4, the "different readings of one request" line in §7 and Q1 in §8 describe the tree before that change, and are left as they were, each marked where it stands.
+Re-measure them when the branch lands.
+
 **This page owns no decision.**
 The semantics of an unknown are [`UNKNOWN-EVALUATION-SPEC.md`](UNKNOWN-EVALUATION-SPEC.md) §4, with its rulings U1 to U13 recorded in its §9, and defaults and the presumption switch are [`TYPICALLY-ONE-BEHAVIOUR-SPEC.md`](TYPICALLY-ONE-BEHAVIOUR-SPEC.md) §5, rulings T1 to T6.
 Where this page disagrees with either, the spec wins and this page is wrong: fix it here, in the same change.
@@ -45,7 +49,7 @@ Keeping left-out and `null` apart is the backend's job from the moment it parses
 jl4-service keeps the difference by decoding `arguments` as `Map Text (Maybe FnLiteral)` (`FnArguments`, `jl4-service/src/Backend/Api.hs`), so a key with `null` is present with no value, and reads the cells with `suppliedIn` (`Backend/Jl4.hs`).
 `l4 batch` keeps it in the JSON and YAML it reads; CSV has no way to spell `null`, and an empty cell is _left out_ (TY T3c, ruled; `rowToJson`, `jl4/app/L4/Cli/Batch.hs`).
 
-**One known leak** (smucclaw/l4-ide#1021, _measured_ today): MCP `tools/call` and the batch endpoint parse each argument with `FromJSON FnLiteral`, whose `Null` case is `FnUnknown`, so a top-level `null` there is not the "present, no value" cell the single endpoint sees.
+**One known leak** (smucclaw/l4-ide#1021, _measured_ 2026-10-09; closed on branch `feat/typically-gaps`, not landed: see the note at the top): MCP `tools/call` and the batch endpoint parse each argument with `FromJSON FnLiteral`, whose `Null` case is `FnUnknown`, so a top-level `null` there is not the "present, no value" cell the single endpoint sees.
 It changes the answer only for a `BOOLEAN` input (_measured_ over MCP): a `NUMBER` sent `null` is refused at once by the wrapper path's decoder ("Field 'n' is null…"), a `DATE` by `wrapperDeclined` ("missing required parameter"), and a `MAYBE` is `NOTHING` on every route.
 §4 says what that changes.
 
@@ -95,8 +99,8 @@ A `JSONDECODE` the rules make of their own fills its defaults in both modes.
 A written `ASSUME … TYPICALLY` is not a default for the evaluator, `l4 batch` or the service (`honouredDefault`, `jl4-core/src/L4/Export.hs`), although the ladder folds it into the planner's priors (`collectTypicallyDefaults`, `jl4-core/src/L4/Viz/Ladder.hs`) and #550's Catala exporter maps it to `context`.
 TY's ruling T2 says it is honoured; its build, W6, is deferred by Meng's word, _"I'd be ok with skipping or deferring W6 as ASSUME is being deprecated"_, which is recorded only in #558's copy of TY (W10, open).
 
-**Today a `TYPICALLY` takes only a literal**, so a `MAYBE` input can default only to `NOTHING`, and a `DATE` input cannot carry one at all (_measured_: `TYPICALLY JUST 7` and `TYPICALLY DATE OF 1, 2, 2026` are parse errors, and `TYPICALLY "2026-02-01"` on a `DATE` is a type error).
-Expression defaults are W7, legalese/l4-ide#557, open.
+**A `TYPICALLY` takes only a literal** (ruled 2026-10-12, HAIRCUT), so a `MAYBE` input can default only to `NOTHING`, and a `DATE` input cannot carry one at all (_measured_: `TYPICALLY JUST 7` and `TYPICALLY DATE OF 1, 2, 2026` are parse errors, and `TYPICALLY "2026-02-01"` on a `DATE` is a type error).
+Expression defaults were W7, legalese/l4-ide#557; HAIRCUT (2026-10-12) withdrew them, so a fallback that is worked out is written as a `MAYBE … TYPICALLY NOTHING` input plus an ordinary `CONSIDER … WHEN JUST d THEN d OTHERWISE <expr>`.
 
 **Today `#EVAL` honours a section `GIVEN`'s default but not a rule `GIVEN`'s at a named call**: `#EVAL withDefault WITH q IS TRUE`, where `r` is a rule `GIVEN` with `TYPICALLY TRUE`, is a check error (_measured_), while batch and the service fill the same default.
 TY accepts that gap (its R1) until W4 and W5, legalese/l4-ide#551, open.
@@ -119,7 +123,7 @@ UES's step 6, parked, depends on that unnumbered work item.
 Which path a service request takes is `requiresWrapperEvaluation` (`Backend/Jl4.hs`): any `FnUnknown` or `FnUncertain` at any depth sends it to the wrapper, as does every `DEONTIC` function.
 A key that is left out never does.
 
-That is why one `null` on a `BOOLEAN` is refused by one route and carried by the other two today (_measured_, smucclaw/l4-ide#1021):
+That is why one `null` on a `BOOLEAN` was refused by one route and carried by the other two (_measured_ 2026-10-09, smucclaw/l4-ide#1021; the other two refuse it too on branch `feat/typically-gaps`, not landed: see the note at the top):
 
 | request, `p` sent as `null`       | single `/evaluation` | MCP `tools/call` | batch case          |
 | --------------------------------- | -------------------- | ---------------- | ------------------- |
@@ -178,6 +182,7 @@ An undetermined answer names every input it waits on (`x AND y` with both unknow
 
 How the connectives get there: `AND`, `OR`, `IMPLIES` and `NOT` are frames of their own (`ConnectiveLeft`, `ConnectiveRight`; `connectiveLeft` and `connectiveRight`, `Machine.hs`), which is UES's build step 2 (U2, U2b), and no longer a rewrite to `IF`.
 An error or a `REFUSE` in the right operand under an unknown left is reported as stuck on the left's inputs, not as the error (UES §4.3, U13's interim; `rewriteUnwinding`; `x AND (1 DIVIDED BY 0 EQUALS 0)` and `x AND REFUSE "no"` both come back undetermined and name `x`, _measured_).
+In the `l4` commands that evaluate, the REPL and the editor, the error of a count, time or memory limit there is the exception since ruling L2 (extended by Meng 2026-11-21) (UES §4.13, C4 as amended): it is reported as itself; jl4-service sets none of those limits in the evaluator, so it is unaffected.
 
 **What a caller gets back.**
 
@@ -231,6 +236,7 @@ Yscript, the one `l4 export` target not in the table (`dmn-md` shares DMN's note
 Its §8 and §9 say what each surface and exporter does; this page will move those rows into the tables above when they land, as §9 says.
 Two of its rows are new silent cases to watch: OpenFisca cannot express `@nonassertable` and refuses `WHERE`, and has no fidelity report; DMN inlines `WHERE` locals, so an assertable one is lifted into its own decision with an input that callers who do not assert send as `null`.
 The unknown binding it asks for extends TU-wire-b's direct-path item to `l4 batch` and every wrapper-path type, which is new scope and open for Meng (its §13).
+_Corrected 2026-10-11:_ it was not new scope (TU-wire-b keeps eager refusal to the direct path only), and Meng accepted it on bench card C1 on 2026-10-10, recorded in CONTRACT §5.4; `REQUEST-BINDER-SPEC.md` §3.2 specifies it as one root assume, slice S3, proposed and not built.
 
 ## 7. Silent failures, then loud ones
 
@@ -253,8 +259,9 @@ See Q2 in §8.
 
 - The service reports "the answer depends on `x`" and "you left out `x`" under the same `"tag": "InterpreterError"`, so a client has to parse prose to tell them apart (_measured_ 2026-10-09).
 - An error or a `REFUSE` to the right of an unknown is reported as stuck on the left's inputs, not as itself (UES U13's interim).
+  A limit's error in `l4 run`, `l4 batch` or the editor is the exception (UES §4.13, ruling L2).
 
-**Different readings of one request:** `/evaluation` refuses a top-level `null` on a `BOOLEAN` that MCP and the batch endpoint carry as an unknown (smucclaw/l4-ide#1021); the refusal is T3b's interim for the direct path, and which way they should converge is Q1.
+**Different readings of one request** (until branch `feat/typically-gaps`, not landed: see the note at the top): `/evaluation` refuses a top-level `null` on a `BOOLEAN` that MCP and the batch endpoint carry as an unknown (smucclaw/l4-ide#1021); the refusal is T3b's interim for the direct path, and which way they should converge is Q1.
 
 **Different readings, by design:** every shipped ladder and the planner treat a defaulted input as unknown until it is answered, while `#EVAL`, `l4 run`, the REPL, the LSP and MCP take the default.
 TY T4 makes presumption the caller's choice, and those callers have no switch.
@@ -277,6 +284,7 @@ TY T4 makes presumption the caller's choice, and those callers have no switch.
 These are listed, not resolved, and each is a decision about the spec that owns it, not about this page.
 
 **Q1. When should a top-level `null` stop being refused on `/evaluation`?**
+_Part built, not ruled here: branch `feat/typically-gaps` (local, not landed, 2026-11-17) makes MCP and the batch endpoint refuse it as `/evaluation` does, as the TYPICALLY finish wave's scope asked ("the four related gaps we should also do now", #1021 among them). When the direct path gets lazy binding stays open._
 Today `/evaluation` refuses it, while MCP and the batch endpoint carry a `BOOLEAN` one as an unknown (§4; smucclaw/l4-ide#1021, _measured_).
 The rulings point one way.
 T3's table gives `null` the row "an assumed term, **never** the default", and UES reads it as covering every input that is not a `MAYBE`, as TY's W1 says; UES calls extending the placeholder past `BOOLEAN` W1's unbuilt half.

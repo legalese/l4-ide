@@ -1,0 +1,38 @@
+-- `l4 prove` over choice names that are not SMT-LIB simple symbols as they
+-- stand: one with a space, and `red`, which two types share. Each script
+-- tests for these constructors, and cvc5 1.1.2 reads a tester only when it
+-- names the constructor bare.
+DECLARE Colour IS ONE OF red, `pale blue`
+DECLARE Signal IS ONE OF red, amber
+
+GIVEN c IS A Colour
+GIVETH A BOOLEAN
+`is pale` c MEANS
+  CONSIDER c
+  WHEN `pale blue` THEN TRUE
+  OTHERWISE FALSE
+
+GIVEN c IS A Colour
+GIVETH A BOOLEAN
+`is red` c MEANS
+  CONSIDER c
+  WHEN red THEN TRUE
+  OTHERWISE FALSE
+
+GIVEN g IS A Signal
+GIVETH A BOOLEAN
+`stops` g MEANS
+  CONSIDER g
+  WHEN red THEN TRUE
+  OTHERWISE FALSE
+
+§ `Both`
+    GIVEN x IS A Colour
+          y IS A Signal
+
+-- proved: excluded middle, through all three CONSIDERs
+#ASSERT (`is pale` x OR `is red` x) AND (`stops` y OR NOT `stops` y)
+
+-- refuted: nothing ties the signal to the colour; the counterexample's
+-- colour is `pale blue`, read back from its spelled symbol
+#ASSERT `stops` y IMPLIES `is red` x

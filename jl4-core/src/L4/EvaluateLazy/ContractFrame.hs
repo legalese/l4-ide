@@ -3,6 +3,7 @@ module L4.EvaluateLazy.ContractFrame where
 import Base (Text)
 import L4.Evaluate.ValueLazy
 import L4.EvaluateLazy.DeonticStep (DeonticStep, NormKey)
+import L4.Parser.SrcSpan (SrcRange)
 import L4.Syntax
 
 data ContractFrame
@@ -459,6 +460,9 @@ data RBinOp1 = MkRBinOp1
   , clock :: Maybe Rational
     -- ^ the compound's own time, which is the right operand's clock as it
     -- starts, when it was already evaluated as the compound started
+  , rsite :: Maybe SrcRange
+    -- ^ where the compound is in the source, as its operands place it: what
+    -- a join that goes over the open number names ('noteJoin')
   }
   deriving stock Show
 
@@ -466,6 +470,11 @@ data RBinOp2 = MkRBinOp2
   { op :: RBinOp
   , rval1 :: WHNF
   , env :: Environment
+  , scope :: Int
+    -- ^ the application's sibling-check scope ('MkRBinOp1'), which is also
+    -- what the norm log's entry for the compound is found by
+  , rsite :: Maybe SrcRange
+    -- ^ as 'RBinOp1''s
   }
   deriving stock Show
 
@@ -785,5 +794,13 @@ data Lifecycle = MkLifecycle
     --   * under a fork, the member's own.
   , armed    :: Reference
     -- ^ when the obligation was entered.
+  , origin   :: Maybe Reference
+    -- ^ NORM-LOG-SPEC N8: the key, in the norm log writer's origin table
+    -- ('L4.EvaluateLazy.DeonticStep.dlOrigins'), of the norm whose hand-off
+    -- this is and which continuation it hands to; a 'ValNumber'. The norm the
+    -- continuation arms reads it back from its environment at
+    -- 'L4.EvaluateLazy.Machine.armNormKey' and carries it as its parent link.
+    -- Always 'Nothing' unless the writer is on, so a hand-off with the writer
+    -- off binds nothing and pays nothing.
   }
   deriving stock Show

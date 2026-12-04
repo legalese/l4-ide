@@ -43,7 +43,11 @@ GIVETH A DEONTIC Party Action
 - A plain deadline counts from the moment its rule becomes active: from the start time for the first rule, from the event that completed the rule before it for a rule after `HENCE`, and from the moment the rule before it failed (its missed deadline) for a rule after `LEST`, not from the later event that brought the failure to light. Above, the buyer confirms at 10, so the seller must deliver by 15. [When the next clock starts](#when-the-next-clock-starts) has the `LEST` case.
 - To count from something else, anchor the deadline with `OF` ([below](#anchoring-a-deadline-with-of)), or name a date with [`BEFORE`](#before).
 - As events are read, the time left shrinks: after an event at 12, what was `WITHIN 14` from 0 has 2 left.
-- A rule without `WITHIN` has no deadline. It waits for its action however long it takes, and time alone never takes it to `LEST`.
+- A rule without `WITHIN` (or [`BEFORE`](#before)) has no deadline.
+  It waits for its action however long it takes, and time alone never takes it to `LEST`.
+  So a `LEST` on a `MUST`, `DO` or `MAY` with no deadline can never be reached, and `l4 check` and the editor warn about it ([A LEST that can never be reached](../errors/README.md#lint-lest-without-deadline)): add a `WITHIN`, or remove the `LEST`.
+  A `MUST NOT` (or `SHANT`) is not warned about, because its `LEST` follows the forbidden act, deadline or not.
+  Under [`EVERY`](EVERY.md), a `WITHIN` on the `ONCE` or `UPON EACH` line is a deadline too.
 - L4 finds that a deadline has passed when it reads an event, or a `WAITUNTIL` (see [EVENT](EVENT.md)), with a later time. That event only shows that time has moved on: it is offered in turn to the rule that follows, so a late payment that is the first thing recorded can still discharge the `LEST` reparation it was written for.
 
 ### Anchoring a deadline with OF
@@ -192,7 +196,12 @@ An anchored deadline may already be in the past when the obligation is entered �
 
 ### Dates as anchors
 
-A `DATE` anchor is lowered to its serial (what `DATE_SERIAL` computes), so `WITHIN 0 OF (YMD 2026 6 30)` means _by 30 June 2026_ on a trace whose timestamps are date serials — start it `AT (DATE_SERIAL (YMD 2026 6 1))` and stamp its events the same way (`IMPORT daydate` for `YMD`); the one-word spelling of the same deadline is `BEFORE (YMD 2026 6 30)`, [below](#before). Nothing declares which scale a trace is on; what the machine does instead is refuse to lower a date onto a clock that no calendar date has a serial for — an obligation entered when the clock read less than `DATE_SERIAL (YMD 1 1 1)`, 365, which is every trace that starts `AT 0` — naming the edge and the date, rather than counting from a serial in the hundreds of thousands silently, as it did before 2026-09-16. A floating trace that starts at 365 or above is not caught.
+A `DATE` anchor is lowered to its serial (what `DATE_SERIAL` computes), so `WITHIN 0 OF (YMD 2026 6 30)` means _by 30 June 2026_ on a trace that counts in days.
+Start the trace at a date, `AT (YMD 2026 6 1)`, and write each event's time as a date (`IMPORT daydate` for `YMD`): that is a [dated trace](dated-traces.md), which counts in days and prints every instant as a date in text output.
+A trace started `AT (DATE_SERIAL (YMD 2026 6 1))`, with its events stamped the same way, counts on the same day numbers and prints them as numbers.
+The one-word spelling of the same deadline is `BEFORE (YMD 2026 6 30)`, [below](#before).
+A trace that starts at a number does not declare which scale it is on; what the machine does instead is refuse to lower a date onto a clock that no calendar date has a serial for — an obligation entered when the clock read less than `DATE_SERIAL (YMD 1 1 1)`, 365, which is every trace that starts `AT 0` — naming the edge and the date, rather than counting from a serial in the hundreds of thousands silently, as it did before 2026-09-16.
+A number trace that starts at 365 or above is not caught.
 
 ### Where an anchor is refused
 
@@ -238,7 +247,7 @@ Read as days, that boundary is the counting rule most statutes use: **the day yo
 
 Two neighbours of that rule are yours to write, not the language's:
 
-- **"Beginning with" the anchor day** (§ 187(2) BGB, and some contracts) counts the first day too, so fourteen days beginning with day 10 end on day 23: write `WITHIN 13 OF 10`.
+- **"Beginning with" the anchor day** (§ 187(2) BGB, and some contracts) counts the first day too, so fourteen days beginning with day 10 end on day 23: write `WITHIN 13 OF 10`. For a month the same advice goes wrong when the month has no such day (`add months` then uses the month's last day): `add months … MINUS 1` on 31 January 2027 gives 27 February, while a statute that counts a month from its start day (the Commonwealth rule, Cth s 2G, as the commons encoding `au-time-rules.l4` has it: the last day is the day before the corresponding day, or the end of the month if it has none) ends on 28 February, so use the named start-day function instead, such as `the last day of months counted straight to the corresponding day` in `subjects/au/_jurisdiction/library/au-time-rules.l4` in `legalese/commons`: L4 ships none, so copy that file beside your module, as its header says. (Ruled 2 December 2026, Time Units bench card U5.)
 - **Months, month-ends, business days and public holidays** are calendar questions, and the calendar belongs to a library rather than to `WITHIN`: compute the day with the date library and anchor on it (`WITHIN 0 OF <that day>`, or `BEFORE <that date>`). Numbers on their own are just days on the trace's clock.
 
 (Ruled 21 September 2026, EVERY bench card B6.)
@@ -389,7 +398,7 @@ The whole rule, for a `HENCE` or `LEST` on a line of its own after a nested rule
 1. At the column of the nested rule's own clauses, it is the nested rule's.
 2. Otherwise, at the column of the outer rule's clauses, it is the outer rule's, and the nested rule ends.
 3. Otherwise, if it is right of either rule's clauses, it is the nested rule's, even at a column that lines up with nothing.
-4. Otherwise, left of both, it is the outer rule's.
+4. Otherwise, left of both, it is the outer rule's, unless it is also at or left of the column where the definition starts (column 1 inside brackets): then it ends the definition instead of going to the outer rule, as **What is refused** below says.
 
 With rules nested deeper, this is applied one level at a time, from the innermost rule out.
 Rule 1 comes first, so when the nested rule's clauses are at the same column as the outer rule's, a `HENCE` or `LEST` at that column is the nested rule's.
@@ -398,6 +407,17 @@ Brackets end a rule outright, as in `HENCE (PARTY Buyer MUST pay 100 WITHIN 7)`,
 
 **What is refused.** A `HENCE` or `LEST` that belongs to a rule by the steps above, when that rule already has one (a second `LEST`, a second `HENCE`, or a `HENCE` after the `LEST`), is refused with an error that names the rule, rather than given to another rule.
 `HENCE` comes before `LEST`.
+A second `LEST` on a rule's own first line is refused the same way: it belongs to the rule on that line, as above, even when a rule outside still has its `LEST` free.
+A `HENCE` or `LEST` on a line of its own at the column where its definition starts (column 1 inside brackets), or left of both that column and its rule's clauses, with no rule around that definition to take it, belongs to no rule, unless the rule's clause column is that column too, which makes it the rule's.
+It is refused with an error that names the outermost rule above it and says where to write it: at that rule's clauses, and, when what follows that rule's `HENCE` ends with a rule not in brackets, with what follows that `HENCE` in brackets too.
+When the keyword's body is on the next line, the body has to stay right of the keyword, so if the column the error gives is at or right of the body's column, move the body too.
+
+In a few places these refusals name no rule, and the error is a plain "unexpected" one instead; the file is refused all the same.
+For a second `LEST` on a rule's first line, that is when the rule is the right operand of an operator such as `RAND`, `ROR`, `OR`, `AND`, `PLUS` or `EQUALS` (the error is at the operator), the value in `f WITH x IS …` (at the `WITH`), the operand of an operator you defined yourself (at the rule's `PARTY`), or a function's argument written as a bullet (at the bullet).
+That holds inside brackets too: with the whole of a `HENCE` in brackets and the rule a `RAND` operand inside them, not in brackets of its own, the error is at the `RAND`.
+For a `HENCE` or `LEST` at or left of its definition's column, it is when the rule is the right operand of an operator, the operand of an operator you defined yourself, the value in `f WITH x IS …`, or a function's argument; the error is at the keyword.
+When the rule is the value of a `RECORD`, `COMMIT` or `ATTEST`, a definition inside that value included, a `LEST` there gets the same plain error, and a `HENCE` is not refused at all: it is the `RECORD`'s, `COMMIT`'s or `ATTEST`'s own `HENCE`.
+For a keyword at or left of its definition's column, a rule inside another rule's `AFTER`, `WITHIN` or `BEFORE` is not one of these places: the rule outside it names the keyword.
 
 **What is not placed this way.** Only the clauses of the rule a nested rule is written under count, not those of rules further out.
 In a layout where a rule two levels out has its clauses right of the rule one level out, a `HENCE` or `LEST` that lines up with the rule two levels out can stay with the innermost rule, with no error; brackets settle it.
@@ -411,6 +431,12 @@ So a `LEST` written at the outer rule's clauses could become the nested rule's, 
 A contract written that way now reads as its layout shows.
 Some layouts that earlier versions accepted are now refused, by the paragraph above: a second `LEST` or `HENCE`, or a `HENCE` after a `LEST`, written where the column points at a rule that already has one.
 Earlier versions gave such a keyword to another rule, with no error.
+
+**Rulings.** Two of the refusals in **What is refused** were put to Meng as cards on the Clause Layout Rulings page, and are recorded here with their conditions as printed, except that square brackets mark where an internal working name or label was replaced or left out.
+The ruling on card F1 also keeps the first sentence of **What is refused**, the refusal of a keyword whose rule already has that slot used, which came with legalese/l4-ide#825.
+
+- Card F1, Clause Layout Rulings: option A, accepted by Meng on 2026-11-22 at 13:48Z, with no note; conditions as printed: (1) Accepted limit, stated in the PR body and in the page’s “What is refused”: where the nested rule is an infix operator’s right operand (in the fuzz: `ROR`, `RAND`, `OR`, `PLUS`, `AND`, `EQUALS`), the value in `f WITH x IS …`, or under a user-defined infix operator, the refusal is bare and names no rule: at the operator, at `WITH`, or at `PARTY` respectively (18 of the 78 fuzz changes; K1). With the whole `HENCE` body in brackets and an unbracketed `RAND` inside, the bare error moves from the second `LEST` to the `RAND`. (2) A follow-up issue, owner […], to make the refusal survive the parser’s backtracking so those cases name the rule. Not on this branch. (3) Ruling A also keeps #825’s guard (a keyword whose rule’s slot is used is refused, not passed on), which was “[decided by Claude, pending Meng’s review]”; record it with this ruling in `consequences.md`’s “What is refused”, since no spec under `specs/` owns clause layout (a grep for `ownsAt` and #1068 there finds none). (4) On `main` this reaches users only if it is folded into #828 or ported after it lands: […]; https://claude.ai/artifact/E5mW1wi86puTKtE7FPC218 (collection l4-sidedoor-1119).
+- Card F3, Clause Layout Rulings: option A, accepted by Meng on 2026-11-22 at 13:48Z, with no note; conditions as printed: (1) The same commit amends `consequences.md:392`, step 4, so that a keyword at or left of the column where its definition starts ends the definition rather than going to the outer rule, and A’s new sentence keeps the exception the parser has: an earlier clause of that rule at that column makes the keyword the rule’s. The page and the parser then agree. (2) The page sentence A adds, and the PR body, say where the error stays bare, as on `unstable`: measured, when the rule is a `RAND` or `ROR` operand; by the code (A skips the refusal wherever `standAside` is set), also another operator’s operand, a `WITH` value, a function’s argument, and the value of a `RECORD`, `COMMIT` or `ATTEST`. (3) The wording can be tightened in review. Every column the message gives must, when followed, be accepted with the keyword on the rule named, except where the keyword’s body is on the next line and moving the keyword alone breaks its indentation; that exception is stated in the PR body, and “move the body too” goes to the follow-up list. (4) If F3 is ported to `main` (folded into #828: […]), its refusal carries the code #828’s body promises, `parse/unexpected-LEST` or `-HENCE`, or #828’s body is corrected to say `parse/syntax-error`; https://claude.ai/artifact/E5mW1wi86puTKtE7FPC218 (collection l4-sidedoor-1119).
 
 ### When the next clock starts
 
@@ -467,6 +493,37 @@ GIVETH A DEONTIC Party Action
 ```
 
 The payment of 50 does not count; the payment of 150 fulfils the rule. Without `PROVIDED`, the condition is TRUE.
+
+### The time of the event: THE INSTANT
+
+Inside a `PROVIDED`, `THE INSTANT` is the time of the event being checked, a `NUMBER` on the same clock as the times in a `#TRACE`.
+It lets a condition depend on _when_ the act happened, not only on what it was.
+
+```l4
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF `pay invoice` HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Party Action
+`discounted payment` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF THE INSTANT <= 10 THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+
+#TRACE `discounted payment` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 12
+  PARTY Buyer DOES `pay invoice` 100 AT 13
+```
+
+The discounted 80 counts only if it arrives by day 10.
+At day 12 it does not, so the payment of 80 is skipped, and the payment of 100 at day 13 fulfils the rule.
+**Example file:** [the-instant-example.l4](the-instant-example.l4)
+
+What to know about it:
+
+- **It is the event's time, not the obligation's.** The obligation above was entered at 0, and the event came at 12; `THE INSTANT` is 12. For the time the obligation was entered, use `THE ARMING` (see [The anchor words as values](#the-anchor-words-as-values) above).
+- **It is only available inside a `PROVIDED`.** Written anywhere else, at the top level, in a `WHERE` of the rule (a `WHERE` inside the condition itself is part of it, and is fine), in a `HENCE` or `LEST`, as an anchor after `OF`, or in the body of a function, it is a check error that says so, because there is no event there for it to be the time of. To use it in a function, pass it in: `PROVIDED late THE INSTANT`, where `late` takes a number.
+- **It is not `NOW`.** `NOW` is the computer's own clock at the moment the program runs, and so are `TODAY` and `CURRENTTIME`; a `PROVIDED` that reads any of them gets a warning. `THE INSTANT` is a time in the contract's own timeline, so the same trace gives the same answer however and whenever it is run.
 
 ## Action patterns: reference or wildcard
 

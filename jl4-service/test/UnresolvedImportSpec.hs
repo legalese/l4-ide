@@ -211,6 +211,24 @@ spec = describe "a bundle IMPORT that resolves to nothing is logged at WARN" do
           line `shouldSatisfy` hasField "module" "zznope"
         other -> expectationFailure ("expected exactly one such line on restart, got " <> show (length other))
 
+  -- smucclaw/l4-ide#1036: a folder in front of a module name is ignored, and
+  -- since 2026-12-04 the checker warns that it was (import/folder-ignored). A
+  -- warning does not block a deploy, so a flat bundle that relies on the
+  -- folder being ignored still compiles, restarts and resolves the module.
+  -- Passes on the tree before the warning too: it guards that the warning
+  -- stays a warning.
+  describe "an IMPORT with a folder in front of the module name, in a flat bundle" do
+    it "compiles and restarts, and the module resolves" do
+      let sources = Map.fromList
+            [ ("main.l4", importing ["prelude", "`rules/helper`"])
+            , ("helper.l4", Text.unlines ["GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`plus one` n MEANS n PLUS 1"])
+            ]
+      (compiled, compileLog, restarted, restartLog) <- compileThenRestart sources
+      compiled `shouldBe` Right ()
+      restarted `shouldBe` Right ()
+      unresolvedLines compileLog `shouldBe` []
+      unresolvedLines restartLog `shouldBe` []
+
   describe "when every IMPORT resolves (positive control: passes on the unfixed tree too)" do
     it "logs nothing about IMPORTs, on a compile or on a restart" do
       let sources = Map.fromList

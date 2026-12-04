@@ -4,11 +4,12 @@
 
 module Main where
 
-import Control.Monad (unless)
+import Control.Monad (forM, unless)
 import Control.Monad.IO.Class (liftIO)
 import qualified Data.ByteString.Char8 as BS8
 import Data.IORef
-import Data.List (sortOn, isPrefixOf)
+import Data.List (nubBy, sortOn, isPrefixOf)
+import Data.Maybe (catMaybes)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text.Encoding
@@ -27,6 +28,15 @@ import Text.Printf (printf)
 import Development.IDE.Graph.Database (shakeRunDatabase)
 import Language.LSP.Protocol.Types (toNormalizedFilePath, normalizedFilePathToUri, fromNormalizedUri, NormalizedUri)
 import qualified Language.LSP.Protocol.Types as LSP
+-- for 'syncStoreWithDisk', 'listedAsSpelled', 'loadNamed' and 'loadedFileFromDisk'
+import Control.Concurrent.STM (atomically, modifyTVar', readTVarIO)
+import Control.Exception (IOException, try)
+import Data.Int (Int32)
+import qualified Data.Text.Utf16.Rope.Mixed as Rope
+import Language.LSP.VFS (VFS (..), VirtualFile (..))
+import System.Directory (doesFileExist, listDirectory)
+import System.FilePath (takeFileName)
+import qualified L4.Import.ModuleNameCase as ModuleNameCase
 
 import LSP.Logger (makeDefaultStderrRecorder, cmapWithPrio, cfilter, pretty, Recorder, WithPriority(..), Priority(..))
 import L4.TypeCheck.Types (CheckError(..), CheckErrorWithContext(..))
@@ -38,12 +48,14 @@ import qualified LSP.L4.Viz.Ladder as LadderViz
 import qualified LSP.L4.Viz.QueryPlan as LspQueryPlan
 import qualified LSP.L4.Viz.VizExpr as VizExpr
 
-import L4.EvaluateLazy (EvalConfig, resolveEvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyEvalException, prettyAssertionOutcome, prettyReductionOutcome, prettyUndetermined, prettyRefusal, prettyNotes)
+import L4.EvaluateLazy (EvalConfig (..), EvalLimits(..), applyEvalLimits, skipLedgerDisplay, resolveEvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), DatedDisplay (..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, prettyEvalException, prettyAssertionOutcome, prettyReductionOutcome, prettyUndetermined, prettyRefusal, prettyNotes)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
-import L4.TracePolicy (replDefaultPolicy)
+import L4.EvaluateLazy.Exceptions (maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications)
+import L4.TracePolicy (fullTracePolicy, replDefaultPolicy)
 import L4.DirectiveFilter (filterIdeDirectives)
 import qualified L4.Print as Print
+import qualified L4.Evaluate.ValueLazy as Lazy
 import L4.Syntax (Module (..), Resolved, RawName (..), Unique, rawName, rawNameToText, getActual, Name (..), Decide (..), TopDecl (..), Section (..), AppForm (..))
 import L4.Annotation (Anno_(..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
@@ -57,12 +69,58 @@ import qualified L4.Decision.QueryPlan as QP
 data Options = Options
   { files   :: [FilePath]
   , verbose :: Bool
+  , limits  :: EvalLimits
   }
 
 optionsParser :: Parser Options
 optionsParser = Options
   <$> many (strArgument (metavar "FILES..." <> help "L4 files to load"))
   <*> switch (long "verbose" <> short 'v' <> help "Verbose output")
+  <*> limitsParser
+
+-- | The limits on evaluation, with the flags and defaults of the @l4@
+-- commands (ruled by Meng 2026-11-21, extending L2). A copy of
+-- @L4.Cli.Common.evalLimitsParser@, kept in step with it by hand: the REPL
+-- cannot import the @l4@ executable's modules, and the parser is kept out
+-- of the libraries so that no library takes on optparse-applicative.
+-- Here a time or memory stop ends the line that went over, not the session
+-- (decided by Claude 2026-11-21, pending Meng's review: L2 extension, choice 1).
+-- A @:trace@ or @:traceascii@ line has the lower work number of every
+-- evaluation that collects a trace ('maximumTracedClosureApplications'; an
+-- amendment, decided by Claude 2026-11-21, pending Meng's review).
+limitsParser :: Parser EvalLimits
+limitsParser = EvalLimits
+  <$> optional (option countReader
+        ( long "max-open"
+        <> metavar "N|none"
+        <> help ("Stop any one line's evaluation that has more than N obligations open at once, or joins more than N failures into one breach (default "
+                 <> show maximumOpenObligations <> "; none: no limit)")
+        ))
+  <*> optional (option countReader
+        ( long "max-steps"
+        <> metavar "N|none"
+        <> help ("Stop any one line's evaluation that takes more than N steps, counting each function applied and each contract handed the events (default "
+                 <> show maximumClosureApplications <> ", and " <> show maximumTracedClosureApplications <> " for a :trace or :traceascii line, which keeps a record of every step; this sets both, and none removes both)")
+        ))
+  <*> optional (option positiveIntReader
+        ( long "eval-timeout"
+        <> metavar "SECONDS"
+        <> help "Stop any one line's evaluation that runs longer than SECONDS of wall-clock time"
+        ))
+  <*> optional (option positiveIntReader
+        ( long "max-eval-memory-mb"
+        <> metavar "MB"
+        <> help "Stop any one line's evaluation that allocates more than MB megabytes (every byte allocated, not only what is kept)"
+        ))
+  where
+    positiveIntReader = eitherReader \ input -> case reads input of
+      [(n, "")] | n > (0 :: Int) -> Right n
+      _ -> Left ("expected a whole number above 0, got " <> show input)
+    countReader = eitherReader \ case
+      "none" -> Right Nothing
+      input -> case reads input of
+        [(n, "")] | n > (0 :: Int) -> Right (Just n)
+        _ -> Left ("expected a whole number above 0, or none, got " <> show input)
 
 optionsInfo :: ParserInfo Options
 optionsInfo = info (helper <*> optionsParser)
@@ -81,6 +139,7 @@ data ReplState = ReplState
   , evalCounter :: IORef Int       -- Counter for unique evaluation filenames
   , imports    :: IORef [Text]     -- Accumulated IMPORT statements
   , traceSink  :: IORef (Maybe TraceSink)
+  , storeVersion :: IORef Int32    -- The last version 'syncStoreWithDisk' gave a file
   }
 
 data TraceSink = TraceSink
@@ -90,7 +149,7 @@ data TraceSink = TraceSink
 
 main :: IO ()
 main = do
-  -- UTF-8 everywhere, as `l4` does (jl4/app/Main.hs): on Windows the
+  -- UTF-8 everywhere, as `l4` does (jl4/app/L4/Cli/Main.hs): on Windows the
   -- locale encoding is the user's code page, so a trace saved with
   -- :tracefile lost its header. New handles take the locale encoding; the
   -- standard handles were opened before `main` and need setting one by one.
@@ -104,7 +163,9 @@ main = do
   curDir <- getCurrentDirectory
   -- REPL default: enable traces for exploration (TRACE-GRAPHVIZ-ARCHITECTURE.md)
   let tracePolicy = replDefaultPolicy defaultGraphVizOptions
-  evalConfig <- resolveEvalConfig Nothing tracePolicy
+  -- the counts on by default, and the flags; no run stop, so a stop ends
+  -- only the line that went over (each line is evaluated as its own module)
+  evalConfig <- skipLedgerDisplay . applyEvalLimits opts.limits <$> resolveEvalConfig Nothing tracePolicy
   baseRecorder <- cmapWithPrio pretty <$> makeDefaultStderrRecorder Nothing
   let recorder = if opts.verbose
                  then baseRecorder
@@ -124,6 +185,7 @@ main = do
   -- Create mutable list for accumulated imports
   importsRef <- newIORef ([] :: [Text])
   traceSinkRef <- newIORef Nothing
+  storeVersionRef <- newIORef (0 :: Int32)
 
   let replState = ReplState
         { ideState = state
@@ -134,6 +196,7 @@ main = do
         , evalCounter = counter
         , imports = importsRef
         , traceSink = traceSinkRef
+        , storeVersion = storeVersionRef
         }
 
   -- If files provided, load them first
@@ -229,19 +292,191 @@ runRepl replState = do
             then say "Goodbye!"
             else loop readInput say newState
 
+-- | @:load@ and @:l@: load the file named. When there is no file of that name
+-- the REPL says so, and the file loaded before stays loaded (smucclaw/l4-ide#1099;
+-- decided by Claude 2026-11-25, pending Meng's review). It used to end the
+-- session.
+loadNamed :: ReplState -> Text -> IO (Text, ReplState, Bool)
+loadNamed st name = do
+  absPath <- makeAbsolute (Text.unpack (Text.strip name))
+  exists <- doesFileExist absPath
+  if not exists
+    then pure ("Error: " <> noFile absPath, st, False)
+    else do
+      let newState = st { loadedFile = Just absPath }
+      result <- loadFile newState absPath
+      case result of
+        Left err -> pure ("Error: " <> err, newState, False)
+        Right _ -> pure ("Loaded: " <> Text.pack absPath, newState, False)
+
+-- | What the REPL says of a file it was asked to load that is not there, at
+-- start-up, @:load@, @:reload@ and @:reset@ alike (decided by Claude
+-- 2026-11-25, pending Meng's review).
+noFile :: FilePath -> Text
+noFile fp = "there is no file " <> Text.pack fp
+
+-- | The loaded file's text from disk, for a line to be read against when the
+-- store holds no copy of it, or nothing when it cannot be read: the file was
+-- deleted since it was loaded, or was never there. Reading it used to end the
+-- session (smucclaw/l4-ide#1099).
+loadedFileFromDisk :: FilePath -> IO Text
+loadedFileFromDisk fp = either (\ (_ :: IOException) -> "") id <$> try (Text.IO.readFile fp)
+
+-- | Read the file @loaded@ into the store, and read again every file the store
+-- has read from disk before, so that what is checked next is what is on disk
+-- now (smucclaw/l4-ide#1099). @:load@, @:reload@ and @:reset@ do this, through
+-- 'loadFile', before they check the file; a line of the REPL does not.
+--
+-- The store keeps the text of each file it has read in its virtual file system:
+-- the file loaded here, and every module it imports, directly or not, which the
+-- rules put there the first time they read it (@GetLexTokens@ in
+-- "LSP.L4.Rules"). Whether a file there has changed is read from the version of
+-- its entry alone (@GetModificationTime@, an early cutoff, in
+-- "LSP.Core.FileStore"), and 'Shake.addVirtualFile' gives every entry version
+-- 0, so a new text put there under the old version is never looked at, and
+-- every result built from the old text stands. So here:
+--
+-- * an entry whose text is not the file's is given the file's text, under a
+--   version that no entry has had before in this session, so that the cutoff
+--   cannot mistake it for an older entry for the same file;
+-- * an entry whose text is the file's is left as it is, version and all, so
+--   that the store sees no change in that file;
+-- * an entry whose file cannot be read is dropped, so that the rules look for
+--   the file again and report what they find. The REPL's own module for each
+--   line, which is not on disk, goes the same way, as nothing reads it again.
+--   So does a module whose folder no longer lists it under the capitals it was
+--   found by ('listedAsSpelled'), though it can still be read under them.
+syncStoreWithDisk :: ReplState -> LSP.NormalizedFilePath -> IO ()
+syncStoreWithDisk st loaded = do
+  let var = st.ideState.shakeExtras.vfsVar
+      loadedUri = normalizedFilePathToUri loaded
+  VFS entries <- readTVarIO var
+  let held = [ (uri, nfp, Just vf) | (uri, vf) <- MapStrict.toList entries, Just nfp <- [LSP.uriToNormalizedFilePath uri] ]
+      toRead
+        | MapStrict.member loadedUri entries = held
+        | otherwise = (loadedUri, loaded, Nothing) : held
+  changes <- traverse readAgain toRead
+  atomically $ modifyTVar' var \(VFS m) ->
+    VFS (foldr (\(uri, entry) -> MapStrict.alter (const entry) uri) m [ c | Just c <- changes ])
+  where
+    readAgain (uri, nfp, old) = do
+      let path = LSP.fromNormalizedFilePath nfp
+      onDisk <- try (Text.IO.readFile path)
+      listed <- if uri == normalizedFilePathToUri loaded then pure True else listedAsSpelled path
+      case (onDisk, old) of
+        (Left (_ :: IOException), _) -> pure (Just (uri, Nothing))
+        _ | not listed -> pure (Just (uri, Nothing))
+        (Right text, Just (VirtualFile _ _ rope)) | text == Rope.toText rope -> pure Nothing
+        (Right text, _) -> do
+          version <- atomicModifyIORef' st.storeVersion (\n -> (n + 1, n + 1))
+          pure (Just (uri, Just (VirtualFile version 0 (Rope.fromText text))))
+
+-- | Whether the folder of @path@ lists its file under the capitals @path@ has.
+-- On a disk that ignores capitals, as macOS and Windows disks do by default, a
+-- file renamed from @lib.l4@ to @Lib.l4@ can still be read as @lib.l4@, but an
+-- @IMPORT lib@ no longer finds it: the import ladder asks the folder's listing
+-- too ('ModuleNameCase.classifyEntry', in "LSP.L4.Rules"), and this asks it
+-- the same way. A name the folder lists in another Unicode form, as HFS+ does,
+-- still counts as listed, and so does a folder that cannot be listed.
+listedAsSpelled :: FilePath -> IO Bool
+listedAsSpelled path = do
+  listing <- try (listDirectory (takeDirectory path))
+  pure $ case listing of
+    Left (_ :: IOException) -> True
+    Right entries -> case ModuleNameCase.classifyEntry entries (takeFileName path) of
+      ModuleNameCase.CaseVariantEntries _ -> False
+      _ -> True
+
 -- | Load a file and trigger type checking
 loadFile :: ReplState -> FilePath -> IO (Either Text ())
 loadFile st fp = do
   let nfp = toNormalizedFilePath fp
       uri = normalizedFilePathToUri nfp
-  -- Add file to virtual file store
-  _ <- shakeRunDatabase st.ideState.shakeDb [Shake.addVirtualFileFromFS nfp]
+  -- Read the file into the store, and every file the store has read before
+  -- again, from disk (smucclaw/l4-ide#1099)
+  syncStoreWithDisk st nfp
+  -- A file that is not there is said to be gone, not to have failed its check
+  exists <- doesFileExist fp
+  if exists then checkLoadedFile st uri else pure (Left (noFile fp))
+
+-- | Check the file just read into the store, for 'loadFile'
+checkLoadedFile :: ReplState -> NormalizedUri -> IO (Either Text ())
+checkLoadedFile st uri = do
   -- Trigger type check
   [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck uri]
   case mtc of
+    Just tc | tc.success, not tc.importsOk -> Left <$> fileImportsHaveErrors st uri
     Just tc | tc.success -> pure (Right ())
     Just _tc -> pure (Left "Type checking failed (see diagnostics above)")
     Nothing -> pure (Left "Failed to type check file")
+
+-- | What the REPL says, on loading a file and instead of evaluating a line, when
+-- a module the file imports, directly or not, has errors: nothing is evaluated
+-- then, as nothing is in a file with errors of its own (smucclaw/l4-ide#1025,
+-- 'Rules.evaluable'). It names the module, or modules, and what is wrong with
+-- each, and for one that @:import@ added, says that @:reset@ removes it
+-- (decided by Claude 2026-11-25, pending Meng's review).
+fileImportsHaveErrors :: ReplState -> NormalizedUri -> IO Text
+fileImportsHaveErrors st uri = brokenImports st uri >>= \case
+  [] -> pure importsHaveErrors
+  broken -> pure $
+    "This file imports " <> describeBroken (map snd broken) <> ", so nothing is evaluated; `l4 check` on the file shows the errors."
+
+-- | The same, for a line of the REPL whose own imports have errors. When the
+-- loaded file is evaluable, a broken module came in through @:import@: the
+-- line's file begins with what @:import@ added, one IMPORT a line, so an
+-- import written on one of those lines is one that @:import@ added.
+lineImportsHaveErrors :: ReplState -> FilePath -> NormalizedUri -> IO Text
+lineImportsHaveErrors st contextFile lineUri = do
+  let contextUri = normalizedFilePathToUri (toNormalizedFilePath contextFile)
+  [mTc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck contextUri]
+  case mTc of
+    Just tc | Rules.evaluable tc -> do
+      added <- length <$> readIORef st.imports
+      broken <- brokenImports st lineUri
+      let fromImport imp = maybe False (\r -> r.start.line <= added) imp.importRange
+      pure $ case [b | (imp, b) <- broken, fromImport imp] of
+        [] -> importsHaveErrors
+        fromImports ->
+          "`:import` added " <> describeBroken fromImports <> ", so nothing is evaluated;"
+            <> " `:imports` lists what `:import` added, and `:reset` removes it."
+    _ -> fileImportsHaveErrors st contextUri
+
+-- | The modules a file imports directly that stop it being evaluated, each with
+-- its name and what is wrong with it, as the error on its IMPORT says.
+brokenImports :: ReplState -> NormalizedUri -> IO [(Rules.ImportResult, (Text, Text))]
+brokenImports st uri = do
+  [found] <- shakeRunDatabase st.ideState.shakeDb [problems]
+  pure (nubBy (\a b -> snd a == snd b) found)
+  where
+    problems = do
+      deps <- maybe [] id <$> Shake.use Rules.GetTypeCheckDependencies uri
+      fmap catMaybes $ forM deps \(imp, mTc) ->
+        fmap (\why -> (imp, (rawNameToText (rawName imp.importName), why))) <$> problem imp mTc
+    problem imp = \case
+      Nothing -> Just . maybe "could not be checked" ringWords <$> Rules.firstImportCycleFrom imp.moduleUri
+      Just tc
+        | not tc.success -> pure (Just "has errors")
+        | not tc.importsOk -> pure (Just "imports a module with errors")
+        | otherwise -> pure Nothing
+    -- as the IMPORT's own error names a ring: by its files, the first repeated
+    -- at the end
+    ringWords ring = "is in a ring of imports: " <> Text.intercalate " -> " (map fileName ring)
+    fileName u = Text.takeWhileEnd (/= '/') (fromNormalizedUri u).getUri
+
+-- | The modules, each with what is wrong with it, as a list in words.
+describeBroken :: [(Text, Text)] -> Text
+describeBroken = inWords . map (\(name, why) -> "`" <> name <> "`, which " <> why)
+  where
+    inWords = \case
+      [] -> ""
+      [one] -> one
+      [one, two] -> one <> ", and " <> two
+      one : rest -> one <> ", " <> inWords rest
+
+-- | The words for when no module can be named.
+importsHaveErrors :: Text
+importsHaveErrors = "A module this file imports has errors, so nothing is evaluated; `l4 check` on the file shows them."
 
 -- | Say that the REPL's in-memory file @replNfp@ stands in for the loaded file
 -- @contextFile@, whose text it copies, so that an IMPORT of the loaded file's own
@@ -292,22 +527,8 @@ processInput st input
       let arg = Text.strip $ Text.drop (Text.length (":tracefile " :: Text)) stripped
       msg <- configureTraceSink st arg
       pure (msg, st, False)
-  | ":load " `Text.isPrefixOf` stripped = do
-      let fp = Text.unpack $ Text.strip $ Text.drop 6 stripped
-      absPath <- makeAbsolute fp
-      let newState = st { loadedFile = Just absPath }
-      result <- loadFile newState absPath
-      case result of
-        Left err -> pure ("Error: " <> err, newState, False)
-        Right _ -> pure ("Loaded: " <> Text.pack absPath, newState, False)
-  | ":l " `Text.isPrefixOf` stripped = do
-      let fp = Text.unpack $ Text.strip $ Text.drop 3 stripped
-      absPath <- makeAbsolute fp
-      let newState = st { loadedFile = Just absPath }
-      result <- loadFile newState absPath
-      case result of
-        Left err -> pure ("Error: " <> err, newState, False)
-        Right _ -> pure ("Loaded: " <> Text.pack absPath, newState, False)
+  | ":load " `Text.isPrefixOf` stripped = loadNamed st (Text.drop 6 stripped)
+  | ":l " `Text.isPrefixOf` stripped = loadNamed st (Text.drop 3 stripped)
   | ":reload" `Text.isPrefixOf` stripped || ":r" == stripped = do
       case st.loadedFile of
         Nothing -> pure ("No file loaded", st, False)
@@ -614,6 +835,28 @@ getImportPreamble st = do
          then ""
          else Text.unlines currentImports <> "\n"
 
+-- | A line of the REPL is not evaluated while the loaded file is not, because a
+-- module it imports has errors. The line's own check is not enough to say so:
+-- the line's file is written to the directory the REPL was started in, where
+-- the loaded file's IMPORTs may find no module, and an IMPORT that finds no
+-- module does not stop evaluation. A loaded file with errors of its own, and
+-- no import with errors, is left to the line's check, which reports them,
+-- since the line's file holds the loaded file's text. One with an import
+-- with errors as well is refused: a file on a ring of imports is one, and
+-- its only error may be the one on its IMPORT, which the line's file, so
+-- placed, does not have.
+loadedFileRefusal :: ReplState -> FilePath -> IO (Maybe Text)
+loadedFileRefusal st contextFile = do
+  let contextUri = normalizedFilePathToUri (toNormalizedFilePath contextFile)
+  [mTc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck contextUri]
+  case mTc of
+    Just tc
+      | Rules.evaluable tc -> pure Nothing
+      | otherwise -> Just <$> fileImportsHaveErrors st contextUri
+    Nothing -> brokenImports st contextUri >>= \case
+      [] -> pure Nothing
+      _ -> Just <$> fileImportsHaveErrors st contextUri
+
 -- | Evaluate an expression in the context of a loaded file
 evalExpression :: ReplState -> FilePath -> Text -> IO Text
 evalExpression st contextFile exprText = do
@@ -640,7 +883,7 @@ evalExpression st contextFile exprText = do
       mContent <- Shake.getVirtualFileText st.ideState contextUri
       case mContent of
         Just content -> pure content
-        Nothing -> Text.IO.readFile contextFile
+        Nothing -> loadedFileFromDisk contextFile
   let replContent = importPreamble <> originalContent <> "\n\n-- REPL expression " <> Text.pack (show evalNum) <> "\n" <> actualExpr <> "\n"
   
   -- Create a unique virtual file for REPL evaluation
@@ -654,12 +897,15 @@ evalExpression st contextFile exprText = do
 
   -- Type check and evaluate
   [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck replUri]
+  refusal <- loadedFileRefusal st contextFile
   case mtc of
+    _ | Just why <- refusal -> pure why
     Nothing -> pure "Failed to type check expression"
     Just tc | not tc.success -> do
       -- Extract error messages
       let errors = tc.infos
       pure $ "Type error:\n" <> Text.unlines (map (Text.pack . show) $ take 3 errors)
+    Just tc | not tc.importsOk -> lineImportsHaveErrors st contextFile replUri
     Just _tc -> do
       -- Get evaluation results
       [meval] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.EvaluateLazy replUri]
@@ -693,11 +939,13 @@ configureTraceSink st argInput = do
 formatResults :: [EvalDirectiveResult] -> Text
 formatResults results = Text.unlines $ map formatResult results
 
--- The run's notes (an early act, R-X6; an empty window) follow the value,
--- one @NOTE:@ line each, as they do in every other renderer; nothing when
--- there are none.
+-- The run's notes (an early act, R-X6; an empty window) and the @TYPICALLY@
+-- defaults it took (W11) follow the value, one @NOTE:@ line each, as they do in
+-- every other renderer; nothing when there are none. The REPL collects a trace
+-- for every directive and shows none here, so it says every default, as for a
+-- directive with no trace ('defaultNotes' leaves out the ones a trace shows).
 formatResult :: EvalDirectiveResult -> Text
-formatResult (MkEvalDirectiveResult _range res _trace _ledger ns _) = (<> prettyNotes ns) case res of
+formatResult (MkEvalDirectiveResult _range res _trace _ledger ns presumed _ dated) = (<> prettyNotes (ns <> defaultNotes Nothing presumed)) case res of
   Assertion Holds            -> "True (assertion passed)"
   Assertion Fails            -> "False (assertion failed)"
   Assertion a@(FailsBecause _) -> "False (" <> prettyAssertionOutcome a <> ")"
@@ -706,7 +954,7 @@ formatResult (MkEvalDirectiveResult _range res _trace _ledger ns _) = (<> pretty
   Assertion a@(Errored _)    -> "Error: " <> prettyAssertionOutcome a
   -- as the Stuck it used to be (UNKNOWN-EVALUATION-SPEC §4.7.4)
   Assertion a@(Undetermined _) -> "Error: " <> prettyAssertionOutcome a
-  Reduction (Reduced nf)     -> Print.prettyLayout nf
+  Reduction (Reduced nf)     -> datedLayout dated nf
   Reduction (ReducedRefused r) -> refusedReply r
   Reduction (ReducedErrored err) -> "Error: " <> Text.unlines (prettyEvalException err)
   Reduction o@(ReducedUndetermined _) -> "Error: " <> prettyReductionOutcome o
@@ -742,7 +990,7 @@ evalWithTrace st contextFile exprText = do
       mContent <- Shake.getVirtualFileText st.ideState contextUri
       case mContent of
         Just content -> pure content
-        Nothing -> Text.IO.readFile contextFile
+        Nothing -> loadedFileFromDisk contextFile
   
   let replContent = importPreamble <> originalContent <> "\n\n-- REPL trace " <> Text.pack (show evalNum) <> "\n" <> actualExpr <> "\n"
   
@@ -756,14 +1004,17 @@ evalWithTrace st contextFile exprText = do
   
   -- Type check and evaluate
   [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck replUri]
+  refusal <- loadedFileRefusal st contextFile
   case mtc of
+    _ | Just why <- refusal -> pure why
     Nothing -> pure "Failed to type check expression"
     Just tc | not tc.success -> do
       let errors = tc.infos
       pure $ "Type error:\n" <> Text.unlines (map (Text.pack . show) $ take 3 errors)
+    Just tc | not tc.importsOk -> lineImportsHaveErrors st contextFile replUri
     Just tc -> do
       -- Get evaluation results WITH trace
-      [meval] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.EvaluateLazy replUri]
+      meval <- traceLine st replUri tc
       case meval of
         Nothing -> pure "Evaluation failed"
         Just [] -> pure "(no result)"
@@ -792,7 +1043,7 @@ evalWithTraceAscii st contextFile exprText = do
       mContent <- Shake.getVirtualFileText st.ideState contextUri
       case mContent of
         Just content -> pure content
-        Nothing -> Text.IO.readFile contextFile
+        Nothing -> loadedFileFromDisk contextFile
 
   let replContent = importPreamble <> originalContent <> "\n\n-- REPL trace " <> Text.pack (show evalNum) <> "\n" <> actualExpr <> "\n"
 
@@ -806,25 +1057,49 @@ evalWithTraceAscii st contextFile exprText = do
 
   -- Type check and evaluate
   [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck replUri]
+  refusal <- loadedFileRefusal st contextFile
   case mtc of
+    _ | Just why <- refusal -> pure why
     Nothing -> pure "Failed to type check expression"
     Just tc | not tc.success -> do
       let errors = tc.infos
       pure $ "Type error:\n" <> Text.unlines (map (Text.pack . show) $ take 3 errors)
-    Just _tc -> do
+    Just tc | not tc.importsOk -> lineImportsHaveErrors st contextFile replUri
+    Just tc -> do
       -- Get evaluation results WITH trace
-      [meval] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.EvaluateLazy replUri]
+      meval <- traceLine st replUri tc
       case meval of
         Nothing -> pure "Evaluation failed"
         Just [] -> pure "(no result)"
         Just results -> pure $ formatAsciiTraceResults results
+
+-- | A @:trace@ or @:traceascii@ line's results, with every directive in it
+-- traced ('fullTracePolicy'): a plain line collects no trace for its @#EVAL@
+-- ('replDefaultPolicy'), so the line is evaluated again, outside the rule's
+-- cache, under the REPL's configuration with that policy. A line written as
+-- @#EVAL@ or @#ASSERT@ then shows its trace, and an @#ASSERT@ its outcome,
+-- as they did before 2026-11-21 (decided by Claude 2026-11-21, pending Meng's review). A traced directive has the
+-- traced work number ('withTracedWorkNumber'), whichever way it is written.
+traceLine :: ReplState -> NormalizedUri -> Rules.TypeCheckResult -> IO (Maybe [EvalDirectiveResult])
+traceLine st uri tc = do
+  let traced = st.evalConfig {tracePolicy = fullTracePolicy defaultGraphVizOptions}
+  [r] <- shakeRunDatabase st.ideState.shakeDb
+    [ Shake.use Rules.GetImports uri >>= traverse \ imports -> snd <$> Rules.evaluateOn traced imports tc ]
+  pure r
+
+-- | A value as the REPL prints it; a dated trace's residual from the copy its
+-- result carries, its deadlines as dates (Time Units U4), as @l4 run@ prints it.
+datedLayout :: Maybe DatedDisplay -> Lazy.NF -> Text
+datedLayout dated nf = case dated of
+  Just MkDatedDisplay {displayResidual = Just shown} -> Print.prettyDatedNF shown
+  _ -> Print.prettyLayout nf
 
 -- | Format evaluation results showing ASCII trace
 formatAsciiTraceResults :: [EvalDirectiveResult] -> Text
 formatAsciiTraceResults results = Text.unlines $ map formatAsciiTraceResult results
 
 formatAsciiTraceResult :: EvalDirectiveResult -> Text
-formatAsciiTraceResult (MkEvalDirectiveResult _range res mtrace _ledger _notes _) =
+formatAsciiTraceResult (MkEvalDirectiveResult _range res mtrace _ledger _notes _ _ dated) =
   let resultText = case res of
         Assertion Holds              -> "Result: True (assertion passed)"
         Assertion Fails              -> "Result: False (assertion failed)"
@@ -832,7 +1107,7 @@ formatAsciiTraceResult (MkEvalDirectiveResult _range res mtrace _ledger _notes _
         Assertion (Refused r)        -> refusedReply r
         Assertion a@(Errored _)      -> "Error: " <> prettyAssertionOutcome a
         Assertion a@(Undetermined _) -> "Error: " <> prettyAssertionOutcome a
-        Reduction (Reduced nf)         -> "Result: " <> Print.prettyLayout nf
+        Reduction (Reduced nf)         -> "Result: " <> datedLayout dated nf
         Reduction (ReducedRefused r)   -> refusedReply r
         Reduction (ReducedErrored err) -> "Error: " <> Text.unlines (prettyEvalException err)
         Reduction o@(ReducedUndetermined _) -> "Error: " <> prettyReductionOutcome o
@@ -851,12 +1126,12 @@ formatTraceResults st exprText actualExpr mModule results = do
       pure $ Text.unlines messages
 
 formatTraceResult :: Module Resolved -> EvalDirectiveResult -> Text
-formatTraceResult mModule (MkEvalDirectiveResult _range _res mtrace _ledger _notes _) = case mtrace of
+formatTraceResult mModule (MkEvalDirectiveResult _range _res mtrace _ledger _notes _ _ _) = case mtrace of
   Nothing -> "(no trace available)"
   Just tr -> GraphViz.traceToGraphViz GraphViz.defaultGraphVizOptions (Just mModule) tr
 
 saveTraceResult :: ReplState -> Text -> Text -> Module Resolved -> TraceSink -> EvalDirectiveResult -> IO Text
-saveTraceResult st exprText actualExpr mModule sink result@(MkEvalDirectiveResult _ _ mtrace _ledger _notes _) =
+saveTraceResult st exprText actualExpr mModule sink result@(MkEvalDirectiveResult _ _ mtrace _ledger _notes _ _ _) =
   case mtrace of
     Nothing -> pure "(no trace available)"
     Just tr -> do
@@ -906,7 +1181,7 @@ inlineSingleLine txt =
        else Text.intercalate " " nonEmpty
 
 summarizeEvalResult :: EvalDirectiveResult -> Text
-summarizeEvalResult (MkEvalDirectiveResult _range res _trace _ledger _notes _) = case res of
+summarizeEvalResult (MkEvalDirectiveResult _range res _trace _ledger _notes _ _ _) = case res of
   Assertion Holds              -> "True (assertion passed)"
   Assertion Fails              -> "False (assertion failed)"
   Assertion a@(FailsBecause _) -> "False (" <> prettyAssertionOutcome a <> ")"
@@ -1031,7 +1306,7 @@ getExpressionType st contextFile exprText = do
       mContent <- Shake.getVirtualFileText st.ideState contextUri
       case mContent of
         Just content -> pure content
-        Nothing -> Text.IO.readFile contextFile
+        Nothing -> loadedFileFromDisk contextFile
   -- Build the virtual file content with #CHECK directive
   let replContent = importPreamble <> originalContent <> "\n\n-- REPL type query " <> Text.pack (show evalNum) <> "\n#CHECK " <> exprText <> "\n"
   
@@ -1071,8 +1346,11 @@ helpText = Text.unlines
   , "File management:"
   , "  :load <file>       Load an L4 file"
   , "  :l <file>          Short for :load"
-  , "  :reload, :r        Reload the current file"
-  , "  :reset             Reset REPL (clear imports, reload file)"
+  , "  :reload, :r        Load the current file again"
+  , "  :reset             Remove what :import added, and load the current file again"
+  , "  These three read the file again from disk, and every module it or :import"
+  , "  brings in, so an edit saved since is seen. Until then, a line answers from"
+  , "  the files as the REPL last read them, so :reload after an edit."
   , ""
   , "Inspection:"
   , "  :decides           List DECIDE declarations in the loaded file"

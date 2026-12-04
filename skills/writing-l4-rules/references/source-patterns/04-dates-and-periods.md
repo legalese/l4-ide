@@ -86,7 +86,7 @@ building the comparison (and the `Date` month-subtraction footgun, which `YMD` d
 
 > `s 18(5) — "Nothing in this section shall affect any law by which special provision is made regarding the estates of persons of a particular religion or race."`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:1600`
+> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:1601`
 
 **It is doing** leaving some other law, or some accrued right, untouched. It is the mechanism by
 which the law itself reaches a period or a class that the rule in front of you does not cover.
@@ -111,7 +111,7 @@ GIVETH A BOOLEAN
 Name the decision for the **saving**, not for the outcome. A validating provision ("a grant is not
 invalid where …") encoded under a name about validity invites exactly the opposite reading of its
 own `FALSE`; the corpus renamed one for that reason
-(`probate-administration-act.l4:2251-2270`).
+(`probate-administration-act.l4:2252-2271`).
 
 **And state the width you did not encode.** s 18(5) does not say which law makes the special
 provision, and the class is not enumerable — so what is encoded is the narrow case in evidence and
@@ -134,13 +134,19 @@ for `UNLESS` and named defeaters, which is the same move at limb scale.
 > `s 28(1) — "Upon the grant of any probate or letters of administration, the grantee shall take an oath in the prescribed form …"`, encoded with `WITHIN 14`
 >
 > — the shape at [entry 2.1](02-conditions-and-logic.md#e2-1), from
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2715`
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2716`
 
 **It is doing** fixing a period, in a unit — days, months, business days — that the statute states
 and L4 does not record. `WITHIN` takes a bare `NUMBER` on the same nameless timeline as the `AT`
 timestamps in a `#TRACE`. Nothing in the language, the type-checker or the output says that your
 `14` means days; if a later section says "within 3 months" and you write `WITHIN 3`, the two rules
 are silently on different scales and nothing will tell you.
+A `#TRACE` that starts at a date, `AT (YMD 2026 6 1)` with each event stamped by a date, does fix
+the trace's scale: it counts calendar days, so `WITHIN 14` traced there runs fourteen days, and
+every instant it prints in text output is a date (`doc/reference/regulative/dated-traces.md`; the
+JSON outputs and `l4 explore` print day numbers). The rule itself
+still records no unit, and the same rule traced from `AT 0` counts nameless units again, so the
+comment below is still owed.
 
 **Write** the number, and put the unit where a reader will meet it: in the comment carrying the
 verbatim words, and in the `BECAUSE` string, which is the one part of the deontic that reaches an
@@ -708,10 +714,14 @@ and `YMD`, the bounds-checked constructor, refuses it outright:
 
 ```text
 DATE OF 1, 1, 2025
-`YMD refused an out-of-range month or day`
+The model refuses to answer:
+  YMD refused an out-of-range month or day
 ```
 
-_(Probe `q15c-months-back.l4`, exit 0. January 2025, not September 2024.)_ Go backwards by adding to
+_(Probe `q15c-months-back.l4`, exit 0. January 2025, not September 2024.)_
+The refusal text above is the `dev` build's, measured 2026-11-28.
+`main` builds 109 and 112 refuse too, with `YMD: the month is not a whole number from 1 to 12` for this case, and build 98 has no `YMD`.
+Go backwards by adding to
 the **earlier** date and comparing, or by decrementing the year, which can never produce a month of
 zero.
 

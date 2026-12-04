@@ -12,6 +12,7 @@ Its batch behaviour is W2/W3's (#539): the TYPICALLY spec's §2 census, measured
 The one census row re-run here is p4, a `DECLARE` field default refused at construction, which still holds.
 The construction probes also ran on a binary built from the `#551` branch (`feat/typically-w4w5`: W4 and W5, a default applied at a named call and at a record construction), copied 2026-10-09 05:19 and deleted after the probes.
 `JL4_LIBRARY_PATH` was unset throughout, so each binary used its embedded prelude.
+(2026-11-18: the three `*-hard.json` transcripts below that end a null's refusal with "or leave it out to use the default" are records of what that binary printed. A build after 2026-11-18 prints, under hard, "supply a value (leaving it out is refused too, because presumption is hard)"; soft is unchanged.)
 Every probe file is in Appendix A and every raw output in Appendix B, modulo trailing whitespace.
 
 **Owning documents.** `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md` (T1, T3, T4, T6; D7.3 as restated in its §1.1), `IMPLICIT-PROPS-DESIGN.md` §11.5 (R8), `SURFACE-SUGAR-CLUSTER-2026-09.md` (D7.3), `UNKNOWN-EVALUATION-SPEC.md`, and `UNKNOWNS-BACKEND-CONTRACT.md` (the newer per-backend survey of `TYPICALLY`).
@@ -101,7 +102,7 @@ With `is adult` omitted the check's FALSE rests on the presumption and says so (
 `l4 run` has no `--presumption` flag (`l4 run --help`), and `EvalConfig.requestRecord` is `Nothing` for `#EVAL` and `l4 run`.
 T4b says the switch reaches only what a request can supply.
 So Meng's "under hard evaluation the instantiation would error that `is_adult` is a required field" has no instrument on either binary: today's refuses the construction in every mode, because no field default is applied at a `WITH` at all, and #551's fills it in every mode.
-Neither has a mode; #551's documentation says a `WITH` fill is listed under `presumed` when the mode is hard, so there it is reported, not withheld.
+Neither has a mode; the TYPICALLY documentation says a `WITH` fill is listed under `presumed` in either mode, so there it is reported, not withheld.
 
 ### 2.6 The footgun, measured: `tmtowtdi.l4`
 
@@ -207,7 +208,7 @@ Guard 1 is the `asserted` list in the envelope; Guard 2 is that the exported fun
 - A node must be named to be addressable; a subexpression an author wants assertable gets a `WHERE` or sibling definition.
 - Building it touches the ladder, the service and the envelope, so it goes on a bench, not in a slice.
 
-Why default-open: it is what the ladder already does, where a value on a folded group overrides its children (`ts-shared/ladder-core/src/layout.ts:1033–1040`); for abduction it is a policy rather than a given, since abducibles are declared, and L4's Blawx export today declares only inputs abducible (`jl4-core/test/BlawxAssumeSpec.hs:159–168`), so default-open there means emitting `#abducible` for every named node not marked; and the opt-out makes the author state that a node is a conclusion.
+Why default-open: it is what the ladder already does, where a value on a folded group overrides its children (`ts-shared/ladder-core/src/layout.ts:1053–1060`); for abduction it is a policy rather than a given, since abducibles are declared, and L4's Blawx export today declares only inputs abducible (`jl4-core/test/BlawxAssumeSpec.hs:159–168`), so default-open there means emitting `#abducible` for every named node not marked; and the opt-out makes the author state that a node is a conclusion.
 Its silent failure, a conclusion left unmarked, is made visible by the `asserted` list.
 
 ## 8. How the design projects to each export (reasoned 2026-10-09; _census_ rows are from the TYPICALLY spec §2, measured 2026-10-01, or from `UNKNOWNS-BACKEND-CONTRACT.md` §6, 2026-10-08, as marked)

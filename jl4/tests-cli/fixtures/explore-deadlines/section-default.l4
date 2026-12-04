@@ -1,0 +1,69 @@
+-- Card S1 (Explore Deadline Rulings) of legalese/l4-ide#881, option B (ruled by Meng 2026-11-29):
+-- no WITH in this file names a section GIVEN, so nothing supplies one, and a
+-- run reads each at its TYPICALLY default. So do l4 explore and l4 lts: the
+-- deadline of `the plain deal` is 30 and that of `anchored plain` is 35, which
+-- the #TRACEs below bear out (a pay at the deadline is FULFILLED, one a tick
+-- later is BREACHED). A deadline that reaches the GIVEN through a rule
+-- (`through a rule`), or a GIVEN with no default (`unset`), is still not
+-- worked out: explore-deadlines/section-given.l4 is the file in which a WITH
+-- supplies one.
+
+DECLARE Actor IS ONE OF Alice
+DECLARE Act IS ONE OF pay
+
+GIVETH A DEONTIC Actor Act
+`the plain deal` MEANS `the duty`
+
+GIVETH A DEONTIC Actor Act
+`anchored plain` MEANS `the anchored duty`
+
+GIVETH A DEONTIC Actor Act
+`through a rule` MEANS `the reader duty`
+
+GIVETH A DEONTIC Actor Act
+`unset` MEANS `the unset duty`
+
+§ `Terms`
+    GIVEN `the period` IS A NUMBER TYPICALLY 30
+
+GIVETH A DEONTIC Actor Act
+`the duty` MEANS PARTY Alice MUST pay WITHIN `the period` LEST BREACH BY Alice BECAUSE "late"
+
+§ `Anchored terms`
+    GIVEN `the start` IS A NUMBER TYPICALLY 30
+
+GIVETH A DEONTIC Actor Act
+`the anchored duty` MEANS PARTY Alice MUST pay WITHIN 5 OF `the start` LEST BREACH BY Alice BECAUSE "late"
+
+§ `Reader terms`
+    GIVEN rate IS A NUMBER TYPICALLY 3
+
+GIVETH A NUMBER
+`the window` MEANS rate TIMES 10
+
+GIVETH A DEONTIC Actor Act
+`the reader duty` MEANS PARTY Alice MUST pay WITHIN `the window` LEST BREACH BY Alice BECAUSE "late"
+
+§ `Unset terms`
+    GIVEN `the open period` IS A NUMBER
+
+GIVETH A DEONTIC Actor Act
+`the unset duty` MEANS PARTY Alice MUST pay WITHIN `the open period` LEST BREACH BY Alice BECAUSE "late"
+
+#TRACE `the plain deal` AT 0 WITH
+    PARTY Alice DOES pay AT 30
+
+#TRACE `the plain deal` AT 0 WITH
+    PARTY Alice DOES pay AT 31
+
+#TRACE `anchored plain` AT 0 WITH
+    PARTY Alice DOES pay AT 35
+
+#TRACE `anchored plain` AT 0 WITH
+    PARTY Alice DOES pay AT 36
+
+#TRACE `through a rule` AT 0 WITH
+    PARTY Alice DOES pay AT 30
+
+#TRACE `through a rule` AT 0 WITH
+    PARTY Alice DOES pay AT 31
