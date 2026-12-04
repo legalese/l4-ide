@@ -551,7 +551,9 @@ try {
       await appendFile(join(work, dir, name), `\n${extra}`);
     }
     // Counted from the staged copy, so a companion's tests are owed too.
-    const declared = expectedTests(await readFile(join(work, dir, name), "utf8"));
+    const declared = expectedTests(
+      await readFile(join(work, dir, name), "utf8"),
+    );
     staged.push({
       golden,
       name,

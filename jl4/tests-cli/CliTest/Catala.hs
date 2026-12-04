@@ -263,7 +263,7 @@ spec bin = do
       Output code sout _ <- runL4 bin ["export", "catala", "examples/catala/defaults.l4"]
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("  context rate content decimal" `isInfixOf`)
-      sout `shouldSatisfy` ("  definition rate\n    equals\n      3.0" `isInfixOf`)
+      filter (/= '\r') sout `shouldSatisfy` ("  definition rate\n    equals\n      3.0" `isInfixOf`)
 
     it "keeps an ASSUME with a TYPICALLY a plain input, and says on stderr and in the notes that the default was dropped" $ do
       Output code sout serr <- runL4 bin ["export", "catala", "examples/catala/defaults.l4"]
