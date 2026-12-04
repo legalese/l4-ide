@@ -65,7 +65,7 @@ Treat GHC warnings as errors. Core packages use `NoFieldSelectors` and `Overload
 
 ### 3.0 Branch verification
 
-From the worktree root, run `etc/verify-branch.sh "$PWD"`. It requires an absolute path, defaults to `origin/unstable`, and prints the worktree and commit tested. Use `--base <ref>` for a different comparison. `--quick` skips the corpus suite. The script builds the tree, runs selected suites, checks corpus goldens and the canon mirror, validates docs with the built CLI, and checks formatting on changed files. Read its summary for skipped suites, unavailable tools and path-specific probes. CI also exercises TypeScript, other Haskell suites, engines, WASM and Nix. Add a `Claude-Session:` trailer to commits with a Claude co-author trailer. [Branch check](etc/verify-branch.sh)
+Run `etc/verify-branch.sh <absolute-worktree-path>`. Name the tree there rather than relying on an earlier `cd`: a shell’s working directory can change between commands in an agent harness, and runs have gone green on the wrong tree that way. The script defaults to `origin/unstable` and prints the worktree and commit tested. Use `--base <ref>` for a different comparison. `--quick` skips the corpus suite. The script builds the tree, runs selected suites, checks corpus goldens and the canon mirror, validates docs with the built CLI, and checks formatting on changed files. Read its summary for skipped suites, unavailable tools and path-specific probes. CI also exercises TypeScript, other Haskell suites, engines, WASM and Nix. Add a `Claude-Session:` trailer to commits with a Claude co-author trailer. [Branch check](etc/verify-branch.sh)
 
 ### 3.1 Golden fixtures
 
@@ -74,11 +74,13 @@ export JL4_LIBRARY_PATH="$PWD/jl4-core/libraries"
 cabal test jl4-test --test-options='--match "pattern"'
 ```
 
-Use this pin with the compiler built from the same checkout. Under `jl4/examples/`, use `ok/` for successes, `not-ok/tc/` and `not-ok/nlg/` for failures at the named stage, `legal/` for legal fixtures and `lsp/` for editor fixtures. The three `not-ok/export-*.l4` fixtures must type-check and yield no default export. Keep exploratory work in `experiments/`. The harness and corpus checker enumerate the precise globs, including selected import failures and standard libraries. Update both in the same commit when changing the corpus. `jl4/examples/docassemble/` and `jl4/examples/openfisca/` are under no goldened glob, so a `.l4` file there needs no `tests/` goldens. LSP fixtures use their own mechanism. [Harness](jl4/tests/Main.hs) · [Corpus checker](etc/check-corpus-goldens.mjs)
+Use this pin with the compiler built from the same checkout. Under `jl4/examples/`, use `ok/` for successes, `not-ok/tc/` and `not-ok/nlg/` for failures at the named stage, `legal/` for legal fixtures and `lsp/` for editor fixtures. The three `not-ok/export-*.l4` fixtures must type-check and yield no default export. Keep exploratory work in `experiments/`. The goldened globs are `ok/**`, `legal/**`, `canon/**`, `not-ok/tc/**`, `not-ok/nlg/**`, `not-ok/export-*.l4`, `not-ok/import/*-refused.l4`, `not-ok/import/unresolved-*.l4`, `lsp/semantic-tokens/**` and `lsp/hover/**` under `jl4/examples/`, plus `jl4-core/libraries/*.l4`. A `.l4` file elsewhere under `jl4/examples/`, including `docassemble/` and `openfisca/`, is in none of them and needs no `tests/` goldens. When you add or change a glob in the harness, make the same change to the corpus checker in that commit. The two `lsp/` globs are the exception, because they use their own mechanism. [Harness](jl4/tests/Main.hs) · [Corpus checker](etc/check-corpus-goldens.mjs)
+
+A change confined to `.l4` files or goldens under `jl4/examples/`, other than `openfisca/`, does not start CI’s Haskell job. Run `jl4-test` yourself: a stale golden passes that pull request and fails a later one. `etc/check-corpus-goldens.mjs` runs on every pull request, but it only checks that the goldens exist.
 
 Use an `l4` at least as new as everything it will parse: prelude, corpus and docs. A newer binary is fine. An older one does not report a version mismatch. It reports the newer source as broken, for example `could not find a definition` for an identifier inside the prelude, or a parse error at the token after an unfamiliar declaration. Rebuild it, or unset `JL4_LIBRARY_PATH` so that a newer prelude is not forced on it.
 
-Delete only stale local expectations. The first `cabal test all` writes missing goldens and fails. Rerun, inspect the actual results and commit the validated `tests/*.golden` files with their fixture. Leave `*.actual` untracked. For the vendored `canon/` mirror, change and re-bless the source in `legalese/commons`, then run `node etc/sync-canon.mjs --bump <sha> --ref <branch>`. After a merge touching the mirror, run `--check` and read its output. Golden differences are reported separately from fatal source or file-set differences. If the pin is right, `--pull` restores its copies. [Mirror instructions](jl4/examples/canon/README.md)
+Delete only stale local expectations. The first `cabal test all` writes missing goldens and fails. Rerun, inspect the actual results and commit the validated `tests/*.golden` files with their fixture. Leave `*.actual` untracked. Never re-bless a golden inside the vendored `canon/` mirror. Change and re-bless the source in `legalese/commons`, then run `node etc/sync-canon.mjs --bump <sha> --ref <branch>`. After a merge involving a branch that moves files into canon, run `node etc/sync-canon.mjs --check` and read its output: rename detection can carry an edit into the mirror with no conflict and no failing test. Golden differences are reported separately from fatal source or file-set differences. If the pin is right, `--pull` restores its copies. [Mirror instructions](jl4/examples/canon/README.md)
 
 Use a JDK 21 for `CAMUNDA_CHECK_JAVA_HOME` and clear the harness class cache when changing JDKs. Keep Markdown globs ending in two asterisks outside bold text, including bold lead-ins, so Prettier preserves them. [Camunda harness](etc/camunda-dmn-check/README.md)
 
@@ -96,7 +98,13 @@ When changing `L4.Print`, compare evaluation results for each original module an
 
 #### 3.2.2 Mixfix names
 
-Run `restoreMixfixPatterns` wherever a whole module is printed. Change printed definitions and their call sites together. It restores only mixfixes defined in the module being printed. Imported operators use the `OF` form where their surface spelling cannot reparse on its own. So two imported operators that share a head keyword, an arity and argument types still print to the same text, and running that text fails with “multiple definitions for the identifier” ([smucclaw/l4-ide#968](https://github.com/smucclaw/l4-ide/issues/968), open on 2026-12-04). Check shared head keywords with the batch mixfix fixture and the evaluation differential. [Regression fixture](jl4/tests-cli/fixtures/batch-mixfix-shared-head.l4)
+Run `restoreMixfixPatterns` wherever a whole module is printed. Change printed definitions and their call sites together. It restores only mixfixes defined in the module being printed. Imported operators use the `OF` form where their surface spelling cannot reparse on its own. So two imported operators that share a head keyword, an arity and argument types still print to the same text, and running that text fails with “multiple definitions for the identifier” ([smucclaw/l4-ide#968](https://github.com/smucclaw/l4-ide/issues/968), open on 2026-12-04). Guard printer changes with the batch mixfix fixture and the evaluation differential. [Regression fixture](jl4/tests-cli/fixtures/batch-mixfix-shared-head.l4)
+
+Before trusting printed output, list the head keywords a file defines more than once:
+
+```sh
+grep -oE '^`[^`]+`' <file> | sort | uniq -d
+```
 
 ### Extending the `l4` command line
 
@@ -118,7 +126,7 @@ Choose a different basename for a module and a library it imports. A same-name i
 
 ## 6. Documenting features
 
-Document each user-facing construct, command, annotation or backend before closing the work. For new keywords, operators or types, update `doc/reference/` and its `GLOSSARY.md`. Explain what the reader can do, the external system involved and any refusals or limits. Use the reference for precise behavior, tutorials for tasks, courses for learning paths and concepts for explanations.
+Document each user-facing construct, command, annotation or backend before closing the work. A spec in `specs/` records why something was built and what was ruled. It is not user documentation and does not replace a `doc/` page. For new keywords, operators or types, update `doc/reference/` and its `GLOSSARY.md`. Explain what the reader can do, the external system involved and any refusals or limits. Use the reference for precise behavior, tutorials for tasks, courses for learning paths and concepts for explanations.
 
 Give each topic one home. Maintain `doc/README.md`, section READMEs and relevant `SUMMARY.md` navigation. Fold short variants into parent pages, keep sidebars short and match page H1s to sidebar titles. Use relative links and record moved or merged slugs in `doc/redirects.json`. Prefer linked, compilable `.l4` examples. Run `./doc/test-docs.sh` with the worktree’s `l4` first on `PATH` to check links, anchors, examples, orphans and redirects. [Documentation style](doc/STYLE.md)
 

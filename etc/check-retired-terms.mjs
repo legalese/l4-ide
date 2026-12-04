@@ -29,7 +29,7 @@
 // LEARNING-oriented quadrants and not the rest: retired words are excluded from
 // tutorials and the cookbook, and allowed in a Diataxis-style reference or concepts
 // page IFF the page introduces the term properly. CI therefore runs
-// `--dir doc/tutorials doc/courses`, NOT `--dir doc`.
+// `--dir doc/tutorials doc/courses skills`, NOT `--dir doc`.
 //
 // Which means: the regression that motivated this file, five reintroductions in
 // `doc/reference/syntax/section-given.md`, is in a directory this sweep no longer

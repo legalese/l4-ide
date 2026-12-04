@@ -136,7 +136,7 @@ Faithfulness must be **executable**, not argued:
 
 - A corpus of L4 fixtures (drawn from `jl4/examples/` and the case studies) is lowered to **every applicable backend** and each backend's verdict + witness is recorded.
 - The harness **asserts cross-backend agreement**: where two backends can answer the same query, they must agree on satisfiability and (up to representation) on the witness. Disagreement is a faithfulness bug in a lowering, surfaced as a test failure.
-- This is differential testing across backends, and it slots into the existing golden-file workflow (see `AGENTS.md` → Testing).
+- This is differential testing across backends, and it slots into the existing golden-file workflow (see `AGENTS.md` §3.1).
 
 The principle generalizes a hard-won lesson: bugs hide in the _contexts you did not enumerate_. The harness enumerates contexts (interleavings, clock regions, data assignments) so the happy path cannot lie.
 
