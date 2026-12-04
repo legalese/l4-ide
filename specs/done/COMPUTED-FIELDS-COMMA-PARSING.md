@@ -129,6 +129,9 @@ This works because:
    are consumed within the expression, invisible to `recordDecl'`.
 3. The only commas visible to `recordDecl'` are genuine field separators.
 
+> Note, 2026-12-05 (smucclaw/l4-ide#1045): the first bullet above and point 3 describe a record.
+> A constructor's field list now has its own comma, `conFieldComma` in `jl4-core/src/L4/Parser.hs`, which leaves a comma that no field follows to the list of constructors.
+
 ### Contrast with WHERE blocks
 
 WHERE blocks use `many (indented localdecl p)` — layout only, no commas.
