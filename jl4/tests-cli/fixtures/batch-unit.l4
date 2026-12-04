@@ -1,6 +1,6 @@
 -- A type whose only constructor is named like it and carries no fields, read
--- by l4 batch as its name, the form the schemas publish, and as {} (review of
--- #779, 2026-11-19).
+-- by l4 batch as its name, the form the schemas publish (review of #779,
+-- 2026-11-19). {} is "not known" (ruling T3), and is refused.
 
 DECLARE Unit IS ONE OF Unit
 

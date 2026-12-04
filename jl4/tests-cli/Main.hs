@@ -4790,12 +4790,18 @@ spec bin = do
           other -> expectationFailure ("expected 2 rows, got " ++ show (length other))
 
       -- A type whose only constructor is named like it and carries no fields is
-      -- read as its name, the form the schemas publish, and as {} (assumed, not
-      -- ruled; review of #779, 2026-11-19).
-      it "reads a fieldless type named like its constructor as its name, and as {}" $ do
+      -- read as its name, the form the schemas publish (assumed, not ruled;
+      -- review of #779, 2026-11-19). On main {} was read as it too; on
+      -- unstable {} is "not known", for this type as for any other (ruling T3,
+      -- IMPLICIT-PROPS-DESIGN.md), and is refused (decided by Claude
+      -- 2026-12-04, pending Meng's review).
+      it "reads a fieldless type named like its constructor as its name, and refuses {} as not known" $ do
         (_, _, rows) <- rowsOf [batchUnitFixture, "--inputs", batchUnitJson]
-        map (`objField` "status") rows `shouldBe` map (Just . String) ["success", "success", "error"]
-        map resultOf (take 2 rows) `shouldBe` [Just (Number 1), Just (Number 1)]
+        map (`objField` "status") rows `shouldBe` map (Just . String) ["success", "error", "error"]
+        map resultOf (take 1 rows) `shouldBe` [Just (Number 1)]
+        case drop 1 rows of
+          (emptyRow : _) -> show (objField emptyRow "diagnostics") `shouldSatisfy` ("Field 'u' is {}, which means the value is not known" `isInfixOf`)
+          [] -> expectationFailure "expected 3 rows"
 
       -- A type that takes a type is read with what it is given in place of its
       -- parameters, in the form the schemas publish: each of these decoded to
