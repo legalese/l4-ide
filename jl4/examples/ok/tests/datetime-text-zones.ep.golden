@@ -1,4 +1,4 @@
--- The text that TODATETIME and JSONDECODE read as a DATETIME ends in Z, in an
+-- The text that TODATETIME reads as a DATETIME ends in Z, in an
 -- offset (+0800 or +08:00), or in the word UTC or GMT. It does not end in a
 -- time zone abbreviation: CST is US Central to one reader and China Standard
 -- Time to another, so the same text could fix two different instants.
@@ -6,6 +6,9 @@
 -- different offset in summer than in winter, and Arizona keeps one all year.
 -- A rule about local time takes an IANA zone name, as TIMEZONE IS does.
 -- (decided by Claude 2026-11-23, pending Meng's review)
+-- JSONDECODE refuses an abbreviation too, and since the sync of main into
+-- unstable it also reads a time with no zone, in UTC, and a zone's IANA name
+-- after the seconds (decided by Claude 2026-12-04, pending Meng's review).
 IMPORT prelude
 
 GIVEN s IS A STRING
@@ -46,7 +49,7 @@ GIVETH A DATETIME
 #ASSERT `read` "2026-01-31T10:30:00" EQUALS NOTHING
 #ASSERT `read` "2026-01-31T10:30:00 UTC" EQUALS NOTHING
 
--- The refusal names the fix
+-- JSONDECODE's refusal names the fix, and it reads no zone as UTC
 #EVAL `decode` "\"2026-01-31T10:30:00CST\""
 #EVAL `decode` "\"2026-01-31T10:30:00\""
 #EVAL `decode` "\"2026-01-31T10:30:00+08:00\""
