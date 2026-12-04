@@ -401,9 +401,11 @@ spec = do
         problems src `shouldBe` Right []
 
     describe "DEONTIC" $ do
-      -- Thomas, 2026-12-02: jl4-service cannot run a contract rule, so a
-      -- DEONTIC is refused wherever it sits, as the result itself too. This
-      -- supersedes ROCKINGCHAIR (Meng, 2026-11-14), which accepted it.
+      -- Thomas, 2026-12-02, on main, and card DEON, option B, 2026-12-04, on
+      -- unstable (specs/done/DEONTIC-TRACE-API-SPEC.md, "DEON"): jl4-service
+      -- cannot run a contract rule, so a DEONTIC is refused wherever it sits,
+      -- as the result itself too. This supersedes ROCKINGCHAIR (Meng,
+      -- 2026-11-14), which accepted it.
       it "refuses a result that is a DEONTIC, written or inferred, or a PROVISION" $ do
         let src = Text.unlines $ types ++
               [ "@export Duty"

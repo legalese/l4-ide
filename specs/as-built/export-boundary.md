@@ -18,7 +18,7 @@ Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the
 - `checkExports` (`jl4-core/src/L4/Export.hs:557`) asks it about every input and the result of every `@export`.
   An input is a `GIVEN`, or an `ASSUME` of the module that the body of the rule reads itself.
   The result is the written `GIVETH`, or the inferred type when there is none.
-- A `DEONTIC`, as an input or the result, itself or inside another type, has no shape and is refused, with the code `check/export-deontic-type` (`UDeontic`): contract rules cannot be deployed (Thomas, 2026-12-02, superseding ROCKINGCHAIR; see "Revisit").
+- A `DEONTIC`, as an input or the result, itself or inside another type, has no shape and is refused, with the code `check/export-deontic-type` (`UDeontic`): contract rules cannot be deployed (Thomas, 2026-12-02, superseding ROCKINGCHAIR, on `main`; on `unstable`, [card DEON](../done/DEONTIC-TRACE-API-SPEC.md#deon-the-service-has-no-contract-path-2026-12-04), option B, 2026-12-04; see "Revisit").
 - A type with no shape is `ExportUnsendable`, a warning ranged at the `@export`, saying which input or the result, what it is, and one line on what to do. It refuses the `@export` (`isRefusal`): the rule is not deployed, and every tool that lists or deploys exports leaves it out with `withoutRefused` or `refusalsOf`.
   The wording is "`r` cannot be deployed, because its ... is ...", and names no service, since most authors deploy to Legalese Cloud and do not know it as jl4-service (Thomas, 2026-12-02). A call to a refused export, and a `PUT` that drops one, are told the same words.
 - A type that did not resolve, or was given the wrong number of arguments, is not reported: the type check says so already, in the module it is written in, and that is the error to read (`isUnresolved`).
@@ -177,11 +177,12 @@ The count of stored deployments that export a `DEONTIC` result is 2, found by th
 The service's path for contract rules (`startTime` and `events` arguments, `runDeonticEvaluatorFor`, `jl4-service/src/DataPlane.hs`) is what those deployments, and any new one, deploy through.
 
 Thomas, 2026-12-02: jl4-service does not support a bare `DEONTIC` either, so it is refused as the rest are, with a warning at the `@export`, and not deployed.
+On `unstable` the same came by [card DEON](../done/DEONTIC-TRACE-API-SPEC.md#deon-the-service-has-no-contract-path-2026-12-04), option B, 2026-12-04 (bench https://claude.ai/artifact/AwhqqAi3H2G2DoH1jkihzn, collection gm-court-1203), which supersedes ROCKINGCHAIR there.
 `UContractUnderName` and `ResultOrigin` are gone: a declared name for a `DEONTIC` is refused as a `DEONTIC`.
 The two stored deployments that export a `DEONTIC` result lose that export when they are next compiled, or fail if it was their only one.
 The service's contract path is removed with it (2026-12-02): `runDeonticEvaluatorFor`, `evaluateWithCompiledDeontic` and `generateDeonticEvalWrapper`; the `startTime` and `events` request fields and parameters; `isDeontic`, `deonticPartyType` and `deonticActionType` in a function's metadata (a cache that holds `isDeontic` still loads, and the key is ignored); the contract branches of the MCP tool schema and argument reading, the WebMCP page, `openapi.json` and the explorer; and `isDeontic` in the sidebar's list of exports, with the Deploy panel's stripping of `startTime` and `events` before it compares a redeploy.
 A request that still sends `startTime` or `events` is answered as if it had not, where a function that is not a contract answered it with a `400`.
-Where an input the call left out takes its default, an MCP call or a batch case that sends one to a rule with no input of that name is refused instead, naming it and the nearest input, as any unknown key is there (review M1; measured on `unstable` on 2026-12-05, `jl4-service/test/IntegrationSpec.hs`); `/evaluation` does not read it.
+Where an input the call left out takes its default, an MCP call or a batch case that sends one to a rule with no input of that name is refused instead, naming it and the nearest input, as any unknown key is there (review M1; measured on 2026-12-05 on the branch that merges `main` into `unstable`, `jl4-service/test/IntegrationSpec.hs`); `/evaluation` does not read it.
 `jl4-mlir`'s contract baking (`deonticContract`, `isDeontic` in its schema, and its JS runtime's contract walker) is not reachable from a deploy either, and stays for now.
 
 ## The wire form of a constructor that carries data
