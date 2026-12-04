@@ -600,6 +600,10 @@ batchChoiceFixture, batchChoiceJson :: FilePath
 batchChoiceFixture = fixtureDir </> "batch-choice-input.l4"
 batchChoiceJson    = fixtureDir </> "batch-choice-input.json"
 
+batchEitherInputFixture, batchEitherInputJson :: FilePath
+batchEitherInputFixture = fixtureDir </> "batch-either-input.l4"
+batchEitherInputJson    = fixtureDir </> "batch-either-input.json"
+
 batchEnumValidateFixture, batchEnumValidateJson :: FilePath
 batchEnumValidateFixture = fixtureDir </> "batch-enum-validate.l4"
 batchEnumValidateJson    = fixtureDir </> "batch-enum-validate.json"
@@ -4971,6 +4975,46 @@ spec bin = do
         _ -> expectationFailure "l4 batch printed fewer than two rows"
       sout `shouldSatisfy` ("The constructor `Circle` carries fields, so it is written {\\\"Circle\\\": {its fields}} for field 's'" `isInfixOf`)
       sout `shouldSatisfy` ("Expected a `Shape` for field 's' written as the name of a constructor that carries no fields (Square) or as {\\\"<constructor>\\\": {its fields}} for one that does (Circle), but got: \\\"Bogus\\\"" `isInfixOf`)
+
+    it "decodes an EITHER input written as {\"LEFT\": [x]} or {\"RIGHT\": [x]}, and refuses every other JSON" $ do
+      -- Rows: {"RIGHT": [5]}, {"LEFT": ["no"]}, then eleven that are refused:
+      -- the bare {"RIGHT": 5}, two values in the array, both keys, a payload
+      -- of the wrong type, "RIGHT", 5, an empty array, a lower-case key, a
+      -- null payload, and null and {} for the whole input.
+      -- The typed decoder had no case for a type of two type arguments, so
+      -- each row took the untyped decode: NOTHING for an object, the string or
+      -- the number itself, none of them an EITHER (#1084). The first two are
+      -- the form ruled for the wire (J3, option B); the rest are refused.
+      -- The rule returns what the EITHER holds, so the first two rows also
+      -- show that the value was decoded and not only the side.
+      Output code sout _ <-
+        runL4 bin ["batch", batchEitherInputFixture, "--inputs", batchEitherInputJson, "--continue-on-error"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      let rows = filter (not . all isSpace) (lines sout)
+      length rows `shouldBe` 13
+      case rows of
+        [right, left, bare, two, both, wrongType, side, number, emptyArray, lowerCase, nullPayload, nullInput, emptyInput] -> do
+          right `shouldSatisfy` ("\"result\":\"right 5\"" `isInfixOf`)
+          left  `shouldSatisfy` ("\"result\":\"left no\"" `isInfixOf`)
+          -- {"RIGHT": ["x"]} and {"RIGHT": [null]}: the form is right, and the
+          -- value is not a NUMBER
+          wrongType   `shouldSatisfy` ("Expected JSON number for field 'e' but got:" `isInfixOf`)
+          nullPayload `shouldSatisfy` ("Expected JSON number for field 'e' but got: null" `isInfixOf`)
+          -- the bare payload, two values, both keys, "RIGHT", 5, an empty
+          -- array, a lower-case key and {} are not the form: l4 batch refuses
+          -- an EITHER input in any other form by name before the row is run
+          -- (#779). Since the sync of main into unstable, that check, and not
+          -- JSONDECODE, answers these rows, so {} for the whole input is
+          -- refused naming the form rather than as not known (decided by
+          -- Claude 2026-12-05, pending Meng's review).
+          flip mapM_ [bare, two, both, side, number, emptyArray, lowerCase, emptyInput] $ \r ->
+            r `shouldSatisfy` ("Field 'e': an EITHER is written {" `isInfixOf`)
+          -- null for the whole input is "not known" before the EITHER is
+          -- looked at, so the message names the field, not the form
+          nullInput  `shouldSatisfy` ("Field 'e' is null, which means the value is not known" `isInfixOf`)
+          flip mapM_ [bare, two, both, wrongType, side, number, emptyArray, lowerCase, nullPayload, nullInput, emptyInput] $ \r ->
+            r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
+        _ -> expectationFailure "l4 batch did not print the thirteen rows"
 
     it "refuses with --validate-only a row the run refuses for a choice type, with the run's words" $ do
       -- #1086: --validate-only judged only NUMBER, BOOLEAN and STRING, so a

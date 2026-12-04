@@ -91,6 +91,16 @@ only if Cabal calls GHC at all. Measured 2026-10-13 (GHC 9.10.3, Cabal 3.16):
 
 - To actually refresh the embed without the pin, make a real content change to
   a `jl4-core` source file, or clean-rebuild `jl4-core`.
+- **A new library file is not noticed even when GHC runs.** GHC records only
+  the files the splice embedded, so it re-embeds an edited library but never
+  lists the folder again for a new one. A build that reuses an earlier
+  `dist-newstyle`, a local incremental build or the pull-request checks
+  restoring their cache, then makes a binary that answers "Module not found"
+  for the new file unless `JL4_LIBRARY_PATH` is set. The release workflow
+  compiles its native binaries afresh, but its WASM build restores a cached
+  `dist-newstyle` too, so a release's `jl4-core.wasm` can miss a new file. So a commit that adds a file here also changes the text of
+  `jl4-core/src/L4/API/EmbeddedLibraries.hs`, which makes every build compile
+  it again. Measured 2026-12-04, when `periods.l4` was added.
 
 Note: the local test suites want `JL4_LIBRARY_PATH` set anyway (CI exports
 it), so the pin above is the normal dev configuration.

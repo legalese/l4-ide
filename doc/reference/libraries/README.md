@@ -19,6 +19,7 @@ Functions built into the language, such as `TOSTRING`, `CONCAT` or `FETCH`, need
 - [time](time.md): time of day without a date or time zone, in 24-hour or AM/PM form.
 - [datetime](datetime.md): a date, a time and a time zone together, compared across time zones.
 - [timezone](timezone.md): constants such as `SGT` and `EST` for IANA time zone names.
+- [periods](../regulative/periods.md): `days`, `weeks`, `months` and `years`, or `day`, `week`, `month` and `year`, and `` `calendar days` `` for `days`, calendar periods for a deadline (`WITHIN 2 months`), counted on a trace that starts at a date.
 - [excel-date](excel-date.md): Excel date serials and `DATEDIF`, `DAYS360`, `YEARFRAC`, `EDATE`, `EOMONTH`, `WORKDAY` and `NETWORKDAYS`.
 
 ### Money and finance

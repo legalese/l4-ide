@@ -195,13 +195,19 @@ without offering to remove it until the name itself is fixed.
 
 ## WITHIN — deadlines
 
-`WITHIN` takes a bare number. The unit is a convention of the file, not part of
-the language: `WITHIN 30` means thirty of whatever the file's clock counts, so
+`WITHIN` takes a bare number, or a calendar period from `IMPORT periods` (below).
+A bare number's unit is a convention of the file, not part of the language: `WITHIN 30` means thirty of whatever the file's clock counts, so
 record the unit once in a comment or in the name of the constant.
 
 ```l4
 PARTY Alice  MUST pay 100 WITHIN 30          -- days, by this file's convention
 ```
+
+With `IMPORT periods`, `WITHIN` and `AFTER` also take a calendar period, which records its unit:
+`WITHIN 2 months`, or `days`, `weeks` and `years`, each with a singular that goes with any count
+(`WITHIN 1 month`, `WITHIN 3 month`). A period is counted on a `#TRACE` that starts at a date and
+refused, when the rule reaches it, on one that starts at a number; see
+`doc/reference/regulative/periods.md`.
 
 A plain `WITHIN d` counts from where the obligation sits: at the top level,
 from when it was entered; under `HENCE`, from the act that completed the
@@ -234,8 +240,10 @@ non-actor on the roll (built 2026-09-16, `run-stack.l4`). Under a `LEST`,
 every failure but a `SHANT` violation, where the plain form counts from the
 act and `THE DEADLINE` is the window's end.
 
-`WITHIN 5 days` does not check unless `days` is defined; one line,
-`GIVEN n IS A NUMBER GIVETH A NUMBER DECIDE n days IS n`, makes it check. HOW it
+`WITHIN 5 days` does not check unless `days` is defined. `IMPORT periods`
+defines it, as a calendar period counted only on a trace that starts at a date;
+one line, `GIVEN n IS A NUMBER GIVETH A NUMBER DECIDE n days IS n`, also makes
+it check, as a plain number of the trace's units. Without either, HOW it
 fails depends on what is in scope (measured 2026-09-15): with no import and no
 other mixfix definition in the file, `days` is read as a function applied to
 `5` and the checker reports `could not find a definition for the identifier`;

@@ -81,7 +81,7 @@ import Language.LSP.Protocol.Types (normalizedFilePathToUri, uriToFilePath)
 
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import L4.Bpmn.Emit (renderBpmn)
-import L4.Bpmn.IR (BpmnExport (..), BpmnOptions (..), DeadlineUnitPolicy (..))
+import L4.Bpmn.IR (BpmnExport (..), BpmnOptions (..), DeadlineUnitPolicy (..), LibraryModules (..))
 import L4.Bpmn.Lower (stateGraphToBpmn)
 import L4.Bpmn.Wiring (wiringFromDrg)
 import L4.Dmn.Emit (emitDrg)
@@ -291,7 +291,9 @@ deadlineUnitOption = optional
      <> showDefaultWith (const "days")
      <> help
           "How to read a unitless WITHIN. days (the default) = P<n>D plus a \
-          \P-DEADLINE-UNIT note; refuse = no timer and a P-DEADLINE note."
+          \P-DEADLINE-UNIT note; refuse = no timer and a P-DEADLINE note. A \
+          \calendar period (WITHIN 2 days, IMPORT periods) carries its own unit, \
+          \and this option does not apply to it."
       )
   )
 
@@ -811,10 +813,24 @@ exportBpmn opts tcRes = do
   -- carries no decision logic (decided by Claude 2026-11-26, pending Meng's
   -- review; see 'dmnDrgFor').
   (drg, _) <- dmnDrgFor opts tcRes
+  -- Which loaded modules are the library, judged as `l4 export dmn` judges
+  -- them ('dmnLibraryModule'), so that a calendar period is drawn as a timer
+  -- only when its word is the library's own (Time Units U1): the compiled-in
+  -- copy, or a JL4_LIBRARY_PATH file with that copy's text. Its notes are the
+  -- DMN report's, as above.
+  let deps = Rules.transitiveDependencies tcRes
+  (library, _) <- dmnLibraryModule deps
   let policy = fromMaybe AssumeDays opts.exportDeadlineUnit
+      libraryModules =
+        Map.fromList
+          [ (u, f) | dep <- deps, let u = Rules.moduleUriOf dep, Just f <- [library u] ]
       bx =
         stateGraphToBpmn
-          (BpmnOptions {optDeadlineUnit = policy, optWiring = Just (wiringFromDrg drg)})
+          (BpmnOptions
+             { optDeadlineUnit = policy
+             , optWiring = Just (wiringFromDrg drg)
+             , optLibraryModules = LibraryModulesAt libraryModules
+             })
           sg
   emitArtifact opts (renderBpmn bx)
   pure bx.bxFidelity

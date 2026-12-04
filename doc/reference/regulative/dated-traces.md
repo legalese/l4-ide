@@ -140,6 +140,7 @@ If a trace you started at a date prints no date and no note says why, report it.
 ## See also
 
 - [AFTER](AFTER.md), for the window's two edges and their absolute forms.
+- [Calendar periods](periods.md), for a deadline written as weeks, months or years.
 - [Consequences](consequences.md), for when each clock starts.
 - [EVENT](EVENT.md), for what an event is.
 - [`l4 lts`](lts-list.md), for what the listing shows.

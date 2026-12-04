@@ -381,6 +381,14 @@ const KEEP = [
     /(^|\/)jl4\/examples\/not-ok\/tc\/(section-given-misattached|parse-error[23])\.l4$/,
     "a diagnostic fixture whose error is reported on the ASSUME declaration itself (a GIVEN spelling reports a different error)",
   ],
+  [
+    /(^|\/)jl4\/tests-cli\/fixtures\/batch-with-override\/written-assume-too\.l4$/,
+    "the written ASSUME beside a section GIVEN is the subject: l4 batch redefines a written ASSUME over the row (Batch.hs, writtenAssumes) and supplies a section GIVEN by name; this is the one file under jl4/tests-cli/fixtures/ that both writes an ASSUME and is run through l4 batch",
+  ],
+  [
+    /(^|\/)p4-design\/scratch\/(coll-probe|p4b-probe\/arity2cat|p4b-probe\/arity3nocat)\.l4$/,
+    "P4b probes of signature-style input predicates under Blawx: coll-probe.l4 is the measurement p4-design/seeds-as-built.md §5.1 cites, arity2cat.l4 has the declarations and rules of the kept jl4/examples/blawx/not-ok/arity-two.l4, and arity3nocat.l4 probes a signature-style input of arity three with no category, which `l4 export blawx` accepts",
+  ],
 ];
 
 // DITTO (`^`) repeats the declaration above it, positionally, and it reaches
