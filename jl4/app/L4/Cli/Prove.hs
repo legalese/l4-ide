@@ -555,8 +555,12 @@ classify entryUri env outcomes safety mr e = case outcome of
 -- names its clauses by code and its details by the evaluator's exceptions
 -- (`L12`, `BlackholeForced`), which mean nothing to a reader of a report; the
 -- analysis is shared and keeps those words, so the translation is made here.
--- A clause not listed already reads plainly (an I/O operation, a REFUSE with its
--- author's own sentence, the clock).
+-- A clause not listed already reads plainly (an I/O operation, a ledger read or
+-- write, a REFUSE with its author's own sentence). The analysis is also used to
+-- export a decision table, and some of its details name that export (L9, the
+-- clock's) or an evaluator exception (L9, L11): those are put in words here too.
+-- The test of every clause that this command can print is in
+-- tests-cli/CliTest/Prove.hs ("says each clause it can refuse a rule by").
 plainIssue :: Safety.SafetyIssue -> Text
 plainIssue i = case i.safClause of
   "L5" -> "a square root, logarithm or inverse sine or cosine, which has no answer for some inputs"
@@ -565,6 +569,9 @@ plainIssue i = case i.safClause of
   "L8" -> "a conversion to text of a value that has no text form"
   "L12" -> "the local definitions of a WHERE or LET refer to each other in a circle, so none of them can be worked out"
   "TERMINATES" -> "a rule that calls itself, or another rule that calls it back, and cannot be shown to stop"
+  "L9" -> "a question about the ledger over a period of time (EVER BETWEEN, ALWAYS BETWEEN, WHEN LAST, WHEN NEXT, VALUE AT), which can fail at run time"
+  "L11" -> "a field read from a choice whose options do not all have that field, which fails for the options that lack it"
+  "DETERMINISTIC" -> "reads the clock or the time zone, so its answer can differ from one day to the next"
   "PURE" | "UserError" `Text.isInfixOf` i.safDetail -> "a JSON decoding, which fails on text that is not valid JSON"
   _ -> i.safDetail
 

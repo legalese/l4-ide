@@ -1,0 +1,132 @@
+-- One rule for each clause of the safety analysis that can refuse a rule `l4 prove`
+-- has accepted, each with a local that nothing uses. The lowering never lowers an
+-- unused local, so the analysis is what speaks, and each row must say what it
+-- found in a rule author's words: no clause code, no name of an evaluator
+-- exception, no mention of an export or of an "artifact".
+-- Not here: L1, L3 and L4 and TOTAL, which the lowering encodes itself and the
+-- report leaves out; L8, which the checker rejects before the analysis sees it;
+-- and L11, which needs a table of the fields of each choice's constructors that
+-- `l4 prove` does not give the analysis, so it cannot fire here.
+-- Each assertion starts with a test of x that always holds, so that unstable's
+-- evaluator cannot decide it by itself: it is then an obligation.
+IMPORT prelude
+
+ASSUME f IS A FUNCTION FROM NUMBER TO NUMBER
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`set on` d MEANS TRUE
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`refuses` n MEANS IF n EQUALS 0 THEN REFUSE "not modelled" ELSE n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a root` n MEANS n
+  WHERE
+    `root` MEANS SQRT n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a date` n MEANS n
+  WHERE
+    `day` MEANS DATE_FROM_DMY n 1 2025
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with an equality of functions` n MEANS n
+  WHERE
+    `same` MEANS f EQUALS f
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a circle` n MEANS n
+  WHERE
+    a MEANS b
+    b MEANS a
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a recursion` n MEANS n
+  WHERE
+    `again` MEANS `with a recursion` n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a refusal` n MEANS n
+  WHERE
+    `stop` MEANS REFUSE "not modelled"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a call to a refusal` n MEANS n
+  WHERE
+    `ask` MEANS `refuses` n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a post` n MEANS n
+  WHERE
+    `reply` MEANS POST "https://example.com/" "{}" "{}"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a fetch` n MEANS n
+  WHERE
+    `page` MEANS FETCH "https://example.com/"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with an env look` n MEANS n
+  WHERE
+    `key` MEANS ENV "API_KEY"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a json decoding` n MEANS n
+  WHERE
+    `decoded` MEANS JSONDECODE "1"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with the clock` n MEANS n
+  WHERE
+    `moment` MEANS NOW
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a ledger write` n MEANS n
+  WHERE
+    `written` MEANS RECORD `cell` IS 1
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a ledger read` n MEANS n
+  WHERE
+    `read back` MEANS RECALL `cell`
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a temporal operator` n MEANS n
+  WHERE
+    `ever` MEANS `EVER BETWEEN` (DATE_FROM_DMY 1 1 2020) (DATE_FROM_DMY 3 1 2020) `set on`
+
+§ `safety clauses`
+    GIVEN x IS A NUMBER
+
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a root` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a date` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with an equality of functions` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a circle` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a recursion` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a refusal` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a call to a refusal` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a post` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a fetch` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with an env look` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a json decoding` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with the clock` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a ledger write` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a ledger read` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a temporal operator` x EQUALS x

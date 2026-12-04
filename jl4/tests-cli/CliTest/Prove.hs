@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, noValueFieldFixture,
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -75,6 +75,7 @@ localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
 wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
 deepEqualsFixture    = fixtureDir </> "prove" </> "deep-equals.l4"
 envUnusedFixture     = fixtureDir </> "prove" </> "env-unused.l4"
+safetyClausesFixture = fixtureDir </> "prove" </> "safety-clauses.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 sampleLiteralsFixture = fixtureDir </> "prove" </> "sample-literals.l4"
 sampleDiagonalFixture = fixtureDir </> "prove" </> "sample-diagonal.l4"
@@ -87,7 +88,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
-           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
@@ -675,6 +676,45 @@ spec bin = describe "l4 prove" $ do
       verdictOf 24 sout `shouldBe` "unknown"
       unwords (rowFor 24 sout) `shouldSatisfy` ("out of fragment: FETCH performs I/O" `isInfixOf`)
       sout `shouldNotSatisfy` ("GETENV" `isInfixOf`)
+
+    -- Every clause of the analysis that `l4 prove` can print, each reached
+    -- through a local that nothing uses (the lowering never sees it): fifteen
+    -- rules, for L5, L6, L7, L12, TERMINATES, REFUSE (its own and a callee's),
+    -- PURE (POST, FETCH, ENV, JSONDECODE, and the ledger's RECORD and RECALL), L9
+    -- and DETERMINISTIC. Not here: L1, L3, L4 and TOTAL, which the lowering
+    -- encodes and the report leaves out, L8, which the checker rejects, and L11,
+    -- which needs a table of constructor fields that this command does not give
+    -- the analysis. A clause added to the analysis needs a rule here.
+    it "says each clause it can refuse a rule by in a rule author's words, with no code, exception name or export" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", safetyClausesFixture]
+      code `shouldBe` ExitFailure 3
+      let expected =
+            [ (118, "a square root, logarithm or inverse sine or cosine")
+            , (119, "a date or time built from a value that may not make one")
+            , (120, "an equality between values that hold a function")
+            , (121, "refer to each other in a circle")
+            , (122, "a rule that calls itself")
+            , (123, "refuses: not modelled")
+            , (124, "calls `refuses`, which can refuse")
+            , (125, "POST performs I/O")
+            , (126, "FETCH performs I/O")
+            , (127, "ENV reads the environment")
+            , (128, "a JSON decoding")
+            , (129, "reads the clock or the time zone, so its answer can differ from one day to the next")
+            , (130, "RECORD/COMMIT/ATTEST writes the ledger")
+            , (131, "RECALL reads the ledger")
+            , (132, "a question about the ledger over a period of time")
+            ]
+          -- L1, L3 and L4 are not printed by the report; "L4" is also what a sentence
+          -- calls the language, so only the codes of the clauses that are printed
+          codes = [ "L" <> show k | k <- [5 .. 12 :: Int] ]
+          names = [ "TERMINATES", "PURE", "DETERMINISTIC", "TOTAL", "BlackholeForced", "UserError", "DivisionByZero"
+                  , "NotAnInteger", "NonExhaustivePatterns", "EqualityOnUnsupportedType", "GETENV", "DMN", "FEEL", "artifact" ]
+      forM_ expected \(n, plain) -> do
+        verdictOf n sout `shouldBe` "unknown"
+        let row = unwords (rowFor n sout)
+        row `shouldSatisfy` (plain `isInfixOf`)
+        row `shouldSatisfy` \t -> not (any (`isInfixOf` t) names) && not (any (`elem` codes) (words (map (\c -> if c `elem` ("(),:;." :: String) then ' ' else c) t)))
 
     it "refuses locals that refer to each other in a circle also where they are used" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]
