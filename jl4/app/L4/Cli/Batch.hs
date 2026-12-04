@@ -119,7 +119,7 @@ import L4.EvaluateLazy
 import L4.EvaluateLazy.Machine (jsonForMessage)
 import L4.IgnoredAnnotation (ignoredAnnotations, renderIgnoredAnnotation)
 import L4.Lexer (execLexer, showStringLit)
-import L4.Presumption (nearestName, requestRecordName, unrecognisedMessage)
+import L4.Presumption (NullDefault (..), nearestName, nullRefusalText, requestRecordName, unrecognisedMessage)
 import L4.Print (extractConstructorFieldNames, prettyLayout, restoreMixfixPatterns)
 import L4.Syntax
   ( AppForm(..), Assume(..), ConDecl(..), Declare(..), Decide(..), Expr, GivenSig(..), Module(..), Resolved
@@ -555,7 +555,7 @@ processRow opts evalConfig filteredSource exportFn givenParams reads' defaults s
   -- An input typed EITHER, sent in another form than {"LEFT": [v]} or
   -- {"RIGHT": [v]}, is refused here, naming the input; the wrapper's
   -- JSONDECODE would refuse it too, but without the input's name.
-  | errs@(_ : _) <- eitherFieldErrors synonyms schema input = pure
+  | errs@(_ : _) <- eitherFieldErrors opts.batchPresumption synonyms schema input = pure
       ( Aeson.object
           [ Key.fromString "input"       Aeson..= input
           , Key.fromString "output"      Aeson..= Aeson.Null
@@ -742,7 +742,7 @@ resultRefusalMsgs (MkEvalDirectiveResult _ res _ _ _ _ _ _) = case res of
 -- takes its default.
 validateRow :: Presumption -> Map.Map Unique (Type' Resolved) -> [ExportedParam] -> TypeShapes -> Aeson.Value -> [Text]
 validateRow presumption synonyms schema shapes input@(Aeson.Object o) =
-  unknownAtRoot <> concatMap checkParam schema <> eitherFieldErrors synonyms schema input
+  unknownAtRoot <> concatMap checkParam schema <> eitherFieldErrors presumption synonyms schema input
     <> concat [ unknownIn presumption shapes.records [p.paramName] ty v
               | p <- schema, Just ty <- [p.paramType], Just v <- [KeyMap.lookup (Key.fromText p.paramName) o] ]
     <> concat [ choiceIssues synonyms shapes [p.paramName] ty v
@@ -915,24 +915,44 @@ unknownIn presumption shapes path ty v = case (ty, v) of
 -- card J3, option B), by name. A missing or null input is left to the checks
 -- for those; an EITHER further down, in a record or a list, is refused by
 -- JSONDECODE when the row is evaluated.
-eitherFieldErrors :: Map.Map Unique (Type' Resolved) -> [ExportedParam] -> Aeson.Value -> [Text]
-eitherFieldErrors synonyms schema (Aeson.Object o) =
-  [ "Field '" <> p.paramName <> "': an EITHER is written {\"LEFT\": [value]} or {\"RIGHT\": [value]}"
+--
+-- A @{}@ is not a form of an EITHER but a value that is not known, as it is
+-- for any input in a batch (review M2): for a MAYBE it is NOTHING, and is
+-- passed over here, and for anything else it is refused with the words
+-- JSONDECODE uses for it ('nullRefusalText'), so that a run and
+-- @--validate-only@ say the same (decided by Claude 2026-12-05, pending Meng's
+-- review). The service passes over a @{}@ too ('wireFormError').
+eitherFieldErrors :: Presumption -> Map.Map Unique (Type' Resolved) -> [ExportedParam] -> Aeson.Value -> [Text]
+eitherFieldErrors presumption synonyms schema (Aeson.Object o) =
+  [ msg
   | p <- schema
   , Just ty <- [p.paramType]
   , TyApp _ name [_, _] <- [throughMaybe synonyms ty]
   , getUnique name == eitherUnique
   , Just v <- [KeyMap.lookup (Key.fromText p.paramName) o]
   , v /= Aeson.Null
-  , not (eitherForm v)
+  , Just msg <- [refusal p ty v]
   ]
   where
+    refusal p ty v
+      | v == Aeson.Object KeyMap.empty =
+          if isMaybeType (expandSynonyms synonyms ty)
+            then Nothing
+            else Just ("Field '" <> p.paramName <> "' " <> nullRefusalText "{}" (nullDefault p))
+      | eitherForm v = Nothing
+      | otherwise = Just ("Field '" <> p.paramName <> "': an EITHER is written {\"LEFT\": [value]} or {\"RIGHT\": [value]}")
+    -- as 'L4.Presumption.fillDecision' decides it for the wrapper's JSONDECODE
+    nullDefault p = case honouredDefault p of
+      Nothing -> NoDefaultToTake
+      Just _
+        | presumption == PresumeSoft -> LeavingOutTakesIt
+        | otherwise -> LeavingOutRefusedToo
     eitherForm = \case
       Aeson.Object kv
         | [(k, Aeson.Array vec)] <- KeyMap.toList kv
         , Vector.length vec == 1 -> Key.toText k `elem` ["LEFT", "RIGHT"]
       _ -> False
-eitherFieldErrors _ _ _ = []
+eitherFieldErrors _ _ _ _ = []
 
 data PrimKind = KNum | KBool | KStr
 

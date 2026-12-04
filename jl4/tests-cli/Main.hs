@@ -604,6 +604,10 @@ batchEitherInputFixture, batchEitherInputJson :: FilePath
 batchEitherInputFixture = fixtureDir </> "batch-either-input.l4"
 batchEitherInputJson    = fixtureDir </> "batch-either-input.json"
 
+batchEitherMaybeFixture, batchEitherMaybeJson :: FilePath
+batchEitherMaybeFixture = fixtureDir </> "batch-either-maybe.l4"
+batchEitherMaybeJson    = fixtureDir </> "batch-either-maybe.json"
+
 batchEnumValidateFixture, batchEnumValidateJson :: FilePath
 batchEnumValidateFixture = fixtureDir </> "batch-enum-validate.l4"
 batchEnumValidateJson    = fixtureDir </> "batch-enum-validate.json"
@@ -5001,20 +5005,37 @@ spec bin = do
           wrongType   `shouldSatisfy` ("Expected JSON number for field 'e.RIGHT[0]' but got:" `isInfixOf`)
           nullPayload `shouldSatisfy` ("Expected JSON number for field 'e.RIGHT[0]' but got: null" `isInfixOf`)
           -- the bare payload, two values, both keys, "RIGHT", 5, an empty
-          -- array, a lower-case key and {} are not the form: l4 batch refuses
-          -- an EITHER input in any other form by name before the row is run
-          -- (#779). Since the sync of main into unstable, that check, and not
-          -- JSONDECODE, answers these rows, so {} for the whole input is
-          -- refused naming the form rather than as not known (decided by
-          -- Claude 2026-12-05, pending Meng's review).
-          flip mapM_ [bare, two, both, side, number, emptyArray, lowerCase, emptyInput] $ \r ->
+          -- array and a lower-case key are not the form: l4 batch refuses an
+          -- EITHER input in any other form by name before the row is run (#779)
+          flip mapM_ [bare, two, both, side, number, emptyArray, lowerCase] $ \r ->
             r `shouldSatisfy` ("Field 'e': an EITHER is written {" `isInfixOf`)
-          -- null for the whole input is "not known" before the EITHER is
-          -- looked at, so the message names the field, not the form
+          -- null and {} for the whole input are "not known" before the
+          -- EITHER is looked at, so the message names the field, not the form
           nullInput  `shouldSatisfy` ("Field 'e' is null, which means the value is not known" `isInfixOf`)
+          emptyInput `shouldSatisfy` ("Field 'e' is {}, which means the value is not known: supply a value" `isInfixOf`)
           flip mapM_ [bare, two, both, wrongType, side, number, emptyArray, lowerCase, nullPayload, nullInput, emptyInput] $ \r ->
             r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
         _ -> expectationFailure "l4 batch did not print the thirteen rows"
+
+    it "reads {} for an EITHER input as not known: refused for an EITHER, NOTHING for a MAYBE, and --validate-only agrees" $ do
+      -- l4 batch's check of an EITHER input's form (#779) refused a {} as a
+      -- wrong form, a MAYBE's included, where a {} is a value that is not
+      -- known for any input (review M2): NOTHING for a MAYBE, and refused,
+      -- naming the field, for anything else (decided by Claude 2026-12-05,
+      -- pending Meng's review). Rows: {} for the EITHER; {} for the MAYBE.
+      let rowsOf args = do
+            Output _ sout _ <- runL4 bin (["batch", batchEitherMaybeFixture, "--inputs", batchEitherMaybeJson, "--continue-on-error"] <> args)
+            pure (filter (not . all isSpace) (lines sout))
+      ran <- rowsOf []
+      validated <- rowsOf ["--validate-only"]
+      case (ran, validated) of
+        ([refused, nothing], [invalid, valid]) -> do
+          let notKnown = "Field 'e' is {}, which means the value is not known: supply a value"
+          refused `shouldSatisfy` (notKnown `isInfixOf`)
+          invalid `shouldSatisfy` (notKnown `isInfixOf`)
+          nothing `shouldSatisfy` ("\"result\":\"nothing\"" `isInfixOf`)
+          valid `shouldSatisfy` ("\"status\":\"valid\"" `isInfixOf`)
+        _ -> expectationFailure ("expected two rows in each mode, got " ++ show (length ran, length validated))
 
     it "refuses with --validate-only a row the run refuses for a choice type, with the run's words" $ do
       -- #1086: --validate-only judged only NUMBER, BOOLEAN and STRING, so a
