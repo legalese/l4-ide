@@ -111,10 +111,16 @@ Validation messages (`:387-415`): `Missing required field: '<p>'`, `Field '<p>' 
   Pinned in `describe "the CSV reader"`.
 - `--validate-only` judges NUMBER, BOOLEAN and STRING inputs (and a `MAYBE` of one) only.
   For any other type, such as a DATE, a list or a record, whatever is given passes: with an `@export` taking a DATE, the cases `2024-01-15` and `not a date` are both `valid`, and the second fails when run (`Could not parse date string 'not a date'`).
-- An `@export` whose input is an enum or a record type fails when a later section declares a type of the same name: the wrapper is appended after the printed module (`filteredSource <> wrapperCode`, `processRow`) and names the input's type by its written name, so it picks up the later one.
-  Every row has status `error` (`check/type-mismatch`, "expected to be of type"), and the exit status is 1, with or without `--continue-on-error`; the same file under `l4 run` answers.
-  Measured 2026-12-04 on an `l4` built that day (`dev`), with an enum (`Colour`, `#EVAL` answers 101) and with a record (`Person`, answers 5); renaming the later type makes `l4 batch` succeed on the same cases, so the name is the cause.
-  Loud; the cause is read in code and not traced, and nobody has ruled whether it should be fixed or documented, so this is a recorded limit (2026-12-04), not a decision.
+- An `@export` whose input is an enum, a record or a list of one may fail to batch when the file declares another type of the same name in a different section, depending on where the sections fall.
+  The wrapper is appended after the printed module (`filteredSource <> wrapperCode`, `processRow`), so it is written inside the file's last section, and the input type's name is looked up from there (the same placement as L6 in `TYPICALLY-ONE-BEHAVIOUR-SPEC.md`).
+  The failure is loud: the exit status is 1, and without `--continue-on-error` the run stops at the first row, so two cases give one line.
+  The cause is read in code and not traced, only the arrangements below were measured, and nobody has ruled whether it should be fixed or documented, so this is a recorded limit (2026-12-04), not a decision.
+  The measurements are on an unstable-line binary and not on `main`; `main`'s `Batch.hs` builds the wrapper the same way (`combinedProgram = filteredSource <> wrapperCode`, read and not run).
+  Measured 2026-12-04 on an `l4` built that day (`dev`), with two cases per run and the same file under `l4 run` answering each time:
+  - `Colour` declared at the top, and a later `§` section that declares `Colour` again and is the file's last section: every row `error` with `check/type-mismatch`; the same with a `Person` record, and with `LIST OF Colour`.
+  - The same file with one more section after the redeclaring one, declaring another type name: both rows succeed.
+  - `Colour` declared in an early section and again in the section that holds the export, with nothing after it: both rows succeed; with one more section after it, declaring another type name: every row `error` with `check/ambiguous-type`.
+  - Any of the failing files with one of the two types renamed: both rows succeed.
 - A module that contains an inert string (a bare quoted string in a boolean expression, such as `a AND "and also" AND TRUE`) cannot be batched: the printed module does not re-parse, and every row has status `error` with the parser's message (loud, exit 1).
   `main` does the same, so this PR neither adds nor fixes it.
 - An `@export` whose `MAYBE` input is followed by another input cannot be batched: the generated wrapper has an indentation error, and every row has status `error` (loud, exit 1; `main` too).

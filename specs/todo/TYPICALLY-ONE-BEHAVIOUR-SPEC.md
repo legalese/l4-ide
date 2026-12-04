@@ -435,7 +435,7 @@ Not run: the DMN engine harnesses, the go selftest, WASM, Nix and the TypeScript
   It would add diagnostics to files in the vendored canon mirror, which this repository may not edit; it can land once canon has dropped the restated constants it can drop and the pin is bumped.
 - ~~The trace rendering of the event (W8's second half).~~ Carried in §4.4.
 - O4 B: a default read from an event's record is LISTED in `presumed` instead of refused under soft. Parked on 2026-11-18, not shipping (see O4 above); here the service refuses, as O4 A says.
-- `l4 batch` fails, loudly, when an exported rule's input is an enum or record type and a later section declares a type of the same name.
+- `l4 batch` fails, loudly, for some arrangements of an exported rule whose input type shares its name with a type declared in a different section.
   It is not a `TYPICALLY` limit, and no default is needed to reach it; it is recorded in `specs/as-built/batch-cli.md`, "Limits and known defects" (measured 2026-12-04), and in the `l4 batch` section of `doc/tutorials/getting-started/l4-cli.md`.
 
 ### 4.3 `T WITHAL`, T1's open spelling, as built (2026-11-17)
