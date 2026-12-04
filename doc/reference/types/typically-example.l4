@@ -1,9 +1,9 @@
 -- TYPICALLY: default values (rebuttable presumptions)
 --
--- What a default means is in doc/reference/types/TYPICALLY.md. Each part below
--- is one of that page's examples, and the #ASSERTs check the answers it quotes.
--- One behaviour: a name that nothing supplies takes its default, wherever it is
--- declared. A value that is supplied wins.
+-- What a default means is in doc/reference/types/TYPICALLY.md, which says where
+-- one is used and where it is not (an ASSUME, a lambda's GIVEN). The parts below
+-- follow that page's examples, and the #ASSERTs pin each part's answer.
+-- A value that is supplied wins.
 
 -- Fields of a record, with defaults
 DECLARE Person HAS
@@ -22,7 +22,8 @@ DECIDE `may purchase alcohol` IF age >= 18
 -- Given by position, a rule gets every input, defaulted or not.
 #EVAL `may purchase alcohol` 21 FALSE
 
--- Given by name, an input with a default may be left out: `married` takes FALSE.
+-- Given by name, an input with a default may be left out: `married` is left out
+-- here, and the call is accepted.
 #EVAL `may purchase alcohol` WITH age IS 21
 #ASSERT (`may purchase alcohol` WITH age IS 21) EQUALS TRUE
 
