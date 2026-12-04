@@ -4784,7 +4784,9 @@ spec bin = do
         case rows of
           [fields, tagged] -> do
             resultOf fields `shouldBe` Just (Number 40)
-            show (objField tagged "diagnostics") `shouldSatisfy` ("Missing required field 'amount'" `isInfixOf`)
+            -- the field is named by its path from the input, as unstable's
+            -- readers name it (sync of main into unstable, 2026-12-04)
+            show (objField tagged "diagnostics") `shouldSatisfy` ("Missing required field 'r.amount'" `isInfixOf`)
           other -> expectationFailure ("expected 2 rows, got " ++ show (length other))
 
       -- A type whose only constructor is named like it and carries no fields is
@@ -4827,7 +4829,7 @@ spec bin = do
         map (`objField` "status") rows `shouldBe` map (Just . String) ["success", "success", "error"]
         map resultOf (take 2 rows) `shouldBe` [Just (Number 115), Just (Number 5)]
         case drop 2 rows of
-          [tagged] -> show (objField tagged "diagnostics") `shouldSatisfy` ("Missing required field 'amount'" `isInfixOf`)
+          [tagged] -> show (objField tagged "diagnostics") `shouldSatisfy` ("Missing required field 'h.amount'" `isInfixOf`)
           other -> expectationFailure ("expected 3 rows, got " ++ show (length other + 2))
 
       -- An enumeration is read as the name of one of its constructors, and
