@@ -297,12 +297,17 @@ emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing 
 -- the comparison of two records, in the pairs of fields compared), and the
 -- most atoms its script may hold. A local definition (WHERE or LET) is bound
 -- once in the script and used by name, and so is the argument of a ROUND, so
--- a chain of them stays small however long it is; what is still caught is a
--- question that is large for another reason, such as two deeply nested
--- records, each returned by a rule, compared with EQUALS, whose every pair of
--- fields is written out. Past the limit the verdict is unknown, with a reason,
+-- a chain of them stays small however long it is, and the comparison of two
+-- records with EQUALS goes no deeper than the first constructor it knows
+-- ('equalsDefined'). No rule is known that reaches either limit: the two
+-- constructs that did, locals and the comparison of two deeply nested records
+-- returned by rules, no longer do, and nested calls, ROUNDs inside ROUNDs and
+-- twenty-six levels of records do not. The limits stay in case one is found,
 -- instead of a run that fills the memory or outlasts any timeout (the timeout
 -- bounds the solver, not the writing of its question).
+-- Decided by Claude 2026-12-04, pending Meng's review: the two limits, 2,000,000
+-- units of work and 2,000,000 atoms; and keeping them with no fixture that
+-- reaches either.
 maxSteps, maxAtoms, maxSampleNodes :: Int
 maxSteps = 2000000
 maxAtoms = 2000000
@@ -790,9 +795,21 @@ equalsDefined :: Set Unique -> Term -> Term -> L SExpr
 equalsDefined seen a b = case a.srt of
   -- two terms that are defined all the way down have nothing that can raise
   _ | a.def == tru, b.def == tru -> pure tru
+  -- Where nothing is known about the fields of either side, the walk below can
+  -- say no more than that both sides are defined, and spends a charge for each
+  -- pair of fields to say it. A term with no known fields has its head
+  -- reached when it is defined ('hdef' is 'def': 'term', 'mapTermExprs' and
+  -- 'shareLocal' all make it so), and 'fieldOf' of such a term is defined when
+  -- the whole is and again has no known fields; so every field pair below is
+  -- defined exactly when both sides are, and the whole is @a.def AND b.def@.
+  -- (Decided by Claude 2026-12-04, pending Meng's review: the guard. Without
+  -- it, two records seventeen levels deep that a rule returned were written out
+  -- to the backstop and the question was reported as too large.)
+  SData _ | isNothing a.fdefs, isNothing b.fdefs -> pure (sAnd [a.def, b.def])
   SData u | not (Set.member u seen) -> do
-    -- a pair of records costs a pair of fields at each level: charged as it is
-    -- written out, so that two deeply nested records stop the build early
+    -- a pair of records costs a pair of fields: charged as it is written out.
+    -- Only a record built by a constructor right here has known fields, and
+    -- what is below it has none, so the walk goes one level (the guard above).
     charge 16
     ctors <- gets (Map.findWithDefault [] u . (.lsTypes))
     let same cd = case ctors of
