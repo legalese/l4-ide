@@ -4769,7 +4769,9 @@ spec bin = do
             resultOf cash `shouldBe` Just (Number 0)
             resultOf card `shouldBe` Just (Number 2)
             show (objField bare "diagnostics") `shouldSatisfy` ("The constructor `Card` carries fields" `isInfixOf`)
-            show (objField malformed "diagnostics") `shouldSatisfy` ("Expected a `Payment` written as the name of a constructor" `isInfixOf`)
+            -- the run's words name where the value sat (decided by Claude
+            -- 2026-12-04, pending Meng's review)
+            show (objField malformed "diagnostics") `shouldSatisfy` ("Expected a `Payment` for field 'p' written as the name of a constructor" `isInfixOf`)
           other -> expectationFailure ("expected 4 rows, got " ++ show (length other))
 
       -- A type whose only constructor is named like it is read as a record,
@@ -4839,9 +4841,12 @@ spec bin = do
           code `shouldSatisfy` (/= ExitSuccess)
           map (`objField` "status") rows `shouldBe` map (Just . String) ["success", "success", "error", "error", "error"]
           map resultOf (take 2 rows) `shouldBe` [Just (Number 1), Just (Number 2)]
-          forM_ (zip ["\\\"Lodger\\\"", "5", "true"] (drop 2 rows)) \(given, row) ->
+          -- the run's words name where the value sat, the input or the
+          -- record's field (decided by Claude 2026-12-04, pending Meng's review)
+          forM_ (zip ["\\\"Lodger\\\"", "5", "true"] (drop 2 rows)) \(given, row) -> do
+            show (objField row "diagnostics") `shouldSatisfy` ("Expected a `Party` for field '" `isInfixOf`)
             show (objField row "diagnostics") `shouldSatisfy`
-              (("Expected a `Party` written as one of the strings \\\"Landlord\\\", \\\"Tenant\\\", the names of its constructors, but got: " <> given) `isInfixOf`)
+              (("' written as one of the strings \\\"Landlord\\\", \\\"Tenant\\\", the names of its constructors, but got: " <> given) `isInfixOf`)
 
       -- An input declared through a synonym is the type the synonym stands for
       -- (DECLARE Year IS A NUMBER), and --validate-only has to judge it so:
@@ -4934,27 +4939,30 @@ spec bin = do
         sout `shouldSatisfy` ("\"result\":\"abc\"" `isInfixOf`)
 
     it "refuses a choice-type input it cannot decode, instead of answering OTHERWISE" $ do
-      -- Rows: "Square", a Circle object, "Bogus", "Circle" (it has a field),
-      -- and 42. Before #1012 the last four decoded to NOTHING or to
-      -- themselves, reached the fixture's OTHERWISE, and came back
-      -- "status":"success" with the answer "other".
+      -- Rows: "Square", a Circle written {"Circle": {"size": 3}}, "Bogus",
+      -- "Circle" (it carries a field, so it is written tagged) and 42. Before
+      -- #1012 the last four decoded to NOTHING or to themselves, reached the
+      -- fixture's OTHERWISE, and came back "status":"success" with the answer
+      -- "other". Since #779 (wire-form card J1, option A; HATBOX) the second is
+      -- a Circle, which the fixture answers "other".
       Output code sout _ <-
         runL4 bin ["batch", batchChoiceFixture, "--inputs", batchChoiceJson, "--continue-on-error"]
       code `shouldSatisfy` (/= ExitSuccess)
       let rows = filter (not . all isSpace) (lines sout)
       length rows `shouldBe` 5
       case rows of
-        (sq : refused) -> do
+        (sq : circle : refused) -> do
           sq `shouldSatisfy` ("\"result\":\"square\"" `isInfixOf`)
           sq `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+          circle `shouldSatisfy` ("\"result\":\"other\"" `isInfixOf`)
+          circle `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+          length refused `shouldBe` 3
           flip mapM_ refused $ \r -> do
-            r `shouldSatisfy` ("Could not decode" `isInfixOf`)
-            r `shouldSatisfy` ("as Shape for field 's'" `isInfixOf`)
-            r `shouldSatisfy` ("one of: Square." `isInfixOf`)
+            r `shouldSatisfy` ("for field 's'" `isInfixOf`)
             r `shouldSatisfy` (not . ("\"other\"" `isInfixOf`))
-        [] -> expectationFailure "l4 batch printed no rows"
-      sout `shouldSatisfy` ("Circle has fields" `isInfixOf`)
-      sout `shouldSatisfy` ("it names no constructor of Shape" `isInfixOf`)
+        _ -> expectationFailure "l4 batch printed fewer than two rows"
+      sout `shouldSatisfy` ("The constructor `Circle` carries fields, so it is written {\\\"Circle\\\": {its fields}} for field 's'" `isInfixOf`)
+      sout `shouldSatisfy` ("Expected a `Shape` for field 's' written as the name of a constructor that carries no fields (Square) or as {\\\"<constructor>\\\": {its fields}} for one that does (Circle), but got: \\\"Bogus\\\"" `isInfixOf`)
 
     it "refuses with --validate-only a row the run refuses for a choice type, with the run's words" $ do
       -- #1086: --validate-only judged only NUMBER, BOOLEAN and STRING, so a
@@ -4968,12 +4976,18 @@ spec bin = do
             let rows = filter (not . all isSpace) (lines sout)
             length rows `shouldBe` 6
             pure rows
+          -- the run's words since #779 ('jsonValueToEnumeration')
+          refusal :: String -> String -> String
+          refusal loc shown =
+            "Expected a `Party` for field '" <> loc <> "' written as one of the strings \\\"Landlord\\\", \\\"Tenant\\\", the names of its constructors, but got: " <> shown
+          lodger :: String
+          lodger = "\\\"Lodger\\\""
           refusals =
-            [ "Could not decode \\\"Lodger\\\" as Party for field 'p': it names no constructor of Party; expected a string naming one of: Landlord, Tenant."
-            , "Could not decode \\\"Lodger\\\" as Party for field 'l.payer': it names no constructor of Party; expected a string naming one of: Landlord, Tenant."
-            , "Could not decode \\\"Lodger\\\" as Party for field 'l.guests[1]': it names no constructor of Party; expected a string naming one of: Landlord, Tenant."
-            , "Could not decode \\\"Lodger\\\" as Party for field 'l.proxy': it names no constructor of Party; expected a string naming one of: Landlord, Tenant."
-            , "Could not decode 1 as Party for field 'p': expected a string naming one of: Landlord, Tenant."
+            [ refusal "p" lodger
+            , refusal "l.payer" lodger
+            , refusal "l.guests[1]" lodger
+            , refusal "l.proxy" lodger
+            , refusal "p" "1"
             ]
       validated <- rowsOf ["--validate-only", "--continue-on-error"]
       ran       <- rowsOf ["--continue-on-error"]

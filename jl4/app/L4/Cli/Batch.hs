@@ -116,9 +116,10 @@ import L4.EvaluateLazy
   , prettyRefusal
   , prettyUndetermined
   )
+import L4.EvaluateLazy.Machine (jsonForMessage)
 import L4.IgnoredAnnotation (ignoredAnnotations, renderIgnoredAnnotation)
 import L4.Lexer (execLexer, showStringLit)
-import L4.Presumption (choiceExpectation, choiceNameMiss, couldNotDecodeText, nearestName, requestRecordName, unrecognisedMessage)
+import L4.Presumption (nearestName, requestRecordName, unrecognisedMessage)
 import L4.Print (extractConstructorFieldNames, prettyLayout, restoreMixfixPatterns)
 import L4.Syntax
   ( AppForm(..), Assume(..), ConDecl(..), Declare(..), Decide(..), Expr, GivenSig(..), Module(..), Resolved
@@ -803,8 +804,10 @@ allDependencies = go Set.empty . (.dependencies)
 
 -- | The choice types (@DECLARE ... IS ONE OF@) an input may hold, keyed by the
 -- type's 'Unique': the type's name, the names of its constructors that carry no
--- fields, which are the ones JSON can name, and of those that do.
-type ChoiceShapes = Map.Map Unique (Text, [Text], [Text])
+-- fields, and those that do, each with its fields' names and types. A type
+-- whose one constructor is named like it is read as a record, so it is not
+-- here.
+type ChoiceShapes = Map.Map Unique (Text, [Text], [(Text, [(Text, Type' Resolved)])])
 
 -- | The types an input may hold that @--validate-only@ looks into.
 data TypeShapes = MkTypeShapes
@@ -816,20 +819,28 @@ typeShapes :: [Declare Resolved] -> TypeShapes
 typeShapes decls = MkTypeShapes (recordShapes decls) choiceShapes
   where
     choiceShapes = Map.fromList
-      [ (getUnique tyName, (typeText, [ n | (n, False) <- cons ], [ n | (n, True) <- cons ]))
+      [ (getUnique tyName, (typeText, [ n | (n, []) <- cons ], [ c | c@(_, _ : _) <- cons ]))
       | MkDeclare _ _ (MkAppForm _ tyName _ _) (EnumDecl _ conDecls) <- decls
       , let typeText = rawNameToText (rawName (getActual tyName))
-            cons = [ (unqualifiedRawNameToText (rawName (getActual cn)), not (null fields))
+            cons = [ ( unqualifiedRawNameToText (rawName (getActual cn))
+                     , [ (rawNameToText (rawName (getActual fn)), fty) | MkTypedName _ fn fty _ _ <- fields ] )
                    | MkConDecl _ cn fields <- conDecls ]
+      , not (recordLike typeText cons)
       ]
+    recordLike typeText = \case
+      [(n, _)] -> n == typeText
+      _ -> False
 
 -- | The refusals of a value for a choice type, wherever one sits in one value
 -- of an input: through a @MAYBE@, in the elements of a list, in the fields of a
--- record. A JSON string that names no constructor of the type without fields,
--- and any other kind of JSON, is refused with the words the run refuses it
--- with ('couldNotDecodeText', 'choiceNameMiss', 'choiceExpectation'), so a row
--- is called valid only if it would decode (smucclaw/l4-ide#1086). @null@ is
--- judged where nullability is, and a type it cannot see into is left alone.
+-- record, and in the fields of a constructor written tagged. A value is read
+-- as the run reads it ('L4.EvaluateLazy.Machine.jsonValueToEnumeration' and
+-- 'L4.EvaluateLazy.Machine.jsonValueToTagged'): a constructor that carries no
+-- fields is its name, and one that carries fields is @{"Card": {its fields}}@
+-- (the wire-form bench, card J1, option A; HATBOX, Meng, 2026-11-18). Anything
+-- else is refused in the run's words, so a row is called valid only if it
+-- would decode (smucclaw/l4-ide#1086). @null@ is judged where nullability is,
+-- and a type it cannot see into is left alone.
 choiceIssues :: Map.Map Unique (Type' Resolved) -> TypeShapes -> [Text] -> Type' Resolved -> Aeson.Value -> [Text]
 choiceIssues synonyms shapes = go
   where
@@ -841,17 +852,40 @@ choiceIssues synonyms shapes = go
                | (i, x) <- zip [0 :: Int ..] (Vector.toList xs) ]
       (TyApp _ name [], _)
         | Just (typeName, withoutFields, withFields) <- Map.lookup (getUnique name) shapes.choices ->
-            case v of
-              Aeson.String s
-                | s `elem` withoutFields -> []
-                | otherwise -> [refused path v typeName (choiceNameMiss typeName s withoutFields withFields)]
-              _ -> [refused path v typeName (choiceExpectation typeName withoutFields withFields)]
+            choice path typeName withoutFields withFields v
         | Just fields <- Map.lookup (getUnique name) shapes.records, Aeson.Object o <- v ->
             concat [ go (path <> [f]) fty x | (f, fty, _) <- fields, Just x <- [KeyMap.lookup (Key.fromText f) o] ]
       _ -> []
-    refused path v typeName why =
-      couldNotDecodeText (decodeUtf8 (BSL.toStrict (Aeson.encode v))) typeName
-        (" for field '" <> renderPresumedPath path <> "'") why
+    choice path typeName withoutFields withFields v
+      | null withFields = case v of
+          Aeson.String s | s `elem` withoutFields -> []
+          _ -> [ "Expected a `" <> typeName <> "`" <> at path <> " written as " <> theNames withoutFields
+                   <> ", but got: " <> jsonForMessage v ]
+      | otherwise = case v of
+          Aeson.String s
+            | s `elem` withoutFields -> []
+            | s `elem` map fst withFields ->
+                [ "The constructor `" <> s <> "` carries fields, so it is written {\"" <> s <> "\": {its fields}}"
+                    <> at path <> ", but got: " <> jsonForMessage v ]
+          Aeson.Object o
+            | [(key, given)] <- KeyMap.toList o
+            , Just fields <- lookup (Key.toText key) withFields
+            , Just inner <- case given of
+                Aeson.Object fs -> Just fs
+                Aeson.Null -> Just KeyMap.empty
+                _ -> Nothing ->
+                concat [ go (path <> [Key.toText key, f]) fty x
+                       | (f, fty) <- fields, Just x <- [KeyMap.lookup (Key.fromText f) inner] ]
+          _ -> [ "Expected a `" <> typeName <> "`" <> at path
+                   <> " written as the name of a constructor that carries no fields ("
+                   <> Text.intercalate ", " withoutFields
+                   <> ") or as {\"<constructor>\": {its fields}} for one that does ("
+                   <> Text.intercalate ", " (map fst withFields)
+                   <> "), but got: " <> jsonForMessage v ]
+    at path = " for field '" <> renderPresumedPath path <> "'"
+    theNames = \case
+      [one] -> "the string \"" <> one <> "\", the name of its constructor"
+      names -> "one of the strings " <> Text.intercalate ", " [ "\"" <> n <> "\"" | n <- names ] <> ", the names of its constructors"
 
 -- | The unknown-key refusals inside one value of an input, at @path@: in a
 -- record object where a field left out takes its default (with presumption
