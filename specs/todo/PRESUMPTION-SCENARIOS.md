@@ -1,6 +1,6 @@
 # Presumptions at the end of a chain: what today's L4 can and cannot say
 
-**Status:** a design note with measurements, written 2026-10-09 and revised the same day after an Opus adversarial review, and again on 2026-10-11 for an input rename (§9 says what each changed); nothing here is built.
+**Status:** a design note with measurements, written 2026-10-09 and revised the same day after an Opus adversarial review, again on 2026-10-11 for an input rename, and on 2026-12-04 for Meng's ruling on that rename (§9 says what each changed); nothing here is built.
 §7 records a ruling Meng made in chat; it is written in its owning document, `UNKNOWN-EVALUATION-SPEC.md` §5, and so decided (repo `CLAUDE.md` §4).
 It answers Meng's question of 2026-10-09: write the Alice scenarios in plain L4 using only what the tree has, run them soft and hard, and report what the language cannot say, or says with a wrong or missing explanation.
 It also measures the footgun Meng named the same day: a `MAYBE` and a `TYPICALLY` are two mechanisms for one idea, and `TYPICALLY NOTHING` sits where they meet.
@@ -251,7 +251,7 @@ Four families: natively defeasible (Catala, Blawx, PROLEG) take the design as id
 Obligations: every exporter with a fidelity report (DMN, dmn-md, BPMN, docassemble, Blawx) gains "assertable nodes" and "presumed conclusions" rows, emitted-as or dropped; OpenFisca and yscript have none, so their limits pages carry it; the OpenFisca enum default is a standing silent wrong answer independent of this design.
 Guard 2 appears in no target column: it is ours alone.
 
-## 9. What review changed (2026-10-09, and the input rename of 2026-10-11)
+## 9. What review changed (2026-10-09, the input rename of 2026-10-11, and 2026-12-04)
 
 An Opus adversarial review of the first version found 28 problems, 7 of them overturning a sentence; each was re-verified against the tree at `c6d081622` or re-run on the installed binary before it was applied, and all held.
 The overturned sentences: the installed binary "matches the census on every row" (it honours what the pre-W2/W3 census refused); "all four routes agree … soft and hard" (hard refuses routes 2 and 2b, and route 3 has no chain); `TYPICALLY NOTHING` "changes no answer" (it changes `#EVAL` on a section input, is refused by docassemble, and is published as `"default": null`); G5's "always fill" (true of #551, not of today's binary); §7 "decided when filed" (not decided until recorded in its owning document); Blawx "dropped, disclosed" (that is the ruling, not the code); and docassemble "answered/pre-filled already distinguished" (the exporter's own note says user-confirmed).
@@ -264,6 +264,13 @@ The renamed run then matched them row for row apart from the name and, in the `p
 `presumed-known.json`, its two outputs and G6 are new.
 A second Opus review of the rename found three sentences wrong: an assertion said to land on the root, a step presumption said to overrule, and "changes nothing" said where hard still requires the key, and a handful of smaller faults.
 All were corrected, and the third row of `presumed-known.json` now pins which export ran.
+
+**Ruled 2026-12-04** (card N916, Balls in Court, option A, collection `gm-court-1203`, https://claude.ai/artifact/AwhqqAi3H2G2DoH1jkihzn; mark 2026-12-04T12:36:03Z): merge legalese/l4-ide#916, the carry of #613 that names the input for the fact, and close #613.
+Meng's note, verbatim:
+
+> we're mixing levels of semantics here: someone can be "is adult" due to a certified proof, or due to a presumption; but that presumption operates at the level of a TYPICALLY and should not occupy its own "presumed adult" term.
+
+The mark and the note are as they were reported to the author of this line, who did not read the card's store.
 
 ---
 
