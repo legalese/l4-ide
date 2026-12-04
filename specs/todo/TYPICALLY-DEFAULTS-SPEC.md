@@ -1,9 +1,9 @@
 # Specification: TYPICALLY Keyword for Default Values
 
-**Status:** PARTIALLY LANDED (re-audited 2026-10-01 on `unstable` at `f9a504b77`).
-`TYPICALLY` is lexed, parsed and type-checked: literal values only, an explicit type required, rejected on a `TYPE` binder (`jl4-core/src/L4/TypeCheck.hs:1724-1767`, `jl4/examples/ok/typically-basic.l4`).
-**On a section `GIVEN` it is operational:** an unsupplied section binder takes its default, once per evaluation at the root, and an explicit `WITH` wins (`6c25d5771`, 2026-09-05; `jl4-core/src/L4/Discharge.hs:281-294`, `fillInDefault`; `doc/reference/types/TYPICALLY.md`).
-**On a rule's own `GIVEN` and on a `DECLARE` field it is operational at a named site:** a `WITH` call that leaves the input out, and a `WITH` construction that leaves the field out, take the default (W4 and W5 of `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.2, built 2026-11-17 on `feat/typically-in-file`, not yet merged); a call or construction by position still gives every input.
+**Status:** PARTIALLY LANDED (re-audited 2026-10-01 on `unstable` at `f9a504b77`; the sentence on W4 and W5 and the line citations below were corrected on 2026-12-04, and the rest was not re-audited).
+`TYPICALLY` is lexed, parsed and type-checked: literal values only, an explicit type required, rejected on a `TYPE` binder (`checkTypically`, `isTypicallyLiteral` and `rejectTypicallyOnType` in `jl4-core/src/L4/TypeCheck.hs`; `jl4/examples/ok/typically-basic.l4`).
+**On a section `GIVEN` it is operational:** an unsupplied section binder takes its default, once per evaluation at the root, and an explicit `WITH` wins (`6c25d5771`, 2026-09-05; `fillInDefault` in `jl4-core/src/L4/Discharge.hs`; `doc/reference/types/TYPICALLY.md`).
+**On a rule's own `GIVEN` and on a `DECLARE` field it is operational at a named site:** a `WITH` call that leaves the input out, and a `WITH` construction that leaves the field out, take the default (W4 and W5 of `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.2, built 2026-11-17, and merged to `unstable` on 2026-11-24 with #840); a call or construction by position still gives every input.
 **An `ASSUME` still keeps its default without using it** (W6 is deferred), and the PEVAL/PASSERT presumptive evaluation this spec proposes below is not implemented.
 Reintroduced by `27cd4770` (`feat(l4): reintroduce TYPICALLY as metadata-only default values`), hardened by `d6aca898`; the December 2025 revert history is retained beneath for the record.
 Ruling R8 (`IMPLICIT-PROPS-DESIGN.md` §11.5, 2026-09-04) gives `TYPICALLY` one behaviour everywhere; what remains to build is `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` (PR #525; its status header says what is built).
