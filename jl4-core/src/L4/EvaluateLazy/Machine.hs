@@ -6820,7 +6820,7 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
     -- itself a list apart from the wrapper. Any other JSON, the bare
     -- @{"RIGHT": 5}@ included, is refused, naming the type.
     TyApp _anno eitherRef [leftType, rightType]
-      | nameToText (TypeCheck.getName eitherRef) == "EITHER" -> do
+      | getUnique eitherRef == TypeCheck.eitherUnique -> do
         let side = \ case
               "LEFT"  -> Just (TypeCheck.leftRef, leftType)
               "RIGHT" -> Just (TypeCheck.rightRef, rightType)
@@ -6830,7 +6830,10 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             | [(key, Aeson.Array payloads)] <- KeyMap.toList obj
             , Just (conRef, sideType) <- side (Key.toText key)
             , [payload] <- Vector.toList payloads -> do
-                value <- jsonValueToWHNFTyped at payload sideType
+                -- the value is at the EITHER's path, then the side, then the one
+                -- place of the array, @e.RIGHT[0]@, as a list element is at @e[0]@
+                let payloadAt = at { fieldPath = at.fieldPath <> [Key.toText key, "[0]"] }
+                value <- jsonValueToWHNFTyped payloadAt payload sideType
                 valueRef <- allocateValue value
                 pure $ ValConstructor conRef [valueRef]
           _ ->
