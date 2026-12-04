@@ -176,9 +176,13 @@ proveBound =
     , "  file, an option, z3 or a solver --solver names could not be used, or"
     , "  Z3_EXE or CVC5_EXE names a file that does not exist, or an evaluation"
     , "  went past --eval-timeout or --max-eval-memory-mb (the run stops there,"
-    , "  after the report, which calls that assertion unknown); 2 an obligation"
-    , "  refuted, or an #ASSERT the evaluator itself found FALSE or that raised;"
-    , "  3 an obligation unknown and none of those; 4 an encoding defect."
+    , "  after the report, in which every obligation in the file is unknown,"
+    , "  those before the stop included, because the evaluator's check of a"
+    , "  solver's answer runs after every evaluation; the status is 1 even where"
+    , "  the report holds an encoding defect); 2 an obligation refuted, or an"
+    , "  #ASSERT the evaluator itself found FALSE or that raised; 3 an"
+    , "  obligation unknown and none of those; 4 an encoding defect, when no"
+    , "  evaluation went past a limit."
     ]
 
 ----------------------------------------------------------------------------

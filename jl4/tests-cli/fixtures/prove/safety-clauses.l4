@@ -1,8 +1,9 @@
 -- One rule for each clause of the safety analysis that can refuse a rule `l4 prove`
--- has accepted, each with a local that nothing uses. The lowering never lowers an
--- unused local, so the analysis is what speaks, and each row must say what it
--- found in a rule author's words: no clause code, no name of an evaluator
--- exception, no mention of an export or of an "artifact".
+-- has accepted, each with a local that nothing uses (L2 is the exception: it is
+-- a decoration on the rule, `@nonexhaustive`, with a body that is complete). The
+-- lowering never lowers an unused local, so the analysis is what speaks, and
+-- each row must say what it found in a rule author's words: no clause code, no
+-- name of an evaluator exception, no mention of an export or of an "artifact".
 -- Not here: L1, L3 and L4 and TOTAL, which the lowering encodes itself and the
 -- report leaves out; L8, which the checker rejects before the analysis sees it;
 -- and L11, which needs a table of the fields of each choice's constructors that
@@ -112,6 +113,11 @@ GIVETH A NUMBER
   WHERE
     `ever` MEANS `EVER BETWEEN` (DATE_FROM_DMY 1 1 2020) (DATE_FROM_DMY 3 1 2020) `set on`
 
+@nonexhaustive
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`declared incomplete` n MEANS n
+
 § `safety clauses`
     GIVEN x IS A NUMBER
 
@@ -130,3 +136,4 @@ GIVETH A NUMBER
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a ledger write` x EQUALS x
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a ledger read` x EQUALS x
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a temporal operator` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `declared incomplete` x EQUALS x

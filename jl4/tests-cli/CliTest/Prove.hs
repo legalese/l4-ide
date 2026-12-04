@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, localsTrickyFixture, noValueFieldFixture,
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
   backstopFixture, backstopSixFixture,
@@ -81,6 +81,7 @@ envUnusedFixture     = fixtureDir </> "prove" </> "env-unused.l4"
 safetyClausesFixture = fixtureDir </> "prove" </> "safety-clauses.l4"
 refuseExitFixture    = fixtureDir </> "prove" </> "refuse-exit.l4"
 evalLimitFixture     = fixtureDir </> "prove" </> "eval-limit.l4"
+evalLimitAfterFixture = fixtureDir </> "prove" </> "eval-limit-after.l4"
 localsTrickyFixture  = fixtureDir </> "prove" </> "locals-tricky.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 sampleLiteralsFixture = fixtureDir </> "prove" </> "sample-literals.l4"
@@ -105,7 +106,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
-           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, localsTrickyFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
@@ -767,6 +768,26 @@ spec bin = describe "l4 prove" $ do
       verdictOf 10 sout `shouldBe` "unknown"
       unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator stopped at a limit before it could decide it" `isInfixOf`)
 
+    -- The stop is of the whole run, not of the one assertion: the check of a
+    -- solver's answer runs after every evaluation, so it finds the evaluator
+    -- stopped, and every obligation is unknown; and the status is 1 even where
+    -- the report holds an encoding defect.
+    it "says that a stop at an evaluation limit makes every obligation unknown and exits 1 over an encoding defect, and it does" $ do
+      Output _ help _ <- runL4 bin ["prove", "--help"]
+      let ls = lines help
+      ls `shouldContain` ["  after the report, in which every obligation in the file is unknown,"]
+      ls `shouldContain` ["  the report holds an encoding defect); 2 an obligation refuted, or an"]
+      withStubSolvers [("z3", stubUnsat)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--eval-timeout", "1", "--max-eval-memory-mb", "200", evalLimitAfterFixture]
+        code `shouldBe` ExitFailure 1
+        forM_ [10, 11] \n -> do
+          verdictOf n sout `shouldBe` "unknown"
+          unwords (rowFor n sout) `shouldSatisfy` ("stopped at a limit" `isInfixOf`)
+      withStubSolvers [("z3", Says "(error \"boom\")" 0)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--eval-timeout", "1", "--max-eval-memory-mb", "200", evalLimitAfterFixture]
+        code `shouldBe` ExitFailure 1
+        verdictOf 10 sout `shouldBe` "ENCODING"
+
     -- A solver that crashes or runs out of memory has given no answer, and
     -- cvc5 is asked next, as after a timeout; the help said only "unknown".
     it "says that a solver that crashes or runs out of memory leaves the assertion to cvc5, which gets the very question" $ do
@@ -871,10 +892,11 @@ spec bin = describe "l4 prove" $ do
       sout `shouldNotSatisfy` ("GETENV" `isInfixOf`)
 
     -- Every clause of the analysis that `l4 prove` can print, each reached
-    -- through a local that nothing uses (the lowering never sees it): fifteen
-    -- rules, for L5, L6, L7, L12, TERMINATES, REFUSE (its own and a callee's),
-    -- PURE (POST, FETCH, ENV, JSONDECODE, and the ledger's RECORD and RECALL), L9
-    -- and DETERMINISTIC. Not here: L1, L3, L4 and TOTAL, which the lowering
+    -- through a local that nothing uses (the lowering never sees it), except L2,
+    -- which is a decoration on the rule itself: sixteen rules, for L2, L5, L6,
+    -- L7, L12, TERMINATES, REFUSE (its own and a callee's), PURE (POST, FETCH,
+    -- ENV, JSONDECODE, and the ledger's RECORD and RECALL), L9 and DETERMINISTIC.
+    -- Not here: L1, L3, L4 and TOTAL, which the lowering
     -- encodes and the report leaves out, L8, which the checker rejects, and L11,
     -- which needs a table of constructor fields that this command does not give
     -- the analysis. A clause added to the analysis needs a rule here.
@@ -882,25 +904,26 @@ spec bin = describe "l4 prove" $ do
       Output code sout _ <- runL4 bin ["prove", safetyClausesFixture]
       code `shouldBe` ExitFailure 3
       let expected =
-            [ (118, "a square root, logarithm or inverse sine or cosine")
-            , (119, "a date or time built from a value that may not make one")
-            , (120, "an equality between values that hold a function")
-            , (121, "refer to each other in a circle")
-            , (122, "a rule that calls itself")
-            , (123, "refuses: not modelled")
-            , (124, "calls `refuses`, which can refuse")
-            , (125, "POST performs I/O")
-            , (126, "FETCH performs I/O")
-            , (127, "ENV reads the environment")
-            , (128, "a JSON decoding")
-            , (129, "reads the clock or the time zone, so its answer can differ from one day to the next")
-            , (130, "RECORD/COMMIT/ATTEST writes the ledger")
-            , (131, "RECALL reads the ledger")
-            , (132, "a question about the ledger over a period of time")
+            [ (124, "a square root, logarithm or inverse sine or cosine")
+            , (125, "a date or time built from a value that may not make one")
+            , (126, "an equality between values that hold a function")
+            , (127, "refer to each other in a circle")
+            , (128, "a rule that calls itself")
+            , (129, "refuses: not modelled")
+            , (130, "calls `refuses`, which can refuse")
+            , (131, "POST performs I/O")
+            , (132, "FETCH performs I/O")
+            , (133, "ENV reads the environment")
+            , (134, "a JSON decoding")
+            , (135, "reads the clock or the time zone, so its answer can differ from one day to the next")
+            , (136, "RECORD/COMMIT/ATTEST writes the ledger")
+            , (137, "RECALL reads the ledger")
+            , (138, "a question about the ledger over a period of time")
+            , (139, "the definition is decorated @nonexhaustive: its author declares the match incomplete")
             ]
           -- L1, L3 and L4 are not printed by the report; "L4" is also what a sentence
           -- calls the language, so only the codes of the clauses that are printed
-          codes = [ "L" <> show k | k <- [5 .. 12 :: Int] ]
+          codes = "L2" : [ "L" <> show k | k <- [5 .. 12 :: Int] ]
           names = [ "TERMINATES", "PURE", "DETERMINISTIC", "TOTAL", "BlackholeForced", "UserError", "DivisionByZero"
                   , "NotAnInteger", "NonExhaustivePatterns", "EqualityOnUnsupportedType", "GETENV", "DMN", "FEEL", "artifact" ]
       forM_ expected \(n, plain) -> do
