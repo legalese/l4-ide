@@ -37,7 +37,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
   typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture,
-  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, strictRuleFalseFixture, noValueFieldFixture,
+  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, localsTrickyFixture, strictRuleFalseFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -84,6 +84,7 @@ deepEqualsFixture    = fixtureDir </> "prove" </> "deep-equals.l4"
 envUnusedFixture     = fixtureDir </> "prove" </> "env-unused.l4"
 safetyClausesFixture = fixtureDir </> "prove" </> "safety-clauses.l4"
 refuseExitFixture    = fixtureDir </> "prove" </> "refuse-exit.l4"
+localsTrickyFixture  = fixtureDir </> "prove" </> "locals-tricky.l4"
 strictRuleFalseFixture = fixtureDir </> "prove" </> "strict-rule-false.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 sampleLiteralsFixture = fixtureDir </> "prove" </> "sample-literals.l4"
@@ -98,7 +99,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
            , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture
-           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, strictRuleFalseFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, localsTrickyFixture, strictRuleFalseFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
@@ -655,6 +656,18 @@ spec bin = describe "l4 prove" $ do
       map (`verdictOf` sout) [42, 45, 49, 53] `shouldBe` replicate 4 "proved"
       map (`verdictOf` sout) [47, 51] `shouldBe` ["refuted", "refuted"]
       forM_ [47, 51] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    -- a shared local first used in a nested LET, in a CONSIDER arm, in a compared
+    -- record, in a rule called twice, as a CONSIDER subject, and in both arms of
+    -- an IF: all nine rows, each the verdict its comment in the file says
+    it "gives the right verdict for a shared local first used in each tricky scope, on all nine assertions" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", localsTrickyFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [29, 31, 35, 37, 39, 41, 43, 45, 47]
+        `shouldBe` ["proved", "proved", "refuted", "proved", "proved", "refuted", "refuted", "proved", "proved"]
+      forM_ [35, 41, 43] \n -> unwords (rowFor n sout) `shouldSatisfy` ("counterexample: x = 0" `isInfixOf`)
+      forM_ [29, 31, 37, 39, 45, 47] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agreed at" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
     -- EQUALS on records walks the fields only where they are known, which is the
