@@ -1087,42 +1087,38 @@ proofSampleValues ob = map (.svExpr) . proofSamples ob
 -- these is not listed again. A proof over such a sort was checked without
 -- them, and the report says so.
 tooLargeConstructors :: Obligation -> Sort -> [Resolved]
-tooLargeConstructors ob = nubOrdOn getUnique . go Set.empty
- where
-  go seen = \case
-    SData u
-      | Set.member u seen -> []
-      | otherwise ->
-          concat [ if isBig ob cd then [cd.cdResolved] else concatMap (go (Set.insert u seen)) cd.cdFields
-                 | cd <- Map.findWithDefault [] u ob.obDatatypes ]
-    _ -> []
+tooLargeConstructors ob srt = nubOrdOn getUnique [ cd.cdResolved | (True, cd) <- reachedConstructors ob srt ]
 
 -- | Every constructor a sort reaches, through its fields, that is not too large
 -- for a sample value ('tooLargeConstructors' names those, and what can be built
 -- only inside them is not reached here either). The report names those of
 -- them that no point of a check that stopped early used.
 usableConstructors :: Obligation -> Sort -> [Resolved]
-usableConstructors ob = nubOrdOn getUnique . go Set.empty
- where
-  go seen = \case
-    SData u
-      | Set.member u seen -> []
-      | otherwise ->
-          concat [ cd.cdResolved : concatMap (go (Set.insert u seen)) cd.cdFields
-                 | cd <- Map.findWithDefault [] u ob.obDatatypes, not (isBig ob cd) ]
-    _ -> []
+usableConstructors ob srt = nubOrdOn getUnique [ cd.cdResolved | (False, cd) <- reachedConstructors ob srt ]
 
--- | Does every value built with this constructor have more than
--- 'maxSampleNodes' parts?
-isBig :: Obligation -> CtorDef -> Bool
-isBig ob cd = ctorSize sizes cd > maxSampleNodes
+-- | The constructors a sort reaches, depth first, each type visited once (a
+-- record whose two fields have one type is not walked twice, which for a record
+-- eighteen levels deep is 262,144 times, and took seconds), each with whether
+-- every value built with it is too large. A constructor that is too large is
+-- listed and not entered.
+reachedConstructors :: Obligation -> Sort -> [(Bool, CtorDef)]
+reachedConstructors ob = reverse . snd . go (Set.empty, [])
  where
+  go acc@(seen, out) = \case
+    SData u
+      | Set.member u seen -> acc
+      | otherwise -> foldl' step (Set.insert u seen, out) (Map.findWithDefault [] u ob.obDatatypes)
+    _ -> acc
+  step (seen, out) cd
+    | everyValueTooLarge cd = (seen, (True, cd) : out)
+    | otherwise = foldl' go (seen, (False, cd) : out) cd.cdFields
+  everyValueTooLarge cd = ctorSize sizes cd > maxSampleNodes
   ctors u = Map.findWithDefault [] u ob.obDatatypes
   -- the fewest parts of any value of each type, found by relaxing from
   -- "more than the limit" (which also stands for a type with no value, and
   -- the lowering has refused those before a sample is asked for)
-  sizes = iterate step (Map.map (const (maxSampleNodes + 1)) ob.obDatatypes) !! (Map.size ob.obDatatypes + 1)
-  step m = Map.mapWithKey (\u _ -> minimum (maxSampleNodes + 1 : map (ctorSize m) (ctors u))) m
+  sizes = iterate relax (Map.map (const (maxSampleNodes + 1)) ob.obDatatypes) !! (Map.size ob.obDatatypes + 1)
+  relax m = Map.mapWithKey (\u _ -> minimum (maxSampleNodes + 1 : map (ctorSize m) (ctors u))) m
   ctorSize m c = min (maxSampleNodes + 1) (1 + sum [ sizeOf m f | f <- c.cdFields ])
   sizeOf m = \case
     SData v -> Map.findWithDefault (maxSampleNodes + 1) v m
@@ -1144,10 +1140,11 @@ samplesOver ob numbers = goS (2 :: Int)
       | depth <= 0 -> concat [ smallestOf j u | j <- [0 .. 2] ]
       -- The constructors take turns, so that every one has had a value before
       -- any has a second: a check that keeps the first few values of a list
-      -- (a budget, or the 64 points) still reaches every option of a choice.
+      -- (the 64 points) still reaches every option of a choice, and so does a
+      -- budget that leaves out only what is too large to try ('withinBudget').
       | otherwise ->
           roundRobin
-            [ [ v | v <- map (ctorValue no cd) (combineValues 256 (map (goS (depth - 1)) cd.cdFields))
+            [ [ v | v <- map (ctorValue no cd) (combineValues 256 (perField (goS (depth - 1)) cd.cdFields))
                   , v.svSize <= maxSampleNodes ]
             | (no, cd) <- numberedCtors u ]
   leaf ref = SampleValue 1 IntSet.empty (App emptyAnno ref [])
@@ -1170,14 +1167,21 @@ samplesOver ob numbers = goS (2 :: Int)
   -- (Decided by Claude 2026-12-04, pending Meng's review: three variants.)
   smallestOf j u = [ v | (cd, v) <- smallestCtors j Set.empty u, j < variants cd ]
   variants cd
-    | any (reaches (== SReal) Set.empty) cd.cdFields = 3 :: Int
-    | any (reaches (== SBool) Set.empty) cd.cdFields = 2
+    | any (reaches (== SReal)) cd.cdFields = 3 :: Int
+    | any (reaches (== SBool)) cd.cdFields = 2
     | otherwise = 1
-  reaches p seen = \case
-    SData v
-      | Set.member v seen -> False
-      | otherwise -> any (reaches p (Set.insert v seen)) (concatMap (.cdFields) (ctors v))
-    srt -> p srt
+  -- does the sort reach a sort of this kind, through fields? Each type is
+  -- visited once: a record whose two fields have one type is not walked twice.
+  reaches :: (Sort -> Bool) -> Sort -> Bool
+  reaches p = fst . walk Set.empty
+   where
+    walk seen = \case
+      SData v
+        | Set.member v seen -> (False, seen)
+        | otherwise ->
+            foldl' (\(found, sn) f -> if found then (True, sn) else walk sn f)
+                   (False, Set.insert v seen) (concatMap (.cdFields) (ctors v))
+      srt -> (p srt, seen)
   smallest j seen = \case
     SBool -> [leaf (if even j then TC.trueRef else TC.falseRef)]
     SReal -> [ SampleValue 1 IntSet.empty (Lit emptyAnno (NumericLit emptyAnno r)) | r <- take 1 (drop j numbers) ]
@@ -1187,10 +1191,22 @@ samplesOver ob numbers = goS (2 :: Int)
   smallestCtors j seen u =
     [ (cd, v)
     | (no, cd) <- numberedCtors u
-    , let fields = map (smallest j (Set.insert u seen)) cd.cdFields
+    , let fields = perField (smallest j (Set.insert u seen)) cd.cdFields
     , all (not . null) fields
     , let v = ctorValue no cd [ minimumBy (comparing (.svSize)) f | f <- fields ]
     , v.svSize <= maxSampleNodes ]
+  -- The values of each distinct sort among a record's fields are made once, so
+  -- that a record whose two fields have one type holds one value in both, and a
+  -- record eighteen levels deep, two fields at each, is eighteen values and not
+  -- a quarter of a million: a value is its size and its constructors, worked
+  -- out as it is built, and the evaluator is the only one to walk it in full.
+  -- Without this, every candidate point of a type of forty large options was
+  -- built part by part, and held, before the budget chose three.
+  -- (The sorts are made distinct before their values are: a thunk for each field
+  -- would be made twice, and the walk doubled at every level.)
+  perField :: (Sort -> [a]) -> [Sort] -> [[a]]
+  perField f srts = map (table Map.!) srts
+   where table = Map.fromList [ (srt, f srt) | srt <- nubOrd srts ]
   ctors u = map snd (numberedCtors u)
   numberedCtors u = Map.findWithDefault [] u numbered
   -- each constructor with its number, found once for the whole obligation
