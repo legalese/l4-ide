@@ -60,6 +60,7 @@ module L4.Prove.Lower
 import Base
 import Control.Applicative ((<|>))
 import qualified Data.IntSet as IntSet
+import qualified Data.Map.Lazy as MapLazy
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Data.Ord (comparing)
@@ -1205,10 +1206,15 @@ samplesOver ob numbers = goS (2 :: Int)
   -- Without this, every candidate point of a type of forty large options was
   -- built part by part, and held, before the budget chose three.
   -- (The sorts are made distinct before their values are: a thunk for each field
-  -- would be made twice, and the walk doubled at every level.)
+  -- would be made twice, and the walk doubled at every level. And the table is
+  -- lazy: a strict one makes the values of every field before the first is
+  -- looked at, which defeats the stop at the first field that has none, and a
+  -- type built from two others, each from two more, is built as often as its
+  -- parts, though everything above a size is left out as soon as the first of
+  -- its fields is.)
   perField :: (Sort -> [a]) -> [Sort] -> [[a]]
-  perField f srts = map (table Map.!) srts
-   where table = Map.fromList [ (srt, f srt) | srt <- nubOrd srts ]
+  perField f srts = map (table MapLazy.!) srts
+   where table = MapLazy.fromList [ (srt, f srt) | srt <- nubOrd srts ]
   ctors u = map snd (numberedCtors u)
   numberedCtors u = Map.findWithDefault [] u numbered
   -- each constructor with its number, found once for the whole obligation

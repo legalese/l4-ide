@@ -41,7 +41,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, localsTrickyFixture, strictRuleFalseFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
-  backstopFixture, backstopSixFixture, deepRecordsCostFixture,
+  backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -108,6 +108,7 @@ sampleCtorsFixture = fixtureDir </> "prove" </> "sample-ctors.l4"
 backstopFixture = fixtureDir </> "prove" </> "backstop-consider.l4"
 backstopSixFixture = fixtureDir </> "prove" </> "backstop-consider-six.l4"
 deepRecordsCostFixture = fixtureDir </> "prove" </> "deep-records-cost.l4"
+deepDagCostFixture = fixtureDir </> "prove" </> "deep-dag-cost.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -119,7 +120,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
-           , backstopFixture, backstopSixFixture, deepRecordsCostFixture
+           , backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
 
@@ -956,6 +957,16 @@ spec bin = describe "l4 prove" $ do
         code `shouldBe` ExitFailure 3
         verdictOf 122 sout `shouldBe` "unknown"
         unwords (rowFor 122 sout) `shouldSatisfy` ("the smallest value of the type of `x` is too large for the evaluator to check a proof against" `isInfixOf`)
+
+    -- a record that holds the two before it, so that a value of the last has
+    -- more parts than anything could hold, and every record above the size
+    -- has a first field with no value that small
+    it "finds that a record built from the two before it, thirty-six levels up, is too large to check against in seconds" $
+      withStubSolvers [("z3", stubUnsat)] \_ env -> do
+        Output code sout _ <- inSeconds 20 (runL4WithEnv (Just env) bin ["prove", deepDagCostFixture])
+        code `shouldBe` ExitFailure 3
+        verdictOf 160 sout `shouldBe` "unknown"
+        unwords (rowFor 160 sout) `shouldSatisfy` ("the smallest value of the type of `r` is too large for the evaluator to check a proof against" `isInfixOf`)
 
   describe "the size of the evaluator's check of a proof" $ do
     it "asks at a few points, and not sixty-four, of two records of about a hundred thousand parts each" $
