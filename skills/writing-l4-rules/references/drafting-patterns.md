@@ -872,8 +872,8 @@ source merely runs disjuncts together without defining them, decompose.
 ### Split every list inside a phrase — one leaf for each alternative
 
 **Asked for by Meng, 2026-12-04**, reading an encoding of a harassment offence whose inputs carried the Act's lists inside their names: split the disjunctions, in inert style, put the facts in a record, and let a leaf read as `accused's intent's harassment`.
-This is the resolution to write new encodings at, and it goes further than the ruling above: that one is about a list of limbs, and this one is about every list, including a list of adjectives, nouns, mental states or harms inside a single phrase.
-The advice below on readings, tests and failures is decided by Claude 2026-12-04, pending Meng's review.
+This is the resolution to write new encodings at, and it goes further than the ruling above, which is about a long name hiding four unnumbered disjuncts: this one is about every list, including a list of adjectives, nouns, mental states or harms inside a single phrase.
+Splitting the disjunctions in inert style, the record and the path reading are Meng's requests; the rest of this section, including the shared types, the aliases, the treatment of "and" lists, the readings, the tests, the failures and the search, is decided by Claude 2026-12-04, pending Meng's review.
 Some examples earlier on this page keep a list inside one name (`` `the landlord's spouse, civil partner or cohabitant` ``); they quote a corpus as committed, at the coarser resolution.
 
 The source, a by-law invented for this page:
@@ -952,9 +952,10 @@ None of this needs `unstable`: the snippets in this section check, and their ass
 
 **How to build it.**
 
-1. **One leaf for each alternative the source lists.** "alarm or distress" is two leaves, "threatening, abusive or insulting" is three, "words or behaviour" is two.
-2. **A list of qualities in front of a list of things is two groups joined by `...`.** Three qualities and two things make five leaves, not six combinations and not one sentence.
-3. **The source's punctuation picks the token.** Its commas become `..` (`...` in a list joined by "and"), and its final "or" or "and" is spelled `OR` or `AND` (see "Spell the last connective").
+1. **One leaf for each alternative the source lists**, unless the source defines the span. "alarm or distress" is two leaves, "threatening, abusive or insulting" is three, "words or behaviour" is two.
+2. **A list of qualities in front of a list of things is two groups joined by `...`.** Three qualities and two things make five leaves, not six combinations and not one sentence. The source puts no "and" between the qualities and the things, so that `...` is not a last connective to be spelled.
+3. **The source's punctuation picks the token.** Its commas become `..` (`...` in a list joined by "and"), and its final "or" or "and" is spelled `OR` or `AND` (see "Spell the last connective"). Not every "and" is a conjunction: one that joins groups into a bigger group ("residents of New York and New Jersey") is a union, and a list introduced by "includes" stays open (entries [2.8](source-patterns/02-conditions-and-logic.md#e2-8) and [2.7](source-patterns/02-conditions-and-logic.md#e2-7) of the phrasebook).
+   **Put brackets round every list.** `AND` binds tighter than `OR`, so `p .. q OR r ... w OR x` means `p OR q OR (r AND w) OR x`, with no message.
 4. **The words between the lists are inert strings**, copied from the source and joined with `...`. None of them repeats a leaf (see "Inert never shadows active").
 5. **When splitting makes the `GIVEN` list long, put the facts in a record** named for what they are about (`Accused`). A list the source uses twice gets one type (`Harm`, `Quality`).
 6. **Let the genitive read as the source reads.** `'s` chains from the left, so `accused's intent's alarm` is the `alarm` of the accused's `intent`. Name the fields as in "The genitive supplies the verb".
@@ -987,6 +988,8 @@ None of this needs `unstable`: the snippets in this section check, and their ass
   ```
 
 - **Lists joined by `AND` can be satisfied from different events.** One abusive remark and another person's distress on another day would answer `TRUE`. Say in the `@desc` and the notes that the facts are read for one act and one victim, or model the act and the victim.
+- **Which noun a quality reaches is a reading.** In "old men or women", does "old" reach the women? If both readings are open, write one and register the other.
+- **A negated list needs brackets.** Write `NOT (a OR b)`. On one line `main` reads `NOT a AND NOT b` as `NOT (a AND NOT b)` with no message, so it answers `TRUE` when only `b` holds (`dialects.md`; run 2026-12-04 on 1.6.113 and build 98). `unstable` refuses the line and asks for brackets.
 - **A noun left only inside a list of qualities is assumed to exist.** `` `sent a message` `` is its own leaf for that reason. If you leave such a noun out, say on the field that a `TRUE` quality implies it, and register that.
 - **Descriptions drift.** Reread every `@desc`, caption and finding after splitting: a sentence written for the coarse form often states the narrower reading ("caused that harm").
 
@@ -994,15 +997,21 @@ None of this needs `unstable`: the snippets in this section check, and their ass
 
 **Tests.**
 Keep the coarse form's assertions, with the same quotations and expected answers, restated over the record.
-Add, for each alternative, a case in which it is the only true member of its list and the answer is `TRUE`, and, for each list, a case in which nothing in it is true and the answer is `FALSE`; a dropped or mistyped leaf then turns a test red.
+For a list joined by "or", add for each member a case in which it is the only true member and the answer is `TRUE`, and one case in which no member is true and the answer is `FALSE`.
+For a list joined by "and", all members true gives `TRUE`, and each member false on its own gives `FALSE`.
+Under a `NOT` the expected answers swap.
+Make each leaf that belongs to no list false on its own, expecting `FALSE`.
+In every one of these cases, close the other routes to the same answer: while a list in paragraph (a) is under test, nothing in paragraph (b) may answer `TRUE`.
+Where two lists share a type, keep the other list true only through a member of a different name, and the member of the same name false; otherwise a leaf that reads the wrong list passes.
 If the coarse form still exists, also compare the two over every assignment: for the by-law above, with the coarse inputs computed from the record, they agree on all 8,192 assignments of its thirteen facts, and a deliberately wrong comparison fails (run 2026-12-04 on `unstable-20261126-1be4053` and `main` 1.6.113).
 
 **Finding what is left to split.** List the names that still hold a list, and give each a reason:
 
 ```
-grep -n -o -E '`[^`]*`' module.l4 | grep ' or '
+grep -o -h -E '`[^`]*`' module.l4 | sort -u | grep -i -E ' (or|and|nor) |and/or|, '
 ```
 
+It reads names only, and it cannot see a list written with other words.
 A span the source defines stays whole (above), and so does a doublet that names one thing ("null and void").
 If you can describe a case in which one word applies and the other does not, split.
 

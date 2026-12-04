@@ -91,7 +91,8 @@ The rules that decide whether a reviewer can trust the result:
   If you keep the source as a text file, quote it and put source locators on the `@ref`, so that a script can check the quotation and the citation against the file: [`references/source-locators.md`](references/source-locators.md).
   In inert style, field opening lets an operative atom read as the source's own words (`building`, not `f's building`) (target `unstable`). It is experimental: a `main` target keeps the `f's`, whatever `l4` you run (`main` rejects it, `writing-l4-rules`' `references/dialects.md`, probe 41); see "Field opening" in `writing-l4-rules`' `references/drafting-patterns.md`.
 - **One leaf for each alternative the source lists**, including a list inside one phrase ("threatening, abusive or insulting words or behaviour"), in inert style, with the facts in a record so that a leaf reads as a path (`accused's intent's alarm`).
-  This is the resolution to encode at (asked for by Meng, 2026-12-04).
+  This is the resolution to encode at.
+  The splitting, the record and the path reading were asked for by Meng 2026-12-04; what this skill, the brief template and the reviewer's lens say about shared types, tests and forks is decided by Claude 2026-12-04, pending Meng's review.
   How to do it, and what it changes, is "Split every list inside a phrase" in `writing-l4-rules`' `references/drafting-patterns.md`; it reads on `main` as well as `unstable`.
   A name that still contains " or " needs a reason: the source defines the span, or it is a doublet that names one thing.
 - **Vintages are inputs, never merged.** Where the law exists in two versions, use the rule-version (rule-effective-time) mechanism in `writing-l4-rules` (`references/source-patterns/04-dates-and-periods.md`), or take the vintage as an explicit input. A vintage that is silent on something answers with silence — never with a number borrowed from another vintage.
@@ -122,7 +123,7 @@ The rules that decide whether a reviewer can trust the result:
 
 Write a tests module whose expected values come **from the source**: worked examples the source or the regulator prints, scenarios on both sides of every threshold and every date edge, one per route through each schedule, and — for a law with vintages — the same scenario asserted against each vintage.
 
-- **Each alternative is tested alone, and each list empty.** For every list: a case in which one member is the only true one and the answer is yes, for each member, and a case in which none is and the answer is no. Without them a dropped or mistyped leaf passes.
+- **Each leaf is tested for the difference it makes.** In an "or" list, each member alone gives yes and none gives no; in an "and" list, all give yes and each one missing gives no; the answers swap under a negation. Where two lists share a type, keep the member of the same name false in the other list. The full recipe is in "Split every list inside a phrase".
 - **A failing assertion is a finding.** Never edit an expected value until it matches what the code computed. If the source and the encoding disagree, one of them is wrong, and which one is the interesting question.
 - **Some tests are meant to fail.** When you transcribe a table of expectations that the law as enacted does not meet (a draft's test cases run against the final text), keep those in their own file, say how many are expected to fail, and count them. That file doubles as proof your harness can fail.
 - Test count is not a quality measure. In the comparison above, assertion counts ran from 149 to 871, and the encoding with the most was the one that departed from the source.
