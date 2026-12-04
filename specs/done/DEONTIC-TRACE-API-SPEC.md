@@ -833,6 +833,8 @@ The card's printed cost of B read: "stray `startTime` or `events` are ignored, a
 
 **Decided by Claude 2026-12-05, pending Meng's review:**
 
+- A `startTime` or `events` sent to a rule with no input of that name is what any unknown key is on that surface: `/evaluation` reads only `arguments`, `presumption` and `evalBackend` from its body, and MCP and a batch case read it as an argument the rule does not have, ignored unless an input left out takes its default, and then refused naming the nearest input (review M1).
+  `jl4-service/test/IntegrationSpec.hs` pins both.
 - An MCP call that wraps an ordinary rule's inputs in an `arguments` object is still refused, saying where the inputs go, as it was on `unstable` before DEON (assumed, not ruled, legalese/l4-ide#840); `main` has no such refusal. Only its message changed: it no longer says the nesting is for a contract.
 - What survives of Q7 is item 3's outline view, which reads the type to show a contract as an event (`LSP.L4.DocumentSymbols`, `jl4-lsp/test/ProvisionEditorSpec.hs`): it is not on the service's path.
 - `wrapperTrace` (`jl4-service/src/Backend/Jl4.hs`) stays: every evaluation through the generated wrapper uses it, not only a replay.

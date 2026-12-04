@@ -4588,7 +4588,9 @@ spec = describe "integration" do
 
   -- DEON, ruled 2026-12-04 (option B): the service has no contract path, so a
   -- startTime or an events has no meaning of its own. A rule may have inputs of
-  -- those names, which arrive as any input does.
+  -- those names, which arrive as any input does; on a rule without them they
+  -- are what any other unknown key is on that surface (decided by Claude
+  -- 2026-12-05, pending Meng's review). The tests below pin both.
   describe "startTime and events, which have no meaning of their own" do
     describe "a rule with inputs called startTime and events" do
       let elapsedId = "inputs-elapsed"
@@ -4794,6 +4796,81 @@ spec = describe "integration" do
             viaMcp <- askMcpWith baseUrl mgr doubleId doubleFn
               (Aeson.object ["n" Aeson..= (3 :: Int), "arguments" Aeson..= Aeson.Null])
             answered viaMcp `shouldBe` Right (Just (FnLitInt 6))
+
+    -- Decided by Claude 2026-12-05, pending Meng's review. Until DEON (B,
+    -- 2026-12-04) these were refused on every surface, as a trace sent to a rule
+    -- that does not return a contract. /evaluation reads only "arguments",
+    -- "presumption" and "evalBackend" from its body, so a startTime or events
+    -- beside them is not read. MCP and a batch case carry the inputs at the top
+    -- level, so there they are arguments the rule does not have, and an unknown
+    -- argument is ignored, except where an input left out takes its default,
+    -- where it is refused naming the nearest input (review M1, 2026-10-02).
+    describe "a startTime or events sent to a rule with no input of that name" do
+      let ordinaryId = "stray-trace-ordinary"
+          ordinaryFn = "double it" :: Text
+          ordinarySource = [("double.l4", Text.unlines
+            [ "@export default double"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "DECIDE `double it` IS n TIMES 2"
+            ])]
+          defaultedId = "stray-trace-defaulted"
+          defaultedFn = "five unless said" :: Text
+          defaultedSource = [("defaulted.l4", Text.unlines
+            [ "@export default five unless said"
+            , "GIVEN d IS A NUMBER TYPICALLY 5"
+            , "GIVETH A NUMBER"
+            , "DECIDE `five unless said` IS d"
+            ])]
+          withOrdinary = withServiceFromSources ordinaryId ordinarySource
+          n k = ["n" Aeson..= (k :: Int)] :: [Pair]
+          valueOf k = Right (Just (FnLitInt k))
+          answered = fmap (Map.lookup "value")
+          event = Aeson.object
+            ["party" Aeson..= ("the seller" :: Text), "action" Aeson..= ("deliver the goods" :: Text), "at" Aeson..= (5 :: Int)]
+          strays =
+            [ ("startTime and events", ["startTime" Aeson..= (0 :: Int), "events" Aeson..= [event]])
+            , ("startTime", ["startTime" Aeson..= (0 :: Int)])
+            , ("events", ["events" Aeson..= ([] :: [Aeson.Value])])
+            , ("both as null", ["startTime" Aeson..= Aeson.Null, "events" Aeson..= Aeson.Null])
+            ] :: [(String, [Pair])]
+
+      it "is answered as if it were not sent, on REST, on MCP and in a batch" do
+        withOrdinary \baseUrl mgr ->
+          forM_ strays \(what, pairs) -> do
+            viaRest <- askRest baseUrl mgr ordinaryId ordinaryFn (n 3) pairs
+            viaMcp <- askMcpWith baseUrl mgr ordinaryId ordinaryFn (Aeson.object (n 3 <> pairs))
+            viaBatch <- askBatch baseUrl mgr ordinaryId ordinaryFn (n 3) pairs
+            for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
+              (what, surface :: String, answered answer) `shouldBe` (what, surface, valueOf 6)
+
+      it "is answered as if it were not sent in a task started while the deployment compiles" do
+        withCompilingService ordinaryId ordinarySource \compiling ready baseUrl mgr -> do
+          answer <- askMcpTask baseUrl mgr ordinaryId ordinaryFn compiling ready
+            (Aeson.object (n 3 <> ["startTime" Aeson..= (0 :: Int), "events" Aeson..= [event]]))
+          answered answer `shouldBe` valueOf 6
+
+      it "does not change the other cases of a batch" do
+        withOrdinary \baseUrl mgr -> do
+          let caseOf i pairs = Aeson.object ("@id" Aeson..= (i :: Int) : pairs)
+          answers <- askBatchCases baseUrl mgr ordinaryId ordinaryFn
+            [caseOf 1 (n 1), caseOf 2 (n 2 <> ["startTime" Aeson..= (0 :: Int), "events" Aeson..= [event]]), caseOf 3 (n 3)]
+          map answered answers `shouldBe` [valueOf 2, valueOf 4, valueOf 6]
+
+      -- The one place the surfaces differ: where a default is taken, MCP and a
+      -- batch refuse an argument the rule does not have, and /evaluation, which
+      -- never reads a startTime beside "arguments", answers.
+      it "is refused by name on MCP and in a batch where a default is taken, and not read on REST" do
+        withServiceFromSources defaultedId defaultedSource \baseUrl mgr -> do
+          let stray = ["startTime" Aeson..= (0 :: Int)] :: [Pair]
+          viaRest <- askRest baseUrl mgr defaultedId defaultedFn [] stray
+          answered viaRest `shouldBe` valueOf 5
+          viaMcp <- askMcpWith baseUrl mgr defaultedId defaultedFn (Aeson.object stray)
+          viaBatch <- askBatch baseUrl mgr defaultedId defaultedFn [] stray
+          for_ [("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
+            case answer of
+              Left msg -> (surface :: String, "Unknown parameter 'startTime' (did you mean 'd'?)" `Text.isInfixOf` msg) `shouldBe` (surface, True)
+              Right r -> expectationFailure (surface <> ": answered, not refused: " <> show r)
   describe "state graphs" do
     it "returns empty list for a boolean-only module" do
       withServiceFromSources "sg-empty" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do

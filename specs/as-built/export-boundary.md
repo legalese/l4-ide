@@ -181,6 +181,7 @@ Thomas, 2026-12-02: jl4-service does not support a bare `DEONTIC` either, so it 
 The two stored deployments that export a `DEONTIC` result lose that export when they are next compiled, or fail if it was their only one.
 The service's contract path is removed with it (2026-12-02): `runDeonticEvaluatorFor`, `evaluateWithCompiledDeontic` and `generateDeonticEvalWrapper`; the `startTime` and `events` request fields and parameters; `isDeontic`, `deonticPartyType` and `deonticActionType` in a function's metadata (a cache that holds `isDeontic` still loads, and the key is ignored); the contract branches of the MCP tool schema and argument reading, the WebMCP page, `openapi.json` and the explorer; and `isDeontic` in the sidebar's list of exports, with the Deploy panel's stripping of `startTime` and `events` before it compares a redeploy.
 A request that still sends `startTime` or `events` is answered as if it had not, where a function that is not a contract answered it with a `400`.
+Where an input the call left out takes its default, an MCP call or a batch case that sends one to a rule with no input of that name is refused instead, naming it and the nearest input, as any unknown key is there (review M1; measured on `unstable` on 2026-12-05, `jl4-service/test/IntegrationSpec.hs`); `/evaluation` does not read it.
 `jl4-mlir`'s contract baking (`deonticContract`, `isDeontic` in its schema, and its JS runtime's contract walker) is not reachable from a deploy either, and stays for now.
 
 ## The wire form of a constructor that carries data
