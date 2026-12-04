@@ -13,6 +13,7 @@ import System.Directory
   , doesFileExist
   , getTemporaryDirectory
   , listDirectory
+  , makeAbsolute
   , removePathForcibly
   )
 import System.Environment (getEnvironment, lookupEnv)
@@ -247,6 +248,11 @@ bpmnOfferingFidelity = "examples/bpmn/expected/offering.fidelity.txt"
 -- calls nothing in it: one file for both the DMN and the BPMN report.
 exportImportsPreludeDutyFixture :: FilePath
 exportImportsPreludeDutyFixture = fixtureDir </> "export-imports-prelude-duty.l4"
+
+-- Two rules whose deadlines are calendar periods (Time Units U1): one of days,
+-- one of months.
+exportBpmnPeriodFixture :: FilePath
+exportBpmnPeriodFixture = fixtureDir </> "export-bpmn-period.l4"
 
 dmnSource, dmnGolden, dmnMarkdownGolden :: FilePath
 dmnSource         = "examples/dmn/reg-cf.l4"
@@ -973,6 +979,55 @@ spec bin = do
             ["export", "dmn", exportImportsPreludeDutyFixture, "--fidelity-report"]
           codeDmn `shouldBe` ExitSuccess
           serrDmn `shouldSatisfy` (notLibrary `isInfixOf`)
+
+        -- Time Units U1, condition 7: the periods library's days become an
+        -- ISO timer, its months do not, whether the library is the copy
+        -- compiled into l4, the checkout's (JL4_LIBRARY_PATH, as CI sets it),
+        -- or a copy of it in a folder of any other name: the library is
+        -- judged as `l4 export dmn` judges it, by its text.
+        it "draws a period of days as a timer and a period of months as a condition (U1)" $ do
+          env <- envWithout
+          libs <- makeAbsolute "../jl4-core/libraries"
+          elsewhere <- editedLibraryCopy "l4-bpmn-periods-copy" "periods.l4" ""
+          forM_
+            [ ("compiled-in" :: String, Just env)
+            , ("JL4_LIBRARY_PATH at the checkout", Just (("JL4_LIBRARY_PATH", libs) : env))
+            , ("JL4_LIBRARY_PATH at a copy", Just (("JL4_LIBRARY_PATH", elsewhere) : env))
+            ] \ (which, e) -> do
+            Output codeDays soutDays serrDays <- runL4WithEnv e bin
+              ["export", "bpmn", exportBpmnPeriodFixture, "--rule", "deliver within two days", "--fidelity-report"]
+            (which, codeDays) `shouldBe` (which, ExitSuccess)
+            soutDays `shouldSatisfy` (">P2D</bpmn:timeDuration>" `isInfixOf`)
+            serrDays `shouldSatisfy` ("[P-DEADLINE-PERIOD] advisory" `isInfixOf`)
+            Output codeMonths soutMonths serrMonths <- runL4WithEnv e bin
+              ["export", "bpmn", exportBpmnPeriodFixture, "--rule", "deliver within a month", "--fidelity-report"]
+            (which, codeMonths) `shouldBe` (which, ExitSuccess)
+            soutMonths `shouldNotSatisfy` ("timeDuration" `isInfixOf`)
+            serrMonths `shouldSatisfy` ("[P-DEADLINE-PERIOD] blocking" `isInfixOf`)
+
+        -- The control: a periods.l4 in the JL4_LIBRARY_PATH folder that is not
+        -- the library, because its own text differs from the compiled-in
+        -- copy's or because the daydate.l4 it imports does, could count
+        -- anything, so its days are drawn as no timer, with a note that names
+        -- the file. It first draws the same rule over an unedited copy, so
+        -- that it cannot pass while no period is drawn at all.
+        it "draws no timer for a period whose periods.l4 is not the library, and says why (U1)" $ do
+          env <- envWithout
+          sameCopy <- editedLibraryCopy "l4-bpmn-periods-same" "periods.l4" ""
+          Output codeSame soutSame _ <- runL4WithEnv (Just (("JL4_LIBRARY_PATH", sameCopy) : env)) bin
+            ["export", "bpmn", exportBpmnPeriodFixture, "--rule", "deliver within two days"]
+          codeSame `shouldBe` ExitSuccess
+          soutSame `shouldSatisfy` (">P2D</bpmn:timeDuration>" `isInfixOf`)
+          forM_ [("periods.l4" :: FilePath, "l4-bpmn-periods-edited"), ("daydate.l4", "l4-bpmn-daydate-edited")] \ (file, dir) -> do
+            libCopy <- editedLibraryCopy dir file "\n-- edited\n"
+            Output code sout serr <- runL4WithEnv (Just (("JL4_LIBRARY_PATH", libCopy) : env)) bin
+              ["export", "bpmn", exportBpmnPeriodFixture, "--rule", "deliver within two days", "--fidelity-report"]
+            (file, code) `shouldBe` (file, ExitSuccess)
+            (file, "timeDuration" `isInfixOf` sout) `shouldBe` (file, False)
+            (file, "[P-DEADLINE-PERIOD] blocking" `isInfixOf` serr) `shouldBe` (file, True)
+            (file, "not taken for the periods library" `isInfixOf` serr) `shouldBe` (file, True)
+            (file, (dir <> "/periods.l4, which was not taken") `isInfixOf` serr) `shouldBe` (file, True)
+            (file, "[P-DEADLINE] blocking" `isInfixOf` serr) `shouldBe` (file, False)
 
         -- The compiled-in copy is the library only when it type-checks.
         -- The export still exits 0 on a file `l4 check` refuses; that is

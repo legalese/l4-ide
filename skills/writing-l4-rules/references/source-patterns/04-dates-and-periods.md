@@ -137,7 +137,7 @@ for `UNLESS` and named defeaters, which is the same move at limb scale.
 > `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2716`
 
 **It is doing** fixing a period, in a unit — days, months, business days — that the statute states
-and L4 does not record. `WITHIN` takes a bare `NUMBER` on the same nameless timeline as the `AT`
+and a bare number does not record. Without `IMPORT periods` (below), `WITHIN` takes a bare `NUMBER` on the same nameless timeline as the `AT`
 timestamps in a `#TRACE`. Nothing in the language, the type-checker or the output says that your
 `14` means days; if a later section says "within 3 months" and you write `WITHIN 3`, the two rules
 are silently on different scales and nothing will tell you.
@@ -147,6 +147,16 @@ every instant it prints in text output is a date (`doc/reference/regulative/date
 JSON outputs and `l4 explore` print day numbers). The rule itself
 still records no unit, and the same rule traced from `AT 0` counts nameless units again, so the
 comment below is still owed.
+
+**Or write the unit, with `IMPORT periods`.** That library's words, `days`, `weeks`, `months` and
+`years`, or their singulars with any count, or `` `calendar days` `` (in backticks; the same as
+`days`), make the deadline a calendar period: `WITHIN 14 days`
+traced from `AT (YMD 2026 6 1)` is in time on 15 June and late on 16 June, and the rule now records
+its unit. A period runs only on a trace that starts at a date. Traced from `AT 0`, the rule is
+refused when it reaches the period ("WITHIN takes a calendar period here, which counts calendar
+days, but this trace does not start at a date"), and so is every run over `jl4-service`, which
+starts at a number (`doc/reference/regulative/periods.md`). Both measured 2026-12-04. For a rule
+that must run there, keep the bare number below.
 
 **Write** the number, and put the unit where a reader will meet it: in the comment carrying the
 verbatim words, and in the `BECAUSE` string, which is the one part of the deontic that reaches an
@@ -212,8 +222,9 @@ standing un-discharged: with no event and no clock movement the deadline has not
 the result is the **residual obligation**, not a breach. **Not** a `#TRACE` with the `WITH` dropped
 altogether — that is a parse error, `unexpected end of input / expecting %, WITH, or space token`.
 
-**Not** a unit written into the deadline. There is no unit keyword to append: `WITHIN 14 days` does
-**not** parse as "fourteen days" — `days` is an ordinary identifier. In a file with no imports and no
+**Not** a unit word without `IMPORT periods`. The language has no unit keyword: `days` is an
+ordinary identifier, which only the `periods` library defines, so without that import
+`WITHIN 14 days` does **not** read as "fourteen days". In a file with no imports and no
 other mixfix definition, the line is read as applying a function to `14`, and the file fails to
 check with
 
@@ -229,14 +240,15 @@ which I have inferred to be of type:
 
 Measured on the section-`GIVEN` binary, exit 1, on a file that imported nothing. With any mixfix
 operator in scope — `IMPORT prelude` is enough — the parser accepts only operator words it knows,
-and the same line stops earlier, in the parser, with `unexpected days` (re-measured 2026-09-15).
+and the same line stops earlier, in the parser, with `unexpected days` (re-measured 2026-09-15, and again 2026-12-04, exit 1).
 Either way the fix is the same. The anchored form
 [regulative.md](../regulative.md) shows under "`WITHIN` — deadlines" —
 `` WITHIN 5 days OF `order confirmation` `` — was a parse error (`unexpected OF`, exit 1) on that
 binary; since 2026-09-15 the `OF` parses as the deadline's anchor, and the line fails the same
-way `WITHIN 14 days` does, on `days`, until `days` is defined. **Write the bare number.** A
-`currency` library ships, but no unit library does. The discipline is: one unit per file, stated
-once at the top, and every `WITHIN` and every `AT` on it.
+way `WITHIN 14 days` does, on `days`, until `days` is defined; with `IMPORT periods`,
+`WITHIN 5 days OF (YMD 2026 6 10)` is in time on 15 June and late on 16 June (measured
+2026-12-04). **Without `IMPORT periods`, write the bare number.** The discipline is: one unit per
+file, stated once at the top, and every `WITHIN` and every `AT` on it.
 
 **See** [regulative.md](../regulative.md), "`WITHIN` — deadlines", and
 [entry 3.2](03-quantities-and-calculation.md#e3-2) for the same problem in money.
@@ -683,6 +695,11 @@ GIVETH A DATE
 
 _(Probe `q15-months.l4`, exit 0, no errors.)_
 
+**As a deadline**, with `IMPORT periods`, the period can go after `WITHIN` itself: `WITHIN 6 months`
+counts with `add months` too, so traced from `AT (YMD 2025 8 31)` it is in time on 28 February 2026
+and late on 1 March (measured 2026-12-04). It runs only on a trace that starts at a date; see
+[entry 4.3](#e4-3).
+
 **Not** the anniversary rebuilt from components with `Date`. `Date day month year` is the **lenient**
 constructor and it **rolls forward**, so it turns the day that does not exist into the first day of
 the next month:
@@ -751,7 +768,8 @@ and the named place is somewhere else in the instrument — a definitions sectio
 clause, or an assumption nobody wrote down.
 
 **Write** it with the weekend test `daydate` gives you and a holiday list you supply and date
-yourself. There is no holiday calendar in the library, and no import will produce one.
+yourself. There is no holiday calendar in the library, and no import will produce one. The
+`periods` library does not help: its words count calendar days, and none of them is a business day.
 
 ```l4
 -- "within five business days". `daydate` knows Saturdays and Sundays; it knows
@@ -819,8 +837,8 @@ DATE OF 27, 12, 2026
 _(Probe `q16b-calendar-days.l4`, exit 0, one error: 27 December, a Sunday, where the answer is
 30 December.)_
 
-**See** entry 4.3 for why a `WITHIN` inside a duty cannot record its own unit at all, and entry 4.9
-for months and years.
+**See** entry 4.3 for why a bare number after `WITHIN` records no unit, and how `IMPORT periods`
+writes one, and entry 4.9 for months and years.
 
 ---
 

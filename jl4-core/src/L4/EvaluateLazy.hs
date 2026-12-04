@@ -96,7 +96,7 @@ import L4.Evaluate.Ledger
   )
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy
-import L4.Instant (TraceClock (..), serialToUTCTime)
+import L4.Instant (TraceClock (..), dayNumberFromDay, serialToUTCTime)
 import L4.Evaluate.ValueLazyJSON () -- ToJSON instances for NF/Value/ReasonForBreach (batch --json)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Annotation
@@ -1530,12 +1530,14 @@ datedDisplayResidual = \ case
       Right (Just _) -> pure Nothing
       -- before any event: as @Contract4o@ resolves it, a NUMBER offset from
       -- its anchor or from the clock (the arming, since no event has been
-      -- looked at), a DATE as the instant itself
+      -- looked at), a DATE as the instant itself, a calendar period by its
+      -- last day, counted from the day of that anchor or clock
       Left (Just (MkOpening _ offset mAnchor)) -> do
         base <- maybe (pure clock) (anchorAt env) mAnchor
         evalIn env offset >>= \ case
           Just (ValNumber d) -> pure (Just . (+ d) <$> base)
           Just w@(ValDate _) -> pure (Just <$> either (const Nothing) Just (anchorInstant w))
+          Just w | isPeriodValue w -> maybe (pure Nothing) (fmap (fmap Just) . periodLastDayFrom w) base
           _ -> pure Nothing
 
     -- The closing edge's absolute instant: @Just Nothing@ when there is no
@@ -1559,7 +1561,8 @@ datedDisplayResidual = \ case
       -- before any event, as @Contract5@ resolves it: an anchored WITHIN from
       -- its anchor (@Contract4b@); a bare one from the opening when there is
       -- an AFTER (re-anchor, R-X5 as amended) and from the clock otherwise; a
-      -- DATE is the instant itself
+      -- DATE is the instant itself; a calendar period is its last day,
+      -- counted from the day of that origin
       Left (Just (MkDeadline _ duration mAnchor)) -> do
         origin <- case mAnchor of
           Just anchor -> anchorAt env anchor
@@ -1570,6 +1573,7 @@ datedDisplayResidual = \ case
         evalIn env duration >>= \ case
           Just (ValNumber d) -> pure (Just . (+ d) <$> origin)
           Just w@(ValDate _) -> pure (Just <$> either (const Nothing) Just (anchorInstant w))
+          Just w | isPeriodValue w -> maybe (pure Nothing) (fmap (fmap Just) . periodLastDayFrom w) origin
           _ -> pure Nothing
       Left (Just (MkBefore _ e)) -> evalIn env e >>= \ case
         Just w@(ValDate _) -> pure (Just <$> either (const Nothing) Just (anchorInstant w))
@@ -1600,6 +1604,15 @@ datedDisplayResidual = \ case
 
     evalIn :: Environment -> Expr Resolved -> Eval (Maybe WHNF)
     evalIn env e = either (const Nothing) Just <$> tryEval (runConfig (ForwardMachine env e))
+
+    -- A calendar period's last day, counted from the day the instant falls
+    -- on, as the machine counts it at an edge ('countPeriodFrom'); 'Nothing'
+    -- when it cannot be worked out here.
+    periodLastDayFrom :: WHNF -> Rational -> Eval (Maybe Rational)
+    periodLastDayFrom w t =
+      tryEval (countPeriodFrom w (Time.utctDay (serialToUTCTime t)) >>= runConfig) >>= pure . \ case
+        Right (ValDate d) -> Just (fromInteger (dayNumberFromDay d))
+        _ -> Nothing
 
     -- an absolute instant as a value the printer recognises: a DATE for a
     -- whole day, a UTC DATETIME otherwise

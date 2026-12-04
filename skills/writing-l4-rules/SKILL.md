@@ -865,7 +865,7 @@ IMPORT `excel-date`
 
 **Every library needs an `IMPORT`, the prelude included.** A file with no `IMPORT` line does not have `sum`: it fails with `I could not find a definition for the identifier`. A library you import for another reason may bring the prelude with it — `hierarchy` opens with its own `IMPORT prelude` — but write the import rather than relying on that.
 
-Twenty-two libraries ship: `prelude`, `daydate`, `time`, `datetime`, `timezone`, `excel-date`, `date-compat`, `math`, `currency`, `hierarchy`, `negation-as-failure`, `legal-persons`, `jurisdiction`, `holdings`, `llm`, `actus`, and the six `actus-*` files `actus` is assembled from. `hierarchy` is the one to know about early: it builds numbered outlines, which is what recitals, schedules and numbered paragraphs want. For the purpose and import line of each, see [references/builtins.md](references/builtins.md) or <https://legalese.com/l4/reference/libraries.md>.
+Twenty-three libraries ship: `prelude`, `daydate`, `time`, `datetime`, `timezone`, `excel-date`, `date-compat`, `periods`, `math`, `currency`, `hierarchy`, `negation-as-failure`, `legal-persons`, `jurisdiction`, `holdings`, `llm`, `actus`, and the six `actus-*` files `actus` is assembled from. `hierarchy` is the one to know about early: it builds numbered outlines, which is what recitals, schedules and numbered paragraphs want. For the purpose and import line of each, see [references/builtins.md](references/builtins.md) or <https://legalese.com/l4/reference/libraries.md>.
 
 **Filenames with hyphens, spaces, or other non-identifier characters must be backtick-quoted.**
 

@@ -254,6 +254,8 @@ stateGraphToBpmn opts sg =
     -- below draws that expiry. Reading 'labelDeadline' alone drew a rule whose
     -- only WITHIN sat on its ONCE line as having no trigger at all.
     deadline = obligation >>= (memberDeadline . (.transLabel))
+    -- the same edge, when it is a calendar period (Time Units U1)
+    deadlinePeriod = obligation >>= (memberDeadlinePeriod . (.transLabel))
 
     -- The deadline hangs off the task as an interrupting boundary event. The
     -- trigger is the same for every modal — the WITHIN running out — because
@@ -267,7 +269,7 @@ stateGraphToBpmn opts sg =
     (boundary, boundaryFindings) = case (lestOf sid, taskNodes) of
       (Just lestT, host : _) ->
         let bid = "Boundary_" <> tag
-            (trigger, finds) = boundaryTrigger opts modal bid lestT.transLabel.labelAction deadline
+            (trigger, finds) = boundaryTrigger opts modal bid lestT.transLabel.labelAction deadlinePeriod deadline
          in ( Just
                 FlowNode
                   { nodeId = bid
@@ -2402,10 +2404,52 @@ boundaryTrigger ::
   -- | the LEST edge's own label — 'L4.StateGraph.lestArmWording', e.g.
   -- @timeout@, @violation@, @lapses@
   Text ->
+  -- | the same @WITHIN@, when it is a calendar period written as one of the
+  -- period words ('L4.StateGraph.memberDeadlinePeriod')
+  Maybe CalendarPeriod ->
   -- | the obligation's @WITHIN@ text, if any
   Maybe Text ->
   (BoundaryTrigger, [FidelityNote])
-boundaryTrigger opts modal elemId lestLabel = \case
+boundaryTrigger opts modal elemId lestLabel mperiod = \case
+  -- Time Units U1, condition 7: a period of days or weeks from the @periods@
+  -- library is drawn as a timer, as a bare number is; any other period from
+  -- it gets no timer and a blocking note. A word of the same spelling that
+  -- some other module defines is not the library's, and falls through to the
+  -- text, which no reading below turns into a timer: it prints as an
+  -- application, @(days OF 2)@.
+  Just raw
+    | Just p <- mperiod
+    , Just "periods.l4" <- libraryOf p.periodModule ->
+        periodTrigger p raw
+  -- The same word from a file named periods.l4 that the caller did not take
+  -- for the library: said as what it is, so that the reader is sent to the
+  -- file and not to the deadline, whose unit is plain to read.
+  Just raw
+    | Just p <- mperiod
+    , "/periods.l4" `Text.isSuffixOf` (fromNormalizedUri p.periodModule).getUri ->
+        ( WhenCondition raw
+        , [ note
+              "P-DEADLINE-PERIOD"
+              Blocking
+              ( "Deadline "
+                  <> quoted raw
+                  <> " applies `"
+                  <> p.periodWord
+                  <> "` from "
+                  <> (fromNormalizedUri p.periodModule).getUri
+                  <> ", which was not taken for the periods library, so it is \
+                     \not read as a calendar period, and the boundary event \
+                     \carries the text verbatim as a condition rather than a \
+                     \timer. When exporting with `l4 export bpmn`, a periods.l4 \
+                     \is the library only when it is the copy compiled into \
+                     \`l4`, or a file in the JL4_LIBRARY_PATH folder whose text \
+                     \is that copy's and whose imports are library files too, \
+                     \and in either case only when it type-checks with the \
+                     \modules it imports."
+              )
+              "the deadline as a machine-checkable timer"
+          ]
+        )
   Nothing ->
     ( WhenCondition (fallbackCondition modal lestLabel)
     , [ note
@@ -2494,6 +2538,91 @@ boundaryTrigger opts modal elemId lestLabel = \case
                  \invented."
           )
           "the deadline as a machine-checkable timer"
+  libraryOf u = case opts.optLibraryModules of
+    CompiledInLibrary  -> Text.stripPrefix "jl4-embedded:/" (fromNormalizedUri u).getUri
+    LibraryModulesAt m -> Map.lookup u m
+  -- Condition 7 of card U1 (EVERY-EACH-QUANTIFIER-SPEC, "U1, marked accept,
+  -- option B"): days and weeks map to a timer as a bare number does, with an
+  -- advisory note; months and years get no timer and a blocking note, because
+  -- no engine's timer has been measured against the month-end rule. A week
+  -- is drawn as seven days, @P21D@ for three, because a bare number's timer
+  -- is days and XML Schema's duration has no week designator. A period of
+  -- no days ends on the day it is counted from, and a timer of zero fires
+  -- at once, so it gets no timer either.
+  -- It matches the unit, which is plural however the word was written
+  -- (@1 day@, @3 day@ and @3 days@ alike), never the word itself.
+  periodTrigger p raw = case (p.periodUnit, p.periodCount) of
+    (w, Just 0) | w `elem` ["days", "weeks"] ->
+      ( WhenCondition raw
+      , [ note
+            "P-DEADLINE-PERIOD"
+            Blocking
+            ( "Deadline "
+                <> quoted raw
+                <> " is a calendar period of no days from the periods library. \
+                   \L4 counts an act stamped with the date it is counted from as \
+                   \in time, and a timer of zero fires at once, so the boundary \
+                   \event carries the text verbatim as a condition rather than a \
+                   \timer."
+            )
+            "the deadline as a machine-checkable timer"
+        ]
+      )
+    ("days", Just n)  -> periodTimer raw ("P" <> Text.pack (show n) <> "D")
+    ("weeks", Just n) -> periodTimer raw ("P" <> Text.pack (show (7 * n)) <> "D")
+    (w, _) | w `elem` ["months", "years"] ->
+      ( WhenCondition raw
+      , [ note
+            "P-DEADLINE-PERIOD"
+            Blocking
+            ( "Deadline "
+                <> quoted raw
+                <> " is a calendar period of "
+                <> w
+                <> " from the periods library. L4 counts it on the calendar, to \
+                   \the same day of the month, or to the month's last day when \
+                   \that month has no such day, and no engine's timer has been \
+                   \measured against that rule, so the boundary event carries \
+                   \the text verbatim as a condition rather than a timer."
+            )
+            "the deadline as a machine-checkable timer"
+        ]
+      )
+    _ ->
+      ( WhenCondition raw
+      , [ note
+            "P-DEADLINE-PERIOD"
+            Blocking
+            ( "Deadline "
+                <> quoted raw
+                <> " is a calendar period from the periods library whose count \
+                   \is not a whole number written out, so no duration can be read \
+                   \from it, and the boundary event carries the text verbatim as \
+                   \a condition rather than a timer."
+            )
+            "the deadline as a machine-checkable timer"
+        ]
+      )
+  periodTimer raw iso =
+    ( TimerAfter iso
+    , [ note
+          "P-DEADLINE-PERIOD"
+          Advisory
+          ( "Deadline "
+              <> quoted raw
+              <> " is a calendar period from the periods library, drawn here as "
+              <> iso
+              <> ". L4 counts it only on a trace that starts at a date, in whole \
+                 \days: the day it counts from is not counted, and an act stamped \
+                 \with its last day's date is in time. A timer runs that many \
+                 \24-hour days from the moment the activity starts, so whether an \
+                 \act on the last day still beats it depends on the engine and on \
+                 \when in the day the activity started."
+          )
+          "the period's last day as the deadline: L4 compares the act's stamp \
+          \with the start of that day, and the timer fires when its time has run"
+      ]
+    )
   note c sev msg what =
     MkFidelityNote
       { code = c

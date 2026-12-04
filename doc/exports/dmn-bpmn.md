@@ -191,6 +191,13 @@ the report says so with a blocking `P-DEADLINE` that names the anchor. An anchor
 an `AFTER` is not re-anchored by it, and the `P-WINDOW-OPENING` note on the task says which shape of
 closing edge it met (see [AFTER](../reference/regulative/AFTER.md#what-the-exports-do-with-it)).
 
+A deadline written as a [calendar period](../reference/regulative/periods.md) from the `periods` library carries its unit, so the unitless-deadline policy does not apply to it.
+A period of days or weeks becomes a timer of days (`WITHIN 2 days` is `P2D`, `WITHIN 3 weeks` is `P21D`, the singulars `WITHIN 1 day` and `WITHIN 1 week` are `P1D` and `P7D`, and ``WITHIN 3 `calendar days` `` is `P3D`), with an advisory `P-DEADLINE-PERIOD` note: L4 counts the period in whole calendar days, an act stamped with its last day's date being in time, while a timer runs from the moment its activity starts.
+A period of months or years gets no timer, and a blocking `P-DEADLINE-PERIOD` note: L4 counts it on the calendar, to the month's last day when the month is short, and no engine's timer has been measured against that rule.
+A period of days or weeks whose count is not a whole number written out gets no timer either, and nor does a period of no days (`WITHIN 0 days`), for which L4 counts an act stamped with that day's date as in time and a timer of zero would end at once; each gets a blocking `P-DEADLINE-PERIOD` note.
+Only a period written out at the deadline is read: a period given by name or as an input (`WITHIN p`, `WITHIN allowed WHERE allowed MEANS 3 weeks`) is treated as any other deadline the export cannot read.
+The export recognises the library's own words only from the library itself, judged as the DMN export judges it: the copy compiled into `l4`, or a file in the `JL4_LIBRARY_PATH` folder whose text is that copy's and whose imports are library files too, and in either case only when it type-checks with the modules it imports. Another module's function of the same name is treated as any other deadline the export cannot read; a word from a `periods.l4` that is not the library gets no timer and a blocking `P-DEADLINE-PERIOD` note that names the file.
+
 A rule written for a group — [`EVERY`](../reference/regulative/EVERY.md) — is drawn as a
 **multi-instance** activity: one run per member of the group, all live at once, which most modelers
 show as three small parallel bars. Who is in the group is only known when the rule runs, so the file

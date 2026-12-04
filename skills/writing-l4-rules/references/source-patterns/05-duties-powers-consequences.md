@@ -398,7 +398,8 @@ rung. Nobody refunds → `DEONTIC BREACHED … BECAUSE "§ 227.304(c)(1)(ii) …
 failed.)_
 
 `` `five business days` `` in that snippet is **not** a unit the language understands. `WITHIN` takes
-a bare number; this is an ordinary definition sitting in the same file —
+a bare number here (`IMPORT periods` has no word for business days); this is an ordinary definition
+sitting in the same file —
 
 ```l4
 GIVETH A NUMBER
@@ -410,7 +411,8 @@ without it and the file does not check: `I could not find a definition for the i
 `` `five business days` ``, once per `WITHIN`, exit 1 (measured 2026-09-05, probe
 `v-fbd-undefined.l4`). Entry [4.3](04-dates-and-periods.md#e4-3) has the bare-number form and the
 reason `WITHIN 5 days` — and, since the `OF` anchor was built on 2026-09-15, `WITHIN 5 days OF …`
-too — checks only once `days` is defined.
+too — checks only once `days` is defined. `IMPORT periods` defines it, as a calendar period, which
+runs only on a trace that starts at a date; a business day is none of its words.
 
 The snippet is the corpus chain with one rung dropped for length — the corpus interposes a duty to
 notify the investor of the cancellation before the refund duty, and guards the reconfirmation with
