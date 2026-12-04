@@ -117,7 +117,7 @@ Validation messages (`:387-415`): `Missing required field: '<p>'`, `Field '<p>' 
   The cause is read in code and not traced, only the arrangements below were measured, and nobody has ruled whether it should be fixed or documented, so this is a recorded limit (2026-12-04), not a decision.
   The measurements are on an unstable-line binary and not on `main`; `main`'s `Batch.hs` builds the wrapper the same way (`combinedProgram = filteredSource <> wrapperCode`, read and not run).
   Measured 2026-12-04 on an `l4` built that day (`dev`), with two cases per run and the same file under `l4 run` answering each time:
-  - `Colour` declared at the top, and a later `§` section that declares `Colour` again and is the file's last section: every row `error` with `check/type-mismatch`; the same with a `Person` record, and with `LIST OF Colour`.
+  - `Colour` declared above the first `§` heading, and a later `§` section that declares `Colour` again and is the file's last section: every row `error` with `check/type-mismatch`; the same with a `Person` record, and with `LIST OF Colour`.
   - The same file with one more section after the redeclaring one, declaring another type name: both rows succeed.
   - `Colour` declared in an early section and again in the section that holds the export, with nothing after it: both rows succeed; with one more section after it, declaring another type name: every row `error` with `check/ambiguous-type`.
   - Any of the failing files with one of the two types renamed: both rows succeed.
