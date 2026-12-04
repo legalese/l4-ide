@@ -39,6 +39,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, localsTrickyFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
+  backstopFixture, backstopSixFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -96,6 +97,8 @@ sampleUpperLiteralFixture = fixtureDir </> "prove" </> "sample-upper-literal.l4"
 sampleRecordsFixture = fixtureDir </> "prove" </> "sample-records.l4"
 sampleRecordsBareFixture = fixtureDir </> "prove" </> "sample-records-bare.l4"
 sampleCtorsFixture = fixtureDir </> "prove" </> "sample-ctors.l4"
+backstopFixture = fixtureDir </> "prove" </> "backstop-consider.l4"
+backstopSixFixture = fixtureDir </> "prove" </> "backstop-consider-six.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -106,6 +109,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
+           , backstopFixture, backstopSixFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -594,6 +598,24 @@ spec bin = describe "l4 prove" $ do
         verdictOf 60 sout `shouldBe` "proved"
         unwords (rowFor 60 sout) `shouldSatisfy` ("the evaluator agreed at 6 sample points" `isInfixOf`)
 
+  -- The backstop: a question whose full text would be enormous is not sent to a
+  -- solver. Eight CONSIDERs, each the subject of the next, reach it; six do not.
+  describe "the backstop on the size of a question" $ do
+    it "calls eight CONSIDERs nested as subjects too large to send to a solver, and does not ask the solver" $
+      withStubSolvers [("z3", stubUnsat)] \dir env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", backstopFixture]
+        code `shouldBe` ExitFailure 3
+        verdictOf 13 sout `shouldBe` "unknown"
+        unwords (rowFor 13 sout) `shouldSatisfy` ("too large to send to a solver" `isInfixOf`)
+        wasAsked dir "z3" `shouldReturn` False
+
+    it "sends six CONSIDERs nested as subjects to the solver" $
+      withStubSolvers [("z3", stubUnsat)] \dir env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", backstopSixFixture]
+        code `shouldBe` ExitSuccess
+        verdictOf 10 sout `shouldBe` "proved"
+        wasAsked dir "z3" `shouldReturn` True
+
   describe "the check of a proof" $ do
     it "asks the evaluator at values of a record nested three deep, and not at none" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", nestedDeepFixture]
@@ -812,9 +834,9 @@ spec bin = describe "l4 prove" $ do
       unwords (rowFor 86 sout) `shouldSatisfy` ("the evaluator agreed at" `isInfixOf`)
       unwords (rowFor 86 sout) `shouldNotSatisfy` ("at 0 sample points" `isInfixOf`)
 
-    -- No rule is known that reaches the backstop (see 'tooLarge'), so there is no
-    -- test of it. Two records twenty deep are small to write down, and too large
-    -- to check a proof against: both rows say so, in plain words.
+    -- Two records twenty deep are small to write down, and too large to check a
+    -- proof against: both rows say so, in plain words. (The backstop on the
+    -- question's size is tested above, with CONSIDERs.)
     it "stops two records nested twenty deep, whether or not they come out of a rule, for the size of their values, in plain words" $ withZ3 $ do
       Output code sout _ <- runL4InAMinute bin ["prove", wideEqualsFixture]
       code `shouldBe` ExitFailure 3

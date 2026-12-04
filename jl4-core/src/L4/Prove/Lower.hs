@@ -308,15 +308,17 @@ emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing 
 -- once in the script and used by name, and so is the argument of a ROUND, so
 -- a chain of them stays small however long it is, and the comparison of two
 -- records with EQUALS goes no deeper than the first constructor it knows
--- ('equalsDefined'). No rule is known that reaches either limit: the two
--- constructs that did, locals and the comparison of two deeply nested records
--- returned by rules, no longer do, and nested calls, ROUNDs inside ROUNDs and
--- twenty-six levels of records do not. The limits stay in case one is found,
--- instead of a run that fills the memory or outlasts any timeout (the timeout
--- bounds the solver, not the writing of its question).
+-- ('equalsDefined'). What reaches a limit is a CONSIDER whose subject is itself
+-- a CONSIDER, written inline: each arm reads its subject again, so the subject
+-- is written out once for each, and eight deep is over a limit where six is not
+-- (the backstop test in the CLI tests). The two constructs that once did,
+-- locals and the comparison of two deeply nested records returned by rules, no
+-- longer do, and nested calls, ROUNDs inside ROUNDs and twenty-six levels of
+-- records do not. The limits stay, instead of a run that fills the memory or
+-- outlasts any timeout (the timeout bounds the solver, not the writing of its
+-- question).
 -- Decided by Claude 2026-12-04, pending Meng's review: the two limits, 2,000,000
--- units of work and 2,000,000 atoms; and keeping them with no fixture that
--- reaches either.
+-- units of work and 2,000,000 atoms.
 -- 'maxSampleNodes', the most parts a sample value may have, is decided by
 -- Claude 2026-12-04, pending Meng's review: half a million.
 maxSteps, maxAtoms, maxSampleNodes :: Int
