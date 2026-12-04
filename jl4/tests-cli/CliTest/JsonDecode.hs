@@ -52,6 +52,8 @@ spec bin = describe "JSONDECODE at a type fixed by how its result is used (smucc
   it "l4 run stops, exit 1, naming the JSON string it expected, when a number is decoded where a STRING is used" $ do
     Output code sout serr <- runL4 bin ["run", wrongString]
     code `shouldBe` ExitFailure 1
-    let out = sout <> serr
+    -- "7\n", not "7.0", is the whole value; '\r' is dropped so that a
+    -- Windows line ending does not hide it
+    let out = filter (/= '\r') (sout <> serr)
     out `shouldSatisfy` ("Expected JSON string but got: 7\n" `isInfixOf`)
     out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
