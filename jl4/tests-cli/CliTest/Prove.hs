@@ -39,7 +39,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
-  backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture,
+  backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -102,6 +102,7 @@ backstopFixture = fixtureDir </> "prove" </> "backstop-consider.l4"
 backstopSixFixture = fixtureDir </> "prove" </> "backstop-consider-six.l4"
 deepRecordsCostFixture = fixtureDir </> "prove" </> "deep-records-cost.l4"
 deepDagCostFixture = fixtureDir </> "prove" </> "deep-dag-cost.l4"
+choiceOfChoicesCostFixture = fixtureDir </> "prove" </> "choice-of-choices-cost.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -112,7 +113,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
-           , backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture
+           , backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -616,6 +617,15 @@ spec bin = describe "l4 prove" $ do
         code `shouldBe` ExitFailure 3
         verdictOf 164 sout `shouldBe` "unknown"
         unwords (rowFor 164 sout) `shouldSatisfy` ("the smallest value of the type of `r` is too large for the evaluator to check a proof against" `isInfixOf`)
+
+    -- the values of the inner choice are the same for every option of the outer
+    it "proves a choice of a hundred and twelve options that each hold a choice of as many, in seconds" $
+      withStubSolvers [("z3", stubUnsat)] \_ env -> do
+        r <- runL4WithinEnv 10 (Just env) bin ["prove", choiceOfChoicesCostFixture]
+        Output code sout _ <- maybe (expectationFailure "l4 prove took more than 10 seconds" >> fail "l4 prove took more than 10 seconds") pure r
+        code `shouldBe` ExitSuccess
+        verdictOf 240 sout `shouldBe` "proved"
+        unwords (rowFor 240 sout) `shouldSatisfy` ("the evaluator agreed at 64 sample points" `isInfixOf`)
 
   describe "the size of the evaluator's check of a proof" $ do
     it "asks at a few points, and not sixty-four, of two records of about a hundred thousand parts each" $
