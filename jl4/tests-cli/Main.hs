@@ -47,7 +47,7 @@ import System.Directory
   )
 import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode(..), exitFailure)
-import System.FilePath ((</>), isAbsolute, normalise, takeFileName)
+import System.FilePath ((</>), isAbsolute, normalise, takeDirectory, takeFileName)
 import qualified System.Info as Info
 import System.IO (Handle, hClose, hFlush, hPutStr, hSetBinaryMode)
 import System.IO.Temp (withSystemTempDirectory)
@@ -6771,6 +6771,53 @@ spec bin = do
         serr `shouldSatisfy` ("`foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT." `isInfixOf`)
         serr `shouldSatisfy` (not . ("Did you mean" `isInfixOf`))
         serr `shouldSatisfy` (not . ("GraphException" `isInfixOf`))
+
+  -- smucclaw/l4-ide#1036: an IMPORT takes a module name, not a path, so a
+  -- folder in front of the name is ignored. Since 2026-12-04 `l4` warns that
+  -- it was (import/folder-ignored); the IMPORT resolves as before, so a
+  -- project that keeps every module in one folder still checks and runs.
+  -- Decided by Claude 2026-12-04, pending Meng's review.
+  describe "l4 IMPORT: a folder in front of a module name (#1036)" $ do
+    let sandbox name files act = withSystemTempDirectory name \dir -> do
+          forM_ files \(nm, body) -> do
+            createDirectoryIfMissing True (takeDirectory (dir </> nm))
+            writeFile (dir </> nm) body
+          act dir
+        l4In dir args = do
+          absDir <- makeAbsolute dir
+          runL4EmbeddedOnlyIn (Just absDir) bin args
+        firstLine = "This IMPORT is read as `helpers`: L4 ignores the folder `rules` in front of the module name, and looks for `helpers` where it looks for any module."
+        occurrences needle hay = length (filter (needle `isPrefixOf`) (tails (filter (/= '\r') hay)))
+        mainSrc = "IMPORT `rules/helpers`\n#EVAL helperMarker\n"
+
+    it "checks a project that keeps its modules in one folder, and warns once" $
+      sandbox "l4-1036-flat" [("helpers.l4", "DECIDE helperMarker IS 1\n"), ("main.l4", mainSrc)] \dir -> do
+        Output code _ serr <- l4In dir ["check", "main.l4"]
+        code `shouldBe` ExitSuccess
+        occurrences firstLine serr `shouldBe` 1
+
+    -- The case the warning is for: the IMPORT names the file in the folder,
+    -- and gets the one beside main.l4.
+    it "uses the module beside the file, not the one in the folder, and says so" $
+      sandbox "l4-1036-both" [("helpers.l4", "DECIDE helperMarker IS 1\n"), ("rules/helpers.l4", "DECIDE helperMarker IS 2\n"), ("main.l4", mainSrc)] \dir -> do
+        o@(Output code _ serr) <- l4In dir ["run", "main.l4"]
+        code `shouldBe` ExitSuccess
+        resultIn 1 o `shouldSatisfy` T.isInfixOf "Result:\n  1\n"
+        occurrences firstLine serr `shouldBe` 1
+
+    it "warns beside the not-found error when the module is only in the folder" $
+      sandbox "l4-1036-only-in-folder" [("rules/helpers.l4", "DECIDE helperMarker IS 2\n"), ("main.l4", "IMPORT `rules/helpers`\n")] \dir -> do
+        Output code _ serr <- l4In dir ["check", "main.l4"]
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: helpers" `isInfixOf`)
+        occurrences firstLine serr `shouldBe` 1
+
+    -- The control: no folder, no warning.
+    it "says nothing for a module name alone" $
+      sandbox "l4-1036-control" [("helpers.l4", "DECIDE helperMarker IS 1\n"), ("main.l4", "IMPORT helpers\n#EVAL helperMarker\n")] \dir -> do
+        Output code _ serr <- l4In dir ["check", "main.l4"]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` (not . ("ignores the folder" `isInfixOf`))
 
   -- `l4 export` and the DMN engine checks. Called here rather than with the
   -- other backends below because this is where those describes have always
