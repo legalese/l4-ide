@@ -211,6 +211,7 @@ library
     L4.Presumption
     L4.Print
     L4.Prove.Lower
+    L4.Prove.Sample
     L4.Prove.Smt
     L4.Print.Columnar
     L4.Print.Layout
@@ -289,6 +290,7 @@ test-suite jl4-core-test
     NonassertableSpec
     EndsBecauseSpec
     CatalaLowerSpec
+    ProveSampleSpec
     ProveSmtSpec
     DisambiguationWarningsSpec
     NumberLiteralSpec

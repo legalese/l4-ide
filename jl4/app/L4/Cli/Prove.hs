@@ -45,7 +45,7 @@ module L4.Cli.Prove
 import Base
 import qualified Base.Text as Text
 import Control.Exception (IOException, try)
-import Data.Bits (shiftR, xor)
+import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Options.Applicative
@@ -78,6 +78,7 @@ import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Lower
+import L4.Prove.Sample (combineValues)
 import L4.Prove.Smt
 import L4.Syntax
 import qualified L4.TypeCheck as TC
@@ -109,11 +110,18 @@ proveBound =
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
-    , "  64 sample points, which are not every value there is: zero and a half"
-    , "  are among them, and the numbers the rule writes (spread across their"
-    , "  range when it writes more than 56), and the options of a choice take"
-    , "  turns; with several inputs some points give two inputs the same value"
-    , "  and some give them different ones. Where the values given to the"
+    , "  64 sample points, which are not every value there is. Each input, and"
+    , "  each field of a record, has a list of values: for a number, zero and a"
+    , "  half, the smallest and the largest number the rule writes, the rest of"
+    , "  them spread across their range, then other fractions and the whole"
+    , "  numbers beside them; for a choice, its options in turn. One rule"
+    , "  combines the lists. It takes every combination when there are at most"
+    , "  64, and otherwise 64 points that give each input its first values (58"
+    , "  with two or three inputs, 44 with four or five, 22 with six or seven),"
+    , "  give two inputs with one list the same value and different values, and"
+    , "  give every two inputs each pair of their first 3, 5 or 7 values. A"
+    , "  number past an input's first values is not tried; the documentation"
+    , "  says what is and is not promised. Where the values given to the"
     , "  evaluator come to a million parts it stops adding points, and the row"
     , "  says so and names any constructor that no point used."
     , "  Where the evaluator says something else (a counterexample that holds,"
@@ -774,8 +782,10 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
   -- must say TRUE at every point it is asked about. A point where it does not
   -- is an over-constrained encoding, which would otherwise prove everything.
   sampleCheck = do
-    let (points, stoppedEarly) = withinBudget (samplePoints [ (fv, proofSampleValues ob fv.fvSort) | fv <- ob.obFree ])
-        unused = [ n | n <- usable, n `notElem` usedBy points ]
+    let (kept, stoppedEarly) = withinBudget (samplePoints [ (fv, proofSamples ob fv.fvSort) | fv <- ob.obFree ])
+        points = [ [ (fv, v.svExpr) | (fv, v) <- p ] | p <- kept ]
+        usedCtors = IntSet.unions [ v.svCtors | p <- kept, (_, v) <- p ]
+        unused = nubOrd [ n | (no, n) <- usable, not (IntSet.member no usedCtors) ]
     bad <- firstBad Nothing points
     pure case bad of
       -- A proof the evaluator was never asked to check is not a proof: with no
@@ -800,8 +810,10 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
 
   -- every constructor the sorts of the inputs reach that a sample value can
   -- use, and those a set of points used
-  usable = nubOrd [ nameToText (getOriginal r) | fv <- ob.obFree, r <- usableConstructors ob fv.fvSort ]
-  usedBy points = [ nameToText (getOriginal c) | p <- points, (_, x) <- p, c <- constructorsIn x ]
+  usable =
+    [ (Map.findWithDefault (-1) (getUnique r) ctorNumbers, nameToText (getOriginal r))
+    | fv <- ob.obFree, r <- usableConstructors ob fv.fvSort ]
+  ctorNumbers = constructorNumbers ob
 
   -- The first point the evaluator disagrees at. A point it stopped at is
   -- not a disagreement, so the check goes on past it, and reports the first
@@ -857,70 +869,23 @@ data EvalAt = EvTrue | EvFalse | EvRaised Text | EvOther Text | EvStopped Text
 data SolverSays = SaysRaises | SaysFalse | SaysHolds
   deriving stock (Eq)
 
--- | The proof check's points: all of the product when it is at most 64, in the
--- order 'samplePointsUpTo' gives; otherwise 64, found in four steps.
---
--- 1. /Aligned/: the k-th point gives every input the value k places along its
---    own list. With several inputs the first 24 of these, so that every input
---    takes each of the first values of its list (zero, a half, the smallest
---    numbers the rule writes, the first option of each choice), and two inputs
---    with the same list are given the same value. With one input, all 64: the
---    first 64 values of its list.
--- 2. /Shifted/: 16 points that give input j the value k + j places along, and
---    16 that give it the value k + (m - 1 - j) places along, for m inputs,
---    so that two inputs with the same list are given different values, each
---    way round.
--- 3. /Mixed/: points taken by a fixed hash of the point's number and the
---    input's, until there are 64 different points in all (so that the check
---    has 64 points wherever the inputs allow, and not the dozen that a regular
---    pattern repeats itself into).
--- The values of a list are in the order 'proofSampleValues' gives, which puts
--- what matters first.
--- (Decided by Claude 2026-12-04, pending Meng's review: this scheme, and its
--- numbers, 24 and 16 and 16.)
-samplePoints :: [(FreeVar, [Expr Resolved])] -> [[(FreeVar, Expr Resolved)]]
-samplePoints vars
-  | any (null . snd) vars = []
-  | product sizes <= pointLimit = samplePointsUpTo pointLimit vars
-  | otherwise = take (fromInteger pointLimit) (nubOrdOn key (aligned <> interleave shiftedUp shiftedDown <> mixed))
- where
-  pointLimit = 64
-  sizes = [ toInteger (length xs) | (_, xs) <- vars ]
-  several = length vars > 1
-  m = length vars
-  longest = maximum (map length lists)
-  lists = map snd vars
-  at xs i = xs !! (i `mod` length xs)
-  pick :: (Int -> Int) -> [(FreeVar, Expr Resolved)]
-  pick f = [ (fv, at xs (f j)) | (j, (fv, xs)) <- zip [0 ..] vars ]
-  aligned = [ pick (const k) | k <- [0 .. (if several then min longest 24 else 64) - 1] ]
-  shiftedUp = if several then [ pick (+ k) | k <- [0 .. min longest 16 - 1] ] else []
-  shiftedDown = if several then [ pick (\j -> k + (m - 1 - j)) | k <- [0 .. min longest 16 - 1] ] else []
-  mixed = [ [ (fv, at xs (fromInteger (mixHash k j `mod` toInteger (length xs)))) | (j, (fv, xs)) <- zip [0 :: Integer ..] vars ]
-          | k <- [0 .. 4095 :: Integer] ]
-  key = map (prettyLayout . snd)
-  interleave (a : as) (b : bs) = a : b : interleave as bs
-  interleave as [] = as
-  interleave [] bs = bs
+-- | The proof check's points, 'pointLimit' at most: one for each row of
+-- 'combineRows', a value of each input at its position in the row.
+-- What the points hold, and what is and is not guaranteed of them, is written
+-- at "L4.Prove.Sample", which also combines the fields of a record and so is
+-- the one combiner of the check.
+samplePoints :: [(FreeVar, [SampleValue])] -> [[(FreeVar, SampleValue)]]
+samplePoints vars = [ zip (map fst vars) row | row <- combineValues pointLimit (map snd vars) ]
 
--- | A number from a point's number and an input's, by the mixing step of
--- SplitMix64 applied to a seed made of both. Fixed, so the check is the same on
--- every run. The step is not linear, so the numbers of different inputs at the
--- same point are not a constant apart: with a linear step, two inputs of nine
--- values each met only fifty of their eighty-one pairs.
-mixHash :: Integer -> Integer -> Integer
-mixHash k j = z3
- where
-  word = 18446744073709551616
-  z0 = ((k * 64 + j) * 11400714819323198485 + 7046029254386353131) `mod` word
-  z1 = ((z0 `xor` (z0 `shiftR` 30)) * 13787848793156543929) `mod` word
-  z2 = ((z1 `xor` (z1 `shiftR` 27)) * 10723151780598845931) `mod` word
-  z3 = z2 `xor` (z2 `shiftR` 31)
+-- | The most points the check asks the evaluator at.
+pointLimit :: Int
+pointLimit = 64
 
 -- | At most @limit@ points of the product of the sample sets: all of it when it
--- is that small, otherwise a deterministic spread across it. The proof check
--- ('samplePoints') takes its points from here when the product is small, and
--- `l4 coverage` and the Catala witness gate take all of theirs from here.
+-- is that small, otherwise a deterministic spread across it. `l4 coverage` and
+-- the Catala witness gate take their points from here, and their goldens must
+-- not move, so it keeps the rule and the order it always had; the proof check
+-- does not use it ('samplePoints' combines by "L4.Prove.Sample").
 samplePointsUpTo :: Integer -> [(FreeVar, [Expr Resolved])] -> [[(FreeVar, Expr Resolved)]]
 samplePointsUpTo limit vars
   | any (null . snd) vars = []
@@ -934,36 +899,30 @@ samplePointsUpTo limit vars
   spread k = [ (k * 7919 + toInteger j * 104729 + (k * k * 31)) `mod` n | (j, n) <- zip [0 :: Int ..] sizes ]
 
 -- | The points up to the one that takes the parts handed to the evaluator past
--- 'sampleBudget': at least one point, and at most 64 as before; and whether
--- some were left out. The evaluator takes time in proportion to what it is
--- given: for two records eighteen levels deep, two fields at each level, 64
--- points took 16.8 s and one point 1.3 s. A check at a few points of a huge
--- record is what the budget leaves.
+-- 'sampleBudget', and whether some were left out. The evaluator takes time in
+-- proportion to what it is given: for two records eighteen levels deep, two
+-- fields at each level, 64 points took 16.8 s and one point 1.3 s. A check at a
+-- few points of a huge record is what the budget leaves.
 -- A point that is the first to use some constructor is kept past the budget,
 -- so that the budget never costs a choice one of its options (a choice whose
 -- first option holds a record of two hundred thousand parts and whose second is
 -- a number: the second is still tried).
+-- The points are never printed or walked: their sizes and constructors come
+-- with the values.
 -- (Decided by Claude 2026-12-04, pending Meng's review: the budget, and keeping
 -- the points that first use a constructor.)
-withinBudget :: [[(FreeVar, Expr Resolved)]] -> ([[(FreeVar, Expr Resolved)]], Bool)
+withinBudget :: [[(FreeVar, SampleValue)]] -> ([[(FreeVar, SampleValue)]], Bool)
 withinBudget pts = (kept, length kept < length pts)
  where
-  kept = go 0 Set.empty pts
+  kept = go IntSet.empty 0 pts
+  go :: IntSet.IntSet -> Int -> [[(FreeVar, SampleValue)]] -> [[(FreeVar, SampleValue)]]
   go _ _ [] = []
-  go used seen (p : ps)
-    | used < sampleBudget || not (null new) = p : go (used + size p) (Set.union seen (Set.fromList new)) ps
-    | otherwise = go used seen ps
-   where new = [ c | c <- map getUnique (concat [ constructorsIn x | (_, x) <- p ]), not (Set.member c seen) ]
-  size p = sum [ parts x | (_, x) <- p ]
-  parts = \case
-    App _ _ args -> 1 + sum (map parts args)
-    _ -> 1 :: Int
-
--- | The constructors a value is built with.
-constructorsIn :: Expr Resolved -> [Resolved]
-constructorsIn = \case
-  App _ c args -> c : concatMap constructorsIn args
-  _ -> []
+  go seen used (p : ps)
+    | used < sampleBudget || not (IntSet.null (IntSet.difference ctors seen)) = p : go (IntSet.union seen ctors) (used + size) ps
+    | otherwise = go seen used ps
+   where
+    size = sum [ v.svSize | (_, v) <- p ]
+    ctors = IntSet.unions [ v.svCtors | (_, v) <- p ]
 
 -- | The most parts, in all the points of one proof's check, that the evaluator
 -- is given before the check stops adding points.
