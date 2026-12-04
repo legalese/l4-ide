@@ -37,8 +37,6 @@ This table says which is which.
 | `presumed`                        | The list in an answer of the defaults that answer used. A default the answer did not need is not listed.                                                                                                                                                                                                                                                                                                 |
 | refused                           | A case or request turned away before the rules ran, with the reason named: the decision service answers with an error, `l4 batch` marks the line `status` `error`, and a batch case carries `@error`. The `refused` of `status` and `@refused` means something else: the rules themselves declined to answer (see [What each line says](../../tutorials/getting-started/l4-cli.md#what-each-line-says)). |
 | `soft`, `hard`                    | The two settings of the `presumption` switch. `soft`, the default, lets a fact a case leaves out take its default. `hard` uses no default, so that fact is missing. See [At the boundary](#at-the-boundary-l4-batch-and-the-decision-service).                                                                                                                                                           |
-| rule that describes obligations   | A regulative rule: one whose result is a contract (of type `DEONTIC`) saying who must, may or must not do what, and by when. The service pages also call it a rule that returns a contract. See [Regulative rules](../regulative/README.md).                                                                                                                                                             |
-| event                             | A record that a party did an action at a time. A rule that describes obligations is run against a list of events. See [`EVENT`](../regulative/EVENT.md).                                                                                                                                                                                                                                                 |
 
 ## Syntax
 
@@ -428,8 +426,6 @@ out any fact that has a default, whether the `TYPICALLY` is on a section
 takes as an input. The default is filled in where the case arrives, and the
 answer lists it under **`presumed`**, by name (or, for a field, by its path, such
 as `config.timeout`) — but only if the answer actually used it.
-The one exception is an event's party or action record in a request to the decision service for a rule that describes obligations: every field of it must be written, and a request that leaves one out is answered with an error (see [An event's party and action record](#an-events-party-and-action-record)).
-`l4 batch` does not replay events, so it has no such exception.
 These rules govern what counts as leaving a fact out:
 
 - **Leaving the name out** is leaving it out. So is an empty cell in a comma-separated values (CSV)
@@ -460,16 +456,13 @@ These rules govern what counts as leaving a fact out:
 - **The presumption can be switched off.**
   `l4 batch --presumption hard`, or `"presumption": "hard"` in a service request, uses no default for a fact the case leaves out.
   That fact is missing, and the case is refused, naming it.
-  This holds even for a fact the rules would never have read: for an ordinary rule, `l4 batch`, a request to `/evaluation` and a call over MCP all refuse it.
-  For a rule that describes obligations, an input of the rule that its text reads is refused too: a request to `/evaluation` is answered with HTTP status 422 and a message that names the input, such as `Missing required field 'days to comply' in JSON object (it has a TYPICALLY default, but presumption is hard, so the default is not used)`, where under `soft` the same request is answered and `presumed` lists `days to comply`.
-  Whether `hard` also refuses an input that such a rule never reads is not established.
+  This holds even for a fact the rules would never have read: `l4 batch`, a request to `/evaluation` and a call over MCP all refuse it.
   An answer does not say which setting it was computed under: with nothing left out, `presumed` is `[]` under `soft` and under `hard`, and what `hard` changes is a case or request that does leave a fact out.
   The default is `soft`.
   An AI agent calling a rule through MCP, or through the WebMCP script (the script that gives the AI assistant in a visitor's browser these tools; see [Embed rules in a website](../../tutorials/legalese-cloud/webmcp-embed.md)), sets it the same way, with a `presumption` argument that is `"soft"` or `"hard"`.
-  [Connect an AI agent](../../tutorials/legalese-cloud/ai-agents.md#telling-a-rule-not-to-assume-anything) says which servers list the argument, where it goes for each kind of rule, and what a server that does not know it does.
+  [Connect an AI agent](../../tutorials/legalese-cloud/ai-agents.md#telling-a-rule-not-to-assume-anything) says which servers list the argument, where it goes, and what a server that does not know it does.
   The two values are accepted in any capitalisation, as in a service request; any other value is refused, naming it.
-  Because the name is reserved, an ordinary rule with a fact called `presumption` cannot be offered as an MCP or WebMCP tool, and the server says so; the same rule still runs through a service request, where the facts are inside `arguments`.
-  A rule that describes obligations is still offered, because its facts are inside `arguments` and the switch is beside them.
+  Because the name is reserved, a rule with a fact called `presumption` cannot be offered as an MCP or WebMCP tool, and the server says so; the same rule still runs through a service request, where the facts are inside `arguments`.
   The switch reaches only the facts a case can supply.
   A default that the rules take inside their own text, at a `WITH` call, at a construction or in a `JSONDECODE`, is not withdrawn, and the answer lists it under `presumed` whether `presumption` is `soft` or `hard`: see [What `presumed` lists](#what-presumed-lists).
 
@@ -483,8 +476,6 @@ One gap is known and not closed by this page's behaviour:
 
 The schema of a published rule carries each default as the JSON Schema `default` keyword, and a defaulted fact is not listed under `required`, the list of facts a caller must supply.
 A `TYPICALLY` on an `ASSUME` is not used here either, and is not published, in the service's schema or in the query plan's.
-The one record that does not follow this is an event's party or action, in a request to a rule that describes obligations.
-It is part of the request, so it never takes a default; [An event's party and action record](#an-events-party-and-action-record) says what the schema lists for it and how a request must write it.
 
 A default is a fixed value written out: it does not name another `GIVEN`, and that is a decision and not a gap (see [When the usual value is worked out from other facts](#when-the-usual-value-is-worked-out-from-other-facts)).
 
@@ -568,95 +559,6 @@ What it means depends on where it is sent:
 Because a request with a `{}` is refused only when the answer depends on that fact, the order of the operands can matter: with a `BOOLEAN` fact `p` sent as `{}`, `p AND q` answers `false` when `q` is `false` and is refused, naming `p`, when `q` is `true`.
 The `JSONDECODE` row is the same in both because it happens inside the rules, after the case has been read.
 The service column is described in the [service documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs).
-
-### An event's party and action record
-
-An event (a record that a party did an action at a time) is part of a request to the decision service for a rule that describes obligations.
-That request replays a list of events against the rule, and each event names a party, an action and a time.
-The request also has a `startTime`, when the contract begins.
-Both times are numbers on the rule's own timeline, which has no fixed unit: use the unit the rule's `WITHIN` numbers use (see [`WITHIN`](../regulative/consequences.md#within)).
-A rule describes obligations when its result type is `DEONTIC`, and the Deploy tab and the function document list each rule's result type.
-When the party or the action is a record, **every field of it has to be written, whether or not the field has a default**, and so does every field of a record nested inside it.
-The record is part of the request, so it never takes a default, and the service answers one that leaves a field out with an error that names the field.
-The answer is the same in `soft` and in `hard`.
-The schema the service publishes for an event says the same: it lists every field of an event's party and action as required, with no default, so a client that writes every field that schema lists leaves none out.
-That typed schema is published in the function document (the document the service returns for one rule at `GET .../functions/{fn}`, with its description, inputs and result) and in `openapi.json` under each batch case's `events`.
-The top-level `events` of the `/evaluation` request body in `openapi.json` is untyped (its items are `{"type": "object"}`), so a client that builds a request from `openapi.json` alone has no description of an event.
-The service cannot yet read every type of field that the typed schema describes, and the [service's own documentation](../../../jl4-service/README.md#an-events-party-and-action) says which.
-
-A file and the service differ here, on purpose.
-In a file, a `#TRACE` event may leave a defaulted field out, and the event takes the default.
-Here `Driver` has a `licence` that is `"full"` unless written, and the event of the driver Alice leaves it out:
-
-```l4
-DECLARE Driver HAS name IS A STRING
-                   licence IS A STRING TYPICALLY "full"
-
-DECLARE Act IS ONE OF `wear seatbelt`
-
-`seatbelt rule` MEANS
-  PARTY (Driver WITH name IS "Alice", licence IS "full")
-  MUST `wear seatbelt`
-  WITHIN 10
-  HENCE FULFILLED
-  LEST BREACH
-
-#TRACE `seatbelt rule` AT 0 WITH
-  PARTY (Driver WITH name IS "Alice") DOES `wear seatbelt` AT 0     -- FULFILLED
-```
-
-The rule says that the driver Alice must wear a seatbelt within 10; `HENCE FULFILLED` is what follows if she does, and `LEST BREACH` if she does not.
-`#TRACE` runs the rule from time 0 against the events listed under it, here one: at time 0, Alice wears a seatbelt.
-`l4 run` gives `FULFILLED`: the event is that of a driver whose licence is `"full"`, so it meets the obligation of `Driver WITH name IS "Alice", licence IS "full"` without a word about the default.
-The decision service takes the same event from a request and answers with HTTP status 422, the same in `soft` and in `hard`.
-A case of a batch request that carries the same event is an `@error` with the same message, in `soft` and in `hard`: the response is still 200, the other cases are answered, and `casesIgnored` in the `summary` counts it.
-A `tools/call` over MCP is refused with the same message too: its result has `isError` true.
-The body of the 422 is:
-
-```json
-{
-  "contents": {
-    "contents": "Missing required field 'events[0].party.licence' (Driver): an event's record is part of the request, so it never takes the field's TYPICALLY default. Give every field of it.",
-    "tag": "InterpreterError"
-  },
-  "report": "default",
-  "tag": "Error"
-}
-```
-
-Like an answer (see [Call rules over REST](../../tutorials/legalese-cloud/openapi-spec.md)), the body has a `tag` and a `report`: the outer `tag` is `Error` where an answer's is `SimpleResponse`, and `report` is `"default"`, the only report.
-`contents` holds the error: its own `tag`, `InterpreterError`, names its kind, and its `contents` is the message.
-
-An event with every field written looks like this:
-
-```json
-{
-  "party": { "name": "Alice", "licence": "full" },
-  "action": "wear seatbelt",
-  "at": 1
-}
-```
-
-and this one leaves the licence out, so the service answers it with the error above (an event that writes every field is answered normally):
-
-```json
-{ "party": { "name": "Alice" }, "action": "wear seatbelt", "at": 1 }
-```
-
-Neither a file nor `l4 batch` shows this error, because a file takes the default and `l4 batch` does not replay events.
-A `TYPICALLY` on a field of such a record still counts where the rules build the record with `WITH`, where a rule takes the record as an ordinary input, and in a file's `#TRACE`; only an event in a request to the service cannot take it.
-To see it before you deploy, send the request to a decision service you run yourself, as the [service documentation](../../../jl4-service/README.md) describes.
-How a rule that describes obligations is written is taught under [Regulative rules](../regulative/README.md).
-
-**How an event's records are written.**
-The party or action itself is written plainly: its fields are keys of it, as in the event above.
-A record nested inside it is written under its constructor's name, such as `"zhome": { "Address": { "zip": 5, "floor": 2 } }`, and the published schema describes it that way; the [service's own documentation](../../../jl4-service/README.md#an-events-party-and-action) has a whole event.
-
-**The error can name a field that was written.**
-A party or an action sent keyed by its constructor, `{"Driver": {"name": "Alice", "licence": "learner"}}`, is the wrong shape at the top level.
-The service looks for each field that has a default as a key of the party or action itself, and with the constructor name around the fields the only key it finds is `Driver`.
-So a record that has a `TYPICALLY` gets the `Missing required field` message above, naming a field the request did write, and a record that has no `TYPICALLY` at all gets a type error.
-When that message names a field you wrote, the cause is the shape, not a missing field: send the fields directly, as in the event above.
 
 ## In a trace
 

@@ -49,8 +49,6 @@ curl -X POST https://api.legalese.cloud/{orgSlug}/insurance-premium/functions/qu
 The answer is in `value`, under `result`. With the same applicant, `calculate-premium` gives `{ "value": 1400 }`.
 
 `presumed` lists the inputs the call left out that took a default (a `TYPICALLY` value, or `NOTHING` for a `MAYBE`) and that the answer used; here there are none. `report` says which report the answer carries; the default report is the only one so far.
-The one exception to "a left-out input takes its default" is an event's party or action record in a request for a rule that describes obligations, in a batch case as in a single request: every field of it must be written, and a request that leaves one out is answered with an error (see [An event's party and action record](../../reference/types/TYPICALLY.md#an-events-party-and-action-record)).
-The typed schema of an event is published in the function document (`GET .../functions/{fn}`) and in `openapi.json` under each batch case's `events`; the [service's own documentation](../../../jl4-service/README.md#an-events-party-and-action) says more.
 
 ## Read the answer
 
@@ -150,7 +148,7 @@ For every detail of the request and the response, see the [decision service's ow
 Some inputs have a default, written with [`TYPICALLY`](../../reference/types/TYPICALLY.md): a value the rule uses when a request leaves that input out, and `presumed` says so.
 To have a rule use no default at all, send `"presumption": "hard"`.
 The input the request leaves out is then missing, as it would be if it had no default.
-For an ordinary rule that holds whether or not the rules would have read it; [At the boundary](../../reference/types/TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service) says what `hard` does for a rule that describes obligations.
+That holds whether or not the rules would have read it.
 A request to `/evaluation` is answered with HTTP status 422 and a message that names the input, such as `Parameter 'c': missing required parameter (it has a TYPICALLY default, but presumption is hard, so the default is not used)`.
 The value `"soft"` is the default: it uses the defaults, as a request without the field does.
 
