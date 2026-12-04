@@ -1,0 +1,10 @@
+-- An #ASSERT that the evaluator cannot finish: `spin` calls itself forever. Run
+-- with `--eval-timeout` or `--max-eval-memory-mb`, the evaluation is stopped at
+-- the limit, the report says the assertion is unknown (the evaluator stopped
+-- before it had an answer), and the run, which stops there, exits 1. The test
+-- gives a small memory limit, so that it ends at once and stays small.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n PLUS 1)
+
+#ASSERT `spin` 0 EQUALS 1

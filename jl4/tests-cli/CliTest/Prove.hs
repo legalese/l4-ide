@@ -36,7 +36,7 @@ import CliTest.Common
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, noValueFieldFixture,
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -76,6 +76,8 @@ wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
 deepEqualsFixture    = fixtureDir </> "prove" </> "deep-equals.l4"
 envUnusedFixture     = fixtureDir </> "prove" </> "env-unused.l4"
 safetyClausesFixture = fixtureDir </> "prove" </> "safety-clauses.l4"
+refuseExitFixture    = fixtureDir </> "prove" </> "refuse-exit.l4"
+evalLimitFixture     = fixtureDir </> "prove" </> "eval-limit.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 sampleLiteralsFixture = fixtureDir </> "prove" </> "sample-literals.l4"
 sampleDiagonalFixture = fixtureDir </> "prove" </> "sample-diagonal.l4"
@@ -88,7 +90,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
-           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
@@ -598,6 +600,27 @@ spec bin = describe "l4 prove" $ do
       Output _ help _ <- runL4 bin ["prove", "--help"]
       help `shouldSatisfy` ("0 nothing refuted, unknown or in defect" `isInfixOf`)
       help `shouldNotSatisfy` ("0 every obligation proved" `isInfixOf`)
+
+    -- An #ASSERT the evaluator decides is TRUE (exit 0), FALSE (2), raises (2) or
+    -- is a REFUSE (0), and one it stops at a limit is unknown and stops the run
+    -- (1), as measured; the text of the statuses says all of that, and no status
+    -- is changed by saying so.
+    it "says that a REFUSE the evaluator decided keeps exit status 0, and it does" $ do
+      Output _ help _ <- runL4 bin ["prove", "--help"]
+      help `shouldSatisfy` ("came out TRUE or was a" `isInfixOf`)
+      help `shouldSatisfy` ("REFUSE, the rule's own answer" `isInfixOf`)
+      Output code sout _ <- runL4 bin ["prove", refuseExitFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 8 sout `shouldBe` "decided"
+      unwords (rowFor 8 sout) `shouldSatisfy` ("by evaluation: refused: " `isInfixOf`)
+
+    it "says that an evaluation stopped at a limit gives status 1, and it does" $ do
+      Output _ help _ <- runL4 bin ["prove", "--help"]
+      help `shouldSatisfy` ("went past --eval-timeout or --max-eval-memory-mb" `isInfixOf`)
+      Output code sout _ <- runL4InAMinute bin ["prove", "--eval-timeout", "1", "--max-eval-memory-mb", "200", evalLimitFixture]
+      code `shouldBe` ExitFailure 1
+      verdictOf 10 sout `shouldBe` "unknown"
+      unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator stopped at a limit before it could decide it" `isInfixOf`)
 
   -- A local definition and the argument of a ROUND are each bound once in the
   -- solver's question, so a chain of them does not multiply it; a limit stays as
