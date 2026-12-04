@@ -718,6 +718,8 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
           -- which cannot hide a failure, so it is a counterexample with a note.
           -- The reverse, the solver counting it defined where L4 raises, is
           -- an encoding too lenient, which could prove too much: a defect.
+          -- (Decided by Claude 2026-12-04, pending Meng's review: this split of
+          -- a disagreement into a refutation with a note and a defect.)
           EvFalse | Just SaysHolds <- says -> mismatch "says it is FALSE there"
                   | Just SaysRaises <- says ->
                       Refuted shown "the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: this command reads a record more strictly than L4 does, see the limits)"
