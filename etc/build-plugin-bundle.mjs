@@ -187,7 +187,8 @@ for (const s of SKILLS)
 
 // The standard library is compiled INTO the `l4` binary, wholesale: the
 // Template Haskell splice in jl4-core/src/L4/API/EmbeddedLibraries.hs embeds
-// every .l4 under jl4-core/libraries/, and the resolver reaches them under the
+// the .l4 files it names, which jl4-core's tests check are every .l4 under
+// jl4-core/libraries/, and the resolver reaches them under the
 // `jl4-embedded` scheme with no file on disk.
 //
 // So copying them here would not add a missing file, it would add a SECOND
