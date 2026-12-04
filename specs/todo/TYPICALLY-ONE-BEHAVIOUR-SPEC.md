@@ -672,6 +672,22 @@ Engine evidence (nothing here is a golden alone):
 - Catala: `etc/validate-catala.mjs` typechecks and proves all thirteen goldens and `clerk test` passes 83 of 83. A hand-written test scope over the new `defaults` golden, run through `clerk run`: the `context` defaults give 280 when the caller omits them and 301 when it supplies `rate: 5.0`, `allowance: 1.0`. No generated test scope can exist for it (a test scope declares no inputs, so a decision that reads a section `GIVEN` or `ASSUME` is not tested), so that probe is not committed.
 - Blawx: see above. BPMN and docassemble emit byte-identical documents; only BPMN's report grew.
 
+**The re-build's checks (2026-12-04 and 05, an x86_64 Linux build host, GHC 9.10.3).**
+
+- `etc/verify-branch.sh`: the build, `jl4-test` (5543 examples, 0 failures), `jl4-core-test` (3000, 0 failures, 26 pending), `jl4-service-test` (1004, 0 failures, 1 pending), the corpus goldens, the canon citations and mirror, the documentation checks and the commit trailers pass.
+  `l4-cli-test` ran 1658 examples with 25 failures, every one in `l4 prove`'s second-solver block, whose stub solvers run `/bin/cat`, which that host does not have; this branch does not touch `CliTest/Prove.hs`.
+  The gate's two formatting findings and its carriage-return warning were fixed afterwards; `l4 export catala`'s CLI tests (46 examples, 0 failures, 5 pending) and the pinned prettier were re-run.
+- The exporter differential, `unstable` at `b5227f3e0` against the re-build, both snapshot binaries: the 181 files that mention `TYPICALLY` or import one that does, in all eight formats (BPMN once per regulative rule), and the files that import a module holding an `ASSUME`, in the two DMN formats; 1,678 runs, of which 319 differ.
+  Seven exit codes moved, each intended: `dmn` and `dmn-md` refuse `typically-import/dmn-main.l4` (N550); OpenFisca refuses the two new conflicting-default fixtures; yscript refuses three fixtures whose exported rule reads a default (T5b).
+  No other DMN or BPMN document moved, and no docassemble output moved.
+  Catala's documents move where a section `GIVEN`'s default is now a `context` and where an `ASSUME`'s or a field's dropped default is now noted; OpenFisca's gain `default_value` lines; Blawx's `.pl` dumps gain header notes.
+- DMN engines: the opt-in legs (KIE 8.44.0.Final on JDK 17, Camunda 8.7.6 on JDK 21) ran 19 examples, 0 failures; the `defaults` exhibit answers 8 of 8 as expected on both; with the record's component left out, both still answer `null` where the source says 60.
+- OpenFisca: the round trips pass 20 of 20 in `openfisca-core` 46.1.1 (`numpy` 2.5.5, Python 3.12), `defaults` among them.
+- Blawx: `etc/blawx-tier1-harness.py` passes 158 of 158 queries under raw s(CASP).
+- Catala 1.3.0: `catala typecheck` passes on all 16 goldens, `defaults` with its companion; `clerk test` passes 6 of 6 on `defaults` with its companion, a wrong expected value fails it, and a call that omits `allowance` fails to typecheck.
+  `catala proof`, a separate plugin, was not built, so that layer did not run.
+- Not run: no docassemble or yscript engine; Blawx in its container.
+
 **Choices W9 made where T5 leaves one** (assumed, not ruled; unless it says otherwise, each was decided by Claude overnight 2026-10-03 and awaits Meng's review; the commits that make them say so in their subject lines, except the yscript commit, item 9, which is T5b's own scope):
 
 1. **Blawx prints a loss by severity.** The middle end's report holds `R-TYPICALLY` (Lossy), `R-SORT` (Lossy at three sites, Advisory at two), and `R-DNF` and `R-DIRECTIVE` (Advisory). The CLI prints a note when its severity is Blocking or Lossy, and leaves Advisory out (the commit "blawx: print a loss by severity, not by code (advisor's D1)", the advisor's D1, decided by Claude overnight 2026-10-03). Over 765 `.l4` files (examples, libraries, the CLI fixtures, `doc/`) the stderr and exit code of `l4 export blawx` are identical to what a filter on the code prints, because nothing in the tree raises a Lossy note other than `R-TYPICALLY` through Blawx: the difference is prospective, and the next Lossy note will be loud by default. Alternatives: print only `R-TYPICALLY` (the first choice, which leaves the three Lossy `R-SORT` sites silent on every user channel); or print every note, Advisory included, which adds the Advisory `R-SORT` lines to exports like `relational/assumed.l4` (the relational goldens carry four).
