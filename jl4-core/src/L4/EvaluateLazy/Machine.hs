@@ -356,6 +356,7 @@ data Frame =
   | JsonEncodeListFrame [Text] {- -} Reference Bool -- accumulated JSON strings, tail reference, expecting_tail (True = next value is tail, False = next value is element)
   | JsonEncodeNestedFrame [Text] {- -} Reference -- accumulated JSON strings, tail reference (waiting for element encoding to complete)
   | JsonEncodeConstructorFrame [(Text, Text)] Text [(Text, Reference)] -- accumulated (fieldName, encodedJson) pairs, current field name, remaining (fieldName, fieldRef) pairs to encode
+  | JsonEncodeArrayOfOneFrame -- the JSON just encoded goes in an array of one value, @[x]@ (the value of an EITHER's side)
   deriving stock Show
 
 -- | A @RAND@ whose operands run in step (smucclaw/l4-ide#1069; NORM-LOG-SPEC
@@ -1757,6 +1758,7 @@ unwindFrame = \ case
   JsonEncodeListFrame {}        -> pure ()
   JsonEncodeNestedFrame {}      -> pure ()
   JsonEncodeConstructorFrame {} -> pure ()
+  JsonEncodeArrayOfOneFrame {}  -> pure ()
 
 -- | Return an aborted force's thunk to a re-forcible state. If the force had
 -- displaced a stale 'WHNFWhen' cache, put the cache back: it is still
@@ -3882,6 +3884,12 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       _ ->
         -- Should not happen - encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from element encoding"
+  Just JsonEncodeArrayOfOneFrame ->
+    case val of
+      ValString encodedJson -> continueBackward $ ValString ("[" <> encodedJson <> "]")
+      _ ->
+        -- Should not happen - the value's encoding should return ValString
+        internalException $ RuntimeTypeError "Expected ValString from the encoding of an EITHER's value"
   Just (JsonEncodeConstructorFrame acc currentFieldName remaining) -> do
     -- We just finished encoding a field value, val should be a ValString with the JSON
     case val of
@@ -7332,9 +7340,15 @@ runBuiltin es op mTy = do
                 case (fieldNames, fields) of
                  ([], [field]) -> do
                   -- One argument without a name, as in LEFT x and RIGHT x:
-                  -- an object keyed by the constructor, {"LEFT": x}, so the
-                  -- two sides of an EITHER stay apart.
+                  -- an object keyed by the constructor, with the value in an
+                  -- array of one, {"LEFT": [x]}, so the two sides of an EITHER
+                  -- stay apart and a value that is itself a list stays apart
+                  -- from the wrapper. It is the form Meng ruled for an EITHER
+                  -- on the wire (card J3, "Wire Form of Sums", option B,
+                  -- 2026-10-15; card E1b, option (a), 2026-12-04), and the one
+                  -- JSONDECODE reads at an EITHER type.
                   pushFrame (JsonEncodeConstructorFrame [] (nameToText (TypeCheck.getName conRef)) [])
+                  pushFrame JsonEncodeArrayOfOneFrame
                   pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
                   continueRef field
                  _ ->
