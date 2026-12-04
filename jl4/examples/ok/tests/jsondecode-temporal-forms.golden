@@ -34,6 +34,6 @@ jsondecode-temporal-forms.l4:41:1-40:
 jsondecode-temporal-forms.l4:42:1-39:
   Could not parse time string '10:30:00 xyz'. Expected format: HH:MM:SS or HH:MM
 jsondecode-temporal-forms.l4:43:1-62:
-  Could not parse datetime string '2026-01-31 10:30 Asia/Singapore'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SSZ
+  Could not parse datetime string '2026-01-31 10:30 Asia/Singapore'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00
 jsondecode-temporal-forms.l4:44:1-46:
-  Could not parse datetime string '2026-01-3110:30'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SSZ
+  Could not parse datetime string '2026-01-3110:30'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00

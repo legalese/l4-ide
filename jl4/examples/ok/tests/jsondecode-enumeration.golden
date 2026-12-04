@@ -32,9 +32,9 @@ jsondecode-enumeration.l4:63:1-42:
 jsondecode-enumeration.l4:64:1-28:
   Expected a `Party` written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: null
 jsondecode-enumeration.l4:65:1-47:
-  Expected a `Party` written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: "Lodger"
+  Expected a `Party` for field 'payer' written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: "Lodger"
 jsondecode-enumeration.l4:66:1-43:
-  Expected a `Party` written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: 5
+  Expected a `Party` for field '[1]' written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: 5
 jsondecode-enumeration.l4:67:1-40:
   Expected a `Party` written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: "Lodger"
 jsondecode-enumeration.l4:68:1-32:
