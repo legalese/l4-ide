@@ -2473,10 +2473,10 @@ boundaryTrigger opts modal elemId lestLabel mperiod = \case
             Advisory
             ( "Deadline "
                 <> quoted raw
-                <> " carries no unit, because nothing in L4 fixes one — WITHIN \
-                   \is typed as a bare NUMBER (TypeCheck.hs) and the evaluator \
-                   \only ever adds it to an event timestamp. It is read here as \
-                   \days ("
+                <> " names no unit: a bare number after WITHIN counts days on \
+                   \a #TRACE that starts at a date, and on one that starts at a \
+                   \number it counts whatever that clock counts. It is read here \
+                   \as days ("
                 <> iso
                 <> "), following the commonest convention in the corpus, where \
                    \event clocks are day counts (libraries/daydate.l4, `Day` \
