@@ -6970,9 +6970,10 @@ spec = describe "integration" do
                 ]
             ])
         resp <- httpLbs req mgr
+        -- every case carries the defaults it rests on, here none
         wireAt resp ["cases"] `shouldBe` Right (Aeson.toJSON
-          [ Aeson.object ["@id" Aeson..= (1 :: Int), "value" Aeson..= (5 :: Int)]
-          , Aeson.object ["@id" Aeson..= (2 :: Int), "value" Aeson..= (-1 :: Int)]
+          [ Aeson.object ["@id" Aeson..= (1 :: Int), "@presumed" Aeson..= ([] :: [Text]), "value" Aeson..= (5 :: Int)]
+          , Aeson.object ["@id" Aeson..= (2 :: Int), "@presumed" Aeson..= ([] :: [Text]), "value" Aeson..= (-1 :: Int)]
           ])
       it "an EITHER input of a contract rule" \(baseUrl, mgr) -> do
         let duty v = evalFunction baseUrl mgr "either-in" "duty%20by%20side"
@@ -7028,21 +7029,25 @@ spec = describe "integration" do
                   ]
               ])
           resp <- httpLbs req mgr
+          -- every case carries the defaults it rests on, here none
           wireAt resp ["cases"] `shouldBe` Right (Aeson.toJSON
-            [ Aeson.object ["@id" Aeson..= (1 :: Int), "@error" Aeson..= refusal]
-            , Aeson.object ["@id" Aeson..= (2 :: Int), "@error" Aeson..= refusal]
-            , Aeson.object ["@id" Aeson..= (3 :: Int), "value" Aeson..= (100 :: Int)]
+            [ Aeson.object ["@id" Aeson..= (1 :: Int), "@presumed" Aeson..= ([] :: [Text]), "@error" Aeson..= refusal]
+            , Aeson.object ["@id" Aeson..= (2 :: Int), "@presumed" Aeson..= ([] :: [Text]), "@error" Aeson..= refusal]
+            , Aeson.object ["@id" Aeson..= (3 :: Int), "@presumed" Aeson..= ([] :: [Text]), "value" Aeson..= (100 :: Int)]
             ])
         it "in an MCP tool call" \(baseUrl, mgr) -> do
           called <- mcpRpc baseUrl mgr "either-in" "tools/call" $ Aeson.object
             ["name" Aeson..= ("fee" :: Text), "arguments" Aeson..= claim bare []]
           fmap fst (mcpPayloadText =<< called) `shouldBe` Just True
           fmap (Text.isInfixOf "an EITHER is written" . snd) (mcpPayloadText =<< called) `shouldBe` Just True
-        it "still calls a missing, null or {} EITHER input missing" \(baseUrl, mgr) -> do
-          let missing = "Parameter 'the claim': missing required parameter"
-          call baseUrl mgr "fee" (Aeson.object []) >>= (`shouldCarry` Refuses missing)
-          call baseUrl mgr "fee" (claim Aeson.Null []) >>= (`shouldCarry` Refuses missing)
-          call baseUrl mgr "fee" (claim (Aeson.object []) []) >>= (`shouldCarry` Refuses missing)
+        -- A null or {} EITHER input is "not known", as any input is on
+        -- unstable (ruling T3, IMPLICIT-PROPS-DESIGN.md), not missing as on
+        -- main, where #779 wrote this test (sync of main into unstable,
+        -- 2026-12-04).
+        it "still calls a missing EITHER input missing, and a null or {} one not known" \(baseUrl, mgr) -> do
+          call baseUrl mgr "fee" (Aeson.object []) >>= (`shouldCarry` Refuses "Parameter 'the claim': missing required parameter")
+          call baseUrl mgr "fee" (claim Aeson.Null []) >>= (`shouldCarry` Refuses "Parameter 'the claim' is null, which means the value is not known: supply a value")
+          call baseUrl mgr "fee" (claim (Aeson.object []) []) >>= (`shouldCarry` Refuses "Field 'the claim' is {}, which means the value is not known: supply a value")
 
   -- A constructor that carries fields is read as {"Card": {its fields}}, and
   -- one that carries none as its name (wire-form card J1, option A; HATBOX,
@@ -7083,10 +7088,11 @@ spec = describe "integration" do
                 ]
             ])
         resp <- httpLbs req mgr
+        -- every case carries the defaults it rests on, here none
         wireAt resp ["cases"] `shouldBe` Right (Aeson.toJSON
-          [ Aeson.object ["@id" Aeson..= (1 :: Int), "value" Aeson..= (2 :: Int)]
-          , Aeson.object ["@id" Aeson..= (2 :: Int), "value" Aeson..= (2 :: Int)]
-          , Aeson.object ["@id" Aeson..= (3 :: Int), "@error" Aeson..= bare]
+          [ Aeson.object ["@id" Aeson..= (1 :: Int), "@presumed" Aeson..= ([] :: [Text]), "value" Aeson..= (2 :: Int)]
+          , Aeson.object ["@id" Aeson..= (2 :: Int), "@presumed" Aeson..= ([] :: [Text]), "value" Aeson..= (2 :: Int)]
+          , Aeson.object ["@id" Aeson..= (3 :: Int), "@presumed" Aeson..= ([] :: [Text]), "@error" Aeson..= bare]
           ])
         called <- mcpRpc baseUrl mgr "tagged-in" "tools/call" $ Aeson.object
           ["name" Aeson..= ("fee-for" :: Text), "arguments" Aeson..= pay card []]
@@ -7305,9 +7311,11 @@ spec = describe "integration" do
       it "answers its fields alone, on both paths" \(baseUrl, mgr) ->
         forM_ [[], wrapped] \extra ->
           call baseUrl mgr "refund amount" (refund fields extra) >>= (`shouldCarry` Answers (Aeson.Number 40))
+      -- unstable's readers name the field by its path from the input (sync
+      -- of main into unstable, 2026-12-04)
       it "refuses the tagged form, as a record sent in its envelope is, on both paths" \(baseUrl, mgr) -> do
-        call baseUrl mgr "refund amount" (refund tagged []) >>= (`shouldCarry` Refuses "Parameter 'r': missing required parameter")
-        call baseUrl mgr "refund amount" (refund tagged wrapped) >>= (`shouldCarry` Refuses "Missing required field 'amount' in JSON object")
+        call baseUrl mgr "refund amount" (refund tagged []) >>= (`shouldCarry` Refuses "Parameter 'r': field 'r.amount' is missing")
+        call baseUrl mgr "refund amount" (refund tagged wrapped) >>= (`shouldCarry` Refuses "Missing required field 'r.amount' in JSON object")
       it "refuses its bare name, as a record that is not an object is, naming the input on both paths" \(baseUrl, mgr) ->
         forM_ [[], wrapped] \extra ->
           call baseUrl mgr "refund amount" (refund (Aeson.String "Deposit Refund") extra) >>= (`shouldCarry` Refuses notObject)
