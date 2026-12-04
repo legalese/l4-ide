@@ -7,7 +7,9 @@
 -- These tests need no solver and no syntax tree.
 module ProveSampleSpec (spec) where
 
+import Control.Monad (forM_)
 import Data.List (nub, sort)
+import qualified Data.Sequence as Seq
 import qualified Data.Set as Set
 import Test.Hspec
 
@@ -93,6 +95,11 @@ spec = describe "L4.Prove.Sample" $ do
         | m <- [2 .. 7], lens <- lengthFamilies m, let rs = rows lens, let q = pairModulus m ]
 
     -- G6
+    it "combines sequences as it combines the lists they were made from" $
+      forM_ [ lens | m <- [1 .. 4], lens <- lengthFamilies m ] \lens ->
+        let lists = [ [ (j, i) | i <- [0 .. n - 1] ] | (j, n) <- zip [0 :: Int ..] lens ]
+        in combineSeqs limit (map Seq.fromList lists) `shouldBe` combineValues limit lists
+
     it "G6: gives the same rows on every call, and the rows the hash makes are pinned" $ do
       rows [5, 5, 5, 5] `shouldBe` rows [5, 5, 5, 5]
       -- lists too short for aligned and pair rows to fill the 64: the rest is the hash's

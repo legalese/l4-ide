@@ -62,6 +62,7 @@ import Control.Applicative ((<|>))
 import qualified Data.IntSet as IntSet
 import qualified Data.Map.Lazy as MapLazy
 import qualified Data.Map.Strict as Map
+import qualified Data.Sequence as Seq
 import qualified Data.Set as Set
 import Data.Ord (comparing)
 import Data.Ratio (denominator, numerator)
@@ -1128,7 +1129,7 @@ reachedConstructors ob = reverse . snd . go (Set.empty, [])
     _ -> 1
 
 samplesOver :: Obligation -> [Rational] -> Sort -> [SampleValue]
-samplesOver ob numbers = goS (2 :: Int)
+samplesOver ob numbers = toList . goS (2 :: Int)
  where
   -- Each value comes with its size, in parts, and one of more than
   -- 'maxSampleNodes' is left out: a record of twenty levels with two fields at
@@ -1136,20 +1137,34 @@ samplesOver ob numbers = goS (2 :: Int)
   -- seconds and a gigabyte and a half to compare with itself (measured before
   -- the limit existed). A type left with no value at all makes the proof
   -- unknown (see "L4.Cli.Prove"), never proved.
+  --
+  -- The values of a sort come as a sequence, made once for each sort and depth
+  -- however many records hold it: the inner choice of a choice of choices is the
+  -- same for every option of the outer one, and a list of it made again for each
+  -- of them took time and memory in proportion to the square of the options.
+  goS :: Int -> Sort -> Seq.Seq SampleValue
   goS depth = \case
-    SBool -> [leaf TC.trueRef, leaf TC.falseRef]
-    SReal -> [ SampleValue 1 IntSet.empty (Lit emptyAnno (NumericLit emptyAnno r)) | r <- numbers ]
-    SData u
-      | depth <= 0 -> concat [ smallestOf j u | j <- [0 .. 2] ]
-      -- The constructors take turns, so that every one has had a value before
-      -- any has a second: a check that keeps the first few values of a list
-      -- (the 64 points) still reaches every option of a choice, and so does a
-      -- budget that leaves out only what is too large to try ('withinBudget').
-      | otherwise ->
-          roundRobin
-            [ [ v | v <- map (ctorValue no cd) (combineValues 256 (perField (goS (depth - 1)) cd.cdFields))
-                  , v.svSize <= maxSampleNodes ]
-            | (no, cd) <- numberedCtors u ]
+    SBool -> boolValues
+    SReal -> numberValues
+    SData u -> memoS MapLazy.! (max 0 (min 2 depth), u)
+  boolValues = Seq.fromList [leaf TC.trueRef, leaf TC.falseRef]
+  numberValues = Seq.fromList [ SampleValue 1 IntSet.empty (Lit emptyAnno (NumericLit emptyAnno r)) | r <- numbers ]
+  -- lazy: a value is made only when something asks for its sort. Every sort
+  -- 'goS' is asked for is a key: a datatype is registered in 'obDatatypes' before
+  -- its fields are sorted, and what 'sortOf' returns for one is that registered
+  -- type (a synonym is already the sort of what it names).
+  memoS = MapLazy.fromList [ ((d, u), build d u) | d <- [0 .. 2], u <- Map.keys ob.obDatatypes ]
+  build depth u
+    | depth <= 0 = Seq.fromList (concat [ smallestOf j u | j <- [0 .. 2] ])
+    -- The constructors take turns, so that every one has had a value before
+    -- any has a second: a check that keeps the first few values of a list
+    -- (the 64 points) still reaches every option of a choice, and so does a
+    -- budget that leaves out only what is too large to try ('withinBudget').
+    | otherwise =
+        Seq.fromList $ roundRobin
+          [ [ v | v <- map (ctorValue no cd) (combineSeqs 256 (map (goS (depth - 1)) cd.cdFields))
+                , v.svSize <= maxSampleNodes ]
+          | (no, cd) <- numberedCtors u ]
   leaf ref = SampleValue 1 IntSet.empty (App emptyAnno ref [])
   ctorValue no cd fs =
     SampleValue

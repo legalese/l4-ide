@@ -83,6 +83,7 @@ module L4.Prove.Sample
   , roundRobin
   , combineRows
   , combineValues
+  , combineSeqs
   , pairModulus
   , alignedPrefix
   , mixHash
@@ -203,9 +204,14 @@ combineRows limit ns
 -- | The values of each factor at the positions of each row. The rows come from
 -- 'combineRows' @limit@ of the lengths of the lists.
 combineValues :: Int -> [[a]] -> [[a]]
-combineValues limit lists =
-  [ zipWith Seq.index seqs row | row <- combineRows limit (map length lists) ]
- where seqs = map Seq.fromList lists
+combineValues limit = combineSeqs limit . map Seq.fromList
+
+-- | 'combineValues' over lists that are already sequences: their lengths cost
+-- nothing and each value is read where a row says, so a list that many records
+-- share is made into a sequence once, not once for each record that holds it.
+combineSeqs :: Int -> [Seq.Seq a] -> [[a]]
+combineSeqs limit seqs =
+  [ zipWith Seq.index seqs row | row <- combineRows limit (map Seq.length seqs) ]
 
 -- | Two lists, one element of each in turn, then what is left of the longer.
 -- The pair rows go among the aligned rows this way and not spread out, so that
