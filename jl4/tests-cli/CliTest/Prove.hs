@@ -751,8 +751,10 @@ spec bin = describe "l4 prove" $ do
       Output _ help _ <- runL4 bin ["prove", "--help"]
       let ls = lines help
       ls `shouldContain` ["  gives no answer (a timeout, a crash, running out of memory, or its own"]
-      ls `shouldContain` ["  answers. The question that used up z3's memory is the one given to"]
-      ls `shouldContain` ["  cvc5, whose memory is not limited."]
+      ls `shouldContain` ["  nothing with a failure status, or runs out of memory. The question that"]
+      ls `shouldContain` ["  used up z3's memory is the one given to cvc5, whose memory is not"]
+      -- and that cvc5's exit statuses are unmeasured, so its output is read whatever its status
+      ls `shouldContain` ["  cvc5's exit statuses have not been measured, so its output is read"]
 
   -- A local definition and the argument of a ROUND are each bound once in the
   -- solver's question, so a chain of them does not multiply it; a limit stays as
@@ -1140,6 +1142,36 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       cvc5Script <- readUtf8 (dir </> "cvc5.in")
       cvc5Script `shouldBe` z3Script
       readUtf8 (dir </> "cvc5.args") `shouldReturn` "--lang=smt2 --dag-thresh=0\n"
+
+  -- z3's exit status is read (it exits 1 after `unsat`, measured on z3 4.16.0),
+  -- but cvc5's exit statuses are unmeasured on the machines this was written on,
+  -- so its reply is read as it was before that rule: what it printed is read as
+  -- it is, whatever the status, and a failure status with nothing printed is no
+  -- answer. Were a real cvc5 to exit with some other status after `unsat`, its
+  -- proofs would still be read.
+  describe "cvc5's reply, read as before z3's status rule" $ do
+    let asSecond reply body = withStubSolvers [("z3", Says "" 139), ("cvc5", reply)] \_ env -> do
+          out <- run env [secondHoldsFixture]
+          body out
+
+    it "reads an unsat from cvc5 whatever its exit status" $
+      asSecond (Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN response.\")" 134) \(Output code sout _) -> do
+        code `shouldBe` ExitSuccess
+        verdictOf 6 sout `shouldBe` "proved"
+        unwords (rowFor 6 sout) `shouldSatisfy` ("proved by cvc5 after z3 gave no answer" `isInfixOf`)
+
+    it "reads cvc5's std::bad_alloc as running out of memory, naming that it has no limit" $
+      asSecond (SaysOnStderr "terminate called after throwing an instance of 'std::bad_alloc'" 134) \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 3
+        verdictOf 6 sout `shouldBe` "unknown"
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (l4 prove gives it no limit)" `isInfixOf`)
+        sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "reads a cvc5 that exits 0 and prints nothing as no answer, not as a defect" $
+      asSecond (Says "" 0) \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 3
+        verdictOf 6 sout `shouldBe` "unknown"
+        sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
   it "reads z3 strictly as the first solver: unsat followed by output it cannot read is an ENCODING DEFECT" $
     withStubSolvers [("z3", Says "unsat\n(error \"this line is cut off" 0), ("cvc5", unsatReply)] \dir env -> do
