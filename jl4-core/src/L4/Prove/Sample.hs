@@ -71,14 +71,14 @@
 -- past its first @k@ values, which is why 'numberOrder' puts the ones that
 -- matter first; an option of a choice past a factor's first @k@ values, so a
 -- choice of more than @k@ options is never tried at the later ones; a choice
--- held in a record, beside other factors, can miss an option even when it has
--- at most @k@, because the record's own rows put pair rows among the aligned
--- ones and its options spread over about twice as many positions; two choices
--- held in one record, beside other factors, can miss a pair of options; a pair
+-- held in a record can miss an option even when it has at most @k@, whether
+-- or not other factors are beside it, because the record's other rows go among
+-- the aligned ones and its options spread over about twice as many positions;
+-- two choices held in one record can miss a pair of options; a pair
 -- of positions past the first @q@; a combination of three factors; any pair of
 -- factors, or of the fields of one record, when there are 8 or more, which may
 -- then be equal at every row; and inside a choice the share of each option is
--- @k / c@ values.
+-- @k / c@ values, so a choice held by an option can miss its later options.
 --
 -- Decided by Claude 2026-12-04, pending Meng's review: this design, and each
 -- number in it (the @q@ for each count of factors, which is the smallest prime

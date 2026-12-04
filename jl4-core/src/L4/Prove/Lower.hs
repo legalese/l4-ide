@@ -474,7 +474,7 @@ sortOf env = \case
   TyApp _ r []
     | u == TC.booleanUnique -> pure SBool
     | u == TC.numberUnique  -> pure SReal
-    | u == TC.stringUnique  -> refuse "out of fragment: STRING (ruled an uninterpreted sort by R-V7, not built in this version)"
+    | u == TC.stringUnique  -> refuse "out of fragment: STRING"
     | u == TC.dateUnique    -> refuse "out of fragment: DATE"
     | Just d <- Map.lookup u env.peTypes -> datatypeSort env r d
     | otherwise -> refuse ("out of fragment: the type `" <> nameOf r <> "`")
@@ -976,7 +976,7 @@ lowerApp env cx r args
         unless (t.srt == SReal) $ refuse "out of fragment: ISINTEGER of a non-NUMBER"
         pure (term (SList [Atom "is_int", t.val]) t.def SBool)
     | u `elem` transcendental =
-        refuse ("out of fragment: the transcendental function `" <> nameOf r <> "` (R-V7 refuses it by name)")
+        refuse ("out of fragment: the transcendental function `" <> nameOf r <> "`, whose results are not in general rational")
     | otherwise = refuse ("out of fragment: a call to `" <> nameOf r <> "`")
 
   isSmallVal = \case

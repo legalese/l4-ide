@@ -131,8 +131,8 @@ proveBound =
     , "  in this command, or one of the limits in the documentation, and never"
     , "  a fact about the rules."
     , ""
-    , "  Not attempted: the well-definedness obligations R-V2 generates with no"
-    , "  #ASSERT (every division, every CONSIDER), the #ASSERTs of imported"
+    , "  Not attempted: the well-definedness obligations that no #ASSERT"
+    , "  asks for (every division, every CONSIDER), the #ASSERTs of imported"
     , "  files, and #ASSERT REFUSED. Decisions in other modules are unfolded"
     , "  but were not covered by the safety check, which reads only this file;"
     , "  the `not attempted:' line names them."
@@ -1009,7 +1009,7 @@ render opts rows refusedCount crossNames solverLines =
     [ "l4 prove: " <> Text.pack opts.proveFile ]
     <> concatMap renderRow rows
     <> [ coverage
-       , "not attempted: well-definedness obligations generated without an #ASSERT (R-V2)"
+       , "not attempted: well-definedness obligations that no #ASSERT asks for"
            <> "; #ASSERTs in imported files"
            <> (if refusedCount > 0 then "; " <> tshow refusedCount <> " #ASSERT REFUSED" else "")
            <> (if null crossNames then ""
