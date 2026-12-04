@@ -687,13 +687,15 @@ This is handled by composing the existing `generateEvalWrapper` logic with the n
 
 ### Q4: Maximum event list size?
 
+**No longer has a surface since card DEON (2026-12-04): the service runs no contract rule; see [DEON](#deon-the-service-has-no-contract-path-2026-12-04) below.**
+
 Deontic evaluation is held to the same limits, `--eval-timeout` and `--max-eval-memory-mb`, on every surface: `DeonticTrace.runDeonticLimited` runs it under `EvalLimits.withEvalLimits`, as the other evaluations run (`timeoutAction`, which this answer used to name, was replaced by it). Long event lists will hit these limits naturally. No additional limit is proposed for Phase 1.
 
 ### Q5: Should batch evaluation support events too?
 
 Not in Phase 1. The `/evaluation/batch` endpoint evaluates the same function across multiple input cases. Adding events would mean each batch case could have different event lists, which significantly complicates the request schema. If needed, this can be added later.
 
-**Since 2026-10-26 the service does take a trace per batch case** (`jl4-service/src/DataPlane.hs`, `runDeonticBatchCase`), and MCP `tools/call` and its task path take one too; all three call `DeonticTrace.runDeonticLimited`, the path `/evaluation` takes.
+**No longer has a surface since card DEON (2026-12-04); see [DEON](#deon-the-service-has-no-contract-path-2026-12-04) below.** **Since 2026-10-26 the service does take a trace per batch case** (`jl4-service/src/DataPlane.hs`, `runDeonticBatchCase`), and MCP `tools/call` and its task path take one too; all three call `DeonticTrace.runDeonticLimited`, the path `/evaluation` takes.
 A case carries its own `startTime` and `events` among its attributes.
 Before this, a batch case and an MCP call to a `DEONTIC` function dropped both fields without an error and answered the contract's initial obligation.
 **Assumed, not ruled:** a case or a call with no `startTime`, or no `events`, is refused with the message `/evaluation` gives, instead of being answered with the initial obligation.
@@ -701,6 +703,8 @@ Before this, a batch case and an MCP call to a `DEONTIC` function dropped both f
 **Assumed, not ruled:** a batch case whose evaluation raises an exception of the service's own, which is neither a limit nor something the case said, is an `@error` that says the case could not be evaluated, and the cases beside it are answered; the exception is in the service log and not in the answer.
 
 ### Q6: What schema does the service publish for the answer of a function that returns `DEONTIC`?
+
+**No longer has a surface since card DEON (2026-12-04): the service runs no contract rule; see [DEON](#deon-the-service-has-no-contract-path-2026-12-04) below.**
 
 **ANSWERED 2026-10-26 (Meng, in conversation), option A, with one condition; see below.**
 
@@ -755,6 +759,8 @@ This ruling publishes what is emitted; moving to Phase 2's form is a wire change
 
 ### Q7: Is a function whose return type is written `PROVISION OF` a `DEONTIC` function?
 
+**Superseded: card DEON, option B, no note, 2026-12-04, bench https://claude.ai/artifact/AwhqqAi3H2G2DoH1jkihzn collection gm-court-1203; see [DEON](#deon-the-service-has-no-contract-path-2026-12-04) below for what survives.**
+
 **ANSWERED 2026-10-26 (Meng, in conversation).**
 
 Meng, verbatim: "i'd be in favour of fixing the PROVISION synonym as well. should be easy, right? We can look at the AST?"
@@ -782,6 +788,8 @@ The deploy sidebar reads the display name the same way for a deployed function's
 
 ### Q8: What does a trace sent to a function that does not return `DEONTIC` do?
 
+**No longer has a surface since card DEON (2026-12-04): the service runs no contract rule; see [DEON](#deon-the-service-has-no-contract-path-2026-12-04) below.**
+
 **ANSWERED 2026-10-26 (Meng, in conversation).**
 
 Meng, verbatim: "trace going to non-DEONTIC should error."
@@ -802,6 +810,32 @@ MCP `tools/call`, the MCP task path and a batch case dropped the fields and answ
 The tool's schema nests the inputs under `arguments`, so on MCP that input is sent as `{"arguments": {"arguments": ...}}`, which is read.
 A call that sends the inputs flat, which is read for a `DEONTIC` function with no `arguments` object, loses it, because `buildMcpCall` leaves a top-level `arguments` out of a flat read, and one that sends it as an object is taken for the envelope.
 Read from `buildMcpCall`, not run.
+
+## DEON: the service has no contract path (2026-12-04)
+
+card DEON, option B, no note, 2026-12-04, bench https://claude.ai/artifact/AwhqqAi3H2G2DoH1jkihzn collection gm-court-1203.
+
+Option B as the card printed it: "`unstable` follows `main` and drops the service's contract path."
+
+**Records:**
+
+- Supersedes ROCKINGCHAIR (Meng, 2026-11-14; quoted in `specs/as-built/export-boundary.md`, "Revisit"): card DEON, option B, no note, 2026-12-04, bench https://claude.ai/artifact/AwhqqAi3H2G2DoH1jkihzn collection gm-court-1203.
+- Supersedes Meng's answer to Q7 (2026-10-26): card DEON, option B, no note, 2026-12-04, bench https://claude.ai/artifact/AwhqqAi3H2G2DoH1jkihzn collection gm-court-1203.
+
+**What B does on `unstable`** (the sync of `main` into `unstable`, 2026-12-05):
+
+- `main`'s export check refuses a `DEONTIC` wherever it sits, the result itself included (`check/export-deontic-type`; `specs/as-built/export-boundary.md`), so a contract rule is not deployed.
+- The service's contract path is removed as `main` removed it: `DeonticTrace`, the `startTime` and `events` request fields and parameters, `isDeontic` in a function's metadata, the contract branches of the MCP tool schema and argument reading, the WebMCP page, `openapi.json` and the explorer, and the deploy sidebar's stripping of `startTime` and `events` (`deontic-envelope.ts`).
+- `l4 batch` refuses a contract entrypoint, as it refuses any export the check refuses.
+
+**Ruled behaviour that no longer has a surface:** the trace per batch case and per MCP call (Q5's addendum), the published schema of a contract's answer (Q6), the refusal of a trace sent to a rule that is not a contract (Q8), card O4's interim refusal of an event's record that leaves out a defaulted field and the published event schema (legalese/l4-ide#840; `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md`, O4), and the defaults shown in a replay's trace (legalese/l4-ide#936).
+The card's printed cost of B read: "stray `startTime` or `events` are ignored, against your 'should error'."
+
+**Decided by Claude 2026-12-05, pending Meng's review:**
+
+- An MCP call that wraps an ordinary rule's inputs in an `arguments` object is still refused, saying where the inputs go, as it was on `unstable` before DEON (assumed, not ruled, legalese/l4-ide#840); `main` has no such refusal. Only its message changed: it no longer says the nesting is for a contract.
+- What survives of Q7 is item 3's outline view, which reads the type to show a contract as an event (`LSP.L4.DocumentSymbols`, `jl4-lsp/test/ProvisionEditorSpec.hs`): it is not on the service's path.
+- `wrapperTrace` (`jl4-service/src/Backend/Jl4.hs`) stays: every evaluation through the generated wrapper uses it, not only a replay.
 
 ---
 
