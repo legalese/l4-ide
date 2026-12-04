@@ -56,7 +56,7 @@ Two days from Monday 1 June end on Wednesday 3 June: a delivery on Wednesday is 
 - **Where a period counts from** is wherever a number in the same place would count from: the moment the obligation starts; for a bare `WITHIN` beside an `AFTER`, the moment the window opens; for `WITHIN … OF THE JOIN`, the join.
   So `AFTER 1 weeks WITHIN 2 weeks`, on a trace that starts on Monday 1 June, opens on Monday 8 June and closes on Monday 22 June.
 - **An instant part-way through a day** is counted from its day: `AFTER 0.5 WITHIN 2 days` from 1 June opens at noon on 1 June and closes on 3 June.
-- **The deadline is the period's last day**, exactly as `BEFORE` that day would be, so an act stamped on that day is in time.
+- **The deadline is the period's last day**, exactly as `BEFORE` that day would be, so an act stamped with that day's date is in time (see the last limit below for a time of day).
 
 A bare number keeps its meaning beside a period: `WITHIN 30` is still 30 days on a dated trace.
 
@@ -121,7 +121,7 @@ When a number a period depends on is not known (a section `GIVEN` with no value,
 - **`l4 lts` does not work out a period the run has not reached.** Before any event, `l4 lts` lists a deadline written as a period as not known, with the reason (`the WITHIN is not a number but PERIOD_COUNTED_BY OF <function>`), although `l4 run` prints its last day. Once an event has made the run work it out, `l4 lts` shows the date too.
 - **An empty window is found only by the run.** The check for a window that closes before it opens, made when the rule is checked, reads only edges that are numbers written out. With a period on either edge it is not made then; the run adds a note when it gets there.
 - **Not on an `EVERY`'s join line.** The `WITHIN` on a `ONCE` or `UPON` line takes a number only; a period there is refused when the rule is checked. A period on the act itself, `EVERY p IN people MUST deliver WITHIN 2 days`, is counted for each member.
-- **A time of day on the last day is late.** The deadline is the start of the period's last day, and every stamp written in a dated trace is a whole day, so an act stamped on that day is in time. An event built outside the trace can carry a time of day ([Traces on the calendar](dated-traces.md#the-limits)), and one stamped part-way through the last day is late, as it is for `BEFORE` that day.
+- **A time of day on the last day is late.** The deadline is the start of the period's last day, and every stamp written in a dated trace is a whole day, so an act stamped with that day's date is in time. An event built outside the trace can carry a time of day ([Traces on the calendar](dated-traces.md#the-limits)), and one stamped part-way through the last day is late, as it is for `BEFORE` that day.
 
 ## See also
 
