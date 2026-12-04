@@ -607,23 +607,29 @@ spec = describe "a type named like a builtin" $ do
       jsonProperty r "dt" `shouldBe` withFormat "date-time"
 
   describe "a one-argument type named Optional or maybe is required unless it is MAYBE" $ do
-    -- PYDANTIC-ROUTE-SPEC D4: no reader decodes a type with parameters, so
-    -- jl4-schema describes none. The names keep their rule below, on types that
-    -- take none.
-    it "jl4-schema: a type that takes a parameter is refused, naming the input and the type" $ do
-      let message = refusalOf (checked [] optionals)
-      message `shouldSatisfy` ("h.o: " `Text.isPrefixOf`)
-      message `shouldSatisfy` ("Optional" `Text.isInfixOf`)
-
+    -- Since the sync of main into unstable, jl4-schema describes a type with
+    -- parameters by what it is given (`Optional OF NUMBER`), as #779 does; the
+    -- refusal of PYDANTIC-ROUTE-SPEC D4 is not carried (decided by Claude
+    -- 2026-12-04, pending Meng's review). The names keep their rule on types
+    -- that take parameters and on types that take none.
     it "jl4-schema: required holds exactly the fields that cannot be null" $ do
       let r = checked [] bare
+          (required, field) = requiredAndFields r "Holder"
+      required `shouldBe` ["o", "w"]
+      field "o" `shouldBe` Aeson.object [("$ref", "#/$defs/Optional")]
+      field "w" `shouldBe` Aeson.object [("$ref", "#/$defs/maybe")]
+      field "m" `shouldBe` Aeson.object [("anyOf", Aeson.toJSON [Aeson.object (jsonType "number"), Aeson.object (jsonType "null")])]
+      [ n | n <- ["o", "m", "w"], not (nullable r (field n)) ] `shouldBe` required
+
+    it "jl4-schema: a type with a parameter is named with what it is given, and is required unless it is MAYBE" $ do
+      let r = checked [] optionals
           (required, field) = requiredAndFields r "Holder"
       required `shouldBe` ["o", "w"]
       -- A type with parameters is named with what it is given: its fields are
       -- those of that type.
       field "o" `shouldBe` Aeson.object [("$ref", "#/$defs/Optional OF NUMBER")]
       field "w" `shouldBe` Aeson.object [("$ref", "#/$defs/maybe OF NUMBER")]
-      KeyMap.lookup "properties" (jsonDefinition (checked [] optionals) "maybe OF NUMBER") `shouldBe` Just (Aeson.object [("v", Aeson.object (jsonType "number"))])
+      KeyMap.lookup "properties" (jsonDefinition r "maybe OF NUMBER") `shouldBe` Just (Aeson.object [("v", Aeson.object (jsonType "number"))])
       field "m" `shouldBe` Aeson.object [("anyOf", Aeson.toJSON [Aeson.object (jsonType "number"), Aeson.object (jsonType "null")])]
       [ n | n <- ["o", "m", "w"], not (nullable r (field n)) ] `shouldBe` required
 
@@ -744,21 +750,21 @@ spec = describe "a type named like a builtin" $ do
       message `shouldSatisfy` ("main.l4 (§ First, § Second)" `Text.isInfixOf`)
       length (Text.breakOnAll "main.l4" message) `shouldBe` 1
 
-  describe "a type that takes parameters is refused, naming the input and the type" $ do
+  -- These were refused (PYDANTIC-ROUTE-SPEC D4) until the sync of main into
+  -- unstable; each is now a definition named with what it is given, as #779
+  -- writes it, and every reference has its definition.
+  describe "a type that takes parameters is a definition named with the types it is given" $ do
     let cases =
-          [ ("Box OF NUMBER", inputOf ["DECLARE Box a HAS content IS AN a"] "A Box OF NUMBER", "Box")
-          , ("PAIR OF NUMBER, STRING", inputOf ["IMPORT prelude"] "A PAIR OF NUMBER, STRING", "PAIR")
-          , ("EITHER NUMBER STRING", inputOf [] "AN EITHER NUMBER STRING", "EITHER")
-          , ("SET OF NUMBER", inputOf ["IMPORT prelude"] "A SET OF NUMBER", "SET")
-          , ("Dictionary OF STRING, NUMBER", inputOf ["IMPORT prelude"] "A Dictionary OF STRING, NUMBER", "Dictionary")
+          [ ("Box OF NUMBER", inputOf ["DECLARE Box a HAS content IS AN a"] "A Box OF NUMBER", "Box OF NUMBER")
+          , ("PAIR OF NUMBER, STRING", inputOf ["IMPORT prelude"] "A PAIR OF NUMBER, STRING", "PAIR OF NUMBER, STRING")
+          , ("SET OF NUMBER", inputOf ["IMPORT prelude"] "A SET OF NUMBER", "SET OF NUMBER")
+          , ("Dictionary OF STRING, NUMBER", inputOf ["IMPORT prelude"] "A Dictionary OF STRING, NUMBER", "Dictionary OF STRING, NUMBER")
           ]
-    -- The reason, not only the prefix: the type is named as it is declared, and
-    -- the message says why it is refused. (EITHER is built in and has no
-    -- declaration, so it is the case that tells this reason from "built in".)
     forM_ cases $ \(label, source, name) ->
       it label $ do
-        let message = refusalOf (checked [] source)
-        message `shouldSatisfy` (("x: the type " <> name <> " takes type arguments, and none of L4's JSON readers reads such a type correctly") `Text.isPrefixOf`)
+        let r = checked [] source
+        jsonProperty r "x" `shouldBe` Aeson.object [("$ref", Aeson.String ("#/$defs/" <> name))]
+        danglingRefs (schemaOf r) `shouldBe` []
 
   describe "a type no JSON value can be" $ do
     forM_ opaqueSpellings $ \(label, declaration) -> describe label $ do
@@ -857,7 +863,8 @@ spec = describe "a type named like a builtin" $ do
             , "GIVETH A NUMBER"
             , "f x MEANS 1"
             ]
-      refusalOf (checked [] source) `shouldSatisfy` ("x: the type a has no declaration the schema can describe" `Text.isPrefixOf`)
+      -- #779's words: the type input itself is refused first
+      refusalOf (checked [] source) `shouldBe` "no schema for the input `a`, which is a type, so the rule is generic"
 
   describe "a type is named by its declaration, not by the spelling of a use of it" $ do
     forM_ opaqueSpellings $ \(label, declaration) ->
@@ -890,7 +897,9 @@ spec = describe "a type named like a builtin" $ do
             , "GIVETH A NUMBER"
             , "f x MEANS 1"
             ]
-      refusalOf (checked [] source) `shouldSatisfy` ("x: the type Box takes type arguments" `Text.isPrefixOf`)
+          r = checked [] source
+      jsonProperty r "x" `shouldBe` Aeson.object [("$ref", "#/$defs/Box OF NUMBER")]
+      definitionNames r `shouldBe` ["Box OF NUMBER"]
 
   describe "a record that contains itself, or another that contains it" $ do
     it "gets one definition that refers to itself, and no dangling reference" $ do
@@ -915,8 +924,8 @@ spec = describe "a type named like a builtin" $ do
       jsonProperty (checked [] (loopsThatNeedAWidget "A MAYBE Left")) "x" `shouldBe` named "Left"
 
   describe "a refusal of the export is not the generator's own fault" $ do
-    it "a type with parameters, a type no JSON value can be and two types of one name are refusals of the export" $ do
-      refusalKindOf (checked [] (inputOf [] "AN EITHER NUMBER STRING")) `shouldBe` Refused
+    it "a function, a type no JSON value can be and two types of one name are refusals of the export" $ do
+      refusalKindOf (checked [] (inputOf [] "A FUNCTION FROM NUMBER TO NUMBER")) `shouldBe` Refused
       refusalKindOf (checked [] (inputOf ["DECLARE Widget"] "A Widget")) `shouldBe` Refused
       refusalKindOf (checked [("alpha", alphaLib), ("beta", betaLib)] bothVehicles) `shouldBe` Refused
 
@@ -998,9 +1007,9 @@ spec = describe "a type named like a builtin" $ do
       jsonProperty r "nb" `shouldBe` Aeson.object [("$ref", "#/$defs/Box OF NUMBER")]
       jsonProperty r "sb" `shouldBe` Aeson.object [("$ref", "#/$defs/Box OF STRING")]
       KeyMap.lookup "properties" (jsonDefinition r "Box OF NUMBER")
-        `shouldBe` Just (Aeson.object [("contents", Aeson.object [("description", " What is in the box"), ("type", "number")])])
+        `shouldBe` Just (Aeson.object [("contents", Aeson.object [("description", "What is in the box"), ("type", "number")])])
       KeyMap.lookup "properties" (jsonDefinition r "Box OF STRING")
-        `shouldBe` Just (Aeson.object [("contents", Aeson.object [("description", " What is in the box"), ("type", "string")])])
+        `shouldBe` Just (Aeson.object [("contents", Aeson.object [("description", "What is in the box"), ("type", "string")])])
       let contents n = (parameter r n).parameterProperties >>= Map.lookup "contents"
       fmap (.parameterType) (contents "nb") `shouldBe` Just "number"
       fmap (.parameterType) (contents "sb") `shouldBe` Just "string"
@@ -1030,8 +1039,9 @@ spec = describe "a type named like a builtin" $ do
     -- A constructor that carries fields is tagged, {"Circle": {"radius": 2}},
     -- and one that carries none is its name, "Dot" (wire-form card J1, option
     -- A; HATBOX). A type with both is a oneOf of the two forms on both
-    -- generators (MULLET). A @desc is carried as written, with the space after
-    -- the keyword.
+    -- generators (MULLET). A @desc is carried without the space after the
+    -- keyword: unstable's getDesc strips it, where main's carries it as written
+    -- (decided by Claude 2026-12-04, pending Meng's review).
     it "a type with a constructor that carries fields and one that carries none is a oneOf of names and tagged objects" $ do
       let r = checked [] shapes
           d = jsonDefinition r "Figure"
@@ -1044,10 +1054,10 @@ spec = describe "a type named like a builtin" $ do
             , ("type", "object") ]
       KeyMap.lookup "oneOf" d `shouldBe` Just (Aeson.toJSON
         [ Aeson.object [("enum", Aeson.toJSON ["Dot" :: Text]), ("type", "string")], circle ])
-      KeyMap.lookup "description" d `shouldBe` Just " A shape that carries its size"
+      KeyMap.lookup "description" d `shouldBe` Just "A shape that carries its size"
       let p = parameter r "f"
       p.parameterType `shouldBe` ""
-      p.parameterDescription `shouldBe` " A shape that carries its size"
+      p.parameterDescription `shouldBe` "A shape that carries its size"
       p.parameterL4Type `shouldBe` Just "Figure"
       fmap (map (\m -> (m.parameterType, m.parameterEnum, fmap Map.keys m.parameterProperties))) p.parameterOneOf
         `shouldBe` Just [("string", ["Dot"], Nothing), ("object", [], Just ["Circle"])]
