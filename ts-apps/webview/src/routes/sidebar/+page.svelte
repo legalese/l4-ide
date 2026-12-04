@@ -43,10 +43,6 @@
     type Harness,
   } from 'jl4-client-rpc'
   import type { WebviewApi } from 'vscode-webview'
-  import {
-    detectBreakingChanges,
-    type BreakingChange,
-  } from '$lib/breaking-changes'
   import HarnessInstallMenu from '$lib/components/harness-install-menu.svelte'
   import ToolCard from '$lib/components/tool-card.svelte'
   import DefaultNotices from '$lib/components/default-notices.svelte'

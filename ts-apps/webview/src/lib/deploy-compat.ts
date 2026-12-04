@@ -57,6 +57,10 @@ export type SchemaNode = {
   properties?: Record<string, SchemaNode>
   required?: string[]
   items?: SchemaNode
+  /** The forms of a type with a constructor that carries data and one that
+   *  carries none: its names (a string) and its tagged constructors (an
+   *  object). A node with a `oneOf` has no `type` of its own. */
+  oneOf?: SchemaNode[]
 }
 
 /** Whether `obj` itself has `key`. Not `key in obj`: an input may be named
@@ -89,6 +93,46 @@ function subject(
  * Recurses through object `properties` and array `items` so nested
  * record/list parameters are compared at every depth.
  */
+/** An object whose keys are alternatives, of which a value holds exactly
+ *  one: the tagged constructors of a type with a constructor that carries
+ *  data, or the two sides of an EITHER. Their schema has no `required`,
+ *  which a record's always has (`isAlternatives` in the gate). */
+function isAlternatives(p: SchemaNode): boolean {
+  return p.properties !== undefined && p.required === undefined
+}
+
+/** A record's object: its schema always has a `required`. */
+function isRecordObject(p: SchemaNode): boolean {
+  return p.properties !== undefined && p.required !== undefined
+}
+
+/** The forms a node's value takes, by their type: its `oneOf`'s members, or
+ *  itself. */
+function formsOf(p: SchemaNode): [string, SchemaNode][] {
+  return p.oneOf
+    ? p.oneOf.map((m): [string, SchemaNode] => [m.type ?? '', m])
+    : [[p.type ?? '', p]]
+}
+
+function formName(ty: string): string {
+  return (/^[aeiou]/.test(ty) ? 'an ' : 'a ') + ty
+}
+
+function objectForm(p: SchemaNode): string {
+  const keys = Object.keys(p.properties ?? {})
+    .sort()
+    .join(', ')
+  return isAlternatives(p)
+    ? `an object keyed by its constructor (${keys})`
+    : `an object of its fields (${keys})`
+}
+
+/**
+ * Recursively diff one schema node (old `remote` vs new `local`),
+ * appending a message for every backwards-incompatible change.
+ * Recurses through object `properties` and array `items` so nested
+ * record/list parameters are compared at every depth.
+ */
 function diffNode(
   fn: string,
   kind: 'parameter' | 'return value',
@@ -100,6 +144,35 @@ function diffNode(
 ) {
   const here = () => subject(fn, kind, loc)
 
+  // A oneOf: the forms are matched by their type. One the new interface
+  // removes is breaking in both directions; one it adds is breaking on a
+  // result only (MULLET; STOWAWAY for results). Two that match are compared
+  // as any node is.
+  if (remote.oneOf || local.oneOf) {
+    const localForms = formsOf(local)
+    const remoteForms = formsOf(remote)
+    for (const [ty, rf] of remoteForms) {
+      const match = localForms.find(([lty]) => lty === ty)
+      if (!match) {
+        changes.push([
+          ...here(),
+          txt(
+            ` no longer ${dir === 'in' ? 'accepts' : 'returns'} ${formName(ty)}`
+          ),
+        ])
+      } else {
+        diffNode(fn, kind, loc, rf, match[1], dir, changes)
+      }
+    }
+    if (dir === 'out') {
+      for (const [ty] of localForms) {
+        if (!remoteForms.some(([rty]) => rty === ty))
+          changes.push([...here(), txt(` may now return ${formName(ty)}`)])
+      }
+    }
+    return
+  }
+
   // Type change — once the type differs, deeper structural diffing
   // would just be noise, so report and stop descending this branch.
   if (remote.type && local.type && remote.type !== local.type) {
@@ -109,6 +182,20 @@ function diffNode(
       ident(remote.type),
       txt(' to '),
       ident(local.type),
+    ])
+    return
+  }
+
+  // A record's object on one side and an object keyed by constructor on the
+  // other, as when a type whose only constructor is named like it gains a
+  // second: the form changed. Report it, and stop here.
+  if (
+    (isRecordObject(remote) && isAlternatives(local)) ||
+    (isAlternatives(remote) && isRecordObject(local))
+  ) {
+    changes.push([
+      ...here(),
+      txt(` form changed from ${objectForm(remote)} to ${objectForm(local)}`),
     ])
     return
   }
@@ -161,8 +248,43 @@ function diffNode(
     ])
   }
 
-  // Object properties.
-  if (remote.properties || local.properties) {
+  // The keys of an object of alternatives are constructors, of which a value
+  // holds one, so they are compared as an enum's names are: one added to a
+  // result, or removed from an input, is breaking, and one on both sides is
+  // compared as any node (STOWAWAY carried to the constructors).
+  if (
+    remote.properties &&
+    local.properties &&
+    isAlternatives(remote) &&
+    isAlternatives(local)
+  ) {
+    const rAlts = remote.properties
+    const lAlts = local.properties
+    const dropped = Object.keys(rAlts)
+      .filter((k) => !hasOwn(lAlts, k))
+      .sort()
+    const added = Object.keys(lAlts)
+      .filter((k) => !hasOwn(rAlts, k))
+      .sort()
+    if (dir === 'in' && dropped.length)
+      changes.push([
+        ...here(),
+        txt(' no longer accepts '),
+        ident(dropped.join(', ')),
+      ])
+    if (dir === 'out' && added.length)
+      changes.push([
+        ...here(),
+        txt(' may now return new values '),
+        ident(added.join(', ')),
+      ])
+    for (const key of Object.keys(rAlts).sort()) {
+      if (!hasOwn(lAlts, key)) continue
+      const childLoc = loc ? `${loc}.${key}` : key
+      diffNode(fn, kind, childLoc, rAlts[key], lAlts[key], dir, changes)
+    }
+  } else if (remote.properties || local.properties) {
+    // Object properties.
     const rProps = remote.properties ?? {}
     const lProps = local.properties ?? {}
     const rReq = new Set(remote.required ?? [])

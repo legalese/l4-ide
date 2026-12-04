@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { ExportedFunctionInfo, RemoteFunctionSchema } from 'jl4-client-rpc'
-import { detectBreakingChanges, type SchemaNode } from './breaking-changes'
+// The check lives in deploy-compat.ts, beside the deploy review that calls it.
+import { detectBreakingChanges, type SchemaNode } from './deploy-compat'
 
 // The cases of jl4-service's CompatibilitySpec that the gate added for a
 // oneOf, the tagged object's constructors and a self-named type's change of
