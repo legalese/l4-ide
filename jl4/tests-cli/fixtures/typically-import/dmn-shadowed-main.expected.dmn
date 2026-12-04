@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" id="definitions_dmn_shadowed_main" name="dmn-shadowed-main" namespace="https://legalese.com/l4/dmn/dmn_shadowed_main" exporter="jl4">
+  <inputData id="input_x" name="x">
+    <variable id="input_x_var" name="x" typeRef="number"/>
+  </inputData>
+  <inputData id="input_p" name="p">
+    <variable id="input_p_var" name="p" typeRef="boolean"/>
+  </inputData>
+  <inputData id="input_q" name="q">
+    <variable id="input_q_var" name="q" typeRef="boolean"/>
+  </inputData>
+  <inputData id="input_allowance" name="allowance">
+    <variable id="input_allowance_var" name="allowance" typeRef="number"/>
+  </inputData>
+  <decision id="decision_the_first" name="the_first" label="the first">
+    <variable id="decision_the_first_var" name="the_first" label="the first" typeRef="number"/>
+    <informationRequirement id="decision_the_first_ir1">
+      <requiredInput href="#input_x"/>
+    </informationRequirement>
+    <literalExpression id="decision_the_first_literal">
+      <text>x + 1</text>
+    </literalExpression>
+  </decision>
+  <decision id="decision_the_second" name="the_second" label="the second">
+    <variable id="decision_the_second_var" name="the_second" label="the second" typeRef="number"/>
+    <informationRequirement id="decision_the_second_ir1">
+      <requiredInput href="#input_allowance"/>
+    </informationRequirement>
+    <informationRequirement id="decision_the_second_ir2">
+      <requiredInput href="#input_p"/>
+    </informationRequirement>
+    <informationRequirement id="decision_the_second_ir3">
+      <requiredInput href="#input_q"/>
+    </informationRequirement>
+    <literalExpression id="decision_the_second_literal">
+      <text>(IF (p AT LEAST q) THEN 1 ELSE 0) PLUS allowance</text>
+    </literalExpression>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="definitions_dmn_shadowed_main_diagram" name="dmn-shadowed-main">
+      <dmndi:DMNShape id="input_x_shape" dmnElementRef="input_x">
+        <dc:Bounds x="60" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_p_shape" dmnElementRef="input_p">
+        <dc:Bounds x="280" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_q_shape" dmnElementRef="input_q">
+        <dc:Bounds x="500" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_allowance_shape" dmnElementRef="input_allowance">
+        <dc:Bounds x="720" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_the_first_shape" dmnElementRef="decision_the_first">
+        <dc:Bounds x="60" y="60" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_the_second_shape" dmnElementRef="decision_the_second">
+        <dc:Bounds x="280" y="60" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNEdge id="decision_the_first_ir1_edge" dmnElementRef="decision_the_first_ir1">
+        <di:waypoint x="150" y="220"/>
+        <di:waypoint x="150" y="140"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_the_second_ir1_edge" dmnElementRef="decision_the_second_ir1">
+        <di:waypoint x="810" y="220"/>
+        <di:waypoint x="370" y="140"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_the_second_ir2_edge" dmnElementRef="decision_the_second_ir2">
+        <di:waypoint x="370" y="220"/>
+        <di:waypoint x="370" y="140"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_the_second_ir3_edge" dmnElementRef="decision_the_second_ir3">
+        <di:waypoint x="590" y="220"/>
+        <di:waypoint x="370" y="140"/>
+      </dmndi:DMNEdge>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

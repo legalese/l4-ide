@@ -86,7 +86,8 @@ import L4.Bpmn.Lower (bpmnDefaultNotes, stateGraphToBpmn)
 import L4.Bpmn.Wiring (wiringFromDrg)
 import L4.Dmn.Emit (emitDrg)
 import L4.Dmn.IR
-  ( Drg (..), DmnFlavor (..), DropReason (..), UndeclaredImport (..), defaultDmnFlavor, dmnReport
+  ( Drg (..), DmnFlavor (..), DropReason (..), UndeclaredImport (..), UndeclaredReader (..)
+  , defaultDmnFlavor, dmnReport
   , drgDecisions )
 import L4.Dmn.Lower
   ( DmnLowerOptions (..), ImportedModule (..), checkerClauseMatrixRanges
@@ -748,8 +749,17 @@ exportDmn opts tcRes = do
       pure (withNotesFirst libraryNotes (dmnReport drg))
 
 -- | Why a model that would name an imported @ASSUME@ is not written: the
--- @ASSUME@, the file it comes from, who reads it, and what the author can do.
--- The wording is decided by Claude 2026-12-04, pending Meng's review.
+-- @ASSUME@, the file it comes from, who reads it and under what name, and what
+-- the author can do. The wording is decided by Claude 2026-12-04 and
+-- 2026-12-05, pending Meng's review.
+--
+-- Every remedy is worded to work for whatever reads the @ASSUME@: a rule or a
+-- computed field, by the declared name, an @AKA@ or a full name. So the
+-- advice always reads a new name: a @GIVEN@ of the old name beside the import
+-- captures neither a full name nor, under the @ASSUME@'s own name, an @AKA@,
+-- and a computed field takes no @GIVEN@ of its own. A @MEANS@ in the imported
+-- file is offered only for a fixed number, text or truth value, which is what
+-- the export copies into the model.
 undeclaredImportsMessage :: FilePath -> [UndeclaredImport] -> Text
 undeclaredImportsMessage file imports =
   Text.unlines $
@@ -761,18 +771,31 @@ undeclaredImportsMessage file imports =
   exported = Text.pack (takeFileName file)
   line u =
     "  - `" <> u.uiName <> "`, an ASSUME in the imported module `" <> u.uiModule <> "`, read by "
-      <> Text.intercalate ", " ["`" <> n <> "`" | n <- u.uiReaders] <> ". " <> remedy u
-  -- A name the exported file declares at top level is ambiguous beside the
-  -- imported one, so only a rule's GIVEN may keep the name.
+      <> Text.intercalate ", " (map readerPhrase u.uiReaders) <> ". " <> remedy u
+  readerPhrase r =
+    (if r.urComputedField then "the computed field `" else "`") <> r.urName <> "`"
+      <> case r.urSpellings of
+           [] -> ""
+           ss -> " (written " <> Text.intercalate ", " ["`" <> n <> "`" | n <- ss] <> ")"
   remedy u
     | u.uiFunction =
-        "A DMN input cannot take arguments: write it with DECIDE or MEANS in " <> exported
-          <> " under a name of its own, and call that."
+        "A DMN input cannot take arguments. Make the result of the call an input of "
+          <> exported <> " instead: declare a section GIVEN there under a new name, or give the "
+          <> "rule a GIVEN, and read that in place of the call." <> fieldAdvice u
+          <> " Or write the calculation in place of the call. Defining the function with DECIDE "
+          <> "or MEANS in " <> exported <> " under a new name also exports, but where the fidelity "
+          <> "report then shows D-PARAM-AS-INPUT for it, the model ignores the arguments you pass "
+          <> "and reads the function's GIVENs as inputs."
     | otherwise =
-        "Make it an input of " <> exported <> ": give each rule that reads it a GIVEN of that name, \
-        \or declare a section GIVEN there under a name of its own and read that. If its value never \
-        \changes, define it with MEANS in `" <> u.uiModule <> "` in place of the ASSUME, and the \
-        \export copies it into the model."
+        "Make it an input of " <> exported <> " under a new name, and read that name in its place: "
+          <> "declare a section GIVEN there, or give each rule that reads it a GIVEN." <> fieldAdvice u
+          <> " If it is a fixed number, text or truth value, you can instead define it with MEANS "
+          <> "in `" <> u.uiModule <> "` in place of the ASSUME, and the export copies it into the model."
+  fieldAdvice u
+    | any (.urComputedField) u.uiReaders =
+        " A computed field takes no GIVEN of its own: use the section GIVEN, or a new stored field \
+        \of its record."
+    | otherwise = ""
 
 -- | Why the model has no decisions, in the reader's words.
 --

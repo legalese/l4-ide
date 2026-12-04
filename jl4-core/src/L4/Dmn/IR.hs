@@ -71,6 +71,7 @@ module L4.Dmn.IR
     -- * The decision requirements graph
   , Drg (..)
   , UndeclaredImport (..)
+  , UndeclaredReader (..)
   , DropReason (..)
   , DrgNode (..)
   , Decision (..)
@@ -1172,8 +1173,20 @@ data Drg = MkDrg
 data UndeclaredImport = MkUndeclaredImport
   { uiName     :: !Text   -- ^ the @ASSUME@'s L4 name
   , uiModule   :: !Text   -- ^ the module that declares it, as @IMPORT@ names it
-  , uiReaders  :: ![Text] -- ^ the L4 names of the emitted definitions naming it
+  , uiReaders  :: ![UndeclaredReader]
+    -- ^ the emitted definitions whose own text in the model names it
   , uiFunction :: !Bool   -- ^ does the @ASSUME@ take arguments?
+  }
+  deriving stock (Eq, Show, Generic)
+
+-- | A definition whose own text in the model names an imported @ASSUME@, with
+-- what the refusal's advice needs to know about it.
+data UndeclaredReader = MkUndeclaredReader
+  { urName          :: !Text    -- ^ the definition's L4 name
+  , urSpellings     :: ![Text]
+    -- ^ how it writes the @ASSUME@'s name, where not as declared: an @AKA@, or
+    -- a full name such as @Facts.level@
+  , urComputedField :: !Bool    -- ^ is it a computed field of a record?
   }
   deriving stock (Eq, Show, Generic)
 

@@ -33,7 +33,7 @@ import L4.Blawx.Lower (lowerBlawx)
 import L4.Bpmn.Lower (bpmnDefaultNotes)
 import qualified L4.Catala.Emit as CatalaEmit
 import qualified L4.Catala.Lower as Catala
-import L4.Dmn.IR (Drg (..), DmnFlavor (..), UndeclaredImport (..), dmnReport)
+import L4.Dmn.IR (Drg (..), DmnFlavor (..), UndeclaredImport (..), UndeclaredReader (..), dmnReport)
 import L4.Dmn.Lower
   ( DmnLowerOptions (..), ImportedModule (..), checkerClauseMatrixRanges, checkerMissingMatchRanges
   , defaultDmnLowerOptions, embeddedLibraryModule, lowerModule, resolveMaybePredicates )
@@ -273,9 +273,6 @@ listFieldSrc = Text.unlines
   , "`total` h period MEANS 1"
   ]
 
--- | Two exported decisions that share an input called @x@: the first writes the
--- given default, the second writes none. (Neither body reads it; an unread GIVEN
--- is still an input variable.)
 -- | A string default on an input whose type is a synonym of @STRING@.
 synonymDefaultSrc :: Text
 synonymDefaultSrc = Text.unlines
@@ -290,6 +287,9 @@ synonymDefaultSrc = Text.unlines
   , "`fee` p l MEANS l EQUALS \"x\""
   ]
 
+-- | Two exported decisions that share an input called @x@: the first writes the
+-- given default, the second writes none. (Neither body reads it; an unread GIVEN
+-- is still an input variable.)
 defaultVsNoneSrc :: Text -> Text -> Text
 defaultVsNoneSrc ty dflt = Text.unlines
   [ "DECLARE Status IS ONE OF single, married"
@@ -463,6 +463,10 @@ bpmnFieldPatternSrc = Text.unlines
   , "    WITHIN 14"
   ]
 
+-- | A rule that writes an imported @ASSUME@'s name as declared.
+plainReader :: Text -> UndeclaredReader
+plainReader n = MkUndeclaredReader n [] False
+
 -- | The same ASSUME read through a helper: defined in the file the rule imports
 -- (importedHelperMain, which uses importedLib's `may act`), or in the same file.
 importedHelperMain, localHelperSrc :: Text
@@ -578,9 +582,41 @@ importedLib = Text.unlines
   ]
 
 -- | Imported @ASSUME@s of each shape: one read through a local helper, one that
--- takes arguments, one nothing reads, an @ASSUME@d type, a rule of the library
--- that reads one, and a section @GIVEN@.
-assumeLib, assumeMain, assumeUnnamedMain, assumeViaRuleMain, assumeViaSectionMain, assumeLocalSrc :: Text
+-- takes arguments, one with an @AKA@, one nothing reads, an @ASSUME@d type, a
+-- rule of the library that reads one, a section @GIVEN@, and one read by its
+-- full name.
+assumeLib, assumeMain, assumeUnnamedMain, assumeShadowedMain, assumeFieldMain, assumeViaRuleMain, assumeViaSectionMain, assumeLocalSrc :: Text
+-- `the first` reads the library's `threshold` only in a WHERE binding nothing
+-- uses; `the second` writes a GIVEN of its own with that name into L4 text.
+assumeShadowedMain = Text.unlines
+  [ "IMPORT assumelib"
+  , ""
+  , "@export First"
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`first` x MEANS x PLUS 1"
+  , "    WHERE"
+  , "        `unused` MEANS threshold"
+  , ""
+  , "@export Second"
+  , "GIVEN p IS A BOOLEAN"
+  , "      q IS A BOOLEAN"
+  , "      threshold IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`second` p q threshold MEANS (IF p AT LEAST q THEN 1 ELSE 0) PLUS threshold"
+  ]
+assumeFieldMain = Text.unlines
+  [ "IMPORT assumelib"
+  , ""
+  , "DECLARE Box HAS"
+  , "    n IS A NUMBER"
+  , "    total IS A NUMBER MEANS n PLUS threshold"
+  , ""
+  , "@export The sum"
+  , "GIVEN b IS A Box"
+  , "GIVETH A NUMBER"
+  , "`the sum` b MEANS b's total PLUS `the other name` PLUS Facts.level"
+  ]
 assumeUnnamedMain = Text.unlines
   [ "IMPORT assumelib"
   , ""
@@ -599,6 +635,7 @@ assumeLib = Text.unlines
   , "ASSUME threshold IS A NUMBER"
   , "ASSUME unread IS A NUMBER"
   , "ASSUME `rate of` IS A FUNCTION FROM NUMBER TO NUMBER"
+  , "ASSUME `a rate` AKA `the other name` IS A NUMBER"
   , ""
   , "GIVETH A NUMBER"
   , "`reads it` MEANS threshold"
@@ -608,6 +645,9 @@ assumeLib = Text.unlines
   , ""
   , "GIVETH A NUMBER"
   , "`section reader` MEANS `a section rate`"
+  , ""
+  , "§ `Facts`"
+  , "ASSUME level IS A NUMBER"
   ]
 assumeMain = Text.unlines
   [ "IMPORT assumelib"
@@ -972,18 +1012,38 @@ spec = do
     it "records an imported ASSUME a decision names, which the model cannot declare, with its module" $ do
       let tcI = checkedIn [("ratelib", importedLib)] importedDmnMain
       (dmnDrg tcI.tcdModule tcI).drgUndeclaredImports `shouldBe`
-        [ MkUndeclaredImport "allowance" "ratelib" ["the budget"] False ]
+        [ MkUndeclaredImport "allowance" "ratelib" [plainReader "the budget"] False ]
 
     it "records one with no TYPICALLY, through a local helper and with arguments, and nothing it need not" $ do
       let tcI = checkedIn [("assumelib", assumeLib)] assumeMain
       (dmnDrg tcI.tcdModule tcI).drgUndeclaredImports `shouldBe`
-        [ MkUndeclaredImport "threshold" "assumelib" ["helper"] False
-        , MkUndeclaredImport "rate of" "assumelib" ["the sum"] True
+        [ MkUndeclaredImport "threshold" "assumelib" [plainReader "helper"] False
+        , MkUndeclaredImport "rate of" "assumelib" [plainReader "the sum"] True
         ]
 
     it "records nothing when the model never names the ASSUME: an unused WHERE binding, an unused computed field" $ do
       let tcI = checkedIn [("assumelib", assumeLib)] assumeUnnamedMain
       (dmnDrg tcI.tcdModule tcI).drgUndeclaredImports `shouldBe` []
+
+    it "records nothing when only another definition's L4 text spells a name of its own like the ASSUME" $ do
+      let tcI  = checkedIn [("assumelib", assumeLib)] assumeShadowedMain
+          drgS = dmnDrg tcI.tcdModule tcI
+      -- the shape that matters: `second` is in the model as L4 text, whose body
+      -- names its own `threshold`, and `first` is FEEL that names nothing
+      [ n.message | n <- (dmnReport drgS).notes, n.element == "decision_second" ]
+        `shouldSatisfy` mentions "the emitted text is raw L4"
+      drgS.drgUndeclaredImports `shouldBe` []
+
+    it "records a computed field that names the ASSUME, and how each reader writes the name" $ do
+      let tcI = checkedIn [("assumelib", assumeLib)] assumeFieldMain
+      (dmnDrg tcI.tcdModule tcI).drgUndeclaredImports `shouldBe`
+        [ MkUndeclaredImport "threshold" "assumelib"
+            [ MkUndeclaredReader "total" [] True ] False
+        , MkUndeclaredImport "a rate" "assumelib"
+            [ MkUndeclaredReader "the sum" ["the other name"] False ] False
+        , MkUndeclaredImport "level" "assumelib"
+            [ MkUndeclaredReader "the sum" ["Facts.level"] False ] False
+        ]
 
     it "records nothing for a function or section GIVEN of the library, or an ASSUME of the exported file" $ do
       let viaRule    = checkedIn [("assumelib", assumeLib)] assumeViaRuleMain

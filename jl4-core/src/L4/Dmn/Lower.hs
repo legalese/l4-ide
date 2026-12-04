@@ -4754,45 +4754,75 @@ lowerModule opts modul@(MkModule _ uri _) =
   -- lowered ('decideFreeTerms'), so a model that names one declares nothing for
   -- it. No imported value renders as FEEL ('neHomeUri'), so one reaches the
   -- model only as raw L4: it is refused when a definition lowered here reads it
-  -- and some raw-L4 text of the model names it. So a definition the population
-  -- filter left out refuses nothing, nor does an unused WHERE binding in a
-  -- decision written as FEEL, nor the computed field of a record nothing uses
-  -- (none of them puts the name in the model); and neither does a function or
-  -- constant of an imported module that reads the ASSUME, because the model
-  -- then names that function or constant, which is refused where it is written
-  -- (#1102). A section GIVEN of an imported module is not an ASSUME the author
-  -- wrote and is left as it was.
+  -- and a raw-L4 text of that same definition names it ('ownRawL4Texts'). So a
+  -- definition the population filter left out refuses nothing, nor does an
+  -- unused WHERE binding in a definition written as FEEL, even when another
+  -- definition's raw text spells something of its own the same way, nor the
+  -- computed field of a record nothing uses (none of them puts the name in the
+  -- model); and neither does a function or constant of an imported module that
+  -- reads the ASSUME, because the model then names that function or constant,
+  -- which is refused where it is written (#1102). A section GIVEN of an imported
+  -- module is not an ASSUME the author wrote and is left as it was.
   undeclaredImports :: [(Unique, UndeclaredImport)]
   undeclaredImports =
     [ (u, MkUndeclaredImport
             { uiName     = nameOf n
             , uiModule   = moduleLabel m
-            , uiReaders  = nubOrd (map snd reads')
+            , uiReaders  =
+                [ MkUndeclaredReader
+                    { urName          = readerName
+                    , urSpellings     =
+                        nubOrd
+                          [ s
+                          | (r, (v, _)) <- namers
+                          , v == readerU
+                          , let s = nameToText (getActual r)
+                          , s /= nameOf n
+                          ]
+                    , urComputedField = Set.member readerU computedFieldUniques
+                    }
+                | (readerU, readerName) <- nubOrd (map snd namers)
+                ]
             , uiFunction = assumeTakesArguments a
             })
     | MkImportedModule { imModule = m@(MkModule _ mUri _) } <- opts.dloImportedModules
     , mUri /= uri
     , a@(MkAssume _ _ (MkAppForm _ n _ _) _ _) <- writtenValueAssumes m
     , let u = getUnique n
-    , let reads' = Map.findWithDefault [] u definitionReads
-    , any (\(r, _) -> any (namesIdentifier (prettyLayout r)) rawL4Texts) reads'
+    , let namers =
+            [ p
+            | p@(r, (v, _)) <- Map.findWithDefault [] u definitionReads
+            , any (namesIdentifier (prettyLayout r)) (Map.findWithDefault [] v ownRawL4Texts)
+            ]
+    , not (null namers)
     ]
 
-  -- Every name a definition lowered here reads, with the definition's name.
-  definitionReads :: Map Unique [(Resolved, Text)]
+  computedFieldUniques :: Set Unique
+  computedFieldUniques =
+    Set.fromList (map (getUnique . decideResolved) computedSelectorDecides)
+
+  -- Every name a definition lowered here reads, with the definition that reads
+  -- it.
+  definitionReads :: Map Unique [(Resolved, (Unique, Text))]
   definitionReads = Map.fromListWith (flip (<>))
-    [ (getUnique r, [(r, decideName d)])
+    [ (getUnique r, [(r, (getUnique (decideResolved d), decideName d))])
     | d <- decides <> computedSelectorDecides
     , r <- freeRefs d
     ]
 
-  -- Every text of the model that is L4 source because it has no FEEL form.
-  rawL4Texts :: [Text]
-  rawL4Texts =
-       concat [ rawL4 d.dcnLogic | NodeDecision d <- nodes ]
-    <> concat [ rawL4 b.bkmLogic | NodeBkm b <- nodes ]
+  -- The texts of each definition's own logic that are L4 source because they
+  -- have no FEEL form. A decision's or a BKM's logic is that of the definition
+  -- it was lowered from; a computed field's is its context entry in every
+  -- record that is built for it ('hydrators').
+  ownRawL4Texts :: Map Unique [Text]
+  ownRawL4Texts =
+    Map.fromListWith (<>) $
+      [ (getUnique (decideResolved d), rawL4 (exprs dec.dcnLogic))
+      | (d, (dec, _)) <- zip decides lowered
+      ]
+      <> [ (u, rawL4 [e]) | (_, entries) <- hydrators, (u, e) <- entries ]
    where
-    rawL4 logic = [ e.feText | e <- exprs logic, e.feFragment == L4Verbatim ]
+    rawL4 es = [ e.feText | e <- es, e.feFragment == L4Verbatim ]
     exprs = \case
       LogicLiteral e  -> [e]
       LogicContext es -> [ ce.ceExpr | ce <- es ]
@@ -4860,7 +4890,7 @@ lowerModule opts modul@(MkModule _ uri _) =
       | s.kind == DefaultOnAssume, isJust s.origin =
           dmnNote "D-TYPICALLY" Lossy (dmnElementOf s) s.range
             ( describeSite s <> " carries TYPICALLY " <> dflt s <> ", and the model neither declares nor "
-                <> "names it, so nothing applies " <> dflt s )
+                <> "names that ASSUME, so nothing applies " <> dflt s )
             ( "the presumption: the source says an omitted input is " <> dflt s
                 <> ", and the model does not declare the input" )
       | otherwise =
@@ -5005,8 +5035,13 @@ lowerModule opts modul@(MkModule _ uri _) =
   -- and DMN resolves requirements by @href rather than by document order.
   -- Appending keeps every existing decision id byte-stable.
   hydratorNodes :: [Decision]
-  hydratorNodes =
-    [ MkDecision
+  hydratorNodes = map fst hydrators
+
+  -- Each hydrator with the expression it gives each computed field, keyed by
+  -- the field's definition ('ownRawL4Texts').
+  hydrators :: [(Decision, [(Unique, FeelExpr)])]
+  hydrators =
+    [ (MkDecision
         { dcnId           = hid
         , dcnName         = nm
         , dcnFeelName     = feel
@@ -5041,6 +5076,8 @@ lowerModule opts modul@(MkModule _ uri _) =
         , dcnRequirements =
             sort (nubOrd (maybeToList (classifyRef hid srcRef) <> bodyEdges))
         }
+      , zip (map (getUnique . (.cfSel)) cfs) (map (.ceExpr) computedEntries)
+      )
     | ((u, nm, owner), hid, feel) <- zip3 hydratedInstances hydratorIds hydratorFeelNames
     , Just hnm <- [Map.lookup owner hydratedNameOf]
     , Just d   <- [listToMaybe [i | i <- itemDecls, i.itdUnique == owner]]

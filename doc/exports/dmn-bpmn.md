@@ -118,11 +118,14 @@ Each copy carries an advisory `D-IMPORTED` note, because the model now holds the
 
 One thing is refused outright: a model that would name an `ASSUME` declared in a file you import.
 A model declares inputs only for names declared in the file you export, so there would be nothing behind that name.
-`l4 export dmn` and `dmn-md` write nothing and exit 1, naming the `ASSUME`, the file it is in and the definitions that read it.
-To fix it, give each rule that reads it a `GIVEN` of the same name, or declare a section `GIVEN` under a name of its own and read that; or, if its value never changes, replace the `ASSUME` in the imported file with a `MEANS`, which the export then copies.
-For an `ASSUME` that takes arguments, write the function with `DECIDE` or `MEANS` in your file under a name of its own, and call that.
+`l4 export dmn` and `dmn-md` write nothing and exit 1, naming the `ASSUME`, the file it is in, and the definitions whose own text in the model would name it, with the name each writes where it is an `AKA` or a full name.
+To fix it, make the value an input of your file under a new name, and read that name in its place: declare a section `GIVEN`, or give each rule that reads it a `GIVEN`.
+A computed field of a record takes no `GIVEN` of its own, so for one use the section `GIVEN` or a new stored field of the record.
+If the value is a fixed number, text or truth value, you can instead replace the `ASSUME` in the imported file with a `MEANS`, which the export then copies.
+For an `ASSUME` that takes arguments, make the result of the call an input in the same way and read that in place of the call, or write the calculation there.
+Defining the function with `DECIDE` or `MEANS` in your file under a new name also exports; but where the fidelity report then shows `D-PARAM-AS-INPUT` for it, the model ignores the arguments you pass and reads the function's `GIVEN`s as inputs.
 (An `ASSUME` that only a function or a constant of the imported file reads is not refused this way: the call or the constant is written as L4 text, as follows.
-Nor is one the model never names, such as one read only by a `WHERE` binding that nothing uses.)
+Nor is one the model never names, such as one read only by a `WHERE` binding that nothing uses, even where another definition in your file has a name of its own spelled the same.)
 
 Everything else read from an imported module is written as L4 text with a Blocking note, which, as the next section says, costs the whole file on both engines (with one exception given there):
 

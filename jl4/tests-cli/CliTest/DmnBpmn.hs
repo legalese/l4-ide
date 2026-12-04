@@ -332,6 +332,23 @@ typicallyImportBpmnField = fixtureDir </> "typically-import" </> "bpmn-field-mai
 -- reads the imported ASSUME through an imported HELPER (`may act`), never naming it
 typicallyImportBpmnHelper = fixtureDir </> "typically-import" </> "bpmn-helper-main.l4"
 
+-- A module that reads `ratelib`'s `allowance` only in an unused WHERE binding,
+-- beside a decision written as L4 text that names a GIVEN of its own with that
+-- name. The goldens are what `unstable` wrote for it before the DMN refusal of an
+-- imported ASSUME, which must not touch it.
+typicallyImportShadowed, typicallyImportShadowedGolden, typicallyImportShadowedMarkdownGolden :: FilePath
+typicallyImportShadowed               = fixtureDir </> "typically-import" </> "dmn-shadowed-main.l4"
+typicallyImportShadowedGolden         = fixtureDir </> "typically-import" </> "dmn-shadowed-main.expected.dmn"
+typicallyImportShadowedMarkdownGolden = fixtureDir </> "typically-import" </> "dmn-shadowed-main.expected.dmn.md"
+
+-- A module the DMN export refuses, reading `advicelib`'s ASSUMEs by an AKA, a
+-- full name and from a computed field; and the same module with the advice of
+-- the refusal applied to it.
+adviceLib, adviceMain, adviceRemedied :: FilePath
+adviceLib      = fixtureDir </> "typically-import" </> "advicelib.l4"
+adviceMain     = fixtureDir </> "typically-import" </> "advice-main.l4"
+adviceRemedied = fixtureDir </> "typically-import" </> "advice-remedied.l4"
+
 -- A TYPICALLY on the field of a sum type's constructor, the fifth place one can
 -- sit. See the fixture's header.
 typicallyConField :: FilePath
@@ -585,7 +602,8 @@ fixtures =
   , bpmnTypicallyGiven, bpmnTypicallySection, bpmnTypicallyAssume, bpmnTypicallyHence
   , bpmnTypicallyField, bpmnTypicallyHenceFalse, bpmnTypicallyHenceAssume, bpmnTypicallyFieldPattern
   , typicallyImportLib, typicallyImportDmn, typicallyImportDmnField, typicallyImportBpmn, typicallyImportBpmnField
-  , typicallyImportBpmnHelper, typicallyConField
+  , typicallyImportBpmnHelper, typicallyImportShadowed, typicallyImportShadowedGolden
+  , typicallyImportShadowedMarkdownGolden, adviceLib, adviceMain, adviceRemedied, typicallyConField
   ]
 
 spec :: FilePath -> Spec
@@ -1560,8 +1578,34 @@ spec bin = do
           sout `shouldBe` ""
           serr `shouldSatisfy`
             ("`allowance`, an ASSUME in the imported module `ratelib`, read by `the budget`" `isInfixOf`)
-          serr `shouldSatisfy` ("give each rule that reads it a GIVEN of that name" `isInfixOf`)
+          serr `shouldSatisfy` ("give each rule that reads it a GIVEN" `isInfixOf`)
           doesFileExist out `shouldReturn` False
+
+    -- The refusal reads each definition's own text in the model, not every
+    -- text in it: a name spelled like the ASSUME in another decision's text is
+    -- that decision's own.
+    forM_ [("dmn", typicallyImportShadowedGolden), ("dmn-md", typicallyImportShadowedMarkdownGolden)] $ \(target, golden) ->
+      it ("writes " <> target <> " when only another decision's L4 text spells a name of its own like the ASSUME") $
+        expectGolden bin ["export", target, typicallyImportShadowed] golden
+
+    it "says who reads an imported ASSUME and how, and advises what works for an AKA, a full name and a computed field" $ do
+      Output code sout serr <- runL4 bin ["export", "dmn", adviceMain]
+      code `shouldBe` ExitFailure 1
+      sout `shouldBe` ""
+      let said needle = serr `shouldSatisfy` (needle `isInfixOf`)
+      said "`rate`, an ASSUME in the imported module `advicelib`, read by the computed field `total` (written `interest rate`)."
+      said "`level`, an ASSUME in the imported module `advicelib`, read by `the sum` (written `Facts.level`)."
+      said "`scale`, an ASSUME in the imported module `advicelib`, read by `the sum`. A DMN input cannot take arguments."
+      said "Make it an input of advice-main.l4 under a new name, and read that name in its place"
+      said "A computed field takes no GIVEN of its own: use the section GIVEN, or a new stored field of its record."
+      said "Make the result of the call an input of advice-main.l4 instead"
+
+    it "writes DMN for that module once each advice is applied" $ do
+      Output code sout _ <- runL4 bin ["export", "dmn", adviceRemedied]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("<text>w + my_rate</text>" `isInfixOf`)
+      sout `shouldSatisfy` ("<inputData id=\"input_my_level\"" `isInfixOf`)
+      sout `shouldSatisfy` ("<inputData id=\"input_scaled_w\"" `isInfixOf`)
 
     it "still draws BPMN for a rule that reads an imported ASSUME" $ do
       Output code sout _ <- runL4 bin ["export", "bpmn", typicallyImportBpmn, "--rule", "the duty"]
