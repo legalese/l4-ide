@@ -610,6 +610,15 @@ spec bin = describe "l4 prove" $ do
       verdictOf 8 sout `shouldBe` "decided"
       unwords (rowFor 8 sout) `shouldSatisfy` ("by evaluation: refused: " `isInfixOf`)
 
+    -- A solver that crashes or runs out of memory has given no answer, and
+    -- cvc5 is asked next, as after a timeout; the help said only "unknown".
+    it "says that a solver that crashes or runs out of memory leaves the assertion to cvc5, which gets the very question" $ do
+      Output _ help _ <- runL4 bin ["prove", "--help"]
+      let ls = lines help
+      ls `shouldContain` ["  gives no answer (a timeout, a crash, running out of memory, or its own"]
+      ls `shouldContain` ["  answers. The question that used up z3's memory is the one given to"]
+      ls `shouldContain` ["  cvc5, whose memory is not limited."]
+
     it "names the line of the report that lists what was not attempted, as the report spells it" $ withZ3 $ do
       Output _ help _ <- runL4 bin ["prove", "--help"]
       Output _ report _ <- runL4 bin ["prove", numbersFixture]
@@ -1107,6 +1116,19 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
       readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048\n"
+
+  -- ... and cvc5, which `l4 prove` gives no limit, is then given the script z3
+  -- stopped on, as the help and the page say.
+  it "asks cvc5 when z3 runs out of memory, giving it the very script z3 stopped on and no memory limit" $
+    withStubSolvers [("z3", SaysOnStderr "(error \"out of memory\")" 101), ("cvc5", unsatReply)] \dir env -> do
+      Output code sout _ <- run env [secondHoldsFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 6 sout `shouldBe` "proved"
+      unwords (rowFor 6 sout) `shouldSatisfy` ("proved by cvc5 after z3 gave no answer: the solver ran out of memory" `isInfixOf`)
+      z3Script <- readUtf8 (dir </> "z3.in")
+      cvc5Script <- readUtf8 (dir </> "cvc5.in")
+      cvc5Script `shouldBe` z3Script
+      readUtf8 (dir </> "cvc5.args") `shouldReturn` "--lang=smt2 --dag-thresh=0\n"
 
   it "reads z3 strictly as the first solver: unsat followed by output it cannot read is an ENCODING DEFECT" $
     withStubSolvers [("z3", Says "unsat\n(error \"this line is cut off" 0), ("cvc5", unsatReply)] \dir env -> do

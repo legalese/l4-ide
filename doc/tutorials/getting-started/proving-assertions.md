@@ -157,10 +157,11 @@ Both checks apply to every answer, whichever solver gave it.
 ### Two solvers
 
 z3 is asked about every assertion that goes to a solver.
-cvc5, if you have it, is asked only about an assertion z3 gave no answer to: z3 ran out of time, or said itself that it does not know.
+cvc5, if you have it, is asked only about an assertion z3 gave no answer to: z3 ran out of time, crashed, ran out of memory, or said itself that it does not know.
 When cvc5 settles one, its line says so and gives z3's reason; when neither does, the verdict is `unknown`, with both reasons.
-A solver that crashes, or is killed, without printing an answer has given none either, and its row says what the exit status was.
-z3 is started with a limit of 2048 MB of memory, and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason; cvc5's memory is not limited by `l4 prove`.
+A solver that crashes, is killed or runs out of memory without printing an answer has given none either, and its row says what the exit status was.
+z3 is started with a limit of 2048 MB of memory, and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason, unless cvc5 is installed and answers it.
+cvc5 is given the same script, and cvc5's memory is not limited by `l4 prove`: the question that used up z3's memory is the very one it gets.
 The two checks above apply to every answer, whichever solver gave it.
 `--timeout` is the time each solver gets for each assertion, and `--solver z3`, `--solver cvc5`, or both in the order you want, choose which are asked (`l4 prove --help` lists the options).
 Without cvc5, an assertion z3 gave no answer to is `unknown`, and a last line of the report says how many were not retried, so you know that installing cvc5 might help.
