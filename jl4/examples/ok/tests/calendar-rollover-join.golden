@@ -1,0 +1,23 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+calendar-rollover-join.l4:58:1-60:38:
+  FULFILLED
+calendar-rollover-join.l4:62:1-64:38:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay
+    at
+      740287
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740286
+calendar-rollover-join.l4:76:1-78:55:
+  FULFILLED
+calendar-rollover-join.l4:94:1-96:39:
+  FULFILLED

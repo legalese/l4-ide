@@ -1,0 +1,80 @@
+-- Calendar example: business days, public holidays and deadlines that roll
+IMPORT prelude
+IMPORT daydate
+IMPORT calendar
+
+-- A calendar is asked about a DATE. Sat 31 Oct 2026 is a Saturday; Mon 2 Nov
+-- 2026 is treated as a public holiday below.
+DECIDE `Mon 26 Oct` IS YMD 2026 10 26
+DECIDE `Fri 30 Oct` IS YMD 2026 10 30
+DECIDE `Sat 31 Oct` IS YMD 2026 10 31
+DECIDE `Mon 2 Nov`  IS YMD 2026 11 2
+DECIDE `Tue 3 Nov`  IS YMD 2026 11 3
+
+-- A calendar on which Mon 2 Nov 2026 is a holiday: a list of DATEs
+DECIDE `this year's calendar` IS `weekdays except` (LIST YMD 2026 11 2)
+
+-- The day itself if it is a business day, else the next one
+#ASSERT `next business day on or after` `weekdays only` `Sat 31 Oct` EQUALS `Mon 2 Nov`
+#ASSERT `next business day on or after` `weekdays only` `Mon 2 Nov` EQUALS `Mon 2 Nov`
+#ASSERT `next business day on or after` `this year's calendar` `Sat 31 Oct` EQUALS `Tue 3 Nov`
+
+-- Strictly after, even from a business day: one business day later
+#ASSERT `add business days` `weekdays only` 1 `Fri 30 Oct` EQUALS `Mon 2 Nov`
+
+-- Back to the Friday
+#ASSERT `previous business day on or before` `weekdays only` `Sat 31 Oct` EQUALS `Fri 30 Oct`
+
+-- Modified Following: rolling forward would leave October, so roll back
+#ASSERT `modified following business day` `weekdays only` `Sat 31 Oct` EQUALS `Fri 30 Oct`
+
+-- Two business days after Friday, skipping the weekend and the holiday
+#ASSERT `add business days` `this year's calendar` 2 `Fri 30 Oct` EQUALS YMD 2026 11 4
+
+-- Ask a calendar about a day, and count between two days
+#ASSERT `is a business day` `weekdays only` `Fri 30 Oct`
+#ASSERT NOT `is a business day` `this year's calendar` `Mon 2 Nov`
+#ASSERT `business days between` `weekdays only` `Fri 30 Oct` `Tue 3 Nov` EQUALS 2
+
+-- `weekdays only` takes Saturday and Sunday as the weekend. For a country
+-- whose weekend is Friday and Saturday, write the calendar out:
+GIVEN date IS A DATE
+GIVETH A BOOLEAN
+`Sunday to Thursday` date MEANS
+    NOT (`Weekday of` date EQUALS Friday OR `Weekday of` date EQUALS Saturday)
+
+-- Fri 30 Oct is not a business day there; Sun 1 Nov is
+#ASSERT `next business day on or after` `Sunday to Thursday` `Fri 30 Oct` EQUALS YMD 2026 11 1
+
+-- A deadline that rolls: pay five days after the notice, or on the next
+-- business day if the fifth day is not one. A trace's clock counts days as
+-- numbers, so the day the notice carries is a number, and the roll uses the
+-- day-number form of the same function (`Day` turns a date into its number).
+DECLARE Party  IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+    notify HAS day IS A NUMBER
+    notice
+    pay
+
+GIVETH A DEONTIC Party Action
+`pay within five days of notice` MEANS
+    PARTY Seller MUST notify d WITHIN 10
+    HENCE PARTY Buyer MUST pay WITHIN 0 OF (`next business day on or after` `this year's calendar` (d PLUS 5))
+
+-- the fifth day, Sat 31 Oct, rolls past the weekend and the holiday to Tue 3 Nov
+#TRACE `pay within five days of notice` AT Day `Mon 26 Oct` WITH
+  PARTY Seller DOES notify (Day `Mon 26 Oct`) AT Day `Mon 26 Oct`
+  PARTY Buyer DOES pay AT Day `Tue 3 Nov`
+
+-- The same, counted from the notice itself: THE JOIN is the time the notice
+-- was given, so the notice carries no day. THE JOIN is a number, so this is the
+-- day-number form again.
+GIVETH A DEONTIC Party Action
+`pay within five days of notice, counted from the notice` MEANS
+    PARTY Seller MUST notice WITHIN 10
+    HENCE PARTY Buyer MUST pay WITHIN 0 OF (`next business day on or after` `this year's calendar` (THE JOIN PLUS 5))
+
+-- notice on Mon 26 Oct: the fifth day, Sat 31 Oct, rolls to Tue 3 Nov
+#TRACE `pay within five days of notice, counted from the notice` AT Day `Mon 26 Oct` WITH
+  PARTY Seller DOES notice AT Day `Mon 26 Oct`
+  PARTY Buyer DOES pay AT Day `Tue 3 Nov`

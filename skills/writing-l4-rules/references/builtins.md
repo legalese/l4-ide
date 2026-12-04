@@ -211,7 +211,7 @@ the whole story. Types below are as the compiler printed them, either from a `#C
 | `` `add months` date n ``             | `DATE AND NUMBER TO DATE`                | date first, then the count; clamps the day of the month        |
 | `` `add years` date n ``              | `DATE AND NUMBER TO DATE`                | same shape, same clamping                                      |
 | `` `is weekday` date ``               | `DATE TO BOOLEAN`                        | also defined on a `NUMBER` day count                           |
-| `` `is weekend` date ``               | `DATE TO BOOLEAN`                        | Saturdays and Sundays only; no library ships holidays          |
+| `` `is weekend` date ``               | `DATE TO BOOLEAN`                        | Saturdays and Sundays only; for holidays, `calendar` (4.10)    |
 | `` `is leap year` date ``             | `DATE TO BOOLEAN`                        | also defined on a `NUMBER` year                                |
 | `` `Days in month` month year ``      | `NUMBER AND NUMBER TO NUMBER`            | also on a `DATE` and on a day count                            |
 | `` `Days in a year` ``                | `NUMBER`, `365.2425`                     | the **average** year; not the length of any actual year        |
