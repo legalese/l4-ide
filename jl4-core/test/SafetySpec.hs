@@ -44,7 +44,7 @@ spec = describe "L4.Safety" $ do
     issues <- safetyOf source
     clausesOf issues ["uuid", "posts", "reads env"]
       `shouldBe` [("posts", ["PURE"]), ("reads env", ["PURE"]), ("uuid", ["PURE"])]
-    [ i.safDetail | i <- Map.findWithDefault [] "reads env" issues ] `shouldBe` ["GETENV reads the environment"]
+    [ i.safDetail | i <- Map.findWithDefault [] "reads env" issues ] `shouldBe` ["ENV reads the environment"]
 
   it "refuses a read of the clock, whose answer differs from one day to the next" $ do
     issues <- safetyOf source

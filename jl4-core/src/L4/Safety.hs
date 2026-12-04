@@ -141,7 +141,7 @@ data SafetyIssue = MkSafetyIssue
 -- [@TERMINATES@] a recursion whose termination could not be shown
 --   structurally, or a mutual recursion.
 -- [@REFUSE@] a @REFUSE@, directly or through a call.
--- [@PURE@] @FETCH@, @POST@, @GETENV@, @JSON DECODE@.
+-- [@PURE@] @FETCH@, @POST@, @ENV@, @JSON DECODE@.
 -- [@DETERMINISTIC@] a read of the clock or the timezone.
 -- [@TOTAL@] a call to a definition that could not itself be certified,
 --   propagated to its callers.
@@ -367,12 +367,12 @@ analyzeSafety inp cg decides =
         [issue "L6" e "a date/time constructor with a non-literal argument can raise UserError"]
     | s == StrictPos, u `elem` [TC.datetimeDateUnique, TC.datetimeTimeUnique] =
         [issue "L6" e "the DATE/TIME projections off a DATETIME can raise UserError"]
-    -- the checker turns FETCH and GETENV into applications of builtins, so they
+    -- the checker turns FETCH and ENV into applications of builtins, so they
     -- are met here; POST stays an expression of its own, and is met above
     | u == TC.fetchUnique =
         [issue "PURE" e "FETCH performs I/O"]
     | u == TC.envUnique =
-        [issue "PURE" e "GETENV reads the environment"]
+        [issue "PURE" e "ENV reads the environment"]
     | u `elem` [TC.todaySerialUnique, TC.nowSerialUnique, TC.currentTimeUnique, TC.timezoneUnique] =
         [issue "DETERMINISTIC" e "reads the clock/timezone, so its answer can differ from one day to the next"]
     | u == TC.jsonDecodeUnique =

@@ -37,7 +37,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
   typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture,
-  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, strictRuleFalseFixture, noValueFieldFixture,
+  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, strictRuleFalseFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture :: FilePath
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
@@ -81,6 +81,7 @@ bandsFixture         = fixtureDir </> "prove" </> "bands.l4"
 localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
 wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
 deepEqualsFixture    = fixtureDir </> "prove" </> "deep-equals.l4"
+envUnusedFixture     = fixtureDir </> "prove" </> "env-unused.l4"
 strictRuleFalseFixture = fixtureDir </> "prove" </> "strict-rule-false.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 sampleLiteralsFixture = fixtureDir </> "prove" </> "sample-literals.l4"
@@ -95,7 +96,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
            , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture
-           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, strictRuleFalseFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, strictRuleFalseFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4"]
@@ -672,6 +673,19 @@ spec bin = describe "l4 prove" $ do
       row `shouldSatisfy` ("out of fragment: the local definitions of a WHERE or LET refer to each other in a circle" `isInfixOf`)
       row `shouldNotSatisfy` ("L12" `isInfixOf`)
       row `shouldNotSatisfy` ("BlackholeForced" `isInfixOf`)
+
+    -- A local that nothing uses is never lowered and never evaluated, and was
+    -- proved even when it called ENV or FETCH; the safety check now refuses the
+    -- rule, as it already refused one whose unused local calls POST, and names
+    -- the keyword L4 has (ENV), not the builtin behind it.
+    it "refuses a rule whose unused local reads the environment or calls FETCH, naming the keyword" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", envUnusedFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 20 sout `shouldBe` "unknown"
+      unwords (rowFor 20 sout) `shouldSatisfy` ("out of fragment: ENV reads the environment" `isInfixOf`)
+      verdictOf 21 sout `shouldBe` "unknown"
+      unwords (rowFor 21 sout) `shouldSatisfy` ("out of fragment: FETCH performs I/O" `isInfixOf`)
+      sout `shouldNotSatisfy` ("GETENV" `isInfixOf`)
 
     it "refuses locals that refer to each other in a circle also where they are used" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]
