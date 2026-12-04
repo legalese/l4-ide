@@ -925,7 +925,7 @@ lowerApp env cx r args
         unless (t.srt == SReal) $ refuse "out of fragment: ISINTEGER of a non-NUMBER"
         pure (term (SList [Atom "is_int", t.val]) t.def SBool)
     | u `elem` transcendental =
-        refuse ("out of fragment: the transcendental function `" <> nameOf r <> "`, whose results are not in general rational)")
+        refuse ("out of fragment: the transcendental function `" <> nameOf r <> "`, whose results are not in general rational")
     | otherwise = refuse ("out of fragment: a call to `" <> nameOf r <> "`")
 
   isSmallVal = \case

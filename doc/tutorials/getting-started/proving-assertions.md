@@ -189,11 +189,11 @@ What is not promised, because 64 points cannot:
 
 - a number past an input's first values, so a rule that writes more numbers than that is checked at those spread over their range;
 - an option of a choice past an input's first values, so a choice of more options than that (58 for two or three inputs, 44 for four or five, 22 for six or seven, 64 for one input or for eight or more) is never tried at the later ones;
-- a choice held in a record, beside other inputs, can miss an option even when it has fewer options than that, because the record's own values put other rows among those of the choice, so its options spread over about twice as many places;
-- two choices held in one record, beside other inputs, can miss a pair of their options;
+- a choice held in a record can miss an option even when it has fewer options than that, whether or not other inputs are beside it, because the record's own values put other rows among those of the choice, so its options spread over about twice as many places: a record of a choice of up to 128 options and one true-or-false value, as the only input, is tried at only the choice's first 32;
+- two choices held in one record can miss a pair of their options;
 - a pair of values past the first three, five or seven, and a combination of three inputs;
 - any pair of different values when there are eight or more inputs, or eight or more fields of one record, which may be equal at every point;
-- inside a choice, each option has a share of the first values, so a choice of many options holds fewer of each option's numbers, and a record held by an option holds fewer still.
+- inside a choice, each option has a share of the first values, so a choice of many options holds fewer of each option's numbers, and a choice or a record held by an option holds fewer still: a choice held by an option can be tried at only its first few options.
 
 (These limits of the design are decided by Claude 2026-12-04, pending Meng's review.)
 
