@@ -25,13 +25,13 @@ Older source comments and specs cite these numbered sections under the name `CLA
 
 File issues in `smucclaw/l4-ide`. Push feature branches and open PRs against `legalese/l4-ide:unstable`. Use descriptive commit subjects such as `docs: explain CLI exports`. Describe what changed, report checks and link any upstream issue. Check CI after about ten minutes and address failures and feedback.
 
-Keep `main` releasable. Promote reviewed topics from `unstable` to `main` in separate PRs. For a stable extension, service and LSP release, dispatch `main-tag.yml` on `main`. The workflow creates its own tag. Standalone `l4` and `jl4-lsp` prereleases ship from `unstable` through `legalese/prereleases`. State which release track you mean. [Release model](specs/todo/RELEASE-MODEL-SPEC.md)
+Keep `main` releasable. Promote reviewed topics from `unstable` to `main` in separate PRs. For a stable extension, service and LSP release, dispatch `main-tag.yml` on `main`. The workflow creates its own tag. A tag pushed by hand runs nothing. Standalone `l4` and `jl4-lsp` prereleases ship from `unstable` through `legalese/prereleases`. Anything merged to `unstable` can reach users at the next prerelease, so “not released yet” is no defence for a known defect. State which release track you mean. [Release model](specs/todo/RELEASE-MODEL-SPEC.md)
 
 ### 1.0 Publishing authoring skills
 
 Edit `skills/<name>/` here. The entries under `.claude/skills/` are symlinks. After the edit lands, regenerate the `legalese/l4-plugin` bundle from the intended source commit in the same session. Run `node etc/build-plugin-bundle.mjs <l4-plugin-clone> --l4-release latest`, review the generated diff and open a plugin PR. Use a dedicated output clone. The generator empties it except for `.git`. Omitting the release flag removes the installer. Check for `NO INSTALLER EMITTED` if the release shelf is unreachable.
 
-The copies are identical only just after a regeneration. Compare with the source commit recorded in the bundle README to distinguish a stale bundle from a hand edit. Resolve citation failures and check canon references with `node etc/check-canon-citations.mjs --dir <bundle>/skills <bundle>/specs`. State which checks require the source checkout. The bundled skills omit compiler sources. The private pipeline skill lives with `legalese/l4-pipeline` under the optional, ignored `etc/go/` checkout and has its own CI.
+The copies are identical only just after a regeneration. Compare with the source commit recorded in the bundle README to distinguish a stale bundle from a hand edit. Resolve citation failures and check canon references with `node etc/check-canon-citations.mjs --dir <bundle>/skills <bundle>/specs`. State which checks require the source checkout. The bundled skills omit compiler sources. The private pipeline skill, `running-the-l4-pipeline`, lives with `legalese/l4-pipeline` under the optional, ignored `etc/go/` checkout and has its own CI. Meng ruled on 2026-09-26 that it is not shipped in `legalese/l4-plugin`. The ruling is recorded in `specs/todo/PLUGIN-DISTRIBUTION-PROPOSAL.md` on the `ci/skills-layout` branch, and that spec was not on `unstable` on 2026-12-04.
 
 ### 1.1 Closing upstream issues
 
@@ -74,7 +74,9 @@ export JL4_LIBRARY_PATH="$PWD/jl4-core/libraries"
 cabal test jl4-test --test-options='--match "pattern"'
 ```
 
-Use this pin with the compiler built from the same checkout. Under `jl4/examples/`, use `ok/` for successes, `not-ok/tc/` and `not-ok/nlg/` for failures at the named stage, `legal/` for legal fixtures and `lsp/` for editor fixtures. The three `not-ok/export-*.l4` fixtures must type-check and yield no default export. Keep exploratory work in `experiments/`. The harness and corpus checker enumerate the precise globs, including selected import failures and standard libraries. Update both in the same commit when changing the corpus. LSP fixtures use their own mechanism. [Harness](jl4/tests/Main.hs) · [Corpus checker](etc/check-corpus-goldens.mjs)
+Use this pin with the compiler built from the same checkout. Under `jl4/examples/`, use `ok/` for successes, `not-ok/tc/` and `not-ok/nlg/` for failures at the named stage, `legal/` for legal fixtures and `lsp/` for editor fixtures. The three `not-ok/export-*.l4` fixtures must type-check and yield no default export. Keep exploratory work in `experiments/`. The harness and corpus checker enumerate the precise globs, including selected import failures and standard libraries. Update both in the same commit when changing the corpus. `jl4/examples/docassemble/` and `jl4/examples/openfisca/` are under no goldened glob, so a `.l4` file there needs no `tests/` goldens. LSP fixtures use their own mechanism. [Harness](jl4/tests/Main.hs) · [Corpus checker](etc/check-corpus-goldens.mjs)
+
+Use an `l4` at least as new as everything it will parse: prelude, corpus and docs. A newer binary is fine. An older one does not report a version mismatch. It reports the newer source as broken, for example `could not find a definition` for an identifier inside the prelude, or a parse error at the token after an unfamiliar declaration. Rebuild it, or unset `JL4_LIBRARY_PATH` so that a newer prelude is not forced on it.
 
 Delete only stale local expectations. The first `cabal test all` writes missing goldens and fails. Rerun, inspect the actual results and commit the validated `tests/*.golden` files with their fixture. Leave `*.actual` untracked. For the vendored `canon/` mirror, change and re-bless the source in `legalese/commons`, then run `node etc/sync-canon.mjs --bump <sha> --ref <branch>`. After a merge touching the mirror, run `--check` and read its output. Golden differences are reported separately from fatal source or file-set differences. If the pin is right, `--pull` restores its copies. [Mirror instructions](jl4/examples/canon/README.md)
 
@@ -94,7 +96,7 @@ When changing `L4.Print`, compare evaluation results for each original module an
 
 #### 3.2.2 Mixfix names
 
-Run `restoreMixfixPatterns` wherever a whole module is printed. Change printed definitions and their call sites together. Imported operators use the `OF` form where their surface spelling cannot reparse on its own. Check shared head keywords with the batch mixfix fixture and the evaluation differential. [Regression fixture](jl4/tests-cli/fixtures/batch-mixfix-shared-head.l4)
+Run `restoreMixfixPatterns` wherever a whole module is printed. Change printed definitions and their call sites together. It restores only mixfixes defined in the module being printed. Imported operators use the `OF` form where their surface spelling cannot reparse on its own. So two imported operators that share a head keyword, an arity and argument types still print to the same text, and running that text fails with “multiple definitions for the identifier” ([smucclaw/l4-ide#968](https://github.com/smucclaw/l4-ide/issues/968), open on 2026-12-04). Check shared head keywords with the batch mixfix fixture and the evaluation differential. [Regression fixture](jl4/tests-cli/fixtures/batch-mixfix-shared-head.l4)
 
 ### Extending the `l4` command line
 
@@ -122,8 +124,12 @@ Give each topic one home. Maintain `doc/README.md`, section READMEs and relevant
 
 ## 7. Retired vocabulary
 
-Write for a first-time reader of legal rules. The retired term is **binder** (ruling of 2026-09-04). Say “section `GIVEN`” or “rule `GIVEN`” for the construct and “input” for what it supplies. “Binding contract” is ordinary legal English.
+Write for a first-time reader of legal rules. The retired term is **binder** (ruling of 2026-09-04). Meng’s reason:
 
-Apply the 2026-09-05 scope ruling. Tutorials, courses and cookbook guides exclude the retired noun. Reference and concept pages may introduce it with plain wording first, followed by the defined technical term and its programming-language context. Review reference pages manually. CI sweeps the learning materials. Verbatim diagnostics, code and link targets are exempt. Where prose must quote a retired term, use `<!-- RETIRED-TERM-OK: reason -->`. Update pages quoting a diagnostic in the same PR as a wording change.
+> never "binder" — to lawyers a binder is a ream of paper with ink and holes.
+
+Say “section `GIVEN`” or “rule `GIVEN`” for the construct and “input” for what it supplies. “Binding contract” is ordinary legal English.
+
+Apply the 2026-09-05 scope ruling. In Meng’s words, the retired list is “excluded from the tutorial and cookbook guides, but if they find their way into a Diataxis theory reference we could allow that iff we appropriately introduce PLT alongside”. The noun is “a PLT term for variable binding or symbol binding” that “will mean nothing to a beginner L4 programmer”. Tutorials, courses and cookbook guides exclude the retired noun. Reference and concept pages may introduce it with plain wording first, followed by the defined technical term and its programming-language context. Review reference pages manually. CI sweeps the learning materials. Verbatim diagnostics, code and link targets are exempt. Where prose must quote a retired term, use `<!-- RETIRED-TERM-OK: reason -->`. Update pages quoting a diagnostic in the same PR as a wording change.
 
 Add a retired term only with a dated ruling and its owning source. “Discharge” and “assumed term” remain current. Keep `NonDistinctQuantifiers` precise when revising diagnostics. [Retired-term checker](etc/check-retired-terms.mjs) · [Writing style](doc/STYLE.md)
