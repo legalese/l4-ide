@@ -17,8 +17,8 @@ Every other cell was read from the code at the function it cites.
 Line numbers drift, so a citation leads with the function's name.
 
 **Changed since this page's tree, by the TYPICALLY wave (legalese/l4-ide#840, merged 2026-11-24; it was branch `feat/typically-gaps`, not landed, as of 2026-11-17):** a top-level `null` is read the same way on `/evaluation`, MCP `tools/call` and the batch endpoint, and refused for an input that is not a `MAYBE` (smucclaw/l4-ide#1021).
-The "one known leak" paragraph in §2, the table and its two paragraphs in §4, the "different readings of one request" line in §7 and Q1 in §8 describe the tree before that change, and are left as they were, each marked where it stands.
-Re-measure them when the branch lands.
+The "one known leak" paragraph in §2, the table and its two paragraphs in §4, the "different readings of one request" line in §7 and Q1 in §8 describe the tree before that change, and are left as they were, each marked where it stands, except that Q1's opening lines (§8) were updated on 2026-12-04 to say that #840 landed.
+None of them has been re-measured since #840, and that is still owed.
 
 **This page owns no decision.**
 The semantics of an unknown are [`UNKNOWN-EVALUATION-SPEC.md`](UNKNOWN-EVALUATION-SPEC.md) §4, with its rulings U1 to U13 recorded in its §9, and defaults and the presumption switch are [`TYPICALLY-ONE-BEHAVIOUR-SPEC.md`](TYPICALLY-ONE-BEHAVIOUR-SPEC.md) §5, rulings T1 to T6.
@@ -289,7 +289,7 @@ Until #840, `/evaluation` refused it while MCP and the batch endpoint carried a 
 The rulings point one way.
 T3's table gives `null` the row "an assumed term, **never** the default", and UES reads it as covering every input that is not a `MAYBE`, as TY's W1 says; UES calls extending the placeholder past `BOOLEAN` W1's unbuilt half.
 T3b keeps eager refusal "**only** on the direct path" as an interim, with lazy binding there "its own work item".
-So making MCP and batch refuse would extend the interim past the one path T3b allows it, and the question that is open is when the direct path gets lazy binding, and whether #1021 is fixed by that or by a stopgap first.
+So making MCP and batch refuse would extend the interim past the one path T3b allows it, and the question that is open is when the direct path gets lazy binding, and whether #1021 is fixed by that or by a stopgap first (2026-12-04: #1021 is closed and #840 made MCP and the batch endpoint refuse it, so what stays open is when the direct path gets lazy binding).
 UES's parked step 6 assumes "one three-way parse … shared by `/evaluation`, batch and MCP", which is the same work.
 
 **Q2. Is `null` on a `MAYBE` input "I don't know", or `NOTHING`?**
