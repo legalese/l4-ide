@@ -322,6 +322,7 @@ Two limits are particular to alternatives:
   Take a rule that reads the `Shape` above:
   - Both read `{"s": {"Circle": {"radius": 2}}}` as a `Circle` of radius 2, and `{"s": "Dot"}` as a `Dot`.
   - Both refuse `{"s": {"Circle": {}}}`, with `Missing required field 's.Circle.radius' in JSON object`: the default of 1 is not taken.
+  - Both refuse `{"s": {"Rect": {"height": 5}}}` too, for the same reason, but only `l4 batch` names the field (`Missing required field 's.Rect.width' in JSON object`); the service, asked with that input alone, says only `Parameter 's': missing required parameter`.
   - Both refuse the bare string `"Circle"`, saying that `Circle` carries fields and is written `{"Circle": {its fields}}`, and an object in another form, such as `{"s": {"tag": "Circle", "radius": 2}}`, naming the forms a `Shape` is written in.
   - The **schema** the service publishes for such an input (its list of the facts a rule asks for, with each one's type, whether it is required, and any default, written in JSON Schema, a standard way of describing the shape of JSON) does not agree with them: it gives `radius` its default, `"default": 1`, and does not list it as required, so it says that `{"Circle": {}}` is a value the service takes.
 
