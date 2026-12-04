@@ -6859,18 +6859,29 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             innerRef <- allocateValue innerVal
             pure $ ValConstructor TypeCheck.justRef [innerRef]
 
-    -- An EITHER is read only in the form the service publishes, {"LEFT": [v]}
-    -- or {"RIGHT": [v]} (card J3, option B). Anything else, a bare value or an
-    -- object with both keys or neither, is refused, as a value of the wrong
-    -- JSON type is for a NUMBER: read without its side, it reached the rule
-    -- as a value its type does not allow, and a CONSIDER on it fell through to
-    -- its OTHERWISE (review of #779, 2026-11-17). JSONENCODE writes
-    -- {"RIGHT": v}, without the array, which is refused too.
+    -- An EITHER is read only in the form Meng ruled for the wire on 2026-10-15
+    -- (card J3, "Wire Form of Sums", option B), the one the service publishes
+    -- and JSONENCODE writes (card E1b, option (a), condition 1): an object with
+    -- the side as its one key and an array of one value under it,
+    -- {"LEFT": [v]} or {"RIGHT": [v]}, the value decoded at the type of that
+    -- side. The array keeps a payload that is itself a list apart from the
+    -- wrapper. Anything else, a bare value, {"RIGHT": 5} without the array, or
+    -- an object with both keys or neither, is refused, as a value of the wrong
+    -- JSON type is for a NUMBER: read without its side, it reached the rule as
+    -- a value its type does not allow, and a CONSIDER on it fell through to its
+    -- OTHERWISE (review of #779, 2026-11-17; smucclaw/l4-ide#1084, where it
+    -- decoded to NOTHING).
+    --
+    -- Two readers of this came together in the sync of main into unstable, #779's
+    -- and #859's, which read the same form. This is #779's, with its message, as
+    -- main has it; from #859 it takes the path of the value, e.RIGHT[0], as a list
+    -- element is at e[0] (decided by Claude 2026-12-05, pending Meng's review).
     TyApp _anno eitherRef [leftType, rightType]
       | getUnique eitherRef == TypeCheck.eitherUnique ->
         case eitherSide jsonValue of
-          Just (conRef, sideType, v) -> do
-            sideVal <- jsonValueToWHNFTyped at v sideType
+          Just (conRef, sideType, key, v) -> do
+            let payloadAt = at { fieldPath = at.fieldPath <> [key, "[0]"] }
+            sideVal <- jsonValueToWHNFTyped payloadAt v sideType
             sideRef <- allocateValue sideVal
             pure $ ValConstructor conRef [sideRef]
           Nothing ->
@@ -6882,8 +6893,8 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             | [(key, Aeson.Array vec)] <- KeyMap.toList obj
             , [v] <- Vector.toList vec ->
                 case Key.toText key of
-                  "LEFT" -> Just (TypeCheck.leftRef, leftType, v)
-                  "RIGHT" -> Just (TypeCheck.rightRef, rightType, v)
+                  "LEFT" -> Just (TypeCheck.leftRef, leftType, "LEFT", v)
+                  "RIGHT" -> Just (TypeCheck.rightRef, rightType, "RIGHT", v)
                   _ -> Nothing
           _ -> Nothing
 

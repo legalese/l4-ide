@@ -4997,9 +4997,9 @@ spec bin = do
           right `shouldSatisfy` ("\"result\":\"right 5\"" `isInfixOf`)
           left  `shouldSatisfy` ("\"result\":\"left no\"" `isInfixOf`)
           -- {"RIGHT": ["x"]} and {"RIGHT": [null]}: the form is right, and the
-          -- value is not a NUMBER
-          wrongType   `shouldSatisfy` ("Expected JSON number for field 'e' but got:" `isInfixOf`)
-          nullPayload `shouldSatisfy` ("Expected JSON number for field 'e' but got: null" `isInfixOf`)
+          -- value is not a NUMBER; the field is named by its place in the JSON
+          wrongType   `shouldSatisfy` ("Expected JSON number for field 'e.RIGHT[0]' but got:" `isInfixOf`)
+          nullPayload `shouldSatisfy` ("Expected JSON number for field 'e.RIGHT[0]' but got: null" `isInfixOf`)
           -- the bare payload, two values, both keys, "RIGHT", 5, an empty
           -- array, a lower-case key and {} are not the form: l4 batch refuses
           -- an EITHER input in any other form by name before the row is run
