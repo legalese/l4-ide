@@ -108,7 +108,7 @@ Inside the plugin ([skills/writing-l4-rules/](skills/writing-l4-rules/)):
 - [SKILL.md](skills/writing-l4-rules/SKILL.md) — operational guide for writing and deploying L4
 - [references/regulative.md](skills/writing-l4-rules/references/regulative.md) — obligations, `#TRACE`, and the `MUST` / `HENCE` / `LEST` / `BREACH` machinery
 - [references/builtins.md](skills/writing-l4-rules/references/builtins.md) — coercions, HTTP/JSON, temporal globals, and the library index
-- [references/gotchas.md](skills/writing-l4-rules/references/gotchas.md) — ditto `^`, asyndetic `...` / `..`, `§` sections, computed fields, `IS` vs `MEANS` vs `IF`, mixfix
+- [references/gotchas.md](skills/writing-l4-rules/references/gotchas.md) — ditto `^`, asyndetic `...` / `..`, one-line `NOT`, `§` sections, computed fields, `IS` vs `MEANS` vs `IF`, mixfix
 
 External:
 

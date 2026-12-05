@@ -18,6 +18,7 @@ Things that will trip up a general-purpose LLM because they are not in any other
 - [Computed fields in records](#computed-fields-in-records)
 - [Backtick identifiers and mixfix](#backtick-identifiers-and-mixfix)
 - [Layout sensitivity](#layout-sensitivity)
+- [`NOT` on one line](#not-on-one-line)
 - [No implicit coercion](#no-implicit-coercion)
 - [Genitive field access with `'s`](#genitive-field-access-with-s)
 - [`AKA` aliases](#aka-aliases)
@@ -189,6 +190,50 @@ classify x MEANS
 ```
 
 The `THEN`/`ELSE` alignment and the indentation of the inner `IF` matter. If you see a "parse error: unexpected token", check indentation first.
+
+---
+
+## `NOT` on one line
+
+`NOT` negates everything after it on its line, so `NOT a AND b` on one line would mean `NOT (a AND b)`, not `(NOT a) AND b`.
+L4 refuses that spelling rather than guess. The error is `check/negation-reaches-over-connective`, and starts "On one line, NOT reaches to the end of the line".
+
+It applies when a `NOT` is followed on its own line by `AND`, `OR`, `IMPLIES` or `UNLESS`, or by `&&`, `...`, `||`, `..` or `=>`, in rules and in `#EVAL` / `#ASSERT` alike:
+
+| Written on one line | Result                                                  |
+| ------------------- | ------------------------------------------------------- |
+| `NOT a AND b`       | refused                                                 |
+| `a AND NOT b AND c` | refused: the `NOT` still reaches to the end of the line |
+| `NOT (a) AND b`     | refused: the bracket closes around `a`, not the `NOT`   |
+| `NOT a UNLESS b`    | refused: `UNLESS` is `AND NOT`                          |
+| `(NOT a) AND b`     | accepted: only `a` is negated                           |
+| `NOT (a AND b)`     | accepted: the whole group is negated                    |
+| `a AND NOT b`       | accepted: nothing follows the `NOT`                     |
+| `NOT n EQUALS 0`    | accepted: a comparison has only one reading             |
+
+Fix it with brackets for the reading you mean. When the source says "not A, and B", that is almost always `(NOT a) AND b`:
+
+```l4
+GIVEN `has a permit` IS A BOOLEAN
+      `paid the fee` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `must apply` IF (NOT `has a permit`) AND `paid the fee`
+```
+
+Over several lines nothing is refused, and the column decides. A connective that starts in the `NOT`'s column, or further left, ends what the `NOT` negates; one indented further right is reached over, silently:
+
+```l4
+GIVEN `has a permit` IS A BOOLEAN
+      `paid the fee` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `must apply` IF
+        NOT `has a permit`
+    AND `paid the fee`
+-- (NOT `has a permit`) AND `paid the fee`; were the AND indented past the NOT,
+-- this would be NOT (`has a permit` AND `paid the fee`)
+```
+
+Full rule: <https://legalese.com/l4/reference/operators/logical.md#not>.
 
 ---
 
