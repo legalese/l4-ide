@@ -3,8 +3,8 @@
 --
 -- A CLI fixture and not a corpus example for the reason state-graph-captions.l4
 -- gives: tests-cli/fixtures is in no goldened glob, so this ships no tests/
--- directory. `l4 batch` over it is the guard for the printer (CLAUDE.md
--- 3.2.2): it re-prints the module and re-runs it per row, and an operator
+-- directory. `l4 batch` over it is the guard for the printer (AGENTS.md
+-- §3.2.2): it re-prints the module and re-runs it per row, and an operator
 -- imported from the prelude is printed in a different spelling from the one
 -- written here (jl4-core/src/L4/Print.hs, `mixfixHeadKeyword`), so the answer
 -- has to survive the re-print.

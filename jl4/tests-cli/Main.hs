@@ -4377,8 +4377,8 @@ spec bin = do
       sout `shouldSatisfy` ("after\\nit" `isInfixOf`)
 
   -- The operator is a prelude mixfix, so a module that uses it meets it as an
-  -- IMPORTED operator, which the printer spells in its `OF` form (CLAUDE.md
-  -- 3.2.2). No golden captures 'prettyLayout' output, so the batch test below
+  -- IMPORTED operator, which the printer spells in its `OF` form (AGENTS.md
+  -- §3.2.2). No golden captures 'prettyLayout' output, so the batch test below
   -- is the only guard that the re-printed call still means `max 0 (a MINUS b)`.
   describe "the prelude's `the amount by which` ... `exceeds` ..." $ do
     it "passes every #ASSERT in its fixture, including the rebate that plain subtraction gets wrong" $ do
