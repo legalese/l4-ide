@@ -1,0 +1,171 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: not-same-line-spellings.l4
+  Hidden: no
+  Range: 16:31-16:57
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negation-reaches-over-connective
+  Message:
+    On one line, NOT reaches to the end of the line, so this reads as
+
+      NOT (`is a resident` AND (NOT `is exempt`))
+
+    If that is the meaning, write those brackets in. If only
+
+      `is a resident`
+
+    is negated, put the brackets around the NOT and that alone:
+
+      (NOT `is a resident`) AND (NOT `is exempt`)
+
+    or move the UNLESS to a line of its own, starting in the same
+    column as the NOT or further left.
+
+    The readings above write UNLESS as AND NOT, which is how L4 reads it.
+
+File: not-same-line-spellings.l4
+  Hidden: no
+  Range: 20:24-20:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negation-reaches-over-connective
+  Message:
+    On one line, NOT reaches to the end of the line, so this reads as
+
+      NOT (a AND b)
+
+    If that is the meaning, write those brackets in. If only
+
+      a
+
+    is negated, put the brackets around the NOT and that alone:
+
+      (NOT a) AND b
+
+    or move the && to a line of its own, starting in the same
+    column as the NOT or further left.
+
+    The readings above write && as AND, which is how L4 reads it.
+
+File: not-same-line-spellings.l4
+  Hidden: no
+  Range: 23:23-23:31
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negation-reaches-over-connective
+  Message:
+    On one line, NOT reaches to the end of the line, so this reads as
+
+      NOT (a OR b)
+
+    If that is the meaning, write those brackets in. If only
+
+      a
+
+    is negated, put the brackets around the NOT and that alone:
+
+      (NOT a) OR b
+
+    or move the || to a line of its own, starting in the same
+    column as the NOT or further left.
+
+    The readings above write || as OR, which is how L4 reads it.
+
+File: not-same-line-spellings.l4
+  Hidden: no
+  Range: 26:28-26:36
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negation-reaches-over-connective
+  Message:
+    On one line, NOT reaches to the end of the line, so this reads as
+
+      NOT (a IMPLIES b)
+
+    If that is the meaning, write those brackets in. If only
+
+      a
+
+    is negated, put the brackets around the NOT and that alone:
+
+      (NOT a) IMPLIES b
+
+    or move the => to a line of its own, starting in the same
+    column as the NOT or further left.
+
+    The readings above write => as IMPLIES, which is how L4 reads it.
+
+File: not-same-line-spellings.l4
+  Hidden: no
+  Range: 30:23-30:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negation-reaches-over-connective
+  Message:
+    On one line, NOT reaches to the end of the line, so this reads as
+
+      NOT (a AND b)
+
+    If that is the meaning, write those brackets in. If only
+
+      a
+
+    is negated, put the brackets around the NOT and that alone:
+
+      (NOT a) AND b
+
+    or move the ... to a line of its own, starting in the same
+    column as the NOT or further left.
+
+    The readings above write ... as AND, which is how L4 reads it.
+
+File: not-same-line-spellings.l4
+  Hidden: no
+  Range: 33:25-33:33
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negation-reaches-over-connective
+  Message:
+    On one line, NOT reaches to the end of the line, so this reads as
+
+      NOT (a OR b)
+
+    If that is the meaning, write those brackets in. If only
+
+      a
+
+    is negated, put the brackets around the NOT and that alone:
+
+      (NOT a) OR b
+
+    or move the .. to a line of its own, starting in the same
+    column as the NOT or further left.
+
+    The readings above write .. as OR, which is how L4 reads it.
+
+File: not-same-line-spellings.l4
+  Hidden: no
+  Range: 40:9-40:16
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negation-reaches-over-connective
+  Message:
+    On one line, NOT reaches to the end of the line, so this reads as
+
+      NOT (c AND d)
+
+    If that is the meaning, write those brackets in. If only
+
+      c
+
+    is negated, put the brackets around the NOT and that alone:
+
+      (NOT c) AND d
+
+    or move the AND to a line of its own, starting in the same
+    column as the NOT or further left.
+
+    The ^ stands for AND here. On a line of its own it would
+    copy whatever is above it there, so write AND out.

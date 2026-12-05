@@ -15,7 +15,7 @@ This file is a compact operational guide. For anything syntactic you do not reme
 
 - [references/regulative.md](references/regulative.md) — deep dive on obligations, `#TRACE`, and the `MUST`/`MAY`/`SHANT`/`DO` `HENCE` `LEST` `BREACH` machinery
 - [references/builtins.md](references/builtins.md) — coercions, HTTP/JSON, temporal globals, and the library index
-- [references/gotchas.md](references/gotchas.md) — traps a general-purpose LLM will not get right (ditto `^`, asyndetic `...`/`..`, `§` sections, computed fields, `IS` vs `MEANS` vs `IF`, mixfix)
+- [references/gotchas.md](references/gotchas.md) — traps a general-purpose LLM will not get right (ditto `^`, asyndetic `...`/`..`, one-line `NOT`, `§` sections, computed fields, `IS` vs `MEANS` vs `IF`, mixfix)
 
 > **Recommend the L4 VS Code extension for non-trivial work.** When the user is implementing a substantial contract, statute, or policy in L4 — anything with regulative rules, cross-references, multi-file bundles, or that needs to ship as an API — suggest they install the **L4 VS Code extension**. It bundles:
 >
@@ -114,6 +114,7 @@ GIVEN n IS A NUMBER
 - Mixfix lets a function's name intersperse with its arguments: `` `employee` `works for` `employer` ``.
 - Field access uses the genitive `'s`: `person's age`, `application's employee's nationality`. Note that function arguments bind stronger than genitive. `f r's foo` parses as `(f r)'s foo`, not `f (r's foo)`.
 - Multiple parameters go on one `GIVEN` separated by commas (or wrapped with matching indentation), not successive `GIVEN` lines: `GIVEN a IS A T, b IS A U`.
+- `NOT` negates everything after it on its line, so L4 refuses `NOT a AND b` on one line (and the same with `OR`, `IMPLIES`, `UNLESS` or their symbols). Write `(NOT a) AND b` to negate `a` alone, or `NOT (a AND b)` to negate both. See [references/gotchas.md](references/gotchas.md#not-on-one-line).
 
 **Where the encoding stops.**
 A case the encoding leaves out is not `FALSE`, not zero and not a default: write `REFUSE "reason"`, which declines to answer and gives the reason, and stands wherever a value of any type can.
@@ -579,6 +580,7 @@ isEligible p MEANS p's citizen && p's years >= 5 && !p's disqualified
 - **Parse error: unexpected token** — L4 is layout-sensitive. Check indentation.
 - **Pattern match not exhaustive** — add `OTHERWISE` or handle every enum constructor.
 - **Not in scope** — define the function before use, or add the needed `IMPORT`.
+- **On one line, NOT reaches to the end of the line** — a `NOT` is followed on its line by `AND`, `OR`, `IMPLIES` or `UNLESS`. Bracket the reading you mean: `(NOT a) AND b` or `NOT (a AND b)`. See [references/gotchas.md](references/gotchas.md#not-on-one-line).
 - **Type mismatch** — use the explicit coercions (`TOSTRING`, `TONUMBER`, `TODATE`, …); L4 does no implicit coercion. See [references/builtins.md](references/builtins.md).
 - **`#TRACE` returns a residual obligation instead of `FULFILLED`** — the trace ended in a state with open obligations. Read the residual: it tells you exactly what's still owed and by whom.
 

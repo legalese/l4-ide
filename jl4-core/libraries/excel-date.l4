@@ -432,7 +432,7 @@ GIVEN startDate IS A DATE
       days      IS A NUMBER
       holidays  IS A LIST OF DATE
 GIVETH AN EITHER STRING DATE
-@nlg the date %days% working days after %startDate% (counting weekdays, and weekend days listed in %holidays%)
+@nlg the date %days% working days after %startDate% (skipping weekends and the days listed in %holidays%)
 ExcelWorkday startDate days holidays MEANS
     CONSIDER ensureWhole "WORKDAY days" days
     WHEN LEFT err THEN LEFT err
@@ -449,7 +449,7 @@ ExcelWorkday startDate days holidays MEANS
                 ELSE walk nextDate (remaining MINUS stepConsumed)
                 WHERE
                     nextDate MEANS date PLUS direction
-                    isWorkday MEANS NOT `is weekend` nextDate AND NOT isHoliday nextDate
+                    isWorkday MEANS (NOT `is weekend` nextDate) AND (NOT isHoliday nextDate)
                     stepConsumed MEANS IF isWorkday THEN 1 ELSE 0
 
             isHoliday date MEANS containsDay (Day date) holidayDays
@@ -465,7 +465,7 @@ GIVEN startDate IS A DATE
       endDate   IS A DATE
       holidays  IS A LIST OF DATE
 GIVETH AN EITHER STRING NUMBER
-@nlg the number of weekdays, and weekend days listed in %holidays%, from %startDate% to %endDate% inclusive (negative if reversed)
+@nlg the number of working days from %startDate% to %endDate% inclusive (skipping weekends and the days listed in %holidays%, and negative if reversed)
 ExcelNetworkDays startDate endDate holidays MEANS
     RIGHT (directionSign TIMES countBusiness minDate maxDate)
     WHERE
@@ -481,7 +481,7 @@ ExcelNetworkDays startDate endDate holidays MEANS
             THEN 0
             ELSE thisDay PLUS countBusiness (current PLUS 1) target
             WHERE
-                isWorkday MEANS NOT `is weekend` current AND NOT containsDay (Day current) holidayDays
+                isWorkday MEANS (NOT `is weekend` current) AND (NOT containsDay (Day current) holidayDays)
                 thisDay MEANS IF isWorkday THEN 1 ELSE 0
 
 

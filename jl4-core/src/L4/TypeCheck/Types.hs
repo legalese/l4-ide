@@ -10,6 +10,7 @@ import Codec.Serialise (Serialise)
 import qualified Optics
 import L4.Annotation (HasSrcRange(..), HasAnno(..), AnnoExtra, AnnoToken, annoExtra, emptyAnno)
 import L4.Lexer (PosToken)
+import L4.Lint.NotReach (NotReachSite (..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos)
 import L4.Syntax
 import L4.TypeCheck.With
@@ -127,6 +128,11 @@ data CheckError =
     -- 'L4.TypeCheck.Unify.synonymExpansionFuel'.
   | SuppliedComputedField Name
     -- ^ Tried to supply a computed field in a record constructor (field name)
+  | NotReachesConnective NotReachSite
+    -- ^ A written @NOT@ whose operand contains a bare @AND@\/@OR@\/@IMPLIES@
+    -- on the @NOT@'s own line: @NOT a AND b@, or @NOT (a) AND b@. Both read
+    -- as @NOT (a AND b)@, which is silently not what most readers take them
+    -- to say (ruling R-NOT-1; specs/as-built/not-reach.md). See 'L4.Lint.NotReach'.
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -324,6 +330,7 @@ checkErrorCode = \ case
   CyclicTypeSynonyms {}          -> "check/cyclic-type-synonyms"
   SynonymExpansionLimit {}       -> "check/type-synonym-chain-too-long"
   SuppliedComputedField {}       -> "check/supplied-computed-field"
+  NotReachesConnective {}        -> "check/negation-reaches-over-connective"
 
 -- | The code of a checker warning. See 'checkErrorCode'.
 checkWarningCode :: CheckWarning -> Text
@@ -424,6 +431,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (PatternClauseUnreachable r _ _)) = Just r
   rangeOf (CheckWarning (ClauseAnnotationUnused r _ _ _ _)) = Just r
   rangeOf (CheckWarning (ClauseArityChanged r _ _ _)) = Just r
+  rangeOf (NotReachesConnective site)       = Just site.range
   rangeOf _                                 = Nothing
 
 -- | A token in a mixfix pattern, representing either a keyword (part of the function name)
