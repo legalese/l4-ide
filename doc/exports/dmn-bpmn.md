@@ -470,7 +470,7 @@ domain is left exactly as L4 wrote it: only the table that can decline says that
   `<!-- OMITTED: … -->` marker naming each dropped decision and why, and the fidelity report
   carries the located list with codes. Note that `export dmn-md` still **exits 0** — read the marker,
   or pass `--fail-on blocking`.
-- `l4 verify` does not model refusals; see [REFUSE](../reference/control-flow/REFUSE.md).
+- `l4 verify` does not model refusals: it declines a rule that may refuse, and lists it as not analysed, except for a rule whose only refusal is the prelude's `TBD`, which it analyses and warns of; see [REFUSE](../reference/control-flow/REFUSE.md).
 
 The worked example is `jl4/examples/dmn/refuse.l4` — one of each position a refusal can occupy — and
 `jl4/examples/dmn/refuse.cases.json` runs it through both engines in CI.
