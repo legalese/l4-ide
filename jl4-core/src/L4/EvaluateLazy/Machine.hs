@@ -3919,7 +3919,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
             -- All fields encoded! Build the final JSON object
             -- Note: acc is in reverse order, so reverse it
             let allPairs = reverse newAcc
-                jsonFields = map (\(fname, fval) -> "\"" <> fname <> "\":" <> fval) allPairs
+                jsonFields = map (\(fname, fval) -> "\"" <> escapeJson fname <> "\":" <> fval) allPairs
                 jsonObject = "{" <> Text.intercalate "," jsonFields <> "}"
             continueBackward $ ValString jsonObject
           ((nextFieldName, nextFieldRef):rest) -> do
@@ -6759,14 +6759,22 @@ encodeValueToJson = \case
     quoted :: Text -> Text
     quoted t = "\"" <> escapeJson t <> "\""
 
-    escapeJson :: Text -> Text
-    escapeJson = Text.concatMap \case
-      '"' -> "\\\""
-      '\\' -> "\\\\"
-      '\n' -> "\\n"
-      '\r' -> "\\r"
-      '\t' -> "\\t"
-      c -> Text.singleton c
+-- | A text as the inside of a JSON string, the quotes left off: a quote, a
+-- backslash and every control character are escaped, as RFC 8259 requires,
+-- so a string value, an object's key and a constructor's name used as a key
+-- all come out as valid JSON. It escaped only the quote, the backslash, and
+-- newline, return and tab, and object keys were written as they stood, so a
+-- constructor or a field named with a quote gave text no JSON reader takes.
+escapeJson :: Text -> Text
+escapeJson = Text.concatMap \case
+  '"' -> "\\\""
+  '\\' -> "\\\\"
+  '\n' -> "\\n"
+  '\r' -> "\\r"
+  '\t' -> "\\t"
+  c | Char.ord c < 0x20 ->
+        Text.pack ['\\', 'u', '0', '0', Char.intToDigit (Char.ord c `div` 16), Char.intToDigit (Char.ord c `mod` 16)]
+    | otherwise -> Text.singleton c
 
 -- | Decode JSON string to L4 value wrapped in EITHER
 -- Returns LEFT errorMsg on parse error, RIGHT value on success
