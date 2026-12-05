@@ -2791,6 +2791,67 @@ spec = describe "integration" do
         gone <- httpGet mgr (baseUrl <> "/deployments/refused-all")
         statusCode' gone `shouldBe` 404
 
+    -- Card CLEDGER (Meng, 2026-12-05, option A): a deployment whose every
+    -- @export is refused stays rejected; when each refusal is of a contract
+    -- rule's result, a DEONTIC itself, the message adds one sentence on the
+    -- instance ledger, and it does not when any refusal has another cause.
+    describe "the instance ledger in the rejection of a deployment that would serve nothing (card CLEDGER)" do
+      let parties = ["DECLARE Party IS ONE OF alice, bob", "DECLARE Act IS ONE OF ping, pong", ""]
+          duty = ["@export The duty", "GIVETH A DEONTIC Party Act", "`the duty` MEANS PARTY alice MUST ping WITHIN 3", ""]
+          otherDuty = ["@export Other duty", "GIVETH A DEONTIC Party Act", "`other duty` MEANS PARTY bob MUST pong WITHIN 3", ""]
+          contractReason = "its result is a DEONTIC, a contract rule"
+          ledger = Text.isInfixOf "The instance ledger runs a contract rule once its @export is removed"
+          rejection files = do
+            logger <- newLogger False
+            result <- compileBundle logger "test" (Map.fromList files)
+            case result of
+              Left err -> pure err
+              Right (_fns, meta) -> do
+                expectationFailure ("Expected rejection, but published " <> show [fs.fsName | fs <- meta.metaFunctions])
+                pure ""
+      it "adds it when every refused export is a contract rule's result, in one file or several" do
+        one <- rejection [("contract.l4", Text.unlines (parties <> duty))]
+        one `shouldSatisfy` Text.isInfixOf contractReason
+        one `shouldSatisfy` ledger
+        two <- rejection [("contract.l4", Text.unlines (parties <> duty <> otherDuty))]
+        two `shouldSatisfy` ledger
+        files <- rejection [("a.l4", Text.unlines (parties <> duty)), ("b.l4", Text.unlines (parties <> otherDuty))]
+        files `shouldSatisfy` ledger
+      it "leaves it out when any refused export has another cause" do
+        -- a contract beside a refused rule that is not a contract, in one file
+        -- and in two
+        mixedFile <- rejection [("mixed.l4", Text.unlines (parties <> duty) <> Text.unlines (drop 3 (Text.lines eventExport)))]
+        mixedFile `shouldSatisfy` Text.isInfixOf contractReason
+        mixedFile `shouldSatisfy` Text.isInfixOf eventReason
+        mixedFile `shouldNotSatisfy` ledger
+        mixedFiles <- rejection [("contract.l4", Text.unlines (parties <> duty)), ("event.l4", eventExport)]
+        mixedFiles `shouldSatisfy` Text.isInfixOf eventReason
+        mixedFiles `shouldNotSatisfy` ledger
+        -- a refused rule that is not a contract, alone
+        eventOnly <- rejection [("event.l4", eventExport)]
+        eventOnly `shouldSatisfy` Text.isInfixOf eventReason
+        eventOnly `shouldNotSatisfy` ledger
+        -- a contract rule whose input is refused too
+        withEvent <- rejection [("duty.l4", Text.unlines (parties <> ["@export The duty", "GIVEN e IS AN EVENT Party Act", "GIVETH A DEONTIC Party Act", "`the duty` MEANS PARTY alice MUST ping WITHIN 3"]))]
+        withEvent `shouldSatisfy` Text.isInfixOf contractReason
+        withEvent `shouldSatisfy` Text.isInfixOf eventReason
+        withEvent `shouldNotSatisfy` ledger
+        -- a contract held in another type
+        carried <- rejection [("carrier.l4", Text.unlines (parties <> ["DECLARE Carrier IS ONE OF Duty HAS d IS A DEONTIC Party Act", "", "@export The carrier", "GIVETH A Carrier", "`the carrier` MEANS Duty (PARTY alice MUST ping WITHIN 3)"]))]
+        carried `shouldSatisfy` Text.isInfixOf "has a field `d` that is a DEONTIC, a contract rule"
+        carried `shouldNotSatisfy` ledger
+      it "says it in the deploy's rejection, and a deployment without the @export is applied" do
+        withEmptyService \baseUrl mgr -> do
+          resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "ledger-hint"
+            (createZipBundle [("contract.l4", Text.unlines (parties <> duty))])
+          statusCode' resp `shouldBe` 202
+          (st, err) <- pollUpdate baseUrl mgr "ledger-hint" resp
+          st `shouldBe` "rejected"
+          err `shouldSatisfy` maybe False ledger
+          unexported <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "ledger-hint"
+            (createZipBundle [("contract.l4", Text.unlines (parties <> drop 1 duty))])
+          pollUpdate baseUrl mgr "ledger-hint" unexported `shouldReturn` ("applied", Nothing)
+
     it "names a live rule that a redeploy now refuses as removed because it is refused" do
       withEmptyService \baseUrl mgr -> do
         first <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "refused-put"

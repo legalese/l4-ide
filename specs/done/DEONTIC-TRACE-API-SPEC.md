@@ -821,6 +821,7 @@ Option B as the card printed it: "`unstable` follows `main` and drops the servic
 
 - Supersedes ROCKINGCHAIR (Meng, 2026-11-14; quoted in `specs/as-built/export-boundary.md`, "Revisit"): card DEON, option B, no note, 2026-12-04, bench https://claude.ai/artifact/AwhqqAi3H2G2DoH1jkihzn collection gm-court-1203.
 - Supersedes Meng's answer to Q7 (2026-10-26): card DEON, option B, no note, 2026-12-04, bench https://claude.ai/artifact/AwhqqAi3H2G2DoH1jkihzn collection gm-court-1203.
+- CLEDGER, accept A, 2026-12-05, no note: the rejection stays; one ledger sentence in the service's whole-rejection message only when every refused export is a bare contract result, README to match; before this sync is queued a stored deployment with live instances must replay after a PUT without the @export, else the question returns to Meng; asked again when the ledger is proposed for main. Bench https://claude.ai/artifact/AwhqqAi3H2G2DoH1jkihzn, gm-court-1203.
 
 **What B does on `unstable`** (the sync of `main` into `unstable`, 2026-12-05):
 

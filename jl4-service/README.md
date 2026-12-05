@@ -171,6 +171,8 @@ Over MCP the export is not among the tools; `tools/list` names each one left out
 A `PUT` that leaves out a function the live version serves is rejected as a breaking change, and the message says `rule who acted removed: `who acted` cannot be deployed, because ...`.
 
 A deployment in which **every** `@export` is refused is still rejected, with the reasons, because it would serve nothing.
+When each one is refused as a contract rule, its result a `DEONTIC` itself, the message adds that the [instance ledger](#instance-ledger) runs the contract once the `@export` is removed (card CLEDGER, option A, 2026-12-05).
+It does not when any refusal has another reason: an input that cannot be sent, or a contract held in another type, such as a record with a `DEONTIC` field.
 The rule is about the whole deployment, not each file: a file all of whose exports are refused deploys, with nothing served from it, when another file in the deployment has an export that is served.
 A parse or type error in any file still rejects the whole deployment.
 A restart compiles the stored sources the same way, so a deployment stored before an export was refused comes back with its other exports, and says which one it left out.
@@ -213,6 +215,8 @@ Function names with spaces can use hyphens or URL-encoding in the path (e.g., `c
 ### Instance Ledger
 
 A deployment whose contract is a regulative rule can run instances of it: an instance is the event history of one `#TRACE` of the contract, kept in the instance ledger's store, and acts are proposed to it one at a time (`specs/proposals/OPERATIONAL-LOWERING-SPEC.md`).
+The contract needs no `@export`: the `contract` a create request names is L4 source, which the ledger runs.
+An `@export` of a contract rule is refused ([An `@export` that cannot be sent](#an-export-that-cannot-be-sent)), so a deployment whose only `@export` is the contract is rejected; without the `@export` it is accepted, and the ledger runs the contract.
 Long routes only.
 
 | Method | Endpoint                                          | Body                                                                                             | Answer                                                                         |

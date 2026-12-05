@@ -178,7 +178,7 @@ compileBundle logger deployId sources = do
             | (path, a) <- ignored
             ]
 
-      let allFunctionsWithFile = [ (fp, fn) | (fp, Right (fns, _)) <- results, fn <- fns ]
+      let allFunctionsWithFile = [ (fp, fn) | (fp, Right (fns, _, _)) <- results, fn <- fns ]
           allFunctions = map snd allFunctionsWithFile
           errors = [err | (_, Left err) <- results] <> ignoredErrors
           -- A refused export whose name a served export also answers to (in
@@ -189,9 +189,12 @@ compileBundle logger deployId sources = do
           servedNames = Set.fromList [sanitizePropertyName fn.fnImpl.name | fn <- allFunctions]
           refused =
             [ r { reNameServed = sanitizePropertyName r.reName `Set.member` servedNames }
-            | (_, Right (_, rs)) <- results
+            | (_, Right (_, rs, _)) <- results
             , r <- rs
             ]
+          -- Whether every refusal in the deployment is of a contract rule's
+          -- result, a DEONTIC itself ('processTypecheckedFile').
+          onlyContracts = and [c | (_, Right (_, _, c)) <- results]
 
       -- Any file that failed to compile (a parse or type error) fails the
       -- whole deploy. Previously this only rejected when NO file produced
@@ -204,7 +207,12 @@ compileBundle logger deployId sources = do
       -- deploy leaves it out, serves the file's other exports, and names it in
       -- the metadata ('metaRefusedExports'). Only a deployment in which every
       -- @export is refused fails, with the reasons, because it would serve
-      -- nothing (Meng, DEADWOOD, 2026-11-24).
+      -- nothing (Meng, DEADWOOD, 2026-11-24). When every refusal is of a
+      -- contract rule's result, a DEONTIC itself, the message adds that the
+      -- instance ledger runs the contract once the @export is removed, which
+      -- a deployment with no @export can do; the editor's and `l4 check`'s
+      -- words for the refusal are not changed (Meng, card CLEDGER, option A,
+      -- 2026-12-05).
       if not (null errors)
         then pure $ Left $ Text.intercalate "\n" errors
         else if null allFunctions && not (null refused)
@@ -213,10 +221,11 @@ compileBundle logger deployId sources = do
             [ ("deploymentId", toJSON deployId)
             , ("refused", toJSON [r.reName | r <- refused])
             ]
-          pure $ Left $ Text.intercalate "\n"
+          pure $ Left $ Text.intercalate "\n" $
             [ Text.intercalate "; " (concatMap (.reReasons) rs)
-            | (_, Right (_, rs@(_ : _))) <- results
+            | (_, Right (_, rs@(_ : _), _)) <- results
             ]
+            <> [ledgerHint | onlyContracts]
         else do
           let fnMap = Map.fromList [(fn.fnImpl.name, fn) | fn <- allFunctions]
 
@@ -247,6 +256,13 @@ compileBundle logger deployId sources = do
 
           pure $ Right (fnMap, meta)
 
+-- | The sentence a deployment whose every @export is refused, each as a
+-- contract rule's result, is rejected with besides the reasons (Meng, card
+-- CLEDGER, option A, 2026-12-05).
+ledgerHint :: Text
+ledgerHint =
+  "The instance ledger runs a contract rule once its @export is removed: deploy without the @export, and name the contract in POST /deployments/{id}/instances."
+
 -- | Process a single typechecked file: discover exports, build CompiledModules.
 -- The typecheck result and evaluator import environment come from the shared
 -- Shake session (not from per-file oneshot sessions).
@@ -258,7 +274,7 @@ processTypecheckedFile
   -> ModuleContext
   -> Rules.TypeCheckResult
   -> Map FilePath EvalEnv.Environment  -- ^ Import environments from shared session
-  -> IO (FilePath, Either Text ([ValidatedFunction], [RefusedExport]))
+  -> IO (FilePath, Either Text ([ValidatedFunction], [RefusedExport], Bool))
 processTypecheckedFile logger deployId filepath content moduleContext
   tcResult@Rules.TypeCheckResult{module' = resolvedModule, environment = env, entityInfo = ei, errors = tcErrors, infos = tcInfos}
   evalMap = do
@@ -288,6 +304,14 @@ processTypecheckedFile logger deployId filepath content moduleContext
                  , not (any (\ef -> e `elem` Export.refusalsOf exportErrs ef) allExports)
                  ]
              ]
+        -- Whether every refusal is of a contract rule's result, a DEONTIC
+        -- itself, and not of an input, nor of a type that holds a DEONTIC: the
+        -- case the whole-rejection message points to the instance ledger for
+        -- ('compileBundle'). True when nothing is refused.
+        onlyContracts = all bareContract exportErrs
+        bareContract = \case
+          Export.ExportUnsendable _ _ Export.ExportResult Shape.UDeontic -> True
+          _ -> False
         logRefused =
           unless (null refusedExports) $
             logWarn logger "Deploy leaves out an @export that has an input or result that cannot be sent"
@@ -377,7 +401,7 @@ processTypecheckedFile logger deployId filepath content moduleContext
       else if null exports
       then do
         logRefused
-        pure (filepath, Right ([], refusedExports))
+        pure (filepath, Right ([], refusedExports, onlyContracts))
       else do
         logRefused
         let implicitParams = extractImplicitAssumeParams tcErrors
@@ -449,7 +473,7 @@ processTypecheckedFile logger deployId filepath content moduleContext
           , ("file", toJSON filepath)
           , ("exportCount", toJSON (length fns))
           ]
-        pure (filepath, Right (fns, refusedExports))
+        pure (filepath, Right (fns, refusedExports, onlyContracts))
 
 -- | Convert an ExportedFunction to our Function type.
 -- | What a deployment publishes for an @export: the schema of each input and
