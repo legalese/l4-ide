@@ -446,10 +446,10 @@ data LibraryCandidate
     -- ^ label (for logs) and filesystem path to probe
   | EmbeddedCandidate
     -- ^ the stdlib copy compiled into this binary ('L4.API.EmbeddedLibraries').
-    -- NOTE: the embed is read when GHC compiles "L4.API.EmbeddedLibraries".
-    -- Editing a checkout's @jl4-core/libraries/*.l4@ alone does NOT refresh it
-    -- on a plain @cabal build@, which prints @Up to date@ and never calls GHC
-    -- (a real change to any jl4-core source file does; measured 2026-10-13, see
+    -- NOTE: the embed is read when GHC compiles "L4.API.EmbeddedLibraries", so
+    -- a binary keeps the copy it was built with until it is rebuilt (an edit
+    -- to a library makes the next @cabal build@ re-embed it; a new library is
+    -- embedded once its name is listed there; measured 2026-12-04, see
     -- @L4.API.EmbeddedLibraries.TH@). When developing the stdlib itself, pin
     -- @JL4_LIBRARY_PATH@ at your worktree's @jl4-core/libraries@ (see
     -- @jl4-core/libraries/README.md@).

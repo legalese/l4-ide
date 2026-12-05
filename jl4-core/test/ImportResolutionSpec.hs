@@ -8,6 +8,8 @@ import qualified Data.Text as Text
 import L4.API.VirtualFS
 import L4.TypeCheck.Types (CheckResult(errors))
 import qualified Data.Map.Strict as Map
+import qualified Data.ByteString as BS
+import Data.Text.Encoding (decodeUtf8)
 import System.Directory (doesFileExist, listDirectory)
 import System.FilePath (takeBaseName, takeExtension, (</>))
 
@@ -27,20 +29,36 @@ spec = describe "Import Resolution" $ do
         Just _ -> True
         Nothing -> False
 
-    -- A library file added to the folder is embedded only when
-    -- L4.API.EmbeddedLibraries is compiled again (its header says why), so a
-    -- build that reuses an earlier dist-newstyle, CI's cache among them, can
-    -- make a binary without it, and every suite that pins JL4_LIBRARY_PATH
-    -- would still pass. Names only: an edit to a library already embedded is
-    -- re-embedded whenever GHC runs, and comparing the text would fail every
-    -- library-only change built from a cache.
-    it "embeds every library file in jl4-core/libraries (change L4.API.EmbeddedLibraries to re-embed)" $ do
-      -- the folder, from the package directory (cabal test) or the repository root
-      inPackage <- doesFileExist ("libraries" </> "prelude.l4")
-      let dir = if inPackage then "libraries" else "jl4-core" </> "libraries"
-      files <- filter ((== ".l4") . takeExtension) <$> listDirectory dir
+    -- L4.API.EmbeddedLibraries embeds the libraries it names, not whatever
+    -- the folder holds, because a build that reuses an earlier dist-newstyle
+    -- (CI restores one from a cache, judging by its cache keys) does not
+    -- notice a new file in the folder (its header says why). So a library
+    -- file added without its name would be
+    -- missing from the binary, and every suite that pins JL4_LIBRARY_PATH
+    -- would still pass; this is the test that fails. A name with no file
+    -- fails the build instead.
+    it "embeds exactly the library files in jl4-core/libraries (add a new file's name in L4.API.EmbeddedLibraries)" $ do
+      (_, files) <- libraryFiles
       files `shouldSatisfy` elem "prelude.l4"
-      [f | f <- files, Map.notMember (Text.pack (takeBaseName f)) embeddedLibraries] `shouldBe` []
+      let onDisk = map (Text.pack . takeBaseName) files
+      [n | n <- onDisk, Map.notMember n embeddedLibraries] `shouldBe` []
+      [n | n <- Map.keys embeddedLibraries, n `notElem` onDisk] `shouldBe` []
+
+    -- An edited library is embedded again by the next cabal build only because
+    -- jl4-core.cabal lists the files under extra-source-files (without it,
+    -- cabal says "Up to date" after an edit; measured 2026-12-04, Cabal 3.16).
+    -- Every other suite pins JL4_LIBRARY_PATH and would pass on a stale
+    -- embed, so this one compares the text, line endings aside.
+    it "embeds each library's current text (jl4-core.cabal lists them under extra-source-files)" $ do
+      (dir, files) <- libraryFiles
+      let norm = Text.replace "\r\n" "\n"
+      stale <- concat <$> traverse
+        (\f -> do
+          onDisk <- decodeUtf8 <$> BS.readFile (dir </> f)
+          let n = Text.pack (takeBaseName f)
+          pure [n | Just embedded <- [Map.lookup n embeddedLibraries], norm embedded /= norm onDisk])
+        files
+      stale `shouldBe` []
 
   describe "Type checking without imports" $ do
     it "type-checks a simple declaration" $ do
@@ -195,3 +213,12 @@ spec = describe "Import Resolution" $ do
   where
     -- The resolver's errors, or one marker line when it checked the file.
     importErrors vfs src = either id (const ["(no import error)"]) (checkWithImports vfs src)
+
+-- | The library folder, from the package directory (cabal test) or the
+-- repository root, and the .l4 files in it.
+libraryFiles :: IO (FilePath, [FilePath])
+libraryFiles = do
+  inPackage <- doesFileExist ("libraries" </> "prelude.l4")
+  let dir = if inPackage then "libraries" else "jl4-core" </> "libraries"
+  files <- filter ((== ".l4") . takeExtension) <$> listDirectory dir
+  pure (dir, files)

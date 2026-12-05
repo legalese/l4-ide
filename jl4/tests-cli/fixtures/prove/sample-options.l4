@@ -1,0 +1,16 @@
+-- One input of a choice with two options, each holding a number, and ten numbers
+-- written (padding that never changes the truth). False only on the second
+-- option. Each option has more than 64 values, and a check that read one option's
+-- values after the other's would never try Beta: the options must take turns.
+DECLARE Pick IS ONE OF
+    Alpha HAS n IS A NUMBER
+    Beta HAS m IS A NUMBER
+
+GIVEN q IS A Pick
+GIVETH A NUMBER
+`num` q MEANS CONSIDER q WHEN Alpha n THEN n, WHEN Beta m THEN m
+
+§ `sample options`
+    GIVEN p IS A Pick
+
+#ASSERT (CONSIDER p WHEN Alpha n THEN TRUE, WHEN Beta m THEN FALSE) OR (`num` p EQUALS 1001 AND FALSE) OR (`num` p EQUALS 2001 AND FALSE) OR (`num` p EQUALS 3001 AND FALSE) OR (`num` p EQUALS 4001 AND FALSE) OR (`num` p EQUALS 5001 AND FALSE) OR (`num` p EQUALS 6001 AND FALSE) OR (`num` p EQUALS 7001 AND FALSE) OR (`num` p EQUALS 8001 AND FALSE) OR (`num` p EQUALS 9001 AND FALSE) OR (`num` p EQUALS 10001 AND FALSE)

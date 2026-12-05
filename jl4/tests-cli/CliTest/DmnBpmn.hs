@@ -917,7 +917,7 @@ spec bin = do
           -- date-compat.l4 gets none of its own: nothing in it is lowered.
           length (filter (notLibrary `isInfixOf`) (lines serr)) `shouldBe` 1
           serr `shouldSatisfy` ("`daydate.l4` in the JL4_LIBRARY_PATH folder has the text of the copy compiled into this `l4`, but it imports `date-compat.l4`, whose text there differs from its compiled-in copy (line endings aside)" `isInfixOf`)
-          serr `shouldSatisfy` ("a plain `cabal build` does not embed the edited text" `isInfixOf`)
+          serr `shouldSatisfy` ("or one built before the last edit to `jl4-core/libraries`: export with an `l4` built from this folder's checkout since that edit, or leave JL4_LIBRARY_PATH unset" `isInfixOf`)
 
         -- The lowering asks of a module only whether it is prelude.l4 or
         -- daydate.l4 ('L4.Dmn.Lower.loweredLibraryFiles'), so whether any

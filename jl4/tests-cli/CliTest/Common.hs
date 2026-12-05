@@ -199,9 +199,14 @@ runL4In mCwd mEnv bin args = do
 -- regresses, never answers at all; an in-process test of that would hang the
 -- suite instead of failing it.
 runL4Within :: Int -> FilePath -> [String] -> IO (Maybe Output)
-runL4Within seconds bin args = do
+runL4Within seconds = runL4WithinEnv seconds Nothing
+
+-- | 'runL4Within' with the environment of the child chosen by the test, as
+-- 'runL4WithEnv' does.
+runL4WithinEnv :: Int -> Maybe [(String, String)] -> FilePath -> [String] -> IO (Maybe Output)
+runL4WithinEnv seconds mEnv bin args = do
   let cp = (proc bin args)
-        { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe }
+        { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe, env = mEnv }
   (Just hin, Just hout, Just herr, ph) <- createProcess cp
   hClose hin
   hSetBinaryMode hout True

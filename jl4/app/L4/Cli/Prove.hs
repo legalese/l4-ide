@@ -45,6 +45,7 @@ module L4.Cli.Prove
 import Base
 import qualified Base.Text as Text
 import Control.Exception (IOException, try)
+import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Options.Applicative
@@ -71,12 +72,13 @@ import L4.EvaluateLazy
   , execEvalExprInContextOfModule
   , prettyAssertionOutcome
   )
-import L4.EvaluateLazy.Exceptions (isLimitStop, prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy.Exceptions (EvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
 import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Lower
+import L4.Prove.Sample (combineValues)
 import L4.Prove.Smt
 import L4.Syntax
 import qualified L4.TypeCheck as TC
@@ -108,18 +110,57 @@ proveBound =
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
-    , "  64 sample points, fractions among them. A disagreement in either"
-    , "  direction is printed as an ENCODING DEFECT: a bug in this command,"
-    , "  not a fact about the rules."
+    , "  64 sample points, which are not every value there is. Each input, and"
+    , "  each field of a record, has a list of values: for a number, zero and a"
+    , "  half, the smallest and the largest number the rule writes, the rest of"
+    , "  them spread across their range, then other fractions and the whole"
+    , "  numbers beside them; for a choice, its options in turn. One rule"
+    , "  combines the lists. It takes every combination when there are at most"
+    , "  64, and otherwise 64 points that give each input its first values (58"
+    , "  with two or three inputs, 44 with four or five, 22 with six or seven)."
+    , "  For up to seven inputs they also give two inputs with one list the"
+    , "  same value and different values, and give every two inputs each pair"
+    , "  of their first 3, 5 or 7 values; with eight or more inputs every input"
+    , "  may take the same value at every point. A number or an option of a"
+    , "  choice past an input's first values is not tried; the documentation"
+    , "  says what is and is not promised. Where the values given to the"
+    , "  evaluator come to a million parts it stops adding points, and the row"
+    , "  says so and names any constructor that no point used."
+    , "  Where the evaluator says something else (a counterexample that holds,"
+    , "  a proof that fails at a point), the line is an ENCODING DEFECT: a bug"
+    , "  in this command, or one of the limits in the documentation, and never"
+    , "  a fact about the rules."
     , ""
-    , "  Not attempted: the well-definedness obligations R-V2 generates with no"
-    , "  #ASSERT (every division, every CONSIDER), the #ASSERTs of imported"
+    , "  Not attempted: the well-definedness obligations that no #ASSERT"
+    , "  asks for (every division, every CONSIDER), the #ASSERTs of imported"
     , "  files, and #ASSERT REFUSED. Decisions in other modules are unfolded"
-    , "  but were not certified by the safety analysis, which sees only this"
-    , "  module; the coverage line names them."
+    , "  but were not covered by the safety check, which reads only this file;"
+    , "  the `not attempted:' line names them."
+    , ""
+    , "  A backstop stops an assertion whose question, written out in full, would"
+    , "  be enormous: it is unknown, \"too large to send to a solver\". What"
+    , "  reaches it is a CONSIDER whose subject is itself a CONSIDER, eight deep"
+    , "  (six do not): each arm reads its subject again, and a subject written"
+    , "  inline is written out each time. A chain of WHERE or LET names, nested"
+    , "  ROUNDs, nested calls and the comparison of two deeply nested records are"
+    , "  each written down once or in one step, and do not reach it. A record"
+    , "  nested so deep that its smallest value has more than half a million parts"
+    , "  leaves the evaluator nothing it can check a proof against: that is"
+    , "  unknown too."
+    , ""
+    , "  z3 is given 2048 MB of memory. A z3 that crashes, is killed, stops with"
+    , "  a status other than 0 and 1, prints nothing or runs out of memory has"
+    , "  given no answer, whatever it printed first: the assertion is unknown,"
+    , "  with the reason in the row, unless the second solver (below) answers."
+    , "  cvc5's exit statuses have not been measured, so its output is read"
+    , "  whatever its status, and it has given no answer when it prints"
+    , "  nothing, prints what cannot be read, says unknown, or runs out of"
+    , "  memory. The question that used up z3's memory is the one given to"
+    , "  cvc5, whose memory is not limited."
     , ""
     , "  Two solvers. z3 (Z3_EXE, else z3 on PATH) is asked first. Where it"
-    , "  gives no answer (a timeout, or its own unknown), cvc5 (CVC5_EXE, else"
+    , "  gives no answer (a timeout, a crash, running out of memory, or its own"
+    , "  unknown), cvc5 (CVC5_EXE, else"
     , "  cvc5 on PATH) is given the same script and the same --timeout, if it"
     , "  is installed, and the row says which solver answered. Its answers are"
     , "  checked by the evaluator as z3's are, and output from it that cannot"
@@ -128,13 +169,22 @@ proveBound =
     , "  set to a file that does not exist stops the run, as a Z3_EXE does,"
     , "  even if z3 would have answered everything. --solver chooses the"
     , "  solvers and their order; a solver it names must be found. An"
-    , "  obligation no solver answers takes up to --timeout per solver asked."
+    , "  obligation no solver answers takes up to --timeout per solver asked,"
+    , "  and as long as a solver takes to stop when it is told to."
     , ""
-    , "  Exit status: 0 every obligation proved; 1 the file, an option, z3 or a"
-    , "  solver --solver names could not be used, or Z3_EXE or CVC5_EXE names"
-    , "  a file that does not exist; 2 an obligation refuted, or an #ASSERT"
-    , "  the evaluator itself found FALSE or that raised; 3 an obligation"
-    , "  unknown and none of those; 4 an encoding defect."
+    , "  Exit status: 0 nothing refuted, unknown or in defect (every obligation"
+    , "  proved, and every #ASSERT the evaluator decided came out TRUE or was a"
+    , "  REFUSE, the rule's own answer, on which `l4 run' also exits 0); 1 the"
+    , "  file, an option, z3 or a solver --solver names could not be used, or"
+    , "  Z3_EXE or CVC5_EXE names a file that does not exist, or an evaluation"
+    , "  went past --eval-timeout or --max-eval-memory-mb (the run stops there,"
+    , "  after the report, in which every obligation the solver answered is"
+    , "  unknown, those before the stop included, because the evaluator's check"
+    , "  of a solver's answer runs after every evaluation; one whose question"
+    , "  the solver rejected is still an encoding defect, and the status is 1"
+    , "  even then); 2 an obligation refuted, or an #ASSERT the evaluator"
+    , "  itself found FALSE or that raised; 3 an obligation unknown and none of"
+    , "  those; 4 an encoding defect, when no evaluation went past a limit."
     ]
 
 ----------------------------------------------------------------------------
@@ -215,8 +265,55 @@ kindEnv = \case
 -- and no other byte of output (measured 2026-11-25).
 kindArgs :: SolverKind -> [String]
 kindArgs = \case
-  Z3 -> ["-smt2", "-in"]
+  Z3 -> ["-smt2", "-in", "-memory:" <> show z3MemoryMB]
   Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
+
+-- | The memory z3 may use, in megabytes: a question large enough to need more
+-- is unknown, "the solver ran out of memory". z3 stops itself at the limit,
+-- prints @(error "out of memory")@ and exits with status 101 (measured on
+-- z3 4.16.0: with `-memory:8` on a three-line script, and with `-memory:2048`
+-- on the question that took z3 past 4 GB in under seven seconds, where it
+-- stopped after 2.9 s at a footprint of 2,041 MB).
+-- cvc5 is given no limit: no flag for one is known here (decided by Claude
+-- 2026-12-04, pending Meng's review: the number, and answering unknown).
+z3MemoryMB :: Int
+z3MemoryMB = 2048
+
+-- | z3 at its memory limit prints @(error "out of memory")@, on standard error
+-- (and the row reads it there); on standard output is read too. cvc5, when it
+-- cannot allocate, dies of @std::bad_alloc@ (status 134, on standard error);
+-- that is read as running out of memory too.
+outOfMemory :: Text -> Bool
+outOfMemory t = Text.isInfixOf "(error \"out of memory\")" t || Text.isInfixOf "std::bad_alloc" t
+
+memoryText :: SolverKind -> Text
+memoryText Z3 = "the solver ran out of memory (limit " <> tshow z3MemoryMB <> " MB)"
+memoryText Cvc5 = "the solver ran out of memory (l4 prove gives it no limit)"
+
+-- | What to say of a solver that has given no answer, though it ran: it
+-- crashed, was killed, stopped at a limit it enforces on itself, or printed
+-- nothing. @out@ is what it printed on standard output, @err@ on standard error.
+describeExit :: ExitCode -> String -> String -> Text
+describeExit code err out =
+  "the solver " <> what <> printed <> (if Text.null why then "" else ": " <> why)
+ where
+  what = case code of
+    ExitFailure n | n < 0 -> "was killed by signal " <> tshow (negate n)
+                  | otherwise -> "exited with status " <> tshow n
+    ExitSuccess -> "exited normally"
+  printed | Text.null (Text.strip (Text.pack out)) = " and printed nothing"
+          | otherwise = " after printing part of an answer"
+  why = Text.take 200 (oneLine (Text.pack err))
+
+-- | Did the solver stop on a signal, or with a status that is neither 0 nor 1?
+-- z3 exits 1 after the @(error ...)@ it prints beside an @unsat@ (the script's
+-- closing get-value has no model to read, measured on z3 4.16.0), so 0 and 1
+-- are statuses of a solver that answered; 101 is its out-of-memory status, and
+-- 134 and 139 are an abort and a segmentation fault.
+stoppedAbnormally :: ExitCode -> Bool
+stoppedAbnormally = \case
+  ExitSuccess -> False
+  ExitFailure n -> n < 0 || n >= 2
 
 readSolverKind :: String -> Either String SolverKind
 readSolverKind = \case
@@ -252,7 +349,27 @@ openSolver k exe = do
           pure case res of
             Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
             Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))
-            Just (Right (_, out', _)) -> Right (Text.pack out')
+            Just (Right (code, out', err'))
+              -- How z3 stopped is read before what it printed, since a solver
+              -- that died has not answered, whatever it got as far as printing:
+              -- `sat` and then a crash is not a `sat`, `unsat` and then a crash
+              -- is not an `unsat`, and part of a model is no model.
+              -- (Decided by Claude 2026-12-04, pending Meng's review: for z3, a
+              -- crash, a status other than 0 and 1, and an exit with status 0
+              -- that prints nothing are each no answer, and the next solver is
+              -- asked.)
+              -- This is z3's rule, measured on z3 4.16.0 (it exits 1 after
+              -- `unsat`). cvc5's exit statuses are UNMEASURED here, so cvc5 is
+              -- read as it was before the rule: a failure status with nothing
+              -- printed is no answer, and what is printed is read as it is,
+              -- whatever the status (what cannot be read, or says unknown, or
+              -- is nothing at status 0, is no answer by 'readReply'). If a real
+              -- cvc5 exits with some other status after `unsat`, that is how it
+              -- would be answered.
+              | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left (memoryText k)
+              | k == Z3, stoppedAbnormally code -> Left (describeExit code err' out')
+              | Text.null (Text.strip (Text.pack out')), k == Z3 || code /= ExitSuccess -> Left (describeExit code err' out')
+              | otherwise -> Right (Text.pack out')
       }
 
 -- | @Z3_EXE@ first (a path that does not exist is a hard failure), then @z3@
@@ -327,7 +444,11 @@ twiceNamed ks = listToMaybe [ k | (k, n) <- [ (k, length (filter (== k) ks)) | k
 ----------------------------------------------------------------------------
 
 data Verdict
-  = Proved Int                 -- ^ sample points the evaluator agreed at
+  = Proved Int [Text] (Maybe [Text])
+    -- ^ sample points the evaluator agreed at; the constructors no sample value
+    -- could use because every value built with one is too large; and, where the
+    -- check stopped adding points because the values given to the evaluator
+    -- came to 'sampleBudget' parts, the constructors that no point used
   | Refuted [(Text, Text)] Text -- ^ the counterexample, and what the evaluator said there
   | Unknown Text
   | Defect Text
@@ -491,11 +612,35 @@ classify entryUri env outcomes safety mr e = case outcome of
   -- matching branch, and the TOTAL a caller inherits from one), and named
   -- refusals otherwise.
   refusalsIn ob =
-    [ "out of fragment (" <> i.safClause <> "): " <> i.safDetail
+    [ "out of fragment: " <> plainIssue i
     | u <- Set.toList ob.obReached
     , i <- Map.findWithDefault [] u safety
     , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL"]
     ]
+
+-- | What the safety analysis found, in the words of a rule author. The analysis
+-- names its clauses by code and its details by the evaluator's exceptions
+-- (`L12`, `BlackholeForced`), which mean nothing to a reader of a report; the
+-- analysis is shared and keeps those words, so the translation is made here.
+-- A clause not listed already reads plainly (an I/O operation, a ledger read or
+-- write, a REFUSE with its author's own sentence). The analysis is also used to
+-- export a decision table, and some of its details name that export (L9, the
+-- clock's) or an evaluator exception (L9, L11): those are put in words here too.
+-- The test of every clause that this command can print is in
+-- tests-cli/CliTest/Prove.hs ("says each clause it can refuse a rule by").
+plainIssue :: Safety.SafetyIssue -> Text
+plainIssue i = case i.safClause of
+  "L5" -> "a square root, logarithm or inverse sine or cosine, which has no answer for some inputs"
+  "L6" -> "a date or time built from a value that may not make one"
+  "L7" -> "an equality between values that hold a function, which L4 cannot compare"
+  "L8" -> "a conversion to text of a value that has no text form"
+  "L12" -> "the local definitions of a WHERE or LET refer to each other in a circle, so none of them can be worked out"
+  "TERMINATES" -> "a rule that calls itself, or another rule that calls it back, and cannot be shown to stop"
+  "L9" -> "a question about the ledger over a period of time (EVER BETWEEN, ALWAYS BETWEEN, WHEN LAST, WHEN NEXT, VALUE AT), which can fail at run time"
+  "L11" -> "a field read from a choice whose options do not all have that field, which fails for the options that lack it"
+  "DETERMINISTIC" -> "reads the clock or the time zone, so its answer can differ from one day to the next"
+  "PURE" | "UserError" `Text.isInfixOf` i.safDetail -> "a JSON decoding, which fails on text that is not valid JSON"
+  _ -> i.safDetail
 
 -- | 'Safety.analyzeSafety' over this module, with the checker's own
 -- exhaustiveness warnings, extracted as @l4 export dmn@ extracts them.
@@ -557,6 +702,8 @@ readReply strict ob = \case
           | otherwise = NoAnswer ("could not read its output: " <> later)
         shown = clip (oneLine txt)
     in case (stopped, exprs) of
+      -- (what a solver prints about running out of memory never gets here:
+      -- 'solverRun' reads standard output and standard error for it first)
       (Just perr, _) | strict -> Unreadable ("could not read the solver's output (" <> perr <> "): " <> oneLine txt)
       (_, answer : rest) -> case readCheckSat answer of
         Just CsUnsat -> GotUnsat
@@ -606,11 +753,51 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
       Right binding -> do
         r <- evalAt binding
         let shown = [ (fv.fvName, oneLine (prettyLayout (exactValue x))) | (fv, x) <- binding ]
+            -- what the solver's own model says about the assertion: the script
+            -- asks for the two parts of the negated assertion, and the
+            -- evaluator has to give the same answer as they do
+            said k = case Map.lookup k values of
+              Just (Atom "true") -> Just True
+              Just (Atom "false") -> Just False
+              _ -> Nothing
+            says = case (said "l4.defined", said "l4.goal") of
+              (Just False, _) -> Just SaysRaises
+              (Just True, Just False) -> Just SaysFalse
+              (Just True, Just True) -> Just SaysHolds
+              _ -> Nothing
+            agrees want = maybe True (== want) says
+            claim = case says of
+              Just SaysRaises -> "raises"
+              Just SaysHolds -> "holds"
+              _ -> "is FALSE"
+            mismatch what = Defect ("the solver says the assertion " <> claim <> " at " <> showBinding shown
+                                    <> ", but the evaluator " <> what)
         pure case r of
-          EvFalse -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
-          EvRaised msg -> Refuted shown ("the evaluator agrees: the assertion raises there: " <> msg)
-          EvTrue -> Defect ("the solver says the assertion fails at " <> showBinding shown
-                            <> ", but the evaluator says it holds there")
+          -- The assertion fails there, which is what a counterexample is. Where
+          -- the solver reached the failure as a raise and L4 reaches it as
+          -- FALSE, the encoding was stricter than L4 (a record is read whole,
+          -- not field by field, once it is passed to a rule: a documented limit),
+          -- which cannot hide a failure, so it is a counterexample with a note.
+          -- The reverse, the solver counting it defined where L4 raises, is
+          -- an encoding too lenient, which could prove too much: a defect.
+          -- (Decided by Claude 2026-12-04, pending Meng's review: this split of
+          -- a disagreement into a refutation with a note and a defect.)
+          EvFalse | Just SaysHolds <- says -> mismatch "says it is FALSE there"
+                  | Just SaysRaises <- says ->
+                      Refuted shown "the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: this command reads a record more strictly than L4 does, see the limits)"
+                  | otherwise -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
+          EvRaised msg | agrees SaysRaises -> Refuted shown ("the evaluator agrees: the assertion raises there: " <> msg)
+                       | otherwise -> mismatch ("says it raises there: " <> msg)
+          -- Where the solver counted the assertion as undefined, say so: it is
+          -- the known case when a record is read whole there, and a bug in this
+          -- command when it is not, and the row should let a reader tell which
+          -- to look for.
+          EvTrue | Just SaysRaises <- says ->
+                     Defect ("the solver counted the assertion as undefined at " <> showBinding shown
+                             <> ", but the evaluator says it holds there; where a record is read whole this is the known case in the limits, and otherwise a bug in this command")
+                 | otherwise ->
+                     Defect ("the solver says the assertion fails at " <> showBinding shown
+                             <> ", but the evaluator says it holds there")
           EvOther what -> Defect ("the solver says the assertion fails at " <> showBinding shown
                                   <> ", but the evaluator " <> what)
           EvStopped msg -> Unknown ("the solver says the assertion fails at " <> showBinding shown
@@ -620,13 +807,38 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
   -- must say TRUE at every point it is asked about. A point where it does not
   -- is an over-constrained encoding, which would otherwise prove everything.
   sampleCheck = do
-    let points = samplePoints [ (fv, proofSampleValues ob fv.fvSort) | fv <- ob.obFree ]
+    let (kept, stoppedEarly) = withinBudget (samplePoints [ (fv, proofSamples ob fv.fvSort) | fv <- ob.obFree ])
+        points = [ [ (fv, v.svExpr) | (fv, v) <- p ] | p <- kept ]
+        usedCtors = IntSet.unions [ v.svCtors | p <- kept, (_, v) <- p ]
+        unused = nubOrd [ n | (no, n) <- usable, not (IntSet.member no usedCtors) ]
     bad <- firstBad Nothing points
     pure case bad of
-      Nothing -> Proved (length points)
+      -- A proof the evaluator was never asked to check is not a proof: with no
+      -- point to ask at, the check would pass with nothing to fail. A type has no
+      -- sample value only when its smallest value is too large for the evaluator
+      -- ('proofSampleValues'; a type with no value at all is refused earlier).
+      Nothing | null points ->
+        Unknown ("the smallest value of the type of "
+                 <> eachOf [ "`" <> fv.fvName <> "`" | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
+                 <> " is too large for the evaluator to check a proof against, so the proof was not checked")
+      -- Decided by Claude 2026-12-04, pending Meng's review: a proof the budget
+      -- cut short stays proved, with the row saying so and naming what no point
+      -- used, as for a constructor too large to build; the solver's proof
+      -- stands, and the check is the spot check it is for every proof.
+      Nothing -> Proved (length points) skipped (if stoppedEarly then Just unused else Nothing)
       Just (shown, Right what) -> Defect ("the solver proved it, but at " <> showBinding shown <> " the evaluator " <> what)
       Just (shown, Left msg) -> Unknown ("the solver proved it, but at " <> showBinding shown
                                          <> " the evaluator stopped at a limit before it could check it: " <> msg)
+
+  -- the constructors left out of the check for size, named in the row
+  skipped = nubOrd [ nameToText (getOriginal r) | fv <- ob.obFree, r <- tooLargeConstructors ob fv.fvSort ]
+
+  -- every constructor the sorts of the inputs reach that a sample value can
+  -- use, and those a set of points used
+  usable =
+    [ (Map.findWithDefault (-1) (getUnique r) ctorNumbers, nameToText (getOriginal r))
+    | fv <- ob.obFree, r <- usableConstructors ob fv.fvSort ]
+  ctorNumbers = constructorNumbers ob
 
   -- The first point the evaluator disagrees at. A point it stopped at is
   -- not a disagreement, so the check goes on past it, and reports the first
@@ -661,33 +873,44 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
         Reduction (Reduced _) -> EvOther "returned a value that is not BOOLEAN"
         Reduction (ReducedErrored exc)
           | isLimitStop exc -> EvStopped (oneLine (Text.unlines (prettyEvalException exc)))
+          -- A defect of the evaluator, which the lowering cannot model and an
+          -- assertion cannot be said to raise: only errors a rule's author can
+          -- cause (dividing by zero, a CONSIDER with no branch) count as raising.
+          | InternalEvalException _ <- exc ->
+              EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
           | otherwise -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
         Reduction (ReducedRefused r) -> EvOther ("refuses there: " <> oneLine (Text.unlines (prettyRefusal r)))
-        Reduction (ReducedUndetermined _) -> EvOther "still cannot decide it there, so the lowering missed an input"
+        Reduction (ReducedUndetermined _) -> EvOther "still cannot decide it there, so this command missed an input"
         Assertion _ -> EvOther "returned an assertion outcome for an expression"
 
 -- | What the evaluator said at one point. 'EvStopped' is a limit (a count,
 -- time or memory), which is not an answer about the assertion.
 data EvalAt = EvTrue | EvFalse | EvRaised Text | EvOther Text | EvStopped Text
 
--- | At most 64 points of the product of the sample sets: all of it when it is
--- that small, otherwise a deterministic spread across it.
--- | The proof check's points: all of the product when it is at most 64;
--- otherwise first one point per position of the longest sample list, each
--- variable taking its own k-th value (so every sample value of every variable
--- appears at least once, the fractions that 'proofSampleValues' puts first
--- among them), then the deterministic spread, up to 64 in all.
-samplePoints :: [(FreeVar, [Expr Resolved])] -> [[(FreeVar, Expr Resolved)]]
-samplePoints vars
-  | any (null . snd) vars = []
-  | product [ toInteger (length xs) | (_, xs) <- vars ] <= 64 = samplePointsUpTo 64 vars
-  | otherwise = take 64 (nubOrdOn key (diagonal <> samplePointsUpTo 64 vars))
- where
-  diagonal =
-    [ [ (fv, xs !! (k `mod` length xs)) | (fv, xs) <- vars ]
-    | k <- [0 .. maximum [ length xs | (_, xs) <- vars ] - 1] ]
-  key = map (prettyLayout . snd)
+-- | What the solver's own values for the two parts of the assertion say about
+-- its model: the assertion raises (it is not defined there), is FALSE
+-- (defined, and its goal does not hold), or holds (which no model of the
+-- negation can say).
+data SolverSays = SaysRaises | SaysFalse | SaysHolds
+  deriving stock (Eq)
 
+-- | The proof check's points, 'pointLimit' at most: one for each row of
+-- 'combineRows', a value of each input at its position in the row.
+-- What the points hold, and what is and is not guaranteed of them, is written
+-- at "L4.Prove.Sample", which also combines the fields of a record and so is
+-- the one combiner of the check.
+samplePoints :: [(FreeVar, [SampleValue])] -> [[(FreeVar, SampleValue)]]
+samplePoints vars = [ zip (map fst vars) row | row <- combineValues pointLimit (map snd vars) ]
+
+-- | The most points the check asks the evaluator at.
+pointLimit :: Int
+pointLimit = 64
+
+-- | At most @limit@ points of the product of the sample sets: all of it when it
+-- is that small, otherwise a deterministic spread across it. `l4 coverage` and
+-- the Catala witness gate take their points from here, and their goldens must
+-- not move, so it keeps the rule and the order it always had; the proof check
+-- does not use it ('samplePoints' combines by "L4.Prove.Sample").
 samplePointsUpTo :: Integer -> [(FreeVar, [Expr Resolved])] -> [[(FreeVar, Expr Resolved)]]
 samplePointsUpTo limit vars
   | any (null . snd) vars = []
@@ -699,6 +922,55 @@ samplePointsUpTo limit vars
   pick ixs = [ (fv, xs !! fromInteger i) | ((fv, xs), i) <- zip vars ixs ]
   mixedRadix k = snd (mapAccumL (\q n -> (q `div` n, q `mod` n)) k sizes)
   spread k = [ (k * 7919 + toInteger j * 104729 + (k * k * 31)) `mod` n | (j, n) <- zip [0 :: Int ..] sizes ]
+
+-- | The points up to the one that takes the parts handed to the evaluator past
+-- 'sampleBudget', and whether some were left out. The evaluator takes time in
+-- proportion to what it is given: for two records eighteen levels deep, two
+-- fields at each level, 64 points took 16.8 s and one point 1.3 s. A check at a
+-- few points of a huge record is what the budget leaves.
+--
+-- Past the budget a point is kept only if it is the first to use some
+-- constructor, and small: its parts, with those of every other point kept past
+-- the budget, come to at most 'extraBudget'. So the budget never costs a choice
+-- an option that is cheap to try (a choice whose first option holds a record of
+-- two hundred thousand parts and whose second is a number: the second is still
+-- tried), and still bounds what the check costs: a choice of sixteen options,
+-- each a record of four hundred thousand parts, is checked at three points, not
+-- sixteen. The points are never printed or walked: their sizes and constructors
+-- come with the values.
+-- (Decided by Claude 2026-12-04, pending Meng's review: the budget, the small
+-- extra for a point that first uses a constructor, and its size.)
+withinBudget :: [[(FreeVar, SampleValue)]] -> ([[(FreeVar, SampleValue)]], Bool)
+withinBudget pts = (kept, length kept < length pts)
+ where
+  kept = go 0 0 IntSet.empty pts
+  go :: Int -> Int -> IntSet.IntSet -> [[(FreeVar, SampleValue)]] -> [[(FreeVar, SampleValue)]]
+  go _ _ _ [] = []
+  go used extra seen (p : ps)
+    | used < sampleBudget = keep used extra
+    | not (IntSet.null (IntSet.difference ctors seen)), extra + size <= extraBudget = keep used (extra + size)
+    | otherwise = go used extra seen ps
+   where
+    size = sum [ v.svSize | (_, v) <- p ]
+    ctors = IntSet.unions [ v.svCtors | (_, v) <- p ]
+    keep u e = p : go (u + size) e (IntSet.union seen ctors) ps
+
+-- | The most parts, in all the points of one proof's check, that the evaluator
+-- is given before the check stops adding points.
+sampleBudget :: Int
+sampleBudget = 1000000
+
+-- | The parts that points kept past 'sampleBudget', for using a constructor no
+-- earlier point used, may come to in all.
+extraBudget :: Int
+extraBudget = 100000
+
+-- | "@x@", "each of @x@ and @y@", "each of @x@, @y@ and @z@".
+eachOf :: [Text] -> Text
+eachOf names = case reverse names of
+  [] -> ""
+  [one] -> one
+  final : revInit -> "each of " <> Text.intercalate ", " (reverse revInit) <> " and " <> final
 
 showBinding :: [(Text, Text)] -> Text
 showBinding xs = Text.intercalate ", " [ n <> " = " <> v | (n, v) <- xs ]
@@ -737,17 +1009,26 @@ render opts rows refusedCount crossNames solverLines =
     [ "l4 prove: " <> Text.pack opts.proveFile ]
     <> concatMap renderRow rows
     <> [ coverage
-       , "not attempted: well-definedness obligations generated without an #ASSERT (R-V2)"
+       , "not attempted: well-definedness obligations that no #ASSERT asks for"
            <> "; #ASSERTs in imported files"
            <> (if refusedCount > 0 then "; " <> tshow refusedCount <> " #ASSERT REFUSED" else "")
            <> (if null crossNames then ""
-               else "; safety analysis of the imported decisions unfolded (" <> Text.intercalate ", " (map quote crossNames) <> ")")
+               else "; imported rules followed without the safety check, which reads only this file (" <> Text.intercalate ", " (map quote crossNames) <> ")")
        ]
     <> solverLines
  where
   renderRow r = verdictLines r <> map ("      " <>) (maybe [] (attribution r.rowResult) r.rowAsked)
   verdictLines r = case r.rowResult of
-    Proved n -> [ line "proved " <> "  (the evaluator agreed at " <> tshow n <> " sample point" <> plural n <> ")" ]
+    Proved n skipped stopped ->
+      [ line "proved " <> "  (the evaluator agreed at " <> tshow n <> " sample point" <> plural n
+          <> (if null skipped then ""
+              else "; no value built with " <> Text.intercalate ", " (map quote skipped) <> " was small enough to check")
+          <> (case stopped of
+                Nothing -> ""
+                Just unused ->
+                  "; it stopped adding points when the values given to the evaluator came to a million parts"
+                    <> (if null unused then "" else ", and no point used " <> Text.intercalate ", " (map quote unused)))
+          <> ")" ]
     Refuted cex said ->
       [ line "refuted"
       , "      counterexample: " <> showBinding cex
@@ -769,7 +1050,7 @@ render opts rows refusedCount crossNames solverLines =
   -- be given, or a limit it stopped at) settled nothing, so the row says
   -- what the solver said, and the line above it why that is no verdict.
   lead v by said = case v of
-    Proved _ -> "proved by " <> by
+    Proved _ _ _ -> "proved by " <> by
     Refuted _ _ -> "refuted by " <> by
     Unknown _ -> by <> " said " <> said
     _ -> "answered by " <> by
@@ -780,7 +1061,7 @@ render opts rows refusedCount crossNames solverLines =
       <> tshow proved <> " proved, " <> tshow refuted <> " refuted, " <> tshow unknown <> " unknown"
       <> (if defects > 0 then ", " <> tshow defects <> " ENCODING DEFECT" else "")
   decided = count \case Decided _ _ -> True; _ -> False
-  proved  = count \case Proved _ -> True; _ -> False
+  proved  = count \case Proved _ _ _ -> True; _ -> False
   refuted = count \case Refuted _ _ -> True; _ -> False
   unknown = count \case Unknown _ -> True; _ -> False
   defects = count \case Defect _ -> True; _ -> False
