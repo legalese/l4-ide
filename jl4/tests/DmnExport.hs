@@ -4550,6 +4550,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
           , drgNamespace = "ns", drgFlavor = FlavorCamunda
           , drgItemDefs = [], drgNodes = ns, drgNotes = [], drgOmitted = []
           , drgTakenForFields = []
+          , drgUndeclaredImports = []
           }
         lit frag t = LogicLiteral (MkFeelExpr t frag)
         bkmNode nm krs body = NodeBkm MkBkm
@@ -4791,6 +4792,16 @@ goldenSubjects =
   , ( "dmn" </> "rounding.l4"
     , "rounding"
     , "the rounding-and-aggregates exhibit"
+    )
+    -- The TYPICALLY exhibit (TYPICALLY-ONE-BEHAVIOUR-SPEC ruling T5/W9). DMN has
+    -- no default on an inputData, a BKM parameter or an itemComponent, so the
+    -- exporter does not map one and reports each as D-TYPICALLY: a section
+    -- GIVEN, two rules' own GIVENs and a record field. The golden pins the four
+    -- notes (and, in the markdown report, the same four); the engine cases
+    -- supply every input.
+  , ( "dmn" </> "defaults.l4"
+    , "defaults"
+    , "the TYPICALLY exhibit"
     )
   ]
 

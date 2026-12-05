@@ -70,6 +70,8 @@ module L4.Dmn.IR
   , dmnFlavorName
     -- * The decision requirements graph
   , Drg (..)
+  , UndeclaredImport (..)
+  , UndeclaredReader (..)
   , DropReason (..)
   , DrgNode (..)
   , Decision (..)
@@ -1157,6 +1159,34 @@ data Drg = MkDrg
     -- drop, so not in 'drgOmitted': the rule leaves with the computed-field
     -- functions the desugaring makes, which become hydrators (§4.4). Read by
     -- the refusal for an empty model, so that it names these rules too.
+  , drgUndeclaredImports :: ![UndeclaredImport]
+    -- ^ every imported @ASSUME@ that an emitted definition names, which the
+    -- model cannot declare. A caller that writes the model refuses when this is
+    -- not empty (bench card N550, 2026-12-04); @l4 export bpmn@ lowers the
+    -- graph for its names only, and ignores it.
+  }
+  deriving stock (Eq, Show, Generic)
+
+-- | An imported @ASSUME@ that an emitted definition names. Free terms become
+-- @\<inputData\>@ only for names declared in the module being lowered, so the
+-- model would name this one and declare nothing for it.
+data UndeclaredImport = MkUndeclaredImport
+  { uiName     :: !Text   -- ^ the @ASSUME@'s L4 name
+  , uiModule   :: !Text   -- ^ the module that declares it, as @IMPORT@ names it
+  , uiReaders  :: ![UndeclaredReader]
+    -- ^ the emitted definitions whose own text in the model names it
+  , uiFunction :: !Bool   -- ^ does the @ASSUME@ take arguments?
+  }
+  deriving stock (Eq, Show, Generic)
+
+-- | A definition whose own text in the model names an imported @ASSUME@, with
+-- what the refusal's advice needs to know about it.
+data UndeclaredReader = MkUndeclaredReader
+  { urName          :: !Text    -- ^ the definition's L4 name
+  , urSpellings     :: ![Text]
+    -- ^ how it writes the @ASSUME@'s name, where not as declared: an @AKA@, or
+    -- a full name such as @Facts.level@
+  , urComputedField :: !Bool    -- ^ is it a computed field of a record?
   }
   deriving stock (Eq, Show, Generic)
 
