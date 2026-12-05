@@ -1,0 +1,132 @@
+-- A constructor with fields need not come last on its line
+-- (smucclaw/l4-ide#1045).
+--
+-- Among a constructor's fields, a comma separates two fields when a field name
+-- and IS follow it, because a field name is always followed by IS and a
+-- constructor never is. Any other comma belongs to the list of constructors.
+-- One layout rule widens this: a name on a later line, directly under the
+-- constructor's first field, is a field whether or not IS follows it, so a
+-- missing IS there is still an error (not-ok/tc/constructor-field-missing-is.l4).
+-- The rule is off when the first field is not to the right of the
+-- constructor's name (Gate, below).
+
+-- `Circle` is the third constructor, not a third field of `Rect`.
+DECLARE Shape IS ONE OF Dot, Rect HAS width IS A NUMBER, height IS A NUMBER, Circle
+
+-- Two constructors with fields, one after the other, then a bare one.
+DECLARE Figure IS ONE OF Square HAS side IS A NUMBER, Disc HAS radius IS A NUMBER, Point
+
+-- The other direction: a comma followed by a field name and IS is still a
+-- field separator, so `depth` is the second field of `Crate`.
+DECLARE Box IS ONE OF Empty, Crate HAS length IS A NUMBER, depth IS A NUMBER
+
+-- A colon in place of IS counts the same: `high` is the second field of
+-- `Line`, and `Nowhere` is the second constructor.
+DECLARE Span IS ONE OF Line HAS low : NUMBER, high : NUMBER, Nowhere
+
+-- A comma at the end of a constructor's line is read the same way.
+DECLARE Light IS ONE OF
+  Lamp HAS watts IS A NUMBER,
+  Candle
+
+-- A comment between the comma and the next field changes nothing: `frame` is
+-- still the second field of `Window`, and `Wall` is the second constructor.
+DECLARE Pane IS ONE OF
+  Window HAS glass IS A NUMBER,
+             -- the frame
+             frame IS A NUMBER,
+  Wall
+
+-- When a constructor's first field is not to the right of the constructor's
+-- name, here in the same column, the layout rule is off: `Rail` is a
+-- constructor, not a second field of `Post`. (Without the comma after
+-- `height IS A NUMBER`, the same lines are an error.)
+DECLARE Gate IS ONE OF
+  Post HAS
+  height IS A NUMBER,
+  Rail
+
+-- The price of the look-ahead, stated on the DECLARE page: on one line, a later
+-- field written without IS is read as a constructor, with no message. `tip` is
+-- the second constructor of `Hinge`, not a field of `Pin`.
+DECLARE Hinge IS ONE OF Pin HAS length IS A NUMBER, tip
+
+-- A record's fields on one line are unchanged.
+DECLARE Size HAS rows IS A NUMBER, columns IS A NUMBER
+
+GIVEN s IS A Shape
+GIVETH A NUMBER
+`area of` s MEANS
+  CONSIDER s
+  WHEN Dot THEN 0
+  WHEN Rect w h THEN w TIMES h
+  WHEN Circle THEN 1
+
+GIVEN f IS A Figure
+GIVETH A NUMBER
+`size of` f MEANS
+  CONSIDER f
+  WHEN Square x THEN x
+  WHEN Disc r THEN r
+  WHEN Point THEN 0
+
+GIVEN b IS A Box
+GIVETH A NUMBER
+`volume of` b MEANS
+  CONSIDER b
+  WHEN Empty THEN 0
+  WHEN Crate l d THEN l TIMES d
+
+GIVEN s IS A Span
+GIVETH A NUMBER
+`length of` s MEANS
+  CONSIDER s
+  WHEN Line a b THEN b MINUS a
+  WHEN Nowhere THEN 0
+
+GIVEN l IS A Light
+GIVETH A NUMBER
+`brightness of` l MEANS
+  CONSIDER l
+  WHEN Lamp w THEN w
+  WHEN Candle THEN 1
+
+#ASSERT `area of` (Rect OF 2, 3) EQUALS 6
+#ASSERT `area of` Circle EQUALS 1
+#ASSERT `area of` Dot EQUALS 0
+#ASSERT `size of` (Disc OF 4) EQUALS 4
+#ASSERT `size of` Point EQUALS 0
+#ASSERT `volume of` (Crate OF 2, 5) EQUALS 10
+#ASSERT (Size OF 3, 4)'s columns EQUALS 4
+#ASSERT `length of` (Line OF 2, 7) EQUALS 5
+#ASSERT `length of` Nowhere EQUALS 0
+#ASSERT `brightness of` (Lamp OF 60) EQUALS 60
+#ASSERT `brightness of` Candle EQUALS 1
+
+GIVEN p IS A Pane
+GIVETH A NUMBER
+`weight of` p MEANS
+  CONSIDER p
+  WHEN Window g f THEN g TIMES f
+  WHEN Wall THEN 0
+
+GIVEN g IS A Gate
+GIVETH A NUMBER
+`rise of` g MEANS
+  CONSIDER g
+  WHEN Post h THEN h
+  WHEN Rail THEN 1
+
+GIVEN x IS A Hinge
+GIVETH A NUMBER
+`reach of` x MEANS
+  CONSIDER x
+  WHEN Pin n THEN n
+  OTHERWISE 0
+
+#ASSERT `weight of` (Window OF 2, 3) EQUALS 6
+#ASSERT `weight of` Wall EQUALS 0
+#ASSERT `rise of` (Post OF 7) EQUALS 7
+#ASSERT `rise of` Rail EQUALS 1
+#ASSERT `reach of` (Pin OF 3) EQUALS 3
+#ASSERT `reach of` tip EQUALS 0
