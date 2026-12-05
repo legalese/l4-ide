@@ -222,7 +222,7 @@ Without cvc5, an assertion z3 gave no answer to is `unknown`, and a last line of
 | 3      | at least one assertion is unknown, and none of the above                                                                                                                                                             |
 | 4      | an encoding defect (outranks the others)                                                                                                                                                                             |
 
-So `l4 prove rules.l4 && l4 deploy rules.l4` stops at an assertion that is refuted, unknown or in defect, which `l4 run` does not do for a failed assertion.
+So `l4 prove rules.l4 && l4 deploy rules.l4` stops at an assertion that is refuted, unknown or in defect.
 
 ### Seeing what was sent to the solver
 
