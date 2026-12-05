@@ -6325,6 +6325,27 @@ spec = describe "integration" do
               >>= (`shouldCarry` Refuses ("could not read " <> Text.pack (show t) <> " as a TIME"))
           forM_ [("2026-01-31T10:30:00-05:00", "2026-01-31 15:30:00 UTC"), ("2026-01-31T10:30:00-00:00", "2026-01-31 10:30:00 UTC"), ("2026-01-31T10:30:00+08:00", "2026-01-31 02:30:00 UTC")] \(w, answer) ->
             call baseUrl mgr "held when" (given extra "h" (held "10:30" w)) >>= (`shouldCarry` Answers (str answer))
+      -- A DATETIME refused for a reason the reader names is refused with that
+      -- reason, on both paths, at the top level and in a record's field, as
+      -- JSONDECODE gave it on unstable for a record's field; a text of which
+      -- no part reads keeps the example (review of the sync of main,
+      -- 2026-12-05, which found the reason replaced by the example).
+      it "quotes the reason a DATETIME is refused, on both paths" \(baseUrl, mgr) -> do
+        let held w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30", "w" Aeson..= str w]
+            reasons =
+              [ ("2026-01-31 10:30:00 CST", "the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset")
+              , ("2026-01-31T10:30:00CST", "the time zone abbreviation 'CST' is not read")
+              , ("2026-01-31T10:30:00[Asia/Singapore]", "a zone name needs the offset before it")
+              , ("2026-01-31T10:30:00+09:00[Asia/Singapore]", "the offset +09:00 is not the offset of Asia/Singapore at that time, which is +08:00")
+              , ("2026-03-08 02:30:00 America/New_York", "that local time does not exist in America/New_York")
+              ]
+        forM_ paths \extra -> do
+          forM_ reasons \(w, why) -> do
+            let quoted input = "Parameter '" <> input <> "': could not read " <> Text.pack (show w) <> " as a DATETIME: " <> why
+            call baseUrl mgr "when" (given extra "w" (str w)) >>= (`shouldCarry` Refuses (quoted "w"))
+            call baseUrl mgr "held when" (given extra "h" (held w)) >>= (`shouldCarry` Refuses (quoted "h"))
+          call baseUrl mgr "when" (given extra "w" (str "garbage"))
+            >>= (`shouldCarry` Refuses "Parameter 'w': could not read \"garbage\" as a DATETIME, a string such as \"2026-01-31T14:30:00Z\"")
 
   -- A type whose only constructor is named like it and carries fields is what
   -- DECLARE T HAS declares, to the evaluator, so JSONDECODE reads it as a

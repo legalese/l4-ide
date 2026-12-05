@@ -99,6 +99,7 @@ module L4.EvaluateLazy.Machine
 , jsonTimeText
 , directTimeText
 , jsonDatetimeText
+, directDatetimeRead
 -- * A JSON value in an error message, as JSONDECODE's errors write it.
 , jsonForMessage
 , Config (..)

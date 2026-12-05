@@ -13,6 +13,7 @@ import qualified L4.EvaluateLazy as Eval
 import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, directDateText, directTimeText, jsonDatetimeText)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import L4.EvaluateLazy.Trace
+import L4.EvaluateLazy.Machine (directDatetimeRead)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
 import L4.TracePolicy (apiDefaultPolicy, TracePolicy(..))
 import qualified L4.TracePolicy as TracePolicy
@@ -766,7 +767,7 @@ scalarFormError ty val
   | isTypeUnique TypeCheck.timeUnique ty =
       temporal "TIME" "\"14:30:00\" or \"14:30\"" (isJust . directTimeText)
   | isTypeUnique TypeCheck.datetimeUnique ty =
-      temporal "DATETIME" "\"2026-01-31T14:30:00Z\"" (isJust . jsonDatetimeText)
+      datetimeFormError val
   | otherwise = Nothing
   where
     -- a string that does not parse is quoted, in the words the wrapper used
@@ -776,6 +777,24 @@ scalarFormError ty val
         | parses s -> Nothing
         | otherwise -> Just ("could not read " <> Text.textShow s <> " as a " <> name <> ", a string such as " <> example)
       _ -> Just ("a " <> name <> " is a string such as " <> example)
+
+-- | A DATETIME the check before routing refuses ('scalarFormError'). One the
+-- reader refuses for a reason it names, an abbreviation such as CST, a zone's
+-- name in brackets with no offset before it, an offset that is not the zone's,
+-- a local time the zone skips, is refused with that reason, as JSONDECODE gave
+-- it on unstable for a record's field (review of the sync of main,
+-- 2026-12-05); one of which no part reads, such as "garbage", with an example.
+datetimeFormError :: FnLiteral -> Maybe Text
+datetimeFormError = \case
+  FnLitString s -> case directDatetimeRead s of
+    Right _ -> Nothing
+    Left refusal -> Just $ "could not read " <> Text.textShow s <> " as a DATETIME" <>
+      case Text.stripPrefix ("Could not parse datetime string '" <> s <> "': ") refusal of
+        Just why -> ": " <> why
+        Nothing -> ", a string such as " <> example
+  _ -> Just ("a DATETIME is a string such as " <> example)
+ where
+  example = "\"2026-01-31T14:30:00Z\""
 
 -- | What a request is told when it sends a value of an enumeration that is not
 -- the name of one of its constructors. The words are those of JSONDECODE's
