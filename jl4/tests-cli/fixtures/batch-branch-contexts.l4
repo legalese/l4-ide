@@ -1,0 +1,75 @@
+-- `l4 batch` re-prints the module and evaluates the printed text, so every
+-- place a BRANCH can stand has to print as source that parses and means the
+-- same. Each export puts a BRANCH in one place; the expected answers are those
+-- of the #EVAL lines at the end, which `l4 run` gives for x = 7.
+
+@export A BRANCH as the whole body of a rule
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`branch as body` x MEANS
+  BRANCH
+    IF x GREATER THAN 10 THEN 30
+    IF x GREATER THAN 5 THEN 20
+    IF x GREATER THAN 1 THEN 10
+    OTHERWISE 0
+
+@export A BRANCH whose OTHERWISE is another BRANCH
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`branch in otherwise` x MEANS
+  BRANCH
+    IF x GREATER THAN 10 THEN 30
+    OTHERWISE
+      (BRANCH
+         IF x GREATER THAN 5 THEN 20
+         OTHERWISE 0)
+
+@export A BRANCH whose arm condition is itself a conjunction and a disjunction
+GIVEN x IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A NUMBER
+`branch arm conditions` x b MEANS
+  BRANCH
+    IF x GREATER THAN 10 AND b THEN 30
+    IF x GREATER THAN 5 OR b THEN 20
+    OTHERWISE 0
+
+@export A BRANCH as an operand of an arithmetic operator
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`branch in sum` x MEANS
+  1 PLUS
+    (BRANCH
+       IF x GREATER THAN 5 THEN 20
+       OTHERWISE 0)
+
+@export A BRANCH as the argument of a call
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`branch in call` x MEANS
+  `plus one` OF
+    (BRANCH
+       IF x GREATER THAN 5 THEN 20
+       OTHERWISE 0)
+
+@export A BRANCH as the condition of an IF
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`branch in if` x MEANS
+  IF
+    (BRANCH
+       IF x GREATER THAN 5 THEN TRUE
+       OTHERWISE FALSE)
+  THEN 1
+  ELSE 2
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`plus one` n MEANS n PLUS 1
+
+#EVAL `branch as body` 7
+#EVAL `branch in otherwise` 7
+#EVAL `branch arm conditions` 7 TRUE
+#EVAL `branch in sum` 7
+#EVAL `branch in call` 7
+#EVAL `branch in if` 7

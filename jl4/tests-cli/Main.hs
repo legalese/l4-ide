@@ -4954,6 +4954,122 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-division.l4") (fixtureDir </> "batch-division.json") "divided"
         `shouldReturn` Number 2
 
+  -- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
+  -- inside an AND has to print as source that parses. The expected answer is the
+  -- fixture's own: x is 2 and b is true, so the BRANCH is TRUE and so is the AND.
+  describe "l4 batch keeps a BRANCH inside an AND" $
+    it "answers instead of refusing the printed module" $
+      batchAnswer bin (fixtureDir </> "batch-branch-under-and.l4") (fixtureDir </> "batch-branch-under-and.json") "ok"
+        `shouldReturn` Bool True
+
+  -- The same, for the other places a BRANCH can stand. One BRANCH anywhere in a
+  -- module has to print as source that parses, or no export of it runs, so each
+  -- export here puts one in a different place; the expected answers are the
+  -- fixture's own #EVAL lines under `l4 run`, for x = 7.
+  describe "l4 batch keeps a BRANCH wherever it stands" $ do
+    let contexts = fixtureDir </> "batch-branch-contexts.l4"
+        row      = fixtureDir </> "batch-branch-contexts.json"
+    it "prints a BRANCH that is the whole body of a rule" $
+      batchAnswer bin contexts row "branch as body" `shouldReturn` Number 20
+    it "prints a BRANCH inside the OTHERWISE of another" $
+      batchAnswer bin contexts row "branch in otherwise" `shouldReturn` Number 20
+    it "prints arm conditions that are conjunctions and disjunctions" $
+      batchAnswer bin contexts row "branch arm conditions" `shouldReturn` Number 20
+    it "prints a BRANCH that is an arithmetic operand" $
+      batchAnswer bin contexts row "branch in sum" `shouldReturn` Number 21
+    it "prints a BRANCH that is the argument of a call" $
+      batchAnswer bin contexts row "branch in call" `shouldReturn` Number 21
+    it "prints a BRANCH that is the condition of an IF" $
+      batchAnswer bin contexts row "branch in if" `shouldReturn` Number 1
+
+  -- A named call with several arguments jams the same way a BRANCH does inside
+  -- an AND or an OR: a layout that breaks lines is flattened by the group the
+  -- connective opens, and the printed module has to survive that. `first only`
+  -- is not symmetric in its arguments, so an argument that lost its name, or
+  -- swapped with its neighbour, would change the answer: x is 2 and b is true,
+  -- and each expected answer is the fixture's own #EVAL under `l4 run`.
+  describe "l4 batch keeps a named call with several arguments inside an AND or an OR" $ do
+    let named = fixtureDir </> "batch-with-under-and.l4"
+        row   = fixtureDir </> "batch-with-under-and.json"
+    it "prints two arguments inside an AND" $
+      batchAnswer bin named row "with under and" `shouldReturn` Bool True
+    it "prints two arguments, written in the other order, inside an OR" $
+      batchAnswer bin named row "with under or" `shouldReturn` Bool True
+    it "prints three arguments inside an AND" $
+      batchAnswer bin named row "three with under and" `shouldReturn` Bool True
+
+  -- A LET is another layout that breaks lines, and the group a connective opens
+  -- flattens its line breaks: the bindings ran into the IN. Each export puts a
+  -- LET in a different place; the expected answers are the fixture's own #EVAL
+  -- lines under `l4 run`, for x = 7 and b true.
+  describe "l4 batch keeps a LET wherever it stands" $ do
+    let contexts = fixtureDir </> "batch-let-contexts.l4"
+        row      = fixtureDir </> "batch-let-contexts.json"
+    it "prints a LET that is an operand of an AND" $
+      batchAnswer bin contexts row "let under and" `shouldReturn` Bool True
+    it "prints a LET with two bindings that is an operand of an AND" $
+      batchAnswer bin contexts row "let two bindings under and" `shouldReturn` Bool True
+    it "prints a LET that is an arithmetic operand" $
+      batchAnswer bin contexts row "let in sum" `shouldReturn` Number 15
+    it "prints a LET in the OTHERWISE of a BRANCH" $
+      batchAnswer bin contexts row "let in otherwise" `shouldReturn` Number 16
+    it "prints a LET that is the argument of a call" $
+      batchAnswer bin contexts row "let in call" `shouldReturn` Number 15
+    it "prints a LET that is the condition of an IF" $
+      batchAnswer bin contexts row "let in if" `shouldReturn` Number 1
+
+  -- A chain of obligations joined by RAND or ROR is a group of operands that
+  -- each break lines. Each export runs one chain against the same ten lists of
+  -- events, one answer for each: TRUE when they fulfil the chain. The first
+  -- list has both parties act in time; each of the others gets one party, one
+  -- amount or one deadline wrong, so a re-print that changed any of them, or
+  -- swapped RAND and ROR, changes an answer. The expected answers are the
+  -- fixture's own #EVAL lines under `l4 run`, for lim = 10.
+  describe "l4 batch keeps a chain of obligations" $ do
+    let chain = fixtureDir </> "batch-obligation-chain.l4"
+        row   = fixtureDir </> "batch-obligation-chain.json"
+    it "keeps a RAND of two obligations" $
+      batchAnswer bin chain row "both met"
+        `shouldReturn` toJSON [True, False, False, False, False, False, False, False, False, False]
+    it "keeps a ROR of two obligations" $
+      batchAnswer bin chain row "either met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, False, False, False, False]
+    it "keeps a RAND of three operands" $
+      batchAnswer bin chain row "all three met"
+        `shouldReturn` toJSON [True, False, False, False, False, False, False, False, False, False]
+
+  -- An obligation that is nested in another's HENCE or LEST, or is the arm of a
+  -- BRANCH, is not the first thing on its line, and the parser reads its parts
+  -- from the column of its own PARTY. Each export runs one rule against the
+  -- same ten lists of events, so a nested obligation that the re-print moved
+  -- to another HENCE or LEST, or whose amount or deadline it changed, changes
+  -- an answer. The expected answers are the fixture's own #EVAL lines under
+  -- `l4 run`, for lim = 10 and, where a BRANCH takes its OTHERWISE, low = 2.
+  describe "l4 batch keeps an obligation nested in another" $ do
+    let nested = fixtureDir </> "batch-obligation-nested.l4"
+        row    = fixtureDir </> "batch-obligation-nested.json"
+    it "keeps an obligation in a HENCE" $
+      batchAnswer bin nested row "hence met"
+        `shouldReturn` toJSON [True, False, False, False, True, True, False, False, False, False]
+    it "keeps an obligation in a LEST" $
+      batchAnswer bin nested row "lest met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, True, False, False, False]
+    it "keeps an obligation in a HENCE that is itself in a HENCE" $
+      batchAnswer bin nested row "two deep met"
+        `shouldReturn` toJSON [False, False, False, False, True, False, False, False, False, False]
+    it "keeps an obligation that is the arm of a BRANCH" $
+      batchAnswer bin nested row "branch met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, False, False, False, False]
+    it "keeps the OTHERWISE of that BRANCH" $
+      batchAnswer bin nested row "branch otherwise met"
+        `shouldReturn` toJSON (replicate 10 True)
+    it "keeps a BRANCH in the condition of an obligation in a HENCE" $
+      batchAnswer bin nested row "hence with a branch met"
+        `shouldReturn` toJSON [True, False, False, False, True, True, False, False, False, False]
+    it "keeps the OTHERWISE of that BRANCH" $
+      batchAnswer bin nested row "hence with a branch otherwise met"
+        `shouldReturn` toJSON [False, False, True, False, False, False, False, False, False, False]
+
   -- `l4 batch` prints the checked module back and checks it again beside a
   -- generated record with a field for each input. An annotation that names an
   -- input (`%a%`) would then have two candidates and no expected type to choose
