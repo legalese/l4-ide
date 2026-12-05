@@ -23,12 +23,13 @@
 #     --serial       run the test suites one after another. The default runs them at
 #                    the same time, after one serial build of all of them, because
 #                    two cabal processes that BUILD in one worktree corrupt each
-#                    other (CLAUDE.md §2.1). A `cabal test` of a suite that was just
+#                    other (AGENTS.md §2.1). A `cabal test` of a suite that was just
 #                    built should have nothing to compile (nothing here checks it),
 #                    and that several are safe together is what two full runs showed
-#                    (CLAUDE.md §3.0), not a proof; l4-cli-test itself calls `cabal
-#                    list-bin`. Use --serial to tell a failure caused by the suites
-#                    running together from one that is not.
+#                    (AGENTS.md §3.0), not a proof; l4-cli-test itself calls `cabal
+#                    list-bin`. --serial also runs jl4-test as one `cabal test` process
+#                    instead of four slices, and skips the slice check, so a failure that
+#                    goes away under it came from the suites running together or from the slicing.
 #     --base <ref>   what to diff against for changed-file checks and commit
 #                    trailers. Default origin/unstable.
 #
@@ -192,7 +193,7 @@ suite_start() { # suite_start <cabal test target | jl4-test:<slice>>
 }
 # jl4-test as four processes, chosen by hspec example path. Whatever the three named slices do not select
 # lands in "rest", so no example is missed; the example counts are checked against hspec's own count below.
-# Measured on nye (10 cores), 2026-12-02, one at a time and with no check that the host was quiet: 602 s for one
+# Measured on nye (10 cores), 2026-12-02, one at a time; the measuring script's quiet check ran before each slice, but its reading was not saved, and the gaps before the runs (32, 0, 0, 0 and 60 s, against a 1200 s time-out) show that each start passed it: 602 s for one
 # process, and 77, 78, 281 and 288 s for the four slices
 # (canon, ok files outside canon, prettyLayout, everything else); the carried change recorded 299 s against 663-679 s earlier, with no date.
 shard_opts() { # shard_opts <slice> sets SHARD_OPTS
@@ -302,7 +303,7 @@ static_checks() {
   step "check-canon-citations" bash -c "cd '$WT' && node etc/check-canon-citations.mjs"
 
   # The vendored mirror under jl4/examples/canon/ must equal legalese/canon at the
-  # pin (CLAUDE.md §3.1). Nothing above looks at that: jl4-test compares the
+  # pin (AGENTS.md §3.1). Nothing above looks at that: jl4-test compares the
   # mirror's files with the mirror's own goldens, so a mirror file edited together
   # with its golden stays green here and goes red only in CI's Canon Mirror job.
   # A merge makes exactly that edit, with no conflict, when one side moves a file
@@ -322,7 +323,7 @@ static_checks() {
   # doc/test-docs.sh type-checks every .l4 file under doc/ with the first `l4` on
   # PATH (doc/test-docs.sh:329). An installed one can be older than this tree and
   # reject syntax the tree has just added, which reads as a broken doc example
-  # (CLAUDE.md §3.1). So this step runs a COPY of this worktree's build, first on
+  # (AGENTS.md §3.1). So this step runs a COPY of this worktree's build, first on
   # PATH, as CI's Haskell job runs the tree's own build (pr-checks.yml). With no
   # build to copy it falls back to --no-l4, which checks links and orphans only,
   # and the summary says so. The copy is made before the suites start (HAVE_DOCS_L4,
@@ -358,7 +359,7 @@ fi
 
 # The copy of this worktree's own `l4` for the doc check (see static_checks). It is made
 # here, in the foreground and before anything runs beside the test suites: `cabal list-bin`
-# is a cabal invocation, and two of those in one worktree can corrupt each other (CLAUDE.md §2.1).
+# is a cabal invocation, and two of those in one worktree can corrupt each other (AGENTS.md §2.1).
 DOCS_BIN="$PROBEDIR/docs-bin"
 HAVE_DOCS_L4=0
 if mkdir -p "$DOCS_BIN" && DOCS_L4=$(cd "$WT" && cabal list-bin exe:l4 2>/dev/null) \
