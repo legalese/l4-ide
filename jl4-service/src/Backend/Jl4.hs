@@ -10,7 +10,7 @@ import L4.Annotation
 -- import qualified L4.Evaluate.Value as Eval
 import qualified L4.Evaluate.ValueLazy as Eval
 import qualified L4.EvaluateLazy as Eval
-import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, jsonTimeText, jsonDatetimeText)
+import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, directDateText, jsonTimeText, jsonDatetimeText)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import L4.EvaluateLazy.Trace
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
@@ -738,13 +738,16 @@ wireFormError mi ty0 val = case val of
 
 -- | A value of a basic type in a form JSONDECODE refuses, which the wrapper
 -- path reads its inputs with: a BOOLEAN is true or false, a NUMBER a number,
--- a STRING a string, and a DATE, a TIME or a DATETIME a string that
--- JSONDECODE's own reader reads ('jsonDateText', 'jsonTimeText',
+-- a STRING a string, and a DATE, a TIME or a DATETIME a string that the
+-- direct path's readers read ('directDateText', 'jsonTimeText',
 -- 'jsonDatetimeText'). The direct path passed anything else to the rule as
 -- it stood, so "TRUE" for a BOOLEAN stopped on an internal type error, 5 for
 -- a STRING was answered 5, and a number for a DATE was answered as that
 -- number (assumed, not ruled; review of #779, 2026-11-21). Anything
--- JSONDECODE reads is let through, so the two paths read the same values.
+-- JSONDECODE reads is let through, so the two paths read the same values,
+-- and so are the forms only the direct path reads, which the wrapper then
+-- refuses: a DATE with a time after it, and, until card Z1b is built, a
+-- DATETIME with no zone or with a zone's name after a space.
 scalarFormError :: Type' Resolved -> FnLiteral -> Maybe Text
 scalarFormError ty val
   | isTypeUnique TypeCheck.booleanUnique ty = case val of
@@ -758,7 +761,7 @@ scalarFormError ty val
       FnLitString _ -> Nothing
       _ -> Just "a STRING is a string, in quotes"
   | isTypeUnique TypeCheck.dateUnique ty =
-      temporal "DATE" "\"2026-01-31\"" (isJust . jsonDateText)
+      temporal "DATE" "\"2026-01-31\"" (isJust . directDateText)
   | isTypeUnique TypeCheck.timeUnique ty =
       temporal "TIME" "\"14:30:00\" or \"14:30\"" (isJust . jsonTimeText)
   | isTypeUnique TypeCheck.datetimeUnique ty =
@@ -855,13 +858,15 @@ nonEitherValue mi ctx path ty = \case
     -- evaluator sees a real temporal value instead of a rejected
     -- STRING literal.
     --
-    -- A DATE, a TIME and a DATETIME are read by JSONDECODE's readers, which
-    -- the check before routing reads them with ('scalarFormError'), so the
-    -- direct path reads the same values as the wrapper: "31/01/2026" was a
-    -- STRING here and a DATE there, and "10:30:15.5" lost its half second
-    -- (assumed, not ruled; review of #779, 2026-11-21). Those readers read
-    -- the forms this path read with parsers of its own, which are gone.
-    | isTypeUnique TypeCheck.dateUnique ty, Just day <- jsonDateText s ->
+    -- A DATE, a TIME and a DATETIME are read as the check before routing
+    -- reads them ('scalarFormError'): a TIME by JSONDECODE's reader, and a
+    -- DATE and a DATETIME by readers that read what JSONDECODE reads and
+    -- more ('directDateText', 'jsonDatetimeText'), so the direct path reads
+    -- the same values as the wrapper wherever both read a string:
+    -- "31/01/2026" was a STRING here and a DATE there, and "10:30:15.5" lost
+    -- its half second (assumed, not ruled; review of #779, 2026-11-21). This
+    -- path's parsers of its own are gone.
+    | isTypeUnique TypeCheck.dateUnique ty, Just day <- directDateText s ->
         let (y, m, d) = Time.toGregorian day
         in pure (App emptyAnno TypeCheck.dateFromDMYRef
                     [numLit d, numLit m, Lit emptyAnno (NumericLit emptyAnno (fromInteger y))])
@@ -1546,9 +1551,12 @@ evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceL
 -- | The inputs with each DATE the wrapper reads with TODATE written as TODATE
 -- reads it. The wrapper reads a DATE input, written out at its head, with
 -- TODATE ('Backend.CodeGen.stringConversionFn'), and every other DATE with
--- JSONDECODE, which reads more forms ('jsonDateText'), the ones the check
--- before routing lets through. So such an input is written as the date it
--- reads, "2026-01-05" for "2026-1-5", and both paths read the same dates.
+-- JSONDECODE, which reads more forms ('jsonDateText'). So such an input is
+-- written as the date JSONDECODE reads, "2026-01-05" for "2026-1-5", and the
+-- wrapper reads the same dates at its head as in a field. A date with a time
+-- after it, which the check before routing lets through for the direct path
+-- ('directDateText'), is left as it is, and TODATE refuses it, as JSONDECODE
+-- does in a field and as the wrapper did on unstable.
 todateReadable :: [(Text, Type' Resolved)] -> [(Text, Maybe FnLiteral)] -> [(Text, Maybe FnLiteral)]
 todateReadable types = map \(name, v) -> case (lookup name types, v) of
   (Just ty, Just (FnLitString s))

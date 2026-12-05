@@ -91,9 +91,11 @@ module L4.EvaluateLazy.Machine
 , peekWHNF
 , peekNF
 , renderPresumedPath
--- * The string readers JSONDECODE reads a DATE, a TIME and a DATETIME with,
--- for callers that must read what it reads (jl4-service's direct path).
+-- * The string readers JSONDECODE reads a DATE and a TIME with, and those
+-- jl4-service's direct path reads a DATE and a DATETIME with, which read
+-- forms JSONDECODE refuses.
 , jsonDateText
+, directDateText
 , jsonTimeText
 , jsonDatetimeText
 -- * A JSON value in an error message, as JSONDECODE's errors write it.
@@ -10290,21 +10292,79 @@ datetimeRefusal s
     letters = Text.takeWhileEnd Char.isAlpha (Text.strip s)
     body = Text.stripEnd (Text.dropWhileEnd Char.isAlpha (Text.strip s))
 
--- | A DATE as JSONDECODE reads it: what TODATE reads ('parseDateText'), a
--- year, month and day whose month and day may have one digit
--- (@"2026-1-5"@), or the date as written of a string 'jsonDatetimeText'
--- reads (@"2026-01-31T10:30:00Z"@).
+-- | A DATE as JSONDECODE reads it: what TODATE reads ('parseDateText'), or a
+-- year, month and day whose month and day may have one digit (@"2026-1-5"@).
 --
--- The forms beyond TODATE's are those jl4-service's direct path read before
--- it read inputs as JSONDECODE does, so that no input it read is refused now,
+-- The form beyond TODATE's is one jl4-service's direct path read before it
+-- read inputs as JSONDECODE does, so that no input it read is refused now,
 -- and so that both paths read the same values (assumed, not ruled; review of
 -- #779, 2026-11-21). A string with anything else after its date, which that
--- path also read, is not one of them.
+-- path also read, is not one of them. Nor is a date with a time after it
+-- (@"2026-01-31T10:30:00Z"@), which main's JSONDECODE reads as the date
+-- written: JSONDECODE refuses it, as TODATE does and as JSONDECODE did on
+-- unstable before main was merged in, and so do @l4 batch@ and the service's
+-- wrapper path, which read a DATE with JSONDECODE or TODATE. Only the
+-- service's direct path reads it ('directDateText').
 jsonDateText :: Text -> Maybe Time.Day
-jsonDateText s =
-  parseDateText s
-    <|> looseYmd s
-    <|> (jsonDatetimeText s *> looseYmd (Text.take 10 s))
+jsonDateText s = parseDateText s <|> looseYmd s
+
+-- | A DATE as jl4-service's direct path reads it, and as its check before
+-- routing lets one through: what JSONDECODE reads ('jsonDateText'), or the
+-- date written at the start of a date and a time in a form main's JSONDECODE
+-- read a DATETIME in ('mainDatetimeForm'), so that @"2026-01-31T10:30:00Z"@
+-- and @"2026-01-31 10:30:00 EST"@ are 31 January 2026.
+--
+-- That is what main's direct path read. Unstable's direct path read every
+-- such string too, as the same date, from its first ten characters, and read
+-- more: a date with a word after it (@"2026-01-31xyz"@), a time followed by a
+-- zone's name in brackets or by a zone the list does not have, a date with
+-- nothing after the @T@. This reads only what both read, and refuses what
+-- either refused (decided by Claude 2026-12-05, pending Meng's review,
+-- when main was merged into unstable). The wrapper path, which reads a DATE
+-- with JSONDECODE or TODATE, refuses a date with a time after it, as it did
+-- on unstable.
+directDateText :: Text -> Maybe Time.Day
+directDateText s =
+  jsonDateText s
+    <|> (if mainDatetimeForm s then looseYmd (Text.take 10 s) else Nothing)
+
+-- | Whether a string is a date and a time in a form main's JSONDECODE read a
+-- DATETIME in when main was merged into unstable: one main's TODATETIME read
+-- (the formats below: @Z@, an offset, or an abbreviation the time library
+-- knows, such as @EST@ or @CST@, straight after the seconds), or a date, a
+-- @T@ or a space, and a clock ('looseClock') followed by nothing, @Z@ or
+-- @UTC@, or, when the clock has seconds, by a space and the name of a zone.
+-- Main looked that name up with 'tryLoadTZ', which opens a file the name
+-- leads to; this looks it up in the list compiled into the binary
+-- ('knownTZ'), because the name is input text (decided by Claude 2026-12-05,
+-- pending Meng's review). Only the form is checked and no instant is read,
+-- so a local time the zone skips or has twice is a form like any other, as it
+-- was on main. 'directDateText' reads the date of such a string.
+mainDatetimeForm :: Text -> Bool
+mainDatetimeForm s = any parses formats || isJust loose
+ where
+  trimmed = Text.unpack (Text.strip s)
+  parses fmt = isJust (TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt trimmed :: Maybe UTCTime)
+  formats =
+    [ "%Y-%m-%dT%H:%M:%S%Z"
+    , "%Y-%m-%dT%H:%M:%S%Q%Z"
+    , "%Y-%m-%dT%H:%M:%SZ"
+    , "%Y-%m-%dT%H:%M:%S%QZ"
+    , "%Y-%m-%dT%H:%M:%S%z"
+    , "%Y-%m-%dT%H:%M:%S%Q%z"
+    , "%Y-%m-%d %H:%M:%S%Z"
+    , "%Y-%m-%d %H:%M:%S%z"
+    ]
+  loose = do
+    _ <- strictYmd (Text.take 10 s)
+    (sep, afterDate) <- Text.uncons (Text.drop 10 s)
+    (_, hasSeconds, zone) <- if sep == 'T' || sep == ' ' then looseClock afterDate else Nothing
+    if zone `elem` ["", "Z", " UTC", "UTC"] || (hasSeconds && maybe False (isJust . knownTZ) (Text.stripPrefix " " zone))
+      then Just ()
+      else Nothing
+  strictYmd t = case Text.splitOn "-" t of
+    [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
+    _ -> Nothing
 
 -- | A TIME as JSONDECODE reads it: what TOTIME reads ('parseTimeText'), or
 -- hours, minutes and optionally seconds, each of one or two digits, with a
@@ -10427,9 +10487,10 @@ directDatetimeRead s = case jsonDatetimeRead s of
   offsetAt tz u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
 
 -- | 'directDatetimeRead', without the reason for a refusal: what jl4-service's
--- direct path reads a DATETIME input with, and checks one by, and what a DATE
--- may be written as ('jsonDateText'). It reads more than JSONDECODE reads a
--- DATETIME with ('jsonDatetimeRead') until card Z1b is built.
+-- direct path reads a DATETIME input with, and checks one by. It reads more
+-- than JSONDECODE reads a DATETIME with ('jsonDatetimeRead') until card Z1b
+-- is built. A DATE with a time after it is read by a reader of its own
+-- ('directDateText').
 jsonDatetimeText :: Text -> Maybe (UTCTime, Maybe (Text, LocalTime))
 jsonDatetimeText = either (const Nothing) Just . directDatetimeRead
 

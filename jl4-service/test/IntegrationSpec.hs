@@ -6142,18 +6142,52 @@ spec = describe "integration" do
           call baseUrl mgr "held time" (given extra "h" held) >>= (`shouldCarry` Answers (str "10:30:15.5"))
           call baseUrl mgr "held when" (given extra "h" held) >>= (`shouldCarry` Answers (str "2026-01-31 02:30:00 UTC"))
         call baseUrl mgr "total" (Aeson.object ["ns" Aeson..= [1, 2 :: Int]]) >>= (`shouldCarry` Answers (Aeson.Number 3))
-      -- JSONDECODE reads the forms the direct path read with parsers of its
-      -- own, so none of them is refused, among them the service's own answer
-      -- for a DATETIME; the wrapper reads a DATE at the top level with TODATE,
-      -- so it is given the date as JSONDECODE reads it (assumed, not ruled;
-      -- review of #779, 2026-11-21)
+      -- JSONDECODE reads some forms the direct path read with parsers of its
+      -- own, among them the service's own answer for a DATETIME; the wrapper
+      -- reads a DATE at the top level with TODATE, so it is given the date as
+      -- JSONDECODE reads it (assumed, not ruled; review of #779, 2026-11-21).
+      -- The forms the wrapper refuses are in the next three tests.
       it "reads the forms the direct path read, the same on both paths" \(baseUrl, mgr) ->
         forM_ paths \extra -> do
           call baseUrl mgr "day of" (given extra "d" (str "2026-1-5")) >>= (`shouldCarry` Answers (str "2026-01-05"))
-          call baseUrl mgr "day of" (given extra "d" (str "2026-01-31T10:30:00Z")) >>= (`shouldCarry` Answers (str "2026-01-31"))
           let held t w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str t, "w" Aeson..= str w]
           call baseUrl mgr "held time" (given extra "h" (held "10:30:00Z" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "10:30:00"))
           call baseUrl mgr "held when" (given extra "h" (held "10:30" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "2026-01-31 10:30:00 UTC"))
+      -- A DATE with a time after it is read by the direct path as the date
+      -- written, where main and unstable both read it there; JSONDECODE and
+      -- TODATE, which the wrapper path reads a DATE with, refuse it, as they
+      -- did on unstable. What only one of main and unstable read on the
+      -- direct path is refused on both paths (decided by Claude 2026-12-05,
+      -- pending Meng's review, when main was merged into unstable).
+      it "reads a DATE with a time after it on the direct path only, where main and unstable both read it" \(baseUrl, mgr) -> do
+        let dated d = Aeson.object ["d" Aeson..= str d]
+            reads' =
+              [ ("2026-01-31T10:30:00Z", "2026-01-31")
+              , ("2026-01-31T10:30:00", "2026-01-31")
+              , ("2026-01-31 10:30", "2026-01-31")
+              , ("2026-01-31 10:30:00 UTC", "2026-01-31")
+              , ("2026-01-31T23:30:00-05:00", "2026-01-31")
+              , ("2026-01-31T10:30:00CST", "2026-01-31")
+              , ("2026-01-31 10:30:00 EST", "2026-01-31")
+              , ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31")
+              , ("2026-03-08 02:30:00 America/New_York", "2026-03-08")
+              ]
+            refused =
+              [ "2026-01-31xyz", "2026-01-31 xyz", "2026-01-31T", "2026-01-3110:30"
+              , "2026-01-31 10:30:00 CST", "2026-01-31 10:30 Asia/Singapore"
+              , "2026-01-31T10:30:00+08:00[Asia/Singapore]", "2026-01-31T10:30:00+08"
+              , " 2026-01-31 10:30"
+              ]
+            notRead input d = "Parameter '" <> input <> "': could not read " <> Text.pack (show d) <> " as a DATE"
+        forM_ reads' \(d, answer) -> do
+          call baseUrl mgr "day of" (given [] "d" (str d)) >>= (`shouldCarry` Answers (str answer))
+          call baseUrl mgr "dated day" (given [] "e" (dated d)) >>= (`shouldCarry` Answers (str answer))
+          call baseUrl mgr "day of" (given wrapped "d" (str d)) >>= (`shouldCarry` Refuses (notRead "d" d))
+          call baseUrl mgr "dated day" (given wrapped "e" (dated d))
+            >>= (`shouldCarry` Refuses ("Could not parse date string '" <> d <> "'"))
+        forM_ paths \extra -> forM_ refused \d -> do
+          call baseUrl mgr "day of" (given extra "d" (str d)) >>= (`shouldCarry` Refuses (notRead "d" d))
+          call baseUrl mgr "dated day" (given extra "e" (dated d)) >>= (`shouldCarry` Refuses (notRead "e" d))
       -- A DATETIME with no zone, or with the name of a zone after a space, is
       -- read by the direct path, as main reads it; JSONDECODE, which
       -- the wrapper path reads a field with, refuses it, as it did on unstable,
@@ -8272,6 +8306,9 @@ scalarFormJL4 = Text.unlines
   , "  t IS A TIME"
   , "  w IS A DATETIME"
   , ""
+  , "DECLARE Dated HAS"
+  , "  d IS A DATE"
+  , ""
   , "@export Flag"
   , "GIVEN b IS A BOOLEAN"
   , "      pad IS A MAYBE NUMBER"
@@ -8325,6 +8362,12 @@ scalarFormJL4 = Text.unlines
   , "      pad IS A MAYBE NUMBER"
   , "GIVETH A DATETIME"
   , "`held when` MEANS h's w"
+  , ""
+  , "@export Dated day"
+  , "GIVEN e IS A Dated"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A DATE"
+  , "`dated day` MEANS e's d"
   , ""
   , "@export Total"
   , "GIVEN ns IS A LIST OF NUMBER"

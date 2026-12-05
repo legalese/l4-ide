@@ -119,7 +119,7 @@ For `DECLARE Cover IS ONE OF Basic, Comprehensive HAS level IS A NUMBER`:
   The red team measured `T10:30:00UTC` and `T10:30:00GMT` accepted and `T10:30:00 UTC` (with a space) refused (`Machine.hs:9599-9603`), and `T10:30Z` (no seconds) refused.
   On the branch of legalese/l4-ide#860, not yet on `unstable`, the text `2026-01-31 10:30:00 UTC` (a space for the `T`, and a space before `UTC`, the text `jl4-service` answers with) is read as well; `T10:30:00 UTC` is still refused (`jl4/examples/ok/datetime-text-zones.l4`).
   Since then: #860 reached `unstable` on 2026-12-04, and the sync of `main` into `unstable` brought #779's `JSONDECODE` readers, with which `l4 batch` reads a case.
-  On the sync's branch on 2026-12-05, `l4 batch` read `2026-1-31` and `2026-01-31T00:00:00Z` as a `DATE` and still refused `2026-02-31`.
+  On the sync's branch on 2026-12-05, `l4 batch` read `2026-1-31` as a `DATE` and refused `2026-01-31T00:00:00Z` and `2026-02-31`, with `Could not parse date string '...'. Expected format: YYYY-MM-DD`; #779's reader reads `2026-01-31T00:00:00Z` as a `DATE` on `main`.
   It read a `DATETIME` as `TODATETIME` does, refusing one with no zone and `2026-01-31T10:30:00 UTC`, which #779's reader reads on `main`, until card Z1b (option B, 2026-12-04) is built (`jl4/examples/ok/datetime-text-zones.l4`).
   The rows above are as they were measured before that.
 - **Measured:** on `DATETIME`, `ajv-formats` 3.0.1 accepts `+0800` and a space for the `T`, refuses no zone and refuses the `GMT` suffix; Python `jsonschema` refuses `+0800` and the space (its rows re-measured from the red team's table: the `ajv` columns by me, the `jsonschema` column not re-run).

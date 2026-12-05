@@ -1,8 +1,8 @@
--- JSONDECODE reads a DATE and a TIME in the forms TODATE and TOTIME read, and
--- in the forms jl4-service's direct path read with parsers of its own (assumed,
--- not ruled; review of #779, 2026-11-21); until card Z1b (2026-12-04) is built,
--- a DATETIME only as TODATETIME reads it, the service's answer included. A
--- string with anything else after it is refused. TODATE itself is not changed.
+-- JSONDECODE reads a DATE and a TIME in the forms TODATE and TOTIME read, and in
+-- some forms jl4-service's direct path read with parsers of its own (assumed, not
+-- ruled; review of #779, 2026-11-21); a DATE with a time after it, and, until card
+-- Z1b (2026-12-04) is built, a DATETIME, only as TODATE and TODATETIME read them.
+-- A string with anything else after it is refused. TODATE itself is not changed.
 
 GIVEN s IS A STRING
 GIVETH AN EITHER STRING DATE
@@ -42,3 +42,5 @@ GIVETH AN EITHER STRING STRING
 #EVAL `decode time` "\"10:30:00 xyz\""
 #EVAL `decode datetime` "\"2026-01-31 10:30 Asia/Singapore\""
 #EVAL `decode datetime` "\"2026-01-3110:30\""
+#EVAL `decode date` "\"2026-01-31 10:30:00 EST\""
+#EVAL TODATE "2026-01-31T10:30:00Z"

@@ -4,9 +4,9 @@ Evaluation successful
 jsondecode-temporal-forms.l4:26:1-35:
   RIGHT OF (DATE OF 5, 1, 2026)
 jsondecode-temporal-forms.l4:27:1-47:
-  RIGHT OF (DATE OF 31, 1, 2026)
+  Could not parse date string '2026-01-31T10:30:00Z'. Expected format: YYYY-MM-DD
 jsondecode-temporal-forms.l4:28:1-43:
-  RIGHT OF (DATE OF 31, 1, 2026)
+  Could not parse date string '2026-01-31 10:30'. Expected format: YYYY-MM-DD
 jsondecode-temporal-forms.l4:29:1-30:
   RIGHT OF (TIME OF 1, 5, 0.0)
 jsondecode-temporal-forms.l4:30:1-36:
@@ -37,3 +37,7 @@ jsondecode-temporal-forms.l4:43:1-62:
   Could not parse datetime string '2026-01-31 10:30 Asia/Singapore'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00
 jsondecode-temporal-forms.l4:44:1-46:
   Could not parse datetime string '2026-01-3110:30'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00
+jsondecode-temporal-forms.l4:45:1-50:
+  Could not parse date string '2026-01-31 10:30:00 EST'. Expected format: YYYY-MM-DD
+jsondecode-temporal-forms.l4:46:1-36:
+  NOTHING

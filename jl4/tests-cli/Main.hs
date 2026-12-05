@@ -607,6 +607,10 @@ batchDatetimeMore    = fixtureDir </> "batch-datetime-more.json"
 batchDatetimeService = fixtureDir </> "batch-datetime-service.json"
 batchDatetimeYear99  = fixtureDir </> "batch-datetime-year99.json"
 
+batchDateWithTimeFixture, batchDateWithTimeJson :: FilePath
+batchDateWithTimeFixture = fixtureDir </> "batch-date-with-time.l4"
+batchDateWithTimeJson    = fixtureDir </> "batch-date-with-time.json"
+
 batchEitherInputFixture, batchEitherInputJson :: FilePath
 batchEitherInputFixture = fixtureDir </> "batch-either-input.l4"
 batchEitherInputJson    = fixtureDir </> "batch-either-input.json"
@@ -5025,6 +5029,26 @@ spec bin = do
           offset   `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00Z\"" `isInfixOf`)
           flip mapM_ [abbreviation, afterT] $ \r -> do
             r `shouldSatisfy` ("Could not parse datetime string" `isInfixOf`)
+            r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
+        _ -> expectationFailure "l4 batch did not print the four rows"
+
+    it "reads a DATE and refuses a DATE with a time after it, as TODATE does" $ do
+      -- Rows: "2026-01-31", which is read, then "2026-01-31T10:30:00Z",
+      -- "2026-01-31 10:30:00 EST" and "2026-01-31 10:30", which are not.
+      -- Main's JSONDECODE read the date written; unstable's refused it, and
+      -- so does this one, which l4 batch reads its inputs with (decided by
+      -- Claude 2026-12-05, pending Meng's review, when main was merged in).
+      Output code sout _ <-
+        runL4 bin ["batch", batchDateWithTimeFixture, "--inputs", batchDateWithTimeJson, "--continue-on-error"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      let rows = filter (not . all isSpace) (lines sout)
+      length rows `shouldBe` 4
+      case rows of
+        (plain : withTime) -> do
+          plain `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+          plain `shouldSatisfy` ("2026-01-31" `isInfixOf`)
+          flip mapM_ withTime $ \r -> do
+            r `shouldSatisfy` ("Could not parse date string" `isInfixOf`)
             r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
         _ -> expectationFailure "l4 batch did not print the four rows"
 
