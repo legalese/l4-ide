@@ -2748,6 +2748,38 @@ spec = describe "integration" do
           other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
         callRefused baseUrl mgr "refused-stale-cache"
 
+    -- A deployment in which every @export is refused fails to compile, and its
+    -- stale cache still lists the tool. A call with its inputs wrapped in
+    -- `arguments` was refused for the wrapper, read against the cached inputs,
+    -- where a call it would honour is answered with the failure; now both are
+    -- (decided by Claude 2026-12-05, pending Meng's review). Under
+    -- --lazy-load the deployment is pending, and the refused call compiles it
+    -- to find out.
+    it "answers a call wrapped in arguments to a failed deployment with the failure" do
+      let staleCache meta = meta
+            { metaFunctions = [fs { fsName = "who acted" } | fs <- take 1 meta.metaFunctions]
+            , metaRefusedExports = []
+            }
+      withPendingCachedServiceOf "refused-all-cached" [("big.l4", bigExport)] [("event.l4", eventExport)] staleCache \baseUrl mgr -> do
+        let wrapped = ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int)]]
+            failure called = case wireAt called ["error", "message"] of
+              Right (Aeson.String m) -> Just m
+              _ -> Nothing
+            untilFailed (n :: Int) = do
+              called <- callTool baseUrl mgr "refused-all-cached" [] "who-acted" wrapped
+              if n > 0 && Maybe.isNothing (failure called)
+                then threadDelay 500_000 >> untilFailed (n - 1)
+                else pure called
+        called <- untilFailed 120
+        case failure called of
+          Just m -> do
+            m `shouldSatisfy` Text.isPrefixOf "Deployment failed: "
+            m `shouldSatisfy` Text.isInfixOf eventReason
+          Nothing -> expectationFailure ("Expected the deployment's failure, got " <> show (responseBody called))
+        -- and once it has failed, at once
+        again <- callTool baseUrl mgr "refused-all-cached" [] "who-acted" wrapped
+        failure again `shouldBe` failure called
+
     it "still refuses a deployment in which every @export is refused, with the reasons" do
       withEmptyService \baseUrl mgr -> do
         resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "refused-all"
@@ -7031,12 +7063,20 @@ withPendingServices' storeName deployments act = withStoreDir (Text.unpack store
 withPendingCachedService
   :: Text -> [(FilePath, Text)] -> (DeploymentMetadata -> DeploymentMetadata)
   -> (String -> Manager -> IO a) -> IO a
-withPendingCachedService deployId sources change act = withStoreDir (Text.unpack deployId) \tmpPath -> do
+withPendingCachedService deployId sources = withPendingCachedServiceOf deployId sources sources
+
+-- | 'withPendingCachedService', with the cache made from one set of sources
+-- and another set stored: a bundle this binary does not compile, whose cache
+-- an older binary wrote from what it did compile.
+withPendingCachedServiceOf
+  :: Text -> [(FilePath, Text)] -> [(FilePath, Text)] -> (DeploymentMetadata -> DeploymentMetadata)
+  -> (String -> Manager -> IO a) -> IO a
+withPendingCachedServiceOf deployId cachedFrom sources change act = withStoreDir (Text.unpack deployId) \tmpPath -> do
   let sourceMap = Map.fromList sources
       major = Text.pack (show Version.serviceMajor) <> ".0.0"
   store <- initStore tmpPath
   logger <- newLogger False
-  compiled <- compileBundle logger deployId sourceMap
+  compiled <- compileBundle logger deployId (Map.fromList cachedFrom)
   meta <- case compiled of
     Right (_, m) -> pure (change m) {metaDeploymentVersion = major}
     Left err -> expectationFailure (Text.unpack err) >> fail "did not compile"

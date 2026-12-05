@@ -517,15 +517,38 @@ callFunctionTool vis mScope reqId toolName tasksRequested presumptionBesideArgum
         ]
       let reverseMap = buildPropertyReverseMap params
       -- A refusal is an error RESULT (isError), as every other refusal of a
-      -- call is, and is decided before the deployment is compiled or waited
-      -- for: a call that cannot be honoured is not queued as a task.
+      -- call is, and a call that cannot be honoured is never queued as a task.
+      -- It is decided without waiting for a deployment that is compiling, but
+      -- see below for one that failed or has not been compiled.
       --
       -- The message is the server's own and is sent as written: it names the
       -- rule's inputs as the rule spells them, which the reverse map would
       -- rewrite to the names the tool lists them under (an input called
       -- `presumption?` would be reported as 'presumption').
-      let refuse msg = pure $ evalResultToToolResponse reqId Map.empty
+      --
+      -- A deployment that failed to compile is answered with its failure
+      -- instead, as a call it would have honoured is: the tool, and the inputs
+      -- the refusal reads, come from what it listed before it failed, which may
+      -- be a cache from before a restart, so "`arguments` is not an input of
+      -- this rule" misled a caller about a deployment that serves nothing. One
+      -- not compiled since a restart (--lazy-load) is compiled first to find
+      -- out, so such a refusal starts the compile and may wait for it for up
+      -- to two seconds, as a call it would honour does; one still compiling
+      -- then, or before, is refused as before (decided by Claude 2026-12-05,
+      -- pending Meng's review; review of the sync of main).
+      let refuseNow msg = pure $ evalResultToToolResponse reqId Map.empty
             (Left (Text.Encoding.decodeUtf8 (LBS.toStrict (jsonError msg))))
+          failed err = pure $ jsonRpcError reqId (-32000) ("Deployment failed: " <> err)
+          refuse msg = do
+            registry <- liftIO $ readTVarIO env.deploymentRegistry
+            case Map.lookup (DeploymentId deployId) registry of
+              Just (DeploymentFailed err) -> failed err
+              Just (DeploymentPending _) -> do
+                compiled <- tryCompileWithTimeout (DeploymentId deployId) 2_000_000
+                case compiled of
+                  CompilationError err -> failed err
+                  _ -> refuseNow msg
+              _ -> refuseNow msg
       case (presumptionCollision params, buildMcpCall reverseMap params arguments) of
         _ | presumptionBesideArguments -> refuse presumptionBesideArgumentsMessage
         (Just input, _) -> refuse (presumptionCollisionMessage input)
