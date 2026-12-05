@@ -7088,6 +7088,27 @@ isRecordShaped typeName = \case
   [(_, conName, _)] -> nameToText (TypeCheck.getName conName) == nameToText (TypeCheck.getName typeName)
   _ -> False
 
+-- | Whether JSONENCODE writes a value built with a constructor of this type
+-- (given the constructor's own type) tagged, @{"Injury": {its fields}}@: when
+-- the type is not a record. It is the form 'jsonValueToTagged' reads, so
+-- JSONDECODE gives back what JSONENCODE wrote (card J1, option A, 2026-10-15;
+-- card E1b, option (a), 2026-12-04). A type the entity info does not hold is
+-- written as before, its fields alone (decided by Claude 2026-12-05, pending
+-- Meng's review: no way to reach it was found, a constructor present with its
+-- type absent, so it keeps the old output rather than raising an error).
+writtenTagged :: EntityInfo -> Type' Resolved -> Bool
+writtenTagged entityInfo conType = case resultType conType of
+  Just tyRef
+    | Just (typeName, _) <- Map.lookup (getUnique tyRef) entityInfo ->
+        not (isRecordShaped typeName (constructorsOf entityInfo tyRef))
+  _ -> False
+ where
+  resultType = \case
+    Forall _ _ t -> resultType t
+    Fun _ _ t -> resultType t
+    TyApp _ r _ -> Just r
+    _ -> Nothing
+
 -- | A constructor's type with what its type is given put in place of the
 -- type's parameters: @Holding OF NUMBER@'s constructor @Holding@, of type
 -- @FOR ALL a. amount IS AN a -> Holding OF a@, has a field @amount@ of type
@@ -7543,7 +7564,7 @@ runBuiltin es op mTy = do
             pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
             continueRef field
         ValConstructor conRef fields -> do
-          -- Encode record constructors as JSON objects with field names
+          -- Encode a constructor's fields as a JSON object with their names
           entityInfo <- getEntityInfo
           case Map.lookup (getUnique conRef) entityInfo of
             Nothing ->
@@ -7582,6 +7603,13 @@ runBuiltin es op mTy = do
                         jsonStr <- encodeValueToJson (ValString conName)
                         continueBackward $ ValString jsonStr
                       ((fn, fr):rest) -> do
+                        -- A constructor of a type that is not a record is
+                        -- written tagged, {"Injury": {"days off work": 3}}
+                        -- ('writtenTagged'): an object keyed by the
+                        -- constructor around the object of its fields. A
+                        -- record is its fields alone, {"name": "Alice"}.
+                        when (writtenTagged entityInfo conType) $
+                          pushFrame (JsonEncodeConstructorFrame [] (nameToText (TypeCheck.getName conRef)) [])
                         -- Start frame-based encoding of fields
                         -- The frame stores: accumulated pairs, current field name being encoded, remaining pairs
                         pushFrame (JsonEncodeConstructorFrame [] fn rest)

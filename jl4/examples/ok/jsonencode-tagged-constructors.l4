@@ -1,0 +1,77 @@
+-- JSONENCODE writes a constructor that carries fields, of a type that is not
+-- a record, tagged: {"Injury": {"days off work": 3}}, an object keyed by the
+-- constructor around the object of its fields. A record (a type whose one
+-- constructor is named like it) is its fields alone, and a constructor that
+-- carries no fields is its name. This is the form Meng ruled for the wire
+-- (card J1, option A, 2026-10-15; card E1b, option (a), 2026-12-04), and the
+-- form JSONDECODE reads, so what JSONENCODE writes reads back as the same value.
+
+DECLARE Claim IS ONE OF
+  Injury HAS `days off work` IS A NUMBER
+  Damage HAS amount IS A NUMBER, item IS A STRING
+  Withdrawn
+
+-- one constructor, not named like the type: not a record, so it is tagged
+DECLARE Wrapped IS ONE OF Box HAS inside IS A NUMBER
+
+-- a type that takes a type: tagged as the type is, whatever it is given
+DECLARE Pick a IS ONE OF
+  Skip
+  Take HAS item IS AN a
+
+DECLARE Person HAS
+  name IS A STRING
+  claim IS A Claim
+
+#EVAL JSONENCODE (Injury 3)
+#EVAL JSONENCODE (Damage 100 "car")
+#EVAL JSONENCODE Withdrawn
+#EVAL JSONENCODE (Box 7)
+#EVAL JSONENCODE (Person WITH name IS "Kim", claim IS Injury 3)
+#EVAL JSONENCODE (LIST (Injury 3), Withdrawn, (Damage 5 "bike"))
+#EVAL JSONENCODE (RIGHT (Injury 3))
+
+#ASSERT JSONENCODE (Injury 3) EQUALS "{\"Injury\":{\"days off work\":3}}"
+#ASSERT JSONENCODE (Box 7) EQUALS "{\"Box\":{\"inside\":7}}"
+#ASSERT JSONENCODE (Take 5) EQUALS "{\"Take\":{\"item\":5}}"
+#ASSERT JSONENCODE (Person WITH name IS "Kim", claim IS Withdrawn) EQUALS "{\"name\":\"Kim\",\"claim\":\"Withdrawn\"}"
+
+-- what JSONENCODE writes, JSONDECODE reads back as the same value
+GIVEN c IS A Claim
+GIVETH AN EITHER STRING Claim
+`read back` c MEANS JSONDECODE (JSONENCODE c)
+
+#ASSERT `read back` (Injury 3) EQUALS RIGHT (Injury 3)
+#ASSERT `read back` (Damage 100 "car") EQUALS RIGHT (Damage 100 "car")
+#ASSERT `read back` Withdrawn EQUALS RIGHT Withdrawn
+
+GIVEN w IS A Wrapped
+GIVETH AN EITHER STRING Wrapped
+`read back a box` w MEANS JSONDECODE (JSONENCODE w)
+
+#ASSERT `read back a box` (Box 7) EQUALS RIGHT (Box 7)
+
+GIVEN p IS A Person
+GIVETH AN EITHER STRING Person
+`read back a person` p MEANS JSONDECODE (JSONENCODE p)
+
+#ASSERT `read back a person` (Person WITH name IS "Kim", claim IS Damage 5 "bike") EQUALS RIGHT (Person WITH name IS "Kim", claim IS Damage 5 "bike")
+
+GIVEN cs IS A LIST OF Claim
+GIVETH AN EITHER STRING (LIST OF Claim)
+`read back a list` cs MEANS JSONDECODE (JSONENCODE cs)
+
+#ASSERT `read back a list` (LIST (Injury 3), Withdrawn) EQUALS RIGHT (LIST (Injury 3), Withdrawn)
+
+GIVEN e IS AN EITHER STRING Claim
+GIVETH AN EITHER STRING (EITHER STRING Claim)
+`read back an either` e MEANS JSONDECODE (JSONENCODE e)
+
+#ASSERT `read back an either` (RIGHT (Injury 3)) EQUALS RIGHT (RIGHT (Injury 3))
+
+GIVEN k IS A Pick OF NUMBER
+GIVETH AN EITHER STRING (Pick OF NUMBER)
+`read back a pick` k MEANS JSONDECODE (JSONENCODE k)
+
+#ASSERT `read back a pick` (Take 5) EQUALS RIGHT (Take 5)
+#ASSERT `read back a pick` Skip EQUALS RIGHT Skip
