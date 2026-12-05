@@ -8,6 +8,10 @@
 -- what the user expects when the file is clean, has eval directives,
 -- fails typechecking, or is empty?  Golden-text tests would be brittle
 -- against small wording changes; this suite checks *structure* instead.
+--
+-- The one exception is 'RunConfigSpec', which runs inside the process: it
+-- checks what @l4 run@ asks of the rules where the binary prints nothing that
+-- would show it.
 module Main where
 
 import Control.Applicative ((<|>))
@@ -72,6 +76,8 @@ import qualified Network.Wai as Wai
 import Network.Wai.Handler.Warp (testWithApplication)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import qualified Language.LSP.Protocol.Types as LSP
+
+import qualified RunConfigSpec
 
 ----------------------------------------------------------------------------
 -- Locating the l4 binary
@@ -518,6 +524,21 @@ bilingualFramesFixture = fixtureDir </> "bilingual-frames.l4"
 bilingualFramesRegionFixture :: FilePath
 bilingualFramesRegionFixture = fixtureDir </> "bilingual-frames-region.l4"
 
+-- | Typechecks cleanly; one @#ASSERT@ holds and one evaluates to FALSE.
+assertFailsFixture :: FilePath
+assertFailsFixture = fixtureDir </> "assert-fails.l4"
+
+-- | One @#EVAL@ and one @#EVALTRACE@ over the same call: the "Trace:" section
+-- of @l4 run@ must show a trace under the second and say none was captured
+-- under the first.
+runEvalTraceFixture :: FilePath
+runEvalTraceFixture = fixtureDir </> "run-evaltrace.l4"
+
+-- | Imports 'runEvalTraceFixture' and has an @#EVALTRACE@ of its own: @l4 run@
+-- shows and keeps the trace of the second only.
+runEvalTraceImporterFixture :: FilePath
+runEvalTraceImporterFixture = fixtureDir </> "run-evaltrace-importer.l4"
+
 cleanFixture, evalFixture, errorFixture, garbageFixture :: FilePath
 cleanFixture   = fixtureDir </> "clean.l4"
 evalFixture    = fixtureDir </> "eval.l4"
@@ -803,7 +824,9 @@ main = do
       putStrLn ("Missing fixture: " ++ fp)
       putStrLn "Run this suite from the repository root (jl4/ is the working directory)."
       exitFailure
-  hspec (spec bin)
+  hspec do
+    spec bin
+    RunConfigSpec.spec
   where
     for_ xs f = mapM_ f xs
 
@@ -937,8 +960,135 @@ spec bin = do
           other -> expectationFailure ("Expected an error string, got " ++ show other)
         other -> expectationFailure ("Expected one result, got " ++ show other)
 
+    -- Ruled by Meng 2026-09-29: an #ASSERT that evaluates cleanly to FALSE is a
+    -- failed test, and fails the run. Without this, no script or CI job could
+    -- catch a failing assertion by exit status.
+    it "fails the run when an #ASSERT evaluates to false" $ do
+      Output code sout _ <- runL4 bin ["run", assertFailsFixture]
+      code `shouldBe` ExitFailure 1
+      sout `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
+      sout `shouldSatisfy` ("assertion failed" `isInfixOf`)
+
+    it "returns ok=false in JSON when an #ASSERT evaluates to false" $ do
+      env <- jsonEnvelope bin ["run", assertFailsFixture, "--json"]
+      objField env "ok" `shouldBe` Just (Bool False)
+      case objField env "results" of
+        Just (Array v) -> map (`objField` "value") (toList v) `shouldBe` [Just (Bool True), Just (Bool False)]
+        other          -> expectationFailure ("Expected results array, got " ++ show other)
+
+    it "still typechecks the failing fixture — l4 check succeeds on it" $
+      expectOk bin ["check", assertFailsFixture] "Check succeeded."
+
     it "falls through from a bare positional argument (backward-compat)" $
       expectOk bin [cleanFixture] "Checking succeeded."
+
+  -- The "Trace:" section of `l4 run`. `--trace full` is the default, and its
+  -- help says it is "for #EVALTRACE", yet for a long time the policy behind
+  -- `l4 run` collected no trace at all, so even an #EVALTRACE printed the
+  -- placeholder that tells you to add an #EVALTRACE.
+  describe "l4 run --trace" $ do
+    let placeholder = "(no trace captured; add #EVALTRACE to the directive)"
+        -- one Text per directive: everything from one "Evaluation[" to the next
+        directiveBlocks sout = drop 1 (T.splitOn "Evaluation[" (T.pack sout))
+        withBlocks args k = do
+          Output code sout serr <- runL4 bin args
+          unless (code == ExitSuccess) $
+            expectationFailure ("Expected success, got " ++ show code
+              ++ "\n--- stdout ---\n" ++ sout ++ "\n--- stderr ---\n" ++ serr)
+          case directiveBlocks sout of
+            [plainBlock, traceBlock] -> k plainBlock traceBlock
+            other -> expectationFailure
+              ("Expected two Evaluation blocks, got " ++ show (length other)
+                ++ "\n--- stdout ---\n" ++ sout)
+
+    it "shows an #EVALTRACE directive's trace by default, and leaves a plain #EVAL's placeholder alone" $
+      withBlocks ["run", runEvalTraceFixture] \plainBlock traceBlock -> do
+        -- the #EVAL: unchanged, placeholder included
+        plainBlock `shouldSatisfy` ("Trace:" `T.isInfixOf`)
+        plainBlock `shouldSatisfy` (T.pack placeholder `T.isInfixOf`)
+        -- the #EVALTRACE: the trace itself, in the layout the goldens use
+        traceBlock `shouldSatisfy` ("Trace:" `T.isInfixOf`)
+        traceBlock `shouldNotSatisfy` (T.pack placeholder `T.isInfixOf`)
+        traceBlock `shouldSatisfy` ("┌ doubleNot OF TRUE" `T.isInfixOf`)
+
+    it "`--trace full` says the same as the default" $ do
+      Output _ dflt _ <- runL4 bin ["run", runEvalTraceFixture]
+      Output _ full _ <- runL4 bin ["run", "--trace", "full", runEvalTraceFixture]
+      full `shouldBe` dflt
+
+    it "`--trace none` prints no Trace: section for either directive" $
+      withBlocks ["run", "--trace", "none", runEvalTraceFixture] \plainBlock traceBlock -> do
+        plainBlock `shouldNotSatisfy` ("Trace:" `T.isInfixOf`)
+        traceBlock `shouldNotSatisfy` ("Trace:" `T.isInfixOf`)
+        traceBlock `shouldNotSatisfy` ("┌" `T.isInfixOf`)
+
+    it "still reports both directives in --json" $ do
+      env <- jsonEnvelope bin ["run", runEvalTraceFixture, "--json"]
+      objField env "ok" `shouldBe` Just (Bool True)
+      case objField env "results" of
+        Just (Array v) -> length v `shouldBe` 2
+        other          -> expectationFailure ("Expected results array, got " ++ show other)
+
+    -- The trace is printed once, under Trace: on stdout. In the editor a
+    -- directive's diagnostic carries its trace after its result (a line of
+    -- ─────, then the trace), and `l4 run` writes the diagnostics to stderr and
+    -- into the JSON "diagnostics": there they carry the result alone. Printed
+    -- in both places, a trace of 1,000 calls was 10 MB on each stream.
+    it "prints the trace once: on stdout, not again in the diagnostics on stderr" $ do
+      Output code sout serr <- runL4 bin ["run", runEvalTraceFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+      -- the diagnostics are still there, with the result; only the trace is not
+      serr `shouldSatisfy` ("DiagnosticSeverity_Information" `isInfixOf`)
+      serr `shouldNotSatisfy` ("─────" `isInfixOf`)
+      serr `shouldNotSatisfy` ("doubleNot OF" `isInfixOf`)
+
+    -- `l4 run` shows the directives of the file it is given and of no other
+    -- module, so it asks the rules for a trace of that file alone
+    -- ('traceOnlyIn'). What pins what:
+    --   * TraceScopeSpec (jl4-lsp-test) sets the field itself and asks whether
+    --     the imported module's directive HAS a trace: the rules honour it.
+    --   * RunConfigSpec (this suite, inside the process) runs the rules under
+    --     the config `l4 run` builds: `l4 run` asks. A trace collected for an
+    --     imported module costs time and memory but changes no output, so no
+    --     example that runs the binary can see it.
+    --   * This example: an importing file still shows its own trace and
+    --     nothing of the module it imports. Were `l4 run` to name its entry
+    --     file wrongly, its own trace would be the one that went missing.
+    it "shows the entry file's #EVALTRACE, and nothing of the module it imports" $ do
+      Output code sout _ <- runL4 bin ["run", runEvalTraceImporterFixture]
+      code `shouldBe` ExitSuccess
+      T.count "Evaluation[" (T.pack sout) `shouldBe` 1
+      sout `shouldSatisfy` ("┌ doubleNot OF FALSE" `isInfixOf`)
+      sout `shouldNotSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+
+    -- The entry file is named to the rules by the path as given, so a path must
+    -- find its own trace however it is spelled. Every other call in this suite
+    -- passes a path relative to the package directory with a directory in it
+    -- (`fixtureDir` is relative). These two are the other spellings: a bare
+    -- file name, run from inside the fixture directory (the root directory is
+    -- then "."), and an absolute path.
+    it "shows the trace of a file given by a bare file name" $ do
+      Output code sout _ <- runL4In (Just fixtureDir) Nothing bin ["run", "run-evaltrace.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+
+    it "shows the trace of a file given by an absolute path" $ do
+      absFile <- makeAbsolute runEvalTraceFixture
+      Output code sout _ <- runL4 bin ["run", absFile]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+
+    it "`--json` keeps the trace out of its diagnostics" $ do
+      env <- jsonEnvelope bin ["run", runEvalTraceFixture, "--json"]
+      case objField env "diagnostics" of
+        Just (Array v) -> do
+          let diags = [t | String t <- toList v]
+          -- the diagnostics are still there; only the trace is not
+          length diags `shouldSatisfy` (> 0)
+          diags `shouldSatisfy` any ("DiagnosticSeverity_Information" `T.isInfixOf`)
+          diags `shouldNotSatisfy` any ("─────" `T.isInfixOf`)
+        other -> expectationFailure ("Expected diagnostics array, got " ++ show other)
 
   describe "l4 check" $ do
     it "succeeds on a clean file" $
@@ -1237,12 +1387,17 @@ spec bin = do
       expectOk bin ["run", warningImportEntry] "Checking succeeded."
 
     -- A failed #ASSERT is published as an Error diagnostic of the evaluator's
-    -- own. It is a verdict about the rules, not a fault in the file, so it must
-    -- not become one now that every Error in the closure counts; the plain-text
-    -- case is "leaves a clean FALSE #ASSERT at exit 0" under `l4 run`.
-    it "still reports ok=true in JSON for a failed #ASSERT" $ do
+    -- own, which the closure's Error check leaves out. It fails the run
+    -- (ruled by Meng 2026-09-29) through the directive results instead
+    -- ('L4.Cli.Run.evalDirectiveFailsRun'), and every directive is still
+    -- reported; the plain-text case is "fails the run on a clean FALSE
+    -- #ASSERT" under `l4 run`.
+    it "reports ok=false in JSON for a failed #ASSERT, with every result" $ do
       env <- jsonEnvelope bin ["run", fixtureDir </> "assert-clean.l4", "--json"]
-      objField env "ok" `shouldBe` Just (Bool True)
+      objField env "ok" `shouldBe` Just (Bool False)
+      case objField env "results" of
+        Just (Array v) -> v `shouldSatisfy` (not . null)
+        other          -> expectationFailure ("Expected results array, got " ++ show other)
 
   -- Not a ring, but the same blind spot: the entry file typechecks against the
   -- modules it imports, and an error INSIDE one of them, or an IMPORT that
@@ -1602,10 +1757,12 @@ spec bin = do
           at "10" `shouldSatisfy` ("assertion failed" `T.isInfixOf`)
         other -> expectationFailure ("Expected a diagnostics array, got " ++ show other)
 
-    -- The other side of the line: a clean FALSE is a verdict, not a crash.
-    it "leaves a clean FALSE #ASSERT at exit 0, reported as failed" $ do
+    -- The other side of the line: a clean FALSE is a verdict, not a crash. It
+    -- still fails the run, as a failed test (ruled by Meng 2026-09-29), but it
+    -- is reported as failed, not as an assertion that could not be evaluated.
+    it "fails the run on a clean FALSE #ASSERT, reported as failed" $ do
       Output code sout _ <- runL4 bin ["run", assertCleanFixture]
-      code `shouldBe` ExitSuccess
+      code `shouldBe` ExitFailure 1
       sout `shouldSatisfy` ("assertion failed" `isInfixOf`)
       sout `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
       sout `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
@@ -1763,8 +1920,9 @@ spec bin = do
 
   -- A REFUSE that a directive reaches stops that directive, which reports the
   -- refusal and its reason. A refusal is an answer the program gives, not a
-  -- failure of the run, so the run exits 0, as it does for a failed #ASSERT;
-  -- an #ASSERT that RAISES still exits 1, and the two must not be conflated.
+  -- failure of the run, so the run exits 0. A failed #ASSERT exits 1 (a test
+  -- that fails fails the run), and so does an #ASSERT that RAISES; a refusal
+  -- must not be conflated with either.
   describe "l4 run on a directive that refuses" $ do
     let refuseEvalFixture = fixtureDir </> "refuse-eval.l4"
         refuseAssertFixture = fixtureDir </> "refuse-assert.l4"
@@ -1874,10 +2032,11 @@ spec bin = do
           at "9" `shouldSatisfy` ("expected the refusal \"some other reason\"" `T.isInfixOf`)
         other -> expectationFailure ("Expected a diagnostics array, got " ++ show other)
 
-    -- A failed #ASSERT REFUSED is a verdict, as a clean FALSE #ASSERT is.
-    it "leaves a failed #ASSERT REFUSED at exit 0, with what failed and why" $ do
+    -- A failed #ASSERT REFUSED is a verdict, as a clean FALSE #ASSERT is, and
+    -- fails the run as one does (ruled by Meng 2026-09-29).
+    it "fails the run on a failed #ASSERT REFUSED, with what failed and why" $ do
       Output code sout _ <- runL4 bin ["run", fixtureDir </> "assert-refused-fails.l4"]
-      code `shouldBe` ExitSuccess
+      code `shouldBe` ExitFailure 1
       sout `shouldSatisfy` ("assertion failed: expected a refusal, but the expression produced a value" `isInfixOf`)
       sout `shouldSatisfy`
         ("assertion failed: expected the refusal \"some other reason\", got \"this case is not modelled\"" `isInfixOf`)

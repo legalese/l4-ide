@@ -143,20 +143,87 @@ Result:
   20
 
 
+Trace:
+  (no trace captured; add #EVALTRACE to the directive)
+
+
 Evaluation[2] @ late-fee.l4:28:1-39
 
 Result:
   50
+
+
+Trace:
+  (no trace captured; add #EVALTRACE to the directive)
 ```
 
-Each `Evaluation[n]` block shows the result of one `#EVAL`, in file order. Results go to standard output; errors and warnings go to standard error.
+Each `Evaluation[n]` block shows the result of one `#EVAL` (or `#EVALTRACE`), in file order. The `Trace:` line under each result is explained below, in "Seeing how an answer was reached". Results go to standard output; errors and warnings go to standard error.
 
-`l4 run` fails when the file, or a file it imports, has an error, or when a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero. The other directives still show their results. Warnings, and an `#ASSERT` that comes out false, don't make it fail.
+`l4 run` fails, with a non-zero exit code, when:
+
+- the file, or a file it imports, has an error;
+- a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero;
+- an `#ASSERT` comes out false.
+
+The other directives still show their results.
+Warnings don't make it fail, and neither does an `#ASSERT` the rules decline to answer with `REFUSE`.
 An `@export` that cannot be published, such as one that takes a function, is a warning, so it doesn't make it fail either.
 
 If a `FETCH` or `POST` can't reach its server, `l4 run` fails and shows no results for any directive in the file. To see the other results, move the directives that make requests to a file of their own.
 
 As a convenience, `l4 late-fee.l4` (no subcommand) is shorthand for `l4 run late-fee.l4`.
+
+### Seeing how an answer was reached
+
+Under each result, `l4 run` prints a `Trace:` line.
+For an `#EVAL` it says `(no trace captured; add #EVALTRACE to the directive)`: an `#EVAL` gives the answer only.
+
+To see the steps behind an answer, write `#EVALTRACE` instead of `#EVAL`.
+Add this line to the end of `late-fee.l4`:
+
+```l4
+#EVALTRACE `late fee` `a slightly late invoice`
+```
+
+Run the file again.
+A third block appears, and its `Trace:` now shows the working.
+It is about 40 lines long; here it is shortened to its main steps:
+
+```
+Evaluation[3] @ late-fee.l4:29:1-48
+
+Result:
+  20
+
+
+Trace:
+  ┌ `late fee` OF `a slightly late invoice`
+  …
+  ├ IF ((invoice's `days overdue`) AT MOST 0) THEN 0 ELSE (IF ((invoice's `days overdue`) AT MOST 30) THEN ((invoice's amount) TIMES 0.02) ELSE ((invoice's amount) TIMES 0.05))
+  …
+  │└ FALSE
+  ├ IF ((invoice's `days overdue`) AT MOST 30) THEN ((invoice's amount) TIMES 0.02) ELSE ((invoice's amount) TIMES 0.05)
+  …
+  │└ TRUE
+  ├ (invoice's amount) TIMES 0.02
+  …
+  └ 20
+```
+
+The first line is what you asked, and the last line, `└ 20`, is the answer.
+Each line starting with `├` is one step: the rule checks whether the invoice is overdue at all (`FALSE`: it is 12 days late), then whether it is 30 days late or less (`TRUE`), and then multiplies the amount by `0.02`.
+In the full trace you will also see lines such as `<function>` and `CONSIDER Invoice`: that is L4 looking up a rule and reading a field of the invoice, and you can skip them.
+[What `#EVALTRACE` shows](../../reference/syntax/README.md#what-evaltrace-shows) explains traces in more detail.
+
+A long trace takes time and memory to build.
+To leave the traces out, add `--trace none`:
+
+```bash
+l4 run --trace none late-fee.l4
+```
+
+`--json` (below) never includes traces.
+To see the steps as a diagram, use `l4 trace`, described further down.
 
 ### Machine-readable output
 
@@ -173,7 +240,8 @@ l4 run late-fee.l4 --json
   "diagnostics": ["..."],
   "results": [
     { "kind": "value", "range": "late-fee.l4:27:1-43", "value": "20" },
-    { "kind": "value", "range": "late-fee.l4:28:1-39", "value": "50" }
+    { "kind": "value", "range": "late-fee.l4:28:1-39", "value": "50" },
+    { "kind": "value", "range": "late-fee.l4:29:1-48", "value": "20" }
   ]
 }
 ```
@@ -462,7 +530,9 @@ A cases file or a rules file that does not exist ends the command with the opera
 
 ### `l4 trace` and `l4 state-graph` — visualization
 
-- `l4 trace myfile.l4` renders every `#EVALTRACE` in the file as GraphViz DOT (`--format dot|png|svg`, `-o DIR` for image output; PNG/SVG need GraphViz installed).
+- `l4 trace myfile.l4` draws every `#EVALTRACE` in the file as a diagram, where `l4 run` prints it as text.
+  It prints a description of the diagram in GraphViz DOT: GraphViz is a free diagram-drawing program, and DOT is its text format.
+  `--format dot|png|svg` chooses the output and `-o DIR` writes one file per `#EVALTRACE` into a directory; PNG and SVG pictures need GraphViz installed.
   If a trace cannot be built (an internal error), its graph says `trace unavailable` and the command exits with status 1.
 - `l4 state-graph myfile.l4` extracts the state transition graph of regulative rules (`PARTY ... MUST ...`) as GraphViz DOT.
 

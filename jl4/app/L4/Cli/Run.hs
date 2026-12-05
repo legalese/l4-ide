@@ -7,6 +7,7 @@ module L4.Cli.Run
   ( RunOptions(..)
   , runOptionsParser
   , runCmd
+  , runEvalConfig
   ) where
 
 import Base (for_)
@@ -17,13 +18,13 @@ import qualified Data.Aeson.Key as Key
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Options.Applicative
 import System.Exit (exitFailure, exitSuccess)
-import System.IO (stderr)
+import System.IO (stderr, stdout)
 
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
-import L4.EvaluateLazy (EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyAssertionOutcome, prettyEvalException)
+import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyAssertionOutcome, prettyEvalException)
 import L4.Parser.SrcSpan (prettySrcRange)
 
 import L4.Cli.Common
@@ -49,7 +50,7 @@ runOptionsParser = RunOptions
         <> metavar "MODE"
         <> value TraceTextFull
         <> showDefaultWith renderTraceTextMode
-        <> help "Trace text mode for #EVALTRACE: none | full"
+        <> help "Show the trace of each #EVALTRACE directive in the text output: none | full (--json output carries no trace)"
         )
   <*> fixedNowParser
 
@@ -57,9 +58,19 @@ runOptionsParser = RunOptions
 -- Entry point
 ----------------------------------------------------------------------------
 
+-- | The config @l4 run@ evaluates under. A trace is collected only to be
+-- printed, and only by the text output: 'evalResultToJson' carries none, and
+-- collecting one under --json would cost time and memory for a value that is
+-- dropped. So --json asks for none.
+runEvalConfig :: RunOptions -> IO EvalConfig
+runEvalConfig opts =
+  makeRunEvalConfig traceMode opts.runFixedNow opts.runFile
+ where
+  traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
+
 runCmd :: RunOptions -> IO ()
 runCmd opts = do
-  evalConfig <- makeEvalConfig opts.runFixedNow
+  evalConfig <- runEvalConfig opts
   (errs, diags, (mTc, mEval)) <- runOneshotWithDiagnostics evalConfig opts.runFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
@@ -81,30 +92,19 @@ runCmd opts = do
       -- diagnostics via the logger, so a file with passing `#EVAL`s still
       -- produces non-empty `errs` — treating that as failure would be a
       -- false positive. A directive that crashed during evaluation
-      -- (e.g. a CONSIDER hole) is a real failure, though. So is an #ASSERT
-      -- whose expression RAISED: it did not evaluate cleanly, and it was
-      -- exiting 0 only because the exception was hidden inside
-      -- @Assertion False@. A clean @Assertion Fails@ stays exit 0, and so does
-      -- an @Assertion (FailsBecause _)@, a failed @#ASSERT REFUSED@.
-      --
-      -- A REFUSAL is not a crash. The model declined to answer and said why:
-      -- that is a determinate outcome of the program, so @l4 run@ exits 0.
-      -- (Errors keep exit 1; the two must not be conflated, which is the whole
-      -- point of REFUSE.)
-      evalOk = all
-        (\r -> case r.result of
-          Reduction (ReducedErrored _) -> False
-          Assertion (Errored _)        -> False
-          _                            -> True)
-        evalResults
+      -- (e.g. a CONSIDER hole) is a real failure, though (ruled by Meng
+      -- 2026-08-01). So is a FAILED #ASSERT (ruled by Meng 2026-09-29): an
+      -- assertion is a test, and a test runner that exits 0 on a failing test
+      -- cannot gate anything. See 'evalDirectiveFailsRun' for which outcomes
+      -- count; a REFUSED assertion and every other #EVAL value do not.
+      evalFailed = any evalDirectiveFailsRun evalResults
       -- A module the file imports can be broken while the file's own typecheck
       -- still reports success (a module on a ring of imports has no typecheck, so
       -- its importer is checked without it), so also require that no blocking Error diagnostic was published
       -- anywhere in the import closure. 'hasBlockingError' leaves out the
-      -- evaluator's own diagnostics (source "eval"), so a failed #ASSERT, which
-      -- is published as one at Error severity, still exits 0; a directive that
-      -- crashed is what 'evalOk' is for.
-      overallOk = typecheckOk && evalOk && not (hasBlockingError diags)
+      -- evaluator's own diagnostics (source "eval"), so #EVAL and #ASSERT
+      -- outcomes reach the exit code only through 'evalFailed' above.
+      overallOk = typecheckOk && not evalFailed && not (hasBlockingError diags)
 
   if opts.runJsonOut
     then do
@@ -117,9 +117,11 @@ runCmd opts = do
       if overallOk then exitSuccess else exitFailure
     else do
       -- Plain text: diagnostics first (stderr), then eval results (stdout).
+      -- A result can be long (a trace), so it is written as 'putDiagnostics'
+      -- writes, and keeps every CR LF on Windows.
       putDiagnostics errs
       for_ (zip [1 :: Int ..] evalResults) \(idx, r) ->
-        Text.putStrLn (renderEvalOutput opts.runTrace idx r <> "\n")
+        hPutLines stdout [renderEvalOutput opts.runTrace idx r <> "\n"]
       if overallOk
         then do
           -- Only say "success" when there are no eval results, so output
@@ -134,6 +136,29 @@ runCmd opts = do
                  Text.hPutStrLn stderr "Run failed (file may be empty, unparseable, or not found)"
             _ -> pure ()
           exitFailure
+
+-- | Does this directive fail @l4 run@ (see 'runCmd')? It does if it crashed
+-- during evaluation, or if it is an @#ASSERT@ that evaluated to false. A value,
+-- a refusal, and a satisfied assertion do not.
+evalDirectiveFailsRun :: EvalDirectiveResult -> Bool
+evalDirectiveFailsRun r = case r.result of
+  Reduction (ReducedErrored _) -> True
+  Reduction (Reduced _)        -> False
+  -- A REFUSAL is not a crash. The model declined to answer and said why: that
+  -- is a determinate outcome of the program, so @l4 run@ exits 0. (Errors keep
+  -- exit 1; the two must not be conflated, which is the whole point of REFUSE.)
+  Reduction (ReducedRefused _) -> False
+  -- An assertion whose expression RAISED did not evaluate cleanly: it is the
+  -- same crash as a raising #EVAL.
+  Assertion (Errored _)      -> True
+  -- A refused assertion is neither true nor false: the model declined to
+  -- answer, which is a designed outcome, as for a refusing #EVAL above.
+  Assertion (Refused _)      -> False
+  Assertion Holds            -> False
+  -- A clean false is a failed test (ruled by Meng 2026-09-29), and so is a
+  -- failed @#ASSERT REFUSED@.
+  Assertion Fails            -> True
+  Assertion (FailsBecause _) -> True
 
 ----------------------------------------------------------------------------
 -- JSON shape

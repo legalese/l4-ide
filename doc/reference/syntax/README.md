@@ -213,7 +213,7 @@ An `#ASSERT` has one of four outcomes:
 | When the expression…                                                                                         | It prints                                          | The editor shows           | `l4 run` exit code | In `l4 run --json`                                 |
 | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | -------------------------- | ------------------ | -------------------------------------------------- |
 | is TRUE                                                                                                      | `assertion satisfied`                              | information                | not affected       | `"value": true`                                    |
-| is FALSE                                                                                                     | `assertion failed`                                 | an error                   | not affected       | `"value": false`                                   |
+| is FALSE                                                                                                     | `assertion failed`                                 | an error                   | non-zero           | `"value": false`                                   |
 | cannot be evaluated: a division by zero, a `CONSIDER` with no matching branch, a term that is only `ASSUME`d | `assertion could not be evaluated:` and the reason | an error, with the reason  | non-zero           | `"value": null`, with the reason under `"error"`   |
 | reaches a `REFUSE`: the rules decline to answer                                                              | `assertion refused:` and the reason                | a warning, with the reason | not affected       | `"value": null`, with the reason under `"refused"` |
 
@@ -222,9 +222,75 @@ In `--json` the result's `"kind"` is `"assertion"` in all four.
 An assertion that cannot be evaluated is not a verdict, so `#ASSERT P` and `#ASSERT NOT P` then report the same thing. Asserting an `ASSUME`d `BOOLEAN` directly, as in `#ASSERT b`, is one such case: `b` has no value to check.
 [Testing your rules](../../tutorials/getting-started/testing-your-rules.md#what-an-error-looks-like) shows an example.
 
-A refused assertion is not a verdict either, and `l4 run` still exits `0`, so a CI job that looks for failures looks for `assertion refused` as well as `assertion failed`.
+A refused assertion is not a verdict either. Unlike a failed one, it leaves `l4 run` at exit code `0`, so a CI job that checks the exit code should also look for `assertion refused`.
 
 To assert that an expression refuses, use `#ASSERT REFUSED`; [Testing a refusal](../control-flow/REFUSE.md#testing-a-refusal-assert-refused) lists what it reports.
+
+### What `#EVALTRACE` shows
+
+`#EVALTRACE` gives the same answer as `#EVAL`, and also keeps the steps that led to it.
+
+```l4
+-- #EVALTRACE shows the steps behind an answer, not only the answer.
+
+GIVEN age IS A NUMBER
+      `is a resident` IS A BOOLEAN
+GIVETH A BOOLEAN
+`may apply` MEANS age >= 18 AND `is a resident`
+
+#EVAL      `may apply` 25 TRUE
+#EVALTRACE `may apply` 25 TRUE
+```
+
+Both directives give `TRUE`.
+Only the `#EVALTRACE` also keeps its working, which `l4 run` prints under `Trace:` beneath the result:
+
+```
+Evaluation[2] @ evaltrace-example.l4:9:1-31
+
+Result:
+  TRUE
+
+
+Trace:
+  ┌ `may apply` OF 25, TRUE
+  │┌ `may apply`
+  │└ <function>
+  ├ age AT LEAST 18 AND `is a resident`
+  │┌ age AT LEAST 18
+  │└ TRUE
+  ├ IF a THEN b ELSE FALSE
+  │┌ a
+  │└ TRUE
+  ├ b
+  └ TRUE
+```
+
+Read it from the top:
+
+- The first line is what was asked.
+- Each line starting with `├` is one step towards the answer.
+- The indented lines under a step are the smaller questions that step had to answer first.
+- The last line, `└ TRUE`, is the answer.
+
+Some lines are L4's own working, not yours:
+
+- `<function>` means a rule was looked up by its name.
+- `IF a THEN b ELSE FALSE` is how L4 works out an `AND`: `a` is the left side, `b` the right side, and if `a` is not true the answer is `FALSE`.
+
+`l4 run FILE` prints the trace of every `#EVALTRACE` in the file.
+`l4 trace FILE` draws the same traces as diagrams; see [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md).
+
+Good to know:
+
+- A plain `#EVAL` keeps no trace. Its `Trace:` line says `(no trace captured; add #EVALTRACE to the directive)`. Change `#EVAL` to `#EVALTRACE` to see the steps.
+- `l4 run --trace none` leaves the traces out. `l4 run --json` never includes them.
+- `l4 run` shows the traces of the file you give it, not of the files it imports.
+- A trace grows with the work done. A rule that calls itself 100 times gives a trace of about 1,000 lines.
+- A very long trace is cut short. Each part left out shows as the line `• "… trace truncated (exceeded maximum display size)"`, so that line can appear many times.
+- A long trace takes time and memory to build: a rule that calls itself 100,000 times needs about 1.3 GB with its trace, and 0.2 GB without. If a run is slow, use `--trace none`.
+
+**Example:** [evaltrace-example.l4](evaltrace-example.l4)
 
 ## Sections
 

@@ -119,7 +119,7 @@ GIVEN n IS A NUMBER
 A case the encoding leaves out is not `FALSE`, not zero and not a default: write `REFUSE "reason"`, which declines to answer and gives the reason, and stands wherever a value of any type can.
 The reason is a string literal, written as a reader should see it; give it a definition of its own, named for what is not encoded, and use that name where the rule needs it.
 A refusal cannot be caught: whatever needs its value refuses with the same reason, `NOT`, `IF` and `CONSIDER` on it included, while `AND` and `OR` stay lazy and left to right, so `FALSE AND` a refusal is `FALSE`.
-`l4 run` exits 0 on an `#ASSERT` that refuses and prints `assertion refused:`, so a check that looks for `assertion failed` looks for `assertion refused` too.
+A failed `#ASSERT` makes `l4 run` exit 1, but an `#ASSERT` that refuses prints `assertion refused:` and leaves the exit code at 0, so a check that relies on the exit code also looks for `assertion refused`.
 Every query planner declines a rule that may reach a `REFUSE`, through any rule it uses, in its own file or an imported one, whether or not the inputs reach it: such a rule gets no questionnaire.
 The reference is `doc/reference/control-flow/REFUSE.md`.
 
@@ -211,6 +211,12 @@ l4 run path/to/file.l4 --json
 # From a Haskell checkout (no installed binary, needs legalese/l4-ide repo)
 cabal run l4 -- run path/to/file.l4
 ```
+
+`l4 run` exits 1 when the file has a type error, when an `#ASSERT` fails, or
+when a directive can't be evaluated; with `--json`, `"ok"` is then `false`.
+An `#ASSERT` that refuses (`assertion refused:`) leaves the exit code at 0, so
+look for that text too. `#EVALTRACE` prints its steps under `Trace:`;
+`--trace none` leaves them out.
 
 If `l4` isn't on your PATH and you're running inside VS Code, open the
 L4 sidebar menu and pick **Install L4 CLI**. A shell-wrapper is
