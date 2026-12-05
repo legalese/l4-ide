@@ -535,8 +535,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- Unbounded layout a plain `vcat` inside one flattens to nothing, which
     -- printed `b AND (diff WITH p IS bq IS x GREATER THAN 5)`: the second
     -- argument's name fused to the first one's value, parse/unexpected-AND at
-    -- the AND. Outside a group the text is the same as before. Decided by
-    -- Claude 2026-12-04, pending Meng's review.
+    -- the AND. Outside a group the text is the same as before.
     AppNamed   _ n namedExpr _ ->
           printWithLayout n
       <+> "WITH"
@@ -556,8 +555,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- `vcatHard`, not `vcat`: an AND or OR chain ('prettyConj') is a `group`,
     -- and under the Unbounded layout a plain `vcat` inside one flattens to
     -- nothing, which printed `b AND (BRANCHIF x GREATER THAN 1 THEN
-    -- TRUEOTHERWISE FALSE)` for a BRANCH operand. Decided by Claude 2026-12-04,
-    -- pending Meng's review.
+    -- TRUEOTHERWISE FALSE)` for a BRANCH operand.
     MultiWayIf _ conds o ->
       hang 2 $ vcatHard $
         [ "BRANCH" ]
@@ -600,8 +598,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- ...`) has to indent from where LET actually sits and not from the
     -- enclosing statement, and a plain `vcat` or `vsep` inside a `group` (an
     -- AND or OR chain opens one) flattens to nothing under the Unbounded
-    -- layout, which printed `LET  y BE xIN  y`. Decided by Claude 2026-12-04,
-    -- pending Meng's review.
+    -- layout, which printed `LET  y BE xIN  y`.
     LetIn _ decls e1 ->
       align $ vcatHard
         [ "LET"
@@ -748,7 +745,6 @@ prettyObligation
 -- another, or the arm of a BRANCH. Printed at the enclosing column they did not
 -- parse. An obligation that starts its line prints as before; one that does not
 -- changes in indentation, which shows in the text `#EVAL` prints for it.
--- Decided by Claude 2026-12-04, pending Meng's review.
 prettyObligation p a t f l =
   align $ vcatHard $
     [ "PARTY" <+> printWithLayout p
