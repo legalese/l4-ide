@@ -1,1 +1,60 @@
-schema refused: h.o: the type Optional takes type arguments, and none of L4's JSON readers reads such a type correctly, so no schema is written for it
+{
+    "$defs": {
+        "Holder": {
+            "properties": {
+                "n": {
+                    "type": "number"
+                },
+                "o": {
+                    "$ref": "#/$defs/Optional OF NUMBER"
+                }
+            },
+            "required": [
+                "o",
+                "n"
+            ],
+            "type": "object"
+        },
+        "Optional OF NUMBER": {
+            "oneOf": [
+                {
+                    "enum": [
+                        "Absent"
+                    ],
+                    "type": "string"
+                },
+                {
+                    "properties": {
+                        "Present": {
+                            "properties": {
+                                "value": {
+                                    "type": "number"
+                                }
+                            },
+                            "required": [
+                                "value"
+                            ],
+                            "type": "object"
+                        }
+                    },
+                    "required": [
+                        "Present"
+                    ],
+                    "type": "object"
+                }
+            ]
+        }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "reads a holder",
+    "properties": {
+        "h": {
+            "$ref": "#/$defs/Holder"
+        }
+    },
+    "required": [
+        "h"
+    ],
+    "title": "f",
+    "type": "object"
+}

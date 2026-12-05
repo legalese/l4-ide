@@ -37,6 +37,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [Module not found](#module-not-found)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
+- [A folder in front of a module name](#import-folder-ignored)
 - [Import cycle](#import-cycle)
 - [An imported module has errors](#import-module-has-errors)
 
@@ -78,7 +79,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 
 - [An @export input that is a rule, not a value](#an-export-input-that-is-a-rule-not-a-value)
 - [An @export of clauses with no GIVEN](#an-export-of-clauses-with-no-given)
-- [An @export that takes or returns an EVENT](#an-export-that-takes-or-returns-an-event)
+- [An @export with an input or result that cannot be sent yet](#an-export-with-an-input-or-result-that-cannot-be-sent-yet)
+- [An @export with an input that has no written type](#an-export-with-an-input-that-has-no-written-type)
 
 ---
 
@@ -673,7 +675,7 @@ When the only near match is the file you are in, as for `IMPORT foo` written in 
 
 **How to fix it:**
 
-- Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored.
+- Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored, with a warning ([A folder in front of a module name](#import-folder-ignored)).
 - Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`. A file that checked on a Mac or a Windows computer before this rule may stop checking there now; it already failed on Linux, in the web playground and on Legalese Cloud.
 - Put your own module in the project's root folder or beside the file that imports it.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
@@ -707,6 +709,34 @@ When the file passed over is the file the `IMPORT` is in, as for `Math.l4` that 
 - If you meant the module L4 used, nothing needs to change, but the warning stays until your file has a name that is not that module's in any capitals.
 
 [Reading the resolver's output](../libraries/resolution.md#reading-the-resolvers-output) gives every wording of this warning and when it appears.
+
+---
+
+<a id="import-folder-ignored"></a>
+
+### A folder in front of a module name
+
+**Warning:**
+
+```
+This IMPORT is read as `helpers`: L4 ignores the folder `rules` in front of the module name, and looks for `helpers` where it looks for any module.
+Importing from a folder is not built yet.
+Write the IMPORT with the module name alone, `helpers`, and keep `helpers.l4` in the project's root folder or beside the importing file.
+```
+
+An `IMPORT` takes a module name, not a path, so ``IMPORT `rules/helpers` `` drops the folder `rules` and looks for a module named `helpers`, in the same places as `IMPORT helpers` would.
+If there is a `helpers.l4` beside the importing file or in the project's root folder, that is the one used, even when another `helpers.l4` is in `rules/`.
+If no module of that name is found, the [Module not found](#import-module-not-found) error follows, naming `helpers`.
+This is a warning: a project that keeps all its modules in one folder still checks and runs as it did before the warning existed.
+
+Importing from a folder is not built; [smucclaw/l4-ide#1036](https://github.com/smucclaw/l4-ide/issues/1036) tracks it.
+Only a folder is reported: a name written with its extension, ``IMPORT `helpers.l4` ``, is also read as `helpers`, and gets no warning.
+The web playground does not give this warning.
+
+**How to fix it:**
+
+- Write the `IMPORT` with the module name alone: `IMPORT helpers`.
+- Keep the module in the project's root folder or beside the file that imports it.
 
 ---
 
@@ -1250,6 +1280,8 @@ countDown n MEANS
 
 The count is of steps, not of time, so the same file stops at the same place on every computer. Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. Every `l4` command that works out values counts, and so do the REPL and the editor; the commands and the REPL take `--max-steps N` to set the limit to N, and `--max-steps none` to remove it.
 
+Working out a recorded value for the `Ledger:` block, after the line has its answer, is not counted: it has a limit of its own, and a value that goes past it shows `<could not be evaluated: showing this value took more than … steps>` in its place.
+
 The count limits how long a line runs, not how much memory it uses. A function that passes along a value it never looks at, such as `countUp n MEANS countUp (n + 1)`, where nothing reads `n`, keeps every one of those values, and can run out of memory long before it reaches the limit. The `--max-eval-memory-mb` option of `l4 run` stops it sooner: see [Stopping a line that runs too long](../../tutorials/getting-started/l4-cli.md#stopping-a-line-that-runs-too-long).
 
 An `#EVALTRACE`, and a `:trace` or `:traceascii` line in the REPL, keeps a record of every step for its trace, so it may take at most 100,000 steps: `#EVALTRACE countDown 5` stops at `more than 100000 steps`, and its message adds `This one collects a trace, which keeps a record of every step, so it has a lower limit than the 10000000 steps of one that collects none.` `--max-steps N` sets both limits to N.
@@ -1300,7 +1332,21 @@ REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
 The manual explains the move: doc/reference/types/ASSUME.md.
 ```
 
-`l4 check` and `l4 run` print it under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
+When the `ASSUME` carries a `TYPICALLY`, the suggested `GIVEN` line carries it across, and the message adds a paragraph after that line, because a `GIVEN` uses the default and an `ASSUME` does not:
+
+```
+This one carries TYPICALLY 0.2. As an ASSUME the default is checked
+and kept, but a run never takes it as the fact's value. The GIVEN above
+carries it across, and on a GIVEN it counts, so a case that leaves the
+fact out takes 0.2, where today the file supplies no value for it.
+That can change an answer, so this is more than a respelling. To keep
+what the file does now, write the GIVEN without the TYPICALLY.
+```
+
+A head with inputs (`ASSUME f x IS A NUMBER TYPICALLY 5`) is the exception.
+Its suggested `GIVEN` is of function type, which cannot take a default for the result, so the line leaves the `TYPICALLY` off and the message adds nothing.
+
+`l4 check` and `l4 run` print the warning under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
 
 **What you wrote:**
 
@@ -1312,9 +1358,13 @@ DECIDE `is adult` IF age >= 18
 
 **What went wrong:** Nothing is broken. The file still checks, runs and exports exactly as it did, and it will until the keyword is removed. `ASSUME` was one keyword doing four unrelated jobs, three of which the warning can tell apart from the shape of the declaration alone ([ASSUME](../types/ASSUME.md) has the table). The warning reads that shape and names the spelling that replaces it:
 
-- _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it carries a `TYPICALLY` default across, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe to take: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
+- _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it carries a `TYPICALLY` default across, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe for an export: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. It is not always a respelling. When the `ASSUME` carries a `TYPICALLY`, the `GIVEN` takes that default, which the `ASSUME` never did: a rule that needed the fact stops on it as an assumed term, and with the `GIVEN` it works out the default's value, and `l4 batch` and the decision service stop asking for the fact ([`TYPICALLY`](../types/TYPICALLY.md#on-an-assume-checked-and-recorded-not-used)). Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
 - _A kind of thing with no stated parts_ (`ASSUME Person IS A TYPE`): a [`DECLARE Person`](../types/DECLARE.md#opaque-types) with nothing after the name — what the DECLARE page calls an **"opaque type"**, a type that is named but not described. That message ends "The manual explains the move: doc/reference/types/DECLARE.md, under Opaque Types".
 - _A name that could be of any type_ (`GIVEN a IS A TYPE` followed by `ASSUME gap IS AN a`, with no inputs): no value can ever be supplied for it, so that message offers [`REFUSE`](../control-flow/REFUSE.md) alone and ends "The manual explains the move: doc/reference/control-flow/REFUSE.md." An `ASSUME` with no type written at all (`ASSUME w`) is a different case: the message asks you to write the type in, on a `GIVEN` line with a `<type>` hole.
+
+Two exports are different.
+`l4 export dmn` and `dmn-md` write nothing for a model that would name an `ASSUME` declared in an imported file, because no input would stand behind the name (see [DMN and BPMN](../../exports/dmn-bpmn.md#what-they-consume)).
+`l4 export yscript` writes nothing when the exported rule reads an `ASSUME` that carries a `TYPICALLY`, because the consultation would ask for a fact the source had already answered (see [yscript](../../exports/yscript.md)).
 
 **How to fix it:** Move the declaration under the heading of the section whose rules read it, and indent it past the `§`:
 
@@ -1731,16 +1781,25 @@ Or remove the `@export`, if the rule is not meant to be published.
 
 <a id="check-export-event-type"></a>
 
-### An @export that takes or returns an EVENT
+<a id="check-export-function-input"></a>
 
-**Error:**
+<a id="check-export-function-result"></a>
+
+<a id="check-export-deontic-type"></a>
+
+<a id="check-export-unsupported-type"></a>
+
+### An @export with an input or result that cannot be sent yet
+
+**Warning:**
 
 ```
-`who acted` is published with @export, but its input `e` has a type that is or contains an EVENT.
-@export does not support an EVENT as an input yet.
+`who acted` cannot be deployed, because its input `e` is an EVENT.
+Take the party, the action and the time as separate inputs, and build the event inside the rule.
 ```
 
-For a result, the second line reads `@export does not support an EVENT as a result yet.`
+The first line names the input, or says "its result", and says what the type is.
+The second line says what to do about it, and is different for each kind of type.
 
 **What you wrote:**
 
@@ -1756,13 +1815,40 @@ GIVETH A Party
   WHEN EVENT p a n THEN p
 ```
 
-**What went wrong:** `@export` publishes a rule as a web endpoint, and a request to it supplies each input as a value written in JSON.
-L4 has no JSON form for an [EVENT](../regulative/EVENT.md), so the input would be published as a bare `object`, and no request could give the rule an event.
-The same goes for a result, and for an `EVENT` inside a `LIST OF` or a `MAYBE OF`, or named through a type that you declared as another name for it.
-So an `@export` of such a rule is an error, reported at the `@export` line.
-The error stops the whole file from checking: `l4 run` and `l4 batch` refuse the file, the `#EVAL`s of its other rules included, and jl4-service will not deploy it, until you remove the `@export` or the `EVENT`.
+**What went wrong:** `@export` publishes a rule as a web endpoint, and a request to it supplies each input as a value written in JSON, and the answer comes back as a value written in JSON.
+That works for a `NUMBER`, a `BOOLEAN`, a `STRING`, a `DATE`, a `TIME`, a `DATETIME`, a `LIST OF` or a `MAYBE` of those, and a type that you declare as a record or as an enumeration of those.
+It does not work yet for these, so an `@export` of a rule that takes or returns one gets a warning at the `@export` line, and the rule is not deployed:
+
+| the input or result is...                                        | the warning says                                                          |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| an [EVENT](../regulative/EVENT.md)                               | `an EVENT`                                                                |
+| a `DEONTIC`, a contract rule                                     | `a DEONTIC, a contract rule`                                              |
+| a `FUNCTION FROM ... TO ...`                                     | `a function`                                                              |
+| a type variable, in a rule that works for any type               | ``of the type variable `...`, so the rule is generic``                    |
+| a type itself, as in `GIVEN a IS A TYPE`                         | `a type, so the rule is generic`                                          |
+| a result with no `GIVETH`, whose type L4 cannot work out         | `of a type that L4 could not work out from the rule`                      |
+| any other built-in type that has no JSON form yet                | ``of the type `...` ``                                                    |
+| a record with a field of one of those types                      | ``of a record type `...` whose field `...` is ...``                       |
+| a type with a constructor that has a field of one of those types | ``of a type `...` whose constructor `...` has a field `...` that is ...`` |
+| a `LIST OF` one of those types                                   | `a list whose elements are each ...`                                      |
+| a `MAYBE` of one of those types                                  | `a MAYBE whose value is ...`                                              |
+| an `EITHER` with one of those types on one side                  | `an EITHER one of whose sides is ...`                                     |
+
+The same goes for one of those types named through a type that you declared as another name for it.
+A type that you declare to take a type (`DECLARE Box a HAS ...`) has no JSON form when what it is given has none, whether or not it uses it: `Box OF (FUNCTION FROM NUMBER TO NUMBER)` is refused, and the warning says ``of the type `Box`, given a function``.
 A rule that builds or reads an `EVENT` inside its body, and does not name one in its inputs or its result, is published as usual.
-A record that you declare with an `EVENT` among its fields is not looked into, so a rule that takes such a record is not refused.
+
+A rule that gives back a `DEONTIC` is a contract: it says who must do what by when.
+Contract rules cannot be deployed yet, so an `@export` of a contract rule gets this warning too, whether the result is the `DEONTIC` itself or holds one.
+A contract rule that is refused is still evaluated where you write it, so its `#EVAL` and `#EVALTRACE` results still show.
+
+It is a warning, so the rest of the file is not affected: `l4 check` and `l4 run` print it and still exit with status 0, the editor still shows the results of the file's `#EVAL`s and `#EVALTRACE`s, the refused rule's own included, and **Deploy** stays on.
+The deploy preview, `l4 deploy`, `l4 batch`, `jl4-schema` and the service leave the rule out and deploy the file's other rules.
+`l4 deploy` lists each rule it left out under `Left out`, with its file and reason, and exits with status 0; with `--json`, they are in a `refused` list.
+The service gives the same reasons in a `refusedExports` field of the deployment's status, and a call to the left-out rule gets a `404` that says why.
+If the deployment also exports a rule whose name matches it and that can be sent (in another file, or in the same file under a name a call addresses the same way, such as `` `who-acted` `` beside `` `who acted` ``), the service serves that one under the name: the entry in `refusedExports` carries `"nameServed": true`, and `l4 deploy` says that the name is still served.
+When every exported rule of the deployment, in the file and in the files it imports, is refused, nothing is deployed, and `l4 deploy` prints the reasons and exits with status 1.
+`@export default` is refused the same way.
 
 **How to fix it:** Take the parts of the event as separate inputs, and build the event inside the rule if it needs one.
 A helper that is not published can still take an `EVENT`:
@@ -1785,4 +1871,41 @@ GIVETH A NUMBER
 `when it happened` MEANS `event time` (EVENT who what time)
 ```
 
-Or remove the `@export`, if the rule is not meant to be published.
+For a function, pass the values it would work on, and apply the function inside the rule.
+For a contract rule, remove the `@export`.
+For a generic rule, one written with `GIVEN a IS A TYPE`, write the type it is used at in its `GIVEN` and `GIVETH`, or publish a small rule that calls it at that type.
+
+---
+
+<a id="lint-export-untyped-given"></a>
+
+### An @export with an input that has no written type
+
+**Warning:**
+
+```
+`is it positive` is published with @export, but its input `n` has no written type.
+Write one in the GIVEN, so that the schema says what to send.
+```
+
+**What you wrote:**
+
+```l4
+@export Is it positive
+GIVEN n
+GIVETH A BOOLEAN
+`is it positive` MEANS n > 0
+```
+
+**What went wrong:** `@export` publishes a rule as a web endpoint, and the schema of that endpoint tells a caller what to send for each input.
+A `GIVEN` with no `IS A` has no written type, so the schema is not told what to send for it.
+This is a warning, not an error: the rule is still published, the file still checks, and `l4 check` and `l4 run`, which both print it, do not fail on it.
+
+**How to fix it:** Write the type in the `GIVEN`:
+
+```l4
+@export Is it positive
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is it positive` MEANS n > 0
+```

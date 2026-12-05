@@ -34,6 +34,7 @@
   } from '$lib/components/share-panel.svelte'
   import InspectorPanel from '$lib/components/inspector-panel.svelte'
   import StateGraphPanel from '$lib/components/state-graph-panel.svelte'
+  import { loadSavedProgram, saveProgram } from '$lib/saved-program'
   import {
     EvalDirectiveResultRequestType,
     QueryPlanRequestType,
@@ -95,6 +96,10 @@
   // Set from URL search params as early as possible to avoid flicker
   const ownUrl = new URL(window.location.href)
 
+  // An editor embedded in another site's page opens what that page gives it,
+  // and its edits don't replace the program saved in this browser
+  const keepsProgram = window.self === window.top
+
   // Fetched while the editor loads, so the editor opens with the shared
   // program instead of showing the starter program first
   const sharedProgramId = ownUrl.searchParams.get('id')
@@ -107,6 +112,7 @@
     | { status: 'found'; program: string }
     | { status: 'missing' }
     | { status: 'failed'; reason: string }
+    | { status: 'offline' }
 
   async function loadSharedProgram(
     url: string,
@@ -123,7 +129,9 @@
       // Throttled or a server error: keep the id so a reload can retry
       return { status: 'failed', reason: `status ${response.status}` }
     } catch (e) {
-      return { status: 'failed', reason: `${e}` }
+      return navigator.onLine
+        ? { status: 'failed', reason: `${e}` }
+        : { status: 'offline' }
     }
   }
 
@@ -135,6 +143,13 @@
   let showSidebar = $state(false)
   // The docs iframe stays mounted once opened, so reopening keeps the reader's place
   let docsOpened = $state(false)
+  // Offline, the sidebar says so instead of showing the browser's error page,
+  // until the reader opens it again or clicks Try again
+  let docsFrameMounted = $state(false)
+
+  function loadDocs() {
+    if (navigator.onLine) docsFrameMounted = true
+  }
   let docsFrame: HTMLIFrameElement | undefined = $state(undefined)
   let showVisualizer = $state(false)
   let rightPaneView: 'ladder' | 'inspector' | 'stategraph' = $state('ladder')
@@ -483,7 +498,8 @@
       })
 
       // The program to open with: a #program= fragment, else ?program=, else
-      // the shared ?id=, else the starter program
+      // the shared ?id=, else the program saved in this browser, else the
+      // starter program
       const shared = await sharedProgram
       let queryProgram: string | undefined
       const programParam = ownUrl.searchParams.get('program')
@@ -500,7 +516,7 @@
         queryProgram ??
         (shared?.status === 'found' && shared.program
           ? shared.program
-          : starterProgram)
+          : ((keepsProgram ? loadSavedProgram() : undefined) ?? starterProgram))
 
       editor = monaco.editor.create(editorElement, {
         value: initialProgram,
@@ -514,9 +530,10 @@
       })
 
       refreshHistoryButtons(true)
-      editor.onDidChangeModelContent((event) =>
+      editor.onDidChangeModelContent((event) => {
         refreshHistoryButtons(event.isFlush)
-      )
+        scheduleSave()
+      })
 
       // Prevent the suggestion widget from auto-popping after Enter (new line).
       // When the widget IS visible, this command doesn't fire so Enter still accepts suggestions.
@@ -627,6 +644,12 @@
           `could not load session ${sharedProgramId}, ${shared.reason}`
         )
         toast.push('Could not load the shared program. Reload to try again.')
+      } else if (shared?.status === 'offline') {
+        // The id stays in the address, so a reload tries again
+        toast.push(
+          'You’re offline, so the shared program can’t open. Reload to try again once you’re back online.',
+          { duration: 8000 }
+        )
       }
 
       if (programParam) {
@@ -1035,7 +1058,7 @@
   // Most of a share's wait is the Turnstile check, so it starts when the
   // pointer reaches Share (or Share gets focus) rather than on the click
   function warmUpShare() {
-    if (turnstileSiteKey) {
+    if (turnstileSiteKey && navigator.onLine) {
       warmUpTurnstileToken(turnstileSiteKey, turnstileHost())
     }
   }
@@ -1049,11 +1072,18 @@
     }
   }
 
+  // Offline, Share says so and the reader tries again later. As with the docs
+  // and shared links, nothing that needs a connection runs by itself once the
+  // connection is back.
   async function handleShare() {
+    if (!navigator.onLine) {
+      shareStatus = 'offline'
+      return
+    }
     shareStatus = 'working'
     const sessionId = await handlePersist()
     if (!sessionId) {
-      shareStatus = 'failed'
+      shareStatus = navigator.onLine ? 'failed' : 'offline'
       return
     }
     shareLink = `${window.location.origin}${window.location.pathname}?id=${sessionId}`
@@ -1088,9 +1118,32 @@
     canRedo = versionId < lastVersionId
   }
 
+  // Saved half a second after the last edit, and straight away when the page
+  // is hidden (another tab, a closed window)
+  let saveTimer: ReturnType<typeof setTimeout> | undefined
+
+  function scheduleSave() {
+    if (!keepsProgram) return
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(saveNow, 500)
+  }
+
+  function saveNow() {
+    clearTimeout(saveTimer)
+    saveTimer = undefined
+    if (editor) saveProgram(editor.getValue())
+  }
+
+  function handleVisibilityChange() {
+    if (document.visibilityState === 'hidden' && saveTimer !== undefined) {
+      saveNow()
+    }
+  }
+
   function toggleSidebar() {
     showSidebar = !showSidebar
     docsOpened ||= showSidebar
+    if (showSidebar) loadDocs()
   }
 
   // The docs in the sidebar ask whether they're in the editor (l4-docs-hello).
@@ -1282,6 +1335,7 @@
 </script>
 
 <svelte:window onmessage={handleDocsMessage} onhashchange={handleHashChange} />
+<svelte:document onvisibilitychange={handleVisibilityChange} />
 
 {#if showFrame}
   <div class="top-bar">
@@ -1491,15 +1545,22 @@
   </div>
   {#if showDocsToggle && docsOpened}
     <div class="sidebar" class:hidden-pane={!showSidebar}>
-      <!-- No allow-top-navigation: the docs can't navigate the editor away -->
-      <iframe
-        bind:this={docsFrame}
-        class="docs-frame"
-        src={docsUrl}
-        title="L4 documentation"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
-        referrerpolicy="strict-origin-when-cross-origin"
-      ></iframe>
+      {#if docsFrameMounted}
+        <!-- No allow-top-navigation: the docs can't navigate the editor away -->
+        <iframe
+          bind:this={docsFrame}
+          class="docs-frame"
+          src={docsUrl}
+          title="L4 documentation"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+          referrerpolicy="strict-origin-when-cross-origin"
+        ></iframe>
+      {:else}
+        <div class="docs-offline">
+          <p>You’re offline. The documentation needs a connection.</p>
+          <button onclick={loadDocs}>Try again</button>
+        </div>
+      {/if}
     </div>
   {/if}
   <div class="panes" class:with-sidebar={showSidebar}>
@@ -1645,6 +1706,28 @@
     width: 100%;
     height: 100%;
     border: none;
+  }
+  .docs-offline {
+    margin: 1.5em;
+    font-family: 'Merriweather', Times, serif;
+    font-size: 0.85rem;
+    color: rgba(30, 29, 28, 0.7);
+  }
+  .docs-offline p {
+    margin: 0 0 0.8em;
+  }
+  /* As the Share panel's buttons */
+  .docs-offline button {
+    padding: 0.3em 0.7em;
+    font: inherit;
+    color: rgb(30, 29, 28);
+    cursor: pointer;
+    background: #f3f2f1;
+    border: 1px solid rgba(30, 29, 28, 0.2);
+    border-radius: 2px;
+  }
+  .docs-offline button:hover {
+    background: #e8e6e4;
   }
   .panes {
     position: absolute;

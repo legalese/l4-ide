@@ -58,9 +58,8 @@ for (let i = 0; i < argv.length; i++) {
   else files.push(argv[i]);
 }
 if (files.length === 0) {
-  // Default fixture set: the 12-fn M0/M5 corpus + the M6 deontic
-  // fixtures (simple cascade + record-typed parties + explicit
-  // BREACH BY/BECAUSE).
+  // Default fixture set: the 12-fn M0/M5 corpus and the IMPLIES probe.
+  // The M6 deontic fixtures are left out: jl4-service no longer evaluates contracts (card DEON B).
   // The in-repo fixture set (corpusManifest). The old default pointed at
   // ../jl4-auth-proxy/validation/test.l4, which is NOT checked out in this
   // worktree — a broken path that used to manifest as compile-fail and (under
@@ -69,9 +68,6 @@ if (files.length === 0) {
   files.push(
     path.join(REPO_ROOT, "jl4-mlir", "test", "fixtures", "test.l4"),
     path.join(REPO_ROOT, "jl4-mlir", "test", "fixtures", "implies-probe.l4"),
-    path.join(REPO_ROOT, "jl4-mlir", "test", "fixtures", "deontic-sale.l4"),
-    path.join(REPO_ROOT, "jl4-mlir", "test", "fixtures", "deontic-seatbelt.l4"),
-    path.join(REPO_ROOT, "jl4-mlir", "test", "fixtures", "deontic-breach.l4"),
   );
 }
 

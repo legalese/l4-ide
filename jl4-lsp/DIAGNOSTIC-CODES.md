@@ -53,6 +53,8 @@ Match it with `^\s*Code:\s+(\S+)$`.
 
 ## check/
 
+The `check/export-*` codes of the export check (source `export`) are warnings: the `@export` is not deployed, and the file still checks.
+
 | Code                                        | Meaning                                                                                  |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `check/ambiguous-identifier`                | Several definitions fit this name, and none can be chosen.                               |
@@ -63,8 +65,11 @@ Match it with `^\s*Code:\s+(\S+)$`.
 | `check/cyclic-type-synonyms`                | Type synonyms refer to each other in a ring.                                             |
 | `check/duplicate-name`                      | A name occurs twice where names must be distinct.                                        |
 | `check/export-clauses-without-given`        | An `@export` of clauses with no GIVEN.                                                   |
+| `check/export-deontic-type`                 | An `@export` takes a DEONTIC, or returns one inside another type.                        |
 | `check/export-event-type`                   | An `@export` takes or returns an EVENT.                                                  |
 | `check/export-function-input`               | An `@export` has an input of a function type.                                            |
+| `check/export-function-result`              | An `@export` returns a function.                                                         |
+| `check/export-unsupported-type`             | An `@export` takes or returns a type with no JSON form yet.                              |
 | `check/internal-error`                      | A bug in the checker.                                                                    |
 | `check/invalid-type-parameter`              | A parameter of a type declaration is not of type TYPE.                                   |
 | `check/missing-named-arguments`             | A call with named arguments leaves some out.                                             |
@@ -136,6 +141,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/annotation-without-location`     | `parser` | An annotation with no source location: a bug.                                              |
 | `lint/clause-arity-changed`            | `check`  | A definition after clauses that is not another clause.                                     |
 | `lint/empty-nlg`                       | `parser` | An `@nlg` with no text.                                                                    |
+| `lint/export-untyped-given`            | `export` | An `@export` with a GIVEN that has no written type.                                        |
 | `lint/lang-overridden`                 | `parser` | A `@lang` line that a later one overrides.                                                 |
 | `lint/lone-lang-tag`                   | `parser` | An `@nlg` tag that nothing else in the module backs.                                       |
 | `lint/misplaced-clause-annotation`     | `check`  | An annotation above a later clause.                                                        |
@@ -179,37 +185,39 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 
 Severity Information for `eval/result` and `eval/assertion-passed`, Warning for `eval/refused`, Error for the rest. An `#ASSERT` that raises has the code of what it raised, not `eval/assertion-failed`.
 
-| Code                             | Meaning                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `eval/assertion-failed`          | An `#ASSERT` evaluated to FALSE.                                                           |
-| `eval/assertion-passed`          | An `#ASSERT` evaluated to TRUE.                                                            |
-| `eval/division-by-zero`          | A division by zero.                                                                        |
-| `eval/infinite-loop`             | A value defined in terms of itself.                                                        |
-| `eval/internal-error`            | A bug in the evaluator.                                                                    |
-| `eval/non-exhaustive-patterns`   | No branch or clause matched a value at run time.                                           |
-| `eval/not-an-integer`            | An operation that needs integers got something else.                                       |
-| `eval/not-evaluated`             | Not evaluated: an earlier directive went over a time or memory limit, which stops the run. |
-| `eval/over-memory-limit`         | A directive allocated more than `--max-eval-memory-mb`; the run stops.                     |
-| `eval/over-time-limit`           | A directive ran longer than `--eval-timeout`; the run stops.                               |
-| `eval/refused`                   | A rule reached a REFUSE: it declined to answer.                                            |
-| `eval/result`                    | The result of a directive.                                                                 |
-| `eval/stack-overflow`            | Evaluation went too deep.                                                                  |
-| `eval/stuck`                     | Evaluation needs the value of an ASSUME'd term.                                            |
-| `eval/too-many-joined-failures`  | A RAND, ROR or EVERY would join more failures into one breach than `--max-open`.           |
-| `eval/too-many-open-obligations` | More obligations open at once than `--max-open`.                                           |
-| `eval/too-many-steps`            | More function applications and contract hand-offs than `--max-steps`.                      |
-| `eval/unsupported-equality`      | Equality on values that do not support it.                                                 |
-| `eval/user-error`                | A user-facing evaluation error, such as a missing TIMEZONE.                                |
-| `eval/value-too-deep`            | An #ASSERT REFUSED value too deep to read: undecided.                                      |
+| Code                             | Meaning                                                                                                                                  |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `eval/assertion-failed`          | An `#ASSERT` evaluated to FALSE.                                                                                                         |
+| `eval/assertion-passed`          | An `#ASSERT` evaluated to TRUE.                                                                                                          |
+| `eval/division-by-zero`          | A division by zero.                                                                                                                      |
+| `eval/infinite-loop`             | A value defined in terms of itself.                                                                                                      |
+| `eval/internal-error`            | A bug in the evaluator.                                                                                                                  |
+| `eval/non-exhaustive-patterns`   | No branch or clause matched a value at run time.                                                                                         |
+| `eval/not-an-integer`            | An operation that needs integers got something else.                                                                                     |
+| `eval/not-evaluated`             | Not evaluated: an earlier directive went over a time or memory limit, which stops the run.                                               |
+| `eval/over-memory-limit`         | A directive allocated more than `--max-eval-memory-mb`; the run stops.                                                                   |
+| `eval/over-time-limit`           | A directive ran longer than `--eval-timeout`; the run stops.                                                                             |
+| `eval/refused`                   | A rule reached a REFUSE: it declined to answer.                                                                                          |
+| `eval/result`                    | The result of a directive.                                                                                                               |
+| `eval/stack-overflow`            | Evaluation went too deep.                                                                                                                |
+| `eval/stuck`                     | Evaluation needs the value of an ASSUME'd term.                                                                                          |
+| `eval/too-many-joined-failures`  | A RAND, ROR or EVERY would join more failures into one breach than `--max-open`.                                                         |
+| `eval/too-many-open-obligations` | More obligations open at once than `--max-open`.                                                                                         |
+| `eval/too-many-steps`            | More function applications and contract hand-offs than `--max-steps`.                                                                    |
+| `eval/too-many-steps-to-show`    | Never shown as a directive's code: a ledger row whose value took more steps to show than its own budget prints that in its value column. |
+| `eval/unsupported-equality`      | Equality on values that do not support it.                                                                                               |
+| `eval/user-error`                | A user-facing evaluation error, such as a missing TIMEZONE.                                                                              |
+| `eval/value-too-deep`            | An #ASSERT REFUSED value too deep to read: undecided.                                                                                    |
 
 ## import/
 
-Errors, except `import/case-variant-skipped`, which is a warning.
+Errors, except `import/case-variant-skipped` and `import/folder-ignored`, which are warnings.
 
 | Code                          | Meaning                                                                                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `import/case-variant-skipped` | An `IMPORT` used another module, passing over a file whose name differs from it only in its capitals.                                          |
 | `import/cycle`                | Files import each other in a ring.                                                                                                             |
+| `import/folder-ignored`       | An `IMPORT` has a folder in front of the module name; the folder is ignored and the module is looked for by its name alone.                    |
 | `import/module-has-errors`    | An imported module has errors, or could not be checked.                                                                                        |
 | `import/module-not-found`     | No module has this name, spelled with these capitals.                                                                                          |
 | `import/self-import`          | A file imports itself.                                                                                                                         |

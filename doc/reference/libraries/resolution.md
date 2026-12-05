@@ -12,8 +12,8 @@ store, one shipped inside the VSCode extension. This page explains, in order:
 3. [how to read the resolver's logs and warnings](#reading-the-resolvers-output)
 4. [what happens when nothing resolves](#when-nothing-resolves), and which
    module names are allowed
-5. [the embed-staleness gotcha](#the-embed-staleness-gotcha) (why `cabal build`
-   doesn't pick up your prelude edit)
+5. [the embed-staleness gotcha](#the-embed-staleness-gotcha) (which builds
+   pick up a library edit, and why a new library needs its name listed)
 6. [the shadow saga](#the-shadow-saga-how-we-got-here) — the two incidents that
    forced this design, preserved so future devs understand _why_ the rules are
    what they are
@@ -164,10 +164,11 @@ Pin the resolver at your worktree, in the shell where you build and test:
 export JL4_LIBRARY_PATH="$PWD/jl4-core/libraries"
 ```
 
-This is **the** reliable way to see your stdlib edits take effect, because of
-the [embed-staleness gotcha](#the-embed-staleness-gotcha) below: a plain
-`cabal build` does _not_ refresh the embedded copy, so without the pin your
-freshly-edited prelude loses to the stale embed on every bare `IMPORT`.
+This is **the** reliable way to see your stdlib edits take effect without
+rebuilding, because of the [embed-staleness gotcha](#the-embed-staleness-gotcha)
+below: a binary built before your edit, an installed one among them, keeps the
+embedded copy it was built with, so without the pin your freshly-edited prelude
+loses to that copy on every bare `IMPORT`.
 
 Do **not** try to accomplish this with symlinks in
 `~/.local/share/jl4/libraries/` pointing into a checkout. That was the old
@@ -412,29 +413,36 @@ The embedded stdlib is captured at **build** time by a Template Haskell splice
 (`L4.API.EmbeddedLibraries`), which reads `libraries/*.l4` while GHC compiles
 that module. For a checkout it reads the checkout's own `jl4-core/libraries/`
 (the dependency GHC records is `<checkout>/jl4-core/libraries/prelude.l4`, with
-a content hash), so GHC itself would re-embed a library that changed. The catch
-is that Cabal does not ask it to.
+a content hash), so GHC itself re-embeds a library that changed, whenever Cabal
+asks it to compile that module.
 
-Measured on 2026-10-13, a checkout built with `cabal build` (GHC 9.10.3,
-Cabal 3.16):
+Measured on 2026-12-04, a checkout built with `cabal build` over an earlier
+`dist-newstyle` (GHC 9.10.3, Cabal 3.16):
 
-- Appending a definition to `jl4-core/libraries/prelude.l4` and running
-  `cabal build` prints `Up to date`. Nothing is rebuilt, and the binary keeps
-  serving the old prelude. `touch`-ing `L4.API.EmbeddedLibraries` changes
-  nothing either: Cabal compares content, not modification times.
-- The same edit plus any real change to a `jl4-core` source file (the test was a
-  comment on an unrelated module) makes Cabal call GHC. GHC sees the new content
-  hash, recompiles `L4.API.EmbeddedLibraries`, and the rebuilt binary serves the
-  new prelude.
+- **An edit is picked up.** `jl4-core.cabal` lists `libraries/*.l4` under
+  `extra-source-files`, so after an edit to a library `cabal build` builds
+  `jl4-core` again, GHC compiles `L4.API.EmbeddedLibraries` again, and the
+  binary serves the new text; `jl4-core-test` fails if it does not. Before
+  that line was added (measured
+  2026-10-13), the same edit left `cabal build` at `Up to date` and the binary
+  on the old copy, until some real change to a `jl4-core` source file made
+  Cabal call GHC.
+- **A new file is not, by itself.** Cabal does not notice a new file that
+  matches the glob, with or without `-fforce-recomp` on the module, so a splice
+  that listed the folder would keep its old listing in any build that reuses
+  an earlier `dist-newstyle`, which CI restores from its caches (judging by
+  their keys; no CI run was replayed). So the splice embeds the
+  names listed in `L4.API.EmbeddedLibraries`, and a commit that adds a library
+  adds its name there; a name is a source change, which every build sees.
+  `jl4-core-test` fails when the folder and the list disagree, and a name with
+  no file fails the build.
 
 Consequences:
 
-- Editing `jl4-core/libraries/prelude.l4` in a worktree and running a plain
-  `cabal build` leaves the binary on the old prelude.
-- To force a re-embed without the pin: make a real content change to a
-  `jl4-core` source file, or clean-rebuild `jl4-core`.
-- Which is why the supported dev workflow is the `JL4_LIBRARY_PATH` pin, not
-  "rebuild and hope". The pin outranks the embed deterministically.
+- A binary built before your edit, an installed `l4` among them, keeps the
+  copy it was built with.
+- Which is why the supported dev workflow is still the `JL4_LIBRARY_PATH` pin:
+  it outranks the embed deterministically, with no rebuild.
 
 This was measured for a checkout. A build from somewhere else — `cabal install`
 from an sdist, a Nix build — reads the `libraries/` of the directory it is built

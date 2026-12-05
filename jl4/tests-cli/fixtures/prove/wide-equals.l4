@@ -1,0 +1,81 @@
+-- Two records nested twenty levels deep, two fields at each level, compared
+-- with EQUALS, in the first assertion as they are and in the second as a rule
+-- returns them. Nothing can raise in either, so the comparison needs no writing
+-- out, however deep the records are; but the smallest value of the type has
+-- 1,572,863 parts, more than the evaluator can be asked to check a proof
+-- against, so the proof is not given (it was once given for the first with no
+-- point to check it at).
+DECLARE T1 HAS
+    l IS A T2
+    r IS A T2
+DECLARE T2 HAS
+    l IS A T3
+    r IS A T3
+DECLARE T3 HAS
+    l IS A T4
+    r IS A T4
+DECLARE T4 HAS
+    l IS A T5
+    r IS A T5
+DECLARE T5 HAS
+    l IS A T6
+    r IS A T6
+DECLARE T6 HAS
+    l IS A T7
+    r IS A T7
+DECLARE T7 HAS
+    l IS A T8
+    r IS A T8
+DECLARE T8 HAS
+    l IS A T9
+    r IS A T9
+DECLARE T9 HAS
+    l IS A T10
+    r IS A T10
+DECLARE T10 HAS
+    l IS A T11
+    r IS A T11
+DECLARE T11 HAS
+    l IS A T12
+    r IS A T12
+DECLARE T12 HAS
+    l IS A T13
+    r IS A T13
+DECLARE T13 HAS
+    l IS A T14
+    r IS A T14
+DECLARE T14 HAS
+    l IS A T15
+    r IS A T15
+DECLARE T15 HAS
+    l IS A T16
+    r IS A T16
+DECLARE T16 HAS
+    l IS A T17
+    r IS A T17
+DECLARE T17 HAS
+    l IS A T18
+    r IS A T18
+DECLARE T18 HAS
+    l IS A T19
+    r IS A T19
+DECLARE T19 HAS
+    l IS A T20
+    r IS A T20
+DECLARE T20 HAS
+    v IS A NUMBER
+
+GIVEN q IS A T1
+GIVETH A T1
+`pass on` q MEANS q
+
+-- Each assertion starts with a test of n that always holds, so that the evaluator
+-- cannot decide the assertion by itself, as it can on unstable: it is then an
+-- obligation.
+§ `wide equals`
+    GIVEN x IS A T1
+          y IS A T1
+          n IS A NUMBER
+
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (x EQUALS y OR TRUE)
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (`pass on` x EQUALS `pass on` y OR TRUE)

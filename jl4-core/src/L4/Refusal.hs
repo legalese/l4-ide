@@ -68,7 +68,7 @@ alwaysRefusing m = go Map.empty
 --
 -- The type checker requires a STRING literal, so the second arm is unreachable
 -- from a module that type-checks; it degrades to a placeholder rather than to a
--- partial function. Mirrors 'L4.Dmn.Analysis.refuseMessageText'.
+-- partial function. Mirrors 'L4.Safety.refuseMessageText'.
 refusalMessage :: Expr Resolved -> Text
 refusalMessage = \ case
   Lit _ (StringLit _ t) -> t

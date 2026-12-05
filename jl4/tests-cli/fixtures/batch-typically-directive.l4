@@ -13,7 +13,7 @@ DECLARE `Driver Action` IS ONE OF
     `wear seatbelt`
     `drive`
 
-@export default seatbelt requirement
+-- not an export: a contract rule cannot be deployed, and l4 batch refuses one
 GIVEN driver IS A Driver
 GIVETH A PROVISION OF Driver, `Driver Action`
 `seatbelt requirement` MEANS

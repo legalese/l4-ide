@@ -1,9 +1,14 @@
 # The Pydantic route, and the JSON Schema repair it needs (slice 1)
 
 **Status:** proposed, not landed; written 2026-12-01, revised 2026-12-02 (version 2: an independent red team's findings, then Meng's rulings on M1, M2 and M3; §10 records every change).
-**Build status, 2026-12-02:** A1 and A2, which this file's §3.0 calls PR1, are built and are in pull request legalese/l4-ide#910, open and not merged.
-A1 is the generator change with its unit tests, goldens and notes; A2 is the 19 re-blessed canon goldens, which `legalese/commons` holds on its branch `rebless-json-schema-defs-at-pin` (commit `2ae4fee7d`), and `etc/canon-pin.json` names that branch, not yet a commons `main` SHA.
+**Build status, 2026-12-02:** A1 and A2, which this file's §3.0 calls PR1, are built and merged into `unstable`: pull request legalese/l4-ide#910, merge commit `ff8a24b01`, 2026-12-02 07:44 UTC.
+A1 is the generator change with its unit tests, goldens and notes; A2 is the 19 re-blessed canon goldens, which `legalese/commons` holds on `main` (commit `e98a80e7e`, a cherry-pick of `2ae4fee7d`), and `etc/canon-pin.json` names a commons `main` commit (`5c5fb2f5a`) as of the pin catch-up (`CANON-REGRESSION-CORPUS-SPEC.md` §4.4).
 Nothing else in this file is built (PR2 to PR6 and their slices).
+**After the sync of `main` into `unstable`, 2026-12-04:** #779 reached `unstable` with that sync, and three things below are no longer as written.
+D4 is superseded there: `jl4-schema` writes a type with parameters as a definition named with what it is given (`Box OF NUMBER`, `Optional OF NUMBER`), as `main` does, and `ok/tests/schema-own-optional.schema.golden` is that definition, not a refusal (decided by Claude 2026-12-04, pending Meng's review).
+What M1 asks of the readers came with #779 rather than as PR3: `JSONDECODE`, and so `l4 batch`, read a constructor that carries data as `{"Comprehensive": {"level": 3}}` (`jsonValueToTagged`, `jl4-core/src/L4/EvaluateLazy/Machine.hs`), and the service reads the same form (measured on the merge branch with a `Shape` whose `Circle` carries a `radius`); whether that is the design PR3 was to have is not checked here.
+Re-run on the merge branch, with a `Shape` whose `Circle` carries a `radius`, §1.3's disagreement is gone for the readers measured: `l4 batch` and the service's direct path read the tagged form both schemas publish, and refuse the bare name `"Circle"`, which the direct path used to build with no field; the wrapper path was not re-run.
+§1.8's failures are gone for the cases re-run: `l4 batch` answers `Box OF NUMBER`, `PAIR OF NUMBER, STRING` and `SET OF NUMBER` inputs written as `jl4-schema` publishes them, and refuses a field of the wrong type naming it (`Expected JSON number for field 'b.contents'`); `Optional` and `Dictionary` were not re-run.
 Where a section below says "read, not run" or "not run" (§8.1), §8.1 says which of those A1 has since settled.
 It becomes true when pull requests PR1, PR2, PR6 and PR4 of §3.0 are merged into `unstable`; the route is complete for choice types whose alternatives carry data only when PR3, a decoder feature with its own spec, also lands, and for agents only when PR5, the service fix, lands.
 Every behaviour quoted here was measured on 2026-12-01 or 2026-12-02, unless the line says "read, not run" or names the red team as the one who measured it.
@@ -112,6 +117,11 @@ For `DECLARE Cover IS ONE OF Basic, Comprehensive HAS level IS A NUMBER`:
 - **Measured:** `l4 batch` refuses `2026-02-31`, `2026-1-31` and `2026-01-31T00:00:00Z` as a `DATE`; `format: "date"` with checking on refuses the same three.
 - **Read, not run, with the red team's measurements:** a `DATETIME` needs `Z`, a numeric offset, or the word `UTC` or `GMT` written directly after the time, and may use a space for the `T` (`parseDatetimeText`, `Machine.hs:9592-9613`).
   The red team measured `T10:30:00UTC` and `T10:30:00GMT` accepted and `T10:30:00 UTC` (with a space) refused (`Machine.hs:9599-9603`), and `T10:30Z` (no seconds) refused.
+  On the branch of legalese/l4-ide#860, not yet on `unstable`, the text `2026-01-31 10:30:00 UTC` (a space for the `T`, and a space before `UTC`, the text `jl4-service` answers with) is read as well; `T10:30:00 UTC` is still refused (`jl4/examples/ok/datetime-text-zones.l4`).
+  Since then: #860 reached `unstable` on 2026-12-04, and the sync of `main` into `unstable` brought #779's `JSONDECODE` readers, with which `l4 batch` reads a case.
+  On the sync's branch on 2026-12-05, `l4 batch` read `2026-1-31` as a `DATE` and refused `2026-01-31T00:00:00Z` and `2026-02-31`, with `Could not parse date string '...'. Expected format: YYYY-MM-DD`; #779's reader reads `2026-01-31T00:00:00Z` as a `DATE` on `main`.
+  It read a `DATETIME` as `TODATETIME` does, refusing one with no zone and `2026-01-31T10:30:00 UTC`, which #779's reader reads on `main`, until card Z1b (option B, 2026-12-04) is built (`jl4/examples/ok/datetime-text-zones.l4`).
+  The rows above are as they were measured before that.
 - **Measured:** on `DATETIME`, `ajv-formats` 3.0.1 accepts `+0800` and a space for the `T`, refuses no zone and refuses the `GMT` suffix; Python `jsonschema` refuses `+0800` and the space (its rows re-measured from the red team's table: the `ajv` columns by me, the `jsonschema` column not re-run).
 - **Measured (generator):** `format: "date-time"` becomes `AwareDatetime` under the D16 flags of version 1, which accepts the JSON number `1700000000` and `"2026-01-31T10:30Z"`; adding `datetime` to `--strict-types` gives `Annotated[AwareDatetime, Strict()]`, which refuses the number and still accepts `"2026-01-31T10:30Z"`, `+0800` and a space for the `T`.
   Both refuse no zone and the `GMT` suffix.
@@ -627,7 +637,7 @@ C3 names a format after its notation, in lowercase with hyphens: `json-schema` (
 C4 gives each format only its own flags; the two `jl4-schema` has (`--function`/`-f`, `--output`/`-o`, `jl4/app/Schema.hs:35-37`) carry over, and `-o` is already the shared spelling.
 It has no fidelity report: its refusals (exit 3) are what a report would say, and a report is out of slice.
 
-**Code.** Move `jl4/app/Schema.hs`'s body into a module of the `l4` executable, `jl4/app/L4/Cli/JsonSchema.hs`, and register `command "json-schema"` in `exportFormats` (`jl4/app/Main.hs:195-222`) with the progDesc "JSON Schema for one exported rule's inputs, for validators and Pydantic".
+**Code.** Move `jl4/app/Schema.hs`'s body into a module of the `l4` executable, `jl4/app/L4/Cli/JsonSchema.hs`, and register `command "json-schema"` in `exportFormats` (`jl4/app/L4/Cli/Main.hs:211-240`; it was `jl4/app/Main.hs:195-222` when this was written) with the progDesc "JSON Schema for one exported rule's inputs, for validators and Pydantic".
 Stderr messages are prefixed `l4 export json-schema:`, as C1 requires.
 
 **Exit codes**, carried over from `jl4-schema` and A1: 0 written; 1 the file does not parse or type-check; 2 no `@export`, or the named one is not found; 3 refused, with the reason (D3, D4, D5); 4 internal error, a dangling reference.
@@ -746,7 +756,7 @@ F7, a seventh, is not filed: PR5's designer will measure it, then comment on #10
 - The unique on the name a record or a choice type is declared under is the one a `TyApp` naming it carries: yes, by the unit test `the unique on a record's or a choice type's name is the one a use of it carries` (and the red team's Q2 of §10 is answered by it).
 - An `ASSUME T IS A TYPE` is a top-level `Assume` whose declared type is `TYPE`, found in a section too; both spellings of a type with no JSON form (a bodiless `DECLARE` and `ASSUME`) behave alike in the unit tests.
 - `TYPICALLY` on a field of an opaque type: the checker refuses it (`check/typically-value-not-a-literal` for a term, `check/type-mismatch` for a literal), so there is no refusal test for it.
-- The 19 canon goldens were regenerated: each gains `$defs` entries only (pure insertion, no line deleted), and they are one commit (`2ae4fee7d`) on the `legalese/commons` branch `rebless-json-schema-defs-at-pin`, which the pin of pull request legalese/l4-ide#910 names.
+- The 19 canon goldens were regenerated: each gains `$defs` entries only (pure insertion, no line deleted), and they are one commit (`2ae4fee7d`) on the `legalese/commons` branch `rebless-json-schema-defs-at-pin`, which the pin of pull request legalese/l4-ide#910 named; it is `e98a80e7e` on commons `main` now, and the pin names `main` (`5c5fb2f5a`), `CANON-REGRESSION-CORPUS-SPEC.md` §4.4.
 
 **Known, predating PR1, and not fixed by it:**
 
@@ -754,7 +764,7 @@ F7, a seventh, is not filed: PR5's designer will measure it, then comment on #10
 - Eight goldens under `jl4/examples/not-ok/tc/tests/` (`enum-named-number`, `list-missing-cons`, `list-missing-empty`, `missing-ctor-with-args`, `missing-just`, `missing-nested-just`, `pattern-nested-maybe-partial`, `pattern-nested-multibranch-partial`) have no `.l4` beside them and no test runs them, so the count of 713 includes eight that are not run (705 are).
 - An input of a function type is described as its return type (the `Fun` arm of `classify`, as in the `typeToJsonSchema` it replaced).
 - **Q3, `jl4-schema`'s own output encoding (a gap of this pull request's, closed by the commit "jl4-schema: say any name in a refusal, whatever the locale", but not shown to be a repair).**
-  `jl4/app/Main.hs` sets UTF-8 as the locale encoding and on stdin, stdout and stderr, so that a refusal naming a `ß` or a `§` can be printed; `jl4/app/Schema.hs` printed its refusals with `hPutStrLn stderr` and read the module with `Text.readFile`, and set nothing.
+  `jl4/app/L4/Cli/Main.hs` (then `jl4/app/Main.hs`) sets UTF-8 as the locale encoding and on stdin, stdout and stderr, so that a refusal naming a `ß` or a `§` can be printed; `jl4/app/Schema.hs` printed its refusals with `hPutStrLn stderr` and read the module with `Text.readFile`, and set nothing.
   Measured on macOS 15 before the fix, with a file declaring `Straße` and refusing it as an input: under `LC_ALL=C`, `LANG=C`, `LC_ALL=POSIX`, `LC_ALL=en_US.UTF-8` and `LC_ALL=de_DE.ISO8859-1`, `jl4-schema` exits 3 and writes the same UTF-8 bytes for `Straße`; nothing fails and nothing prints `?`.
   So the failure the reviewer feared is not seen on macOS, with or without the fix.
   Linux is unmeasured.

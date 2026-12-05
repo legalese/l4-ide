@@ -182,6 +182,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , onJoinLine = False
+    , datedTraceList = False
     , inGuard = False
     , inOwnSlots = False
     , moduleUri
@@ -315,13 +316,12 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 -- Combine mixfix registry from imports with this module's local definitions
                 -- so importing modules can use mixfix functions defined here
                 combinedMixfixRegistry = unionMixfixRegistry localMixfixRegistry env.mixfixRegistry
-                -- The entity info still holds the inference variables that the
-                -- substitution solves, and the result of a definition with no
-                -- GIVETH is one of them. Nothing is zonked unless an @export
-                -- has to read an inferred result.
+                -- The checks on an @export that stay here (R-X4's assumed
+                -- rule, and a GIVEN that clashes with an ASSUME). What an
+                -- @export may take and give back is checked by
+                -- 'Export.checkExports', a pass of its own (#779).
                 exportErrs =
-                  Export.validateExportInputs
-                    (applyFinalSubstitution s'.substitution checkEnv.moduleUri env.entityInfo) rprog
+                  Export.validateExportInputs rprog
                   ++
                   -- §11.19 / OF-7: the refusal comes BEFORE the closure. An
                   -- export that reaches an imported reader validates rows it
@@ -883,8 +883,8 @@ withExtraMixfix mixfixAdds =
     -- positional match: 'mixfixRegistry' is a duplicated field name, so a
     -- record update here would be ambiguous under DuplicateRecordFields
     updateMixfix :: MixfixRegistry -> CheckEnv -> CheckEnv
-    updateMixfix adds (MkCheckEnv a b c d e f g reg cf sb sd idf ir ne eo jl ig os h i lb apos uo) =
-      MkCheckEnv a b c d e f g (unionMixfixRegistry adds reg) cf sb sd idf ir ne eo jl ig os h i lb apos uo
+    updateMixfix adds (MkCheckEnv a b c d e f g reg cf sb sd idf ir ne eo jl dt ig os h i lb apos uo) =
+      MkCheckEnv a b c d e f g (unionMixfixRegistry adds reg) cf sb sd idf ir ne eo jl dt ig os h i lb apos uo
 
 -- | Make the input defaults of a @WHERE@ or @LET@'s own rules visible to the
 -- expression the bindings scope over, which is checked after the bindings'
@@ -1318,7 +1318,7 @@ inferAssume origin (MkAssume ann _tysig appForm (Just (Type _tann)) _mTypically)
     d <- lookupAssumeCheckedByAnno ann
     let MkAssume _ _ rappForm _ _ = d.payload
     warnDeprecatedAssume origin ann (getName appForm) AssumeTypeRole
-      (Just ("DECLARE " <> prettyLayout rappForm)) []
+      (Just ("DECLARE " <> prettyLayout rappForm)) [] Nothing
     pure (d.payload, d.publicNames)
 inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
   -- declaration of a term
@@ -1350,9 +1350,12 @@ inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
           -- the suggested line: a section @GIVEN@ carries one the same way.
           let declaredType = fromMaybe dHead.resultType rmt
               role = assumeRoleOf dHead declaredType
+          let replacementLine = assumeReplacementLine dHead declaredType rTypically role
+          carried <- assumeCarriedDefault replacementLine rTypically
           warnDeprecatedAssume origin ann headName role
-            (assumeReplacementLine dHead declaredType rTypically role)
+            replacementLine
             (assumeAliases dHead.rappForm)
+            carried
 
           -- See Note [Adding type information to all binders]
           assume <-
@@ -1366,9 +1369,9 @@ inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
 
 -- | The deprecation warning for an author-written @ASSUME@ ('DeprecatedAssume');
 -- nothing for the checker's own section-@GIVEN@ elaborations.
-warnDeprecatedAssume :: AssumeOrigin -> Anno -> Name -> AssumeRole -> Maybe Text -> [Name] -> Check ()
-warnDeprecatedAssume SectionGivenElaboration _ _ _ _ _ = pure ()
-warnDeprecatedAssume origin ann n role mReplacement aliases =
+warnDeprecatedAssume :: AssumeOrigin -> Anno -> Name -> AssumeRole -> Maybe Text -> [Name] -> Maybe Text -> Check ()
+warnDeprecatedAssume SectionGivenElaboration _ _ _ _ _ _ = pure ()
+warnDeprecatedAssume origin ann n role mReplacement aliases carried =
   addWarning $ DeprecatedAssume MkDeprecatedAssumeInfo
     { name = n
     , role
@@ -1378,6 +1381,7 @@ warnDeprecatedAssume origin ann n role mReplacement aliases =
     , replacement = mReplacement
     , aliases
     , annotated = isJust ann.extra.desc || isJust (view annRef ann)
+    , carriesDefault = carried
     }
 
 -- | R3: the deprecation warning for an @EXACTLY@ written in a regulative
@@ -1471,7 +1475,8 @@ termInputTypesOf dHead = [ ty | MkCheckInfo _ (KnownTerm ty _) <- dHead.argument
 -- the parser and is the spelling every page teaches; a @FOR ALL@ type takes
 -- none, because @IS A FOR ALL …@ does not parse); a head with inputs
 -- (@ASSUME f x IS A BOOLEAN@ under @GIVEN x IS A BOOLEAN@) becomes a @GIVEN@ of
--- the corresponding function type; a @TYPICALLY@ default is carried across.
+-- the corresponding function type; a @TYPICALLY@ default is carried across,
+-- except by a head with inputs (see @typically@ below).
 -- The type is replaced by a @<type>@ hole when it cannot be written down at
 -- the destination: it mentions one of the declaration's own type variables
 -- (a section @GIVEN@ has no @GIVEN a IS A TYPE@ of its own), it still holds
@@ -1500,7 +1505,14 @@ assumeReplacementLine dHead declaredType mTypically = \ case
     spellType t = case t of
       Forall {} -> prettyLayout t
       _         -> "A " <> prettyLayout t
-    typically = maybe "" (\ e -> " TYPICALLY " <> prettyLayout e) mTypically
+    -- A head with inputs becomes a @GIVEN@ of function type, and its default is
+    -- for the result, which that @GIVEN@ cannot take: @GIVEN f IS A FUNCTION
+    -- FROM NUMBER TO NUMBER TYPICALLY 5@ is a type mismatch. So the line leaves
+    -- it off; a run never takes an @ASSUME@'s default as the fact's value, so nothing
+    -- the file does is lost.
+    typically
+      | null (termInputTypesOf dHead) = maybe "" (\ e -> " TYPICALLY " <> prettyLayout e) mTypically
+      | otherwise = ""
     fullType = case termInputTypesOf dHead of
       [] -> declaredType
       tys -> Fun emptyAnno [ MkOptionallyNamedType emptyAnno Nothing ty | ty <- tys ] declaredType
@@ -1511,6 +1523,22 @@ assumeReplacementLine dHead declaredType mTypically = \ case
       Fun _ opts t'  -> any (\ (MkOptionallyNamedType _ _ ty) -> mentionsOwnTypeVariable ty) opts || mentionsOwnTypeVariable t'
       Forall _ _ t'  -> mentionsOwnTypeVariable t'
       InfVar {}      -> False
+
+-- | The @TYPICALLY@ default, as printed, that the suggested line of a
+-- @DeprecatedAssume@ carries across, if it does. The line carries it exactly
+-- when it ends with it ('assumeReplacementLine' leaves it off when the type is a
+-- hole), so that is what this reads, and the advice never claims a default the
+-- line it shows does not have. Only a literal is reported: any other default is
+-- an error already.
+assumeCarriedDefault :: Maybe Text -> Maybe (Expr Resolved) -> Check (Maybe Text)
+assumeCarriedDefault (Just line) (Just e)
+  | (" TYPICALLY " <> d) `Text.isSuffixOf` line = do
+      -- A default that is no literal is already an error of its own, and the
+      -- line prints it without the brackets it needs; say nothing about it.
+      literal <- isTypicallyLiteral e
+      pure (if literal then Just d else Nothing)
+  where d = prettyLayout e
+assumeCarriedDefault _ _ = pure Nothing
 
 -- | The literal time stamp one of a @#TRACE@'s events carries, when it is not
 -- a whole number: the @AT@ of @PARTY p DOES a AT t@, or the argument of
@@ -1550,8 +1578,37 @@ inferDirective (Contract ann e t evs) = errorContext (WhileCheckingExpression e)
   let contractT = contract partyT actionT
       eventT = event partyT actionT
   re <- prune $ checkExpr ExpectRegulativeContractContext e contractT
-  rt <- prune $ checkExpr ExpectRegulativeTimestampContext t number
-  revs <- traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
+  -- A trace is DATED when its start is a DATE (Time Units card U4, accepted
+  -- by Meng 2026-12-02, condition 1). A start that checks as a NUMBER is a
+  -- number trace, exactly as before, even if it would also check as a DATE.
+  -- A start that checks as neither is broken. Its trace is read as dated
+  -- when it has events and every one of them checks as dated, so that the
+  -- one error is the start's own; otherwise it is checked as a NUMBER, so its
+  -- error is the one it always was. (Review of U4: a typo inside a DATE
+  -- start was also reported once for each stamp, as a NUMBER expected, and
+  -- named NUMBER for the start; decided by Claude 2026-12-03, pending Meng's
+  -- review.)
+  startIsNumber <- speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t number))
+  startIsDate <- if startIsNumber
+    then pure False
+    else speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t date))
+  dated <- if
+    | startIsNumber -> pure False
+    | startIsDate   -> pure True
+    | null evs      -> pure False
+    | otherwise     -> speculate $ local (\ env -> env {datedTraceList = True}) $
+        True <$ traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
+  rt <- if dated
+    -- the start's own node records that the trace is dated: the evaluator,
+    -- `l4 lts` and `l4 explore` read it there ('L4.Instant.isDatedStart')
+    then setAnnResolvedType date Nothing =<< prune (checkExpr ExpectRegulativeTimestampContext t date)
+    else prune $ checkExpr ExpectRegulativeTimestampContext t number
+  -- On a dated trace each event written here, and each WAITUNTIL, is stamped
+  -- with a DATE ('datedTraceList'); an event value built elsewhere keeps its
+  -- NUMBER stamp and is not checked against the start: that hole stays open
+  -- until EVENT is re-typed (T1).
+  revs <- local (\ env -> env {datedTraceList = dated}) $
+    traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
   -- a stamp that is not a whole number is used as written; what is worth
   -- saying is what @l4 explore@ does not do with it. The start, @rt@, is
   -- left out on purpose: the explorer reads it (see 'fractionalTraceStamp')
@@ -3558,10 +3615,24 @@ data DeadlinePosition = ActDeadline | JoinLineDeadline
 --     there is the mismatch whose wording names @WITHIN@. Act position only:
 --     on a join line it is refused by name ('BeforeOnJoinLine') — the barrier
 --     does not lower a DATE there, and saying so beats an internal error.
+--
+-- Time Units U1 (option B): on the act, the duration may also be a
+-- @PERIOD@, a calendar period a library defines. The NUMBER reading is tried
+-- first, so a duration whose type is not yet known is still taken as a
+-- NUMBER; then the PERIOD reading; and when neither holds, the NUMBER reading
+-- once more, so that the mismatch reported is the one reported before
+-- periods existed, word for word ('orElse' backtracks the whole state). A
+-- join line's @WITHIN@ takes a NUMBER only: the barrier's lowering has no
+-- period case.
 checkDeadline :: DeadlinePosition -> Deadline Name -> Check (Deadline Resolved)
 checkDeadline pos = onLine . \ case
   MkDeadline dann d ma -> do
-    dR <- checkExpr (durationCtx ma) d number
+    dR <- case pos of
+      ActDeadline ->
+        checkExpr (durationCtx ma) d number
+          `orElse` checkExpr (durationCtx ma) d period
+          `orElse` checkExpr (durationCtx ma) d number
+      JoinLineDeadline -> checkExpr (durationCtx ma) d number
     maR <- traverse (checkAnchor EdgeWithin pos) ma
     pure (MkDeadline dann dR maR)
   edge@(MkBefore dann e) -> do
@@ -3594,12 +3665,14 @@ checkDeadline pos = onLine . \ case
 -- else is refused naming both ('OpeningNotAnInstant'). The choice is biased
 -- the same way: an offset of a not-yet-known type is taken as a NUMBER.
 -- Act position only — the join line takes no @AFTER@ — so the anchor is
--- checked in the act position.
+-- checked in the act position. Time Units U1: a @PERIOD@ is a duration too,
+-- tried after a NUMBER, so the bias holds; the refusal's wording, which
+-- names a NUMBER and a DATE, is unchanged.
 checkOpening :: Opening Name -> Check (Opening Resolved)
 checkOpening (MkOpening oann d ma) = do
   (dR, dT) <- softprune $ errorContext (WhileCheckingExpression d) do
     (re, rt) <- inferExpr d
-    t <- accept number rt `orElse` accept date rt `orElse` (number <$ addError (OpeningNotAnInstant d rt))
+    t <- accept number rt `orElse` accept period rt `orElse` accept date rt `orElse` (number <$ addError (OpeningNotAnInstant d rt))
     re' <- setAnnResolvedType t Nothing re
     pure (re', t)
   maR <- traverse (checkAnchor EdgeAfter ActDeadline) ma
@@ -4673,7 +4746,7 @@ inferFlatApp argContext preambleErr ann n es = do
             -- one-success fallback skip unsound; force the fallback then.
             let preambleDiag = preambleErr || isJust mMixfixError
             resolveTermFiltered preambleDiag (const True) viab actualFuncName \ (rn, pt) -> do
-              t <- instantiate pt
+              t <- datedWaitUntil rn =<< instantiate pt
               (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t actualArgs
               let finalAnn = if needsAnnoRebuild
                              then rebuildMixfixAppAnno ann actualFuncName actualArgs
@@ -5884,6 +5957,17 @@ isPrimitiveType ty = case ty of
     getUnique tyRef `elem` [numberUnique, stringUnique, dateUnique]
   _ -> False
 
+-- | @WAITUNTIL@ takes a DATE where it is written in the events of a dated
+-- trace ('datedTraceList', Time Units U4), and a NUMBER everywhere else, as
+-- its declared type says ('L4.TypeCheck.Environment.waitUntilInfo').
+datedWaitUntil :: Resolved -> Type' Resolved -> Check (Type' Resolved)
+datedWaitUntil rn t = do
+  dated <- asks (.datedTraceList)
+  pure case t of
+    Fun a [MkOptionallyNamedType oa argName _] res
+      | dated, getUnique rn == waitUntilUnique -> Fun a [MkOptionallyNamedType oa argName date] res
+    _ -> t
+
 inferEvent :: Event Name -> Check (Event Resolved, Type' Resolved)
 inferEvent (MkEvent ann party action timestamp atFirst) = do
   partyT <- fresh (NormalName "party")
@@ -5894,7 +5978,11 @@ inferEvent (MkEvent ann party action timestamp atFirst) = do
   -- @PARTY Drinker DOES eat@ event is rejected even though the union contract
   -- type accepts it. This is what makes cross-actor /driving/ actor-correct.
   checkRegulativeActorAgreement partyT party' (Just action')
-  timestamp' <- checkExpr ExpectRegulativeTimestampContext timestamp number
+  -- on a dated trace's own event list, the stamp is a DATE (Time Units U4)
+  dated <- asks (.datedTraceList)
+  timestamp' <- if dated
+    then checkExpr ExpectDatedTraceStampContext timestamp date
+    else checkExpr ExpectRegulativeTimestampContext timestamp number
   pure (MkEvent ann party' action' timestamp' atFirst, event partyT actionT)
 
 -- | The goal here is to not just infer the type of the named application,
@@ -9464,12 +9552,6 @@ prettyCheckError (TypicallyOnTypeVariable n) =
   [ quotedName n <> " is a type, which cannot carry a TYPICALLY default value."
   , "TYPICALLY can give a default to a DECLARE field, a GIVEN input, or an ASSUME."
   ]
-prettyCheckError (ExportFunctionTypeInput _fnName paramName) =
-  [ "Function type inputs are not supported for @export."
-  , "The input "
-      <> quotedName (getActual paramName)
-      <> " has a function type."
-  ]
 prettyCheckError (ExportAssumeArityInput fnName paramName arity) =
   [ "The @export rule " <> quotedName (getActual fnName)
       <> " reads " <> quotedName (getActual paramName)
@@ -9790,15 +9872,6 @@ prettyCheckError (RegulativeActorMismatch party performer actionName) =
   , "  " <> quotedName (getActual actionName)
       <> " is performed by " <> quotedName (getActual performer)
       <> ", not by " <> quotedName (getActual party) <> "."
-  ]
-prettyCheckError (ExportEventType _ fnName (Just paramName)) =
-  [ quotedName (getActual fnName) <> " is published with @export, but its input "
-      <> quotedName (getActual paramName) <> " has a type that is or contains an EVENT."
-  , "@export does not support an EVENT as an input yet."
-  ]
-prettyCheckError (ExportEventType _ fnName Nothing) =
-  [ quotedName (getActual fnName) <> " is published with @export, but its result has a type that is or contains an EVENT."
-  , "@export does not support an EVENT as a result yet."
   ]
 
 -- | Pretty print mixfix match errors with helpful suggestions.
@@ -10139,11 +10212,26 @@ prettyCheckWarning = \ case
         , "REFUSE \"<the reason>\" -- see doc/reference/control-flow/REFUSE.md.)"
         ]
       manual page = ["", "The manual explains the move: " <> page]
+      -- An ASSUME's TYPICALLY is checked and kept but a run never takes it as the
+      -- fact's value; the GIVEN
+      -- the advice offers carries it across, and on a GIVEN it counts. Say so,
+      -- so that the move is not taken for a respelling (S2).
+      defaultNote = case info.carriesDefault of
+        Nothing -> []
+        Just d ->
+          [ ""
+          , "This one carries TYPICALLY " <> d <> ". As an ASSUME the default is checked"
+          , "and kept, but a run never takes it as the fact's value. The GIVEN above"
+          , "carries it across, and on a GIVEN it counts, so a case that leaves the"
+          , "fact out takes " <> d <> ", where today the file supplies no value for it."
+          , "That can change an answer, so this is more than a respelling. To keep"
+          , "what the file does now, write the GIVEN without the TYPICALLY."
+          ]
       body = case info.role of
         AssumeTermRole ->
           [ "This one leaves", "", shown, ""
           , "open for somebody outside the file to supply. Say that"
-          ] <> givenAdvice <> annotationsNote <> aliasNote <> refuseAside
+          ] <> givenAdvice <> defaultNote <> annotationsNote <> aliasNote <> refuseAside
             <> manual "doc/reference/types/ASSUME.md."
         AssumeUntypedRole ->
           [ "This one leaves", "", shown, ""
@@ -10435,6 +10523,10 @@ prettyTypeMismatch ExpectRegulativeContractContext expected given =
   standardTypeMismatch [ "The contract passed to a TRACE directive is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeTimestampContext expected given =
   standardTypeMismatch [ "The timestamp passed to an event in a TRACE directive is expected to be of type" ] expected given
+prettyTypeMismatch ExpectDatedTraceStampContext expected given =
+  standardTypeMismatch
+    [ "This #TRACE starts at a DATE, so each time written in its events, and each WAITUNTIL, is a DATE too."
+    , "The time here is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeEventContext expected given =
   standardTypeMismatch [ "The event expr passed to a TRACE directive is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeProvidedContext expected given =

@@ -3702,12 +3702,12 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         let live = drgOf (helperSrc <> "GIVETH A NUMBER\nliveuse MEANS helper 5\n")
         map (.bkmName) (drgBkms live) `shouldSatisfy` elem "helper"
 
-    -- §7.7: the constructor tripwire. 'UserEvalException' has exactly 12
+    -- §7.7: the constructor tripwire. 'UserEvalException' has exactly 13
     -- constructors, and every one is either foreclosed by a DMN-SAFE clause
-    -- or deliberately NOT foreclosed. A thirteenth constructor makes the case
+    -- or deliberately NOT foreclosed. A fourteenth constructor makes the case
     -- below incomplete — under -Wall -Werror the WARNING is the alarm — and
     -- the count assertion is the belt to those braces. When it fires: add the
-    -- constructor to the coverage map AND to L4.Dmn.Analysis, or record why
+    -- constructor to the coverage map AND to L4.Safety, or record why
     -- it needs no clause.
     describe "the DMN-SAFE / UserEvalException coverage map (§2.4.1)" $ do
       it "accounts for every UserEvalException constructor" $ do
@@ -3736,11 +3736,14 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
               -- memory limit, which stops the run (ruling L2): a resource
               -- bound on an earlier directive, not this one's
               NotEvaluated _ _            -> "TERMINATES (a resource bound on an earlier directive, not a clause)"
-            constructorCount = 12 :: Int
+              -- raised only inside the ledger display pass, after the
+              -- directive's verdict, and caught per row there (LED)
+              DisplayBudgetExhausted      -> "TERMINATES (a resource bound on showing a ledger row; never reaches a result)"
+            constructorCount = 13 :: Int
         -- the case above is TOTAL; -Werror's incomplete-pattern warning fires
-        -- on a thirteenth constructor before this assertion ever runs
+        -- on a fourteenth constructor before this assertion ever runs
         coveredBy (StackOverflow 0) `shouldSatisfy` (not . Text.null)
-        constructorCount `shouldBe` 12
+        constructorCount `shouldBe` 13
 
   -- smucclaw/l4-ide#936. Two gaps, one issue, and the tests are written in that
   -- order deliberately: the FEEL lowering alone would have removed a loud
@@ -4547,6 +4550,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
           , drgNamespace = "ns", drgFlavor = FlavorCamunda
           , drgItemDefs = [], drgNodes = ns, drgNotes = [], drgOmitted = []
           , drgTakenForFields = []
+          , drgUndeclaredImports = []
           }
         lit frag t = LogicLiteral (MkFeelExpr t frag)
         bkmNode nm krs body = NodeBkm MkBkm
@@ -4788,6 +4792,16 @@ goldenSubjects =
   , ( "dmn" </> "rounding.l4"
     , "rounding"
     , "the rounding-and-aggregates exhibit"
+    )
+    -- The TYPICALLY exhibit (TYPICALLY-ONE-BEHAVIOUR-SPEC ruling T5/W9). DMN has
+    -- no default on an inputData, a BKM parameter or an itemComponent, so the
+    -- exporter does not map one and reports each as D-TYPICALLY: a section
+    -- GIVEN, two rules' own GIVENs and a record field. The golden pins the four
+    -- notes (and, in the markdown report, the same four); the engine cases
+    -- supply every input.
+  , ( "dmn" </> "defaults.l4"
+    , "defaults"
+    , "the TYPICALLY exhibit"
     )
   ]
 

@@ -158,7 +158,7 @@ artifact without touching the record — which is what was done for `B.dot` on 2
 2026-09-23 — cut that file alone with the same command `prepare.sh` uses for it, and say in
 `RESULTS.md` which artifacts have moved away from the reading.
 
-None of the `.l4` files here is under a goldened glob (`CLAUDE.md` §3.1), so they carry no
+None of the `.l4` files here is under a goldened glob (`AGENTS.md` §3.1), so they carry no
 `tests/` goldens; `probes.l4` is type-checked by hand with `l4 check` before committing.
 
 ## Two things seen while preparing, not fixed here

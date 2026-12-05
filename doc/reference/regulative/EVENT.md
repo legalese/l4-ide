@@ -16,6 +16,8 @@ GIVEN e IS AN EVENT party action       -- as a type, for an input
 | `action` | the action type | what they did                |
 | `time`   | `NUMBER`        | when, on the rule's timeline |
 
+In a `#TRACE` that starts at a date, each time written in its events is a `DATE` instead; see [Traces on the calendar](dated-traces.md).
+
 ## Example
 
 ```l4
@@ -72,13 +74,16 @@ GIVETH A DEONTIC Person Action
 
 This gives a breach: the deadline at 3 passed with no delivery.
 
+In a `#TRACE` that starts at a date, `WAITUNTIL` takes a date: `WAITUNTIL (YMD 2026 6 15)`; see [Traces on the calendar](dated-traces.md).
+
 Older files write it ``(`WAIT UNTIL` 10)``, with a space and backquotes. That spelling still works and means the same thing, with a warning that it has been renamed `WAITUNTIL`; see [Built-in functions](../builtins/README.md).
 
 ## EVENT as a type
 
 `EVENT` names the type of events as well as the function that makes one.
 Written as a type it takes the type of the parties and the type of the actions, so a rule can take an event as an input and read it with `CONSIDER`, and another rule can build an event and hand it on.
-The time of an event is always a `NUMBER`.
+The time of an event built as a value is always a `NUMBER`.
+Only the events written in a `#TRACE` that starts at a date take a `DATE` instead ([Traces on the calendar](dated-traces.md)); an event built elsewhere is not checked against that trace's start.
 
 ```l4
 DECLARE Person IS ONE OF Seller, Buyer
@@ -105,9 +110,10 @@ A type of your own that is also called `EVENT` and takes two parameters is ambig
 
 ## EVENT and @export
 
-A rule published with `@export` cannot take an `EVENT` as an input or give one back as its result, because a request has no way to write one.
+A rule published with `@export` cannot take an `EVENT` as an input or give one back as its result yet, because a request has no way to write one.
 The same goes for a `LIST OF` events or a `MAYBE OF` an event.
-`l4 check` reports an error at the `@export` line and the service will not deploy the file; see [An @export that takes or returns an EVENT](../errors/README.md#an-export-that-takes-or-returns-an-event).
+`l4 check` warns at the `@export` line, and the service deploys the file's other rules without this one; see [An @export with an input or result that cannot be sent yet](../errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet).
+That error does not stop the rest of the file: it is still checked for type errors, and the editor still shows the results of its `#EVAL`s and `#EVALTRACE`s, this rule's included.
 An `EVENT` that the rule builds or reads inside its body is not affected.
 
 ## Related pages

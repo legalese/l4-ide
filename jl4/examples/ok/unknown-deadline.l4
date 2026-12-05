@@ -1,0 +1,58 @@
+IMPORT prelude
+
+-- A deadline whose value is not known when the rule runs: here a section
+-- GIVEN with no value. The run stops and names what it waits on, as it does
+-- for any other unknown. (Until 2026-12-04 each of these stopped with
+-- an internal error that asked to be reported as a bug.)
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver
+
+§ `Notice not yet given`
+    GIVEN `notice` IS A NUMBER
+          `notice day` IS A NUMBER
+
+GIVETH A DEONTIC Person Action
+`deliver within the notice` MEANS
+  PARTY Seller MUST deliver WITHIN `notice`
+
+GIVETH A DEONTIC Person Action
+`deliver after the notice` MEANS
+  PARTY Seller MUST deliver AFTER `notice` WITHIN 30
+
+GIVETH A DEONTIC Person Action
+`deliver within three days of the notice day` MEANS
+  PARTY Seller MUST deliver WITHIN 3 OF `notice day`
+
+#TRACE `deliver within the notice` AT 0 WITH
+  PARTY Seller DOES deliver AT 3
+
+#TRACE `deliver after the notice` AT 0 WITH
+  PARTY Seller DOES deliver AT 3
+
+#TRACE `deliver within three days of the notice day` AT 0 WITH
+  PARTY Seller DOES deliver AT 3
+
+-- The same on an EVERY's join line, which bounds the whole: its WITHIN, and
+-- the anchor of its WITHIN. Each act has a WITHIN of its own, so the join
+-- line's is read only when the join fires (with none, each act would take
+-- the join line's as its own, and stop on it as the rules above do).
+people MEANS LIST Buyer, Seller
+
+GIVETH A DEONTIC Person Action
+`both deliver within the notice` MEANS
+  EVERY p IN people MUST deliver WITHIN 10
+    ONCE ALL HAVE WITHIN `notice` HENCE FULFILLED
+
+GIVETH A DEONTIC Person Action
+`both deliver within thirty days of the notice day` MEANS
+  EVERY p IN people MUST deliver WITHIN 10
+    ONCE ALL HAVE WITHIN 30 OF `notice day` HENCE FULFILLED
+
+#TRACE `both deliver within the notice` AT 0 WITH
+  PARTY Buyer DOES deliver AT 1
+  PARTY Seller DOES deliver AT 2
+
+#TRACE `both deliver within thirty days of the notice day` AT 0 WITH
+  PARTY Buyer DOES deliver AT 1
+  PARTY Seller DOES deliver AT 2

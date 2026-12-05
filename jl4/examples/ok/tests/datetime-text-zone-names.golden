@@ -1,0 +1,143 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+datetime-text-zone-names.l4:53:1-96:
+  assertion satisfied
+datetime-text-zone-names.l4:54:1-86:
+  assertion satisfied
+datetime-text-zone-names.l4:55:1-86:
+  assertion satisfied
+datetime-text-zone-names.l4:56:1-87:
+  assertion satisfied
+datetime-text-zone-names.l4:57:1-87:
+  assertion satisfied
+datetime-text-zone-names.l4:60:1-79:
+  assertion satisfied
+datetime-text-zone-names.l4:61:1-79:
+  assertion satisfied
+datetime-text-zone-names.l4:63:1-61:
+  assertion satisfied
+datetime-text-zone-names.l4:66:1-74:
+  assertion satisfied
+datetime-text-zone-names.l4:67:1-83:
+  assertion satisfied
+datetime-text-zone-names.l4:68:1-76:
+  assertion satisfied
+datetime-text-zone-names.l4:69:1-76:
+  assertion satisfied
+datetime-text-zone-names.l4:72:1-87:
+  assertion satisfied
+datetime-text-zone-names.l4:73:1-87:
+  assertion satisfied
+datetime-text-zone-names.l4:76:1-78:
+  assertion satisfied
+datetime-text-zone-names.l4:77:1-78:
+  assertion satisfied
+datetime-text-zone-names.l4:80:1-79:
+  assertion satisfied
+datetime-text-zone-names.l4:81:1-79:
+  assertion satisfied
+datetime-text-zone-names.l4:85:1-80:
+  assertion satisfied
+datetime-text-zone-names.l4:88:1-78:
+  assertion satisfied
+datetime-text-zone-names.l4:89:1-86:
+  assertion satisfied
+datetime-text-zone-names.l4:90:1-74:
+  assertion satisfied
+datetime-text-zone-names.l4:92:1-61:
+  assertion satisfied
+datetime-text-zone-names.l4:95:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:96:1-74:
+  assertion satisfied
+datetime-text-zone-names.l4:97:1-73:
+  assertion satisfied
+datetime-text-zone-names.l4:98:1-74:
+  assertion satisfied
+datetime-text-zone-names.l4:100:1-74:
+  assertion satisfied
+datetime-text-zone-names.l4:102:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:103:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:106:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:107:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:108:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:110:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:113:1-72:
+  assertion satisfied
+datetime-text-zone-names.l4:114:1-74:
+  assertion satisfied
+datetime-text-zone-names.l4:115:1-60:
+  assertion satisfied
+datetime-text-zone-names.l4:116:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:117:1-82:
+  assertion satisfied
+datetime-text-zone-names.l4:120:1-68:
+  assertion satisfied
+datetime-text-zone-names.l4:121:1-66:
+  assertion satisfied
+datetime-text-zone-names.l4:122:1-88:
+  assertion satisfied
+datetime-text-zone-names.l4:123:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:127:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:128:1-76:
+  assertion satisfied
+datetime-text-zone-names.l4:129:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:130:1-75:
+  assertion satisfied
+datetime-text-zone-names.l4:131:1-70:
+  assertion satisfied
+datetime-text-zone-names.l4:132:1-73:
+  assertion satisfied
+datetime-text-zone-names.l4:133:1-76:
+  assertion satisfied
+datetime-text-zone-names.l4:136:1-64:
+  Could not parse datetime string '2026-07-01T23:00:00-06:00[America/Chicago]': the offset -06:00 is not the offset of America/Chicago at that time, which is -05:00. Write the offset the zone has at that time, or leave the zone name out.
+datetime-text-zone-names.l4:137:1-63:
+  Could not parse datetime string '2040-07-01T23:00:00+09:00[Asia/Singapore]': the offset +09:00 is not the offset of Asia/Singapore at that time, which is +08:00. Write the offset the zone has at that time, or leave the zone name out.
+datetime-text-zone-names.l4:139:1-63:
+  Could not parse datetime string '1900-01-01T00:00:00+06:55[Asia/Singapore]': the offset of Asia/Singapore at that time is +06:55:25, which has seconds, and an offset in the text cannot carry them. Leave the zone name out.
+datetime-text-zone-names.l4:141:1-64:
+  Could not parse datetime string '2026-03-08T02:30:00-06:00[America/Chicago]': that local time does not exist in America/Chicago: the clocks go forward over it. Write a local time the zone has.
+datetime-text-zone-names.l4:142:1-64:
+  Could not parse datetime string '2026-03-08T02:30:00-05:00[America/Chicago]': that local time does not exist in America/Chicago: the clocks go forward over it. Write a local time the zone has.
+datetime-text-zone-names.l4:145:1-64:
+  Could not parse datetime string '2026-03-08T05:00:00+00:00[America/Chicago]': the offset +00:00 is not the offset of America/Chicago at that time, which is -05:00. Write the offset the zone has at that time, or leave the zone name out.
+datetime-text-zone-names.l4:146:1-64:
+  Could not parse datetime string '2026-11-01T03:00:00+00:00[America/Chicago]': the offset +00:00 is not the offset of America/Chicago at that time, which is -06:00. Write the offset the zone has at that time, or leave the zone name out.
+datetime-text-zone-names.l4:148:1-64:
+  Could not parse datetime string '2026-11-01T01:30:00+00:00[America/Chicago]': the offset +00:00 is not an offset of America/Chicago at that time: the clocks go back over it, so it occurs twice, at -05:00 and -06:00. Write one of them, or leave the zone name out.
+datetime-text-zone-names.l4:150:1-64:
+  Could not parse datetime string '2026-07-01T23:00:00-00:00[America/Chicago]': the offset -00:00 is not the offset of America/Chicago at that time, which is -05:00. Write the offset the zone has at that time, or leave the zone name out.
+datetime-text-zone-names.l4:152:1-61:
+  Could not parse datetime string '2026-07-01T23:00:00+08:00[Nowhere/Land]': 'Nowhere/Land' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it.
+datetime-text-zone-names.l4:153:1-63:
+  Could not parse datetime string '2026-07-01T23:00:00+08:00[asia/singapore]': 'asia/singapore' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it.
+datetime-text-zone-names.l4:154:1-64:
+  Could not parse datetime string '2026-07-01T23:00:00+08:00[../../etc/hosts]': '../../etc/hosts' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it.
+datetime-text-zone-names.l4:156:1-57:
+  Could not parse datetime string '2026-07-01T23:00:00[Asia/Singapore]': a zone name needs the offset before it, as in 2026-07-01T23:00:00+08:00[Asia/Singapore]: on the day the clocks change a local time occurs twice, or not at all, so the name alone does not fix an instant.
+datetime-text-zone-names.l4:157:1-55:
+  Could not parse datetime string '2026-07-01T23:00:00+08:00[+08:00]': '+08:00' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it.
+datetime-text-zone-names.l4:158:1-77:
+  Could not parse datetime string '2026-07-01T23:00:00+08:00[Asia/Singapore][u-ca=gregory]'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]
+datetime-text-zone-names.l4:159:1-64:
+  Could not parse datetime string '2026-07-01T23:00:00+08:00 [Asia/Singapore]'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]
+datetime-text-zone-names.l4:161:1-64:
+  Could not parse datetime string '2038-07-01T23:00:00-05:00[America/Chicago]': the time zone data this program carries cannot be relied on after 2037 for America/Chicago, so a time then is not read with this name. Write the time with its offset and no zone name, or with Z. The program cannot work out local time in this zone after 2037 however the zone is given.
+datetime-text-zone-names.l4:162:1-64:
+  Could not parse datetime string '2038-07-01T23:00:00-06:00[America/Chicago]': the time zone data this program carries cannot be relied on after 2037 for America/Chicago, so a time then is not read with this name. Write the time with its offset and no zone name, or with Z. The program cannot work out local time in this zone after 2037 however the zone is given.
+datetime-text-zone-names.l4:163:1-62:
+  Could not parse datetime string '2040-07-01T23:00:00+01:00[Europe/London]': the time zone data this program carries cannot be relied on after 2037 for Europe/London, so a time then is not read with this name. Write the time with its offset and no zone name, or with Z. The program cannot work out local time in this zone after 2037 however the zone is given.
+datetime-text-zone-names.l4:165:1-64:
+  RIGHT OF (2026-07-01T23:00:00-0500)

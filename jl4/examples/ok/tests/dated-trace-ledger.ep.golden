@@ -1,0 +1,63 @@
+IMPORT prelude
+IMPORT daydate
+-- A dated trace (Time Units U4) whose contract writes to the ledger. The
+-- residual prints its deadline as a date, and the ledger row prints its
+-- value in full, a record holding a list of records, exactly as it does on
+-- a trace that starts at a number. This is where the dated display copy and
+-- the ledger's display meet in one result.
+
+DECLARE Item
+  HAS name  IS A STRING
+      price IS A NUMBER
+
+DECLARE Purchase
+  HAS `on day` IS A NUMBER
+      items    IS A LIST OF Item
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
+                         deliver
+
+lozenges MEANS Item "Lozenges" 3
+syrup    MEANS Item "Syrup" 12
+
+GIVETH A DEONTIC Person Action
+`deliver then pay` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE RECORD `orders` IS (Purchase 2 (LIST lozenges, syrup))
+  HENCE (PARTY Buyer MUST pay 100 WITHIN 14)
+  LEST  BREACH
+
+-- Delivered on 10 June: payment is due by 24 June, and the order is in the
+-- ledger.
+#TRACE `deliver then pay` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+
+-- The same on the number scale: the deadline prints as days, the row the
+-- same.
+#TRACE `deliver then pay` AT 0 WITH
+  PARTY Seller DOES deliver AT 9
+
+-- A recorded field that cannot be worked out hides its own row's value and
+-- nothing else: the residual is still dated.
+GIVETH A DEONTIC Person Action
+`deliver then pay, refusing` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE RECORD `orders` IS (Purchase (REFUSE "the day is not known") EMPTY)
+  HENCE (PARTY Buyer MUST pay 100 WITHIN 14)
+  LEST  BREACH
+
+#TRACE `deliver then pay, refusing` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+
+-- A breach after the record: the breach is dated, and the row stays.
+#TRACE `deliver then pay` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+  PARTY Seller DOES deliver AT (YMD 2026 7 30)
+
+-- Events out of date order after the record: the run is refused, and the
+-- row the run wrote is still shown.
+#TRACE `deliver then pay` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 12)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 11)

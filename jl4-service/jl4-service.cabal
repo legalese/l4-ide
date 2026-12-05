@@ -69,7 +69,6 @@ library
     Compiler
     ControlPlane
     DataPlane
-    DeonticTrace
     DeploymentLoader
     EvalLimits
     FileBrowser
@@ -164,6 +163,7 @@ test-suite jl4-service-test
     BundleStoreSpec
     CheckStoreSpec
     CodeGenSpec
+    CompileLimitSpec
     CompatibilitySpec
     DecisionQueryCacheKeySpec
     DeploymentIdSpec

@@ -163,6 +163,8 @@ user documentation, `doc/tutorials/refuse/when-a-rule-cannot-answer.md`.
 
 **Isomorphic encoding** — match the logical shape of the source text. If legislation has sections numbered 1.1 / 1.2 / 1.3 with three clauses joined by AND, your L4 should have three conjuncts in the same order. This keeps the rule auditable against the statute.
 
+**Encode lists at full resolution, in inert style.** Where the source lists alternatives, even inside one phrase ("threatening, abusive or insulting words or behaviour"), give each alternative its own leaf, let quoted strings carry the connecting words, and gather the facts in a record so that a leaf reads as a path (`accused's intent's alarm`). A name that still contains " or " is usually a list not yet split (a span the source defines stays whole). Splitting also exposes readings the long name hid: read "Split every list inside a phrase" in [references/drafting-patterns.md](references/drafting-patterns.md).
+
 In inert style, when the target is `unstable`, also consider **field opening** (a bare `building` for `f's building` inside a rule whose input is a record). It is experimental: `main` rejects it (`references/dialects.md`, probe 41), and running an `unstable` binary does not make a `main` target able to read it. See "Field opening" in [references/drafting-patterns.md](references/drafting-patterns.md).
 
 For formalizing legislation specifically — proviso/negative/gate limbs, enumerated cases, statutory tables as data, leap-safe date windows, and mandatory-vs-discretionary outcomes — see [references/drafting-patterns.md](references/drafting-patterns.md), a catalogue of "when the statute says… → the L4 shape" idioms.
@@ -552,22 +554,40 @@ or a module-level `ASSUME` — is promoted to a parameter of that function
 and must be supplied by the caller. Names that no exported function reads stay
 internal.
 
+**Only a type with a JSON form can cross the `@export` boundary.** Every
+input (a `GIVEN`, or a referenced `ASSUME`) and the result must be a `NUMBER`,
+`BOOLEAN`, `STRING`, `DATE`, `TIME`, `DATETIME`, a `LIST OF` or `MAYBE` of
+those, or a record or enumeration of those. A `FUNCTION FROM … TO …`, an
+`EVENT`, a `DEONTIC` (a contract rule, as an input or as the result) and a type
+variable have no JSON form yet, so an `@export` of a rule with one gets a
+warning at the `@export` and is not deployed: the deployment serves the file's
+other exports without it, naming it in `refusedExports` (a deployment whose
+every export is refused fails). The warning says "`r` cannot be deployed,
+because its input `x` is a function" (or "its result", or "an EVENT", or "a
+DEONTIC, a contract rule"). `l4 check` still passes, and the rule still
+evaluates in the editor with its `#EVAL` and `#EVALTRACE`. Remove the
+`@export`, or pass the parts of an event as separate inputs and build it
+inside the rule. Function-typed ASSUMEs also stay uninterpreted at runtime
+(any call fails with a stuck "assumed term" error).
+
 **An `@export`ed rule's inputs must be values, never rules.** A request arrives
 as JSON, which carries a value and cannot carry a rule, so neither a `GIVEN`
 parameter nor an `ASSUME` the export reaches may be one. Two spellings, both
-refused at check time since 2026-09-08 (R-X4):
+caught at check time since 2026-09-08 (R-X4), in different ways (decided by
+Claude 2026-12-04, pending Meng's review):
 
-- a `FUNCTION FROM … TO …` type, on a `GIVEN` or an `ASSUME` —
-  `Function type inputs are not supported for @export`;
+- a `FUNCTION FROM … TO …` type, on a `GIVEN` or an `ASSUME` — the warning
+  above, and the rule is left out of the deployment;
 - an `ASSUME` that takes inputs on its head, ``ASSUME `is eligible` p IS A BOOLEAN``,
-  whose declared type is `BOOLEAN` — `The @export rule … reads …,
-which is assumed and takes 1 input of its own`. This one used to pass
-  `l4 check` and then fail on every request.
+  whose declared type is `BOOLEAN` — a type error,
+  `The @export rule … reads …, which is assumed and takes 1 input of its own`,
+  and the service refuses the whole bundle. This one used to pass `l4 check`
+  and then fail on every request.
 
 An `ASSUME` of **no** inputs is a value and stays publishable. The check follows
 every rule the export reaches, so hiding one behind a helper does not help. The
-typechecker and the `jl4-service` deploy both reject such bundles; `l4 export blawx` is
-the exception and compiles them, because a Blawx interview asks a person for the
+typechecker and the `jl4-service` deploy both reject the head-form spelling;
+`l4 export blawx` is the exception and compiles it, because a Blawx interview asks a person for the
 answer rather than receiving it in a request.
 
 **Only within one module, and reaching outside it is refused (2026-09-08).** An
@@ -652,7 +672,7 @@ Other useful well-known paths on a Legalese Cloud org:
 - `/openapi.json` — org-wide OpenAPI 3.0 spec
 - `/deployments?functions=full` — cached metadata for all deployments
 
-For the full service reference (CLI flags, resource limits, deontic evaluation shapes), see the `jl4-service` README bundled with the running server.
+For the full service reference (CLI flags, resource limits), see the `jl4-service` README bundled with the running server.
 
 ---
 
@@ -863,7 +883,7 @@ IMPORT `excel-date`
 
 **Every library needs an `IMPORT`, the prelude included.** A file with no `IMPORT` line does not have `sum`: it fails with `I could not find a definition for the identifier`. A library you import for another reason may bring the prelude with it — `hierarchy` opens with its own `IMPORT prelude` — but write the import rather than relying on that.
 
-Twenty-two libraries ship: `prelude`, `daydate`, `time`, `datetime`, `timezone`, `excel-date`, `date-compat`, `math`, `currency`, `hierarchy`, `negation-as-failure`, `legal-persons`, `jurisdiction`, `holdings`, `llm`, `actus`, and the six `actus-*` files `actus` is assembled from. `hierarchy` is the one to know about early: it builds numbered outlines, which is what recitals, schedules and numbered paragraphs want. For the purpose and import line of each, see [references/builtins.md](references/builtins.md) or <https://legalese.com/l4/reference/libraries.md>.
+Twenty-three libraries ship: `prelude`, `daydate`, `time`, `datetime`, `timezone`, `excel-date`, `date-compat`, `periods`, `math`, `currency`, `hierarchy`, `negation-as-failure`, `legal-persons`, `jurisdiction`, `holdings`, `llm`, `actus`, and the six `actus-*` files `actus` is assembled from. `hierarchy` is the one to know about early: it builds numbered outlines, which is what recitals, schedules and numbered paragraphs want. For the purpose and import line of each, see [references/builtins.md](references/builtins.md) or <https://legalese.com/l4/reference/libraries.md>.
 
 **Filenames with hyphens, spaces, or other non-identifier characters must be backtick-quoted.**
 

@@ -152,6 +152,13 @@ assume-heads-and-roles.l4:42:8-20:
       § <heading>
           GIVEN `filing fee` IS A NUMBER TYPICALLY 100
     
+    This one carries TYPICALLY 100. As an ASSUME the default is checked
+    and kept, but a run never takes it as the fact's value. The GIVEN above
+    carries it across, and on a GIVEN it counts, so a case that leaves the
+    fact out takes 100, where today the file supplies no value for it.
+    That can change an answer, so this is more than a respelling. To keep
+    what the file does now, write the GIVEN without the TYPICALLY.
+    
     Keep any @desc or @ref written above it: they go above the GIVEN line
     the same way.
     

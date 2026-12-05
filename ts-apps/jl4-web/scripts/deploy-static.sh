@@ -7,9 +7,10 @@
 # - _app/immutable/ (content-hashed) and wasm/<release>/ never change once
 #   uploaded, so they are cached for a year and never deleted: tabs still on
 #   the previous release keep loading their files.
-# - Everything else (index.html, _app/version.json, ...) is revalidated on each
+# - Everything else (index.html, service-worker.js, ...) is revalidated on each
 #   load, replaced and invalidated, so the next load picks up the new release's
-#   file names.
+#   file names. The service worker keeps the editor for offline use; it refuses
+#   to install while the CDN still serves the previous release's index.html.
 # - The CDN only compresses files up to 10 MB, so larger ones are uploaded
 #   as the brotli copy SvelteKit's precompress already made.
 

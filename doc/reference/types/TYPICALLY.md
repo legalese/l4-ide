@@ -37,8 +37,6 @@ This table says which is which.
 | `presumed`                        | The list in an answer of the defaults that answer used. A default the answer did not need is not listed.                                                                                                                                                                                                                                                                                                 |
 | refused                           | A case or request turned away before the rules ran, with the reason named: the decision service answers with an error, `l4 batch` marks the line `status` `error`, and a batch case carries `@error`. The `refused` of `status` and `@refused` means something else: the rules themselves declined to answer (see [What each line says](../../tutorials/getting-started/l4-cli.md#what-each-line-says)). |
 | `soft`, `hard`                    | The two settings of the `presumption` switch. `soft`, the default, lets a fact a case leaves out take its default. `hard` uses no default, so that fact is missing. See [At the boundary](#at-the-boundary-l4-batch-and-the-decision-service).                                                                                                                                                           |
-| rule that describes obligations   | A regulative rule: one whose result is a contract (of type `DEONTIC`) saying who must, may or must not do what, and by when. The service pages also call it a rule that returns a contract. See [Regulative rules](../regulative/README.md).                                                                                                                                                             |
-| event                             | A record that a party did an action at a time. A rule that describes obligations is run against a list of events. See [`EVENT`](../regulative/EVENT.md).                                                                                                                                                                                                                                                 |
 
 ## Syntax
 
@@ -144,7 +142,7 @@ This works for a rule in the same file, a rule declared in a
 it), and a rule in a file you [`IMPORT`](../libraries/README.md#import). A default declared in a file you `IMPORT` stays with
 that file: if its `TYPICALLY` value is edited, a call here that leaves the input
 out takes the new value. Writing the input at the call, as
-`scaled WITH base IS 10, rate IS 3`, pins it. Two things it does not do:
+`scaled WITH base IS 10, rate IS 3`, pins it. Three things it does not do:
 
 - **It does not choose between rules of the same name.** A default is not
   allowed to decide which rule the author meant. When the call's own inputs do
@@ -155,7 +153,11 @@ out takes the new value. Writing the input at the call, as
   so the call can only mean the rule.
 - **It does not reach an `ASSUME`.** An `ASSUME` that takes inputs (`ASSUME` is
   deprecated) keeps its inputs' `TYPICALLY` as a note only, in the file that
-  declares it and in a file that imports it alike.
+  declares it and in a file that imports it alike. An `ASSUME` itself is
+  [below](#on-an-assume-checked-and-recorded-not-used).
+- **It does not reach a lambda's own `GIVEN`.** A lambda accepts a `TYPICALLY` on
+  its input and checks it, as anywhere else, and no call can use it: a lambda is
+  called by position, and a call by position gives every input.
 
 ### A rule whose inputs all have a default
 
@@ -316,15 +318,15 @@ Two limits are particular to alternatives:
 - **A field of an alternative cannot be computed.**
   A `MEANS` clause on one is a check error, because the fields of an alternative are given when it is built and the clause would never be used.
   Only the fields of a record can be computed.
-- **A case cannot give an alternative that carries data, so a default on its field applies only where the rules build it, with `WITH`.**
-  `l4 batch` and the decision service each say so in their own words.
-  A case reaches both as JavaScript Object Notation (JSON) text, the plain-text format in which a case's facts are written, as in `{"is adult": true}`.
-  Take a rule that reads a `Shape` (`Circle` carries a `radius`, `Dot` carries nothing):
-  - `l4 batch` refuses `{"s": {"tag": "Circle"}}` and `{"s": {"tag": "Circle", "radius": 2}}` with `Could not decode … as Shape for field 's': expected a string naming one of: Dot. A constructor with fields (Circle, Rect) cannot be given as JSON input.`
-    The bare string `"Circle"` is refused too, as `Circle has fields, and a constructor with fields cannot be given as JSON input`.
-  - The decision service refuses the two `tag` forms with `Parameter 's': FnObject but expected type is not a known record`.
-    It accepts the bare string `"Circle"`, and the value it reads is a `Circle` with no `radius`, which no `WHEN Circle r` branch takes: a `CONSIDER` with no `OTHERWISE` then stops with `reached a CONSIDER that has no branch for it`, and one with an `OTHERWISE` takes that.
-  - The **schema** the service publishes for such an input (its list of the facts a rule asks for, with each one's type, whether it is required, and any default, written in JSON Schema, a standard way of describing the shape of JSON) lists the names only (`"enum": ["Circle", "Rect", "Dot"]`), so it advertises `"Circle"` as a valid value although a `Circle` needs its `radius`.
+- **A case that gives an alternative that carries data must give every field of it: a default on one applies only where the rules build it, with `WITH`.**
+  A case reaches `l4 batch` and the decision service as JavaScript Object Notation (JSON) text, the plain-text format in which a case's facts are written, as in `{"is adult": true}`.
+  An alternative that carries data is written there as an object with its name as the one key, holding its fields: `{"s": {"Circle": {"radius": 2}}}`.
+  Take a rule that reads the `Shape` above:
+  - Both read `{"s": {"Circle": {"radius": 2}}}` as a `Circle` of radius 2, and `{"s": "Dot"}` as a `Dot`.
+  - Both refuse `{"s": {"Circle": {}}}`, with `Missing required field 's.Circle.radius' in JSON object`: the default of 1 is not taken.
+  - Both refuse `{"s": {"Rect": {"height": 5}}}` too, for the same reason, but only `l4 batch` names the field (`Missing required field 's.Rect.width' in JSON object`); the service, asked with that input alone, says only `Parameter 's': missing required parameter`.
+  - Both refuse the bare string `"Circle"`, saying that `Circle` carries fields and is written `{"Circle": {its fields}}`, and an object in another form, such as `{"s": {"tag": "Circle", "radius": 2}}`, naming the forms a `Shape` is written in.
+  - The **schema** the service publishes for such an input (its list of the facts a rule asks for, with each one's type, whether it is required, and any default, written in JSON Schema, a standard way of describing the shape of JSON) does not agree with them: it gives `radius` its default, `"default": 1`, and does not list it as required, so it says that `{"Circle": {}}` is a value the service takes.
 
 ## In rendered text: `l4 nlg` and `l4 render`
 
@@ -345,8 +347,39 @@ What the mark does and does not tell you:
 
 - **It covers a default added at a call that names its inputs, or at a construction.** Those are the two places where a call or a construction that the author wrote gets a value the author did not write.
 - **It does not cover a default that comes from the `TYPICALLY` of a section `GIVEN`.** With `surcharge TYPICALLY 2` on a section `GIVEN`, `` `tax on` WITH amount IS 10 `` prints as `` `tax on` where `amount` is 10 is equal to 12 ``, and the 2 is not in the text. Written at the call, `surcharge IS 7` is printed.
-- **No mark does not mean that no default was used.** The defaults an answer used are listed under `presumed` when it comes from `l4 batch` or the decision service (see [At the boundary](#at-the-boundary-l4-batch-and-the-decision-service) below): a section `GIVEN` default the case left out, a field default in a record the rules decode with `JSONDECODE`, and, whether `presumption` is `soft` or `hard`, one added at a call or a construction inside the rules. The evaluation trace prints the value that was used (`scaled OF 3, 10`) and does not yet say it was a default.
+- **No mark does not mean that no default was used.** The defaults an answer used are listed under `presumed` when it comes from `l4 batch` or the decision service (see [At the boundary](#at-the-boundary-l4-batch-and-the-decision-service) below): a section `GIVEN` default the case left out, a field default in a record the rules decode with `JSONDECODE`, and, whether `presumption` is `soft` or `hard`, one added at a call or a construction inside the rules. The evaluation trace prints the value that was used (`scaled OF 3, 10`) and, below the step that read it, says it was a default ([In a trace](#in-a-trace)); a plain `#EVAL` says it in a `NOTE:` line ([Beside an answer](#beside-an-answer)).
 - **The words are English in `l4 render`, whatever `--lang` says.** `l4 nlg --lang he` prints `כברירת מחדל` from a draft entry in its table of Hebrew phrases, which no Hebrew-speaking lawyer has reviewed, and `l4 render` does not use that table for these words ([the `@nlg` page](../syntax/nlg.md#a-value-the-checker-supplied) says so).
+
+## On an `ASSUME`: checked and recorded, not used
+
+[`ASSUME`](ASSUME.md) is deprecated (ruled 2026-09-04) and is being retired.
+A `TYPICALLY` on one is checked against the type, as anywhere else, and kept, and no run of the rules uses it:
+
+```l4
+ASSUME `person has capacity` IS A BOOLEAN TYPICALLY TRUE
+
+GIVEN `is adult` IS A BOOLEAN
+GIVETH A BOOLEAN
+`may contract` MEANS `is adult` AND `person has capacity`
+
+#EVAL `may contract` TRUE     -- stops: `person has capacity` is an assumed term, not TRUE
+```
+
+- **`#EVAL` and `l4 run`** stop when the rules need the fact, saying it is an assumed term, with the deprecation warning, where a section `GIVEN` would work out `TRUE`.
+- **`l4 batch` and the decision service** still ask for the fact.
+  `l4 batch` refuses a case that leaves it out (`Missing required field 'person has capacity' in JSON object`).
+  The service refuses most requests that leave out such a fact, for a fact that is not a `MAYBE`, before evaluating it, and says it is declared with `ASSUME` (`ASSUME 'age': missing required parameter`); the [service README](../../../jl4-service/README.md) says which requests take which path.
+- **An `ASSUME` that takes inputs** keeps its inputs' `TYPICALLY` as a note only: a call that names the inputs and leaves out one that has a `TYPICALLY` is told it has not supplied it, in the file that declares the `ASSUME` and in a file that imports it.
+- **The question planner still reads it.**
+  The ladder behind it carries a `BOOLEAN` default on an `ASSUME` as the atom's usual value, and the planner builds the prior it orders questions by from those.
+  They order the questions, and never answer for the rules.
+
+To make the default count, move the declaration under its section's heading, as a section `GIVEN`.
+The same rule then works out `TRUE`, and `l4 batch` and the service take the default and list it under `presumed`.
+That changes the answer, so it is more than a respelling.
+The `GIVEN` line the deprecation warning suggests carries the `TYPICALLY` across, and the warning says that moving it can change an answer.
+Its sentence "Nothing is broken: the file still checks, runs and exports as before" is about the file as written, which still checks and runs as before.
+Not every export of it is as before: [`yscript`](../../exports/yscript.md) refuses an exported rule that reads an `ASSUME` carrying a `TYPICALLY`, and [DMN](../../exports/dmn-bpmn.md#what-they-consume) refuses a model that would name an `ASSUME` from an imported file.
 
 ## What the default must be
 
@@ -375,7 +408,8 @@ A default is a **literal**, and it is checked when it is written:
   the default can be checked (`GIVEN x TYPICALLY 5` with no type is an error).
 - It cannot appear on a name that stands for a **kind of thing** rather than a
   value: `ASSUME Foo IS A TYPE TYPICALLY 42` is an error.
-- **On an `ASSUME` it is still not used** ([`ASSUME`](ASSUME.md) is deprecated);
+- **On an `ASSUME` it is still not used** ([`ASSUME`](ASSUME.md) is deprecated, and
+  [the section above](#on-an-assume-checked-and-recorded-not-used) says what each tool does);
   move the declaration under its section's heading to make the default count.
 
 ## When the usual value is worked out from other facts
@@ -428,8 +462,6 @@ out any fact that has a default, whether the `TYPICALLY` is on a section
 takes as an input. The default is filled in where the case arrives, and the
 answer lists it under **`presumed`**, by name (or, for a field, by its path, such
 as `config.timeout`) — but only if the answer actually used it.
-The one exception is an event's party or action record in a request to the decision service for a rule that describes obligations: every field of it must be written, and a request that leaves one out is answered with an error (see [An event's party and action record](#an-events-party-and-action-record)).
-`l4 batch` does not replay events, so it has no such exception.
 These rules govern what counts as leaving a fact out:
 
 - **Leaving the name out** is leaving it out. So is an empty cell in a comma-separated values (CSV)
@@ -460,16 +492,13 @@ These rules govern what counts as leaving a fact out:
 - **The presumption can be switched off.**
   `l4 batch --presumption hard`, or `"presumption": "hard"` in a service request, uses no default for a fact the case leaves out.
   That fact is missing, and the case is refused, naming it.
-  This holds even for a fact the rules would never have read: for an ordinary rule, `l4 batch`, a request to `/evaluation` and a call over MCP all refuse it.
-  For a rule that describes obligations, an input of the rule that its text reads is refused too: a request to `/evaluation` is answered with HTTP status 422 and a message that names the input, such as `Missing required field 'days to comply' in JSON object (it has a TYPICALLY default, but presumption is hard, so the default is not used)`, where under `soft` the same request is answered and `presumed` lists `days to comply`.
-  Whether `hard` also refuses an input that such a rule never reads is not established.
+  This holds even for a fact the rules would never have read: `l4 batch`, a request to `/evaluation` and a call over MCP all refuse it.
   An answer does not say which setting it was computed under: with nothing left out, `presumed` is `[]` under `soft` and under `hard`, and what `hard` changes is a case or request that does leave a fact out.
   The default is `soft`.
   An AI agent calling a rule through MCP, or through the WebMCP script (the script that gives the AI assistant in a visitor's browser these tools; see [Embed rules in a website](../../tutorials/legalese-cloud/webmcp-embed.md)), sets it the same way, with a `presumption` argument that is `"soft"` or `"hard"`.
-  [Connect an AI agent](../../tutorials/legalese-cloud/ai-agents.md#telling-a-rule-not-to-assume-anything) says which servers list the argument, where it goes for each kind of rule, and what a server that does not know it does.
+  [Connect an AI agent](../../tutorials/legalese-cloud/ai-agents.md#telling-a-rule-not-to-assume-anything) says which servers list the argument, where it goes, and what a server that does not know it does.
   The two values are accepted in any capitalisation, as in a service request; any other value is refused, naming it.
-  Because the name is reserved, an ordinary rule with a fact called `presumption` cannot be offered as an MCP or WebMCP tool, and the server says so; the same rule still runs through a service request, where the facts are inside `arguments`.
-  A rule that describes obligations is still offered, because its facts are inside `arguments` and the switch is beside them.
+  Because the name is reserved, a rule with a fact called `presumption` cannot be offered as an MCP or WebMCP tool, and the server says so; the same rule still runs through a service request, where the facts are inside `arguments`.
   The switch reaches only the facts a case can supply.
   A default that the rules take inside their own text, at a `WITH` call, at a construction or in a `JSONDECODE`, is not withdrawn, and the answer lists it under `presumed` whether `presumption` is `soft` or `hard`: see [What `presumed` lists](#what-presumed-lists).
 
@@ -482,9 +511,7 @@ One gap is known and not closed by this page's behaviour:
   (tracked as [smucclaw/l4-ide#942](https://github.com/smucclaw/l4-ide/issues/942)).
 
 The schema of a published rule carries each default as the JSON Schema `default` keyword, and a defaulted fact is not listed under `required`, the list of facts a caller must supply.
-A `TYPICALLY` on an `ASSUME` is not used here either, and is not published, in the service's schema or in the query plan's.
-The one record that does not follow this is an event's party or action, in a request to a rule that describes obligations.
-It is part of the request, so it never takes a default; [An event's party and action record](#an-events-party-and-action-record) says what the schema lists for it and how a request must write it.
+A `TYPICALLY` on an `ASSUME` is not used here either, and is not published in the service's schema; the question planner still reads it (see the gap above).
 
 A default is a fixed value written out: it does not name another `GIVEN`, and that is a decision and not a gap (see [When the usual value is worked out from other facts](#when-the-usual-value-is-worked-out-from-other-facts)).
 
@@ -559,104 +586,113 @@ How an entry is written:
 A `{}` in place of a fact is neither left out nor a value.
 What it means depends on where it is sent:
 
-| A `{}` given as                                 | In `l4 batch`                                                                                                             | In the decision service                                                                                                                                                                                                        |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A fact that is not a `MAYBE`, a record included | _Not known_: the line is an error naming the fact, `Field 'p' is {}, which means the value is not known: supply a value`. | _Uncertain_: the request is answered unless the answer depends on that fact, and then it is refused, naming it. A `null` in its place is refused at once, in both.                                                             |
-| A fact that is a `MAYBE`                        | `NOTHING`, and the case succeeds.                                                                                         | `NOTHING`, as a `null` is, whether `presumption` is `soft` or `hard`, and nothing is listed under `presumed`. A `MAYBE` fact that is left out is different: it is `NOTHING` and listed under `soft`, and refused under `hard`. |
-| JSON text that the rules read with `JSONDECODE` | It supplies nothing, so a field that has a default takes it.                                                              | The same: it supplies nothing, so a field that has a default takes it.                                                                                                                                                         |
+| A `{}` given as                                                          | In `l4 batch`                                                                                                               | In the decision service                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A `BOOLEAN` fact at the top level of the request                         | _Not known_: the line is an error naming the fact, `Field 'p' is {}, which means the value is not known: supply a value`.   | _Uncertain_: the request is answered unless the answer depends on that fact, and then it is refused, naming it. A `null` in its place is refused at once, in both.                                                                                                                                                                                                                                                                                   |
+| A fact that is not a `MAYBE` or a top-level `BOOLEAN`, a record included | _Not known_: the line is an error naming the fact, `Field 'cfg' is {}, which means the value is not known: supply a value`. | _Refused at once_, with the same words, whether or not the answer reads the fact: a number, a string, an enum, a list and a record were each sent as `{}` for a fact the rule never reads, and each was refused. A `BOOLEAN` that is a field of a record, an item of a list, or a synonym (`DECLARE Flag IS A BOOLEAN`) is refused the same way. A `DATE`, `TIME` or `DATETIME` is refused as missing (`Parameter 'd': missing required parameter`). |
+| A fact that is a `MAYBE`                                                 | `NOTHING`, and the case succeeds.                                                                                           | `NOTHING`, as a `null` is, whether `presumption` is `soft` or `hard`, and nothing is listed under `presumed`. A `MAYBE` fact that is left out is different: it is `NOTHING` and listed under `soft`, and refused under `hard`.                                                                                                                                                                                                                       |
+| JSON text that the rules read with `JSONDECODE`                          | It supplies nothing, so a field that has a default takes it.                                                                | The same: it supplies nothing, so a field that has a default takes it.                                                                                                                                                                                                                                                                                                                                                                               |
 
-Because a request with a `{}` is refused only when the answer depends on that fact, the order of the operands can matter: with a `BOOLEAN` fact `p` sent as `{}`, `p AND q` answers `false` when `q` is `false` and is refused, naming `p`, when `q` is `true`.
+Whether the service refuses a request with a `{}` for a top-level `BOOLEAN` fact depends on the rule's connectives: with `p` sent as `{}`, `p AND q` answers `false` when `q` is `false` and is refused, naming `p`, when `q` is `true`, and `q AND p` does the same, while `p IMPLIES q` is refused, naming `p`, even when `q` is `true` (measured 2026-12-05).
+A fact that has a `TYPICALLY` default is refused in the same cases, and the message adds that a `{}` never takes the default.
 The `JSONDECODE` row is the same in both because it happens inside the rules, after the case has been read.
-The service column is described in the [service documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs).
+The service column is the service's `/evaluation`, measured on `unstable` at 7a6487cd1 (2026-12-04) and again on 2026-12-05.
+It is described in the [service documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs).
 
-### An event's party and action record
+## In a trace
 
-An event (a record that a party did an action at a time) is part of a request to the decision service for a rule that describes obligations.
-That request replays a list of events against the rule, and each event names a party, an action and a time.
-The request also has a `startTime`, when the contract begins.
-Both times are numbers on the rule's own timeline, which has no fixed unit: use the unit the rule's `WITHIN` numbers use (see [`WITHIN`](../regulative/consequences.md#within)).
-A rule describes obligations when its result type is `DEONTIC`, and the Deploy tab and the function document list each rule's result type.
-When the party or the action is a record, **every field of it has to be written, whether or not the field has a default**, and so does every field of a record nested inside it.
-The record is part of the request, so it never takes a default, and the service answers one that leaves a field out with an error that names the field.
-The answer is the same in `soft` and in `hard`.
-The schema the service publishes for an event says the same: it lists every field of an event's party and action as required, with no default, so a client that writes every field that schema lists leaves none out.
-That typed schema is published in the function document (the document the service returns for one rule at `GET .../functions/{fn}`, with its description, inputs and result) and in `openapi.json` under each batch case's `events`.
-The top-level `events` of the `/evaluation` request body in `openapi.json` is untyped (its items are `{"type": "object"}`), so a client that builds a request from `openapi.json` alone has no description of an event.
-The service cannot yet read every type of field that the typed schema describes, and the [service's own documentation](../../../jl4-service/README.md#an-events-party-and-action) says which.
-
-A file and the service differ here, on purpose.
-In a file, a `#TRACE` event may leave a defaulted field out, and the event takes the default.
-Here `Driver` has a `licence` that is `"full"` unless written, and the event of the driver Alice leaves it out:
+A trace shows how an answer was worked out: `#EVALTRACE` in the editor, `l4 trace`, and `trace=full` on the decision service.
+When a rule reads a name that took its default, the trace says so, at the place the rule needed it, with where the default was written and the value it gave:
 
 ```l4
-DECLARE Driver HAS name IS A STRING
-                   licence IS A STRING TYPICALLY "full"
+§ `Rates`
+    GIVEN `the rate` IS A NUMBER TYPICALLY 3
 
-DECLARE Act IS ONE OF `wear seatbelt`
+GIVETH A NUMBER
+doubled MEANS `the rate` TIMES 2
 
-`seatbelt rule` MEANS
-  PARTY (Driver WITH name IS "Alice", licence IS "full")
-  MUST `wear seatbelt`
-  WITHIN 10
-  HENCE FULFILLED
-  LEST BREACH
-
-#TRACE `seatbelt rule` AT 0 WITH
-  PARTY (Driver WITH name IS "Alice") DOES `wear seatbelt` AT 0     -- FULFILLED
+#EVALTRACE doubled
+#EVALTRACE doubled WITH `the rate` IS 5
 ```
 
-The rule says that the driver Alice must wear a seatbelt within 10; `HENCE FULFILLED` is what follows if she does, and `LEST BREACH` if she does not.
-`#TRACE` runs the rule from time 0 against the events listed under it, here one: at time 0, Alice wears a seatbelt.
-`l4 run` gives `FULFILLED`: the event is that of a driver whose licence is `"full"`, so it meets the obligation of `Driver WITH name IS "Alice", licence IS "full"` without a word about the default.
-The decision service takes the same event from a request and answers with HTTP status 422, the same in `soft` and in `hard`.
-A case of a batch request that carries the same event is an `@error` with the same message, in `soft` and in `hard`: the response is still 200, the other cases are answered, and `casesIgnored` in the `summary` counts it.
-A `tools/call` over MCP is refused with the same message too: its result has `isError` true.
-The body of the 422 is:
+```text
+6
+─────
+┌ doubled OF `the rate`
+│┌ doubled
+│└ <function>
+├ `the rate` TIMES 2
+│┌ the rate took its default (declared at rates.l4:2:44-45)
+│└ 3
+└ 6
 
-```json
-{
-  "contents": {
-    "contents": "Missing required field 'events[0].party.licence' (Driver): an event's record is part of the request, so it never takes the field's TYPICALLY default. Give every field of it.",
-    "tag": "InterpreterError"
-  },
-  "report": "default",
-  "tag": "Error"
-}
+10
+─────
+┌ doubled OF 5
+│┌ doubled
+│└ <function>
+├ `the rate` TIMES 2
+└ 10
 ```
 
-Like an answer (see [Call rules over REST](../../tutorials/legalese-cloud/openapi-spec.md)), the body has a `tag` and a `report`: the outer `tag` is `Error` where an answer's is `SimpleResponse`, and `report` is `"default"`, the only report.
-`contents` holds the error: its own `tag`, `InterpreterError`, names its kind, and its `contents` is the message.
+The second trace has no such line, because nothing was presumed: the value was given.
+It shows as the argument it is, `doubled OF 5`.
 
-An event with every field written looks like this:
+The two lines have the shape of any step the rule took, what was worked out over the value it gave, and the words `took its default` are what tell them apart.
+A default filled in at a named call or a construction (see [On a rule's own `GIVEN`](#on-a-rules-own-given-leaving-an-input-out-of-a-with-call)) is shown the same way: `#EVALTRACE scaled WITH base IS 10` shows `rate took its default` under the step that read `rate`.
 
-```json
-{
-  "party": { "name": "Alice", "licence": "full" },
-  "action": "wear seatbelt",
-  "at": 1
-}
+- **A default that nothing read is not shown.**
+  The rule `FALSE AND` _the defaulted name_ is settled before the name is read, so its trace says nothing about it.
+- **A default is shown once**, where it was first read.
+  A rule that reads the same name afterwards shows only its value, with no line of its own.
+  Two defaults that share a name but were written in different places are two defaults, and each is shown once (the service's `presumed` list names them once, as it does for two declarations of one name under the same sections).
+  To see every default an answer rests on, take the first line of each, or on the decision service read the answer's `presumed` list.
+- **The place is a line and a column.**
+  `rates.l4:2:44-45` is where the value `3` is written, on line 2, columns 44 to 45: the value itself, which is narrower than the whole line.
+  A `MAYBE` field that decoded JSON leaves out takes `NOTHING` with no `TYPICALLY` behind it, and its line says so: `premium took its default (a MAYBE left out is NOTHING)`.
+- **On the decision service**, the `reasoning` of a `trace=full` answer has a node for it, with the same sentence, then the value, as its `explanation`, and the name as its `exampleCode`.
+  Its `explanation` has two entries, the sentence and then `Result: 3`, where the other nodes have only the result: the result is the last entry of every node's `explanation`.
+  The name is the string the answer's `presumed` list uses for the same default, so the nodes can be matched to the list by comparing the two strings.
+  The nodes come in the order of the tree, which is the order of the steps, and not always the order the defaults were read or the order of `presumed`, so match by name and not by position.
+  The place is the author's own file and line, also when the request went through the service's wrapper.
+  The graph from `l4 trace`, and the service's `graphviz` output, draws it as a node of its own, labelled with the same sentence.
+- **A rule that runs only when the answer is written out** shows the default under the step that read it, as any rule does.
+  Handing back `JUST` the rule, a list of what rules gave, or a deontic function's answer are the usual cases.
+- **A default that no step of the trace can show** hangs under the last step of the whole expression.
+  A function that hands back a record with a defaulted field it never looked at is one: nothing computed with the field, so there is no step to put the line under.
+  A rule with no inputs of its own, which the trace does not open up, that decodes JSON and leaves a field out is the other.
+  A third is a trace that was cut off: a trace stops at 10,000 steps and says `… trace truncated` where it stopped, and a default read after that point is shown under the last step, with its value, and not left out.
+  The one exception is a trace that could not be put together at all, which is a single line saying so and has no step to hang anything under; a plain `#EVAL` says its defaults beside its answer (below), and a `#EVALTRACE` in that state says them there too.
+- **A default filled in by a rule's own `JSONDECODE`** is shown too, and `presumed` lists it as well, in both presumption modes: it is a default the case could not have supplied.
+- **A default written in a section of an imported file is not shown**, and neither is it beside the answer (below).
+  A rule that reads one through an `IMPORT` takes the default with no line in the trace.
+  An `@export` that reaches a section input of an imported file is refused when the file is checked, so this arises wherever a file is evaluated directly (the editor, `l4 run`, `l4 trace`, the REPL) and not through the service.
+
+## Beside an answer
+
+A plain `#EVAL` or `#ASSERT` has no trace, so it says which defaults it took in a line after its answer, one line for each:
+
+```text
+6
+NOTE: the rate took its default 3 (declared at rates.l4:2:44-45)
 ```
 
-and this one leaves the licence out, so the service answers it with the error above (an event that writes every field is answered normally):
+The line says what the trace says: the name, what it came to, and where its default was written.
+The value is the one the default took.
+A `MAYBE` left out has no `TYPICALLY` to point to, and says `premium took its default (a MAYBE left out is NOTHING)`.
+A directive that supplies the value, such as `#EVAL doubled WITH `the rate` IS 5`, has no such line, and neither has one that never read the default.
+A `#EVALTRACE` shows the default in its trace and does not say it twice.
+A ledger row that a directive writes is shown after its notes, and a default that only the showing of that row reads has no `NOTE:` line: ``#EVAL (RECORD `a` IS Pr WITH x IS doubled, y IS 5)'s y`` prints `5` and a ledger row `Pr OF 6, 5` where the 6 came from a default, with no note.
+A trace that starts at a date prints a deadline its run has not reached yet as a date, and working that date out can read a default the run did not; that default has a line of its own, which ends `, to work out a date shown above` (see [traces on the calendar](../regulative/dated-traces.md)).
 
-```json
-{ "party": { "name": "Alice" }, "action": "wear seatbelt", "at": 1 }
-```
+Where you see the line:
 
-Neither a file nor `l4 batch` shows this error, because a file takes the default and `l4 batch` does not replay events.
-A `TYPICALLY` on a field of such a record still counts where the rules build the record with `WITH`, where a rule takes the record as an ordinary input, and in a file's `#TRACE`; only an event in a request to the service cannot take it.
-To see it before you deploy, send the request to a decision service you run yourself, as the [service documentation](../../../jl4-service/README.md) describes.
-How a rule that describes obligations is written is taught under [Regulative rules](../regulative/README.md).
-
-**How an event's records are written.**
-The party or action itself is written plainly: its fields are keys of it, as in the event above.
-A record nested inside it is written under its constructor's name, such as `"zhome": { "Address": { "zip": 5, "floor": 2 } }`, and the published schema describes it that way; the [service's own documentation](../../../jl4-service/README.md#an-events-party-and-action) has a whole event.
-
-**The error can name a field that was written.**
-A party or an action sent keyed by its constructor, `{"Driver": {"name": "Alice", "licence": "learner"}}`, is the wrong shape at the top level.
-The service looks for each field that has a default as a key of the party or action itself, and with the constructor name around the fields the only key it finds is `Driver`.
-So a record that has a `TYPICALLY` gets the `Missing required field` message above, naming a field the request did write, and a record that has no `TYPICALLY` at all gets a type error.
-When that message names a field you wrote, the cause is the shape, not a missing field: send the fields directly, as in the event above.
+- `l4 run` prints the lines in its `Notes:` block, and in the `notes` of `l4 run --json`.
+- The editor shows them in the directive's diagnostic and in the inspector panel.
+- The REPL shows them after the value.
+  It re-prints the file before it evaluates an expression, so the place it names is in its own copy (`.repl_eval_0.l4`, with the columns of the re-printed text), and not in your file; the name and the value are the ones to read.
+- `l4 batch` and the decision service say it in the answer's `presumed` list instead.
+- The browser playground shows only the value of a directive, as it does for every other note: the JSON its engine returns carries the lines in `notes`, and the page has no place to show them.
 
 ## Examples
 

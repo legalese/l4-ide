@@ -68,6 +68,7 @@ module L4.Bpmn.IR
   , BpmnOptions (..)
   , defaultBpmnOptions
   , DeadlineUnitPolicy (..)
+  , LibraryModules (..)
   ) where
 
 import Base
@@ -166,9 +167,12 @@ data DmnWiring = MkDmnWiring
 
 -- | What to do with a deadline that carries no unit.
 --
--- L4 spells a deadline as a bare quantity — @WITHIN 30@ — and the language does
--- not fix the unit: the evaluator only ever adds it to an event timestamp
--- (@L4.EvaluateLazy.Machine@, @deadline = time' + due'@). BPMN's
+-- L4 can spell a deadline as a bare quantity — @WITHIN 30@ — and the rule does
+-- not name its unit. The evaluator adds it to an event timestamp
+-- (@L4.EvaluateLazy.Machine@, the @ValNumber@ case of the closing edge), so it
+-- counts days on a @#TRACE@ that starts at a date and whatever the clock
+-- counts on one that starts at a number. (A period from @IMPORT periods@ names
+-- its unit, and is handled apart from this policy.) BPMN's
 -- @\<timeDuration\>@, by contrast, wants an ISO 8601 duration, which cannot be
 -- written without a unit. Something has to give, so the choice is explicit.
 data DeadlineUnitPolicy
@@ -194,11 +198,28 @@ data BpmnOptions = BpmnOptions
     -- gateway keeps its opaque @conditionExpression@ and @P-BRANCHGUARD@ keeps
     -- reporting the loss. Supplying it is what discharges the loss, per
     -- @specs\/todo\/lexipedia-superset\/PROCESS-TRACK.md@ §8.3.
+  , optLibraryModules :: LibraryModules
+    -- ^ Which loaded modules are the standard library, so that a calendar
+    -- period (Time Units U1) is drawn as a timer only when its word is the
+    -- @periods@ library's own. The BPMN counterpart of
+    -- 'L4.Dmn.Lower.dloLibraryModule', and the CLI fills both from one
+    -- verdict ('L4.Cli.Export.dmnLibraryModule').
   }
   deriving stock (Eq, Show)
 
+-- | Which loaded modules are the standard library.
+data LibraryModules
+  = CompiledInLibrary
+    -- ^ only the copies compiled into this binary (@jl4-embedded:\/periods.l4@),
+    -- as 'L4.Dmn.Lower.embeddedLibraryModule' reads them: the default, which
+    -- trusts nothing a caller has not judged
+  | LibraryModulesAt (Map NormalizedUri Text)
+    -- ^ exactly these modules, each with its library file name
+    -- (@periods.l4@), as the caller judged them
+  deriving stock (Eq, Show)
+
 defaultBpmnOptions :: BpmnOptions
-defaultBpmnOptions = BpmnOptions {optDeadlineUnit = AssumeDays, optWiring = Nothing}
+defaultBpmnOptions = BpmnOptions {optDeadlineUnit = AssumeDays, optWiring = Nothing, optLibraryModules = CompiledInLibrary}
 
 --------------------------------------------------------------------------------
 -- Process structure
