@@ -1045,7 +1045,7 @@ spec = describe "integration" do
         assertSuccess resp \r ->
           Map.lookup "value" r.fnResult `shouldBe` Just (FnLitBool True)
 
-    -- W1 (JSON Wire Forms bench, option B): a DATETIME answer is RFC 3339 in
+    -- Card W1 (option B): a DATETIME answer is RFC 3339 in
     -- UTC on both paths, whatever the value's zone; the compiled backend writes
     -- the same text (jl4-mlir/runtime/jl4-runtime.test.mjs).
     it "answers a DATETIME as RFC 3339 in UTC on both paths" do
@@ -6251,7 +6251,7 @@ spec = describe "integration" do
           call baseUrl mgr "held when" (given extra "h" held) >>= (`shouldCarry` Answers (str "2026-01-31T02:30:00Z"))
         call baseUrl mgr "total" (Aeson.object ["ns" Aeson..= [1, 2 :: Int]]) >>= (`shouldCarry` Answers (Aeson.Number 3))
       -- JSONDECODE reads some forms the direct path read with parsers of its
-      -- own, among them the service's own answer for a DATETIME; the wrapper
+      -- own, among them the service's answer for a DATETIME before card W1; the wrapper
       -- reads a DATE at the top level with TODATE, so it is given the date as
       -- JSONDECODE reads it (assumed, not ruled; review of #779, 2026-11-21).
       -- The forms the wrapper refuses are in the next three tests.

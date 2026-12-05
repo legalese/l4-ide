@@ -1,7 +1,7 @@
 -- The text that TODATETIME and JSONDECODE read as a DATETIME ends in Z, in an
 -- offset (+0800 or +08:00), or in the word UTC or GMT; or, with a space and not
 -- a T between the date and the time, in a space and the word UTC, which is how
--- jl4-service writes one. It does not end in a time zone abbreviation: CST is US Central to one reader and China Standard
+-- jl4-service wrote one before card W1. It does not end in a time zone abbreviation: CST is US Central to one reader and China Standard
 -- Time to another, so the same text could fix two different instants.
 -- An offset fixes an instant, but it is not a zone: "11pm local" carries a
 -- different offset in summer than in winter, and Arizona keeps one all year.

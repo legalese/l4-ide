@@ -1991,9 +1991,9 @@ valueToFnLiteral ei = \case
     pure $ FnLitString (Text.textShow tod)
   -- A DATETIME answer is RFC 3339 in UTC, "2026-01-31T10:30:00Z", the form the
   -- published schema's `format: date-time` promises, whatever the value's zone
-  -- (W1, JSON Wire Forms bench, option B; see README, Answers). The compiled
-  -- backend writes the same text (jl4-mlir/runtime/jl4-runtime.mjs,
-  -- formatDatetime).
+  -- (card W1, option B; see README, Answers). The compiled backend writes the
+  -- same text, its fraction of a second rounded to the microsecond
+  -- (jl4-mlir/runtime/jl4-runtime.mjs, formatDatetime).
   Eval.ValDateTime utc _tzName ->
     pure $ FnLitString (Text.pack (ISO8601.iso8601Show utc))
   Eval.ValString t -> pure $ FnLitString t

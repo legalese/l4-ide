@@ -1350,7 +1350,9 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
 }
 
 // A DATETIME answer is RFC 3339 in UTC, the text jl4-service answers with
-// (W1, JSON Wire Forms bench, option B): 18:30 in Singapore is 10:30Z.
+// (card W1, option B): 18:30 in Singapore is 10:30Z. As jl4-service's
+// iso8601Show does, it keeps a fraction of a second, without trailing zeros,
+// and writes a year of at least four digits, with a sign below 0.
 {
   const sgDt = env.__l4_datetime_from_dtz(
     env.__l4_date_from_dmy(num("31"), num("1"), num("2026")),
@@ -1362,6 +1364,45 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
     rt.unmarshalScalar(sgDt, "DATETIME"),
     "2026-01-31T10:30:00Z",
   );
+  const utcDt = (day, month, year, seconds, hour = "10", minute = "30") =>
+    env.__l4_datetime_from_dtz(
+      env.__l4_date_from_dmy(num(day), num(month), num(year)),
+      env.__l4_time_from_hms(num(hour), num(minute), num(seconds)),
+      box("UTC"),
+    );
+  // Far from 1970 a fraction, and from about the year 20240 a whole second,
+  // came out a microsecond or more off when the whole instant was rounded.
+  for (const [day, month, year, hour, minute, seconds, want] of [
+    ["15", "3", "2106", "10", "30", "30.1", "2106-03-15T10:30:30.1Z"],
+    ["15", "3", "20240", "10", "30", "1", "20240-03-15T10:30:01Z"],
+    ["15", "3", "-16300", "10", "30", "1", "-16300-03-15T10:30:01Z"],
+    ["31", "12", "2026", "23", "59", "59.9999996", "2027-01-01T00:00:00Z"],
+  ]) {
+    eq(
+      `DATETIME answer, ${year}-${month}-${day} ${hour}:${minute}:${seconds}`,
+      rt.unmarshalScalar(
+        utcDt(day, month, year, seconds, hour, minute),
+        "DATETIME",
+      ),
+      want,
+    );
+  }
+  for (const [year, seconds, want] of [
+    ["2026", "30.5", "2026-01-31T10:30:30.5Z"],
+    ["2026", "30.1", "2026-01-31T10:30:30.1Z"],
+    ["2026", "59.999999", "2026-01-31T10:30:59.999999Z"],
+    ["2026", "0.000001", "2026-01-31T10:30:00.000001Z"],
+    ["99", "0", "0099-01-31T10:30:00Z"],
+    ["0", "0", "0000-01-31T10:30:00Z"],
+    ["-1", "0", "-0001-01-31T10:30:00Z"],
+    ["10000", "0", "10000-01-31T10:30:00Z"],
+  ]) {
+    eq(
+      `DATETIME answer, year ${year}, ${seconds} s`,
+      rt.unmarshalScalar(utcDt("31", "1", year, seconds), "DATETIME"),
+      want,
+    );
+  }
 }
 
 console.log(

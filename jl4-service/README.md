@@ -291,7 +291,7 @@ That holds at any depth (in a record's field, a list's element or a `MAYBE`), on
 A missing, `null` or `{}` `EITHER` input is missing, as any other is.
 A `DATETIME` answer is RFC 3339 in UTC, `"2026-01-31T10:30:00Z"`, whatever the value's zone; it was `"2026-01-31 10:30:00 UTC"` before.
 That older text is still read as the same instant, on both paths, in a record's field as at the top level.
-Ruled: W1, option B, accepted with no note, with the card's conditions (one text written by JSONENCODE, `l4 batch`, jl4-service and the compiled backend; readers keep reading the older text; `main` through a later main-bound PR; release notes name the change), 2026-11-22T23:21Z, JSON Wire Forms bench, https://claude.ai/artifact/GR6QfNiPg734Jqh9Np2SCH (collection `l4-jsonwire-1123`).
+Ruled: W1, option B, accepted with no note, with the card's conditions (one text written by JSONENCODE, `l4 batch`, jl4-service and the compiled backend; readers keep reading the older text; `main` through a later main-bound PR; release notes name the change), 2026-11-22T23:21Z, JSON Wire Forms, https://claude.ai/artifact/GR6QfNiPg734Jqh9Np2SCH (collection `l4-jsonwire-1123`).
 
 The function's published `returnSchema` does not describe two of these shapes yet: it gives a record's fields at the top level, without the constructor's name, and a `MAYBE` as its inner type, without `null` (smucclaw/l4-ide#1010).
 
