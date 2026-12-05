@@ -1,0 +1,14 @@
+§ `Fees`
+    GIVEN `the fee` IS A NUMBER
+
+GIVETH A NUMBER
+`the application fee payable` MEANS `the fee`
+
+GIVETH A NUMBER
+`the refund` MEANS `the application fee payable` TIMES 0.5
+
+GIVETH A NUMBER
+`the net refund` MEANS `the refund` MINUS `the fee`
+    WHERE `the fee` MEANS 10
+
+#EVAL `the net refund` WITH `the fee` IS 100

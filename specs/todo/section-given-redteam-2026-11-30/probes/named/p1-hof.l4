@@ -1,0 +1,36 @@
+IMPORT prelude
+
+DECLARE Person HAS
+  name IS A STRING
+  age IS A NUMBER
+
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+`is eligible` applicant MEANS applicant's age >= 18
+
+GIVEN applicant IS A Person
+      threshold IS A NUMBER
+GIVETH A BOOLEAN
+`is older than` applicant threshold MEANS applicant's age > threshold
+
+alice MEANS Person "alice" 30
+bob   MEANS Person "bob" 10
+
+-- (1) a rule passed as a value, bare
+#EVAL all `is eligible` (LIST alice, bob)
+-- (2) via a lambda, positional
+#EVAL all (GIVEN p YIELD `is eligible` p) (LIST alice, bob)
+-- (3) via a lambda, named
+#EVAL all (GIVEN p YIELD `is eligible` WITH applicant IS p) (LIST alice, bob)
+-- (5) a 2-input rule passed where a 2-input function is wanted
+GIVEN cmp IS A FUNCTION FROM Person AND NUMBER TO BOOLEAN
+      p IS A Person
+GIVETH A BOOLEAN
+`apply2` cmp p MEANS cmp p 20
+#EVAL `apply2` `is older than` alice
+-- (6) named application on a function-typed parameter
+GIVEN cmp2 IS A FUNCTION FROM Person AND NUMBER TO BOOLEAN
+      p IS A Person
+GIVETH A BOOLEAN
+`apply2n` cmp2 p MEANS cmp2 WITH applicant IS p, threshold IS 20
+#EVAL `apply2n` `is older than` alice

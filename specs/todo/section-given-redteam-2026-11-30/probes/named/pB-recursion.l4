@@ -1,0 +1,27 @@
+-- Witness: under named-only with "any name in scope" as a source (F1 reopened,
+-- F8), a self-call has every input of the callee in scope under its own name
+-- and type, so an argument the author forgets is filled, not refused.
+-- Written out by hand: the elaboration the fill rule would produce.
+
+GIVEN `paid so far` IS A NUMBER
+      instalments  IS A LIST OF NUMBER
+GIVETH A NUMBER
+`total paid, as meant` `paid so far` instalments MEANS
+    CONSIDER instalments
+      WHEN EMPTY THEN `paid so far`
+      WHEN i FOLLOWED BY rest THEN
+        `total paid, as meant` WITH `paid so far` IS `paid so far` PLUS i, instalments IS rest
+
+-- The author writes `total paid WITH instalments IS rest` and forgets the
+-- running total; the fill supplies `paid so far` from the caller's own input.
+GIVEN `paid so far` IS A NUMBER
+      instalments  IS A LIST OF NUMBER
+GIVETH A NUMBER
+`total paid, as filled` `paid so far` instalments MEANS
+    CONSIDER instalments
+      WHEN EMPTY THEN `paid so far`
+      WHEN i FOLLOWED BY rest THEN
+        `total paid, as filled` WITH `paid so far` IS `paid so far`, instalments IS rest
+
+#EVAL `total paid, as meant`  0 (LIST 100, 200, 300)
+#EVAL `total paid, as filled` 0 (LIST 100, 200, 300)
