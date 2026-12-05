@@ -1,0 +1,25 @@
+-- Two sections, the second with an AKA name that is the first one's heading:
+-- the rule of § `Terms` can be written Terms.`the duty`, and so can the rule of
+-- § `Other` AKA `Terms`. A `#TRACE `the duty` AT 0 WITH` before the first section:
+-- the language calls the name ambiguous (check/ambiguous-identifier).
+-- `--contract "the duty"` refuses, listing both. The #TRACE the refusal suggests is
+-- one only the rule of § `Other` can be written by, Other.`the duty`: which
+-- spelling it names is decided by Claude 2026-11-30, pending Meng's review
+-- (that the refusal says how to pick one is ruled, card S2 of Explore Deadline Rulings).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+
+#TRACE Other.`the duty` AT 0 WITH
+
+§ `Terms`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late"
+
+§ `Other` AKA `Terms`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST ship WITHIN 20 LEST BREACH BY Alice BECAUSE "late"

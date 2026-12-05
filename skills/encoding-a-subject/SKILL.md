@@ -76,6 +76,8 @@ Every other module imports it.
 The membership test: **could a witness of ordinary competence testify to this fact, or does answering it require reading the Act?** Only the first kind belongs here.
 "The will was signed at the foot or end" is a fact a witness can testify to; whether that makes the will valid is a rule, and belongs with the section that says so.
 
+A list the source uses in two places (the harm intended and the harm caused) is one type here, with one `BOOLEAN` field for each alternative.
+
 Doing this first matters because two chapters written separately will each invent their own record for the same person or thing, and the difference only surfaces when the modules have to compose — by which time one of them gets rewritten.
 
 ### 5. Encode the rules against those nouns
@@ -87,8 +89,20 @@ The rules that decide whether a reviewer can trust the result:
 - **Isomorphic.** Someone holding the source beside your module can check it provision by provision.
   One source provision → one recognisable place in the L4, with the source's numbering and an `@ref` citation on every rule.
   If you keep the source as a text file, quote it and put source locators on the `@ref`, so that a script can check the quotation and the citation against the file: [`references/source-locators.md`](references/source-locators.md).
+  In inert style, field opening lets an operative atom read as the source's own words (`building`, not `f's building`) (target `unstable`). It is experimental: a `main` target keeps the `f's`, whatever `l4` you run (`main` rejects it, `writing-l4-rules`' `references/dialects.md`, probe 41); see "Field opening" in `writing-l4-rules`' `references/drafting-patterns.md`.
+- **One leaf for each alternative the source lists**, including a list inside one phrase ("threatening, abusive or insulting words or behaviour"), in inert style, with the facts in a record so that a leaf reads as a path (`accused's intent's alarm`).
+  This is the resolution to encode at.
+  The splitting, the record and the path reading were asked for by Meng 2026-12-04; what this skill, the brief template and the reviewer's lens say about shared types, tests and forks is decided by Claude 2026-12-04, pending Meng's review.
+  How to do it, and what it changes, is "Split every list inside a phrase" in `writing-l4-rules`' `references/drafting-patterns.md`; it reads on `main` as well as `unstable`.
+  A name that still contains " or " needs a reason: the source defines the span, or it is a doublet that names one thing.
 - **Vintages are inputs, never merged.** Where the law exists in two versions, use the rule-version (rule-effective-time) mechanism in `writing-l4-rules` (`references/source-patterns/04-dates-and-periods.md`), or take the vintage as an explicit input. A vintage that is silent on something answers with silence — never with a number borrowed from another vintage.
-- **`REFUSE "…"` where the sources do not answer** (target `unstable`; `main` has no `REFUSE`, so for target `main` return `NOTHING` from a `MAYBE`, as `dialects.md` says) — never `FALSE`, `0` or a plausible default. `MAYBE` / `NOTHING` where the source itself names an absent case. See `references/source-patterns/11-when-the-encoding-cannot-answer.md`.
+- **`REFUSE "…"` where the sources do not answer** (target `unstable`) — never `FALSE`, `0` or a plausible default.
+  By a run on 2026-11-27, `main` builds 98, 99, 102 and 108 have no `REFUSE`, and builds 109 and 112 read it.
+  By source (`git grep` at the `l4-ide-build-N` tags of the `l4-ide` repository), `REFUSE` is absent at builds 100, 104 and 107 and present at build 110.
+  A `main` encoding that must run on a build before 109 returns `NOTHING` from a `MAYBE` instead, as `dialects.md` says; the default `main` target, build 98 or later, is such an encoding.
+  `check.sh` compares with the newest `main` build, which reads `REFUSE`, so it will not catch one: run it with `L4_MAIN_BUILD=98` as well, and no `L4_MAIN`.
+  `MAYBE` / `NOTHING` where the source itself names an absent case.
+  See `references/source-patterns/11-when-the-encoding-cannot-answer.md`.
   Do not invent your own three-valued logic (`Established` / `Rejected` / `Unresolved` enums threaded through every rule): the language already has these, and a home-made version is one more thing a reviewer must learn before they can read a single rule.
 - **Inputs as `GIVEN`**, threading a record where there are many facts. `ASSUME` is deprecated for inputs.
 - **`BRANCH IF … IF … OTHERWISE`, not chains of `ELSE IF`.**
@@ -100,7 +114,7 @@ The rules that decide whether a reviewer can trust the result:
   The rules for the copy:
   - **Byte for byte.** Never edit a copied module, not even to add a comment, so that anyone can check it against its source with one `diff`. If it needs a fix, fix it in its own encoding first, then copy it again.
   - **Its imports come too.** Copy every module it imports, other than the libraries that ship with `l4` (`prelude`, `daydate` and the rest).
-  - **It must check under your target.** A module written for `unstable` (one that uses `REFUSE`, say) will not load in an encoding for `main`. Then do not copy it: take its effect as a named input, and say so in the fork register.
+  - **It must check under your target.** A module written for `unstable` (one that uses a section `GIVEN` or `SET OF`, say) will not load in an encoding for `main`, and one that uses `REFUSE` loads on `main` builds 109 and 112 and not on builds 98, 99, 102 or 108 (by a run on 2026-11-27). Then do not copy it: take its effect as a named input, and say so in the fork register.
   - **If it does not answer your question, do not bend it.** Write what you need in your own module, and say in the fork register why the copy was not enough.
   - **Record where it came from** in `NOTES.md` (step 9): the source folder, the commit you copied it at, and its `sha256`. List it in `encoding.json`'s `modules` like any other module.
   - **Refresh it on purpose.** A newer version of the source is not picked up by itself. Copying it again is a change to your encoding: re-run `check.sh`, and record the new commit and `sha256` in `NOTES.md`.
@@ -109,6 +123,7 @@ The rules that decide whether a reviewer can trust the result:
 
 Write a tests module whose expected values come **from the source**: worked examples the source or the regulator prints, scenarios on both sides of every threshold and every date edge, one per route through each schedule, and — for a law with vintages — the same scenario asserted against each vintage.
 
+- **Each leaf is tested for the difference it makes.** In an "or" list, each member alone gives yes and none gives no; in an "and" list, all give yes and each one missing gives no; the answers swap under a negation. Where two lists share a type, keep the member of the same name false in the other list. The full recipe is in "Split every list inside a phrase".
 - **A failing assertion is a finding.** Never edit an expected value until it matches what the code computed. If the source and the encoding disagree, one of them is wrong, and which one is the interesting question.
 - **Some tests are meant to fail.** When you transcribe a table of expectations that the law as enacted does not meet (a draft's test cases run against the final text), keep those in their own file, say how many are expected to fail, and count them. That file doubles as proof your harness can fail.
 - Test count is not a quality measure. In the comparison above, assertion counts ran from 149 to 871, and the encoding with the most was the one that departed from the source.
@@ -134,6 +149,7 @@ Run it after every unit you land. Report the numbers it prints, never "it's gree
 **It also makes the target check.**
 Unless you set `L4_TARGET=unstable`, `check.sh` runs every module with a main build as well as with your `l4`, and compares the four counts.
 Copy [`assets/fetch-main-l4.sh`](assets/fetch-main-l4.sh) beside it: `check.sh` calls that to get the newest main build, and caches it.
+`main` 1.6.112 reads `REFUSE`, `@lang` and `YMD`, which build 98 does not, so a check against the newest build does not hold an encoding to the default minimum, build 98: run `check.sh` with `L4_MAIN_BUILD=98` as well, and no `L4_MAIN`.
 A line that ends `reads differently on main` is a module `main` cannot read as it stands; `writing-l4-rules/references/dialects.md` says what to write instead.
 Every module is run twice, once with each build, with your environment (a module that fetches over the network or reads `ENV` does that twice), and the comparison is of counts, not of which assertion fails; the header of `check.sh` says what to do about both.
 Exit status 2 means the main step did not run (no main build for your platform, no network, no `fetch-main-l4.sh`), and that is not a pass.
@@ -156,6 +172,7 @@ A reviewer reads this first. It carries:
 2. **The coverage table** from step 3, with no row left `deferred` (or with the reason if some are).
 3. **The fork register**: every ambiguity you met — the readings you saw, the one you took, and why, with the text that licenses each reading.[^judgment-calls]
    A fork resolved by a court or the regulator says who settled it. "No ambiguities found" is a claim a reviewer will not believe; if you found none, say where you looked.
+   Splitting a list opens forks that a long name hides: whether a list used twice must match (the harm caused being one of those intended), whether separate lists may be satisfied by different acts, and whether a noun is implied by its qualities. Register each.
 4. **An answer table** where the subject has one — the fee for each service in each vintage, the threshold for each grade — with the provision cited per cell.
 5. **What `check.sh` prints**, main columns included, and the main build it compared with, and which failing assertions are expected, and why.
    Also the **target** the encoding was written for, `main` or `unstable`.
@@ -189,6 +206,7 @@ Each of these is a way for an encoding to look finished and not be:
 | one 2,000-line module nobody can review against the source       | split along the source's structure (step 5)              |
 | a home-made `Unresolved` value instead of `REFUSE` / `MAYBE`     | step 5, and `writing-l4-rules`' page 11                  |
 | a number from the amended text answering for the original        | vintages as inputs (step 5)                              |
+| a list of alternatives hidden inside one name                    | one leaf for each alternative (step 5)                   |
 | tests that restate the code, so they cannot fail                 | tests from the source; the independent pass (steps 6, 8) |
 | an expected value edited until the test passed                   | a failing assertion is a finding (step 6)                |
 | "all green" over a run with failed or refused assertions         | `check.sh`, not the exit code (step 7)                   |

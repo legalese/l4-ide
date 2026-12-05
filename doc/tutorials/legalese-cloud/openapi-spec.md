@@ -65,6 +65,29 @@ What `value` holds depends on what the rule gives back:
 | a list                                                 | a JSON array, even when the list has only one item                                                                          |
 | one of a list of choices, such as `` `under review` `` | the name as a string, without backticks: `"under review"`                                                                   |
 | a record, such as a `Pair` of `left` and `right side`  | an object with one key, the record's name, holding its fields: `{"Pair": {"left": 5, "right side": 6}}`                     |
+| a choice that carries data, such as `Card` with a fee  | an object with one key, the choice's name, holding its fields: `{"Card": {"card fee": 2}}`; send it the same way            |
+| `LEFT` or `RIGHT` of a value, from an `EITHER`         | an object with one key, `LEFT` or `RIGHT`, holding the value in an array of one: `{"RIGHT": [5]}`; send it the same way     |
+
+A type with only one choice, named like the type, such as ``DECLARE `Deposit Refund` IS ONE OF `Deposit Refund` HAS amount IS A NUMBER``, is a record: it comes back as a record does, `{"Deposit Refund": {"amount": 40}}`, and you send its fields alone, `{"amount": 40}`.
+
+An input of a basic type is sent like this: a `BOOLEAN` as `true` or `false`, a `NUMBER` as a number, a `STRING` in quotes, a `DATE` as text such as `"2026-01-31"`, a `TIME` as `"14:30:00"`, and a `DATETIME` as `"2026-01-31T14:30:00Z"`; an answer can be sent back as it is.
+Any other value, such as `"TRUE"` for a `BOOLEAN` or `5` for a `STRING`, is refused with status 422 and a message that names the input: `Parameter 'b': a BOOLEAN is true or false`.
+
+An input that is one of a list of choices is sent as one of its names.
+Any other value, such as a name the type does not have, a number or `true`, is refused with status 422 and a message that names the input and the names it takes: ``Parameter 'payer': a `Party` is one of the strings "Landlord", "Tenant", the names of its constructors``.
+
+An input of type `EITHER` is sent as it is answered: `{"the claim": {"RIGHT": [2000]}}` or `{"the claim": {"LEFT": ["withdrawn"]}}`, the value in an array of one.
+Any other form, such as a bare `2000`, `{"RIGHT": 2000}` without the array, or an object with both keys, is refused with status 422 and a message that names the input:
+
+```json
+{
+  "contents": {
+    "contents": "Parameter 'the claim': an EITHER is written {\"LEFT\": [value]} or {\"RIGHT\": [value]}",
+    "tag": "InterpreterError"
+  },
+  "tag": "Error"
+}
+```
 
 Four things to know:
 
@@ -114,11 +137,59 @@ Each case comes back with its own answer, under its `@id`, in the order you sent
 What else a case can carry:
 
 - **`@error`**: the case failed, and the message says why, for example a fact the rule needs that the case left out. Once the request has been accepted, a case that fails does not spoil the others: they still get their answers.
-- **`@limit`**, beside `@error`: the service stopped the case because it took longer than the service allows (`"time"`) or used more memory than it allows (`"memory"`). Sending it again may give an answer, for a `"time"` case especially when the service is less busy. Neither `@limit` nor its absence is a promise about the next try, though: the service keeps some of the work it has already done for one case and reuses it for later ones, so a case can fail once and then answer when it is sent again, unchanged.
-- **`@refused`**: the rule itself declined to answer this case, and says why.
-- **`@presumed`**: the facts the case left out for which the rule used its usual value instead, by name. An empty list means the answer rests only on what the case supplied.
+- **`@limit`**, beside `@error`: the service stopped the case because it took longer than the service allows (`"time"`) or used more memory than it allows (`"memory"`). Sending it again may give an answer, for a `"time"` case especially when the service is less busy. A `"memory"` stop does not depend on what earlier cases worked out, so the same case sent again under the same limit is stopped again; a `"time"` stop can differ from one try to the next, because the time limit is measured on the clock and depends on how busy the service is. <!-- ruled by Meng 2026-11-26 (CLEANSLATE), smucclaw/l4-ide#1116 -->
+- **`@refused`**: the rule itself declined to answer this case, and says why. A case turned away before the rules ran is an `@error`, not `@refused`.
+- **`@presumed`**: the usual values the case's answer rests on, as [What `presumed` lists](../../reference/types/TYPICALLY.md#what-presumed-lists) describes them. An empty list means the answer rests only on what the case supplied.
 
 For every detail of the request and the response, see the [decision service's own documentation](../../../jl4-service/README.md#batch-evaluation).
+
+## Turn the defaults off
+
+Some inputs have a default, written with [`TYPICALLY`](../../reference/types/TYPICALLY.md): a value the rule uses when a request leaves that input out, and `presumed` says so.
+To have a rule use no default at all, send `"presumption": "hard"`.
+The input the request leaves out is then missing, as it would be if it had no default.
+That holds whether or not the rules would have read it.
+A request to `/evaluation` is answered with HTTP status 422 and a message that names the input, such as `Parameter 'c': missing required parameter (it has a TYPICALLY default, but presumption is hard, so the default is not used)`.
+The value `"soft"` is the default: it uses the defaults, as a request without the field does.
+
+In a request to `/evaluation`, `presumption` sits beside `arguments`, not inside it:
+
+```json
+{
+  "arguments": {
+    "applicant": { "age": 35, "risk-score": 0.4, "existing-customer": true }
+  },
+  "presumption": "hard"
+}
+```
+
+In a batch request it sits at the top of the request body, beside `outcomes` and `cases`, and applies to every case:
+
+```json
+{
+  "outcomes": [],
+  "cases": [{ "@id": 1, "walks": true, "eats": true, "drinks": true }],
+  "presumption": "hard"
+}
+```
+
+A batch request is still answered with status 200, and a case that leaves such an input out is an `@error` naming it, while the other cases are answered:
+
+```json
+{
+  "@error": "Parameter 'b': missing required parameter (it has a TYPICALLY default, but presumption is hard, so the default is not used)",
+  "@id": 1,
+  "@presumed": []
+}
+```
+
+In the `summary` (the part of the batch response that counts the cases), that case is counted in `casesIgnored`, the cases that failed with an `@error`, and not in `casesProcessed`.
+Without `"presumption": "hard"` the same case is answered with the default, and its `@presumed` lists `b`.
+Each case still carries its own `@presumed`.
+A default that the rules take inside their own text is still used, and still listed, under `"hard"`, because no request could have supplied it.
+The two values are accepted in any capitalisation, and any other value is an error.
+A deployment has no setting that makes `"hard"` the default: each request, batch request or tool call sends the switch itself.
+An AI agent sets the same switch through [MCP](ai-agents.md#telling-a-rule-not-to-assume-anything).
 
 ## Generate a client from the OpenAPI document
 

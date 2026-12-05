@@ -9,15 +9,30 @@ module L4.EvaluateLazy.Machine
 , Machine
 , Eval
 , EvalState (..)
+, NormLogMutant (..)
 , Stack (..)
 , emptyStack
 , runEval
 , tryEval
 , traceEval
+, traceDefaultForce
 , raiseException
 -- * The step counter and the unknowns a directive reached (UNKNOWN-EVALUATION-SPEC §4.5, build step 3)
 , tickUnknownSteps
 , resetUnknownSteps
+, resetBudget
+, withTracedWorkLimit
+, tryOutsideCountedBudgets
+, budgetSpent
+, moduleRules
+, runStoppedAt
+, noteRunStopped
+, tickLimits
+, DirectiveLimits (..)
+, LimitClock (..)
+, tickDisplaySteps
+, startDisplayBudget
+, stopDisplayBudget
 , reachedUnknowns
 , unknownNames
 , withPoppedFrame
@@ -41,6 +56,7 @@ module L4.EvaluateLazy.Machine
 -- * The deontic step log (LTS-VISUALISER §4.3, P2b). 'tellDeonticStep' is
 -- the write; the capture lives in 'L4.EvaluateLazy'.
 , tellDeonticStep
+, flushArmedFinal
 , partyKeyWHNF
 -- * What the marking (LTS-VISUALISER §4.2a, P2c) needs to read a residual:
 -- the barrier sentinels' names and the FULFILLED view.
@@ -52,6 +68,15 @@ module L4.EvaluateLazy.Machine
 -- the lifecycle an environment carries, and the anchor's lowering.
 , lifecycleOf
 , anchorInstant
+-- and a calendar period's last day (Time Units U1), counted as the machine
+-- counts it at an edge
+, isPeriodValue
+, countPeriodFrom
+, lifecycleClockUnique
+, datedClockGuard
+, outOfDateOrder
+, pattern ValEvent
+, Lifecycle (..)
 , currentLedgerEval
 , readEvalRef
 , Note (..)
@@ -59,9 +84,24 @@ module L4.EvaluateLazy.Machine
 , Presumed (..)
 , PresumedOrigin (..)
 , PresumedLog
+, presumedOwner
 , emptyPresumedLog
 , presumedEvents
+, takeBackPresumed
+, peekWHNF
+, peekNF
 , renderPresumedPath
+-- * The string readers JSONDECODE reads a DATE and a TIME with, and those
+-- jl4-service's direct path reads a DATE, a TIME and a DATETIME with, which
+-- read forms JSONDECODE refuses.
+, jsonDateText
+, directDateText
+, jsonTimeText
+, directTimeText
+, jsonDatetimeText
+, directDatetimeRead
+-- * A JSON value in an error message, as JSONDECODE's errors write it.
+, jsonForMessage
 , Config (..)
 , forwardExpr
 , matchBranches
@@ -92,6 +132,7 @@ import Data.IntMap.Strict (IntMap)
 import Control.Concurrent
 import System.Environment (lookupEnv)
 import qualified Data.ByteString as BS
+import qualified Data.ByteString.Lazy as BSL
 import qualified Data.Text.Encoding as TE
 #ifdef HTTP_ENABLED
 import           Network.HTTP.Req ((=:))
@@ -109,17 +150,20 @@ import Data.Time (UTCTime)
 import qualified Data.Time as Time
 import Data.Time.LocalTime (TimeOfDay(..), LocalTime(..), timeToTimeOfDay, timeOfDayToTime)
 import qualified Data.Time.Format as TimeFormat
+import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
+import Data.Time.Format.ISO8601 (iso8601Show)
 import qualified Data.Time.Zones as TZ
 import L4.Annotation
 import L4.Evaluate.Ledger
   ( EventRoute (..)
   , Ledger
-  , LedgerEvent (..)
-  , LedgerStore (..)
+  , LedgerEvent, LedgerEvent' (..)
+  , LedgerStore, LedgerStore' (..)
   , Provenance (..)
   , anonymousParty
   , readCellBitemporal
   , readCellAllBitemporal
+  , storeAppendNorm
   , storeAppendOfficial
   , storeAppendOwn
   , storeOwnLedger
@@ -127,28 +171,36 @@ import L4.Evaluate.Ledger
 import L4.Evaluate.Operators
 import L4.Evaluate.ValueLazy
 import L4.TemporalContext (CtxReads (..), EvalClause (..), ReadObs (..), TemporalContext (..), applyEvalClauses, hasReads, noReads, validFor)
-import L4.Parser.SrcSpan (SrcRange, prettySrcRangeM)
+import Control.Applicative ((<|>))
+import Data.Ord (comparing)
+import qualified Optics
+import L4.Parser.SrcSpan (SrcRange (..), prettySrcRangeM)
 import L4.Print hiding (tryLoadTZPure, formatDateTimeIso)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
 import L4.TypeCheck.Types (EntityInfo)
 import L4.EvaluateLazy.ContractFrame
+import L4.Evaluate.NormLog
 import L4.EvaluateLazy.DeonticStep hiding (Branch)
+import L4.EvaluateLazy.Fates
 import qualified L4.EvaluateLazy.DeonticStep as DS
 import L4.EvaluateLazy.Exceptions
 import L4.EvaluateLazy.SiblingReads
 import qualified L4.Lint.SiblingReads as Lint
-import L4.EvaluateLazy.Trace (EvalTrace, EvalTraceAction (..))
+import L4.EvaluateLazy.Trace (EvalTrace, EvalTraceAction (..), Presumed (..), PresumedKey, PresumedOrigin (..), presumedKey, renderPresumedPath)
 import L4.Presumption
 import L4.TypeSynonym (substituteTypeParams)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
 import L4.Utils.Ratio
+import L4.Instant (TraceClock (..), dayNumberFromDay, isDatedStart, renderInstant, secondsPerDay, serialToUTCTime)
 import Text.Read (readMaybe)
 import qualified Data.Scientific as Sci
 import System.IO.Unsafe (unsafePerformIO)
 import Control.Exception (SomeException, catch, fromException, throwIO, uninterruptibleMask_)
+import Data.Int (Int64)
+import GHC.Clock (getMonotonicTime)
 import GHC.Conc (getAllocationCounter, setAllocationCounter)
 import qualified Control.Exception
 
@@ -236,6 +288,13 @@ data Frame =
   -- Note [Operands in step] and 'startCompound'.
   | Lockstep LockstepFrame
   | App1 {- -} [Reference] (Maybe (Type' Resolved)) -- Added type for type-directed builtins
+  -- smucclaw/l4-ide#1118: the 'App1' of an operand of a compound, which gives
+  -- the operand the time and the events. It is applied exactly as an 'App1'
+  -- is ('asApp1'). It is a frame of its own because the two mean different
+  -- things to a reference evaluated above them: above an 'App1' the reference
+  -- is the function being called, above this one it is the operand being
+  -- evaluated ('topFrameAppliesArguments').
+  | App1Operand {- -} [Reference] (Maybe (Type' Resolved))
   | IfThenElse1 {- -} (Expr Resolved) (Expr Resolved) Environment
   | ConnectiveLeft Connective (Maybe ConnRight) {- -}
     -- ^ the left operand of a built-in connective (NOT's only one) is being
@@ -313,6 +372,7 @@ data Frame =
   | JsonEncodeListFrame [Text] {- -} Reference Bool -- accumulated JSON strings, tail reference, expecting_tail (True = next value is tail, False = next value is element)
   | JsonEncodeNestedFrame [Text] {- -} Reference -- accumulated JSON strings, tail reference (waiting for element encoding to complete)
   | JsonEncodeConstructorFrame [(Text, Text)] Text [(Text, Reference)] -- accumulated (fieldName, encodedJson) pairs, current field name, remaining (fieldName, fieldRef) pairs to encode
+  | JsonEncodeArrayOfOneFrame -- the JSON just encoded goes in an array of one value, @[x]@ (the value of an EITHER's side)
   deriving stock Show
 
 -- | A @RAND@ whose operands run in step (smucclaw/l4-ide#1069; NORM-LOG-SPEC
@@ -329,6 +389,8 @@ data LockstepFrame = MkLockstepFrame
     -- ^ the sibling-read check's scope for this application of the compound
   , lsOp      :: RBinOp
   , lsEnv     :: Environment
+  , lsSite    :: Maybe SrcRange
+    -- ^ where the compound is in the source ('operandsSite')
   , lsTime    :: Reference
     -- ^ the compound's own time, every operand's first clock
   , lsType    :: Maybe (Type' Resolved)
@@ -406,11 +468,36 @@ data DynState = MkDynState
 -- and caught at directive boundaries via 'tryEval'.
 -- ----------------------------------------------------------------------------
 
+-- | The deliberately wrong writers of the observer test (NORM-LOG-SPEC N6).
+-- A differential that can only pass proves nothing, so each of these makes
+-- the writer do something an observer must not, and the test that the
+-- writer is an observer is shown to fail on it. Never set outside a test.
+data NormLogMutant
+  = NoMutant
+  | MutantOfficial
+    -- ^ every fate also appends to the OFFICIAL ledger, where @RECALL@ and
+    -- the printed listing see it
+  | MutantForce
+    -- ^ a norm's party, when it is still an unevaluated expression, is
+    -- evaluated when the norm is armed, which the machine does not do
+    -- (O1): a party that cannot be evaluated then fails a run that did
+    -- not need it
+  deriving stock (Eq, Show)
+
 data EvalState =
   MkEvalState
     { moduleUri  :: !NormalizedUri
     , stack      :: !(IORef Stack)
     , supply     :: !(IORef Int)   -- used for uniques and addresses
+    , instantSupply :: !(IORef Int)
+                                     -- ^ how many instant carriers (@THE INSTANT@, one per
+                                     -- guard evaluation) this evaluation has made; the
+                                     -- next one's index in 'instantCarrierAddress'
+    , traceClock :: !TraceClock
+                                     -- ^ the clock of the directive being evaluated: a dated
+                                     -- @#TRACE@ (Time Units U4) prints its instants as dates
+                                     -- ('instantRenderer'); set per directive by
+                                     -- 'L4.EvaluateLazy.nfDirectiveWith'
     , evalTrace  :: !(Maybe (IORef (DList EvalTraceAction)))
     , envLedger  :: !(IORef LedgerStore) -- append-only event store (M0 substrate, M4
                                          -- per-party + official record); always collected
@@ -431,6 +518,17 @@ data EvalState =
                                      -- ^ the time of each compound that started while
                                      -- its time was still a thunk, by scope, until it is
                                      -- found evaluated ('siblingCheck')
+    , normLog :: !Bool
+                                     -- ^ NORM-LOG-SPEC N6: the norm log writer is on for this
+                                     -- evaluation ('L4.EvaluateLazy.EvalConfig'); read by
+                                     -- the directive driver, which then installs a log that
+                                     -- writes fates
+    , normLogMutant :: !NormLogMutant
+                                     -- ^ TEST ONLY: see 'L4.EvaluateLazy.EvalConfig'
+    , normLogForce :: !(Environment -> Expr Resolved -> Eval ())
+                                     -- ^ TEST ONLY: evaluates an expression on a stack of
+                                     -- its own; what 'MutantForce' calls. Set by the
+                                     -- directive driver, which is where 'runConfig' is
     , operandsInStep :: !Bool
                                      -- ^ smucclaw/l4-ide#1069: run a @RAND@'s operands in
                                      -- step (Note [Operands in step]). 'False' only to
@@ -476,6 +574,61 @@ data EvalState =
       -- ^ UNKNOWN-EVALUATION-SPEC §4.5's step counter (C4): negative until a
       -- site of §4.3's table first receives a term in this directive, then
       -- the machine steps still allowed. Reset per directive.
+    , armings :: !(IORef Int)
+      -- ^ smucclaw/l4-ide#1075: the obligations this directive has armed
+      -- ('noteArming'). Reset per directive.
+    , closes :: !(IORef Int)
+      -- ^ the armed obligations this directive has closed: handed on to a
+      -- HENCE or LEST, breached with no LEST ('noteClose'), or thrown away
+      -- still waiting when the compound or barrier holding them was decided
+      -- ('noteDropped'). @armings - closes@ is the number open: Note [What
+      -- the open count counts]. Kept apart from 'armings' so that a missed
+      -- close shows as a count that grows with the trace.
+    , applications :: !(IORef Int)
+      -- ^ the work this directive has done: applications of L4 functions
+      -- ('noteApplication') and deontic hand-offs ('noteHandoff'), in one
+      -- total. Reset per directive.
+    , openLimit :: !(Maybe Int)
+      -- ^ the open number: the most obligations a directive may have open
+      -- at once ('OpenObligations'), and the most failures one join may
+      -- gather ('JoinedBreaches'); 'Nothing' sets no limit
+    , applicationLimit :: !(Maybe Int)
+      -- ^ the work number: the most function applications and deontic
+      -- hand-offs a directive may make, in all ('ClosureApplications');
+      -- 'Nothing' sets no limit
+    , tracedApplicationLimit :: !(Maybe Int)
+      -- ^ the work number for a directive that collects a trace, which
+      -- 'withTracedWorkLimit' puts in 'applicationLimit''s place. The same
+      -- as 'applicationLimit' unless the configuration says otherwise
+      -- ('L4.EvaluateLazy.withTracedWorkNumber')
+    , usualApplicationLimit :: !(Maybe (Maybe Int))
+      -- ^ while a directive that collects a trace runs under a work number
+      -- of its own that is not the usual one ('withTracedWorkLimit'), the
+      -- usual one, which its stop's message names; 'Nothing' otherwise
+    , budgetRules :: [(SrcRange, Text)]
+      -- ^ the module's own definitions, each with its name: what a budget
+      -- that goes over names its site by ('budgetSite'). Lazy, so it is
+      -- built only for a directive that goes over. Empty where the caller
+      -- has no module ('runEvalAction').
+    , runStopped :: !(IORef (Maybe (Budget, Maybe SrcRange)))
+      -- ^ set when a directive goes over the opt-in time or memory limit,
+      -- which stops the run (ruling L2): the limit, and that directive.
+      -- Every later directive is refused ('runStoppedAt'). The caller's
+      -- ('EvalConfig.runStop') where it gives one, so that it spans every
+      -- module of the run, imports included; otherwise this module's own.
+    , directiveLimits :: !(Maybe DirectiveLimits)
+      -- ^ the opt-in time and allocation limits on each directive
+      -- (@--eval-timeout@, @--max-eval-memory-mb@); 'Nothing' when neither
+      -- is set, and then 'tickLimits' costs one field read per step
+    , limitClock :: !(IORef LimitClock)
+      -- ^ where this directive's time and allocation started, and how many
+      -- steps until 'tickLimits' next reads them. Reset per directive.
+    , displaySteps :: !(IORef Int)
+      -- ^ the display pass's own step budget (LED, 2026-10-24): negative
+      -- while no ledger row is being forced for display, then the machine
+      -- steps the current row may still take. Started and stopped per row
+      -- by 'L4.EvaluateLazy.nfDirectiveWith'; running out raises
+      -- 'DisplayBudgetExhausted', which that pass catches for the row.
     , unknownReached :: !(IORef [Term])
       -- ^ every input, or field of one, that reached a §4.3 site in this
       -- directive, first first: what a directive that runs out of steps is
@@ -517,16 +670,26 @@ data EvalState =
       -- Each run gets its own registry ('L4.EvaluateLazy' builds a fresh
       -- 'EvalState' per evaluation), so concurrent requests share none of it.
       --
-      -- Known gap: a reader that peeks at a thunk without 'evalRef'
-      -- ('peekWHNF', 'peekNF'; the deontic machinery's reads of a party) sees
-      -- a decoder-filled default, which is a value from birth, without
-      -- reporting it.
+      -- Known gap: a reader that peeks at a thunk without 'evalRef' ('peekWHNF',
+      -- 'peekNF', 'peekName') sees a decoder-filled default, which is a value
+      -- from birth, without reporting it. The peeks feed only the deontic log and
+      -- a note's wording: the answer forces an event's party and action.
     , recordDefaults :: Map Unique (Map Text (Expr Resolved))
       -- ^ Each record type's field defaults, keyed by the type's 'Unique' and
       -- then by field name, from the @DECLARE@s of the evaluated module and of
       -- whatever modules the caller passed beside it. The JSON decoder fills an
       -- absent field from here (T1b). Static for the run, and deliberately
       -- lazy: only a run that decodes JSON pays for walking the modules.
+    , recordOwners :: Map Unique Text
+      -- ^ How a decode the rules make names a record type that is declared
+      -- under a section heading in the evaluated module: the type's declared
+      -- name behind its headings, spelled and quoted as the owner of a @WITH@
+      -- default is ('presumedOwner'), keyed by the type's 'Unique'. It is what
+      -- @JSONDECODE T: path@ in @presumed@ names, whatever spelling the decode
+      -- site used for the type. A type declared at the top of the module, or
+      -- in an imported module, is not here and is named as the site spelled it
+      -- (decision O6, assumed: the headings of an imported module do not
+      -- reach the evaluator). Static for the run, and lazy like 'recordDefaults'.
     , presumed :: !(IORef PresumedLog)
       -- ^ The defaults that took effect during this directive, in the order
       -- they were forced: W8's \"took its default\" event. Per directive,
@@ -539,61 +702,65 @@ data EvalState =
 -- | 'EvalState.presumed': the events in the order forced, and the ones seen,
 -- so that a repeat is dropped without rescanning the list.
 data PresumedLog = MkPresumedLog
-  { events :: !(DList Presumed)
-  , seen   :: !(Set ([Text], PresumedOrigin))
+  { events :: !(DList (Presumed, Reference))
+    -- ^ Each default with the reference whose force reported it, so that its
+    -- value can be read when the directive ends ('peekNF': a default is a thunk
+    -- when it is registered, and has its value only once it has been forced).
+  , seen   :: !(Set PresumedKey)
   }
 
 emptyPresumedLog :: PresumedLog
 emptyPresumedLog = MkPresumedLog mempty Set.empty
 
-presumedEvents :: PresumedLog -> [Presumed]
+presumedEvents :: PresumedLog -> [(Presumed, Reference)]
 presumedEvents l = DList.toList l.events
 
--- | W8's \"took its default\" event (TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4 W8,
--- §5 T6): a @TYPICALLY@ default that was actually forced, so the answer
--- rests on it.
---
--- Recorded when the default is FORCED, not when it is filled in: an input the
--- rule never reads did not shape the answer, and T6 lists only the defaults
--- that did. That is why the event is raised by 'evalRef' rather than at the
--- fill site, wherever the fill happened.
-data Presumed =
-  MkPresumed
-    { path       :: ![Text]
-      -- ^ Where the default landed: the input's name, then the field names
-      -- below it, with a list element written as its index.
-    , declaredAt :: !(Maybe SrcRange)
-      -- ^ The @TYPICALLY@ that supplied the value.
-    , origin     :: !PresumedOrigin
-    }
-  deriving stock (Eq, Show, Generic)
-  deriving anyclass NFData
-
--- | Which fill site supplied a default. A consumer keeps only the events that
--- belong to its request (T6b): an L4 program may decode JSON of its own.
-data PresumedOrigin
-  = FromSectionBinder
-    -- ^ A section @GIVEN@'s default, filled at the root by 'L4.Discharge'.
-  | FromRootFill
-    -- ^ A default the caller filled at the root ('presumableDefs').
-  | FromRequest
-    -- ^ A field of the request's own decode ('EvalState.requestRecord'),
-    -- filled from its @DECLARE@, or a MAYBE there filled with NOTHING.
-  | FromDecode !Text
-    -- ^ A field of a decode the RULES made, filled the same way; the text is
-    -- the type that decode started from.
-  deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass NFData
+-- | How the owner of a default reads in a @presumed@ entry: the way L4 writes
+-- the name in source ('L4.Print.quoteIfNeeded'), so that an entry can be split
+-- back into its parts and two different names do not print alike. A name
+-- behind the headings it is declared under is spelled as L4 spells a qualified
+-- name in an ambiguity error and when it prints source: each part that L4
+-- would write in backticks has them, so a heading with a space or a dot
+-- (@Part 1. Fees@) stays one part. A name with no heading in front of it is
+-- quoted the same way, so a top-level rule called @Pricing.scaled@ prints as
+-- @`Pricing.scaled`@ and not as the rule @scaled@ under @§ Pricing@.
+-- Two declarations with the same name under the same sections print the same
+-- entry: the entry names the sections, not the file, so the same name in two
+-- imported files shares one, and a @WHERE@ or @LET@ local, which is named
+-- bare, shares one with a top-level rule of that name.
+-- Assumed, not ruled: card O6 (ruled 2026-10-11) says the headings are named,
+-- and not how they are quoted.
+presumedOwner :: RawName -> Text
+presumedOwner = \ case
+  q@QualifiedName{} -> prettyLayout q
+  other             -> quoteIfNeeded (rawNameToText other)
 
 -- | Report a default that took effect ('EvalState.presumed'), once.
-tellPresumed :: Presumed -> Eval ()
-tellPresumed p = do
+tellPresumed :: Presumed -> Reference -> Eval ()
+tellPresumed p rf = do
   psRef <- asks (.presumed)
   liftIO $ modifyIORef' psRef \ l ->
-    let key = (p.path, p.origin)
+    let key = presumedKey p
     in if key `Set.member` l.seen
          then l
-         else MkPresumedLog (l.events `DList.snoc` p) (Set.insert key l.seen)
+         else MkPresumedLog (l.events `DList.snoc` (p, rf)) (Set.insert key l.seen)
+
+-- | Take the defaults reported since an earlier reading of the log back out
+-- of it, and mark each one a default again ('registerPresumable'), so that
+-- the next force of the same reference reports it: 'notePresumedForce' runs
+-- on every force ('evalRef'), an evaluated reference included. The log only
+-- grows ('tellPresumed'), so what was reported since is what follows that
+-- reading, and the registry is left as it stood at that reading for those
+-- references. For a caller that forced defaults for something it then does
+-- not show (Time Units U4: an edge of a dated trace left in days,
+-- 'L4.EvaluateLazy.nfDirectiveWith').
+takeBackPresumed :: PresumedLog -> Eval ()
+takeBackPresumed before = do
+  psRef <- asks (.presumed)
+  after <- liftIO (readIORef psRef)
+  liftIO (writeIORef psRef before)
+  for_ (drop (length (presumedEvents before)) (presumedEvents after)) \ (p, rf) ->
+    registerPresumable rf p
 
 -- | Mark a reference as a default, so that forcing it reports one.
 registerPresumable :: Reference -> Presumed -> Eval ()
@@ -613,6 +780,26 @@ lookupPresumable rf = do
 addressNumber :: Address -> Int
 addressNumber (MkAddress _ i) = i
 
+-- | W8: if this reference is a default nobody has forced yet, record that in
+-- the trace, as the event 'TookDefault'. Called by the machine immediately
+-- before it records the force itself ('SetRef'), which is what puts the event
+-- in the trace of whatever needed the value (Note [Defaults in the trace]).
+--
+-- It only looks: the log ('notePresumedForce') is updated by 'evalRef' as
+-- the force happens, and both see the same registry and the same log, so the
+-- trace has an event for exactly the defaults the log lists. With tracing off
+-- this costs one read of the trace switch.
+traceDefaultForce :: Reference -> Eval ()
+traceDefaultForce rf = do
+  tracing <- isJust <$> asks (.evalTrace)
+  when tracing $
+    lookupPresumable rf >>= traverse_ \ p -> do
+      -- once per default, as in the log: a pinned copy of a default
+      -- ('snapshotRef') is another reference to the same one
+      l <- readEvalRef (.presumed)
+      unless (presumedKey p `Set.member` l.seen) $
+        traceEval (TookDefault p rf)
+
 -- | Called on every force ('evalRef'): if the reference is a default nobody
 -- has forced yet, report it. The map is empty for almost every run, and the
 -- 'IntMap.null' test is all such a run pays.
@@ -624,7 +811,7 @@ notePresumedForce rf = do
     for_ (IntMap.lookup (addressNumber rf.address) m) \ (ptr, p) ->
       when (ptr == rf.pointer) do
         liftIO $ modifyIORef' pRef (IntMap.delete (addressNumber rf.address))
-        tellPresumed p
+        tellPresumed p rf
 
 -- | A note the run reports beside a directive's value ('EvalState.notes').
 -- Plain text: rendered where it is raised, from what the machine has in
@@ -656,6 +843,14 @@ tellNote t = do
   liftIO $ modifyIORef' notesRef \ ns ->
     if MkNote t `elem` DList.toList ns then ns else ns `DList.snoc` MkNote t
 
+-- | How this directive prints an instant on its contract's clock: a number,
+-- or, on a dated trace (Time Units U4), a date with its weekday
+-- ('L4.Instant.renderInstant'). A NUMBER @EVALTRACE@ evaluated inside a
+-- dated @#TRACE@'s contract would have its instants printed as dates too:
+-- the clock is the directive's, not the inner trace's.
+instantRenderer :: Eval (Rational -> Text)
+instantRenderer = renderInstant <$> asks (.traceClock)
+
 data Stack =
   MkStack
     { size   :: !Int
@@ -678,9 +873,12 @@ type Machine = Eval
 -- allocation limit, a cancelled thread, a Haskell crash) leaves the frame
 -- stack as it was, because only 'raiseException' unwinds it; so the frames
 -- still on it are unwound here, and a thunk whose force was interrupted gets
--- its blackhole mark back ('unwindFrame'). Thunks of imported modules outlive
+-- its blackhole mark back ('unwindFrame'). Thunks of imported modules outlived
 -- the run, and a mark left on one made the next run on the same thread report
--- an infinite loop (smucclaw/l4-ide#1020).
+-- an infinite loop (smucclaw/l4-ide#1020). A directive now forces a copy of
+-- them ('L4.EvaluateLazy.forEachDirectiveFreshHeap', smucclaw/l4-ide#1116), so
+-- the mark lands on a copy; the unwinding stays for a force that reaches a heap
+-- some other way, such as 'L4.EvaluateLazy.evalExprForLedgerWithEnv'.
 --
 -- The unwinding is uninterruptible, so a second exception cannot cut it
 -- short, and it is cheap for the same reason: one walk over the frame list,
@@ -764,7 +962,215 @@ tellDeonticStep :: DeonticStep -> Eval ()
 tellDeonticStep step = whenDeonticLog \ l -> logStep l step
 
 logStep :: DeonticLog -> DeonticStep -> Eval ()
-logStep l step = liftIO (modifyIORef' l.dlSteps (`DList.snoc` step))
+logStep l step = do
+  when l.dlKeepSteps (liftIO (modifyIORef' l.dlSteps (`DList.snoc` step)))
+  when l.dlWriteFates do
+    -- a step that writes no fate (a look, such as the Waiting step a norm logs
+    -- when its events run out) has nothing to put the waiting 'Armed' rows
+    -- before, so it does not walk them: an EVERY of N members traced with no
+    -- events logs N such steps, and each walked all N (review of P1, cost)
+    case fatesOfStep step of
+      []    -> pure ()
+      fates -> flushArmed l >> for_ fates tellFate
+
+-- | NORM-LOG-SPEC N1/N13: a norm met its event stream, and nothing has
+-- happened to it yet. If its arming clock has been forced the entry is
+-- written now; if not (a root norm's clock is forced at its first event, and
+-- the writer never forces) it waits in 'dlPendingArmed' for 'flushArmed'.
+--
+-- @handoff@ is the stamp of the event that revealed the hand-off which armed
+-- the norm, when one did (N3, review of P1 W2): the norm took effect at the
+-- hand-off clock and was seen on that event, which for a @LEST@ is later.
+tellArmed :: DeonticLog -> NormKey -> Reference -> Maybe Rational -> Eval ()
+tellArmed l norm time handoff = do
+  at <- peekClock time
+  case at of
+    Just _  -> flushArmed l >> tellFate (armedEntry norm at handoff)
+    Nothing -> liftIO (modifyIORef' l.dlPendingArmed ((norm, time, handoff) :))
+
+-- | Write the pending 'Armed' entries whose clock has been forced since,
+-- oldest first, and keep the rest. The list is held newest first, so arming a
+-- norm is constant time (review of P1, cost).
+flushArmed :: DeonticLog -> Eval ()
+flushArmed l = do
+  pending <- liftIO (readIORef l.dlPendingArmed)
+  -- nothing is rebuilt unless some clock has been forced since
+  ready <- anyClockForced pending
+  when ready do
+    liftIO (writeIORef l.dlPendingArmed [])
+    results <- for (reverse pending) \ (norm, time, handoff) -> do
+      at <- peekClock time
+      case at of
+        Just _  -> Nothing <$ tellFate (armedEntry norm at handoff)
+        Nothing -> pure (Just (norm, time, handoff))
+    liftIO (modifyIORef' l.dlPendingArmed (reverse (catMaybes results) <>))
+
+-- | Has any of the waiting rows' clocks been forced? Peeks, allocates nothing
+-- that outlives the walk.
+anyClockForced :: [(NormKey, Reference, Maybe Rational)] -> Eval Bool
+anyClockForced = go
+  where
+    go [] = pure False
+    go ((_, time, _) : rest) = do
+      at <- peekClock time
+      case at of
+        Just _  -> pure True
+        Nothing -> go rest
+
+-- | At the end of a directive: write what is still pending with the clock
+-- as far as it is known, which for a norm that never saw an event is 'Nothing'.
+flushArmedFinal :: DeonticLog -> Eval ()
+flushArmedFinal l = do
+  flushArmed l
+  pending <- liftIO (readIORef l.dlPendingArmed)
+  liftIO (writeIORef l.dlPendingArmed [])
+  for_ (reverse pending) \ (norm, _, handoff) -> tellFate (armedEntry norm Nothing handoff)
+
+-- | Append a fate to the norm ledger (NORM-LOG-SPEC N5). Unlike a drafter's
+-- write it does not poison the force span ('noteLedgerWrite') and does not
+-- refuse under an unknown: the writer is an observer, and a fate is written
+-- exactly where the machine has already decided it, so re-forcing a thunk
+-- never re-writes one.
+tellFate :: NormEntry -> Eval ()
+tellFate e = do
+  store <- asks (.envLedger)
+  liftIO (modifyIORef' store (storeAppendNorm e))
+  -- the deliberately wrong writer of the observer test: it also writes where
+  -- a drafter's read and the printed listing can see it
+  mutant <- asks (.normLogMutant)
+  when (mutant == MutantOfficial) do
+    now <- asks (.evalTime)
+    here <- getTemporalContext
+    let prov = MkProvenance {party = "", source = "COMMIT", txTime = now, vtFrom = Nothing, writeCtx = here}
+    liftIO (modifyIORef' store (storeAppendOfficial (Assign ["norm log"] (ValNumber 1) prov)))
+
+-- | A lifecycle with its parent link replaced. A constructor call, because
+-- a record update on @origin@ is ambiguous: 'CheckTiming' and 'Presumed' have
+-- a field of that name too.
+withOrigin :: Lifecycle -> Maybe Reference -> Lifecycle
+withOrigin lc o = MkLifecycle {join = lc.join, deadline = lc.deadline, armed = lc.armed, origin = o}
+
+-- | N8: register the norm a hand-off hands off from, and return the
+-- reference the continuation's environment binds ('lifecycleOriginUnique').
+-- 'Nothing' unless the norm log writer is on.
+handoffOrigin :: NormKey -> OriginBranch -> Maybe Rational -> Eval (Maybe Reference)
+handoffOrigin norm = registerOrigin (normBearerOf norm) norm
+
+-- | The same for an @EVERY@ join, which has no party: a bare @BREACH@ under
+-- a barrier names nobody (N7 rule 2).
+handoffOriginJoin :: NormKey -> OriginBranch -> Maybe Rational -> Eval (Maybe Reference)
+handoffOriginJoin = registerOrigin NobodyBearer
+
+-- | The key a hand-off's carrier holds: the log's epoch above the 40th bit
+-- and the entry's number below. A continuation shared from another evaluation
+-- carries another epoch, and 'decodeOrigin' refuses it (review of P1, W1).
+originKey :: DeonticLog -> Int -> Rational
+originKey l n = fromIntegral l.dlEpoch * 1099511627776 + fromIntegral n
+
+registerOrigin :: NormBearer -> NormKey -> OriginBranch -> Maybe Rational -> Eval (Maybe Reference)
+registerOrigin bearer norm branch observed = asks (.deonticLog) >>= \ case
+  Just l | l.dlWriteFates ->
+    Just <$> newCarrier l MkNormOrigin
+      { noParent = normRefOf norm, noParentModal = norm.nkModal
+      , noParentBearer = bearer, noBranch = branch } observed
+  _ -> pure Nothing
+
+-- | Register a parent link, with the stamp of the event that revealed the
+-- hand-off, and make the reference a continuation's environment binds for it.
+newCarrier :: DeonticLog -> NormOrigin -> Maybe Rational -> Eval Reference
+newCarrier l origin observed = do
+  n <- liftIO (atomicModifyIORef' l.dlOrigins \ m -> let k = Map.size m in (Map.insert k (origin, observed) m, k))
+  -- Not 'allocateValue': that takes the next address from the evaluation's
+  -- supply, and every printed party key that holds an unforced field names
+  -- its address, so a writer that allocated would change what a ledger
+  -- listing prints (found by the forced-on jl4-test run on
+  -- ok/every/run-lifecycle-values.l4). A negative address cannot clash.
+  uri <- asks (.moduleUri)
+  address <- maybe (userException (UserError "the norm log made more parent-link carriers than an evaluation can number")) pure
+    (originCarrierAddress n)
+  pointer <- liftIO (newIORef (WHNF (ValNumber (originKey l n))))
+  pure (MkReference (MkAddress uri address) pointer)
+
+-- | The environment a residual obligation keeps when its events run out. The
+-- parent link stays, because the residual descends from the same hand-off
+-- wherever it is armed again; the stamp of the event that revealed the
+-- hand-off does not, because it is an instant of the trace the hand-off
+-- happened in. Armed again in another trace, the norm is seen where it is
+-- armed, and not at an instant that trace may not have: a norm a @LEST@
+-- armed at 3, revealed at 5, and re-traced from 9 was written effective 9 and
+-- observed 5 ('NormLogSpec' "W2b"). Unchanged when the writer is off, or when
+-- no hand-off armed the norm.
+withoutHandoffStamp :: Environment -> Eval Environment
+withoutHandoffStamp env = asks (.deonticLog) >>= \ case
+  Just l | l.dlWriteFates, Just carrier <- Map.lookup lifecycleOriginUnique env ->
+    decodeOrigin l carrier >>= \ case
+      Just (origin, Just _) -> do
+        carrier' <- newCarrier l origin Nothing
+        pure (Map.insert lifecycleOriginUnique carrier' env)
+      _ -> pure env
+  _ -> pure env
+
+-- | The reference @THE INSTANT@ reads inside a guard: the stamp of the event
+-- being matched, already evaluated. Like the norm log's parent link, it takes
+-- no address from the evaluation's supply, because every printed party key
+-- that holds an unforced field names its address, and a guard that does not
+-- mention @THE INSTANT@ must print what it printed before. The address is the
+-- next of the instant carriers' half of the negative 32-bit range, counted per
+-- evaluation, so nothing that keys on an address can mistake it for another
+-- reference of the same evaluation ('instantCarrierAddress' says why).
+instantCarrier :: WHNF -> Eval Reference
+instantCarrier v = do
+  uri <- asks (.moduleUri)
+  counter <- asks (.instantSupply)
+  k <- liftIO (atomicModifyIORef' counter \ c -> (c + 1, c))
+  address <- maybe (userException (UserError "an evaluation read THE INSTANT in more guards than it can number")) pure
+    (instantCarrierAddress k)
+  pointer <- liftIO (newIORef (WHNF v))
+  pure (MkReference (MkAddress uri address) pointer)
+
+-- | The origin a continuation's environment carries, if the writer is on and
+-- a hand-off bound one ('lifecycleOriginUnique').
+originFromEnv :: DeonticLog -> Environment -> Eval (Maybe NormOrigin)
+originFromEnv l env = fmap fst <$> handoffFromEnv l env
+
+-- | The same with the stamp of the event that revealed the hand-off.
+handoffFromEnv :: DeonticLog -> Environment -> Eval (Maybe (NormOrigin, Maybe Rational))
+handoffFromEnv l env = maybe (pure Nothing) (decodeOrigin l) (Map.lookup lifecycleOriginUnique env)
+
+-- | Read a carrier back. A key made by another evaluation's log (a residual
+-- defined in an imported module is shared between directives, and carries
+-- the key its first evaluation made) is dropped, not looked up: the number
+-- it holds means something else in this log's table (review of P1, W1).
+decodeOrigin :: DeonticLog -> Reference -> Eval (Maybe (NormOrigin, Maybe Rational))
+decodeOrigin l rf = peekWHNF rf >>= \ case
+  Just (ValNumber k)
+    | let (e, n) = truncate k `quotRem` (1099511627776 :: Integer)
+    , e == fromIntegral l.dlEpoch -> liftIO (Map.lookup (fromIntegral n) <$> readIORef l.dlOrigins)
+  _ -> pure Nothing
+
+-- | N7 rule 2: a declared @BREACH@ about to be stamped remembers the
+-- hand-off that reached it, until 'tellBreached' reads it. Set when the
+-- continuation has evaluated to the breach and nothing can run between that
+-- and the stamping, so no other operand's hand-off can intervene.
+setBreachOrigin :: Maybe Reference -> Eval ()
+setBreachOrigin mref = whenDeonticLog \ l -> when l.dlWriteFates do
+  origin <- maybe (pure Nothing) (decodeOrigin l) mref
+  liftIO (writeIORef l.dlBreachOrigin (fst <$> origin))
+
+-- | Write the fate of a declared @BREACH@ each time a continuation reaches
+-- it (N7 rule 1), with the instants SEESAW stamped on it. Peeks and never
+-- forces.
+tellBreached :: ReasonForBreach Reference -> Maybe Rational -> Maybe Rational -> Eval ()
+tellBreached reason effective observed = whenDeonticLog \ l -> when l.dlWriteFates do
+  -- a norm armed before this breach was reached, whose clock the stamping
+  -- has just forced, is written first (review of P1, W4)
+  flushArmed l
+  summary <- breachSummary reason
+  origin <- liftIO (atomicModifyIORef' l.dlBreachOrigin \ o -> (Nothing, o))
+  let named = case drop summary.bsAnchor summary.bsFailures of
+        DeclaredSummary n _ : _ -> n
+        _                       -> NobodyNamed
+  tellFate (breachedEntry origin named effective observed)
 
 -- | Log a step that ROUTES control (a 'Matched' or 'Expired'), filling in
 -- §4.9's join progress from the norm's membership: a barrier member's
@@ -798,9 +1204,55 @@ peekWHNF rf = liftIO (readIORef rf.pointer) >>= pure . \ case
 
 -- | The contract clock held in a reference, if it has been forced.
 peekClock :: Reference -> Eval (Maybe Rational)
-peekClock rf = peekWHNF rf >>= pure . \ case
-  Just (ValNumber t) -> Just t
-  _                  -> Nothing
+peekClock rf = peekWHNF rf >>= \ case
+  Just (ValNumber t) -> pure (Just t)
+  Just v             -> Nothing <$ datedClockGuard "a clock the machine peeked at" v
+  Nothing            -> pure Nothing
+
+-- | The refusal of a dated trace's event written after a later one (Time
+-- Units U4): its stamp, and the clock it falls before. Raised where an
+-- obligation looks at the event (@Contract4@), and, for an event no
+-- obligation looks at, by the check of the whole list after the run
+-- ('L4.EvaluateLazy.datedOrderRefusal').
+--
+-- A stamp before the year 1000 is no contract's date: it is almost always
+-- an @EVENT@ built outside the trace with a small number as its time, which
+-- a dated trace reads as a day serial, so the refusal says how to write it.
+outOfDateOrder :: Rational -> Rational -> Text
+outOfDateOrder stamp clockAt =
+  "This #TRACE's events must be written in date order: an event at "
+  <> renderInstant DatedClock stamp <> " is written after "
+  <> renderInstant DatedClock clockAt <> ", the trace's start or an event before it."
+  <> (if stamp < firstPlausibleDay
+        then " An event this early is usually an EVENT built outside the #TRACE with a number as its time,"
+             <> " which a #TRACE that starts at a date reads as a day number: write that time as DATE_SERIAL (YMD year month day)."
+        else "")
+  where
+    firstPlausibleDay = fromInteger (dayNumberFromDay (Time.fromGregorian 1000 1 1))
+
+-- | Time Units U4 (D5a): on a dated trace every clock and every stamp inside
+-- the machine is a day serial, because the trace's start, stamps and
+-- WAITUNTILs are lowered where the trace is built ('contractToEvalDirective').
+-- A DATE or DATETIME found where a clock should be means a stamp escaped
+-- that lowering on a trace already recognised as dated, and the sites that
+-- skip a clock that is not a number would otherwise print a wrong answer
+-- with no error; so on a dated directive it is refused loudly. It cannot
+-- catch a LOST marker: a trace whose start the checker did not mark is a
+-- number trace here, and the guard does nothing (the corpus goldens are the
+-- signal for that; see 'L4.Instant.isDatedStart'). On a number trace this
+-- does nothing, and those sites skip it exactly as before.
+datedClockGuard :: Text -> WHNF -> Eval ()
+datedClockGuard site v = do
+  clock <- asks (.traceClock)
+  let isDate = case v of
+        ValDate _       -> True
+        ValDateTime _ _ -> True
+        _               -> False
+  when (clock == DatedClock && isDate) $
+    internalException $ RuntimeTypeError $
+      site <> " is a date, not a day serial, on a #TRACE that starts at a DATE:"
+      <> " the trace was not lowered to day serials where it was built (Time Units U4)."
+      <> " This is a defect in L4, not in the program."
 
 -- | The event at the head of a stream, when it is a copy RE-OFFERED to a
 -- continuation (Contract5's expiry: the event that revealed a missed
@@ -828,6 +1280,17 @@ restamp t reason = breachOf $
     blame = breachBlame reason
     filled = fillDeclaredTiming t blame
     allUntimed = all (isNothing . failureTiming) (blameList blame)
+
+-- | A breach's two instants along its operand tree (SEESAW rule 2): the
+-- effective instant of its anchor, and the earliest observation among its
+-- decisive failures. What a compound's or a barrier's own norm log entry
+-- carries.
+breachInstants :: ReasonForBreach a -> (Maybe Rational, Maybe Rational)
+breachInstants r = let b = breachBlame r in (breachEffective b, breachObserved b)
+
+-- | A fulfilment carries no time (NORM-LOG-SPEC 6.2, N1: not built).
+noInstants :: (Maybe Rational, Maybe Rational)
+noInstants = (Nothing, Nothing)
 
 -- | The action of a forced action reference, if forced.
 peekAction :: Reference -> Eval (Maybe Text)
@@ -925,8 +1388,8 @@ leaveRelookScope = whenDeonticLog \ l -> liftIO (modifyIORef' l.dlRelookScope (d
 -- @App1@ arm below). With the log off this is a lazy record that nothing
 -- forces; with it on, the site's activation counter is bumped and the cast
 -- register consulted for §4.9's per-member identity.
-armNormKey :: MaybeEvaluated -> RAction Resolved -> Eval NormKey
-armNormKey party act = do
+armNormKey :: Environment -> MaybeEvaluated -> RAction Resolved -> Eval NormKey
+armNormKey env party act = do
   mlog <- asks (.deonticLog)
   let site   = rangeOf act
       bearer = either (const Nothing) (Just . partyKeyWHNF) party
@@ -946,9 +1409,46 @@ armNormKey party act = do
       -- name is first learned at Contract8 ('naming')
       nm <- either (const (pure Nothing)) peekName party
       pure (n, m, nm)
+  -- N8: the norm whose hand-off armed this one, when the writer is on
+  origin <- case mlog of
+    Just l | l.dlWriteFates -> originFromEnv l env
+    _                       -> pure Nothing
+  -- N13 (P2): the compounds whose operand this norm is armed inside, and for
+  -- a member of an @EVERY ... ONCE@ barrier, the barrier itself: it is not an
+  -- AND or an OR, so no scope names it, and when it fails it leaves its other
+  -- members armed
+  enclosing <- case mlog of
+    Just l | l.dlWriteFates -> case member of
+      Just m | isBarrier m.moJoin -> (m.moJoinRef :) <$> enclosingNow l
+      _                           -> enclosingNow l
+    _ -> pure []
   pure MkNormKey
     { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
-    , nkBearerSource = source, nkModal = act.modal, nkMember = member }
+    , nkBearerSource = source, nkModal = act.modal, nkMember = member
+    , nkAction = Just (prettyLayout act.action), nkOrigin = origin
+    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing }
+
+-- | The constructor an action pattern names: what a read of the norm log
+-- matches the action on (NORM-LOG-SPEC N2, P2). Read from the syntax, not
+-- from the printed action.
+actionHeadOf :: Pattern Resolved -> Maybe Text
+actionHeadOf = \ case
+  PatApp _ n _ -> Just (nameToText (getOriginal n))
+  _            -> Nothing
+
+-- | The compounds the evaluation is inside an operand of, innermost first,
+-- as the norm log names them (NORM-LOG-SPEC N13, P2): the sibling check's own
+-- scope path, whose head is the innermost scope, looked up in the writer's
+-- table of the compounds it has seen start. The table keeps each compound's
+-- own chain, so the answer is one lookup and shares its tail. Reads and
+-- writes nothing else, and forces nothing.
+enclosingNow :: DeonticLog -> Eval [NormRef]
+enclosingNow l = do
+  sref <- asks (.siblings)
+  st <- liftIO (readIORef sref)
+  case st.ssPath of
+    (scope, _) : _ -> maybe [] (uncurry (:)) . Map.lookup scope <$> liftIO (readIORef l.dlCompounds)
+    []             -> pure []
 
 -- | Refresh a key's bearer once the machine has forced the party to WHNF.
 -- Pure and lazy, so the log-off path pays nothing for it.
@@ -975,16 +1475,23 @@ joinSiteOf d = maybe (rangeOf d) rangeOf d.join
 -- | The join's own key, made when the quantified obligation is armed
 -- ('startRollCall'); it is what the barrier's 'JoinReleased' /
 -- 'JoinExpired' / 'JoinFailed' steps carry.
-armJoinKey :: Deonton Resolved -> Eval NormKey
-armJoinKey d = do
+armJoinKey :: Environment -> Deonton Resolved -> Eval NormKey
+armJoinKey env d = do
   mlog <- asks (.deonticLog)
   let site = joinSiteOf d
   activation <- case mlog of
     Nothing -> pure 0
     Just l  -> liftIO (bumpCounter l.dlActivations site)
+  origin <- case mlog of
+    Just l | l.dlWriteFates -> originFromEnv l env
+    _                       -> pure Nothing
+  enclosing <- case mlog of
+    Just l | l.dlWriteFates -> enclosingNow l
+    _                       -> pure []
   pure MkNormKey
     { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerName = Nothing
-    , nkBearerSource = Nothing, nkModal = d.action.modal, nkMember = Nothing }
+    , nkBearerSource = Nothing, nkModal = d.action.modal, nkMember = Nothing
+    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing }
 
 -- | Register an @EVERY@'s cast, so each member's obligation can find its
 -- membership when it is armed ('armNormKey'). A barrier's arm count starts
@@ -995,7 +1502,7 @@ registerCast ctx kind members = whenDeonticLog \ l -> liftIO do
       jsite = joinSiteOf ctx.deonton
       total = length members
       entries =
-        [ ((site, partyKeyWHNF mval), MkMemberOf {moJoin = kind, moIndex = i, moTotal = total, moJoinSite = jsite})
+        [ ((site, partyKeyWHNF mval), MkMemberOf {moJoin = kind, moIndex = i, moTotal = total, moJoinSite = jsite, moJoinRef = normRefOf ctx.norm})
         | (i, (_, mval)) <- zip [1 ..] members ]
   modifyIORef' l.dlMembers (\ m -> foldl' (\ acc (k, v) -> Map.insert k v acc) m entries)
   modifyIORef' l.dlJoinDone (Map.insert jsite 0)
@@ -1050,7 +1557,7 @@ declareBreach reason = do
     summary <- breachSummary reason
     logStep l MkDeonticStep
       { dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
-      , dsOutcome = Breached summary, dsJoin = Nothing }
+      , dsOutcome = Breached summary, dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
   continueBackward (ValBreached reason)
 
 -- | A step with no event and no join progress, for the sites that have
@@ -1058,7 +1565,7 @@ declareBreach reason = do
 plainStep :: Maybe Rational -> Maybe EventKey -> Scrutiny -> NormKey -> StepOutcome -> DeonticStep
 plainStep clock ev scrutiny norm outcome = MkDeonticStep
   { dsClock = clock, dsEvent = ev, dsScrutiny = scrutiny
-  , dsNorm = Just norm, dsOutcome = outcome, dsJoin = Nothing }
+  , dsNorm = Just norm, dsOutcome = outcome, dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
 
 -- | Throw an evaluation exception: unwind the stack frame by frame (so an
 -- active trace records the pops, mirroring the historical behaviour),
@@ -1069,7 +1576,9 @@ plainStep clock ev scrutiny norm outcome = MkDeonticStep
 -- An allocation limit or a timeout that landed between the pop and
 -- 'unwindFrame' lost the frame: 'runEval' only unwinds the frames still on the
 -- stack, so an 'UpdateThunk' popped but not yet unwound left its thunk
--- blackholed, which for an imported thunk is smucclaw/l4-ide#1020 again.
+-- blackholed, which for an imported thunk was smucclaw/l4-ide#1020 again (a
+-- directive now forces a copy of one, smucclaw/l4-ide#1116, and the same holds
+-- of a heap a host forces directly).
 -- Between frames the mask is off, so a limit landing there finds the next
 -- frame still on the stack, and 'runEval' unwinds it. The mask is only on this
 -- exception path, so evaluation that raises nothing pays nothing.
@@ -1103,11 +1612,18 @@ raiseException e0 = loop e0
 -- resumes. A built-in's 'RuntimeTypeError', which is how one reports an
 -- argument it cannot take (FETCH of a string that is no https URL), is
 -- rewritten the same way; the machine's own invariant failures, the other
--- internal errors, propagate as they are.
+-- internal errors, propagate as they are. So does a budget (smucclaw/l4-ide#1075):
+-- going over one stops the directive whatever it was evaluating, and ruling L2
+-- of the Recursion Limits bench makes the hit an error on that directive that
+-- names the limit, so it is never turned into 'Stuck'. Rewritten, a time or
+-- memory hit under @x AND …@ with @x@ unknown read as "needs x", and did not
+-- stop the run (review of 2026-11-21).
 rewriteUnwinding :: Frame -> EvalException -> EvalException
 rewriteUnwinding f e = case speculativeLeft f of
   Nothing -> e
   Just p  -> case e of
+    UserEvalException (OverBudget _)     -> e
+    UserEvalException (NotEvaluated _ _) -> e
     UserEvalException (Stuck ns) -> stuckException (termNames p <> toList ns)
     UserEvalException _          -> stuckException (termNames p)
     RefusalException _           -> stuckException (termNames p)
@@ -1215,6 +1731,7 @@ unwindFrame = \ case
   ReadCell1 {}                  -> pure ()
   ReadCell2 {}                  -> pure ()
   App1 {}                       -> pure ()
+  App1Operand {}                -> pure ()
   ConnectiveLeft {}             -> pure ()
   ConnectiveRight {}            -> pure ()
   IfThenElse1 {}                -> pure ()
@@ -1257,6 +1774,7 @@ unwindFrame = \ case
   JsonEncodeListFrame {}        -> pure ()
   JsonEncodeNestedFrame {}      -> pure ()
   JsonEncodeConstructorFrame {} -> pure ()
+  JsonEncodeArrayOfOneFrame {}  -> pure ()
 
 -- | Return an aborted force's thunk to a re-forcible state. If the force had
 -- displaced a stale 'WHNFWhen' cache, put the cache back: it is still
@@ -1310,6 +1828,32 @@ tickUnknownSteps = do
       else liftIO (writeIORef stepsRef (steps - 1))
 {-# INLINE tickUnknownSteps #-}
 
+-- | One machine step against the display budget: counted only while a
+-- ledger row is being forced for display, and running out raises
+-- 'DisplayBudgetExhausted' (LED, 2026-10-24).
+tickDisplaySteps :: Eval ()
+tickDisplaySteps = do
+  stepsRef <- asks (.displaySteps)
+  steps <- liftIO (readIORef stepsRef)
+  if steps < 0
+    then pure ()
+    else if steps == 0
+      then userException DisplayBudgetExhausted
+      else liftIO (writeIORef stepsRef (steps - 1))
+{-# INLINE tickDisplaySteps #-}
+
+-- | Give the next display force a full budget of 'maximumDisplaySteps'.
+startDisplayBudget :: Eval ()
+startDisplayBudget = do
+  stepsRef <- asks (.displaySteps)
+  liftIO (writeIORef stepsRef maximumDisplaySteps)
+
+-- | Stop counting against the display budget.
+stopDisplayBudget :: Eval ()
+stopDisplayBudget = do
+  stepsRef <- asks (.displaySteps)
+  liftIO (writeIORef stepsRef (-1))
+
 -- | Start a directive with the counter stopped and nothing reached.
 resetUnknownSteps :: Eval ()
 resetUnknownSteps = do
@@ -1317,6 +1861,320 @@ resetUnknownSteps = do
   liftIO (writeIORef stepsRef (-1))
   reachedRef <- asks (.unknownReached)
   liftIO (writeIORef reachedRef [])
+
+-- | smucclaw/l4-ide#1075: an obligation meets its events. Counted, and
+-- stopped with 'OpenObligations' when more are open than the limit allows.
+-- The count is of what the machine does, so the stop falls at the same
+-- place on every machine and under every load.
+noteArming :: RAction Resolved -> Eval ()
+noteArming act = do
+  armedRef <- asks (.armings)
+  armed <- liftIO (readIORef armedRef)
+  let armed' = armed + 1
+  liftIO (writeIORef armedRef armed')
+  asks (.openLimit) >>= traverse_ \ limit -> do
+    closed <- liftIO . readIORef =<< asks (.closes)
+    when (armed' - closed > limit) $ do
+      site <- budgetSite (rangeOf act)
+      userException (OverBudget (OpenObligations limit site))
+
+-- | An armed obligation is handed on to its HENCE or LEST, or breached
+-- with no LEST to go to: it is no longer open.
+noteClose :: Eval ()
+noteClose = do
+  closedRef <- asks (.closes)
+  liftIO (modifyIORef' closedRef (+ 1))
+
+-- | A compound or a barrier is decided, and throws away a residual that was
+-- still waiting: every obligation in it is no longer open.
+noteDropped :: [WHNF] -> Eval ()
+noteDropped residuals = case sum (map heldObligations residuals) of
+  0 -> pure ()
+  n -> do
+    closedRef <- asks (.closes)
+    liftIO (modifyIORef' closedRef (+ n))
+
+-- | The armed obligations a residual still holds: one for each obligation
+-- waiting at the end of its events, through the operands of a compound that
+-- was waiting on both. A breach or a fulfilment holds none.
+heldObligations :: WHNF -> Int
+heldObligations = \ case
+  ValObligation {} -> 1
+  ValROp _ _ l r -> held l + held r
+  _ -> 0
+  where
+    held = either (const 0) heldObligations
+
+-- Note [What the open count counts]
+-- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-- smucclaw/l4-ide#1075. Every arming ('noteArming', in 'App1') starts one
+-- chain of contract frames for one obligation, and the chain ends in one of:
+-- a hand-off to its HENCE or LEST ('continueWithFollowup'), a breach with no
+-- LEST (the two 'DeadlineMissed' sites), the end of its events (the 'ValNil'
+-- residual in 'Contract1'), or an exception, which ends the directive and
+-- with it the count. The first two close it ('noteClose').
+--
+-- An obligation waiting at the end of its events is NOT closed there: it
+-- stays open for as long as the residual holding it is kept, because that is
+-- what a runaway piles up when the operands do not run in step. An @ROR@
+-- runs its left operand to the end of the events before it starts its right
+-- one ('startCompound'), so @x MEANS (Bob MUST never) ROR (Carol MUST tick
+-- WITHIN 1 LEST (x ROR x))@ doubles its waiting residuals every unit of time
+-- with one or two obligations meeting events at any moment; counted this
+-- way it stops at the limit (measured: 100,000 open, 3 s). Closed at the end
+-- of its events instead, it never counts more than one open, and runs until
+-- memory runs out (measured on a build that did that: a 3 GB heap exhausted
+-- after 77 s, and the run's output lost with it).
+--
+-- So a residual that is thrown away must be closed where it is thrown away
+-- ('noteDropped'). That happens in exactly two places: a compound decided by
+-- one operand while the other was still waiting ('RBinOp2': an @RAND@ one
+-- side of which is breached, an @ROR@ one side of which is fulfilled), and a
+-- barrier that fails or lapses while members are still waiting
+-- ('barrierFinish'). Until they closed it, an @RAND@ breached on one side
+-- under a repeating @LEST@ added one open obligation per round, and a trace
+-- of 100,010 rounds stopped for no reason (measured on the commit before
+-- this one). The state layer's missed @ONCE … WITHIN@ ('barrierStateMissed')
+-- is reached only once every member has completed, so it drops nothing.
+--
+-- Known over-count, which errs towards stopping: a residual that L4 code
+-- applies to more events (EVALTRACE in a fold) is armed again while its first
+-- arming is still counted, because the machine does not know the value it
+-- applies is a residual. No path inside the machine re-applies one.
+
+-- | A function written in L4 is applied to its arguments. Counted, and
+-- stopped with 'ClosureApplications' past the limit: a function that calls
+-- itself with new inputs pushes no frame, so nothing else stops it.
+--
+-- The site is the function's body, or, where the body has no place in the
+-- source, its @GIVEN@, or else the first part of the body that has one: the
+-- body of a definition written as clauses is a generated @CONSIDER@ or @LET@
+-- with no place, and so is its @GIVEN@, but each clause's own body has one.
+-- A closure with none of these, such as a record field's selector, is not
+-- where the hit is reported: past the limit, the count goes on to the next
+-- application that has a place, which is the next function written in L4 to
+-- be applied (not necessarily the one that read the field), and stops at
+-- 'rangelessSlack' past the limit at the latest, so that a run of such
+-- closures still stops: closures with no place can take the count past the
+-- limit by at most the slack.
+noteApplication :: GivenSig Resolved -> Expr Resolved -> Eval ()
+noteApplication givens body = noteWork (rangeOf body <|> rangeOf givens <|> firstPlaceIn body)
+{-# INLINE noteApplication #-}
+
+-- | A contract value meets its events: an obligation is armed, an EVERY
+-- calls its roll, a RAND or ROR starts on its operands, or a FULFILLED or a
+-- breach is handed on. Counted with the applications, in the same total
+-- (L2's numbers, ruled by Meng 2026-11-21: the WORK number is function applications
+-- plus deontic hand-offs). A HENCE that leads back to itself through a
+-- shared value hands off without applying any function, so the
+-- applications alone never see it: @d MEANS e RAND e@ over a shared
+-- FULFILLED doubles the hand-offs at each level with one application in all
+-- (measured: 4,194,303 hand-offs in 3.4 s at 22 levels). The place is the
+-- action, the EVERY, or the compound's operands; a FULFILLED or a breach has
+-- none, and is reported as an application with none is.
+noteHandoff :: Maybe SrcRange -> Eval ()
+noteHandoff = noteWork
+{-# INLINE noteHandoff #-}
+
+-- | Run with the work number for a directive that collects a trace: a trace
+-- holds about 10 KB a step, so it has a lower number by default
+-- ('tracedApplicationLimit'; decided by Claude 2026-11-21, pending Meng's review). Where that number is not the
+-- usual one, the usual one is kept for the stop's message.
+withTracedWorkLimit :: Eval a -> Eval a
+withTracedWorkLimit (MkEval f) = MkEval \ s -> f s
+  { applicationLimit = s.tracedApplicationLimit
+  , usualApplicationLimit = if s.tracedApplicationLimit == s.applicationLimit then Nothing else Just s.applicationLimit
+  }
+
+-- | Force a ledger row for display outside ruling L2's counted budgets
+-- (smucclaw/l4-ide#1075), caught as 'tryEval' catches. Decided by Claude
+-- 2026-12-02, pending Meng's review, under card LED (showing the ledger
+-- must not change whether a run ends): the display pass forces values the
+-- program may never have forced, after the directive's verdict is fixed, so
+-- its work is not the directive's. With the open and work numbers off, no
+-- force raises 'OpenObligations', 'JoinedBreaches' or
+-- 'ClosureApplications'; the display budget ('startDisplayBudget') bounds it
+-- instead. The counters are put back as they were, raise or not, so they go
+-- on counting the directive's work only. The opt-in time and memory limits
+-- ('tickLimits') are left on: going over one here is caught like any other
+-- raise and shown in the row, and only the directive's own result can stop the
+-- run ('L4.EvaluateLazy.nfDirectiveWith').
+tryOutsideCountedBudgets :: Eval a -> Eval (Either EvalException a)
+tryOutsideCountedBudgets m = do
+  refs <- traverse asks [(.armings), (.closes), (.applications)]
+  saved <- liftIO (traverse readIORef refs)
+  r <- tryEval (uncounted m)
+  liftIO (zipWithM_ writeIORef refs saved)
+  pure r
+  where
+    uncounted (MkEval f) = MkEval \ s -> f s
+      { openLimit = Nothing
+      , applicationLimit = Nothing
+      , usualApplicationLimit = Nothing
+      }
+
+-- | One step of work, at a place in the source when it has one: counted,
+-- and stopped with 'ClosureApplications' past the limit. The place is read
+-- only past the limit.
+noteWork :: Maybe SrcRange -> Eval ()
+noteWork place = do
+  appliedRef <- asks (.applications)
+  applied <- liftIO (readIORef appliedRef)
+  let applied' = applied + 1
+  liftIO (writeIORef appliedRef applied')
+  asks (.applicationLimit) >>= traverse_ \ limit ->
+    when (applied' > limit) $
+      when (isJust place || applied' > limit + rangelessSlack) $ do
+        site <- budgetSite place
+        usual <- asks (.usualApplicationLimit)
+        userException (OverBudget (ClosureApplications limit site usual))
+{-# INLINE noteWork #-}
+
+-- | Where a RAND or an ROR is in the source, as its operands place it: the
+-- first operand still an expression. One already a value has no place.
+operandsSite :: MaybeEvaluated -> MaybeEvaluated -> Maybe SrcRange
+operandsSite l r = placeOf l <|> placeOf r
+  where
+    placeOf = either rangeOf (const Nothing)
+
+-- | A RAND, an ROR or a barrier joins the breaches of its parts into one
+-- list of failures: stopped with 'JoinedBreaches' when that list would be
+-- longer than the open number (L2's numbers, ruled by Meng 2026-11-21, amending L5:
+-- the list is bounded by L2's open number). A list is a level, not a total,
+-- so a long run of small joins never adds up to a stop; but a breach that is
+-- shared, and joined with itself again and again, doubles its list at each
+-- join with no new work, so nothing else bounds it: @d MEANS c RAND c@ over
+-- a shared BREACH gives 32,768 failures from one built (measured,
+-- 2026-11-21). Each part is counted only as far as the limit, so a join
+-- costs no more than the limit to check.
+noteJoin :: Maybe SrcRange -> [Blame a] -> Eval ()
+noteJoin place blames = asks (.openLimit) >>= traverse_ \ limit ->
+  when (sum (map (length . take (limit + 1) . toList . blameList) blames) > limit) $ do
+    site <- budgetSite place
+    userException (OverBudget (JoinedBreaches limit site))
+
+-- | The first part of an expression, itself included, that has a place in
+-- the source. Read only past the limit, so its walk costs nothing before.
+firstPlaceIn :: Expr Resolved -> Maybe SrcRange
+firstPlaceIn = listToMaybe . mapMaybe rangeOf . Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved)))
+
+-- | How far past the limit on applications the count may go while it looks
+-- for an application with a place in the source ('noteApplication').
+rangelessSlack :: Int
+rangelessSlack = 1_000
+
+-- | A budget's site, with the name of the module's own definition it is in
+-- (ruling L2: the hit names the rule). A site in an imported module, or in
+-- none, keeps only its place in the source.
+budgetSite :: Maybe SrcRange -> Eval BudgetSite
+budgetSite mRange = do
+  rules <- asks (.budgetRules)
+  pure MkBudgetSite
+    { siteRange = mRange
+    , siteRule = mRange >>= \ r -> innermost [ (d, name) | (d, name) <- rules, d `encloses` r ]
+    }
+  where
+    -- the definitions that hold a site nest (overloads split from one run
+    -- of clauses keep the run's range on the first), so the innermost, the
+    -- one that starts last, is the one the site is in
+    innermost = \ case
+      [] -> Nothing
+      ds -> Just (snd (maximumBy (comparing (\ (d, _) -> d.start)) ds))
+    -- 'SrcPos' orders by line, then column
+    encloses :: SrcRange -> SrcRange -> Bool
+    encloses d r = d.moduleUri == r.moduleUri && d.start <= r.start && r.end <= d.end
+
+-- | Every definition of a module, at any depth of its sections, with its
+-- name as the source writes it, without the @\@nlg@ text a head may carry
+-- ('bareName'). Definitions may nest ('budgetSite' takes the innermost).
+moduleRules :: Module Resolved -> [(SrcRange, Text)]
+moduleRules (MkModule _ _ top) = inSection top
+  where
+    inSection (MkSection _ _ _ _ decls) = concatMap inDecl decls
+    inDecl = \ case
+      Decide _ d@(MkDecide _ _ (MkAppForm _ name _ _) _)
+        | Just r <- rangeOf d -> [(r, docText (bareName name))]
+      Section _ sec -> inSection sec
+      _ -> []
+
+-- | Whether an earlier directive stopped the run, and if so on which limit
+-- and where: the directive boundary refuses the next one without starting
+-- it, so that it records no trace ('L4.EvaluateLazy.nfDirectiveWith').
+runStoppedAt :: Eval (Maybe (Budget, Maybe SrcRange))
+runStoppedAt = liftIO . readIORef =<< asks (.runStopped)
+
+-- | A directive went over a limit that stops the run: remember which, and
+-- where, for the directives after it.
+noteRunStopped :: Budget -> Maybe SrcRange -> Eval ()
+noteRunStopped b at = do
+  stoppedRef <- asks (.runStopped)
+  liftIO (writeIORef stoppedRef (Just (b, at)))
+
+-- | Start a directive with nothing armed, closed or applied, and its time
+-- and allocation counted from now.
+resetBudget :: Eval ()
+resetBudget = do
+  for_ [(.armings), (.closes), (.applications)] \ field -> do
+    counter <- asks field
+    liftIO (writeIORef counter 0)
+  clockRef <- asks (.limitClock)
+  liftIO do
+    now <- getMonotonicTime
+    allocation <- getAllocationCounter
+    writeIORef clockRef (MkLimitClock limitCheckInterval now allocation)
+
+-- | The opt-in limits on one directive: wall-clock seconds and megabytes
+-- allocated. Unlike the counted budgets, neither falls at the same place on
+-- every run: the time depends on the machine and its load, and the
+-- allocation on the compiler.
+data DirectiveLimits = MkDirectiveLimits
+  { seconds :: !(Maybe Int)
+  , megabytes :: !(Maybe Int)
+  }
+
+-- | Steps left until the next check, and the monotonic time and the
+-- thread's allocation counter when the directive started.
+data LimitClock = MkLimitClock !Int !Double !Int64
+
+-- | How many machine steps pass between two readings of the clock and the
+-- allocation counter: a step takes about a microsecond, so a few
+-- milliseconds.
+limitCheckInterval :: Int
+limitCheckInterval = 4_096
+
+-- | One machine step under the opt-in limits: every 'limitCheckInterval'
+-- steps, stop the directive if it has run longer or allocated more than
+-- its limit. The stop is an ordinary evaluation exception, so the stack
+-- unwinds as for any other; the directive boundary then stops the run, and
+-- no directive after it is evaluated (ruling L2). The allocation is
+-- read from the counter of the thread that runs the machine, which is the
+-- thread doing the work, whichever thread the caller is on (#1018). A step
+-- that runs one long Haskell computation (a huge power of a number) is not
+-- interrupted until it ends.
+tickLimits :: Eval ()
+tickLimits = asks (.directiveLimits) >>= traverse_ \ lims -> do
+  clockRef <- asks (.limitClock)
+  MkLimitClock left started allocation <- liftIO (readIORef clockRef)
+  if left > 0
+    then liftIO (writeIORef clockRef (MkLimitClock (left - 1) started allocation))
+    else do
+      liftIO (writeIORef clockRef (MkLimitClock limitCheckInterval started allocation))
+      for_ lims.seconds \ limit -> do
+        now <- liftIO getMonotonicTime
+        when (now - started > fromIntegral limit) $
+          userException (OverBudget (TimeLimit limit))
+      for_ lims.megabytes \ limit -> do
+        remaining <- liftIO getAllocationCounter
+        when (allocation - remaining > fromIntegral limit * 1_048_576) $
+          userException (OverBudget (MemoryLimit limit))
+{-# INLINE tickLimits #-}
+
+-- | What this directive has spent so far: obligations armed, obligations
+-- closed, and function applications.
+budgetSpent :: Eval (Int, Int, Int)
+budgetSpent = do
+  let readCounter field = liftIO . readIORef =<< asks field
+  (,,) <$> readCounter (.armings) <*> readCounter (.closes) <*> readCounter (.applications)
 
 -- | The inputs that reached a §4.3 site in this directive.
 reachedUnknowns :: Eval [Term]
@@ -1354,7 +2212,9 @@ termValue = \ case
 --
 -- UNCATCHABLE, and that is the point. 'tryEval' is the only @try@ over an
 -- 'EvalException' anywhere in the tree, and it is used only at the directive
--- boundary ('L4.EvaluateLazy.nfDirective') and in @withEvalClauses@ (which
+-- boundary ('L4.EvaluateLazy.nfDirective', including its display-only pass
+-- over the ledger AFTER the verdict is fixed, which turns a refusal into the
+-- text of a refusal and never into a value) and in @withEvalClauses@ (which
 -- rethrows). There is no user-facing catch construct, and A REFUSAL IS NEVER
 -- TURNED INTO A VALUE: not by a CONSIDER arm, not by a boolean connective, not
 -- by a WHERE\/LET binding. One frame does observe a refusal as it unwinds: the
@@ -1501,19 +2361,23 @@ maximumStalledReoffers = 1_000
 -- | What the machine says when a re-offered event has walked
 -- 'maximumStalledReoffers' continuations in a row without the deadline
 -- advancing: a continuation that names itself (or reaches itself) and is
--- already past its deadline when it is entered — a LEST with a
--- non-positive @WITHIN@ (its clock is the missed deadline), a kept SHANT's
--- HENCE with a negative one (its clock is the revealing stamp), or an
--- anchored deadline no later than the one just missed.
-stalledChainRefusal :: Rational -> Rational -> Text
-stalledChainRefusal highWater stamp = Text.unwords
-  [ "A chain of HENCE or LEST continuations has stalled: the event at " <> prettyRatio stamp
+-- already past its deadline when it is entered — a LEST, or a kept SHANT's
+-- HENCE, with a non-positive @WITHIN@ (each counts from the missed deadline,
+-- floored at the arming: 'clockR', and for the SHANT card A3 of 2026-10-09),
+-- or an anchored deadline no later than the one just missed. Measured
+-- 2026-11-20: @x MEANS PARTY Alice MUST NOT tick WITHIN 0 HENCE x@ on
+-- @WAIT UNTIL 5@ is refused here (deadlines never past 0), as @MUST tick
+-- WITHIN 0 LEST x@ is; with @WITHIN 1@ it runs to a value.
+stalledChainRefusal :: (Rational -> Text) -> Rational -> Rational -> Text
+stalledChainRefusal inst highWater stamp = Text.unwords
+  [ "A chain of HENCE or LEST continuations has stalled: the event at " <> inst stamp
   , "has been handed on " <> Text.textShow maximumStalledReoffers <> " times in a row to"
-  , "continuations whose deadlines never advanced past " <> prettyRatio highWater <> ","
+  , "continuations whose deadlines never advanced past " <> inst highWater <> ","
   , "a deadline it had already revealed the expiry of, so no continuation this"
   , "chain reaches can ever be open to it. A continuation that names itself and"
   , "is already past its deadline when it is entered - a negative WITHIN, a"
-  , "LEST's WITHIN 0, or an anchored deadline no later than the one just"
+  , "WITHIN 0 in a LEST or in the HENCE of a SHANT that was kept, or an"
+  , "anchored deadline no later than the one just"
   , "missed - is such a chain. Give it a positive WITHIN, anchor it later than"
   , "the missed deadline, or end the chain with BREACH."
   , "(EVERY-EACH-QUANTIFIER-SPEC section 5.2.1.)"
@@ -1599,7 +2463,7 @@ putCurrentParty = writeEvalRef (.currentParty)
 -- logged and nothing is compared.
 
 -- | One step of the check: refuse on a 'Left', else keep the new state.
-siblingCheck :: (SiblingState -> Either Text SiblingState) -> Eval ()
+siblingCheck :: ((Rational -> Text) -> SiblingState -> Either Text SiblingState) -> Eval ()
 siblingCheck stepIt = do
   sref <- asks (.siblings)
   st0 <- liftIO (readIORef sref)
@@ -1614,7 +2478,10 @@ siblingCheck stepIt = do
         st = foldl' (\ acc (s, c) -> startKnown s c acc) st0 found
     unless (null found) $
       liftIO (writeIORef tref (foldl' (flip IntMap.delete) pending (map fst found)))
-    case stepIt st of
+    -- a refusal prints its instants on the directive's clock (Time Units
+    -- U4): as dates on a dated trace
+    inst <- instantRenderer
+    case stepIt inst st of
       Left msg  -> userException (UserError msg)
       Right st' -> liftIO (writeIORef sref st')
 
@@ -1636,7 +2503,7 @@ noteClockWHNF = \ case
   ValNumber c -> do
     sref <- asks (.siblings)
     liftIO (modifyIORef' sref \ st -> if inCompound st then st {ssClock = At c} else st)
-  _ -> pure ()
+  v -> datedClockGuard "the sibling-read check's clock" v
 
 -- | Every record an @ROR@ alternative the machine did not run could have
 -- made: the @RECORD@s, @COMMIT@s and @NOTIFY@s in its expression or residual,
@@ -1738,7 +2605,20 @@ startCompound env op rexpr1 rexpr2 rs appType = do
         _                      -> False
       (scope, opened) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork inStep) clock outer
       outerPath = outer.ssPath
+      rsite = operandsSite rexpr1 rexpr2
   liftIO (writeIORef sref opened)
+  -- NORM-LOG-SPEC N8 (review of P1, W3c): which application of which compound
+  -- this is, for the entry its join will write. The site is the one the
+  -- machine already keeps for the compound ('rsite', 'operandsSite'): the
+  -- place of its first operand that is still an expression
+  whenDeonticLog \ l -> when l.dlWriteFates do
+    n <- liftIO (bumpCounter l.dlActivations rsite)
+    -- the compounds this one is an operand of: the path as it stood before
+    -- this compound opened its own scope, innermost first
+    enclosing <- case outerPath of
+      (s, _) : _ -> maybe [] (uncurry (:)) . Map.lookup s <$> liftIO (readIORef l.dlCompounds)
+      []         -> pure []
+    liftIO (modifyIORef' l.dlCompounds (Map.insert scope (MkNormRef {nrSite = rsite, nrActivation = n}, enclosing)))
   case (clock, rs) of
     (Nothing, t : _) -> do
       tref <- asks (.siblingStarts)
@@ -1750,7 +2630,7 @@ startCompound env op rexpr1 rexpr2 rs appType = do
       liftIO (modifyIORef' sref (setTaken scope 0))
       dyn0 <- captureDyn
       lockstepNext MkLockstepFrame
-        { lsGate = scope, lsScope = scope, lsOp = op, lsEnv = env, lsTime = time, lsType = appType
+        { lsGate = scope, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsType = appType
         , lsStream = events, lsSlots = [SlotPending rexpr1, SlotPending rexpr2]
         , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTaken = 0, lsHead = Nothing
         , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock} }
@@ -1759,7 +2639,7 @@ startCompound env op rexpr1 rexpr2 rs appType = do
       pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, ..}
       -- apply the arguments of the left hand expression to the
       -- expression
-      pushFrame (App1 rs appType)
+      pushFrame (App1Operand rs appType)
       -- R-Q7B: the operand is handed off here, exactly as a HENCE's
       -- value is, so a continuation that arrives as a VALUE inside a
       -- compound anchors to the obligation the compound is attached
@@ -1898,7 +2778,7 @@ lockstepNext ls = case ls.lsRound of
         setDyn start {dyPath = (ls.lsScope, i) : start.dyPath, dyClock = maybe (StartOf ls.lsScope) At clock, dyMuted = start.dyMuted + 1}
         gate <- mintGate ls.lsGate
         pushFrame (Lockstep running)
-        pushFrame (App1 [ls.lsTime, gate] ls.lsType)
+        pushFrame (App1Operand [ls.lsTime, gate] ls.lsType)
         -- R-Q7B: the operand is handed off here, exactly as a HENCE's value
         -- is ('operandHandoff')
         operandHandoff ls.lsEnv rexpr
@@ -1920,7 +2800,7 @@ lockstepNext ls = case ls.lsRound of
         continueRef ls.lsStream
     | [SlotDone v1, SlotDone v2] <- ls.lsSlots -> do
         setDyn ls.lsBase
-        pushFrame (ContractFrame (RBinOp2 MkRBinOp2 {op = ls.lsOp, rval1 = v1, env = ls.lsEnv}))
+        pushFrame (ContractFrame (RBinOp2 MkRBinOp2 {op = ls.lsOp, rval1 = v1, env = ls.lsEnv, scope = ls.lsScope, rsite = ls.lsSite}))
         continueBackward v2
     | otherwise -> internalException $ RuntimeTypeError
         "an in-step compound ended its round with an operand neither waiting nor finished"
@@ -2215,7 +3095,7 @@ forwardExpr env = \ case
     continueExpr env (App emptyAnno l [e]) -- we desugar projection to plain function application
   -- an operand of an in-step compound wants the next event (Note [Operands in step])
   Var _ann n | isGate n -> lockstepPause (getUnique n).unique
-  Var _ann n -> do -- still problematic: similarity / overlap between this and App with no args
+  Var ann n -> do -- still problematic: similarity / overlap between this and App with no args
     -- Auto-apply a discharged import only in VALUE position. The App case above
     -- fetches the function it is about to apply by re-entering here, and
     -- applying it twice would hand the caller the RESULT where it expects a
@@ -2224,9 +3104,26 @@ forwardExpr env = \ case
     -- Money OF ...". An argument is never in this position -- arguments are
     -- allocated, not forwarded -- so an 'App1' carrying arguments on top of the
     -- stack means this reference is the function of that application.
+    --
+    -- An operand of RAND or ROR is evaluated above an application too: the
+    -- compound's own, which gives the operand the time and the events. That one
+    -- is an 'App1Operand', not an 'App1', so it is not this reference's call
+    -- and an imported rule that reads a section GIVEN and returns a contract is
+    -- applied to its own cell here before it is handed them (smucclaw/l4-ide#1118;
+    -- as an 'App1' it stopped with "given signatures' values' lengths do not
+    -- match"). A reference under an IF, a CONSIDER, a WHERE or a LET that is
+    -- itself the operand is reached with that frame still on top, or, inside a
+    -- HENCE or a LEST, with the hand-off frame ('operandHandoff') on top, which
+    -- is not a call either.
     beingApplied <- topFrameAppliesArguments
-    r <- expectTerm env n
-    if beingApplied then continueRef r else autoApplyDischargedImport r
+    -- A bare JSONDECODE in value position, passed as a function, decodes at
+    -- the type its own reference was checked at ('jsonDecodeTargetOfReference').
+    target <- if beingApplied then pure Nothing else jsonDecodeTargetOfReference ann n
+    case target of
+      Just ty -> continueBackward (ValUnaryBuiltinFun (UnaryJsonDecodeAt ty))
+      Nothing -> do
+        r <- expectTerm env n
+        if beingApplied then continueRef r else autoApplyDischargedImport r
   Cons _ann e1 e2 -> do
     rf1 <- allocate_ e1 env
     rf2 <- allocate_ e2 env
@@ -2269,7 +3166,20 @@ forwardExpr env = \ case
         let expectedType = case getAnno ann of
               Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} -> Just ty
               _ -> Nothing
-        rs <- traverse (`allocate_` env) es
+        rs <- traverse (allocateArgument env) es
+        -- An argument the checker added from a TYPICALLY default
+        -- ('DefaultFill') reports itself when it is first forced, like every
+        -- other default that takes effect ('registerPresumable'). It has a
+        -- cell of its own ('allocateArgument'), so what is registered is this
+        -- default and nothing else.
+        for_ (zip es rs) \ (e, rf) ->
+          for_ (exprDefaultFill e) \ fill ->
+            registerPresumable rf MkPresumed
+              { path       = [rawNameToText fill.binder]
+              , declaredAt = fill.declaredAt
+              , origin     = FromNamedApp (presumedOwner fill.owner)
+              , valueText  = Nothing
+              }
         pushFrame (App1 rs expectedType)
         -- Re-enter as a 'Var'. That extra 'ForwardMachine' step is what the
         -- evaluation tracer records as the function being entered, so short-
@@ -2440,7 +3350,7 @@ forwardExpr env = \ case
       Nothing -> userException (UserError (lifecycleValueRefusal p))
 
 backward :: WHNF -> Machine Config
-backward val = withPoppedFrameKeepingUpdate $ \ case
+backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped of
   Nothing -> continueDone val
   Just (BinOp1 binOp e2 env) -> do
     pushFrame (BinOp2 binOp val)
@@ -2524,6 +3434,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ case
   Just f@(App1 rs mTy) -> do
     case val of
       ValClosure givens e env' -> do
+        noteApplication givens e
         env'' <- matchGivens env' givens f rs
         continueExpr (Map.union env'' env') e
       ValUnappliedConstructor r ->
@@ -2535,7 +3446,20 @@ backward val = withPoppedFrameKeepingUpdate $ \ case
             "expected a time stamp, and a list of events but found: " <> foldMap prettyLayout rs'
         -- P2b: this is the ENTRY into the obligation's site — the activation
         -- the step log's key counts. Lazy when the log is off.
-        norm <- armNormKey party act
+        norm <- armNormKey env party act
+        noteHandoff (rangeOf act)
+        noteArming act
+        -- NORM-LOG-SPEC N1/N13: the norm has met its stream and nothing has
+        -- happened to it; the entry an "outstanding" read is made through
+        whenDeonticLog \ l -> when l.dlWriteFates do
+          handoff <- handoffFromEnv l env
+          tellArmed l norm time (handoff >>= snd)
+          -- the wrong writer of 'MutantForce': evaluate a party nothing
+          -- has asked for yet
+          forcing <- asks (.normLogMutant)
+          when (forcing == MutantForce) do
+            hook <- asks (.normLogForce)
+            for_ (either Just (const Nothing) party) (hook env)
         -- smucclaw/l4-ide#1069: the sibling-read check's clock is the arming
         -- time until an event is taken
         noteClock time
@@ -2548,12 +3472,14 @@ backward val = withPoppedFrameKeepingUpdate $ \ case
       ValQuantified env deonton -> do
         -- EVERY meets its event stream: this is the arming point, so the roll
         -- call runs here (spec §2.2.7.5 point 5, R-Q6).
+        noteHandoff (rangeOf deonton)
         (time, events) <- case rs of
           [t, r] -> pure (t, r)
           rs' -> internalException $ RuntimeTypeError $
             "expected a time stamp, and a list of events but found: " <> foldMap prettyLayout rs'
         startRollCall env deonton time events
-      ValROp env op rexpr1 rexpr2 ->
+      ValROp env op rexpr1 rexpr2 -> do
+        noteHandoff (operandsSite rexpr1 rexpr2)
         startCompound env op rexpr1 rexpr2 rs mTy
       ValConnective conn ->
         case (conn, rs) of
@@ -2595,7 +3521,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ case
         -- We need to evaluate arg1, then arg2, then z
         pushFrame (TernaryBuiltin1 fn arg2 z)
         continueRef arg1
-      ValFulfilled -> continueBackward ValFulfilled
+      ValFulfilled -> noteHandoff Nothing >> continueBackward ValFulfilled
       -- SEESAW (spec §6.1.2): a declared breach takes its effective instant
       -- from the clock of the hand-off that reached it — the deadline (no
       -- earlier than the failed obligation's arming) under a LEST, the
@@ -2607,9 +3533,10 @@ backward val = withPoppedFrameKeepingUpdate $ \ case
       -- continuations is one cached thunk, reached at two clocks.
       ValBreached r
         | hasUntimed (breachBlame r), [t, evs] <- rs -> do
+            noteHandoff Nothing
             pushFrame (ContractFrame (StampBreach StampBreachFrame {reason = r, eventsRef = evs}))
             continueRef t
-        | otherwise -> continueBackward (ValBreached r)
+        | otherwise -> noteHandoff Nothing >> continueBackward (ValBreached r)
       -- An assumed function applied is a term (§4.2), keyed by the function
       -- and its arguments' values, read without forcing anything; an
       -- argument that cannot be read so leaves the call Stuck on the
@@ -2973,6 +3900,12 @@ backward val = withPoppedFrameKeepingUpdate $ \ case
       _ ->
         -- Should not happen - encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from element encoding"
+  Just JsonEncodeArrayOfOneFrame ->
+    case val of
+      ValString encodedJson -> continueBackward $ ValString ("[" <> encodedJson <> "]")
+      _ ->
+        -- Should not happen - the value's encoding should return ValString
+        internalException $ RuntimeTypeError "Expected ValString from the encoding of an EITHER's value"
   Just (JsonEncodeConstructorFrame acc currentFieldName remaining) -> do
     -- We just finished encoding a field value, val should be a ValString with the JSON
     case val of
@@ -3024,6 +3957,8 @@ backward val = withPoppedFrameKeepingUpdate $ \ case
     dropTopFrame
     continueBackward val
   Just (ContractFrame cFrame) -> backwardContractFrame val cFrame
+  -- 'asApp1' has turned every 'App1Operand' into the 'App1' it stands for
+  Just App1Operand {} -> internalException $ RuntimeTypeError "an operand's application was not read as an application"
 
 backwardContractFrame :: Value Reference -> ContractFrame -> Machine Config
 backwardContractFrame val = \ case
@@ -3044,7 +3979,18 @@ backwardContractFrame val = \ case
         whenDeonticLog \ l -> do
           clock <- peekClock time
           logStep l (plainStep clock Nothing NoEvent norm Waiting)
-        continueBackward (ValObligation env party act opens due followup lest)
+        -- NORM-LOG-SPEC N3: the residual may be armed again in another trace
+        residualEnv <- withoutHandoffStamp env
+        -- Time Units U4: on a dated trace the residual keeps its own clock,
+        -- so that its edges, which are relative to that clock, can be printed
+        -- as dates ('L4.EvaluateLazy.datedDisplayResidual'). Under a key no
+        -- program can name, and on a dated directive only: a number trace's
+        -- residual is exactly what it was.
+        clock <- asks (.traceClock)
+        let residualEnv' = case clock of
+              DatedClock  -> Map.insert lifecycleClockUnique time residualEnv
+              NumberClock -> residualEnv
+        continueBackward (ValObligation residualEnv' party act opens due followup lest)
       _ -> internalException $ RuntimeTypeError $
         "expected LIST EVENT but found: " <> prettyLayout val <> " when scrutinizing regulative events"
   Contract2 ScrutinizeEvent {..} -> case val of
@@ -3057,6 +4003,20 @@ backwardContractFrame val = \ case
     pushCFrame (Contract4 ScrutinizeDue {ev'time = val, ..})
     continueRef time
   Contract4 frame@ScrutinizeDue {..} -> do
+    -- On a dated trace (Time Units U4) the events are taken in the order they
+    -- are written: their stamps are expressions, which the literal-stamp sort
+    -- ('sortByStablePinned') cannot order. An event dated before the clock
+    -- (the trace's start, or the last event this obligation looked at) would
+    -- be read as though time ran backwards, and a residual and @l4 lts@ would
+    -- count from different instants, so it is refused, naming both dates
+    -- (review of U4, 2026-12-03; decided by Claude, pending Meng's review). A
+    -- number trace is not checked: its order is what it always was.
+    asks (.traceClock) >>= \ case
+      DatedClock -> do
+        stamp <- assertTime ev'time
+        clockAt <- assertTime val
+        when (stamp < clockAt) $ userException $ UserError $ outOfDateOrder stamp clockAt
+      NumberClock -> pure ()
     -- 'val' is the frame's clock, forced. The window's OPENING edge comes
     -- first (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5, 2026-09-16), because a
     -- bare WITHIN beside an AFTER counts from the instant the window opens
@@ -3086,14 +4046,22 @@ backwardContractFrame val = \ case
     -- the offset, forced: a duration from the opening's anchor (or from the
     -- clock, i.e. the arming on this first evaluation), or a DATE — the
     -- opening instant itself — lowered by its serial (the checker has
-    -- refused an anchor on a DATE)
+    -- refused an anchor on a DATE), or a calendar period, counted from the
+    -- day of the instant a NUMBER would be added to ('periodEdge'), which
+    -- comes back here as the NUMBER of days to its last day
     time' <- assertTime time
-    (open, absolute) <- case val of
-      ValNumber d -> pure (fromMaybe time' openAnchorT + d, False)
-      ValDate _   -> (, True) <$> lowerInstant "AFTER" armed val
-      v -> internalException $ RuntimeTypeError $
-        "expected a NUMBER or a DATE after AFTER but got: " <> prettyLayout v
-    scrutinizeDue time (Just open) absolute (dueFrameOfOpening frame)
+    if isPeriodValue val
+      then periodEdge "AFTER" armed val (fromMaybe time' openAnchorT) (Contract4o frame)
+      else do
+        (open, absolute) <- case val of
+          ValNumber d -> pure (fromMaybe time' openAnchorT + d, False)
+          ValDate _   -> (, True) <$> lowerInstant "AFTER" armed val
+          -- an offset that is not known (a section GIVEN with no value): say
+          -- what the run waits on, as an unknown elsewhere does
+          v | Just ns <- unknownNames v -> stuckOn ns
+          v -> internalException $ RuntimeTypeError $
+            "expected a NUMBER or a DATE after AFTER but got: " <> prettyLayout v
+        scrutinizeDue time (Just open) absolute (dueFrameOfOpening frame)
   Contract4b ScrutinizeAnchor {..} -> do
     -- the anchor's instant, lowered to the trace's clock: a DATE by its
     -- serial (what DATE_SERIAL computes), a NUMBER as it is ('lowerInstant',
@@ -3101,6 +4069,23 @@ backwardContractFrame val = \ case
     instant <- lowerInstant "The anchor of the WITHIN" armed val
     pushCFrame (Contract5 CheckTiming {origin = Just instant, ..})
     continueExpr env duration
+  -- A calendar period as the closing edge (Time Units U1): counted from the
+  -- day of the instant a NUMBER would be added to ('periodEdge'), it comes
+  -- back to the alternative below as the NUMBER of days to its last day, so
+  -- the deadline is that day's serial and the edge stays a WITHIN.
+  Contract5 frame@CheckTiming {..} | isPeriodValue val -> do
+    time' <- assertTime time
+    periodEdge "WITHIN" armed val (fromMaybe time' origin) (Contract5 frame)
+  -- The last day of a period an edge met has been forced: go on with that
+  -- edge, handing it the period as a number of days from its origin.
+  ContractPeriod PeriodLastDay {..} -> do
+    lastDay <- case val of
+      ValDate d -> pure d
+      v | Just ns <- unknownNames v -> stuckOn ns
+      v -> internalException $ RuntimeTypeError $
+        "expected a DATE as a calendar period's last day but got: " <> prettyLayout v
+    pushCFrame resume
+    continueBackward (ValNumber (fromInteger (dayNumberFromDay lastDay) - base))
   Contract5 CheckTiming {..} -> do
     stamp <- assertTime ev'time
     time' <- assertTime time
@@ -3118,6 +4103,9 @@ backwardContractFrame val = \ case
     deadline <- case val of
       ValNumber due' -> pure (fromMaybe time' origin + due')
       ValDate _      -> lowerInstant "BEFORE" armed val
+      -- a duration that is not known (a section GIVEN with no value): say
+      -- what the run waits on, as an unknown elsewhere does
+      v | Just ns <- unknownNames v -> stuckOn ns
       v -> internalException $ RuntimeTypeError $
         "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
     -- The empty window (§5.1.2.2): a window that closes before it opens.
@@ -3132,7 +4120,7 @@ backwardContractFrame val = \ case
     case (opens, due) of
       (Left (Just opening), Left (Just closing)) -> forM_ openT \ open ->
         when (open > deadline) $
-          tellNote (emptyWindowNote opening closing openAbsolute (origin == Just time') open deadline)
+          do { inst <- instantRenderer; tellNote (emptyWindowNote inst opening closing openAbsolute (origin == Just time') open deadline) }
       _ -> pure ()
     let
       -- NOTE: the new due is the current due minus the time that has passed
@@ -3217,9 +4205,10 @@ backwardContractFrame val = \ case
       -- performance, and the verdict at an instant depended on how many
       -- events the trace carried). The only chain that does not end is
       -- one that reaches ITSELF without the deadline advancing — a
-      -- self-naming LEST with a non-positive WITHIN, or anchored at an
-      -- instant no later than the deadline just missed — whose every
-      -- incarnation is already past when it is entered. That is an
+      -- self-naming LEST, or a kept SHANT's self-naming HENCE (whose clock
+      -- is the window's end since card A3), with a non-positive WITHIN, or
+      -- anchored at an instant no later than the deadline just missed —
+      -- whose every incarnation is already past when it is entered. That is an
       -- ill-founded contract, and the machine refuses it by name rather
       -- than walking it forever: the copy carries a 'Reoffered' mark
       -- ('markReoffered', read back at Contract1 as 'ev'reoffered') with
@@ -3270,7 +4259,7 @@ backwardContractFrame val = \ case
         let effective = maybe deadline (max deadline) armedT
         clockR <- case armedT of
           Just a | a > deadline -> do
-            tellNote (armedAfterDeadlineNote act.modal act.action due a deadline)
+            do { inst <- instantRenderer; tellNote (armedAfterDeadlineNote inst act.modal act.action due a deadline) }
             allocateValue (ValNumber a)
           _ -> pure deadlineR
         -- P2b: the 'Expired' step. It is built here, where the deadline and
@@ -3288,12 +4277,15 @@ backwardContractFrame val = \ case
                 mParty <- peekWHNF ev'party
                 ev <- eventKeyAt stamp mParty ev'act
                 norm' <- maybe (pure norm) (`naming` norm) mBearer
-                pure $ Just $ plainStep (Just time') (Just ev)
-                  (scrutinyOf ev'reoffered ev'relooked WitnessedOnly) norm' (Expired branch deadline)
+                pure $ Just $
+                  (plainStep (Just time') (Just ev)
+                    (scrutinyOf ev'reoffered ev'relooked WitnessedOnly) norm' (Expired branch deadline))
+                    {dsEffective = Just effective}
         let lifecycleAt isHence = MkLifecycle
               { join = if isHence then Just clockR else Nothing
               , deadline = Just deadlineR
-              , armed }
+              , armed
+              , origin = Nothing } -- set at 'ResolveParty', once the party is keyed
             reofferResolve isHence followup' branch = do
               pending <- expiredStep branch Nothing
               -- The mark the copy carries on: a fresh event starts the walk
@@ -3308,7 +4300,7 @@ backwardContractFrame val = \ case
                 Nothing -> pure MkReoffered {highWater = deadline, stalled = 0}
                 Just m
                   | deadline > m.highWater -> pure MkReoffered {highWater = deadline, stalled = 0}
-                  | m.stalled >= maximumStalledReoffers -> userException (UserError (stalledChainRefusal m.highWater stamp))
+                  | m.stalled >= maximumStalledReoffers -> do { inst <- instantRenderer; userException (UserError (stalledChainRefusal inst m.highWater stamp)) }
                   | otherwise -> pure m {stalled = m.stalled + 1}
               ev'timeR <- allocateValue ev'time
               evR <- allocateValue (ValEvent ev'party ev'act ev'timeR)
@@ -3344,6 +4336,7 @@ backwardContractFrame val = \ case
                   mBearer <- peekWHNF partyR
                   expiredStep ToBreach mBearer >>= traverse_ tellDeonticStep
                 let timing = Timing {effective, observed = stamp, revealedBy = Just (ev'party, ev'act)}
+                noteClose
                 continueBackward (ValBreached (DeadlineMissed ev'party ev'act stamp (singleBlame (MissedDeadline partyR act deadline timing))))
               Just lestFollowup -> reofferResolve False lestFollowup ToLest
       else do
@@ -3394,7 +4387,13 @@ backwardContractFrame val = \ case
         -- event's stamp
         noteClockWHNF time
         pushCFrame $ Contract10 ScrutinizeActions {..}
-        continueExpr (env `Map.union` henceEnv) (fromMaybe trueExpr act.provided)
+        -- N4 (P2): THE INSTANT in the guard is the stamp of this event
+        guardEnv <- case act.provided of
+          Nothing -> pure (env `Map.union` henceEnv)
+          Just _  -> do
+            instantRef <- instantCarrier time
+            pure (Map.insert lifecycleInstantUnique instantRef (env `Map.union` henceEnv))
+        continueExpr guardEnv (fromMaybe trueExpr act.provided)
       _ -> internalException $ RuntimeTypeError $
         "expected environment but found: " <> prettyLayout val
   Contract10 ScrutinizeActions {..} ->
@@ -3419,7 +4418,7 @@ backwardContractFrame val = \ case
             deadlineAt = case due of
               Right (ValNumber remaining) -> Just (open + remaining)
               _                           -> Nothing
-        tellNote (earlyActNote act.modal partyNF act.action stamp open deadlineAt)
+        do { inst <- instantRenderer; tellNote (earlyActNote inst act.modal partyNF act.action stamp open deadlineAt) }
         -- P2b: the look is logged, as every other look at an event is (one
         -- record per scrutiny, 'DeonticStep'): a pass-over that names the
         -- opening, so a what-if can say WHY the act was not taken and a
@@ -3459,7 +4458,10 @@ backwardContractFrame val = \ case
               -- or MAY's there is none, and the checker refuses THE JOIN
               -- there); THE DEADLINE is the window's end, which is NOT the
               -- clock here
-              let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed}
+              let seenAt = case time of { ValNumber t -> Just t; _ -> Nothing }
+              datedClockGuard "the instant a hand-off is seen at" time
+              origin <- handoffOrigin norm ViaLest seenAt
+              let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed, origin}
               continueWithFollowup (Just (partyKeyWHNF party)) lifecycle (env `Map.union` henceEnv) lestFollowup events timeR seen
             -- No LEST clause: immediate breach
             Nothing -> do
@@ -3480,6 +4482,7 @@ backwardContractFrame val = \ case
               -- not contradict the spec.
               -- SEESAW: a violation takes effect when it happens, and is seen then
               let timing = Timing {effective = stamp, observed = stamp, revealedBy = Just (ev'partyRef, ev'act)}
+              noteClose
               continueBackward (ValBreached (DeadlineMissed ev'partyRef ev'act stamp (singleBlame (MissedDeadline partyRef act stamp timing))))
           -- MUST, MAY, DO: action done = success
           _ -> do
@@ -3489,7 +4492,10 @@ backwardContractFrame val = \ case
             -- HENCE: the join is this completion (R-Q7, §5.1: an unanchored
             -- continuation counts from here, so OF THE JOIN is the default
             -- said out loud)
-            let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed}
+            let seenAt = case time of { ValNumber t -> Just t; _ -> Nothing }
+            datedClockGuard "the instant a hand-off is seen at" time
+            origin <- handoffOrigin norm ViaHence seenAt
+            let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed, origin}
             continueWithFollowup (Just (partyKeyWHNF party)) lifecycle (env `Map.union` henceEnv) followup events timeR seen
       ValBool False -> do
         -- P2b: the action matched but the PROVIDED did not hold; next event.
@@ -3510,16 +4516,32 @@ backwardContractFrame val = \ case
       for_ (expiredBranch step.dsOutcome) \ branch -> do
         named <- naming val norm
         tellRoutedStep named branch step
+    -- N8: the continuation's parent link names the norm as the party's
+    -- forcing has just refreshed it (the expiry path builds the lifecycle
+    -- before the party is known)
+    lifecycle' <- case pending >>= \ step -> (,) <$> step.dsNorm <*> expiredBranch step.dsOutcome of
+      Just (norm, branch) -> do
+        named <- naming val norm
+        -- the event that revealed the miss is where the hand-off was seen
+        origin <- handoffOrigin named (case branch of { ToHence -> ViaHence; _ -> ViaLest })
+                    (pending >>= \ step -> (.ekStamp) <$> step.dsEvent)
+        pure (withOrigin lifecycle origin)
+      Nothing -> pure lifecycle
     -- 'val' is the obligation party, now forced to WHNF by 'maybeEvaluate env party'
     -- on the deadline-passed / LEST path. Key it exactly as the matched HENCE path
     -- does, so a RECORD in the followup/reparation attributes to the real party.
     -- 'time' is the continuation's clock as 'Contract5' chose it: the
     -- missed deadline under LEST, the revealing event's stamp under HENCE.
-    continueWithFollowup (Just (partyKeyWHNF val)) lifecycle env followup events time seen
+    continueWithFollowup (Just (partyKeyWHNF val)) lifecycle' env followup events time seen
   -- R-Q7B: the continuation's value, about to meet its [time, events]: make
   -- the anchors inside it name THIS hand-off's obligation, whatever
   -- environment the value happened to capture ('rebindLifecycle').
-  Handoff lifecycle ->
+  Handoff lifecycle -> do
+    -- N7 rule 2: a declared BREACH about to meet its time and events
+    -- remembers the hand-off that reached it
+    case val of
+      ValBreached _ -> setBreachOrigin lifecycle.origin
+      _             -> pure ()
     continueBackward (rebindLifecycle lifecycle val)
   -- SEESAW: the hand-off clock a declared breach takes ('StampBreach'). It
   -- is observed at that clock too, unless the stream it was handed starts
@@ -3532,8 +4554,12 @@ backwardContractFrame val = \ case
       let timing = case revealed of
             Just (p, a, stamp) -> Timing {effective = clock, observed = max clock stamp, revealedBy = Just (p, a)}
             Nothing            -> Timing {effective = clock, observed = clock, revealedBy = Nothing}
+      tellBreached reason (Just timing.effective) (Just timing.observed)
       continueBackward (ValBreached (restamp timing reason))
-    _ -> continueBackward (ValBreached reason)
+    _ -> do
+      datedClockGuard "the clock a declared breach is stamped with" val
+      tellBreached reason Nothing Nothing
+      continueBackward (ValBreached reason)
   -- EVERY, the roll call. One cons cell of the roll per step. A roll, or the
   -- rest of one, that is not known is Stuck on it: nobody can say who the
   -- group is.
@@ -3708,7 +4734,11 @@ backwardContractFrame val = \ case
   -- EVERY, the barrier: the WITHIN on the ONCE line (R-T2), which bounds the
   -- WHOLE (spec §2.2.7.5 point 3) rather than any one act.
   Barrier3 BarrierStateDueFrame {..} -> do
-    stateDue <- assertTime val
+    stateDue <- case val of
+      -- a WITHIN that is not known (a section GIVEN with no value): say what
+      -- the run waits on, as on the act's own line ('Contract5')
+      v | Just ns <- unknownNames v -> stuckOn ns
+      v -> assertTime v
     pushCFrame (Barrier4 BarrierArmingFrame {..})
     -- what the state deadline counts from: the EVERY's arming (unanchored,
     -- and OF THE ARMING says the same thing on a join line), or the
@@ -3723,7 +4753,11 @@ backwardContractFrame val = \ case
   Barrier4 BarrierArmingFrame {..} -> do
     -- the state deadline's origin, forced (see 'Barrier3'): a NUMBER, or a
     -- DATE lowered to its serial ('anchorInstant')
-    origin <- either (internalException . RuntimeTypeError) pure (anchorInstant val)
+    origin <- case anchorInstant val of
+      Right t -> pure t
+      -- an anchor that is not known: say what the run waits on
+      Left _ | Just ns <- unknownNames val -> stuckOn ns
+      Left e -> internalException (RuntimeTypeError e)
     let stateDeadline = origin + stateDue
     if joinTime > stateDeadline
       then barrierStateMissed ctx joinTime stateDeadline
@@ -3768,7 +4802,7 @@ backwardContractFrame val = \ case
       -- P2b: the OR's commonest success path. The RBinOp2 arm for a
       -- fulfilled LEFT operand is unreachable because of this short-circuit,
       -- so the step is logged here.
-      joinedStep op JoinFulfilled (Just LeftSide) False
+      joinedStep scope env op JoinFulfilled noInstants (Just LeftSide) False
       -- smucclaw/l4-ide#1069: the right alternative is never run, so a
       -- record it would have made is never compared with a read; written the
       -- other way round it would have run first. Hand the check what it can
@@ -3794,7 +4828,7 @@ backwardContractFrame val = \ case
     -- second argument has completed
     pushCFrame $ RBinOp2 MkRBinOp2 {rval1 = val, ..}
     -- pass the arguments to the regulative expression
-    pushFrame $ App1 args Nothing
+    pushFrame $ App1Operand args Nothing
     -- R-Q7B: the right operand is handed off like the left one was
     operandHandoff env rexpr2
     maybeEvaluate env rexpr2
@@ -3826,13 +4860,14 @@ backwardContractFrame val = \ case
       -- first, with duplicates: @PARTY alice MUST x RAND PARTY alice MUST y@
       -- both missed names alice twice, once per way. A breach with no BY is
       -- one entry naming nobody.
+      noteJoin rsite [breachBlame r1, breachBlame r2]
       let (decider, blame) = combineBlame op (breachBlame r1) (breachBlame r2)
           chosen = breachOf blame
       -- P2b: which operand decides the compound's instant (both, on a tie).
       -- The summary names every failure of both sides.
       whenDeonticLog \ _ -> do
         summary <- breachSummary chosen
-        joinedStep op (JoinBreached summary) (Just (case decider of
+        joinedStep scope env op (JoinBreached summary) (breachInstants chosen) (Just (case decider of
           LeftDecides  -> LeftSide
           RightDecides -> RightSide
           BothDecide   -> BothSides)) False
@@ -3842,7 +4877,7 @@ backwardContractFrame val = \ case
     | ValFulfilled <- val
     , ValFulfilled <- rval1
     -> do
-      joinedStep op JoinFulfilled (Just BothSides) False
+      joinedStep scope env op JoinFulfilled noInstants (Just BothSides) False
       continueBackward ValFulfilled
 
   -- NOTE: note that blame assignment in the case of AND
@@ -3861,7 +4896,8 @@ backwardContractFrame val = \ case
     -> do
       whenDeonticLog \ _ -> do
         summary <- breachSummary reason
-        joinedStep op (JoinBreached summary) (Just LeftSide) False
+        joinedStep scope env op (JoinBreached summary) (breachInstants reason) (Just LeftSide) False
+      noteDropped [val] -- Note [What the open count counts]
       continueBackward (ValBreached reason)
   RBinOp2 MkRBinOp2 {..}
     | ValRAnd <- op
@@ -3869,7 +4905,8 @@ backwardContractFrame val = \ case
     -> do
       whenDeonticLog \ _ -> do
         summary <- breachSummary reason
-        joinedStep op (JoinBreached summary) (Just RightSide) False
+        joinedStep scope env op (JoinBreached summary) (breachInstants reason) (Just RightSide) False
+      noteDropped [rval1] -- Note [What the open count counts]
       continueBackward (ValBreached reason)
 
   -- OR
@@ -3877,7 +4914,8 @@ backwardContractFrame val = \ case
     | ValROr <- op
     , ValFulfilled <- val
     -> do
-      joinedStep op JoinFulfilled (Just RightSide) False
+      joinedStep scope env op JoinFulfilled noInstants (Just RightSide) False
+      noteDropped [rval1] -- Note [What the open count counts]
       continueBackward ValFulfilled
   -- NOTE: unreachable — a fulfilled LEFT operand of an OR never gets past
   -- the RBinOp1 short-circuit above, which is where that step is logged.
@@ -3886,7 +4924,8 @@ backwardContractFrame val = \ case
     | ValROr <- op
     , ValFulfilled <- rval1
     -> do
-      joinedStep op JoinFulfilled (Just LeftSide) False
+      joinedStep scope env op JoinFulfilled noInstants (Just LeftSide) False
+      noteDropped [val] -- Note [What the open count counts]
       continueBackward ValFulfilled
 
 
@@ -3894,7 +4933,7 @@ backwardContractFrame val = \ case
   -- any reduction of the contract clauses and thus have to return
   -- a value that represents the operator applied to each operand
   RBinOp2 MkRBinOp2 {..} -> do
-    joinedStep op JoinPending Nothing False
+    joinedStep scope env op JoinPending noInstants Nothing False
     continueBackward (ValROp env op (Right rval1) (Right val))
   where
     tryNextEvent :: ScrutinizeEvents -> Reference -> Machine Config
@@ -3988,11 +5027,25 @@ backwardContractFrame val = \ case
 
     -- P2b: an 'RBinOp2' reduction, logged as a 'Joined' step. The compound
     -- is not a norm instance, so the step carries no key (see 'dsNorm').
-    joinedStep :: RBinOp -> JoinResult -> Maybe Side -> Bool -> Eval ()
-    joinedStep op result winner tieBreak = tellDeonticStep MkDeonticStep
-      { dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
-      , dsOutcome = Joined op MkJoinNote {jnResult = result, jnWinner = winner, jnTieBreak = tieBreak}
-      , dsJoin = Nothing }
+    --
+    -- The note carries what the norm log's entry for the compound needs
+    -- (review of P1, W3): which application of which compound this is, the
+    -- hand-off that armed it, and, for a breach, SEESAW's two instants.
+    joinedStep :: Int -> Environment -> RBinOp -> JoinResult -> (Maybe Rational, Maybe Rational) -> Maybe Side -> Bool -> Eval ()
+    joinedStep scope env op result (effective, observed) winner tieBreak = whenDeonticLog \ l -> do
+      (entry, origin) <- if l.dlWriteFates
+        then (,) <$> liftIO (Map.lookup scope <$> readIORef l.dlCompounds) <*> originFromEnv l env
+        else pure (Nothing, Nothing)
+      let site = fst <$> entry
+          enclosing = maybe [] snd entry
+      logStep l MkDeonticStep
+        { dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
+        , dsOutcome = Joined op MkJoinNote
+            { jnResult = result, jnRef = site, jnOrigin = origin, jnEnclosing = enclosing
+            , jnEffective = if l.dlWriteFates then effective else Nothing
+            , jnObserved = if l.dlWriteFates then observed else Nothing
+            , jnWinner = winner, jnTieBreak = tieBreak }
+        , dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
 
     -- M4 party-threading hinge: set the acting party for the DURATION of the
     -- HENCE/LEST body, so a RECORD fired inside it routes to that party's own
@@ -4042,6 +5095,9 @@ backwardContractFrame val = \ case
     -- See 'sentinelArgs'.
     continueWithFollowup :: Maybe Text -> Lifecycle -> Environment -> RExpr -> Reference -> Reference -> Int -> Machine Config
     continueWithFollowup mParty lifecycle env followup events time seen = do
+      -- smucclaw/l4-ide#1075: every hand-off closes the obligation that
+      -- makes it; whatever the continuation arms is counted when it arms
+      noteClose
       mOriginal <- getCurrentParty
       putCurrentParty mParty
       -- smucclaw/l4-ide#1069: a RECORD or RECALL in the continuation is made
@@ -4198,7 +5254,7 @@ startRollCall env deonton time events =
       "a PARTY obligation reached the quantifier's roll call"
     Every _ cast var roll mFilt -> do
       -- P2b: arming is the join's own entry into its site.
-      norm <- armJoinKey deonton
+      norm <- armJoinKey env deonton
       -- WHO and WHOSE are one filter to the machine: the checker has already
       -- rewritten a WHOSE operand's first word into @v's field@ (§13.6), so
       -- what runs here is a Boolean expression either way.
@@ -4543,7 +5599,7 @@ barrierNext step = case step.queue of
 -- join cannot fire and the verdict is @FULFILLED@, as before.
 barrierFinish :: BarrierStepFrame -> Machine Config
 barrierFinish step = case reverse step.failures of
-  (f : fs) -> case earliestFailure (f :| fs) of
+  (f : fs) -> noteDropped step.pending >> case earliestFailure (f :| fs) of
     -- the LEST is handed the anchor, the residual stream AND the missed
     -- deadline of the member whose failure anchors it (R-Q7B's THE
     -- DEADLINE under a barrier's LEST is the earliest failer's, by the
@@ -4559,6 +5615,13 @@ barrierFinish step = case reverse step.failures of
        Nothing -> internalException $ RuntimeTypeError
          "a barrier with no LEST recorded a failure that is not a breach"
        Just blames -> do
+        -- A guard: no test reaches it. Each failed member gives one
+        -- failure, its own missed deadline, and every member is armed when
+        -- the barrier is, so a join longer than the open number was
+        -- already stopped by 'OpenObligations' at arming (measured
+        -- 2026-11-21: twelve members answer under an open number of 12,
+        -- naming twelve failures, and stop as obligations under 11).
+        noteJoin (rangeOf step.ctx.deonton) (toList blames)
         let verdict = breachOf (combineAll blames)
         -- P2b: the barrier's own step, logged once the verdict is decided
         -- (every member has run). The clock is the anchoring failure's
@@ -4567,13 +5630,18 @@ barrierFinish step = case reverse step.failures of
         let clock = case verdict of
               DeadlineMissed _ _ stamp _ -> Just stamp
               ExplicitBreach {}          -> Nothing
-        tellDeonticStep $ plainStep clock Nothing NoEvent step.ctx.norm (JoinFailed ToBreach)
+        -- the barrier is lost along its members' operand tree, as a RAND
+        -- (SEESAW rule 2); its entry takes the verdict's two instants
+        let (lostAt, seenAt) = breachInstants verdict
+        tellDeonticStep $ (plainStep clock Nothing NoEvent step.ctx.norm (JoinFailed ToBreach))
+          {dsEffective = lostAt, dsObserved = seenAt}
         continueBackward (ValBreached verdict)
   []
     | step.lapsed -> do
         -- P2b: a MAY member lapsed under a barrier with no LEST; the join
         -- can never fire. 'ValFulfilled' carries no time, so no clock.
         tellDeonticStep $ plainStep Nothing Nothing NoEvent step.ctx.norm JoinStalled
+        noteDropped step.pending -- Note [What the open count counts]
         continueBackward ValFulfilled
     | otherwise -> case reverse step.pending of
       -- Some members are still waiting for their event. The barrier has neither
@@ -4678,7 +5746,9 @@ fireBarrierHence ctx deadlineRef timeRef eventsRef = do
   noteClock timeRef -- smucclaw/l4-ide#1069: the join's clock
   pushFrame (RestoreCurrentParty mOriginal False)
   pushFrame (App1 [timeRef, eventsRef] Nothing)
-  let lifecycle = MkLifecycle {join = Just timeRef, deadline = deadlineRef, armed = ctx.time}
+  releasedAt <- peekClock timeRef
+  origin <- handoffOriginJoin ctx.norm ViaHence releasedAt
+  let lifecycle = MkLifecycle {join = Just timeRef, deadline = deadlineRef, armed = ctx.time, origin}
   pushFrame (ContractFrame (Handoff lifecycle))
   continueExpr (bindLifecycle lifecycle ctx.env) (fromMaybe fulfilExpr ctx.deonton.hence)
 
@@ -4715,15 +5785,20 @@ barrierFail ctx deadlineRef timeRef eventsRef = case ctx.deonton.lest of
     "the barrier's LEST sentinel fired for a barrier that has no LEST"
   Just lestExpr -> do
     -- P2b: the failing member's own expiry step precedes this one.
+    -- the instants are the failing member's: it failed at 'timeRef' and the
+    -- event that revealed it is the head of the residual stream it left
+    -- (review of P1, W3e). Peeked, as everything the writer reads is
+    revealedAt <- fmap (\ (_, _, stamp) -> stamp) <$> revealingEvent eventsRef
     whenDeonticLog \ l -> do
       clock <- peekClock timeRef
-      logStep l (plainStep clock Nothing NoEvent ctx.norm (JoinFailed ToLest))
+      logStep l (plainStep clock Nothing NoEvent ctx.norm (JoinFailed ToLest)) {dsEffective = clock, dsObserved = revealedAt}
     mOriginal <- getCurrentParty
     putCurrentParty Nothing
     noteClock timeRef -- smucclaw/l4-ide#1069: the failure's clock
     pushFrame (RestoreCurrentParty mOriginal False)
     pushFrame (App1 [timeRef, eventsRef] Nothing)
-    let lifecycle = MkLifecycle {join = Nothing, deadline = deadlineRef, armed = ctx.time}
+    origin <- handoffOriginJoin ctx.norm ViaLest revealedAt
+    let lifecycle = MkLifecycle {join = Nothing, deadline = deadlineRef, armed = ctx.time, origin}
     pushFrame (ContractFrame (Handoff lifecycle))
     continueExpr (bindLifecycle lifecycle ctx.env) lestExpr
 
@@ -4784,7 +5859,11 @@ barrierStateLest ctx lestExpr tRef cellRef = do
   scoped <- enterRelookScope (joinSiteOf ctx.deonton)
   pushFrame (RestoreCurrentParty mOriginal scoped)
   pushFrame (App1 [tRef, cellRef] Nothing)
-  let lifecycle = MkLifecycle {join = Nothing, deadline = Just tRef, armed = ctx.time}
+  -- the stamp the state-layer LEST is seen at is not in hand here (the last
+  -- completion is two frames back): 'Nothing', so its norms are seen at the
+  -- state deadline (NORM-LOG-SPEC 6.2, N8: not built)
+  origin <- handoffOriginJoin ctx.norm ViaLest Nothing
+  let lifecycle = MkLifecycle {join = Nothing, deadline = Just tRef, armed = ctx.time, origin}
   pushFrame (ContractFrame (Handoff lifecycle))
   continueExpr (bindLifecycle lifecycle ctx.env) lestExpr
 
@@ -4815,10 +5894,25 @@ barrierStateLest ctx lestExpr tRef cellRef = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique :: Unique
+lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
+-- | NORM-LOG-SPEC N8: the norm log writer's parent link, bound beside the
+-- anchors so that it travels exactly as they do ('bindLifecycle',
+-- 'rebindLifecycle', 'operandHandoff'). Not an anchor: no program can read it.
+lifecycleOriginUnique   = MkUnique 'l' 4 lifecycleUri
+-- | NORM-LOG-SPEC N4 (P2): @THE INSTANT@, bound for the evaluation of a
+-- @PROVIDED@ guard only ('instantCarrier'), to the stamp of the event the
+-- guard is matched against. Not a hand-off position: 'bindLifecycle' neither
+-- sets nor deletes it, because a guard is not an obligation's continuation.
+lifecycleInstantUnique  = MkUnique 'l' 5 lifecycleUri
+-- | Time Units U4: a dated trace's residual's own clock, bound when its
+-- event stream runs out (@Contract1@ at 'ValNil'), on a dated directive only,
+-- and read by the printer's display copy
+-- ('L4.EvaluateLazy.datedDisplayResidual'). Not an anchor: no program can
+-- read it, and nothing the machine computes reads it.
+lifecycleClockUnique    = MkUnique 'l' 6 lifecycleUri
 
 lifecycleUri :: NormalizedUri
 lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
@@ -4832,6 +5926,7 @@ lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
 bindLifecycle :: Lifecycle -> Environment -> Environment
 bindLifecycle lc =
   Map.insert lifecycleArmingUnique lc.armed
+  . maybe (Map.delete lifecycleOriginUnique) (Map.insert lifecycleOriginUnique) lc.origin
   . maybe (Map.delete lifecycleDeadlineUnique) (Map.insert lifecycleDeadlineUnique) lc.deadline
   . maybe (Map.delete lifecycleJoinUnique) (Map.insert lifecycleJoinUnique) lc.join
 
@@ -4869,6 +5964,7 @@ lifecycleOf env = do
     { join     = Map.lookup lifecycleJoinUnique env
     , deadline = Map.lookup lifecycleDeadlineUnique env
     , armed
+    , origin   = Map.lookup lifecycleOriginUnique env
     }
 
 -- | Hand an operand of a compound off before it is evaluated and applied:
@@ -4893,6 +5989,7 @@ lifecyclePointUnique = \ case
   LifecycleJoin     -> lifecycleJoinUnique
   LifecycleDeadline -> lifecycleDeadlineUnique
   LifecycleArming   -> lifecycleArmingUnique
+  LifecycleInstant  -> lifecycleInstantUnique
 
 -- | An obligation's environment as it is armed: THE ARMING bound to the
 -- arming instant ONLY where no hand-off bound one (§2.6 card B1, "THE
@@ -5039,15 +6136,20 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   -- axis is read through the instrumented reader per the READER CONTRACT;
   -- the enclosing force is write-poisoned by 'tellEventRouted' anyway, so
   -- the observation can never install a context-fingerprint cache entry.
+  -- The whole context is stamped on the row as well ('writeCtx'), raw: it
+  -- affects no value here, only where the row's value is later forced for
+  -- display, and that force runs under it (see 'Provenance').
   evalNow <- getEvalTime
   mVt     <- readTcValidTime
+  ctx     <- getTemporalContext
   mParty  <- getCurrentParty
   let prov = MkProvenance
-        { party  = fromMaybe "" mParty
-        , source = if isOfficial then "COMMIT"
-                   else maybe "RECORD" (const "NOTIFY") mRecipientKey
-        , txTime = evalNow
-        , vtFrom = mVt
+        { party    = fromMaybe "" mParty
+        , source   = if isOfficial then "COMMIT"
+                     else maybe "RECORD" (const "NOTIFY") mRecipientKey
+        , txTime   = evalNow
+        , vtFrom   = mVt
+        , writeCtx = ctx
         }
       -- NOTIFY v1: a recipient-qualified RECORD routes the write to the named
       -- recipient's own ledger ('RouteNotify recipientKey'); a bare RECORD routes
@@ -5166,7 +6268,8 @@ finishRead mode cellVal key site ledger = do
 -- | Is the top of the stack an application waiting for its function?
 --
 -- 'App1' with a NON-empty argument list. The empty one is what
--- 'autoApplyDischargedImport' itself pushes, and must not count.
+-- 'autoApplyDischargedImport' itself pushes, and must not count. Neither does
+-- an 'App1Operand', which a compound pushes above its operand's application.
 topFrameAppliesArguments :: Machine Bool
 topFrameAppliesArguments = do
   stackRef <- asks (.stack)
@@ -5174,6 +6277,47 @@ topFrameAppliesArguments = do
   pure case st.frames of
     App1 (_ : _) _ : _ -> True
     _                  -> False
+
+-- | An 'App1Operand' as the 'App1' it stands for; every other frame as it is.
+asApp1 :: Frame -> Frame
+asApp1 = \ case
+  App1Operand rs mTy -> App1 rs mTy
+  f                  -> f
+
+-- | The type a bare @JSONDECODE@ reference decodes into, when it is passed as
+-- a function (@map JSONDECODE xs@) rather than applied where it is written
+-- (smucclaw/l4-ide#1078).
+--
+-- A decode is otherwise typed by the node that applies it (the 'App' case,
+-- 'UnaryJsonDecode'), and for a function passed on, that node is wherever it
+-- is finally applied: inside the prelude's @map@ it is @f x@, whose type says
+-- nothing about this call. The reference's own annotation does, once the type
+-- checker has resolved it ('L4.TypeCheck.zonkDecodeTargets').
+--
+-- Only a target the decoder can find is used: every type it names must be a
+-- type in the evaluator's entity table, the same table the decoder looks a
+-- record or an enumeration up in. A type parameter (@GIVEN a IS A TYPE@)
+-- never is, and a reference checked at one is common: the body of
+-- @GIVEN a IS A TYPE GIVETH A FUNCTION FROM STRING TO EITHER STRING a@ is
+-- stamped with that type. Using it would replace the type of the node that
+-- applies the function, which can be concrete, with @a@, and stop a decode
+-- that works. So anything else, an inference variable included, gives
+-- 'Nothing', and the reference stays the shared builtin, as before.
+jsonDecodeTargetOfReference :: Anno -> Resolved -> Machine (Maybe (Type' Resolved))
+jsonDecodeTargetOfReference ann n
+  | getUnique n == TypeCheck.jsonDecodeUnique
+  , Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} <- ann
+  , Fun _ [_] (TyApp _ eitherRef [_, target]) <- ty
+  , getUnique eitherRef == TypeCheck.eitherUnique = do
+      entityInfo <- getEntityInfo
+      let declared r = case Map.lookup (getUnique r) entityInfo of
+            Just (_, TypeCheck.KnownType {}) -> True
+            _ -> False
+          decodable = \ case
+            TyApp _ r ts -> declared r && all decodable ts
+            _ -> False
+      pure (if decodable target then Just target else Nothing)
+  | otherwise = pure Nothing
 
 autoApplyDischargedImport :: Reference -> Machine Config
 autoApplyDischargedImport r = do
@@ -5558,42 +6702,7 @@ extractFieldNamesAndTypes ty = case ty of
 cannotDecode :: DecodeAt -> Text -> Aeson.Value -> Text -> Machine a
 cannotDecode at typeName jsonValue why =
   userException $ UserError $
-    "Could not decode " <> TE.decodeUtf8 (BS.toStrict (Aeson.encode jsonValue))
-      <> " as " <> typeName <> atField at <> ": " <> why
-
--- | What a value of a choice type is given as in JSON, for 'cannotDecode':
--- the constructors without fields, by name, and those with fields, which
--- cannot be given at all.
-choiceExpectation :: Text -> [Text] -> [Text] -> Text
-choiceExpectation typeName withoutFields withFields = case (withoutFields, withFields) of
-  ([], [])  -> typeName <> " has no constructor that JSON input can name."
-  ([], _)   -> "every constructor of " <> typeName <> " has fields (" <> commas withFields
-                 <> "), and a constructor with fields cannot be given as JSON input."
-  (_, [])   -> "expected a string naming one of: " <> commas withoutFields <> "."
-  (_, _)    -> "expected a string naming one of: " <> commas withoutFields
-                 <> ". A constructor with fields (" <> commas withFields
-                 <> ") cannot be given as JSON input."
-  where commas = Text.intercalate ", "
-
--- | Why a JSON string is not a value of a choice type, for 'cannotDecode'.
-choiceNameMiss :: Text -> Text -> [Text] -> [Text] -> Text
-choiceNameMiss typeName name withoutFields withFields
-  | name `elem` withFields =
-      name <> " has fields, and a constructor with fields cannot be given as JSON input"
-        <> if null withoutFields
-             then "."
-             else "; expected a string naming one of: " <> Text.intercalate ", " withoutFields <> "."
-  | otherwise =
-      "it names no constructor of " <> typeName <> "; "
-        <> choiceExpectation typeName withoutFields withFields
-
--- | Is this a constructor of the given type, with or without fields?
-constructorReturning :: Type' Resolved -> Resolved -> Bool
-constructorReturning conType targetTypeRef = case conType of
-  Forall _ _ innerTy -> constructorReturning innerTy targetTypeRef
-  Fun _ _ resultTy   -> constructorReturning resultTy targetTypeRef
-  TyApp _ tyRef _    -> getUnique tyRef == getUnique targetTypeRef
-  _                  -> False
+    couldNotDecodeText (TE.decodeUtf8 (BS.toStrict (Aeson.encode jsonValue))) typeName (atField at) why
 
 -- | Check if a constructor type is nullary (no arguments) and returns the given type
 -- Used for enum (ONE OF) type detection
@@ -5604,7 +6713,8 @@ isNullaryConstructorReturning conType targetTypeRef = case conType of
   -- If it's a function type, it's not nullary
   Fun {} -> False
   -- If it's directly a type application, check if it matches our target
-  TyApp _ tyRef [] -> getUnique tyRef == getUnique targetTypeRef
+  -- (a type that takes types too: Skip in Pick a IS ONE OF Skip, Take ...)
+  TyApp _ tyRef _ -> getUnique tyRef == getUnique targetTypeRef
   -- Other cases: not a match
   _ -> False
 
@@ -5617,6 +6727,15 @@ encodeValueToJson = \case
     | otherwise -> pure $ Text.pack $ show (fromRational n :: Double)
   ValBool True -> pure "true"
   ValBool False -> pure "false"
+  -- A DATE and a TIME are written as strings in the text form the language
+  -- prints them in (@2026-01-31@, @10:30:00@), and a DATETIME as RFC 3339 in
+  -- UTC, whatever its own zone (@2026-01-31T10:30:00Z@), the one text every
+  -- writer of a DATETIME uses (W1, option B: smucclaw/l4-ide#1083).
+  -- 'parseDateText', 'parseTimeText' and 'parseDatetimeText' read each back at
+  -- the same type.
+  ValDate day -> pure $ quoted (formatDateIso day)
+  ValTime tod -> pure $ quoted (formatTimeOfDayExact tod)
+  ValDateTime utc _tz -> pure $ quoted (formatUTCTimeIsoExact utc)
   ValNil -> pure "[]"
   ValCons _x _xs ->
     -- This should not be reached as lists are handled in runBuiltin with frames
@@ -5637,6 +6756,9 @@ encodeValueToJson = \case
   v | Just ns <- unknownNames v -> stuckOn ns
   val -> internalException $ RuntimeTypeError $ "Cannot encode value to JSON: " <> prettyLayout val
   where
+    quoted :: Text -> Text
+    quoted t = "\"" <> escapeJson t <> "\""
+
     escapeJson :: Text -> Text
     escapeJson = Text.concatMap \case
       '"' -> "\\\""
@@ -5681,10 +6803,16 @@ data DecodeAt = MkDecodeAt
 decodeRoot :: Type' Resolved -> Machine DecodeAt
 decodeRoot ty = do
   rr <- asks (.requestRecord)
+  owners <- asks (.recordOwners)
   let isRequest = case (rr, ty) of
         (Just r, TyApp _ tyRef []) -> nameToText (TypeCheck.getName tyRef) == r
         _                          -> False
-  pure (MkDecodeAt (prettyLayout ty) [] isRequest)
+      -- a record declared under a heading is named behind it, as a WITH default
+      -- is, whichever way the decode site spelled the type
+      root = case ty of
+        TyApp _ tyRef [] | Just owner <- Map.lookup (getUnique tyRef) owners -> owner
+        _                                                                    -> prettyLayout ty
+  pure (MkDecodeAt root [] isRequest)
 
 -- | @ for field 'a.b'@, or nothing at the root of the decode.
 atField :: DecodeAt -> Text
@@ -5692,21 +6820,10 @@ atField at
   | null at.fieldPath = ""
   | otherwise         = " for field '" <> renderPresumedPath at.fieldPath <> "'"
 
--- | A decode path as one string: field names joined with dots, a list index
--- written straight after its list (@people[0].age@).
-renderPresumedPath :: [Text] -> Text
-renderPresumedPath = Text.concat . go True
-  where
-    go _ [] = []
-    go atStart (s : ss)
-      | "[" `Text.isPrefixOf` s = s : go False ss
-      | atStart                 = s : go False ss
-      | otherwise               = "." : s : go False ss
-
 -- | The value of a @TYPICALLY@ default, which is a literal ('L4.TypeCheck.isTypicallyLiteral'):
 -- a number, a string, or a nullary constructor. 'Nothing' for anything else,
--- which the checker does not admit today; R8 rule 3 (expression defaults, W7)
--- will need an environment here.
+-- which the checker does not admit: HAIRCUT (2026-10-12) ruled that a default
+-- is a literal, so expression defaults (R8 rule 3, W7) are withdrawn.
 typicallyLiteralValue :: Expr Resolved -> Maybe WHNF
 typicallyLiteralValue = \ case
   Lit _ (NumericLit _ r) -> Just (ValNumber r)
@@ -5731,7 +6848,7 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             jsonListToWHNFTyped at values elementType
           _ -> do
             userException $ UserError $
-              "Expected JSON array to decode to LIST type" <> atField at <> ", but got: " <> Text.pack (show jsonValue)
+              "Expected JSON array to decode to LIST type" <> atField at <> ", but got: " <> jsonForMessage jsonValue
 
     -- Handle MAYBE α
     TyApp _anno maybeRef [innerType]
@@ -5746,6 +6863,51 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             innerRef <- allocateValue innerVal
             pure $ ValConstructor TypeCheck.justRef [innerRef]
 
+    -- An EITHER is read only in the form Meng ruled for the wire on 2026-10-15
+    -- (card J3, "Wire Form of Sums", option B), the one the service publishes
+    -- and JSONENCODE writes (card E1b, option (a), condition 1): an object with
+    -- the side as its one key and an array of one value under it,
+    -- {"LEFT": [v]} or {"RIGHT": [v]}, the value decoded at the type of that
+    -- side. The array keeps a payload that is itself a list apart from the
+    -- wrapper. Anything else, a bare value, {"RIGHT": 5} without the array, or
+    -- an object with both keys or neither, is refused, as a value of the wrong
+    -- JSON type is for a NUMBER: read without its side, it reached the rule as
+    -- a value its type does not allow, and a CONSIDER on it fell through to its
+    -- OTHERWISE (review of #779, 2026-11-17; smucclaw/l4-ide#1084, where it
+    -- decoded to NOTHING).
+    --
+    -- Two readers of this came together in the sync of main into unstable, #779's
+    -- and #859's, which read the same form. This is #779's, with its message, as
+    -- main has it; from #859 it takes the path of the value, e.RIGHT[0], as a list
+    -- element is at e[0] (decided by Claude 2026-12-05, pending Meng's review).
+    TyApp _anno eitherRef [leftType, rightType]
+      | getUnique eitherRef == TypeCheck.eitherUnique ->
+        case eitherSide jsonValue of
+          Just (conRef, sideType, key, v) -> do
+            let payloadAt = at { fieldPath = at.fieldPath <> [key, "[0]"] }
+            sideVal <- jsonValueToWHNFTyped payloadAt v sideType
+            sideRef <- allocateValue sideVal
+            pure $ ValConstructor conRef [sideRef]
+          Nothing ->
+            userException $ UserError $
+              "Expected an EITHER written {\"LEFT\": [value]} or {\"RIGHT\": [value]}" <> atField at <> " but got: " <> jsonForMessage jsonValue
+      where
+        eitherSide = \case
+          Aeson.Object obj
+            | [(key, Aeson.Array vec)] <- KeyMap.toList obj
+            , [v] <- Vector.toList vec ->
+                case Key.toText key of
+                  "LEFT" -> Just (TypeCheck.leftRef, leftType, "LEFT", v)
+                  "RIGHT" -> Just (TypeCheck.rightRef, rightType, "RIGHT", v)
+                  _ -> Nothing
+          _ -> Nothing
+
+    -- A declared type given types (Box OF NUMBER): read as the type is, with
+    -- what it is given put in place of its parameters in each constructor's
+    -- fields (review of #779, 2026-11-20: without them, every form of such a
+    -- type that the schemas publish decoded to NOTHING).
+    TyApp _anno tyRef args@(_ : _) -> jsonValueToDeclared at tyRef args jsonValue
+
     -- Handle custom record types and primitives: TyApp conRef []
     TyApp _anno tyRef [] -> do
       let typeName = nameToText (TypeCheck.getName tyRef)
@@ -5756,56 +6918,66 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
           case jsonValue of
             Aeson.String s -> pure $ ValString s
             _ -> userException $ UserError $
-                  "Expected JSON string" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "NUMBER" -> do
           case jsonValue of
             Aeson.Number n -> pure $ ValNumber (toRational n)
             _ -> userException $ UserError $
-                  "Expected JSON number" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON number" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "BOOLEAN" -> do
           case jsonValue of
             Aeson.Bool b -> pure $ if b then ValBool True else ValBool False
             _ -> userException $ UserError $
-                  "Expected JSON boolean" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON boolean" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "DATE" -> do
           -- DATE fields in JSON should be ISO-8601 strings (YYYY-MM-DD)
           case jsonValue of
             Aeson.String s -> do
-              case parseDateText s of
+              case jsonDateText s of
                 Just day -> pure $ ValDate day
                 Nothing -> userException $ UserError $
                   "Could not parse date string '" <> s <> "'. Expected format: YYYY-MM-DD"
             _ -> userException $ UserError $
-                  "Expected JSON string for DATE" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string for DATE" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "TIME" -> do
           -- TIME fields in JSON should be strings (HH:MM:SS or HH:MM)
           case jsonValue of
             Aeson.String s -> do
-              case parseTimeText s of
+              case jsonTimeText s of
                 Just tod -> pure $ ValTime tod
                 Nothing -> userException $ UserError $
                   "Could not parse time string '" <> s <> "'. Expected format: HH:MM:SS or HH:MM"
             _ -> userException $ UserError $
-                  "Expected JSON string for TIME" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string for TIME" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "DATETIME" -> do
           -- DATETIME fields in JSON should be ISO-8601 strings with timezone
           case jsonValue of
             Aeson.String s -> do
-              case parseDatetimeText s of
-                Just utc -> do
-                  -- instrumented read: the tz affects the result value (T6)
-                  mTzName <- readTcDocumentTimezone
-                  let tzName = fromMaybe "Etc/UTC" mTzName
+              case jsonDatetimeRead s of
+                Right (utc, named) -> do
+                  -- A zone the text names is the DATETIME's zone. Otherwise the
+                  -- document's is, and that read is instrumented: the tz affects
+                  -- the result value (T6)
+                  tzName <- case named of
+                    Just (name, _) -> pure name
+                    Nothing        -> fromMaybe "Etc/UTC" <$> readTcDocumentTimezone
                   pure $ ValDateTime utc tzName
-                Nothing -> userException $ UserError $
-                  "Could not parse datetime string '" <> s <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SSZ"
+                Left refusal -> userException $ UserError refusal
             _ -> userException $ UserError $
-                  "Expected JSON string for DATETIME" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string for DATETIME" <> atField at <> " but got: " <> jsonForMessage jsonValue
 
         -- Not a primitive, check if it's a custom record type
-        _ -> do
+        _ -> jsonValueToDeclared at tyRef [] jsonValue
+
+    -- For other types, fall back to generic decoding
+    _ -> jsonValueToWHNF jsonValue
+
+-- | A value of a declared type, given what the type is given ('instantiate').
+jsonValueToDeclared :: DecodeAt -> Resolved -> [Type' Resolved] -> Aeson.Value -> Machine WHNF
+jsonValueToDeclared at tyRef args jsonValue = do
           -- For record types, we need to find the constructor with the same name
           entityInfo <- getEntityInfo
+          let typeName = nameToText (TypeCheck.getName tyRef)
 
           -- First check if this is a type
           case Map.lookup (getUnique tyRef) entityInfo of
@@ -5816,6 +6988,31 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
               -- error rather than an untyped decode.
               cannotDecode at typeName jsonValue $
                 "the decoder cannot find the declaration of " <> typeName
+            Just (typeNameRef, _checkEntity)
+              -- A type with a constructor that carries fields, other than a
+              -- record's one constructor named like the type, is written tagged:
+              -- a constructor that carries fields is {"Card": {its fields}},
+              -- one that carries none its name, "Cash" (the wire-form bench, card
+              -- J1, option A; HATBOX, Meng, 2026-11-18). Anything else is refused,
+              -- as a value of the wrong JSON type is for a NUMBER.
+              | ctors <- [ (u, n, instantiate args t) | (u, n, t) <- constructorsOf entityInfo tyRef ]
+              , any (\(_, _, conType) -> not (isNullaryConstructorReturning conType tyRef)) ctors
+              , not (isRecordShaped typeNameRef ctors) ->
+                  jsonValueToTagged at (getUnique tyRef) typeNameRef ctors jsonValue
+            -- A type none of whose constructors carries fields, other than a
+            -- type with one constructor named like it (DECLARE Unit IS ONE OF
+            -- Unit, read below), is an enumeration: it is written as the name
+            -- of one of its constructors, "Landlord", as both schemas publish
+            -- it and JSONENCODE writes it. Anything else, a name it does not
+            -- have or a value that is not a string, is refused, as it is for
+            -- every other kind of type. It reached the rule as it stood, so a
+            -- CONSIDER on it found no branch, and one that ends in OTHERWISE
+            -- answered it (review of #779, 2026-11-21).
+            Just (typeNameRef, _checkEntity)
+              | ctors@(_ : _) <- constructorsOf entityInfo tyRef
+              , all (\(_, _, conType) -> isNullaryConstructorReturning conType tyRef) ctors
+              , not (isRecordShaped typeNameRef ctors) ->
+                  jsonValueToEnumeration at typeNameRef ctors jsonValue
             Just (typeNameRef, _checkEntity) -> do
               -- Now look for a constructor with the same name
               let constructors = Map.toList entityInfo
@@ -5824,140 +7021,262 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
                     | (unique, (name, TypeCheck.KnownTerm conType Constructor)) <- constructors
                     , nameToText (TypeCheck.getName name) == nameToText (TypeCheck.getName typeNameRef)
                     ]
+                    & fmap (\(u, n, t) -> (u, n, instantiate args t))
 
               case matchingConstructor of
-                Nothing -> do
-                  -- No record constructor found. Check if this is an enum type
-                  -- by looking for nullary constructors that return this type.
-                  -- Only those can be given as JSON: a constructor with fields
-                  -- has no JSON spelling (smucclaw/l4-ide#1012).
-                  -- Named bare: a constructor declared under a § is stored
-                  -- with its section path (`Part A.Red`), which is not what
-                  -- JSONENCODE writes or what anyone should be told to send.
-                  let ofThisType =
-                        [ (unqualifiedRawNameToText (rawName (TypeCheck.getName name)), isNullaryConstructorReturning conType tyRef)
-                        | (_, (name, TypeCheck.KnownTerm conType Constructor)) <- constructors
-                        , constructorReturning conType tyRef
-                        ]
-                      withoutFields = [ n | (n, True)  <- ofThisType ]
-                      withFields    = [ n | (n, False) <- ofThisType ]
-                      expected = choiceExpectation typeName withoutFields withFields
-                  case jsonValue of
-                    Aeson.String enumName -> do
-                      -- Look for a nullary constructor with this name that returns tyRef
-                      let enumConstructor = listToMaybe
-                            [ (unique, name)
-                            | (unique, (name, TypeCheck.KnownTerm conType Constructor)) <- constructors
-                            -- the bare name as well as the stored one: under a
-                            -- §, `Red` is stored as `Part A.Red`, and the bare
-                            -- name is what JSONENCODE writes (smucclaw/l4-ide#947)
-                            , let spelled = TypeCheck.getName name
-                            , enumName `elem` [ nameToText spelled
-                                              , unqualifiedRawNameToText (rawName spelled) ]
-                            , isNullaryConstructorReturning conType tyRef
-                            ]
-                      case enumConstructor of
-                        Just (enumUnique, enumConName) -> do
-                          -- Found a matching enum constructor
-                          let enumRef = Def enumUnique enumConName
-                          pure $ ValConstructor enumRef []
-                        Nothing ->
-                          cannotDecode at typeName jsonValue
-                            (choiceNameMiss typeName enumName withoutFields withFields)
-                    _ ->
-                      cannotDecode at typeName jsonValue expected
+                -- No constructor named like the type, and, after the cases
+                -- above, none of its own: a type declared with no body, or one
+                -- the table does not know. It is refused, as every value the
+                -- typed decoder cannot make into its type is ('cannotDecode',
+                -- smucclaw/l4-ide#1012). #779 read it as JSON is read without
+                -- a type (decided by Claude 2026-12-04, pending Meng's review).
+                Nothing ->
+                  cannotDecode at typeName jsonValue (choiceExpectation typeName [] [])
                 Just (conUnique, conName, conType) -> do
                   -- Construct a Resolved reference for the constructor
                   let conRef = Def conUnique conName
-                  -- Extract BOTH field names AND types from the constructor type
-                  fieldNamesAndTypes <- extractFieldNamesAndTypes conType
                   case jsonValue of
-                    Aeson.Object obj -> do
-                      -- Decode each field from the JSON object WITH TYPE INFORMATION.
-                      -- Extra fields are ignored (Postel's Law), except in an
-                      -- object where a field took its default (below).
-                      -- The presumption switch reaches the request's own
-                      -- decode only; a decode the rules make always fills its
-                      -- defaults, because no request can supply them (T4b).
-                      presumeOn <- if at.isRequest then asks (.presume) else pure True
-                      declared <- asks (.recordDefaults)
-                      let defaults = Map.findWithDefault Map.empty (getUnique tyRef) declared
-                          origin | at.isRequest = FromRequest
-                                 | otherwise    = FromDecode at.decodeFrom
-                      fields <- forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
-                        -- a synonym for MAYBE is a MAYBE: expand before deciding
-                        fieldType <- expandTypeSynonyms fieldType0
-                        let given = suppliedField (KeyMap.lookup (Key.fromText fieldName) obj)
-                            fieldAt  = at { fieldPath = at.fieldPath <> [fieldName] }
-                            mDefault = Map.lookup fieldName defaults >>= \ d -> (d,) <$> typicallyLiteralValue d
-                            decision = fillDecision presumeOn (isMaybeFieldTy fieldType) mDefault given
-                        pure (fieldType, fieldAt, given, decision)
-                      -- Where a field left out takes its default, a key that
-                      -- matches no field is refused, naming it and the nearest
-                      -- field, rather than ignored: it may misspell the one left
-                      -- out, which would otherwise take the default with no
-                      -- error (review M1; decided overnight 2026-10-02, pending
-                      -- Meng's review, spec §4.1).
-                      let fieldNames = map fst fieldNamesAndTypes
-                          tookDefault = or [ True | (_, _, _, UseDefault _) <- fields ]
-                          unknown = [ Key.toText k | k <- KeyMap.keys obj, Key.toText k `notElem` fieldNames ]
-                          pathTo k = renderPresumedPath (at.fieldPath <> [k])
-                      when (tookDefault && not (null unknown)) $
-                        userException $ UserError $ unrecognisedMessage "field"
-                          [ (pathTo k, pathTo <$> nearestName k fieldNames) | k <- unknown ]
-                      -- Every field that is absent and that nothing fills,
-                      -- named together, so that one run names them all (as
-                      -- @l4 batch --validate-only@ does), rather than the
-                      -- first and then the next on the following run.
-                      let missing =
-                            [ (renderPresumedPath fieldAt.fieldPath, withheldText why)
-                            | (_, fieldAt, _, RefuseMissing why) <- fields
-                            ]
-                      unless (null missing) $
-                        userException $ UserError $ missingFieldsMessage missing
-                      fieldRefs <- forM fields $ \(fieldType, fieldAt, given, decision) -> do
-                        let fieldTxt = renderPresumedPath fieldAt.fieldPath
-                            presumedHere declaredAt =
-                              MkPresumed { path = fieldAt.fieldPath, declaredAt, origin }
-                        case (decision, given) of
-                          -- A declared default, reported when it is forced,
-                          -- not here: a field the rule never reads did not
-                          -- shape the answer (T6).
-                          (UseDefault (d, v), _) -> do
-                            rf <- allocateValue v
-                            registerPresumable rf (presumedHere (rangeOf d))
-                            pure rf
-                          -- D7.3's NOTHING for a MAYBE left out: a presumption
-                          -- too (T1b puts it under the switch), reported the
-                          -- same way, with no TYPICALLY behind it.
-                          (UseNothing, _) -> do
-                            rf <- allocateValue $ ValConstructor TypeCheck.nothingRef []
-                            registerPresumable rf (presumedHere Nothing)
-                            pure rf
-                          (NullIsNothing, _) ->
-                            allocateValue $ ValConstructor TypeCheck.nothingRef []
-                          -- "Not known" on a non-MAYBE is refused, naming the
-                          -- field, and never takes a default (T3).
-                          (RefuseNull spelling hasDefault, _) ->
-                            userException $ UserError $
-                              "Field '" <> fieldTxt <> "' " <> nullRefusalText spelling hasDefault
-                          (_, Supplied fieldValue) -> do
-                            -- RECURSIVELY decode the field value WITH TYPE INFORMATION
-                            fieldWHNF <- jsonValueToWHNFTyped fieldAt fieldValue fieldType
-                            allocateValue fieldWHNF
-                          -- unreachable: an absent field that nothing fills
-                          -- was refused above, with the others
-                          _ -> internalException $ RuntimeTypeError $
-                                 "decoder: no value for field '" <> fieldTxt <> "'"
-                      -- Construct the record with the decoded fields
-                      pure $ ValConstructor conRef fieldRefs
-                    _ -> do
-                      -- JSON value is not an object, can't decode to record
-                      userException $ UserError $
-                        "Expected JSON object to decode to record type" <> atField at <> ", but got: " <> Text.pack (show jsonValue)
+                    Aeson.Object obj -> decodeConstructorFields at (getUnique tyRef) conRef conType obj
+                    -- A constructor that carries no fields, named like its
+                    -- type, is also read as its name, which is how JSONENCODE
+                    -- writes it and the schemas publish one declared IS ONE OF
+                    -- (DECLARE Unit IS ONE OF Unit): so "Unit" is read on every
+                    -- path and JSONENCODE's output reads back. The entity table
+                    -- cannot tell it from DECLARE Unit HAS, which this reads so
+                    -- too (assumed, not ruled; review of #779, 2026-11-19).
+                    Aeson.String s
+                      | isNullaryConstructorReturning conType tyRef
+                      , s == nameToText (TypeCheck.getName conName) ->
+                          pure $ ValConstructor conRef []
+                    -- Anything else is refused, naming the type and the form
+                    -- it is read in, as the service's check names it
+                    -- ('recordFormMessage'): one whose constructor carries no
+                    -- fields is the string of its name, published so, and one
+                    -- that carries fields is an object of them. It said
+                    -- "record type" for both, though the first is published
+                    -- as a string (review of #779, 2026-11-20).
+                    _ | isNullaryConstructorReturning conType tyRef ->
+                          userException $ UserError $
+                            "Expected a `" <> typeText <> "`" <> atField at <> " written as the string \"" <> typeText
+                              <> "\", the name of its constructor, but got: " <> jsonForMessage jsonValue
+                      | otherwise -> do
+                          fields <- extractFieldNamesAndTypes conType
+                          userException $ UserError $
+                            "Expected a `" <> typeText <> "`" <> atField at <> " written as an object of its fields ("
+                              <> Text.intercalate ", " (map fst fields) <> "), but got: " <> jsonForMessage jsonValue
+                 where
+                  typeText = nameToText (TypeCheck.getName typeNameRef)
 
-    -- For other types, fall back to generic decoding
-    _ -> jsonValueToWHNF jsonValue
+-- | The constructors of a declared type, from the entity info: each one's
+-- unique, name and type.
+constructorsOf :: EntityInfo -> Resolved -> [(Unique, Name, Type' Resolved)]
+constructorsOf entityInfo tyRef =
+  [ (unique, name, conType)
+  | (unique, (name, TypeCheck.KnownTerm conType Constructor)) <- Map.toList entityInfo
+  , constructorResult conType == Just (getUnique tyRef)
+  ]
+ where
+  constructorResult = \case
+    Forall _ _ t -> constructorResult t
+    Fun _ _ t -> constructorResult t
+    TyApp _ r _ -> Just (getUnique r)
+    _ -> Nothing
+
+-- | A record: one constructor, named like the type.
+isRecordShaped :: Name -> [(Unique, Name, Type' Resolved)] -> Bool
+isRecordShaped typeName = \case
+  [(_, conName, _)] -> nameToText (TypeCheck.getName conName) == nameToText (TypeCheck.getName typeName)
+  _ -> False
+
+-- | A constructor's type with what its type is given put in place of the
+-- type's parameters: @Holding OF NUMBER@'s constructor @Holding@, of type
+-- @FOR ALL a. amount IS AN a -> Holding OF a@, has a field @amount@ of type
+-- @NUMBER@. The parameters are matched by place in the constructor's result,
+-- which names them in the order the type declares them.
+instantiate :: [Type' Resolved] -> Type' Resolved -> Type' Resolved
+instantiate [] conType = conType
+instantiate args conType = case conType of
+  Forall _ vs body
+    | TyApp _ _ resultArgs <- resultOf body ->
+        substituteTypeParams
+          (Map.fromList
+            [ (getUnique v, arg)
+            | (TyApp _ v [], arg) <- zip resultArgs args
+            , getUnique v `elem` map getUnique vs
+            ])
+          body
+  _ -> conType
+ where
+  resultOf = \case
+    Fun _ _ t -> resultOf t
+    t -> t
+
+-- | A value of an enumeration (see 'jsonValueToDeclared'): the name of one of
+-- its constructors. A constructor declared under a § is named bare, as
+-- JSONENCODE writes it, or by the name it is stored with, `Part A.Red`
+-- ('namesConstructor', smucclaw/l4-ide#947); the message names it bare.
+jsonValueToEnumeration :: DecodeAt -> Name -> [(Unique, Name, Type' Resolved)] -> Aeson.Value -> Machine WHNF
+jsonValueToEnumeration at typeName ctors jsonValue = case jsonValue of
+  Aeson.String s
+    | (u, n, _) : _ <- [ c | c@(_, n, _) <- ctors, namesConstructor s n ] ->
+        pure (ValConstructor (Def u n) [])
+  _ -> userException $ UserError $
+    "Expected a `" <> nameToText (TypeCheck.getName typeName) <> "`" <> atField at <> " written as " <> theNames <> ", but got: " <> jsonForMessage jsonValue
+ where
+  quoted = [ "\"" <> jsonConName n <> "\"" | (_, n, _) <- ctors ]
+  theNames = case quoted of
+    [one] -> "the string " <> one <> ", the name of its constructor"
+    _ -> "one of the strings " <> Text.intercalate ", " quoted <> ", the names of its constructors"
+
+-- | A value of a type written tagged (see 'jsonValueToWHNFTyped'). The fields
+-- of a constructor are read as a record's are ('decodeConstructorFields'), at
+-- the path of the constructor's key.
+jsonValueToTagged :: DecodeAt -> Unique -> Name -> [(Unique, Name, Type' Resolved)] -> Aeson.Value -> Machine WHNF
+jsonValueToTagged at tyUnique typeName ctors jsonValue = case jsonValue of
+  Aeson.String s
+    | Just (u, n, conType) <- byName s ->
+        if carriesFields conType
+          then userException $ UserError $
+            "The constructor `" <> jsonConName n <> "` carries fields, so it is written {\"" <> jsonConName n <> "\": {its fields}}" <> atField at <> ", but got: " <> jsonForMessage jsonValue
+          else pure (ValConstructor (Def u n) [])
+  Aeson.Object obj
+    | [(key, given)] <- KeyMap.toList obj
+    , Just inner <- case given of
+        Aeson.Object o -> Just o
+        -- no fields given, as the service's wrapper writes {"Voucher": {}}
+        Aeson.Null -> Just KeyMap.empty
+        _ -> Nothing
+    , Just (u, n, conType) <- byName (Key.toText key)
+    , carriesFields conType ->
+        decodeConstructorFields at { fieldPath = at.fieldPath <> [Key.toText key] } tyUnique (Def u n) conType inner
+  _ -> userException $ UserError $
+    "Expected a `" <> nameToText (TypeCheck.getName typeName) <> "`" <> atField at <> " written as the name of a constructor that carries no fields ("
+      <> Text.intercalate ", " [ jsonConName n | (_, n, t) <- ctors, not (carriesFields t) ]
+      <> ") or as {\"<constructor>\": {its fields}} for one that does ("
+      <> Text.intercalate ", " [ jsonConName n | (_, n, t) <- ctors, carriesFields t ]
+      <> "), but got: " <> jsonForMessage jsonValue
+ where
+  byName s = listToMaybe [ c | c@(_, n, _) <- ctors, namesConstructor s n ]
+  carriesFields = \case
+    Forall _ _ t -> carriesFields t
+    Fun {} -> True
+    _ -> False
+
+-- | A constructor's name as JSON writes it: bare, without the section path that
+-- a constructor declared under a § is stored with (`Part A.Red` is @Red@).
+jsonConName :: Name -> Text
+jsonConName n = unqualifiedRawNameToText (rawName (TypeCheck.getName n))
+
+-- | Whether a JSON string names a constructor: by its bare name, which is what
+-- JSONENCODE writes, or by the name it is stored with (smucclaw/l4-ide#947).
+namesConstructor :: Text -> Name -> Bool
+namesConstructor s n = s == nameToText (TypeCheck.getName n) || s == jsonConName n
+
+-- | A JSON value as it is written, compactly, for an error message: the value
+-- a reader refused, which the caller sent as JSON and should see as JSON, not
+-- in Haskell's notation (@Object (fromList [...])@; review of #779,
+-- 2026-11-20). A value longer than 'jsonInMessageLimit' characters is cut
+-- there, and the message says so, and how long it was.
+jsonForMessage :: Aeson.Value -> Text
+jsonForMessage v
+  | Text.length t <= jsonInMessageLimit = t
+  | otherwise =
+      Text.take jsonInMessageLimit t
+        <> "... (the first " <> Text.pack (show jsonInMessageLimit)
+        <> " of " <> Text.pack (show (Text.length t)) <> " characters)"
+ where
+  t = TE.decodeUtf8 (BSL.toStrict (Aeson.encode v))
+
+-- | How much of a refused JSON value an error message shows.
+jsonInMessageLimit :: Int
+jsonInMessageLimit = 200
+
+-- | A constructor's fields, read by name from a JSON object, each by its type:
+-- a record's, and those of a constructor written tagged. What a field left out
+-- or sent as null comes to is decided by 'fillDecision'; the defaults are those
+-- declared on the type with the given unique ('EvalState.recordDefaults').
+decodeConstructorFields :: DecodeAt -> Unique -> Resolved -> Type' Resolved -> Aeson.Object -> Machine WHNF
+decodeConstructorFields at tyUnique conRef conType obj = do
+  -- Extract BOTH field names AND types from the constructor type
+  fieldNamesAndTypes <- extractFieldNamesAndTypes conType
+  -- Decode each field from the JSON object WITH TYPE INFORMATION.
+  -- Extra fields are ignored (Postel's Law), except in an
+  -- object where a field took its default (below).
+  -- The presumption switch reaches the request's own
+  -- decode only; a decode the rules make always fills its
+  -- defaults, because no request can supply them (T4b).
+  presumeOn <- if at.isRequest then asks (.presume) else pure True
+  declared <- asks (.recordDefaults)
+  let defaults = Map.findWithDefault Map.empty tyUnique declared
+      origin | at.isRequest = FromRequest
+             | otherwise    = FromDecode at.decodeFrom
+  fields <- forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
+    -- a synonym for MAYBE is a MAYBE: expand before deciding
+    fieldType <- expandTypeSynonyms fieldType0
+    let given = suppliedField (KeyMap.lookup (Key.fromText fieldName) obj)
+        fieldAt  = at { fieldPath = at.fieldPath <> [fieldName] }
+        mDefault = Map.lookup fieldName defaults >>= \ d -> (d,) <$> typicallyLiteralValue d
+        decision = fillDecision presumeOn (isMaybeFieldTy fieldType) mDefault given
+    pure (fieldType, fieldAt, given, decision)
+  -- Where a field left out takes its default, a key that
+  -- matches no field is refused, naming it and the nearest
+  -- field, rather than ignored: it may misspell the one left
+  -- out, which would otherwise take the default with no
+  -- error (review M1; decided overnight 2026-10-02, pending
+  -- Meng's review, spec §4.1).
+  let fieldNames = map fst fieldNamesAndTypes
+      tookDefault = or [ True | (_, _, _, UseDefault _) <- fields ]
+      unknown = [ Key.toText k | k <- KeyMap.keys obj, Key.toText k `notElem` fieldNames ]
+      pathTo k = renderPresumedPath (at.fieldPath <> [k])
+  when (tookDefault && not (null unknown)) $
+    userException $ UserError $ unrecognisedMessage "field"
+      [ (pathTo k, pathTo <$> nearestName k fieldNames) | k <- unknown ]
+  -- Every field that is absent and that nothing fills,
+  -- named together, so that one run names them all (as
+  -- @l4 batch --validate-only@ does), rather than the
+  -- first and then the next on the following run.
+  let missing =
+        [ (renderPresumedPath fieldAt.fieldPath, withheldText why)
+        | (_, fieldAt, _, RefuseMissing why) <- fields
+        ]
+  unless (null missing) $
+    userException $ UserError $ missingFieldsMessage missing
+  fieldRefs <- forM fields $ \(fieldType, fieldAt, given, decision) -> do
+    let fieldTxt = renderPresumedPath fieldAt.fieldPath
+        presumedHere declaredAt =
+          MkPresumed { path = fieldAt.fieldPath, declaredAt, origin, valueText = Nothing }
+    case (decision, given) of
+      -- A declared default, reported when it is forced,
+      -- not here: a field the rule never reads did not
+      -- shape the answer (T6).
+      (UseDefault (d, v), _) -> do
+        rf <- allocateValue v
+        registerPresumable rf (presumedHere (rangeOf d))
+        pure rf
+      -- D7.3's NOTHING for a MAYBE left out: a presumption
+      -- too (T1b puts it under the switch), reported the
+      -- same way, with no TYPICALLY behind it.
+      (UseNothing, _) -> do
+        rf <- allocateValue $ ValConstructor TypeCheck.nothingRef []
+        registerPresumable rf (presumedHere Nothing)
+        pure rf
+      (NullIsNothing, _) ->
+        allocateValue $ ValConstructor TypeCheck.nothingRef []
+      -- "Not known" on a non-MAYBE is refused, naming the
+      -- field, and never takes a default (T3).
+      (RefuseNull spelling hasDefault, _) ->
+        userException $ UserError $
+          "Field '" <> fieldTxt <> "' " <> nullRefusalText spelling hasDefault
+      (_, Supplied fieldValue) -> do
+        -- RECURSIVELY decode the field value WITH TYPE INFORMATION
+        fieldWHNF <- jsonValueToWHNFTyped fieldAt fieldValue fieldType
+        allocateValue fieldWHNF
+      -- unreachable: an absent field that nothing fills
+      -- was refused above, with the others
+      _ -> internalException $ RuntimeTypeError $
+             "decoder: no value for field '" <> fieldTxt <> "'"
+  -- Construct the record with the decoded fields
+  pure $ ValConstructor conRef fieldRefs
 
 -- | The error for the fields an object leaves out that nothing fills. One
 -- field keeps the message the documentation quotes; several are listed in it.
@@ -6020,7 +7339,7 @@ jsonListToWHNFTyped at = go (0 :: Int)
         SuppliedNull spelling
           | isMaybeFieldTy elementType -> pure (ValConstructor TypeCheck.nothingRef [])
           | otherwise -> userException $ UserError $
-              "Field '" <> renderPresumedPath elementAt.fieldPath <> "' " <> nullRefusalText spelling False
+              "Field '" <> renderPresumedPath elementAt.fieldPath <> "' " <> nullRefusalText spelling NoDefaultToTake
         _ -> jsonValueToWHNFTyped elementAt x elementType
       headRef <- allocateValue headVal
       tailVal <- go (i + 1) xs elementType
@@ -6236,9 +7555,15 @@ runBuiltin es op mTy = do
                 case (fieldNames, fields) of
                  ([], [field]) -> do
                   -- One argument without a name, as in LEFT x and RIGHT x:
-                  -- an object keyed by the constructor, {"LEFT": x}, so the
-                  -- two sides of an EITHER stay apart.
+                  -- an object keyed by the constructor, with the value in an
+                  -- array of one, {"LEFT": [x]}, so the two sides of an EITHER
+                  -- stay apart and a value that is itself a list stays apart
+                  -- from the wrapper. It is the form Meng ruled for an EITHER
+                  -- on the wire (card J3, "Wire Form of Sums", option B,
+                  -- 2026-10-15; card E1b, option (a), 2026-12-04), and the one
+                  -- JSONDECODE reads at an EITHER type.
                   pushFrame (JsonEncodeConstructorFrame [] (nameToText (TypeCheck.getName conRef)) [])
+                  pushFrame JsonEncodeArrayOfOneFrame
                   pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
                   continueRef field
                  _ ->
@@ -6284,6 +7609,12 @@ runBuiltin es op mTy = do
           decodeJsonToValueTyped jsonStr innerTy
         Nothing ->
           decodeJsonToValue jsonStr
+      continueBackward result
+    -- The type came with the function value ('jsonDecodeTargetOfReference');
+    -- the node applying it, here, may know less.
+    UnaryJsonDecodeAt target -> do
+      jsonStr <- expectString es
+      result <- decodeJsonToValueTyped jsonStr target
       continueBackward result
 #ifdef HTTP_ENABLED
     UnaryFetch -> do
@@ -6444,15 +7775,17 @@ runBuiltin es op mTy = do
       continueBackward $ ValString tzName
     UnaryToDatetime -> do
       str <- expectString es
-      case parseDatetimeText str of
-        Just utc -> do
-          -- Use document timezone as default for the stored tz name
+      case parseDatetimeZoned str of
+        Right (utc, named) -> do
+          -- A zone the text names is the DATETIME's zone. Otherwise the
+          -- document timezone is the default for the stored tz name
           -- (instrumented read: the tz affects the result value, T6)
-          mTzName <- readTcDocumentTimezone
-          let tzName = fromMaybe "Etc/UTC" mTzName
+          tzName <- case named of
+            Just name -> pure name
+            Nothing   -> fromMaybe "Etc/UTC" <$> readTcDocumentTimezone
           dtRef <- allocateValue (ValDateTime utc tzName)
           continueBackward $ ValConstructor TypeCheck.justRef [dtRef]
-        Nothing ->
+        Left _ ->
           continueBackward $ ValConstructor TypeCheck.nothingRef []
     -- Numeric unary operations (catch-all)
     _ -> do
@@ -7489,21 +8822,53 @@ preAllocate ns = do
   pairs <- traverse preAllocateRef ns
   pure (Map.fromList pairs)
 
+-- | Allocate the cell of one argument of an application.
+--
+-- A default the checker added ('DefaultFill') always gets a cell of its own,
+-- even when it is a bare constructor (@TRUE@, @NOTHING@, an enum value).
+-- 'allocate_' would hand such an argument the one cell every use of that
+-- constructor shares, and 'registerPresumable' would then mark that shared
+-- cell: every later force of @FALSE@ anywhere in the run would report the
+-- default, whether or not the rule read it, and two defaults that are the same
+-- constructor would take the one registry slot between them. A numeric or
+-- string default was never affected, because a literal always gets a cell.
+allocateArgument :: Environment -> Expr Resolved -> Machine Reference
+allocateArgument env e
+  | isJust (exprDefaultFill e) = fst <$> allocateRecursive e (const env)
+  | otherwise                  = allocate_ e env
+
 allocate_ :: Expr Resolved -> Environment -> Machine Reference
-allocate_ (Var _ann n) env = do
-  -- special case where we do not actually need to allocate
-  --
-  -- NOT extended to auto-apply a discharged import (see
-  -- 'dischargedImportClosure'). Allocating the application here instead of
-  -- sharing the cell fixes an operand-position reference across an IMPORT, but
-  -- it also fires on every RECORD CONSTRUCTOR: a @DECLARE@'s field names are
-  -- module-level selectors, so a constructor's parameters are keys in its own
-  -- captured environment exactly as a discharged reader's are, and the guard
-  -- cannot tell them apart. Measured 2026-09-05 on the sweep corpus:
-  -- @legal\/promissory-note.l4@ and @legal\/regcf\/regcf.l4@ both went red with
-  -- \"expected a function but found: Money OF ...\". See the operand-position
-  -- limitation recorded in IMPLICIT-PROPS-DESIGN.md.
-  expectTerm env n
+allocate_ (Var ann n) env = do
+  -- An argument that is a bare JSONDECODE, as in @map JSONDECODE xs@, gets
+  -- its own cell, which knows the type to decode at; sharing the builtin's
+  -- cell would lose it ('jsonDecodeTargetOfReference', smucclaw/l4-ide#1078).
+  target <- jsonDecodeTargetOfReference ann n
+  case target of
+    Just ty -> allocateValue (ValUnaryBuiltinFun (UnaryJsonDecodeAt ty))
+    Nothing ->
+      -- special case where we do not actually need to allocate: the name's
+      -- own cell is the reference
+      do
+        r <- expectTerm env n
+        -- With one exception: a discharged import ('dischargedImportClosure').
+        -- Sharing its cell hands the consumer the CLOSURE where it asked for a
+        -- value, and 'forwardExpr', the only other place that applies one, is
+        -- not where every consumer looks. A built-in forces its operands with
+        -- 'continueRef' (@doubled PLUS 1@ was an internal error and
+        -- @doubled EQUALS 30@ compared a function); a list element or a record
+        -- field simply held the function; a rule's argument and a projection's
+        -- scrutinee passed it on to those (smucclaw/l4-ide#1115). So such a
+        -- reference gets a thunk of its own, @App n []@, which 'forwardExpr'
+        -- applies when it is forced, as it does for a bare @#EVAL doubled@.
+        --
+        -- The guard is the one 'autoApplyDischargedImport' and 'matchGivens''
+        -- use. A rule with inputs of its own, and a record constructor, each
+        -- passed on as a value, still fail it and stay functions
+        -- (ok/section-given-import-operand-call.l4).
+        discharged <- dischargedImportClosure r
+        if discharged
+          then fst <$> allocateRecursive (App ann n []) (const env)
+          else pure r
 allocate_ expr env =
   fst <$> allocateRecursive expr (const env)
 
@@ -7626,23 +8991,27 @@ evalDirective env (LazyEval ann expr) = do
   let shouldTrace = case tracePolicy.evalDirectiveTrace of
         TracePolicy.NoTrace -> False
         TracePolicy.CollectTrace _ -> True
-  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env NumberClock]
 evalDirective env (LazyEvalTrace ann expr) = do
   tracePolicy <- getTracePolicy
   let shouldTrace = case tracePolicy.evaltraceDirectiveTrace of
         TracePolicy.NoTrace -> False
         TracePolicy.CollectTrace _ -> True
-  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env NumberClock]
 evalDirective _env (Check _ann _expr) =
   pure []
-evalDirective env (Contract ann expr t evs) =
-  evalDirective env . LazyEval ann =<< contractToEvalDirective expr t evs
+evalDirective env (Contract ann expr t evs) = do
+  ds <- evalDirective env . LazyEval ann =<< contractToEvalDirective expr t evs
+  -- a trace whose start the checker found to be a DATE is dated (Time Units
+  -- U4): its instants print as dates ('L4.Instant.isDatedStart')
+  let clk = if isDatedStart t then DatedClock else NumberClock
+  pure [ MkEvalDirective r traced kind e env' clk | MkEvalDirective r traced kind e env' _ <- ds ]
 evalDirective env (Assert ann expr) = do
   tracePolicy <- getTracePolicy
   let shouldTrace = case tracePolicy.evalDirectiveTrace of
         TracePolicy.NoTrace -> False
         TracePolicy.CollectTrace _ -> True
-  pure [MkEvalDirective (rangeOf ann) shouldTrace AssertHolds expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace AssertHolds expr env NumberClock]
 evalDirective env (AssertRefused ann expr mmsg) = do
   tracePolicy <- getTracePolicy
   let shouldTrace = case tracePolicy.evalDirectiveTrace of
@@ -7664,12 +9033,38 @@ evalDirective env (AssertRefused ann expr mmsg) = do
   let wanted = case mmsg of
         Just (Lit _ (StringLit _ t)) -> Just t
         _                            -> Nothing
-  pure [MkEvalDirective (rangeOf ann) shouldTrace (AssertRefuses wanted) expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace (AssertRefuses wanted) expr env NumberClock]
 
 contractToEvalDirective :: Expr Resolved -> Expr Resolved -> [Expr Resolved] -> Machine (Expr Resolved)
 contractToEvalDirective contract t evs = do
-  pure $ App emptyAnno TypeCheck.evalContractRef [contract, t, evListExpr]
+  pure $ App emptyAnno TypeCheck.evalContractRef [contract, lower t, evListExpr]
   where
+  -- A DATED trace (its start is a DATE, Time Units U4) runs on day serials:
+  -- its start, each stamp written in its events and each WAITUNTIL's
+  -- argument become their DATE_SERIAL here, so everything after this point is
+  -- the machine as it was, THE JOIN, THE DEADLINE and THE ARMING are day
+  -- numbers (U4 condition 7), and a trace started at a NUMBER takes no new
+  -- path. A literal number stamp is left alone: the checker refuses one in a
+  -- dated trace's source, so only a stamp a tool synthesised has one (the
+  -- what-if's hypothetical acts and ticks, already serials). These Apps exist
+  -- only at run time, like the EVALTRACE App itself.
+  dated = isDatedStart t
+  lower e
+    | not dated = e
+    | Lit _ (NumericLit _ _) <- e = e
+    | otherwise = App emptyAnno TypeCheck.dateSerialRef [e]
+  -- Every event and every WAITUNTIL written anywhere inside an element, not
+  -- only at its top: the checker stamps them all with a DATE, because
+  -- 'datedTraceList' holds while the whole element is checked, so an IF's
+  -- branches and a WHERE-bound WAITUNTIL are lowered too (review of U4,
+  -- 2026-12-03: those type-checked and then met a DATE where the machine
+  -- wants a NUMBER, an internal error). A number trace is not walked.
+  lowerEvent
+    | not dated = id
+    | otherwise = Optics.transformOf (Optics.gplate @(Expr Resolved)) \ case
+        Event ann (MkEvent a p act stamp atFirst) -> Event ann (MkEvent a p act (lower stamp) atFirst)
+        App ann f [x] | getUnique f == TypeCheck.waitUntilUnique -> App ann f [lower x]
+        o -> o
   -- A trace is a SET of timestamped facts that must be processed in time order.
   -- STABLE-sort the authored #TRACE/EVALTRACE WITH event list by AT (nondecreasing),
   -- preserving authored order for equal timestamps. This is the single point where the
@@ -7685,7 +9080,7 @@ contractToEvalDirective contract t evs = do
   -- an unkeyed element. This is why we use a comparison that only orders when both keys
   -- are present, rather than a plain @sortOn@ (which would float unkeyed entries to one
   -- end and scramble positional markers like WAITUNTIL).
-  evListExpr = List emptyAnno $ map eventExpr (sortByStablePinned eventAtKey evs)
+  evListExpr = List emptyAnno $ map (eventExpr . lowerEvent) (sortByStablePinned eventAtKey evs)
 
 -- | Sort key for an authored event: the literal AT timestamp as a 'Rational'.
 -- Non-literal or already-desugared events yield 'Nothing'.
@@ -7893,6 +9288,7 @@ data EvalDirective =
     , assertKind :: !AssertKind -- ^ whether, and how, it is to be treated as an assertion
     , expr     :: !(Expr Resolved) -- ^ expression to evaluate
     , env      :: !Environment -- ^ environment to evaluate the expression in
+    , clock    :: !TraceClock -- ^ a dated @#TRACE@ (Time Units U4) prints its instants as dates
     }
   deriving stock (Generic, Show)
 
@@ -7985,6 +9381,7 @@ initialEnvironment = do
   orRef <- allocateValue (ValConnective ConnOr)
   impliesRef <- allocateValue (ValConnective ConnImplies)
   notRef <- allocateValue (ValConnective ConnNot)
+  periodCountedByRef <- allocateValue (ValUnappliedConstructor TypeCheck.periodCountedByRef)
 
   builtinBinOpRefs <-
     traverse
@@ -8074,6 +9471,8 @@ initialEnvironment = do
       -- Ternary string functions
       , (TypeCheck.substringUnique, substringRef)
       , (TypeCheck.replaceUnique, replaceRef)
+      -- PERIOD (Time Units U1)
+      , (TypeCheck.periodCountedByUnique, periodCountedByRef)
       ]
       <> builtinBinOpRefs
 
@@ -8239,6 +9638,8 @@ lowerInstant what armed v = do
       armedT <- readThunk armed >>= \ case
         WHNF (ValNumber t)         -> pure (Just t)
         WHNFWhen _ (ValNumber t) _ _ -> pure (Just t)
+        WHNF w                     -> Nothing <$ datedClockGuard "the arming instant" w
+        WHNFWhen _ w _ _           -> Nothing <$ datedClockGuard "the arming instant" w
         _                          -> pure Nothing
       -- the arming instant is a forced NUMBER on every path that reaches an
       -- edge ('App1' hands the frames the trace's clock); should it not be,
@@ -8250,8 +9651,69 @@ lowerInstant what armed v = do
     _ -> pure ()
   case anchorInstant v of
     Right t -> pure t
+    -- an instant that is not known: say what the run waits on
+    Left _ | Just ns <- unknownNames v -> stuckOn ns
     Left _  -> internalException $ RuntimeTypeError $
       what <> " is expected to be a NUMBER or a DATE but got: " <> prettyLayout v
+
+-- | A calendar period, forced (Time Units U1): the one constructor of
+-- @PERIOD@ applied to its counting function.
+isPeriodValue :: Value a -> Bool
+isPeriodValue = \ case
+  ValConstructor n [_] -> n `sameResolved` TypeCheck.periodCountedByRef
+  _ -> False
+
+-- | A calendar period after @WITHIN@ or @AFTER@, forced (Time Units U1).
+-- @base@ is the instant the edge would add a NUMBER to, and @resume@ the
+-- edge itself.
+--
+-- On a dated trace the period's counting function is applied to the day
+-- @base@ falls on ('countPeriodFrom'), and its last day comes back to
+-- 'ContractPeriod', which resumes the edge. The deadline is the last day's
+-- serial, the start of that day. Every stamp written in a dated trace's own
+-- event list is a DATE (card U4, condition 1), so an act stamped on the last
+-- day meets it, as it meets @BEFORE@ that day: the two forms give the same
+-- last day (card U1). An event built elsewhere is not checked and may carry
+-- a time of day; part-way through the last day it is late, for @BEFORE@ that
+-- day too. @base@ itself need not be whole (@AFTER 0.5@): it is counted from
+-- the day it falls on.
+--
+-- On a trace started at a number it is refused (card U1, condition 1), as
+-- a date is there ('floatingClockRefusal'): a period counts calendar days,
+-- and that trace's clock is in floating units.
+periodEdge :: Text -> Reference -> WHNF -> Rational -> ContractFrame -> Machine Config
+periodEdge what armed v base resume = asks (.traceClock) >>= \ case
+  DatedClock -> do
+    pushFrame (ContractFrame (ContractPeriod PeriodLastDay {resume, base}))
+    countPeriodFrom v (Time.utctDay (serialToUTCTime base))
+  NumberClock -> do
+    armedT <- readThunk armed >>= \ case
+      WHNF (ValNumber t)           -> pure (Just t)
+      WHNFWhen _ (ValNumber t) _ _ -> pure (Just t)
+      _                            -> pure Nothing
+    userException $ UserError $ Text.unwords
+      [ what <> " takes a calendar period here, which counts calendar days, but this trace"
+      , "does not start at a date"
+        <> maybe "" (\ t -> ": this obligation's clock read " <> prettyRatio t <> " when it was entered") armedT
+        <> "."
+      , "Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates,"
+      , "or write the edge as a number of the trace's units."
+      ]
+
+-- | Apply a calendar period's counting function to the day it is counted
+-- from (Time Units U1). The result, the period's last day, goes to the
+-- frame on top of the stack. The machine's edges ('periodEdge') and the
+-- residual printer ("L4.EvaluateLazy", 'datedDisplayResidual') both count a
+-- period through this, so a run and a printed residual cannot disagree
+-- about a period's last day.
+countPeriodFrom :: WHNF -> Time.Day -> Machine Config
+countPeriodFrom v day = case v of
+  ValConstructor _ [counting] -> do
+    from <- allocateValue (ValDate day)
+    pushFrame (App1 [from] Nothing)
+    evalRef counting
+  _ -> internalException $ RuntimeTypeError $
+    "expected a PERIOD but got: " <> prettyLayout v
 
 -- | The serial of the earliest calendar date, @DATE_SERIAL (YMD 1 1 1)@: a
 -- clock reading below it is not on the date-serial scale ('lowerInstant').
@@ -8289,10 +9751,10 @@ floatingClockRefusal what d t = Text.unwords
 -- would stop the whole trace, its @LEST@ (the drafter's own answer to a
 -- failure) included. So it runs, fails (or lapses, or is kept) the moment
 -- it is entered rather than before it existed, and the run says so here.
-armedAfterDeadlineNote :: DeonticModal -> Pattern Resolved -> MaybeEvaluated' (Maybe (Deadline Resolved)) -> Rational -> Rational -> Text
-armedAfterDeadlineNote modal actPat due entered deadline = Text.unwords $
+armedAfterDeadlineNote :: (Rational -> Text) -> DeonticModal -> Pattern Resolved -> MaybeEvaluated' (Maybe (Deadline Resolved)) -> Rational -> Rational -> Text
+armedAfterDeadlineNote inst modal actPat due entered deadline = Text.unwords $
   [ what <> ", " <> modalWord <> " " <> act <> ","
-  , "was entered at " <> prettyRatio entered <> ", after its own deadline of " <> prettyRatio deadline <> ","
+  , "was entered at " <> inst entered <> ", after its own deadline of " <> inst deadline <> ","
   ] <> outcome <> cause <> [ "(EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)" ]
   where
     act = Text.strip (docText (printActionPattern actPat))
@@ -8302,9 +9764,9 @@ armedAfterDeadlineNote modal actPat due entered deadline = Text.unwords $
       DMay     -> ("A permission", "MAY")
       DMustNot -> ("A prohibition", "SHANT")
     outcome = case modal of
-      DMustNot -> [ "so nothing could violate it: it is kept at " <> prettyRatio entered <> ", when it was entered." ]
-      DMay     -> [ "so it could never be exercised in time: it lapses at " <> prettyRatio entered <> ", when it was entered." ]
-      _        -> [ "so it could never be met in time: it fails at " <> prettyRatio entered <> ", when it was entered." ]
+      DMustNot -> [ "so nothing could violate it: it is kept at " <> inst entered <> ", when it was entered." ]
+      DMay     -> [ "so it could never be exercised in time: it lapses at " <> inst entered <> ", when it was entered." ]
+      _        -> [ "so it could never be met in time: it fails at " <> inst entered <> ", when it was entered." ]
     cause = case due of
       Left (Just (MkDeadline _ _ (Just a)))
         | lifecyclePointOfAnchor a == Just LifecycleArming ->
@@ -8316,21 +9778,21 @@ armedAfterDeadlineNote modal actPat due entered deadline = Text.unwords $
         [ "Its BEFORE date had already passed." ]
       _ -> []
 
-earlyActNote :: DeonticModal -> NF -> Pattern Resolved -> Rational -> Rational -> Maybe Rational -> Text
-earlyActNote modal partyNF actPat stamp open deadlineAt = Text.unwords $
+earlyActNote :: (Rational -> Text) -> DeonticModal -> NF -> Pattern Resolved -> Rational -> Rational -> Maybe Rational -> Text
+earlyActNote inst modal partyNF actPat stamp open deadlineAt = Text.unwords $
   [ "PARTY " <> prettyLayout partyNF <> " did " <> Text.strip (docText (printActionPattern actPat))
-  , "at " <> prettyRatio stamp <> ", before the window opened at " <> prettyRatio open <> ":"
+  , "at " <> inst stamp <> ", before the window opened at " <> inst open <> ":"
   ] <> case (modal, closedBeforeOpen) of
     (DMustNot, Just d) ->
       [ "the prohibition had not started, so this is not a violation. It stays"
-      , "in force until " <> prettyRatio d <> ", before the window opens, so nothing"
+      , "in force until " <> inst d <> ", before the window opens, so nothing"
       , "can violate it." ]
     (DMustNot, Nothing) ->
       [ "the prohibition had not started, so this is not a violation. It stays"
       , "in force" <> untilClose <> "." ]
     (_, Just d) ->
       [ "the act does not count as performance. The obligation stays live, but"
-      , "its window closes at " <> prettyRatio d <> ", before it opens, so no act can"
+      , "its window closes at " <> inst d <> ", before it opens, so no act can"
       , "be in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)" ]
     (_, Nothing) ->
       [ "the act does not count as performance. The obligation stays live," <> clockClause
@@ -8344,9 +9806,9 @@ earlyActNote modal partyNF actPat stamp open deadlineAt = Text.unwords $
     -- with a closing edge the deadline is what the early act leaves alone;
     -- without one (AFTER alone) there is no deadline to speak of
     clockClause = case deadlineAt of
-      Just d  -> " with its deadline untouched (the window closes at " <> prettyRatio d <> "),"
+      Just d  -> " with its deadline untouched (the window closes at " <> inst d <> "),"
       Nothing -> " with no closing edge,"
-    untilClose = maybe "" (\ d -> " (the window closes at " <> prettyRatio d <> ")") deadlineAt
+    untilClose = maybe "" (\ d -> " (the window closes at " <> inst d <> ")") deadlineAt
 
 -- | An empty window met at run time (§5.1.2.2): the closing instant is
 -- before the opening one. Worded per the shape of the two edges as written
@@ -8366,9 +9828,9 @@ earlyActNote modal partyNF actPat stamp open deadlineAt = Text.unwords $
 -- WITHIN's anchor). The second says whether the @WITHIN@'s anchor instant
 -- IS the obligation's own clock — the join under @HENCE@, say — in which
 -- case a bare @AFTER@ shares it and the ruled advice applies.
-emptyWindowNote :: Opening Resolved -> Deadline Resolved -> Bool -> Bool -> Rational -> Rational -> Text
-emptyWindowNote (MkOpening _ _ moa) closing openAbsolute anchorIsClock open close = Text.unwords $
-  [ "This window closes at " <> prettyRatio close <> ", before it opens at " <> prettyRatio open <> ":" ]
+emptyWindowNote :: (Rational -> Text) -> Opening Resolved -> Deadline Resolved -> Bool -> Bool -> Rational -> Rational -> Text
+emptyWindowNote inst (MkOpening _ _ moa) closing openAbsolute anchorIsClock open close = Text.unwords $
+  [ "This window closes at " <> inst close <> ", before it opens at " <> inst open <> ":" ]
   <> shape
   <> [ "so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)" ]
   where
@@ -8425,29 +9887,8 @@ peekNF = go (8 :: Int)
       WHNFWhen _ w _ _ -> go d w
       Unevaluated{}    -> pure Omitted
 
-dayNumberFromDay :: Time.Day -> Integer
-dayNumberFromDay day =
-  Time.diffDays day l4EpochDay - 1
-
-l4EpochDay :: Time.Day
-l4EpochDay = Time.fromGregorian 0 1 1
-
-secondsPerDay :: Rational
-secondsPerDay = 86400
-
-serialToUTCTime :: Rational -> Time.UTCTime
-serialToUTCTime serial =
-  -- `floor` (not `properFraction`/`truncate`) so the fractional part is always
-  -- in [0,1): `properFraction` truncates toward zero, which for a negative
-  -- serial yields a negative `fraction`, hence a negative DiffTime and an
-  -- invalid UTCTime. `floor` == `truncate` for all non-negative serials, so
-  -- this is behaviour-preserving on every real (all non-negative) input.
-  let wholeDays = floor serial :: Integer
-      fraction  = serial - fromInteger wholeDays
-      day = Time.addDays (wholeDays + 1) l4EpochDay
-      seconds :: Pico
-      seconds = realToFrac (fraction * secondsPerDay)
-  in Time.UTCTime day (realToFrac seconds)
+-- The serial helpers ('dayNumberFromDay', 'l4EpochDay', 'secondsPerDay',
+-- 'serialToUTCTime') are in "L4.Instant", which the printers can import.
 
 dateFormats :: [String]
 dateFormats =
@@ -8648,30 +10089,482 @@ parseTimeText raw =
        , Just tod <- [TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt (Text.unpack trimmed)]
        ]
 
--- | Parse an ISO-8601 datetime string to UTCTime
+-- | Parse an ISO-8601 datetime string to UTCTime. The time ends in @Z@, in a
+-- numeric offset (@+0800@ or @+08:00@), or in the word @UTC@ or @GMT@, which
+-- stand for the offset 0. No other zone name is read: @CST@ is US Central to
+-- one reader and China Standard Time to another, so the text does not fix an
+-- instant. 'datetimeRefusal' says so when a text is refused.
+--
+-- After an offset or @Z@ the text may carry an IANA zone name in square
+-- brackets, @2026-07-01T23:00:00-05:00[America/Chicago]@ (RFC 9557). The
+-- offset still fixes the instant; 'parseDatetimeZoned' also returns the name.
 parseDatetimeText :: Text -> Maybe UTCTime
-parseDatetimeText raw =
-  let trimmed = Text.strip raw
-      formats =
-        [ "%Y-%m-%dT%H:%M:%S%Z"
-        , "%Y-%m-%dT%H:%M:%S%Q%Z"
-        , "%Y-%m-%dT%H:%M:%SZ"
-        , "%Y-%m-%dT%H:%M:%S%QZ"
-        , "%Y-%m-%dT%H:%M:%S%z"
-        , "%Y-%m-%dT%H:%M:%S%Q%z"
-        , "%Y-%m-%d %H:%M:%S%Z"
-        , "%Y-%m-%d %H:%M:%S%z"
-        ]
-  in listToMaybe
-       [ utc
-       | fmt <- formats
-       , Just utc <- [TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt (Text.unpack trimmed)]
-       ]
+parseDatetimeText = either (const Nothing) (Just . fst) . parseDatetimeZoned
+
+-- | 'parseDatetimeText', and the IANA zone the text named, when it named one,
+-- or the reason it was refused. A name is taken only when
+--
+-- * the time zone database lists it, spelt as the database spells it ('knownTZ',
+--   which opens no file, because the name is input text);
+-- * an offset before it is that zone's offset at that instant, to the second,
+--   or the offset is @Z@, which says the UTC time and leaves the zone to the
+--   name;
+-- * the zone's data reaches the instant: see 'zoneDataEndsEarly'.
+--
+-- A name with no offset before it is refused: on the day the clocks go back a
+-- local time occurs twice, and on the day they go forward not at all, so the
+-- text would not fix an instant. A second bracket, such as RFC 9557's
+-- @[u-ca=gregory]@ tag, and a space before the bracket are refused as well.
+parseDatetimeZoned :: Text -> Either Text (UTCTime, Maybe Text)
+parseDatetimeZoned raw = case splitZoneName (Text.strip raw) of
+  Nothing -> case parseDatetimeInstant raw of
+    Just (utc, _) -> Right (utc, Nothing)
+    Nothing       -> Left (datetimeRefusal raw)
+  Just (core, bracket)
+    | Just (_, c) <- Text.unsnoc core, Char.isSpace c -> Left bracketFormat
+    | otherwise -> case parseDatetimeInstant core of
+        Nothing
+          | isJust (parseDatetimeInstant (core <> "Z")) ->
+              Left $ refused "a zone name needs the offset before it, as in 2026-07-01T23:00:00+08:00[Asia/Singapore]: on the day the clocks change a local time occurs twice, or not at all, so the name alone does not fix an instant."
+          | otherwise -> Left bracketFormat
+        Just (utc, written) ->
+          let name = fromMaybe bracket (Text.stripPrefix "!" bracket)
+              seconds = floor (utcTimeToPOSIXSeconds utc) :: Int64
+          in case knownTZ name of
+               Nothing ->
+                 Left $ refused $ "'" <> name <> "' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it."
+               Just tz
+                 | seconds >= endOf2037, zoneDataEndsEarly tz ->
+                     Left $ refused $ "the time zone data this program carries cannot be relied on after 2037 for " <> name
+                       <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
+                       <> " The program cannot work out local time in this zone after 2037 however the zone is given."
+                 | Just given <- written
+                 , given * 60 /= TZ.diffForPOSIX tz seconds ->
+                     Left $ refused $ offsetRefusal tz name utc (given * 60) (writtenOffset core)
+                 | otherwise -> Right (utc, Just name)
+  where
+    refused why = "Could not parse datetime string '" <> raw <> "': " <> why
+    bracketFormat = "Could not parse datetime string '" <> raw <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]"
+
+-- | Why the offset a text wrote (@written@ as it wrote it, @given@ seconds) is
+-- not the zone's at the instant @utc@. The diagnosis is of the local time the
+-- text writes, its own clock reading, and not of the instant: the writer meant
+-- that clock reading, with the wrong offset. The zone has, for it,
+--
+-- * no time at all, because the clocks go forward over it, and no offset would
+--   make it exist;
+-- * two, because the clocks go back over it, and the offset says which is meant;
+-- * one, and that is the offset to write, unless it has seconds (Singapore
+--   before 1901 was @+06:55:25@), which an offset in the text cannot carry.
+--
+-- Each is said as what it is, so that the advice does not send the writer
+-- round in a circle, and does not call a local time that exists one that
+-- does not.
+offsetRefusal :: TZ.TZ -> Text -> UTCTime -> Int -> Text -> Text
+offsetRefusal tz name utc given written = case TZ.localTimeToUTCFull tz clockReading of
+  TZ.LTUNone _ _ ->
+    "that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has."
+  TZ.LTUUnique u _
+    | hasSeconds (offsetAt u) -> secondsRefusal (offsetAt u)
+    | otherwise ->
+        "the offset " <> written <> " is not the offset of " <> name
+          <> " at that time, which is " <> offsetText (offsetAt u)
+          <> ". Write the offset the zone has at that time, or leave the zone name out."
+  TZ.LTUAmbiguous u1 u2 _ _
+    | hasSeconds (offsetAt u1) -> secondsRefusal (offsetAt u1)
+    | hasSeconds (offsetAt u2) -> secondsRefusal (offsetAt u2)
+    | otherwise ->
+        "the offset " <> written <> " is not an offset of " <> name
+          <> " at that time: the clocks go back over it, so it occurs twice, at " <> offsetText (offsetAt u1)
+          <> " and " <> offsetText (offsetAt u2) <> ". Write one of them, or leave the zone name out."
+  where
+    clockReading = Time.utcToLocalTime Time.utc (Time.addUTCTime (fromIntegral given) utc)
+    offsetAt u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
+    hasSeconds o = o `mod` 60 /= 0
+    secondsRefusal o =
+      "the offset of " <> name <> " at that time is " <> offsetText o
+        <> ", which has seconds, and an offset in the text cannot carry them. Leave the zone name out."
+
+-- | The offset a text wrote, as written (@-00:00@, @+0800@), for a message: the
+-- sign and what follows the last @+@ or @-@. @-00:00@ is read as the offset 0,
+-- so it would otherwise come back as @+00:00@.
+writtenOffset :: Text -> Text
+writtenOffset t = case Text.unsnoc rest of
+  Just (_, sign) -> Text.cons sign digits
+  Nothing        -> digits
+  where
+    digits = Text.takeWhileEnd (\c -> c /= '+' && c /= '-') t
+    rest = Text.dropEnd (Text.length digits) t
+
+-- | POSIX seconds of 2038-01-01T00:00:00Z.
+endOf2037 :: Int64
+endOf2037 = 2145916800
+
+-- | Whether the time zone library's data for the zone cannot be relied on after
+-- 2037. For most zones the library lists no clock change after 2037 and keeps
+-- the offset it has at the end of 2037 for every later time. A zone that still
+-- changes its clocks (Chicago, London, Sydney) has a change during 2037, so
+-- from 2038 the library gives it the wrong offset for part of every year: July
+-- 2040 in Chicago comes out as @-06:00@. A zone with no change in 2037
+-- (Singapore, Tokyo, UTC) is right after 2037 as it is before.
+--
+-- Measured over all 597 zones of the library's list, every day from 2038-01-01
+-- to 2100-01-01: 201 zones change during 2037; of the rest, none changes after
+-- it; and 593 of the 597 keep the end-2037 offset on every one of those days.
+-- The four that do not (Africa/Casablanca, Africa/El_Aaiun, Asia/Gaza,
+-- Asia/Hebron) list some later changes, which cannot be relied on either, and
+-- all four change during 2037, so this answers True for them too.
+zoneDataEndsEarly :: TZ.TZ -> Bool
+zoneDataEndsEarly tz = or (zipWith (/=) offsets (drop 1 offsets))
+  where
+    -- a sample a day through 2037, and the last second of it
+    offsets = [ TZ.diffForPOSIX tz t | t <- [startOf2037, startOf2037 + 86400 .. endOf2037 - 1] ++ [endOf2037 - 1] ]
+    startOf2037 = 2114380800
+
+-- | The text split at its last @[@: what comes before, and what is inside the
+-- brackets, when the text ends in a bracket. @Nothing@ for a text that does not.
+splitZoneName :: Text -> Maybe (Text, Text)
+splitZoneName t = do
+  inner <- Text.stripSuffix "]" t
+  let (open, name) = Text.breakOnEnd "[" inner
+  core <- Text.stripSuffix "[" open
+  pure (core, name)
+
+-- | An offset in seconds as @+08:00@ or @-05:00@, and with its seconds when it
+-- has some (@+06:55:25@).
+offsetText :: Int -> Text
+offsetText s = Text.pack (sign : two (a `div` 3600) <> ":" <> two (a `mod` 3600 `div` 60) <> rest)
+  where
+    a = abs s
+    sign = if s < 0 then '-' else '+'
+    rest = if a `mod` 60 == 0 then "" else ":" <> two (a `mod` 60)
+    two n = (if n < 10 then "0" else "") <> show n
+
+-- | The instant a datetime text stands for when it carries no zone name, and the
+-- offset it wrote in minutes (@Nothing@ when it wrote @Z@, @UTC@ or @GMT@). The
+-- time ends in @Z@, in a numeric offset, or in the word @UTC@ or @GMT@.
+parseDatetimeInstant :: Text -> Maybe (UTCTime, Maybe Int)
+parseDatetimeInstant raw =
+  listToMaybe
+    [ (Time.zonedTimeToUTC zt, if offsetWritten then Just (Time.timeZoneMinutes (Time.zonedTimeZone zt)) else Nothing)
+    | (fmt, offsetWritten) <- formats
+    , Just zt <- [parseZoned fmt (Text.unpack zoned)]
+    ]
+  where
+    parseZoned :: String -> String -> Maybe Time.ZonedTime
+    parseZoned = TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale
+    trimmed = Text.strip raw
+    -- the word touches the time, as it did when the zone was read by name
+    zoned = case [ body
+                 | word <- ["UTC", "GMT"]
+                 , Just body <- [Text.stripSuffix word trimmed]
+                 , not (Text.null body)
+                 , not (Char.isSpace (Text.last body))
+                 ] of
+      body : _ -> body <> "Z"
+      []       -> trimmed
+    formats =
+      [ ("%Y-%m-%dT%H:%M:%SZ", False)
+      , ("%Y-%m-%dT%H:%M:%S%QZ", False)
+      , ("%Y-%m-%dT%H:%M:%S%z", True)
+      , ("%Y-%m-%dT%H:%M:%S%Q%z", True)
+      , ("%Y-%m-%d %H:%M:%SZ", False)
+      , ("%Y-%m-%d %H:%M:%S%z", True)
+      -- the text of a UTCTime, which jl4-service answers a DATETIME with
+      -- (Backend/Jl4.hs, @textShow utc@): @2026-01-31 10:30:00 UTC@, with a
+      -- fraction of a second after the seconds when there is one
+      -- (smucclaw/l4-ide#1085). The word is separated from the time by a space
+      -- here, so 'zoned' above leaves it alone.
+      , ("%Y-%m-%d %H:%M:%S UTC", False)
+      , ("%Y-%m-%d %H:%M:%S%Q UTC", False)
+      ]
+
+-- | What is said of a text that 'parseDatetimeText' refused. It names the fix:
+-- the time is followed by Z or by an offset such as @+08:00@. A text that
+-- would be read if its time zone abbreviation were a Z says that it is the
+-- abbreviation that is not read.
+datetimeRefusal :: Text -> Text
+datetimeRefusal s
+  | Text.length letters >= 2, isJust (parseDatetimeText (body <> "Z")) =
+      "Could not parse datetime string '" <> s <> "': the time zone abbreviation '" <> letters
+        <> "' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time."
+  | otherwise =
+      "Could not parse datetime string '" <> s <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00"
+  where
+    letters = Text.takeWhileEnd Char.isAlpha (Text.strip s)
+    body = Text.stripEnd (Text.dropWhileEnd Char.isAlpha (Text.strip s))
+
+-- | A DATE as JSONDECODE reads it: what TODATE reads ('parseDateText'), or a
+-- year, month and day whose month and day may have one digit (@"2026-1-5"@).
+--
+-- The form beyond TODATE's is one jl4-service's direct path read before it
+-- read inputs as JSONDECODE does, so that no input it read is refused now,
+-- and so that both paths read the same values (assumed, not ruled; review of
+-- #779, 2026-11-21). A string with anything else after its date, which that
+-- path also read, is not one of them. Nor is a date with a time after it
+-- (@"2026-01-31T10:30:00Z"@), which main's JSONDECODE reads as the date
+-- written: JSONDECODE refuses it, as TODATE does and as JSONDECODE did on
+-- unstable before main was merged in, and so do @l4 batch@ and the service's
+-- wrapper path, which read a DATE with JSONDECODE or TODATE. Only the
+-- service's direct path reads it ('directDateText').
+jsonDateText :: Text -> Maybe Time.Day
+jsonDateText s = parseDateText s <|> looseYmd s
+
+-- | A DATE as jl4-service's direct path reads it, and as its check before
+-- routing lets one through: what JSONDECODE reads ('jsonDateText'), or the
+-- date written at the start of a date and a time in a form main's JSONDECODE
+-- read a DATETIME in ('mainDatetimeForm'), so that @"2026-01-31T10:30:00Z"@
+-- and @"2026-01-31 10:30:00 EST"@ are 31 January 2026.
+--
+-- That is what main's direct path read. Unstable's direct path read every
+-- such string too, as the same date, from its first ten characters, and read
+-- more: a date with a word after it (@"2026-01-31xyz"@), a time followed by a
+-- zone's name in brackets or by a zone the list does not have, a date with
+-- nothing after the @T@. This reads only what both read, and refuses what
+-- either refused (decided by Claude 2026-12-05, pending Meng's review,
+-- when main was merged into unstable). The wrapper path, which reads a DATE
+-- with JSONDECODE or TODATE, refuses a date with a time after it, as it did
+-- on unstable.
+directDateText :: Text -> Maybe Time.Day
+directDateText s =
+  jsonDateText s
+    <|> (if mainDatetimeForm s then looseYmd (Text.take 10 s) else Nothing)
+
+-- | Whether a string is a date and a time in a form main's JSONDECODE read a
+-- DATETIME in when main was merged into unstable: one main's TODATETIME read
+-- (the formats below: @Z@, an offset, or an abbreviation the time library
+-- knows, such as @EST@ or @CST@, straight after the seconds), or a date, a
+-- @T@ or a space, and a clock ('looseClock') followed by nothing, @Z@ or
+-- @UTC@, or, when the clock has seconds, by a space and the name of a zone.
+-- Main looked that name up with 'tryLoadTZ', which opens a file the name
+-- leads to; this looks it up in the list compiled into the binary
+-- ('knownTZ'), because the name is input text (decided by Claude 2026-12-05,
+-- pending Meng's review). Only the form is checked and no instant is read,
+-- so a local time the zone skips or has twice is a form like any other, as it
+-- was on main. 'directDateText' reads the date of such a string.
+mainDatetimeForm :: Text -> Bool
+mainDatetimeForm s = any parses formats || isJust loose
+ where
+  trimmed = Text.unpack (Text.strip s)
+  parses fmt = isJust (TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt trimmed :: Maybe UTCTime)
+  formats =
+    [ "%Y-%m-%dT%H:%M:%S%Z"
+    , "%Y-%m-%dT%H:%M:%S%Q%Z"
+    , "%Y-%m-%dT%H:%M:%SZ"
+    , "%Y-%m-%dT%H:%M:%S%QZ"
+    , "%Y-%m-%dT%H:%M:%S%z"
+    , "%Y-%m-%dT%H:%M:%S%Q%z"
+    , "%Y-%m-%d %H:%M:%S%Z"
+    , "%Y-%m-%d %H:%M:%S%z"
+    ]
+  loose = do
+    _ <- strictYmd (Text.take 10 s)
+    (sep, afterDate) <- Text.uncons (Text.drop 10 s)
+    (_, hasSeconds, zone) <- if sep == 'T' || sep == ' ' then looseClock afterDate else Nothing
+    if zone `elem` ["", "Z", " UTC", "UTC"] || (hasSeconds && maybe False (isJust . knownTZ) (Text.stripPrefix " " zone))
+      then Just ()
+      else Nothing
+  strictYmd t = case Text.splitOn "-" t of
+    [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
+    _ -> Nothing
+
+-- | A TIME as JSONDECODE reads it: what TOTIME reads ('parseTimeText'), or
+-- hours, minutes and optionally seconds, each of one or two digits, with a
+-- fraction of a second (@"1:5"@), with nothing after them. A TIME followed by
+-- @Z@, an offset or the name of a zone is refused, as TOTIME refuses it and as
+-- JSONDECODE refused it on unstable before main was merged in: a TIME has no
+-- zone, and main's reader, which read the clock and dropped the zone, read
+-- @"23:30:00-05:00"@ as 23:30 in a document whose zone is Asia/Singapore
+-- (review of the sync of main, 2026-12-05). jl4-service's direct path reads
+-- those forms ('directTimeText').
+jsonTimeText :: Text -> Maybe TimeOfDay
+jsonTimeText s = parseTimeText s <|> do
+  (tod, _, rest) <- looseClock s
+  if Text.null rest then Just tod else Nothing
+
+-- | A TIME as jl4-service's direct path reads it: what 'jsonTimeText' reads,
+-- and the same clock followed by @Z@, @" UTC"@, an offset on either side of
+-- UTC (@"+08:00"@, @"-05:00"@, @"-0500"@) or the name of a zone
+-- (@" Asia/Singapore"@), the clock read as written and the zone left out,
+-- because a TIME has no zone. Main's and unstable's direct paths both read
+-- @Z@, @" UTC"@, an offset ahead of UTC and a zone's name so, to the same clock
+-- (measured on 2026-12-05 against builds of both, 32 texts, at the top level,
+-- in a record's field and on the batch route). Where they differed this reads
+-- main's value (decided by Claude 2026-12-05, pending Meng's review):
+-- unstable's dropped a fraction of a second (@"14:30:15.5"@ was 14:30:15,
+-- where its wrapper path read 14:30:15.5), and passed an offset behind UTC
+-- (@"14:30:00-05:00"@) or a leading space to the rule as text. What only
+-- unstable's read, such as @"14:30:00 CST"@, @"14:30:00+08"@ or @"2:30 PM"@,
+-- which it read as 02:30, is refused, as main refuses it.
+directTimeText :: Text -> Maybe TimeOfDay
+directTimeText s = parseTimeText s <|> do
+  (tod, _, rest) <- looseClock s
+  if rest `elem` ["", "Z", " UTC"] || isOffset rest || isZoneName rest
+    then Just tod
+    else Nothing
+ where
+  -- a negative offset was refused until review of #779, 2026-11-25
+  isOffset r = case Text.uncons r of
+    Just (sign, o) | sign == '+' || sign == '-' -> isHhMm o
+    _ -> False
+  isHhMm o = case Text.splitOn ":" o of
+    [h, m] -> twoDigits h && twoDigits m
+    [hm] -> Text.length hm == 4 && Text.all Char.isDigit hm
+    _ -> False
+  twoDigits t = Text.length t == 2 && Text.all Char.isDigit t
+  -- looked up in the list compiled into the binary, which opens no file,
+  -- because the name is input text ('knownTZ')
+  isZoneName r = case Text.uncons r of
+    Just (' ', name) -> isJust (knownTZ name)
+    _ -> False
+
+-- | A DATETIME as JSONDECODE reads it: the instant, and the zone the text
+-- names by name, with the time as written there; or why the text is refused.
+-- It reads what TODATETIME reads ('parseDatetimeZoned'), which may name a zone
+-- in brackets after the offset, and nothing else: a text with no zone
+-- (@"2026-01-31T10:30:00"@), or with a zone's name after the time
+-- (@"2026-01-31 10:30:00 Asia/Singapore"@, @"2026-01-31T10:30:00 UTC"@), is
+-- refused, as JSONDECODE refused it on unstable before main was merged in.
+-- Main reads such text, a time with no zone in UTC. Card Z1b (option B,
+-- 2026-12-04) fixes where this ends, a named zone kept and a time with no zone
+-- read in the document's TIMEZONE, and is to be built in its own pull request;
+-- until then JSONDECODE, and so @l4 batch@, read as unstable did (the interim
+-- the card sets).
+jsonDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
+jsonDatetimeRead s = case parseDatetimeZoned s of
+  Right (utc, Nothing) -> Right (utc, Nothing)
+  Right (utc, Just name) -> Right (utc, Just (name, localIn name utc))
+  Left refusal -> Left refusal
+ where
+  localIn name utc = case knownTZ name of
+    Just tz -> TZ.utcToLocalTimeTZ tz utc
+    Nothing -> Time.utcToLocalTime Time.utc utc
+
+-- | A DATETIME as jl4-service's direct path reads it: what 'jsonDatetimeRead'
+-- reads, and, for a text it refuses, the forms that path read with parsers of
+-- its own before it read inputs as JSONDECODE does (see 'jsonDateText'): a
+-- date and a time (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) followed by
+-- nothing, @Z@ or @UTC@, which is read in UTC, and one whose time has seconds
+-- and is followed by a space and the name of a zone
+-- (@"2026-01-31 10:30:00 Asia/Singapore"@, @"2026-01-31 10:30:00 EST"@),
+-- which is read as the local time in that zone. Main's JSONDECODE reads them
+-- too; until card Z1b is built, JSONDECODE here does not (see
+-- 'jsonDatetimeRead').
+--
+-- The name after a space is held to what a name in the text is held to
+-- (decided by Claude 2026-12-04, pending Meng's review, when the two readers
+-- were joined): it is looked up in the list compiled into the binary
+-- ('knownTZ'), which opens no file, because the name is input text; a
+-- time after 2037 in a zone that still changes its clocks is refused, as in
+-- 'parseDatetimeZoned'; and so is a local time the zone has twice, on the day
+-- its clocks go back, or not at all, on the day they go forward, since the
+-- text then fixes no one instant (decided by Claude 2026-12-04, pending Meng's
+-- review). #779 read such a time with @TZ.localTimeToUTCTZ@, which gives no
+-- sign: in tz 0.1.3.6 it takes the later of the two instants of a time the
+-- zone has twice, and reads a time the zone skips at the offset in force
+-- before the skip.
+--
+-- A name with no @/@ in it is read when the list has it, @EST@, @CET@ and
+-- @Singapore@ among them, as the local time there, as main and unstable both
+-- read it on this path; one the list does not have, such as @CST@, is not
+-- (decided by Claude 2026-12-05, pending Meng's review; review of the sync of
+-- main, which found those three refused here, where both read them). The
+-- sync had refused every such name but GMT, as TODATETIME refuses an
+-- abbreviation after the time ('datetimeRefusal'), because one such as CST
+-- does not fix one offset; a name the list has fixes the zone whose rules
+-- give the offset.
+directDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
+directDatetimeRead s = case jsonDatetimeRead s of
+  Right read' -> Right read'
+  Left refusal -> fromMaybe (Left refusal) loose
+ where
+  loose = do
+    day <- strictYmd (Text.take 10 s)
+    (sep, afterDate) <- Text.uncons (Text.drop 10 s)
+    if sep == 'T' || sep == ' ' then Just () else Nothing
+    (tod, hasSeconds, zone) <- looseClock afterDate
+    let written = LocalTime day tod
+    if zone `elem` ["", "Z", " UTC", "UTC"]
+      then Just (Right (Time.UTCTime day (timeOfDayToTime tod), Nothing))
+      else case Text.uncons zone of
+        Just (' ', name)
+          | hasSeconds
+          , Just tz <- knownTZ name ->
+              case TZ.localTimeToUTCFull tz written of
+                TZ.LTUNone _ _ ->
+                  Just (Left (refusedHere ("that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has.")))
+                TZ.LTUAmbiguous u1 u2 _ _ ->
+                  Just (Left (refusedHere ("that local time occurs twice in " <> name <> ", at " <> offsetText (offsetAt tz u1) <> " and "
+                                            <> offsetText (offsetAt tz u2) <> ", because the clocks go back over it, so the name alone does not fix an instant."
+                                            <> " Write the offset meant before the name, in brackets, as in 2026-07-01T23:00:00+08:00[Asia/Singapore].")))
+                TZ.LTUUnique utc _
+                  | floor (utcTimeToPOSIXSeconds utc) >= endOf2037 && zoneDataEndsEarly tz ->
+                      Just (Left (refusedHere ("the time zone data this program carries cannot be relied on after 2037 for " <> name
+                                                <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
+                                                <> " The program cannot work out local time in this zone after 2037 however the zone is given.")))
+                  | otherwise -> Just (Right (utc, Just (name, written)))
+        _ -> Nothing
+  strictYmd t = case Text.splitOn "-" t of
+    [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
+    _ -> Nothing
+  refusedHere why = "Could not parse datetime string '" <> s <> "': " <> why
+  offsetAt tz u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
+
+-- | 'directDatetimeRead', without the reason for a refusal: what jl4-service's
+-- direct path reads a DATETIME input with, and checks one by. It reads more
+-- than JSONDECODE reads a DATETIME with ('jsonDatetimeRead') until card Z1b
+-- is built. A DATE with a time after it is read by a reader of its own
+-- ('directDateText').
+jsonDatetimeText :: Text -> Maybe (UTCTime, Maybe (Text, LocalTime))
+jsonDatetimeText = either (const Nothing) Just . directDatetimeRead
+
+-- | A year of four digits, and a month and a day of one or two, separated by
+-- hyphens, that make a date.
+looseYmd :: Text -> Maybe Time.Day
+looseYmd t = case Text.splitOn "-" t of
+  [y, m, d]
+    | Text.length y == 4
+    , all (\x -> not (Text.null x) && Text.all Char.isDigit x) [y, m, d]
+    , Text.length m <= 2
+    , Text.length d <= 2 ->
+        Time.fromGregorianValid (read (Text.unpack y)) (read (Text.unpack m)) (read (Text.unpack d))
+  _ -> Nothing
+
+-- | A clock at the start of a string: hours and minutes, and optionally
+-- seconds with a fraction, each of one or two digits, separated by colons,
+-- that make a time of day; whether it had seconds; and what follows it.
+looseClock :: Text -> Maybe (TimeOfDay, Bool, Text)
+looseClock t = do
+  (h, r1) <- field t
+  r1' <- Text.stripPrefix ":" r1
+  (m, r2) <- field r1'
+  (sec, hasSeconds, rest) <- case Text.stripPrefix ":" r2 of
+    Just r2' -> do
+      (whole, r3) <- field r2'
+      case Text.stripPrefix "." r3 of
+        Just r3' | (frac, r4) <- Text.span Char.isDigit r3', not (Text.null frac) ->
+          Just (fromIntegral whole + read ("0." <> Text.unpack frac), True, r4)
+        _ -> Just (fromIntegral whole, True, r3)
+    Nothing -> Just (0, False, r2)
+  tod <- Time.makeTimeOfDayValid h m sec
+  pure (tod, hasSeconds, rest)
+ where
+  field :: Text -> Maybe (Int, Text)
+  field x = case Text.span Char.isDigit x of
+    (ds, rest) | not (Text.null ds), Text.length ds <= 2 -> Just (read (Text.unpack ds), rest)
+    _ -> Nothing
 
 -- | Format a TimeOfDay as HH:MM:SS
 formatTimeOfDay :: TimeOfDay -> Text
 formatTimeOfDay tod =
   Text.pack $ TimeFormat.formatTime TimeFormat.defaultTimeLocale "%H:%M:%S" tod
+
+-- | 'formatTimeOfDay', with the fraction of a second after the seconds when
+-- there is one (@10:30:00.5@), so that 'parseTimeText' reads back the same
+-- time. A whole number of seconds is written as before.
+formatTimeOfDayExact :: TimeOfDay -> Text
+formatTimeOfDayExact tod =
+  Text.pack $ TimeFormat.formatTime TimeFormat.defaultTimeLocale "%H:%M:%S%Q" tod
 
 -- | Format a 'UTCTime' as a plain ISO-8601 UTC string (e.g.
 -- @2026-06-12T08:30:00Z@). Used for ledger provenance positions (M2), where we
@@ -8682,16 +10575,29 @@ formatUTCTimeIso utc =
 
 -- | Format a UTCTime with timezone offset as ISO-8601
 formatDateTimeIso :: UTCTime -> Text -> Text
-formatDateTimeIso utc tzName =
+formatDateTimeIso = formatDateTimeIsoWith "%S"
+
+-- | An instant as RFC 3339 in UTC (@2026-01-31T10:30:00Z@), with the fraction
+-- of a second after the seconds when there is one (@2026-01-31T10:30:00.5Z@),
+-- so that 'parseDatetimeText' reads back the same instant. 'iso8601Show' keeps
+-- four digits for a year before 1000 (@0099-01-31T10:30:00Z@), which
+-- @formatTime@'s @%Y@ does not.
+formatUTCTimeIsoExact :: UTCTime -> Text
+formatUTCTimeIsoExact = Text.pack . iso8601Show
+
+-- | The datetime in the given timezone as @YYYY-MM-DDTHH:MM:SS@ followed by its
+-- UTC offset, the seconds written with the given format.
+formatDateTimeIsoWith :: String -> UTCTime -> Text -> Text
+formatDateTimeIsoWith secondsFmt utc tzName =
   case tryLoadTZPure tzName of
     Just tz ->
       let localTime' = TZ.utcToLocalTimeTZ tz utc
           offset = TZ.timeZoneForUTCTime tz utc
           offsetStr = TimeFormat.formatTime TimeFormat.defaultTimeLocale "%z" offset
-      in Text.pack (TimeFormat.formatTime TimeFormat.defaultTimeLocale "%Y-%m-%dT%H:%M:%S" localTime') <> Text.pack offsetStr
+      in Text.pack (TimeFormat.formatTime TimeFormat.defaultTimeLocale ("%Y-%m-%dT%H:%M:" <> secondsFmt) localTime') <> Text.pack offsetStr
     Nothing ->
       -- Fallback: format as UTC
-      Text.pack $ TimeFormat.formatTime TimeFormat.defaultTimeLocale "%Y-%m-%dT%H:%M:%SZ" utc
+      Text.pack $ TimeFormat.formatTime TimeFormat.defaultTimeLocale ("%Y-%m-%dT%H:%M:" <> secondsFmt <> "Z") utc
 
 -- | Pure-ish wrapper for TZ loading (uses unsafePerformIO since TZ data is static)
 tryLoadTZPure :: Text -> Maybe TZ.TZ

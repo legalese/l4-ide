@@ -10,50 +10,32 @@ import qualified Data.Aeson.Types as Aeson
 import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import Test.Hspec
-import L4.FunctionSchema (Parameters (..))
 import Types (FunctionSummary (..))
 
 spec :: Spec
 spec = do
   -- The metadata cache holds a rule's summary, and a deployment that is not
-  -- compiled yet is listed from it. An entry written before the cache held
-  -- isDeontic reads it from the display name of the return type, and one that
-  -- holds it is believed.
+  -- compiled yet is listed from it. An entry written while the service had a
+  -- contract path may hold an "isDeontic" key (that path went with card DEON,
+  -- option B, 2026-12-04); it still loads, and the key is not written back.
   describe "FunctionSummary from the metadata cache" $ do
-    let cached returnType fields =
-          Aeson.eitherDecode $ Aeson.encode $ Aeson.object $
+    it "loads an entry that holds isDeontic, and does not write the key back" $ do
+      let decoded :: Either String FunctionSummary
+          decoded = Aeson.eitherDecode $ Aeson.encode $ Aeson.object
             [ "name" Aeson..= ("f" :: Text)
             , "description" Aeson..= ("" :: Text)
             , "parameters" Aeson..= Aeson.object
                 [ "type" Aeson..= ("object" :: Text)
                 , "properties" Aeson..= Aeson.object []
                 , "required" Aeson..= ([] :: [Text]) ]
-            , "returnType" Aeson..= (returnType :: Text)
-            ] <> fields
-        flagOf :: Either String FunctionSummary -> Either String Bool
-        flagOf = fmap (.fsIsDeontic)
-
-    it "takes an entry with no isDeontic for a DEONTIC when it is displayed as one" $ do
-      flagOf (cached "DEONTIC Party Action" []) `shouldBe` Right True
-
-    it "takes an entry with no isDeontic for a DEONTIC when it is displayed as PROVISION OF" $ do
-      flagOf (cached "PROVISION OF Driver, Driver Action" []) `shouldBe` Right True
-
-    it "takes an entry with no isDeontic for an ordinary function otherwise" $ do
-      flagOf (cached "BOOLEAN" []) `shouldBe` Right False
-
-    -- the flag is written to the cache; the display name does not stand in for it
-    it "writes isDeontic to the cache, whatever the return type is displayed as" $ do
-      let summary flag = FunctionSummary
-            { fsName = "f", fsDescription = "", fsParameters = MkParameters Map.empty []
-            , fsReturnType = "BOOLEAN", fsReturnSchema = Nothing, fsSection = Nothing
-            , fsIsDeontic = flag, fsSourceFile = Nothing }
-          roundTrip flag = flagOf (Aeson.eitherDecode (Aeson.encode (summary flag)))
-      (roundTrip True, roundTrip False) `shouldBe` (Right True, Right False)
-
-    it "believes the isDeontic an entry holds over the name" $ do
-      flagOf (cached "BOOLEAN" ["isDeontic" Aeson..= True]) `shouldBe` Right True
-      flagOf (cached "PROVISION OF Driver, Driver Action" ["isDeontic" Aeson..= False]) `shouldBe` Right False
+            , "returnType" Aeson..= ("DEONTIC Party Action" :: Text)
+            , "isDeontic" Aeson..= True
+            ]
+          writesFlag summary = case Aeson.toJSON summary of
+            Aeson.Object o -> KeyMap.member "isDeontic" o
+            _ -> True
+      fmap (.fsReturnType) decoded `shouldBe` Right "DEONTIC Party Action"
+      fmap writesFlag decoded `shouldBe` Right False
 
   describe "FnLiteral JSON parsing" $ do
     it "should preserve JSON String type (not coerce to number)" $ do
@@ -148,17 +130,14 @@ spec = do
         Nothing -> expectationFailure "Failed to parse FnArguments"
         Just fa -> do
           fa.fnArguments `shouldBe` Map.fromList [("x", Just (FnLitInt 42))]
-          fa.startTime `shouldBe` Nothing
-          fa.events `shouldBe` Nothing
 
-    it "parses deontic format with arguments, startTime, and events" $ do
+    -- startTime and events were for a contract rule, which cannot be deployed;
+    -- a client that still sends them is answered as if it had not.
+    it "ignores startTime and events" $ do
       let json = "{\"arguments\": {\"state\": true}, \"startTime\": 0, \"events\": []}"
       case decode json :: Maybe FnArguments of
         Nothing -> expectationFailure "Failed to parse FnArguments"
-        Just fa -> do
-          fa.fnArguments `shouldBe` Map.fromList [("state", Just (FnLitBool True))]
-          fa.startTime `shouldBe` Just 0
-          fa.events `shouldBe` Just []
+        Just fa -> fa.fnArguments `shouldBe` Map.fromList [("state", Just (FnLitBool True))]
 
     it "rejects missing arguments key" $ do
       let json = "{\"x\": 42}"

@@ -58,17 +58,17 @@ The bridge from L4 rules to real-world data. No `IMPORT` required.
 | Function     | Signature                           | Purpose                                                                                                                     |
 | ------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `FETCH`      | `STRING → STRING`                   | HTTP GET; returns response body as STRING. **Lazy + cached** — multiple references to the same call return the same result. |
-| `POST`       | `STRING → STRING → STRING → STRING` | HTTP POST: `POST url headers body` where `headers` is a JSON string                                                         |
-| `ENV`        | `STRING → STRING`                   | Read environment variable; returns `""` if unset. Use this for application programming interface (API) keys.                |
+| `POST`       | `STRING → STRING → STRING → STRING` | HTTP POST: `POST url headers body`; `headers` is one `Name: value` line per header, joined by `\n`                          |
+| `ENV`        | `STRING → MAYBE STRING`             | Read environment variable: `JUST` the value, or `NOTHING` if unset. Use for application programming interface (API) keys.   |
 | `JSONENCODE` | `a → STRING`                        | Serialize a value to a JSON string                                                                                          |
-| `JSONDECODE` | `STRING → a`                        | Parse a JSON string into a typed value                                                                                      |
+| `JSONDECODE` | `STRING → EITHER STRING a`          | Parse a JSON string into a typed value: `RIGHT value`, or `LEFT message` when the text is not valid JSON                    |
 
 ```l4
 DECIDE uuid     IS FETCH "https://www.uuidtools.com/api/generate/v4"
 DECIDE apiKey   IS ENV "ANTHROPIC_API_KEY"
 DECIDE response IS POST
     "https://api.example.com/data"
-    "{\"Content-Type\": \"application/json\"}"
+    "Content-Type: application/json"
     "{\"name\": \"test\"}"
 ```
 
@@ -122,8 +122,9 @@ outline file gets `LIST` and `map` for free — but do not rely on that. A file 
 at all does not have `sum`: it exits 1 with `I could not find a definition for the identifier / sum`
 (probe `g1-no-import.l4`, and `IMPORT prelude` fixes it in `g1b-with-import.l4`).
 
-This table is the whole set: twenty-two files, one row each, all measured to import cleanly on this
-release.
+This table is the whole set: twenty-three files, one row each. Twenty-two were measured to import
+cleanly on this release; `periods`, added after it, imports cleanly on a build of this tree
+(`jl4/examples/ok/period-singular.l4`).
 
 | Library               | Import line                       | Purpose                                                                         |
 | --------------------- | --------------------------------- | ------------------------------------------------------------------------------- |
@@ -134,6 +135,7 @@ release.
 | `timezone`            | `IMPORT timezone`                 | Timezone constants from the IANA (Internet Assigned Numbers Authority) database |
 | `excel-date`          | ``IMPORT `excel-date` ``          | Excel serial-date compatibility                                                 |
 | `date-compat`         | ``IMPORT `date-compat` ``         | Legacy `DATE` syntax compatibility                                              |
+| `periods`             | `IMPORT periods`                  | Calendar periods for a deadline: `WITHIN 2 months`, `days` … `years`, singulars |
 | `math`                | `IMPORT math`                     | Mathematical functions                                                          |
 | `currency`            | `IMPORT currency`                 | Currency codes and their decimal places (ISO 4217) — a table, not a money type  |
 | `hierarchy`           | `IMPORT hierarchy`                | Nested lists — recitals, schedules, numbered paragraphs; renders an outline     |

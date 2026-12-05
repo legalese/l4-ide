@@ -18,7 +18,6 @@ import Servant.Multipart
 import Backend.DecisionQueryPlan (CachedDecisionQuery (ladderInfo), buildDecisionQueryCacheFromCompiled, queryPlan, QueryPlanResponse)
 import Shared (AnnotatedFunctionSummary (..), buildPropertyReverseMap, remapArguments, sanitizePropertyName)
 import Backend.Jl4 (CompiledModule (..))
-import DeonticTrace (isDeonticFunction, isStrayTraceField, noDeonticModule, noTraceForOtherFunctions, requireTrace, runDeonticLimited, traceFromJSON)
 import qualified L4.StateGraph as StateGraph
 import qualified L4.StateGraph.Dot as StateGraph
 import qualified LSP.L4.Viz.VizExpr as VizExpr
@@ -27,7 +26,7 @@ import qualified EvalLimits
 import Ledger (InstanceRoutes, instanceRoutesHandler)
 import Logging (logError, logInfo)
 import Options (Options (..))
-import Shared (jsonError, trySynchronous)
+import Shared (jsonError, findRefused, refusedExportReason, trySynchronous)
 import Types
 
 import qualified Data.Aeson as Aeson
@@ -40,7 +39,6 @@ import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.DeepSeq (NFData)
 import Control.Concurrent.STM (atomically, modifyTVar', readTVarIO)
 import Control.Exception (bracket_, displayException, evaluate)
-import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (runExceptT)
 import Data.Functor ((<&>))
@@ -49,7 +47,6 @@ import Data.List (find)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import qualified Data.Maybe as Maybe
-import Data.Scientific (Scientific)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import Servant
@@ -108,7 +105,7 @@ type FunctionRoutes =
 dataPlaneHandler :: Visibility -> ServerT DataPlaneApi AppM
 dataPlaneHandler vis deployIdText =
        listFunctionsHandler deployId
-  :<|> functionRoutesHandler deployId
+  :<|> functionRoutesHandler vis deployId
   :<|> openApiHandler vis deployId
   :<|> instanceRoutesHandler deployIdText
  where
@@ -123,19 +120,19 @@ shortRoutesHandler vis deployIdText =
   :<|> listFunctionsHandler deployId
   :<|> openApiHandler vis deployId
   :<|> shortFileBrowseHandler deployId
-  :<|> functionRoutesHandler deployId
+  :<|> functionRoutesHandler vis deployId
  where
   deployId = DeploymentId deployIdText
 
-functionRoutesHandler :: DeploymentId -> Text -> ServerT FunctionRoutes AppM
-functionRoutesHandler deployId fnName =
-       getFunctionHandler deployId fnName
-  :<|> evalFunctionHandler deployId fnName
-  :<|> batchFunctionHandler deployId fnName
-  :<|> queryPlanHandler' deployId fnName
-  :<|> ladderHandler deployId fnName
-  :<|> listStateGraphsHandler deployId fnName
-  :<|> getStateGraphDotHandler deployId fnName
+functionRoutesHandler :: Visibility -> DeploymentId -> Text -> ServerT FunctionRoutes AppM
+functionRoutesHandler vis deployId fnName =
+       getFunctionHandler vis deployId fnName
+  :<|> evalFunctionHandler vis deployId fnName
+  :<|> batchFunctionHandler vis deployId fnName
+  :<|> queryPlanHandler' vis deployId fnName
+  :<|> ladderHandler vis deployId fnName
+  :<|> listStateGraphsHandler vis deployId fnName
+  :<|> getStateGraphDotHandler vis deployId fnName
 
 -- ----------------------------------------------------------------------------
 -- Deployment lookup helpers
@@ -175,17 +172,26 @@ requireDeploymentReady deployId = do
 -- | Look up a function by name within a deployment.
 -- Tries the exact name first, then falls back to matching by sanitized name
 -- (so that "check-person" in a URL matches the function "check person").
-requireFunction :: Map Text ValidatedFunction -> Text -> AppM ValidatedFunction
-requireFunction fns fnName =
+--
+-- A name that the deployment left out because its @export is refused
+-- ('metaRefusedExports') is not found either, and the 404 says why, matched
+-- the same way ('findRefused'), when the caller may see functions.
+requireFunction :: Visibility -> DeploymentMetadata -> Map Text ValidatedFunction -> Text -> AppM ValidatedFunction
+requireFunction vis meta fns fnName =
   case Map.lookup fnName fns of
     Just vf -> pure vf
     Nothing ->
       -- Fall back: find a function whose name sanitizes to the same form
       let sanitized = sanitizePropertyName fnName
           match = find (\(k, _) -> sanitizePropertyName k == sanitized) (Map.toList fns)
-      in case match of
-        Just (_, vf) -> pure vf
-        Nothing -> throwError err404 { errBody = jsonError "Function not found" }
+      in case (match, findRefused vis meta fnName) of
+        (Just (_, vf), _) -> pure vf
+        (Nothing, Just r) -> throwError err404 { errBody = jsonError (refusedExportMessage r) }
+        (Nothing, Nothing) -> throwError err404 { errBody = jsonError "Function not found" }
+
+-- | What a call to an @export that the deploy left out is told.
+refusedExportMessage :: RefusedExport -> Text
+refusedExportMessage r = "Function not found: " <> refusedExportReason r
 
 -- ----------------------------------------------------------------------------
 -- Handlers
@@ -201,15 +207,15 @@ listFunctionsHandler deployId = do
   pure [SimpleFunction fn.fnImpl.name fn.fnImpl.description | fn <- Map.elems fns]
 
 -- | GET /deployments/{id}/functions/{fn}
-getFunctionHandler :: DeploymentId -> Text -> AppM AnnotatedFunctionSummary
-getFunctionHandler deployId fnName = do
+getFunctionHandler :: Visibility -> DeploymentId -> Text -> AppM AnnotatedFunctionSummary
+getFunctionHandler vis deployId fnName = do
   logger <- asks (.logger)
   liftIO $ logInfo logger "Function retrieved"
     [ ("deploymentId", Aeson.toJSON deployId.unDeploymentId)
     , ("functionName", Aeson.toJSON fnName)
     ]
   (fns, meta) <- requireDeploymentReady deployId
-  vf <- requireFunction fns fnName
+  vf <- requireFunction vis meta fns fnName
   let fn = vf.fnImpl
   -- Find the source file from metadata
   let sourceFile = case [fs.fsSourceFile | fs <- meta.metaFunctions, fs.fsName == fn.name] of
@@ -222,30 +228,27 @@ getFunctionHandler deployId fnName = do
     , fsReturnType = fn.returnType
     , fsReturnSchema = fn.returnSchema
     , fsSection = Nothing
-    , fsIsDeontic = fn.isDeontic
     , fsSourceFile = sourceFile
     }
 
 -- | POST /deployments/{id}/functions/{fn}/evaluation
 evalFunctionHandler
-  :: DeploymentId
+  :: Visibility
+  -> DeploymentId
   -> Text
   -> Maybe Text       -- X-L4-Trace header
   -> Maybe TraceLevel -- ?trace= query param
   -> Maybe Bool       -- ?graphviz= query param
   -> FnArguments
   -> AppM (EvalResponse SimpleResponse)
-evalFunctionHandler deployId fnName mTraceHeader mTraceParam mGraphViz fnArgs = do
+evalFunctionHandler vis deployId fnName mTraceHeader mTraceParam mGraphViz fnArgs = do
   logger <- asks (.logger)
   liftIO $ logInfo logger "Function evaluated"
     [ ("deploymentId", Aeson.toJSON deployId.unDeploymentId)
     , ("functionName", Aeson.toJSON fnName)
     ]
-  (fns, _meta) <- requireDeploymentReady deployId
-  vf <- requireFunction fns fnName
-
-  -- Does this function return a DEONTIC? (its type, not its parameters' names)
-  let isDeontic = isDeonticFunction vf
+  (fns, meta) <- requireDeploymentReady deployId
+  vf <- requireFunction vis meta fns fnName
 
   -- Build reverse mapping so REST API accepts both hyphenated and spaced field names
   let reverseMap = buildPropertyReverseMap vf.fnImpl.parameters
@@ -253,35 +256,23 @@ evalFunctionHandler deployId fnName mTraceHeader mTraceParam mGraphViz fnArgs = 
       remappedArgs = remapArguments reverseMap rawArgs
       presumption = Maybe.fromMaybe PresumeSoft fnArgs.presumption
 
-  (result, allocBytes) <- case (isDeontic, fnArgs.startTime, fnArgs.events) of
-    -- Non-deontic function: reject deontic params
-    (False, Just _, _) ->
-      throwError err400 { errBody = jsonError noTraceForOtherFunctions }
-    (False, _, Just _) ->
-      throwError err400 { errBody = jsonError noTraceForOtherFunctions }
-    -- Non-deontic function: existing path
-    (False, Nothing, Nothing) ->
-      runEvaluatorFor vf fnArgs.fnEvalBackend remappedArgs Nothing mTraceHeader mTraceParam mGraphViz presumption
-    -- Deontic function: require both startTime and events, then replay them
-    (True, mStart, mEvents) -> case requireTrace mStart mEvents of
-      Left msg -> throwError err400 { errBody = jsonError msg }
-      Right (st, evts) ->
-        runDeonticEvaluatorFor vf remappedArgs st evts
-          mTraceHeader mTraceParam mGraphViz presumption
+  (result, allocBytes) <-
+    runEvaluatorFor vf fnArgs.fnEvalBackend remappedArgs Nothing mTraceHeader mTraceParam mGraphViz presumption
   case result of
     SimpleError _ -> throwEvalError allocBytes result
     _ -> pure $ addHeader allocBytes result
 
 -- | POST /deployments/{id}/functions/{fn}/evaluation/batch
 batchFunctionHandler
-  :: DeploymentId
+  :: Visibility
+  -> DeploymentId
   -> Text
   -> Maybe Text       -- X-L4-Trace header
   -> Maybe TraceLevel -- ?trace= query param
   -> Maybe Bool       -- ?graphviz= query param
   -> BatchRequest
   -> AppM (EvalResponse BatchResponse)
-batchFunctionHandler deployId fnName mTraceHeader mTraceParam mGraphViz batchArgs = do
+batchFunctionHandler vis deployId fnName mTraceHeader mTraceParam mGraphViz batchArgs = do
   logger <- asks (.logger)
   liftIO $ logInfo logger "Batch evaluated"
     [ ("deploymentId", Aeson.toJSON deployId.unDeploymentId)
@@ -289,8 +280,8 @@ batchFunctionHandler deployId fnName mTraceHeader mTraceParam mGraphViz batchArg
     ]
   let traceLevel = determineTraceLevel mTraceHeader mTraceParam
       includeGraphViz = traceLevel == TraceFull && Maybe.fromMaybe False mGraphViz
-  (fns, _meta) <- requireDeploymentReady deployId
-  vf <- requireFunction fns fnName
+  (fns, meta) <- requireDeploymentReady deployId
+  vf <- requireFunction vis meta fns fnName
 
   -- Capture the environment before going concurrent
   env <- ask
@@ -330,20 +321,12 @@ batchFunctionHandler deployId fnName mTraceHeader mTraceParam mGraphViz batchArg
     bracket_ (waitQSem local) (signalQSem local) $
     bracket_ (waitQSem env.batchSlots.shared) (signalQSem env.batchSlots.shared) do
       let presumption' = Maybe.fromMaybe PresumeSoft batchArgs.presumption
-          -- a startTime or events that is not an input is not passed on: a
-          -- non-null one is refused below, and a null one is a field left out
           args = remapArguments reverseMap
-            [ (k, Just v)
-            | (k, v) <- Map.toList inputCase.attributes
-            , not (isStrayTraceField vf.fnImpl.parameters k) ]
+            [ (k, Just v) | (k, v) <- Map.toList inputCase.attributes ]
       -- An exception the case raises by itself is that case's error. It must not
       -- escape 'forConcurrently', which would fail the whole batch.
       r <- trySynchronous $ runAppM env $
-        if isDeonticFunction vf
-          then runDeonticBatchCase vf reverseMap inputCase.attributes traceLevel includeGraphViz presumption'
-          else case strayTraceOfCase vf inputCase.attributes of
-            Just refusal -> pure $ Right (SimpleError (InterpreterError refusal), 0)
-            Nothing -> runEvaluatorForDirectLimited False vf Nothing args outputFilter traceLevel includeGraphViz presumption'
+        runEvaluatorForDirectLimited False vf Nothing args outputFilter traceLevel includeGraphViz presumption'
       case r of
         Left e -> do
           logError env.logger "Batch case raised an exception"
@@ -420,15 +403,15 @@ batchFunctionHandler deployId fnName mTraceHeader mTraceParam mGraphViz batchArg
 -- would be computed while Warp sends the response, and by then Warp's own
 -- connection timeout (30 s) is running again: a plan that took longer was cut
 -- off at 30 to 60 s, the connection closed with no status and no error.
-queryPlanHandler' :: DeploymentId -> Text -> FnArguments -> AppM QueryPlanResponse
-queryPlanHandler' deployId fnName fnArgs = do
+queryPlanHandler' :: Visibility -> DeploymentId -> Text -> FnArguments -> AppM QueryPlanResponse
+queryPlanHandler' vis deployId fnName fnArgs = do
   logger <- asks (.logger)
   liftIO $ logInfo logger "Query plan generated"
     [ ("deploymentId", Aeson.toJSON deployId.unDeploymentId)
     , ("functionName", Aeson.toJSON fnName)
     ]
-  (fns, _meta) <- requireDeploymentReady deployId
-  vf <- requireFunction fns fnName
+  (fns, meta) <- requireDeploymentReady deployId
+  vf <- requireFunction vis meta fns fnName
   cached <- requireDecisionQueryCache deployId fnName vf
   withinEvalTimeout $ do
     let plan = queryPlan fnName cached fnArgs
@@ -482,15 +465,15 @@ queryPlanHandler' deployId fnName fnArgs = do
 -- reconciliation in 'buildDecisionQueryCacheFromCompiled' only names them under
 -- the function name this deployment serves. 'IntegrationSpec' pins it, including
 -- the end-to-end claim that such a binding moves @determined@.
-ladderHandler :: DeploymentId -> Text -> AppM VizExpr.RenderAsLadderInfo
-ladderHandler deployId fnName = do
+ladderHandler :: Visibility -> DeploymentId -> Text -> AppM VizExpr.RenderAsLadderInfo
+ladderHandler vis deployId fnName = do
   logger <- asks (.logger)
   liftIO $ logInfo logger "Ladder retrieved"
     [ ("deploymentId", Aeson.toJSON deployId.unDeploymentId)
     , ("functionName", Aeson.toJSON fnName)
     ]
-  (fns, _meta) <- requireDeploymentReady deployId
-  vf <- requireFunction fns fnName
+  (fns, meta) <- requireDeploymentReady deployId
+  vf <- requireFunction vis meta fns fnName
   cached <- requireDecisionQueryCache deployId fnName vf
   pure cached.ladderInfo
 
@@ -575,15 +558,15 @@ storeDecisionQueryCache deployId fnName cache = do
 -- ----------------------------------------------------------------------------
 
 -- | GET /deployments/{id}/functions/{fn}/state-graphs
-listStateGraphsHandler :: DeploymentId -> Text -> AppM StateGraphListResponse
-listStateGraphsHandler deployId fnName = do
+listStateGraphsHandler :: Visibility -> DeploymentId -> Text -> AppM StateGraphListResponse
+listStateGraphsHandler vis deployId fnName = do
   logger <- asks (.logger)
   liftIO $ logInfo logger "State graphs listed"
     [ ("deploymentId", Aeson.toJSON deployId.unDeploymentId)
     , ("functionName", Aeson.toJSON fnName)
     ]
-  (fns, _meta) <- requireDeploymentReady deployId
-  vf <- requireFunction fns fnName
+  (fns, meta) <- requireDeploymentReady deployId
+  vf <- requireFunction vis meta fns fnName
   case vf.fnCompiled of
     Nothing -> throwError err404 { errBody = jsonError "No compiled module found for function" }
     Just compiled -> do
@@ -593,16 +576,16 @@ listStateGraphsHandler deployId fnName = do
         }
 
 -- | GET /deployments/{id}/functions/{fn}/state-graphs/{graphName}
-getStateGraphDotHandler :: DeploymentId -> Text -> Text -> AppM Text
-getStateGraphDotHandler deployId fnName graphName = do
+getStateGraphDotHandler :: Visibility -> DeploymentId -> Text -> Text -> AppM Text
+getStateGraphDotHandler vis deployId fnName graphName = do
   logger <- asks (.logger)
   liftIO $ logInfo logger "State graph retrieved"
     [ ("deploymentId", Aeson.toJSON deployId.unDeploymentId)
     , ("functionName", Aeson.toJSON fnName)
     , ("graphName", Aeson.toJSON graphName)
     ]
-  (fns, _meta) <- requireDeploymentReady deployId
-  vf <- requireFunction fns fnName
+  (fns, meta) <- requireDeploymentReady deployId
+  vf <- requireFunction vis meta fns fnName
   case vf.fnCompiled of
     Nothing -> throwError err404 { errBody = jsonError "No compiled module found for function" }
     Just compiled -> do
@@ -717,77 +700,10 @@ runEvaluatorForDirectLimited keepReasoning vf engine args outputFilter traceLeve
         Left err -> (SimpleError err, allocBytes)
         Right r -> (SimpleResponse r, allocBytes)
 
--- | Run deontic evaluation with EVALTRACE: @/evaluation@'s half of the shared
--- path ('runDeonticLimited'), which reports a limit hit as a 500.
-runDeonticEvaluatorFor
-  :: ValidatedFunction
-  -> [(Text, Maybe FnLiteral)]
-  -> Scientific       -- ^ Start time
-  -> [TraceEvent]     -- ^ Events
-  -> Maybe Text       -- X-L4-Trace header
-  -> Maybe TraceLevel -- ?trace= query param
-  -> Maybe Bool       -- ?graphviz= query param
-  -> Presumption
-  -> AppM (SimpleResponse, Int64)
-runDeonticEvaluatorFor vf args startTime events mTraceHeader mTraceParam mGraphViz presumption = do
-  let traceLevel = determineTraceLevel mTraceHeader mTraceParam
-      includeGraphViz = traceLevel == TraceFull && Maybe.fromMaybe False mGraphViz
-
-  when (Maybe.isNothing vf.fnCompiled) $
-    throwError err500 { errBody = jsonError noDeonticModule }
-
-  cfg <- asks (.options)
-  limited <- liftIO $ runDeonticLimited cfg vf args startTime events traceLevel includeGraphViz presumption True
-  case limited of
-    Left _ -> resourceLimitExceeded
-    Right (Left err, allocBytes) -> pure (SimpleError err, allocBytes)
-    Right (Right r, allocBytes) -> pure (SimpleResponse r, allocBytes)
-
--- | One case of a batch for a DEONTIC function: the case carries its own
--- @startTime@ and @events@ among its attributes, and the rest are the inputs.
--- A case without them is an errored case, with the refusal @/evaluation@ gives.
---
--- The trace is read from the attributes as the case arrived, before the inputs'
--- names are mapped back to the rule's: @/evaluation@ does not map the events'
--- names either, so a party that is a record reads the same in both.
--- Like any batch case, it does not write the reasoning tree, and drops it before
--- the limits force the outcome ('runDeonticLimited').
-runDeonticBatchCase
-  :: ValidatedFunction
-  -> Map Text Text
-  -> Map Text FnLiteral
-  -> TraceLevel
-  -> Bool
-  -> Presumption
-  -> AppM (Either (LimitHit, Int64) (SimpleResponse, Int64))
-runDeonticBatchCase vf reverseMap attributes traceLevel includeGraphViz presumption =
-  case traceFromJSON (Aeson.toJSON <$> Map.lookup "startTime" attributes) (Aeson.toJSON <$> Map.lookup "events" attributes) of
-    Left msg -> pure $ Right (SimpleError (InterpreterError msg), 0)
-    Right (startTime, events) -> do
-      cfg <- asks (.options)
-      let inputs = remapArguments reverseMap
-            [ (k, Just v) | (k, v) <- Map.toList attributes, k `notElem` ["startTime", "events"] ]
-      limited <- liftIO $ runDeonticLimited cfg vf inputs startTime events traceLevel includeGraphViz presumption False
-      pure $ limited <&> \(evaluationResult, allocBytes) -> case evaluationResult of
-        Left err -> (SimpleError err, allocBytes)
-        Right r -> (SimpleResponse r, allocBytes)
-
 -- | What a batch case says when evaluating it raised an exception of its own.
 -- The exception is in the service log; it is not the client's to read.
 batchCaseFailed :: Text
 batchCaseFailed = "This case could not be evaluated: the service failed on it. The other cases are answered."
-
--- | A batch case for a function that is not DEONTIC, with a trace among its
--- attributes: a @startTime@ or @events@ that is not one of the function's
--- inputs, and is not @null@. The case is an errored case with the refusal
--- @/evaluation@ gives for the same request, and the cases beside it are
--- answered. A function that declares inputs of those names reads them as inputs.
-strayTraceOfCase :: ValidatedFunction -> Map Text FnLiteral -> Maybe Text
-strayTraceOfCase vf attributes
-  | or [ isStrayTraceField vf.fnImpl.parameters k && Aeson.toJSON v /= Aeson.Null
-       | (k, v) <- Map.toList attributes ] = Just noTraceForOtherFunctions
-  | otherwise = Nothing
-
 -- | Run an AppM action in IO with a given environment.
 runAppM :: AppEnv -> AppM a -> IO (Either ServerError a)
 runAppM env action = runHandler $ runReaderT action env

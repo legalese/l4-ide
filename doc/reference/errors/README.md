@@ -37,7 +37,9 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [Module not found](#module-not-found)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
+- [A folder in front of a module name](#import-folder-ignored)
 - [Import cycle](#import-cycle)
+- [An imported module has errors](#import-module-has-errors)
 
 **Definitions and clauses**
 
@@ -50,6 +52,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Unknown annotation](#unknown-annotation)
 - [Malformed annotation](#malformed-annotation)
 - [Infinite loop detected](#infinite-loop-detected)
+- [It took more than so many steps](#it-took-more-than-so-many-steps)
+- [Not evaluated because the run stopped](#not-evaluated-because-the-run-stopped)
 
 **Assumed terms and refusals**
 
@@ -66,12 +70,17 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Regulative rules**
 
 - [#EVAL shows the rule instead of an outcome](#eval-shows-the-rule-instead-of-an-outcome)
+- [A rule that starts itself again](#a-rule-that-starts-itself-again)
+- [A LEST that can never be reached](#a-lest-that-can-never-be-reached)
+- [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
+- [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
 
 **Export**
 
 - [An @export input that is a rule, not a value](#an-export-input-that-is-a-rule-not-a-value)
 - [An @export of clauses with no GIVEN](#an-export-of-clauses-with-no-given)
-- [An @export that takes or returns an EVENT](#an-export-that-takes-or-returns-an-event)
+- [An @export with an input or result that cannot be sent yet](#an-export-with-an-input-or-result-that-cannot-be-sent-yet)
+- [An @export with an input that has no written type](#an-export-with-an-input-that-has-no-written-type)
 
 ---
 
@@ -146,7 +155,7 @@ BRANCH takes the first condition that is TRUE, and OTHERWISE covers the rest. Se
 
 Which rule a `HENCE` or `LEST` belongs to is decided by its column (see [Which rule a HENCE or LEST belongs to](../regulative/consequences.md#which-rule-a-hence-or-lest-belongs-to)).
 When that rule already has one, L4 refuses it rather than give it to another rule.
-The message names the rule and says why the keyword is that rule's: it lines up with the rule's clauses, or it is right of the clauses of the rule that one is nested in.
+The message names the rule and says why the keyword is that rule's: it lines up with the rule's clauses, it is right of the clauses of the rule that one is nested in, or it is on the rule's first line.
 
 ```l4
 DECLARE Party IS ONE OF Seller, Buyer
@@ -177,6 +186,7 @@ If it is the Seller's, do that:
 ```
 
 A second `HENCE` is refused the same way, and so is a `HENCE` written after the rule's `LEST`, with `It comes after that rule's LEST. Write HENCE before LEST.`
+When what follows that `HENCE` is not in brackets, the message adds `If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST.`, because a rule written after the `HENCE`, moved before the `LEST` without brackets, can take the `LEST` itself.
 
 ---
 
@@ -665,7 +675,7 @@ When the only near match is the file you are in, as for `IMPORT foo` written in 
 
 **How to fix it:**
 
-- Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored.
+- Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored, with a warning ([A folder in front of a module name](#import-folder-ignored)).
 - Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`. A file that checked on a Mac or a Windows computer before this rule may stop checking there now; it already failed on Linux, in the web playground and on Legalese Cloud.
 - Put your own module in the project's root folder or beside the file that imports it.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
@@ -702,6 +712,34 @@ When the file passed over is the file the `IMPORT` is in, as for `Math.l4` that 
 
 ---
 
+<a id="import-folder-ignored"></a>
+
+### A folder in front of a module name
+
+**Warning:**
+
+```
+This IMPORT is read as `helpers`: L4 ignores the folder `rules` in front of the module name, and looks for `helpers` where it looks for any module.
+Importing from a folder is not built yet.
+Write the IMPORT with the module name alone, `helpers`, and keep `helpers.l4` in the project's root folder or beside the importing file.
+```
+
+An `IMPORT` takes a module name, not a path, so ``IMPORT `rules/helpers` `` drops the folder `rules` and looks for a module named `helpers`, in the same places as `IMPORT helpers` would.
+If there is a `helpers.l4` beside the importing file or in the project's root folder, that is the one used, even when another `helpers.l4` is in `rules/`.
+If no module of that name is found, the [Module not found](#import-module-not-found) error follows, naming `helpers`.
+This is a warning: a project that keeps all its modules in one folder still checks and runs as it did before the warning existed.
+
+Importing from a folder is not built; [smucclaw/l4-ide#1036](https://github.com/smucclaw/l4-ide/issues/1036) tracks it.
+Only a folder is reported: a name written with its extension, ``IMPORT `helpers.l4` ``, is also read as `helpers`, and gets no warning.
+The web playground does not give this warning.
+
+**How to fix it:**
+
+- Write the `IMPORT` with the module name alone: `IMPORT helpers`.
+- Keep the module in the project's root folder or beside the file that imports it.
+
+---
+
 <a id="import-cycle"></a>
 
 <a id="import-self-import"></a>
@@ -711,8 +749,59 @@ When the file passed over is the file the `IMPORT` is in, as for `Math.l4` that 
 **Error:** `This IMPORT makes a ring of imports: a.l4 -> b.l4 -> a.l4.` or `A file cannot import itself.`
 
 Files import each other in a ring, directly or through other files. L4 checks the files a file imports before the file itself, so a ring can never be checked. The error is on the `IMPORT` that closes the ring. Files that import a file in the ring get an error on that `IMPORT` too.
+Nothing in a file on the ring, or in a file that imports one, is evaluated, as for [an imported module with errors](#import-module-has-errors).
 
 **How to fix it:** move what both files need into a new file that both import, or remove an `IMPORT` the file doesn't use.
+
+---
+
+<a id="import-module-has-errors"></a>
+
+### An imported module has errors
+
+**Error:** `The imported module lib has errors (line 3: The second input of PLUS is expected to be of type)`, or `The imported module mid imports a module with errors.`, or `The imported module lib could not be checked; see the errors in it.`
+
+The error is on an `IMPORT` line, and it points at an error in the module that line imports, or in one that module imports.
+That error is reported in the module that has it too, on its own line, and that is where you fix it.
+
+- The first form quotes the first line of the module's first error, and says which line of the module it is on.
+  When there is no line to quote, it stops at `The imported module lib has errors`.
+- The second form means that the module you import is fine itself, but a module it imports, directly or not, has errors.
+  Follow the `IMPORT` lines down until you reach the module with the error.
+- The third form means that the module could not be read as L4 at all, usually because it does not parse.
+
+**While this error is on an `IMPORT` in a file, nothing in the file is evaluated.**
+Its `#EVAL`, `#ASSERT` and `#TRACE` lines do not run, even a line that uses nothing from the broken module, such as `#EVAL 1 PLUS 1`.
+The same holds for every file that imports this one, directly or not, since its `IMPORT` gets the second form of the error.
+
+- `l4 run` prints the errors and no results, and exits with status 1.
+  `l4 check` fails as before.
+- `l4 trace` says that evaluation failed.
+  `l4 lts`, `l4 explore`, `l4 prove`, `l4 coverage` and `l4 batch` refuse the file, as they refuse a file that does not type-check, and print the errors.
+- The editor shows the errors and no new results for the file.
+  A results panel that was open keeps the last results it had, as it does while a file has an error of its own.
+  A decision graph of a rule in the file can still be drawn.
+  Where the rule calls another rule, answering the graph's questions makes it say that evaluation failed: `A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.`
+- The REPL names the module when it loads the file, and again for each line you ask it to evaluate: ``This file imports `lib`, which has errors, so nothing is evaluated; `l4 check` on the file shows the errors.``
+- A module that `:import` added in the REPL stops every line in the same way, and the REPL says so: `` `:import` added `lib`, which has errors, so nothing is evaluated; `:imports` lists what `:import` added, and `:reset` removes it. ``
+
+What this does not cover:
+
+- An `IMPORT` that finds no module gets a different error, [Module not found](#import-module-not-found), and it does not stop evaluation.
+  The rest of that file is still evaluated, and so is a file that imports it.
+- `l4 export`, in every format, `l4 verify` and `l4 state-graph` still write their output over a module whose import has errors.
+  The error does not make them fail: each exits with status 0 on a file it can convert, as it does when the import is clean.
+  `l4 export` and `l4 verify` print the error, and `l4 state-graph` does not.
+  The test that comes from each `#EVAL` or `#ASSERT` in the Catala output then has no expected value, and `l4 export catala` says that L4 produced no value for it.
+- A bundle posted straight to a jl4-service you run yourself, as a zip of files sent to its `/deployments` endpoint, is still evaluated in one case.
+  When the only errors in a module its file imports are names that module reads and never declares, which the service takes as inputs, the service accepts the bundle and evaluates its functions: one that reads nothing from that module answers as usual, and one that reads a name from it answers `Internal error: ... is not in scope.`
+  `l4 deploy` and `l4 redeploy`, with or without `--server`, refuse such a file before they upload anything, as [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md#deploy-update-list-remove) says of `l4 deploy`, and the editor's **Deploy** stays off for it, as [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md#step-3-deploy) says.
+
+Older versions of L4 evaluated the file without the broken module, and every line that used a name from it answered with an internal error, on four lines: `Internal error:`, the name, `is not in scope.`, and `Please report this as a bug.`
+If you see that beside this error, it is not a bug in your file: the error to read is the one in the imported module.
+
+**How to fix it:** fix the error in the imported module.
+The file's `#EVAL` lines run again once every module it imports, directly or not, checks.
 
 ---
 
@@ -811,8 +900,11 @@ A rule whose words come first, `` `tax on` x `item costing` y ``, written as cla
 **What is not refused:** a line whose `GIVEN` names an input where the rule has its word is an ordinary rule, however much it looks like the mixfix one.
 Beside ``a `plus` b``, a rule `total plus y` with the `GIVEN` `plus` and `y` is a rule called `total` that takes two inputs, and so is ``decision `is eligible` `` when `` `is eligible` `` is one of its `GIVEN` inputs; the same goes for the clauses `DECIDE fee costs 0 IS 0` and `DECIDE fee costs n IS n` when the `GIVEN` names `costs`.
 The definition lines are left alone, and the rules they define are called as usual, `total 3 4`.
-A use of the word inside another rule is still read as a use of the mixfix rule: with ``a `plus` b`` in the file, the body `total plus y` of a rule whose inputs are `plus` and `y` is read as ``total `plus` y``, and fails to check ("The first input of function `plus` is expected to be of type NUMBER but is here of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER").
-Give that input another name, and the body means what it says.
+Inside the body of a rule, a name that is one of the rule's own `GIVEN` inputs is that input, and not the word of a mixfix rule: with ``a `plus` b`` in the file, the body `total plus y` of a rule whose inputs are `plus` and `y` is `total` applied to those two inputs, and so is the body of each of its clauses.
+The same holds for the call `` `inc` `the day` `` in a rule whose input is called `` `the day` `` when the file has a rule ``the day n `days before` s``, with or without a `§` around it ([Functions: mixfix functions](../functions/README.md#mixfix-functions)).
+It does not hold for a name bound in another way (the `GIVEN` of a section, a `LET`, the parameter of a `GIVEN ... YIELD` function, a variable in a `CONSIDER` pattern): that name is still read as the word of the mixfix rule, and a call with it fails to check (for a section's `GIVEN`, a `LET` or a `CONSIDER` pattern, with "You are giving 1 input to ... but it is not a function").
+Give such a name another name, and the body means what it says.
+The other side of the same rule: in a rule that has an input called `plus`, the text ``1 `plus` 2`` is not a call of ``a `plus` b``, and is refused ("unexpected `plus`"); call the rule from one that has no input of that name.
 
 ---
 
@@ -1149,8 +1241,8 @@ x MEANS x + 1
 To find `x`, L4 needs `x + 1`, which needs `x` again. L4 notices this for a value defined in terms of itself and stops with this error.
 
 A function that calls itself with new inputs, and never reaches a case that stops, is not caught as a loop.
-If each call waits for the next one's answer, as in `1 + f (n + 1)`, L4 stops a million calls deep with `Stack overflow: Recursion depth of 1000000 exceeded.` (set `JL4_MAX_FRAME_DEPTH` to change the limit).
-If the call is the last thing the function does, as in `f n MEANS f (n + 1)`, its `#EVAL` never answers.
+If each call waits for the next one's answer, as in `1 + f (n + 1)`, L4 stops a million calls deep with `Stack overflow: Recursion depth of 1000000 exceeded.` (set `JL4_MAX_FRAME_DEPTH` to change the limit); in a line that collects a trace, such as an `#EVALTRACE`, the step count stops it sooner, at 100,000 steps.
+If the call is the last thing the function does, as in `f n MEANS f (n + 1)`, it is caught differently: see [It took more than so many steps](#it-took-more-than-so-many-steps).
 
 **How to fix it:** If you meant recursion, give it a case that stops:
 
@@ -1165,6 +1257,50 @@ factorial n MEANS
 ```
 
 If you did not, you probably meant another name on the right-hand side.
+
+---
+
+<a id="eval-too-many-steps"></a>
+
+### It took more than so many steps
+
+**Error:** `I stopped evaluating: it took more than 10000000 steps, counting each function applied and each contract handed the events.`, then `The last step was in`, the name of the function or rule, and its place in your file; when that place is in a file yours imports, such as the prelude, the message gives the place alone (`the definition at`). In `l4 batch` the place is in the copy of your file that L4 lays out for each row (`myfile.l4.batch2.l4`), so its line numbers are not your file's.
+
+```l4
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+countDown n MEANS
+    IF n EQUALS 0 THEN 0
+    ELSE countDown (n - 2)
+
+#EVAL countDown 5
+```
+
+`countDown` stops when `n` is 0, but counting down by 2 from 5 goes 3, 1, -1, and never meets 0. Each call starts afresh rather than waiting on the one before, so L4 cannot see a loop the way it does for [Infinite loop detected](#infinite-loop-detected); it counts instead. One `#EVAL`, `#ASSERT` or `#TRACE` may take at most 10,000,000 steps, and past that it stops with this error. A step is a function written in L4 being applied, or a contract (an obligation, an `EVERY`, a `RAND` or `ROR`, a `FULFILLED` or a breach) being handed the events to check, so a `HENCE` or `LEST` that leads back to itself counts too, even when it applies no function.
+
+The count is of steps, not of time, so the same file stops at the same place on every computer. Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. Every `l4` command that works out values counts, and so do the REPL and the editor; the commands and the REPL take `--max-steps N` to set the limit to N, and `--max-steps none` to remove it.
+
+Working out a recorded value for the `Ledger:` block, after the line has its answer, is not counted: it has a limit of its own, and a value that goes past it shows `<could not be evaluated: showing this value took more than … steps>` in its place.
+
+The count limits how long a line runs, not how much memory it uses. A function that passes along a value it never looks at, such as `countUp n MEANS countUp (n + 1)`, where nothing reads `n`, keeps every one of those values, and can run out of memory long before it reaches the limit. The `--max-eval-memory-mb` option of `l4 run` stops it sooner: see [Stopping a line that runs too long](../../tutorials/getting-started/l4-cli.md#stopping-a-line-that-runs-too-long).
+
+An `#EVALTRACE`, and a `:trace` or `:traceascii` line in the REPL, keeps a record of every step for its trace, so it may take at most 100,000 steps: `#EVALTRACE countDown 5` stops at `more than 100000 steps`, and its message adds `This one collects a trace, which keeps a record of every step, so it has a lower limit than the 10000000 steps of one that collects none.` `--max-steps N` sets both limits to N.
+
+**How to fix it:** Make sure the function reaches its stopping case from every input: test with `AT MOST 0` rather than `EQUALS 0` when the input can step past 0. If the function does stop, but only after more than 10,000,000 steps (100,000 for one that collects a trace), the work is too big for one evaluation: split it into smaller questions, or raise the limit with `--max-steps`.
+
+---
+
+<a id="eval-not-evaluated"></a>
+<a id="eval-over-time-limit"></a>
+<a id="eval-over-memory-limit"></a>
+
+### Not evaluated because the run stopped
+
+**Error:** `I did not evaluate this: the run stopped at`, the place of an earlier line, and the limit it went over: `took longer than 10 seconds (--eval-timeout)` or `allocated more than 500 MB (--max-eval-memory-mb)`.
+
+You asked `l4 run` or `l4 batch` for a time or memory limit, and an earlier `#EVAL`, `#ASSERT` or `#TRACE` went over it. That line says `I stopped the run`, and every line after it carries this message instead of an answer: none of them was worked out, so none of them is wrong. The earlier line can be in a file this one imports: L4 works out an imported file's lines too, though `l4 run` prints only this file's. When no line of this file says so, `l4 run` says on its error output where the run stopped. `l4 batch` stops at that row, even with `--continue-on-error`, and says on its error output which row it was and where the run stopped; an imported file's own line is worked out with every row, so it stops the batch at row 1.
+
+**How to fix it:** Fix the line that stopped the run, or give it a larger limit; see [Stopping a line that runs too long](../../tutorials/getting-started/l4-cli.md#stopping-a-line-that-runs-too-long).
 
 ---
 
@@ -1196,7 +1332,21 @@ REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
 The manual explains the move: doc/reference/types/ASSUME.md.
 ```
 
-`l4 check` and `l4 run` print it under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
+When the `ASSUME` carries a `TYPICALLY`, the suggested `GIVEN` line carries it across, and the message adds a paragraph after that line, because a `GIVEN` uses the default and an `ASSUME` does not:
+
+```
+This one carries TYPICALLY 0.2. As an ASSUME the default is checked
+and kept, but a run never takes it as the fact's value. The GIVEN above
+carries it across, and on a GIVEN it counts, so a case that leaves the
+fact out takes 0.2, where today the file supplies no value for it.
+That can change an answer, so this is more than a respelling. To keep
+what the file does now, write the GIVEN without the TYPICALLY.
+```
+
+A head with inputs (`ASSUME f x IS A NUMBER TYPICALLY 5`) is the exception.
+Its suggested `GIVEN` is of function type, which cannot take a default for the result, so the line leaves the `TYPICALLY` off and the message adds nothing.
+
+`l4 check` and `l4 run` print the warning under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
 
 **What you wrote:**
 
@@ -1208,7 +1358,7 @@ DECIDE `is adult` IF age >= 18
 
 **What went wrong:** Nothing is broken. The file still checks, runs and exports exactly as it did, and it will until the keyword is removed. `ASSUME` was one keyword doing four unrelated jobs, three of which the warning can tell apart from the shape of the declaration alone ([ASSUME](../types/ASSUME.md) has the table). The warning reads that shape and names the spelling that replaces it:
 
-- _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it carries a `TYPICALLY` default across, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe to take: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
+- _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it carries a `TYPICALLY` default across, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe for an export: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. It is not always a respelling. When the `ASSUME` carries a `TYPICALLY`, the `GIVEN` takes that default, which the `ASSUME` never did: a rule that needed the fact stops on it as an assumed term, and with the `GIVEN` it works out the default's value, and `l4 batch` and the decision service stop asking for the fact ([`TYPICALLY`](../types/TYPICALLY.md#on-an-assume-checked-and-recorded-not-used)). Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
 - _A kind of thing with no stated parts_ (`ASSUME Person IS A TYPE`): a [`DECLARE Person`](../types/DECLARE.md#opaque-types) with nothing after the name — what the DECLARE page calls an **"opaque type"**, a type that is named but not described. That message ends "The manual explains the move: doc/reference/types/DECLARE.md, under Opaque Types".
 - _A name that could be of any type_ (`GIVEN a IS A TYPE` followed by `ASSUME gap IS AN a`, with no inputs): no value can ever be supplied for it, so that message offers [`REFUSE`](../control-flow/REFUSE.md) alone and ends "The manual explains the move: doc/reference/control-flow/REFUSE.md." An `ASSUME` with no type written at all (`ASSUME w`) is a different case: the message asks you to write the type in, on a `GIVEN` line with a `<type>` hole.
 
@@ -1422,6 +1572,106 @@ GIVETH A DEONTIC Party Action
 
 This gives `FULFILLED`. See [Regulative rules](../regulative/README.md) and [EVENT](../regulative/EVENT.md).
 
+### A rule that starts itself again
+
+**Warning:** one of
+
+- `` `reminder` can start itself again: a HENCE or LEST in it leads back to `reminder`. I could not check that this comes to an end, because ... ``
+- `` `pay at once` starts itself again with no time passing: ... ``
+- `` `chaser` starts 2 copies of itself at once: its LEST joins them with RAND. ``
+- ``@ends-because is above `late fee`, but I find no way for `late fee` to lead back to itself, so I see nothing for the mark to explain.``
+
+A rule whose `HENCE` or `LEST` leads back to itself, directly or through other rules, has to come to an end when it is run over a list of events: each new copy of the duty has to wait, for an event or for some time to pass.
+The first three warnings say that L4 cannot see that it waits, that it can see it does not, or that it can see the number of copies open grows each time round.
+The fourth says that an `@ends-because`, the mark that answers the first warning, is above a rule L4 finds no way back to itself from, so L4 sees nothing for it to explain.
+
+**How to fix it:** see [Rules that start themselves again](../regulative/rules-that-start-themselves-again.md), which takes each warning in turn, says when `@ends-because` is the answer, and says when it is not.
+
+<a id="lint-lest-without-deadline"></a>
+
+### A LEST that can never be reached
+
+**Warning:** `This LEST can never be reached, because the rule has no deadline.`
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF payRent, refund
+
+GIVETH A DEONTIC Party Action
+`the rent` MEANS
+    PARTY Tenant
+    MUST  payRent
+    LEST  PARTY Landlord MUST refund WITHIN 10
+```
+
+After `MUST`, `DO` or `MAY`, the `LEST` is what follows when the deadline passes without the action.
+This rule has no `WITHIN` and no `BEFORE`, so it has no deadline: it waits for the rent however long it takes, and time alone never takes it to its `LEST`.
+A `#TRACE` that waits a million time units still ends with the rent owed and no refund.
+A forgotten `WITHIN` is the usual cause.
+
+An `AFTER` with no `WITHIN` draws the warning too: it says when the action may begin, not when it is due.
+Under `EVERY`, a `WITHIN` on the `ONCE` or `UPON EACH` line is a deadline, so a rule with one there is not warned about.
+A `MUST NOT` (or `SHANT`) is never warned about: its `LEST` follows the forbidden act, deadline or not.
+
+**How to fix it:** add a `WITHIN` (or a `BEFORE`) to say by when the action is due, or, for a `MAY`, when the permission ends.
+If nothing should follow, remove the `LEST`.
+See [Deadlines and consequences](../regulative/consequences.md#hence-and-lest) for when a `LEST` is taken.
+
+---
+
+<a id="eval-too-many-open-obligations"></a>
+
+### More obligations were open at once than the limit
+
+**Error:** `I stopped evaluating: more than 10000 obligations were open at once.`, then `The last one was armed in`, the name of the rule, and its place in your file; when that place is in a file yours imports, the message gives the place alone (`the definition at`). In `l4 batch` the place is in the copy of your file that L4 lays out for each row (`myfile.l4.batch2.l4`), so its line numbers are not your file's.
+
+```l4
+DECLARE Person IS ONE OF Alice, Carol
+DECLARE Action IS ONE OF deliver, smoke
+
+w1 MEANS PARTY Carol MUST deliver WITHIN 2 LEST (w3 ROR w1)
+w3 MEANS PARTY Alice MAY smoke WITHIN 2 LEST (w1 RAND w3)
+
+#TRACE w1 AT 0 WITH
+  (WAITUNTIL 60)
+```
+
+Each time `w1`'s window closes, its `LEST` starts two obligations, `w3` and a new `w1`, and each of those does the same when its own window closes. What is open doubles every two units of time, so by time 60 it would be in the hundreds of millions. L4 counts the obligations a `#TRACE` or `#EVAL` has started and still holds, including any left waiting when the trace ends, and stops at 10,000. An obligation stops counting once it is handed on to its `HENCE` or `LEST`, once it is broken with no `LEST` to go to, or once the `RAND` or `ROR` it belongs to is decided without it, as when the other side of an `RAND` is broken or the other side of an `ROR` is kept. L4 does not decide an `RAND` or `ROR` while either side is still meeting events, so a side that can no longer matter may count until the trace ends.
+
+A rule that starts itself again in its `HENCE` or `LEST`, as monthly rent does, holds one obligation open at a time, however long its trace, and never comes near the limit. Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. Every `l4` command that works out values counts, and so do the REPL and the editor; the commands and the REPL take `--max-open N` to set the limit to N, and `--max-open none` to remove it.
+
+**How to fix it:** Make sure that the `HENCE` or `LEST` of a rule that leads back to itself names one obligation, not two. If the rule really does mean that obligations multiply, give the trace fewer steps.
+
+---
+
+<a id="eval-too-many-joined-failures"></a>
+
+### More failures were joined into one breach than the limit
+
+**Error:** `I stopped evaluating: a RAND, an ROR or an EVERY would have joined more than 10000 failures into one breach.`, then `The join was in`, the name of the rule, and its place in your file; when that place is in a file yours imports, the message gives the place alone (`the definition at`).
+
+```l4
+DECLARE Actor IS ONE OF P, Q
+DECLARE Action IS ONE OF x, y
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Actor Action
+late n MEANS
+    IF n EQUALS 0
+    THEN BREACH BY P BECAUSE "late"
+    ELSE half RAND half
+    WHERE half MEANS late (n - 1)
+
+#TRACE late 14 AT 0 WITH
+  (WAITUNTIL 5)
+```
+
+A breach names every failure that caused it, and a breach of a `RAND` or an `ROR` names the failures of both sides. Here each `late n` joins `late (n - 1)` with itself, so the list of failures doubles at each level, to 16,384 at `late 14`, every one of them the same failure, and no obligation is ever open. L4 bounds the list one `RAND`, `ROR` or `EVERY` may gather with the same number that bounds the obligations open at once, 10,000, and stops at the join that would go past it.
+
+Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. `--max-open N` sets this limit and the one on obligations open at once together, and `--max-open none` removes both.
+
+**How to fix it:** Joining a breach with itself repeats its failures, so join different obligations instead. If the list really is meant to be that long, raise the limit with `--max-open`.
+
 ---
 
 ## Export
@@ -1527,16 +1777,25 @@ Or remove the `@export`, if the rule is not meant to be published.
 
 <a id="check-export-event-type"></a>
 
-### An @export that takes or returns an EVENT
+<a id="check-export-function-input"></a>
 
-**Error:**
+<a id="check-export-function-result"></a>
+
+<a id="check-export-deontic-type"></a>
+
+<a id="check-export-unsupported-type"></a>
+
+### An @export with an input or result that cannot be sent yet
+
+**Warning:**
 
 ```
-`who acted` is published with @export, but its input `e` has a type that is or contains an EVENT.
-@export does not support an EVENT as an input yet.
+`who acted` cannot be deployed, because its input `e` is an EVENT.
+Take the party, the action and the time as separate inputs, and build the event inside the rule.
 ```
 
-For a result, the second line reads `@export does not support an EVENT as a result yet.`
+The first line names the input, or says "its result", and says what the type is.
+The second line says what to do about it, and is different for each kind of type.
 
 **What you wrote:**
 
@@ -1552,13 +1811,40 @@ GIVETH A Party
   WHEN EVENT p a n THEN p
 ```
 
-**What went wrong:** `@export` publishes a rule as a web endpoint, and a request to it supplies each input as a value written in JSON.
-L4 has no JSON form for an [EVENT](../regulative/EVENT.md), so the input would be published as a bare `object`, and no request could give the rule an event.
-The same goes for a result, and for an `EVENT` inside a `LIST OF` or a `MAYBE OF`, or named through a type that you declared as another name for it.
-So an `@export` of such a rule is an error, reported at the `@export` line.
-The error stops the whole file from checking: `l4 run` and `l4 batch` refuse the file, the `#EVAL`s of its other rules included, and jl4-service will not deploy it, until you remove the `@export` or the `EVENT`.
+**What went wrong:** `@export` publishes a rule as a web endpoint, and a request to it supplies each input as a value written in JSON, and the answer comes back as a value written in JSON.
+That works for a `NUMBER`, a `BOOLEAN`, a `STRING`, a `DATE`, a `TIME`, a `DATETIME`, a `LIST OF` or a `MAYBE` of those, and a type that you declare as a record or as an enumeration of those.
+It does not work yet for these, so an `@export` of a rule that takes or returns one gets a warning at the `@export` line, and the rule is not deployed:
+
+| the input or result is...                                        | the warning says                                                          |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| an [EVENT](../regulative/EVENT.md)                               | `an EVENT`                                                                |
+| a `DEONTIC`, a contract rule                                     | `a DEONTIC, a contract rule`                                              |
+| a `FUNCTION FROM ... TO ...`                                     | `a function`                                                              |
+| a type variable, in a rule that works for any type               | ``of the type variable `...`, so the rule is generic``                    |
+| a type itself, as in `GIVEN a IS A TYPE`                         | `a type, so the rule is generic`                                          |
+| a result with no `GIVETH`, whose type L4 cannot work out         | `of a type that L4 could not work out from the rule`                      |
+| any other built-in type that has no JSON form yet                | ``of the type `...` ``                                                    |
+| a record with a field of one of those types                      | ``of a record type `...` whose field `...` is ...``                       |
+| a type with a constructor that has a field of one of those types | ``of a type `...` whose constructor `...` has a field `...` that is ...`` |
+| a `LIST OF` one of those types                                   | `a list whose elements are each ...`                                      |
+| a `MAYBE` of one of those types                                  | `a MAYBE whose value is ...`                                              |
+| an `EITHER` with one of those types on one side                  | `an EITHER one of whose sides is ...`                                     |
+
+The same goes for one of those types named through a type that you declared as another name for it.
+A type that you declare to take a type (`DECLARE Box a HAS ...`) has no JSON form when what it is given has none, whether or not it uses it: `Box OF (FUNCTION FROM NUMBER TO NUMBER)` is refused, and the warning says ``of the type `Box`, given a function``.
 A rule that builds or reads an `EVENT` inside its body, and does not name one in its inputs or its result, is published as usual.
-A record that you declare with an `EVENT` among its fields is not looked into, so a rule that takes such a record is not refused.
+
+A rule that gives back a `DEONTIC` is a contract: it says who must do what by when.
+Contract rules cannot be deployed yet, so an `@export` of a contract rule gets this warning too, whether the result is the `DEONTIC` itself or holds one.
+A contract rule that is refused is still evaluated where you write it, so its `#EVAL` and `#EVALTRACE` results still show.
+
+It is a warning, so the rest of the file is not affected: `l4 check` and `l4 run` print it and still exit with status 0, the editor still shows the results of the file's `#EVAL`s and `#EVALTRACE`s, the refused rule's own included, and **Deploy** stays on.
+The deploy preview, `l4 deploy`, `l4 batch`, `jl4-schema` and the service leave the rule out and deploy the file's other rules.
+`l4 deploy` lists each rule it left out under `Left out`, with its file and reason, and exits with status 0; with `--json`, they are in a `refused` list.
+The service gives the same reasons in a `refusedExports` field of the deployment's status, and a call to the left-out rule gets a `404` that says why.
+If the deployment also exports a rule whose name matches it and that can be sent (in another file, or in the same file under a name a call addresses the same way, such as `` `who-acted` `` beside `` `who acted` ``), the service serves that one under the name: the entry in `refusedExports` carries `"nameServed": true`, and `l4 deploy` says that the name is still served.
+When every exported rule of the deployment, in the file and in the files it imports, is refused, nothing is deployed, and `l4 deploy` prints the reasons and exits with status 1.
+`@export default` is refused the same way.
 
 **How to fix it:** Take the parts of the event as separate inputs, and build the event inside the rule if it needs one.
 A helper that is not published can still take an `EVENT`:
@@ -1581,4 +1867,41 @@ GIVETH A NUMBER
 `when it happened` MEANS `event time` (EVENT who what time)
 ```
 
-Or remove the `@export`, if the rule is not meant to be published.
+For a function, pass the values it would work on, and apply the function inside the rule.
+For a contract rule, remove the `@export`.
+For a generic rule, one written with `GIVEN a IS A TYPE`, write the type it is used at in its `GIVEN` and `GIVETH`, or publish a small rule that calls it at that type.
+
+---
+
+<a id="lint-export-untyped-given"></a>
+
+### An @export with an input that has no written type
+
+**Warning:**
+
+```
+`is it positive` is published with @export, but its input `n` has no written type.
+Write one in the GIVEN, so that the schema says what to send.
+```
+
+**What you wrote:**
+
+```l4
+@export Is it positive
+GIVEN n
+GIVETH A BOOLEAN
+`is it positive` MEANS n > 0
+```
+
+**What went wrong:** `@export` publishes a rule as a web endpoint, and the schema of that endpoint tells a caller what to send for each input.
+A `GIVEN` with no `IS A` has no written type, so the schema is not told what to send for it.
+This is a warning, not an error: the rule is still published, the file still checks, and `l4 check` and `l4 run`, which both print it, do not fail on it.
+
+**How to fix it:** Write the type in the `GIVEN`:
+
+```l4
+@export Is it positive
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is it positive` MEANS n > 0
+```

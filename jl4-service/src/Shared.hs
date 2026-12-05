@@ -8,6 +8,10 @@ module Shared (
   -- * Metadata collection
   collectMetadataEntries,
   collectDeploymentMetadata,
+  collectRefusedExports,
+  visibleRefused,
+  findRefused,
+  refusedExportReason,
   -- * Exceptions
   trySynchronous,
   -- * JSON error encoding
@@ -17,9 +21,13 @@ module Shared (
   sanitizePropertyName,
   sanitizePropertyNames,
   sanitizeParameters,
+  -- * The reserved presumption argument (MCP and WebMCP)
+  presumptionKey,
+  presumptionSchema,
+  presumptionCollision,
+  inputSanitizedTo,
   buildPropertyReverseMap,
   remapFnLiteralKeys,
-  remapTraceKeys,
   remapArguments,
   -- * Render-meta annotation
   annotateSanitizedNames,
@@ -47,6 +55,7 @@ import qualified Data.ByteString.Lazy as LBS
 import Data.Char (isAlphaNum)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
+import qualified Data.Maybe as Maybe
 import Data.Map.Strict (Map)
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -130,6 +139,52 @@ collectDeploymentMetadata mScope = do
            else [(did.unDeploymentId, meta { metaFunctions = filteredFns })]
     ) (Map.toList registry)
 
+-- | The exports that deployments in scope left out because the export check
+-- refuses them ('metaRefusedExports'), with the deployment's ID, as far as
+-- the caller may see them ('visibleRefused').
+collectRefusedExports :: Visibility -> Maybe Text -> AppM [(Text, RefusedExport)]
+collectRefusedExports vis mScope = do
+  metas <- collectDeploymentMetadata mScope
+  pure
+    [ (did, r)
+    | (did, meta) <- metas
+    , r <- visibleRefused vis meta.metaRefusedExports
+    , matchesScope mScope did r.reName
+    ]
+
+-- | The refused exports a caller may see. They name rules and quote their
+-- inputs, so a caller that may not see functions (@X-Include-Functions:
+-- false@) sees none, and one that may not see files (@X-Include-Files:
+-- false@) sees no file. Every surface that names them (the deployment status,
+-- the job status, MCP's @tools/list@ and the reason a call is given) goes
+-- through here.
+visibleRefused :: Visibility -> [RefusedExport] -> [RefusedExport]
+visibleRefused vis rs
+  | not vis.showFunctions = []
+  | vis.showFiles = rs
+  | otherwise = [r { reFile = "" } | r <- rs]
+
+-- | Why a call to an export the deployment left out gets no answer: the same
+-- words on REST (a 404) and MCP (an error for the tool call). Each reason
+-- names the rule and says it cannot be deployed ('Export.prettyExportError').
+refusedExportReason :: RefusedExport -> Text
+refusedExportReason r = Text.intercalate "; " r.reReasons
+
+-- | The refused export, among those the caller may see, that a call by this
+-- name would have reached: by its exact name, else by the same sanitized
+-- name, as 'DataPlane.requireFunction' matches a served one. Only consulted
+-- once no served function answers to the name, so an entry whose name is also
+-- served ('reNameServed') is never the answer to a call that was served.
+findRefused :: Visibility -> DeploymentMetadata -> Text -> Maybe RefusedExport
+findRefused vis meta fnName =
+  case [r | r <- rs, r.reName == fnName] of
+    (r : _) -> Just r
+    [] -> case [r | r <- rs, sanitizePropertyName r.reName == sanitizePropertyName fnName] of
+      (r : _) -> Just r
+      [] -> Nothing
+ where
+  rs = visibleRefused vis meta.metaRefusedExports
+
 -- | 'try' for what a computation raises by itself. An asynchronous exception
 -- (the limits' timeout and allocation counter, a cancelled request) is not the
 -- computation's own and passes through; anything else is returned.
@@ -165,9 +220,12 @@ encodeMetadataCache meta =
 
 -- | Raw property name sanitization: replaces special characters with hyphens
 -- and collapses consecutive hyphens. Does NOT truncate.
--- Preserves alphanumeric, underscore, and hyphen — matches Anthropic's
--- tool/property name regex `^[a-zA-Z0-9_-]{1,64}$` (no dots allowed,
--- even though MCP spec is more permissive).
+-- Preserves what 'isAlphaNum' preserves (any Unicode letter or number),
+-- underscore, and hyphen; dots are replaced, though the MCP spec allows them.
+-- That is wider than Anthropic's tool/property name regex
+-- `^[a-zA-Z0-9_-]{1,64}$`, which a name with a non-ASCII letter does not match.
+-- The WebMCP script's sanitiser keeps the same set (the tables of the engine
+-- decide what a letter is, and they are not the same in GHC and in a browser).
 -- Used for structural collision detection (so "foo bar" vs "foo-bar" still collide).
 sanitizePropertyNameRaw :: Text -> Text
 sanitizePropertyNameRaw name =
@@ -243,6 +301,7 @@ sanitizeParameterValue p =
            $ Aeson.KeyMap.delete "properties"
            $ Aeson.KeyMap.delete "items"
            $ Aeson.KeyMap.delete "required"
+           $ Aeson.KeyMap.delete "oneOf"
            $ case Aeson.toJSON p of
                Aeson.Object o -> o
                _ -> Aeson.KeyMap.empty
@@ -265,7 +324,47 @@ sanitizeParameterValue p =
       withItems = case p.parameterItems of
         Just items -> Aeson.KeyMap.insert "items" (sanitizeParameterValue items) withProps
         Nothing -> withProps
-  in Aeson.Object withItems
+      -- the two forms of a type with a constructor that carries fields and one
+      -- that carries none (MULLET)
+      withOneOf = case p.parameterOneOf of
+        Just members -> Aeson.KeyMap.insert "oneOf" (Aeson.toJSON (map sanitizeParameterValue members)) withItems
+        Nothing -> withItems
+  in Aeson.Object withOneOf
+
+-- | The reserved argument that sets the presumption (U3 option A, bench ruling
+-- 2026-11-17): the same name and values as @/evaluation@ and @l4 batch@.
+presumptionKey :: Text
+presumptionKey = "presumption"
+
+-- | What @tools/list@ advertises for 'presumptionKey', on every function tool.
+presumptionSchema :: Aeson.Value
+presumptionSchema = Aeson.object
+  [ "type" .= ("string" :: Text)
+  , "enum" .= (["soft", "hard"] :: [Text])
+  , "description" .= (Text.unwords
+      [ "Optional. What to do with an input you leave out that the rule gives a default (TYPICALLY)."
+      , "\"soft\" (the default): the rule uses its default, and the answer lists it under \"presumed\"."
+      , "\"hard\": nothing is assumed for you, and a call that leaves out an input the rule needs is refused, naming it."
+      , "Send \"hard\" when the answer must rest only on what you were told."
+      ] :: Text)
+  ]
+
+-- | The input of a rule whose name, as @tools/list@ advertises it, is
+-- 'presumptionKey': the name the switch would be shadowed by. Tested on the
+-- sanitized name (the one a client sends), so @presumption@ and a name that
+-- sanitizes to it, such as @presumption@ with a trailing space, both match.
+presumptionCollision :: Parameters -> Maybe Text
+presumptionCollision = inputSanitizedTo presumptionKey
+
+-- | The input of a rule that a tool lists under the given name: the rule's own
+-- spelling of the input whose sanitized name is it, if any. A tool is called with
+-- the sanitized names, so a question of whether a key of a call is one of the
+-- rule's inputs is asked of these and not of the rule's own spellings (an input
+-- called @arguments?@ is the key @arguments@).
+inputSanitizedTo :: Text -> Parameters -> Maybe Text
+inputSanitizedTo name (MkParameters props _) =
+  Maybe.listToMaybe
+    [ orig | (orig, san) <- Map.toList (sanitizePropertyNames (Map.keys props)), san == name ]
 
 -- | Build a reverse mapping from sanitized property names back to original L4 names.
 -- Recursively includes entries from nested object properties and array items,
@@ -289,6 +388,7 @@ buildNestedReverseMap props =
   collectFromParameter p =
     maybe mempty buildNestedReverseMap p.parameterProperties
     <> maybe mempty (maybe mempty buildNestedReverseMap . (.parameterProperties)) p.parameterItems
+    <> maybe mempty (foldMap collectFromParameter) p.parameterOneOf
 
 -- | Wrapper around 'FunctionSummary' whose 'ToJSON' instance enriches
 -- the `parameters` and `returnSchema` fields with `x-sanitized-name`
@@ -333,7 +433,8 @@ annotateSanitizedNames (Aeson.Object obj) =
       Just v -> Aeson.KeyMap.insert k (f v) m
     obj' = update "properties" annotatePropertiesObject obj
     obj'' = update "items" annotateSanitizedNames obj'
-  in Aeson.Object obj''
+    obj''' = update "oneOf" annotateSanitizedNames obj''
+  in Aeson.Object obj'''
 annotateSanitizedNames (Aeson.Array arr) =
   Aeson.Array (fmap annotateSanitizedNames arr)
 annotateSanitizedNames v = v
@@ -366,30 +467,6 @@ remapFnLiteralKeys reverseMap = go
   go (FnObject ps) = FnObject [(Map.findWithDefault k k reverseMap, go v) | (k, v) <- ps]
   go (FnArray vs) = FnArray (map go vs)
   go other = other
-
--- | Remap the record keys inside a trace's events (the JSON a client sent as
--- @events@) with the sanitized -> original reverse map. Only the values of an
--- event's @party@ and @action@ are touched, at every depth: the event's own
--- @party@, @action@ and @at@ are the trace's fields, not a record's, and a
--- record field that happens to be spelled alike must not rename them. Anything
--- that is not a list of objects is returned as it is, for the decoder to refuse.
-remapTraceKeys :: Map Text Text -> Aeson.Value -> Aeson.Value
-remapTraceKeys reverseMap = \case
-  Aeson.Array events -> Aeson.Array (fmap event events)
-  other -> other
- where
-  event = \case
-    Aeson.Object o -> Aeson.Object (Aeson.KeyMap.mapWithKey (\k v -> if k `elem` ["party", "action"] then record v else v) o)
-    other -> other
-  record = \case
-    Aeson.Object o ->
-      Aeson.Object $ Aeson.KeyMap.fromList
-        [ (Aeson.Key.fromText (Map.findWithDefault k k reverseMap), record v)
-        | (key, v) <- Aeson.KeyMap.toList o
-        , let k = Aeson.Key.toText key
-        ]
-    Aeson.Array vs -> Aeson.Array (fmap record vs)
-    other -> other
 
 -- | Remap both top-level argument keys and nested FnLiteral object keys.
 remapArguments :: Map Text Text -> [(Text, Maybe FnLiteral)] -> [(Text, Maybe FnLiteral)]
@@ -454,3 +531,4 @@ checkParameter parentContext (fieldName, p) =
      ++ maybe [] (\items ->
           maybe [] (checkPropertyMap (nestedContext <> "[]")) items.parameterProperties
         ) p.parameterItems
+     ++ maybe [] (concatMap (\m -> maybe [] (checkPropertyMap nestedContext) m.parameterProperties)) p.parameterOneOf

@@ -26,6 +26,7 @@ import Prettyprinter
 import Prettyprinter.Render.Text
 import qualified Data.List.NonEmpty as NE
 import L4.Utils.Ratio (prettyRatio, prettyRatioExact)
+import L4.Instant (dayNumberFromDay, renderDatedInstant, serialFromUTCTime)
 import L4.Evaluate.Operators
 import L4.Names
 import L4.Desugar
@@ -740,6 +741,11 @@ instance LayoutPrinterWithName a => LayoutPrinter (Decide a) where
         <> [ "@nonassertable"
            | Just _ <- [Optics.view annNonassertable ann]
            ]
+        -- And for @ends-because: the reason is the author's, and a re-print
+        -- that dropped it would leave a definition vouched for by nobody.
+        <> [ endsBecauseLine eb
+           | Just eb <- [Optics.view annEndsBecause ann]
+           ]
         <> case writtenClauses ann appForm expr of
           -- A multi-clause group prints as the clauses the drafter wrote. Its
           -- tree is what they compile to, and that names things the desugarer
@@ -768,6 +774,14 @@ instance LayoutPrinterWithName a => LayoutPrinter (Decide a) where
             , "DECIDE" <+> printWithLayout appForm <+> "IS"
             , indent 2 (printWithLayout expr)
             ]
+
+-- | The line @\@ends-because <reason>@ a definition is printed under.
+endsBecauseLine :: EndsBecause -> Doc ann
+endsBecauseLine eb
+  | Text.null reason = "@ends-because"
+  | otherwise = "@ends-because" <+> pretty reason
+  where
+    reason = getEndsBecauseReason eb
 
 -- | The clauses of a multi-clause group, printed from the AST: each clause's
 -- patterns from the clause matrix the parser kept ('PmMatrix'), in which
@@ -875,8 +889,10 @@ instance LayoutPrinterWithName a => LayoutPrinter (Directive a) where
     -- are parsed with layout ('lmany'), so they must each go on their own
     -- (indented) line for the printed directive to round-trip through the
     -- parser (e.g. for @l4 batch@'s print-and-reparse of the module).
+    -- A start with an open tail is bracketed: bare, @AT s WHERE s MEANS …
+    -- WITH@ does not re-parse ("unexpected WHERE, expecting %, OF, WITH").
     Contract _ e t stmts -> vcatHard $
-      ("#TRACE" <+> printWithLayout e <+> "AT" <+> printWithLayout t <+> "WITH") :
+      ("#TRACE" <+> printWithLayout e <+> "AT" <+> parensIfOpenTailed t <+> "WITH") :
       map (indent 2 . printWithLayout) stmts
     Assert _ e ->
       "#ASSERT" <+> printWithLayout e
@@ -1031,10 +1047,44 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     App        _ n es -> printWithLayout n <> case es of
       [] -> mempty
       exprs@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
+    -- A named argument the checker ADDED from a TYPICALLY default
+    -- ('DefaultFill') is not part of what the author wrote, and printing it
+    -- would turn the default into an explicit value: the module re-checked from
+    -- this text (@l4 batch@ re-emits one) would no longer take the default, and
+    -- so could not report that it did.
+    --
+    -- A @WITH@ always writes at least one argument (the parser reads a list of
+    -- one or more), so a named application with NONE written is the other
+    -- spelling: @T WITHAL@, which the parser leaves with an empty list and the
+    -- checker fills with every field's default. It prints as it was written.
+    -- Bare @T@ would be the constructor itself, a different expression, so
+    -- this is a correctness path for @l4 batch@ and the REPL, which print a
+    -- module and run it again.
     AppNamed   _ n namedExpr _ ->
-          printWithLayout n
-      <+> "WITH"
-      <+> align (vcatHard (fmap printWithLayout namedExpr))
+      case filter (not . isDefaultFill) namedExpr of
+        []      -> printWithLayout n <+> "WITHAL"
+        [one]   -> printWithLayout n <+> "WITH" <+> printWithLayout one
+        -- Several arguments print on ONE line, comma-separated, except that a
+        -- value which breaks lines itself (such as CONSIDER, LET, WHERE or
+        -- BRANCH) still does.
+        -- They used to print one to a line, aligned under the first, and that
+        -- text fails to re-parse in one place: a directive whose bracketed
+        -- multi-line WITH is followed by an operator that continues the
+        -- directive's top-level expression, as in
+        -- @#ASSERT (f WITH a IS 1 / b IS 2) EQUALS 3@ with the arguments on two
+        -- lines (smucclaw/l4-ide#1091). The directive reader parses such an
+        -- operator only on the line the directive started on, or after a
+        -- continuation marker ('L4.Parser.singleLineExpressionCont').
+        -- Where a value does break lines, that directive still fails to
+        -- re-parse: that is the parser half of #1091, not touched here.
+        -- The printer does not know whether it sits in a directive, so it
+        -- prints this way everywhere. A value that has an open tail of its own,
+        -- such as a comma list, is bracketed so that the comma after it is this
+        -- list's.
+        written ->
+              printWithLayout n
+          <+> "WITH"
+          <+> hsep (punctuate comma (fmap printNamedArgument written))
     IfThenElse _ cond then' else' ->
       -- Use single-line format to avoid layout/indentation issues when re-parsing
       "IF" <+> parensIfNeeded cond
@@ -1324,6 +1374,60 @@ residualWindow o t =
      Left te  -> foldMap (\ x -> [closingClause x]) te
      Right tv -> [ "WITHIN" <+> parensIfNeeded tv ])
 
+-- | The result of a dated trace (Time Units card U4, accepted by Meng
+-- 2026-12-02), as the text printers show it: a residual's edges, and a
+-- breach's instants, as dates with their weekdays. Everything else prints
+-- as 'prettyLayout' prints it.
+--
+-- A residual's edges arrive here already made absolute by
+-- 'L4.EvaluateLazy.datedDisplayResidual': a @DATE@ (or a UTC @DATETIME@, for
+-- an instant that is not a whole day) where the machine's value has a
+-- number relative to the residual's clock. An edge it could not make
+-- absolute arrives as the machine left it, and prints as it always did.
+-- The closing edge prints with @BEFORE@ and the opening with @AFTER@, the
+-- keywords that mean those instants in the source: an act AT the closing
+-- instant is in time, as one at a @BEFORE@ date is.
+prettyDatedNF :: Lazy.NF -> Text
+prettyDatedNF = docText . datedNF
+ where
+  datedNF = \ case
+    Lazy.MkNF v -> datedValue v
+    nf          -> printWithLayout nf
+  datedValue :: Lazy.Value Lazy.NF -> Doc ann
+  datedValue = \ case
+    Lazy.ValBreached reason -> vcat
+      [ "DEONTIC BREACHED:"
+      , indent 2 $ printReasonForBreachWith renderDatedInstant reason
+      ]
+    Lazy.ValObligation _env p a o t f l ->
+      prettyObligation ("PARTY" <+> printWithLayout p) a (datedWindow o t) noJoin (Just f) l
+    Lazy.ValROp _env op l r -> hsep
+      [ either printWithLayout datedValue l
+      , case op of ValROr -> "OR"; ValRAnd -> "AND"
+      , either printWithLayout datedValue r
+      ]
+    v -> printWithLayout v
+  datedWindow
+    :: Either (Maybe (Opening Resolved)) (Maybe (Lazy.Value Lazy.NF))
+    -> Either (Maybe (Deadline Resolved)) (Lazy.Value Lazy.NF)
+    -> [Doc ann]
+  datedWindow o t =
+    (case o of
+       Right (Just v) | Just d <- datedEdge v -> [ "AFTER" <+> d ]
+       _ -> residualWindow o noClosing)
+    <> (case t of
+       Right v | Just d <- datedEdge v -> [ "BEFORE" <+> d ]
+       _ -> residualWindow noOpening t)
+  noClosing :: Either (Maybe (Deadline Resolved)) (Lazy.Value Lazy.NF)
+  noClosing = Left Nothing
+  noOpening :: Either (Maybe (Opening Resolved)) (Maybe (Lazy.Value Lazy.NF))
+  noOpening = Left Nothing
+  datedEdge :: Lazy.Value Lazy.NF -> Maybe (Doc ann)
+  datedEdge = \ case
+    Lazy.ValDate day       -> Just (pretty (renderDatedInstant (fromInteger (dayNumberFromDay day))))
+    Lazy.ValDateTime utc _ -> Just (pretty (renderDatedInstant (serialFromUTCTime utc)))
+    _                      -> Nothing
+
 -- | @PARTY p MUST … WITHIN … ONCE ALL HAVE HENCE … LEST …@ — the source form
 -- of a deonton, shared by the 'Regulative' expression printer and by the
 -- run-time value of an armed-but-unrun @EVERY@ ('L4.Evaluate.ValueLazy.ValQuantified'),
@@ -1517,12 +1621,25 @@ instance LayoutPrinterWithName a => LayoutPrinter (NamedExpr a) where
     MkNamedExpr _ name e ->
       printWithLayout name <+> "IS" <+> printWithLayout e
 
+-- | One argument of a @WITH@ list that shares a line with the others
+-- ('printWithLayout' of an 'AppNamed'): the value is bracketed when its own
+-- rendering is open-tailed ('parensIfOpenTailed').
+printNamedArgument :: LayoutPrinterWithName a => NamedExpr a -> Doc ann
+printNamedArgument = \ case
+  MkNamedExpr _ name e ->
+    printWithLayout name <+> "IS" <+> parensIfOpenTailed e
+
 -- | Print a LocalDecl in LET context (without DECIDE keyword and without type signature)
 -- Uses "BE" as the binding keyword in honour of The Beatles' "Let It Be"
 printLetBinding :: LayoutPrinterWithName a => LocalDecl a -> Doc ann
 printLetBinding = \ case
-  LocalDecide _ (MkDecide _ _tySig appForm expr) ->
-    Prettyprinter.group $ printWithLayout appForm <+> "BE" <+> Prettyprinter.align (printWithLayout expr)
+  LocalDecide _ (MkDecide dann _tySig appForm expr) ->
+    let binding = Prettyprinter.group $ printWithLayout appForm <+> "BE" <+> Prettyprinter.align (printWithLayout expr)
+    in case Optics.view annEndsBecause dann of
+      -- The one annotation a LET binding keeps: a printed module must not
+      -- drop a reason its author wrote (see the 'Decide' instance).
+      Just eb -> vcatHard [endsBecauseLine eb, binding]
+      Nothing -> binding
   LocalAssume _ t -> printWithLayout t
 
 instance LayoutPrinterWithName a => LayoutPrinter (LocalDecl a) where
@@ -1925,20 +2042,26 @@ instance LayoutPrinter BinOp where
 -- could not have passed). Under a declared anchor there is no stamp to
 -- vouch for anything: @BREACH@ followed by one @BY …@ line per entry.
 instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
-  printWithLayout = \ case
+  printWithLayout = printReasonForBreachWith prettyRatio
+
+-- | A breach's reason, its instants printed by the given renderer:
+-- 'prettyRatio' everywhere ('printWithLayout'), and the date renderer for a
+-- dated trace (Time Units U4, 'prettyDatedNF').
+printReasonForBreachWith :: LayoutPrinter a => (Rational -> Text) -> ReasonForBreach a -> Doc ann
+printReasonForBreachWith inst = \ case
     DeadlineMissed ev'party ev'action ev'time blame -> vcat $
       [ "party"
       , i2 $ printWithLayout ev'party
       , "who did action"
       , i2 $ printWithLayout ev'action
       , "at"
-      , i2 $ pretty (prettyRatio ev'time)
+      , i2 $ pretty (inst ev'time)
       ]
       <> anchorLines blame.anchor
       <> together blame
       <> case blameList blame of
         _ :| [] -> []
-        fs -> "and the breach names, in order" : map (i2 . printFailure "") (NE.toList fs)
+        fs -> "and the breach names, in order" : map (i2 . printFailure inst "") (NE.toList fs)
       where
         i2 = indent 2
         -- the singleton's six lines for a missed deadline; an anchor that is
@@ -1951,22 +2074,22 @@ instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
             , "who had to do obligatory action"
             , i2 $ printWithLayout action
             , "before their deadline, which was at"
-            , i2 $ pretty (prettyRatio deadline)
+            , i2 $ pretty (inst deadline)
             ]
             -- SEESAW (spec §6.1.2): an obligation entered after its own
             -- deadline failed when it was entered, not before it existed
             <> if t.effective > deadline
                  then [ "but was only entered at, and so failed at"
-                      , i2 $ pretty (prettyRatio t.effective) ]
+                      , i2 $ pretty (inst t.effective) ]
                  else []
           f@DeclaredBreach {} ->
-            [ "revealed the breach of", i2 $ printFailure "" f ]
+            [ "revealed the breach of", i2 $ printFailure inst "" f ]
     ExplicitBreach blame -> vcat $
       "BREACH" : case blameList blame of
         DeclaredBreach mParty mReason _ :| [] ->
           maybe [] (\p -> [ "BY" <+> printWithLayout p ]) mParty
           <> maybe [] (\r -> [ "BECAUSE" <+> printWithLayout r ]) mReason
-        fs -> map (printFailure "BY ") (NE.toList fs)
+        fs -> map (printFailure inst "BY ") (NE.toList fs)
     where
       -- SEESAW (spec §6.1.2): the other entries that failed at the
       -- compound's instant — a tie, so the anchor is one of several, and
@@ -1975,20 +2098,20 @@ instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
       together blame = case blame.alsoDecisive of
         [] -> []
         is -> "and at the same instant" :
-          [ indent 2 (printFailure "" f) | (i, f) <- zip [0 :: Int ..] (NE.toList (blameList blame)), i `elem` is ]
+          [ indent 2 (printFailure inst "" f) | (i, f) <- zip [0 :: Int ..] (NE.toList (blameList blame)), i `elem` is ]
 
 -- | One failure of a compound breach, under a prefix (@BY @ under a declared
 -- anchor, nothing under a missed-deadline one). A party that owed an action
 -- gets its action and deadline on the lines below; a declared breach is one
 -- line, with its @BECAUSE@ if it has one; an entry that names nobody says so.
-printFailure :: LayoutPrinter a => Doc ann -> Failure a -> Doc ann
-printFailure prefix = \ case
+printFailure :: LayoutPrinter a => (Rational -> Text) -> Doc ann -> Failure a -> Doc ann
+printFailure inst prefix = \ case
   MissedDeadline p action deadline _ -> vcat
     [ prefix <> printWithLayout p
     , indent 2 "who had to do obligatory action"
     , indent 4 $ printWithLayout action
     , indent 2 "before their deadline, which was at"
-    , indent 4 $ pretty (prettyRatio deadline)
+    , indent 4 $ pretty (inst deadline)
     ]
   DeclaredBreach mParty mReason _ ->
     prefix <> maybe "(nobody named)" printWithLayout mParty
@@ -2148,6 +2271,14 @@ formatDateTimeIso utc tzName =
 tryLoadTZPure :: Text -> Maybe TZ.TZ
 tryLoadTZPure name = unsafePerformIO $ tryLoadTZ (Text.unpack name)
 {-# NOINLINE tryLoadTZPure #-}
+
+-- | The zone an IANA name stands for, when the name is one the time zone
+-- database lists, spelt exactly as it lists it (@Asia/Singapore@, not
+-- @asia/singapore@). Unlike 'tryLoadTZ' it opens no file, and it reads the
+-- copy of the database compiled into the binary, so a name that arrives in
+-- input text cannot name a path: @../../etc/hosts@ is not in the list.
+knownTZ :: Text -> Maybe TZ.TZ
+knownTZ name = TZAll.tzByLabel <$> TZAll.fromTZName (TE.encodeUtf8 name)
 
 -- | Load a timezone by its IANA name; 'Nothing' if the name is unknown.
 --

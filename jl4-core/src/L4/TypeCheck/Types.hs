@@ -9,6 +9,7 @@ import Codec.Serialise (Serialise)
 #endif
 import qualified Optics
 import L4.Annotation (HasSrcRange(..), HasAnno(..), AnnoExtra, AnnoToken, annoExtra, emptyAnno)
+import L4.Cycles.Warning (CycleTrouble (..), CycleWarning (..), MarkNote (..))
 import L4.Lexer (PosToken, FixityDirection)
 import L4.Lint.NotReach (NotReachSite (..))
 import L4.Lint.SiblingReads (SiblingRead (..))
@@ -112,6 +113,26 @@ data CheckState =
     -- state are a prefix of the log, which is how 'alikeStates' finds them
     -- without comparing two substitutions in full.
     , bindLogLen :: !Int
+    , overloadedCallees :: !(Map Unique [Type' Resolved])
+    -- ^ For each callee THIS branch of the nondeterministic search chose from
+    -- among several candidates that were all still in the running
+    -- ('resolveTermFilteredIn'), the types of the OTHER candidates, so that a
+    -- named application of it can tell whether its name is an overload for the
+    -- inputs it names. A named site whose callee has such a rival takes a
+    -- @TYPICALLY@ default only if no rival could take the inputs the site
+    -- writes ('L4.TypeCheck.siteTakesNoDefault'): R8 does not rule on
+    -- overloads, and letting a default decide which overload an under-specified
+    -- site means would change a site that was ambiguous into one that quietly
+    -- picks a rule and runs it on a presumed value (review silent F3,
+    -- 2026-10-03; narrowed by decision O3, 2026-10-11).
+    --
+    -- It is cleared before each named application resolves its callee and read
+    -- straight after ('L4.TypeCheck.inferExpr', @AppNamed@), so it describes
+    -- that site and no other (review silent N3). Why the types and not a flag:
+    -- whether another candidate is a rival depends on the site, since a record
+    -- field selector takes no named inputs and a bare definition takes only
+    -- section binders (review silent N2), and whether a rival COULD TAKE the
+    -- site depends on the types of the inputs it names.
     }
   deriving stock (Generic)
 
@@ -122,6 +143,20 @@ data CheckErrorWithContext =
     }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
+
+-- | Why @T WITHAL@ cannot be read as a record built from its defaults.
+data WithalMisuse
+  = WithalOnRule Bool
+    -- ^ @T@ is a rule or a field selector, not a record. The flag is @True@ for
+    -- a rule every input of which has a @TYPICALLY@ default: no call can leave
+    -- all of them to their defaults, because @WITH@ names at least one input.
+  | WithalOnPlainAlternative
+    -- ^ @T@ is an alternative of an enumeration that carries nothing.
+  | WithalOverloaded
+    -- ^ @T@ is one of several definitions of its name; @WITHAL@ names no field
+    -- to choose between them.
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
 
 data CheckError =
     OutOfScopeError Name (Type' Resolved)
@@ -144,10 +179,22 @@ data CheckError =
   | AmbiguousOperatorError Text
   | AmbiguousTypeError Name [(Resolved, Kind)]
   | InternalAmbiguityError
-  | IncorrectArgsNumberApp Resolved Int Int -- expected, given
+  | IncorrectArgsNumberApp Resolved Int Int [Text] [Text]
+    -- ^ expected, given; then, when a call by position gives fewer inputs than
+    -- the callee takes and the callee declares a @TYPICALLY@ default for some
+    -- of them, the names of the inputs that have one and of those that do not,
+    -- so the message can show the @WITH@ form that leaves the first to their
+    -- defaults (both lists are empty otherwise).
   | IllegalApp Resolved (Type' Resolved) Int
   | IllegalAppNamed Resolved (Type' Resolved)
   | IncompleteAppNamed Resolved [OptionallyNamedType Resolved]
+  | IncompleteWithal Resolved [(OptionallyNamedType Resolved, Bool)]
+    -- ^ The fields that have no default, each with whether a @TYPICALLY@ could
+    -- give it one ('L4.TypeCheck.fieldTakesLiteralDefault').
+    -- ^ @T WITHAL@ (TYPICALLY-ONE-BEHAVIOUR-SPEC.md T1) on a record, some of
+    -- whose fields declare no @TYPICALLY@: it names each of them.
+  | IllegalWithal Resolved WithalMisuse
+    -- ^ @T WITHAL@ where @T@ is not a record whose defaults it can take.
   | CheckInfo (Type' Resolved) (Maybe SrcRange)
   | CheckWarning CheckWarning
   | IllegalTypeInKindSignature (Type' Resolved)
@@ -202,6 +249,22 @@ data CheckError =
   | RestatedSectionBinder Name
     -- ^ A function's own @GIVEN@ restates a name a section-level @GIVEN@
     -- already binds (R2). Carries the parameter name.
+  | JsonDecodeAtTypeParameter Resolved (Type' Resolved) [Resolved]
+    -- ^ A @JSONDECODE@ applied to its text whose type to decode into mentions
+    -- a type parameter (a @GIVEN a IS A TYPE@), which has no value when the
+    -- rules run, so nothing can guide the decode (smucclaw/l4-ide#1078,
+    -- option C).
+    -- Arguments: the @JSONDECODE@ itself, the type it would decode into, and
+    -- the type parameters that type mentions. Not raised for a type that is
+    -- only unsolved. See 'L4.TypeCheck.decodesAtTypeParameters'.
+  | JsonDecodePassedAtTypeParameter Resolved (Type' Resolved) [Resolved] (Maybe (Resolved, Maybe SrcRange, Type' Resolved))
+    -- ^ A bare @JSONDECODE@, handed on as a function, at a function type that
+    -- mentions a type parameter (smucclaw/l4-ide#1078, option C extended to
+    -- the bare reference; decided by Claude 2026-11-21, pending Meng's review).
+    -- Arguments: the @JSONDECODE@, the function type it is handed on at, the
+    -- type parameters that type mentions, and the innermost definition around
+    -- it whose @GIVETH@ mentions one of them (its name, where that @GIVETH@
+    -- is, and its type), which is where the message says to write the type.
   | ImplicitCrossesImport Resolved Name
     -- ^ An @\@export@ed definition reaches a definition in an IMPORTED module
     -- that takes section binders as implicit inputs. Arguments: the exported
@@ -213,15 +276,12 @@ data CheckError =
     -- See 'L4.Export.validateExportImplicitImports'.
   | SuppliedComputedField Name
     -- ^ Tried to supply a computed field in a record constructor (field name)
-  | ExportFunctionTypeInput Resolved Resolved
-    -- ^ An @export-decorated DECIDE has a function-typed input (GIVEN or
-    -- referenced ASSUME). Arguments: exported-function name, offending
-    -- parameter/assume name.
   | ExportAssumeArityInput Resolved Resolved Int
     -- ^ An @export-decorated DECIDE reads a module-level ASSUME whose /app
     -- form/ carries arguments — @ASSUME \`is authorised\` p IS A BOOLEAN@,
     -- usually under a @GIVEN p IS A Person@. Its declared type is @BOOLEAN@
-    -- and not an arrow, so 'ExportFunctionTypeInput' cannot see it, but at
+    -- and not an arrow, so the export check ('L4.Export.checkExports') cannot
+    -- see it, but at
     -- run time it is still a rule of one or more inputs: it cannot be
     -- supplied over JSON, and every request that reaches it dies on an
     -- assumed term. Ruled R-X4, 2026-09-07 — the gate is keyed on the
@@ -248,6 +308,16 @@ data CheckError =
     --
     -- Arguments: the name as written in the pattern, and the referent's
     -- defining name (whose range is the definition site).
+  | FractionalTraceStamp Rational (Maybe SrcRange)
+    -- ^ The time stamp of one of a @#TRACE@'s events (@AT@ or @WAITUNTIL@) is
+    -- a literal, or a percentage of one, that is not a whole number. A notice,
+    -- never an error: the evaluator uses the stamp as written, and the notice
+    -- is only to say what @l4 explore@ does with it, which is not to read it
+    -- (from a @#TRACE@ it takes the contract and the start), and by default to
+    -- try whole instants. The trace's own start is not noticed, because the
+    -- explorer reads it as its clock. Severity 'SInfo'.
+    --
+    -- Arguments: the stamp, and where it is written.
   | ActionPatternNotComparable (Expr Name) (Type' Resolved)
     -- ^ An argument slot of a regulative action pins a value of a __function__
     -- type — @MUST apply g@ under @GIVEN g IS A FUNCTION FROM NUMBER TO
@@ -357,6 +427,16 @@ data CheckError =
   | TypicallyOnTypeVariable Name
     -- ^ A TYPICALLY default was written on a TYPE variable / type binder, where
     -- a default value is meaningless.
+  | TypicallyOnComputedField Name
+    -- ^ A TYPICALLY default was written on a computed field (one with a MEANS
+    -- clause). The field is derived, so a default would never be used
+    -- (TYPICALLY-ONE-BEHAVIOUR-SPEC.md T1). Carries the field.
+  | MeansOnAlternativeField Name Name
+    -- ^ A MEANS clause was written on a payload field of an enum constructor.
+    -- Only a record's field can be computed: a constructor's payload is
+    -- supplied when the constructor is applied, so the clause would never be
+    -- evaluated (Lane C L7, ruled 2026-10-12). Carries the constructor
+    -- and the field.
   | NonassertableOnNonDefinition Text (Maybe Text) (Maybe SrcRange)
     -- ^ An @\@nonassertable@ annotation sits above something that is not a
     -- definition: the first text says what (a declaration, an input, a section
@@ -365,6 +445,22 @@ data CheckError =
     -- ^ An @\@nonassertable@ carried text after it that is not a comment.
     -- The mark takes no words: @\@nonassertable \`alpha\` MEANS TRUE@ would
     -- otherwise swallow the definition into the annotation and mark the next.
+  | EndsBecauseOnNonDefinition Text (Maybe Text) (Maybe SrcRange)
+    -- ^ An @\@ends-because@ annotation sits above something that is not a
+    -- definition: the first text says what (a declaration, an assumption, an
+    -- input, a section heading or its inputs, a directive, an import, a
+    -- timezone), the second names it when it has a name. Only a definition can
+    -- carry a reason for its recursion to end.
+  | EndsBecauseNeedsReason (Maybe Text) (Maybe SrcRange)
+    -- ^ An @\@ends-because@ with nothing after it, or only spaces. The text
+    -- names the definition it is above, when there is one in sight. The reason
+    -- is what a reader checks, so a mark without one is refused.
+  | EndsBecauseNoted MarkNote
+    -- ^ An @\@ends-because@ the checker accepted, its reason, and what it did
+    -- (silenced a "could not check" ('CycleAlarm'), or not, and why): an
+    -- information-level message, one per mark (recursion-limit ruling L4,
+    -- 2026-11-20: "each use emits one information-level message carrying its
+    -- reason"). Anchored on the mark. See 'L4.Cycles.cycleNotices'.
   | FixityAnnotationMalformed (Maybe SrcRange) Text
     -- ^ The payload of a fixity annotation ('@infixl' \/ '@infixr' \/
     -- '@infix') is not an integer between 1 and 9. Carries the annotation's
@@ -410,11 +506,6 @@ data CheckError =
     -- stacked on the identical range.
     -- Emitted only alongside an 'OpenedFieldCollisionAtRead' — two binders
     -- that merely share a field name and read it as @r's f@ are fine.
-  | ExportEventType (Maybe SrcRange) Resolved (Maybe Resolved)
-    -- ^ An @export-decorated DECIDE takes or returns an EVENT (see
-    -- 'L4.Export.mentionsEvent'). Arguments: the range of the @\@export@,
-    -- the exported function's name, and the input's name (Nothing when it is
-    -- the result).
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -470,6 +561,14 @@ data CheckWarning
     -- ^ A fixity annotation was attached to a definition that is not a plain
     -- binary infix operator (pattern @_ op _@); the annotation is ignored.
     -- Carries the definition's name and the annotation's source range.
+  | NowInGuard Text (Maybe SrcRange)
+    -- ^ @NOW@ inside a @PROVIDED@ guard (NORM-LOG-SPEC N4, P2): it is the
+    -- computer's wall clock when the program runs, not the time of the event
+    -- the guard is checked against, which is @THE INSTANT@. @TODAY@ and
+    -- @CURRENTTIME@ read the same clock and draw the same warning (decided
+    -- by Claude 2026-11-24, pending Meng's review: N4 names only @NOW@).
+    -- Carries the word and its source range. Only a warning: the wall clock
+    -- is still the wall clock, and a rule may mean exactly that.
   | LifecycleNounHidesName LifecyclePoint (Maybe SrcRange) [Name] [Name]
     -- ^ @THE JOIN@, @THE DEADLINE@ or @THE ARMING@ written where the program
     -- has its own value spelled @JOIN@, @DEADLINE@ or @ARMING@ in scope
@@ -501,6 +600,15 @@ data CheckWarning
     -- the elaborations 'L4.Desugar.desugarSectionGivens' prepends for a
     -- section @GIVEN@ reach the same code and never draw it
     -- ('L4.Names.isSectionBinderElaboration').
+  | CycleAlarm CycleWarning
+    -- ^ smucclaw/l4-ide#1075: a rule whose HENCE or LEST leads back to
+    -- itself, and that is not shown to come to an end ("could not check"),
+    -- gives no time each time round ("no time"), or starts two or more
+    -- copies of itself at once ("multiplies"); or an @\@ends-because@ above
+    -- a rule the checker finds no way back to itself from. Rulings L3, L4 and the scope
+    -- ruling (ii), recorded in @specs\/todo\/GLOBAL-DEPENDENCY-GRAPH-SPEC.md@; which
+    -- finding draws which is 'L4.Cycles.cycleNotices'. Only on a module with
+    -- no error: a module that does not check has no findings to trust.
   | SiblingLedgerRead SiblingRead
     -- ^ smucclaw/l4-ide#1069: two operands of a @RAND@, @ROR@ or
     -- @EVERY … UPON EACH@ can reach a read and a write of one ledger cell
@@ -522,6 +630,27 @@ data CheckWarning
     -- spelling and the new one (@`WAIT UNTIL`@ is now @WAITUNTIL@). The old
     -- spelling still resolves to the same built-in, so nothing changes but
     -- the warning (Note [Renamed built-ins] in "L4.TypeCheck.Environment").
+  | LestWithoutDeadline LestWithoutDeadlineInfo
+    -- ^ smucclaw/l4-ide#1097: a @LEST@ that nothing can ever reach, because
+    -- the rule's modal reaches its @LEST@ only when its deadline passes and
+    -- the rule has no deadline ('L4.TypeCheck.warnLestWithoutDeadline').
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | Everything 'LestWithoutDeadline' needs to phrase its advice.
+data LestWithoutDeadlineInfo = MkLestWithoutDeadlineInfo
+  { range :: Maybe SrcRange
+    -- ^ The @LEST@ keyword, the warning's anchor; the @LEST@'s body when the
+    -- keyword cannot be found.
+  , modal :: DeonticModal
+    -- ^ @MUST@, @DO@ or @MAY@: never 'DMustNot', whose @LEST@ is reached by
+    -- the forbidden act, deadline or not.
+  , quantified :: Bool
+    -- ^ An @EVERY@ rule, whose deadline may also go on its @ONCE@ or
+    -- @UPON EACH@ line.
+  , opens :: Bool
+    -- ^ The rule has an @AFTER@: a window that opens and never closes.
+  }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -584,6 +713,13 @@ data DeprecatedAssumeInfo = MkDeprecatedAssumeInfo
     -- @AKA@, so the advice names them.
   , annotated :: Bool
     -- ^ A @\@desc@ or @\@ref@ was written above the @ASSUME@; it moves with it.
+  , carriesDefault :: Maybe Text
+    -- ^ The @TYPICALLY@ default, as printed, when the suggested line carries it
+    -- across. An @ASSUME@'s default is checked and kept but a run never takes it
+    -- as the fact's value; as a section @GIVEN@'s it counts, so the advice has to
+    -- say that moving it can change an answer (TYPICALLY-ONE-BEHAVIOUR-SPEC.md,
+    -- S2). 'Nothing' when there is none, when the default is no literal, or when
+    -- the line leaves the type a @\<type\>@ hole and so does not carry it.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
@@ -671,6 +807,7 @@ data ExpectationContext =
     -- written.
   | ExpectRegulativeDeadlineContext -- within clause of obligation
   | ExpectRegulativeTimestampContext -- timestamp of a regulative event
+  | ExpectDatedTraceStampContext -- a time written in the events of a #TRACE that starts at a DATE (Time Units U4)
   | ExpectRegulativeFollowupContext -- hence clause of regulative rule
   | ExpectRegulativeContractContext -- when invoking a contract directive
   | ExpectRegulativeEventContext -- check an event expr
@@ -726,6 +863,11 @@ data AnchorRefusal
     -- @WITHIN@ IS the group's deadline, and its join has not fired when it
     -- is read. Only @THE ARMING@ (the EVERY's own arming) and an expression
     -- make sense there.
+  | InstantOutsideGuard
+    -- ^ @THE INSTANT@ written where no @PROVIDED@ guard is being checked: the
+    -- contract clock it names is the stamp of the event a guard is matched
+    -- against, and there is none at the top level, in a @WHERE@, in a
+    -- continuation or in the body of a function (NORM-LOG-SPEC N4, P2)
   | JoinUnderLest
     -- ^ @THE JOIN@ under @LEST@: the join did not fire, so there is no
     -- instant to count from. The conservative reading of §5.1.1's open
@@ -816,6 +958,8 @@ severity (MkCheckErrorWithContext e _) =
     SuspiciousBinderPattern {} -> SInfo
     SuspiciousClausePattern {} -> SInfo
     ActionPatternReference {}  -> SInfo
+    EndsBecauseNoted {}        -> SInfo
+    FractionalTraceStamp {}    -> SInfo
     _                          -> SError
 
 -- | The answers to @#CHECK@ directives among a module's diagnostics.
@@ -833,12 +977,14 @@ checkDirectiveResults = filter isCheckResult
 -- | Does this diagnostic refuse an @\@export@ for a reason that belongs to the
 -- __JSON publication boundary alone__?
 --
--- Both of these say the same thing: a request carries values, and one of this
--- export's inputs is a /rule/, so no request can ever supply it.
--- 'ExportFunctionTypeInput' catches the arrow spelling
--- (@ASSUME f IS A FUNCTION FROM Person TO BOOLEAN@) and
--- 'ExportAssumeArityInput' the app-form one
--- (@GIVEN p IS A Person@ / @ASSUME f p IS A BOOLEAN@) — R-X4, 2026-09-07.
+-- It says: a request carries values, and one of this export's inputs is a
+-- /rule/, so no request can ever supply it. 'ExportAssumeArityInput' catches
+-- the app-form spelling (@GIVEN p IS A Person@ / @ASSUME f p IS A BOOLEAN@) —
+-- R-X4, 2026-09-07. The arrow spelling
+-- (@ASSUME f IS A FUNCTION FROM Person TO BOOLEAN@) and an @EVENT@, which
+-- were checker diagnostics here too, are refused since legalese/l4-ide#779
+-- by the export check ('L4.Export.checkExports'), a pass of its own and not
+-- a checker diagnostic, so they need no exception here.
 --
 -- __Why anything would want to skip them.__ @\@export@ carries two meanings at
 -- once. To @l4 batch@, @l4 export@ and @jl4-service@ it means "publish this as
@@ -855,9 +1001,7 @@ checkDirectiveResults = filter isCheckResult
 -- the 'SError's they are. Callers that skip them say so at the call site.
 isExportPublicationRefusal :: CheckError -> Bool
 isExportPublicationRefusal = \ case
-  ExportFunctionTypeInput {}  -> True
   ExportAssumeArityInput {}   -> True
-  ExportEventType {}          -> True
   _                           -> False
 
 -- | The stable diagnostic code of a checker diagnostic.
@@ -907,8 +1051,6 @@ checkErrorCode = \ case
   CyclicTypeSynonyms {}          -> "check/cyclic-type-synonyms"
   SynonymExpansionLimit {}       -> "check/type-synonym-chain-too-long"
   SuppliedComputedField {}       -> "check/supplied-computed-field"
-  ExportFunctionTypeInput {}     -> "check/export-function-input"
-  ExportEventType {}             -> "check/export-event-type"
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   MisattachedSectionGiven {}      -> "check/misattached-section-given"
   UnreadImplicitSupply {}         -> "check/unread-implicit-supply"
@@ -920,6 +1062,7 @@ checkErrorCode = \ case
   ExportAssumeArityInput {}       -> "check/export-assume-arity-input"
   ExportAssumeNameClash {}        -> "check/export-assume-name-clash"
   ActionPatternReference {}       -> "lint/action-pattern-reference"
+  FractionalTraceStamp {}         -> "lint/fractional-trace-stamp"
   ActionPatternNotComparable {}   -> "check/action-pattern-not-comparable"
   JoinWithoutEvery {}             -> "check/join-without-every"
   EmptyBreachBy {}                -> "check/empty-breach-by"
@@ -949,6 +1092,18 @@ checkErrorCode = \ case
   NotReachesConnective {}         -> "check/not-reaches-connective"
   OpenedFieldCollisionAtRead {}   -> "check/opened-field-collision-at-read"
   OpenedFieldCollisionAtOpening {}-> "check/opened-field-collision-at-opening"
+  -- TYPICALLY wave (codes decided by Claude 2026-11-23, pending Meng's review)
+  IncompleteWithal {}                -> "check/withal-fields-without-default"
+  IllegalWithal {}                   -> "check/withal-misused"
+  TypicallyOnComputedField {}        -> "check/typically-on-computed-field"
+  MeansOnAlternativeField {}         -> "check/means-on-alternative-field"
+  -- codes decided by Claude 2026-11-22, pending Meng's review
+  EndsBecauseOnNonDefinition {}   -> "check/ends-because-on-non-definition"
+  EndsBecauseNeedsReason {}       -> "check/ends-because-needs-reason"
+  EndsBecauseNoted {}             -> "lint/ends-because-noted"
+  -- smucclaw/l4-ide#1078 (codes decided by Claude 2026-11-22, pending Meng's review)
+  JsonDecodeAtTypeParameter {}       -> "check/jsondecode-at-type-parameter"
+  JsonDecodePassedAtTypeParameter {} -> "check/jsondecode-passed-at-type-parameter"
 
 -- | The code of a checker warning. See 'checkErrorCode'.
 checkWarningCode :: CheckWarning -> Text
@@ -962,11 +1117,28 @@ checkWarningCode = \ case
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   FixityIgnoredNonBinary {}       -> "lint/fixity-ignored-non-binary"
   LifecycleNounHidesName {}       -> "lint/lifecycle-noun-hides-name"
+  NowInGuard {}                   -> "lint/now-in-provided"
   OpenedFieldShadowsDefinition {} -> "lint/opened-field-shadows-definition"
   DeprecatedAssume {}             -> "lint/deprecated-assume"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
+  -- codes decided by Claude 2026-11-22, pending Meng's review
+  CycleAlarm w                    -> cycleTroubleCode w.trouble
+  -- smucclaw/l4-ide#1097 (code decided by Claude 2026-11-25, pending Meng's review)
+  LestWithoutDeadline {}          -> "lint/lest-without-deadline"
+
+-- | The code of each warning about a rule that starts itself again
+-- (smucclaw/l4-ide#1075; "L4.Cycles.Warning"). One code for each warning,
+-- so that a tool can tell the one an @\@ends-because@ silences from the two
+-- it never does. No wildcard, as in 'checkErrorCode' (codes decided by
+-- Claude 2026-11-22, pending Meng's review).
+cycleTroubleCode :: CycleTrouble -> Text
+cycleTroubleCode = \ case
+  CouldNotCheckThat {} -> "lint/not-shown-to-end"
+  GivesNoTime {}       -> "lint/starts-again-with-no-time"
+  StartsCopies {}      -> "lint/starts-copies-at-once"
+  NothingToExplain     -> "lint/ends-because-off-cycle"
 
 -- | Is this candidate still viable? Only 'SError'-severity diagnostics fail
 -- a candidate. Warnings and hints attached along the way must NOT influence
@@ -1043,11 +1215,12 @@ instance HasSrcRange CheckErrorContext where
 
 instance HasSrcRange CheckError where
   rangeOf (OutOfScopeError n _)             = rangeOf n
+  rangeOf (TypicallyOnComputedField n)      = rangeOf n
+  rangeOf (MeansOnAlternativeField _ n)     = rangeOf n
   rangeOf (InconsistentNameInSignature n _) = rangeOf n
   rangeOf (InconsistentNameInAppForm n _)   = rangeOf n
   rangeOf (ClausePatternCountMismatch r _ _ _) = r
   rangeOf (ExportedClausesWithoutGiven r _) = r
-  rangeOf (ExportEventType r _ _)           = r
   rangeOf (CheckInfo _ mr)                  = mr
   rangeOf (RegulativeActorMismatch p _ _)   = rangeOf p
   rangeOf (JoinWithoutEvery j)              = rangeOf j
@@ -1058,6 +1231,7 @@ instance HasSrcRange CheckError where
   rangeOf (WhoseNotAField n _ _)            = rangeOf n
   rangeOf (WhoseOperandNotBare e)           = rangeOf e
   rangeOf (ActionPatternReference n _)      = rangeOf n
+  rangeOf (FractionalTraceStamp _ r)        = r
   rangeOf (ActionPatternNotComparable e _)  = rangeOf e
   rangeOf (AnchorUnavailable _ a _)         = rangeOf a
   rangeOf (LifecycleUnavailable _ e _)      = rangeOf e
@@ -1069,9 +1243,13 @@ instance HasSrcRange CheckError where
   rangeOf (BeforeOnJoinLine d)              = rangeOf d
   rangeOf (FixityAnnotationMalformed mr _)  = mr
   rangeOf (NonassertableOnNonDefinition _ _ mr) = mr
+  rangeOf (EndsBecauseOnNonDefinition _ _ mr) = mr
+  rangeOf (EndsBecauseNeedsReason _ mr) = mr
+  rangeOf (EndsBecauseNoted n) = n.at
   rangeOf (FixityReassociationClash mr _ _) = mr
   rangeOf (CheckWarning (FixityIgnoredNonBinary _ mr)) = mr
   rangeOf (CheckWarning (LifecycleNounHidesName _ mr _ _)) = mr
+  rangeOf (CheckWarning (NowInGuard _ mr)) = mr
   -- The clause-head hull anchors the warning; it wins over the enclosing
   -- WhileCheckingDecide context range via @rangeOf e <|> rangeOf ctx@ above.
   rangeOf (CheckWarning (PatternClausesMissing r _ _ _)) = Just r
@@ -1081,7 +1259,9 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (DeprecatedAssume info)) = rangeOf info.name
   rangeOf (CheckWarning (DeprecatedExactly info)) = info.range
   rangeOf (CheckWarning (RenamedBuiltin r _ _)) = Just r
+  rangeOf (CheckWarning (LestWithoutDeadline info)) = info.range
   rangeOf (CheckWarning (SiblingLedgerRead w)) = w.compound
+  rangeOf (CheckWarning (CycleAlarm w)) = w.at
   rangeOf (CheckWarning (OpenedFieldShadowsDefinition s)) = rangeOf s.fieldRead
   rangeOf (SuspiciousBinderPattern b _)     = rangeOf b
   rangeOf (SuspiciousClausePattern _ _ b _) = rangeOf b
@@ -1092,6 +1272,8 @@ instance HasSrcRange CheckError where
   rangeOf (AmbiguousRootBinders r _ _)      = rangeOf r
   rangeOf (ImplicitCrossesImport r _)       = rangeOf r
   rangeOf (RestatedSectionBinder n)         = rangeOf n
+  rangeOf (JsonDecodeAtTypeParameter r _ _) = rangeOf r
+  rangeOf (JsonDecodePassedAtTypeParameter r _ _ _) = rangeOf r
   rangeOf (NotReachesConnective site)       = Just site.range
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName
@@ -1258,6 +1440,32 @@ lookupByFirstKeyword kw reg =
 lookupByCanonicalName :: RawName -> MixfixRegistry -> [FunTypeSig]
 lookupByCanonicalName cn reg = fromMaybe [] $ Map.lookup cn reg.byCanonicalName
 
+-- | The @TYPICALLY@ default of one rule input or record field, as the checker
+-- keeps it for the sites that leave it out.
+data InputDefault = MkInputDefault
+  { owner      :: !Name
+    -- ^ The rule or record constructor that declares the input or field, named
+    -- as its declaration writes it, behind the headings it is declared under
+    -- (@Pricing.scaled@; 'L4.TypeCheck.qualifiedOwner'): not an @AKA@ alias, and
+    -- a mixfix rule by the name it is declared with. A rule declared at the top
+    -- of a file, or in a @WHERE@ or @LET@, has no heading to name and stays
+    -- bare. This is the name the evaluator's report gives for the default
+    -- ('L4.Syntax.DefaultFill'), so it must not depend on how a site spelled
+    -- the callee.
+  , binder     :: !Name
+    -- ^ The input or field, as declared.
+  , declaredAt :: !(Maybe SrcRange)
+    -- ^ The @TYPICALLY@ that gave the value.
+  , value      :: !(Expr Resolved)
+    -- ^ The checked default: a literal or a nullary constructor.
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
+-- | The defaults a rule or a record constructor declares, keyed by its
+-- 'Unique', then by the 'Unique' of the input or field that carries each.
+type InputDefaults = Map Unique (Map Unique InputDefault)
+
 data CheckEnv =
   MkCheckEnv
     { moduleUri            :: !NormalizedUri
@@ -1295,6 +1503,13 @@ data CheckEnv =
     -- the spelling (R-X2, smucclaw\/l4-ide#956).
     --
     -- Reset across imports for the same reason 'sectionBinderNames' is.
+    , visibleInputDefaults :: !InputDefaults
+    -- ^ The @TYPICALLY@ defaults of every rule input and record field this
+    -- module can see, keyed by the rule or record constructor that declares
+    -- them. A named application ('L4.TypeCheck.supplyAppNamed') that leaves one
+    -- out reads the value from here instead of reporting it missing
+    -- (TYPICALLY-ONE-BEHAVIOUR-SPEC.md W4 and W5). Unlike 'functionTypeSigs'
+    -- this accumulates: a @WHERE@ body can still see its enclosing rules'.
     , importedImplicitReaders :: !(Set Unique)
     -- ^ Definitions in IMPORTED modules whose read-set is non-empty: they take
     -- section binders as parameters once their own module is discharged, and
@@ -1321,6 +1536,18 @@ data CheckEnv =
     -- 'L4.TypeCheck.checkLifecycle') is refused as the bare anchor is
     -- (refusal 3, §5.1.1.1): that @WITHIN@ is what defines both. Set via
     -- 'local' in 'L4.TypeCheck.checkDeadline'; never carried across imports.
+    , datedTraceList       :: !Bool
+    -- ^ Are we checking the events written in a @#TRACE@ whose start is a
+    -- @DATE@ (a dated trace, Time Units card U4, accepted 2026-12-02)? There
+    -- each event's @AT@ is a @DATE@ ('L4.TypeCheck.inferEvent') and so is
+    -- the argument of a @WAITUNTIL@ written in the list. Set via 'local' in
+    -- 'L4.TypeCheck.inferDirective'; an event built anywhere else is
+    -- checked with a NUMBER stamp, as before.
+    , inGuard              :: !Bool
+    -- ^ Are we checking a @PROVIDED@ guard? There @THE INSTANT@ is bound to
+    -- the stamp of the event being matched ('L4.EvaluateLazy.Machine'),
+    -- and nowhere else is it ('L4.TypeCheck.checkLifecycle'). Set via
+    -- 'local' in 'L4.TypeCheck.checkAction'; never carried across imports.
     , inOwnSlots           :: !Bool
     -- ^ Are we checking one of a deonton's own slots — its party, its action
     -- and @PROVIDED@, its @AFTER@ and @WITHIN@, an @EVERY@'s join line? The
@@ -1415,8 +1642,8 @@ data ActionPatternPos
 -- 'RawName' and unioning it across modules could conflate same-named
 -- record types; the cost is error-message quality only (see the notes in
 -- the exhaustiveness design doc).
-unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> Set Unique -> CheckEnv
-unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depImplicitReaders =
+unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> Set Unique -> InputDefaults -> CheckEnv
+unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depImplicitReaders depInputDefaults =
   MkCheckEnv
     { moduleUri = accEnv.moduleUri
     , environment = Map.unionWith List.union accEnv.environment depEnvironment
@@ -1429,11 +1656,14 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , computedFields = Map.empty
     , sectionBinderNames = mempty
     , sectionBinderDecls = mempty
+    , visibleInputDefaults = Map.union accEnv.visibleInputDefaults depInputDefaults
     , importedImplicitReaders =
         Set.union accEnv.importedImplicitReaders depImplicitReaders
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , onJoinLine = False
+    , datedTraceList = False
+    , inGuard = False
     , inOwnSlots = False
     , errorContext = None
     , sectionStack = []
@@ -1496,6 +1726,13 @@ data CheckResult =
     , descMap        :: !DescMap
     , mixfixRegistry :: !MixfixRegistry
     -- ^ Registry of mixfix functions from this module (to be propagated to importers)
+    , inputDefaults  :: !InputDefaults
+    -- ^ The @TYPICALLY@ defaults of every rule input and record field this
+    -- module declares, plus those it inherited from its dependencies, so a chain
+    -- of imports carries them all the way out. An importer merges this into
+    -- 'CheckEnv.visibleInputDefaults', which is what lets a named application of an
+    -- imported rule, or a construction of an imported record, leave a defaulted
+    -- input or field out (TYPICALLY-ONE-BEHAVIOUR-SPEC.md W4 and W5).
     , implicitReaders :: !(Set Unique)
     -- ^ Definitions with a non-empty read-set: this module's own, plus those
     -- it inherited from its dependencies, so a chain of imports carries them
@@ -2162,7 +2399,21 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
     [(_t, x)] -> x >>= kont
     xs ->
       let
-        kept = [ x | (t', x) <- xs, viab t' ]
+        keptT = [ (t', x) | (t', x) <- xs, viab t' ]
+        kept0 = map snd keptT
+        -- Several candidates remain in the running: remember, on each branch,
+        -- which one it chose and what the others were, so that a named site can
+        -- see whether its callee is an overload ('overloadedCallees'). A single
+        -- survivor is no overload. Which of the others count as rivals is the
+        -- site's to say, not this function's: it knows the inputs it names.
+        kept
+          | length kept0 > 1 = zipWith markOverloaded [0 :: Int ..] keptT
+          | otherwise        = kept0
+        markOverloaded i (_, cand) = do
+          chosen@(rn, _) <- cand
+          modifying #overloadedCallees
+            (Map.insert (getUnique rn) [ t' | (j, (t', _)) <- zip [0 :: Int ..] keptT, j /= i ])
+          pure chosen
         fallback = do
           v <- fresh (rawName n)
           n' <- setAnnResolvedType v Nothing n
@@ -2544,6 +2795,20 @@ orElseKeepAll m1 m2 = do
         then candidates
         else runCheck m2 e s
 
+-- | Would the computation come out 'True' on some branch that reports no error?
+--
+-- It is run from the current state and then forgotten: whatever the branches
+-- unified, minted or reported never reaches the caller's search, and exactly
+-- one outcome comes back, in the state the caller had. This is for asking
+-- whether something WOULD fit. 'orElse' is for keeping the first computation
+-- that does.
+speculate :: Check Bool -> Check Bool
+speculate m = MkCheck $ \ e s ->
+  [ ( Plain (or [ b | (w, _) <- runCheck m e s, viableCandidate w, let (_, b) = runWith w ])
+    , s
+    )
+  ]
+
 -- | Allow the subcomputation to have at most one result.
 --
 -- NOTE: This backtracking search is type-directed and prunes only after it
@@ -2880,10 +3145,13 @@ extendEnv cis env =
     , computedFields = e.computedFields
     , sectionBinderNames = e.sectionBinderNames
     , sectionBinderDecls = e.sectionBinderDecls
+    , visibleInputDefaults = e.visibleInputDefaults
     , importedImplicitReaders = e.importedImplicitReaders
     , inNonexhaustiveDecide = e.inNonexhaustiveDecide
     , enclosingObligation = e.enclosingObligation
     , onJoinLine = e.onJoinLine
+    , datedTraceList = e.datedTraceList
+    , inGuard = e.inGuard
     , inOwnSlots = e.inOwnSlots
     , sectionStack = e.sectionStack
     , localBindings = e.localBindings

@@ -1,0 +1,11 @@
+-- A TIME as an input. `l4 batch` reads it with JSONDECODE, which reads a TIME
+-- as TOTIME does, or with fields of one digit, and refuses one followed by Z,
+-- an offset or a zone's name, as it did before main was merged into unstable;
+-- main read the clock written and left the zone out.
+
+@export default The time itself
+GIVEN t IS A TIME
+GIVETH A TIME
+`clock` MEANS t
+
+#EVAL `clock` (TIME_FROM_HMS 14 30 0)

@@ -13,10 +13,13 @@
 --
 -- Each result row is an envelope
 -- @{ input, output, status, presumed, diagnostics }@ (validate-only mode emits
--- @{ input, status, errors }@ instead). @presumed@ lists the inputs whose
--- @TYPICALLY@ default the row's answer rests on: those the row left out, that
+-- @{ input, status, errors }@ instead). @presumed@ lists the defaults the row's
+-- answer rests on: the inputs whose @TYPICALLY@ default the row left out, that
 -- took their default (or, for a MAYBE input with none, NOTHING), and that the
--- evaluation actually read (T6 of @specs\/todo\/TYPICALLY-ONE-BEHAVIOUR-SPEC.md@).
+-- evaluation actually read (T6 of @specs\/todo\/TYPICALLY-ONE-BEHAVIOUR-SPEC.md@),
+-- and also a default the rules themselves took, written @WITH rule: input@
+-- (and @JSONDECODE T: path@, for a decode the rules made), so a reader that
+-- takes entries to be input names filters on the prefix.
 --
 -- An input the row leaves out takes its default while presumption is on
 -- (@--presumption soft@, the default); with @--presumption hard@ it is a
@@ -26,7 +29,9 @@
 --
 -- Error handling follows the spec: batch processing stops at the first
 -- failing row by default; pass @--continue-on-error@ to process every row
--- and aggregate failures. Either way the process exits non-zero if any row
+-- and aggregate failures. A row that goes over the opt-in time or memory
+-- limit stops the batch even then (smucclaw/l4-ide#1075, ruling L2: such a
+-- hit stops the run). Either way the process exits non-zero if any row
 -- failed.
 module L4.Cli.Batch
   ( BatchOptions(..)
@@ -58,6 +63,7 @@ import qualified Data.Set as Set
 import qualified Data.Vector as Vector
 import qualified Data.Yaml as Yaml
 import Control.Monad (void)
+import Data.IORef (readIORef)
 import Data.Maybe (fromMaybe, isJust)
 import Data.Word (Word8)
 import Data.Char (isAlpha, isAlphaNum)
@@ -69,6 +75,7 @@ import System.IO
   ( Handle
   , IOMode(WriteMode)
   , hFlush
+  , stderr
   , stdin
   , stdout
   , withFile
@@ -87,9 +94,14 @@ import L4.Export
   , getExportedFunctions
   , honouredDefault
   , isRequiredInput
+  , prettyExportError
+  , refusalsOf
   , rewriteModuleAssumes
   )
+import L4.Discharge (Binder (..), readSets, sectionBinders)
 import L4.DirectiveFilter (filterIdeDirectives)
+import L4.Parser.SrcSpan (prettySrcRangeM)
+import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), stopsTheRun)
 import L4.EvaluateLazy
   ( EvalConfig(..)
   , EvalDirectiveResult(..)
@@ -99,20 +111,22 @@ import L4.EvaluateLazy
   , EvalDirectiveValue(..)
   , AssertionOutcome(..)
   , ReductionOutcome(..)
+  , evalDirectiveResultToJsonWithFields
   , prettyEvalException
   , prettyRefusal
   , prettyUndetermined
   )
+import L4.EvaluateLazy.Machine (jsonForMessage)
 import L4.IgnoredAnnotation (ignoredAnnotations, renderIgnoredAnnotation)
 import L4.Lexer (execLexer, showStringLit)
-import L4.Presumption (nearestName, requestRecordName, unrecognisedMessage)
-import L4.Print (prettyLayout, restoreMixfixPatterns)
+import L4.Presumption (NullDefault (..), nearestName, nullRefusalText, requestRecordName, unrecognisedMessage)
+import L4.Print (extractConstructorFieldNames, prettyLayout, restoreMixfixPatterns)
 import L4.Syntax
-  ( AppForm(..), Assume(..), Declare(..), Decide(..), Expr, GivenSig(..), Module(..), Resolved
+  ( AppForm(..), Assume(..), ConDecl(..), Declare(..), Decide(..), Expr, GivenSig(..), Module(..), Resolved
   , Type'(..), TypeDecl(..), TypedName(..), TypeSig(..), Unique, getActual, getUnique, rawName
-  , rawNameToText
+  , rawNameToText, unqualifiedRawNameToText
   )
-import L4.TypeCheck.Environment (listUnique, maybeUnique)
+import L4.TypeCheck.Environment (eitherUnique, listUnique, maybeUnique)
 
 import L4.Cli.Common
 
@@ -177,6 +191,7 @@ data BatchOptions = BatchOptions
   , batchValidateOnly   :: Bool
   , batchFixedNow       :: FixedNowOpt
   , batchPresumption    :: Presumption
+  , batchLimits         :: EvalLimits
   }
 
 outputFormatReader :: ReadM OutputFormat
@@ -229,7 +244,7 @@ batchOptionsParser = BatchOptions
   <*> switch
         ( long "continue-on-error"
         <> short 'c'
-        <> help "Process every row and aggregate failures (default: stop at the first failing row)"
+        <> help "Process every row and aggregate failures (default: stop at the first failing row); a row over --eval-timeout or --max-eval-memory-mb stops the batch even so"
         )
   <*> switch
         ( long "validate-only"
@@ -243,6 +258,7 @@ batchOptionsParser = BatchOptions
         <> showDefaultWith (const "soft")
         <> help "soft (default): an input a row leaves out takes its TYPICALLY default; hard: it is a missing input, and the row is an error naming it"
         )
+  <*> evalLimitsParser
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -250,7 +266,7 @@ batchOptionsParser = BatchOptions
 
 batchCmd :: BatchOptions -> IO ()
 batchCmd opts = do
-  evalConfig0 <- makeEvalConfig opts.batchFixedNow
+  evalConfig0 <- withEvalLimits opts.batchLimits =<< makeEvalConfig opts.batchFixedNow
   -- T4: one switch for the whole evaluation. The JSON decoder reads it for
   -- every input and record field it fills; discharge reads it for a section
   -- binder (which batch supplies through the decoder anyway, see below).
@@ -293,9 +309,11 @@ batchCmd opts = do
   (initErrs, mTc) <- runOneshot evalConfig opts.batchFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    Shake.use Rules.SuccessfulTypeCheck uri
-  tcRes <- case mTc of
-    Just tc | tc.success -> pure tc
+    tc <- Rules.useEvaluableTypeCheck uri
+    exportErrs <- Shake.use Rules.ExportCheck uri
+    pure ((,) <$> tc <*> exportErrs)
+  (tcRes, exportErrs) <- case mTc of
+    Just (tc, errs) | tc.success -> pure (tc, errs)
     _ -> do
       putDiagnostics initErrs
       TIO.putStrLn "Error: type checking failed"
@@ -305,22 +323,49 @@ batchCmd opts = do
     Left err -> do
       TIO.putStrLn $ "Error: " <> err
       exitFailure
+  -- A rule the export check refuses is not deployed, so batch does not run it
+  -- either: it runs what the service would.
+  case concatMap prettyExportError (refusalsOf exportErrs exportFn) of
+    [] -> pure ()
+    says -> do
+      mapM_ (TIO.putStrLn . ("Error: " <>)) says
+      exitFailure
   -- 'getExportedFunctions' lists the GIVEN parameters first and then the
   -- ASSUMEs the export reads (directly or through any helper it reaches).
-  -- Only the GIVENs are call arguments; each read ASSUME is bound by
-  -- redefining it over the decoded row in the wrapper (see
-  -- 'generateBatchWrapper'), and dropped from the printed module so the
-  -- wrapper's definition takes its place. Redefining at the ASSUME's own
-  -- name is what lets a helper see the value: a LET around the call
-  -- would only be visible to the call expression, not to the closures
-  -- the module's definitions captured.
-  let MkDecide _ (MkTypeSig _ (MkGivenSig _ givenNames) _) _ _ = exportFn.exportDecide
+  -- Only the GIVENs are call arguments. What the wrapper does with the rest
+  -- depends on how each was declared:
+  --
+  -- * a written @ASSUME@ is bound by redefining it over the decoded row in the
+  --   wrapper (see 'generateBatchWrapper'), and dropped from the printed module
+  --   so that the wrapper's definition takes its place. Redefining at the
+  --   ASSUME's own name is what lets a helper see the value: a LET around the
+  --   call would only be visible to the call expression, not to the closures
+  --   the module's definitions captured.
+  -- * a section @GIVEN@ stays in the module and the call supplies it by name,
+  --   with @WITH@, as @#EVAL@ and the service's wrapper do. Redefining it as a
+  --   value would turn every rule that reads it into a plain value, and an
+  --   inner @WITH@ that overrides it for one call would have nothing to
+  --   override (smucclaw/l4-ide#1000). The call names only the section GIVENs
+  --   the export still reads once an inner @WITH@ has taken its share
+  --   ('L4.Discharge.readSets'): a @WITH@ for one it does not read is refused.
+  let MkDecide _ (MkTypeSig _ (MkGivenSig _ givenNames) _) (MkAppForm _ exportRef _ _) _ = exportFn.exportDecide
       (givenParams, assumeParams) =
         List.splitAt (length givenNames) (extractParamsFromExport exportFn)
-      readAssumes    = Set.fromList
-        [ getUnique r | (r, _) <- extractAssumeParamResolveds tcRes.module' exportFn.exportDecide ]
+      binders        = sectionBinders tcRes.module'
+      readAssumeRefs = extractAssumeParamResolveds tcRes.module' exportFn.exportDecide
+      nameOf r       = rawNameToText (rawName (getActual r))
+      readWritten    = Set.fromList
+        [ getUnique r | (r, _) <- readAssumeRefs, not (getUnique r `Map.member` binders) ]
+      -- the section GIVENs the call supplies, in the schema's order
+      callSupplies   = Set.fromList
+        [ nameOf b.resolved | b <- Map.findWithDefault [] (getUnique exportRef) (readSets tcRes.module' binders) ]
+      reads' = ReadInputs
+        { allReads         = assumeParams
+        , writtenAssumes   = Set.fromList [ nameOf r | (r, _) <- readAssumeRefs, getUnique r `Set.member` readWritten ]
+        , suppliedBinders  = [ n | (n, _) <- assumeParams, n `Set.member` callSupplies ]
+        }
       unbindRead (MkAssume _ _ (MkAppForm _ r _ _) _ _)
-        | getUnique r `Set.member` readAssumes = DropAssume
+        | getUnique r `Set.member` readWritten = DropAssume
         | otherwise                            = KeepAssume
       -- restoreMixfixPatterns BEFORE filtering and printing: the printer can
       -- otherwise emit only a mixfix name's head keyword, and a module with two
@@ -342,27 +387,28 @@ batchCmd opts = do
   -- Step 3: process each row into an envelope, honoring stop-on-error, and
   -- write the results in the requested format.
       declares       = concatMap (moduleDeclares . (.module')) (tcRes : allDependencies tcRes)
-      -- every record an input may hold, this module's and its imports', for
-      -- --validate-only's check of an unknown key (review M1)
-      shapes         = recordShapes declares
+      -- every record and choice type an input may hold, this module's and its
+      -- imports', for --validate-only's check of an unknown key (review M1)
+      -- and of a name that is no constructor of a choice type (#1086)
+      shapes         = typeShapes declares
       -- what each input declares, for reading a case against it (the synonyms
       -- are this module's and its imports', as the records are)
       synonyms       = typeSynonyms declares
       declared       = declaredInputs synonyms schema
 
-  let process = processRow opts evalConfig filteredSource exportFn givenParams assumeParams defaults schema shapes synonyms declared
+  let process = processRow opts evalConfig filteredSource exportFn givenParams reads' defaults schema shapes synonyms declared
   withOutputHandle opts.batchOutput \h ->
     case opts.batchOutputFormat of
       -- NDJSON streams line-by-line so huge batches stay memory-flat: we emit
       -- each envelope, let it become garbage, and never build the row list.
       FmtNdjson -> do
-        outcome <- streamRows opts.batchContinueOnErr inputs process
+        outcome <- streamRows (stoppedAt evalConfig) opts.batchContinueOnErr inputs process
           (\env -> BSL8.hPutStrLn h (Aeson.encode env) >> hFlush h)
         finish outcome
       -- The buffered formats must see every row before they can render, so
       -- here (and only here) we retain the whole list of envelopes.
       _ -> do
-        (envs, outcome) <- bufferRows opts.batchContinueOnErr inputs process
+        (envs, outcome) <- bufferRows (stoppedAt evalConfig) opts.batchContinueOnErr inputs process
         writeBuffered h opts.batchOutputFormat envs
         finish outcome
   where
@@ -374,6 +420,7 @@ batchCmd opts = do
       RowFine         -> exitSuccess
       RowUndetermined -> exitFailure
       RowFailed       -> exitFailure
+      RowStopped      -> exitFailure
 
 -- | Open the requested output sink (a file, or stdout) and run an action
 -- against its handle.
@@ -392,48 +439,73 @@ withOutputHandle (Just path) act = withFile path WriteMode \h -> do
 -- is handed to @emit@ as soon as it is produced and then dropped, so the fold
 -- carries only a strict 'Bool' (any-row-failed) accumulator — never the list
 -- of envelopes. This is what keeps NDJSON output memory-flat for huge batches.
--- Stops at the first failing row unless @continueOnErr@ is set.
+-- Stops at the first failing row unless @continueOnErr@ is set, and at a row
+-- that stopped the run whether or not it is ('RowStopped').
 streamRows
-  :: Bool
+  :: (Int -> IO ())
+  -> Bool
   -> [row]
   -> (Int -> row -> IO (Aeson.Value, RowOutcome))
   -> (Aeson.Value -> IO ())
   -> IO RowOutcome
-streamRows continueOnErr inputs process emit = go (zip [1 :: Int ..] inputs) RowFine
+streamRows stoppedAfter continueOnErr inputs process emit = go (zip [1 :: Int ..] inputs) RowFine
   where
     go [] !worst = pure worst
     go ((idx, input) : rest) !worst = do
       (env, outcome) <- process idx input
       emit env
       let !worst' = max worst outcome
-      if outcome == RowFailed && not continueOnErr
+      if outcome == RowStopped
+        then stoppedAfter idx >> pure RowStopped   -- a time or memory limit
+      else if outcome == RowFailed && not continueOnErr
         then pure RowFailed              -- stop-on-error (the default)
         else go rest worst'
 
 -- | What a row came to, for the batch's exit code, worst last. Only a failed
--- row trips stop-on-error; an undetermined one does not (U7b).
-data RowOutcome = RowFine | RowUndetermined | RowFailed
+-- row trips stop-on-error; an undetermined one does not (U7b). A row that
+-- went over the opt-in time or memory limit stops the batch even under
+-- @--continue-on-error@ (smucclaw/l4-ide#1075, ruling L2: such a hit stops
+-- the run).
+data RowOutcome = RowFine | RowUndetermined | RowFailed | RowStopped
   deriving stock (Eq, Ord, Show)
 
 -- | Fold over the input rows for the buffered formats (json/yaml/csv), which
 -- genuinely need every row in hand before they can render. Returns the
 -- collected envelopes (in input order) and whether any row failed. Stops at
--- the first failing row unless @continueOnErr@ is set.
+-- the first failing row unless @continueOnErr@ is set, and at a row that
+-- stopped the run whether or not it is ('RowStopped').
 bufferRows
-  :: Bool
+  :: (Int -> IO ())
+  -> Bool
   -> [row]
   -> (Int -> row -> IO (Aeson.Value, RowOutcome))
   -> IO ([Aeson.Value], RowOutcome)
-bufferRows continueOnErr inputs process = go (zip [1 :: Int ..] inputs) [] RowFine
+bufferRows stoppedAfter continueOnErr inputs process = go (zip [1 :: Int ..] inputs) [] RowFine
   where
     go [] acc worst = pure (reverse acc, worst)
     go ((idx, input) : rest) acc worst = do
       (env, outcome) <- process idx input
       let acc'   = env : acc
           worst' = max worst outcome
-      if outcome == RowFailed && not continueOnErr
+      if outcome == RowStopped
+        then stoppedAfter idx >> pure (reverse acc', RowStopped)
+      else if outcome == RowFailed && not continueOnErr
         then pure (reverse acc', RowFailed)  -- stop-on-error (the default)
         else go rest acc' worst'
+
+-- | Say on stderr that a time or memory limit stopped the batch, at which
+-- row, and where the run stopped: the envelopes carry the row's own message,
+-- but not that the rows after it were never read. The place matters because
+-- the directive that went over need not be the row's: an imported file's own
+-- #EVAL is evaluated with every row, and stops the batch at the first.
+stoppedAt :: EvalConfig -> Int -> IO ()
+stoppedAt cfg idx = do
+  stopped <- maybe (pure Nothing) readIORef cfg.runStop
+  TIO.hPutStrLn stderr
+    ("l4 batch: stopped at row " <> Text.pack (show idx) <> case stopped of
+       Just (_, at) -> ": the run stopped at " <> prettySrcRangeM at
+                         <> ", which went over the time or memory limit; no row after it was evaluated"
+       Nothing      -> ", which went over the time or memory limit; no row after it was evaluated")
 
 -- | Process a single input row into a result envelope, returning the
 -- envelope and whether the row failed.
@@ -443,10 +515,10 @@ processRow
   -> Text                                    -- ^ filtered source
   -> ExportedFunction
   -> [(Text, Maybe (Type' Resolved))]        -- ^ GIVEN params (call arguments)
-  -> [(Text, Maybe (Type' Resolved))]        -- ^ read ASSUMEs (bound by name)
+  -> ReadInputs                              -- ^ the ASSUMEs and section GIVENs the export reads
   -> Map.Map Text (Expr Resolved)            -- ^ the defaults a row may take, by input
   -> [ExportedParam]                         -- ^ full schema for validation
-  -> RecordShapes                            -- ^ the records an input may hold, for validation
+  -> TypeShapes                              -- ^ the records and choice types an input may hold, for validation
   -> Map.Map Unique (Type' Resolved)         -- ^ the type synonyms, for validation
   -> DeclaredInputs                          -- ^ what each input declares, for reading a case
   -> Int
@@ -470,7 +542,7 @@ processRow opts _ _ _ _ _ _ _ _ _ _ _ (RefusedRow input reason)
           , Key.fromString "diagnostics" Aeson..= [reason]
           ]
       , RowFailed )
-processRow opts evalConfig filteredSource exportFn givenParams assumeParams defaults schema shapes synonyms declared idx (BatchRow source cells)
+processRow opts evalConfig filteredSource exportFn givenParams reads' defaults schema shapes synonyms declared idx (BatchRow source cells)
   | opts.batchValidateOnly =
       let errs = validateRow opts.batchPresumption synonyms schema shapes input
           ok   = null errs
@@ -480,8 +552,20 @@ processRow opts evalConfig filteredSource exportFn givenParams assumeParams defa
             , Key.fromString "errors" Aeson..= errs
             ]
       in pure (env, if ok then RowFine else RowFailed)
+  -- An input typed EITHER, sent in another form than {"LEFT": [v]} or
+  -- {"RIGHT": [v]}, is refused here, naming the input; the wrapper's
+  -- JSONDECODE would refuse it too, but without the input's name.
+  | errs@(_ : _) <- eitherFieldErrors opts.batchPresumption synonyms schema input = pure
+      ( Aeson.object
+          [ Key.fromString "input"       Aeson..= input
+          , Key.fromString "output"      Aeson..= Aeson.Null
+          , Key.fromString "status"      Aeson..= ("error" :: Text)
+          , Key.fromString "presumed"    Aeson..= ([] :: [Text])
+          , Key.fromString "diagnostics" Aeson..= errs
+          ]
+      , RowFailed )
   | otherwise = do
-      let wrapperCode     = generateBatchWrapper exportFn.exportName givenParams assumeParams defaults input
+      let wrapperCode     = generateBatchWrapper exportFn.exportName givenParams reads' defaults input
           combinedProgram = filteredSource <> wrapperCode
           virtualPath     = opts.batchFile ++ ".batch" ++ show idx ++ ".l4"
           -- A function with inputs is asked for as JUST (f args). That JUST
@@ -490,20 +574,29 @@ processRow opts evalConfig filteredSource exportFn givenParams assumeParams defa
           -- (The wrapper asks for JUST (f args) exactly when it has inputs,
           -- given or assumed: see 'generateBatchWrapper'.)
           rowConfig
-            | null givenParams && null assumeParams = evalConfig
+            | null givenParams && null reads'.allReads = evalConfig
             | otherwise   = evalConfig { answerInJust = True }
       (evalErrs, mEval) <- runOneshot rowConfig virtualPath \nfp -> do
         let uri = normalizedFilePathToUri nfp
         _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) combinedProgram
-        Shake.use Rules.EvaluateLazy uri
+        results <- Shake.use Rules.EvaluateLazy uri
+        tc <- Shake.use Rules.SuccessfulTypeCheck uri
+        pure ((,) <$> results <*> tc)
       let presumed = case mEval of
-            Nothing          -> []
-            Just evalResults -> rowPresumed opts.batchPresumption schema evalResults
+            Nothing               -> []
+            Just (evalResults, _) -> rowPresumed schema evalResults
+          -- A constructor that carries data is written with its fields' names,
+          -- {"Injury": {"days off work": 3}}, as the service answers it and as
+          -- an input of its type is read, so a result can be sent back
+          -- (review of #779, 2026-11-20); it was written positionally,
+          -- {"Injury": [3]}.
+          encode (evalResults, tc) =
+            Aeson.toJSON (map (evalDirectiveResultToJsonWithFields (extractConstructorFieldNames tc.entityInfo)) evalResults)
           (status, outputJson, diags) = case mEval of
             Nothing ->
               -- The wrapper failed to typecheck/parse (e.g. a schema mismatch).
               ("error" :: Text, Aeson.Null, Aeson.toJSON evalErrs)
-            Just evalResults ->
+            Just evaluated@(evalResults, _) ->
               -- The wrapper evaluated; a row still "fails" if evaluation raised
               -- an exception (e.g. JSONDECODE could not coerce a cell to the
               -- declared type). Those surface as `Reduction (ReducedErrored …)`.
@@ -515,21 +608,21 @@ processRow opts evalConfig filteredSource exportFn givenParams assumeParams defa
                   undMsgs = concatMap resultUndeterminedMsgs evalResults
                   refMsgs = concatMap resultRefusalMsgs evalResults
               in if not (null excMsgs)
-                   then ("error",   Aeson.toJSON evalResults, Aeson.toJSON excMsgs)
+                   then ("error",   encode evaluated, Aeson.toJSON excMsgs)
                    -- An UNDETERMINED row is not a failure either: the row did
                    -- not supply something the rule needs, and the messages
                    -- name it. It never stops the batch, but the batch exits 1
                    -- once every row has run (UNKNOWN-EVALUATION-SPEC §4.7.4,
                    -- U7b, build step 3).
                    else if not (null undMsgs)
-                   then ("undetermined", Aeson.toJSON evalResults, Aeson.toJSON undMsgs)
+                   then ("undetermined", encode evaluated, Aeson.toJSON undMsgs)
                    -- A REFUSED row is a determinate answer, not a failure: the
                    -- model declined to answer this input and said why. It gets
                    -- its own terminal status and, crucially, does NOT stop the
                    -- batch (see the 'status == "error"' test below).
                    else if not (null refMsgs)
-                   then ("refused", Aeson.toJSON evalResults, Aeson.toJSON refMsgs)
-                   else ("success", Aeson.toJSON evalResults, Aeson.Array mempty)
+                   then ("refused", encode evaluated, Aeson.toJSON refMsgs)
+                   else ("success", encode evaluated, Aeson.Array mempty)
           env = Aeson.object
             [ Key.fromString "input"       Aeson..= input
             , Key.fromString "output"      Aeson..= outputJson
@@ -538,7 +631,8 @@ processRow opts evalConfig filteredSource exportFn givenParams assumeParams defa
             , Key.fromString "diagnostics" Aeson..= diags
             ]
       pure (env, case status of
-        "error"        -> RowFailed
+        "error" | any stoppedTheRun (maybe [] fst mEval) -> RowStopped
+                | otherwise -> RowFailed
         "undetermined" -> RowUndetermined
         _              -> RowFine)
   where
@@ -552,16 +646,36 @@ processRow opts evalConfig filteredSource exportFn givenParams assumeParams defa
 -- decodes the row as the request record ('requestRecordName'), so the
 -- request's own events are the ones that decode raised. The filter is the
 -- service's too ('requestPresumed').
-rowPresumed :: Presumption -> [ExportedParam] -> [EvalDirectiveResult] -> [Text]
-rowPresumed presumption schema results =
-  requestPresumed (presumption == PresumeSoft) id inputs (concatMap (.presumed) results)
+--
+-- Only the row's own directive counts. The module a row runs against is the
+-- file's source with the directives 'filterIdeDirectives' drops removed, which
+-- keeps @#TRACE@ and @#CONTRACT@, and the wrapper's @#EVAL@ is appended after
+-- them: so a file that keeps a directive evaluates it once per row, ahead of the
+-- row's own, and a default that directive took (an event's party built without a
+-- defaulted field, say) is not one the row's answer rests on. The row's directive
+-- is the last result.
+rowPresumed :: [ExportedParam] -> [EvalDirectiveResult] -> [Text]
+rowPresumed schema results =
+  requestPresumed id inputs (concatMap (.presumed) (take 1 (reverse results)))
   where
     inputs = Set.fromList [ x.paramName | x <- schema ]
+
+-- | Did this result go over a limit that stops the run (time or memory)?
+stoppedTheRun :: EvalDirectiveResult -> Bool
+stoppedTheRun (MkEvalDirectiveResult _ res _ _ _ _ _ _) = case res of
+  Reduction (ReducedErrored exc) -> stops exc
+  Assertion (Errored exc)        -> stops exc
+  _                              -> False
+  where
+    stops = \ case
+      UserEvalException (OverBudget b)     -> stopsTheRun b
+      UserEvalException (NotEvaluated _ _) -> True
+      _                                    -> False
 
 -- | Pretty-printed exception messages for any @#EVAL@ result that reduced
 -- to an evaluation exception. An empty list means the row evaluated cleanly.
 resultExceptionMsgs :: EvalDirectiveResult -> [Text]
-resultExceptionMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
+resultExceptionMsgs (MkEvalDirectiveResult _ res _ _ _ _ _ _) = case res of
   Reduction (ReducedErrored exc) -> prettyEvalException exc
   Assertion (Errored exc)        -> prettyEvalException exc
   -- A refusal is deliberately NOT counted here: it is not an exception, and
@@ -580,7 +694,7 @@ resultExceptionMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
 -- any directive in the row that could not be decided. An empty list means
 -- every directive in the row was decided.
 resultUndeterminedMsgs :: EvalDirectiveResult -> [Text]
-resultUndeterminedMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
+resultUndeterminedMsgs (MkEvalDirectiveResult _ res _ _ _ _ _ _) = case res of
   Reduction (ReducedUndetermined ns) -> prettyUndetermined ns
   Assertion (Undetermined ns)        -> prettyUndetermined ns
   Reduction (ReducedErrored _)       -> []
@@ -595,7 +709,7 @@ resultUndeterminedMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
 -- | Refusal reasons for any directive in the row that REFUSED. An empty list
 -- means nothing in the row declined to answer.
 resultRefusalMsgs :: EvalDirectiveResult -> [Text]
-resultRefusalMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
+resultRefusalMsgs (MkEvalDirectiveResult _ res _ _ _ _ _ _) = case res of
   Reduction (ReducedRefused r) -> prettyRefusal r
   Assertion (Refused r)        -> prettyRefusal r
   Reduction (ReducedErrored _)       -> []
@@ -626,10 +740,12 @@ resultRefusalMsgs (MkEvalDirectiveResult _ res _ _ _ _) = case res of
 -- refused, naming it and the nearest input, as evaluation refuses it (review
 -- M1), and likewise inside a record an input holds, where a field left out
 -- takes its default.
-validateRow :: Presumption -> Map.Map Unique (Type' Resolved) -> [ExportedParam] -> RecordShapes -> Aeson.Value -> [Text]
-validateRow presumption synonyms schema shapes (Aeson.Object o) =
-  unknownAtRoot <> concatMap checkParam schema
-    <> concat [ unknownIn presumption shapes [p.paramName] ty v
+validateRow :: Presumption -> Map.Map Unique (Type' Resolved) -> [ExportedParam] -> TypeShapes -> Aeson.Value -> [Text]
+validateRow presumption synonyms schema shapes input@(Aeson.Object o) =
+  unknownAtRoot <> concatMap checkParam schema <> eitherFieldErrors presumption synonyms schema input
+    <> concat [ unknownIn presumption shapes.records [p.paramName] ty v
+              | p <- schema, Just ty <- [p.paramType], Just v <- [KeyMap.lookup (Key.fromText p.paramName) o] ]
+    <> concat [ choiceIssues synonyms shapes [p.paramName] ty v
               | p <- schema, Just ty <- [p.paramType], Just v <- [KeyMap.lookup (Key.fromText p.paramName) o] ]
   where
     names = map (.paramName) schema
@@ -686,6 +802,91 @@ allDependencies = go Set.empty . (.dependencies)
       where key = moduleKey d.module'
     moduleKey (MkModule _ uri _) = uri
 
+-- | The choice types (@DECLARE ... IS ONE OF@) an input may hold, keyed by the
+-- type's 'Unique': the type's name, the names of its constructors that carry no
+-- fields, and those that do, each with its fields' names and types. A type
+-- whose one constructor is named like it is read as a record, so it is not
+-- here.
+type ChoiceShapes = Map.Map Unique (Text, [Text], [(Text, [(Text, Type' Resolved)])])
+
+-- | The types an input may hold that @--validate-only@ looks into.
+data TypeShapes = MkTypeShapes
+  { records :: RecordShapes
+  , choices :: ChoiceShapes
+  }
+
+typeShapes :: [Declare Resolved] -> TypeShapes
+typeShapes decls = MkTypeShapes (recordShapes decls) choiceShapes
+  where
+    choiceShapes = Map.fromList
+      [ (getUnique tyName, (typeText, [ n | (n, []) <- cons ], [ c | c@(_, _ : _) <- cons ]))
+      | MkDeclare _ _ (MkAppForm _ tyName _ _) (EnumDecl _ conDecls) <- decls
+      , let typeText = rawNameToText (rawName (getActual tyName))
+            cons = [ ( unqualifiedRawNameToText (rawName (getActual cn))
+                     , [ (rawNameToText (rawName (getActual fn)), fty) | MkTypedName _ fn fty _ _ <- fields ] )
+                   | MkConDecl _ cn fields <- conDecls ]
+      , not (recordLike typeText cons)
+      ]
+    recordLike typeText = \case
+      [(n, _)] -> n == typeText
+      _ -> False
+
+-- | The refusals of a value for a choice type, wherever one sits in one value
+-- of an input: through a @MAYBE@, in the elements of a list, in the fields of a
+-- record, and in the fields of a constructor written tagged. A value is read
+-- as the run reads it ('L4.EvaluateLazy.Machine.jsonValueToEnumeration' and
+-- 'L4.EvaluateLazy.Machine.jsonValueToTagged'): a constructor that carries no
+-- fields is its name, and one that carries fields is @{"Card": {its fields}}@
+-- (the wire-form bench, card J1, option A; HATBOX, Meng, 2026-11-18). Anything
+-- else is refused in the run's words, so a row is called valid only if it
+-- would decode (smucclaw/l4-ide#1086). @null@ is judged where nullability is,
+-- and a type it cannot see into is left alone.
+choiceIssues :: Map.Map Unique (Type' Resolved) -> TypeShapes -> [Text] -> Type' Resolved -> Aeson.Value -> [Text]
+choiceIssues synonyms shapes = go
+  where
+    go path ty0 v = case (expandSynonyms synonyms ty0, v) of
+      (_, Aeson.Null) -> []
+      (TyApp _ name [inner], _) | getUnique name == maybeUnique -> go path inner v
+      (TyApp _ name [inner], Aeson.Array xs) | getUnique name == listUnique ->
+        concat [ go (path <> ["[" <> Text.pack (show i) <> "]"]) inner x
+               | (i, x) <- zip [0 :: Int ..] (Vector.toList xs) ]
+      (TyApp _ name [], _)
+        | Just (typeName, withoutFields, withFields) <- Map.lookup (getUnique name) shapes.choices ->
+            choice path typeName withoutFields withFields v
+        | Just fields <- Map.lookup (getUnique name) shapes.records, Aeson.Object o <- v ->
+            concat [ go (path <> [f]) fty x | (f, fty, _) <- fields, Just x <- [KeyMap.lookup (Key.fromText f) o] ]
+      _ -> []
+    choice path typeName withoutFields withFields v
+      | null withFields = case v of
+          Aeson.String s | s `elem` withoutFields -> []
+          _ -> [ "Expected a `" <> typeName <> "`" <> at path <> " written as " <> theNames withoutFields
+                   <> ", but got: " <> jsonForMessage v ]
+      | otherwise = case v of
+          Aeson.String s
+            | s `elem` withoutFields -> []
+            | s `elem` map fst withFields ->
+                [ "The constructor `" <> s <> "` carries fields, so it is written {\"" <> s <> "\": {its fields}}"
+                    <> at path <> ", but got: " <> jsonForMessage v ]
+          Aeson.Object o
+            | [(key, given)] <- KeyMap.toList o
+            , Just fields <- lookup (Key.toText key) withFields
+            , Just inner <- case given of
+                Aeson.Object fs -> Just fs
+                Aeson.Null -> Just KeyMap.empty
+                _ -> Nothing ->
+                concat [ go (path <> [Key.toText key, f]) fty x
+                       | (f, fty) <- fields, Just x <- [KeyMap.lookup (Key.fromText f) inner] ]
+          _ -> [ "Expected a `" <> typeName <> "`" <> at path
+                   <> " written as the name of a constructor that carries no fields ("
+                   <> Text.intercalate ", " withoutFields
+                   <> ") or as {\"<constructor>\": {its fields}} for one that does ("
+                   <> Text.intercalate ", " (map fst withFields)
+                   <> "), but got: " <> jsonForMessage v ]
+    at path = " for field '" <> renderPresumedPath path <> "'"
+    theNames = \case
+      [one] -> "the string \"" <> one <> "\", the name of its constructor"
+      names -> "one of the strings " <> Text.intercalate ", " [ "\"" <> n <> "\"" | n <- names ] <> ", the names of its constructors"
+
 -- | The unknown-key refusals inside one value of an input, at @path@: in a
 -- record object where a field left out takes its default (with presumption
 -- soft), a key that matches no field; then the same inside its fields, and
@@ -708,6 +909,50 @@ unknownIn presumption shapes path ty v = case (ty, v) of
            <> concat [ unknownIn presumption shapes (path <> [f]) fty x
                      | (f, fty, _) <- fields, Just x <- [KeyMap.lookup (Key.fromText f) o] ]
   _ -> []
+
+-- | An input whose type is an EITHER (behind MAYBEs and synonyms) sent in
+-- another form than @{"LEFT": [v]}@ or @{"RIGHT": [v]}@ (the wire-form bench,
+-- card J3, option B), by name. A missing or null input is left to the checks
+-- for those; an EITHER further down, in a record or a list, is refused by
+-- JSONDECODE when the row is evaluated.
+--
+-- A @{}@ is not a form of an EITHER but a value that is not known, as it is
+-- for any input in a batch (review M2): for a MAYBE it is NOTHING, and is
+-- passed over here, and for anything else it is refused with the words
+-- JSONDECODE uses for it ('nullRefusalText'), so that a run and
+-- @--validate-only@ say the same (decided by Claude 2026-12-05, pending Meng's
+-- review). The service passes over a @{}@ too ('wireFormError').
+eitherFieldErrors :: Presumption -> Map.Map Unique (Type' Resolved) -> [ExportedParam] -> Aeson.Value -> [Text]
+eitherFieldErrors presumption synonyms schema (Aeson.Object o) =
+  [ msg
+  | p <- schema
+  , Just ty <- [p.paramType]
+  , TyApp _ name [_, _] <- [throughMaybe synonyms ty]
+  , getUnique name == eitherUnique
+  , Just v <- [KeyMap.lookup (Key.fromText p.paramName) o]
+  , v /= Aeson.Null
+  , Just msg <- [refusal p ty v]
+  ]
+  where
+    refusal p ty v
+      | v == Aeson.Object KeyMap.empty =
+          if isMaybeType (expandSynonyms synonyms ty)
+            then Nothing
+            else Just ("Field '" <> p.paramName <> "' " <> nullRefusalText "{}" (nullDefault p))
+      | eitherForm v = Nothing
+      | otherwise = Just ("Field '" <> p.paramName <> "': an EITHER is written {\"LEFT\": [value]} or {\"RIGHT\": [value]}")
+    -- as 'L4.Presumption.fillDecision' decides it for the wrapper's JSONDECODE
+    nullDefault p = case honouredDefault p of
+      Nothing -> NoDefaultToTake
+      Just _
+        | presumption == PresumeSoft -> LeavingOutTakesIt
+        | otherwise -> LeavingOutRefusedToo
+    eitherForm = \case
+      Aeson.Object kv
+        | [(k, Aeson.Array vec)] <- KeyMap.toList kv
+        , Vector.length vec == 1 -> Key.toText k `elem` ["LEFT", "RIGHT"]
+      _ -> False
+eitherFieldErrors _ _ _ _ = []
 
 data PrimKind = KNum | KBool | KStr
 
@@ -1145,21 +1390,36 @@ cellText = \case
 -- Wrapper code generation
 ----------------------------------------------------------------------------
 
+-- | What the wrapper does with each input the export reads beyond its own
+-- GIVENs.
+data ReadInputs = ReadInputs
+  { allReads        :: [(Text, Maybe (Type' Resolved))]
+    -- ^ every one, in the schema's order: each is a field of the row's record,
+    -- so that the decoder fills its default and reports it
+  , writtenAssumes  :: Set.Set Text
+    -- ^ the written ASSUMEs, which the wrapper redefines over the decoded row
+  , suppliedBinders :: [Text]
+    -- ^ the section GIVENs the call supplies by name, with @WITH@
+  }
+
 -- | The wrapper decodes the row into an @InputArgs@ record holding every
--- schema field (GIVENs and read ASSUMEs alike), applies the export to the
--- GIVEN fields, and redefines each read ASSUME as a definition over the
+-- schema field (GIVENs, section GIVENs and read ASSUMEs alike), and applies
+-- the export to it. A written ASSUME is redefined as a definition over the
 -- decoded row ('generateAssumeBinding') — the ASSUME itself having been
 -- dropped from the printed module by 'batchCmd', so the module's other
--- definitions now resolve the name to this binding.
+-- definitions now resolve the name to this binding. A section GIVEN is
+-- supplied by name at the call, with @WITH@ ('generateEvalDirective'); that
+-- needs every input by name, because a @WITH@ cannot follow positional
+-- arguments.
 generateBatchWrapper
   :: Text
   -> [(Text, Maybe (Type' Resolved))]        -- ^ GIVEN params (call arguments)
-  -> [(Text, Maybe (Type' Resolved))]        -- ^ read ASSUMEs (bound by name)
+  -> ReadInputs
   -> Map.Map Text (Expr Resolved)            -- ^ the defaults a row may take, by input
   -> Aeson.Value
   -> Text
-generateBatchWrapper funName givenParams assumeParams defaults inputJson
-  | null givenParams && null assumeParams =
+generateBatchWrapper funName givenParams reads' defaults inputJson
+  | null givenParams && null reads'.allReads =
       Text.unlines
         [ ""
         , "-- ========== GENERATED WRAPPER =========="
@@ -1171,15 +1431,15 @@ generateBatchWrapper funName givenParams assumeParams defaults inputJson
         [ ""
         , "-- ========== GENERATED WRAPPER =========="
         , ""
-        , generateInputRecord defaults (givenParams <> assumeParams)
+        , generateInputRecord defaults (givenParams <> reads'.allReads)
         , ""
         , generateDecoder
         , ""
         , generateJsonPayload inputJson
         , ""
         ]
-        ++ map generateAssumeBinding assumeParams
-        ++ [ generateEvalDirective funName givenParams ]
+        ++ [ generateAssumeBinding a | a@(name, _) <- reads'.allReads, name `Set.member` reads'.writtenAssumes ]
+        ++ [ generateEvalDirective funName givenParams reads'.suppliedBinders ]
 
 -- | Bind one read ASSUME to its field of the decoded row. Only the
 -- @RIGHT@ branch is needed: the @#EVAL@ directive decodes the row first
@@ -1208,9 +1468,17 @@ generateInputRecord defaults params = Text.unlines $
   map formatField params
   where
     formatField (name, mty) =
-      let tyText      = maybe "A NUMBER" prettyLayout mty
+      let tyText      = maybe "A NUMBER" (bracketed . prettyLayout) mty
           typically   = maybe "" ((" TYPICALLY " <>) . prettyLayout) (Map.lookup name defaults)
       in "  " <> quoteIdent name <> " IS " <> tyText <> typically
+    -- A type of more than one word is bracketed, as the service's wrapper
+    -- brackets one ('Backend.MaybeLift.liftTypeText'): written with commas
+    -- between fields, the comma that started the next field was read as one
+    -- more of its arguments (@h IS Holding OF NUMBER@ then @, pad IS ...@ was a
+    -- parse error).
+    bracketed t
+      | Text.any (== ' ') t = "(" <> t <> ")"
+      | otherwise = t
 
 generateDecoder :: Text
 generateDecoder = Text.unlines
@@ -1244,16 +1512,20 @@ escapeAsL4String val =
   let jsonText = Text.Lazy.toStrict $ Text.Lazy.Encoding.decodeUtf8 $ Aeson.encode val
   in showStringLit jsonText
 
-generateEvalDirective :: Text -> [(Text, Maybe (Type' Resolved))] -> Text
-generateEvalDirective funName params = Text.unlines
+generateEvalDirective :: Text -> [(Text, Maybe (Type' Resolved))] -> [Text] -> Text
+generateEvalDirective funName params binders = Text.unlines
   [ "#EVAL"
   , "  CONSIDER decodeArgs inputJson"
   , "    WHEN RIGHT args THEN JUST (" <> functionCall <> ")"
   , "    WHEN LEFT error THEN NOTHING"
   ]
   where
-    functionCall = quoteIdent funName <> " " <> Text.unwords (map mkArgAccess params)
-    mkArgAccess (name, _) = "(args's " <> quoteIdent name <> ")"
+    functionCall
+      | null binders = quoteIdent funName <> " " <> Text.unwords (map (mkArgAccess . fst) params)
+      | otherwise =
+          quoteIdent funName <> " WITH "
+            <> Text.intercalate ", " [ quoteIdent name <> " IS " <> mkArgAccess name | name <- map fst params <> binders ]
+    mkArgAccess name = "(args's " <> quoteIdent name <> ")"
 
 -- | Quote an identifier in backticks when it isn't a plain identifier
 -- (e.g. exported names and parameters written in natural language with

@@ -716,14 +716,16 @@ assumeAnnos outer (MkAssume aAnno _ (MkAppForm afAnno hd _ _) _ _) =
 -- every @l4 batch@ row on a stuck assumed term. Since R-X4 (2026-09-07, built
 -- 2026-09-08) that gate is keyed on the assumed name's ARITY and refuses both —
 -- spelling (1) as @ExportFunctionTypeInput@, spelling (2) as
--- @ExportAssumeArityInput@.
+-- @ExportAssumeArityInput@. Since legalese/l4-ide#779 spelling (1) is refused
+-- by @L4.Export.checkExports@ instead, a pass of its own whose findings are not
+-- checker diagnostics, so only spelling (2) reaches the step-over below.
 --
 -- This lowering is unaffected, on purpose. It is export-rooted only in the sense
 -- that @\@export@ marks which definitions to lower; it emits a logic program,
 -- where an assumed predicate is an ordinary input — the Blawx leg turns it into
 -- an @#abducible@ the interview asks a person about — and a refusal about what
 -- JSON can carry says nothing about that. @L4.Cli.Blawx.loadBlawxDoc@ and the
--- two golden harnesses step over exactly those two diagnostics, by name, via
+-- two golden harnesses step over exactly that diagnostic, by name, via
 -- @L4.TypeCheck.Types.isExportPublicationRefusal@; every other @SError@ still
 -- stops them. See @specs\/todo\/IMPLICIT-PROPS-DESIGN.md@ §11.21.
 --

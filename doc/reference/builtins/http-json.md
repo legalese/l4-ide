@@ -58,13 +58,24 @@ DECIDE `the API key` IS
 | NUMBER                                    | a number                                                        |
 | STRING                                    | a string, with escapes                                          |
 | BOOLEAN                                   | `true` or `false`                                               |
+| DATE, TIME, DATETIME                      | a string, written as below                                      |
 | LIST                                      | an array                                                        |
 | record (`DECLARE ... HAS`)                | an object with one entry per field                              |
 | constructor without fields, such as `Red` | its name as a string: `"Red"`                                   |
 | constructor with fields                   | an object of its fields; the constructor's name is not included |
 | `NOTHING`                                 | `null`                                                          |
 | `JUST x`                                  | the JSON for `x`                                                |
-| `LEFT x`, `RIGHT x`                       | an object with the side as its one key: `{"LEFT": x}`           |
+| `LEFT x`, `RIGHT x`                       | the side as the one key, the value in an array: `{"LEFT": [x]}` |
+
+Ruled 2026-12-04, card E1b, option (a), Meng, no note: every surface is to write an EITHER as `{"LEFT": [x]}` or `{"RIGHT": [x]}` (J3, option B), a constructor with fields as `{"Injury": {...}}` (J1, option A), and a record as its fields alone. The conditions are (1) `JSONENCODE` writes J3-B, which this page's table says and the tests pin; (2) `JSONENCODE` and `l4 batch` write J1-A, in two commits that each revert alone, after #779 reaches `unstable`; (3) then `JSONDECODE (JSONENCODE x)` is `x` for every sum; (4) `main` follows by a later main-bound PR, not #779, with a release-note line that a rule that POSTs an EITHER or such a constructor sends a different body, and with #779's lines on this page for the two forms changing with it. Conditions (2) to (4) have not landed: until they do, `JSONENCODE` writes a constructor with fields as its fields alone (the table above), and `JSONDECODE` reads one only keyed by its name (below), so what `JSONENCODE` writes for one does not decode back.
+
+A DATE is written as `"2026-01-31"` and a TIME as `"10:30:00"`, with the fraction of a second after the seconds when there is one (`"10:30:00.5"`).
+A DATETIME is written as RFC 3339 in UTC, whatever timezone it carries: 10:30 on 31 January 2026 in `Asia/Singapore` is `"2026-01-31T02:30:00Z"`, with the fraction of a second after the seconds when there is one (`"2026-01-31T02:30:00.5Z"`).
+A year before 1000 keeps its four digits (`"0099-01-31T10:30:00Z"`), as RFC 3339 requires.
+A year outside 0000 to 9999 is written with a sign or with more digits (`"-0001-01-31T10:30:00Z"`, `"10000-01-31T10:30:00Z"`), which RFC 3339 does not allow; `l4 batch` reads both back, measured on the branch of legalese/l4-ide#860.
+Meng ruled on 2026-11-22 (card W1, option B) that every writer of a DATETIME as JSON uses this text; this page describes `JSONENCODE`, and the other writers' pages say what they write. `jl4-service` and the compiled backend answer with this text too; their older answer, `"2026-01-31 10:30:00 UTC"`, is still read by `Datetime`, `TODATETIME`, `JSONDECODE` and `l4 batch` (see [datetime](../libraries/datetime.md)).
+It differs from `TOSTRING`, which writes a DATETIME in its own timezone with the offset from UTC (`"2026-01-31T10:30:00+0800"`, and `"...+0000"` for UTC).
+`JSONDECODE` reads each of these back at the same type.
 
 ```l4
 DECLARE Person HAS
@@ -80,13 +91,19 @@ DECIDE `alice as JSON` IS JSONENCODE alice
 ## JSONDECODE
 
 `JSONDECODE text` reads JSON text. It gives `RIGHT value`, or `LEFT message` when the text is not valid JSON. JSON that is valid but does not fit the expected type, such as a record with a field missing or a string where a number belongs, stops the evaluation with an error naming the problem.
+The error shows the value it refused as JSON, compactly: `Expected JSON number but got: "abc"`.
+A value longer than 200 characters is cut there, and the message ends by saying how much of it is shown, such as `... (the first 200 of 1834 characters)`.
 
 The type you expect guides the decoding, so say it, with `GIVETH` or by the way the result is used:
 
 - A JSON object decodes to a record whose field names match its keys. Keys the record does not declare are ignored.
 - An array decodes to a LIST, a number to a NUMBER, a string to a STRING, `true` and `false` to a BOOLEAN.
 - `null` decodes to `NOTHING` for a MAYBE type; any other value decodes to `JUST` it.
-- A string with a constructor's name decodes to that constructor of an enumeration.
+- A DATE, a TIME and a DATETIME decode from a string. A DATE is written year first, `"2026-01-31"` or `"2026-1-5"`, or as `TODATE` reads one, such as `"31/01/2026"`. A date with a time after it, such as `"2026-01-31T10:30:00Z"`, is refused, as `TODATE` refuses it. A TIME is written as `TOTIME` reads one, `"14:30"`, `"14:30:00"` or `"14:30:15.5"`, or with a field of one digit, `"1:5"`. A time followed by `Z`, an offset such as `+08:00`, or the name of a zone, such as `"14:30:00Z"` or `"14:30:00 Asia/Singapore"`, is refused, as `TOTIME` refuses it, because a TIME has no zone. A DATETIME is read from the text `TODATETIME` reads ([the text a DATETIME is read from](../libraries/datetime.md#the-text-a-datetime-is-read-from)): a date, `T` or a space, the time with its seconds, and then `Z`, an offset, or the word `UTC` or `GMT`, as in `"2026-01-31T10:30:00+08:00"`, or, with a space and not a `T` before the time, a space and `UTC`, the text `jl4-service` answers with, as in `"2026-01-31 10:30:00 UTC"`. It is read as the instant that names, and takes the document's timezone, unless the name of a zone follows in brackets, `"2026-01-31T10:30:00+08:00[Asia/Singapore]"`, when it takes that zone. A date and a time with nothing after them, `"2026-01-31T10:30:00"`, or with the name of a zone after a space, `"2026-01-31 10:30:00 Asia/Singapore"`, is refused. Card Z1b (Meng, 2026-12-04, option B) is to change this: text with no zone and no offset is to be a clock time in the document's timezone, and a DATETIME read from text is to keep a zone the text names by name. It has not landed. A string in another form, or a value that is not a string, stops the evaluation with an error.
+- A string with a constructor's name decodes to that constructor of an enumeration. Any other value for an enumeration, a name it does not have, a number, `true` or `null`, stops the evaluation with an error naming the type and the strings it takes: ``Expected a `Party` written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: "Lodger"``. A constructor that carries fields is an object keyed by its name, `{"Card": {"card fee": 2}}`, the form a deployed rule publishes; its bare name, or any other form, stops the evaluation with an error naming the type's constructors. `JSONENCODE` writes such a constructor without its name, so that form does not decode back.
+- A type with one constructor only, named like the type and carrying fields, such as ``DECLARE `Deposit Refund` IS ONE OF `Deposit Refund` HAS amount IS A NUMBER``, is a record: it decodes from its fields alone, `{"amount": 40}`, which is how `JSONENCODE` writes it and the form a deployed rule publishes.
+- `{"LEFT": [v]}` decodes to `LEFT v` and `{"RIGHT": [v]}` to `RIGHT v` for an EITHER type, the form a deployed rule publishes. Any other JSON for an EITHER, such as a bare `5` or an object with both keys, stops the evaluation with `Expected an EITHER written {"LEFT": [value]} or {"RIGHT": [value]}`, as a string for a NUMBER does. A value inside the array that does not fit that side's type is refused with the side and the place in its path, as a list element is: `Expected JSON number for field 'e.RIGHT[0]' but got: "x"` for a record's field `e`. `null` or `{}` given for the whole EITHER, as a record's field, is refused as not known, naming the field. `JSONENCODE` writes the same form (the table above), so what it writes at an EITHER decodes back, a `Box OF NUMBER` on one side included. The exception is a side that holds a constructor with fields, which `JSONENCODE` writes without its name: `RIGHT (Card 2)` is written `{"RIGHT":[{"fee":2}]}`, and that is refused on the way back.
+- A type that takes a type decodes as the type does, with what it is given in place of its parameters: with `DECLARE Box a HAS value IS AN a`, `{"value": 5}` decodes to a `Box OF NUMBER`, and with `DECLARE Pick a IS ONE OF Skip, Take HAS item IS AN a`, `"Skip"` and `{"Take": {"item": 5}}` decode to a `Pick OF NUMBER`.
 - A type declared as another name for a type (`DECLARE Year IS A NUMBER`) decodes as that type, and so does one for a MAYBE: with `DECLARE MaybeYear IS A MAYBE NUMBER`, `null` decodes to `NOTHING` and `2026` to `JUST 2026`.
 
 ```l4
@@ -102,6 +119,10 @@ DECIDE person IS
   WHEN RIGHT p THEN p
   WHEN LEFT problem THEN Person WITH name IS "Unknown", age IS 0
 ```
+
+A rule that works for any type, written with `GIVEN a IS A TYPE`, cannot decode into `a`.
+When the rules run nothing says which type `a` is, so the decoder would have nothing to go by, and L4 refuses such a decode before anything runs.
+Decode in a rule whose `GIVETH` names the type, and hand the decoded value on to the rule that works for any type.
 
 ## Example: an authenticated request
 

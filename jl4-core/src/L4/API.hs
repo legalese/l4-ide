@@ -62,6 +62,8 @@ import L4.FindReferences (findReferences)
 
 -- Import resolution (VFS + embedded libs)
 import L4.API.VirtualFS (checkWithImports, checkWithImportsLocated, emptyVFS, TypeCheckWithDepsResult(..), ResolvedImport(..))
+import qualified L4.Export as Export
+import qualified L4.Export.Shape as Shape
 import qualified L4.Evaluate.ValueLazy as ValLazy
 
 
@@ -101,12 +103,14 @@ l4Check source =
       -- Import/parse errors
       encodeJson $ Vector.fromList $ map (importErrorToDiagnostic mRange) errors
     Right result ->
-      -- Type check errors (if any), and the parser's annotation warnings, which
-      -- the language server reports too: without them a wording that L4 reads
-      -- differently from how it was written changes with no message here.
+      -- Type check errors (if any), the parser's annotation warnings, and the
+      -- export check, which the language server reports too: without them a
+      -- wording that L4 reads differently from how it was written changes with
+      -- no message here, and an @export that l4 check refuses looks clean.
       let diagnostics =
             map checkErrorToDiagnostic result.tcdErrors
               <> map annotationWarningToDiagnostic result.tcdAnnotationWarnings
+              <> map exportErrorToDiagnostic (exportErrorsOf result)
       in encodeJson $ Vector.fromList diagnostics
 
 -- | Get hover information at a position.
@@ -140,6 +144,7 @@ l4Hover source line col =
             , descMap = result.tcdDescMap
             , sectionPaths = result.tcdSectionPaths
             , implicitReaders = result.tcdImplicitReaders
+            , inputDefaults = result.tcdInputDefaults
             }
       -- Use the URI from type checking result to ensure infoMap lookup works
       in case lookupInfoAtPos result.tcdUri pos checkResult of
@@ -261,7 +266,12 @@ l4Eval source =
             ]
         else do
           -- First, evaluate all imported modules to build up the evaluation environment
-          evalConfig <- EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True  -- safe mode = True
+          -- safe mode = True; the counted budgets, as in every editor
+          -- (smucclaw/l4-ide#1075, ruling L2)
+          evalConfig0 <- EL.withCountedBudgets <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+          -- This surface prints no ledger row (see 'evalResultToJson'), so it
+          -- does not force the rows for display. Assumed, not ruled.
+          let evalConfig = evalConfig0 { EL.ledgerDisplay = EL.LedgerNotShown }
           
           -- Evaluate each import and collect their environments
           -- We evaluate in order (dependencies first)
@@ -299,18 +309,20 @@ l4EvalDirective source line col directiveType =
       pure $ encodeJson $ Aeson.object
         [ "error" .= ("Parse/import errors prevent evaluation" :: Text) ]
     Right result -> do
-      evalConfig <- EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+      evalConfig0 <- EL.withCountedBudgets <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+      -- Likewise no ledger row is printed here; see 'l4Eval'.
+      let evalConfig = evalConfig0 { EL.ledgerDisplay = EL.LedgerNotShown }
       importEnv <- evaluateImports evalConfig result.tcdResolvedImports
       (_env, results) <- EL.execEvalModuleWithEnv evalConfig result.tcdEntityInfo importEnv result.tcdModule
       let conFields = extractConstructorFieldNames result.tcdEntityInfo
           targetPos = MkSrcPos line col
-          matchesPos (EL.MkEvalDirectiveResult rng _ _ _ _ _) = fmap (.start) rng == Just targetPos
+          matchesPos (EL.MkEvalDirectiveResult rng _ _ _ _ _ _ _) = fmap (.start) rng == Just targetPos
           matchingResult = List.find matchesPos results
       case matchingResult of
         Nothing ->
           pure $ encodeJson $ Aeson.object
             [ "error" .= ("No directive result found at the given position" :: Text) ]
-        Just (EL.MkEvalDirectiveResult mRange res _mtrace _ledger _notes _) ->
+        Just (EL.MkEvalDirectiveResult mRange res _mtrace _ledger _notes _ _ dated) ->
           -- `range` mirrors the LSP-server shape: 1-indexed SrcPos
           -- objects {line, column}. The WASM eval path never lacks
           -- a range in practice (we matched on it above), but we
@@ -328,7 +340,8 @@ l4EvalDirective source line col directiveType =
                     ]
           in pure $ encodeJson $ Aeson.object $
             [ "directiveType" .= directiveType
-            , "prettyText" .= prettyEvalResult conFields res
+            -- a dated trace's residual with its deadlines as dates (Time Units U4)
+            , "prettyText" .= EL.datedOr (prettyEvalResult conFields) dated res
             , "success" .= case res of
                 EL.Assertion EL.Holds            -> Aeson.toJSON True
                 EL.Assertion EL.Fails            -> Aeson.toJSON False
@@ -484,11 +497,13 @@ importErrorToDiagnostic mRange errMsg =
     , "message" .= errMsg
     , "source" .= ("l4" :: Text)
     ]
-  where
-    defaultRangeJson = Aeson.object
-      [ "start" .= Aeson.object ["line" .= (0 :: Int), "character" .= (0 :: Int)]
-      , "end" .= Aeson.object ["line" .= (0 :: Int), "character" .= (0 :: Int)]
-      ]
+
+-- | The start of the file, for a diagnostic with no range of its own.
+defaultRangeJson :: Aeson.Value
+defaultRangeJson = Aeson.object
+  [ "start" .= Aeson.object ["line" .= (0 :: Int), "character" .= (0 :: Int)]
+  , "end" .= Aeson.object ["line" .= (0 :: Int), "character" .= (0 :: Int)]
+  ]
 
 -- | Convert a type check error to an LSP diagnostic.
 checkErrorToDiagnostic :: CheckErrorWithContext -> Aeson.Value
@@ -498,6 +513,27 @@ checkErrorToDiagnostic err =
     , "severity" .= severityToInt (severity err)
     , "message" .= Text.intercalate "\n" (prettyCheckErrorWithContext err)
     , "source" .= ("l4" :: Text)
+    ]
+
+-- | What the export check says of a file. As in the language server's
+-- @ExportCheck@ and the service's deploy gate, a file that does not type-check
+-- is not asked what its exports take and give back.
+exportErrorsOf :: TypeCheckWithDepsResult -> [Export.ExportError]
+exportErrorsOf result
+  | result.tcdSuccess = Export.checkExports (Shape.shapeEnvFromDeclares declares result.tcdEntityInfo) result.tcdModule
+  | otherwise = []
+ where
+  declares = foldMap Shape.moduleDeclares (result.tcdModule : map (.riTypeChecked.program) result.tcdResolvedImports)
+
+-- | Convert a problem with an @\@export@ to an LSP diagnostic, with the source
+-- the language server gives it.
+exportErrorToDiagnostic :: Export.ExportError -> Aeson.Value
+exportErrorToDiagnostic err =
+  Aeson.object
+    [ "range" .= maybe defaultRangeJson rangeToJson (Export.exportErrorRange err)
+    , "severity" .= severityToInt (Export.exportErrorSeverity err)
+    , "message" .= Text.intercalate "\n" (Export.prettyExportError err)
+    , "source" .= ("export" :: Text)
     ]
 
 -- | Convert a parser annotation warning to an LSP diagnostic, in the words
@@ -594,16 +630,17 @@ typeFunction _ = error "Internal error: negative arity of type constructor"
 -- | Convert an evaluation result to JSON.
 evalResultToJson :: ConstructorFieldNames -> EL.EvalDirectiveResult -> Aeson.Value
 evalResultToJson fields edr = Aeson.object $
-  [ "result" .= prettyEvalResult fields edr.result
+  [ "result" .= EL.datedOr (prettyEvalResult fields) edr.dated edr.result
   , "success" .= isSuccess edr.result
   , "severity" .= Diagnostic.severityToInt (evalResultSeverity edr.result)
   ] ++
   case edr.range of
     Nothing -> []
     Just r -> ["range" .= rangeToJson r]
-  -- the run's notes (an early act, R-X6; an empty window), only when there
-  -- are any, so a directive with none is unchanged
-  ++ [ "notes" .= edr.notes | not (null edr.notes) ]
+  -- the run's notes (an early act, R-X6; an empty window) and the TYPICALLY
+  -- defaults it took (W11), only when there are any, so a directive with none is
+  -- unchanged; the same lines @l4 run --json@ carries under the same key
+  ++ [ "notes" .= notes | let notes = edr.notes <> EL.defaultNotes edr.trace edr.presumed, not (null notes) ]
   -- what an undetermined result waits on, only for one
   ++ [ "undetermined" .= u | Just u <- [EL.undeterminedJson edr.result] ]
   where

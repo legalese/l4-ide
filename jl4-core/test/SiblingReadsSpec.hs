@@ -45,7 +45,7 @@ import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..))
 import L4.Print (prettyLayout)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
-import L4.TracePolicy (TracePolicy, apiDefaultPolicy, replDefaultPolicy)
+import L4.TracePolicy (TracePolicy, apiDefaultPolicy, fullTracePolicy)
 import L4.TypeCheck (prettyCheckError)
 import L4.TypeCheck.Types (CheckError (..), CheckErrorWithContext (..), CheckWarning (..))
 
@@ -88,7 +88,7 @@ checked src = case checkWithImports (vfsFromList []) src of
 run :: Text.Text -> IO [Outcome]
 run = runWith apiDefaultPolicy
 
--- | 'run' under a trace policy: the REPL's traces every directive.
+-- | 'run' under a trace policy ('fullTracePolicy' traces every directive).
 runWith :: TracePolicy -> Text.Text -> IO [Outcome]
 runWith policy src = do
   r <- checked src
@@ -98,8 +98,8 @@ runWith policy src = do
   where
     outcomeOf res = case res.result of
       Reduction (ReducedErrored e) -> Stopped (Text.unwords (Text.words (Text.unlines (prettyEvalException e))))
-      Reduction (Reduced nf)       -> Ran (prettyLayout nf) (prettyLedger res.ledger)
-      other                        -> Ran (Text.pack (show other)) (prettyLedger res.ledger)
+      Reduction (Reduced nf)       -> Ran (prettyLayout nf) (foldMap prettyLedger res.shownLedger)
+      other                        -> Ran (Text.pack (show other)) (foldMap prettyLedger res.shownLedger)
 
 warnings :: Text.Text -> IO [SiblingRead]
 warnings src = do
@@ -500,6 +500,23 @@ rorSelf compound = Text.unlines
   , "    PARTY P DOES go AT 10"
   ]
 
+-- | 'rorSelf' on a dated trace (Time Units U4): the same events on 5 and
+-- 10 June 2026, so the refusal names its instants as dates.
+rorSelfDated :: Text.Text
+rorSelfDated = Text.unlines
+  [ "DECLARE Party IS ONE OF P, Q"
+  , "DECLARE Act IS ONE OF go, w"
+  , "GIVETH A DEONTIC Party Act"
+  , "`reads` MEANS PARTY P MUST go PROVIDED (RECALL OFFICIAL's `x`) EQUALS NOTHING WITHIN 100"
+  , "GIVETH A DEONTIC Party Act"
+  , "`writes` MEANS PARTY Q MAY w WITHIN 100 HENCE COMMIT `x` IS TRUE HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`whole` MEANS `reads` ROR `writes`"
+  , "#TRACE `whole` AT (DATE_FROM_DMY 1 6 2026) WITH"
+  , "    PARTY Q DOES w AT (DATE_FROM_DMY 5 6 2026)"
+  , "    PARTY P DOES go AT (DATE_FROM_DMY 10 6 2026)"
+  ]
+
 -- | An ROR armed at 20, after the other side of the RAND read the cell at 5.
 rorLate :: Text.Text -> Text.Text
 rorLate compound = Text.unlines
@@ -618,7 +635,7 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       -- X2: Alice reads at 65100, Bob buys at 65160, Alice reads at 65220
       for_ [("Alice, Bob" :: Text.Text, ab), ("Bob, Alice", ba)] \ (roll, outs) ->
         (roll, map (Text.takeWhile (/= '[')) (entriesOf "entries read" (outs !! 2)))
-          `shouldBe` (roll, ["RECORD `entries read` IS 1   ", "RECORD `entries read` IS 2   "])
+          `shouldBe` (roll, ["NOTIFY `entries read` IS 1   ", "NOTIFY `entries read` IS 2   "])
       map ledgerOf ab `shouldBe` map ledgerOf ba
 
     it "runs the distributive EVERY (no UPON EACH line) the same way, since it folds its members the same way" do
@@ -626,7 +643,7 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       ba <- run (distributive "Bob, Alice")
       (map isRefused ab, map isRefused ba) `shouldBe` (replicate 5 False, replicate 5 False)
       map (Text.takeWhile (/= '[')) (entriesOf "entries read" (ab !! 2))
-        `shouldBe` ["RECORD `entries read` IS 1   ", "RECORD `entries read` IS 2   "]
+        `shouldBe` ["NOTIFY `entries read` IS 1   ", "NOTIFY `entries read` IS 2   "]
       map ledgerOf ab `shouldBe` map ledgerOf ba
 
     it "reads the latest of two records made out of operand order (N12's probe), in either order" do
@@ -664,7 +681,7 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
 
     it "runs in step under an evaluation trace too, so a traced run gives the untraced answer" do
       for_ ["`notice` OP `possession`", "`possession` OP `notice`"] \ order -> do
-        traced <- runWith (replDefaultPolicy defaultGraphVizOptions) (notice "RAND" order noticeThenClaim)
+        traced <- runWith (fullTracePolicy defaultGraphVizOptions) (notice "RAND" order noticeThenClaim)
         untraced <- run (notice "RAND" order noticeThenClaim)
         (order, map isRefused traced) `shouldBe` (order, [False])
         (order, map ledgerOf traced) `shouldBe` (order, map ledgerOf untraced)
@@ -715,6 +732,12 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
           r `shouldMention` ["read each other's records", "`reads` read OFFICIAL's `x` at 10", "`writes`", "never ran"]
           map (Text.takeWhile (/= '[')) (entriesOf "x" a') `shouldBe` ["COMMIT `x` IS TRUE   "]
         _ -> expectationFailure ("expected one directive each, got " <> show (refused, answered))
+
+    it "names a dated trace's instants as dates (Time Units U4)" do
+      refused <- run rorSelfDated
+      case refused of
+        [r] -> r `shouldMention` ["read each other's records", "`reads` read OFFICIAL's `x` at 2026-06-10, Wednesday", "never ran"]
+        _ -> expectationFailure ("expected one directive, got " <> show refused)
 
     it "does not refuse a read made before the ROR started, nor an unrun alternative whose record nobody reads" do
       for_ ["`c` RAND `armer`", "`armer` RAND `c`"] \ compound -> do

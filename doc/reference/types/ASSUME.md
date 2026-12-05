@@ -191,7 +191,7 @@ form, a `GIVEN a IS A TYPE` and a `GIVETH` heading an `ASSUME f` with no type
 of its own; `jl4/examples/ok/tbd.l4` keeps it for that reason. Write the rule
 out instead of assuming it wherever you can.
 
-### Function-typed inputs are not supported for `@export`
+### Function-typed inputs are not supported yet for `@export`
 
 A published rule cannot accept an
 input that is itself a rule, because a rule cannot be sent as JavaScript Object
@@ -201,8 +201,8 @@ a number, a date, a yes or no, a record of those — and a rule is not a value.
 That limit does not care how you spelled the rule. An assumed name that takes no
 inputs of its own is a value, and a request can supply it. An assumed name that
 takes one or more inputs is a rule, and a request cannot. Both of these declare
-the same one-input rule, and since 2026-09-08 L4 refuses an `@export`ed rule that
-reads either of them:
+the same one-input rule, and since 2026-09-08 L4 does not publish an `@export`ed
+rule that reads either of them:
 
 ```
 GIVEN p IS A Person
@@ -211,8 +211,18 @@ ASSUME `is eligible` p IS A BOOLEAN
 ASSUME `is eligible` IS A FUNCTION FROM Person TO BOOLEAN
 ```
 
-The message names the rule, the published rule that reads it, how many inputs it
-takes, and what you can do about it:
+The two spellings are caught at different points, and a deployment treats them
+differently (decided by Claude 2026-12-04, pending Meng's review):
+
+- Written as a function type, `IS A FUNCTION FROM Person TO BOOLEAN`, it is
+  caught by the export check. `l4 check` warns that the rule cannot be
+  deployed, because its input is a function; the service deploys the file
+  without that rule, and says that it left it out. See
+  [An @export with an input or result that cannot be sent yet](../errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet).
+- Written with its input in the head, ``ASSUME `is eligible` p IS A BOOLEAN``,
+  it is a type error, and the service refuses the whole file. The message names
+  the rule, the published rule that reads it, how many inputs it takes, and what
+  you can do about it:
 
 ```
 The @export rule `may apply` reads `is eligible`, which is assumed and takes 1
@@ -224,11 +234,12 @@ Give `is eligible` a definition (DECIDE or MEANS), or take what it is asked
 about as an ordinary input of `may apply`, or remove the @export.
 ```
 
-**Which means moving between the two spellings is safe.** It used to matter a
-great deal — until 2026-09-08 the head-form spelling slipped past the check and
-then failed on every request, so a file could look publishable and not be. Both
-are refused now, at check time, so migrating one to the other cannot change
-whether a rule exports.
+**Which means moving between the two spellings cannot publish a rule.** It used
+to matter a great deal — until 2026-09-08 the head-form spelling slipped past the
+check and then failed on every request, so a file could look publishable and not
+be. Both are caught now, at check time, so migrating one to the other cannot
+change whether that rule exports; it changes only whether the rest of the file
+still deploys.
 
 **Two exporters still read the older shape, and still work.** The Blawx bridge
 and the relational middle end turn a predicate written as
@@ -267,9 +278,10 @@ been migrated.
   `@export`ed rule it becomes an input of the published rule and must be
   supplied with the request; `ASSUME`s that no published rule reads stay
   module-level assumptions.
-- `TYPICALLY` on an `ASSUME` records a default and applies it nowhere; on a
-  section `GIVEN` a default is what a rule given no value works out. See
-  [`TYPICALLY`](TYPICALLY.md).
+- `TYPICALLY` on an `ASSUME` is checked and recorded, and no run of the rules
+  uses it; on a section `GIVEN` a default is what a rule given no value works
+  out, so moving an `ASSUME` that carries one changes the answer. See
+  [`TYPICALLY`](TYPICALLY.md#on-an-assume-checked-and-recorded-not-used).
 
 **Example file:** [assume-example.l4](assume-example.l4) — the deprecated forms
 above, kept runnable, with the migrated section `GIVEN` at the end of the file

@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, evaluateWithCompiledDeontic, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -11,13 +11,15 @@ import L4.Annotation
 -- import qualified L4.Evaluate.Value as Eval
 import qualified L4.Evaluate.ValueLazy as Eval
 import qualified L4.EvaluateLazy as Eval
-import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, parseDateText, parseTimeText, parseDatetimeText)
+import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, directDateText, directTimeText, jsonDatetimeText)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import L4.EvaluateLazy.Trace
+import L4.EvaluateLazy.Machine (directDatetimeRead)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
 import L4.TracePolicy (apiDefaultPolicy, TracePolicy(..))
 import qualified L4.TracePolicy as TracePolicy
 import L4.Names
+import L4.Parser.SrcSpan (SrcRange (..))
 import L4.Print
 import qualified L4.Print as Print
 import L4.Syntax
@@ -44,13 +46,15 @@ import qualified Data.Set as Set
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 
 import Backend.Api
-import Backend.CodeGen (generateEvalWrapper, generateDeonticEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..))
+import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..), stringConversionFn)
 import L4.Export (AssumeRewrite(..), extractAssumeParamResolveds, rewriteModuleAssumes)
+import L4.Export.Shape (recordLikeConstructor)
 import L4.Discharge (Binder (..), sectionBinders)
 import L4.Presumption
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson
 import qualified Data.Scientific as Scientific
+import qualified Data.Time as Time
 import qualified Data.Vector as Vector
 import Data.Either (lefts, rights)
 
@@ -141,7 +145,7 @@ buildCompiledFromShared shared funName = runExceptT $ do
   evalErrorToText (EvaluatorLimited _ msg) = msg
   evalErrorToText (RequiredParameterMissing pm) = "Required parameter missing: expected " <> Text.textShow pm.expected <> ", got " <> Text.textShow pm.actual
   evalErrorToText (UnknownArguments args) = "Unknown arguments: " <> Text.intercalate ", " args
-  evalErrorToText (CannotHandleParameterType lit) = "Cannot handle parameter type: " <> Text.textShow lit
+  evalErrorToText (CannotHandleParameterType lit) = "Cannot handle parameter type: " <> jsonForMessage (Aeson.toJSON lit)
   evalErrorToText CannotHandleUnknownVars = "Cannot handle unknown variables"
 
 -- | Where the 'IMPORT's of a deployed bundle may be resolved: the bundle's own
@@ -197,7 +201,7 @@ typecheckAndEvalBundle
         )
 typecheckAndEvalBundle moduleContext evalFiles = do
   fixedNow <- Eval.readFixedNowEnv
-  evalConfig <- Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  evalConfig <- Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
 
   -- Core libraries (prelude, …) to register as virtual files, unless the
   -- deployment ships a file of the same basename. They are registered at
@@ -350,7 +354,7 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
   evalErrorToText (EvaluatorLimited _ msg) = msg
   evalErrorToText (RequiredParameterMissing pm) = "Required parameter missing: expected " <> Text.textShow pm.expected <> ", got " <> Text.textShow pm.actual
   evalErrorToText (UnknownArguments args) = "Unknown arguments: " <> Text.intercalate ", " args
-  evalErrorToText (CannotHandleParameterType lit) = "Cannot handle parameter type: " <> Text.textShow lit
+  evalErrorToText (CannotHandleParameterType lit) = "Cannot handle parameter type: " <> jsonForMessage (Aeson.toJSON lit)
   evalErrorToText CannotHandleUnknownVars = "Cannot handle unknown variables"
 
 -- ----------------------------------------------------------------------------
@@ -367,60 +371,6 @@ isTypeUnique :: Unique -> Type' Resolved -> Bool
 isTypeUnique u (TyApp _ name _) = getUnique name == u
 isTypeUnique _ _                = False
 
--- | Parse 'YYYY-MM-DD' (optionally followed by more characters, which
--- are ignored). Returns '(year, month, day)'.
-parseIsoDate :: Text -> Maybe (Int, Int, Int)
-parseIsoDate t = do
-  let prefix = Text.take 10 t
-  case Text.splitOn "-" prefix of
-    [ys, ms, ds] -> do
-      y <- readInt ys
-      m <- readInt ms
-      d <- readInt ds
-      pure (y, m, d)
-    _ -> Nothing
-
--- | Parse 'HH:MM[:SS[.fraction]]'. Ignores trailing timezone suffix.
-parseIsoTime :: Text -> Maybe (Int, Int, Int)
-parseIsoTime t = case Text.splitOn ":" (Text.takeWhile (\c -> c /= ' ' && c /= '+' && c /= 'Z') t) of
-  [hs, ms]      -> do
-    h <- readInt hs
-    m <- readInt ms
-    pure (h, m, 0)
-  [hs, ms, ss]  -> do
-    h  <- readInt hs
-    m  <- readInt ms
-    s  <- readInt (Text.takeWhile (/= '.') ss)
-    pure (h, m, s)
-  _ -> Nothing
-
--- | Parse a range of common ISO-8601-ish datetime strings. The
--- returned timezone is either the explicit IANA name, a '±HH:MM'
--- offset as text, or 'UTC' as a fallback. Supports both
--- 'YYYY-MM-DDTHH:MM:SSZ' and the service's 'YYYY-MM-DD HH:MM:SS UTC'
--- output shape.
-parseIsoDatetime :: Text -> Maybe ((Int, Int, Int), (Int, Int, Int), Text)
-parseIsoDatetime t = do
-  (y, m, d) <- parseIsoDate t
-  let afterDate = Text.drop 10 t
-  let afterSep  = if Text.null afterDate
-                    then afterDate
-                    else if Text.head afterDate == 'T' || Text.head afterDate == ' '
-                           then Text.drop 1 afterDate
-                           else afterDate
-  (h, mi, s) <- parseIsoTime afterSep
-  let tzPart = Text.dropWhile (\c -> c /= ' ' && c /= 'Z' && c /= '+' && c /= '-') (Text.drop 8 afterSep)
-      tz     = case Text.strip tzPart of
-                 "" -> "UTC"
-                 "Z" -> "UTC"
-                 other -> other
-  pure ((y, m, d), (h, mi, s), tz)
-
-readInt :: Text -> Maybe Int
-readInt t = case reads (Text.unpack t) of
-  [(n, "")] -> Just n
-  _ -> Nothing
-
 -- | Cache of record / enum type information gathered once from the
 -- typechecked 'Module Resolved'. Used by 'fnLiteralToExprTyped' to
 -- convert 'FnObject' into @App recordCtorRef [fieldExpr,...]@ (in
@@ -433,6 +383,10 @@ data ModuleInfo = ModuleInfo
     -- ^ enum type unique -> [(variant name, variant constructor ref)]
   , miSynonyms     :: Map Unique ([Unique], Type' Resolved)
     -- ^ synonym type unique -> (its parameters, its body)
+  , miTagged       :: Map Unique (Text, [(Text, Resolved, [(Text, Type' Resolved)])])
+    -- ^ for an enum type with a constructor that carries fields: the type's
+    -- name, and each constructor's name, ref and fields (none for one that
+    -- carries none), in declaration order
   }
 
 -- | Flatten a module's own top-level + nested DECLAREs. Does not
@@ -455,8 +409,24 @@ buildModuleInfo decls = ModuleInfo
   , miSynonyms     = Map.fromList
       [ (getUnique tyName, (map getUnique params, body))
       | MkDeclare _ _ (MkAppForm _ tyName params _) (SynonymDecl _ body) <- decls ]
+  , miTagged       = Map.fromList
+      [ (getUnique tyName, (rawNameToText (rawName (getActual tyName)), map conOf ctors))
+      | MkDeclare _ _ (MkAppForm _ tyName _ _) decl@(EnumDecl _ ctors) <- decls
+      , not (recordLike tyName decl)
+      , any (\(MkConDecl _ _ fs) -> not (null fs)) ctors
+      ]
   }
   where
+    -- One constructor, named like the type, that carries fields: a record, as
+    -- JSONDECODE and the schemas read it ('recordLikeConstructor'), so it is
+    -- among the records, and neither tagged nor an enum.
+    recordLike tyName decl = isJust (recordLikeConstructor (rawNameToText (rawName (getActual tyName))) decl)
+
+    conOf (MkConDecl _ c fs) =
+      ( rawNameToText (rawName (getActual c))
+      , c
+      , [ (rawNameToText (rawName (getActual fn)), fty) | MkTypedName _ fn fty _ _ <- fs ]
+      )
 
     recordFor :: Declare Resolved -> Maybe (Unique, (Resolved, [(Text, Type' Resolved, Maybe (Expr Resolved))]))
     -- A 'RecordDecl' carries its value-level constructor in the 'Maybe n'
@@ -466,13 +436,19 @@ buildModuleInfo decls = ModuleInfo
     -- 'App' using the constructor Resolved.
     recordFor (MkDeclare _ _ (MkAppForm _ tyName _ _) (RecordDecl _ (Just ctor) fields)) =
       Just (getUnique tyName, (ctor, map fieldOf fields))
-      where
-        fieldOf (MkTypedName _ fn fty mTypically _) = (rawNameToText (rawName (getActual fn)), fty, mTypically)
+    recordFor (MkDeclare _ _ (MkAppForm _ tyName _ _) decl@EnumDecl {})
+      | Just (ctor, fields) <- recordLikeConstructor (rawNameToText (rawName (getActual tyName))) decl =
+          Just (getUnique tyName, (ctor, map fieldOf fields))
     recordFor _ = Nothing
 
+    -- A field, with its TYPICALLY: a field left out takes it while presumption
+    -- is soft (T1b).
+    fieldOf (MkTypedName _ fn fty mTypically _) = (rawNameToText (rawName (getActual fn)), fty, mTypically)
+
     enumFor :: Declare Resolved -> Maybe (Unique, [(Text, Resolved)])
-    enumFor (MkDeclare _ _ (MkAppForm _ tyName _ _) (EnumDecl _ ctors)) =
-      Just (getUnique tyName, map ctorOf ctors)
+    enumFor (MkDeclare _ _ (MkAppForm _ tyName _ _) decl@(EnumDecl _ ctors))
+      | not (recordLike tyName decl) =
+          Just (getUnique tyName, map ctorOf ctors)
       where
         ctorOf (MkConDecl _ c _) = (rawNameToText (rawName (getActual c)), c)
     enumFor _ = Nothing
@@ -485,6 +461,10 @@ stripMaybe _ = Nothing
 stripList :: Type' Resolved -> Maybe (Type' Resolved)
 stripList (TyApp _ name [inner]) | getUnique name == TypeCheck.listUnique = Just inner
 stripList _ = Nothing
+
+stripEither :: Type' Resolved -> Maybe (Type' Resolved, Type' Resolved)
+stripEither (TyApp _ name [l, r]) | getUnique name == TypeCheck.eitherUnique = Just (l, r)
+stripEither _ = Nothing
 
 -- | A type with its synonyms expanded at the head, so that a synonym for MAYBE
 -- is a MAYBE when deciding what a missing or @null@ value means (T3), and a
@@ -512,6 +492,10 @@ expandSyn mi = go synonymExpansionFuel
 lookupEnum :: ModuleInfo -> Type' Resolved -> Maybe [(Text, Resolved)]
 lookupEnum mi (TyApp _ name _) = Map.lookup (getUnique name) mi.miEnumVariants
 lookupEnum _ _                 = Nothing
+
+lookupTagged :: ModuleInfo -> Type' Resolved -> Maybe (Text, [(Text, Resolved, [(Text, Type' Resolved)])])
+lookupTagged mi (TyApp _ name _) = Map.lookup (getUnique name) mi.miTagged
+lookupTagged _ _                 = Nothing
 
 lookupRecord :: ModuleInfo -> Type' Resolved -> Maybe (Resolved, [(Text, Type' Resolved, Maybe (Expr Resolved))])
 lookupRecord mi (TyApp _ name _) = Map.lookup (getUnique name) mi.miRecords
@@ -558,6 +542,7 @@ rootFill ctx path d = do
             { Eval.path = path
             , Eval.declaredAt = rangeOf d
             , Eval.origin = Eval.FromRootFill
+            , Eval.valueText = Nothing
             }
         }
   put (i + 1, fill : fills)
@@ -668,36 +653,266 @@ nonMaybeValue
   -> Type' Resolved
   -> FnLiteral
   -> Fills (Expr Resolved)
-nonMaybeValue mi ctx path ty = \case
+nonMaybeValue mi ctx path ty
+  -- An EITHER is read only as the schema publishes it, {"LEFT": [v]} or
+  -- {"RIGHT": [v]} (the wire-form bench, card J3, option B). A bare value, or
+  -- an object with both keys or neither, is refused: read without its side,
+  -- it reached the rule as a value its type does not allow (review of #779,
+  -- 2026-11-17).
+  | Just (leftTy, rightTy) <- stripEither ty = \case
+      FnObject [("LEFT", FnArray [v])] -> side TypeCheck.leftRef leftTy v
+      FnObject [("RIGHT", FnArray [v])] -> side TypeCheck.rightRef rightTy v
+      FnUnknown -> fillError "unknown value for a non-MAYBE parameter"
+      FnUncertain -> fillError "uncertain value is not supported in direct evaluation"
+      _ -> fillError eitherFormMessage
+  | otherwise = nonEitherValue mi ctx path ty
+  where
+    side ref sideTy v = do
+      e <- fnLiteralToExprTyped mi ctx path sideTy (Just v)
+      pure (App emptyAnno ref [e])
+
+-- | What a request is told when it sends an EITHER in any other form.
+eitherFormMessage :: Text
+eitherFormMessage = "an EITHER is written {\"LEFT\": [value]} or {\"RIGHT\": [value]}"
+
+-- | The first place in an input's value where an EITHER is not written
+-- @{"LEFT": [v]}@ or @{"RIGHT": [v]}@ ('eitherFormMessage'), or a value of a type
+-- with a constructor that carries fields is neither a constructor's name nor
+-- @{"Card": {its fields}}@, or is the bare name of one that carries fields
+-- ('taggedFormMessage', 'bareConstructorMessage'), or a value of a record type
+-- is not an object ('recordFormMessage'). It walks the value along its
+-- type, through MAYBE, LIST, records, constructors' fields and synonyms, and passes
+-- over a missing, unknown or uncertain value, which the paths answer for
+-- themselves. Run before a request is routed, so the wrapper path, which reads
+-- its inputs with JSONDECODE, refuses with the input's name as the direct
+-- path does.
+wireFormError :: ModuleInfo -> Type' Resolved -> FnLiteral -> Maybe Text
+wireFormError mi ty0 val = case val of
+  FnUnknown -> Nothing
+  FnUncertain -> Nothing
+  _ | Just inner <- stripMaybe ty -> case val of
+        FnLitString "NOTHING" -> Nothing
+        _ -> wireFormError mi inner val
+    | Just (leftTy, rightTy) <- stripEither ty -> case val of
+        FnObject [("LEFT", FnArray [v])] -> wireFormError mi leftTy v
+        FnObject [("RIGHT", FnArray [v])] -> wireFormError mi rightTy v
+        _ -> Just eitherFormMessage
+    | Just elemTy <- stripList ty -> case val of
+        FnArray xs -> listToMaybe (mapMaybe (wireFormError mi elemTy) xs)
+        _ -> Just "a LIST is an array"
+    -- A record is an object of its fields. Anything else used to reach the rule
+    -- as a value its type does not allow on the direct path, where JSONDECODE,
+    -- on the wrapper path, refused it.
+    | Just (_, decl) <- lookupRecord mi ty -> case val of
+        FnObject fields ->
+          listToMaybe
+            [ e | (fname, fty, _) <- decl, Just v <- [lookup fname fields], Just e <- [wireFormError mi fty v] ]
+        _ -> Just (recordFormMessage ty [ (fname, fty) | (fname, fty, _) <- decl ])
+    -- A constructor that carries fields is written {"Card": {its fields}}, and
+    -- one that carries none its name (card J1, option A; HATBOX).
+    | Just tagged@(_, ctors) <- lookupTagged mi ty -> case val of
+        FnLitString s -> case findCtor s ctors of
+          Just (_, _, []) -> Nothing
+          Just (_, _, _ : _) -> Just (bareConstructorMessage s)
+          -- a name the type does not have: JSONDECODE refuses it, and the
+          -- direct path did, as an "unknown enum variant", both without the
+          -- form the type is written in
+          Nothing -> Just (taggedFormMessage tagged)
+        FnObject [(k, inner)]
+          | Just (_, _, decl@(_ : _)) <- findCtor k ctors
+          , Just fields <- constructorFieldsOf inner ->
+              listToMaybe
+                [ e | (fname, fty) <- decl, Just v <- [lookup fname fields], Just e <- [wireFormError mi fty v] ]
+        _ -> Just (taggedFormMessage tagged)
+    -- An enumeration, a type none of whose constructors carries fields, is
+    -- the name of one of them. A name it does not have was refused on the
+    -- direct path alone, as an "unknown enum variant", and a number or a
+    -- boolean reached the rule as it stood on both paths, so a CONSIDER on it
+    -- found no branch, and one that ends in OTHERWISE answered it (review of
+    -- #779, 2026-11-21). A record-like type is among the records, above, and a
+    -- type with a constructor that carries fields among the tagged ones.
+    | Just variants <- lookupEnum mi ty -> case val of
+        FnLitString s | isJust (lookup s variants) -> Nothing
+        _ -> Just (enumFormMessage ty variants)
+    | otherwise -> scalarFormError ty val
+  where
+    ty = expandSyn mi ty0
+
+-- | A value of a basic type in a form JSONDECODE refuses, which the wrapper
+-- path reads its inputs with: a BOOLEAN is true or false, a NUMBER a number,
+-- a STRING a string, and a DATE, a TIME or a DATETIME a string that the
+-- direct path's readers read ('directDateText', 'directTimeText',
+-- 'jsonDatetimeText'). The direct path passed anything else to the rule as
+-- it stood, so "TRUE" for a BOOLEAN stopped on an internal type error, 5 for
+-- a STRING was answered 5, and a number for a DATE was answered as that
+-- number (assumed, not ruled; review of #779, 2026-11-21). Anything
+-- JSONDECODE reads is let through, so the two paths read the same values,
+-- and so are the forms only the direct path reads, which the wrapper then
+-- refuses: a DATE with a time after it, a TIME followed by Z, an offset or a
+-- zone's name, and, until card Z1b is built, a DATETIME with no zone or with
+-- a zone's name after a space.
+scalarFormError :: Type' Resolved -> FnLiteral -> Maybe Text
+scalarFormError ty val
+  | isTypeUnique TypeCheck.booleanUnique ty = case val of
+      FnLitBool _ -> Nothing
+      _ -> Just "a BOOLEAN is true or false"
+  | isTypeUnique TypeCheck.numberUnique ty = case val of
+      FnLitInt _ -> Nothing
+      FnLitDouble _ -> Nothing
+      _ -> Just "a NUMBER is a number, such as 5 or 2.5"
+  | isTypeUnique TypeCheck.stringUnique ty = case val of
+      FnLitString _ -> Nothing
+      _ -> Just "a STRING is a string, in quotes"
+  | isTypeUnique TypeCheck.dateUnique ty =
+      temporal "DATE" "\"2026-01-31\"" (isJust . directDateText)
+  | isTypeUnique TypeCheck.timeUnique ty =
+      temporal "TIME" "\"14:30:00\" or \"14:30\"" (isJust . directTimeText)
+  | isTypeUnique TypeCheck.datetimeUnique ty =
+      datetimeFormError val
+  | otherwise = Nothing
+  where
+    -- a string that does not parse is quoted, in the words the wrapper used
+    -- when TODATE could not read one ('wrapperDeclined')
+    temporal name example parses = case val of
+      FnLitString s
+        | parses s -> Nothing
+        | otherwise -> Just ("could not read " <> Text.textShow s <> " as a " <> name <> ", a string such as " <> example)
+      _ -> Just ("a " <> name <> " is a string such as " <> example)
+
+-- | A DATETIME the check before routing refuses ('scalarFormError'). One the
+-- reader refuses for a reason it names, an abbreviation such as CST, a zone's
+-- name in brackets with no offset before it, an offset that is not the zone's,
+-- a local time the zone skips, is refused with that reason, as JSONDECODE gave
+-- it on unstable for a record's field (review of the sync of main,
+-- 2026-12-05); one of which no part reads, such as "garbage", with an example.
+datetimeFormError :: FnLiteral -> Maybe Text
+datetimeFormError = \case
+  FnLitString s -> case directDatetimeRead s of
+    Right _ -> Nothing
+    Left refusal -> Just $ "could not read " <> Text.textShow s <> " as a DATETIME" <>
+      case Text.stripPrefix ("Could not parse datetime string '" <> s <> "': ") refusal of
+        Just why -> ": " <> why
+        Nothing -> ", a string such as " <> example
+  _ -> Just ("a DATETIME is a string such as " <> example)
+ where
+  example = "\"2026-01-31T14:30:00Z\""
+
+-- | What a request is told when it sends a value of an enumeration that is not
+-- the name of one of its constructors. The words are those of JSONDECODE's
+-- error for it ('L4.EvaluateLazy.Machine.jsonValueToEnumeration').
+enumFormMessage :: Type' Resolved -> [(Text, Resolved)] -> Text
+enumFormMessage ty variants =
+  "a `" <> tyName <> "` is " <> theNames
+  where
+    tyName = case ty of
+      TyApp _ name _ -> rawNameToText (rawName (getActual name))
+      _ -> "enumeration"
+    quoted = [ "\"" <> n <> "\"" | (n, _) <- variants ]
+    theNames = case quoted of
+      [one] -> "the string " <> one <> ", the name of its constructor"
+      _ -> "one of the strings " <> Text.intercalate ", " quoted <> ", the names of its constructors"
+
+-- | What a request is told when it sends a value of a record type that is not
+-- an object.
+recordFormMessage :: Type' Resolved -> [(Text, Type' Resolved)] -> Text
+recordFormMessage ty decl =
+  "a `" <> tyName <> "` is an object of its fields (" <> Text.intercalate ", " (map fst decl) <> ")"
+  where
+    tyName = case ty of
+      TyApp _ name _ -> rawNameToText (rawName (getActual name))
+      _ -> "record"
+
+-- | The fields given to a tagged constructor: an object's, or none for @{}@
+-- (which the request reads as 'FnUncertain') or @null@ (which the wrapper path
+-- writes for it).
+constructorFieldsOf :: FnLiteral -> Maybe [(Text, FnLiteral)]
+constructorFieldsOf = \case
+  FnObject fields -> Just fields
+  FnUncertain -> Just []
+  FnUnknown -> Just []
+  _ -> Nothing
+
+-- | A constructor of a tagged type, by name.
+findCtor :: Text -> [(Text, Resolved, [(Text, Type' Resolved)])] -> Maybe (Text, Resolved, [(Text, Type' Resolved)])
+findCtor s ctors = listToMaybe [ c | c@(n, _, _) <- ctors, n == s ]
+
+-- | What a request is told when it sends a constructor that carries fields as
+-- its bare name.
+bareConstructorMessage :: Text -> Text
+bareConstructorMessage s = "the constructor `" <> s <> "` carries fields, so it is written {\"" <> s <> "\": {its fields}}"
+
+-- | What a request is told when it sends a value of a tagged type in a form
+-- that is neither a constructor's name nor {"Card": {its fields}}.
+taggedFormMessage :: (Text, [(Text, Resolved, [(Text, Type' Resolved)])]) -> Text
+taggedFormMessage (tyName, ctors) =
+  "a `" <> tyName <> "` is the name of a constructor that carries no fields ("
+    <> Text.intercalate ", " [ n | (n, _, []) <- ctors ]
+    <> ") or {\"<constructor>\": {its fields}} for one that does ("
+    <> Text.intercalate ", " [ n | (n, _, _ : _) <- ctors ]
+    <> ")"
+
+nonEitherValue
+  :: ModuleInfo
+  -> FillCtx
+  -> [Text]
+  -> Type' Resolved
+  -> FnLiteral
+  -> Fills (Expr Resolved)
+nonEitherValue mi ctx path ty = \case
   FnLitInt i     -> pure (Lit emptyAnno (NumericLit emptyAnno (fromIntegral i)))
   FnLitDouble d  -> pure (Lit emptyAnno (NumericLit emptyAnno
                             (toRational (Scientific.fromFloatDigits d))))
   FnLitBool True  -> pure (App emptyAnno TypeCheck.trueRef [])
   FnLitBool False -> pure (App emptyAnno TypeCheck.falseRef [])
   FnLitString s
+    -- A constructor that carries fields is not its bare name (card J1, option A).
+    | Just (_, ctors) <- lookupTagged mi ty, Just (_, _, _ : _) <- findCtor s ctors ->
+        fillError (bareConstructorMessage s)
     -- If the expected type is an enum, resolve the string to a variant.
     | Just variants <- lookupEnum mi ty ->
         case lookup s variants of
           Just ref -> pure (App emptyAnno ref [])
           Nothing  -> fillError ("unknown enum variant: " <> s)
-    -- ISO date / time / datetime strings against a temporal parameter.
+    -- Date / time / datetime strings against a temporal parameter.
     -- The wire format mirrors JSON Schema ('date', 'time', 'date-time'
     -- formats); parse here and emit the primitive constructor so the
     -- evaluator sees a real temporal value instead of a rejected
     -- STRING literal.
-    | isTypeUnique TypeCheck.dateUnique ty, Just (y, m, d) <- parseIsoDate s ->
-        pure (App emptyAnno TypeCheck.dateFromDMYRef
-                 [numLit d, numLit m, numLit y])
-    | isTypeUnique TypeCheck.timeUnique ty, Just (h, m, sec) <- parseIsoTime s ->
+    --
+    -- A DATE, a TIME and a DATETIME are read as the check before routing
+    -- reads them ('scalarFormError'), by readers that read what JSONDECODE
+    -- reads and more ('directDateText', 'directTimeText',
+    -- 'jsonDatetimeText'), so the direct path reads the same values as the
+    -- wrapper wherever both read a string:
+    -- "31/01/2026" was a STRING here and a DATE there, and "10:30:15.5" lost
+    -- its half second (assumed, not ruled; review of #779, 2026-11-21). This
+    -- path's parsers of its own are gone.
+    | isTypeUnique TypeCheck.dateUnique ty, Just day <- directDateText s ->
+        let (y, m, d) = Time.toGregorian day
+        in pure (App emptyAnno TypeCheck.dateFromDMYRef
+                    [numLit d, numLit m, Lit emptyAnno (NumericLit emptyAnno (fromInteger y))])
+    | isTypeUnique TypeCheck.timeUnique ty, Just tod <- directTimeText s ->
         pure (App emptyAnno TypeCheck.timeFromHMSRef
-                 [numLit h, numLit m, numLit sec])
-    | isTypeUnique TypeCheck.datetimeUnique ty
-    , Just ((yy, mo, dd), (hh, mn, ss), tz) <- parseIsoDatetime s ->
-        pure (App emptyAnno TypeCheck.datetimeFromDTZRef
-                 [ App emptyAnno TypeCheck.dateFromDMYRef [numLit dd, numLit mo, numLit yy]
-                 , App emptyAnno TypeCheck.timeFromHMSRef [numLit hh, numLit mn, numLit ss]
-                 , Lit emptyAnno (StringLit emptyAnno tz)
-                 ])
+                 [ numLit (Time.todHour tod), numLit (Time.todMin tod)
+                 , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ])
+    -- A DATETIME is the instant JSONDECODE reads: in the zone the string names
+    -- by name, as written there, and otherwise in UTC. An offset ("+08:00")
+    -- used to stop as an unknown timezone, and a fraction of a second was
+    -- dropped.
+    | isTypeUnique TypeCheck.datetimeUnique ty, Just (utc, named) <- jsonDatetimeText s ->
+        let (zone, written) = case named of
+              Just (z, lt) -> (z, lt)
+              Nothing -> ("UTC", Time.utcToLocalTime Time.utc utc)
+            (y, m, d) = Time.toGregorian (Time.localDay written)
+            tod = Time.localTimeOfDay written
+        in pure (App emptyAnno TypeCheck.datetimeFromDTZRef
+                    [ App emptyAnno TypeCheck.dateFromDMYRef
+                        [numLit d, numLit m, Lit emptyAnno (NumericLit emptyAnno (fromInteger y))]
+                    , App emptyAnno TypeCheck.timeFromHMSRef
+                        [ numLit (Time.todHour tod), numLit (Time.todMin tod)
+                        , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ]
+                    , Lit emptyAnno (StringLit emptyAnno zone)
+                    ])
     -- Otherwise treat as a plain STRING literal.
     | otherwise -> pure (Lit emptyAnno (StringLit emptyAnno s))
   FnArray xs ->
@@ -708,6 +923,18 @@ nonMaybeValue mi ctx path ty = \case
           (zip [0 :: Int ..] xs)
       Nothing     -> fillError "FnArray but expected type is not LIST"
   FnObject fields
+    -- {"Card": {its fields}}: the constructor, given its fields in declaration
+    -- order, read as a record's are (card J1, option A; HATBOX).
+    | Just tagged@(_, ctors) <- lookupTagged mi ty ->
+        case fields of
+          [(k, given)]
+            | Just (_, ref, decl@(_ : _)) <- findCtor k ctors
+            , Just inner <- constructorFieldsOf given -> do
+                let innerMap = Map.fromList inner
+                argExprs <- forM decl $ \(fname, fty) ->
+                  fnLiteralToExprTyped mi ctx (path <> [k, fname]) fty (Map.lookup fname innerMap)
+                pure (App emptyAnno ref argExprs)
+          _ -> fillError (taggedFormMessage tagged)
     | Just (ctorRef, decl) <- lookupRecord mi ty -> do
         -- Walk the record's fields in declaration order and pick each
         -- value from the supplied FnObject, by the same decision the JSON
@@ -762,21 +989,19 @@ buildFunctionCallExpr funName args =
 -- type. The test is conservative: the direct path could express some of
 -- these (a @null@ in a MAYBE slot is NOTHING in 'fnLiteralToExprTyped'), but
 -- not all. It handles everything else, records, enums and lists included.
--- A DEONTIC function, and a module that did not precompile, take the wrapper
--- path whatever this says ('evaluateWithCompiledDeontic', 'createFunction').
--- A DEONTIC function takes it on every surface: @/evaluation@, MCP and batch
--- all replay its trace through 'DeonticTrace.runDeonticLimited', and none of
--- them calls it through 'evaluateWithCompiled', which has no trace to give it
--- (MCP and batch used to, and answered the initial obligation whatever the
--- trace).
+-- A module that did not precompile takes the wrapper path whatever this says
+-- ('createFunction').
 --
 -- A 'Nothing' does not take it. That is a parameter left out, a top-level
 -- @null@ on the single evaluation endpoint, which 'FnArguments' decodes as a
 -- key with no value, or an MCP argument that fails to parse
 -- ('parseFnLiteral'). The direct path then fills the input's default, makes
 -- a MAYBE NOTHING, or refuses it ('L4.Presumption.fillDecision'). MCP and
--- the batch endpoint decode a top-level @null@ as 'FnUnknown' instead, so
--- they take the wrapper path for it (smucclaw/l4-ide#1021).
+-- the batch endpoint decode a top-level @null@ as 'FnUnknown' instead;
+-- 'evaluateWithCompiled' reads it as the key with no value that
+-- @/evaluation@ reads ('topLevelNull'), before it asks this, so it does not
+-- take the wrapper path (smucclaw/l4-ide#1021). A @null@ inside a record or a
+-- list still does.
 requiresWrapperEvaluation :: [(Text, Maybe FnLiteral)] -> Bool
 requiresWrapperEvaluation = any (\(_, mVal) -> maybe False needsWrapper mVal)
   where
@@ -865,13 +1090,29 @@ requestEvalConfig policy presumption viaWrapper = do
     { Eval.presumeDefaults = presumption == PresumeSoft
     , Eval.requestRecord   = if viaWrapper then Just requestRecordName else Nothing
     , Eval.allocationLimit = limit
+      -- The service never prints a ledger row (its JSON drops the ledger),
+      -- so it does not force the rows for display. Assumed, not ruled.
+    , Eval.ledgerDisplay   = Eval.LedgerNotShown
     }
+
+-- | A top-level @null@ is the same request on every surface: a key with no
+-- value, as @/evaluation@ decodes it ('FnArguments'). MCP and the batch
+-- endpoint decode it as 'FnUnknown', a value, which sent the request down the
+-- wrapper path, where a BOOLEAN input became the assumed term
+-- @p (not supplied)@ and the answer depended on the order of the operands
+-- (smucclaw/l4-ide#1021). Read as a key with no value, it is T3's @null@: an
+-- input that is not a MAYBE is refused, naming it, and never takes its
+-- default ('L4.Presumption.fillDecision', 'RefuseNull'); a MAYBE takes NOTHING.
+topLevelNull :: (Text, Maybe FnLiteral) -> (Text, Maybe FnLiteral)
+topLevelNull (name, Just FnUnknown) = (name, Nothing)
+topLevelNull param = param
 
 -- | Evaluate using precompiled module (fast path) - direct AST evaluation
 -- This avoids the text round-trip through prettyLayout and re-parsing
 -- Sends a request to the wrapper path instead when it holds a @{}@ anywhere,
--- or a @null@ the decoder kept as a value: inside a record or list, or at
--- the top level from MCP and batch ('requiresWrapperEvaluation').
+-- or a @null@ the decoder kept as a value, inside a record or list
+-- ('requiresWrapperEvaluation'). A @null@ at the top level does not: it is
+-- the same on every surface ('topLevelNull').
 evaluateWithCompiled
   :: FilePath
   -> FunctionDeclaration
@@ -883,10 +1124,11 @@ evaluateWithCompiled
   -> Bool
   -> Presumption
   -> ExceptT EvaluatorError IO ResponseWithReason
-evaluateWithCompiled filepath fnDecl compiled sourceText modContext params traceLevel includeGraphViz presumption = do
-  -- One entry per GIVEN: Nothing for one left out, or for a top-level null on
-  -- /evaluation, which 'FnArguments' decodes the same way.
-  let expectedParams = map fst (extractParamTypes compiled.compiledDecide)
+evaluateWithCompiled filepath fnDecl compiled sourceText modContext params0 traceLevel includeGraphViz presumption = do
+  -- One entry per GIVEN: Nothing for one left out, or for a top-level null,
+  -- which every surface now sends as /evaluation does ('topLevelNull').
+  let params = map topLevelNull params0
+      expectedParams = map fst (extractParamTypes compiled.compiledDecide)
       inputMap = Map.fromList params
       -- join flattens Maybe (Maybe FnLiteral) -> Maybe FnLiteral
       fullParams = [(name, join $ Map.lookup name inputMap) | name <- expectedParams]
@@ -900,18 +1142,62 @@ evaluateWithCompiled filepath fnDecl compiled sourceText modContext params trace
     (inputDefaults compiled.compiledModule compiled.compiledDecide)
     (inputNames compiled.compiledModule compiled.compiledDecide) params
 
+  checkWireForms compiled params
+
   -- Take the wrapper path only for a @{}@ anywhere, or a @null@ the decoder
-  -- kept as a value: inside a record or list, or at the top level from MCP
-  -- and batch ('requiresWrapperEvaluation'). A parameter left out, or a
-  -- top-level @null@ on /evaluation, stays on the direct path, and so do the
-  -- ASSUMEs, which 'evaluateDirectAST' binds by 'rewriteModuleAssumes'.
+  -- kept as a value: inside a record or list ('requiresWrapperEvaluation'). A
+  -- parameter left out, or a top-level @null@, stays on the direct path, and
+  -- so do the ASSUMEs, which 'evaluateDirectAST' binds by 'rewriteModuleAssumes'.
   if requiresWrapperEvaluation (fullParams ++ assumeValues)
-    then evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceLevel includeGraphViz presumption
+    then do
+      -- A top-level @null@ is refused wherever the request goes: a @{}@ or a
+      -- nested @null@ elsewhere in it must not hand it to a wrapper where a
+      -- BOOLEAN would be an assumed term ('refuseTopLevelNulls').
+      refuseTopLevelNulls presumption compiled inputMap
+      evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceLevel includeGraphViz presumption
     else evaluateDirectAST compiled inputMap assumeRefs traceLevel includeGraphViz presumption
 
--- | How the wrapper path decodes one request, decided once for the three
--- places that build a wrapper ('evaluateWithWrapper', the deontic one, and
--- 'createFunction''s fallback).
+-- | Refuse every top-level @null@ for an input that is not a @MAYBE@, in the
+-- words the direct path uses ('rootInputExpr': @Parameter 'p' is null, which
+-- means the value is not known: supply a value@), before a request that the
+-- wrapper path evaluates is built. T3 gives a @null@ the meaning "not known",
+-- which never takes a default, and that must not depend on what else the
+-- request holds: a @{}@ in another input, or a @null@ inside a record, sends the
+-- whole request to the wrapper, where a BOOLEAN @null@ is an assumed term that
+-- is refused only if the rule reads it, so the answer used to turn on the order
+-- of the operands (review round 1 of smucclaw/l4-ide#1021). A @{}@ IN PLACE of
+-- an input is not checked here: it is "uncertain" and the wrapper treats it as
+-- an assumed term, the documented early/late split.
+refuseTopLevelNulls
+  :: Monad m
+  => Presumption -> CompiledModule -> Map Text (Maybe FnLiteral) -> ExceptT EvaluatorError m ()
+refuseTopLevelNulls presumption compiled inputMap =
+  unless (null refusals) $ throwError $ InterpreterError (Text.intercalate "\n" refusals)
+  where
+    mi        = buildModuleInfo compiled.compiledAllDeclares
+    defaults  = inputDefaults compiled.compiledModule compiled.compiledDecide
+    binders   = sectionBinders compiled.compiledModule
+    nameOf r  = rawNameToText (rawName (getActual r))
+    inputs =
+      [ ("Parameter '" <> name <> "'", name, ty) | (name, ty) <- extractParamTypes compiled.compiledDecide ]
+      <> [ (label, nm, ty)
+         | (r, ty) <- extractAssumeParamResolveds compiled.compiledModule compiled.compiledDecide
+         , let nm = nameOf r
+               -- as the direct path labels them: a section GIVEN is a parameter
+               label | Map.member (getUnique r) binders = "Parameter '" <> nm <> "'"
+                     | otherwise = "ASSUME '" <> nm <> "'"
+         ]
+    refusals =
+      [ label <> " " <> nullRefusalText spelling hasDefault
+      | (label, name, ty) <- inputs
+      , Just Nothing <- [Map.lookup name inputMap]
+      , RefuseNull spelling hasDefault <-
+          [fillDecision (presumption == PresumeSoft) (isJust (stripMaybe (expandSyn mi ty))) (Map.lookup name defaults) (suppliedIn inputMap name)]
+      ]
+
+-- | How the wrapper path decodes one request, decided once for the two
+-- places that build a wrapper ('evaluateWithWrapper' and 'createFunction''s
+-- fallback).
 data WrapperPlan = WrapperPlan
   { wpBinders   :: [(Text, Type' Resolved)]
     -- ^ the section GIVENs the wrapper still supplies with @WITH@
@@ -985,9 +1271,39 @@ wrapperPlan presumption m decide params (givens, binders, assumes) =
 
 -- | The request's @presumed@ list on the wrapper path ('Eval.requestPresumed'),
 -- mapping the wrapper's field names back to the inputs'.
-wrapperPresumed :: Presumption -> WrapperPlan -> [Eval.Presumed] -> [Text]
-wrapperPresumed presumption plan =
-  Eval.requestPresumed (presumption == PresumeSoft) unInputField plan.wpInputs
+wrapperPresumed :: WrapperPlan -> [Eval.Presumed] -> [Text]
+wrapperPresumed plan =
+  Eval.requestPresumed unInputField plan.wpInputs
+
+-- | The trace of a wrapper's run, with the @declared at@ of each default put
+-- where the author wrote the default.
+--
+-- A wrapper is evaluated as the author's source followed by generated code, and
+-- a range reported from it can be wrong in two ways:
+--
+-- * the generated @InputArgs@ record copies a rule @GIVEN@'s @TYPICALLY@, and the
+--   decoder fills the field from that copy, so the range is of the generated
+--   text; it is replaced by the range of the author's own default
+--   ('inputDefaults');
+-- * a range in the module under evaluation, which is named for the wrapper, is
+--   put back in the module the function was compiled from. Its lines are the
+--   author's, because the directives filtered from the source leave blank lines
+--   ('filterIdeDirectivesText').
+--
+-- A range in any other module, an import's, is already the author's.
+wrapperTrace :: Module Resolved -> Decide Resolved -> Eval.EvalDirectiveResult -> Maybe EvalTrace
+wrapperTrace m decide r = mapDefaultEvents relocate <$> r.trace
+  where
+    MkModule _ authorUri _ = m
+    wrapperUri = (\ rng -> rng.moduleUri) <$> r.range
+    authors = Map.mapMaybe rangeOf (inputDefaults m decide)
+    relocate p = MkPresumed { path = p.path, origin = p.origin, declaredAt = placed p, valueText = p.valueText }
+    placed p = case (p.origin, p.path, p.declaredAt) of
+      (FromRequest, [field], _)
+        | Just at <- Map.lookup (unInputField field) authors -> Just at
+      (_, _, Just rng)
+        | Just rng.moduleUri == wrapperUri -> Just (MkSrcRange rng.start rng.end rng.length authorUri)
+      (_, _, declared) -> declared
 
 -- | The wrapper names a field @x (input)@ ('Backend.CodeGen.inputFieldName');
 -- messages and @presumed@ name the input.
@@ -1001,52 +1317,33 @@ unInputFieldsIn :: Text -> Text
 unInputFieldsIn =
   Text.replace " (input)." "." . Text.replace " (input)[" "[" . Text.replace " (input)'" "'"
 
--- | Evaluate a deontic function with startTime and events via EVALTRACE wrapper.
--- Always uses the wrapper path since events need to go through L4 typechecking.
-evaluateWithCompiledDeontic
-  :: FilePath
-  -> FunctionDeclaration
-  -> CompiledModule
-  -> Text  -- ^ Original source text
-  -> ModuleContext  -- ^ Module context for IMPORT resolution
-  -> [(Text, Maybe FnLiteral)]
-  -> Scientific.Scientific   -- ^ Start time for contract simulation
-  -> [TraceEvent]             -- ^ Events to replay
-  -> Maybe Text               -- ^ Party type name (for formatting events)
-  -> Maybe Text               -- ^ Action type name (for formatting events)
-  -> TraceLevel
-  -> Bool
-  -> Presumption
-  -> ExceptT EvaluatorError IO ResponseWithReason
-evaluateWithCompiledDeontic filepath fnDecl compiled sourceText modContext params startTime traceEvents mPartyType mActionType traceLevel includeGraphViz presumption = do
-  let givenParamTypes = extractParamTypes compiled.compiledDecide
-      (binderParamTypes0, assumeParamTypes) = splitAssumeParams compiled.compiledModule compiled.compiledDecide
-      plan = wrapperPlan presumption compiled.compiledModule compiled.compiledDecide params
-               (givenParamTypes, binderParamTypes0, assumeParamTypes)
-
-  refuseUnknownArguments presumption
-    (inputDefaults compiled.compiledModule compiled.compiledDecide)
-    (inputNames compiled.compiledModule compiled.compiledDecide) params
-
-  -- Convert input parameters to JSON
-  inputJson <- paramsToJson plan.wpArguments
-
-  -- Generate deontic wrapper code with EVALTRACE
-  genCode <- case generateDeonticEvalWrapper fnDecl.name givenParamTypes plan.wpBinders assumeParamTypes plan.wpFields inputJson startTime traceEvents mPartyType mActionType traceLevel of
-    Left err -> throwError $ InterpreterError err
-    Right gc -> pure gc
-
-  -- Evaluate the wrapper in the context of the precompiled module
-  (errs, mEvalRes) <- liftIO $ evaluateWrapperInContext presumption filepath genCode.generatedWrapper sourceText modContext
-
-  -- Handle result
-  case mEvalRes of
-    Nothing -> throwError $ InterpreterError (mconcat errs)
-    Just [r@Eval.MkEvalDirectiveResult{result, trace}] ->
-      handleEvalResult compiled.compiledEntityInfo result trace fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz compiled.compiledModule
-        (wrapperPresumed presumption plan r.presumed)
-    Just [] -> throwError $ InterpreterError "L4: No #EVAL found in the program."
-    Just _xs -> throwError $ InterpreterError "L4: More than ONE #EVAL found in the program."
+-- | Refuse a request that sends an EITHER in any form but @{"LEFT": [v]}@ or
+-- @{"RIGHT": [v]}@, or a constructor in any form but its name or
+-- @{"Card": {its fields}}@ ('wireFormError'), anywhere in an input, naming the input as the direct path
+-- does ('evaluateDirectAST'). It runs before a request is routed, so the
+-- wrapper path, a batch case, an MCP tool call and a contract rule refuse it
+-- alike; without it the wrapper's JSONDECODE refuses it too, but without the
+-- input's name.
+checkWireForms :: CompiledModule -> [(Text, Maybe FnLiteral)] -> ExceptT EvaluatorError IO ()
+checkWireForms compiled params =
+  case listToMaybe (mapMaybe bad (givens <> assumes)) of
+    Just err -> throwError (InterpreterError err)
+    Nothing -> pure ()
+  where
+    mi = buildModuleInfo compiled.compiledAllDeclares
+    inputMap = Map.fromList params
+    valueOf name = join (Map.lookup name inputMap)
+    givens =
+      [ ("Parameter '" <> name <> "'", ty, valueOf name)
+      | (name, ty) <- extractParamTypes compiled.compiledDecide ]
+    assumes =
+      [ ("ASSUME '" <> name <> "'", ty, valueOf name)
+      | (r, ty) <- extractAssumeParamResolveds compiled.compiledModule compiled.compiledDecide
+      , let name = rawNameToText (rawName (getActual r)) ]
+    bad (label, ty, mVal) = do
+      v <- mVal
+      err <- wireFormError mi ty v
+      pure (label <> ": " <> err)
 
 -- | Direct AST evaluation (fast path), for a request with no @{}@ in it and
 -- no @null@ the decoder kept as a value ('requiresWrapperEvaluation');
@@ -1057,7 +1354,11 @@ evaluateWithCompiledDeontic filepath fnDecl compiled sourceText modContext param
 -- 'Unique', and the module's own definitions are evaluated fresh per
 -- call, so all of them see the supplied value. A LET around the call (or
 -- around the inlined body) would not: a helper's closure captures the
--- module environment, where the ASSUME is still 'ValAssumed'.
+-- module environment, where the ASSUME is still 'ValAssumed'. A section
+-- GIVEN's elaboration is bound the same way but stays on its section's
+-- heading ('BindAssume'), so that discharge still makes every rule that reads
+-- it a function of it: an inner @WITH@ that overrides it for one call
+-- would otherwise reach the evaluator undischarged (smucclaw/l4-ide#1000).
 --
 -- An input the request left out that has a default takes it while
 -- presumption is soft (W3): a GIVEN, or a record field inside any input, by a
@@ -1118,7 +1419,12 @@ evaluateDirectAST compiled inputMap assumeRefs traceLevel includeGraphViz presum
   let bindAssume (MkAssume _ tySig appForm@(MkAppForm _ r _ _) _ _) =
         case Map.lookup (getUnique r) assumeExprs of
           Nothing        -> KeepAssume
-          Just valueExpr -> ReplaceAssume (Decide emptyAnno (MkDecide emptyAnno tySig appForm valueExpr))
+          Just valueExpr ->
+            let bound = Decide emptyAnno (MkDecide emptyAnno tySig appForm valueExpr)
+            -- a section GIVEN stays one, so that discharge still makes the rules
+            -- that read it functions of it and an inner WITH has something to
+            -- override (smucclaw/l4-ide#1000); a written ASSUME is a plain value
+            in if Map.member (getUnique r) binders then BindAssume bound else ReplaceAssume bound
       boundModule = addRootFills fills (rewriteModuleAssumes bindAssume compiled.compiledModule)
       rootFills = Map.fromList [ (getUnique f.fillRef, f.fillPresumed) | f <- fills ]
       callExpr = buildFunctionCallExpr (getFunctionResolved compiled.compiledDecide) argExprs
@@ -1153,7 +1459,7 @@ evaluateDirectAST compiled inputMap assumeRefs traceLevel includeGraphViz presum
     Nothing -> throwError $ InterpreterError "L4: Expression evaluation failed."
     Just r@Eval.MkEvalDirectiveResult{result, trace} ->
       handleEvalResultDirect compiled.compiledEntityInfo result trace traceLevel includeGraphViz compiled.compiledModule
-        (Eval.requestPresumed soft id (functionInputs compiled) r.presumed)
+        (Eval.requestPresumed id (functionInputs compiled) r.presumed)
 
 -- | Add each root fill to the module as a 0-ary definition of its default.
 -- At the top of the module, so nothing it is appended to can capture it.
@@ -1242,7 +1548,7 @@ evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceL
                (givenParamTypes, binderParamTypes0, assumeParamTypes)
 
   -- Convert input parameters to JSON
-  inputJson <- paramsToJson plan.wpArguments
+  inputJson <- paramsToJson (todateReadable (givenParamTypes <> assumeParamTypes) plan.wpArguments)
 
   -- Generate wrapper code using existing code generation
   genCode <- case generateEvalWrapper fnDecl.name givenParamTypes plan.wpBinders assumeParamTypes plan.wpFields inputJson traceLevel of
@@ -1257,11 +1563,28 @@ evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceL
   -- Handle result
   case mEvalRes of
     Nothing -> throwError $ InterpreterError (mconcat errs)
-    Just [r@Eval.MkEvalDirectiveResult{result, trace}] ->
-      handleEvalResult compiled.compiledEntityInfo result trace fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz compiled.compiledModule
-        (wrapperPresumed presumption plan r.presumed)
+    Just [r@Eval.MkEvalDirectiveResult{result}] ->
+      handleEvalResult compiled.compiledEntityInfo result (wrapperTrace compiled.compiledModule compiled.compiledDecide r) fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz compiled.compiledModule
+        (wrapperPresumed plan r.presumed)
     Just [] -> throwError $ InterpreterError "L4: No #EVAL found in the program."
     Just _xs -> throwError $ InterpreterError "L4: More than ONE #EVAL found in the program."
+
+-- | The inputs with each DATE the wrapper reads with TODATE written as TODATE
+-- reads it. The wrapper reads a DATE input, written out at its head, with
+-- TODATE ('Backend.CodeGen.stringConversionFn'), and every other DATE with
+-- JSONDECODE, which reads more forms ('jsonDateText'). So such an input is
+-- written as the date JSONDECODE reads, "2026-01-05" for "2026-1-5", and the
+-- wrapper reads the same dates at its head as in a field. A date with a time
+-- after it, which the check before routing lets through for the direct path
+-- ('directDateText'), is left as it is, and TODATE refuses it, as JSONDECODE
+-- does in a field and as the wrapper did on unstable.
+todateReadable :: [(Text, Type' Resolved)] -> [(Text, Maybe FnLiteral)] -> [(Text, Maybe FnLiteral)]
+todateReadable types = map \(name, v) -> case (lookup name types, v) of
+  (Just ty, Just (FnLitString s))
+    | stringConversionFn ty == Just "TODATE"
+    , Nothing <- parseDateText s
+    , Just day <- jsonDateText s -> (name, Just (FnLitString (Text.textShow day)))
+  _ -> (name, v)
 
 -- | Evaluate wrapper code in the context of a precompiled module
 -- This combines the wrapper (small) with the precompiled module and evaluates
@@ -1292,7 +1615,10 @@ evaluateWrapperInContext presumption filepath wrapperCode sourceText modContext 
 filterIdeDirectivesText :: Text -> Text
 filterIdeDirectivesText = Text.unlines . filterLines . Text.lines
   where
-    -- Filter lines, tracking whether we're inside a multiline directive
+    -- Filter lines, tracking whether we're inside a multiline directive.
+    -- A line that is removed leaves an EMPTY line in its place, so that every
+    -- line that stays keeps its number: the evaluation reports ranges, and
+    -- the service quotes them (@declared at f.l4:9:49-53@) as the author's.
     filterLines :: [Text] -> [Text]
     filterLines = go Nothing
       where
@@ -1304,10 +1630,10 @@ filterIdeDirectivesText = Text.unlines . filterLines . Text.lines
           | isDirectiveLine line =
               -- Start of a directive - skip it and enter directive state
               let baseIndent = lineIndentation line
-              in go (Just baseIndent) rest
+              in "" : go (Just baseIndent) rest
           | Just baseIndent <- mIndent, isContinuationLine baseIndent line =
               -- Continuation of a multiline directive - skip it
-              go mIndent rest
+              "" : go mIndent rest
           | otherwise =
               -- Not a directive or continuation - keep it and reset state
               line : go Nothing rest
@@ -1464,9 +1790,10 @@ wrapperDeclined fnName genCode params = InterpreterError $
       [ (input, ty, s)
       | input <- required, Just ty <- [input.parsedAs], Just (FnLitString s) <- [valueOf input] ]
     -- The wrapper's own parsers, those of TODATE, TOTIME and TODATETIME, pick
-    -- out the string that failed. The direct path's ISO parsers are stricter
-    -- ("2026/01/31" is a DATE to TODATE and not to parseIsoDate), so with two
-    -- such inputs they could blame one the wrapper had read.
+    -- out the string that failed, so that with two such inputs this does not
+    -- blame one the wrapper had read. The check before routing now refuses such
+    -- a string first ('scalarFormError'), in words that start the same, so
+    -- this is reached only if the two disagree.
     failing = [ c | c@(_, ty, s) <- unparsed, not (parses ty s) ]
     parses = \case
       "DATE"     -> isJust . parseDateText
@@ -1551,9 +1878,9 @@ createFunction filepath fnDecl fnImpl moduleContext = do
                 -- 8. Handle result
                 case mEvalRes of
                   Nothing -> throwError $ InterpreterError (mconcat errs)
-                  Just [r@Eval.MkEvalDirectiveResult{result, trace}] ->
-                    handleEvalResult tcRes.entityInfo result trace fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz tcRes.module'
-                      (wrapperPresumed presumption plan r.presumed)
+                  Just [r@Eval.MkEvalDirectiveResult{result}] ->
+                    handleEvalResult tcRes.entityInfo result (wrapperTrace tcRes.module' funDecide r) fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz tcRes.module'
+                      (wrapperPresumed plan r.presumed)
                   Just [] -> throwError $ InterpreterError "L4: No #EVAL found in the program."
                   Just _xs -> throwError $ InterpreterError "L4: More than ONE #EVAL found in the program."
             }
@@ -1618,7 +1945,7 @@ buildImportEnvironment
   -> IO EvalEnv.Environment
 buildImportEnvironment filepath source moduleContext _entityInfo = do
   fixedNow <- Eval.readFixedNowEnv
-  evalConfig <- Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  evalConfig <- Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
 
   result <- oneshotL4ActionAndErrorsIn bundleScope evalConfig filepath $ \nfp -> do
     let uri = normalizedFilePathToUri nfp
@@ -2012,7 +2339,7 @@ serializeBreachReason ei = \case
 typecheckModule :: (MonadIO m) => FilePath -> Text -> ModuleContext -> m ([Text], Maybe Rules.TypeCheckResult)
 typecheckModule file input moduleContext = do
   fixedNow <- liftIO Eval.readFixedNowEnv
-  evalConfig <- liftIO $ Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  evalConfig <- liftIO $ Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
   liftIO $ oneshotL4ActionAndErrorsIn bundleScope evalConfig file \nfp -> do
     let
       uri = normalizedFilePathToUri nfp
@@ -2046,7 +2373,14 @@ evaluateModule presumption file input moduleContext = do
       pure ()
     -- Add the main file
     _ <- Shake.addVirtualFile nfp input
-    Shake.use Rules.EvaluateLazy uri
+    -- The directive results straight from the heap, as 'Rules.EvaluateLazy'
+    -- gave them before it stopped evaluating a module whose import has errors
+    -- (smucclaw/l4-ide#1025). A deployed file's environment is built from the
+    -- same heap ('typecheckAndEvalBundle'), and the deploy tolerates an
+    -- imported file whose only errors are implicit inputs, so going through
+    -- 'Rules.EvaluateLazy' here would refuse on the wrapper path a call the
+    -- direct path answers (decided by Claude 2026-11-25, pending Meng's review).
+    fmap snd <$> Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri
   -- The evaluator hit the allocation limit on a Shake thread, which reports
   -- an exception as a diagnostic. Raise it again here, on the calling thread,
   -- where 'withEvalLimits' answers it as the memory limit (smucclaw/l4-ide#1018).
@@ -2070,6 +2404,23 @@ buildReasoningTree Nothing  = emptyReasoning
 buildReasoningTree (Just t) = traceToReasoning t
 
 traceToReasoning :: EvalTrace -> Reasoning
+-- A @TYPICALLY@ default that took effect (W8) is a node of its own: its name
+-- as its code, the same sentence the text trace says as its explanation, and
+-- the value. A computed default shows what it did below it. The code is the
+-- string the response's @presumed@ list uses for the same default ('presumedName'),
+-- so a client can mark the nodes of the list by comparing strings; the wrapper's
+-- own name for a field (@x (input)@) is put back to the input's.
+traceToReasoning (TraceDefault p steps val) =
+  Reasoning
+    { exampleCode = [presumedName unInputField p]
+    , explanation = [defaultEventText named, resultLine val]
+    , children = [traceToReasoning (Trace Nothing steps val) | not (null steps)]
+    }
+  where
+    path = case p.path of
+      n : rest -> unInputField n : rest
+      []       -> []
+    named = MkPresumed { path, declaredAt = p.declaredAt, origin = p.origin, valueText = p.valueText }
 traceToReasoning (Trace lbl [] val) =
   Reasoning
     { exampleCode = labelExample lbl

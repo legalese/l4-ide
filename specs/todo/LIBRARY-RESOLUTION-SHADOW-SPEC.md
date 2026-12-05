@@ -97,19 +97,19 @@ cannot drift from the code that consumes it. In the current ordering it is the
 All in `jl4-lsp/src/LSP/L4/Rules.hs` unless noted. Line numbers are as of this
 branch's HEAD; treat them as starting points, not guarantees.
 
-| What                                                                        | Location                                            |
-| --------------------------------------------------------------------------- | --------------------------------------------------- |
-| `data LibraryResolution { resolvedPath, searchedPaths, hasExplicitPath }`   | `Rules.hs:236-240`                                  |
-| `resolveLibraryFromFilesystem` (the single filesystem resolver)             | `Rules.hs:252-289`                                  |
-| priority list assembly (`envPaths <> [rootPath, relPath] <> discoverPaths`) | `Rules.hs:277`                                      |
-| `discoverPaths = [xdgPath, bundledPath]`                                    | `Rules.hs:266-275`                                  |
-| **Resolver #1** — inline `resolveImportUri` inside `GetMixfixRegistry`      | `Rules.hs:336-374`                                  |
-| **Resolver #2** — `mkImportPath` inside `GetImports`                        | `Rules.hs:431-478`                                  |
-| `hasExplicitPath` gate on the embedded fallback                             | `Rules.hs:367`, `Rules.hs:462`                      |
-| `LogImportResolution` log payload                                           | `Rules.hs:218`, `Rules.hs:233`                      |
-| Embedded-library lookup (TH-compiled stdlib)                                | `jl4-core/src/L4/API/EmbeddedLibraries.hs`          |
-| TH embed + `addDependentFile` (build-time datadir)                          | `jl4-core/src/L4/API/EmbeddedLibraries/TH.hs:34-46` |
-| CLI check path (uses the same `jl4Rules`)                                   | `jl4-lsp/src/LSP/L4/Oneshot.hs:56`                  |
+| What                                                                        | Location                                                          |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `data LibraryResolution { resolvedPath, searchedPaths, hasExplicitPath }`   | `Rules.hs:236-240`                                                |
+| `resolveLibraryFromFilesystem` (the single filesystem resolver)             | `Rules.hs:252-289`                                                |
+| priority list assembly (`envPaths <> [rootPath, relPath] <> discoverPaths`) | `Rules.hs:277`                                                    |
+| `discoverPaths = [xdgPath, bundledPath]`                                    | `Rules.hs:266-275`                                                |
+| **Resolver #1** — inline `resolveImportUri` inside `GetMixfixRegistry`      | `Rules.hs:336-374`                                                |
+| **Resolver #2** — `mkImportPath` inside `GetImports`                        | `Rules.hs:431-478`                                                |
+| `hasExplicitPath` gate on the embedded fallback                             | `Rules.hs:367`, `Rules.hs:462`                                    |
+| `LogImportResolution` log payload                                           | `Rules.hs:218`, `Rules.hs:233`                                    |
+| Embedded-library lookup (TH-compiled stdlib)                                | `jl4-core/src/L4/API/EmbeddedLibraries.hs`                        |
+| TH embed + `addDependentFile` (build-time datadir)                          | `jl4-core/src/L4/API/EmbeddedLibraries/TH.hs` (`embedOneLibrary`) |
+| CLI check path (uses the same `jl4Rules`)                                   | `jl4-lsp/src/LSP/L4/Oneshot.hs:56`                                |
 
 ### 2.1 The actual resolution order (correcting a common miscount)
 
@@ -241,6 +241,14 @@ leans on the embedded copy must state this caveat where devs will read it.
 > Any real change to a `jl4-core` source file does, and the embed then refreshes;
 > `touch` does not. Measurement and wording:
 > `doc/reference/libraries/resolution.md`, "The embed-staleness gotcha".
+>
+> **Superseded 2026-12-04 (measured).** `jl4-core.cabal` now lists
+> `libraries/*.l4` under `extra-source-files`, and after an edit to one
+> `cabal build` compiles `L4.API.EmbeddedLibraries` again. A new file is still
+> not noticed by Cabal, so the splice embeds the names listed in that module
+> rather than a listing of the folder, and `jl4-core-test` fails when the two
+> disagree, so this section's "document, do not fix" no longer holds; its
+> file:line citations are as of 2026-10-13.
 
 ---
 
@@ -356,7 +364,7 @@ Stage the work; ship value early.
 **Always ship (not optional):** the §3.4 TH-staleness caveat as a short note in
 developer docs (e.g. a `libraries/README` or the contributing guide) and inline near
 `EmbeddedLibraries/TH.hs` — because whichever option lands, a dev editing the stdlib
-must know worktree edits don't auto-refresh the embed.
+must know worktree edits don't auto-refresh the embed. _(Superseded 2026-12-04: see the note closing §3.4; an edit now rebuilds, and a new file is embedded once its name is listed.)_
 
 ---
 

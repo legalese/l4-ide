@@ -9,6 +9,11 @@ module L4.Cli.Common
     FixedNowOpt(..)
   , fixedNowParser
   , parseFixedNowText
+  , EvalLimits(..)
+  , evalLimitsParser
+  , evalLimitsParserNoting
+  , withEvalLimits
+  , guardRunStop
   , langTagReader
   , langOption
 
@@ -24,6 +29,10 @@ module L4.Cli.Common
   , runOneshotWithDiagnostics
   , runOneshotVerbose
   , hasBlockingError
+  , LoadedModule(..)
+  , Rules.TypeCheckResult(..)
+  , loadChecked
+  , loadCheckedEvaluated
   , transitiveDeps
   , dedupModules
 
@@ -50,10 +59,13 @@ import Base.Text (Text)
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
 import Data.Maybe (catMaybes)
+import Data.IORef (readIORef)
 import Data.Time (UTCTime)
 import Options.Applicative (ReadM, eitherReader, long, metavar, help, option, optional)
 import qualified Options.Applicative as Options
 import System.IO (hPutStrLn, stderr)
+import Control.Exception (throwIO, try)
+import System.Exit (ExitCode, exitFailure)
 import Control.Applicative ((<|>))
 
 import LSP.Core.Types.Diagnostics (FileDiagnostic(..))
@@ -68,7 +80,8 @@ import LSP.Logger
   , makeKeyedRefRecorder
   , pretty
   )
-import Language.LSP.Protocol.Types (NormalizedFilePath)
+import qualified LSP.Core.Shake as Shake
+import Language.LSP.Protocol.Types (NormalizedFilePath, NormalizedUri, normalizedFilePathToUri)
 import Development.IDE.Graph (Action)
 
 import L4.Lexer (LangTag(..), isLangTagChar)
@@ -76,18 +89,26 @@ import qualified LSP.L4.Rules as Rules
 import L4.Syntax (Module (..), Resolved)
 import qualified Data.List as List
 import L4.EvaluateLazy
-  ( EvalConfig
+  ( EvalConfig(..)
   , EvalDirectiveResult(..)
   , EvalDirectiveValue(..)
+  , datedOr
+  , AssertionOutcome(..)
+  , ReductionOutcome(..)
+  , defaultNotes
   , parseFixedNow
   , prettyAssertionOutcome
   , prettyReductionOutcome
   , prettyLedger
   , readFixedNowEnv
   , resolveEvalConfig
+  , EvalLimits(..)
+  , applyEvalLimits
+  , withRunStop
   )
+import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications, prettyEvalException)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz2
-import L4.Parser.SrcSpan (prettySrcRange)
+import L4.Parser.SrcSpan (prettySrcRange, prettySrcRangeM)
 import L4.Print (prettyLayout)
 import qualified L4.TracePolicy as TracePolicy
 import L4.TracePolicy
@@ -120,6 +141,89 @@ fixedNowParser = fmap FixedNowOpt $ optional $
     <> metavar "ISO8601"
     <> help "Pin evaluation clock (e.g. 2025-01-31T15:45:30Z) so NOW/TODAY stay deterministic"
     )
+
+-- | The limits on evaluation that every @l4@ command that evaluates takes
+-- (smucclaw/l4-ide#1075: ruling L2 of the Recursion Limits bench for @l4
+-- run@ and @l4 batch@, Meng's ruling of 2026-11-21 for @l4 trace@, @l4 lts@, @l4 explore@,
+-- @l4 coverage@, @l4 prove@ and @l4 verify@). The REPL takes the same
+-- flags from its own copy of this parser (@jl4-repl/app/Main.hs@), which is
+-- kept in step with this one.
+--
+-- The two counts are on by default ('L4.EvaluateLazy.withCountedBudgets'):
+-- they count what the machine does, so they stop the same program at the
+-- same place on every machine, and an evaluation that goes over one is an
+-- error on that one alone; the others still answer. A flag changes either
+-- one, and @none@ turns it off.
+--
+-- Time and memory are off unless asked for, named as jl4-service names its
+-- own, and neither is deterministic. An evaluation that goes over one stops
+-- the run: it is an error naming the limit, and nothing after it is
+-- evaluated.
+evalLimitsParser :: Options.Parser EvalLimits
+evalLimitsParser = evalLimitsParserNoting ""
+
+-- | 'evalLimitsParser', with a sentence added to @--max-steps@'s help, for a
+-- command with another flag that a reader could take for it (@l4 lts
+-- --steps@, the step log).
+evalLimitsParserNoting :: String -> Options.Parser EvalLimits
+evalLimitsParserNoting stepsNote = EvalLimits
+  <$> optional (option countReader
+        ( long "max-open"
+        <> metavar "N|none"
+        <> help ("Stop any one evaluation (an #EVAL, #ASSERT or #TRACE, or one input or trace the command tries) that has more than N obligations open at once, or joins more than N failures into one breach, as an error on that one (default "
+                 <> show maximumOpenObligations <> "; none: no limit)")
+        ))
+  <*> optional (option countReader
+        ( long "max-steps"
+        <> metavar "N|none"
+        <> help ("Stop any one evaluation that takes more than N steps, counting each function applied and each contract handed the events, as an error on that one" <> stepsNote <> " (default "
+                 <> show maximumClosureApplications <> ", and " <> show maximumTracedClosureApplications <> " for one that collects a trace, such as an #EVALTRACE, which keeps a record of every step; this sets both, and none removes both)")
+        ))
+  <*> optional (option positiveIntReader
+        ( long "eval-timeout"
+        <> metavar "SECONDS"
+        <> help "Stop the run when any one evaluation runs longer than SECONDS of wall-clock time; nothing after it is evaluated"
+        ))
+  <*> optional (option positiveIntReader
+        ( long "max-eval-memory-mb"
+        <> metavar "MB"
+        <> help "Stop the run when any one evaluation allocates more than MB megabytes (every byte allocated, not only what is kept); nothing after it is evaluated"
+        ))
+  where
+    positiveIntReader = eitherReader \ input -> case reads input of
+      [(n, "")] | n > (0 :: Int) -> Right n
+      _ -> Left ("expected a whole number above 0, got " <> show input)
+    countReader = eitherReader \ case
+      "none" -> Right Nothing
+      input -> case reads input of
+        [(n, "")] | n > (0 :: Int) -> Right (Just n)
+        _ -> Left ("expected a whole number above 0, or none, got " <> show input)
+
+-- | The limits one invocation of an @l4@ command evaluates under: the
+-- counted budgets at their defaults, then whatever the flags say, and one
+-- run stop for the whole invocation ('withRunStop').
+withEvalLimits :: EvalLimits -> EvalConfig -> IO EvalConfig
+withEvalLimits lims cfg = withRunStop (applyEvalLimits lims cfg)
+
+-- | Do a command's work under its configuration's run stop, and when a time
+-- or memory limit stopped the run, say so on the error output, naming the
+-- limit (L2, which Meng extended on 2026-11-21 to every command that
+-- evaluates) and where it stopped, and fail, whatever the work's own exit. A command that
+-- evaluates many inputs or traces reports each one after the stop as not
+-- evaluated; this is what says why, and makes sure the command does not
+-- exit 0 on an answer that was cut short (decided by Claude 2026-11-21,
+-- pending Meng's review: L2 extension, choice 2).
+guardRunStop :: Text -> EvalConfig -> IO a -> IO a
+guardRunStop command cfg work = do
+  outcome <- try @ExitCode work
+  stopped <- maybe (pure Nothing) readIORef cfg.runStop
+  case stopped of
+    Just (b, at) -> do
+      hPutStrLn stderr $ Text.unpack $
+        command <> ": " <> prettySrcRangeM at <> ": "
+          <> Text.unwords (prettyEvalException (UserEvalException (OverBudget b)))
+      exitFailure
+    Nothing -> either throwIO pure outcome
 
 -- | Read a @--lang@ value into a 'LangTag'.
 --
@@ -397,17 +501,21 @@ traceTextModeReader = eitherReader \input ->
     other -> Left $ "Invalid trace MODE: " <> Text.unpack other <> " (expected none|full)"
 
 renderEvalOutput :: TraceTextMode -> Int -> EvalDirectiveResult -> Text
-renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, trace = mTrace, ledger = led, notes = ns} =
+renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, trace = mTrace, shownLedger = led, notes = ns0, presumed, dated} =
   Text.intercalate "\n\n" $ catMaybes
     [ Just headerLine
-    , Just ("Result:\n" <> indentBlockText (renderEvalValue result))
+    -- a dated trace's residual and breach print their instants as dates
+    -- (Time Units U4, 'datedOr'); every other value as before
+    , Just ("Result:\n" <> indentBlockText (datedOr renderEvalValue dated result))
     , notesSection
     , ledgerSection
     , traceSection
     ]
   where
     -- what the run reported without failing (an early act, R-X6; an empty
-    -- window): dropped when there is nothing, like the ledger
+    -- window), and each TYPICALLY default it took (W11): dropped when there
+    -- is nothing, like the ledger
+    ns = ns0 <> defaultNotes mTrace presumed
     notesSection = case ns of
       [] -> Nothing
       _  -> Just ("Notes:\n" <> indentBlockText (Text.intercalate "\n" ns))
@@ -419,12 +527,18 @@ renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, tra
     -- RECORD/COMMIT/ATTEST writes). 'prettyLedger' returns empty for a directive
     -- that wrote nothing, so we drop the section in that case.
     ledgerSection =
-      let body = prettyLedger led
+      let body = foldMap prettyLedger led
       in if Text.null body then Nothing else Just (Text.dropWhile (== '\n') body)
     traceSection = case traceMode of
       TraceTextNone -> Nothing
       TraceTextFull ->
-        let traceBody = maybe "(no trace captured; add #EVALTRACE to the directive)" prettyLayout mTrace
+        let traceBody = case (mTrace, result) of
+              (Just t, _) -> prettyLayout t
+              -- refused because an earlier directive stopped the run: it
+              -- was not evaluated, so there is nothing to trace
+              (Nothing, Reduction (ReducedErrored (UserEvalException (NotEvaluated _ _)))) -> "(not evaluated)"
+              (Nothing, Assertion (Errored (UserEvalException (NotEvaluated _ _)))) -> "(not evaluated)"
+              (Nothing, _) -> "(no trace captured; add #EVALTRACE to the directive)"
         in Just ("Trace:\n" <> indentBlockText traceBody)
 
 renderEvalValue :: EvalDirectiveValue -> Text
@@ -482,6 +596,56 @@ putDiagnostics = mapM_ (hPutStrLn stderr . Text.unpack)
 -- JSON envelope quotes the already-prettified LSP log text.
 diagnosticsToJson :: [Text] -> Aeson.Value
 diagnosticsToJson = Aeson.toJSON
+
+-- | A file that type-checked, with the modules it imports. ('Rules.TypeCheckResult'
+-- is exported from here, so that a package that only reads it need not depend
+-- on @jl4-lsp@; its fields have types of @jl4-core@.)
+data LoadedModule = MkLoadedModule
+  { lmCheck   :: Rules.TypeCheckResult
+    -- ^ the result of checking the file; its @module'@ is the module itself
+  , lmImports :: [Module Resolved]
+    -- ^ every module it imports, transitively, once each ('transitiveDeps')
+  }
+
+-- | The loading that @l4 export@ does, for a command that reads a whole
+-- checked module (an export format added through "L4.Cli.Extensions", for
+-- one): run the pipeline on the file, and give back the module with its
+-- imports if it type-checked. The diagnostics come first, warnings among
+-- them; print them as an export does, since the output is handed to someone
+-- else. 'Nothing' means there is no successful type check, and the caller says
+-- so and fails.
+loadChecked :: EvalConfig -> FilePath -> IO ([Text], Maybe LoadedModule)
+loadChecked evalConfig fp = fmap (fmap fst) <$> loadWith (.success) evalConfig fp (\ _ -> pure ())
+
+-- | 'loadChecked', and the results of evaluating the file's directives
+-- (@#EVAL@, @#ASSERT@ and the like), in the order @l4 run@ prints them, for an
+-- export that needs the evaluator's verdicts. It is the same load: the
+-- file is read and checked once, and the evaluation is a rule of the same run
+-- that uses the check. A file with no directives gives an empty list.
+-- 'Nothing' means the file was not evaluated: it, or a module it imports, did
+-- not type-check ('Rules.evaluable', the test @l4 explore@ refuses a module
+-- by), or the evaluation produced nothing; the diagnostics say why. Before
+-- this was gated, a module whose import was broken gave an empty list, which
+-- an export could not tell from a file with no directives (decided by Claude
+-- 2026-12-02, pending Meng's review). What is in a result is in
+-- "L4.EvaluateLazy", in @jl4-core@.
+loadCheckedEvaluated :: EvalConfig -> FilePath -> IO ([Text], Maybe (LoadedModule, [EvalDirectiveResult]))
+loadCheckedEvaluated evalConfig fp = do
+  (errs, loaded) <- loadWith Rules.evaluable evalConfig fp \ uri -> Shake.use Rules.EvaluateLazy uri
+  pure (errs, loaded >>= \ (lm, mResults) -> (,) lm <$> mResults)
+
+-- | One run of the pipeline on the file: the type check and, if the caller's
+-- test of it holds, whatever else the caller asks of the same run.
+loadWith :: (Rules.TypeCheckResult -> Bool) -> EvalConfig -> FilePath -> (NormalizedUri -> Action a) -> IO ([Text], Maybe (LoadedModule, a))
+loadWith accept evalConfig fp more = do
+  (errs, loaded) <- runOneshot evalConfig fp \nfp -> do
+    let uri = normalizedFilePathToUri nfp
+    _ <- Shake.addVirtualFileFromFS nfp
+    mTc <- Shake.use Rules.SuccessfulTypeCheck uri
+    case mTc of
+      Just tc | accept tc -> Just . (,) tc <$> more uri
+      _ -> pure Nothing
+  pure (errs, fmap (\ (tc, a) -> (MkLoadedModule {lmCheck = tc, lmImports = transitiveDeps tc}, a)) loaded)
 
 -- | Every module the checked one reaches through @IMPORT@, transitively, once
 -- each, in the order a depth-first walk of the imports first meets it

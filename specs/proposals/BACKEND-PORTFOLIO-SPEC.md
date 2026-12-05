@@ -35,13 +35,16 @@ a draft and never updated after its final rebase (corrected 2026-08-28).
 
 ## 0. Ruling status
 
-| ruling | state        | detail                                                    |
-| ------ | ------------ | --------------------------------------------------------- |
-| P1     | **PROPOSED** | this doc owns cross-backend invariants; specs cite it, §4 |
-| P2     | **PROPOSED** | six-family taxonomy, §1.1                                 |
-| P3     | **PROPOSED** | one shared exportable-core definition in code, §5         |
-| P4     | **PROPOSED** | double-covered seams S1–S5 assigned owners, §7            |
-| P5     | **PROPOSED** | collision & sequencing protocol, §8                       |
+| ruling | state                                           | detail                                                                                                                             |
+| ------ | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| P1     | **PROPOSED**                                    | this doc owns cross-backend invariants; specs cite it, §4                                                                          |
+| P2     | **PROPOSED**                                    | six-family taxonomy, §1.1                                                                                                          |
+| P3     | **PROPOSED**                                    | one shared exportable-core definition in code, §5                                                                                  |
+| P4     | **PROPOSED**                                    | double-covered seams S1–S5 assigned owners, §7                                                                                     |
+| P5     | **PROPOSED**                                    | collision & sequencing protocol, §8                                                                                                |
+| V1     | **RULED 2026-10-30, amended 2026-12-02 (cvc5)** | community and enterprise editions (private `legalese/l4-verify` compiled in when present), and the restricted-licence rule, §2.5.1 |
+
+**ANSWERED 2026-12-03.** Meng, typed in the GM session, on three passages of this document: "2. S5 line 447 is technically incorrect now because we have done Lean and F\*, or at least started substantially. why not say that they're in the EE? keep section 3 item 2. re line 250, no need to replace the two codenames; we're deep enough in the internals docs here that it's okay to have weird codenames." Decided by Meng. S5 and the other places that said "future" now say what he said; section 3 item 2 and the "Tool limitations" table are unchanged.
 
 ## 1. The thesis
 
@@ -69,7 +72,7 @@ that already has users, semantics, and tooling. Three consequences organise this
 | **interchange**   | hand the law to a system | DMN, BPMN, JSON schema, Rulemapping's RUML (researched 2026-09-09, unpublished)         |
 | **interaction**   | ask the citizen          | DocAssemble, Blawx (front half), web wizards, DataLex/yscript (researched 2026-09-08)   |
 | **reasoning**     | query and explain        | swipl, ASP/clingo (s(CASP) dialect), PROLEG, Logical English, ErgoAI (added 2026-09-02) |
-| **verification**  | prove or refute the law  | Z3, Alloy, TLA+, NuSMV/nuXmv, UPPAAL, TAPAAL, SPIN, Maude; future Lean, F\*             |
+| **verification**  | prove or refute the law  | Z3, Alloy, TLA+, NuSMV/nuXmv, UPPAAL, TAPAAL, SPIN, Maude; Lean, F\* (enterprise)       |
 | **documentation** | show the law             | Markdown, NLG/TNR round-trip, ladder diagrams, literate weave, state-graph              |
 
 Blawx deliberately straddles interaction and reasoning: its reasoner is s(CASP) (the reasoning
@@ -172,16 +175,95 @@ Blawx did consume it as a fifth consumer rather than growing a lowering of its o
 
 ### 2.5 Verification
 
-| target                                                                        | state                                                                        | owning artifact                                                                               |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Z3, Alloy 6, TLA+/Apalache, NuSMV/nuXmv, UPPAAL, TAPAAL, SPIN/Promela, Maude  | **PROPOSED** — fan-out design, phased Z3 → Alloy → timed → unbounded **[E]** | `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md` (elaborates BOUNDED-DEONTICS Phase 2) |
-| Lean, F\*                                                                     | **FUTURE** — named here, no spec                                             | this document, §7 S5                                                                          |
-| L4-native: `#CHECK`, exhaustiveness oracle, ROBDD, `l4 state-graph`, `#TRACE` | **SHIPPED**                                                                  | in-tree                                                                                       |
+| target                                                                           | state                                                                                                                                        | owning artifact                                                                               |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Z3 (`l4 prove`), with cvc5 where z3 gives no answer                              | **SHIPPED** on `unstable`: `l4 prove`, #784, merged 2026-11-12; cvc5, smucclaw/l4-ide#1098 (legalese/l4-ide#876), 2026-11-25 **[E]**         | `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md`; `jl4/app/L4/Cli/Prove.hs`            |
+| Alloy 6, TLA+/Apalache, NuSMV/nuXmv, UPPAAL, TAPAAL, SPIN/Promela, Maude         | **PROPOSED** — fan-out design, phased (after Z3) Alloy → timed → unbounded; which edition each belongs to: §2.5.1, Decisions 1 and 2 **[E]** | `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md` (elaborates BOUNDED-DEONTICS Phase 2) |
+| TLA+ (TLC), NuSMV, mCRL2 (`.aut`), PNML, Graphviz, from the explicit state graph | **SHIPPED** on `unstable`: `l4 explore --emit`, #759, merged 2026-10-27 **[E]**                                                              | `specs/proposals/REGULATIVE-LOWERING-SPEC.md` §6; `jl4-core/src/L4/Lts/Explore/Emit/`         |
+| Lean, F\*                                                                        | **ENTERPRISE EDITION** (§2.5.1, Decision 1): done, or at least started substantially (Meng, 2026-12-03); no spec in this repository          | this document, §7 S5                                                                          |
+| L4-native: `#CHECK`, exhaustiveness oracle, ROBDD, `l4 state-graph`, `#TRACE`    | **SHIPPED**                                                                                                                                  | in-tree                                                                                       |
 
 The verification family is the **only** family that consumes the regulative and temporal layers
 jointly (timed reachability over `DO`/`HENCE`/`LEST` choice points — the letter/spirit gap
 search) **[E]**. Its two motivating case studies (the regulatory double-bind, the payout leak) are
 the programme's founding war stories.
+
+#### 2.5.1 V1: where verification code lives, and the restricted-licence rule (decision record, 2026-10-30)
+
+**Status: RULED 2026-10-30 by Meng, amended 2026-12-02 (cvc5, below)**, in session explore-verify, on proposals from that session, in two steps the same day.
+First: _"let’s close the work as you proposed into l4-verify as a private repo … the apache code that is already in l4-ide can stay there."_
+Then, reopening Decision 1 under its own third reopen condition (the open-core boundary redrawn for business reasons): _"we want to reduce the amount of opensource material we expose in the l4-ide repo … when built with l4-verify present we produce an “enterprise edition” that has additional l4 verify/explore outputs"_, and, choosing among three partitions, _"okay, i take your recommendation A"_.
+
+**Amended 2026-12-02 (Meng, session GM, 09:09Z, answering GM's "should cvc5 count as community, with only the cross-check mode enterprise?"):** _"yes, agree on #778 community / cross-check enterprise."_ So cvc5 as the fallback of `l4 prove` (asked where z3 gives no answer, smucclaw/l4-ide#1098, `jl4/app/L4/Cli/Prove.hs:28-34`) is in the community edition, and only a cvc5 cross-check mode (cvc5 asked to confirm z3's answers; not built, and not what #1098 is, `VERIFICATION-BACKEND-LOWERING-SPEC.md:423`) is enterprise.
+
+**This is a decision record, and it is meant to be reopened.**
+Each decision below names the facts it rests on and the change that should send us back to it.
+Meng, 2026-10-30: _"if any of the packages gain capabilities in future we should reconsider our decisions, not stick to them because “that’s the way we’ve always done it”."_
+A decision whose premise has changed is reopened, not defended; the "reopen when" lines are the premises.
+
+**Context.** The facts about external tools come from a docs-only survey on 2026-10-30: project pages, release APIs and source files were read, and nothing was installed or run.
+Each fact is a reading of a page on that date, so the source is given beside it; re-read the source before relying on the fact.
+
+##### Decision 1: a community edition and an enterprise edition (partition A)
+
+**The community edition, built from this repository alone, under Apache-2.0:** `l4 verify`; `l4 explore` with the emitters already landed (TLA+, NuSMV, mCRL2 `.aut`, PNML, Graphviz; #759); `l4 prove` with Z3, with cvc5 where z3 gives no answer (the amendment above), and the jl4 evaluator as second oracle (VERIFICATION-BACKEND-LOWERING-SPEC Phase 1); and the cross-validation harness over those emitters, which is the test that they are faithful.
+Everything already landed here stays.
+
+**The enterprise edition, built when the private repository `legalese/l4-verify` is present:** every verification backend not built on 2026-10-30 (Promela/Spin, Alloy, Maude, Lean, F\*, a cvc5 cross-check mode of `l4 prove` (not built; the community fallback is not it), the Model Checking Contest tools, Apalache and TAPAAL runs), and the product layer: running every installed checker on a user's rules and comparing verdicts, counterexample explanation for lawyers, LLM-in-the-loop formalisation, capability comparisons, and any hosted service.
+The design documents and user documentation for enterprise features live in `l4-verify`, not in this repository's public `specs/` and `doc/`.
+
+**Mechanism** (items 1 and 2 landed on 2026-12-03 UTC with legalese/l4-ide#923, the carry of #780, merged as 0dd4bfd8d. Items 3 and 4 are written, on the other side, but neither has yet built against what landed: the private `legalese/l4-verify`, created on 2026-10-30, holds `l4-verify.cabal`, an executable `l4-ee` that is `mainWith` the enterprise extensions with the edition `enterprise` (item 3; shipping it as `l4` in a distribution is not built), and a workflow that builds `l4-ee` against the head of `unstable` every 12 hours (item 4). Until #923 merged on 2026-12-03, that build could not succeed, because `unstable` had no `library l4-cli` for it to link; whether `l4-ee` builds against 0dd4bfd8d is not measured here. Until that merge this line read: on 2026-12-02 `cabal.project` has no `optional-packages:` and #780, the draft that adds the extension hook, is open):
+
+1. `l4`'s command table moves from the `l4` executable's private modules (`jl4/app/L4/Cli/*`, until #923 `other-modules` of `executable l4` in `jl4/jl4.cabal`) into a library with an extension hook, so another package can add verbs and `--emit` targets. The community `l4` is that library with no extensions. **Landed:** the public sublibrary `l4-cli` of `jl4` (`jl4/jl4.cabal:35-37`), whose `L4.Cli.Extensions` (`jl4/app/L4/Cli/Extensions.hs`) says what an extension can add; `executable l4` is `mainWith noExtensions` (`jl4/l4/Main.hs:10`).
+2. `cabal.project` gains `optional-packages:` pointing at a gitignored clone of `l4-verify` (the way `etc/go/` holds `l4-pipeline`, `.gitignore:85`, except that `etc/go/` is not built: no tracked build file names it). Measured 2026-10-30 with cabal-install 3.16.0.0 on a two-package scratch project: with the directory absent the plan has only the base package and no error; with it present the plan adds the optional package and its executable. **Landed:** `optional-packages: etc/verify/*.cabal` (`cabal.project:16`), with `/etc/verify/` gitignored (`.gitignore:90`); `AGENTS.md` says how a contributor uses it and how to recover when a package there breaks every cabal command.
+3. `l4-verify` provides an executable `l4-ee` (community commands plus its own), shipped as `l4` in the enterprise distribution; `l4 --version` names the edition.
+4. Because the enterprise code uses jl4-core internals that have no stable API, a refactor here can break the enterprise build while this repository's CI stays green. So `l4-verify`'s CI builds against every `unstable` head of this repository; that failure is otherwise silent from this side.
+
+**Reasons.**
+
+1. Meng's business reason: expose less open-source material in this repository.
+2. The community edition still has to be a real core on its own: two provers (z3, and cvc5 where z3 gives no answer; one prover on 2026-10-30) and five model-checker formats, with a public test of their faithfulness, is a capability a technical reviewer can check; the breadth a due-diligence checklist ticks off is enterprise.
+3. Building both editions from one source tree keeps the enterprise code compiling against the same jl4-core, which answers the coupling cost that first argued for keeping all emitters here.
+
+**What the first version of this decision said, and why it changed.** The first ruling of the day kept every emitter and export target here and put only the product layer in `l4-verify`, for three reasons: coupling to jl4-core, public emitters as checkable evidence, and the product layer as the commercial layer. Reason 1 is now answered by building both editions together (mechanism 4 is the price); reason 2 is narrowed to the community edition; reason 3 stands.
+
+**Reopen when** jl4-core publishes a stable, versioned API (enterprise code could then build against releases instead of `unstable`); or an enterprise feature turns out to be needed by open users or by the core's own correctness checks (it then belongs in the community edition); or the cost of mechanism 4 (enterprise breakage found a build later) exceeds what the split saves; or the open-core boundary is redrawn again.
+
+##### Decision 2: the restricted-licence rule
+
+Writing an emitter to a tool's input format is not restricted, so emitters to any format may live here.
+A tool whose licence restricts commercial or company use is never run in this repository's CI or shipped artifacts, is documented only here, and is run only in `legalese/l4-verify`, and only after its vendor has confirmed evaluation terms in writing.
+Meng deferred the requests for evaluation terms "until the rest of the system is built", so until then these tools are documented only, in both repositories.
+
+**Reasons.** These licences turn on who the user is or what the use is for, not on whether the user has revenue, so "pre-revenue" does not bring Legalese inside them; and every one has an open substitute in the plan.
+The readings below are of licence pages on 2026-10-30, not legal advice.
+
+| tool     | licence reading (2026-10-30)                                                                            | open substitute in the plan   | source                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------- |
+| UPPAAL   | free for "non-commercial applications for academic institutions that deliver academic degrees"          | TAPAAL, IMITATOR (dense time) | https://uppaal.org/downloads/                                             |
+| nuXmv    | "for non-commercial or academic purposes"; no modification or redistribution                            | NuSMV                         | https://nuxmv.fbk.eu/license.html                                         |
+| CADP     | free licence for universities and public research centres; companies need a commercial licence          | mCRL2                         | https://cadp.inria.fr/ (unreachable 2026-10-30; read via secondary pages) |
+| FDR4     | "only freely available for academic teaching and research purposes"                                     | mCRL2                         | https://cocotec.io/fdr/                                                   |
+| MathSAT  | "research and evaluation purposes only"; not "in a commercial environment … without written permission" | Z3, cvc5                      | https://mathsat.fbk.eu/download.html                                      |
+| Alt-Ergo | default OCamlPro-Non-Commercial-License; a CeCILL-C `-free` release exists                              | Z3, cvc5                      | https://github.com/OCamlPro/alt-ergo                                      |
+
+**Reopen when** a vendor grants written evaluation terms (its tool may then run in `l4-verify`) or relicenses under terms that allow commercial use (it may then run here); or a restricted tool turns out to answer a question none of the open tools can (candidates to watch: nuXmv's SMT-based infinite-state checking, UPPAAL's priced and stochastic timed automata, CADP's LNT toolchain); or an open substitute is abandoned.
+
+##### Tool limitations the current plan rests on
+
+Each row is a fact about a tool's capability on 2026-10-30, the choice made because of it, and the change in the tool that would reopen the choice.
+"Ruled" rows were confirmed by Meng on 2026-10-30; "assumed" rows are design choices of the explore-verify session, not ruled, and are expected to be revisited by whoever builds against the tool.
+
+| tool            | limitation (2026-10-30)                                                                                                                                                                                                                                                                                                                                                                                              | choice made because of it                                                                                                                                                                                                                                                                                                                                                                                                                                              | status                                        | reopen when                                                                                              | source                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `catala proof`  | checks only `NoEmptyError` and `NoOverlappingExceptions`; scope assertions enter as hypotheses; reports findings with exit 0; its Z3 encoding has no structs                                                                                                                                                                                                                                                         | not an oracle for `l4 prove`; the jl4 evaluator is (R-V5, and VERIFICATION-BACKEND-LOWERING-SPEC.md:213-218)                                                                                                                                                                                                                                                                                                                                                           | ruled                                         | it proves user assertions as goals, encodes structs, and exits non-zero on a finding                     | `compiler/verification/conditions.mli` in CatalaLang/catala; CATALA-EXPORT-SPEC.md:1058-1069                  |
+| Apalache        | no `WF`/`SF`/`ENABLED`; checks `Init`/`Next`, not `Spec`; Apalache 0.62.4 also cannot read the community `.tla` as emitted: untyped `VARIABLES` exit 255, and action labels written as strings are read as an uninterpreted type (exit 120 on fixture D3), measured 2026-10-30 by the PROMQUEEN design pass; `--length` below the graph's eccentricity reports `NoError` silently                                    | judges safety properties only, run with `--init --next`; the enterprise edition emits its own typed `<base>.apalache.tla` (integer action index, no strings) and sets `--length` from the graph's eccentricity, with a positive control that must be violated                                                                                                                                                                                                          | ruled (safety only); assumed (the typed file) | its docs list fairness as supported                                                                      | `docs/src/apalache/features.md` in apalache-mc/apalache; `reports/PROMQUEEN-design.md` (explore-verify state) |
+| Spin            | fairness is one global weak switch (`pan -f`); none per action                                                                                                                                                                                                                                                                                                                                                       | per-action fairness is written as assumptions inside the LTL property; written as one conjunction of `[]<>` terms per action this is exponential in `spin -a` (3 actions 6.15 s, 4 actions killed at 120 s, measured 2026-10-30), so the assumption is a round-robin observer with a single `[]<>` wrap, still in the LTL property                                                                                                                                     | assumed                                       | Spin documents per-action or per-process fairness                                                        | https://spinroot.com/spin/Man/Pan.html                                                                        |
+| NuSMV, nuXmv    | `JUSTICE`/`COMPASSION` are global state predicates, ignored for invariants                                                                                                                                                                                                                                                                                                                                           | every liveness verdict comparison names the fairness notion each tool applied                                                                                                                                                                                                                                                                                                                                                                                          | assumed                                       | the harness's fairness encoding changes                                                                  | NuSMV 2.7 user manual                                                                                         |
+| Alloy 6.2.0 CLI | writes txt, md, json, xml only (no pictures); no documented way to select the unbounded-temporal (Electrod) solvers; `-t table` blanks rows (issue #336, fixed only on master)                                                                                                                                                                                                                                       | pictures are drawn by us from the XML or JSON instance; unbounded temporal checks are not relied on                                                                                                                                                                                                                                                                                                                                                                    | assumed                                       | an Alloy release with CLI image output or documented solver selection (no release since 2025-01-09)      | `org.alloytools.alloy.cli/.../CLI.java` on master                                                             |
+| TAPAAL GUI      | contacts `versioncheck.tapaal.net` over plain HTTP at every launch with no opt-out; draws nets only in the GUI                                                                                                                                                                                                                                                                                                       | only the engines (`verifypn`) run in automation                                                                                                                                                                                                                                                                                                                                                                                                                        | assumed                                       | an opt-out, or engine-level drawing                                                                      | `VersionChecker.java` in TAPAAL/tapaal-gui                                                                    |
+| F\*             | pins Z3 5.3.0 while `l4 prove` (shipped, #784; on 2026-12-02) uses whichever z3 is installed (`Z3_EXE`, else `z3` on `PATH`; `jl4/app/L4/Cli/Prove.hs:24-25`)                                                                                                                                                                                                                                                        | the harness carries two Z3s and every verdict names its Z3                                                                                                                                                                                                                                                                                                                                                                                                             | assumed                                       | F\*'s default Z3 matches the one `l4 prove` uses                                                         | `src/basic/FStarC.Options.fst` in FStarLang/FStar                                                             |
+| Lean 4          | `omega` covers linear integer and natural arithmetic only, and L4's `NUMBER` is a rational; core Lean v4.35.0 also ships `Rat` with `grind` instances (`instance : Field Rat`, `src/Init/GrindInstances/Ring/Rat.lean:18`; ordered-module instances, `src/Init/Grind/Ordered/Rat.lean`), read from source 2026-10-30, not yet run; Lean's `1/0 = 0` where L4 raises; Mathlib builds on a release-candidate toolchain | `grind` follows `omega` in the tactic cascade, so linear rational `#ASSERT`s can be proved; every theorem carries a definedness conjunct so a division by zero cannot be proved true; nonlinear `#ASSERT`s are reported unproved rather than importing Mathlib. Revised 2026-10-30: the first version said every rational `#ASSERT` would be reported unproved; LEANCUISINE's design pass found this row's own reopen condition (core gains such a tactic) already met | assumed                                       | `grind` is measured not to close linear rational goals, or Mathlib builds on the stable toolchain we pin | `src/Init/Tactics.lean` and the two files named, in leanprover/lean4 at v4.35.0; Reservoir                    |
 
 ### 2.6 Documentation
 
@@ -357,23 +439,31 @@ sign-off from both sides' specs in their next revision.
   §8.4's witness gap. Footnote technologies: CUTECat (ESOP 2025) checks assertions as _goals_ via
   concolic execution, but is an unmerged fork pinned to Catala 0.10.0 with lists and month/year
   dates silently falling back to concrete; DateSAT is the candidate date-encoding fix.
+  Updated 2026-10-30: route 1 is built on draft PR legalese/l4-ide#784 (`l4 prove`), not yet merged into `unstable`.
+  Updated 2026-12-02: #784 merged into `unstable` on 2026-11-12, so route 1 is shipped as `l4 prove`; the two sentences below were re-read on unstable at `ff8a24b01` on 2026-12-02 and still hold; only the line cite moved.
+  That PR also closes §8.4's witness gap as a design: `l4 export catala` writes one test scope per realisable combination of a ladder's conditions, calling the real emitted scope with a witness the evaluator checks; z3 only proves combinations impossible or finds a witness when the fixed candidate set has none.
+  Running those tests needs catala, which runs on nye and not in CI (`pr-checks.yml:238-243`), so the gap is closed where catala runs and stays open in CI until catala is installed there (legalese/l4-ide#786, an open draft, does that).
+  Updated 2026-12-03: the sentence above is out of date. legalese/l4-ide#786 merged as its carry #918 on 2026-12-02, and the `catala-validate` job of `pr-checks.yml` now installs Catala 1.3.0 and runs `node etc/validate-catala.mjs` over the goldens when a change touches the Catala paths, so Catala runs in CI. I did not re-read whether every test of the witness-gap design above is among the goldens that job runs.
 - **S4 — prose, two producers.** Logical English (#258, a surface over the Prolog image) vs.
   TNR/NLG round-trip (branch `nlg-roundtrip`). Different fidelity contracts (executable surface
   vs. drafting prose); both stand; cross-cite.
-- **S5 — Lean/F\* (future provers).** In no spec today. Two notes so the eventual spec starts
-  ahead: Catala's kernel is formalised in F\*, so an indirect L4→Catala→F\* path exists in
-  principle **[E]**; and the verification spec's fan-out principle (choose the tool by the
+- **S5 — Lean/F\* (enterprise edition).** Meng, 2026-12-03: the Lean and F\* work is "done, or at
+  least started substantially", and it belongs to the enterprise edition (§2.5.1, Decision 1),
+  whose design documents live with that edition and not in this repository's public `specs/`.
+  Two notes stand: Catala's kernel is formalised in F\*, so an indirect L4→Catala→F\* path exists
+  in principle **[E]**; and the verification spec's fan-out principle (choose the tool by the
   question) applies — mechanised provers answer _metatheory and deep-correctness_ questions no
-  model checker reaches. A future `PROVER-BACKENDS-SPEC` would join the verification family.
+  model checker reaches.
 
 ## 8. Collision and sequencing protocol (P5)
 
 - **Docs-only spec PRs are parallel-safe** and should stay docs-only (the three bridge specs and
   this document all are).
-- **Implementation hotspots:** `jl4/app/Main.hs` (verb table), `jl4.cabal`/`jl4-core.cabal`
+- **Implementation hotspots:** `jl4/app/L4/Cli/Main.hs` (verb table; it was `jl4/app/Main.hs` before the CLI extension hook), `jl4.cabal`/`jl4-core.cabal`
   (module lists), shared golden directories. The footprint is named precisely (per the
   DocAssemble M1 measurement, 2026-08-16): the **OpenFisca five-edit shape** — Main.hs import,
-  `Command` constructor, subparser entry, dispatch arm, `jl4.cabal` other-modules — plus three
+  `Command` constructor, subparser entry, dispatch arm, `jl4.cabal` other-modules (now the
+  `exposed-modules` of `library l4-cli`) — plus three
   `exposed-modules` lines in `jl4-core.cabal`. Every bridge touches the same lines; conflicts are
   trivial and named in advance, and the second and third implementers should expect exactly these
   on rebase. First two implementation PRs: sequence through the
@@ -409,8 +499,8 @@ sign-off from both sides' specs in their next revision.
 
 This document does not own per-target rulings (§6 is an index); does not decide L4-side language
 changes (defeasibility belongs to SUBJECT-TO, temporal to the TEMPORAL series); does not replace
-the two family specs it indexes; and does not schedule the FUTURE rows (Lean/F\*) beyond naming
-them.
+the two family specs it indexes; and does not schedule the Lean/F\* rows, which are the enterprise
+edition's (§2.5.1), beyond naming them.
 
 ---
 

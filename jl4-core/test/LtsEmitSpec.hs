@@ -67,7 +67,7 @@ switchModel = do
   cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2026 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
   r <- either (fail . ("typecheck failed: " <>) . show) pure (checkWithImports (vfsFromList []) switchSrc)
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
-  start <- either (fail . Text.unpack) pure (startNamed r.tcdModule "switch" 0)
+  start <- either (fail . Text.unpack) pure (startNamed r.tcdEntityInfo r.tcdModule "switch" 0)
   g <- explore defaultExploreOptions {eoUntil = Just 10} (readSitesOf r.tcdModule []) rig start
          >>= either (fail . Text.unpack) pure
   pure (buildModel MkEmitInput

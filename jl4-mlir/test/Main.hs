@@ -13,6 +13,7 @@ import System.IO.Temp (withSystemTempDirectory)
 import System.Process (proc, readCreateProcessWithExitCode)
 
 import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
 
 import L4.MLIR.IR
 import L4.MLIR.Emit (renderMLIR)
@@ -21,7 +22,8 @@ import L4.MLIR.Dialect.Arith
 import L4.MLIR.Dialect.SCF
 import L4.MLIR.Runtime.Builtins (builtinDeclarations)
 import L4.MLIR.Lower (lowerProgramWithInfo, lowerProgramWithDiagnostics)
-import L4.MLIR.Schema (bundleExports, applyDiagnostics, encodeBundle, FunctionExport)
+import L4.MLIR.Pipeline (compileToMLIR)
+import L4.MLIR.Schema (bundleExports, applyDiagnostics, encodeBundle)
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
@@ -32,7 +34,6 @@ import qualified Data.Text.Encoding as TE
 import qualified Control.Exception as E
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
-import qualified Data.Text.IO as TIO
 
 import qualified L4.Lexer as Lexer
 import qualified L4.Print as Print
@@ -52,169 +53,6 @@ import L4.TypeCheck.Types (CheckResult(..), EntityInfo)
 substitutedEntityInfo :: TypeCheckWithDepsResult -> EntityInfo
 substitutedEntityInfo r =
   applyFinalSubstitution r.tcdSubstitution r.tcdUri r.tcdEntityInfo
-
--- | A party and an action whose names need backticks in L4 source are baked
--- into the schema as their PLAIN names, as bare strings a runtime that predates
--- the tag reads correctly, with @partyKind@ \/ @actionKind@ = @"name"@ beside
--- them so the new runtime can backtick them again in the trace's source text.
--- jl4-service spells them plain in an answer (@Backend.Jl4.partyText@ \/
--- @actionText@). Until 2026-10-13 the action was baked as source, backticks
--- included, because the reference printed it that way. An action that carries
--- a value stays rule source, with no kind key.
-testDeonticNamesPlain :: IO Bool
-testDeonticNamesPlain = do
-  let src = T.unlines
-        [ "DECLARE Party IS ONE OF `the seller`"
-        , "DECLARE Action IS ONE OF `deliver the goods`"
-        , ""
-        , "@export Demo obligation"
-        , "GIVETH A DEONTIC OF Party, Action"
-        , "`demo` MEANS"
-        , "    PARTY `the seller`"
-        , "    MUST `deliver the goods`"
-        , "    WITHIN 10"
-        , "    HENCE FULFILLED"
-        ]
-  case schemaWithDiagnostics src of
-    Left errs -> do
-      putStrLn $ "\n    typecheck failed: " <> show errs
-      pure False
-    Right json -> do
-      let checks :: [(String, Bool)]
-          checks =
-            [ ("party is a plain string",  T.isInfixOf "\"party\":\"the seller\"" json)
-            , ("action is a plain string", T.isInfixOf "\"action\":\"deliver the goods\"" json)
-            , ("party is tagged a name",   T.isInfixOf "\"partyKind\":\"name\"" json)
-            , ("action is tagged a name",  T.isInfixOf "\"actionKind\":\"name\"" json)
-            ]
-      let failures = [name | (name, ok) <- checks, not ok]
-      case failures of
-        [] -> pure True
-        _  -> do
-          putStrLn $ "\n    failing checks: " <> show failures
-          putStrLn $ "    json: " <> T.unpack (T.take 600 json)
-          pure False
-
--- | The party of an explicit @BREACH BY@ is baked as its PLAIN name, as
--- jl4-service answers it, not as rule source with backticks: @lest.by@ is
--- @the borrower@, and the BECAUSE text stays the rule source it is.
-testDeonticBreachByPlain :: IO Bool
-testDeonticBreachByPlain = do
-  let src = T.unlines
-        [ "DECLARE Party IS ONE OF `the borrower`"
-        , "DECLARE Action IS ONE OF `repay loan`"
-        , ""
-        , "@export Demo obligation"
-        , "GIVETH A DEONTIC OF Party, Action"
-        , "`demo` MEANS"
-        , "    PARTY `the borrower`"
-        , "    MUST `repay loan`"
-        , "    WITHIN 30"
-        , "    HENCE FULFILLED"
-        , "    LEST BREACH BY `the borrower` BECAUSE \"not repaid\""
-        ]
-  case schemaWithDiagnostics src of
-    Left errs -> do
-      putStrLn $ "\n    typecheck failed: " <> show errs
-      pure False
-    Right json -> do
-      let checks :: [(String, Bool)]
-          checks =
-            [ ("by is a plain name",    T.isInfixOf "\"by\":\"the borrower\"" json)
-            , ("by is tagged a name",   T.isInfixOf "\"byKind\":\"name\"" json)
-            , ("because is rule source", T.isInfixOf "\"because\":\"\\\"not repaid\\\"\"" json)
-            ]
-      let failures = [name | (name, ok) <- checks, not ok]
-      case failures of
-        [] -> pure True
-        _  -> do
-          putStrLn $ "\n    failing checks: " <> show failures
-          putStrLn $ "    json: " <> T.unpack (T.take 600 json)
-          pure False
-
--- | The tag of a @BREACH BY@ party survives a read and a write of the bundle,
--- and a bundle without it (compiled before the key existed) reads as it always
--- did: the party is source, and is written back without the key.
-testDeonticBreachByRoundTrip :: IO Bool
-testDeonticBreachByRoundTrip = do
-  let src = T.unlines
-        [ "DECLARE Party IS ONE OF `the borrower`"
-        , "DECLARE Action IS ONE OF `repay loan`"
-        , ""
-        , "@export Demo obligation"
-        , "GIVETH A DEONTIC OF Party, Action"
-        , "`demo` MEANS"
-        , "    PARTY `the borrower`"
-        , "    MUST `repay loan`"
-        , "    WITHIN 30"
-        , "    HENCE FULFILLED"
-        , "    LEST BREACH BY `the borrower` BECAUSE \"not repaid\""
-        ]
-      stripKey k v = case v of
-        Aeson.Object o -> Aeson.Object (Aeson.KeyMap.map (stripKey k) (Aeson.KeyMap.delete (Aeson.Key.fromText k) o))
-        Aeson.Array a  -> Aeson.Array (fmap (stripKey k) a)
-        other          -> other
-      rewrite :: Aeson.Value -> Either String T.Text
-      rewrite v = do
-        fe <- case v of
-          Aeson.Object o | Just (Aeson.Object fns) <- Aeson.KeyMap.lookup "functions" o
-                         , Just f <- Aeson.KeyMap.lookup "demo" fns -> Right f
-          _ -> Left "no function demo in the bundle"
-        fx <- either (Left . ("decode: " <>)) Right (decodeExport (Aeson.encode fe))
-        pure (TE.decodeUtf8 (LBS.toStrict (Aeson.encode fx)))
-      decodeExport :: LBS.ByteString -> Either String FunctionExport
-      decodeExport = Aeson.eitherDecode
-  case schemaWithDiagnostics src of
-    Left errs -> do
-      putStrLn $ "\n    typecheck failed: " <> show errs
-      pure False
-    Right json ->
-      case Aeson.eitherDecode (LBS.fromStrict (TE.encodeUtf8 json)) of
-        Left err -> putStrLn ("\n    bundle is not JSON: " <> err) >> pure False
-        Right v -> case (rewrite v, rewrite (stripKey "byKind" v)) of
-          (Right kept, Right older) -> do
-            let checks :: [(String, Bool)]
-                checks =
-                  [ ("the tag survives a round trip",      T.isInfixOf "\"byKind\":\"name\"" kept)
-                  , ("the party is still the plain name",  T.isInfixOf "\"by\":\"the borrower\"" kept)
-                  , ("an older bundle reads without it",   T.isInfixOf "\"by\":\"the borrower\"" older)
-                  , ("and is written back without it",     not (T.isInfixOf "byKind" older))
-                  ]
-                failures = [name | (name, ok) <- checks, not ok]
-            if null failures then pure True else do
-              putStrLn $ "\n    failing checks: " <> show failures
-              pure False
-          (a, b) -> putStrLn ("\n    " <> show (either id (const "ok") a, either id (const "ok") b)) >> pure False
-
--- | An action that carries a value is not a name: it is baked as the rule
--- source it is, as @Backend.Jl4.actionText@ prints it, with no @actionKind@;
--- only a bare name is baked plain and tagged.
-testDeonticValueActionIsSource :: IO Bool
-testDeonticValueActionIsSource = do
-  let src = T.unlines
-        [ "DECLARE Party IS ONE OF Alice"
-        , "DECLARE Action IS ONE OF say HAS text IS A STRING"
-        , ""
-        , "@export Demo obligation"
-        , "GIVETH A DEONTIC OF Party, Action"
-        , "`demo` MEANS"
-        , "    PARTY Alice"
-        , "    MUST say \"pay\""
-        , "    WITHIN 10"
-        , "    HENCE FULFILLED"
-        ]
-  case schemaWithDiagnostics src of
-    Left errs -> do
-      putStrLn $ "\n    typecheck failed: " <> show errs
-      pure False
-    Right json -> do
-      let want = "\"action\":\"say \\\"pay\\\"\""
-      if T.isInfixOf want json && not (T.isInfixOf "\"actionKind\"" json)
-        then pure True
-        else do
-          putStrLn $ "\n    expected " <> T.unpack want
-          putStrLn $ "    json: " <> T.unpack (T.take 600 json)
-          pure False
 
 -- | The WASM runtime backticks a name in its trace's source text the way
 -- L4's printer does ('Print.quoteIfNeeded'), and for that it carries its own copy
@@ -262,29 +100,76 @@ main = do
     , test "internal callers pass ASSUMEs on"  testInternalCallFillsAssumes
     , test "helper-read ASSUME threads through" testHelperReadAssumeThreaded
     , test "schema picks up imported DECLAREs" testSchemaUsesImportedDeclares
-    , test "deontic contract baked into schema" testDeonticSchemaBaked
-    , test "deontic party/action names are plain, tagged" testDeonticNamesPlain
-    , test "deontic value-carrying action stays source" testDeonticValueActionIsSource
     , test "WASM trace reserved words match the lexer" testReservedWordsInSync
-    , test "deontic BREACH BY party is plain" testDeonticBreachByPlain
-    , test "deontic BREACH BY tag round-trips" testDeonticBreachByRoundTrip
     , test "plain fn stays supported"          testPlainFunctionSupported
     , test "REFUSE marks the export unsupported" testRefuseUnsupported
     , test "jl4-mlir run declines an unsupported export" testRunDeclinesUnsupported
-    , test "deontic REFUSE after HENCE is unsupported" $
-        testDeonticRefuse False ["MUST `pay`", "WITHIN 10", "HENCE REFUSE \"after payment\""]
-    , test "deontic REFUSE after LEST is unsupported" $
-        testDeonticRefuse False ["MUST `pay`", "WITHIN 10", "LEST REFUSE \"after a miss\""]
-    , test "deontic REFUSE in a HENCE branch is unsupported" $
-        testDeonticRefuse False ["MUST `pay`", "WITHIN 10", "HENCE IF `late` THEN REFUSE \"late payment\" ELSE FULFILLED"]
-    , test "deontic HENCE branch with no REFUSE stays supported" $
-        testDeonticRefuse True ["MUST `pay`", "WITHIN 10", "HENCE IF `late` THEN BREACH ELSE FULFILLED"]
-    , test "deontic REFUSE in PROVIDED is unsupported" $
-        testDeonticRefuse False ["MUST `pay` PROVIDED REFUSE \"no guard modelled\"", "WITHIN 10"]
-    , test "deontic REFUSE in WITHIN is unsupported" $
-        testDeonticRefuse False ["MUST `pay`", "WITHIN REFUSE \"no deadline modelled\""]
+    , test "an EVENT input is left out of the schema" $
+        testExportRefused
+          ["GIVEN e IS AN EVENT Party Act", "GIVETH A NUMBER", "`refused` MEANS 1"]
+    , test "a function-typed input is left out of the schema" $
+        testExportRefused
+          ["GIVEN f IS A FUNCTION FROM NUMBER TO BOOLEAN", "GIVETH A NUMBER", "`refused` MEANS 1"]
+    , test "a DEONTIC input is left out of the schema" $
+        testExportRefused
+          ["GIVEN d IS A DEONTIC Party Act", "GIVETH A NUMBER", "`refused` MEANS 1"]
+    , test "an export of a record with a function field is left out of the schema" $
+        testExportRefused
+          ["GIVEN r IS A Rule", "GIVETH A NUMBER", "`refused` MEANS 1"]
+    , test "a generic export is left out of the schema" $
+        testExportRefused
+          ["GIVEN a IS A TYPE", "      x IS AN a", "GIVETH AN a", "`refused` MEANS x"]
+    , test "a MAYBE of a DEONTIC result is left out of the schema" $
+        testExportRefused
+          ["GIVETH A MAYBE (DEONTIC Party Act)", "`refused` MEANS NOTHING"]
+    , test "a LIST of a DEONTIC result is left out of the schema" $
+        testExportRefused
+          ["GIVETH A LIST OF (DEONTIC Party Act)", "`refused` MEANS LIST (PARTY alice MUST ping WITHIN 3)"]
+    , test "an EITHER with a DEONTIC result is left out of the schema" $
+        testExportRefused
+          ["GIVETH AN EITHER NUMBER (DEONTIC Party Act)", "`refused` MEANS LEFT 1"]
+    , test "a synonym for a DEONTIC result is left out of the schema" $
+        testExportRefused
+          ["GIVETH A `Duty`", "`refused` MEANS PARTY alice MUST ping WITHIN 3"]
+    , test "a DEONTIC result is left out of the schema" $
+        testExportRefused
+          ["GIVETH A DEONTIC Party Act", "`refused` MEANS PARTY alice MUST ping WITHIN 3"]
+    , test "a rule the check has nothing to say about is compiled" testPlainExportCompiled
     , test "REFUSE in a called definition is unsupported" $
         testExportMark refuseMark [] (feeInYear oldFeeRefuses "`the old fee`")
+    -- The lowering has no image of an EITHER (review of #779, 2026-11-17):
+    -- a rule that answered n for RIGHT n answered 0 for {"RIGHT": [5]} and for
+    -- 5, so an EITHER in the signature marks the export unsupported.
+    , test "an EITHER input is unsupported" $
+        testExportMark eitherMark [] (eitherExport ["GIVEN e IS AN EITHER STRING NUMBER"] "GIVETH A NUMBER" "`fee` e MEANS\n  CONSIDER e\n  WHEN RIGHT n THEN n\n  OTHERWISE 50")
+    , test "an EITHER in a MAYBE input is unsupported" $
+        testExportMark eitherMark [] (eitherExport ["GIVEN e IS A MAYBE (EITHER STRING NUMBER)"] "GIVETH A NUMBER" "`fee` e MEANS 1")
+    , test "an EITHER in a record field of an input is unsupported" $
+        testExportMark eitherMark [] (eitherExport ["GIVEN b IS A Claim"] "GIVETH A NUMBER" "`fee` b MEANS 1")
+    , test "an EITHER behind a synonym in a list input is unsupported" $
+        testExportMark eitherMark [] (eitherExport ["GIVEN es IS A LIST OF Amount"] "GIVETH A NUMBER" "`fee` es MEANS 1")
+    , test "an EITHER result is unsupported" $
+        testExportMark eitherMark [] (eitherExport ["GIVEN n IS A NUMBER"] "GIVETH AN EITHER STRING NUMBER" "`fee` n MEANS RIGHT n")
+    , test "an export with no EITHER beside a record that holds one stays supported" $
+        testExportMark Nothing [] (eitherExport ["GIVEN n IS A NUMBER"] "GIVETH A NUMBER" "`fee` n MEANS n")
+    -- The runtime reads no tagged constructor, {"Card": {its fields}}, nor the
+    -- oneOf of a type with both kinds (HATBOX, MULLET, 2026-11-18).
+    , test "a constructor that carries data in an input is unsupported" $
+        testExportMark taggedMark [] (taggedExport ["GIVEN p IS A Payment"] "GIVETH A NUMBER" "`fee` p MEANS 1")
+    , test "a constructor that carries data in a result is unsupported" $
+        testExportMark taggedMark [] (taggedExport ["GIVEN n IS A NUMBER"] "GIVETH A Payment" "`fee` n MEANS Cash")
+    -- A type whose only constructor is named like it and carries fields is a
+    -- record everywhere else; the lowering does not take it for one, so it
+    -- stays unsupported, with a reason that names it (review of #779,
+    -- 2026-11-20), and one that carries nothing stays supported.
+    , test "a type whose only constructor is named like it, in an input, is unsupported for itself" $
+        testExportMark recordLikeMark [] (taggedExport ["GIVEN r IS A `Deposit Refund`"] "GIVETH A NUMBER" "`fee` r MEANS r's amount")
+    , test "a type whose only constructor is named like it, as the result, is unsupported for itself" $
+        testExportMark recordLikeMark [] (taggedExport ["GIVEN n IS A NUMBER"] "GIVETH A `Deposit Refund`" "`fee` n MEANS `Deposit Refund` n")
+    , test "a fieldless type whose only constructor is named like it stays supported" $
+        testExportMark Nothing [] (taggedExport ["GIVEN u IS A Unit"] "GIVETH A NUMBER" "`fee` u MEANS 1")
+    , test "an enumeration whose constructors carry nothing stays supported" $
+        testExportMark Nothing [] (taggedExport ["GIVEN c IS A Colour"] "GIVETH A Colour" "`fee` c MEANS c")
     , test "a called definition with no REFUSE stays supported" $
         testExportMark Nothing [] (feeInYear oldFeeIsFifty "`the old fee`")
     , test "REFUSE two calls away is unsupported" $
@@ -326,14 +211,6 @@ main = do
         testExportMark refuseMark [] parityRefusesBelowZero
     , test "a recursive definition with no REFUSE stays supported" $
         testExportMark Nothing [] factorialExport
-    , test "REFUSE in a definition named by HENCE is unsupported" $
-        testExportMark refuseMark [] (deonticHenceNamed ["REFUSE \"what follows payment is not modelled\""])
-    -- main expects this supported; unstable's deontic extractor does not
-    -- represent a HENCE that names a definition, so it routes the export to
-    -- jl4-service (the 2026-11 sync keeps that). What matters here is that the
-    -- reason is not a REFUSE one.
-    , test "a definition named by HENCE with no REFUSE is not marked for a refusal" $
-        testExportMark (Just "DEONTIC contract could not be extracted") [] (deonticHenceNamed ["FULFILLED"])
     , test "REFUSE in an imported definition is unsupported" $
         testExportMark refuseMark [("fees", T.unlines oldFeeRefuses)]
           ("IMPORT fees" : "" : feeInYear [] "`the old fee`")
@@ -392,10 +269,6 @@ main = do
     , test "helper-result NUMBER cmp → __l4_rat_cmp" testHelperResultNumberCmp
     , test "WHERE-local vs constant → __l4_rat_cmp"  testWhereLocalVsConstantCmp
     , test "helper-result STRING == → __l4_str_eq"   testHelperResultStringEq
-    , test "deontic unextractable contract → supported:false" testDeonticUnextractableRefused
-    , test "deontic PROVIDED guard → supported:false" testDeonticProvidedRefused
-    , test "deontic computed deadline → supported:false" testDeonticComputedDeadlineRefused
-    , test "deontic literal deadline → supported:true" testDeonticLiteralDeadlineSupported
     ]
   if and results
     then do
@@ -411,6 +284,54 @@ test name action = do
   result <- action
   putStrLn $ if result then "ok" else "FAIL"
   pure result
+
+-- | A file that declares the types the export check refuses, and one
+-- @\@export@ with these lines.
+exportFixture :: [T.Text] -> T.Text
+exportFixture rule =
+  T.unlines $
+    [ "DECLARE Party IS ONE OF alice, bob"
+    , "DECLARE Act IS ONE OF ping, pong"
+    , "DECLARE Rule HAS test IS A FUNCTION FROM NUMBER TO BOOLEAN"
+    , "DECLARE `Duty` IS A DEONTIC Party Act"
+    , ""
+    , "@export The rule"
+    ]
+      <> rule
+
+-- | 'compileToMLIR' on a file holding this source: 'Nothing' when it compiles,
+-- or its errors.
+compileFixture :: T.Text -> IO (Maybe [T.Text])
+compileFixture src =
+  withSystemTempDirectory "jl4-mlir-export" \dir -> do
+    let file = dir </> "fixture.l4"
+    TIO.writeFile file src
+    either Just (const Nothing) <$> compileToMLIR file
+
+testExportRefused :: [T.Text] -> IO Bool
+testExportRefused rule = do
+  let src = exportFixture rule <> T.unlines ["", "@export Another", "GIVEN p IS A Party", "GIVETH A Party", "`same` MEANS p"]
+  compiled <- compileFixture src
+  case (compiled, schemaWithDiagnostics src) of
+    (Nothing, Right json) | exportedNames json == ["same"] -> pure True
+    (c, j) -> do
+      putStrLn $ "\n    compiled: " <> show c <> "\n    exports: " <> show (exportedNames <$> j)
+      pure False
+
+-- | The names of the functions a schema publishes.
+exportedNames :: T.Text -> [T.Text]
+exportedNames json = case Aeson.decodeStrict (TE.encodeUtf8 json) of
+  Just (Aeson.Object o)
+    | Just (Aeson.Object fns) <- Aeson.KeyMap.lookup "functions" o -> map Aeson.Key.toText (Aeson.KeyMap.keys fns)
+  _ -> []
+
+testPlainExportCompiled :: IO Bool
+testPlainExportCompiled =
+  compileFixture (exportFixture ["GIVEN p IS A Party", "GIVETH A Party", "`same` MEANS p"]) >>= \case
+    Nothing -> pure True
+    Just errs -> do
+      putStrLn $ "\n    refused: " <> show errs
+      pure False
 
 -- | Test that MLIR types render correctly.
 testTypeEmission :: IO Bool
@@ -527,211 +448,6 @@ schemaWithDiagnostics src =
           bundle = applyDiagnostics diags (bundleExports "test.wasm" "test" r.tcdInfoMap (substitutedEntityInfo r) r.tcdModule [])
       in Right (TE.decodeUtf8 (LBS.toStrict (encodeBundle bundle)))
 
--- | M6: a DEONTIC function is now SUPPORTED — the runtime handles
--- the contract via a JS interpreter that walks the schema's
--- @deonticContract@ tree. The schema must (a) mark it @supported:
--- true@, (b) carry the regulative AST as @deonticContract@ so the
--- runtime can walk it, and (c) flag @isDeontic: true@ so callers
--- know to send @startTime@ + @events@.
-testDeonticSchemaBaked :: IO Bool
-testDeonticSchemaBaked = do
-  let src = T.unlines
-        [ "DECLARE Party IS ONE OF `alice`"
-        , "DECLARE Action IS ONE OF `pay`"
-        , ""
-        , "@export Demo obligation"
-        , "GIVETH A DEONTIC OF Party, Action"
-        , "`demo` MEANS"
-        , "    PARTY `alice`"
-        , "    MUST `pay`"
-        , "    WITHIN 10"
-        , "    HENCE FULFILLED"
-        ]
-  case schemaWithDiagnostics src of
-    Left errs -> do
-      putStrLn $ "\n    typecheck failed: " <> show errs
-      pure False
-    Right json -> do
-      let checks :: [(String, Bool)]
-          checks =
-            [ ("isDeontic",    T.isInfixOf "\"isDeontic\":true" json)
-            , ("supported",    T.isInfixOf "\"supported\":true" json)
-            , ("deonticContract key", T.isInfixOf "\"deonticContract\":" json)
-            , ("OBLIGATION kind",     T.isInfixOf "\"kind\":\"OBLIGATION\"" json)
-            , ("MUST modal",          T.isInfixOf "\"modal\":\"MUST\"" json)
-            , ("deadline string",     T.isInfixOf "\"deadline\":\"10\"" json)
-            , ("party serialized",    T.isInfixOf "\"party\":" json)
-            , ("action serialized",   T.isInfixOf "\"action\":" json)
-            , ("FULFILLED kind",      T.isInfixOf "\"kind\":\"FULFILLED\"" json)
-            ]
-      let failures = [name | (name, ok) <- checks, not ok]
-      case failures of
-        [] -> pure True
-        _  -> do
-          putStrLn $ "\n    failing checks: " <> show failures
-          putStrLn $ "    json: " <> T.unpack (T.take 600 json)
-          pure False
-
--- | Ledger #8: a DEONTIC function whose regulative body we CANNOT reduce
--- to a 'deonticContract' tree (here the IF guard is a helper-call
--- application @`ready` s@, which 'exprToGuard' does not represent) must
--- refuse LOUDLY at schema-build time: @supported: false@, a reason that
--- names the DEONTIC-extraction gap, and NO @deonticContract@ key. Without
--- the guard the export would ship @supported: true@ with a null contract —
--- the runtime's null-contract guard would then throw at evaluate time, and
--- if the (separate) lowering diagnostic on the helper were ever fixed the
--- export would silently claim to be evaluable when it is not. This mirrors
--- @ceo-performance-award@'s @Eligible Service Requirement@.
-testDeonticUnextractableRefused :: IO Bool
-testDeonticUnextractableRefused = do
-  let src = T.unlines
-        [ "DECLARE Party IS ONE OF `alice`"
-        , "DECLARE Action IS ONE OF `pay`"
-        , "DECLARE State HAS `flag` IS A BOOLEAN"
-        , ""
-        , "GIVEN `s` IS A State"
-        , "GIVETH A BOOLEAN"
-        , "`ready` MEANS `s`'s `flag`"
-        , ""
-        , "@export Demo obligation"
-        , "GIVEN `s` IS A State"
-        , "GIVETH A DEONTIC OF Party, Action"
-        , "`demo` MEANS"
-        , "    IF   `ready` `s`"
-        , "    THEN PARTY `alice`"
-        , "         MUST `pay`"
-        , "         WITHIN 10"
-        , "         HENCE FULFILLED"
-        , "    ELSE FULFILLED"
-        ]
-  case schemaWithDiagnostics src of
-    Left errs -> do
-      putStrLn $ "\n    typecheck failed: " <> show errs
-      pure False
-    Right json -> do
-      let checks :: [(String, Bool)]
-          checks =
-            [ ("isDeontic",            T.isInfixOf "\"isDeontic\":true" json)
-            , ("supported:false",      T.isInfixOf "\"supported\":false" json)
-            , ("reason names DEONTIC", T.isInfixOf "DEONTIC contract could not be extracted" json)
-            , ("no deonticContract",   not (T.isInfixOf "\"deonticContract\":" json))
-            ]
-      let failures = [name | (name, ok) <- checks, not ok]
-      case failures of
-        [] -> pure True
-        _  -> do
-          putStrLn $ "\n    failing checks: " <> show failures
-          putStrLn $ "    json: " <> T.unpack (T.take 700 json)
-          pure False
-
--- | An action carrying a PROVIDED guard cannot be interpreted by the
--- WASM runtime (it never evaluates the guard, so it would silently drop
--- it and answer as if the guard were always true). Extraction must fail
--- closed → @supported:false@, routing to the jl4-service fallback.
-testDeonticProvidedRefused :: IO Bool
-testDeonticProvidedRefused = do
-  let src = T.unlines
-        [ "DECLARE Party IS ONE OF `alice`"
-        , "DECLARE Action IS ONE OF `pay`"
-        , ""
-        , "@export Provided demo"
-        , "GIVEN `allowed` IS A BOOLEAN"
-        , "GIVETH A DEONTIC OF Party, Action"
-        , "`demo` MEANS"
-        , "    PARTY `alice`"
-        , "    MUST `pay` PROVIDED `allowed`"
-        , "    WITHIN 10"
-        , "    HENCE FULFILLED"
-        , "    LEST BREACH"
-        ]
-  assertDeonticRefused src
-
--- | A non-literal (computed / aliased) deadline pretty-prints to a
--- non-numeric string; the runtime's @Number(deadline)@ turns it into NaN
--- so no obligation ever lapses (FULFILLED where the reference says
--- BREACH). Extraction must fail closed → @supported:false@.
-testDeonticComputedDeadlineRefused :: IO Bool
-testDeonticComputedDeadlineRefused = do
-  let src = T.unlines
-        [ "DECLARE Party IS ONE OF `the borrower`"
-        , "DECLARE `Repay Action` IS ONE OF `repay loan`"
-        , ""
-        , "`Deadline Days` MEANS 7 PLUS 7"
-        , ""
-        , "@export Computed deadline demo"
-        , "GIVETH A DEONTIC Party `Repay Action`"
-        , "`repayment` MEANS"
-        , "    PARTY `the borrower`"
-        , "    MUST `repay loan`"
-        , "    WITHIN `Deadline Days`"
-        , "    HENCE FULFILLED"
-        , "    LEST BREACH BY `the borrower` BECAUSE \"late\""
-        ]
-  assertDeonticRefused src
-
--- | Positive control: a plain obligation with a literal numeric deadline
--- and no PROVIDED guard extracts cleanly and stays @supported:true@ with
--- a @deonticContract@ tree. Guards against the fail-closed logic
--- over-refusing the shipped-corpus shape.
-testDeonticLiteralDeadlineSupported :: IO Bool
-testDeonticLiteralDeadlineSupported = do
-  let src = T.unlines
-        [ "DECLARE Party IS ONE OF `alice`"
-        , "DECLARE Action IS ONE OF `pay`"
-        , ""
-        , "@export Plain demo"
-        , "GIVETH A DEONTIC OF Party, Action"
-        , "`demo` MEANS"
-        , "    PARTY `alice`"
-        , "    MUST `pay`"
-        , "    WITHIN 10"
-        , "    HENCE FULFILLED"
-        , "    LEST BREACH"
-        ]
-  case schemaWithDiagnostics src of
-    Left errs -> do
-      putStrLn $ "\n    typecheck failed: " <> show errs
-      pure False
-    Right json -> do
-      let checks :: [(String, Bool)]
-          checks =
-            [ ("isDeontic",         T.isInfixOf "\"isDeontic\":true" json)
-            , ("supported:true",    T.isInfixOf "\"supported\":true" json)
-            , ("has deonticContract", T.isInfixOf "\"deonticContract\":" json)
-            ]
-      let failures = [name | (name, ok) <- checks, not ok]
-      case failures of
-        [] -> pure True
-        _  -> do
-          putStrLn $ "\n    failing checks: " <> show failures
-          putStrLn $ "    json: " <> T.unpack (T.take 700 json)
-          pure False
-
--- | Shared assertion: a DEONTIC export whose contract cannot be
--- faithfully extracted must be @supported:false@ with the DEONTIC
--- refusal reason and no @deonticContract@ tree.
-assertDeonticRefused :: T.Text -> IO Bool
-assertDeonticRefused src =
-  case schemaWithDiagnostics src of
-    Left errs -> do
-      putStrLn $ "\n    typecheck failed: " <> show errs
-      pure False
-    Right json -> do
-      let checks :: [(String, Bool)]
-          checks =
-            [ ("isDeontic",            T.isInfixOf "\"isDeontic\":true" json)
-            , ("supported:false",      T.isInfixOf "\"supported\":false" json)
-            , ("reason names DEONTIC", T.isInfixOf "DEONTIC contract could not be extracted" json)
-            , ("no deonticContract",   not (T.isInfixOf "\"deonticContract\":" json))
-            ]
-      let failures = [name | (name, ok) <- checks, not ok]
-      case failures of
-        [] -> pure True
-        _  -> do
-          putStrLn $ "\n    failing checks: " <> show failures
-          putStrLn $ "    json: " <> T.unpack (T.take 700 json)
-          pure False
-
 -- | A plain decidable function lowers cleanly, so it must stay
 -- @supported: true@ and emit no unsupported flag. (M1a negative control)
 testPlainFunctionSupported :: IO Bool
@@ -771,44 +487,6 @@ testRefuseUnsupported = do
             && T.isInfixOf "REFUSE" json
             && not (T.isInfixOf "\"supported\":true" json)
       if ok then pure () else putStrLn $ "\n    json: " <> T.unpack (T.take 500 json)
-      pure ok
-
--- | A REFUSE anywhere in a DEONTIC export's body marks the export
--- @supported: false@, wherever in the obligation it sits. The lowering does not
--- enter a regulative body, and the runtime walks the schema's
--- @deonticContract@, which holds no refusal: a HENCE or LEST it cannot read
--- is left out and reads as FULFILLED or BREACH, PROVIDED is not carried, and
--- WITHIN is carried as printed text and read as a number. Each would answer
--- where the program refuses.
---
--- The clauses follow @PARTY `alice`@ in a rule that takes a BOOLEAN @late@.
--- With @wantSupported@ the case is the control: the same shape with no
--- REFUSE stays supported.
-testDeonticRefuse :: Bool -> [T.Text] -> IO Bool
-testDeonticRefuse wantSupported clauses = do
-  let src = T.unlines $
-        [ "DECLARE Party IS ONE OF `alice`"
-        , "DECLARE Action IS ONE OF `pay`"
-        , ""
-        , "@export Demo obligation"
-        , "GIVEN `late` IS A BOOLEAN"
-        , "GIVETH A DEONTIC OF Party, Action"
-        , "`demo` `late` MEANS"
-        , "    PARTY `alice`"
-        ]
-        <> map ("    " <>) clauses
-  case schemaWithDiagnostics src of
-    Left errs -> do
-      putStrLn $ "\n    typecheck failed: " <> show errs
-      pure False
-    Right json -> do
-      let refused = T.isInfixOf "\"supported\":false" json
-            && T.isInfixOf "\"unsupportedReason\":\"REFUSE is not supported by the WASM backend\"" json
-            && not (T.isInfixOf "\"supported\":true" json)
-          supported = T.isInfixOf "\"supported\":true" json
-            && not (T.isInfixOf "\"supported\":false" json)
-          ok = if wantSupported then supported else refused
-      if ok then pure () else putStrLn $ "\n    json: " <> T.unpack (T.take 800 json)
       pure ok
 
 -- | @jl4-mlir run@ does not run an export the schema marks
@@ -910,13 +588,16 @@ testExportMark want imports srcLines =
               putStrLn $ "\n    " <> err
               pure False
             Right (ok, reason) -> do
-              -- The reason is compared by its start: unstable's lowering also
-              -- lifts a helper's diagnostics to its callers (applyDiagnostics),
-              -- which appends "; depends on ..." after the REFUSE reason.
+              -- The reason is found anywhere in the joined reasons: unstable's
+              -- lowering also lifts a helper's diagnostics to its callers
+              -- (applyDiagnostics), which appends "; depends on ..." after the
+              -- REFUSE reason, and an unmarshallable result's own reason comes
+              -- before the reasons #779 gives for the signature ('buildExport'
+              -- in L4.MLIR.Schema joins them all with "; ").
               let got = if ok then Nothing else Just (maybe "" id reason)
                   good = case (want, got) of
                     (Nothing, Nothing) -> reason == Nothing
-                    (Just w, Just g)   -> w `T.isPrefixOf` g
+                    (Just w, Just g)   -> w `T.isInfixOf` g
                     _                  -> False
               if good then pure () else
                 putStrLn $ "\n    wanted " <> show want <> ", got supported=" <> show ok <> " reason=" <> show reason
@@ -933,6 +614,49 @@ theExportMark json = case Aeson.decodeStrict (TE.encodeUtf8 json) of
                      Just (Aeson.String reason) -> Just reason
                      _ -> Nothing)
   _ -> Left ("expected a schema with one export, got: " <> T.unpack (T.take 400 json))
+
+-- | The mark an export with a constructor that carries data in its signature gets.
+taggedMark :: Maybe T.Text
+taggedMark = Just "a constructor that carries data, in an input or the result, is not supported by the WASM backend"
+
+-- | A module that declares a type with a constructor that carries data, an
+-- enumeration, a type whose only constructor is named like it, with fields and
+-- without, then an export with these inputs, this GIVETH and this definition.
+taggedExport :: [T.Text] -> T.Text -> T.Text -> [T.Text]
+taggedExport givens giveth def =
+  [ "DECLARE Payment IS ONE OF"
+  , "  Cash"
+  , "  Card HAS `card fee` IS A NUMBER"
+  , "DECLARE Colour IS ONE OF Red, Green"
+  , "DECLARE `Deposit Refund` IS ONE OF"
+  , "  `Deposit Refund` HAS amount IS A NUMBER"
+  , "DECLARE Unit IS ONE OF Unit"
+  , ""
+  , "@export The fee"
+  ]
+    <> givens
+    <> [giveth, def]
+
+-- | The mark an export with a type whose only constructor is named like it and
+-- carries fields gets.
+recordLikeMark :: Maybe T.Text
+recordLikeMark = Just "a type whose only constructor is named like it and carries fields, read as a record, in an input or the result, is not supported by the WASM backend"
+
+-- | The mark an export with an EITHER in its signature gets.
+eitherMark :: Maybe T.Text
+eitherMark = Just "EITHER in an input or the result is not supported by the WASM backend"
+
+-- | A module that declares a record and a synonym that hold an EITHER, then
+-- an export with these inputs, this GIVETH and this definition.
+eitherExport :: [T.Text] -> T.Text -> T.Text -> [T.Text]
+eitherExport givens giveth def =
+  [ "DECLARE Amount IS AN EITHER STRING NUMBER"
+  , "DECLARE Claim HAS amount IS AN Amount"
+  , ""
+  , "@export The fee"
+  ]
+    <> givens
+    <> [giveth, def]
 
 -- | A module with the given definitions, then an export that answers 100
 -- from the year 2000 and otherwise the given expression.
@@ -1067,26 +791,6 @@ factorialExport =
   , "GIVEN n IS A NUMBER"
   , "GIVETH A NUMBER"
   , "`the factorial of` n MEANS `factorial` n"
-  ]
-
--- | A deontic export whose HENCE names a definition with the given body.
-deonticHenceNamed :: [T.Text] -> [T.Text]
-deonticHenceNamed body =
-  [ "DECLARE Party IS ONE OF `alice`"
-  , "DECLARE Action IS ONE OF `pay`"
-  , ""
-  , "GIVETH A DEONTIC OF Party, Action"
-  , "`what follows payment` MEANS"
-  ]
-  <> map ("    " <>) body <>
-  [ ""
-  , "@export Demo obligation"
-  , "GIVETH A DEONTIC OF Party, Action"
-  , "`demo` MEANS"
-  , "    PARTY `alice`"
-  , "    MUST `pay`"
-  , "    WITHIN 10"
-  , "    HENCE `what follows payment`"
   ]
 
 -- | A top-level regulative function yields a precomputed state graph in

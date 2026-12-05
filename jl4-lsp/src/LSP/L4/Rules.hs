@@ -11,6 +11,8 @@ import qualified L4.Evaluate.ValueLazy as EvaluateLazy
 import qualified L4.EvaluateLazy as EvaluateLazy
 import qualified L4.Diagnostic as Diagnostic
 import qualified L4.ExactPrint as ExactPrint
+import qualified L4.Export as Export
+import qualified L4.Export.Shape as Shape
 import L4.FindReferences (ReferenceMapping(..), singletonReferenceMapping)
 import L4.Lexer (PError, PosToken)
 import L4.Nlg (promoteHeadInputNlg)
@@ -197,6 +199,17 @@ data SuccessfulTypeCheck = SuccessfulTypeCheck
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
 
+-- | The problems with the @\@export@s of a file ("L4.Export".'Export.checkExports'),
+-- published as diagnostics with the source @\"export\"@. This is not part of
+-- 'TypeCheck': an error of the type check stops the file from evaluating, and a
+-- refused @\@export@ is no reason to stop evaluating the contract rules next to
+-- it. The editor's Deploy button is blocked by these all the same
+-- ("LSP.L4.BlockingErrors"). A file that does not type-check has none.
+type instance RuleResult ExportCheck = [Export.ExportError]
+data ExportCheck = ExportCheck
+  deriving stock (Generic, Show, Eq)
+  deriving anyclass (NFData, Hashable)
+
 data TypeCheckResult = TypeCheckResult
   { module' :: Module  Resolved
   , substitution :: Substitution
@@ -231,6 +244,12 @@ data TypeCheckResult = TypeCheckResult
     -- dependencies'. Propagated to importers by 'unionCheckEnv' so that an
     -- @\@export@ reaching one can be refused. See
     -- 'L4.TypeCheck.Types.CheckResult.implicitReaders'.
+  , inputDefaults :: TypeCheck.InputDefaults
+    -- ^ The @TYPICALLY@ defaults of this module's rules and records, and its
+    -- dependencies'. Propagated to importers by 'unionCheckEnv' so that a named
+    -- application of an imported rule, or a construction of an imported record,
+    -- can leave a defaulted input or field out. See
+    -- 'L4.TypeCheck.Types.CheckResult.inputDefaults'.
   }
   deriving stock (Generic)
 
@@ -261,6 +280,7 @@ instance NFData TypeCheckResult where
     `seq` rnf mixfixRegistry
     `seq` rnf sectionPaths
     `seq` rnf implicitReaders
+    `seq` rnf inputDefaults
 
 -- | The module a result belongs to.
 moduleUriOf :: TypeCheckResult -> NormalizedUri
@@ -426,10 +446,10 @@ data LibraryCandidate
     -- ^ label (for logs) and filesystem path to probe
   | EmbeddedCandidate
     -- ^ the stdlib copy compiled into this binary ('L4.API.EmbeddedLibraries').
-    -- NOTE: the embed is read when GHC compiles "L4.API.EmbeddedLibraries".
-    -- Editing a checkout's @jl4-core/libraries/*.l4@ alone does NOT refresh it
-    -- on a plain @cabal build@, which prints @Up to date@ and never calls GHC
-    -- (a real change to any jl4-core source file does; measured 2026-10-13, see
+    -- NOTE: the embed is read when GHC compiles "L4.API.EmbeddedLibraries", so
+    -- a binary keeps the copy it was built with until it is rebuilt (an edit
+    -- to a library makes the next @cabal build@ re-embed it; a new library is
+    -- embedded once its name is listed there; measured 2026-12-04, see
     -- @L4.API.EmbeddedLibraries.TH@). When developing the stdlib itself, pin
     -- @JL4_LIBRARY_PATH@ at your worktree's @jl4-core/libraries@ (see
     -- @jl4-core/libraries/README.md@).
@@ -1395,6 +1415,59 @@ copyInWords modName = \ case
   EmbeddedCandidate -> "the standard library's `" <> modName <> "`"
   FileCandidate lbl p -> fileInWords [lbl] p
 
+-- | Whether a module's directives are evaluated: it typechecked, and so did
+-- every module it imports, directly or not.
+--
+-- A module whose import has errors still typechecks against what that import
+-- did provide ('success' does not depend on 'importsOk'). The import itself is
+-- not evaluated ('GetLazyEvaluationDependenciesFile' needs its
+-- 'SuccessfulTypeCheck', and 'evaluateOn' leaves it out of the heap), so a
+-- name it supplied is not in scope at run time, and every directive that read
+-- one answered with an internal error that buried the error in the import
+-- (smucclaw/l4-ide#1025). So such a module is not evaluated, as a module with
+-- errors of its own is not: 'EvaluateLazy' has no result for it, and the
+-- commands that evaluate on top of its imports' heaps refuse it
+-- ('useEvaluableTypeCheck') as they refuse a module that does not typecheck
+-- (decided by Claude 2026-11-25, pending Meng's review).
+--
+-- 'GetLazyEvaluationDependenciesFile' is left as it was, and still builds such
+-- a module's heap without the import: jl4-service builds a deployed file's
+-- environment from it ("Backend.Jl4".typecheckAndEvalBundle), and reads the
+-- results of the call it wraps from it ("Backend.Jl4".evaluateModule).
+evaluable :: TypeCheckResult -> Bool
+evaluable tc = tc.success && tc.importsOk
+
+-- | The 'SuccessfulTypeCheck' of a module that is 'evaluable', and 'Nothing'
+-- for any other.
+useEvaluableTypeCheck :: NormalizedUri -> Action (Maybe TypeCheckResult)
+useEvaluableTypeCheck uri = (>>= \ tc -> if evaluable tc then Just tc else Nothing) <$> use SuccessfulTypeCheck uri
+
+-- | A type-checked module evaluated on top of its imports' heaps, under the
+-- configuration given: the work of 'GetLazyEvaluationDependenciesFile', which
+-- passes the rules' own. The REPL's @:trace@ and @:traceascii@ call it with a
+-- configuration that traces every directive, so that a line written as
+-- @#EVAL@ or @#ASSERT@ shows its trace (decided by Claude 2026-11-21, pending Meng's review); that result is not
+-- cached. Each import is evaluated once, by the rule, under the rules'
+-- configuration, either way.
+evaluateOn :: EvaluateLazy.EvalConfig -> [ImportResult] -> TypeCheckResult -> Action (EvaluateLazy.Environment, [EvaluateLazy.EvalDirectiveResult])
+evaluateOn cfg imports tcRes = do
+    deps    <- fmap catMaybes $ uses GetLazyEvaluationDependenciesFile $ map (.moduleUri) imports
+    let environment = mconcat (fst <$> deps)
+        -- the modules this one imports, transitively and once each (a diamond of
+        -- imports would otherwise list a module once per path): the JSON decoder
+        -- fills an absent field of a record declared in any of them from its
+        -- DECLARE (T1b)
+        importedModules = go Map.empty tcRes.dependencies
+          where
+            go seen [] = Map.elems seen
+            go seen (d : ds) =
+              let MkModule _ depUri _ = d.module'
+              in if Map.member depUri seen
+                   then go seen ds
+                   else go (Map.insert depUri d.module' seen) (d.dependencies <> ds)
+    (ownEnv, ownDirectives) <- liftIO (EvaluateLazy.execEvalModuleWithEnvAndImports cfg tcRes.entityInfo environment (concatMap EvaluateLazy.moduleDeclares importedModules) tcRes.module')
+    pure (ownEnv <> environment, ownDirectives)
+
 -- | The modules a file imports that resolved to nothing, by bare name, in the
 -- order they are written, each once.
 --
@@ -1664,8 +1737,50 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
           Import _a i@(MkImport _ n _) -> Ap do
             (r, modName, outcome) <- mkImportPath i
             (diag, mu) <- mkImportUri (r, modName, outcome)
-            pure [(diag, MkImportResult n r <$> mu)]
+            pure [(folderIgnoredDiagnostic r n modName <> diag, MkImportResult n r <$> mu)]
           _ -> pure []
+
+        -- A folder in front of the module name, as in IMPORT `rules/helpers`,
+        -- is dropped by 'mkImportPath' ('takeBaseName'), so the IMPORT gets
+        -- whichever module of that name the search finds first, which may be
+        -- another file, and until 2026-12-04 nothing said so. Importing by
+        -- path is not built (smucclaw/l4-ide#1036; the parked draft
+        -- legalese/l4-ide#748 builds it, and would replace this warning). A
+        -- Warning, not an Error, so a flat upload that relies on the cut
+        -- still checks and deploys. It is raised here only:
+        -- 'GetMixfixRegistry', 'GetImportEdges' and 'unresolvedImports' read
+        -- the same IMPORT and would repeat it. It is raised whether or not the
+        -- shortened name resolves, and the not-found error beside it is
+        -- unchanged. The message does not say the folder is skipped: for
+        -- `./helpers` the folder is the importer's own, which the search
+        -- covers anyway. Only a folder is reported; an extension or a dot
+        -- that 'takeBaseName' also drops is not, and neither is a name that
+        -- ends in a folder separator, which shortens to nothing and gets only
+        -- the not-found error. Decided by Claude 2026-12-04, pending Meng's
+        -- review, as are the code and the wording.
+        folderIgnoredDiagnostic :: Maybe SrcRange -> Name -> String -> [FileDiagnostic]
+        folderIgnoredDiagnostic range n modName =
+          [ mkSimpleFileDiagnostic uri Diagnostic
+              { _range = srcSpanToLspRange (fromSrcRange <$> range)
+              , _severity = Just LSP.DiagnosticSeverity_Warning
+              , _code = diagnosticCode "import/folder-ignored"
+              , _codeDescription = diagnosticCodeDescription "import/folder-ignored"
+              , _source = Just "import"
+              , _message = Text.unlines
+                  [ "This IMPORT is read as `" <> m <> "`: L4 ignores the folder `" <> Text.pack (takeDirectory written) <> "` in front of the module name, and looks for `" <> m <> "` where it looks for any module."
+                  , "Importing from a folder is not built yet."
+                  , "Write the IMPORT with the module name alone, `" <> m <> "`, and keep `" <> m <> ".l4` in the project's root folder or beside the importing file."
+                  ]
+              , _tags = Nothing
+              , _relatedInformation = Nothing
+              , _data_ = Nothing
+              }
+          | takeFileName written /= written
+          , not (null modName)
+          ]
+          where
+            written = Text.unpack (rawNameToText (rawName n))
+            m = Text.pack modName
 
 
     prog <- use_ GetParsedAst uri
@@ -1776,12 +1891,13 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
           , plural = False
           , bindLog = []
           , bindLogLen = 0
+          , overloadedCallees = Map.empty
           }
         -- NOTE: tcRes.entityInfo is already zonked (the final substitution is
         -- applied when the TypeCheckResult is built below), as
         -- 'unionImportedCheckEnv' requires.
         unionCheckEnv cEnv tcRes =
-          TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry tcRes.implicitReaders
+          TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry tcRes.implicitReaders tcRes.inputDefaults
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
         initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) dependencies
@@ -1810,6 +1926,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         , mixfixRegistry = result.mixfixRegistry
         , sectionPaths = result.sectionPaths
         , implicitReaders = result.implicitReaders
+        , inputDefaults = result.inputDefaults
         }
       )
 
@@ -1844,6 +1961,15 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
       then pure ([], Just typeCheckResult)
       else pure ([], Nothing)
 
+  define shakeRecorder $ \ExportCheck f -> do
+    mTc <- use SuccessfulTypeCheck f
+    case mTc of
+      Nothing -> pure ([], Just [])
+      Just tcRes -> do
+        let declares = foldMap (Shape.moduleDeclares . (.module')) (tcRes : transitiveDependencies tcRes)
+            errs = Export.checkExports (Shape.shapeEnvFromDeclares declares tcRes.entityInfo) tcRes.module'
+        pure (map (mkSimpleFileDiagnostic f . exportErrorToDiagnostic) errs, Just errs)
+
   -- Callers build this key with a call stack ('EvaluateLazy' below, @l4 lts@,
   -- the service, the LSP's visualiser); it is ignored, and the work is done
   -- once per file by 'GetLazyEvaluationDependenciesFile'.
@@ -1855,34 +1981,30 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
   -- imports recursed with a growing call stack in the key, so an imported
   -- module, and every #EVAL and #ASSERT in it, was evaluated once per import
   -- path, each time into a heap of its own. Everything above a module now
-  -- shares its one heap, as everything above a module in a chain always did; a
-  -- thunk forced from one importer is forced for all of them. Two importers
-  -- forcing one thunk at once is the case the NOTE above 'evalRef' allows for:
-  -- a thunk is blackholed per thread, so the second thread evaluates it too.
+  -- shares its one heap, as everything above a module in a chain always did.
+  -- It shares it to copy: each directive of an importer evaluates over its own
+  -- copy of the imports' heap ('EvaluateLazy.forEachDirectiveFreshHeap',
+  -- smucclaw\/l4-ide#1116), so a thunk one directive forces is not forced for
+  -- another, of that importer or of any other, and no directive forces the
+  -- shared heap. (Before #1116 it did, and a thunk forced from one importer was
+  -- forced for all of them.) Two threads forcing one thunk at once, which the
+  -- NOTE above 'evalRef' allows for, does not arise between the directives of
+  -- two importers, since each forces a copy.
   define shakeRecorder $ \GetLazyEvaluationDependenciesFile f -> do
     imports <- dependencyImports f
     tcRes   <- use_  SuccessfulTypeCheck f
-    deps    <- fmap catMaybes $ uses GetLazyEvaluationDependenciesFile $ map (.moduleUri) imports
-    let environment = mconcat (fst <$> deps)
-        -- the modules this one imports, transitively and once each (a diamond of
-        -- imports would otherwise list a module once per path): the JSON decoder
-        -- fills an absent field of a record declared in any of them from its
-        -- DECLARE (T1b)
-        importedModules = go Map.empty tcRes.dependencies
-          where
-            go seen [] = Map.elems seen
-            go seen (d : ds) =
-              let MkModule _ depUri _ = d.module'
-              in if Map.member depUri seen
-                   then go seen ds
-                   else go (Map.insert depUri d.module' seen) (d.dependencies <> ds)
-    (ownEnv, ownDirectives) <- liftIO (EvaluateLazy.execEvalModuleWithEnvAndImports evalConfig tcRes.entityInfo environment (concatMap EvaluateLazy.moduleDeclares importedModules) tcRes.module')
-    pure ([], Just (ownEnv <> environment, ownDirectives))
+    ([],) . Just <$> evaluateOn evalConfig imports tcRes
 
+  -- A module whose imports did not all typecheck is not evaluated, as a module
+  -- with errors of its own is not ('evaluable').
   define shakeRecorder $ \EvaluateLazy uri -> do
-    res  <- use_ (AttachCallStack [uri] GetLazyEvaluationDependencies) uri
-    let results = snd res
-    pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic <$> results, Just results)
+    tc <- use_ SuccessfulTypeCheck uri
+    if not (evaluable tc)
+      then pure ([], Nothing)
+      else do
+        res  <- use_ (AttachCallStack [uri] GetLazyEvaluationDependencies) uri
+        let results = snd res
+        pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic <$> results, Just results)
 
   define shakeRecorder $ \LexerSemanticTokens f -> do
     (tokens, _) <- use_ GetLexTokens f
@@ -2086,7 +2208,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         }
 
     evalLazyResultToDiagnostic :: EvaluateLazy.EvalDirectiveResult -> Diagnostic
-    evalLazyResultToDiagnostic r@(EvaluateLazy.MkEvalDirectiveResult range res _mtrace _ledger _notes _) = do
+    evalLazyResultToDiagnostic r@(EvaluateLazy.MkEvalDirectiveResult range res _mtrace _ledger _notes _ _ _) = do
       Diagnostic
         { _range = srcRangeToLspRange range
         , _severity =
@@ -2118,6 +2240,22 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         }
       where
         code = EvaluateLazy.evalDirectiveCode res
+
+    exportErrorToDiagnostic :: Export.ExportError -> Diagnostic
+    exportErrorToDiagnostic err =
+      Diagnostic
+        { _range = srcRangeToLspRange (Export.exportErrorRange err)
+        , _severity = Just (translateSeverity (Export.exportErrorSeverity err))
+        , _code = diagnosticCode code
+        , _codeDescription = diagnosticCodeDescription code
+        , _source = Just "export"
+        , _message = Text.unlines (Export.prettyExportError err)
+        , _tags = Nothing
+        , _relatedInformation = Nothing
+        , _data_ = Nothing
+        }
+      where
+        code = Export.exportErrorCode err
 
     checkErrorToDiagnostic :: CheckErrorWithContext -> Diagnostic
     checkErrorToDiagnostic checkError =

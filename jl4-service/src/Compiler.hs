@@ -9,13 +9,13 @@ import qualified L4.IgnoredAnnotation as IA
 import Backend.Jl4 (ModuleContext, buildCompiledFromShared, typecheckAndEvalBundle)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import Backend.Api (EvalBackend (..), FunctionDeclaration (..))
-import Shared (validateNoSanitizationCollisions)
-import Backend.CodeGen (isDeonticType)
-import L4.FunctionSchema (Parameters (..), Parameter (..), typeToParameter, declaresFromModule, typicallyToJson)
+import Shared (sanitizePropertyName, validateNoSanitizationCollisions)
+import L4.FunctionSchema (Parameters (..), Parameter (..), typeToParameter, uncheckedParameter, declaresFromModule, typicallyToJson)
 import L4.TypeCheck.Types (CheckErrorWithContext (..), CheckError (..), CheckWarning (..), Severity (..))
 import L4.TypeCheck (prettyCheckErrorWithContext, severity)
 import Types
 import Control.Monad (forM, forM_, unless)
+import Data.Either (isRight)
 import qualified Crypto.Hash.SHA256 as SHA256
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as Builder
@@ -31,10 +31,13 @@ import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text.Encoding
 import Data.Time (getCurrentTime)
 import L4.Export (ExportedFunction (..), ExportedParam (..), expandRequired, getExportedFunctions, enrichReturnTypes, extractImplicitAssumeParams, honouredDefault, isRequiredInput)
+import qualified L4.Export as Export
+import qualified L4.Export.Shape as Shape
 import L4.Print (prettyTypeForDisplay)
 import L4.Syntax (Resolved, Declare(..), Type'(..), RawName(..), Name, LifecyclePoint, getActual, lifecyclePointNoun, lifecyclePointWords, rawName, rawNameToText)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import Logging (Logger, logInfo, logWarn)
+import Ledger (ledgerDeployment)
 import qualified LSP.L4.Rules as Rules
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import System.FilePath (normalise, takeBaseName, takeDirectory, takeExtension)
@@ -177,23 +180,68 @@ compileBundle logger deployId sources = do
             | (path, a) <- ignored
             ]
 
-      let allFunctionsWithFile = [ (fp, fn) | (fp, Right fns) <- results, fn <- fns ]
+      let allFunctionsWithFile = [ (fp, fn) | (fp, Right (fns, _, _)) <- results, fn <- fns ]
           allFunctions = map snd allFunctionsWithFile
           errors = [err | (_, Left err) <- results] <> ignoredErrors
+          -- A refused export whose name a served export also answers to (in
+          -- this file or another) is marked, so the status does not read as "this
+          -- name cannot be called" when a call by it is served. Matched as
+          -- 'DataPlane.requireFunction' matches a call: the exact name, or
+          -- the same sanitized name.
+          servedNames = Set.fromList [sanitizePropertyName fn.fnImpl.name | fn <- allFunctions]
+          refused =
+            [ r { reNameServed = sanitizePropertyName r.reName `Set.member` servedNames }
+            | (_, Right (_, rs, _)) <- results
+            , r <- rs
+            ]
+          -- Whether every refusal in the deployment is of a contract rule's
+          -- result, a DEONTIC itself ('processTypecheckedFile').
+          onlyContracts = and [c | (_, Right (_, _, c)) <- results]
+          -- Whether the instance ledger would run the bundle as it stands,
+          -- which removing an @export does not change: it runs the one .l4
+          -- file that no other imports, and refuses a bundle with two such
+          -- files, two that share an import name, or none
+          -- ('ledgerDeployment', asked here and not copied).
+          ledgerRuns = isRight (ledgerDeployment deployId "" sources)
 
-      -- Any file that failed to compile (typecheck errors, unsupported
-      -- @export inputs, …) fails the whole deploy. Previously this only
-      -- rejected when NO file produced functions, so a bundle with one broken
-      -- file and one good file would deploy the good half and silently drop
-      -- the error — and a single broken file would deploy a garbage schema
-      -- built from unresolved inference variables.
+      -- Any file that failed to compile (a parse or type error) fails the
+      -- whole deploy. Previously this only rejected when NO file produced
+      -- functions, so a bundle with one broken file and one good file would
+      -- deploy the good half and silently drop the error — and a single broken
+      -- file would deploy a garbage schema built from unresolved inference
+      -- variables.
+      --
+      -- An @export that the export check refuses is not such an error: the
+      -- deploy leaves it out, serves the file's other exports, and names it in
+      -- the metadata ('metaRefusedExports'). Only a deployment in which every
+      -- @export is refused fails, with the reasons, because it would serve
+      -- nothing (Meng, DEADWOOD, 2026-11-24). When every refusal is of a
+      -- contract rule's result, a DEONTIC itself, and the ledger would run the
+      -- bundle, the message adds that the instance ledger runs the contract
+      -- once the @export is removed, which a deployment with no @export can
+      -- do; the editor's and `l4 check`'s words for the refusal are not
+      -- changed (Meng, card CLEDGER, option A, 2026-12-05). A bundle of two
+      -- designs side by side, each its own root file, is not told so: its
+      -- instances would be refused with 422 (review of the sync of main,
+      -- 2026-12-05).
       if not (null errors)
         then pure $ Left $ Text.intercalate "\n" errors
+        else if null allFunctions && not (null refused)
+        then do
+          logWarn logger "Deploy rejected: every @export has an input or result that cannot be sent"
+            [ ("deploymentId", toJSON deployId)
+            , ("refused", toJSON [r.reName | r <- refused])
+            ]
+          pure $ Left $ Text.intercalate "\n" $
+            [ Text.intercalate "; " (concatMap (.reReasons) rs)
+            | (_, Right (_, rs@(_ : _), _)) <- results
+            ]
+            <> [ledgerHint | onlyContracts, ledgerRuns]
         else do
           let fnMap = Map.fromList [(fn.fnImpl.name, fn) | fn <- allFunctions]
 
           now <- getCurrentTime
-          let summaries = [FunctionSummary { fsName = fn.fnImpl.name, fsDescription = fn.fnImpl.description, fsParameters = fn.fnImpl.parameters, fsReturnType = fn.fnImpl.returnType, fsReturnSchema = fn.fnImpl.returnSchema, fsSection = Nothing, fsIsDeontic = fn.fnImpl.isDeontic, fsSourceFile = Just (Text.pack fp) } | (fp, fn) <- allFunctionsWithFile]
+          let summaries = [FunctionSummary { fsName = fn.fnImpl.name, fsDescription = fn.fnImpl.description, fsParameters = fn.fnImpl.parameters, fsReturnType = fn.fnImpl.returnType, fsReturnSchema = fn.fnImpl.returnSchema, fsSection = Nothing, fsSourceFile = Just (Text.pack fp) } | (fp, fn) <- allFunctionsWithFile]
               version = computeVersion sources
               fileEntries = buildFileEntries deployId sources summaries
               meta = DeploymentMetadata
@@ -208,6 +256,7 @@ compileBundle logger deployId sources = do
                 , metaDescription = Nothing
                 , metaServiceVersion = ""
                 , metaDeploymentVersion = ""
+                , metaRefusedExports = refused
                 }
 
           unless (null allFunctions) $
@@ -217,6 +266,13 @@ compileBundle logger deployId sources = do
               ]
 
           pure $ Right (fnMap, meta)
+
+-- | The sentence a deployment whose every @export is refused, each as a
+-- contract rule's result, is rejected with besides the reasons, when the
+-- ledger would run it (Meng, card CLEDGER, option A, 2026-12-05).
+ledgerHint :: Text
+ledgerHint =
+  "The instance ledger runs a contract rule once its @export is removed: deploy without the @export, and name the contract in POST /deployments/{id}/instances."
 
 -- | Process a single typechecked file: discover exports, build CompiledModules.
 -- The typecheck result and evaluator import environment come from the shared
@@ -229,25 +285,65 @@ processTypecheckedFile
   -> ModuleContext
   -> Rules.TypeCheckResult
   -> Map FilePath EvalEnv.Environment  -- ^ Import environments from shared session
-  -> IO (FilePath, Either Text [ValidatedFunction])
+  -> IO (FilePath, Either Text ([ValidatedFunction], [RefusedExport], Bool))
 processTypecheckedFile logger deployId filepath content moduleContext
   tcResult@Rules.TypeCheckResult{module' = resolvedModule, environment = env, entityInfo = ei, errors = tcErrors, infos = tcInfos}
   evalMap = do
-    let exports = enrichReturnTypes ei $ getExportedFunctions resolvedModule
-        -- Both spellings of "this export's input is a rule, not a value", so
-        -- the deploy names the real cause instead of falling through to the
-        -- generic type-error arm below (R-X4, 2026-09-07). Without the second
-        -- pattern the new diagnostic still blocks the deploy, via blockingErrs,
-        -- but is logged as "module has type errors".
+    let allExports = enrichReturnTypes ei $ getExportedFunctions resolvedModule
+        -- What cannot cross the boundary of an @export, and the exports that
+        -- the editor warns about with the same words ('Export.checkExports').
+        -- A missing type does not refuse anything.
+        shapeEnv = Shape.shapeEnvFromDeclares declaredTypes ei
+        exportErrs = filter Export.isRefusal (Export.checkExports shapeEnv resolvedModule)
+        declaredTypes = foldMap (Shape.moduleDeclares . (.module')) (tcResult : Rules.transitiveDependencies tcResult)
+        -- The deploy publishes the exports the check does not refuse, and
+        -- names each one it refuses, with the words of each refusal.
+        exports = Export.withoutRefused exportErrs allExports
+        reasonOf e = Text.unwords (Export.prettyExportError e)
+        refusedExports =
+          [ RefusedExport ef.exportName (Text.pack filepath) (map reasonOf rs) False
+          | ef <- allExports
+          , let rs = Export.refusalsOf exportErrs ef
+          , not (null rs)
+          ]
+          -- A refusal of a rule that is not among the exports found (there
+          -- should be none) still names it, rather than vanish.
+          <> [ RefusedExport name (Text.pack filepath) reasons False
+             | (name, reasons) <- Map.toList $ Map.fromListWith (flip (<>))
+                 [ (rawNameToText (rawName (getActual (Export.exportErrorFunction e))), [reasonOf e])
+                 | e <- exportErrs
+                 , not (any (\ef -> e `elem` Export.refusalsOf exportErrs ef) allExports)
+                 ]
+             ]
+        -- Whether every refusal is of a contract rule's result, a DEONTIC
+        -- itself, and not of an input, nor of a type that holds a DEONTIC: the
+        -- case the whole-rejection message points to the instance ledger for
+        -- ('compileBundle'). True when nothing is refused.
+        onlyContracts = all bareContract exportErrs
+        bareContract = \case
+          Export.ExportUnsendable _ _ Export.ExportResult Shape.UDeontic -> True
+          _ -> False
+        logRefused =
+          unless (null refusedExports) $
+            logWarn logger "Deploy leaves out an @export that has an input or result that cannot be sent"
+              [ ("deploymentId", toJSON deployId)
+              , ("file", toJSON filepath)
+              , ("refused", toJSON [r.reName | r <- refusedExports])
+              , ("errors", toJSON (concatMap (.reReasons) refusedExports))
+              ]
+        -- The app-form spelling of "this export's input is a rule, not a value"
+        -- (R-X4, 2026-09-07) is a type checker error, so the deploy names the
+        -- real cause instead of falling through to the generic type-error arm
+        -- below; without this the diagnostic still blocks the deploy, via
+        -- blockingErrs, but is logged as "module has type errors". The arrow
+        -- spelling is the export check's, and leaves the @export out
+        -- ('exportErrs').
         exportFnTypeErrs =
           [ msg
           | MkCheckErrorWithContext{kind} <- tcErrors
           , Just msg <- [exportInputRefusal kind]
           ]
         exportInputRefusal = \case
-          ExportFunctionTypeInput fnName paramName -> Just $
-            "Function type inputs are not supported for @export (parameter "
-              <> resolvedText paramName <> " of " <> resolvedText fnName <> ")"
           ExportAssumeArityInput fnName paramName arity -> Just $
             "An @export input must be a value, not a rule: "
               <> resolvedText fnName <> " reads " <> resolvedText paramName
@@ -309,9 +405,16 @@ processTypecheckedFile logger deployId filepath content moduleContext
           , ("errors", toJSON hidesNameErrs)
           ]
         pure (filepath, Left (Text.intercalate "\n" hidesNameErrs))
+      -- Only a module that type-checks is asked what its exports take and give
+      -- back, as in the editor: on one that does not, an input or result may
+      -- still be an unsolved inference variable, and the type error already
+      -- says what is wrong.
       else if null exports
-      then pure (filepath, Right [])
+      then do
+        logRefused
+        pure (filepath, Right ([], refusedExports, onlyContracts))
       else do
+        logRefused
         let implicitParams = extractImplicitAssumeParams tcErrors
             allDeclares = collectAllDeclares tcResult
             -- Look up the import environment from the shared session
@@ -336,7 +439,7 @@ processTypecheckedFile logger deployId filepath content moduleContext
               }
 
         fns <- forM exports $ \export -> do
-          let fnDecl = exportToFunction allDeclares implicitParams export
+          let fnDecl = exportToFunction shapeEnv allDeclares implicitParams export
               apiDecl = toDecl fnDecl
 
           let collisions = validateNoSanitizationCollisions fnDecl.name fnDecl.parameters
@@ -381,15 +484,21 @@ processTypecheckedFile logger deployId filepath content moduleContext
           , ("file", toJSON filepath)
           , ("exportCount", toJSON (length fns))
           ]
-        pure (filepath, Right fns)
+        pure (filepath, Right (fns, refusedExports, onlyContracts))
 
 -- | Convert an ExportedFunction to our Function type.
-exportToFunction :: Map Text (Declare Resolved) -> [(Text, Type' Resolved)] -> ExportedFunction -> Function
-exportToFunction declares implicitParams export =
-  let baseParams = parametersFromExport declares export.exportParams
-      -- Merge implicit params, avoiding duplicates
+-- | What a deployment publishes for an @export: the schema of each input and
+-- of the result is the shape the export check gives its type ('typeToParameter').
+-- The deploy leaves out an @export the check refuses ('Export.withoutRefused'),
+-- so each one it publishes has one.
+exportToFunction :: Shape.ShapeEnv -> Map Text (Declare Resolved) -> [(Text, Type' Resolved)] -> ExportedFunction -> Function
+exportToFunction env declares implicitParams export =
+  let schemaOf ty = either (const uncheckedParameter) id (typeToParameter env ty)
+      baseParams = parametersFromExport env declares export.exportParams
+      -- Merge implicit params, avoiding duplicates. These are read from names
+      -- the module never declared, so the export check did not look at them.
       implicitParamMap = Map.fromList
-        [ (pname, (typeToParameter declares Set.empty ty) {parameterDescription = "", parameterAlias = Nothing})
+        [ (pname, (schemaOf ty) {parameterDescription = "", parameterAlias = Nothing})
         | (pname, ty) <- implicitParams
         , pname `Map.notMember` baseParams.parameterMap
         ]
@@ -397,79 +506,19 @@ exportToFunction declares implicitParams export =
         { parameterMap = baseParams.parameterMap <> implicitParamMap
         , required = baseParams.required <> Map.keys implicitParamMap
         }
-      -- Detect deontic return type and extract party/action type names
-      isDeontic = case export.exportReturnType of
-        Just ty -> isDeonticType ty
-        Nothing -> False
-      (mPartyType, mActionType) = case export.exportReturnType of
-        Just ty -> case extractDeonticTypeNames ty of
-          Just (p, a) -> (Just p, Just a)
-          Nothing -> (Nothing, Nothing)
-        Nothing -> (Nothing, Nothing)
-      -- Build typed event schema using actual party/action types
-      (partyParam, actionParam) = case export.exportReturnType of
-        Just (TyApp _ _ [partyTy, actionTy]) ->
-          ( (typeToParameter declares Set.empty partyTy) { parameterDescription = "The party performing the action" }
-          , (typeToParameter declares Set.empty actionTy) { parameterDescription = "The action performed" }
-          )
-        _ -> ( Parameter "object" Nothing Nothing [] "The party performing the action" Nothing Nothing Nothing Nothing Nothing Nothing
-             , Parameter "object" Nothing Nothing [] "The action performed" Nothing Nothing Nothing Nothing Nothing Nothing
-             )
-      finalParams = if isDeontic
-        then mergedParams
-          { parameterMap = mergedParams.parameterMap <> Map.fromList
-              [ ("startTime", Parameter "number" Nothing Nothing [] "Start time for contract simulation" Nothing Nothing Nothing Nothing Nothing Nothing)
-              , ("events", Parameter
-                  { parameterType = "array"
-                  , parameterAlias = Nothing
-                  , parameterFormat = Nothing
-                  , parameterEnum = []
-                  , parameterDescription = "Events for contract simulation (each: {party, action, at})"
-                  , parameterProperties = Nothing
-                  , parameterPropertyOrder = Nothing
-                  , parameterItems = Just $ Parameter
-                      { parameterType = "object"
-                      , parameterAlias = Nothing
-                      , parameterFormat = Nothing
-                      , parameterEnum = []
-                      , parameterDescription = "A trace event"
-                      , parameterProperties = Just $ Map.fromList
-                          [ ("party", partyParam)
-                          , ("action", actionParam)
-                          , ("at", Parameter "number" Nothing Nothing [] "Timestamp" Nothing Nothing Nothing Nothing Nothing Nothing)
-                          ]
-                      , parameterPropertyOrder = Just ["party", "action", "at"]
-                      , parameterItems = Nothing
-                      , parameterRequired = Just ["party", "action", "at"]
-                      , parameterL4Type = Nothing
-                      , parameterDefault = Nothing
-                      }
-                  , parameterRequired = Nothing
-                  , parameterL4Type = Nothing
-                  , parameterDefault = Nothing
-                  })
-              ]
-          , required = mergedParams.required <> ["startTime", "events"]
-          }
-        else mergedParams
       -- Structured return schema (with x-l4-type annotations on record/enum nodes).
-      -- For DEONTIC functions the surface return shape is the simulation envelope,
-      -- not the user's record type, so we leave the structured schema unset there.
       mReturnSchema = case export.exportReturnType of
-        Just retTy | not isDeontic -> Just (typeToParameter declares Set.empty retTy)
-        _ -> Nothing
+        Just retTy -> either (const Nothing) Just (typeToParameter env retTy)
+        Nothing -> Nothing
   in Function
     { name = export.exportName
     , description =
         let desc = Text.strip export.exportDescription
         in if Text.null desc then "Exported function" else desc
-    , parameters = finalParams
+    , parameters = mergedParams
     , supportedEvalBackend = [JL4]
-    , deonticPartyType = mPartyType
-    , deonticActionType = mActionType
     , returnType = returnTypeDisplay export.exportReturnType
     , returnSchema = mReturnSchema
-    , isDeontic = isDeontic
     }
 
 -- | Build Parameters from ExportedParam list.
@@ -479,21 +528,21 @@ exportToFunction declares implicitParams export =
 -- specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md; R8's schema surface). The
 -- schema describes presumption soft, the default; a @"presumption": "hard"@
 -- request must supply every input.
-parametersFromExport :: Map Text (Declare Resolved) -> [ExportedParam] -> Parameters
-parametersFromExport declares params =
+parametersFromExport :: Shape.ShapeEnv -> Map Text (Declare Resolved) -> [ExportedParam] -> Parameters
+parametersFromExport env declares params =
   MkParameters
-    { parameterMap = Map.fromList [(param.paramName, paramToParameter declares param) | param <- params]
+    { parameterMap = Map.fromList [(param.paramName, paramToParameter env param) | param <- params]
     -- With every module's declarations, as for the record fields below, so
     -- that an input typed with an imported synonym for a MAYBE is optional.
     , required = [param.paramName | param <- map (expandRequired declares) params, isRequiredInput param]
     }
 
 -- | Convert an ExportedParam to a Parameter.
-paramToParameter :: Map Text (Declare Resolved) -> ExportedParam -> Parameter
-paramToParameter declares param =
+paramToParameter :: Shape.ShapeEnv -> ExportedParam -> Parameter
+paramToParameter env param =
   let p0 = maybe
-              (Parameter "object" Nothing Nothing [] "" Nothing Nothing Nothing Nothing Nothing Nothing)
-              (typeToParameter declares Set.empty)
+              uncheckedParameter
+              (either (const uncheckedParameter) id . typeToParameter env)
               param.paramType
   in p0
     { parameterAlias = Nothing
@@ -518,17 +567,6 @@ toDecl fn =
       | (long, param) <- Map.toList fn.parameters.parameterMap
       , Just alias <- [param.parameterAlias]
       ]
-
--- | Extract party and action type names from a DEONTIC return type.
--- Given: DEONTIC Party `Contract Action` → Just ("Party", "Contract Action")
-extractDeonticTypeNames :: Type' Resolved -> Maybe (Text, Text)
-extractDeonticTypeNames ty@(TyApp _ _ [partyTy, actionTy])
-  | isDeonticType ty = Just (typeName partyTy, typeName actionTy)
-  where
-    typeName :: Type' Resolved -> Text
-    typeName (TyApp _ n _) = rawNameToText (rawName (getActual n))
-    typeName _ = "Unknown"
-extractDeonticTypeNames _ = Nothing
 
 -- | Extract display text from a Resolved name.
 resolvedText :: Resolved -> Text

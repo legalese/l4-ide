@@ -1,0 +1,17 @@
+IMPORT prelude
+IMPORT daydate
+IMPORT periods
+
+-- Deadlines written as calendar periods (Time Units U1), for `l4 export
+-- bpmn`: a period of days becomes a timer, a period of months does not.
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver
+
+GIVETH A DEONTIC Person Action
+`deliver within two days` MEANS
+  PARTY Seller MUST deliver WITHIN 2 days
+
+GIVETH A DEONTIC Person Action
+`deliver within a month` MEANS
+  PARTY Seller MUST deliver WITHIN 1 months

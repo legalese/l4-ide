@@ -1,0 +1,41 @@
+-- JSONDECODE of a DATETIME written as the text jl4-service answers a DATETIME
+-- with: the instant in UTC, a space and not a T before the time, and the word
+-- UTC after it (smucclaw/l4-ide#1085). It was refused ("Could not parse
+-- datetime string"), so what the service answered could not be fed back in as
+-- a fact. `l4 batch` writes a T and a Z instead, and that text is read too.
+IMPORT prelude
+
+TIMEZONE IS "Asia/Singapore"
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING DATETIME
+`decode` s MEANS JSONDECODE s
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING NUMBER
+`hour of` s MEANS
+  CONSIDER `decode` s
+    WHEN RIGHT w THEN RIGHT (TIME_HOUR (DATETIME_TIME w))
+    WHEN LEFT e THEN LEFT e
+
+-- The same instant in four forms, read in the document's timezone
+-- (Singapore is eight hours ahead of UTC): 10:30 UTC is 18:30 there.
+-- The second line is half a second later, in the same hour.
+#EVAL `hour of` "\"2026-01-31 10:30:00 UTC\""      -- RIGHT OF 18
+#EVAL `hour of` "\"2026-01-31 10:30:00.5 UTC\""    -- RIGHT OF 18
+#EVAL `hour of` "\"2026-01-31T10:30:00Z\""         -- RIGHT OF 18
+#EVAL `hour of` "\"2026-01-31T18:30:00+0800\""     -- RIGHT OF 18
+
+#ASSERT `decode` "\"2026-01-31 10:30:00 UTC\"" EQUALS `decode` "\"2026-01-31T10:30:00Z\""
+#ASSERT `decode` "\"2026-01-31 10:30:00 UTC\"" EQUALS `decode` "\"2026-01-31T18:30:00+0800\""
+
+-- The fraction of a second is read and is not dropped: the text with a
+-- fraction is the instant of the T form with the same fraction, and is not the
+-- whole second.
+#ASSERT `decode` "\"2026-01-31 10:30:00.5 UTC\"" EQUALS `decode` "\"2026-01-31T10:30:00.5Z\""
+#ASSERT NOT (`decode` "\"2026-01-31 10:30:00.5 UTC\"" EQUALS `decode` "\"2026-01-31 10:30:00 UTC\"")
+
+-- A zone name in brackets may follow it, as it may follow a Z: the name, and
+-- not the document's timezone, fixes the local hour (10:30 UTC is 04:30 in
+-- Chicago in January).
+#ASSERT `hour of` "\"2026-01-31 10:30:00 UTC[America/Chicago]\"" EQUALS RIGHT 4

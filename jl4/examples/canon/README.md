@@ -3,7 +3,8 @@
 **Do not edit anything in this directory.** It is a verbatim copy of blessed directories in
 [`legalese/canon`](https://github.com/legalese/canon), taken at the SHA pinned in
 [`etc/canon-pin.json`](../../../etc/canon-pin.json). Edits made here are lost the next time
-anyone runs `--pull`, and CI fails before that on the first PR that touches them.
+anyone runs `--pull`, and CI fails before that on the first PR that edits a source file here or adds
+or deletes any file (a golden that merely differs is reported and does not fail it: see below).
 
 To change one of these files: **edit it in canon, then bump the pin.**
 
@@ -22,8 +23,9 @@ output-changing compiler PR re-bless goldens in a second repository before it ca
 makes every local developer carry a checkout path (spec §5).
 
 A checked-in copy of another repository's files is duplication. The pin plus the `Canon Mirror`
-CI job is what makes it **detected** duplication rather than the silent kind: the job fails the
-moment this tree and canon at the pin disagree.
+CI job is what makes it **detected** duplication rather than the silent kind: the job fails when a
+source file in this tree differs from canon at the pin or any file is missing or extra, and it
+reports a differing golden without failing.
 
 ## How the pin works
 

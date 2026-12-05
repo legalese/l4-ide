@@ -13,6 +13,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
 import L4.Prove.Lower (Obligation (..), Sort (..), proofSampleValues, sampleValues)
+import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
 import L4.Syntax (Expr (..), Lit (..))
 
@@ -27,6 +28,36 @@ spec = describe "L4.Prove.Smt" $ do
     -- nothing a quoted symbol cannot hold survives
     escaped `shouldSatisfy` all (Text.all (`notElem` ['|', '\\']))
 
+  -- A constructor's name is spelled for a simple symbol (so that its tester
+  -- can name it bare), and two names must never meet in one spelling: that
+  -- would make two constructors one symbol, a script 'duplicateDeclarations'
+  -- refuses. These are examples chosen to collide, not a property test.
+  it "spells a constructor's name in simple-symbol characters, injectively" $ do
+    let names = ["a b", "a_u20_b", "a_b", "a__b", "red", "red_2", "red 2", "caf\233", "x#2", "a|b", "_u", "u_"]
+        spelled = map simpleName names
+    length (nub spelled) `shouldBe` length names
+    simpleName "pale blue" `shouldBe` "pale_u20_blue"
+    simpleName "a_b" `shouldBe` "a__b"
+    simpleName "caf\233" `shouldBe` "caf_ue9_"
+    simpleName "red-light.2" `shouldBe` "red-light.2"
+    -- every spelling is simple, so every constructor symbol is written bare
+    map (\n -> bareIfSimple ("|l4C_" <> simpleName n <> "|")) names
+      `shouldBe` map (\n -> "l4C_" <> simpleName n) names
+    -- the numbering suffix of a second constructor of one name meets no name
+    (simpleName "red" <> "_2") `shouldSatisfy` (`notElem` spelled)
+
+  -- cvc5 1.1.2 refuses a quoted symbol as the index of `_ is` (measured
+  -- 2026-12-03); SMT-LIB makes `|c|` and `c` one symbol when `c` is simple.
+  it "writes a constructor's tester bare where the symbol is simple, and quoted where it is not" $ do
+    renderSExpr (constructorTester "|l4C_red|" (Atom "|l4_x|")) `shouldBe` "((_ is l4C_red) |l4_x|)"
+    bareIfSimple "|l4C_a__b|" `shouldBe` "l4C_a__b"
+    -- not simple symbols: a space, a shadowed name's suffix, a letter outside ASCII
+    bareIfSimple "|l4C_light red|" `shouldBe` "|l4C_light red|"
+    bareIfSimple "|l4C_red#2|" `shouldBe` "|l4C_red#2|"
+    bareIfSimple "|l4C_caf\233|" `shouldBe` "|l4C_caf\233|"
+    -- only a symbol with one of the lowering's `l4` prefixes: `as` is a reserved word
+    bareIfSimple "|as|" `shouldBe` "|as|"
+
   it "names a symbol a script declares twice, at top level or in one binder list" $ do
     let fun ps = SList [Atom "define-fun", Atom "|l4_f|", SList [ SList [Atom p, Atom "Real"] | p <- ps ], Atom "Real", Atom "0.0"]
         const' n = SList [Atom "declare-const", Atom n, Atom "Real"]
@@ -36,11 +67,56 @@ spec = describe "L4.Prove.Smt" $ do
 
   -- Audit of #784: the unsat-side spot check sampled 0 and +-1 only, all
   -- whole, so an encoding defect behind an ISINTEGER guard passed it.
-  it "samples fractions for the proof check, and keeps the Catala candidates whole" $ do
+  it "samples zero and a half, then the numbers a rule writes, then the other fractions and the whole numbers beside them, and keeps the Catala candidates whole" $ do
     let ob = Obligation [] [] Map.empty Nothing [0, 10] Set.empty
         nums xs = [ r | Lit _ (NumericLit _ r) <- xs ]
         proofNums = nums (proofSampleValues ob SReal)
     proofNums `shouldSatisfy` (\ns -> all (`elem` ns) [1 / 2, -1 / 2, 21 / 2, 19 / 2, 5, 0, 10, 9, 11, -1, 1])
-    -- fractions first, so a capped product keeps them
-    take 9 proofNums `shouldBe` [1 / 2, -1 / 2, 1 / 3, -1 / 3, 1 / 7, -1 / 7, 10 + 1 / 2, 10 - 1 / 2, 5]
+    -- zero and a half first, so a capped product keeps them, then the numbers written
+    take 9 proofNums `shouldBe` [0, 1 / 2, 10, -1 / 2, 1 / 3, -1 / 3, 1 / 7, -1 / 7, -1]
+    drop 9 proofNums `shouldBe` [1, 9, 11, 21 / 2, 19 / 2, 5]
+    -- the order is 'numberOrder' of the numbers written, whatever their count
+    -- (its guarantees are tested in ProveSampleSpec)
+    let many = Obligation [] [] Map.empty Nothing (map fromInteger [1000, 2000 .. 70000]) Set.empty
+    nums (proofSampleValues many SReal) `shouldBe` numberOrder (map fromInteger [1000, 2000 .. 70000])
+    take 5 (nums (proofSampleValues many SReal)) `shouldBe` [0, 1 / 2, 1000, 70000, 35000]
     nums (sampleValues ob SReal) `shouldBe` [0, -1, 1, 10, 9, 11]
+
+  -- smucclaw/l4-ide#1098: cvc5's model values are read by the reader z3's are.
+  -- A negative fraction may come as `(/ (- 1) 3)` or as `(- (/ 1 3))`, and a
+  -- whole number with or without a decimal point; each must read as the same
+  -- rational.
+  it "reads a Real model value in each spelling a solver may print" $ do
+    let readOne t = case parseSExprs t of
+          Right [e] -> readRational e
+          _ -> Nothing
+    readOne "(/ 4 3)" `shouldBe` Just (4 / 3)
+    readOne "(/ 4.0 3.0)" `shouldBe` Just (4 / 3)
+    readOne "(/ (- 1) 3)" `shouldBe` Just (-1 / 3)
+    readOne "(- (/ 1 3))" `shouldBe` Just (-1 / 3)
+    readOne "(- (/ 1.0 3.0))" `shouldBe` Just (-1 / 3)
+    readOne "(- 5.0)" `shouldBe` Just (-5)
+    readOne "(- 5)" `shouldBe` Just (-5)
+    readOne "7" `shouldBe` Just 7
+    readOne "7.0" `shouldBe` Just 7
+    readOne "0.25" `shouldBe` Just (1 / 4)
+    -- an algebraic number is not a rational, and is not guessed at
+    readOne "(root-obj (+ (^ x 2) (- 2)) 2)" `shouldBe` Nothing
+
+  -- A solver's output after `unsat` is an error for the script's get-value,
+  -- which the reader need not understand: the answer is the first expression.
+  it "reads the expressions before the first one it cannot parse, and says why it stopped" $ do
+    parseSExprsPrefix "unsat\n(error \"cannot get a value\")\n"
+      `shouldBe` ([Atom "unsat", SList [Atom "error", Atom "\"cannot get a value\""]], Nothing)
+    case parseSExprsPrefix "unsat\n(error \"cut off" of
+      ([Atom "unsat"], Just _) -> pure ()
+      other -> expectationFailure ("expected [unsat] and a reason, got " <> show other)
+    case parseSExprsPrefix ")" of
+      ([], Just _) -> pure ()
+      other -> expectationFailure ("expected nothing and a reason, got " <> show other)
+    -- parseSExprs reads the whole output, so it fails where the prefix stops
+    parseSExprs "unsat\n(error \"cut off" `shouldSatisfy` either (const True) (const False)
+    parseSExprs "sat\n((l4_x (/ (- 1) 3)) (|l4.goal| false))"
+      `shouldBe` Right [ Atom "sat"
+                       , SList [ SList [Atom "l4_x", SList [Atom "/", SList [Atom "-", Atom "1"], Atom "3"]]
+                               , SList [Atom "|l4.goal|", Atom "false"] ] ]

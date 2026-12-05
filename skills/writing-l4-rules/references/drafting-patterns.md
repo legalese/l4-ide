@@ -629,6 +629,102 @@ imports is not a collision, so it is deliberately not searched for. The run prin
 in canon, `is the natural father` wanted a name already taken by a test fixture, and the resolution
 was to rename the fixture first.
 
+### Field opening: drop the `f's` as well (experimental, target `unstable` only)
+
+**What it is.** Inside a rule whose input is a record, the record's fields can be read by their bare names.
+With `` GIVEN f IS A `Theft in Dwelling Facts` ``, a bare `building` means `f's building`.
+The checker rewrites the bare name to the spelled-out read before anything else looks at it, so every check, evaluation and export sees the same rule.
+The user documentation is `doc/reference/syntax/field-opening.md` (ruling R5; it landed on `unstable` in #403 on 2026-09-16).
+
+**Why an isomorphic encoding wants it.** The genitive above already supplies the verb, and field opening removes the genitive itself.
+In inert style, the operative atoms between the quoted fragments then read as the statute's own words.
+Penal Code s 380 reads "in any building, tent or vessel, which building, tent or vessel is used as a human dwelling, or for the custody of property".
+Spelled out, as the encoding in commons writes it today:
+
+```l4
+DECIDE `offence under s 380` f IF
+        "Whoever"
+   ...  `commits theft` (f's theft)
+   ...  "in any"
+   ...  (    f's building
+        ..   f's tent
+        OR   f's vessel )
+   ...  ", which building, tent or vessel is used"
+   ...  (    f's `as a human dwelling`
+        OR   f's `for the custody of property` )
+```
+
+With field opening:
+
+```l4
+DECIDE `offence under s 380` f IF
+        "Whoever"
+   ...  `commits theft` theft
+   ...  "in any"
+   ...  (    building
+        ..   tent
+        OR   vessel )
+   ...  ", which building, tent or vessel is used"
+   ...  (    `as a human dwelling`
+        OR   `for the custody of property` )
+```
+
+Measured 2026-10-12 on an `l4` built from `unstable`, on that encoding in commons (`subjects/sg/penal-code-1871/encodings/legalese/theft-378-379.l4`), with only this rule rewritten: the file's own assertions and the charge sheet that imports it run identically.
+A deliberate slip in the rewritten rule (`tent` where it says `building`) makes four of the file's assertions fail, so the comparison could have failed.
+The rewrite is a measurement on a copy, not a change to make in commons, whose encoding states no target (so by step 0 it is `main`).
+Field opening does work inside the `...` and `..` chains of inert style: the inert elements, which the reference page says do not open, are the quoted strings, and the atoms between them are ordinary expressions (`doc/concepts/language-design/linguistic-syntax.md`, "Inert Elements").
+**So strongly consider it when an encoding aims at isomorphism in inert style and its target is `unstable`**, subject to the gate below.
+Generated output (the printer, the exports and the documents) still shows the spelled-out `f's building`; the gain is in the source that a reviewer reads beside the statute.
+
+**The gate: the target, not the binary.** Field opening is on `unstable` and not on `main`: on `main` a rule that reads a field bare in a comparison is rejected (`dialects.md`, probe 41, measured on `main` build 98 on 2026-10-19; build 112 still rejects it: its "Build 98 to build 112" section lists the probes build 112 now passes, and 41 is not one), and running an `unstable` binary does not change what `main` reads.
+Step 0 of `writing-l4-rules` and step 0 of `encoding-a-subject` ("Know the target, and do not confuse it with the binary") say the target is `main` unless the brief says `unstable`.
+So **use field opening only in an encoding whose target is `unstable`** (target `unstable`, as `REFUSE` is); in any other encoding keep the `f's`.
+Meng's call of 2026-10-12, in the original commit of this section, was to gate it by the `l4` binary until the `main`..`unstable` fixes land on `main`.
+Reading that gate as step 0's target rule is decided by Claude 2026-12-02, pending Meng's review.
+Which binaries read it (to diagnose an error, not to decide whether to use it):
+
+- Prerelease binaries on `legalese/prereleases` have it from `unstable-20260926-c76e6b0` onwards.
+- The VS Code extension and its bundled `l4` and `jl4-lsp` are cut from `main` and do not have it.
+  There, a file that uses it fails to check, and no message mentions field opening: a bare field name is read as whatever else it names, usually the field's selector function.
+  Which message you get depends on where the bare name sits.
+  With the `l4` bundled in extension 1.6.90 (measured 2026-10-12), the five-line probe below fails with "The type of this definition must match its type signature", and a small inert-style rule written this way gave six errors.
+  A bare field in an `AT LEAST` or `>=` comparison gives "There are multiple definitions for the identifier `__GEQ__`" (`__LT__` for `LESS THAN`) on `main` build 98 (measured 2026-10-19, `dialects.md`, probe 41).
+- `l4 --version` names the build: `dev` for a build made from a working tree, and `<release> (<branch>, <commit>, <date>)` for a release build.
+  The flag came with legalese/l4-ide#686, merged on 2026-10-14 (and on `main` the next day); an older binary rejects it.
+  A `dev` build says nothing about field opening, so test the binary itself.
+  This file checks cleanly only on an `l4` that has field opening:
+
+```l4
+DECLARE Probe HAS answer IS A NUMBER
+
+GIVEN p IS A Probe
+GIVETH A NUMBER
+`read bare` p MEANS answer
+```
+
+A module whose target is `unstable` will not check in the VS Code extension or on a `main` build; that is what the target means, as for every `unstable`-only construct.
+Where the target is `main`, keep the `f's` until field opening reaches `main`.
+
+**Where it does not open, loud cases first.**
+
+- Two record inputs whose records share a field name: a bare read of that name is an error naming both, and the fix is to write the one you mean.
+- An input with no written type, a type synonym for a record, a `LIST` or `MAYBE` input, and a lambda's inputs do not open.
+  A bare name there falls back to whatever else it names, usually the field's selector function, which is then a type error.
+- In an `#EVAL` or `#ASSERT` a bare field name is the selector, which evaluates to a function, not to a section input's field.
+- A field that outranks a top-level definition or constructor of the same name draws a warning naming both.
+- **Silent:** a field opened from the rule's own input beats a same-named section input, and a same-named field opened from a section input, with no message.
+  Before relying on a bare name in a rule that sits under a section `GIVEN`, check that the section declares nothing of the same name.
+- **Silent, and a wrong answer:** in a regulative (`PARTY … MUST …`), a bare field name in an action's argument, as in `MUST Pay Borrower principal`, does not open.
+  It matches whatever is paid, by design (`jl4/examples/ok/regulative-reference-selector-wildcard.l4`: a name that resolves only to a record selector binds a fresh name): with `principal` a field of the rule's input `loan` and a `principal` of 100, `l4 check` says nothing and a `#TRACE` in which only 5 is paid comes out `FULFILLED`, while `(loan's principal)` keeps the obligation open.
+  Measured 2026-12-02 on an `l4` built from `unstable` at `ff8a24b01`.
+  In a `PROVIDED` guard, a bare field name that the action does not bind is an error: `check/ambiguous-identifier` under `>=`, `AT LEAST`, `<` or `>`, and `check/type-mismatch` under `=` or `EQUALS`.
+  If the action's argument binds the same name, as in `MUST Pay Borrower principal PROVIDED principal >= 50`, the guard reads the amount paid, with no message: paying 60 against a `principal` of 100 and paying 60 against a `principal` of 10 both come out `FULFILLED`.
+  Write `(loan's principal)` in a regulative; the body of an `EVENT` does not open either (the reference page says so; not measured here).
+- **Silent, and a wrong answer:** a `WHERE` or `LET` local, or a plain definition in a nearer section, named like the section's input captures the opened field.
+  The rule stops reading the section's input and answers from the other definition: with `applicant MEANS Person WITH bankrupt IS TRUE` in the `WHERE` of a rule whose body is `NOT bankrupt`, and `applicant` a section `GIVEN`, `#EVAL` gives `FALSE`, and `l4 check` exits 0 with no diagnostic (smucclaw/l4-ide#982, open).
+  Measured 2026-12-02 on an `l4` built from `unstable` at `ff8a24b01`, on both repros of that issue (the `WHERE` local and the definition in a nearer section): exit 0, no warning, `FALSE`.
+  Do not name a local, or a definition in a nearer section, after a section input whose fields you open bare.
+
 ### Spell the last connective — `..` … `OR`, and `...` … `AND`
 
 **Ruling (Meng, 2026-08-06).** In a chain, **every rung but the last takes the sugar; the last takes
@@ -772,6 +868,152 @@ the definition, which the corpus does not encode at all.
 
 **Test:** if the source defines the span, it is one atom regardless of how many `or`s are inside it. If the
 source merely runs disjuncts together without defining them, decompose.
+
+### Split every list inside a phrase — one leaf for each alternative
+
+**Asked for by Meng, 2026-12-04**, reading an encoding of a harassment offence whose inputs carried the Act's lists inside their names: split the disjunctions, in inert style, put the facts in a record, and let a leaf read as `accused's intent's harassment`.
+This is the resolution to write new encodings at, and it goes further than the ruling above, which is about a long name hiding four unnumbered disjuncts: this one is about every list, including a list of adjectives, nouns, mental states or harms inside a single phrase.
+Splitting the disjunctions in inert style, the record and the path reading are Meng's requests; the rest of this section, including the shared types, the aliases, the treatment of "and" lists, the readings, the tests, the failures and the search, is decided by Claude 2026-12-04, pending Meng's review.
+Some examples earlier on this page keep a list inside one name (`` `the landlord's spouse, civil partner or cohabitant` ``); they quote a corpus as committed, at the coarser resolution.
+
+The source, a by-law invented for this page:
+
+> A person must not, with intent to cause another person alarm or distress, —
+> (a) use threatening, abusive or insulting words or behaviour; or
+> (b) send any threatening, abusive or insulting message,
+> and as a result cause any person alarm or distress.
+
+The coarse form, which checks, passes its tests and hides every list:
+
+```l4
+GIVEN `intended to cause alarm or distress`                       IS A BOOLEAN
+      `used threatening, abusive or insulting words or behaviour` IS A BOOLEAN
+      `sent a threatening, abusive or insulting message`          IS A BOOLEAN
+      `caused alarm or distress`                                  IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `offence, coarse` IF
+        `intended to cause alarm or distress`
+    AND (    `used threatening, abusive or insulting words or behaviour`
+         OR  `sent a threatening, abusive or insulting message` )
+    AND `caused alarm or distress`
+```
+
+The split form:
+
+```l4
+DECLARE Harm HAS
+    alarm    IS A BOOLEAN
+    distress IS A BOOLEAN
+
+-- One type, because the by-law uses the same three qualities twice.
+DECLARE Quality HAS
+    threatening IS A BOOLEAN
+    abusive     IS A BOOLEAN
+    insulting   IS A BOOLEAN
+
+DECLARE Accused HAS
+    intent           IS A Harm
+    conduct          IS A Quality
+    words            IS A BOOLEAN
+    behaviour        IS A BOOLEAN
+    message          IS A Quality
+    `sent a message` IS A BOOLEAN
+    effect           IS A Harm
+
+GIVEN accused IS AN Accused
+GIVETH A BOOLEAN
+DECIDE `offence under by-law 3` IF
+            "A person must not, with intent to cause another person"
+    ...     (    `accused's intent`'s alarm
+             OR  `accused's intent`'s distress )
+    ...     (       (       "(a) use"
+                        ... (    `accused's conduct`'s threatening
+                             ..  `accused's conduct`'s abusive
+                             OR  `accused's conduct`'s insulting )
+                        ... (    accused's words
+                             OR  accused's behaviour ) )
+             OR     (       "(b) send any"
+                        ... (    `accused's message`'s threatening
+                             ..  `accused's message`'s abusive
+                             OR  `accused's message`'s insulting )
+                        ... accused's `sent a message` ) )
+    ...     "and as a result cause any person"
+    AND     (    `accused's effect`'s alarm
+             OR  `accused's effect`'s distress )
+    WHERE
+        -- Each of these only names a part of the record, so that a box in the diagram reads as the whole path.
+        `accused's intent`  MEANS accused's intent
+        `accused's conduct` MEANS accused's conduct
+        `accused's message` MEANS accused's message
+        `accused's effect`  MEANS accused's effect
+```
+
+None of this needs `unstable`: the snippets in this section check, and their assertions pass, on `unstable-20261126-1be4053` and on `main` 1.6.113 and build 98 (run 2026-12-04).
+
+**How to build it.**
+
+1. **One leaf for each alternative the source lists**, unless the source defines the span. "alarm or distress" is two leaves, "threatening, abusive or insulting" is three, "words or behaviour" is two.
+2. **A list of qualities in front of a list of things is two groups joined by `...`.** Three qualities and two things make five leaves, not six combinations and not one sentence. The source puts no "and" between the qualities and the things, so that `...` is not a last connective to be spelled.
+3. **The source's punctuation picks the token.** Its commas become `..` (`...` in a list joined by "and"), and its final "or" or "and" is spelled `OR` or `AND` (see "Spell the last connective"). Not every "and" is a conjunction: one that joins groups into a bigger group ("residents of New York and New Jersey") is a union, and a list introduced by "includes" stays open (entries [2.8](source-patterns/02-conditions-and-logic.md#e2-8) and [2.7](source-patterns/02-conditions-and-logic.md#e2-7) of the phrasebook).
+   **Put brackets round every list.** `AND` binds tighter than `OR`, so `p .. q OR r ... w OR x` means `p OR q OR (r AND w) OR x`, with no message.
+4. **The words between the lists are inert strings**, copied from the source and joined with `...`. None of them repeats a leaf (see "Inert never shadows active").
+5. **When splitting makes the `GIVEN` list long, put the facts in a record** named for what they are about (`Accused`). A list the source uses twice gets one type (`Harm`, `Quality`).
+6. **Let the genitive read as the source reads.** `'s` chains from the left, so `accused's intent's alarm` is the `alarm` of the accused's `intent`. Name the fields as in "The genitive supplies the verb".
+7. **Name the inner records in a `WHERE`** so that a diagram box has no brackets. Drawn on `unstable-20261126-1be4053`, a box for the plain chain reads `(accused's intent)'s alarm`; with the alias it reads `accused's intent's alarm`. The effect of the alias on DMN, wizard and generated prose has not been measured.
+
+**What splitting changes. None of these produces an error.**
+
+- **Separate lists accept every combination.** The split form says an accused who intends alarm and causes only distress commits the offence. The coarse form allowed the same without showing it. If the by-law can be read the other way, write that reading beside the one you take and register the fork:
+
+  ```l4
+  GIVEN accused IS AN Accused
+  GIVETH A BOOLEAN
+  `caused a harm that was intended` MEANS
+          ( accused's intent's alarm    AND accused's effect's alarm )
+      OR  ( accused's intent's distress AND accused's effect's distress )
+
+  -- Intends alarm, uses abusive words, causes only distress: the two readings part here.
+  `facts 1` MEANS
+      Accused WITH
+          intent           IS Harm WITH alarm IS TRUE, distress IS FALSE
+          conduct          IS Quality WITH threatening IS FALSE, abusive IS TRUE, insulting IS FALSE
+          words            IS TRUE
+          behaviour        IS FALSE
+          message          IS Quality WITH threatening IS FALSE, abusive IS FALSE, insulting IS FALSE
+          `sent a message` IS FALSE
+          effect           IS Harm WITH alarm IS FALSE, distress IS TRUE
+
+  #ASSERT `offence under by-law 3` `facts 1`
+  #ASSERT NOT `caused a harm that was intended` `facts 1`
+  ```
+
+- **Lists joined by `AND` can be satisfied from different events.** One abusive remark and another person's distress on another day would answer `TRUE`. Say in the `@desc` and the notes that the facts are read for one act and one victim, or model the act and the victim.
+- **Which noun a quality reaches is a reading.** In "old men or women", does "old" reach the women? If both readings are open, write one and register the other.
+- **A negated list needs brackets.** Write `NOT (a OR b)`. On one line `main` reads `NOT a AND NOT b` as `NOT (a AND NOT b)` with no message, so it answers `TRUE` when only `b` holds (`dialects.md`; run 2026-12-04 on 1.6.113 and build 98). `unstable` refuses the line and asks for brackets.
+- **A noun left only inside a list of qualities is assumed to exist.** `` `sent a message` `` is its own leaf for that reason. If you leave such a noun out, say on the field that a `TRUE` quality implies it, and register that.
+- **Descriptions drift.** Reread every `@desc`, caption and finding after splitting: a sentence written for the coarse form often states the narrower reading ("caused that harm").
+
+**One failure that does announce itself:** a rule applied to a record literal written in brackets on the following line does not parse (`unexpected (`). Give each case a name, as `facts 1` does, and assert on the name.
+
+**Tests.**
+Keep the coarse form's assertions, with the same quotations and expected answers, restated over the record.
+For a list joined by "or", add for each member a case in which it is the only true member and the answer is `TRUE`, and one case in which no member is true and the answer is `FALSE`.
+For a list joined by "and", all members true gives `TRUE`, and each member false on its own gives `FALSE`.
+Under a `NOT` the expected answers swap.
+Make each leaf that belongs to no list false on its own, expecting `FALSE`.
+In every one of these cases, close the other routes to the same answer: while a list in paragraph (a) is under test, nothing in paragraph (b) may answer `TRUE`.
+Where two lists share a type, keep the other list true only through a member of a different name, and the member of the same name false; otherwise a leaf that reads the wrong list passes.
+If the coarse form still exists, also compare the two over every assignment: for the by-law above, with the coarse inputs computed from the record, they agree on all 8,192 assignments of its thirteen facts, and a deliberately wrong comparison fails (run 2026-12-04 on `unstable-20261126-1be4053` and `main` 1.6.113).
+
+**Finding what is left to split.** List the names that still hold a list, and give each a reason:
+
+```
+grep -o -h -E '`[^`]*`' module.l4 | sort -u | grep -i -E ' (or|and|nor) |and/or|, '
+```
+
+It reads names only, and it cannot see a list written with other words.
+A span the source defines stays whole (above), and so does a doublet that names one thing ("null and void").
+If you can describe a case in which one word applies and the other does not, split.
 
 ### Inert never shadows active — quote the label, not the sentence
 

@@ -15,7 +15,7 @@ import Test.Hspec
 import Application (app)
 import Backend.Api (FnLiteral (..), ResponseWithReason (..))
 import BundleStore (initStore)
-import ControlPlane (DeploymentStatusResponse (..), UpdateStatusResponse (..))
+import ControlPlane (DeploymentStatusResponse (..), UpdateStatusResponse (..), parseVersionCounts)
 import Logging (newLogger)
 import Options (Options (..))
 import Ledger.Store.Config (defaultLedgerStoreConfig)
@@ -24,8 +24,11 @@ import Types
 import Control.Concurrent (threadDelay)
 import Control.Concurrent.STM (newTVarIO)
 import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as Aeson.KeyMap
+import Data.Aeson.Types (Pair)
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.Map.Strict as Map
+import Data.Foldable (toList)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -78,6 +81,36 @@ GIVETH A BOOLEAN
 DECIDE compute_qualifies IF walks >= 1 AND eats AND drinks
 |]
 
+-- | The #1072 sequence: the same rule published three ways. @b@ is a required
+-- input; then it takes a default (a compatible change, nothing to report);
+-- then the default changes from 0 to 1 (U2 option B: applied and reported).
+smallerRequiredSrc, smallerDefault0Src, smallerDefault1Src :: Text
+smallerRequiredSrc = smallerSrc "b IS A NUMBER"
+smallerDefault0Src = smallerSrc "b IS A NUMBER TYPICALLY 0"
+smallerDefault1Src = smallerSrc "b IS A NUMBER TYPICALLY 1"
+
+smallerSrc :: Text -> Text
+smallerSrc bDecl = [i|
+@export default the smaller of two numbers
+GIVEN a IS A NUMBER
+      #{bDecl}
+GIVETH A NUMBER
+DECIDE smaller IS IF a < b THEN a ELSE b
+|]
+
+-- | The base of a changed default beside a real break: 'smallerDefault1Src'
+-- changes @b@'s default from 0 to 1 and drops the required input @z@ this one
+-- has.
+smallerDefault0WithZSrc :: Text
+smallerDefault0WithZSrc = [i|
+@export default the smaller of two numbers
+GIVEN a IS A NUMBER
+      b IS A NUMBER TYPICALLY 0
+      z IS A NUMBER
+GIVETH A NUMBER
+DECIDE smaller IS IF a < b THEN a ELSE b
+|]
+
 -- | Does not parse — guarantees a compile failure.
 brokenSrc :: Text
 brokenSrc = [i|
@@ -86,6 +119,14 @@ GIVEN walks IS A BOOLEAN
 GIVETH A BOOLEAN
 DECIDE compute_qualifies IF walks AND AND
 |]
+
+-- | A module declaring @Outcome@ with the given constructors, one to a line,
+-- and one exported rule with the given inputs, result and body.
+outcomeSrc :: [Text] -> Text -> Text -> Text -> Text
+outcomeSrc ctors givens giveth body = Text.unlines $
+  [ "DECLARE Outcome IS ONE OF" ]
+    <> [ "  " <> c | c <- ctors ]
+    <> [ "", "@export default decide", givens, giveth, body ]
 
 ------------------------------------------------------------------------
 -- Spec
@@ -182,6 +223,173 @@ spec = describe "PUT deployment compatibility guard (end-to-end)" do
       deploymentDescription baseUrl mgr "guard-desc"
         `shouldReturn` Just "Intended use: demo"
 
+  describe "a changed default (U2 option B: applied and reported, never blocked)" do
+    it "applies a PUT whose only change is a default, and reports it on the job" do
+      withService $ \baseUrl mgr -> do
+        deployApplied baseUrl mgr "guard-default" Nothing smallerRequiredSrc
+
+        -- v2: the required input takes a default. Compatible, and nothing to
+        -- report: a default present on one side only is not a change.
+        r2 <- deployPut baseUrl mgr "guard-default" Nothing smallerDefault0Src
+        statusCode' r2 `shouldBe` 202
+        (st2, notices2) <- putJob baseUrl mgr "guard-default" =<< mustUpdateId r2
+        st2 `shouldBe` "applied"
+        notices2 `shouldBe` []
+
+        -- v3: the default changes from 0 to 1. Applied, with the notice.
+        r3 <- deployPut baseUrl mgr "guard-default" Nothing smallerDefault1Src
+        statusCode' r3 `shouldBe` 202
+        uid3 <- mustUpdateId r3
+        (st3, notices3) <- putJob baseUrl mgr "guard-default" uid3
+        st3 `shouldBe` "applied"
+        notices3 `shouldBe`
+          [DefaultChange "smaller" "b" (Aeson.Number 0) (Aeson.Number 1)]
+
+        -- the poll itself answers 200 and carries the same list, as JSON
+        (code, body) <- jobBody baseUrl mgr "guard-default" uid3
+        code `shouldBe` 200
+        lookupNotices body `shouldBe`
+          Just [Aeson.object
+            [ "kind" Aeson..= ("default-changed" :: Text)
+            , "function" Aeson..= ("smaller" :: Text)
+            , "input" Aeson..= ("b" :: Text)
+            , "old" Aeson..= (0 :: Int)
+            , "new" Aeson..= (1 :: Int)
+            ]]
+
+        -- the live version is the new one: a request that leaves b out now
+        -- takes 1, not 0
+        smallerOf baseUrl mgr "guard-default" [] 5 `shouldReturnResult` FnLitInt 1
+
+        -- and the BREAKING counter did not move (MAJOR.BREAKING.RUNNING)
+        mVersion <- deploymentVersionOf baseUrl mgr "guard-default"
+        fmap (fst . parseVersionCounts) mVersion `shouldBe` Just 0
+
+    it "still rejects a real break in the same upload, and lists the default too" do
+      withService $ \baseUrl mgr -> do
+        deployApplied baseUrl mgr "guard-default-break" Nothing smallerDefault0WithZSrc
+
+        r <- deployPut baseUrl mgr "guard-default-break" Nothing smallerDefault1Src
+        statusCode' r `shouldBe` 202
+        uid <- mustUpdateId r
+        (st, notices) <- putJob baseUrl mgr "guard-default-break" uid
+        st `shouldBe` "rejected"
+        notices `shouldBe`
+          [DefaultChange "smaller" "b" (Aeson.Number 0) (Aeson.Number 1)]
+        (_, mErr) <- jobOnce baseUrl mgr "guard-default-break" uid
+        fromMaybe "" mErr `shouldSatisfy` Text.isInfixOf "smaller parameter z removed"
+
+        -- nothing was applied: the old default still serves
+        smallerOf baseUrl mgr "guard-default-break" ["z" Aeson..= (9 :: Int)] 5 `shouldReturnResult` FnLitInt 0
+
+    -- The ungated POST that overwrites a deployment (the sidebar's "Deploy
+    -- Anyway", `l4 redeploy --force`) reports too; a brand-new one has no
+    -- previous interface to compare with.
+    it "reports a changed default on an overwriting POST, and none on a new deployment" do
+      withService $ \baseUrl mgr -> do
+        r1 <- deployPost baseUrl mgr "guard-default-post" Nothing smallerDefault0Src
+        (st1, notices1) <- putJob baseUrl mgr "guard-default-post" =<< mustUpdateId r1
+        (st1, notices1) `shouldBe` ("applied", [])
+        r2 <- deployPost baseUrl mgr "guard-default-post" Nothing smallerDefault1Src
+        statusCode' r2 `shouldBe` 202
+        (st2, notices2) <- putJob baseUrl mgr "guard-default-post" =<< mustUpdateId r2
+        st2 `shouldBe` "applied"
+        notices2 `shouldBe`
+          [DefaultChange "smaller" "b" (Aeson.Number 0) (Aeson.Number 1)]
+
+    -- A record held in a list: the input's path spells the list element [], as
+    -- the breaking messages do (and as the deploy sidebar does).
+    it "reports a changed default of a record in a list at a path with [] for the element" do
+      let jobsSrc n = Text.unlines
+            [ "DECLARE Job HAS"
+            , "  retries IS A NUMBER TYPICALLY " <> n
+            , "  label IS A STRING"
+            , ""
+            , "@export default the total of the jobs"
+            , "GIVEN jobs IS A LIST OF Job"
+            , "GIVETH A NUMBER"
+            , "DECIDE total IS 0"
+            ]
+      withService $ \baseUrl mgr -> do
+        deployApplied baseUrl mgr "guard-default-list" Nothing (jobsSrc "3")
+        r <- deployPut baseUrl mgr "guard-default-list" Nothing (jobsSrc "5")
+        (st, notices) <- putJob baseUrl mgr "guard-default-list" =<< mustUpdateId r
+        st `shouldBe` "applied"
+        notices `shouldBe`
+          [DefaultChange "total" "jobs[].retries" (Aeson.Number 3) (Aeson.Number 5)]
+
+    it "reports nothing on an upload that changes no default" do
+      withService $ \baseUrl mgr -> do
+        deployApplied baseUrl mgr "guard-default-same" Nothing smallerDefault1Src
+        r <- deployPut baseUrl mgr "guard-default-same" Nothing
+               (Text.replace "a < b" "a <= b" smallerDefault1Src)
+        uid <- mustUpdateId r
+        (st, notices) <- putJob baseUrl mgr "guard-default-same" uid
+        st `shouldBe` "applied"
+        notices `shouldBe` []
+
+  -- The constructors of a type's tagged object are compared as an enum's names
+  -- are (STOWAWAY carried to them, assumed, not ruled; review of #779,
+  -- 2026-11-19), here from the schemas the service builds from L4 itself.
+  describe "a type with a constructor that carries data" do
+    let outcome ctors = outcomeSrc ctors "GIVEN n IS A NUMBER" "GIVETH AN Outcome"
+          (if "Approved" `elem` ctors then "decision MEANS Approved" else "decision MEANS Referred \"late\"")
+        takesOutcome ctors = outcomeSrc ctors "GIVEN o IS AN Outcome" "GIVETH A NUMBER" "decision MEANS 1"
+        verdict deployId old new = withService $ \baseUrl mgr -> do
+          deployApplied baseUrl mgr deployId Nothing old
+          r <- deployPut baseUrl mgr deployId Nothing new
+          uid <- mustUpdateId r
+          pollJob baseUrl mgr deployId uid
+        approved = ["Approved", "Rejected"]
+        referred = approved <> ["Referred HAS reason IS A STRING"]
+        appealed = referred <> ["Appealed HAS court IS A STRING"]
+    it "rejects a result that gains its first constructor that carries data" do
+      (st, err) <- verdict "guard-outcome-first" (outcome approved) (outcome referred)
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf "decision return value may now return an object"
+    it "rejects a result that has one constructor that carries data and gains a second" do
+      (st, err) <- verdict "guard-outcome-second" (outcome referred) (outcome appealed)
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf "decision return value may now return new values Appealed"
+    it "rejects a result whose constructors all carry data and that gains one" do
+      (st, err) <- verdict "guard-outcome-tagged" (outcome (drop 2 referred)) (outcome (drop 2 appealed))
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf "decision return value may now return new values Appealed"
+    it "rejects an input that loses a constructor that carries data, and applies one that gains it" do
+      (st, err) <- verdict "guard-outcome-input-loses" (takesOutcome appealed) (takesOutcome referred)
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf "decision parameter o no longer accepts Appealed"
+      (st', _) <- verdict "guard-outcome-input-gains" (takesOutcome referred) (takesOutcome appealed)
+      st' `shouldBe` "applied"
+    it "applies an unchanged bundle" do
+      (st, _) <- verdict "guard-outcome-same" (outcome appealed) (outcome appealed)
+      st `shouldBe` "applied"
+
+  -- A type whose only constructor is named like it is a record, its fields
+  -- alone; given a second constructor, its form changes to an object keyed by
+  -- constructor, and the gate says so (review of #779, 2026-11-20).
+  describe "a type whose only constructor is named like it, given a second" do
+    let verdict deployId old new = withService $ \baseUrl mgr -> do
+          deployApplied baseUrl mgr deployId Nothing old
+          r <- deployPut baseUrl mgr deployId Nothing new
+          uid <- mustUpdateId r
+          pollJob baseUrl mgr deployId uid
+        single = ["Outcome HAS amount IS A NUMBER"]
+        two = single <> ["Appealed HAS court IS A STRING"]
+        takes ctors = outcomeSrc ctors "GIVEN o IS AN Outcome" "GIVETH A NUMBER" "decision MEANS 1"
+        gives ctors = outcomeSrc ctors "GIVEN n IS A NUMBER" "GIVETH AN Outcome" "decision MEANS Outcome n"
+        fieldsToKeyed = "form changed from an object of its fields (amount) to an object keyed by its constructor (Appealed, Outcome)"
+    it "rejects an input whose form changed, naming both forms" do
+      (st, err) <- verdict "guard-self-named-input" (takes single) (takes two)
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf ("decision parameter o " <> fieldsToKeyed)
+      fromMaybe "" err `shouldNotSatisfy` Text.isInfixOf "removed"
+    it "rejects a result whose form changed, naming both forms" do
+      (st, err) <- verdict "guard-self-named-result" (gives single) (gives two)
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf ("decision return value " <> fieldsToKeyed)
+      fromMaybe "" err `shouldNotSatisfy` Text.isInfixOf "no longer returned"
+
 ------------------------------------------------------------------------
 -- Harness
 ------------------------------------------------------------------------
@@ -189,6 +397,7 @@ spec = describe "PUT deployment compatibility guard (end-to-end)" do
 testOpts :: Options
 testOpts = Options
   { port = 0
+  , host = "127.0.0.1"
   , storePath = "/tmp/jl4-service-test-putguard"
   , serverName = Nothing
   , lazyLoad = False
@@ -305,6 +514,55 @@ jobOnce baseUrl mgr deployId uid = do
   case Aeson.decode (responseBody resp) :: Maybe UpdateStatusResponse of
     Just u  -> pure (u.usStatus, u.usError)
     Nothing -> pure ("undecodable", Nothing)
+
+-- | A terminal job's status and notices, polled.
+putJob :: String -> Manager -> Text -> Text -> IO (Text, [DefaultChange])
+putJob baseUrl mgr deployId uid = go (120 :: Int)
+ where
+  go 0 = pure ("timeout", [])
+  go n = do
+    (_, body) <- jobBody baseUrl mgr deployId uid
+    case Aeson.decode body :: Maybe UpdateStatusResponse of
+      Just u | u.usStatus == "applied" || u.usStatus == "rejected" ->
+        pure (u.usStatus, u.usNotices)
+      _ -> threadDelay 500_000 >> go (n - 1)
+
+-- | One poll of a job: the HTTP status and the raw JSON body.
+jobBody :: String -> Manager -> Text -> Text -> IO (Int, LBS.ByteString)
+jobBody baseUrl mgr deployId uid = do
+  req <- parseRequest
+    (baseUrl <> "/deployments/" <> Text.unpack deployId
+              <> "/updates/" <> Text.unpack uid)
+  resp <- httpLbs req mgr
+  pure (statusCode' resp, responseBody resp)
+
+-- | The @notices@ array of a job's JSON body, as written.
+lookupNotices :: LBS.ByteString -> Maybe [Aeson.Value]
+lookupNotices body = case Aeson.decode body of
+  Just (Aeson.Object o) | Just (Aeson.Array a) <- Aeson.KeyMap.lookup "notices" o -> Just (toList a)
+  _ -> Nothing
+
+-- | The deployment's @MAJOR.BREAKING.RUNNING@ version.
+deploymentVersionOf :: String -> Manager -> Text -> IO (Maybe Text)
+deploymentVersionOf baseUrl mgr deployId = do
+  req <- parseRequest (baseUrl <> "/deployments/" <> Text.unpack deployId)
+  resp <- httpLbs req mgr
+  pure $ case Aeson.decode (responseBody resp) :: Maybe DeploymentStatusResponse of
+    Just s -> (\m -> m.metaDeploymentVersion) <$> s.dsMetadata
+    Nothing -> Nothing
+
+-- | Evaluate @smaller@ with @a@ given, and @extra@ beside it: @b@ takes its
+-- default.
+smallerOf :: String -> Manager -> Text -> [Pair] -> Int -> IO (Response LBS.ByteString)
+smallerOf baseUrl mgr deployId extra a = do
+  req0 <- parseRequest
+    (baseUrl <> "/deployments/" <> Text.unpack deployId <> "/functions/smaller/evaluation")
+  let body = Aeson.object ["arguments" Aeson..= Aeson.object (("a" Aeson..= a) : extra)]
+  httpLbs req0
+    { method = "POST"
+    , requestBody = RequestBodyLBS (Aeson.encode body)
+    , requestHeaders = [("Content-Type", "application/json")]
+    } mgr
 
 -- | Poll a job until it reaches a terminal status (applied/rejected).
 pollJob :: String -> Manager -> Text -> Text -> IO (Text, Maybe Text)

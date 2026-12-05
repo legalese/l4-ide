@@ -52,7 +52,9 @@ module L4.StateGraph
   , Quantifier(..)
   , JoinLabel(..)
   , JoinLabelKind(..)
+  , CalendarPeriod(..)
   , memberDeadline
+  , memberDeadlinePeriod
   , thresholdText
     -- * Extraction
   , extractStateGraph
@@ -67,11 +69,13 @@ import qualified Base.Map as Map
 import qualified Base.Text as Text
 import Control.Applicative ((<|>))
 import qualified Control.Monad.State.Strict as St
+import Data.Ratio (denominator, numerator)
 
 import L4.Annotation (HasSrcRange (..))
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Syntax
   ( Expr(..)
+  , Lit(..)
   , Filter(..)
   , Resolved
   , Module(..)
@@ -87,7 +91,7 @@ import L4.Syntax
   , DeonticModal(..)
   , Pattern(..)
   , AppForm(..)
-  , Unique
+  , Unique (..)
   , unqualifiedNameToText
   , getOriginal
   , getUnique
@@ -245,6 +249,36 @@ data TransitionLabel = TransitionLabel
     -- performance; 'transType' says which outcome an edge is. A junction's
     -- branch edge has no obligation behind it and leaves this 'Nothing', as
     -- does a hand-built fixture.
+  , labelDeadlinePeriod :: Maybe CalendarPeriod
+    -- ^ Time Units U1: when 'labelDeadline' is an unanchored @WITHIN@ whose
+    -- duration is a calendar period written as one of the period words, the
+    -- word as written, the unit it counts, the module that defines it and
+    -- its count. Set beside the text,
+    -- never instead of it, and only from the same 'Deadline' the text was
+    -- printed from ('calendarPeriodOf'). Whether the defining module is the
+    -- @periods@ library is the consumer's call, because the URI that names a
+    -- library differs between the CLI and the API ('L4.Cycles.libraryFile',
+    -- 'L4.Cycles.apiLibraryFile'): see 'L4.Bpmn.Lower.boundaryTrigger'.
+  } deriving (Eq, Show)
+
+-- | A deadline written as a calendar period (Time Units U1): @WITHIN 2 days@,
+-- read off the syntax, not off the label text, so that a module's own
+-- @days@ function, whatever it counts, is never mistaken for the library's
+-- on the strength of its spelling: 'periodModule' says where it was defined.
+data CalendarPeriod = MkCalendarPeriod
+  { periodWord   :: Text
+    -- ^ the period word as written, without the slot its count fills:
+    -- @days@ or @day@, and so on
+  , periodUnit   :: Text
+    -- ^ the unit it counts, always plural: @days@, @weeks@, @months@ or
+    -- @years@. Exporters match this, never 'periodWord', so that the
+    -- singular and the plural, which mean the same with any count (card PW,
+    -- 2026-12-04), are drawn alike
+  , periodModule :: NormalizedUri
+    -- ^ the module that defines it
+  , periodCount  :: Maybe Integer
+    -- ^ its count, when that is a whole number written out; 'Nothing' for
+    -- an input, a computed count or a fraction
   } deriving (Eq, Show)
 
 -- | One conjunct of a 'BranchGuard': the condition as the reader sees it, plus
@@ -365,6 +399,57 @@ data JoinLabelKind
 memberDeadline :: TransitionLabel -> Maybe Text
 memberDeadline l =
   l.labelDeadline <|> (l.labelQuantifier >>= (.quantJoin) >>= (.joinDeadline))
+
+-- | The calendar period of the edge 'memberDeadline' names, when it is one.
+-- That is only ever the act's own @WITHIN@: a join line's takes a NUMBER
+-- only ('L4.TypeCheck.checkDeadline'), so when 'memberDeadline' falls back to
+-- the join's edge there is no period to give. It follows the TEXT's choice,
+-- so the two always describe the same edge.
+memberDeadlinePeriod :: TransitionLabel -> Maybe CalendarPeriod
+memberDeadlinePeriod l = case l.labelDeadline of
+  Just _  -> l.labelDeadlinePeriod
+  Nothing -> Nothing
+
+-- | A closing edge that is an unanchored @WITHIN@ applying one of the period
+-- words (@days@, @weeks@, @months@, @years@, or their singulars) to one argument, read off the
+-- syntax (Time Units U1). An anchored @WITHIN … OF …@ is left out: the BPMN
+-- lowering resolves no anchor, and says so on its own. A @BEFORE@ is a date,
+-- not a period. Any other duration, a period built some other way among
+-- them, is 'Nothing', and its consumer treats it as the text it prints as.
+--
+-- The word is read from the original name the call resolved to. The library
+-- writes each word after its count (@n \`days\` MEANS …@), so that name is
+-- the word's mixfix pattern, @_ days@ ('L4.Mixfix.canonicalMixfixName'),
+-- however the call is spelled: measured 2026-12-04 for @2 days@ and
+-- @(days OF 2)@. Matching the plain word missed every period. Unbracketed,
+-- @WITHIN days OF 2@ is the anchored form, @days@ counted OF the instant 2,
+-- which the checker refuses ('L4.TypeCheck.checkAnchor').
+calendarPeriodOf :: Deadline Resolved -> Maybe CalendarPeriod
+calendarPeriodOf = \ case
+  MkDeadline _ (App _ f [count]) Nothing
+    | Just word <- Text.stripPrefix "_ " (unqualifiedNameToText (getOriginal f))
+    , Just unit <- lookup word periodWords ->
+        Just MkCalendarPeriod
+          { periodWord   = word
+          , periodUnit   = unit
+          , periodModule = (getUnique f).moduleUri
+          , periodCount  = wholeCount count
+          }
+  _ -> Nothing
+ where
+  -- Each word of the periods library, singular or plural, and the unit it
+  -- counts. The singular is the library's alias for the plural
+  -- (@n \`day\` MEANS n \`days\`@), so the call resolves to its own name,
+  -- @_ day@, and must be listed here too, or it gets no timer and a note that
+  -- blames its unit; so
+  -- must @calendar days@ and @calendar day@, the aliases of @days@ (card
+  -- PW2, 2026-12-04).
+  periodWords =
+    [ (w, plural) | plural <- ["days", "weeks", "months", "years"], w <- [plural, Text.dropEnd 1 plural] ]
+      <> [("calendar days", "days"), ("calendar day", "days")]
+  wholeCount = \ case
+    Lit _ (NumericLit _ r) | denominator r == 1, r >= 0 -> Just (numerator r)
+    _ -> Nothing
 
 -- | A threshold as the source spells it.
 --
@@ -998,6 +1083,7 @@ fanLabel mGuard = TransitionLabel
   , labelBranch   = mGuard
   , labelQuantifier = Nothing
   , labelSite     = Nothing
+  , labelDeadlinePeriod = Nothing
   }
 
 -- | Extract an obligation as a state transition.
@@ -1025,6 +1111,8 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
       -- The window's closing edge, spelled by 'windowText' so the node and
       -- this edge cannot drift apart.
       deadlineText = fmap windowText due
+      -- the same edge, when it is a calendar period (Time Units U1)
+      deadlinePeriod = due >>= calendarPeriodOf
       -- The opening edge (§5.1.2), as its source form; the BPMN lowering
       -- does not draw it and says so ('L4.Bpmn.Lower.openingFindings').
       openingText = fmap edgeText opens
@@ -1075,6 +1163,7 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
         , labelBranch   = Nothing
         , labelQuantifier = quantifier
         , labelSite     = site
+        , labelDeadlinePeriod = deadlinePeriod
         }
 
       -- The deadline that TAKES this arm, as against the one that bounds the
@@ -1147,6 +1236,8 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
         , labelBranch   = Nothing
         , labelQuantifier = Nothing
         , labelSite     = site
+        -- the period of the same edge 'armTrigger' printed, when it printed one
+        , labelDeadlinePeriod = armTrigger *> memberDeadlinePeriod label
         }
 
       defaultToBreach = do

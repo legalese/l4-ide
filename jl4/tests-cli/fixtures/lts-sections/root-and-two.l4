@@ -1,0 +1,27 @@
+-- A rule at the top level and two sections that each define a rule of its name,
+-- all three of one type. A `#TRACE `the duty` AT 0 WITH` before the first section:
+-- the language takes the top-level rule, the one with deadline 10, nearest wins.
+-- `--contract "the duty"` takes it too, as it does beside one section (ruled by
+-- Meng 2026-11-29, card S2 of Explore Deadline Rulings).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+DECLARE Actor2 IS ONE OF Carol
+DECLARE Act2 IS ONE OF deliver
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late"
+
+§ `First`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST ship WITHIN 20 LEST BREACH BY Alice BECAUSE "late"
+
+§ `Second`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 40 LEST BREACH BY Alice BECAUSE "late"
+
