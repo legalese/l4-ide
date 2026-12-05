@@ -115,9 +115,21 @@ The functions are reserved because FEEL looks a function's name up among the var
 **Values from a file you import.** `l4 export dmn` writes one DMN file and no DMN `<import>`, so a decision can read only what is in that file.
 A constant defined in a module you `IMPORT` is copied into the model as a decision of its own when nothing can change its value: a `MEANS` with no `GIVEN` whose body uses only fixed values, L4's built-in operators, functions of the prelude and `daydate` libraries, and other such constants.
 Each copy carries an advisory `D-IMPORTED` note, because the model now holds the value rather than a link to it: if the imported file changes, export again.
+
+One thing is refused outright: a model that would name an `ASSUME` declared in a file you import.
+A model declares inputs only for names declared in the file you export, so there would be nothing behind that name.
+`l4 export dmn` and `dmn-md` write nothing and exit 1, naming the `ASSUME`, the file it is in, and the definitions whose own text in the model would name it, with the name each writes where it is an `AKA` or a full name.
+To fix it, make the value an input of your file under a new name, and read that name in its place: declare a section `GIVEN`, or give each rule that reads it a `GIVEN`.
+A computed field of a record takes no `GIVEN` of its own, so for one use the section `GIVEN` or a new stored field of the record.
+If the value is a fixed number, text or truth value, you can instead replace the `ASSUME` in the imported file with a `MEANS`, which the export then copies.
+For an `ASSUME` that takes arguments, make the result of the call an input in the same way and read that in place of the call, or write the calculation there.
+Defining the function with `DECIDE` or `MEANS` in your file under a new name also exports; but where the fidelity report then shows `D-PARAM-AS-INPUT` for it, the model ignores the arguments you pass and reads the function's `GIVEN`s as inputs.
+(An `ASSUME` that only a function or a constant of the imported file reads is not refused this way: the call or the constant is written as L4 text, as follows.
+Nor is one the model never names, such as one read only by a `WHERE` binding that nothing uses, even where another definition in your file has a name of its own spelled the same.)
+
 Everything else read from an imported module is written as L4 text with a Blocking note, which, as the next section says, costs the whole file on both engines (with one exception given there):
 
-- a constant that reads an `ASSUME`, `RULES EFFECTIVE DATE`, or an `IS ONE OF` value the imported module declares, and an imported `ASSUME` read directly;
+- a constant that reads an `ASSUME`, `RULES EFFECTIVE DATE`, or an `IS ONE OF` value the imported module declares;
 - any constant from an imported file that has errors of its own or imports a file that has (`l4 check` on your file then reports `import/module-has-errors`), even a constant that reads nothing from the part with the error; the export still exits 0 on such a file, which is [smucclaw/l4-ide#1110](https://github.com/smucclaw/l4-ide/issues/1110);
 - any function of your own imported module, called or passed.
 
@@ -413,6 +425,59 @@ run**, as `121 marking(s) can reach completion ONLY by terminating`, and scoring
 correctly, because terminating is a legitimate way to finish. The defect it was describing went
 unnoticed for four days and was found by a reader, not by the gate. A number reported in a severity
 class nobody triages is not a check.
+
+## `TYPICALLY`: neither carries a default, and both say so
+
+[`TYPICALLY`](../reference/types/TYPICALLY.md) gives a name a default, the value to use when nothing
+supplies one. Neither notation has anywhere to put it, so each reports every default it could not
+carry, at lossy severity, instead of dropping it without a word.
+
+**DMN** (`D-TYPICALLY`, also in the `dmn-md` report). A DMN `inputData`, a business knowledge model
+parameter and a record's `itemComponent` have no default. What an evaluation that leaves one out gets
+is up to the engine. For a top-level input the two the export is checked against disagree: **Camunda 8
+reads `null`, and KIE reports a model error and skips every decision that needed it.** For a component
+of a record they agree, in the quieter direction: **both read `null`, and neither says a word**. A
+decision that multiplies the missing component answers `null`, and KIE reports that decision as
+succeeded (measured on the `defaults.l4` exhibit with the record's `timeout` left out, Camunda 8.7.6 and
+KIE 8.44.0.Final). Neither reads the default. Worse,
+a decision table over a missing input does not fail on Camunda: `null` matches no condition, so the
+table falls through to its `OTHERWISE` row, and answers confidently with a number the source never
+gave (measured on the `defaults.l4` exhibit: with `income` left out, Camunda answers band 1, where the
+default `TYPICALLY 50000` gives band 2). The export does not rewrite every read as
+`if x = null then d else x`, which would change what each decision says, and for a top-level input would not help KIE at all (it skips the decision before any expression runs).
+It reports one note per default: a rule's own `GIVEN`, a section `GIVEN`, an `ASSUME`, and every record
+field of every `DECLARE` (the model carries all of them whether a decision reads them or not), and the
+field of a sum type's constructor. For a sum type with more than one constructor DMN keeps the
+constructors' names and not their payload (`D-SUMTYPE`, blocking), so the field and its default are both
+gone, and the note says so. A default
+written in a file the module imports is reported too, when an emitted decision reads a field of an
+imported record, and the note says which module it is in. An imported `ASSUME` never gets that far: a
+model that would name one is refused, whether or not it has a default (see "Values from a file you
+import" above). Supply every input the model declares; do not rely on its omission to mean the
+default.
+
+**BPMN** (`P-TYPICALLY`). A process draws no data: a `PROVIDED` condition becomes an opaque
+`conditionExpression` (`F4`), which reads whatever the process instance holds, so an instance that never
+set the variable does not get the default. The note is raised for the drawn rule's own `GIVEN`s (they are
+the process's inputs), for the section `GIVEN`s and `ASSUME`s its body reads, and for every defaulted field
+of a record the process handles. "Reads" follows the call graph through every rule the body reaches, in
+this file or an imported one, and the note names the module when the default is written in an imported
+file. A record is "handled" when it, or the sum type whose constructor holds the field, is named in the
+signature of the drawn rule or of any rule it reaches, or in the type of an `ASSUME` it reads, or is the
+type of a field of one of those. A condition is opaque text, so nothing says that no condition reads a
+field of a record the rule handles, whether it names the field (``PROVIDED s's `in good standing` ``) or a
+helper takes the record apart; the note is raised for each defaulted field, read or not, and says what the
+process lost: an instance that holds an `s` without it does not get the default.
+
+The `GIVEN` of a rule the drawn one reaches, by `HENCE` or from a condition, is reported only when a call
+leaves that input to its default, which a named call may do; BPMN prints a call as it is written, so the
+default would otherwise be gone without a word. A call that supplies the argument does not rely on the
+default. What the process loses there is the argument itself, which BPMN has never drawn, and which has no
+note of its own (it is older than `TYPICALLY`). And a default on an input of an unrelated rule is not this
+process's loss.
+
+Neither note is `blocking` (the notations are not at fault for lacking a default), so
+`--fail-on=lossy` is the setting that makes a default you meant to carry stop a pipeline.
 
 ## When a decision can refuse
 

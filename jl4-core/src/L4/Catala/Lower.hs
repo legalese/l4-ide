@@ -67,6 +67,9 @@ import L4.Coverage.Rungs (cascadeArms, ladderAtoms, litConsiderArms, peelProviso
 import L4.Export
   ( ExportedFunction (..), ParsedDesc (..), getExportedFunctions
   , isNonexhaustiveDecide, parseDescText )
+import L4.Interchange.Typically
+  ( DefaultKind (..), DefaultSite (..), classifyDefault, describeDefault, describeSite
+  , importedDefaultSites, moduleDefaultSites )
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Syntax
 import qualified L4.TypeCheck.Environment as TC
@@ -153,6 +156,9 @@ data RecField = RecField
   , rfUnique :: !Unique
   , rfStatus :: !FieldStatus
   , rfDesc   :: !(Maybe Text)
+  , rfDefault :: !(Maybe (Expr Resolved))
+    -- ^ the field's @TYPICALLY@. A Catala structure field has no default, so it
+    -- is dropped, and 'fieldNotes' says so.
   }
 
 data RecordInfo = RecordInfo
@@ -187,6 +193,14 @@ data AssumeInfo = AssumeInfo
   , aiL4    :: !Text
   , aiType  :: !(Maybe (Type' Resolved))
   , aiRange :: !(Maybe SrcRange)
+  , aiDefault :: !(Maybe (Expr Resolved))
+    -- ^ the @TYPICALLY@ of a section @GIVEN@. Mapped like a rule @GIVEN@'s
+    -- (R10): the scope variable is a @context@ with an in-scope default, which a
+    -- caller may override.
+  , aiNoted :: !(Maybe DefaultSite)
+    -- ^ the @TYPICALLY@ of an @ASSUME@ the author wrote. It is only noted: the
+    -- variable stays a plain @input@, and the notes say the default was dropped
+    -- (bench card N550, accept option A, 2026-12-04).
   }
 
 -- | An exported decision's Catala calling convention.
@@ -359,7 +373,7 @@ ladderTargets imports mod' =
  where
   codeModules = mod' : filter (not . isLibraryModule) imports
   decides = collectDecides codeModules
-  assumes = collectAssumes codeModules
+  assumes = collectAssumes mod' (filter (not . isLibraryModule) imports)
   assumeUse = assumeClosure decides assumes Map.empty
                 [ getUnique (decideName ef.exportDecide) | ef <- getExportedFunctions mod' ]
   isBoolean = \case
@@ -411,7 +425,7 @@ buildModule opts imports mod' efs =
   codeModules = mod' : filter (not . isLibraryModule) imports
 
   decides   = collectDecides codeModules
-  assumes   = collectAssumes codeModules
+  assumes   = collectAssumes mod' (filter (not . isLibraryModule) imports)
   needed    = \m -> Map.filterWithKey (\u _ -> Set.member u neededTypes) m
   typeNames = needed (collectTypeNames declModules)
   rawRecords = needed (collectRecords declModules)
@@ -548,6 +562,32 @@ buildModule opts imports mod' efs =
            \cannot declare a structure with no fields, so `" <> n <> "` is not emitted and this \
            \field goes with it. Reading it is an error."]
         FUnsupported m  -> ["was not emitted: " <> m]
+    ]
+    <>
+    -- A TYPICALLY on a field is dropped whatever happens to the field itself,
+    -- except where the field is computed (a MEANS field is derived, and the
+    -- checker is about to refuse a default there). Catala structures carry data
+    -- and no defaults, so a caller builds the structure with every field.
+    [ "field `" <> f.rfL4 <> "` of `" <> ri.riL4 <> "` carries TYPICALLY "
+        <> describeDefault (classifyDefault d) <> ", which is dropped: a Catala structure's "
+        <> "field has no default, so a Catala caller builds the structure with every field."
+    | ri <- dedupOn (.riL4) (Map.elems records), f <- ri.riFields
+    , Just d <- [f.rfDefault]
+    , f.rfStatus /= FElidedComputed
+    ]
+    <>
+    -- The same for the field of an enumeration's constructor, which is a fifth
+    -- place a TYPICALLY can be written. An enumeration case's `content` is a type
+    -- and nothing more (and the field's name goes with it), so the default is
+    -- dropped whenever the enumeration is emitted.
+    [ "field `" <> resolvedToText fRes <> "` of the constructor `" <> resolvedToText c
+        <> "` carries TYPICALLY " <> describeDefault (classifyDefault d)
+        <> ", which is dropped: a Catala enumeration case's content has no default, so a "
+        <> "Catala caller builds the case with its content."
+    | Declare _ (MkDeclare _ _ (MkAppForm _ tyRes _ _) (EnumDecl _ cons)) <- concatMap topDecls declModules
+    , Set.member (getUnique tyRes) neededTypes
+    , MkConDecl _ c payload <- cons
+    , MkTypedName _ fRes _ (Just d) _ <- payload
     ]
 
   structNotes =
@@ -1482,7 +1522,7 @@ lowerExportDi outer assumes assumeUse di ef path =
         outName  = catIdent di.diName
         desc     = if Text.null ef.exportDescription then di.diDesc
                      else Just ef.exportDescription
-    in (\inputs assumeInputs defaults mainRule -> LoweredScope
+    in (\inputs assumeInputs defaults assumeDefaults mainRule -> LoweredScope
           { lsDecl = CatScopeDecl
               { sdName   = catUpper di.diName
               , sdL4     = di.diName
@@ -1491,7 +1531,8 @@ lowerExportDi outer assumes assumeUse di ef path =
               , sdVars   = concat inputs <> assumeInputs <>
                   [ CatScopeVar outName di.diName VarOutput outShape Nothing ]
               }
-          , lsBody  = CatScopeBody (catUpper di.diName) (catMaybes defaults <> [mainRule])
+          , lsBody  = CatScopeBody (catUpper di.diName)
+                        (catMaybes defaults <> catMaybes assumeDefaults <> [mainRule])
           , lsNotes = modeNotes di.diName mainRule <> typicallyNotes
           , lsL4    = di.diName
           , lsDesc  = desc
@@ -1506,6 +1547,7 @@ lowerExportDi outer assumes assumeUse di ef path =
        <$> vList (map scopeInput di.diGivens)
        <*> vList (map assumeInput assumeVs)
        <*> vList (map (typicallyDefault bodyCtx') di.diGivens)
+       <*> vList (map (assumeDefault bodyCtx') assumeVs)
        <*> lowerRule bodyCtx' (isJust gate) outName outShape di.diBody
 
   checkGivenShape g = case givenType g of
@@ -1531,7 +1573,12 @@ lowerExportDi outer assumes assumeUse di ef path =
   assumeInput ai = case ai.aiType of
     Nothing -> vBad [LowerError di.diName ai.aiRange
                       ("ASSUME `" <> ai.aiL4 <> "` has no declared type")]
-    Just t  -> (\ty -> CatScopeVar ai.aiName ai.aiL4 VarInput (ShContent ty) Nothing)
+    -- R10, for a section GIVEN: a TYPICALLY makes the input a caller-overridable
+    -- `context`, exactly as it does for a rule's own GIVEN. An ASSUME's default
+    -- is not applied ('aiNoted'), so its variable is an `input`.
+    Just t  -> (\ty -> CatScopeVar ai.aiName ai.aiL4
+                         (if isJust ai.aiDefault then VarContext else VarInput)
+                         (ShContent ty) Nothing)
                <$> lowerType outer ai.aiRange t
 
   -- R10's disclosed cost (§8.10): the emitted scope is more permissive than its
@@ -1546,6 +1593,27 @@ lowerExportDi outer assumes assumeUse di ef path =
     , isJust (givenTypically g)
     , not (Map.member (getUnique (givenName g)) outer.cxElided)
     ]
+    <>
+    -- The same mapping for a section GIVEN the decision reads. No claim is made
+    -- here about an L4 caller: an L4 evaluation takes a section GIVEN's default
+    -- too (TYPICALLY-ONE-BEHAVIOUR-SPEC W3), so the divergence a rule GIVEN's
+    -- note describes does not arise.
+    [ "input `" <> ai.aiL4 <> "` of `" <> di.diName <> "` carries a TYPICALLY, so it is "
+      <> "emitted as a Catala `context` variable with an in-scope default (R10). A Catala caller "
+      <> "that does not supply it gets the default."
+    | ai <- assumeVs
+    , isJust ai.aiDefault
+    ]
+    <>
+    -- An ASSUME the author wrote is only noted (bench card N550, 2026-12-04):
+    -- its variable stays the plain `input` it was before, and the default is
+    -- reported as dropped, in the words a dropped field default is.
+    [ describeSite s <> " carries TYPICALLY " <> describeDefault (classifyDefault s.value)
+        <> ", which is dropped: Catala is given no default for an ASSUME, so `" <> ai.aiL4
+        <> "` is a plain `input` of `" <> di.diName <> "`, which a Catala caller must supply."
+    | ai <- assumeVs
+    , Just s <- [ai.aiNoted]
+    ]
 
   -- R10: the scope defines the TYPICALLY value; the caller may override it, and
   -- Catala's default calculus gives the caller's value exception priority.
@@ -1553,6 +1621,20 @@ lowerExportDi outer assumes assumeUse di ef path =
     Nothing -> pure Nothing
     Just d  -> (\e -> Just CatRuleDef
                         { rdVar      = catIdent (givenText g)
+                        , rdModeA    = [CatClause ClPlain Nothing (ConsEquals e)]
+                        , rdModeB    = Nothing
+                        , rdEmitted  = ModeA
+                        , rdFallback = Nothing
+                        , rdEqv      = Nothing
+                        , rdNotes    = []
+                        })
+               <$> lowerExpr innerCtx d
+
+  -- The section-GIVEN twin of 'typicallyDefault'.
+  assumeDefault innerCtx ai = case ai.aiDefault of
+    Nothing -> pure Nothing
+    Just d  -> (\e -> Just CatRuleDef
+                        { rdVar      = ai.aiName
                         , rdModeA    = [CatClause ClPlain Nothing (ConsEquals e)]
                         , rdModeB    = Nothing
                         , rdEmitted  = ModeA
@@ -2443,9 +2525,9 @@ collectRecords mods = Map.fromList $ concat
                }
   ]
  where
-  fieldOf tn@(MkTypedName _ fRes ty _ mMeans) =
+  fieldOf tn@(MkTypedName _ fRes ty mDefault mMeans) =
     RecField (catIdent (resolvedToText fRes)) (resolvedToText fRes) (getUnique fRes)
-             (statusOf ty mMeans) (descOfAnno (getAnno tn))
+             (statusOf ty mMeans) (descOfAnno (getAnno tn)) mDefault
   statusOf ty mMeans
     | isJust mMeans   = FElidedComputed
     | isStringType ty = FElidedString
@@ -2516,18 +2598,29 @@ collectDecides mods = Map.fromList
                               (MkAppForm _ fnRes appArgs _) body) <- concatMap topDecls mods
   ]
 
-collectAssumes :: [Module Resolved] -> Map Unique AssumeInfo
-collectAssumes mods = Map.fromList
+-- | The module-level inputs of the exported module and of its non-library
+-- imports: section @GIVEN@s (which reach here as the @ASSUME@s the checker
+-- elaborates them into) and @ASSUME@s the author wrote. The two differ only in
+-- what happens to a @TYPICALLY@: see 'aiDefault' and 'aiNoted'.
+collectAssumes :: Module Resolved -> [Module Resolved] -> Map Unique AssumeInfo
+collectAssumes self others = Map.fromList
   [ ( getUnique nRes
     , AssumeInfo
         { aiName  = catIdent (resolvedToText nRes)
         , aiL4    = resolvedToText nRes
         , aiType  = mTy <|> ((\(MkGivethSig _ t) -> t) <$> mGiveth)
         , aiRange = rangeOf a
+        , aiDefault = if fromSectionGiven then mDefault else Nothing
+        , aiNoted = if fromSectionGiven then Nothing else Map.lookup (getUnique nRes) written
         } )
-  | Assume _ a@(MkAssume _ (MkTypeSig _ _ mGiveth) (MkAppForm _ nRes _ _) mTy _)
-      <- concatMap topDecls mods
+  | Assume _ a@(MkAssume _ (MkTypeSig _ _ mGiveth) (MkAppForm _ nRes _ _) mTy mDefault)
+      <- concatMap topDecls (self : others)
+  , let fromSectionGiven = Set.member (getUnique nRes) sectionGivens
   ]
+ where
+  sites = moduleDefaultSites self <> importedDefaultSites others
+  sectionGivens = Set.fromList [ s.unique | s <- sites, s.kind == DefaultOnSectionGiven ]
+  written = Map.fromList [ (s.unique, s) | s <- sites, s.kind == DefaultOnAssume ]
 
 -- ---------------------------------------------------------------------------
 -- The import closure: which modules are code, and which declarations are needed

@@ -82,10 +82,13 @@ import Language.LSP.Protocol.Types (normalizedFilePathToUri, uriToFilePath)
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import L4.Bpmn.Emit (renderBpmn)
 import L4.Bpmn.IR (BpmnExport (..), BpmnOptions (..), DeadlineUnitPolicy (..), LibraryModules (..))
-import L4.Bpmn.Lower (stateGraphToBpmn)
+import L4.Bpmn.Lower (bpmnDefaultNotes, stateGraphToBpmn)
 import L4.Bpmn.Wiring (wiringFromDrg)
 import L4.Dmn.Emit (emitDrg)
-import L4.Dmn.IR (Drg (..), DmnFlavor (..), DropReason (..), defaultDmnFlavor, dmnReport, drgDecisions)
+import L4.Dmn.IR
+  ( Drg (..), DmnFlavor (..), DropReason (..), UndeclaredImport (..), UndeclaredReader (..)
+  , defaultDmnFlavor, dmnReport
+  , drgDecisions )
 import L4.Dmn.Lower
   ( DmnLowerOptions (..), ImportedModule (..), checkerClauseMatrixRanges
   , checkerMissingMatchRanges, embeddedLibraryModule, loweredLibraryFiles, lowerModule, moduleTitle
@@ -732,6 +735,11 @@ exportDmn opts tcRes = do
   when (null (drgDecisions drg)) do
     hPutStr stderr (Text.unpack (noDecisionsMessage drg))
     exitFailure
+  -- Bench card N550 (accept, option A, 2026-12-04): both DMN targets refuse an
+  -- imported ASSUME the model cannot declare, and write nothing.
+  unless (null drg.drgUndeclaredImports) do
+    hPutStr stderr (Text.unpack (undeclaredImportsMessage opts.exportFile drg.drgUndeclaredImports))
+    exitFailure
   case opts.exportTarget of
     TargetDmnMarkdown -> do
       emitArtifact opts (emitMarkdown drg)
@@ -739,6 +747,55 @@ exportDmn opts tcRes = do
     _ -> do
       emitArtifact opts (emitDrg drg)
       pure (withNotesFirst libraryNotes (dmnReport drg))
+
+-- | Why a model that would name an imported @ASSUME@ is not written: the
+-- @ASSUME@, the file it comes from, who reads it and under what name, and what
+-- the author can do. The wording is decided by Claude 2026-12-04 and
+-- 2026-12-05, pending Meng's review.
+--
+-- Every remedy is worded to work for whatever reads the @ASSUME@: a rule or a
+-- computed field, by the declared name, an @AKA@ or a full name. So the
+-- advice always reads a new name: a @GIVEN@ of the old name beside the import
+-- captures neither a full name nor, under the @ASSUME@'s own name, an @AKA@,
+-- and a computed field takes no @GIVEN@ of its own. A @MEANS@ in the imported
+-- file is offered only for a fixed number, text or truth value, which is what
+-- the export copies into the model.
+undeclaredImportsMessage :: FilePath -> [UndeclaredImport] -> Text
+undeclaredImportsMessage file imports =
+  Text.unlines $
+    "l4 export: DMN cannot declare an ASSUME from an imported file, so nothing was written. \
+    \A model declares inputs only for names declared in the file being exported, and would \
+    \name each of these without declaring it:"
+      : map line imports
+ where
+  exported = Text.pack (takeFileName file)
+  line u =
+    "  - `" <> u.uiName <> "`, an ASSUME in the imported module `" <> u.uiModule <> "`, read by "
+      <> Text.intercalate ", " (map readerPhrase u.uiReaders) <> ". " <> remedy u
+  readerPhrase r =
+    (if r.urComputedField then "the computed field `" else "`") <> r.urName <> "`"
+      <> case r.urSpellings of
+           [] -> ""
+           ss -> " (written " <> Text.intercalate ", " ["`" <> n <> "`" | n <- ss] <> ")"
+  remedy u
+    | u.uiFunction =
+        "A DMN input cannot take arguments. Make the result of the call an input of "
+          <> exported <> " instead: declare a section GIVEN there under a new name, or give the "
+          <> "rule a GIVEN, and read that in place of the call." <> fieldAdvice u
+          <> " Or write the calculation in place of the call. Defining the function with DECIDE "
+          <> "or MEANS in " <> exported <> " under a new name also exports, but where the fidelity "
+          <> "report then shows D-PARAM-AS-INPUT for it, the model ignores the arguments you pass "
+          <> "and reads the function's GIVENs as inputs."
+    | otherwise =
+        "Make it an input of " <> exported <> " under a new name, and read that name in its place: "
+          <> "declare a section GIVEN there, or give each rule that reads it a GIVEN." <> fieldAdvice u
+          <> " If it is a fixed number, text or truth value, you can instead define it with MEANS "
+          <> "in `" <> u.uiModule <> "` in place of the ASSUME, and the export copies it into the model."
+  fieldAdvice u
+    | any (.urComputedField) u.uiReaders =
+        " A computed field takes no GIVEN of its own: use the section GIVEN, or a new stored field \
+        \of its record."
+    | otherwise = ""
 
 -- | Why the model has no decisions, in the reader's words.
 --
@@ -834,7 +891,10 @@ exportBpmn opts tcRes = do
              })
           sg
   emitArtifact opts (renderBpmn bx)
-  pure bx.bxFidelity
+  -- The graph has forgotten the module, so the notes that need its binders
+  -- (a TYPICALLY the process cannot carry) are added here, where both exist.
+  pure (foldl' (flip addNote) bx.bxFidelity
+    (bpmnDefaultNotes [ dep.module' | dep <- Rules.transitiveDependencies tcRes ] tcRes.module' sg))
 
 -- | Pick the one regulative rule to draw.
 --

@@ -129,6 +129,11 @@ import L4.Syntax
 import qualified L4.TypeCheck as TC
 import L4.Viz.GuardedRows (GuardedRows (..), hasEffectfulNode, normaliseGuarded)
 import L4.Interchange.Fidelity
+import L4.Export (transitiveReferencedUniques)
+import L4.Interchange.Typically
+  ( DefaultKind (..), DefaultSite (..), classifyDefault, describeDefault, describeSite
+  , importedDefaultSites, moduleDefaultSites, moduleLabel )
+import L4.Names (isSectionBinderElaboration, sectionGivenNames)
 
 import qualified L4.Dmn.Analysis as A
 import L4.Dmn.IR
@@ -3863,6 +3868,7 @@ lowerModule opts modul@(MkModule _ uri _) =
     , drgNotes     = sharedInputNotes <> renameNotes <> feelNameCollisionNotes
                        <> itemDefNotes <> componentMaybeNotes <> inputMaybeNotes
                        <> ruleDateNotes <> computedFieldNotes <> hydratorVerbatimNotes
+                       <> typicallyNotes
                        <> concatMap snd lowered
                        <> phase4Notes
                        <> serviceNotes
@@ -3873,6 +3879,7 @@ lowerModule opts modul@(MkModule _ uri _) =
         , Just reason <- [Map.lookup (getUnique (decideResolved d)) popVerdict.pvDropped]
         ]
     , drgTakenForFields = map decideName (filter authoredDecide computedSelectorDecides)
+    , drgUndeclaredImports = map snd undeclaredImports
     }
  where
   modelId = sanitiseId opts.dloModelName
@@ -4741,6 +4748,226 @@ lowerModule opts modul@(MkModule _ uri _) =
       (ty : _) -> let (t, _, _) = classifyType typeEnv ty in t
       []       -> DmnAny
 
+  -- The imported ASSUMEs the model names. Bench card N550 (accept, option A,
+  -- 2026-12-04): "DMN refuses an imported `ASSUME` it cannot declare." It can
+  -- declare none of them: free terms are collected from the module being
+  -- lowered ('decideFreeTerms'), so a model that names one declares nothing for
+  -- it. No imported value renders as FEEL ('neHomeUri'), so one reaches the
+  -- model only as raw L4: it is refused when a definition lowered here reads it
+  -- and a raw-L4 text of that same definition names it ('ownRawL4Texts'). So a
+  -- definition the population filter left out refuses nothing, nor does an
+  -- unused WHERE binding in a definition written as FEEL, even when another
+  -- definition's raw text spells something of its own the same way, nor the
+  -- computed field of a record nothing uses (none of them puts the name in the
+  -- model); and neither does a function or constant of an imported module that
+  -- reads the ASSUME, because the model then names that function or constant,
+  -- which is refused where it is written (#1102). A section GIVEN of an imported
+  -- module is not an ASSUME the author wrote and is left as it was.
+  undeclaredImports :: [(Unique, UndeclaredImport)]
+  undeclaredImports =
+    [ (u, MkUndeclaredImport
+            { uiName     = nameOf n
+            , uiModule   = moduleLabel m
+            , uiReaders  =
+                [ MkUndeclaredReader
+                    { urName          = readerName
+                    , urSpellings     =
+                        nubOrd
+                          [ s
+                          | (r, (v, _)) <- namers
+                          , v == readerU
+                          , let s = nameToText (getActual r)
+                          , s /= nameOf n
+                          ]
+                    , urComputedField = Set.member readerU computedFieldUniques
+                    }
+                | (readerU, readerName) <- nubOrd (map snd namers)
+                ]
+            , uiFunction = assumeTakesArguments a
+            })
+    | MkImportedModule { imModule = m@(MkModule _ mUri _) } <- opts.dloImportedModules
+    , mUri /= uri
+    , a@(MkAssume _ _ (MkAppForm _ n _ _) _ _) <- writtenValueAssumes m
+    , let u = getUnique n
+    , let namers =
+            [ p
+            | p@(r, (v, _)) <- Map.findWithDefault [] u definitionReads
+            , any (namesIdentifier (prettyLayout r)) (Map.findWithDefault [] v ownRawL4Texts)
+            ]
+    , not (null namers)
+    ]
+
+  computedFieldUniques :: Set Unique
+  computedFieldUniques =
+    Set.fromList (map (getUnique . decideResolved) computedSelectorDecides)
+
+  -- Every name a definition lowered here reads, with the definition that reads
+  -- it.
+  definitionReads :: Map Unique [(Resolved, (Unique, Text))]
+  definitionReads = Map.fromListWith (flip (<>))
+    [ (getUnique r, [(r, (getUnique (decideResolved d), decideName d))])
+    | d <- decides <> computedSelectorDecides
+    , r <- freeRefs d
+    ]
+
+  -- The texts of each definition's own logic that are L4 source because they
+  -- have no FEEL form. A decision's or a BKM's logic is that of the definition
+  -- it was lowered from; a computed field's is its context entry in every
+  -- record that is built for it ('hydrators').
+  ownRawL4Texts :: Map Unique [Text]
+  ownRawL4Texts =
+    Map.fromListWith (<>) $
+      [ (getUnique (decideResolved d), rawL4 (exprs dec.dcnLogic))
+      | (d, (dec, _)) <- zip decides lowered
+      ]
+      <> [ (u, rawL4 [e]) | (_, entries) <- hydrators, (u, e) <- entries ]
+   where
+    rawL4 es = [ e.feText | e <- es, e.feFragment == L4Verbatim ]
+    exprs = \case
+      LogicLiteral e  -> [e]
+      LogicContext es -> [ ce.ceExpr | ce <- es ]
+      LogicTable t    ->
+           [ c.icExpr | c <- t.dtInputs ]
+        <> [ r.drOutput | r <- t.dtRules ]
+        <> maybeToList t.dtOutput.ocDefault
+
+  -- D-TYPICALLY: LOSSY, one per @TYPICALLY@ the model reaches. DMN carries
+  -- none of them.
+  --
+  -- __Why a note and not a mapping.__ DMN has no default on an @inputData@, a
+  -- BKM @formalParameter@ or a record's @itemComponent@: an evaluation context
+  -- that leaves the name out reads @null@ (on KIE, for a top-level @inputData@,
+  -- a model error instead; see 'omission' for what was measured where). A
+  -- default could be spelled as a
+  -- @if x = null then d else x@ at every read (and that would not even help on
+  -- KIE for a top-level input, where a missing required input is a model error
+  -- and the decision is skipped before any expression runs:
+  -- jl4/tests-cli/fixtures/dmn-null-probe/null-absent.dmn measured both
+  -- engines, 2026-07-31), but that rewrites every decision
+  -- that reads the name and makes the model say something the source never did,
+  -- so the mapping is not one T5 admits ("only where the target's mechanism means
+  -- what T1-T4 rule TYPICALLY means", TYPICALLY-ONE-BEHAVIOUR-SPEC). What is
+  -- lost is the presumption itself: the source says an omitted input is @d@,
+  -- the model says it is nothing.
+  --
+  -- /Reached/ means the model has the element: the rule is one of the emitted
+  -- decisions (a rule the population filter dropped has no element), the
+  -- section @GIVEN@ or @ASSUME@ is one of the inputData terms, and a record
+  -- field is on an itemDefinition (every @DECLARE@d record gets one, read or
+  -- not). A default of any shape reaches the same note: the value is printed,
+  -- not interpreted, so an expression default (R8 rule 3, withdrawn) would be
+  -- reported the same way instead of being missed.
+  typicallyNotes :: [FidelityNote]
+  typicallyNotes = map note
+    ( [ s | s <- moduleDefaultSites modul, reached s ]
+      -- A default written in an imported module is reported when an emitted
+      -- decision reads the name, which is the only way the model can have lost
+      -- it: the imported file's own elements are not in this model. "Reads" is
+      -- the bodies' own references, taken through this module's helpers
+      -- ('transitiveReferencedUniques'); a reference into an imported rule stops
+      -- there, because that rule's body is not emitted.
+      <> [ s | s <- importedDefaultSites (map (.imModule) opts.dloImportedModules)
+             , Set.member s.unique readByEmitted
+             -- an imported ASSUME the model would name is refused outright
+             , not (Set.member s.unique (Set.fromList (map fst undeclaredImports))) ]
+    )
+   where
+    note s
+      -- The payload of a sum type is not in the model, so neither is the field the
+      -- default sits on; D-SUMTYPE (blocking) says the payload goes, and this note
+      -- says that the default goes with it.
+      | s.kind == DefaultOnConstructorField
+      , maybe False (`Set.member` payloadUnionUniques) s.ownerUnique =
+          dmnNote "D-TYPICALLY" Lossy (dmnElementOf s) s.range
+            ( describeSite s <> " carries TYPICALLY " <> dflt s <> ", and the model keeps no payload "
+                <> "for a sum type at all (see D-SUMTYPE), so the field and its default are both gone: "
+                <> "a model that reads the type sees the constructor's name and nothing it holds" )
+            ( "the presumption, with the payload field it belonged to: the source says an omitted "
+                <> tick s.name <> " is " <> dflt s <> ", and the model has no such field" )
+      -- An imported ASSUME the model names is refused ('drgUndeclaredImports');
+      -- one it does not name (read by an unused WHERE binding, say) is reported
+      -- here, and has no input either.
+      | s.kind == DefaultOnAssume, isJust s.origin =
+          dmnNote "D-TYPICALLY" Lossy (dmnElementOf s) s.range
+            ( describeSite s <> " carries TYPICALLY " <> dflt s <> ", and the model neither declares nor "
+                <> "names that ASSUME, so nothing applies " <> dflt s )
+            ( "the presumption: the source says an omitted input is " <> dflt s
+                <> ", and the model does not declare the input" )
+      | otherwise =
+          dmnNote "D-TYPICALLY" Lossy (dmnElementOf s) s.range
+            ( describeSite s <> " carries TYPICALLY " <> dflt s <> ", and DMN has no default for "
+                <> carrier s <> ": " <> omission s )
+            ( "the presumption: the source says an omitted " <> noun s.kind
+                <> " is " <> dflt s <> ", and the model says it is nothing" )
+
+    dflt s = describeDefault (classifyDefault s.value)
+
+    -- What an engine does with a name the evaluation leaves out, said only where
+    -- it was measured (2026-10-03, Camunda 8.7.6 and KIE 8.44.0.Final):
+    --
+    -- * a top-level inputData: Camunda reads null, KIE reports a model error and
+    --   skips the decision (jl4/tests-cli/fixtures/dmn-null-probe/null-absent.dmn);
+    -- * a record's itemComponent: BOTH read null and neither reports anything.
+    --   KIE does not treat a missing component like a missing input, so a
+    --   reader who trusts KIE to catch the omission gets null downstream
+    --   (jl4/examples/dmn/defaults-omit-component.cases.json, pinned by the
+    --   opt-in engine legs in jl4/tests-cli/CliTest/DmnBpmn.hs);
+    -- * a BKM parameter: not measured, so nothing is claimed about an engine.
+    --   The note says only what is true of the model: it does not say that an
+    --   omitted parameter is @d@.
+    omission s = case s.kind of
+      k | k == DefaultOnRecordField || k == DefaultOnConstructorField ->
+        -- "builds a `Config` without", and not "leaves it out of the record": the
+        -- model carries an itemDefinition for a record no decision reads, and no
+        -- evaluation of THIS model leaves a component out of it, but a consumer
+        -- that builds the record from the itemDefinition can.
+        "an evaluation that builds " <> maybe "the record" (\o -> "a " <> tick o) s.owner
+          <> " without " <> tick s.name <> " gets `null` for it on "
+          <> "Camunda 8 and on KIE alike, and neither reports an error, not " <> dflt s
+      _ | isBkmParam s ->
+            "the model does not say that an omitted " <> tick s.name <> " is " <> dflt s
+        | otherwise ->
+            "an evaluation that leaves " <> tick s.name <> " out gets no value for it "
+              <> "(`null` on Camunda 8, a model error on KIE), not " <> dflt s
+
+    isBkmParam s = s.kind == DefaultOnRuleGiven && Set.member s.unique bkmParamSet
+
+    readByEmitted = Set.unions
+      [ transitiveReferencedUniques modul body | MkDecide _ _ _ body <- decides ]
+    emittedDecides = Set.fromList (map (getUnique . decideResolved) decides)
+    inputUniques   = Set.fromList (map fst freeTerms)
+    recordUniques  = Set.fromList (map (.itdUnique) itemDecls)
+
+    reached s = case s.kind of
+      DefaultOnRuleGiven    -> maybe False (`Set.member` emittedDecides) s.ownerUnique
+      DefaultOnSectionGiven -> Set.member s.unique inputUniques
+      DefaultOnAssume       -> Set.member s.unique inputUniques
+      DefaultOnRecordField  -> maybe False (`Set.member` recordUniques) s.ownerUnique
+      -- the sum type has an itemDefinition like any DECLARE (its payload, if it is a
+      -- union, does not: see 'payloadUnionUniques')
+      DefaultOnConstructorField -> maybe False (`Set.member` recordUniques) s.ownerUnique
+
+    dmnElementOf s = case s.kind of
+      DefaultOnRecordField      -> maybe s.name (\o -> o <> "." <> s.name) s.owner
+      DefaultOnConstructorField -> maybe s.name (\o -> o <> "." <> s.name) s.owner
+      _                         -> maybe s.name id (Map.lookup s.unique inputByUnique)
+
+    carrier s = case s.kind of
+      DefaultOnRecordField      -> "an itemComponent"
+      DefaultOnConstructorField -> "an itemComponent"
+      DefaultOnRuleGiven | isBkmParam s -> "a BKM parameter"
+      _                    -> "an inputData"
+
+    noun = \case
+      DefaultOnRecordField      -> "component"
+      DefaultOnConstructorField -> "component"
+      _                         -> "input"
+
+    -- A sum type with more than one constructor, one of which carries a payload,
+    -- gets an itemDefinition of its constructor NAMES only (D-SUMTYPE, blocking):
+    -- the payload fields are not in the model at all.
+    payloadUnionUniques = Set.fromList [ d.itdUnique | d <- itemDecls, d.itdPayload ]
+
   -- D-COMPUTEDFIELD: ADVISORY, one per hydrated TYPE, raised on the hydrated
   -- itemDefinition.
   --
@@ -4808,8 +5035,13 @@ lowerModule opts modul@(MkModule _ uri _) =
   -- and DMN resolves requirements by @href rather than by document order.
   -- Appending keeps every existing decision id byte-stable.
   hydratorNodes :: [Decision]
-  hydratorNodes =
-    [ MkDecision
+  hydratorNodes = map fst hydrators
+
+  -- Each hydrator with the expression it gives each computed field, keyed by
+  -- the field's definition ('ownRawL4Texts').
+  hydrators :: [(Decision, [(Unique, FeelExpr)])]
+  hydrators =
+    [ (MkDecision
         { dcnId           = hid
         , dcnName         = nm
         , dcnFeelName     = feel
@@ -4844,6 +5076,8 @@ lowerModule opts modul@(MkModule _ uri _) =
         , dcnRequirements =
             sort (nubOrd (maybeToList (classifyRef hid srcRef) <> bodyEdges))
         }
+      , zip (map (getUnique . (.cfSel)) cfs) (map (.ceExpr) computedEntries)
+      )
     | ((u, nm, owner), hid, feel) <- zip3 hydratedInstances hydratorIds hydratorFeelNames
     , Just hnm <- [Map.lookup owner hydratedNameOf]
     , Just d   <- [listToMaybe [i | i <- itemDecls, i.itdUnique == owner]]
@@ -7464,6 +7698,47 @@ moduleTitle (MkModule _ _ (MkSection _ mName _ _ decls)) =
     ( [nameOf n | Just n <- [mName]]
         <> [nameOf n | Section _ (MkSection _ (Just n) _ _ _) <- decls]
     )
+
+-- | Does a text name this identifier, as a word of its own? The identifier is
+-- as the printer writes it, so one with a space comes in backticks.
+namesIdentifier :: Text -> Text -> Bool
+namesIdentifier name text
+  | "`" `Text.isPrefixOf` name = name `Text.isInfixOf` text
+  | otherwise = any standsAlone (Text.breakOnAll name text)
+ where
+  standsAlone (before, from) =
+    boundary (Text.takeEnd 1 before) && boundary (Text.take 1 (Text.drop (Text.length name) from))
+  boundary = Text.all (\c -> not (isAlphaNum c || c == '_' || c == '`'))
+
+-- | The @ASSUME@s a module's author wrote that name a value, in any section: a
+-- section @GIVEN@'s elaboration and an @ASSUME@d type are left out.
+writtenValueAssumes :: Module Resolved -> [Assume Resolved]
+writtenValueAssumes (MkModule _ _ sec) = goSection sec
+ where
+  goSection (MkSection _ _ _ mgiven ds) =
+    let binders = sectionGivenNames mgiven
+     in concatMap (goDecl binders) ds
+  goDecl binders d = case d of
+    Assume _ a@(MkAssume _ (MkTypeSig _ _ mGiveth) _ mTy _)
+      | not (isSectionBinderElaboration binders d)
+      , not (any isTypeKind (declaredTypes mTy mGiveth)) -> [a]
+    Section _ sub -> goSection sub
+    _             -> []
+  isTypeKind = \case
+    Type {} -> True
+    _       -> False
+
+-- | Does an @ASSUME@ name something that takes arguments?
+assumeTakesArguments :: Assume Resolved -> Bool
+assumeTakesArguments (MkAssume _ (MkTypeSig _ _ mGiveth) (MkAppForm _ _ args _) mTy _) =
+  not (null args) || any isFunction (declaredTypes mTy mGiveth)
+ where
+  isFunction = \case
+    Fun {} -> True
+    _      -> False
+
+declaredTypes :: Maybe (Type' Resolved) -> Maybe (GivethSig Resolved) -> [Type' Resolved]
+declaredTypes mTy mGiveth = maybeToList mTy <> [ t | MkGivethSig _ t <- maybeToList mGiveth ]
 
 topDecls :: Module Resolved -> [TopDecl Resolved]
 topDecls (MkModule _ _ sec) = section sec

@@ -252,6 +252,7 @@ library
     L4.Import.Resolution
     L4.Import.ModuleNameCase
     L4.Interchange.Fidelity
+    L4.Interchange.Typically
     L4.Instances.Serialise
     L4.API
     L4.API.VirtualFS
@@ -375,6 +376,7 @@ test-suite jl4-core-test
     BudgetSpec
     JsonDecodeCostSpec
     SafetySpec
+    TypicallyExportSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:
