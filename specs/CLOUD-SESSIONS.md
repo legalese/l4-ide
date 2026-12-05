@@ -49,7 +49,7 @@ Two things it does not fix:
 
 ## What this means for the pre-commit gate
 
-The pre-commit gate in `AGENTS.md` is `cabal test all && npm ci && npm run format` (`AGENTS.md:57`).
+The pre-commit gate in `AGENTS.md` is `cabal test all && npm ci && npm run format`.
 Neither of its first two steps can run in a default cloud session until the setup script above is in place.
 
 Node 24 is the version to link: `package.json` requires it, `.nvmrc` says `24`, and every workflow pins `24.x`.
