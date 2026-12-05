@@ -578,8 +578,8 @@ classifies the whole prelude with no hand-maintained table — which matters, be
 branch's prelude proves edits go wrong: **`maximum` over `LIST OF MAYBE NUMBER` (`prelude.l4:375`)
 computes the _minimum_**, its body being `minimum1 x xs`, with `maximum1` (`:384`) recursing on
 `min x y`. Fixed on `main` by PR #45; still wrong here. (No longer true: measured 2026-11-22,
-`maximum` over `LIST OF MAYBE NUMBER` (`prelude.l4:388`) calls `maximum1` (`:398`), which recurses
-on `max x y` (`:402`).) That and the `SPLIT` escape in L4 are live evaluator bugs rather than R2
+`maximum` over `LIST OF MAYBE NUMBER` (`prelude.l4:397`) calls `maximum1` (`:407`), which recurses
+on `max x y` (`:411`).) That and the `SPLIT` escape in L4 are live evaluator bugs rather than R2
 concerns, and each deserves its own issue.
 
 **The refinement that saves the corpus: _strict position_.** Partiality is dangerous only where the
