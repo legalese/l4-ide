@@ -55,7 +55,7 @@ with the same semantics as `legal/**` — four goldens per file, `failFirstTime`
 red here, the compiler's output moved; re-bless **in canon** and bump the pin.
 
 Blessing anywhere else in this repository means deleting the stale `.golden` and running
-`cabal test jl4-test` twice — once to write it and fail, once to prove it holds (CLAUDE.md §3.1).
+`cabal test jl4-test` twice — once to write it and fail, once to prove it holds (AGENTS.md §3.1).
 **Do not do that here.** It would make this repository's copy disagree with canon silently, which
 is the one thing the pin exists to prevent.
 
