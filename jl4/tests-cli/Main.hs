@@ -4995,11 +4995,11 @@ spec bin = do
       sout `shouldSatisfy` ("The constructor `Circle` carries fields, so it is written {\\\"Circle\\\": {its fields}} for field 's'" `isInfixOf`)
       sout `shouldSatisfy` ("Expected a `Shape` for field 's' written as the name of a constructor that carries no fields (Square) or as {\\\"<constructor>\\\": {its fields}} for one that does (Circle), but got: \\\"Bogus\\\"" `isInfixOf`)
 
-    it "writes a DATETIME result as RFC 3339 in UTC, and reads that text, an offset and the \"... UTC\" text of jl4-service back as a fact" $ do
+    it "writes a DATETIME result as RFC 3339 in UTC, and reads that text, an offset and the older \"... UTC\" text of jl4-service back as a fact" $ do
       -- #1085: the result was the object {"timezone": ..., "utc": ...}, which
       -- neither l4 batch nor JSONDECODE reads. Now it is a string, and the
       -- string, given back as a row, is read as the same instant; so is the
-      -- "2026-01-31 10:30:00 UTC" text jl4-service answers with (its
+      -- "2026-01-31 10:30:00 UTC" text jl4-service answered with before card W1 (its
       -- fraction of a second is kept), and a time with an offset.
       let resultOf file = do
             Output code sout _ <- runL4 bin ["batch", batchDatetimeFixture, "--inputs", file]

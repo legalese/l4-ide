@@ -1,5 +1,5 @@
--- JSONDECODE of a DATETIME written as the text jl4-service answers a DATETIME
--- with: the instant in UTC, a space and not a T before the time, and the word
+-- JSONDECODE of a DATETIME written as the text jl4-service answered a DATETIME
+-- with before card W1: the instant in UTC, a space and not a T before the time, and the word
 -- UTC after it (smucclaw/l4-ide#1085). It was refused ("Could not parse
 -- datetime string"), so what the service answered could not be fed back in as
 -- a fact. `l4 batch` writes a T and a Z instead, and that text is read too.

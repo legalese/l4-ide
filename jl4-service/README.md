@@ -289,6 +289,9 @@ An `EITHER` input is read in the same form, `{"RIGHT": [5]}` or `{"LEFT": ["x"]}
 A bare `5`, an object with both keys or neither, or `{"RIGHT": 5}` without the array is refused with a `422` that names the input: `Parameter 'e': an EITHER is written {"LEFT": [value]} or {"RIGHT": [value]}`.
 That holds at any depth (in a record's field, a list's element or a `MAYBE`), on both paths, in a batch case (its `@error`) and in an MCP tool call (`isError`).
 A missing, `null` or `{}` `EITHER` input is missing, as any other is.
+A `DATETIME` answer is RFC 3339 in UTC, `"2026-01-31T10:30:00Z"`, whatever the value's zone; it was `"2026-01-31 10:30:00 UTC"` before.
+That older text is still read as the same instant, on both paths, in a record's field as at the top level.
+Ruled: W1, option B, accepted with no note, with the card's conditions (one text written by JSONENCODE, `l4 batch`, jl4-service and the compiled backend; readers keep reading the older text; `main` through a later main-bound PR; release notes name the change), 2026-11-22T23:21Z, JSON Wire Forms, https://claude.ai/artifact/GR6QfNiPg734Jqh9Np2SCH (collection `l4-jsonwire-1123`).
 
 The function's published `returnSchema` does not describe two of these shapes yet: it gives a record's fields at the top level, without the constructor's name, and a `MAYBE` as its inner type, without `null` (smucclaw/l4-ide#1010).
 
@@ -402,7 +405,7 @@ A `DATE` with a time after it, such as `"2026-01-31T14:30:00Z"` or `"2026-01-31 
 A date followed by anything that is not a time, such as `"2026-01-31xyz"`, is refused on both paths.
 A `TIME` followed by `Z`, an offset or the name of a zone, such as `"14:30:00Z"`, `"14:30:00-05:00"` or `"14:30:00 Asia/Singapore"`, is read on the direct path only, as the clock written, the zone left out: `JSONDECODE` and `TOTIME` refuse it, so the wrapper path does too.
 A `TIME` with a field of one digit, such as `"1:5"`, is read on the direct path, and so in a batch case that takes it, and in a record's field on the wrapper path, which reads a field with `JSONDECODE`; at the top level of a request the wrapper path reads a `TIME` with `TOTIME`, which refuses it: `Parameter 't': could not read "1:5" as a TIME`.
-An answer can be sent back as it is: a `DATETIME` is answered as `"2026-01-31 14:30:00 UTC"`, which is read as that instant.
+An answer can be sent back as it is: a `DATETIME` is answered as `"2026-01-31T14:30:00Z"`, which is read as that instant.
 A `DATETIME` that names no zone by name is given `UTC` as its zone on the direct path and the document's timezone on the wrapper path: the instant is the same, and `DATETIME_TZ` and `DATETIME_TIME` of it differ in a document that declares another timezone.
 A `DATETIME` refused for a reason the reader names is rejected with that reason, on both paths: `Parameter 'w': could not read "2026-01-31 10:30:00 CST" as a DATETIME: the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time.`
 A `LIST` is an array, a record an object of its fields, an enumeration the name of one of its constructors, and an `EITHER` `{"LEFT": [value]}` or `{"RIGHT": [value]}`.

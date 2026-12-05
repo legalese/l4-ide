@@ -45,7 +45,7 @@ The zone is one of these:
 - `Z`, as in `"2026-01-31T10:30:00Z"`.
 - An offset from UTC, `+0800` or `+08:00`, or `-0500`.
 - The word `UTC` or `GMT` straight after the time, as in `"2026-01-31T10:30:00UTC"`.
-- A space and then `UTC`, as in `"2026-01-31 10:30:00 UTC"`, the text `jl4-service` answers a DATETIME with, with a fraction of a second after the seconds when there is one (`"2026-01-31 10:30:00.5 UTC"`).
+- A space and then `UTC`, as in `"2026-01-31 10:30:00 UTC"`, the text `jl4-service` answered a DATETIME with until it wrote RFC 3339 (`"2026-01-31T10:30:00Z"`), with a fraction of a second after the seconds when there is one (`"2026-01-31 10:30:00.5 UTC"`).
   It is read as the same instant as `"2026-01-31T10:30:00Z"`.
   It is read only when a space, and not a `T`, stands between the date and the time: `"2026-01-31T10:30:00 UTC"` is refused, as is a space before `GMT` or before an offset.
 

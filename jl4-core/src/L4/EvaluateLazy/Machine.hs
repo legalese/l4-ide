@@ -10270,8 +10270,8 @@ parseDatetimeInstant raw =
       , ("%Y-%m-%dT%H:%M:%S%Q%z", True)
       , ("%Y-%m-%d %H:%M:%SZ", False)
       , ("%Y-%m-%d %H:%M:%S%z", True)
-      -- the text of a UTCTime, which jl4-service answers a DATETIME with
-      -- (Backend/Jl4.hs, @textShow utc@): @2026-01-31 10:30:00 UTC@, with a
+      -- the text of a UTCTime, which jl4-service answered a DATETIME with
+      -- before card W1 (Backend/Jl4.hs, @textShow utc@): @2026-01-31 10:30:00 UTC@, with a
       -- fraction of a second after the seconds when there is one
       -- (smucclaw/l4-ide#1085). The word is separated from the time by a space
       -- here, so 'zoned' above leaves it alone.

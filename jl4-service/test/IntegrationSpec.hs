@@ -1045,6 +1045,46 @@ spec = describe "integration" do
         assertSuccess resp \r ->
           Map.lookup "value" r.fnResult `shouldBe` Just (FnLitBool True)
 
+    -- Card W1 (option B): a DATETIME answer is RFC 3339 in
+    -- UTC on both paths, whatever the value's zone; the compiled backend writes
+    -- the same text (jl4-mlir/runtime/jl4-runtime.test.mjs).
+    it "answers a DATETIME as RFC 3339 in UTC on both paths" do
+      let src = Text.unlines
+            [ "IMPORT prelude"
+            , ""
+            , "TIMEZONE IS \"Asia/Singapore\""
+            , ""
+            , "DECLARE Meeting HAS at IS A DATETIME"
+            , ""
+            , "@export the moment of a meeting"
+            , "GIVEN m IS A Meeting"
+            , "      pad IS A MAYBE NUMBER"
+            , "GIVETH A DATETIME"
+            , "`moment` m pad MEANS m's at"
+            , ""
+            , "@export the moment itself"
+            , "GIVEN w IS A DATETIME"
+            , "      pad IS A MAYBE NUMBER"
+            , "GIVETH A DATETIME"
+            , "`itself` w pad MEANS w"
+            ]
+          call baseUrl mgr at pad = evalFunction baseUrl mgr "datetime-answer" "moment"
+            (Aeson.object ["arguments" Aeson..= Aeson.object
+              [ "m" Aeson..= Aeson.object ["at" Aeson..= (at :: Text)]
+              , "pad" Aeson..= pad ]])
+          callTop baseUrl mgr at pad = evalFunction baseUrl mgr "datetime-answer" "itself"
+            (Aeson.object ["arguments" Aeson..= Aeson.object
+              [ "w" Aeson..= (at :: Text)
+              , "pad" Aeson..= pad ]])
+      withServiceFromSources "datetime-answer" [("moment.l4", src)] \baseUrl mgr ->
+        -- pad null takes the direct path, pad {} the wrapper path. The answer
+        -- reads back as the same instant, and so does the older answer text,
+        -- in a record's field and at the top level.
+        forM_ [Aeson.Null, Aeson.object []] \pad ->
+          forM_ ["2026-01-31T10:30:00Z", "2026-01-31 10:30:00 UTC"] \at -> do
+            call baseUrl mgr at pad >>= (`shouldCarry` Answers (Aeson.String "2026-01-31T10:30:00Z"))
+            callTop baseUrl mgr at pad >>= (`shouldCarry` Answers (Aeson.String "2026-01-31T10:30:00Z"))
+
     it "reads an absent MAYBE DATE as NOTHING" do
       withServiceFromSources "maybe-of-nothing" [("dated.l4", maybeInputsJL4)] \baseUrl mgr -> do
         resp <- evalFunction baseUrl mgr "maybe-of-nothing" "dated"
@@ -6208,10 +6248,10 @@ spec = describe "integration" do
           -- stopped on the offset as an unknown timezone
           let held = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30:15.5", "w" Aeson..= str "2026-01-31T10:30:00+08:00"]
           call baseUrl mgr "held time" (given extra "h" held) >>= (`shouldCarry` Answers (str "10:30:15.5"))
-          call baseUrl mgr "held when" (given extra "h" held) >>= (`shouldCarry` Answers (str "2026-01-31 02:30:00 UTC"))
+          call baseUrl mgr "held when" (given extra "h" held) >>= (`shouldCarry` Answers (str "2026-01-31T02:30:00Z"))
         call baseUrl mgr "total" (Aeson.object ["ns" Aeson..= [1, 2 :: Int]]) >>= (`shouldCarry` Answers (Aeson.Number 3))
       -- JSONDECODE reads some forms the direct path read with parsers of its
-      -- own, among them the service's own answer for a DATETIME; the wrapper
+      -- own, among them the service's answer for a DATETIME before card W1; the wrapper
       -- reads a DATE at the top level with TODATE, so it is given the date as
       -- JSONDECODE reads it (assumed, not ruled; review of #779, 2026-11-21).
       -- The forms the wrapper refuses are in the next three tests.
@@ -6220,7 +6260,7 @@ spec = describe "integration" do
           call baseUrl mgr "day of" (given extra "d" (str "2026-1-5")) >>= (`shouldCarry` Answers (str "2026-01-05"))
           let held t w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str t, "w" Aeson..= str w]
           call baseUrl mgr "held time" (given extra "h" (held "1:5" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "01:05:00"))
-          call baseUrl mgr "held when" (given extra "h" (held "10:30" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "2026-01-31 10:30:00 UTC"))
+          call baseUrl mgr "held when" (given extra "h" (held "10:30" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "2026-01-31T10:30:00Z"))
       -- A DATE with a time after it is read by the direct path as the date
       -- written, where main and unstable both read it there; JSONDECODE and
       -- TODATE, which the wrapper path reads a DATE with, refuse it, as they
@@ -6265,7 +6305,7 @@ spec = describe "integration" do
         let held w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30", "w" Aeson..= str w]
             forms = ["2026-01-31 10:30", "2026-01-31T10:30:00", "2026-01-31 18:30:00 Asia/Singapore"]
         forM_ forms \w ->
-          call baseUrl mgr "held when" (given [] "h" (held w)) >>= (`shouldCarry` Answers (str "2026-01-31 10:30:00 UTC"))
+          call baseUrl mgr "held when" (given [] "h" (held w)) >>= (`shouldCarry` Answers (str "2026-01-31T10:30:00Z"))
         forM_ forms \w ->
           call baseUrl mgr "held when" (given wrapped "h" (held w))
             >>= (`shouldCarry` Refuses ("Could not parse datetime string '" <> w <> "'"))
@@ -6281,15 +6321,15 @@ spec = describe "integration" do
       -- that clock in UTC, are refused.
       it "reads a DATETIME with a zone's name after a space as the local time there, on the direct path" \(baseUrl, mgr) -> do
         let reads' =
-              [ ("2026-01-31 10:30:00 EST", "2026-01-31 15:30:00 UTC")
-              , ("2026-01-31 10:30:00 CET", "2026-01-31 09:30:00 UTC")
-              , ("2026-01-31 10:30:00 Singapore", "2026-01-31 02:30:00 UTC")
-              , ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31 02:30:00 UTC")
-              , ("2026-01-31T10:30:00+08:00", "2026-01-31 02:30:00 UTC")
-              , ("2026-01-31T10:30:00+0800", "2026-01-31 02:30:00 UTC")
-              , ("2026-01-31T10:30:00+08:00[Asia/Singapore]", "2026-01-31 02:30:00 UTC")
-              , ("2026-01-31T10:30:00Z[Asia/Singapore]", "2026-01-31 10:30:00 UTC")
-              , ("2026-01-31T10:30:00 UTC", "2026-01-31 10:30:00 UTC")
+              [ ("2026-01-31 10:30:00 EST", "2026-01-31T15:30:00Z")
+              , ("2026-01-31 10:30:00 CET", "2026-01-31T09:30:00Z")
+              , ("2026-01-31 10:30:00 Singapore", "2026-01-31T02:30:00Z")
+              , ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31T02:30:00Z")
+              , ("2026-01-31T10:30:00+08:00", "2026-01-31T02:30:00Z")
+              , ("2026-01-31T10:30:00+0800", "2026-01-31T02:30:00Z")
+              , ("2026-01-31T10:30:00+08:00[Asia/Singapore]", "2026-01-31T02:30:00Z")
+              , ("2026-01-31T10:30:00Z[Asia/Singapore]", "2026-01-31T10:30:00Z")
+              , ("2026-01-31T10:30:00 UTC", "2026-01-31T10:30:00Z")
               ]
             refused = ["2026-01-31 10:30:00 CST", "2026-01-31T10:30:00CST", "2026-01-31 10:30 Asia/Singapore", "2026-01-31 10:30 EST"]
         forM_ reads' \(w, answer) ->
@@ -6324,7 +6364,7 @@ spec = describe "integration" do
           forM_ ["14:30:00-05", "14:30:00+05", "14:30:00 CST", "14:30:00+08", "2:30 PM"] \t ->
             call baseUrl mgr "held time" (given extra "h" (held t "2026-01-31T10:30:00Z"))
               >>= (`shouldCarry` Refuses ("could not read " <> Text.pack (show t) <> " as a TIME"))
-          forM_ [("2026-01-31T10:30:00-05:00", "2026-01-31 15:30:00 UTC"), ("2026-01-31T10:30:00-00:00", "2026-01-31 10:30:00 UTC"), ("2026-01-31T10:30:00+08:00", "2026-01-31 02:30:00 UTC")] \(w, answer) ->
+          forM_ [("2026-01-31T10:30:00-05:00", "2026-01-31T15:30:00Z"), ("2026-01-31T10:30:00-00:00", "2026-01-31T10:30:00Z"), ("2026-01-31T10:30:00+08:00", "2026-01-31T02:30:00Z")] \(w, answer) ->
             call baseUrl mgr "held when" (given extra "h" (held "10:30" w)) >>= (`shouldCarry` Answers (str answer))
       -- A DATETIME refused for a reason the reader names is refused with that
       -- reason, on both paths, at the top level and in a record's field, as

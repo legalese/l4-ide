@@ -2795,24 +2795,45 @@ export function createRuntime(opts) {
     memView.setBigUint64(p + 8, BigInt(writeString(tzStr)), true);
     return u64ToF64(p);
   }
+  // A DATETIME answer is RFC 3339 in UTC, "2026-01-31T10:30:00Z", as
+  // jl4-service writes it with iso8601Show (card W1, option B): a fraction of
+  // a second when there is one, without trailing zeros ("...T10:30:30.5Z"),
+  // and a year of at least four digits, with a minus sign before a year below
+  // 0 ("-0001-01-31T10:30:00Z"). The instant is held here as a 64-bit float of
+  // seconds, so its fraction is rounded to the microsecond.
   function formatDatetime(dtPtrF) {
     const p = Number(f64ToU64(dtPtrF));
     if (!p) return "";
     const utcSec = memView.getFloat64(p, true);
-    const d = new Date(utcSec * 1000);
+    // Round the fraction alone: utcSec - floor(utcSec) is exact in a double,
+    // where utcSec * 1e6 loses microseconds, and far from 1970 whole seconds.
+    let wholeSec = Math.floor(utcSec);
+    let micros = Math.round((utcSec - wholeSec) * 1e6);
+    if (micros === 1e6) {
+      wholeSec += 1;
+      micros = 0;
+    }
+    const d = new Date(wholeSec * 1000);
+    const year = d.getUTCFullYear();
+    const fraction =
+      micros > 0
+        ? "." + String(micros).padStart(6, "0").replace(/0+$/, "")
+        : "";
     return (
-      String(d.getUTCFullYear()).padStart(4, "0") +
+      (year < 0 ? "-" : "") +
+      String(Math.abs(year)).padStart(4, "0") +
       "-" +
       String(d.getUTCMonth() + 1).padStart(2, "0") +
       "-" +
       String(d.getUTCDate()).padStart(2, "0") +
-      " " +
+      "T" +
       String(d.getUTCHours()).padStart(2, "0") +
       ":" +
       String(d.getUTCMinutes()).padStart(2, "0") +
       ":" +
       String(d.getUTCSeconds()).padStart(2, "0") +
-      " UTC"
+      fraction +
+      "Z"
     );
   }
 
