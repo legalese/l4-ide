@@ -1,0 +1,25 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+one-line-payload-comma.l4:67:1-42:
+  assertion satisfied
+one-line-payload-comma.l4:68:1-34:
+  assertion satisfied
+one-line-payload-comma.l4:69:1-31:
+  assertion satisfied
+one-line-payload-comma.l4:70:1-39:
+  assertion satisfied
+one-line-payload-comma.l4:71:1-33:
+  assertion satisfied
+one-line-payload-comma.l4:72:1-46:
+  assertion satisfied
+one-line-payload-comma.l4:73:1-42:
+  assertion satisfied
+one-line-payload-comma.l4:74:1-44:
+  assertion satisfied
+one-line-payload-comma.l4:75:1-37:
+  assertion satisfied
+one-line-payload-comma.l4:76:1-47:
+  assertion satisfied
+one-line-payload-comma.l4:77:1-40:
+  assertion satisfied

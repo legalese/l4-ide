@@ -98,6 +98,27 @@ DECLARE Shape IS ONE OF
 
 Use [CONSIDER](../control-flow/CONSIDER.md) to tell the values apart.
 
+The list can also be written on one line, and a value with fields need not come last:
+
+```l4
+DECLARE Figure IS ONE OF Disc HAS radius IS A NUMBER, Frame HAS width IS A NUMBER, height IS A NUMBER, Dot
+```
+
+After a value's field, a comma starts another field only when a field name followed by `IS` (or `:`) comes after it; otherwise it starts the next value.
+So `height` above is a second field of `Frame`, and `Dot` is a third value of `Figure`.
+This also means that a field written without its `IS A …` is not read as a field, whether it follows the comma on the same line or starts the next one.
+In `DECLARE Figure IS ONE OF Frame HAS width IS A NUMBER, height`, `height` is a second value of `Figure`, and L4 accepts the line.
+
+A comma that follows a type written with `OF`, such as `LIST OF NUMBER`, is read as part of that type, even at the end of a line.
+So `DECLARE Basket IS ONE OF Bag HAS items IS A LIST OF NUMBER, Box` is an error.
+Write the values one per line, with no comma after the field:
+
+```l4
+DECLARE Basket IS ONE OF
+  Bag HAS items IS A LIST OF NUMBER
+  Box
+```
+
 ## Type synonyms
 
 `DECLARE Name IS Type` gives another name to an existing type. The two names are the same type.

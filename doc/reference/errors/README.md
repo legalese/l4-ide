@@ -489,6 +489,11 @@ DECLARE Shape IS ONE OF
     Circle HAS radius IS A NUMBER
 ```
 
+You also see this message when a later field is missing its `IS`, as in `Rectangle HAS width IS A NUMBER, height NUMBER`.
+L4 has read `height` as a new alternative, not as a second field.
+Write `height IS A NUMBER`.
+See [DECLARE](../types/DECLARE.md).
+
 ---
 
 ### Branch type mismatch

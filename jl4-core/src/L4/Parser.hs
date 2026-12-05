@@ -1227,12 +1227,39 @@ recordDecl =
   attachAnno $
     RecordDecl emptyAnno
       <$> annoHole (pure Nothing)
-      <*> recordDecl'
+      <*> recordDecl' (spacedSymbol_ TComma)
 
-recordDecl' :: AnnoParser [TypedName Name]
-recordDecl' =
+-- | @HAS@ and the fields of a record or of a constructor. The argument parses
+-- the comma between two fields, which the two read differently (see
+-- 'conFieldComma').
+recordDecl' :: Parser (Lexeme PosToken) -> AnnoParser [TypedName Name]
+recordDecl' comma =
      annoLexeme (spacedKeyword_ TKHas)
-  *> annoHole (lsepBy (const reqParam) (spacedSymbol_ TComma))
+  *> annoHole (lsepBy (const reqParam) comma)
+
+-- | The comma between two of a constructor's fields on one line,
+-- @Rect HAS w IS A NUMBER, h IS A NUMBER@.
+--
+-- A field name is always followed by @IS@ (or @:@), and a constructor never
+-- is, so here a comma counts as a field separator only when a name and @IS@
+-- follow it. Any other comma is left where it is, for the list of
+-- constructors: in @DECLARE Shape IS ONE OF Dot, Rect HAS w IS A NUMBER,
+-- Circle@ it separates @Rect@ from @Circle@. Consuming it made @Circle@ a
+-- field name and failed at the next token with "expecting IS", so a
+-- constructor with fields could only come last on its line
+-- (smucclaw/l4-ide#1045). 'try' puts the comma back when no field follows it.
+--
+-- The price is that a later field written without @IS@ is no longer asked for
+-- one: @Rect HAS w IS A NUMBER, h@ declares a constructor @h@, and in
+-- @Rect HAS w IS A NUMBER, h NUMBER@ the error is still at @NUMBER@, but @IS@
+-- is gone from its list of expected tokens.
+--
+-- A record's fields keep the plain comma. No list surrounds them, so there is
+-- nothing to leave a comma for, and consuming it keeps the parse error on the
+-- field that is wrong: in @DECLARE R HAS a IS A NUMBER, b A NUMBER@ the error
+-- is at the @A@ after @b@, where @IS@ is missing, and not at the comma.
+conFieldComma :: Parser (Lexeme PosToken)
+conFieldComma = try (spacedSymbol_ TComma <* lookAhead (name *> separator))
 
 enumOrSynonymDecl :: Parser (TypeDecl Name)
 enumOrSynonymDecl =
@@ -1260,7 +1287,7 @@ conDecl =
   attachAnno $
     MkConDecl emptyAnno
       <$> annoHole name
-      <*> option [] recordDecl'
+      <*> option [] (recordDecl' conFieldComma)
 
 decide :: TypeSig Name -> Parser (Decide Name)
 decide sig = do
