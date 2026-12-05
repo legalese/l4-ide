@@ -167,7 +167,7 @@ what a failing assertion looks like when the expression refuses instead of retur
 > will annexed before the expiration of a period of 6 months of the death of the deceased."
 >
 > — Probate and Administration Act 1934 s 55(2), at
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2465`
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2466`
 
 or, in a contract, "Nothing in this clause prevents the Company from terminating immediately for
 material breach."
@@ -176,11 +176,11 @@ material breach."
 
 **Ask first whether the right it preserves is in your model at all**, because the answer decides
 which area you are in. The corpus took the other fork on s 55(2). The six-month periods it protects
-against _are_ encoded — s 55(1)(a), (b) and (f), at `…/probate-administration-act.l4:2308` and
-`:2453-2463`. What is not encoded is the right the saving preserves: the Public Trustee's power to
+against _are_ encoded — s 55(1)(a), (b) and (f), at `…/probate-administration-act.l4:2309` and
+`:2454-2464`. What is not encoded is the right the saving preserves: the Public Trustee's power to
 apply sooner, which comes from some other provision. With no encoded rule for the invariance to be a
 property _of_, the saving "confers nothing, … has no operative encoding and is carried inert"
-(`…/probate-administration-act.l4:2466-2469`). If that is your case, this is an
+(`…/probate-administration-act.l4:2467-2470`). If that is your case, this is an
 [area 9](09-text-that-is-not-a-rule.md) job — carry the words as a named inert string with its
 `@ref`, and stop. What follows is for when the preserved right **is** encoded beside the clause,
 and the invariance is therefore a claim your file can be made to check.
@@ -232,13 +232,13 @@ obvious to whoever edits the notice rule next quarter. The pair of assertions is
 > "Without prejudice to subsection (2), the following shall be treated as properly executed:"
 >
 > — Wills Act 1838 s 5(3), carried as the chapeau of both halves of the encoding at
-> `jl4/examples/canon/sg/succession/cleanroom/wills-act.l4:911` and `:930`
+> `jl4/examples/canon/sg/succession/cleanroom/wills-act.l4:912` and `:931`
 
 or, in a contract, "It is hereby declared that a payment made under protest does not waive any
 claim", or "The remedies in this clause are without prejudice to any other remedy available at law."
 
 **It is doing** the same job as 10.1 by other words. The Wills Act encoder wrote down what the
-phrase resolved to, in a comment above the rule (`…/wills-act.l4:900-902`):
+phrase resolved to, in a comment above the rule (`…/wills-act.l4:901-903`):
 
 ```
 -- "Without prejudice to subsection (2)": both halves stand whether or not any

@@ -136,7 +136,7 @@ Faithfulness must be **executable**, not argued:
 
 - A corpus of L4 fixtures (drawn from `jl4/examples/` and the case studies) is lowered to **every applicable backend** and each backend's verdict + witness is recorded.
 - The harness **asserts cross-backend agreement**: where two backends can answer the same query, they must agree on satisfiability and (up to representation) on the witness. Disagreement is a faithfulness bug in a lowering, surfaced as a test failure.
-- This is differential testing across backends, and it slots into the existing golden-file workflow (see `AGENTS.md` → Testing).
+- This is differential testing across backends, and it slots into the existing golden-file workflow (see `AGENTS.md` §3.1).
 
 The principle generalizes a hard-won lesson: bugs hide in the _contexts you did not enumerate_. The harness enumerates contexts (interleavings, clock regions, data assignments) so the happy path cannot lie.
 
@@ -423,6 +423,12 @@ What drove it: the issue's claim about a rounded product, where z3 4.16.0 gives 
 This uses the ruling's "free second opinion" as a second chance: cvc5 is not asked to confirm z3's `unsat`.
 `l4 coverage` and `l4 export catala` still ask z3 alone.
 
+**A tester's constructor written bare, 2026-12-03 (decided by Claude 2026-12-03, pending Meng's review).**
+cvc5 1.1.2 refuses a quoted symbol as the index of a constructor tester, `((_ is |l4C_red|) x)`, though SMT-LIB 2.6 §3.3 allows one; z3 4.8.12 reads both spellings (measured 2026-12-03).
+So a constructor's symbol is always a simple symbol inside its bars, and the tester writes it without them (`constructorTester` and `bareIfSimple` in `jl4-core/src/L4/Prove/Smt.hs`), which SMT-LIB makes the same symbol.
+A constructor's name is spelled by `simpleName`, an injective escape into simple-symbol characters (`pale blue` is `l4C_pale_u20_blue`), and a second constructor of one spelling, the same choice name in two types, is numbered `_2` instead of `#2` (`constructorSymbolFor` in `Lower.hs`).
+Declarations keep their bars; the other symbols are spelled as before.
+
 ### R-V7 — Encode rounding, modulo and dates exactly; reject transcendentals by name. ANSWERED 2026-09-07.
 
 `BOOLEAN` → `Bool`; `NUMBER` → `Real`, which is **faithful** rather than approximate because L4
@@ -483,6 +489,12 @@ cautionary datapoint outside the tree is Bedrock's Automated Reasoning checks: *
 The prover imports `L4.Dmn.Analysis` and `LSP.L4.Viz.QueryPlan` as they stand; the follow-up PR is a
 pure move with no behaviour change.
 
+**Follow-up, the safety half, done by the PR that adds this note (2026-12-03):** the call graph, tiering and `analyzeSafety` moved from `L4.Dmn.Analysis` to `L4.Safety`, with no change in behaviour, and `l4 prove` imports `L4.Safety`.
+The name `L4.Safety` is assumed, not ruled; D2 below asks only that the analysis leave the `Dmn` namespace.
+`L4.Dmn.Analysis` keeps the DMN population filter and re-exports the rest, so the DMN exporter is unchanged.
+The query-plan half (`vizExprToBoolExpr` under `LSP.L4.Viz`) has not moved.
+So where R-V4 above and this ruling name `L4.Dmn.Analysis` as the analysis's home, read `L4.Safety`.
+
 **What drove it:** a feature PR that is only a feature, and a rename PR that is only a rename — the
 combination is what makes review hard and bisection worse. The second consumer is also what reveals
 which parts are genuinely general, so the move is better informed after it exists.
@@ -491,7 +503,7 @@ which parts are genuinely general, so the move is better informed after it exist
 the Catala backend — fragment membership there is a side effect of `lowerModule` returning `Right`,
 so a prover cannot ask the question without doing the Catala lowering and discarding the answer.
 What _is_ general and misfiled: `analyzeSafety`, `considerIssues`, the call graph and
-`nonexhaustiveDecides` under `L4.Dmn`; `vizExprToBoolExpr` under `LSP.L4.Viz` (already on its third
+`nonexhaustiveDecides` under `L4.Dmn` (moved to `L4.Safety` on 2026-12-03, see above); `vizExprToBoolExpr` under `LSP.L4.Viz` (already on its third
 consumer while living behind an editor namespace); and in `L4.Catala.Lower`, `recursionErrors`,
 `reachableFrom`, `mayRaiseL4`, the nullary-binding topological sort, and the batched ranged-error
 applicative that reports every refusal at once instead of the first.
@@ -531,7 +543,7 @@ being convenient.
 | id     | what was deferred                                                                          | trigger                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | owed by |
 | ------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
 | **D1** | Phase 0 — core IR, reference semantics, defeasibility strategy, assertion-language surface | **The first deontic, timed or defeasible property anyone wants to check.** Phase 2 cannot start without it, except the explicit-LTS route. Triggered 2026-10-24 by the safety property of a check-then-act race. [REGULATIVE-LOWERING-SPEC.md](REGULATIVE-LOWERING-SPEC.md) §3 answers the IR and reference-semantics items for the explicit-LTS route only (its R-L1); they reopen for the symbolic lowering (its D-L1). Defeasibility is still owed (its D-L3, trigger: a priority, an exception or a contrary-to-duty chain); the assertion surface is still owed (its D-L2, trigger: the first property not writable as a boolean decision). | R-V1    |
-| **D2** | Lifting `analyzeSafety` and `vizExprToBoolExpr` out of the `Dmn`/`Viz` namespaces          | The PR immediately after the prover's first. It does nothing else.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | R-V9    |
+| **D2** | Lifting `analyzeSafety` and `vizExprToBoolExpr` out of the `Dmn`/`Viz` namespaces          | The PR immediately after the prover's first. It does nothing else. `analyzeSafety` moved to `L4.Safety` on 2026-12-03; `vizExprToBoolExpr` has not moved.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | R-V9    |
 | **D3** | An `sbv`-backed implementation behind the same interface                                   | Hand-rolled SMT-LIB2 emission or model parsing costing more than it saves — pivot, do not endure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | R-V6    |
 
 **D1 is the one to watch.** It is deferred by a whole phase rather than a PR, it is the only one

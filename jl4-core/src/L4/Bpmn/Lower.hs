@@ -61,6 +61,7 @@
 --    there is no honest shape to draw instead. See 'multiHenceFindings'.
 module L4.Bpmn.Lower
   ( stateGraphToBpmn
+  , bpmnDefaultNotes
   ) where
 
 import Base
@@ -72,8 +73,13 @@ import qualified Data.Set as Set
 
 import L4.Bpmn.IR
 import L4.Interchange.Fidelity
+import L4.Interchange.Typically
+  ( DefaultKind (..), DefaultSite (..), classifyDefault, decideDefaultSites, describeDefault
+  , describeSite )
 import L4.StateGraph
-import L4.Syntax (DeonticModal (..))
+import L4.Syntax
+  ( AppForm (..), Decide (..), DeonticModal (..), Module (..), Resolved, Section (..)
+  , TopDecl (..), getUnique )
 
 --------------------------------------------------------------------------------
 -- Entry point
@@ -254,6 +260,8 @@ stateGraphToBpmn opts sg =
     -- below draws that expiry. Reading 'labelDeadline' alone drew a rule whose
     -- only WITHIN sat on its ONCE line as having no trigger at all.
     deadline = obligation >>= (memberDeadline . (.transLabel))
+    -- the same edge, when it is a calendar period (Time Units U1)
+    deadlinePeriod = obligation >>= (memberDeadlinePeriod . (.transLabel))
 
     -- The deadline hangs off the task as an interrupting boundary event. The
     -- trigger is the same for every modal — the WITHIN running out — because
@@ -267,7 +275,7 @@ stateGraphToBpmn opts sg =
     (boundary, boundaryFindings) = case (lestOf sid, taskNodes) of
       (Just lestT, host : _) ->
         let bid = "Boundary_" <> tag
-            (trigger, finds) = boundaryTrigger opts modal bid lestT.transLabel.labelAction deadline
+            (trigger, finds) = boundaryTrigger opts modal bid lestT.transLabel.labelAction deadlinePeriod deadline
          in ( Just
                 FlowNode
                   { nodeId = bid
@@ -2402,10 +2410,52 @@ boundaryTrigger ::
   -- | the LEST edge's own label — 'L4.StateGraph.lestArmWording', e.g.
   -- @timeout@, @violation@, @lapses@
   Text ->
+  -- | the same @WITHIN@, when it is a calendar period written as one of the
+  -- period words ('L4.StateGraph.memberDeadlinePeriod')
+  Maybe CalendarPeriod ->
   -- | the obligation's @WITHIN@ text, if any
   Maybe Text ->
   (BoundaryTrigger, [FidelityNote])
-boundaryTrigger opts modal elemId lestLabel = \case
+boundaryTrigger opts modal elemId lestLabel mperiod = \case
+  -- Time Units U1, condition 7: a period of days or weeks from the @periods@
+  -- library is drawn as a timer, as a bare number is; any other period from
+  -- it gets no timer and a blocking note. A word of the same spelling that
+  -- some other module defines is not the library's, and falls through to the
+  -- text, which no reading below turns into a timer: it prints as an
+  -- application, @(days OF 2)@.
+  Just raw
+    | Just p <- mperiod
+    , Just "periods.l4" <- libraryOf p.periodModule ->
+        periodTrigger p raw
+  -- The same word from a file named periods.l4 that the caller did not take
+  -- for the library: said as what it is, so that the reader is sent to the
+  -- file and not to the deadline, whose unit is plain to read.
+  Just raw
+    | Just p <- mperiod
+    , "/periods.l4" `Text.isSuffixOf` (fromNormalizedUri p.periodModule).getUri ->
+        ( WhenCondition raw
+        , [ note
+              "P-DEADLINE-PERIOD"
+              Blocking
+              ( "Deadline "
+                  <> quoted raw
+                  <> " applies `"
+                  <> p.periodWord
+                  <> "` from "
+                  <> (fromNormalizedUri p.periodModule).getUri
+                  <> ", which was not taken for the periods library, so it is \
+                     \not read as a calendar period, and the boundary event \
+                     \carries the text verbatim as a condition rather than a \
+                     \timer. When exporting with `l4 export bpmn`, a periods.l4 \
+                     \is the library only when it is the copy compiled into \
+                     \`l4`, or a file in the JL4_LIBRARY_PATH folder whose text \
+                     \is that copy's and whose imports are library files too, \
+                     \and in either case only when it type-checks with the \
+                     \modules it imports."
+              )
+              "the deadline as a machine-checkable timer"
+          ]
+        )
   Nothing ->
     ( WhenCondition (fallbackCondition modal lestLabel)
     , [ note
@@ -2429,10 +2479,10 @@ boundaryTrigger opts modal elemId lestLabel = \case
             Advisory
             ( "Deadline "
                 <> quoted raw
-                <> " carries no unit, because nothing in L4 fixes one — WITHIN \
-                   \is typed as a bare NUMBER (TypeCheck.hs) and the evaluator \
-                   \only ever adds it to an event timestamp. It is read here as \
-                   \days ("
+                <> " names no unit: a bare number after WITHIN counts days on \
+                   \a #TRACE that starts at a date, and on one that starts at a \
+                   \number it counts whatever that clock counts. It is read here \
+                   \as days ("
                 <> iso
                 <> "), following the commonest convention in the corpus, where \
                    \event clocks are day counts (libraries/daydate.l4, `Day` \
@@ -2494,6 +2544,91 @@ boundaryTrigger opts modal elemId lestLabel = \case
                  \invented."
           )
           "the deadline as a machine-checkable timer"
+  libraryOf u = case opts.optLibraryModules of
+    CompiledInLibrary  -> Text.stripPrefix "jl4-embedded:/" (fromNormalizedUri u).getUri
+    LibraryModulesAt m -> Map.lookup u m
+  -- Condition 7 of card U1 (EVERY-EACH-QUANTIFIER-SPEC, "U1, marked accept,
+  -- option B"): days and weeks map to a timer as a bare number does, with an
+  -- advisory note; months and years get no timer and a blocking note, because
+  -- no engine's timer has been measured against the month-end rule. A week
+  -- is drawn as seven days, @P21D@ for three, because a bare number's timer
+  -- is days and XML Schema's duration has no week designator. A period of
+  -- no days ends on the day it is counted from, and a timer of zero fires
+  -- at once, so it gets no timer either.
+  -- It matches the unit, which is plural however the word was written
+  -- (@1 day@, @3 day@ and @3 days@ alike), never the word itself.
+  periodTrigger p raw = case (p.periodUnit, p.periodCount) of
+    (w, Just 0) | w `elem` ["days", "weeks"] ->
+      ( WhenCondition raw
+      , [ note
+            "P-DEADLINE-PERIOD"
+            Blocking
+            ( "Deadline "
+                <> quoted raw
+                <> " is a calendar period of no days from the periods library. \
+                   \L4 counts an act stamped with the date it is counted from as \
+                   \in time, and a timer of zero fires at once, so the boundary \
+                   \event carries the text verbatim as a condition rather than a \
+                   \timer."
+            )
+            "the deadline as a machine-checkable timer"
+        ]
+      )
+    ("days", Just n)  -> periodTimer raw ("P" <> Text.pack (show n) <> "D")
+    ("weeks", Just n) -> periodTimer raw ("P" <> Text.pack (show (7 * n)) <> "D")
+    (w, _) | w `elem` ["months", "years"] ->
+      ( WhenCondition raw
+      , [ note
+            "P-DEADLINE-PERIOD"
+            Blocking
+            ( "Deadline "
+                <> quoted raw
+                <> " is a calendar period of "
+                <> w
+                <> " from the periods library. L4 counts it on the calendar, to \
+                   \the same day of the month, or to the month's last day when \
+                   \that month has no such day, and no engine's timer has been \
+                   \measured against that rule, so the boundary event carries \
+                   \the text verbatim as a condition rather than a timer."
+            )
+            "the deadline as a machine-checkable timer"
+        ]
+      )
+    _ ->
+      ( WhenCondition raw
+      , [ note
+            "P-DEADLINE-PERIOD"
+            Blocking
+            ( "Deadline "
+                <> quoted raw
+                <> " is a calendar period from the periods library whose count \
+                   \is not a whole number written out, so no duration can be read \
+                   \from it, and the boundary event carries the text verbatim as \
+                   \a condition rather than a timer."
+            )
+            "the deadline as a machine-checkable timer"
+        ]
+      )
+  periodTimer raw iso =
+    ( TimerAfter iso
+    , [ note
+          "P-DEADLINE-PERIOD"
+          Advisory
+          ( "Deadline "
+              <> quoted raw
+              <> " is a calendar period from the periods library, drawn here as "
+              <> iso
+              <> ". L4 counts it only on a trace that starts at a date, in whole \
+                 \days: the day it counts from is not counted, and an act stamped \
+                 \with its last day's date is in time. A timer runs that many \
+                 \24-hour days from the moment the activity starts, so whether an \
+                 \act on the last day still beats it depends on the engine and on \
+                 \when in the day the activity started."
+          )
+          "the period's last day as the deadline: L4 compares the act's stamp \
+          \with the start of that day, and the timer fires when its time has run"
+      ]
+    )
   note c sev msg what =
     MkFidelityNote
       { code = c
@@ -3593,3 +3728,69 @@ ncName raw =
   keep c
     | isAscii c && (isAlphaNum c || c == '-' || c == '_' || c == '.') = c
     | otherwise = '_'
+
+--------------------------------------------------------------------------------
+-- TYPICALLY
+--------------------------------------------------------------------------------
+
+-- | The @P-TYPICALLY@ notes a process owes for the @TYPICALLY@ defaults its rule
+-- depends on: the rule's own @GIVEN@s, and the section @GIVEN@s, @ASSUME@s and
+-- record fields it reads or handles, through any rule it reaches, plus a
+-- reached rule's @GIVEN@ when a call leaves it to the default. What counts, and
+-- why, is 'decideDefaultSites'.
+--
+-- BPMN has no default for a process variable, and this exporter does not even
+-- carry the variable: a @PROVIDED@ condition becomes an opaque
+-- @conditionExpression@ (@F4@), which reads whatever the process instance holds.
+-- So the source's presumption ("if nothing says otherwise, this is TRUE") has no
+-- form in the artifact, and a process instance that never set the variable does
+-- not get it. That is a loss, and a note is how a reader finds out
+-- (TYPICALLY-ONE-BEHAVIOUR-SPEC ruling T5: "map or say").
+--
+-- Separate from 'stateGraphToBpmn' because the graph has forgotten the module:
+-- it knows which @DECIDE@ it came from ('sgDecide') and nothing about the
+-- binders that decide reads. A hand-built graph (no @sgDecide@) owes none.
+--
+-- The first argument is the modules the checked one imports: an imported
+-- @ASSUME@ or record field that the rule's condition names is read exactly as a
+-- local one is, and its default is lost the same way.
+bpmnDefaultNotes :: [Module Resolved] -> Module Resolved -> StateGraph -> [FidelityNote]
+bpmnDefaultNotes imports modul sg = case sg.sgDecide of
+  Nothing -> []
+  Just u ->
+    [ MkFidelityNote
+        { code     = "P-TYPICALLY"
+        , severity = Lossy
+        , element  = s.name
+        , range    = s.range
+        , message  = if s.kind == DefaultOnRuleGiven && s.ownerUnique /= Just u
+                     then describeSite s <> " carries TYPICALLY " <> describeDefault (classifyDefault s.value)
+                       <> ", and a call this process reaches leaves `" <> s.name <> "` to that default: "
+                       <> "BPMN prints a call as it is written, so nothing in the process says "
+                       <> describeDefault (classifyDefault s.value)
+                     else describeSite s <> " carries TYPICALLY " <> describeDefault (classifyDefault s.value)
+                       <> ", and BPMN has no default for a process variable: "
+                       <> (case (s.kind, s.owner) of
+                             (k, Just r) | k == DefaultOnRecordField || k == DefaultOnConstructorField ->
+                               "a condition that reads `" <> s.name <> "` of a `" <> r <> "` (by name, or "
+                                 <> "by taking the record apart) reads whatever the process instance holds, "
+                                 <> "so an instance that holds a `" <> r <> "` without it"
+                             _ ->
+                               "a condition that tests `" <> s.name <> "` reads whatever the process "
+                                 <> "instance holds, so an instance that never set it")
+                       <> " does not get " <> describeDefault (classifyDefault s.value)
+        , lost     = "the presumption: the source says an unsupplied `" <> s.name
+                       <> "` is " <> describeDefault (classifyDefault s.value)
+                       <> ", and the process says nothing"
+        }
+    | d@(MkDecide _ _ (MkAppForm _ n _ _) _) <- decidesOf modul
+    , getUnique n == u
+    , s <- decideDefaultSites imports modul d
+    ]
+ where
+  decidesOf (MkModule _ _ sect) = goSection sect
+  goSection (MkSection _ _ _ _ decls) = concatMap goDecl decls
+  goDecl = \case
+    Decide _ d -> [d]
+    Section _ sub -> goSection sub
+    _ -> []

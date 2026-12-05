@@ -1,0 +1,23 @@
+-- EQUALS on two records looks at their constructors, then compares the fields
+-- one pair at a time and stops at the first pair that differs. A field after
+-- that is never looked at, and neither is any field of two different
+-- constructors.
+DECLARE P HAS
+    a IS A NUMBER
+    b IS A NUMBER
+
+DECLARE Shape IS ONE OF
+    Circle HAS radius IS A NUMBER
+    Square HAS side IS A NUMBER
+
+§ `lazy equals`
+    GIVEN x IS A NUMBER
+
+-- proved: the first fields differ, so the second are not compared
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND NOT (P x (1 DIVIDED BY 0) EQUALS P (x PLUS 1) (1 DIVIDED BY 0))
+-- refuted: the first fields are equal, so the second are compared, and raise
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND NOT (P x (1 DIVIDED BY 0) EQUALS P x (1 DIVIDED BY 0))
+-- proved: two constructors, so no field is looked at
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND NOT (Circle (1 DIVIDED BY 0) EQUALS Square x)
+-- refuted: the second fields are compared (1 against a raise)
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND NOT (P x 1 EQUALS P x (1 DIVIDED BY 0))

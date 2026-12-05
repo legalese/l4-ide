@@ -51,6 +51,7 @@ curl -X POST http://localhost:8080/deployments \
 # Poll the deploy/update job until it applies (or is rejected)
 curl http://localhost:8080/deployments/my-rules/updates/<job>
 # {"updateId":"<job>","deploymentId":"my-rules","status":"applied"}
+# (with "refusedExports" when an @export could not be deployed; see below)
 
 # The deployment itself is then ready
 curl http://localhost:8080/deployments/my-rules
@@ -127,7 +128,7 @@ Poll the returned job at `GET /deployments/{id}/updates/{job}`:
 
 Every job response also carries a `notices` array, `[]` when there is nothing to report. A notice reports a published default the upload changed, and never blocks: `{"kind":"default-changed","function":"<rule>","input":"<dotted path>","old":<json>,"new":<json>}`, where `input` is the input's path (a record field is `cfg.retries`; a record held in a list is `jobs[].retries`, the `[]` standing for the list's elements, as in the breaking messages). An `applied` job lists them, and a `rejected` job for a breaking change lists them beside the `error`, so one response shows everything the upload changes, except that an input whose type changed is reported as breaking and its defaults are not compared, so a retype adds no notice. A `PUT` whose only differences are changed defaults is `applied`; the breaking component of the deployment version does not move for a notice.
 
-`POST` is **ungated** (create/overwrite — it does not run the compatibility check). `PUT` enforces the **backwards-compatibility gate**: the new bundle's exported-function interface (every parameter name/type/required-ness and the return type, recursively) must stay compatible with what is currently deployed. Adding a new optional parameter or a new function is fine; renames, type changes, removed/newly-required parameters, narrowed input enums (and the mirror cases on the return value) are rejected. A changed default is reported as a notice and not rejected; the report compares a default only when both the deployed and the incoming interface publish one, and does not see a default that is not a literal or sits on a written `ASSUME`, a rate written in a rule body, or numbers that differ only beyond about 16 digits (the published value goes through a `Double`). Cached metadata written by a service older than the published `default` has none, so for that deployment the first `PUT` reports nothing. Likewise, a deployment loaded with `--lazy-load` from a cache written before a list input's `TYPICALLY EMPTY` was published as `[]` holds `"default":"EMPTY"` for it, so the first `PUT` of the same file reports one default that did not change (`"EMPTY"` to `[]`); without `--lazy-load`, startup compiles the deployment again and regenerates the metadata, and there is none. Terminal jobs are retained for 10 minutes, then pruned.
+`POST` is **ungated** (create/overwrite — it does not run the compatibility check). `PUT` enforces the **backwards-compatibility gate**: the new bundle's exported-function interface (every parameter name/type/required-ness and the return type, recursively) must stay compatible with what is currently deployed. Adding a new optional parameter or a new function is fine; renames, type changes, removed/newly-required parameters, narrowed input enums (and the mirror cases on the return value) are rejected. For a `oneOf`, a form (the names, or the tagged object) that is removed is rejected; one that is added is fine on an input and rejected on the return value, as a new enum value there is; a form on both sides is compared by these same rules. The keys of the tagged object are constructors, of which a value holds one, so they are compared as an enum's values are, not as a record's fields: a constructor that carries data added to the return value is rejected ("may now return new values"), one removed from an input is rejected ("no longer accepts"), and the fields of a constructor on both sides are compared as a record's are. A type whose only constructor is named like it is a record, its fields alone; given a second constructor, its form changes to the tagged object, and that is rejected in either direction with "form changed from an object of its fields (amount) to an object keyed by its constructor (Appealed, Outcome)". A changed default is reported as a notice and not rejected; the report compares a default only when both the deployed and the incoming interface publish one, and does not see a default that is not a literal or sits on a written `ASSUME`, a rate written in a rule body, or numbers that differ only beyond about 16 digits (the published value goes through a `Double`). Cached metadata written by a service older than the published `default` has none, so for that deployment the first `PUT` reports nothing. Likewise, a deployment loaded with `--lazy-load` from a cache written before a list input's `TYPICALLY EMPTY` was published as `[]` holds `"default":"EMPTY"` for it, so the first `PUT` of the same file reports one default that did not change (`"EMPTY"` to `[]`); without `--lazy-load`, startup compiles the deployment again and regenerates the metadata, and there is none. Terminal jobs are retained for 10 minutes, then pruned.
 
 While the [instance ledger](#instance-ledger) holds instances of a deployment, `DELETE` and an overwriting `POST` are refused with `409`, naming the instances, and with `503` when the ledger's store cannot say whether it holds any.
 A `POST` of the same bytes is no overwrite and is still answered `ready`.
@@ -139,18 +140,47 @@ A name that merely begins with a known annotation's is not an ignored line: `@ex
 
 The API shows a failed deployment's reason only when the service runs with `--debug`, and says `Compilation failed` otherwise (an existing choice, not changed here); the reason is always in the server log.
 
-**The gate compares the incoming bundle with the interface the deployment had when the service last loaded it.**
-By default every deployment is compiled when the service starts, so that is the interface the running service publishes.
-Under `--lazy-load` (off by default; it registers each deployment as pending when the service starts and compiles it on its first evaluation or function access, as [CLI Options](#cli-options) says) a deployment that has not been loaded since the start is compared with the schema the previous run cached for it.
-So an upgrade of the service that changes how a function's schema is published appears, under `--lazy-load`, as a change in every such deployment, whatever its source: a `PUT` of an unchanged bundle is rejected as breaking, and a `POST` overwrite raises the breaking component of `deploymentVersion`.
-The upgrade that listed every field of an event's party and action under `required` ([An event's party and action](#an-events-party-and-action)) is one: it changes the published schema of every `DEONTIC` function whose party or action has a defaulted field, a nested record or a `MAYBE` field, and the gate compares the `events` and `startTime` of a `DEONTIC` function, as it does every parameter.
-Starting the upgraded service without `--lazy-load`, or loading the deployment before redeploying it (any request for it compiles it), compares with the schema as it is now.
-Take an unchanged bundle that was deployed by a service that did not yet list every event field as required, and is now served under `--lazy-load`: the `PUT` is rejected (`seatbelt requirement parameter events[].party.licence is now required`), and each of these gets the same bundle through.
-Load the deployment first, by asking for one of its functions, and send the `PUT`.
-Or start the service without `--lazy-load`, and send the `PUT`.
-Or send the bundle with `POST`, which is not gated: that is what `l4 redeploy --force` sends, and it is refused with `409` while the [instance ledger](#instance-ledger) holds instances of the deployment.
-Or `POST` it under a new id.
-No way through needs the deployment to be deleted.
+**The gate compares the incoming bundle with the interface this build compiles the live version to.**
+By default every deployment is compiled when the service starts.
+Under `--lazy-load` (off by default; it registers each deployment as pending when the service starts and compiles it on its first evaluation or function access, as [CLI Options](#cli-options) says) a `PUT` or `POST` to a deployment that has not been loaded since the start compiles it first, from its stored sources, so the gate and the version bump compare the new bundle with what this build compiles the old one to, and not with the schema an earlier build cached ([Persistence](#persistence)).
+So an upgrade of the service that changes how a function's schema is published does not by itself make a `PUT` of an unchanged bundle breaking.
+
+#### An `@export` that cannot be sent
+
+An `@export` whose input or result has no JSON form (an `EVENT`, a function, a `DEONTIC`, and the other types in [the error's reference entry](../doc/reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)) is left out of the deployment, and the file's other exports are deployed.
+The deployment names each one it left out, with the reasons the editor and `l4 check` give, in a `refusedExports` field: in the applied job, and in the `metadata` of `GET /deployments/{id}` and of the list.
+
+```json
+"refusedExports": [
+  { "name": "who acted", "file": "rules.l4",
+    "reasons": ["`who acted` cannot be deployed, because its input `e` is an EVENT. ..."] }
+]
+```
+
+The field is left out when nothing was refused, so a client that does not know it sees the same response as before.
+It follows the visibility headers, as `functions` and `files` do: with `X-Include-Functions: false` it is left out, and with `X-Include-Files: false` each entry is left without its `file`.
+That holds for the deployment's status, the list, the job, an identical `POST` that answers at once, MCP's `tools/list`, and the reason a call is given (below), which a caller that may not see functions does not get.
+
+**Two exports may answer to the same name**: two files may export the same name, or one file may export two names that sanitize the same (`` `who-acted` `` and `who acted`).
+The export check judges each export by itself, so it may refuse one and not the other.
+The name is then served, by the export the check does not refuse: it is among the functions, a call by it is answered, and over MCP it is a tool.
+The refused entry is still listed, with its `file`, and carries `"nameServed": true`, so a client reading `refusedExports` must not conclude that a name listed there cannot be called; it can, whenever `nameServed` is true.
+A name is served when a call by it would reach a served export: the same name, or one that sanitizes to the same name, as a call's own name is matched.
+A call to a refused export answers `404`, as for a function that does not exist, with an `error` that begins ``Function not found: `who acted` cannot be deployed, because`` and gives the reasons.
+Over MCP the export is not among the tools; `tools/list` names each one left out, with its reasons, under the result's `_meta`, as `l4/refusedExports` (`deployment`, `name`, `file`, `reasons`, and `nameServed` when true), and a `tools/call` of the name it would have had (`who-acted`) gets the `-32602` error a name that is no tool gets, with the reason added: ``Unknown tool: who-acted: `who acted` cannot be deployed, because ...``.
+A `PUT` that leaves out a function the live version serves is rejected as a breaking change, and the message says `rule who acted removed: `who acted` cannot be deployed, because ...`.
+
+A deployment in which **every** `@export` is refused is still rejected, with the reasons, because it would serve nothing.
+When each one is refused as a contract rule, its result a `DEONTIC` itself, the message adds that the [instance ledger](#instance-ledger) runs the contract once the `@export` is removed (card CLEDGER, option A, 2026-12-05).
+It does not when any refusal has another reason (an input that cannot be sent, or a contract held in another type, such as a record with a `DEONTIC` field), or when the ledger would refuse the deployment's instances, as it does a deployment with two `.l4` files that no other imports.
+The rule is about the whole deployment, not each file: a file all of whose exports are refused deploys, with nothing served from it, when another file in the deployment has an export that is served.
+A parse or type error in any file still rejects the whole deployment.
+A restart compiles the stored sources the same way, so a deployment stored before an export was refused comes back with its other exports, and says which one it left out.
+Under `--lazy-load`, MCP's tool list is read from the metadata cache that the service which last compiled the deployment wrote, so a cache written before the export check can list as a tool an export this build refuses, until the deployment is compiled.
+A call to it compiles the deployment, and then gets the error for a function that is not there with the reason: ``Function not found: `who acted` cannot be deployed, because ...``.
+
+`l4 check` warns about a refused export, so `l4 deploy` uploads the file and prints what the service left out.
+A service built before this behaviour answers it as it would any client: one with the export check rejects the whole file, and one older than the export check publishes the export unchecked.
 
 **Optimistic compilation:** Evaluation and function listing on pending deployments trigger compilation with a 2-second optimistic timeout. If compilation finishes within 2 seconds, the result is returned inline (200). If not, the response is HTTP 202 with `{"status":"compiling","retryAfterMs":2000}` and a `Retry-After: 2` header — the client should retry after the delay. File browsing endpoints never require compilation.
 
@@ -185,6 +215,8 @@ Function names with spaces can use hyphens or URL-encoding in the path (e.g., `c
 ### Instance Ledger
 
 A deployment whose contract is a regulative rule can run instances of it: an instance is the event history of one `#TRACE` of the contract, kept in the instance ledger's store, and acts are proposed to it one at a time (`specs/proposals/OPERATIONAL-LOWERING-SPEC.md`).
+The contract needs no `@export`: the `contract` a create request names is L4 source, which the ledger runs.
+An `@export` of a contract rule is refused ([An `@export` that cannot be sent](#an-export-that-cannot-be-sent)), so a deployment whose only `@export` is the contract is rejected; without the `@export` it is accepted, and the ledger runs the contract, if the deployment has one `.l4` file that no other imports (below).
 Long routes only.
 
 | Method | Endpoint                                          | Body                                                                                             | Answer                                                                         |
@@ -245,8 +277,18 @@ A `MAYBE` answer is `null` for `NOTHING` and the value itself for `JUST`.
 A list is a JSON array, even when it has one element.
 An enum answer is its name, without backticks; a constructor named `TRUE` or `FALSE`, in any case, comes back as `true` or `false`.
 A record is an object keyed by its constructor's name, holding its fields: `{"Pair": {"left": 5, "right": 6}}`.
+A constructor that carries data is written the same way, keyed by its name, `{"Card": {"card fee": 2}}`, and one that carries none is its name, `"Cash"`, in an answer and in an input alike.
+A type whose only constructor is named like the type and carries data (``DECLARE `Deposit Refund` IS ONE OF `Deposit Refund` HAS amount IS A NUMBER``) is a record: it is answered as one, `{"Deposit Refund": {"amount": 40}}`, published as one, and read as its fields alone, `{"amount": 40}`.
+The published schema says so: a type whose constructors all carry data is an object with one key per constructor; one with both kinds is a `oneOf` of a string `enum` of the names and that object, with no `type` of its own; one whose constructors carry nothing is a string `enum` of their names.
+An input that sends the bare name of a constructor that carries data, or an object in another form, is refused with a `422` that names the input, at any depth and on every path, as an `EITHER` in another form is.
+A record input that is not an object, at any depth, is refused the same way: ``Parameter 'p': a `Pair` is an object of its fields (left, right)``.
 A field's name is spelled as declared, spaces included, and not hyphenated as a request's may be: `{"Pair": {"left": 5, "right side": 6}}`.
 A `MAYBE (MAYBE x)` answer cannot tell `NOTHING` from `JUST NOTHING`: both are `null`.
+An `EITHER` answer is `{"RIGHT": [v]}` or `{"LEFT": [v]}`, the value in an array of one, and the published schema describes it so, with both keys optional.
+An `EITHER` input is read in the same form, `{"RIGHT": [5]}` or `{"LEFT": ["x"]}`, and in no other.
+A bare `5`, an object with both keys or neither, or `{"RIGHT": 5}` without the array is refused with a `422` that names the input: `Parameter 'e': an EITHER is written {"LEFT": [value]} or {"RIGHT": [value]}`.
+That holds at any depth (in a record's field, a list's element or a `MAYBE`), on both paths, in a batch case (its `@error`) and in an MCP tool call (`isError`).
+A missing, `null` or `{}` `EITHER` input is missing, as any other is.
 
 The function's published `returnSchema` does not describe two of these shapes yet: it gives a record's fields at the top level, without the constructor's name, and a `MAYBE` as its inner type, without `null` (smucclaw/l4-ide#1010).
 
@@ -263,14 +305,13 @@ A `MAYBE` input with no default, left out, is `NOTHING`, and is listed the same 
 **The entries come in more than one shape**, so a client that treats an entry as the name of an input filters on the prefix: a bare name or path (`rate`, `cfg.timeout`) is an input of the request; `WITH scaled: rate` is a default the rules took (below); and `JSONDECODE Settings: limit` is a default in a decode the rules made, of JSON written in the rules or of text the request sent.
 A default the rules themselves take, where a `WITH` call or a record construction inside them leaves out an input or a field that has one, is taken whether `presumption` is `soft` or `hard`, because no request could supply it, and is listed whichever it is, since the answer rests on it just the same. It is written `WITH`, the rule or record named as its declaration writes it (not an alias) behind the section it is declared in, a colon, and the input or field: `WITH Pricing.scaled: rate` and `WITH Pricing.Config: timeout` for a rule and a record in `§ Pricing` (a nested section gives `Part.Pricing.scaled`), and `WITH scaled: rate` for a rule at the top of a file, which has no section to name. It is not an input of the request, and the request cannot supply it. The TYPICALLY page, under [What `presumed` lists](../doc/reference/types/TYPICALLY.md#what-presumed-lists), has the table of the shapes, a sample answer, and how a client splits an entry that has backticks, dots or colons in it.
 A record the rules decode with `JSONDECODE` also takes its defaults whether `presumption` is `soft` or `hard`, whether the JSON is written in the rules or is text the request sent in an argument, and is listed too, written `JSONDECODE`, the type, a colon and the path (`JSONDECODE Pricing.Settings: limit`); the presumption switch reaches neither kind of decode. One service-side detail: a record declared under a heading in an imported file is named without the heading (``JSONDECODE `Paint Order`: coats``), where its `WITH` entry names it (``WITH `Stock items`.`Paint Order`: coats``), because the headings of an imported file are not carried to the evaluator (carrying them would change the format of `bundle.cbor`).
-An event's party or action record, in a request to a function that describes obligations, is part of the request but is built into the generated wrapper as source, not decoded, so it has no default to take: a field it leaves out is refused, whether `presumption` is `soft` or `hard`, as `Missing required field 'events[0].party.licence' (Driver)`; so is a field left out of a record nested in it, named by the path the request wrote (`events[0].party.zhome.Address.floor`).
 A refusal (`EvaluatorRefused`, from a `REFUSE` the rule reached) is an answer too, and carries the defaults it rests on in its own `presumed`, beside the reason: `{"contents":{"contents":"cannot decide for a non-resident","presumed":["is resident"],"tag":"EvaluatorRefused"},"tag":"Error"}`.
 Any other error response has no `presumed`, since it carries no answer.
 An input the rule never reached is not listed, even if it was left out.
 A section `GIVEN` that one rule reads and another overrides for one calculation, as in `outer MEANS inner PLUS (inner WITH r IS 100)`, answers the same whether the request supplies it or leaves it out: the request's value, or the default, for the read that was not overridden, and the override for the one that was. A request that supplies a section `GIVEN` whose every read is overridden is accepted, and the value changes nothing.
 **A misspelled name is rejected where a default is taken.** In a request that leaves out an input with a default, an argument that names no input is rejected, naming the nearest one (`Unknown parameter 'has capasity' (did you mean 'has capacity'?)`), since it may be the input left out; the same holds for a field inside a record argument. Where no default is taken, an extra argument is ignored.
 `null` is "not known" on every input that is not a `MAYBE`, whatever its type, so `/evaluation`, an MCP call and a batch case all reject it by name even where there is no default (`Parameter 'shade' is null, which means the value is not known: supply a value`). A type that is a synonym for a `MAYBE` is a `MAYBE`, so it may be left out or sent as `null`: `DECLARE MaybeYear IS A MAYBE NUMBER`, or a synonym that takes a type, `DECLARE Optional OF a IS A MAYBE a` used as `Optional OF NUMBER`.
-The function's published schema still lists such an input as required: `GET /functions/{fn}`, `openapi.json` and MCP `tools/list` put it in `required`, where a plain `MAYBE NUMBER` has `required: []`, so a client that obeys the schema cannot leave it out.
+The function's published schema lists such an input as optional, as it does a plain `MAYBE NUMBER`: `GET /functions/{fn}`, `openapi.json` and MCP `tools/list` leave it out of `required`.
 For this rule:
 
 ```l4
@@ -290,8 +331,6 @@ curl -X POST http://localhost:8080/deployments/my-rules/functions/may-contract/e
 # {"contents":{"presumed":["has capacity"],"result":{"value":true}},"tag":"SimpleResponse"}
 ```
 
-**Not in an event's record.** An event's party and action records are part of the request, so they never take a default and are not published with one: see [An event's party and action](#an-events-party-and-action).
-
 **`"presumption": "hard"`** in the request (beside `arguments`) uses no default for an input the request leaves out: that input is absent with none, as below, and a `MAYBE` input left out is missing rather than `NOTHING`. A default a rule takes itself, in a `WITH` call or a `JSONDECODE` inside the rules, is still used and listed. `"soft"`, the default, uses the defaults for what the request leaves out. The batch endpoint takes the same field for all its cases, and each case carries its own `@presumed`; see [Batch Evaluation](#batch-evaluation) for a case that is refused or fails. An MCP tool takes the same argument under the same name, `presumption`, with the same two values (see [MCP Schema Design](#mcp-schema-design)), and its result is the same JSON as the HTTP response, `presumed` included, so a tool call's `presumed` names the defaults the rules took (`WITH scaled: rate`) as well as the inputs the call left out. The WebMCP script's tools forward it into the request.
 
 **Absent with no default, or `null`.**
@@ -301,9 +340,9 @@ A `null` at the top level of a request's arguments is read the same way on `/eva
 It is refused for an input that is not a `MAYBE`, before evaluation starts, whatever else the request holds (a `{}` in another input included) and whichever operand a rule reads first, with the message `/evaluation` always gave, `Parameter 'p' is null, which means the value is not known: supply a value`.
 That message does not call the input "not supplied", which is the wording for an input left out; every null input is named, one per line.
 A `MAYBE` input sent as `null` is `NOTHING` on all three.
-A function that describes obligations is the exception, and a `{}` in place of an input is a different case: both are below.
+A `{}` in place of an input is a different case: it is below.
 
-Some requests go through a generated wrapper instead: any request with a `{}` in the value of one of its inputs, or a `null` inside a record or list; and every request to a `DEONTIC` function, whether to `/evaluation`, over MCP or as a batch case.
+Some requests go through a generated wrapper instead: any request with a `{}` in the value of one of its inputs, or a `null` inside a record or list.
 On that path a missing `BOOLEAN` input costs nothing unless the answer depends on it.
 A rule that reads it where the other facts decide anyway, as in `walks OR TRUE`, still answers.
 If the answer does depend on it, evaluation stops and names it, and every other input the answer is waiting for:
@@ -316,7 +355,7 @@ but it is an assumed term.
 
 It stops however the rule reads the input, including through a `CONSIDER` with an `OTHERWISE` branch: the request answers `422` and names the input.
 
-A missing `DATE`, `TIME` or `DATETIME` input is refused on this path with the direct path's message, and one whose string does not parse is refused with a message that quotes it: `Parameter 't': could not read "not a time" as a TIME`; when more than one does, the message names them all, without quoting.
+A missing `DATE`, `TIME` or `DATETIME` input is refused on this path with the direct path's message. One whose string does not parse is refused before the request is routed, on both paths, with a message that quotes it (see [Values of the wrong form](#values-of-the-wrong-form)).
 
 A synonym for a record, an enum or a `LIST` is read as the type it stands for on this path, and so is a synonym below the head of a type, as in `MAYBE Hue`: the decoder expands it.
 
@@ -326,9 +365,10 @@ The default report is the only one: it shows an answer that is still waiting for
 Limits, measured 2026-10-02:
 
 - On the wrapper path, a missing input that is neither a `BOOLEAN` nor a `MAYBE`, and has no default, fails the whole request even when the rule would never have read it. The message names it, `Missing required field 'unused' in JSON object`, or, for a `DATE`, `TIME` or `DATETIME`, which the wrapper reads as a string and converts, `Parameter 'unused': missing required parameter`.
-- **`null` is refused early; a `{}` in its place is refused late.** A top-level `null` for an input that is not a `MAYBE` is refused before evaluation, on every surface, whatever else the request holds: `{"is adult": false, "has capacity": null, "unused flag": false}` is refused, and so is the same request with `"unused flag": {}`, both naming `has capacity`. A `{}` in place of the input is uncertain, and on the wrapper path it is an assumed term, refused only if the rule reads it: `{"is adult": false, "has capacity": {}, "unused flag": false}` answers `false`, because `has capacity` is never read.
-  So with `p` sent as `{}`, `p AND q` answers `false` when `q` is `false` and is refused, naming `p (not supplied)`, when `q` is `true`: the answer can depend on the order of the operands. `"presumption": "hard"` does not change this, because that switch is about defaults and not about uncertainty. `l4 batch` is stricter, and the two differ: it refuses a `{}` for an input that is not a `MAYBE` (`Field 'p' is {}, which means the value is not known: supply a value`) where the service answers. This is the early/late split described above; it is the documented behaviour of `{}`, not a defect of the null rule.
-  - A `DEONTIC` function is the exception on every surface, since it always takes the wrapper path: a top-level `null` for its `BOOLEAN` input is an assumed term there, refused only if the rule reads it, so the answer can depend on the order of the operands there too.
+- **`null` is refused early; a `{}` in its place is refused late, for a top-level `BOOLEAN`.** A top-level `null` for an input that is not a `MAYBE` is refused before evaluation, on every surface, whatever else the request holds: `{"is adult": false, "has capacity": null, "unused flag": false}` is refused, and so is the same request with `"unused flag": {}`, both naming `has capacity`. A `{}` in place of a top-level `BOOLEAN` input is uncertain, and on the wrapper path it is an assumed term, refused only if the rule reads it: `{"is adult": false, "has capacity": {}, "unused flag": false}` answers `false`, because `has capacity` is never read.
+  So with `p` sent as `{}`, `p AND q` answers `false` when `q` is `false` and is refused, naming `p (not supplied)`, when `q` is `true`, and `q AND p` does the same, while `p IMPLIES q` is refused, naming `p (not supplied)`, even when `q` is `true` (measured 2026-12-05). `"presumption": "hard"` does not change this, because that switch is about defaults and not about uncertainty. `l4 batch` is stricter for a top-level `BOOLEAN`, and the two differ: it refuses a `{}` for it (`Field 'p' is {}, which means the value is not known: supply a value`) where the service answers. For any other input that is not a `MAYBE` they agree that it is refused: on `/evaluation` the service refuses a `{}` at once, whether or not the rule reads the input, with the same words (a number, a string, an enum, a list and a record, and a `BOOLEAN` that is a field of a record, an item of a list or a synonym such as `DECLARE Flag IS A BOOLEAN`; measured on `unstable` at 7a6487cd1 on 2026-12-04 and again on 2026-12-05).
+  A `DATE`, `TIME` or `DATETIME` is refused as `Parameter 'd': missing required parameter` instead.
+  An input of those kinds that has a `TYPICALLY` default is refused the same way, and the message adds that a `{}` never takes the default. This is the early/late split described above; it is the documented behaviour of `{}`, not a defect of the null rule.
   - The wording is not the same on every surface: `l4 batch` says `Field 'p'` where the service says `Parameter 'p'`, an MCP call spells the input as its tool does (`has-capacity` for `has capacity`), and where more than one input is `null` `l4 batch` names only the first and the service names each.
   - The slow path of `createFunction`, which runs only when a module does not precompile and then type-checks, does not read a top-level `null` as the other paths do. No request that reaches it has been found.
 - On the wrapper path, a value supplied for an input declared with `ASSUME` does not reach the rule, which stops as if the input were missing. So the `422` can name an `ASSUME` input the request did supply: the wrapper never passed its value on. Inputs declared with a section `GIVEN` are delivered.
@@ -351,6 +391,25 @@ Measured 2026-10-15, on `unstable` at `6930bccf6`:
   The type written out gives `Parameter 'd': missing required parameter` and `Parameter 'd': could not read "garbage" as a DATE`.
   A value that parses is answered the same.
 
+#### Values of the wrong form
+
+Every input is checked before the request is evaluated, on both paths, and a value that does not have the form its type is sent in is rejected with status 422 and a message that names the input.
+A `BOOLEAN` is `true` or `false`, a `NUMBER` a number, and a `STRING` a string: `Parameter 'b': a BOOLEAN is true or false`, `Parameter 'n': a NUMBER is a number, such as 5 or 2.5`, `Parameter 's': a STRING is a string, in quotes`.
+A `DATE`, a `TIME` or a `DATETIME` is a string that reads as one: a value that is not a string is rejected with `Parameter 'd': a DATE is a string such as "2026-01-31"`, and a string that does not read with a message that quotes it, `Parameter 'end date': could not read "garbage" as a DATE, a string such as "2026-01-31"`.
+Each is read as `JSONDECODE` reads one (see [JSON](../doc/reference/builtins/http-json.md)): a `DATE` such as `"2026-01-31"`, `"2026-1-5"` or `"31/01/2026"`; a `TIME` such as `"14:30"` or `"14:30:15.5"`; a `DATETIME` such as `"2026-01-31T14:30:00Z"`, `"2026-01-31T14:30:00+08:00"`, `"2026-01-31 14:30"` or `"2026-01-31 14:30:00 Asia/Singapore"`.
+The last two, a time with no zone and one followed by a zone's name, are read on the direct path only: until card Z1b (option B, 2026-12-04) is built, `JSONDECODE` reads a `DATETIME` as `TODATETIME` does, so the wrapper path refuses them.
+A `DATE` with a time after it, such as `"2026-01-31T14:30:00Z"` or `"2026-01-31 14:30"`, is read on the direct path only, as the date written: `JSONDECODE` and `TODATE` refuse it, so the wrapper path does too.
+A date followed by anything that is not a time, such as `"2026-01-31xyz"`, is refused on both paths.
+A `TIME` followed by `Z`, an offset or the name of a zone, such as `"14:30:00Z"`, `"14:30:00-05:00"` or `"14:30:00 Asia/Singapore"`, is read on the direct path only, as the clock written, the zone left out: `JSONDECODE` and `TOTIME` refuse it, so the wrapper path does too.
+A `TIME` with a field of one digit, such as `"1:5"`, is read on the direct path, and so in a batch case that takes it, and in a record's field on the wrapper path, which reads a field with `JSONDECODE`; at the top level of a request the wrapper path reads a `TIME` with `TOTIME`, which refuses it: `Parameter 't': could not read "1:5" as a TIME`.
+An answer can be sent back as it is: a `DATETIME` is answered as `"2026-01-31 14:30:00 UTC"`, which is read as that instant.
+A `DATETIME` that names no zone by name is given `UTC` as its zone on the direct path and the document's timezone on the wrapper path: the instant is the same, and `DATETIME_TZ` and `DATETIME_TIME` of it differ in a document that declares another timezone.
+A `DATETIME` refused for a reason the reader names is rejected with that reason, on both paths: `Parameter 'w': could not read "2026-01-31 10:30:00 CST" as a DATETIME: the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time.`
+A `LIST` is an array, a record an object of its fields, an enumeration the name of one of its constructors, and an `EITHER` `{"LEFT": [value]}` or `{"RIGHT": [value]}`.
+These are checked inside a record, a list and a `MAYBE` too, and the message names the input that holds the value; a `null` inside a record is passed to the generated wrapper, which rejects it in its own words, without the input's name.
+Only the first input with a value of the wrong form is named.
+A batch case rejected this way comes back in `cases` with the same message as its `@error`, and is counted in `summary.casesIgnored` (see [Batch Evaluation](#batch-evaluation)).
+
 #### Trace Output
 
 Include execution traces with `?trace=full` or the `X-L4-Trace: full` header. Add `?graphviz=true` to include DOT source in the response (requires `trace=full`).
@@ -364,127 +423,28 @@ curl -X POST 'http://localhost:8080/deployments/my-rules/functions/compute_quali
 Each node of the response's `reasoning` tree has `exampleCode`, `explanation` and `children`.
 `exampleCode` is the step as L4 source, and `explanation` is its result.
 Wherever the answer prints rule source, a string literal in it is escaped the way the source spells it: a line break is `\n`, a tab `\t` and a carriage return `\r`.
-So `"line\nnext"` in `exampleCode` stays on one line, and so does the literal in the `explanation` of a `DEONTIC` contract (`MUST say "pay\nnow"`), which prints the contract's rule.
+So `"line\nnext"` in `exampleCode` stays on one line.
 A string that is itself the result, such as the answer of an ordinary function, keeps its line breaks in `explanation`.
 
-#### Deontic (Contract) Evaluation
+A `TYPICALLY` default that took effect is a node of the `reasoning` tree, and of the `graphviz` graph, at the place the rule first read it (W8 of `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md`).
+In `reasoning` it is `{"exampleCode": ["has capacity"], "explanation": ["has capacity took its default (declared at capacity.l4:3:49-53)", "Result: TRUE"], "children": []}`.
+`exampleCode` is the string the `presumed` list uses for the same default: the input's name, a JSON path such as `cfg.timeout` for a field below it, `JSONDECODE Settings: limit` for a field a rule's own `JSONDECODE` filled, and `WITH scaled: rate` for an input a named call inside the rules left out.
+So a client can mark the nodes that `presumed` lists by comparing strings, without reading the sentence.
+Its `explanation` has two entries, the sentence and then `Result: …`; every other node's `explanation` is the result alone, so the result is the last entry of every node's.
+The tree has such a node for each default `presumed` lists, and none for a default the rule never read.
+The nodes come in the order of the tree, which is the order of the steps that read them, and not always the order `presumed` lists them in (a default no step could show comes last, and a step that is set up early and run late is shown where it was set up), so match nodes to `presumed` by comparing the strings and not by position.
+A tree that was cut off at its display limit (10000 nodes, marked `… trace truncated`) has the node for a default read after the cut, with its value, under the tree's last step.
+A second reader of the same default has no node of its own, so a client that collapses subtrees should rely on `presumed` for the defaults of the whole answer.
+The place named by `declared at` is the author's file and line on every path, the wrapper's included.
+A default no step of the tree can show, such as a defaulted field of a record the function hands back that nothing computed with, has its node under the last step of the whole expression.
+A rule that runs while the answer is written out (the wrapper path) has it under the step that read it, inside that run.
 
-Functions returning `DEONTIC` model contract obligations and require additional parameters for simulation:
+#### Contract rules
 
-```bash
-curl -X POST http://localhost:8080/deployments/my-contract/functions/service-requirement/evaluation \
-  -H "Content-Type: application/json" \
-  -d '{
-    "arguments": {"state": {"status": "Active", "metrics": {"revenue": 1000000}}},
-    "startTime": 0,
-    "events": [
-      {"party": {"Name": "Alice"}, "action": "maintain eligible service", "at": 1}
-    ]
-  }'
-```
-
-- `arguments` — the function's GIVEN parameters (same as non-deontic)
-- `startTime` — start time for contract simulation (required for DEONTIC)
-- `events` — list of trace events, each with `party`, `action`, and `at` timestamp (required for DEONTIC)
-
-The same trace goes to a `DEONTIC` function over MCP and in a batch, and the answer is the same as `/evaluation`'s.
-Over MCP, `startTime` and `events` go beside `arguments`, as above (see [MCP Schema Design](#mcp-schema-design)).
-`tools/list` also lists them inside `arguments`, among the function's parameters, so a call may put them there; when both places have one, the one beside `arguments` is used, and a `null` is a field left out.
-In a batch, each case carries its own `startTime` and `events` among its attributes, beside the function's inputs: `{"@id": 1, "startTime": 0, "events": [...], "<input>": ...}`.
-A call or a case with no `startTime`, or no `events`, is refused with the message `/evaluation` gives: `startTime is required for functions returning DEONTIC`, or `events is required for functions returning DEONTIC`.
-Over MCP the refusal is an error result (`isError`) whose text is the body of `/evaluation`'s 400, `{"error": "..."}`; in a batch it is an `@error` on that case, and the cases beside it are still answered.
-That refusal is **assumed, not ruled**: MCP and batch used to answer such a call with the contract's initial obligation, whatever trace the call carried and with no error, and the refusal turns that answer into the error `/evaluation` already gives.
-The field names inside an event's party or action are read as sent on `/evaluation` and in a batch.
-Over MCP they are read as `tools/list` spells them, as an input's are: a field the rule calls `full name` is `full-name` in the schema, and is mapped back to the rule's name, and a name that is not a sanitized one is read as it was sent.
-That is **assumed, not ruled**: the rulings of 2026-10-26 do not cover it.
-A time is a number and may be written with a decimal point: `0.0`, `0.05` and `12345678.5` are read as written.
-A function whose return type is written `PROVISION OF …`, the deprecated alias of `DEONTIC`, is a `DEONTIC` function on every surface: it takes a trace, and `tools/list`, the explorer and the WebMCP page show it as one.
-Whether a function is `DEONTIC` is read from its return type, not from the names of its inputs.
-A `startTime` or `events` sent to a function that is not `DEONTIC` is refused on all three surfaces with `startTime and events are only valid for functions returning DEONTIC`: `/evaluation` answers `400`, MCP returns an error result, and a batch case is an `@error` while the cases beside it are answered.
-A `null` is a field left out.
-A function that is not `DEONTIC` and has inputs called `startTime` or `events` reads them as inputs; `/evaluation` used to take such a function for a `DEONTIC` one, because the compiler gives a `DEONTIC` function parameters of those names, and asked it for a trace.
-
-In the structured fields of the answer, a party and an action are spelled as an enum answer is (above): the name, without backticks.
-An `OBLIGATION` names them in `party` and `action`, and so does each operand of a `RAND` or `ROR` that is an `OBLIGATION`.
-A `BREACH` names them in `eventParty` and `eventAction` (the event that revealed it), in `obligatedParty` and `obligationAction` (the obligation that was missed), and in the `party` and `action` of each entry of `failures`.
-So a client can ask whether the party who acted is the party who was obliged by comparing two strings: for a party the rule writes as `` `the seller` ``, both are `the seller`.
-The name is the identifier the rule uses, not the party it stands for: a party written as a `GIVEN` input or as a `MEANS` definition answers with that identifier until an event has been compared with it, so the comparison is still false there.
-Rule source stays L4, backticks included: an action that carries a value, such as `say "pay\nnow"`, an action given by a `GIVEN` input, the reasoning tree of a trace, the graphviz source, the state graph, and a `RAND` or `ROR` operand the evaluation has not reached yet.
-Escapes in that source are the ones the Trace Output section describes.
-
-#### An event's party and action
-
-An event's `party` and `action` are values of the two types the function's `DEONTIC` result names, and the function's schema describes them.
-When one is a record, **every field of it is written, whether or not the field has a `TYPICALLY` default.**
-An argument record may leave a defaulted field out and take the default.
-An event's record is part of the request, so it never takes one.
-The schema says so: each field of an event's `party` and `action` is under `required`, and none carries a `default`, at any depth.
-A request that leaves a field out is refused with `422`, whether `"presumption"` is `"soft"` or `"hard"`.
-
-**A record inside an event's record is written under its constructor's name**, and so is each record in a list, including a party or action that is itself a list.
-The party or action record itself is written plainly.
-For a `Driver` whose `zhome` is an `Address`:
-
-```json
-{
-  "party": {
-    "name": "Alice",
-    "zhome": { "Address": { "zip": 5, "floor": 2 } }
-  },
-  "action": "wear seatbelt",
-  "at": 1
-}
-```
-
-The plain form an argument takes, `"zhome": { "zip": 5, "floor": 2 }`, is refused.
-The schema describes the form the service reads.
-
-**Where `openapi.json` describes an event.**
-The typed schema of an event is in the function document (`GET .../functions/{fn}`), and in `openapi.json` under each batch case's `events`, which the service reads.
-In `openapi.json` it also sits under `arguments` of the `/evaluation` request body, listed beside the function's own inputs, where the service does not read it: a request that puts `events` only there is refused (`events is required for functions returning DEONTIC`).
-The top-level `events` of the `/evaluation` request body, which is the one it reads, has items of just `{"type": "object"}`, and so has the query-plan request's.
-So a client that builds an `/evaluation` request from `openapi.json` alone has no description of an event.
-
-**What the service cannot yet read in an event's record, sorted by how it shows.**
-The service writes an event's record into the generated wrapper as source text, and does not decode it as it decodes an argument, so it reads only what it can write as source.
-These were measured on 2026-11-18.
-The schema describes these fields as ordinary ones, so a client that follows it can meet them.
-
-**Refused, loudly: `422`, usually with a type-check message.**
-
-- A field of text type is written as text directly in the party or action, and is refused inside a record nested in it.
-  A field of an enumeration type is the other way round: inside a nested record it is its plain name (`"kind": "Home"`); directly in the party or action the plain name is refused, and it is written `{"tag": "Active"}` or `{"Active": []}`.
-- A `MAYBE` field is written as `null`, which is `NOTHING`; the schema's description of the field says so.
-  A `MAYBE NUMBER` can also be written `{"JUST": [3]}`; a plain value for a `MAYBE` of number or text, and `{"JUST": ["Al"]}` for text, are refused.
-  A `MAYBE` of a record written under its constructor's name, or as `{"JUST": [...]}`, is refused.
-- The service writes a record's fields in the sorted order of their JSON keys, whatever order the request wrote them in, and a record nested in another takes every field written after it.
-  So a nested record has to be the last of its parent's fields in that order: a record with a field whose name sorts after the nested record's is refused, and a record with two record-typed fields can never be written.
-- A list of records is read for one element only: two records are refused with a parser message (`unexpected WITH`), not a type-check one.
-- A fractional number below 0.1, or of 10,000,000 or more, is written in exponent form (`1.0e-2`) and refused (`could not find a definition for the identifier e`).
-
-**Read wrongly, with no warning: `200`, nothing in `presumed`, no refusal.**
-
-- **A `MAYBE` field of a record type, written as an object of two or more keys, is read as `NOTHING`.**
-  For a `Driver` whose `home` is a `MAYBE Address` with the fields `zip` and `floor`, `"home": {"zip": 5, "floor": 1}` in an event is accepted and means no home, so the event does not match a party that states that home, and does match one that leaves it out.
-  The schema publishes the record inside a `MAYBE` field in that plain form, and its description of the field says to write `null`.
-  An argument is not affected: the same object in an argument is read as a record, on the direct path and on the wrapper path (measured with a function that returns whether `home` is `NOTHING`).
-  The same holds under `"presumption": "hard"`, which does not refuse it.
-- **A number that has no exact binary form does not equal itself.**
-  A fractional number that a binary floating-point number cannot hold exactly, such as `0.1`, `0.3` or `1.1`, is read, but it does not equal the same number given in `arguments`.
-  An event that carries it does not match the party, so the obligation stays open, with nothing in the answer to say why.
-  `0.25` and `0.5` are held exactly and match, and so do whole numbers.
-  This predates the schema change and is not part of it.
-
-The spellings `{"tag": ...}`, `{"Active": []}` and `{"JUST": [3]}` are what the writer happens to read today.
-The schema does not publish them, and they are not promised.
-
-Fields of boolean type, whole numbers, and lists of text or numbers were tried and are read.
-Other types were not tried.
-
-**Three choices of the schema are assumed, not ruled** (the ruling covers the constructor-keyed nested record and nothing else).
-Every `MAYBE` field is under `required` with its inner type and a description that says to write `null`, since the format has no way to say "or `null`".
-A record inside a `MAYBE` field is published plain, with no constructor-name hint, because the constructor-keyed form is refused there.
-A record that contains itself is cut short in the schema, so it is published plain too, with its `x-l4-type` and no hint, because there is nothing to wrap.
+A function whose result is a `DEONTIC` is a contract, and jl4-service cannot run one yet.
+Its `@export` is left out at deploy, as is any `@export` whose input or result has no JSON form (an `EVENT`, a function, a type variable, or a record or a constructor with a field of one of those), and the deployment names it in `refusedExports` (above) with the words `l4 check` uses: `` `the duty` cannot be deployed, because its result is a DEONTIC, a contract rule. ``
+A bundle whose every `@export` is left out is refused.
+The rule still evaluates where it is written, with its `#EVAL` and `#EVALTRACE`, and [the errors reference](../doc/reference/errors/README.md) says what to do instead.
 
 ### Batch Evaluation
 
@@ -527,11 +487,10 @@ An answered case carries the function's result under `value`.
 `outcomes` is required, but the service does not use it yet: every answered case carries the whole result.
 Every case carries its own `@presumed`, the defaults its answer or refusal rests on: the inputs it left out whose defaults were used, and the defaults the rules took (see [Missing and uncertain inputs](#missing-and-uncertain-inputs), which gives the forms an entry takes).
 A case the rule refused carries `@refused` (the reason) and still counts as processed; a case that failed carries `@error` (the message) and is counted in `casesIgnored`.
-That message is not always the one the single-case endpoint gives for the same input, because a case with a `{}` or a `null` inside a record goes through the generated wrapper, and a single request holding neither does not (see [Missing and uncertain inputs](#missing-and-uncertain-inputs)).
+That message is not always the one the single-case endpoint gives for the same input, because a case with a `{}` or a `null` inside a record goes through the generated wrapper, and a single request holding neither does not (see [Missing and uncertain inputs](#missing-and-uncertain-inputs)); a value of the wrong form is rejected in the same words by both (see [Values of the wrong form](#values-of-the-wrong-form)).
 Neither has a `value`.
 A case whose evaluation fails on the service's own fault, and not on a limit or on what the case said, is an `@error` too: it says the case could not be evaluated, the details are in the service log, and the cases beside it are answered.
 That wording and that treatment are **assumed, not ruled**.
-A case for a `DEONTIC` function carries its own `startTime` and `events`, and its `value` is the contract after them; a case without them is an `@error` (see [Deontic (Contract) Evaluation](#deontic-contract-evaluation)).
 The three `processor…` fields of `summary` are not measured, and are always `0`.
 The deployment's OpenAPI document, `GET /deployments/{id}/openapi.json`, describes this response key by key.
 
@@ -754,11 +713,10 @@ curl -X POST http://localhost:8080/my-rules/.mcp \
 
 MCP tool schemas are optimized to minimize tokens in AI context windows:
 
-- **Non-deontic functions**: parameters are listed directly at the top level of the tool's `inputSchema` (no wrapper). The AI calls the tool with `{"product": {...}}`. A `startTime` or `events` that is not one of the function's inputs is an error result; an input is matched by the rule's own spelling or by the name the tool lists it under, so an input spelt `events?` is the key `events`, here and in a batch case. An `arguments` that is not one of the function's inputs is refused with an error result that names it and says the inputs go at the top level of the call (it used to be left out, so that `{"arguments": {"m": 7}}` on a rule whose only input is a `MAYBE` or has a default was answered from NOTHING or the default, with a success; assumed, not ruled, and the alternative, reading the nested object as the inputs, is a leniency that was not ruled); one that is an input is read as an input, and a `null` is a key left out.
-- **Deontic functions**: parameters are wrapped in `arguments` alongside `startTime` and `events`. The AI calls with `{"arguments": {...}, "startTime": 0, "events": [...]}`, and the contract is replayed against that trace as it is on `/evaluation`. A call without a trace is an error result, not the contract's initial obligation (see [Deontic (Contract) Evaluation](#deontic-contract-evaluation)). A function with an input of its own called `arguments` takes its inputs nested as the schema lists them, `{"arguments": {"arguments": ...}}`; a call that sends them flat loses that input (a known limit, read from the code and not run).
+- Parameters are listed directly at the top level of the tool's `inputSchema` (no wrapper). The AI calls the tool with `{"product": {...}}`. An input is matched by the rule's own spelling or by the name the tool lists it under, so an input spelt `events?` is the key `events`, here and in a batch case. A key that is not one of the function's inputs, `startTime` and `events` included, is an unknown argument: it is ignored, except where an input the call left out takes its default, where the call is refused naming the nearest input (review M1). Until DEON (ruled 2026-12-04, option B) removed the service's contract path, a `startTime` or `events` here was refused as a trace sent to a rule that is not a contract; treating them as any other unknown argument is decided by Claude 2026-12-05, pending Meng's review. An `arguments` that is not one of the function's inputs is refused with an error result that names it and says the inputs go at the top level of the call (it used to be left out, so that `{"arguments": {"m": 7}}` on a rule whose only input is a `MAYBE` or has a default was answered from NOTHING or the default, with a success; assumed, not ruled, and the alternative, reading the nested object as the inputs, is a leniency that was not ruled); one that is an input is read as an input, and a `null` is a key left out.
 
-- **`presumption`**: every function tool advertises an optional `presumption` argument, `"soft"` or `"hard"`, in its `inputSchema`, and reads it as `/evaluation` does (absent or `null` is `"soft"`). On a non-deontic tool it is one of the top-level arguments and is never an input; on a deontic tool it sits beside `arguments`, `startTime` and `events`. The two values are accepted in any capitalisation, as on `/evaluation` (`Backend/Api.hs` lowercases them); any other value is refused with an error result that names it, `presumption must be "soft" or "hard", not "medium"`, and is not read as soft. A `presumption` put in one of three wrong places is refused, not dropped, and the error says where it goes: inside `arguments` on a deontic tool (for a rule with no input of that name), beside `arguments` in the `tools/call` params (the shape of an HTTP body), and inside an `arguments` wrapper around a flat tool's inputs (a flat tool is the tool of a non-deontic function, whose inputs sit at the top level of the call). Any other placement, such as `_meta.presumption` or a member of the JSON-RPC envelope, is not read and is ignored, and the call is answered soft. A known limit, unchanged: a key with any other name, such as a misspelling, on a tool whose only unread input is a `MAYBE` is ignored. The tasks path (a call made while the deployment compiles) reads it too, and a call it refuses is refused at once rather than queued. A hard request is answered hard or refused: no default is taken for an input the call left out. A default the rule takes inside its own text is still used under `"hard"`, as on `/evaluation`: a record the rule decodes from JSON of its own (`JSONDECODE`) takes its defaults, and the answer lists them under `presumed` as `JSONDECODE <type>: <field>`. This service's MCP tools advertise `presumption` and read it. A server placed in front of this service, such as the auth-proxy that derives MCP schemas from cached metadata (outside this repository), may not list it until that server is updated. [Connect an AI agent](../doc/tutorials/legalese-cloud/ai-agents.md#telling-a-rule-not-to-assume-anything) says which servers list it and what a server that does not know the argument does.
-- **A rule with an input named `presumption`** (tested on the sanitized name, so `presumption ` also matches) cannot be offered as a flat tool, since the argument would shadow the input or the input the argument. Such a tool is **left out of `tools/list`** with a warning in the log naming the input, and a call to it is an error result that names the input. A deontic tool is listed and runs, since its inputs are nested in `arguments` and the switch is beside them; a call to it that sends no `arguments` object cannot say which is which and is refused in the same way. This reading of "refused when the tools are listed" (`specs/todo/presumption-assertion/CONTRACT.md` §4.1) is **assumed, not ruled**: the alternative is to fail the whole `tools/list`, which would take down every other tool in the scope for one rule.
+- **`presumption`**: every function tool advertises an optional `presumption` argument, `"soft"` or `"hard"`, in its `inputSchema`, and reads it as `/evaluation` does (absent or `null` is `"soft"`). It is one of the top-level arguments and is never an input. The two values are accepted in any capitalisation, as on `/evaluation` (`Backend/Api.hs` lowercases them); any other value is refused with an error result that names it, `presumption must be "soft" or "hard", not "medium"`, and is not read as soft. A `presumption` put in one of two wrong places is refused, not dropped, and the error says where it goes: beside `arguments` in the `tools/call` params (the shape of an HTTP body), and inside an `arguments` wrapper around the tool's inputs, which sit at the top level of the call. Any other placement, such as `_meta.presumption` or a member of the JSON-RPC envelope, is not read and is ignored, and the call is answered soft. A known limit, unchanged: a key with any other name, such as a misspelling, on a tool whose only unread input is a `MAYBE` is ignored. The tasks path (a call made while the deployment compiles) reads it too, and a call it refuses is refused at once rather than queued. A hard request is answered hard or refused: no default is taken for an input the call left out. A default the rule takes inside its own text is still used under `"hard"`, as on `/evaluation`: a record the rule decodes from JSON of its own (`JSONDECODE`) takes its defaults, and the answer lists them under `presumed` as `JSONDECODE <type>: <field>`. This service's MCP tools advertise `presumption` and read it. A server placed in front of this service, such as the auth-proxy that derives MCP schemas from cached metadata (outside this repository), may not list it until that server is updated. [Connect an AI agent](../doc/tutorials/legalese-cloud/ai-agents.md#telling-a-rule-not-to-assume-anything) says which servers list it and what a server that does not know the argument does.
+- **A rule with an input named `presumption`** (tested on the sanitized name, so `presumption ` also matches) cannot be offered as a tool, since the argument would shadow the input or the input the argument. Such a tool is **left out of `tools/list`** with a warning in the log naming the input, and a call to it is an error result that names the input. This reading of "refused when the tools are listed" (`specs/todo/presumption-assertion/CONTRACT.md` §4.1) is **assumed, not ruled**: the alternative is to fail the whole `tools/list`, which would take down every other tool in the scope for one rule.
   **A consequence of this choice:** such a tool used to be listed and to take every key but a wrapper as an input, so after an upgrade, with no redeploy, it **vanishes from `tools/list`**, and the reason is only in the server log (`MCP tool not listed: an input is named like the reserved presumption key`). The fix is to rename the input in the rule and redeploy, or to call the rule over HTTP.
 - **The wording of a refusal differs by surface, and the meaning does not.** A missing input is `Missing required field` in `l4 batch`, `Parameter '...': missing required parameter` from the service, and the same on MCP and WebMCP with the input named as the tool lists it, hyphenated (`has-capacity` for `has capacity`). A client that matches the text of a refusal should match on the input's name, not on the sentence.
 - **The two surfaces do not always spell a name the same way.** A tool name that starts with a digit is kept as it is on the MCP endpoint and gets a leading `_` in the WebMCP script. And what counts as a letter or a number outside ASCII is decided by each engine's own Unicode tables, the service's (GHC) and the browser's, which are not the same set for every code point, so an input with an unusual character in its name can be listed differently by the two. Property names are otherwise cut and suffixed alike (WebMcpParitySpec checks the cases that differed).
@@ -827,6 +785,8 @@ While WebMCP is a Chrome origin trial, Chrome offers the API to a page only if t
   data-api-key="sk_live_xxx"
 ></script>
 ```
+
+Put the tag in the page's `<head>`, without `async` or `defer`. The script registers its tools only after it has fetched the deployments, so it asks browser agents to wait for them with `document.modelContext.waitForToolsUntil()` (Chrome 160 and later). Browsers honour that request only if the page makes it early in page load.
 
 **Configuration attributes:**
 
@@ -916,6 +876,10 @@ The service enforces several resource limits to protect against abuse:
   A plan has no memory limit.
 - **Compilation timeout**: Bundle compilation is limited to `--compile-timeout` seconds, whether it is a deploy or a deployment being loaded from the store at startup. The limit is on wall-clock time.
 - **Compilation memory**: `--max-compile-memory-mb` sets a GHC allocation counter on the thread that compiles. Measured with 8 MB and with 2048 MB, at deploy (a large example file) and at restart (a store of 110 deployments), and again on a store of 105 deployments with values from 8 MB to 2 GB, at deploy and at restart, it stopped no compile: every deployment still compiled. Do not rely on it to stop a large compile.
+  Until smucclaw/l4-ide#1131 was fixed, a deploy also left the limit on after its compile, on the thread that goes on to save the bundle and register the deployment, where only the metadata-cache write has a handler of its own.
+  A limit too small for that work stopped the job somewhere after its compile, and the update stayed `compiling`; in the runs measured, nothing was logged after `Compilation complete`, and depending on where the job stopped, the bundle could already have been saved to the store.
+  A synthetic bundle of sixty rules was stopped that way at 1 MB and 2 MB and applied at 4 MB (measured 2026-12-02 with a calibration version of `CompileLimitSpec`).
+  The limit is now lifted when the compile ends, at deploy as it already was when a deployment is loaded from the store.
 - **Zip size**: Upload rejected with `400` if larger than `--max-zip-size`.
 - **File count**: Upload rejected with `400` if zip contains more than `--max-file-count` entries.
 - **Deployment count**: New deployment rejected with `400` if `--max-deployments` is reached.
@@ -995,7 +959,7 @@ Deployments are stored on disk at `{store-path}/{deployment-id}/`:
 
 `metadata-cache.json` is a cache, written after a successful compile; the sources and `metadata.json` are what a deployment is.
 
-On startup, the service scans the store directory and compiles every deployment from its stored sources, the way a deploy compiles them and under the same limits (see Resource Limits), as many at once as it has capabilities (one per core unless `+RTS -N` says otherwise). A timeout counts wall-clock time, and a compile starts only when one of those places is free, so a deployment is not failed for waiting its turn. Unless `--lazy-load` is set, the service opens its port only after every deployment has loaded, so a store of k deployments that each time out delays the port by about k times `--compile-timeout`, divided by the number that compile at once. A deployment that does not finish in `--compile-timeout` stays `failed` until it is redeployed or the service restarts (a PUT to a failed deployment is not checked for compatibility, as before). Nothing is kept from the compile that made the deployment, so a restart serves exactly what a deploy of those sources would serve. A deployment whose stored sources no longer parse or type-check (a file was edited on disk, or the service's checks changed) is `failed`, with the errors a deploy of them would be rejected with; the log has a warning that names the file and prints the errors, and the other deployments load as usual. A `bundle.cbor` that an earlier version of the service left beside the sources is not read and not touched; it is safe to delete. With `--lazy-load`, deployments are registered as pending and compiled on first evaluation or function access (with a 2-second optimistic timeout). File browsing (`list_files`, `read_file`, `search_identifier`, `search_text`) reads directly from disk and works immediately regardless of compilation state.
+On startup, the service scans the store directory and compiles every deployment from its stored sources, the way a deploy compiles them and under the same limits (see Resource Limits), as many at once as it has capabilities (one per core unless `+RTS -N` says otherwise). A timeout counts wall-clock time, and a compile starts only when one of those places is free, so a deployment is not failed for waiting its turn. Unless `--lazy-load` is set, the service opens its port only after every deployment has loaded, so a store of k deployments that each time out delays the port by about k times `--compile-timeout`, divided by the number that compile at once. A deployment that does not finish in `--compile-timeout` stays `failed` until it is redeployed or the service restarts (a PUT to a failed deployment is not checked for compatibility, as before). Nothing is kept from the compile that made the deployment, so a restart serves exactly what a deploy of those sources would serve. A deployment whose stored sources no longer parse or type-check (a file was edited on disk, or the service's checks changed) is `failed`, with the errors a deploy of them would be rejected with; the log has a warning that names the file and prints the errors, and the other deployments load as usual. A `bundle.cbor` that an earlier version of the service left beside the sources is not read and not touched; it is safe to delete. With `--lazy-load`, deployments are registered as pending and compiled on first evaluation or function access (with a 2-second optimistic timeout). A `PUT` or `POST` to a pending deployment compiles it first, from its stored sources, so the compatibility gate and the version bump compare the new bundle with what this build compiles the old one to, as an eager start does, and not with the metadata an earlier build cached; if the old sources no longer compile, the deployment is failed, as an eager start would leave it, and the gate skips it. File browsing (`list_files`, `read_file`, `search_identifier`, `search_text`) reads directly from disk and works immediately regardless of compilation state.
 
 ## Testing
 

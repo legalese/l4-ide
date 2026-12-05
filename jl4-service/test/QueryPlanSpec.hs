@@ -240,8 +240,6 @@ svcQPNamed name cache bindings =
   Service.queryPlan name cache FnArguments
     { fnEvalBackend = Nothing
     , fnArguments = Map.fromList [(k, Just (FnLitBool v)) | (k, v) <- bindings]
-    , startTime = Nothing
-    , events = Nothing
     , presumption = Nothing
     }
 

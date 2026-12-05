@@ -138,7 +138,7 @@ Add this script tag to your page:
 <script src="https://your-service/.webmcp/embed.js"></script>
 ```
 
-The script registers your L4 functions with the browser's `navigator.modelContext` API so browser AI agents can call them as tools. Customise via data attributes:
+The script registers your L4 functions with the browser's `document.modelContext` API so browser AI agents can call them as tools. Customise via data attributes:
 
 ```html
 <script

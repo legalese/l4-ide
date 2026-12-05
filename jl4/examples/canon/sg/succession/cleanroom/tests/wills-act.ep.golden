@@ -1,5 +1,6 @@
 IMPORT prelude
 IMPORT daydate
+IMPORT `ymd-shim`
 IMPORT `family-domain`
 
 § `Wills Act 1838 — formal validity, revocation, revival and the privileged will`
@@ -955,7 +956,7 @@ GIVETH A BOOLEAN
 `s 5(9) — this section applies to the will of this testator` `the case` MEANS
         "This section shall not apply to a will of a testator who died before 26 June 1992 and shall apply to a will of a testator who dies after that date whether the will was executed before or after that date."
     ... `falls strictly after` (`the date of the death of` (`the testator of the will under consideration` `the case`))
-                              (YMD 1992 6 26)
+                              (YearMonthDay 1992 6 26)
 
 @ref Wills Act 1838 s 5(2), s 5(3)
 --
@@ -1272,7 +1273,7 @@ GIVETH A BOOLEAN
 `s 7(1) — the appointment made by the will in exercise of a power is invalid for want of execution in the manner required by this Act` `the case` MEANS
         "No appointment made by will, in exercise of any power, shall be valid, unless the will is executed in the manner required by this Act."
     ...     (`the will under consideration` `the case`)'s `made in exercise of a power of appointment`
-        AND NOT (`s 6(1) — the will is in writing and executed in the manner mentioned in subsection (2)` (`the case`'s `the will in question`))
+        AND (NOT (`s 6(1) — the will is in writing and executed in the manner mentioned in subsection (2)` (`the case`'s `the will in question`)))
         AND NOT (`s 5 — the will is treated as properly executed so far as it exercises a power of appointment` `the case`)
 
 @ref Wills Act 1838 s 7(2)
@@ -1426,7 +1427,7 @@ GIVETH A BOOLEAN
 `s 10(4) — subsection (3) applies to the will of this testator` `the case` MEANS
         "Subsection (3) shall apply to the will of any person dying after 29 May 1992, whether executed before or after 29 May 1992."
     ... `falls strictly after` (`the date of the death of` (`the testator of the will under consideration` `the case`))
-                              (YMD 1992 5 29)
+                              (YearMonthDay 1992 5 29)
 
 @ref Wills Act 1838 s 10(3) — "if the will is duly executed without his attestation and without that of any other such person"
 --
@@ -1455,7 +1456,7 @@ GIVETH A BOOLEAN
          OR `s 6(3) — the will is deemed valid as far as regards the position of the signature` (`the case`'s `the will in question`))
     AND `the case`'s `the will in question`'s `the signature was made or acknowledged by the testator as the signature to his will or codicil in the presence of 2 or more witnesses present at the same time, counting only witnesses to whom and to whose wife or husband no such disposition is given or made`
     AND count (filter (GIVEN `the attesting witness` YIELD
-                              NOT (`a person to whom or to whose spouse there is given or made any disposition as is described in subsection (1)` `the attesting witness`)
+                              (NOT (`a person to whom or to whose spouse there is given or made any disposition as is described in subsection (1)` `the attesting witness`))
                           AND `the attesting witness`'s `subscribed the will in the presence of the testator`)
                       ((`the will under consideration` `the case`)'s `the attesting witnesses`))
         AT LEAST 2
@@ -1506,7 +1507,7 @@ GIVETH A BOOLEAN
 `s 10(1) — the disposition is utterly null and void` MEANS
         "any beneficial devise, legacy, estate, interest, gift or appointment of or affecting any real or personal estate, other than and except charges and directions for the payment of any debt"
     ...     `the disposition`'s `beneficial`
-        AND NOT `the disposition is a charge or direction for the payment of a debt`
+        AND (NOT `the disposition is a charge or direction for the payment of a debt`)
         AND any (GIVEN `the attesting witness` YIELD
                         `the attesting witness`'s `the witness`'s `the reference for this person` EQUALS `the reference for the donee` (`the disposition`'s `the donee`)
                     AND `s 10(1) — the gift to the attesting witness or to the witness’s wife or husband is utterly null and void` `the case` `the attesting witness`)
@@ -1601,7 +1602,7 @@ GIVEN `the will`     IS A Will
 GIVETH A BOOLEAN
 `s 13(2) — the will is expressed to be made in contemplation of this marriage` MEANS
         "Notwithstanding subsection (1), where a will made on or after 29 August 1938 is expressed to be made in contemplation of a marriage, the will shall not be revoked by the solemnisation of the marriage contemplated; and this subsection shall apply notwithstanding that the marriage contemplated may be the first, second or subsequent marriage of a person lawfully practising polygamy."
-    ...     `falls on or after` (`the will`'s `the date of execution`) (YMD 1938 8 29)
+    ...     `falls on or after` (`the will`'s `the date of execution`) (YearMonthDay 1938 8 29)
         AND `the will`'s `expressed to be made in contemplation of a marriage`
         AND `the marriage contemplated is this marriage`
     WHERE
@@ -1739,7 +1740,7 @@ GIVEN `the alteration` IS AN `An alteration made in a will after its execution`
 GIVETH A BOOLEAN
 `s 16(1) — the alteration is valid and has effect` `the alteration` MEANS
         "No obliteration, interlineation or other alteration made in any will after the execution thereof shall be valid or have any effect except so far as the words or effect of the will before such alteration shall not be apparent, unless the alteration shall be executed in the like manner as by this Act is required for the execution of the will."
-    ..  NOT `the alteration`'s `the words or effect of the will before the alteration are apparent`
+    ..  (NOT `the alteration`'s `the words or effect of the will before the alteration are apparent`)
     OR      (   `the alteration`'s `the alteration is executed in the like manner as by this Act is required for the execution of the will`
              OR `s 16(2) — the will, with such alteration as part thereof, is deemed to be duly executed` `the alteration`)
 
@@ -1775,8 +1776,8 @@ GIVETH A BOOLEAN
 GIVEN `the case` IS A `A case under this Act`
 GIVETH A `The extent of the revival`
 `s 17 — the extent of the revival` `the case` MEANS
-    BRANCH IF NOT (`s 15 — the will has been revoked` `the case`)      THEN `not revived`
-           IF NOT (`s 17(1) — the will has been revived` `the revival`) THEN `not revived`
+    BRANCH IF (NOT (`s 15 — the will has been revoked` `the case`))      THEN `not revived`
+           IF (NOT (`s 17(1) — the will has been revived` `the revival`)) THEN `not revived`
            IF      `the revival`'s `partly revoked, and afterwards wholly revoked`
                AND NOT `the revival`'s `an intention to the contrary is shown`
                                                                        THEN `revived, save as to so much thereof as was revoked before the revocation of the whole thereof`
@@ -1955,7 +1956,7 @@ GIVETH A BOOLEAN
     -- `any` over the same list and is therefore FALSE whenever the list is empty.
     -- Kept for the same reason the two limbs of "leaving issue" are kept: the
     -- section says it. No fixture can isolate it. (ROUND 2.)
-    ...     NOT (null `the donee as issue`)
+    ...     (NOT (null `the donee as issue`))
         AND `the disposition`'s `not determinable at or before the death of the donee`
         AND `the same person died in the lifetime of the testator, left issue, and some such issue was living at the testator’s death`
         AND NOT `the case`'s `the will in question`'s `a contrary intention appears by the will as to the lapse of a devise or bequest to a child or other issue`
@@ -1982,7 +1983,7 @@ GIVETH A BOOLEAN
                 any (GIVEN `the person` YIELD
                              `is proved to fall strictly before` (`the date of the death of` `the person`)
                                                                  (JUST `the day of the death of the testator`)
-                         AND NOT (null (`the person`'s `children`))
+                         AND (NOT (null (`the person`'s `children`)))
                          AND `some descendant was living on` `the person` `the day of the death of the testator`)
                     `the donee as issue`
 
@@ -2086,7 +2087,7 @@ GIVETH A BOOLEAN
         "A testamentary disposition of any real estate made by a person to whom this section applies, and who dies after 29 August 1938 shall, notwithstanding that the person making the disposition was at the time of making it under 21 years of age or that the disposition has not been made in such manner or form as was on 29 August 1938 required by law, be valid in any case where the person making the disposition was of such age and the disposition has been made in such manner and form that if the disposition had been a disposition of personal estate made by that person it would have been valid."
     ...     `s 27 — this section applies to the person` (`the testator of the will under consideration` `the case`)
         AND `falls strictly after` (`the date of the death of` (`the testator of the will under consideration` `the case`))
-                                   (YMD 1938 8 29)
+                                   (YearMonthDay 1938 8 29)
         AND `the case`'s `the will in question`'s `made in such manner and form that if the disposition had been a disposition of personal estate made by that person it would have been valid`
 
 @ref Wills Act 1838 s 27(3); Guardianship of Infants Act 1934 s 7(1)-(2), s 7(3)-(6)
@@ -2239,7 +2240,7 @@ GIVETH A LIST OF Guardian
 -- exactly its emptiness.
 `s 27(3) — the appointments contained in the will that are of full force and effect` `the case` MEANS
     IF      `falls strictly after` (`the date of the death of` (`the testator of the will under consideration` `the case`))
-                                   (YMD 1938 8 29)
+                                   (YearMonthDay 1938 8 29)
         AND (   `s 27(1) — the testator may dispose of his personal estate as he might have done before the making of this Act` `the case`
              OR `s 27(2) — the testamentary disposition of real estate is valid` `the case`)
     THEN filter (GIVEN `the appointment` YIELD
@@ -2476,8 +2477,8 @@ GIVETH A `Whether an application for rectification is within the time allowed by
                 (`the grants that are not to be disregarded` `the case`)
 
         `the dates are not all in evidence` MEANS
-                NOT (isJust `the first grant`)
-            OR  NOT `every grant that is not to be disregarded is dated`
+                (NOT (isJust `the first grant`))
+            OR  (NOT `every grant that is not to be disregarded is dated`)
             OR  NOT (isJust (`the case`'s `the date of that application`))
 
         `the application was made no later than 6 months after that date` MEANS
@@ -3137,9 +3138,9 @@ GIVETH A `A case under this Act`
 
 §§ `Worked facts — the people, the wills and the cases`
 
-`the WA Jaya`    MEANS `a WA person` "Jaya"    "jaya"    (JUST (YMD 2005 9 9))  `living`                     EMPTY FALSE
-`the WA Ismail`  MEANS `a WA person` "Ismail"  "ismail"  (JUST (YMD 1975 7 11)) (`died on` (YMD 2018 2 20)) (LIST (`a WA legitimate child` `the WA Jaya`)) FALSE
-`the WA Amrita`  MEANS `a WA person` "Amrita"  "amrita"  (JUST (YMD 1950 4 2))  (`died on` (YMD 2020 1 5))  (LIST (`a WA legitimate child` `the WA Ismail`)) FALSE
+`the WA Jaya`    MEANS `a WA person` "Jaya"    "jaya"    (JUST (YearMonthDay 2005 9 9))  `living`                     EMPTY FALSE
+`the WA Ismail`  MEANS `a WA person` "Ismail"  "ismail"  (JUST (YearMonthDay 1975 7 11)) (`died on` (YearMonthDay 2018 2 20)) (LIST (`a WA legitimate child` `the WA Jaya`)) FALSE
+`the WA Amrita`  MEANS `a WA person` "Amrita"  "amrita"  (JUST (YearMonthDay 1950 4 2))  (`died on` (YearMonthDay 2020 1 5))  (LIST (`a WA legitimate child` `the WA Ismail`)) FALSE
 `the WA Bala`    MEANS `a WA person` "Bala"    "bala"    NOTHING                `living`                     EMPTY FALSE
 `the WA Chandra` MEANS `a WA person` "Chandra" "chandra" NOTHING                `living`                     EMPTY FALSE
 `the WA Devi`    MEANS `a WA person` "Devi"    "devi"    NOTHING                `living`                     EMPTY FALSE
@@ -3161,48 +3162,48 @@ GIVETH A `A case under this Act`
 -- ADVERSARIAL REVIEW V10: three places in this file used to say he was 18,
 -- with an arithmetic gloss corresponding to nothing in the data. The s 4
 -- answer is unchanged; the stated fact was wrong.)
-`the WA Eugene`  MEANS `a WA person` "Eugene"  "eugene"  (JUST (YMD 2000 6 1))  (`died on` (YMD 2023 4 4))  EMPTY FALSE
+`the WA Eugene`  MEANS `a WA person` "Eugene"  "eugene"  (JUST (YearMonthDay 2000 6 1))  (`died on` (YearMonthDay 2023 4 4))  EMPTY FALSE
 -- Farid is a soldier in actual military service and was 19 when he made his
 -- will; s 27(1) reaches both facts.
-`the WA Farid`   MEANS `a WA person` "Farid"   "farid"   (JUST (YMD 2004 1 1))  (`died on` (YMD 2023 5 5))  (LIST (`a WA legitimate child` `the WA Jaya`)) TRUE
+`the WA Farid`   MEANS `a WA person` "Farid"   "farid"   (JUST (YearMonthDay 2004 1 1))  (`died on` (YearMonthDay 2023 5 5))  (LIST (`a WA legitimate child` `the WA Jaya`)) TRUE
 -- Kamala died on 3 March 1990: before 26 June 1992 (s 5(9)) and before
 -- 29 May 1992 (s 10(4)), so neither the s 5 route nor the s 10(3) saving is
 -- open on her will.
-`the WA Kamala`  MEANS `a WA person` "Kamala"  "kamala"  (JUST (YMD 1930 1 1))  (`died on` (YMD 1990 3 3))  EMPTY FALSE
+`the WA Kamala`  MEANS `a WA person` "Kamala"  "kamala"  (JUST (YearMonthDay 1930 1 1))  (`died on` (YearMonthDay 1990 3 3))  EMPTY FALSE
 -- Nirmala is known to have died, but the date is not in evidence. Nothing in
 -- this Act that turns on a death after a named day can be applied to her will,
 -- and the aggregate says so instead of reporting a reason it cannot support.
-`the WA Nirmala` MEANS `a WA person` "Nirmala" "nirmala" (JUST (YMD 1950 2 2))  `dead, the date of death not known` EMPTY FALSE
+`the WA Nirmala` MEANS `a WA person` "Nirmala" "nirmala" (JUST (YearMonthDay 1950 2 2))  `dead, the date of death not known` EMPTY FALSE
 -- Osman is a soldier in actual military service who died ON 29 August 1938 —
 -- the day s 27(2) and s 27(3) both name, and which on AMBIGUITY A2's reading
 -- falls outside both. s 27(1), which carries no commencement at all, still
 -- reaches him. The rest of the cast is reused across the dates; the dates are
 -- the only thing under test here.
-`the WA Osman`   MEANS `a WA person` "Osman"   "osman"   (JUST (YMD 1915 1 1))  (`died on` (YMD 1938 8 29)) (LIST (`a WA legitimate child` `the WA Suri`)) TRUE
+`the WA Osman`   MEANS `a WA person` "Osman"   "osman"   (JUST (YearMonthDay 1915 1 1))  (`died on` (YearMonthDay 1938 8 29)) (LIST (`a WA legitimate child` `the WA Suri`)) TRUE
 -- Rahim's two wills straddle 29 August 1938, which is the day from which
 -- s 13(2)'s saving for a will made in contemplation of a marriage runs.
-`the WA Rahim`   MEANS `a WA person` "Rahim"   "rahim"   (JUST (YMD 1900 1 1))  (`died on` (YMD 1975 6 6))  EMPTY FALSE
+`the WA Rahim`   MEANS `a WA person` "Rahim"   "rahim"   (JUST (YearMonthDay 1900 1 1))  (`died on` (YearMonthDay 1975 6 6))  EMPTY FALSE
 -- THE TWO s 27 ROUTES THE CAST DID NOT COVER (ROUND 2, R9). Pak is a mariner or
 -- seaman being at sea, which is s 27(1)'s second limb; Quek is a member of
 -- naval forces "so circumstanced that if he were a soldier he would be in
 -- actual military service", which is s 27(4). Neither could be built before,
 -- because the constructor hardcoded both facts FALSE — and the aggregate's own
 -- verdict names the mariner in terms.
-`the WA Pak`     MEANS `a WA person, in full` "Pak"  "pak"  (JUST (YMD 2004 3 3)) (`died on` (YMD 2023 6 6)) (LIST (`a WA legitimate child` `the WA Suri`)) FALSE TRUE  FALSE
-`the WA Quek`    MEANS `a WA person, in full` "Quek" "quek" (JUST (YMD 2004 4 4)) (`died on` (YMD 2023 7 7)) (LIST (`a WA legitimate child` `the WA Suri`)) FALSE FALSE TRUE
+`the WA Pak`     MEANS `a WA person, in full` "Pak"  "pak"  (JUST (YearMonthDay 2004 3 3)) (`died on` (YearMonthDay 2023 6 6)) (LIST (`a WA legitimate child` `the WA Suri`)) FALSE TRUE  FALSE
+`the WA Quek`    MEANS `a WA person, in full` "Quek" "quek" (JUST (YearMonthDay 2004 4 4)) (`died on` (YearMonthDay 2023 7 7)) (LIST (`a WA legitimate child` `the WA Suri`)) FALSE FALSE TRUE
 
 -- THE TWO COMMENCEMENT BOUNDARIES, ONE PERSON EITHER SIDE OF EACH (ROUND 2:
 -- the section-level tests for s 5(9) and s 10(4) used to be pitched at 2020 and
 -- 1990, nowhere near the days the subsections name, so a transposed literal
 -- would have passed). s 5(9) names 26 June 1992 and s 10(4) names 29 May 1992,
 -- and on AMBIGUITY A2's reading the day itself falls outside both.
-`the WA Salmah`  MEANS `a WA person` "Salmah"  "salmah"  (JUST (YMD 1930 1 1)) (`died on` (YMD 1992 5 29)) EMPTY FALSE
-`the WA Tariq`   MEANS `a WA person` "Tariq"   "tariq"   (JUST (YMD 1930 1 1)) (`died on` (YMD 1992 5 30)) EMPTY FALSE
-`the WA Usha`    MEANS `a WA person` "Usha"    "usha"    (JUST (YMD 1930 1 1)) (`died on` (YMD 1992 6 26)) EMPTY FALSE
-`the WA Vikram`  MEANS `a WA person` "Vikram"  "vikram"  (JUST (YMD 1930 1 1)) (`died on` (YMD 1992 6 27)) EMPTY FALSE
+`the WA Salmah`  MEANS `a WA person` "Salmah"  "salmah"  (JUST (YearMonthDay 1930 1 1)) (`died on` (YearMonthDay 1992 5 29)) EMPTY FALSE
+`the WA Tariq`   MEANS `a WA person` "Tariq"   "tariq"   (JUST (YearMonthDay 1930 1 1)) (`died on` (YearMonthDay 1992 5 30)) EMPTY FALSE
+`the WA Usha`    MEANS `a WA person` "Usha"    "usha"    (JUST (YearMonthDay 1930 1 1)) (`died on` (YearMonthDay 1992 6 26)) EMPTY FALSE
+`the WA Vikram`  MEANS `a WA person` "Vikram"  "vikram"  (JUST (YearMonthDay 1930 1 1)) (`died on` (YearMonthDay 1992 6 27)) EMPTY FALSE
 -- And the day after the one s 27(2) and s 27(3) name, so that the 29 August 1938
 -- literal is pinned from both sides rather than only from Osman's side of it.
-`the WA Wahid`   MEANS `a WA person` "Wahid"   "wahid"   (JUST (YMD 1915 1 1)) (`died on` (YMD 1938 8 30)) (LIST (`a WA legitimate child` `the WA Suri`)) TRUE
+`the WA Wahid`   MEANS `a WA person` "Wahid"   "wahid"   (JUST (YearMonthDay 1915 1 1)) (`died on` (YearMonthDay 1938 8 30)) (LIST (`a WA legitimate child` `the WA Suri`)) TRUE
 
 -- TWO DESCENDANTS CARRYING THE SAME REFERENCE. This is NOT a legal scenario and
 -- no probate file should look like this: `the reference for this person` is an
@@ -3216,14 +3217,14 @@ GIVETH A `A case under this Act`
 -- SOMEWHERE; asked of one person, none satisfies all three.
 `the WA Aisha`   MEANS `a WA person` "Aisha"   "aisha"   NOTHING `living` EMPTY FALSE
 `the WA Zainab`  MEANS `a WA person` "Zainab"  "zahra"   NOTHING `living` (LIST (`a WA legitimate child` `the WA Aisha`)) FALSE
-`the WA Yasmin`  MEANS `a WA person` "Yasmin"  "zahra"   NOTHING (`died on` (YMD 2018 2 20)) EMPTY FALSE
+`the WA Yasmin`  MEANS `a WA person` "Yasmin"  "zahra"   NOTHING (`died on` (YearMonthDay 2018 2 20)) EMPTY FALSE
 -- A CIVILIAN whose informal will would, as a disposition of personal estate,
 -- have been valid before the making of this Act. s 27 does not reach him, and
 -- until this fixture existed the `s 27 — this section applies to the person`
 -- conjunct
 -- could be deleted from s 27(1) and s 27(2) with the suite still green.
-`the WA Rashid`  MEANS `a WA person` "Rashid"  "rashid"  (JUST (YMD 1990 5 5)) (`died on` (YMD 2023 8 8)) (LIST (`a WA legitimate child` `the WA Suri`)) FALSE
-`the WA Zubaida` MEANS `a WA person` "Zubaida" "zubaida" (JUST (YMD 1950 4 2)) (`died on` (YMD 2020 1 5)) (LIST (`a WA legitimate child` `the WA Yasmin`), (`a WA legitimate child` `the WA Zainab`)) FALSE
+`the WA Rashid`  MEANS `a WA person` "Rashid"  "rashid"  (JUST (YearMonthDay 1990 5 5)) (`died on` (YearMonthDay 2023 8 8)) (LIST (`a WA legitimate child` `the WA Suri`)) FALSE
+`the WA Zubaida` MEANS `a WA person` "Zubaida" "zubaida" (JUST (YearMonthDay 1950 4 2)) (`died on` (YearMonthDay 2020 1 5)) (LIST (`a WA legitimate child` `the WA Yasmin`), (`a WA legitimate child` `the WA Zainab`)) FALSE
 
 `Bala attesting`                                MEANS `an attesting witness` `the WA Bala`    TRUE  FALSE FALSE FALSE FALSE
 `Chandra attesting`                             MEANS `an attesting witness` `the WA Chandra` TRUE  FALSE FALSE FALSE FALSE
@@ -3266,34 +3267,34 @@ GIVETH A `A case under this Act`
 `a specific devise to the reference Yasmin and Zainab share` MEANS `a gift` `the WA Zainab` `a specific devise or bequest` 100_000 TRUE TRUE
 
 `no marriages`                                  MEANS `a family with the marriages` EMPTY
-`married Gita in 2018, after the will`          MEANS `a family with the marriages` (LIST (`a marriage` `the WA Gita`  (JUST (YMD 2018 6 6)) TRUE))
-`married Gita in 2010, before the will`         MEANS `a family with the marriages` (LIST (`a marriage` `the WA Gita`  (JUST (YMD 2010 1 1)) TRUE))
-`married Harun in 2019, after the will`         MEANS `a family with the marriages` (LIST (`a marriage` `the WA Harun` (JUST (YMD 2019 1 1)) TRUE))
-`married Gita in 1940, after the will`          MEANS `a family with the marriages` (LIST (`a marriage` `the WA Gita`  (JUST (YMD 1940 1 1)) TRUE))
+`married Gita in 2018, after the will`          MEANS `a family with the marriages` (LIST (`a marriage` `the WA Gita`  (JUST (YearMonthDay 2018 6 6)) TRUE))
+`married Gita in 2010, before the will`         MEANS `a family with the marriages` (LIST (`a marriage` `the WA Gita`  (JUST (YearMonthDay 2010 1 1)) TRUE))
+`married Harun in 2019, after the will`         MEANS `a family with the marriages` (LIST (`a marriage` `the WA Harun` (JUST (YearMonthDay 2019 1 1)) TRUE))
+`married Gita in 1940, after the will`          MEANS `a family with the marriages` (LIST (`a marriage` `the WA Gita`  (JUST (YearMonthDay 1940 1 1)) TRUE))
 
 -- The base will: made by Amrita on 1 March 2015, in writing, signed at the
 -- foot, acknowledged before Bala and Chandra, both of whom subscribed in her
 -- presence. It devises specifically to her son Ismail.
 `the will of Amrita` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE NOTHING FALSE FALSE
 
 `the will of Amrita, not in writing` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) FALSE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) FALSE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE NOTHING FALSE FALSE
 
 `the will of Amrita, only one witness having subscribed in her presence` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting out of the testator’s sight`)
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE NOTHING FALSE FALSE
 
 `the will of Amrita, one witness being incompetent` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Bala attesting, incompetent for a reason outside sections 10(2), 11 and 12`, `Chandra attesting`)
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE NOTHING FALSE FALSE
@@ -3307,16 +3308,16 @@ GIVETH A `A case under this Act`
 -- A will that fails s 6(2) in every particular — unsigned, unacknowledged,
 -- unwitnessed — but was executed abroad in a form the lex loci accepts.
 `the will of Amrita, executed abroad` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE FALSE FALSE EMPTY
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE FALSE FALSE EMPTY
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE NOTHING FALSE FALSE
 
 `the will of Kamala, executed abroad` MEANS
-    `a will` `the WA Kamala` (JUST (YMD 1985 3 1)) TRUE FALSE FALSE EMPTY EMPTY
+    `a will` `the WA Kamala` (JUST (YearMonthDay 1985 3 1)) TRUE FALSE FALSE EMPTY EMPTY
              EMPTY FALSE NOTHING FALSE FALSE
 
 `the will of Eugene, made at 19` MEANS
-    `a will` `the WA Eugene` (JUST (YMD 2019 6 1)) TRUE TRUE TRUE
+    `a will` `the WA Eugene` (JUST (YearMonthDay 2019 6 1)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              EMPTY EMPTY FALSE NOTHING FALSE FALSE
 
@@ -3324,19 +3325,19 @@ GIVETH A `A case under this Act`
 -- twenty-first anniversary is 1 June 2021: a will made on 31 May 2021 is made
 -- by a person under 21 years of age and a will made on 1 June 2021 is not.
 `the will of Eugene, made on the day before his twenty-first birthday` MEANS
-    `a will` `the WA Eugene` (JUST (YMD 2021 5 31)) TRUE TRUE TRUE
+    `a will` `the WA Eugene` (JUST (YearMonthDay 2021 5 31)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              EMPTY EMPTY FALSE NOTHING FALSE FALSE
 
 `the will of Eugene, made on his twenty-first birthday` MEANS
-    `a will` `the WA Eugene` (JUST (YMD 2021 6 1)) TRUE TRUE TRUE
+    `a will` `the WA Eugene` (JUST (YearMonthDay 2021 6 1)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              EMPTY EMPTY FALSE NOTHING FALSE FALSE
 
 -- Two witnesses, one of whom takes a legacy under the will. Striking his
 -- attestation out leaves one witness, so s 10(3) cannot save it.
 `the will of Amrita, a legacy to one of her two witnesses` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Devi attesting and taking a legacy`, `Bala attesting`)
              (LIST `a pecuniary legacy of $10,000 to Devi`)
              EMPTY FALSE NOTHING FALSE FALSE
@@ -3344,7 +3345,7 @@ GIVETH A `A case under this Act`
 -- Three witnesses, one of whom takes. Strike him out and two remain, so the
 -- will is duly executed without his attestation and s 10(3) bites.
 `the will of Amrita, a legacy to one of her three witnesses` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Devi attesting and taking a legacy`, `Bala attesting`, `Chandra attesting`)
              (LIST `a pecuniary legacy of $10,000 to Devi`)
              EMPTY FALSE NOTHING FALSE FALSE
@@ -3352,7 +3353,7 @@ GIVETH A `A case under this Act`
 -- The same three-witness will, but made by Kamala, who died in 1990: s 10(4)
 -- keeps s 10(3) off it.
 `the will of Kamala, a legacy to one of her three witnesses` MEANS
-    `a will` `the WA Kamala` (JUST (YMD 1985 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Kamala` (JUST (YearMonthDay 1985 3 1)) TRUE TRUE TRUE
              (LIST `Devi attesting and taking a legacy`, `Bala attesting`, `Chandra attesting`)
              (LIST `a pecuniary legacy of $10,000 to Devi`)
              EMPTY FALSE NOTHING FALSE FALSE
@@ -3360,13 +3361,13 @@ GIVETH A `A case under this Act`
 -- A charge for the payment of a debt in favour of an attesting creditor:
 -- s 10(1) excepts it, and s 11 keeps him competent.
 `the will of Amrita, charging the estate with a debt owed to a witness` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Bala attesting as a creditor whose debt is charged`, `Chandra attesting`)
              (LIST `a charge on the estate for a debt owed to Bala`)
              EMPTY FALSE NOTHING FALSE FALSE
 
 `the will of Amrita, made in exercise of a power of appointment` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE NOTHING TRUE TRUE
@@ -3374,7 +3375,7 @@ GIVETH A `A case under this Act`
 -- The same appointing will, but not in writing, so it is not executed in the
 -- manner required by this Act and s 7(1) invalidates the appointment.
 `the will of Amrita, made in exercise of a power of appointment, not in writing` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) FALSE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) FALSE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE NOTHING TRUE TRUE
@@ -3384,13 +3385,13 @@ GIVETH A `A case under this Act`
 -- entirely on where the signature sits — which is s 6(3)'s question and nothing
 -- else's.
 `the will of Amrita, not signed at the foot or end` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE FALSE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE FALSE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE NOTHING FALSE FALSE
 
 `the will of Amrita, in contemplation of her marriage to Gita` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              (LIST `a specific devise to Ismail`)
              EMPTY TRUE (JUST "gita") FALSE FALSE
@@ -3404,7 +3405,7 @@ GIVETH A `A case under this Act`
 -- Farid's will: written on a scrap of paper on active service, unsigned,
 -- unwitnessed, and appointing a guardian of his infant child Jaya.
 `the will of Farid` MEANS
-    `a will` `the WA Farid` (JUST (YMD 2023 2 2)) FALSE FALSE FALSE EMPTY EMPTY
+    `a will` `the WA Farid` (JUST (YearMonthDay 2023 2 2)) FALSE FALSE FALSE EMPTY EMPTY
              (LIST `the guardian Farid appointed of his child Jaya`)
              FALSE NOTHING FALSE FALSE
 
@@ -3414,7 +3415,7 @@ GIVETH A `A case under this Act`
 -- form is made out, and Farid died in 2023. Before the repair this will and the
 -- one above got the same answer.
 `the will of Farid, appointing a guardian of a child who is not his` MEANS
-    `a will` `the WA Farid` (JUST (YMD 2023 2 2)) FALSE FALSE FALSE EMPTY EMPTY
+    `a will` `the WA Farid` (JUST (YearMonthDay 2023 2 2)) FALSE FALSE FALSE EMPTY EMPTY
              (LIST (`a guardian appointed by the father by will` `the WA Chandra` "suri"))
              FALSE NOTHING FALSE FALSE
 
@@ -3423,7 +3424,7 @@ GIVETH A `A case under this Act`
 -- the list-valued decision must keep the first and drop the second, which no
 -- case-level boolean can express. (CROSS-MODULE ROUND, X1.)
 `the will of Farid, appointing two guardians, one of them of a child who is not his` MEANS
-    `a will` `the WA Farid` (JUST (YMD 2023 2 2)) FALSE FALSE FALSE EMPTY EMPTY
+    `a will` `the WA Farid` (JUST (YearMonthDay 2023 2 2)) FALSE FALSE FALSE EMPTY EMPTY
              (LIST `the guardian Farid appointed of his child Jaya`,
                    (`a guardian appointed by the father by will` `the WA Chandra` "suri"))
              FALSE NOTHING FALSE FALSE
@@ -3433,25 +3434,25 @@ GIVETH A `A case under this Act`
 -- that the ONLY conjunct of s 27(3) this case fails is the commencement — which
 -- is what the Osman/Wahid pair is for. (CROSS-MODULE ROUND, X1.)
 `the will of Osman` MEANS
-    `a will` `the WA Osman` (JUST (YMD 1938 8 1)) FALSE FALSE FALSE EMPTY EMPTY
+    `a will` `the WA Osman` (JUST (YearMonthDay 1938 8 1)) FALSE FALSE FALSE EMPTY EMPTY
              (LIST (`a guardian appointed by the father by will` `the WA Bala` "suri"))
              FALSE NOTHING FALSE FALSE
 
 -- Kamala's will, executed abroad, but attributed to Nirmala, whose date of
 -- death is not in evidence: the s 5 route cannot be opened or closed.
 `the will of Nirmala, executed abroad` MEANS
-    `a will` `the WA Nirmala` (JUST (YMD 2015 3 1)) TRUE FALSE FALSE EMPTY EMPTY
+    `a will` `the WA Nirmala` (JUST (YearMonthDay 2015 3 1)) TRUE FALSE FALSE EMPTY EMPTY
              EMPTY FALSE NOTHING FALSE FALSE
 
 -- Rahim's two wills, one on each side of 29 August 1938, each expressed to be
 -- made in contemplation of his marriage to Gita.
 `the will of Rahim, made on 28 August 1938 in contemplation of his marriage to Gita` MEANS
-    `a will` `the WA Rahim` (JUST (YMD 1938 8 28)) TRUE TRUE TRUE
+    `a will` `the WA Rahim` (JUST (YearMonthDay 1938 8 28)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              EMPTY EMPTY TRUE (JUST "gita") FALSE FALSE
 
 `the will of Rahim, made on 29 August 1938 in contemplation of his marriage to Gita` MEANS
-    `a will` `the WA Rahim` (JUST (YMD 1938 8 29)) TRUE TRUE TRUE
+    `a will` `the WA Rahim` (JUST (YearMonthDay 1938 8 29)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              EMPTY EMPTY TRUE (JUST "gita") FALSE FALSE
 
@@ -3463,7 +3464,7 @@ GIVETH A `A case under this Act`
 -- abroad, which fails all three limbs at once and has no witnesses at all, so
 -- the limb could be deleted with every assertion still green.
 `the will of Amrita, the signature never acknowledged before the witnesses` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE FALSE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE FALSE
              (LIST `Bala attesting`, `Chandra attesting`)
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE NOTHING FALSE FALSE
@@ -3473,7 +3474,7 @@ GIVETH A `A case under this Act`
 -- `the attesting witness is an executor appointed by the will` is TRUE of him
 -- and s 12's denial can be seen to deny.
 `the will of Amrita, Bala being both an executor and an attesting witness` MEANS
-    `a will, in full` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE FALSE TRUE
+    `a will, in full` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE FALSE TRUE
                       (LIST `Bala attesting`, `Chandra attesting`)
                       (LIST `a specific devise to Ismail`)
                       EMPTY FALSE NOTHING FALSE FALSE
@@ -3486,7 +3487,7 @@ GIVETH A `A case under this Act`
 -- end and s 6(3)'s positional half is satisfied, so the evidential half is the
 -- only thing left to decide it.
 `the will of Amrita, not signed at the foot or end, the intention not apparent` MEANS
-    `a will, in full` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE FALSE FALSE TRUE
+    `a will, in full` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE FALSE FALSE TRUE
                       (LIST `Bala attesting`, `Chandra attesting`)
                       (LIST `a specific devise to Ismail`)
                       EMPTY FALSE NOTHING FALSE FALSE
@@ -3500,7 +3501,7 @@ GIVETH A `A case under this Act`
 -- takes the legacy, s 10(1)'s witness limb is TRUE of him for all three, and
 -- each of the other two conjuncts is left alone to decide its own disposition.
 `the will of Amrita, whose attesting creditor takes a legacy, a charge and a devise on trust` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Bala attesting, taking a legacy and a charge for his debt`, `Chandra attesting`)
              (LIST `a pecuniary legacy of $10,000 to Bala`,
                    `a charge on the estate for a debt owed to Bala`,
@@ -3514,7 +3515,7 @@ GIVETH A `A case under this Act`
 -- will itself is still duly executed, two of the three having subscribed in her
 -- presence.
 `the will of Amrita, a legacy to one of her three witnesses, another subscribing out of her sight` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Devi attesting and taking a legacy`, `Bala attesting`, `Chandra attesting out of the testator’s sight`)
              (LIST `a pecuniary legacy of $10,000 to Devi`)
              EMPTY FALSE NOTHING FALSE FALSE
@@ -3525,7 +3526,7 @@ GIVETH A `A case under this Act`
 -- exercise. Everything else is as in the base will, so the will is validly
 -- executed.
 `the will of Amrita, signed at the foot for her by another at her direction` MEANS
-    `a will, in full` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE FALSE TRUE TRUE
+    `a will, in full` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE FALSE TRUE TRUE
                       (LIST `Bala attesting`, `Chandra attesting`)
                       (LIST `a specific devise to Ismail`)
                       EMPTY FALSE NOTHING FALSE FALSE
@@ -3541,7 +3542,7 @@ GIVETH A `A case under this Act`
 -- apart. Nothing here is strained: a signature actually at the foot needs no
 -- s 6(3) deeming, which exists for signatures that are not there.
 `the will of Amrita, signed at the foot for her by another, the intention not apparent on its face` MEANS
-    `a will, in full` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE FALSE TRUE TRUE
+    `a will, in full` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE FALSE TRUE TRUE
                       (LIST `Bala attesting`, `Chandra attesting`)
                       (LIST `a specific devise to Ismail`)
                       EMPTY FALSE NOTHING FALSE FALSE
@@ -3554,7 +3555,7 @@ GIVETH A `A case under this Act`
 -- exception does not save it and the marriage revokes it. Nothing used to
 -- separate the two limbs: the only appointing fixture made both out at once.
 `the will of Amrita, made in exercise of a power, the appointed estate passing in default` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE NOTHING TRUE FALSE
@@ -3566,7 +3567,7 @@ GIVETH A `A case under this Act`
 -- set together on every fixture. Naming a fiancee is not expressing the will to
 -- be made in contemplation of the marriage.
 `the will of Amrita, naming Gita but not expressed to be made in contemplation of the marriage` MEANS
-    `a will` `the WA Amrita` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Amrita` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              (LIST `a specific devise to Ismail`)
              EMPTY FALSE (JUST "gita") FALSE FALSE
@@ -3576,7 +3577,7 @@ GIVETH A `A case under this Act`
 -- the death is after 29 August 1938, and there is simply no appointment for
 -- s 27(3) to make good.
 `the will of Farid, appointing no guardian` MEANS
-    `a will` `the WA Farid` (JUST (YMD 2023 2 2)) FALSE FALSE FALSE EMPTY EMPTY
+    `a will` `the WA Farid` (JUST (YearMonthDay 2023 2 2)) FALSE FALSE FALSE EMPTY EMPTY
              EMPTY FALSE NOTHING FALSE FALSE
 
 GIVEN `the maker of the will` IS A Person
@@ -3586,7 +3587,7 @@ GIVETH A Will
 -- the commencement-boundary cases below, where the will is not what is under
 -- test and only the testator's date of death is.
 `an ordinary will made by` `the maker of the will` MEANS
-    `a will` `the maker of the will` (JUST (YMD 1985 3 1)) TRUE TRUE TRUE
+    `a will` `the maker of the will` (JUST (YearMonthDay 1985 3 1)) TRUE TRUE TRUE
              (LIST `Devi attesting and taking a legacy`, `Bala attesting`, `Chandra attesting`)
              (LIST `a pecuniary legacy of $10,000 to Devi`)
              EMPTY FALSE NOTHING FALSE FALSE
@@ -3594,7 +3595,7 @@ GIVETH A Will
 -- The s 26 soundness case, and see the note on Aisha, Yasmin and Zainab: this
 -- is a MALFORMED file, kept only to pin a property of the rule.
 `the will of Zubaida, devising to the reference two of her children share` MEANS
-    `a will` `the WA Zubaida` (JUST (YMD 2015 3 1)) TRUE TRUE TRUE
+    `a will` `the WA Zubaida` (JUST (YearMonthDay 2015 3 1)) TRUE TRUE TRUE
              (LIST `Bala attesting`, `Chandra attesting`)
              (LIST `a specific devise to the reference Yasmin and Zainab share`)
              EMPTY FALSE NOTHING FALSE FALSE
@@ -3657,22 +3658,22 @@ GIVETH A `A disposition, and where it stands in relation to the signature`
     `inserted after the signature was made`  IS `where it stands` EQUALS "inserted after the signature was made"
 
 `the grant of probate made on 1 March 2020` MEANS
-    `a WA grant` `probate` (JUST (YMD 2020 3 1)) `not limited` FALSE NOTHING
+    `a WA grant` `probate` (JUST (YearMonthDay 2020 3 1)) `not limited` FALSE NOTHING
 -- A grant made on the last day of a 31-day month, which is where a six-month
 -- period computed by carrying the day across used to overshoot: see the note on
 -- `six months after`.
 `the grant of probate made on 31 August 2020` MEANS
-    `a WA grant` `probate` (JUST (YMD 2020 8 31)) `not limited` FALSE NOTHING
+    `a WA grant` `probate` (JUST (YearMonthDay 2020 8 31)) `not limited` FALSE NOTHING
 -- A grant whose date is not in evidence. It cannot be shown not to have been
 -- the first, so it cannot be passed over in favour of a later dated grant.
 `a grant of probate whose date is not in evidence` MEANS
     `a WA grant` `probate` NOTHING `not limited` FALSE NOTHING
 `the grant limited to settled land made on 1 February 2020` MEANS
-    `a WA grant` `letters of administration with the will annexed` (JUST (YMD 2020 2 1)) `limited to settled land or to trust property` FALSE NOTHING
+    `a WA grant` `letters of administration with the will annexed` (JUST (YearMonthDay 2020 2 1)) `limited to settled land or to trust property` FALSE NOTHING
 `the grant limited to a part of the estate made on 1 February 2020` MEANS
-    `a WA grant` `letters of administration with the will annexed` (JUST (YMD 2020 2 1)) (`limited to a part only of the testator’s estate` "the Malaysian assets") FALSE NOTHING
+    `a WA grant` `letters of administration with the will annexed` (JUST (YearMonthDay 2020 2 1)) (`limited to a part only of the testator’s estate` "the Malaysian assets") FALSE NOTHING
 `the probate resealed on 1 September 2020, granted on 1 March 2020` MEANS
-    `a WA grant` `probate` (JUST (YMD 2020 3 1)) `not limited` TRUE (JUST (YMD 2020 9 1))
+    `a WA grant` `probate` (JUST (YearMonthDay 2020 3 1)) `not limited` TRUE (JUST (YearMonthDay 2020 9 1))
 -- A PLAIN GRANT OF LETTERS OF ADMINISTRATION, SEALED. s 28(5) re-dates only "any
 -- probate, or letters of administration WITH THE WILL ANNEXED, sealed under
 -- section 47(1)" — a plain grant of letters of administration is outside the
@@ -3680,7 +3681,7 @@ GIVETH A `A disposition, and where it stands in relation to the signature`
 -- date remains the date of the grant. (ROUND 2, R9: the module's note claimed
 -- "the kind is tested and not just the sealing flag" and no fixture tested it.)
 `the letters of administration sealed on 1 September 2020, granted on 1 March 2020` MEANS
-    `a WA grant` `letters of administration` (JUST (YMD 2020 3 1)) `not limited` TRUE (JUST (YMD 2020 9 1))
+    `a WA grant` `letters of administration` (JUST (YearMonthDay 2020 3 1)) `not limited` TRUE (JUST (YearMonthDay 2020 9 1))
 
 
 §§ `Worked facts — the cases`
@@ -4137,15 +4138,15 @@ GIVETH A `A case under this Act`
 
 -- A CIVILIAN with the old informal form made out. s 27 does not apply to him at
 -- all, so neither s 27(1) nor s 27(2) reaches him however good the old form was.
-`the case of the informal will of Rashid, a civilian` MEANS `the case of an informal will made by` `the WA Rashid` (JUST (YMD 2023 2 2))
+`the case of the informal will of Rashid, a civilian` MEANS `the case of an informal will made by` `the WA Rashid` (JUST (YearMonthDay 2023 2 2))
 -- s 27(1)'s second limb: a mariner or seaman being at sea.
-`the case of the will of Pak, a mariner at sea` MEANS `the case of an informal will made by` `the WA Pak` (JUST (YMD 2023 2 2))
+`the case of the will of Pak, a mariner at sea` MEANS `the case of an informal will made by` `the WA Pak` (JUST (YearMonthDay 2023 2 2))
 -- s 27(4): a member of naval or marine forces so circumstanced that if he were a
 -- soldier he would be in actual military service.
-`the case of the will of Quek, a member of the naval forces` MEANS `the case of an informal will made by` `the WA Quek` (JUST (YMD 2023 3 3))
+`the case of the will of Quek, a member of the naval forces` MEANS `the case of an informal will made by` `the WA Quek` (JUST (YearMonthDay 2023 3 3))
 -- A soldier who died on 30 August 1938, the day AFTER the day s 27(2) and
 -- s 27(3) name, so both reach him where they do not reach Osman.
-`the case of the will of Wahid, who died on 30 August 1938` MEANS `the case of an informal will made by` `the WA Wahid` (JUST (YMD 1938 8 1))
+`the case of the will of Wahid, who died on 30 August 1938` MEANS `the case of an informal will made by` `the WA Wahid` (JUST (YearMonthDay 1938 8 1))
 
 -- s 27(3)'s LAST CONJUNCT, LEFT ALONE TO DECIDE (ROUND 2, R9). The privilege
 -- holds and the death is after 29 August 1938; the will simply appoints no
@@ -4212,37 +4213,37 @@ GIVETH A `A case under this Act`
              `an application` `the date of the application` `permission` `a grant of the remainder`
 
 `no application to rectify has been made`                     MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) FALSE NOTHING FALSE FALSE
-`an application to rectify made 5 months after the grant`     MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE (JUST (YMD 2020 8 1)) FALSE FALSE
-`an application to rectify made 8 months after the grant`     MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE (JUST (YMD 2020 11 1)) FALSE FALSE
-`an application to rectify made 8 months after the grant, with the permission of a court` MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE (JUST (YMD 2020 11 1)) TRUE FALSE
-`an application to rectify, no grant having been made`        MEANS `the rectification case` EMPTY TRUE (JUST (YMD 2020 8 1)) FALSE FALSE
-`an application to rectify, only a grant limited to settled land having been made` MEANS `the rectification case` (LIST `the grant limited to settled land made on 1 February 2020`) TRUE (JUST (YMD 2020 11 1)) FALSE FALSE
-`an application to rectify, only a grant limited to part of the estate having been made` MEANS `the rectification case` (LIST `the grant limited to a part of the estate made on 1 February 2020`) TRUE (JUST (YMD 2020 11 1)) FALSE FALSE
-`an application to rectify, a grant of the remainder having also been made` MEANS `the rectification case` (LIST `the grant limited to a part of the estate made on 1 February 2020`) TRUE (JUST (YMD 2020 11 1)) FALSE TRUE
-`an application to rectify made 10 months after a probate that was resealed` MEANS `the rectification case` (LIST `the probate resealed on 1 September 2020, granted on 1 March 2020`) TRUE (JUST (YMD 2021 1 1)) FALSE FALSE
+`an application to rectify made 5 months after the grant`     MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE (JUST (YearMonthDay 2020 8 1)) FALSE FALSE
+`an application to rectify made 8 months after the grant`     MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE (JUST (YearMonthDay 2020 11 1)) FALSE FALSE
+`an application to rectify made 8 months after the grant, with the permission of a court` MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE (JUST (YearMonthDay 2020 11 1)) TRUE FALSE
+`an application to rectify, no grant having been made`        MEANS `the rectification case` EMPTY TRUE (JUST (YearMonthDay 2020 8 1)) FALSE FALSE
+`an application to rectify, only a grant limited to settled land having been made` MEANS `the rectification case` (LIST `the grant limited to settled land made on 1 February 2020`) TRUE (JUST (YearMonthDay 2020 11 1)) FALSE FALSE
+`an application to rectify, only a grant limited to part of the estate having been made` MEANS `the rectification case` (LIST `the grant limited to a part of the estate made on 1 February 2020`) TRUE (JUST (YearMonthDay 2020 11 1)) FALSE FALSE
+`an application to rectify, a grant of the remainder having also been made` MEANS `the rectification case` (LIST `the grant limited to a part of the estate made on 1 February 2020`) TRUE (JUST (YearMonthDay 2020 11 1)) FALSE TRUE
+`an application to rectify made 10 months after a probate that was resealed` MEANS `the rectification case` (LIST `the probate resealed on 1 September 2020, granted on 1 March 2020`) TRUE (JUST (YearMonthDay 2021 1 1)) FALSE FALSE
 -- The same dates, but the grant is a PLAIN grant of letters of administration
 -- sealed under section 47(1). s 28(5) does not reach it, so the clock runs from
 -- 1 March 2020 and an application on 1 January 2021 is ten months late.
 -- (ROUND 2, R9.)
-`an application to rectify made 10 months after letters of administration that were sealed` MEANS `the rectification case` (LIST `the letters of administration sealed on 1 September 2020, granted on 1 March 2020`) TRUE (JUST (YMD 2021 1 1)) FALSE FALSE
+`an application to rectify made 10 months after letters of administration that were sealed` MEANS `the rectification case` (LIST `the letters of administration sealed on 1 September 2020, granted on 1 March 2020`) TRUE (JUST (YearMonthDay 2021 1 1)) FALSE FALSE
 `an application to rectify whose date is not in evidence`     MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE NOTHING FALSE FALSE
 -- The six-month boundary, both sides of it. The grant is 1 March 2020, so the
 -- period ends on 1 September 2020: an application on that day is "no later
 -- than", and one on 2 September 2020 is not.
-`an application to rectify made on the last day of the 6 months`  MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE (JUST (YMD 2020 9 1)) FALSE FALSE
-`an application to rectify made one day after the 6 months`       MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE (JUST (YMD 2020 9 2)) FALSE FALSE
+`an application to rectify made on the last day of the 6 months`  MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE (JUST (YearMonthDay 2020 9 1)) FALSE FALSE
+`an application to rectify made one day after the 6 months`       MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE (JUST (YearMonthDay 2020 9 2)) FALSE FALSE
 -- The month-end boundary. Six months after 31 August 2020 is 28 February 2021,
 -- February having no thirty-first day. An application on 1 March 2021 is late,
 -- which the old day-carrying arithmetic reported as in time.
-`an application to rectify made on 28 February 2021, the grant being on 31 August 2020` MEANS `the rectification case` (LIST `the grant of probate made on 31 August 2020`) TRUE (JUST (YMD 2021 2 28)) FALSE FALSE
-`an application to rectify made on 1 March 2021, the grant being on 31 August 2020`     MEANS `the rectification case` (LIST `the grant of probate made on 31 August 2020`) TRUE (JUST (YMD 2021 3 1))  FALSE FALSE
+`an application to rectify made on 28 February 2021, the grant being on 31 August 2020` MEANS `the rectification case` (LIST `the grant of probate made on 31 August 2020`) TRUE (JUST (YearMonthDay 2021 2 28)) FALSE FALSE
+`an application to rectify made on 1 March 2021, the grant being on 31 August 2020`     MEANS `the rectification case` (LIST `the grant of probate made on 31 August 2020`) TRUE (JUST (YearMonthDay 2021 3 1))  FALSE FALSE
 -- Permission given, and the date of the application not in evidence. s 28(2)'s
 -- excepting words lift the bar whatever the dates, so this is not indeterminate.
 `an application to rectify whose date is not in evidence, made with the permission of a court` MEANS `the rectification case` (LIST `the grant of probate made on 1 March 2020`) TRUE NOTHING TRUE FALSE
 -- Two grants, the earlier of which is undated. The application would be in time
 -- measured from the DATED one, and that is exactly the answer this module must
 -- not give.
-`an application to rectify, one of the two grants being undated` MEANS `the rectification case` (LIST `a grant of probate whose date is not in evidence`, `the grant of probate made on 1 March 2020`) TRUE (JUST (YMD 2020 8 1)) FALSE FALSE
+`an application to rectify, one of the two grants being undated` MEANS `the rectification case` (LIST `a grant of probate whose date is not in evidence`, `the grant of probate made on 1 March 2020`) TRUE (JUST (YearMonthDay 2020 8 1)) FALSE FALSE
 
 
 §§ `Running the rules on the facts`
@@ -4338,6 +4339,10 @@ GIVETH A `A case under this Act`
 -- that the conversion from `#EVAL` to `#ASSERT` makes `l4 run` "fail" on a wrong
 -- answer would be false of the process, and it is the exit code that a script
 -- would rely on.
+-- CORRECTED 2026-10-13: the measurement above was taken on an `l4` from before
+-- legalese/l4-ide#518. An `l4` that includes it exits 1 when an `#ASSERT`
+-- fails, so the process now does fail on a wrong answer; `l4 check` still exits
+-- 0, and an older `l4` still exits 0 on both.
 
 -- THE CROSS-MODULE ROUND, AND WHAT THE MEASUREMENT ABOVE NO LONGER COVERS. The
 -- sweep reported above was run on the module as it stood at the end of round 2,
@@ -4367,47 +4372,47 @@ GIVETH A `A case under this Act`
 
 -- AMBIGUITY A2: the day named by a commencement falls in neither limb, so
 -- `falls strictly after` must be FALSE on the day itself.
-#ASSERT NOT `falls strictly after` (JUST (YMD 1992 6 26)) (YMD 1992 6 26)
-#ASSERT     `falls strictly after` (JUST (YMD 1992 6 27)) (YMD 1992 6 26)
-#ASSERT NOT `falls strictly after` (JUST (YMD 1992 6 25)) (YMD 1992 6 26)
+#ASSERT NOT `falls strictly after` (JUST (YearMonthDay 1992 6 26)) (YearMonthDay 1992 6 26)
+#ASSERT     `falls strictly after` (JUST (YearMonthDay 1992 6 27)) (YearMonthDay 1992 6 26)
+#ASSERT NOT `falls strictly after` (JUST (YearMonthDay 1992 6 25)) (YearMonthDay 1992 6 26)
 -- An unproved date defeats the limb rather than being presumed either way.
-#ASSERT NOT `falls strictly after` NOTHING (YMD 1992 6 26)
+#ASSERT NOT `falls strictly after` NOTHING (YearMonthDay 1992 6 26)
 
 -- s 13(2) says "on or after", and that boundary runs the other way.
-#ASSERT NOT `falls on or after` (JUST (YMD 1938 8 28)) (YMD 1938 8 29)
-#ASSERT     `falls on or after` (JUST (YMD 1938 8 29)) (YMD 1938 8 29)
-#ASSERT NOT `falls on or after` NOTHING                (YMD 1938 8 29)
+#ASSERT NOT `falls on or after` (JUST (YearMonthDay 1938 8 28)) (YearMonthDay 1938 8 29)
+#ASSERT     `falls on or after` (JUST (YearMonthDay 1938 8 29)) (YearMonthDay 1938 8 29)
+#ASSERT NOT `falls on or after` NOTHING                (YearMonthDay 1938 8 29)
 
 -- AMBIGUITY A6: a person who died ON the day is not shown to have been living
 -- at the moment of the death in question.
-#ASSERT NOT `was living on` `the WA Ismail`  (YMD 2018 2 20)
-#ASSERT     `was living on` `the WA Ismail`  (YMD 2018 2 19)
-#ASSERT     `was living on` `the WA Jaya`    (YMD 2020 1 5)
-#ASSERT NOT `was living on` `the WA Nirmala` (YMD 2020 1 5)
+#ASSERT NOT `was living on` `the WA Ismail`  (YearMonthDay 2018 2 20)
+#ASSERT     `was living on` `the WA Ismail`  (YearMonthDay 2018 2 19)
+#ASSERT     `was living on` `the WA Jaya`    (YearMonthDay 2020 1 5)
+#ASSERT NOT `was living on` `the WA Nirmala` (YearMonthDay 2020 1 5)
 
-#ASSERT     `is proved to fall strictly before` (JUST (YMD 2015 3 1)) (JUST (YMD 2018 6 6))
-#ASSERT NOT `is proved to fall strictly before` (JUST (YMD 2018 6 6)) (JUST (YMD 2015 3 1))
-#ASSERT NOT `is proved to fall strictly before` (JUST (YMD 2015 3 1)) (JUST (YMD 2015 3 1))
-#ASSERT NOT `is proved to fall strictly before` NOTHING               (JUST (YMD 2018 6 6))
-#ASSERT NOT `is proved to fall strictly before` (JUST (YMD 2015 3 1)) NOTHING
+#ASSERT     `is proved to fall strictly before` (JUST (YearMonthDay 2015 3 1)) (JUST (YearMonthDay 2018 6 6))
+#ASSERT NOT `is proved to fall strictly before` (JUST (YearMonthDay 2018 6 6)) (JUST (YearMonthDay 2015 3 1))
+#ASSERT NOT `is proved to fall strictly before` (JUST (YearMonthDay 2015 3 1)) (JUST (YearMonthDay 2015 3 1))
+#ASSERT NOT `is proved to fall strictly before` NOTHING               (JUST (YearMonthDay 2018 6 6))
+#ASSERT NOT `is proved to fall strictly before` (JUST (YearMonthDay 2015 3 1)) NOTHING
 
-#ASSERT `the twenty-first anniversary of` (YMD 2000 6 1) EQUALS YMD 2021 6 1
+#ASSERT `the twenty-first anniversary of` (YearMonthDay 2000 6 1) EQUALS YearMonthDay 2021 6 1
 -- A LEAP-DAY BIRTH. `Date` is the lenient constructor, so the twenty-first
 -- anniversary of 29 February 2000 falls on 1 March 2021, there being no
 -- 29 February in 2021. That is the ordinary reading of attaining 21 years of
 -- age for a leap-day birth, and it is why the anniversary is built with `Date`
 -- and not `YMD`, which would refuse. Nothing used to assert it.
-#ASSERT `the twenty-first anniversary of` (YMD 2000 2 29) EQUALS YMD 2021 3 1
+#ASSERT `the twenty-first anniversary of` (YearMonthDay 2000 2 29) EQUALS YearMonthDay 2021 3 1
 
 -- s 28(2)'s six months. The month-end cases are the repair (V6): six months
 -- after 31 August is the end of February, February having no thirty-first day.
-#ASSERT `six months after` (YMD 2020 3 1)  EQUALS YMD 2020 9 1
-#ASSERT `six months after` (YMD 2020 8 31) EQUALS YMD 2021 2 28
-#ASSERT `six months after` (YMD 2023 8 31) EQUALS YMD 2024 2 29
-#ASSERT `six months after` (YMD 2020 9 1)  EQUALS YMD 2021 3 1
+#ASSERT `six months after` (YearMonthDay 2020 3 1)  EQUALS YearMonthDay 2020 9 1
+#ASSERT `six months after` (YearMonthDay 2020 8 31) EQUALS YearMonthDay 2021 2 28
+#ASSERT `six months after` (YearMonthDay 2023 8 31) EQUALS YearMonthDay 2024 2 29
+#ASSERT `six months after` (YearMonthDay 2020 9 1)  EQUALS YearMonthDay 2021 3 1
 
-#ASSERT `the earliest of` (LIST (YMD 2020 3 1), (YMD 2020 2 1)) EQUALS JUST (YMD 2020 2 1)
-#ASSERT `the earliest of` (LIST (YMD 2020 2 1)) EQUALS JUST (YMD 2020 2 1)
+#ASSERT `the earliest of` (LIST (YearMonthDay 2020 3 1), (YearMonthDay 2020 2 1)) EQUALS JUST (YearMonthDay 2020 2 1)
+#ASSERT `the earliest of` (LIST (YearMonthDay 2020 2 1)) EQUALS JUST (YearMonthDay 2020 2 1)
 -- No grant at all, so no date. The base case of the recursion, which nothing
 -- used to assert.
 #ASSERT `the earliest of` EMPTY EQUALS NOTHING
@@ -4779,10 +4784,10 @@ GIVETH A `A case under this Act`
 -- The general-law gloss, not s 13(1)'s own words: a marriage before the will
 -- does not revoke it.
 #ASSERT NOT `s 13 — the will has been revoked by marriage` `the case of Amrita marrying Gita in 2010, before the will`
-#ASSERT     `the marriage was solemnised after the will was made` `the will of Amrita` (`a marriage` `the WA Gita` (JUST (YMD 2018 6 6)) TRUE)
-#ASSERT NOT `the marriage was solemnised after the will was made` `the will of Amrita` (`a marriage` `the WA Gita` (JUST (YMD 2010 1 1)) TRUE)
+#ASSERT     `the marriage was solemnised after the will was made` `the will of Amrita` (`a marriage` `the WA Gita` (JUST (YearMonthDay 2018 6 6)) TRUE)
+#ASSERT NOT `the marriage was solemnised after the will was made` `the will of Amrita` (`a marriage` `the WA Gita` (JUST (YearMonthDay 2010 1 1)) TRUE)
 -- s 13(1) alone says nothing about the order of the two events.
-#ASSERT     `s 13(1) — the will is revoked by the marriage` `the will of Amrita` (`a marriage` `the WA Gita` (JUST (YMD 2010 1 1)) TRUE)
+#ASSERT     `s 13(1) — the will is revoked by the marriage` `the will of Amrita` (`a marriage` `the WA Gita` (JUST (YearMonthDay 2010 1 1)) TRUE)
 #ASSERT     `s 13(1) — the exception for a will made in exercise of a power of appointment` `the will of Amrita, made in exercise of a power of appointment`
 #ASSERT NOT `s 13(1) — the exception for a will made in exercise of a power of appointment` `the will of Amrita`
 #ASSERT NOT `s 13 — the will has been revoked by marriage` `the case of an appointing will, Amrita marrying Gita in 2018`
@@ -4797,13 +4802,13 @@ GIVETH A `A case under this Act`
 -- s 13(2) saves the will against the marriage contemplated and against no other.
 #ASSERT NOT `s 13 — the will has been revoked by marriage` `the case of a will in contemplation of the marriage to Gita, Amrita marrying Gita`
 #ASSERT     `s 13 — the will has been revoked by marriage` `the case of a will in contemplation of the marriage to Gita, Amrita marrying Harun`
-#ASSERT     `s 13(2) — the will is expressed to be made in contemplation of this marriage` `the will of Amrita, in contemplation of her marriage to Gita` (`a marriage` `the WA Gita` (JUST (YMD 2018 6 6)) TRUE)
+#ASSERT     `s 13(2) — the will is expressed to be made in contemplation of this marriage` `the will of Amrita, in contemplation of her marriage to Gita` (`a marriage` `the WA Gita` (JUST (YearMonthDay 2018 6 6)) TRUE)
 -- AND s 13(2) ASKS TWO THINGS (ROUND 2). This will names Gita as the person the
 -- marriage contemplated was to be solemnised with, but it is not "expressed to
 -- be made in contemplation of a marriage" — and naming a fiancee is not that.
 -- Every fixture used to set the two facts together, so the boolean limb could be
 -- deleted with the suite still green.
-#ASSERT NOT `s 13(2) — the will is expressed to be made in contemplation of this marriage` `the will of Amrita, naming Gita but not expressed to be made in contemplation of the marriage` (`a marriage` `the WA Gita` (JUST (YMD 2018 6 6)) TRUE)
+#ASSERT NOT `s 13(2) — the will is expressed to be made in contemplation of this marriage` `the will of Amrita, naming Gita but not expressed to be made in contemplation of the marriage` (`a marriage` `the WA Gita` (JUST (YearMonthDay 2018 6 6)) TRUE)
 #ASSERT     `s 13 — the will has been revoked by marriage` `the case of a will naming Gita but not expressed to be made in contemplation, Amrita marrying Gita`
 -- THE 29 AUGUST 1938 BOUNDARY, both sides. s 13(2) reaches a will "made on or
 -- after" that day, so Rahim's will of the 29th is saved and his will of the
@@ -5031,17 +5036,17 @@ GIVETH A `A case under this Act`
 -- s 28(5) re-dates a resealed probate to the date of sealing. LEFT AS #EVAL
 -- beside the assertion that pins it, so a reader can see the date itself.
 #EVAL `the date on which the grant is made` `the probate resealed on 1 September 2020, granted on 1 March 2020`
-#ASSERT `the date on which the grant is made` `the probate resealed on 1 September 2020, granted on 1 March 2020` EQUALS JUST (YMD 2020 9 1)
-#ASSERT `the date on which the grant is made` `the grant of probate made on 1 March 2020` EQUALS JUST (YMD 2020 3 1)
+#ASSERT `the date on which the grant is made` `the probate resealed on 1 September 2020, granted on 1 March 2020` EQUALS JUST (YearMonthDay 2020 9 1)
+#ASSERT `the date on which the grant is made` `the grant of probate made on 1 March 2020` EQUALS JUST (YearMonthDay 2020 3 1)
 -- AND THE KIND IS TESTED, NOT JUST THE SEALING FLAG (ROUND 2, R9). s 28(5)
 -- re-dates "any probate, or letters of administration WITH THE WILL ANNEXED,
 -- sealed under section 47(1)" and nothing else, so a PLAIN grant of letters of
 -- administration keeps the date of the grant however plainly it was sealed. The
 -- module's note claimed this was tested and no fixture tested it: the kind
 -- conjunct could be deleted with the whole suite still green.
-#ASSERT `the date on which the grant is made` `the letters of administration sealed on 1 September 2020, granted on 1 March 2020` EQUALS JUST (YMD 2020 3 1)
+#ASSERT `the date on which the grant is made` `the letters of administration sealed on 1 September 2020, granted on 1 March 2020` EQUALS JUST (YearMonthDay 2020 3 1)
 #EVAL `s 28(2) — the date on which a grant authorising the administration of the testator’s estate is first made` `an application to rectify made 5 months after the grant`
-#ASSERT `s 28(2) — the date on which a grant authorising the administration of the testator’s estate is first made` `an application to rectify made 5 months after the grant` EQUALS JUST (YMD 2020 3 1)
+#ASSERT `s 28(2) — the date on which a grant authorising the administration of the testator’s estate is first made` `an application to rectify made 5 months after the grant` EQUALS JUST (YearMonthDay 2020 3 1)
 -- Every grant on the file is disregarded, so none has been "first made".
 #EVAL `s 28(2) — the date on which a grant authorising the administration of the testator’s estate is first made` `an application to rectify, only a grant limited to settled land having been made`
 #ASSERT `s 28(2) — the date on which a grant authorising the administration of the testator’s estate is first made` `an application to rectify, only a grant limited to settled land having been made` EQUALS NOTHING

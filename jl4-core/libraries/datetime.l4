@@ -191,7 +191,7 @@ GIVETH A DATETIME
 -- Datetime str  -> parse ISO-8601 string (e.g. "2024-06-15T10:30:00Z"), document TIMEZONE
 GIVEN str IS A STRING
 GIVETH A MAYBE DATETIME
-@nlg the moment stated in %str%, expressed in the document's time zone, if it can be read
+@nlg the moment stated in %str%, expressed in the zone %str% names, or else in the document's time zone, if it can be read
 `Datetime` MEANS
     TODATETIME str
 
@@ -199,7 +199,7 @@ GIVETH A MAYBE DATETIME
 GIVEN str IS A STRING
       tz  IS A STRING
 GIVETH A MAYBE DATETIME
-@nlg the moment in %tz% with the same clock reading as %str% in the document's time zone, if it can be read
+@nlg the moment in %tz% with the same clock reading as %str% has in the zone it names, or else in the document's time zone, if it can be read
 `Datetime` MEANS
     CONSIDER TODATETIME str
     WHEN JUST dt THEN JUST (DATETIME_FROM_DTZ (DATETIME_DATE dt) (DATETIME_TIME dt) tz)

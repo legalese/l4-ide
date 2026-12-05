@@ -146,9 +146,9 @@ The same "multiple definitions" message appears with `__PLUS__` and other operat
 
 ### `@export` with a function-typed input
 
-A rule marked `@export` cannot take a function as an input, because a function cannot be sent as JSON. The error is "Function type inputs are not supported for @export". See [ASSUME and `@export`](../../reference/types/ASSUME.md#function-typed-inputs-are-not-supported-for-export).
+A rule marked `@export` cannot take a function as an input, because a function cannot be sent as JSON. `l4 check` warns that the rule cannot be deployed, because its input is a function, and the service deploys the file without that rule. See [An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet) and [ASSUME and `@export`](../../reference/types/ASSUME.md#function-typed-inputs-are-not-supported-yet-for-export).
 
-The same mistake can be spelled another way. An `ASSUME` that takes inputs of its own is a rule too, even though its declared type is `BOOLEAN`, so an exported rule that reads one is refused for the same reason:
+The same mistake can be spelled another way. An `ASSUME` that takes inputs of its own is a rule too, even though its declared type is `BOOLEAN`, so an exported rule that reads one is refused for the same reason. This spelling is a type error, not a warning, and the service refuses the whole file:
 
 ```
 The @export rule `may apply` reads `is eligible`, which is assumed and takes 1 input of its own.
@@ -156,7 +156,7 @@ A published rule's inputs travel as JSON, which can carry a value but not a rule
 Give `is eligible` a definition (DECIDE or MEANS), or take what it is asked about as an ordinary input of `may apply`, or remove the @export.
 ```
 
-Hiding the assumed rule behind a helper does not help, because the check follows every rule the exported one reaches. An assumed name that takes **no** inputs is a value, and stays publishable: `ASSUME age IS A NUMBER` is an input the request supplies. Before 2026-09-08 this spelling passed `l4 check` and then failed on every request; both spellings are refused now, at check time. See [ASSUME](../../reference/types/ASSUME.md#function-typed-inputs).
+Hiding the assumed rule behind a helper does not help, because the check follows every rule the exported one reaches. An assumed name that takes **no** inputs is a value, and stays publishable: `ASSUME age IS A NUMBER` is an input the request supplies. Before 2026-09-08 this spelling passed `l4 check` and then failed on every request; both spellings are caught now, at check time. See [ASSUME](../../reference/types/ASSUME.md#function-typed-inputs).
 
 ---
 

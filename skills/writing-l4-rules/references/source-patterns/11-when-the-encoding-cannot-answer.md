@@ -179,7 +179,7 @@ compute with, and a draft that silently prices a blank at zero is worse than one
 
 > `s 7 rule 3 — "Subject to the rights of the surviving spouse, if any, the estate (both as to the undistributed portion and the reversionary interest) of an intestate who leaves issue shall be distributed by equal portions per stirpes"`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/intestate-succession-act.l4:1126`
+> — `jl4/examples/canon/sg/succession/cleanroom/intestate-succession-act.l4:1127`
 
 **It is doing** the drafter's own hedge that a thing may not exist, together with an instruction on
 what follows when it does not. The absence is a fact about the case, as solid as any number.

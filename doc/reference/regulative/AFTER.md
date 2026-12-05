@@ -77,7 +77,12 @@ BEFORE (YMD 2026 6 30)       -- opens three days after arming, closes on 30 June
 
 `WITHIN` takes a duration and `BEFORE` takes a date, as in English — _within 30 days_, _before 30 June_, never _within 30 June_ — and each refuses the other's argument by naming the other word. `AFTER (YMD 2026 6 10) WITHIN 5` opens on 10 June and runs five days from there. A date already names an instant, so `AFTER date` takes no `OF` anchor. `BEFORE` is accepted on the act only; on a join line write `WITHIN 0 OF date`.
 
-**The limit.** A date is lowered to its serial (what `DATE_SERIAL` computes), which lands on the trace's clock only when the trace is stamped in date serials — start it `AT (DATE_SERIAL (YMD 2026 6 1))` and stamp its events the same way (`IMPORT daydate` for `YMD`). Nothing yet declares, at the contract level, which scale a contract's clock is on; until it does, the machine refuses to lower a date onto a clock that no calendar date has a serial for — an obligation entered when the clock read less than `DATE_SERIAL (YMD 1 1 1)`, which is 365, i.e. every trace that starts `AT 0` — and says so by name, instead of counting from a serial in the hundreds of thousands. A floating trace that happens to start at 365 or above is not caught: that is the one sentence this page owes you. The same refusal now protects `WITHIN d OF date`.
+**The limit.** A date is lowered to its serial (what `DATE_SERIAL` computes), which lands on the trace's clock only when the trace counts in days.
+Start the trace at a date, `AT (YMD 2026 6 1)`, and write each event's time as a date (`IMPORT daydate` for `YMD`), and it does: that is a [dated trace](dated-traces.md), which also prints every instant, both edges of a window included, as a date in text output (the JSON outputs and `l4 explore` print day numbers).
+A trace started `AT (DATE_SERIAL (YMD 2026 6 1))`, with its events stamped the same way, counts on the same day numbers and prints them as numbers.
+A trace that starts at a number does not declare which scale it is on; the machine refuses to lower a date onto a clock that no calendar date has a serial for — an obligation entered when the clock read less than `DATE_SERIAL (YMD 1 1 1)`, which is 365, i.e. every trace that starts `AT 0` — and says so by name, instead of counting from a serial in the hundreds of thousands.
+A number trace that happens to start at 365 or above is not caught: that is the one sentence this page owes you.
+The same refusal now protects `WITHIN d OF date`.
 
 ## Order
 

@@ -1,0 +1,10 @@
+IMPORT advicelib
+
+DECLARE Box HAS
+    w IS A NUMBER
+    total IS A NUMBER MEANS w PLUS `interest rate`
+
+@export The sum
+GIVEN b IS A Box
+GIVETH A NUMBER
+`the sum` b MEANS b's total PLUS Facts.level PLUS scale (b's w)

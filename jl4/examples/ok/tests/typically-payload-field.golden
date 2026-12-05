@@ -5,11 +5,14 @@ typically-payload-field.l4:31:1-53:
   assertion satisfied
 typically-payload-field.l4:32:1-52:
   assertion satisfied
+  NOTE: width took its default 2 (declared at typically-payload-field.l4:13:40-41)
 typically-payload-field.l4:35:1-64:
   assertion satisfied
 typically-payload-field.l4:38:1-43:
   assertion satisfied
+  NOTE: radius took its default 1 (declared at typically-payload-field.l4:12:43-44)
 typically-payload-field.l4:39:1-43:
   assertion satisfied
+  NOTE: side took its default 3 (declared at typically-payload-field.l4:15:41-42)
 typically-payload-field.l4:42:1-43:
   assertion satisfied

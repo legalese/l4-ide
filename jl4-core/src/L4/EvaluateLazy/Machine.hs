@@ -15,12 +15,14 @@ module L4.EvaluateLazy.Machine
 , runEval
 , tryEval
 , traceEval
+, traceDefaultForce
 , raiseException
 -- * The step counter and the unknowns a directive reached (UNKNOWN-EVALUATION-SPEC §4.5, build step 3)
 , tickUnknownSteps
 , resetUnknownSteps
 , resetBudget
 , withTracedWorkLimit
+, tryOutsideCountedBudgets
 , budgetSpent
 , moduleRules
 , runStoppedAt
@@ -28,6 +30,9 @@ module L4.EvaluateLazy.Machine
 , tickLimits
 , DirectiveLimits (..)
 , LimitClock (..)
+, tickDisplaySteps
+, startDisplayBudget
+, stopDisplayBudget
 , reachedUnknowns
 , unknownNames
 , withPoppedFrame
@@ -63,6 +68,15 @@ module L4.EvaluateLazy.Machine
 -- the lifecycle an environment carries, and the anchor's lowering.
 , lifecycleOf
 , anchorInstant
+-- and a calendar period's last day (Time Units U1), counted as the machine
+-- counts it at an edge
+, isPeriodValue
+, countPeriodFrom
+, lifecycleClockUnique
+, datedClockGuard
+, outOfDateOrder
+, pattern ValEvent
+, Lifecycle (..)
 , currentLedgerEval
 , readEvalRef
 , Note (..)
@@ -73,7 +87,21 @@ module L4.EvaluateLazy.Machine
 , presumedOwner
 , emptyPresumedLog
 , presumedEvents
+, takeBackPresumed
+, peekWHNF
+, peekNF
 , renderPresumedPath
+-- * The string readers JSONDECODE reads a DATE and a TIME with, and those
+-- jl4-service's direct path reads a DATE, a TIME and a DATETIME with, which
+-- read forms JSONDECODE refuses.
+, jsonDateText
+, directDateText
+, jsonTimeText
+, directTimeText
+, jsonDatetimeText
+, directDatetimeRead
+-- * A JSON value in an error message, as JSONDECODE's errors write it.
+, jsonForMessage
 , Config (..)
 , forwardExpr
 , matchBranches
@@ -104,6 +132,7 @@ import Data.IntMap.Strict (IntMap)
 import Control.Concurrent
 import System.Environment (lookupEnv)
 import qualified Data.ByteString as BS
+import qualified Data.ByteString.Lazy as BSL
 import qualified Data.Text.Encoding as TE
 #ifdef HTTP_ENABLED
 import           Network.HTTP.Req ((=:))
@@ -121,14 +150,15 @@ import Data.Time (UTCTime)
 import qualified Data.Time as Time
 import Data.Time.LocalTime (TimeOfDay(..), LocalTime(..), timeToTimeOfDay, timeOfDayToTime)
 import qualified Data.Time.Format as TimeFormat
+import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import qualified Data.Time.Zones as TZ
 import L4.Annotation
 import L4.Evaluate.Ledger
   ( EventRoute (..)
   , Ledger
-  , LedgerEvent (..)
-  , LedgerStore (..)
+  , LedgerEvent, LedgerEvent' (..)
+  , LedgerStore, LedgerStore' (..)
   , Provenance (..)
   , anonymousParty
   , readCellBitemporal
@@ -157,13 +187,14 @@ import qualified L4.EvaluateLazy.DeonticStep as DS
 import L4.EvaluateLazy.Exceptions
 import L4.EvaluateLazy.SiblingReads
 import qualified L4.Lint.SiblingReads as Lint
-import L4.EvaluateLazy.Trace (EvalTrace, EvalTraceAction (..))
+import L4.EvaluateLazy.Trace (EvalTrace, EvalTraceAction (..), Presumed (..), PresumedKey, PresumedOrigin (..), presumedKey, renderPresumedPath)
 import L4.Presumption
 import L4.TypeSynonym (substituteTypeParams)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
 import L4.Utils.Ratio
+import L4.Instant (TraceClock (..), dayNumberFromDay, isDatedStart, renderInstant, secondsPerDay, serialToUTCTime)
 import Text.Read (readMaybe)
 import qualified Data.Scientific as Sci
 import System.IO.Unsafe (unsafePerformIO)
@@ -341,6 +372,7 @@ data Frame =
   | JsonEncodeListFrame [Text] {- -} Reference Bool -- accumulated JSON strings, tail reference, expecting_tail (True = next value is tail, False = next value is element)
   | JsonEncodeNestedFrame [Text] {- -} Reference -- accumulated JSON strings, tail reference (waiting for element encoding to complete)
   | JsonEncodeConstructorFrame [(Text, Text)] Text [(Text, Reference)] -- accumulated (fieldName, encodedJson) pairs, current field name, remaining (fieldName, fieldRef) pairs to encode
+  | JsonEncodeArrayOfOneFrame -- the JSON just encoded goes in an array of one value, @[x]@ (the value of an EITHER's side)
   deriving stock Show
 
 -- | A @RAND@ whose operands run in step (smucclaw/l4-ide#1069; NORM-LOG-SPEC
@@ -461,6 +493,11 @@ data EvalState =
                                      -- ^ how many instant carriers (@THE INSTANT@, one per
                                      -- guard evaluation) this evaluation has made; the
                                      -- next one's index in 'instantCarrierAddress'
+    , traceClock :: !TraceClock
+                                     -- ^ the clock of the directive being evaluated: a dated
+                                     -- @#TRACE@ (Time Units U4) prints its instants as dates
+                                     -- ('instantRenderer'); set per directive by
+                                     -- 'L4.EvaluateLazy.nfDirectiveWith'
     , evalTrace  :: !(Maybe (IORef (DList EvalTraceAction)))
     , envLedger  :: !(IORef LedgerStore) -- append-only event store (M0 substrate, M4
                                          -- per-party + official record); always collected
@@ -586,6 +623,12 @@ data EvalState =
     , limitClock :: !(IORef LimitClock)
       -- ^ where this directive's time and allocation started, and how many
       -- steps until 'tickLimits' next reads them. Reset per directive.
+    , displaySteps :: !(IORef Int)
+      -- ^ the display pass's own step budget (LED, 2026-10-24): negative
+      -- while no ledger row is being forced for display, then the machine
+      -- steps the current row may still take. Started and stopped per row
+      -- by 'L4.EvaluateLazy.nfDirectiveWith'; running out raises
+      -- 'DisplayBudgetExhausted', which that pass catches for the row.
     , unknownReached :: !(IORef [Term])
       -- ^ every input, or field of one, that reached a §4.3 site in this
       -- directive, first first: what a directive that runs out of steps is
@@ -659,56 +702,18 @@ data EvalState =
 -- | 'EvalState.presumed': the events in the order forced, and the ones seen,
 -- so that a repeat is dropped without rescanning the list.
 data PresumedLog = MkPresumedLog
-  { events :: !(DList Presumed)
-  , seen   :: !(Set ([Text], PresumedOrigin))
+  { events :: !(DList (Presumed, Reference))
+    -- ^ Each default with the reference whose force reported it, so that its
+    -- value can be read when the directive ends ('peekNF': a default is a thunk
+    -- when it is registered, and has its value only once it has been forced).
+  , seen   :: !(Set PresumedKey)
   }
 
 emptyPresumedLog :: PresumedLog
 emptyPresumedLog = MkPresumedLog mempty Set.empty
 
-presumedEvents :: PresumedLog -> [Presumed]
+presumedEvents :: PresumedLog -> [(Presumed, Reference)]
 presumedEvents l = DList.toList l.events
-
--- | W8's \"took its default\" event (TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4 W8,
--- §5 T6): a @TYPICALLY@ default that was actually forced, so the answer
--- rests on it.
---
--- Recorded when the default is FORCED, not when it is filled in: an input the
--- rule never reads did not shape the answer, and T6 lists only the defaults
--- that did. That is why the event is raised by 'evalRef' rather than at the
--- fill site, wherever the fill happened.
-data Presumed =
-  MkPresumed
-    { path       :: ![Text]
-      -- ^ Where the default landed: the input's name, then the field names
-      -- below it, with a list element written as its index.
-    , declaredAt :: !(Maybe SrcRange)
-      -- ^ The @TYPICALLY@ that supplied the value.
-    , origin     :: !PresumedOrigin
-    }
-  deriving stock (Eq, Show, Generic)
-  deriving anyclass NFData
-
--- | Which fill site supplied a default. A consumer keeps only the events that
--- belong to its request (T6b): an L4 program may decode JSON of its own.
-data PresumedOrigin
-  = FromSectionBinder
-    -- ^ A section @GIVEN@'s default, filled at the root by 'L4.Discharge'.
-  | FromRootFill
-    -- ^ A default the caller filled at the root ('presumableDefs').
-  | FromRequest
-    -- ^ A field of the request's own decode ('EvalState.requestRecord'),
-    -- filled from its @DECLARE@, or a MAYBE there filled with NOTHING.
-  | FromDecode !Text
-    -- ^ A field of a decode the RULES made, filled the same way; the text is
-    -- the type that decode started from.
-  | FromNamedApp !Text
-    -- ^ An input or field a named application left out and the checker filled
-    -- from its @TYPICALLY@ ('DefaultFill'): W4 for a rule's inputs, W5 for a
-    -- record's fields. The text is the rule or record constructor the site
-    -- applies. The path is the one input or field.
-  deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass NFData
 
 -- | How the owner of a default reads in a @presumed@ entry: the way L4 writes
 -- the name in source ('L4.Print.quoteIfNeeded'), so that an entry can be split
@@ -731,14 +736,31 @@ presumedOwner = \ case
   other             -> quoteIfNeeded (rawNameToText other)
 
 -- | Report a default that took effect ('EvalState.presumed'), once.
-tellPresumed :: Presumed -> Eval ()
-tellPresumed p = do
+tellPresumed :: Presumed -> Reference -> Eval ()
+tellPresumed p rf = do
   psRef <- asks (.presumed)
   liftIO $ modifyIORef' psRef \ l ->
-    let key = (p.path, p.origin)
+    let key = presumedKey p
     in if key `Set.member` l.seen
          then l
-         else MkPresumedLog (l.events `DList.snoc` p) (Set.insert key l.seen)
+         else MkPresumedLog (l.events `DList.snoc` (p, rf)) (Set.insert key l.seen)
+
+-- | Take the defaults reported since an earlier reading of the log back out
+-- of it, and mark each one a default again ('registerPresumable'), so that
+-- the next force of the same reference reports it: 'notePresumedForce' runs
+-- on every force ('evalRef'), an evaluated reference included. The log only
+-- grows ('tellPresumed'), so what was reported since is what follows that
+-- reading, and the registry is left as it stood at that reading for those
+-- references. For a caller that forced defaults for something it then does
+-- not show (Time Units U4: an edge of a dated trace left in days,
+-- 'L4.EvaluateLazy.nfDirectiveWith').
+takeBackPresumed :: PresumedLog -> Eval ()
+takeBackPresumed before = do
+  psRef <- asks (.presumed)
+  after <- liftIO (readIORef psRef)
+  liftIO (writeIORef psRef before)
+  for_ (drop (length (presumedEvents before)) (presumedEvents after)) \ (p, rf) ->
+    registerPresumable rf p
 
 -- | Mark a reference as a default, so that forcing it reports one.
 registerPresumable :: Reference -> Presumed -> Eval ()
@@ -758,6 +780,26 @@ lookupPresumable rf = do
 addressNumber :: Address -> Int
 addressNumber (MkAddress _ i) = i
 
+-- | W8: if this reference is a default nobody has forced yet, record that in
+-- the trace, as the event 'TookDefault'. Called by the machine immediately
+-- before it records the force itself ('SetRef'), which is what puts the event
+-- in the trace of whatever needed the value (Note [Defaults in the trace]).
+--
+-- It only looks: the log ('notePresumedForce') is updated by 'evalRef' as
+-- the force happens, and both see the same registry and the same log, so the
+-- trace has an event for exactly the defaults the log lists. With tracing off
+-- this costs one read of the trace switch.
+traceDefaultForce :: Reference -> Eval ()
+traceDefaultForce rf = do
+  tracing <- isJust <$> asks (.evalTrace)
+  when tracing $
+    lookupPresumable rf >>= traverse_ \ p -> do
+      -- once per default, as in the log: a pinned copy of a default
+      -- ('snapshotRef') is another reference to the same one
+      l <- readEvalRef (.presumed)
+      unless (presumedKey p `Set.member` l.seen) $
+        traceEval (TookDefault p rf)
+
 -- | Called on every force ('evalRef'): if the reference is a default nobody
 -- has forced yet, report it. The map is empty for almost every run, and the
 -- 'IntMap.null' test is all such a run pays.
@@ -769,7 +811,7 @@ notePresumedForce rf = do
     for_ (IntMap.lookup (addressNumber rf.address) m) \ (ptr, p) ->
       when (ptr == rf.pointer) do
         liftIO $ modifyIORef' pRef (IntMap.delete (addressNumber rf.address))
-        tellPresumed p
+        tellPresumed p rf
 
 -- | A note the run reports beside a directive's value ('EvalState.notes').
 -- Plain text: rendered where it is raised, from what the machine has in
@@ -800,6 +842,14 @@ tellNote t = do
   notesRef <- asks (.notes)
   liftIO $ modifyIORef' notesRef \ ns ->
     if MkNote t `elem` DList.toList ns then ns else ns `DList.snoc` MkNote t
+
+-- | How this directive prints an instant on its contract's clock: a number,
+-- or, on a dated trace (Time Units U4), a date with its weekday
+-- ('L4.Instant.renderInstant'). A NUMBER @EVALTRACE@ evaluated inside a
+-- dated @#TRACE@'s contract would have its instants printed as dates too:
+-- the clock is the directive's, not the inner trace's.
+instantRenderer :: Eval (Rational -> Text)
+instantRenderer = renderInstant <$> asks (.traceClock)
 
 data Stack =
   MkStack
@@ -990,7 +1040,8 @@ tellFate e = do
   mutant <- asks (.normLogMutant)
   when (mutant == MutantOfficial) do
     now <- asks (.evalTime)
-    let prov = MkProvenance {party = "", source = "COMMIT", txTime = now, vtFrom = Nothing}
+    here <- getTemporalContext
+    let prov = MkProvenance {party = "", source = "COMMIT", txTime = now, vtFrom = Nothing, writeCtx = here}
     liftIO (modifyIORef' store (storeAppendOfficial (Assign ["norm log"] (ValNumber 1) prov)))
 
 -- | A lifecycle with its parent link replaced. A constructor call, because
@@ -1153,9 +1204,55 @@ peekWHNF rf = liftIO (readIORef rf.pointer) >>= pure . \ case
 
 -- | The contract clock held in a reference, if it has been forced.
 peekClock :: Reference -> Eval (Maybe Rational)
-peekClock rf = peekWHNF rf >>= pure . \ case
-  Just (ValNumber t) -> Just t
-  _                  -> Nothing
+peekClock rf = peekWHNF rf >>= \ case
+  Just (ValNumber t) -> pure (Just t)
+  Just v             -> Nothing <$ datedClockGuard "a clock the machine peeked at" v
+  Nothing            -> pure Nothing
+
+-- | The refusal of a dated trace's event written after a later one (Time
+-- Units U4): its stamp, and the clock it falls before. Raised where an
+-- obligation looks at the event (@Contract4@), and, for an event no
+-- obligation looks at, by the check of the whole list after the run
+-- ('L4.EvaluateLazy.datedOrderRefusal').
+--
+-- A stamp before the year 1000 is no contract's date: it is almost always
+-- an @EVENT@ built outside the trace with a small number as its time, which
+-- a dated trace reads as a day serial, so the refusal says how to write it.
+outOfDateOrder :: Rational -> Rational -> Text
+outOfDateOrder stamp clockAt =
+  "This #TRACE's events must be written in date order: an event at "
+  <> renderInstant DatedClock stamp <> " is written after "
+  <> renderInstant DatedClock clockAt <> ", the trace's start or an event before it."
+  <> (if stamp < firstPlausibleDay
+        then " An event this early is usually an EVENT built outside the #TRACE with a number as its time,"
+             <> " which a #TRACE that starts at a date reads as a day number: write that time as DATE_SERIAL (YMD year month day)."
+        else "")
+  where
+    firstPlausibleDay = fromInteger (dayNumberFromDay (Time.fromGregorian 1000 1 1))
+
+-- | Time Units U4 (D5a): on a dated trace every clock and every stamp inside
+-- the machine is a day serial, because the trace's start, stamps and
+-- WAITUNTILs are lowered where the trace is built ('contractToEvalDirective').
+-- A DATE or DATETIME found where a clock should be means a stamp escaped
+-- that lowering on a trace already recognised as dated, and the sites that
+-- skip a clock that is not a number would otherwise print a wrong answer
+-- with no error; so on a dated directive it is refused loudly. It cannot
+-- catch a LOST marker: a trace whose start the checker did not mark is a
+-- number trace here, and the guard does nothing (the corpus goldens are the
+-- signal for that; see 'L4.Instant.isDatedStart'). On a number trace this
+-- does nothing, and those sites skip it exactly as before.
+datedClockGuard :: Text -> WHNF -> Eval ()
+datedClockGuard site v = do
+  clock <- asks (.traceClock)
+  let isDate = case v of
+        ValDate _       -> True
+        ValDateTime _ _ -> True
+        _               -> False
+  when (clock == DatedClock && isDate) $
+    internalException $ RuntimeTypeError $
+      site <> " is a date, not a day serial, on a #TRACE that starts at a DATE:"
+      <> " the trace was not lowered to day serials where it was built (Time Units U4)."
+      <> " This is a defect in L4, not in the program."
 
 -- | The event at the head of a stream, when it is a copy RE-OFFERED to a
 -- continuation (Contract5's expiry: the event that revealed a missed
@@ -1677,6 +1774,7 @@ unwindFrame = \ case
   JsonEncodeListFrame {}        -> pure ()
   JsonEncodeNestedFrame {}      -> pure ()
   JsonEncodeConstructorFrame {} -> pure ()
+  JsonEncodeArrayOfOneFrame {}  -> pure ()
 
 -- | Return an aborted force's thunk to a re-forcible state. If the force had
 -- displaced a stale 'WHNFWhen' cache, put the cache back: it is still
@@ -1729,6 +1827,32 @@ tickUnknownSteps = do
       then userException RanOutOfSteps
       else liftIO (writeIORef stepsRef (steps - 1))
 {-# INLINE tickUnknownSteps #-}
+
+-- | One machine step against the display budget: counted only while a
+-- ledger row is being forced for display, and running out raises
+-- 'DisplayBudgetExhausted' (LED, 2026-10-24).
+tickDisplaySteps :: Eval ()
+tickDisplaySteps = do
+  stepsRef <- asks (.displaySteps)
+  steps <- liftIO (readIORef stepsRef)
+  if steps < 0
+    then pure ()
+    else if steps == 0
+      then userException DisplayBudgetExhausted
+      else liftIO (writeIORef stepsRef (steps - 1))
+{-# INLINE tickDisplaySteps #-}
+
+-- | Give the next display force a full budget of 'maximumDisplaySteps'.
+startDisplayBudget :: Eval ()
+startDisplayBudget = do
+  stepsRef <- asks (.displaySteps)
+  liftIO (writeIORef stepsRef maximumDisplaySteps)
+
+-- | Stop counting against the display budget.
+stopDisplayBudget :: Eval ()
+stopDisplayBudget = do
+  stepsRef <- asks (.displaySteps)
+  liftIO (writeIORef stepsRef (-1))
 
 -- | Start a directive with the counter stopped and nothing reached.
 resetUnknownSteps :: Eval ()
@@ -1861,6 +1985,33 @@ withTracedWorkLimit (MkEval f) = MkEval \ s -> f s
   { applicationLimit = s.tracedApplicationLimit
   , usualApplicationLimit = if s.tracedApplicationLimit == s.applicationLimit then Nothing else Just s.applicationLimit
   }
+
+-- | Force a ledger row for display outside ruling L2's counted budgets
+-- (smucclaw/l4-ide#1075), caught as 'tryEval' catches. Decided by Claude
+-- 2026-12-02, pending Meng's review, under card LED (showing the ledger
+-- must not change whether a run ends): the display pass forces values the
+-- program may never have forced, after the directive's verdict is fixed, so
+-- its work is not the directive's. With the open and work numbers off, no
+-- force raises 'OpenObligations', 'JoinedBreaches' or
+-- 'ClosureApplications'; the display budget ('startDisplayBudget') bounds it
+-- instead. The counters are put back as they were, raise or not, so they go
+-- on counting the directive's work only. The opt-in time and memory limits
+-- ('tickLimits') are left on: going over one here is caught like any other
+-- raise and shown in the row, and only the directive's own result can stop the
+-- run ('L4.EvaluateLazy.nfDirectiveWith').
+tryOutsideCountedBudgets :: Eval a -> Eval (Either EvalException a)
+tryOutsideCountedBudgets m = do
+  refs <- traverse asks [(.armings), (.closes), (.applications)]
+  saved <- liftIO (traverse readIORef refs)
+  r <- tryEval (uncounted m)
+  liftIO (zipWithM_ writeIORef refs saved)
+  pure r
+  where
+    uncounted (MkEval f) = MkEval \ s -> f s
+      { openLimit = Nothing
+      , applicationLimit = Nothing
+      , usualApplicationLimit = Nothing
+      }
 
 -- | One step of work, at a place in the source when it has one: counted,
 -- and stopped with 'ClosureApplications' past the limit. The place is read
@@ -2061,7 +2212,9 @@ termValue = \ case
 --
 -- UNCATCHABLE, and that is the point. 'tryEval' is the only @try@ over an
 -- 'EvalException' anywhere in the tree, and it is used only at the directive
--- boundary ('L4.EvaluateLazy.nfDirective') and in @withEvalClauses@ (which
+-- boundary ('L4.EvaluateLazy.nfDirective', including its display-only pass
+-- over the ledger AFTER the verdict is fixed, which turns a refusal into the
+-- text of a refusal and never into a value) and in @withEvalClauses@ (which
 -- rethrows). There is no user-facing catch construct, and A REFUSAL IS NEVER
 -- TURNED INTO A VALUE: not by a CONSIDER arm, not by a boolean connective, not
 -- by a WHERE\/LET binding. One frame does observe a refusal as it unwinds: the
@@ -2215,11 +2368,11 @@ maximumStalledReoffers = 1_000
 -- 2026-11-20: @x MEANS PARTY Alice MUST NOT tick WITHIN 0 HENCE x@ on
 -- @WAIT UNTIL 5@ is refused here (deadlines never past 0), as @MUST tick
 -- WITHIN 0 LEST x@ is; with @WITHIN 1@ it runs to a value.
-stalledChainRefusal :: Rational -> Rational -> Text
-stalledChainRefusal highWater stamp = Text.unwords
-  [ "A chain of HENCE or LEST continuations has stalled: the event at " <> prettyRatio stamp
+stalledChainRefusal :: (Rational -> Text) -> Rational -> Rational -> Text
+stalledChainRefusal inst highWater stamp = Text.unwords
+  [ "A chain of HENCE or LEST continuations has stalled: the event at " <> inst stamp
   , "has been handed on " <> Text.textShow maximumStalledReoffers <> " times in a row to"
-  , "continuations whose deadlines never advanced past " <> prettyRatio highWater <> ","
+  , "continuations whose deadlines never advanced past " <> inst highWater <> ","
   , "a deadline it had already revealed the expiry of, so no continuation this"
   , "chain reaches can ever be open to it. A continuation that names itself and"
   , "is already past its deadline when it is entered - a negative WITHIN, a"
@@ -2310,7 +2463,7 @@ putCurrentParty = writeEvalRef (.currentParty)
 -- logged and nothing is compared.
 
 -- | One step of the check: refuse on a 'Left', else keep the new state.
-siblingCheck :: (SiblingState -> Either Text SiblingState) -> Eval ()
+siblingCheck :: ((Rational -> Text) -> SiblingState -> Either Text SiblingState) -> Eval ()
 siblingCheck stepIt = do
   sref <- asks (.siblings)
   st0 <- liftIO (readIORef sref)
@@ -2325,7 +2478,10 @@ siblingCheck stepIt = do
         st = foldl' (\ acc (s, c) -> startKnown s c acc) st0 found
     unless (null found) $
       liftIO (writeIORef tref (foldl' (flip IntMap.delete) pending (map fst found)))
-    case stepIt st of
+    -- a refusal prints its instants on the directive's clock (Time Units
+    -- U4): as dates on a dated trace
+    inst <- instantRenderer
+    case stepIt inst st of
       Left msg  -> userException (UserError msg)
       Right st' -> liftIO (writeIORef sref st')
 
@@ -2347,7 +2503,7 @@ noteClockWHNF = \ case
   ValNumber c -> do
     sref <- asks (.siblings)
     liftIO (modifyIORef' sref \ st -> if inCompound st then st {ssClock = At c} else st)
-  _ -> pure ()
+  v -> datedClockGuard "the sibling-read check's clock" v
 
 -- | Every record an @ROR@ alternative the machine did not run could have
 -- made: the @RECORD@s, @COMMIT@s and @NOTIFY@s in its expression or residual,
@@ -3022,6 +3178,7 @@ forwardExpr env = \ case
               { path       = [rawNameToText fill.binder]
               , declaredAt = fill.declaredAt
               , origin     = FromNamedApp (presumedOwner fill.owner)
+              , valueText  = Nothing
               }
         pushFrame (App1 rs expectedType)
         -- Re-enter as a 'Var'. That extra 'ForwardMachine' step is what the
@@ -3743,6 +3900,12 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       _ ->
         -- Should not happen - encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from element encoding"
+  Just JsonEncodeArrayOfOneFrame ->
+    case val of
+      ValString encodedJson -> continueBackward $ ValString ("[" <> encodedJson <> "]")
+      _ ->
+        -- Should not happen - the value's encoding should return ValString
+        internalException $ RuntimeTypeError "Expected ValString from the encoding of an EITHER's value"
   Just (JsonEncodeConstructorFrame acc currentFieldName remaining) -> do
     -- We just finished encoding a field value, val should be a ValString with the JSON
     case val of
@@ -3818,7 +3981,16 @@ backwardContractFrame val = \ case
           logStep l (plainStep clock Nothing NoEvent norm Waiting)
         -- NORM-LOG-SPEC N3: the residual may be armed again in another trace
         residualEnv <- withoutHandoffStamp env
-        continueBackward (ValObligation residualEnv party act opens due followup lest)
+        -- Time Units U4: on a dated trace the residual keeps its own clock,
+        -- so that its edges, which are relative to that clock, can be printed
+        -- as dates ('L4.EvaluateLazy.datedDisplayResidual'). Under a key no
+        -- program can name, and on a dated directive only: a number trace's
+        -- residual is exactly what it was.
+        clock <- asks (.traceClock)
+        let residualEnv' = case clock of
+              DatedClock  -> Map.insert lifecycleClockUnique time residualEnv
+              NumberClock -> residualEnv
+        continueBackward (ValObligation residualEnv' party act opens due followup lest)
       _ -> internalException $ RuntimeTypeError $
         "expected LIST EVENT but found: " <> prettyLayout val <> " when scrutinizing regulative events"
   Contract2 ScrutinizeEvent {..} -> case val of
@@ -3831,6 +4003,20 @@ backwardContractFrame val = \ case
     pushCFrame (Contract4 ScrutinizeDue {ev'time = val, ..})
     continueRef time
   Contract4 frame@ScrutinizeDue {..} -> do
+    -- On a dated trace (Time Units U4) the events are taken in the order they
+    -- are written: their stamps are expressions, which the literal-stamp sort
+    -- ('sortByStablePinned') cannot order. An event dated before the clock
+    -- (the trace's start, or the last event this obligation looked at) would
+    -- be read as though time ran backwards, and a residual and @l4 lts@ would
+    -- count from different instants, so it is refused, naming both dates
+    -- (review of U4, 2026-12-03; decided by Claude, pending Meng's review). A
+    -- number trace is not checked: its order is what it always was.
+    asks (.traceClock) >>= \ case
+      DatedClock -> do
+        stamp <- assertTime ev'time
+        clockAt <- assertTime val
+        when (stamp < clockAt) $ userException $ UserError $ outOfDateOrder stamp clockAt
+      NumberClock -> pure ()
     -- 'val' is the frame's clock, forced. The window's OPENING edge comes
     -- first (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5, 2026-09-16), because a
     -- bare WITHIN beside an AFTER counts from the instant the window opens
@@ -3860,14 +4046,22 @@ backwardContractFrame val = \ case
     -- the offset, forced: a duration from the opening's anchor (or from the
     -- clock, i.e. the arming on this first evaluation), or a DATE — the
     -- opening instant itself — lowered by its serial (the checker has
-    -- refused an anchor on a DATE)
+    -- refused an anchor on a DATE), or a calendar period, counted from the
+    -- day of the instant a NUMBER would be added to ('periodEdge'), which
+    -- comes back here as the NUMBER of days to its last day
     time' <- assertTime time
-    (open, absolute) <- case val of
-      ValNumber d -> pure (fromMaybe time' openAnchorT + d, False)
-      ValDate _   -> (, True) <$> lowerInstant "AFTER" armed val
-      v -> internalException $ RuntimeTypeError $
-        "expected a NUMBER or a DATE after AFTER but got: " <> prettyLayout v
-    scrutinizeDue time (Just open) absolute (dueFrameOfOpening frame)
+    if isPeriodValue val
+      then periodEdge "AFTER" armed val (fromMaybe time' openAnchorT) (Contract4o frame)
+      else do
+        (open, absolute) <- case val of
+          ValNumber d -> pure (fromMaybe time' openAnchorT + d, False)
+          ValDate _   -> (, True) <$> lowerInstant "AFTER" armed val
+          -- an offset that is not known (a section GIVEN with no value): say
+          -- what the run waits on, as an unknown elsewhere does
+          v | Just ns <- unknownNames v -> stuckOn ns
+          v -> internalException $ RuntimeTypeError $
+            "expected a NUMBER or a DATE after AFTER but got: " <> prettyLayout v
+        scrutinizeDue time (Just open) absolute (dueFrameOfOpening frame)
   Contract4b ScrutinizeAnchor {..} -> do
     -- the anchor's instant, lowered to the trace's clock: a DATE by its
     -- serial (what DATE_SERIAL computes), a NUMBER as it is ('lowerInstant',
@@ -3875,6 +4069,23 @@ backwardContractFrame val = \ case
     instant <- lowerInstant "The anchor of the WITHIN" armed val
     pushCFrame (Contract5 CheckTiming {origin = Just instant, ..})
     continueExpr env duration
+  -- A calendar period as the closing edge (Time Units U1): counted from the
+  -- day of the instant a NUMBER would be added to ('periodEdge'), it comes
+  -- back to the alternative below as the NUMBER of days to its last day, so
+  -- the deadline is that day's serial and the edge stays a WITHIN.
+  Contract5 frame@CheckTiming {..} | isPeriodValue val -> do
+    time' <- assertTime time
+    periodEdge "WITHIN" armed val (fromMaybe time' origin) (Contract5 frame)
+  -- The last day of a period an edge met has been forced: go on with that
+  -- edge, handing it the period as a number of days from its origin.
+  ContractPeriod PeriodLastDay {..} -> do
+    lastDay <- case val of
+      ValDate d -> pure d
+      v | Just ns <- unknownNames v -> stuckOn ns
+      v -> internalException $ RuntimeTypeError $
+        "expected a DATE as a calendar period's last day but got: " <> prettyLayout v
+    pushCFrame resume
+    continueBackward (ValNumber (fromInteger (dayNumberFromDay lastDay) - base))
   Contract5 CheckTiming {..} -> do
     stamp <- assertTime ev'time
     time' <- assertTime time
@@ -3892,6 +4103,9 @@ backwardContractFrame val = \ case
     deadline <- case val of
       ValNumber due' -> pure (fromMaybe time' origin + due')
       ValDate _      -> lowerInstant "BEFORE" armed val
+      -- a duration that is not known (a section GIVEN with no value): say
+      -- what the run waits on, as an unknown elsewhere does
+      v | Just ns <- unknownNames v -> stuckOn ns
       v -> internalException $ RuntimeTypeError $
         "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
     -- The empty window (§5.1.2.2): a window that closes before it opens.
@@ -3906,7 +4120,7 @@ backwardContractFrame val = \ case
     case (opens, due) of
       (Left (Just opening), Left (Just closing)) -> forM_ openT \ open ->
         when (open > deadline) $
-          tellNote (emptyWindowNote opening closing openAbsolute (origin == Just time') open deadline)
+          do { inst <- instantRenderer; tellNote (emptyWindowNote inst opening closing openAbsolute (origin == Just time') open deadline) }
       _ -> pure ()
     let
       -- NOTE: the new due is the current due minus the time that has passed
@@ -4045,7 +4259,7 @@ backwardContractFrame val = \ case
         let effective = maybe deadline (max deadline) armedT
         clockR <- case armedT of
           Just a | a > deadline -> do
-            tellNote (armedAfterDeadlineNote act.modal act.action due a deadline)
+            do { inst <- instantRenderer; tellNote (armedAfterDeadlineNote inst act.modal act.action due a deadline) }
             allocateValue (ValNumber a)
           _ -> pure deadlineR
         -- P2b: the 'Expired' step. It is built here, where the deadline and
@@ -4086,7 +4300,7 @@ backwardContractFrame val = \ case
                 Nothing -> pure MkReoffered {highWater = deadline, stalled = 0}
                 Just m
                   | deadline > m.highWater -> pure MkReoffered {highWater = deadline, stalled = 0}
-                  | m.stalled >= maximumStalledReoffers -> userException (UserError (stalledChainRefusal m.highWater stamp))
+                  | m.stalled >= maximumStalledReoffers -> do { inst <- instantRenderer; userException (UserError (stalledChainRefusal inst m.highWater stamp)) }
                   | otherwise -> pure m {stalled = m.stalled + 1}
               ev'timeR <- allocateValue ev'time
               evR <- allocateValue (ValEvent ev'party ev'act ev'timeR)
@@ -4204,7 +4418,7 @@ backwardContractFrame val = \ case
             deadlineAt = case due of
               Right (ValNumber remaining) -> Just (open + remaining)
               _                           -> Nothing
-        tellNote (earlyActNote act.modal partyNF act.action stamp open deadlineAt)
+        do { inst <- instantRenderer; tellNote (earlyActNote inst act.modal partyNF act.action stamp open deadlineAt) }
         -- P2b: the look is logged, as every other look at an event is (one
         -- record per scrutiny, 'DeonticStep'): a pass-over that names the
         -- opening, so a what-if can say WHY the act was not taken and a
@@ -4245,6 +4459,7 @@ backwardContractFrame val = \ case
               -- there); THE DEADLINE is the window's end, which is NOT the
               -- clock here
               let seenAt = case time of { ValNumber t -> Just t; _ -> Nothing }
+              datedClockGuard "the instant a hand-off is seen at" time
               origin <- handoffOrigin norm ViaLest seenAt
               let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed, origin}
               continueWithFollowup (Just (partyKeyWHNF party)) lifecycle (env `Map.union` henceEnv) lestFollowup events timeR seen
@@ -4278,6 +4493,7 @@ backwardContractFrame val = \ case
             -- continuation counts from here, so OF THE JOIN is the default
             -- said out loud)
             let seenAt = case time of { ValNumber t -> Just t; _ -> Nothing }
+            datedClockGuard "the instant a hand-off is seen at" time
             origin <- handoffOrigin norm ViaHence seenAt
             let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed, origin}
             continueWithFollowup (Just (partyKeyWHNF party)) lifecycle (env `Map.union` henceEnv) followup events timeR seen
@@ -4341,6 +4557,7 @@ backwardContractFrame val = \ case
       tellBreached reason (Just timing.effective) (Just timing.observed)
       continueBackward (ValBreached (restamp timing reason))
     _ -> do
+      datedClockGuard "the clock a declared breach is stamped with" val
       tellBreached reason Nothing Nothing
       continueBackward (ValBreached reason)
   -- EVERY, the roll call. One cons cell of the roll per step. A roll, or the
@@ -4517,7 +4734,11 @@ backwardContractFrame val = \ case
   -- EVERY, the barrier: the WITHIN on the ONCE line (R-T2), which bounds the
   -- WHOLE (spec §2.2.7.5 point 3) rather than any one act.
   Barrier3 BarrierStateDueFrame {..} -> do
-    stateDue <- assertTime val
+    stateDue <- case val of
+      -- a WITHIN that is not known (a section GIVEN with no value): say what
+      -- the run waits on, as on the act's own line ('Contract5')
+      v | Just ns <- unknownNames v -> stuckOn ns
+      v -> assertTime v
     pushCFrame (Barrier4 BarrierArmingFrame {..})
     -- what the state deadline counts from: the EVERY's arming (unanchored,
     -- and OF THE ARMING says the same thing on a join line), or the
@@ -4532,7 +4753,11 @@ backwardContractFrame val = \ case
   Barrier4 BarrierArmingFrame {..} -> do
     -- the state deadline's origin, forced (see 'Barrier3'): a NUMBER, or a
     -- DATE lowered to its serial ('anchorInstant')
-    origin <- either (internalException . RuntimeTypeError) pure (anchorInstant val)
+    origin <- case anchorInstant val of
+      Right t -> pure t
+      -- an anchor that is not known: say what the run waits on
+      Left _ | Just ns <- unknownNames val -> stuckOn ns
+      Left e -> internalException (RuntimeTypeError e)
     let stateDeadline = origin + stateDue
     if joinTime > stateDeadline
       then barrierStateMissed ctx joinTime stateDeadline
@@ -5669,7 +5894,7 @@ barrierStateLest ctx lestExpr tRef cellRef = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique :: Unique
+lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -5682,6 +5907,12 @@ lifecycleOriginUnique   = MkUnique 'l' 4 lifecycleUri
 -- guard is matched against. Not a hand-off position: 'bindLifecycle' neither
 -- sets nor deletes it, because a guard is not an obligation's continuation.
 lifecycleInstantUnique  = MkUnique 'l' 5 lifecycleUri
+-- | Time Units U4: a dated trace's residual's own clock, bound when its
+-- event stream runs out (@Contract1@ at 'ValNil'), on a dated directive only,
+-- and read by the printer's display copy
+-- ('L4.EvaluateLazy.datedDisplayResidual'). Not an anchor: no program can
+-- read it, and nothing the machine computes reads it.
+lifecycleClockUnique    = MkUnique 'l' 6 lifecycleUri
 
 lifecycleUri :: NormalizedUri
 lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
@@ -5905,15 +6136,20 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   -- axis is read through the instrumented reader per the READER CONTRACT;
   -- the enclosing force is write-poisoned by 'tellEventRouted' anyway, so
   -- the observation can never install a context-fingerprint cache entry.
+  -- The whole context is stamped on the row as well ('writeCtx'), raw: it
+  -- affects no value here, only where the row's value is later forced for
+  -- display, and that force runs under it (see 'Provenance').
   evalNow <- getEvalTime
   mVt     <- readTcValidTime
+  ctx     <- getTemporalContext
   mParty  <- getCurrentParty
   let prov = MkProvenance
-        { party  = fromMaybe "" mParty
-        , source = if isOfficial then "COMMIT"
-                   else maybe "RECORD" (const "NOTIFY") mRecipientKey
-        , txTime = evalNow
-        , vtFrom = mVt
+        { party    = fromMaybe "" mParty
+        , source   = if isOfficial then "COMMIT"
+                     else maybe "RECORD" (const "NOTIFY") mRecipientKey
+        , txTime   = evalNow
+        , vtFrom   = mVt
+        , writeCtx = ctx
         }
       -- NOTIFY v1: a recipient-qualified RECORD routes the write to the named
       -- recipient's own ledger ('RouteNotify recipientKey'); a bare RECORD routes
@@ -6468,14 +6704,6 @@ cannotDecode at typeName jsonValue why =
   userException $ UserError $
     couldNotDecodeText (TE.decodeUtf8 (BS.toStrict (Aeson.encode jsonValue))) typeName (atField at) why
 
--- | Is this a constructor of the given type, with or without fields?
-constructorReturning :: Type' Resolved -> Resolved -> Bool
-constructorReturning conType targetTypeRef = case conType of
-  Forall _ _ innerTy -> constructorReturning innerTy targetTypeRef
-  Fun _ _ resultTy   -> constructorReturning resultTy targetTypeRef
-  TyApp _ tyRef _    -> getUnique tyRef == getUnique targetTypeRef
-  _                  -> False
-
 -- | Check if a constructor type is nullary (no arguments) and returns the given type
 -- Used for enum (ONE OF) type detection
 isNullaryConstructorReturning :: Type' Resolved -> Resolved -> Bool
@@ -6485,7 +6713,8 @@ isNullaryConstructorReturning conType targetTypeRef = case conType of
   -- If it's a function type, it's not nullary
   Fun {} -> False
   -- If it's directly a type application, check if it matches our target
-  TyApp _ tyRef [] -> getUnique tyRef == getUnique targetTypeRef
+  -- (a type that takes types too: Skip in Pick a IS ONE OF Skip, Take ...)
+  TyApp _ tyRef _ -> getUnique tyRef == getUnique targetTypeRef
   -- Other cases: not a match
   _ -> False
 
@@ -6591,17 +6820,6 @@ atField at
   | null at.fieldPath = ""
   | otherwise         = " for field '" <> renderPresumedPath at.fieldPath <> "'"
 
--- | A decode path as one string: field names joined with dots, a list index
--- written straight after its list (@people[0].age@).
-renderPresumedPath :: [Text] -> Text
-renderPresumedPath = Text.concat . go True
-  where
-    go _ [] = []
-    go atStart (s : ss)
-      | "[" `Text.isPrefixOf` s = s : go False ss
-      | atStart                 = s : go False ss
-      | otherwise               = "." : s : go False ss
-
 -- | The value of a @TYPICALLY@ default, which is a literal ('L4.TypeCheck.isTypicallyLiteral'):
 -- a number, a string, or a nullary constructor. 'Nothing' for anything else,
 -- which the checker does not admit: HAIRCUT (2026-10-12) ruled that a default
@@ -6630,7 +6848,7 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             jsonListToWHNFTyped at values elementType
           _ -> do
             userException $ UserError $
-              "Expected JSON array to decode to LIST type" <> atField at <> ", but got: " <> Text.pack (show jsonValue)
+              "Expected JSON array to decode to LIST type" <> atField at <> ", but got: " <> jsonForMessage jsonValue
 
     -- Handle MAYBE α
     TyApp _anno maybeRef [innerType]
@@ -6645,6 +6863,51 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             innerRef <- allocateValue innerVal
             pure $ ValConstructor TypeCheck.justRef [innerRef]
 
+    -- An EITHER is read only in the form Meng ruled for the wire on 2026-10-15
+    -- (card J3, "Wire Form of Sums", option B), the one the service publishes
+    -- and JSONENCODE writes (card E1b, option (a), condition 1): an object with
+    -- the side as its one key and an array of one value under it,
+    -- {"LEFT": [v]} or {"RIGHT": [v]}, the value decoded at the type of that
+    -- side. The array keeps a payload that is itself a list apart from the
+    -- wrapper. Anything else, a bare value, {"RIGHT": 5} without the array, or
+    -- an object with both keys or neither, is refused, as a value of the wrong
+    -- JSON type is for a NUMBER: read without its side, it reached the rule as
+    -- a value its type does not allow, and a CONSIDER on it fell through to its
+    -- OTHERWISE (review of #779, 2026-11-17; smucclaw/l4-ide#1084, where it
+    -- decoded to NOTHING).
+    --
+    -- Two readers of this came together in the sync of main into unstable, #779's
+    -- and #859's, which read the same form. This is #779's, with its message, as
+    -- main has it; from #859 it takes the path of the value, e.RIGHT[0], as a list
+    -- element is at e[0] (decided by Claude 2026-12-05, pending Meng's review).
+    TyApp _anno eitherRef [leftType, rightType]
+      | getUnique eitherRef == TypeCheck.eitherUnique ->
+        case eitherSide jsonValue of
+          Just (conRef, sideType, key, v) -> do
+            let payloadAt = at { fieldPath = at.fieldPath <> [key, "[0]"] }
+            sideVal <- jsonValueToWHNFTyped payloadAt v sideType
+            sideRef <- allocateValue sideVal
+            pure $ ValConstructor conRef [sideRef]
+          Nothing ->
+            userException $ UserError $
+              "Expected an EITHER written {\"LEFT\": [value]} or {\"RIGHT\": [value]}" <> atField at <> " but got: " <> jsonForMessage jsonValue
+      where
+        eitherSide = \case
+          Aeson.Object obj
+            | [(key, Aeson.Array vec)] <- KeyMap.toList obj
+            , [v] <- Vector.toList vec ->
+                case Key.toText key of
+                  "LEFT" -> Just (TypeCheck.leftRef, leftType, "LEFT", v)
+                  "RIGHT" -> Just (TypeCheck.rightRef, rightType, "RIGHT", v)
+                  _ -> Nothing
+          _ -> Nothing
+
+    -- A declared type given types (Box OF NUMBER): read as the type is, with
+    -- what it is given put in place of its parameters in each constructor's
+    -- fields (review of #779, 2026-11-20: without them, every form of such a
+    -- type that the schemas publish decoded to NOTHING).
+    TyApp _anno tyRef args@(_ : _) -> jsonValueToDeclared at tyRef args jsonValue
+
     -- Handle custom record types and primitives: TyApp conRef []
     TyApp _anno tyRef [] -> do
       let typeName = nameToText (TypeCheck.getName tyRef)
@@ -6655,55 +6918,66 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
           case jsonValue of
             Aeson.String s -> pure $ ValString s
             _ -> userException $ UserError $
-                  "Expected JSON string" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "NUMBER" -> do
           case jsonValue of
             Aeson.Number n -> pure $ ValNumber (toRational n)
             _ -> userException $ UserError $
-                  "Expected JSON number" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON number" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "BOOLEAN" -> do
           case jsonValue of
             Aeson.Bool b -> pure $ if b then ValBool True else ValBool False
             _ -> userException $ UserError $
-                  "Expected JSON boolean" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON boolean" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "DATE" -> do
           -- DATE fields in JSON should be ISO-8601 strings (YYYY-MM-DD)
           case jsonValue of
             Aeson.String s -> do
-              case parseDateText s of
+              case jsonDateText s of
                 Just day -> pure $ ValDate day
                 Nothing -> userException $ UserError $
                   "Could not parse date string '" <> s <> "'. Expected format: YYYY-MM-DD"
             _ -> userException $ UserError $
-                  "Expected JSON string for DATE" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string for DATE" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "TIME" -> do
           -- TIME fields in JSON should be strings (HH:MM:SS or HH:MM)
           case jsonValue of
             Aeson.String s -> do
-              case parseTimeText s of
+              case jsonTimeText s of
                 Just tod -> pure $ ValTime tod
                 Nothing -> userException $ UserError $
                   "Could not parse time string '" <> s <> "'. Expected format: HH:MM:SS or HH:MM"
             _ -> userException $ UserError $
-                  "Expected JSON string for TIME" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string for TIME" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "DATETIME" -> do
           -- DATETIME fields in JSON should be ISO-8601 strings with timezone
           case jsonValue of
             Aeson.String s -> do
-              case parseDatetimeText s of
-                Just utc -> do
-                  -- instrumented read: the tz affects the result value (T6)
-                  mTzName <- readTcDocumentTimezone
-                  let tzName = fromMaybe "Etc/UTC" mTzName
+              case jsonDatetimeRead s of
+                Right (utc, named) -> do
+                  -- A zone the text names is the DATETIME's zone. Otherwise the
+                  -- document's is, and that read is instrumented: the tz affects
+                  -- the result value (T6)
+                  tzName <- case named of
+                    Just (name, _) -> pure name
+                    Nothing        -> fromMaybe "Etc/UTC" <$> readTcDocumentTimezone
                   pure $ ValDateTime utc tzName
-                Nothing -> userException $ UserError $ datetimeRefusal s
+                Left refusal -> userException $ UserError refusal
             _ -> userException $ UserError $
-                  "Expected JSON string for DATETIME" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string for DATETIME" <> atField at <> " but got: " <> jsonForMessage jsonValue
 
         -- Not a primitive, check if it's a custom record type
-        _ -> do
+        _ -> jsonValueToDeclared at tyRef [] jsonValue
+
+    -- For other types, fall back to generic decoding
+    _ -> jsonValueToWHNF jsonValue
+
+-- | A value of a declared type, given what the type is given ('instantiate').
+jsonValueToDeclared :: DecodeAt -> Resolved -> [Type' Resolved] -> Aeson.Value -> Machine WHNF
+jsonValueToDeclared at tyRef args jsonValue = do
           -- For record types, we need to find the constructor with the same name
           entityInfo <- getEntityInfo
+          let typeName = nameToText (TypeCheck.getName tyRef)
 
           -- First check if this is a type
           case Map.lookup (getUnique tyRef) entityInfo of
@@ -6714,6 +6988,31 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
               -- error rather than an untyped decode.
               cannotDecode at typeName jsonValue $
                 "the decoder cannot find the declaration of " <> typeName
+            Just (typeNameRef, _checkEntity)
+              -- A type with a constructor that carries fields, other than a
+              -- record's one constructor named like the type, is written tagged:
+              -- a constructor that carries fields is {"Card": {its fields}},
+              -- one that carries none its name, "Cash" (the wire-form bench, card
+              -- J1, option A; HATBOX, Meng, 2026-11-18). Anything else is refused,
+              -- as a value of the wrong JSON type is for a NUMBER.
+              | ctors <- [ (u, n, instantiate args t) | (u, n, t) <- constructorsOf entityInfo tyRef ]
+              , any (\(_, _, conType) -> not (isNullaryConstructorReturning conType tyRef)) ctors
+              , not (isRecordShaped typeNameRef ctors) ->
+                  jsonValueToTagged at (getUnique tyRef) typeNameRef ctors jsonValue
+            -- A type none of whose constructors carries fields, other than a
+            -- type with one constructor named like it (DECLARE Unit IS ONE OF
+            -- Unit, read below), is an enumeration: it is written as the name
+            -- of one of its constructors, "Landlord", as both schemas publish
+            -- it and JSONENCODE writes it. Anything else, a name it does not
+            -- have or a value that is not a string, is refused, as it is for
+            -- every other kind of type. It reached the rule as it stood, so a
+            -- CONSIDER on it found no branch, and one that ends in OTHERWISE
+            -- answered it (review of #779, 2026-11-21).
+            Just (typeNameRef, _checkEntity)
+              | ctors@(_ : _) <- constructorsOf entityInfo tyRef
+              , all (\(_, _, conType) -> isNullaryConstructorReturning conType tyRef) ctors
+              , not (isRecordShaped typeNameRef ctors) ->
+                  jsonValueToEnumeration at typeNameRef ctors jsonValue
             Just (typeNameRef, _checkEntity) -> do
               -- Now look for a constructor with the same name
               let constructors = Map.toList entityInfo
@@ -6722,140 +7021,262 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
                     | (unique, (name, TypeCheck.KnownTerm conType Constructor)) <- constructors
                     , nameToText (TypeCheck.getName name) == nameToText (TypeCheck.getName typeNameRef)
                     ]
+                    & fmap (\(u, n, t) -> (u, n, instantiate args t))
 
               case matchingConstructor of
-                Nothing -> do
-                  -- No record constructor found. Check if this is an enum type
-                  -- by looking for nullary constructors that return this type.
-                  -- Only those can be given as JSON: a constructor with fields
-                  -- has no JSON spelling (smucclaw/l4-ide#1012).
-                  -- Named bare: a constructor declared under a § is stored
-                  -- with its section path (`Part A.Red`), which is not what
-                  -- JSONENCODE writes or what anyone should be told to send.
-                  let ofThisType =
-                        [ (unqualifiedRawNameToText (rawName (TypeCheck.getName name)), isNullaryConstructorReturning conType tyRef)
-                        | (_, (name, TypeCheck.KnownTerm conType Constructor)) <- constructors
-                        , constructorReturning conType tyRef
-                        ]
-                      withoutFields = [ n | (n, True)  <- ofThisType ]
-                      withFields    = [ n | (n, False) <- ofThisType ]
-                      expected = choiceExpectation typeName withoutFields withFields
-                  case jsonValue of
-                    Aeson.String enumName -> do
-                      -- Look for a nullary constructor with this name that returns tyRef
-                      let enumConstructor = listToMaybe
-                            [ (unique, name)
-                            | (unique, (name, TypeCheck.KnownTerm conType Constructor)) <- constructors
-                            -- the bare name as well as the stored one: under a
-                            -- §, `Red` is stored as `Part A.Red`, and the bare
-                            -- name is what JSONENCODE writes (smucclaw/l4-ide#947)
-                            , let spelled = TypeCheck.getName name
-                            , enumName `elem` [ nameToText spelled
-                                              , unqualifiedRawNameToText (rawName spelled) ]
-                            , isNullaryConstructorReturning conType tyRef
-                            ]
-                      case enumConstructor of
-                        Just (enumUnique, enumConName) -> do
-                          -- Found a matching enum constructor
-                          let enumRef = Def enumUnique enumConName
-                          pure $ ValConstructor enumRef []
-                        Nothing ->
-                          cannotDecode at typeName jsonValue
-                            (choiceNameMiss typeName enumName withoutFields withFields)
-                    _ ->
-                      cannotDecode at typeName jsonValue expected
+                -- No constructor named like the type, and, after the cases
+                -- above, none of its own: a type declared with no body, or one
+                -- the table does not know. It is refused, as every value the
+                -- typed decoder cannot make into its type is ('cannotDecode',
+                -- smucclaw/l4-ide#1012). #779 read it as JSON is read without
+                -- a type (decided by Claude 2026-12-04, pending Meng's review).
+                Nothing ->
+                  cannotDecode at typeName jsonValue (choiceExpectation typeName [] [])
                 Just (conUnique, conName, conType) -> do
                   -- Construct a Resolved reference for the constructor
                   let conRef = Def conUnique conName
-                  -- Extract BOTH field names AND types from the constructor type
-                  fieldNamesAndTypes <- extractFieldNamesAndTypes conType
                   case jsonValue of
-                    Aeson.Object obj -> do
-                      -- Decode each field from the JSON object WITH TYPE INFORMATION.
-                      -- Extra fields are ignored (Postel's Law), except in an
-                      -- object where a field took its default (below).
-                      -- The presumption switch reaches the request's own
-                      -- decode only; a decode the rules make always fills its
-                      -- defaults, because no request can supply them (T4b).
-                      presumeOn <- if at.isRequest then asks (.presume) else pure True
-                      declared <- asks (.recordDefaults)
-                      let defaults = Map.findWithDefault Map.empty (getUnique tyRef) declared
-                          origin | at.isRequest = FromRequest
-                                 | otherwise    = FromDecode at.decodeFrom
-                      fields <- forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
-                        -- a synonym for MAYBE is a MAYBE: expand before deciding
-                        fieldType <- expandTypeSynonyms fieldType0
-                        let given = suppliedField (KeyMap.lookup (Key.fromText fieldName) obj)
-                            fieldAt  = at { fieldPath = at.fieldPath <> [fieldName] }
-                            mDefault = Map.lookup fieldName defaults >>= \ d -> (d,) <$> typicallyLiteralValue d
-                            decision = fillDecision presumeOn (isMaybeFieldTy fieldType) mDefault given
-                        pure (fieldType, fieldAt, given, decision)
-                      -- Where a field left out takes its default, a key that
-                      -- matches no field is refused, naming it and the nearest
-                      -- field, rather than ignored: it may misspell the one left
-                      -- out, which would otherwise take the default with no
-                      -- error (review M1; decided overnight 2026-10-02, pending
-                      -- Meng's review, spec §4.1).
-                      let fieldNames = map fst fieldNamesAndTypes
-                          tookDefault = or [ True | (_, _, _, UseDefault _) <- fields ]
-                          unknown = [ Key.toText k | k <- KeyMap.keys obj, Key.toText k `notElem` fieldNames ]
-                          pathTo k = renderPresumedPath (at.fieldPath <> [k])
-                      when (tookDefault && not (null unknown)) $
-                        userException $ UserError $ unrecognisedMessage "field"
-                          [ (pathTo k, pathTo <$> nearestName k fieldNames) | k <- unknown ]
-                      -- Every field that is absent and that nothing fills,
-                      -- named together, so that one run names them all (as
-                      -- @l4 batch --validate-only@ does), rather than the
-                      -- first and then the next on the following run.
-                      let missing =
-                            [ (renderPresumedPath fieldAt.fieldPath, withheldText why)
-                            | (_, fieldAt, _, RefuseMissing why) <- fields
-                            ]
-                      unless (null missing) $
-                        userException $ UserError $ missingFieldsMessage missing
-                      fieldRefs <- forM fields $ \(fieldType, fieldAt, given, decision) -> do
-                        let fieldTxt = renderPresumedPath fieldAt.fieldPath
-                            presumedHere declaredAt =
-                              MkPresumed { path = fieldAt.fieldPath, declaredAt, origin }
-                        case (decision, given) of
-                          -- A declared default, reported when it is forced,
-                          -- not here: a field the rule never reads did not
-                          -- shape the answer (T6).
-                          (UseDefault (d, v), _) -> do
-                            rf <- allocateValue v
-                            registerPresumable rf (presumedHere (rangeOf d))
-                            pure rf
-                          -- D7.3's NOTHING for a MAYBE left out: a presumption
-                          -- too (T1b puts it under the switch), reported the
-                          -- same way, with no TYPICALLY behind it.
-                          (UseNothing, _) -> do
-                            rf <- allocateValue $ ValConstructor TypeCheck.nothingRef []
-                            registerPresumable rf (presumedHere Nothing)
-                            pure rf
-                          (NullIsNothing, _) ->
-                            allocateValue $ ValConstructor TypeCheck.nothingRef []
-                          -- "Not known" on a non-MAYBE is refused, naming the
-                          -- field, and never takes a default (T3).
-                          (RefuseNull spelling hasDefault, _) ->
-                            userException $ UserError $
-                              "Field '" <> fieldTxt <> "' " <> nullRefusalText spelling hasDefault
-                          (_, Supplied fieldValue) -> do
-                            -- RECURSIVELY decode the field value WITH TYPE INFORMATION
-                            fieldWHNF <- jsonValueToWHNFTyped fieldAt fieldValue fieldType
-                            allocateValue fieldWHNF
-                          -- unreachable: an absent field that nothing fills
-                          -- was refused above, with the others
-                          _ -> internalException $ RuntimeTypeError $
-                                 "decoder: no value for field '" <> fieldTxt <> "'"
-                      -- Construct the record with the decoded fields
-                      pure $ ValConstructor conRef fieldRefs
-                    _ -> do
-                      -- JSON value is not an object, can't decode to record
-                      userException $ UserError $
-                        "Expected JSON object to decode to record type" <> atField at <> ", but got: " <> Text.pack (show jsonValue)
+                    Aeson.Object obj -> decodeConstructorFields at (getUnique tyRef) conRef conType obj
+                    -- A constructor that carries no fields, named like its
+                    -- type, is also read as its name, which is how JSONENCODE
+                    -- writes it and the schemas publish one declared IS ONE OF
+                    -- (DECLARE Unit IS ONE OF Unit): so "Unit" is read on every
+                    -- path and JSONENCODE's output reads back. The entity table
+                    -- cannot tell it from DECLARE Unit HAS, which this reads so
+                    -- too (assumed, not ruled; review of #779, 2026-11-19).
+                    Aeson.String s
+                      | isNullaryConstructorReturning conType tyRef
+                      , s == nameToText (TypeCheck.getName conName) ->
+                          pure $ ValConstructor conRef []
+                    -- Anything else is refused, naming the type and the form
+                    -- it is read in, as the service's check names it
+                    -- ('recordFormMessage'): one whose constructor carries no
+                    -- fields is the string of its name, published so, and one
+                    -- that carries fields is an object of them. It said
+                    -- "record type" for both, though the first is published
+                    -- as a string (review of #779, 2026-11-20).
+                    _ | isNullaryConstructorReturning conType tyRef ->
+                          userException $ UserError $
+                            "Expected a `" <> typeText <> "`" <> atField at <> " written as the string \"" <> typeText
+                              <> "\", the name of its constructor, but got: " <> jsonForMessage jsonValue
+                      | otherwise -> do
+                          fields <- extractFieldNamesAndTypes conType
+                          userException $ UserError $
+                            "Expected a `" <> typeText <> "`" <> atField at <> " written as an object of its fields ("
+                              <> Text.intercalate ", " (map fst fields) <> "), but got: " <> jsonForMessage jsonValue
+                 where
+                  typeText = nameToText (TypeCheck.getName typeNameRef)
 
-    -- For other types, fall back to generic decoding
-    _ -> jsonValueToWHNF jsonValue
+-- | The constructors of a declared type, from the entity info: each one's
+-- unique, name and type.
+constructorsOf :: EntityInfo -> Resolved -> [(Unique, Name, Type' Resolved)]
+constructorsOf entityInfo tyRef =
+  [ (unique, name, conType)
+  | (unique, (name, TypeCheck.KnownTerm conType Constructor)) <- Map.toList entityInfo
+  , constructorResult conType == Just (getUnique tyRef)
+  ]
+ where
+  constructorResult = \case
+    Forall _ _ t -> constructorResult t
+    Fun _ _ t -> constructorResult t
+    TyApp _ r _ -> Just (getUnique r)
+    _ -> Nothing
+
+-- | A record: one constructor, named like the type.
+isRecordShaped :: Name -> [(Unique, Name, Type' Resolved)] -> Bool
+isRecordShaped typeName = \case
+  [(_, conName, _)] -> nameToText (TypeCheck.getName conName) == nameToText (TypeCheck.getName typeName)
+  _ -> False
+
+-- | A constructor's type with what its type is given put in place of the
+-- type's parameters: @Holding OF NUMBER@'s constructor @Holding@, of type
+-- @FOR ALL a. amount IS AN a -> Holding OF a@, has a field @amount@ of type
+-- @NUMBER@. The parameters are matched by place in the constructor's result,
+-- which names them in the order the type declares them.
+instantiate :: [Type' Resolved] -> Type' Resolved -> Type' Resolved
+instantiate [] conType = conType
+instantiate args conType = case conType of
+  Forall _ vs body
+    | TyApp _ _ resultArgs <- resultOf body ->
+        substituteTypeParams
+          (Map.fromList
+            [ (getUnique v, arg)
+            | (TyApp _ v [], arg) <- zip resultArgs args
+            , getUnique v `elem` map getUnique vs
+            ])
+          body
+  _ -> conType
+ where
+  resultOf = \case
+    Fun _ _ t -> resultOf t
+    t -> t
+
+-- | A value of an enumeration (see 'jsonValueToDeclared'): the name of one of
+-- its constructors. A constructor declared under a § is named bare, as
+-- JSONENCODE writes it, or by the name it is stored with, `Part A.Red`
+-- ('namesConstructor', smucclaw/l4-ide#947); the message names it bare.
+jsonValueToEnumeration :: DecodeAt -> Name -> [(Unique, Name, Type' Resolved)] -> Aeson.Value -> Machine WHNF
+jsonValueToEnumeration at typeName ctors jsonValue = case jsonValue of
+  Aeson.String s
+    | (u, n, _) : _ <- [ c | c@(_, n, _) <- ctors, namesConstructor s n ] ->
+        pure (ValConstructor (Def u n) [])
+  _ -> userException $ UserError $
+    "Expected a `" <> nameToText (TypeCheck.getName typeName) <> "`" <> atField at <> " written as " <> theNames <> ", but got: " <> jsonForMessage jsonValue
+ where
+  quoted = [ "\"" <> jsonConName n <> "\"" | (_, n, _) <- ctors ]
+  theNames = case quoted of
+    [one] -> "the string " <> one <> ", the name of its constructor"
+    _ -> "one of the strings " <> Text.intercalate ", " quoted <> ", the names of its constructors"
+
+-- | A value of a type written tagged (see 'jsonValueToWHNFTyped'). The fields
+-- of a constructor are read as a record's are ('decodeConstructorFields'), at
+-- the path of the constructor's key.
+jsonValueToTagged :: DecodeAt -> Unique -> Name -> [(Unique, Name, Type' Resolved)] -> Aeson.Value -> Machine WHNF
+jsonValueToTagged at tyUnique typeName ctors jsonValue = case jsonValue of
+  Aeson.String s
+    | Just (u, n, conType) <- byName s ->
+        if carriesFields conType
+          then userException $ UserError $
+            "The constructor `" <> jsonConName n <> "` carries fields, so it is written {\"" <> jsonConName n <> "\": {its fields}}" <> atField at <> ", but got: " <> jsonForMessage jsonValue
+          else pure (ValConstructor (Def u n) [])
+  Aeson.Object obj
+    | [(key, given)] <- KeyMap.toList obj
+    , Just inner <- case given of
+        Aeson.Object o -> Just o
+        -- no fields given, as the service's wrapper writes {"Voucher": {}}
+        Aeson.Null -> Just KeyMap.empty
+        _ -> Nothing
+    , Just (u, n, conType) <- byName (Key.toText key)
+    , carriesFields conType ->
+        decodeConstructorFields at { fieldPath = at.fieldPath <> [Key.toText key] } tyUnique (Def u n) conType inner
+  _ -> userException $ UserError $
+    "Expected a `" <> nameToText (TypeCheck.getName typeName) <> "`" <> atField at <> " written as the name of a constructor that carries no fields ("
+      <> Text.intercalate ", " [ jsonConName n | (_, n, t) <- ctors, not (carriesFields t) ]
+      <> ") or as {\"<constructor>\": {its fields}} for one that does ("
+      <> Text.intercalate ", " [ jsonConName n | (_, n, t) <- ctors, carriesFields t ]
+      <> "), but got: " <> jsonForMessage jsonValue
+ where
+  byName s = listToMaybe [ c | c@(_, n, _) <- ctors, namesConstructor s n ]
+  carriesFields = \case
+    Forall _ _ t -> carriesFields t
+    Fun {} -> True
+    _ -> False
+
+-- | A constructor's name as JSON writes it: bare, without the section path that
+-- a constructor declared under a § is stored with (`Part A.Red` is @Red@).
+jsonConName :: Name -> Text
+jsonConName n = unqualifiedRawNameToText (rawName (TypeCheck.getName n))
+
+-- | Whether a JSON string names a constructor: by its bare name, which is what
+-- JSONENCODE writes, or by the name it is stored with (smucclaw/l4-ide#947).
+namesConstructor :: Text -> Name -> Bool
+namesConstructor s n = s == nameToText (TypeCheck.getName n) || s == jsonConName n
+
+-- | A JSON value as it is written, compactly, for an error message: the value
+-- a reader refused, which the caller sent as JSON and should see as JSON, not
+-- in Haskell's notation (@Object (fromList [...])@; review of #779,
+-- 2026-11-20). A value longer than 'jsonInMessageLimit' characters is cut
+-- there, and the message says so, and how long it was.
+jsonForMessage :: Aeson.Value -> Text
+jsonForMessage v
+  | Text.length t <= jsonInMessageLimit = t
+  | otherwise =
+      Text.take jsonInMessageLimit t
+        <> "... (the first " <> Text.pack (show jsonInMessageLimit)
+        <> " of " <> Text.pack (show (Text.length t)) <> " characters)"
+ where
+  t = TE.decodeUtf8 (BSL.toStrict (Aeson.encode v))
+
+-- | How much of a refused JSON value an error message shows.
+jsonInMessageLimit :: Int
+jsonInMessageLimit = 200
+
+-- | A constructor's fields, read by name from a JSON object, each by its type:
+-- a record's, and those of a constructor written tagged. What a field left out
+-- or sent as null comes to is decided by 'fillDecision'; the defaults are those
+-- declared on the type with the given unique ('EvalState.recordDefaults').
+decodeConstructorFields :: DecodeAt -> Unique -> Resolved -> Type' Resolved -> Aeson.Object -> Machine WHNF
+decodeConstructorFields at tyUnique conRef conType obj = do
+  -- Extract BOTH field names AND types from the constructor type
+  fieldNamesAndTypes <- extractFieldNamesAndTypes conType
+  -- Decode each field from the JSON object WITH TYPE INFORMATION.
+  -- Extra fields are ignored (Postel's Law), except in an
+  -- object where a field took its default (below).
+  -- The presumption switch reaches the request's own
+  -- decode only; a decode the rules make always fills its
+  -- defaults, because no request can supply them (T4b).
+  presumeOn <- if at.isRequest then asks (.presume) else pure True
+  declared <- asks (.recordDefaults)
+  let defaults = Map.findWithDefault Map.empty tyUnique declared
+      origin | at.isRequest = FromRequest
+             | otherwise    = FromDecode at.decodeFrom
+  fields <- forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
+    -- a synonym for MAYBE is a MAYBE: expand before deciding
+    fieldType <- expandTypeSynonyms fieldType0
+    let given = suppliedField (KeyMap.lookup (Key.fromText fieldName) obj)
+        fieldAt  = at { fieldPath = at.fieldPath <> [fieldName] }
+        mDefault = Map.lookup fieldName defaults >>= \ d -> (d,) <$> typicallyLiteralValue d
+        decision = fillDecision presumeOn (isMaybeFieldTy fieldType) mDefault given
+    pure (fieldType, fieldAt, given, decision)
+  -- Where a field left out takes its default, a key that
+  -- matches no field is refused, naming it and the nearest
+  -- field, rather than ignored: it may misspell the one left
+  -- out, which would otherwise take the default with no
+  -- error (review M1; decided overnight 2026-10-02, pending
+  -- Meng's review, spec §4.1).
+  let fieldNames = map fst fieldNamesAndTypes
+      tookDefault = or [ True | (_, _, _, UseDefault _) <- fields ]
+      unknown = [ Key.toText k | k <- KeyMap.keys obj, Key.toText k `notElem` fieldNames ]
+      pathTo k = renderPresumedPath (at.fieldPath <> [k])
+  when (tookDefault && not (null unknown)) $
+    userException $ UserError $ unrecognisedMessage "field"
+      [ (pathTo k, pathTo <$> nearestName k fieldNames) | k <- unknown ]
+  -- Every field that is absent and that nothing fills,
+  -- named together, so that one run names them all (as
+  -- @l4 batch --validate-only@ does), rather than the
+  -- first and then the next on the following run.
+  let missing =
+        [ (renderPresumedPath fieldAt.fieldPath, withheldText why)
+        | (_, fieldAt, _, RefuseMissing why) <- fields
+        ]
+  unless (null missing) $
+    userException $ UserError $ missingFieldsMessage missing
+  fieldRefs <- forM fields $ \(fieldType, fieldAt, given, decision) -> do
+    let fieldTxt = renderPresumedPath fieldAt.fieldPath
+        presumedHere declaredAt =
+          MkPresumed { path = fieldAt.fieldPath, declaredAt, origin, valueText = Nothing }
+    case (decision, given) of
+      -- A declared default, reported when it is forced,
+      -- not here: a field the rule never reads did not
+      -- shape the answer (T6).
+      (UseDefault (d, v), _) -> do
+        rf <- allocateValue v
+        registerPresumable rf (presumedHere (rangeOf d))
+        pure rf
+      -- D7.3's NOTHING for a MAYBE left out: a presumption
+      -- too (T1b puts it under the switch), reported the
+      -- same way, with no TYPICALLY behind it.
+      (UseNothing, _) -> do
+        rf <- allocateValue $ ValConstructor TypeCheck.nothingRef []
+        registerPresumable rf (presumedHere Nothing)
+        pure rf
+      (NullIsNothing, _) ->
+        allocateValue $ ValConstructor TypeCheck.nothingRef []
+      -- "Not known" on a non-MAYBE is refused, naming the
+      -- field, and never takes a default (T3).
+      (RefuseNull spelling hasDefault, _) ->
+        userException $ UserError $
+          "Field '" <> fieldTxt <> "' " <> nullRefusalText spelling hasDefault
+      (_, Supplied fieldValue) -> do
+        -- RECURSIVELY decode the field value WITH TYPE INFORMATION
+        fieldWHNF <- jsonValueToWHNFTyped fieldAt fieldValue fieldType
+        allocateValue fieldWHNF
+      -- unreachable: an absent field that nothing fills
+      -- was refused above, with the others
+      _ -> internalException $ RuntimeTypeError $
+             "decoder: no value for field '" <> fieldTxt <> "'"
+  -- Construct the record with the decoded fields
+  pure $ ValConstructor conRef fieldRefs
 
 -- | The error for the fields an object leaves out that nothing fills. One
 -- field keeps the message the documentation quotes; several are listed in it.
@@ -7134,9 +7555,15 @@ runBuiltin es op mTy = do
                 case (fieldNames, fields) of
                  ([], [field]) -> do
                   -- One argument without a name, as in LEFT x and RIGHT x:
-                  -- an object keyed by the constructor, {"LEFT": x}, so the
-                  -- two sides of an EITHER stay apart.
+                  -- an object keyed by the constructor, with the value in an
+                  -- array of one, {"LEFT": [x]}, so the two sides of an EITHER
+                  -- stay apart and a value that is itself a list stays apart
+                  -- from the wrapper. It is the form Meng ruled for an EITHER
+                  -- on the wire (card J3, "Wire Form of Sums", option B,
+                  -- 2026-10-15; card E1b, option (a), 2026-12-04), and the one
+                  -- JSONDECODE reads at an EITHER type.
                   pushFrame (JsonEncodeConstructorFrame [] (nameToText (TypeCheck.getName conRef)) [])
+                  pushFrame JsonEncodeArrayOfOneFrame
                   pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
                   continueRef field
                  _ ->
@@ -7348,15 +7775,17 @@ runBuiltin es op mTy = do
       continueBackward $ ValString tzName
     UnaryToDatetime -> do
       str <- expectString es
-      case parseDatetimeText str of
-        Just utc -> do
-          -- Use document timezone as default for the stored tz name
+      case parseDatetimeZoned str of
+        Right (utc, named) -> do
+          -- A zone the text names is the DATETIME's zone. Otherwise the
+          -- document timezone is the default for the stored tz name
           -- (instrumented read: the tz affects the result value, T6)
-          mTzName <- readTcDocumentTimezone
-          let tzName = fromMaybe "Etc/UTC" mTzName
+          tzName <- case named of
+            Just name -> pure name
+            Nothing   -> fromMaybe "Etc/UTC" <$> readTcDocumentTimezone
           dtRef <- allocateValue (ValDateTime utc tzName)
           continueBackward $ ValConstructor TypeCheck.justRef [dtRef]
-        Nothing ->
+        Left _ ->
           continueBackward $ ValConstructor TypeCheck.nothingRef []
     -- Numeric unary operations (catch-all)
     _ -> do
@@ -8562,23 +8991,27 @@ evalDirective env (LazyEval ann expr) = do
   let shouldTrace = case tracePolicy.evalDirectiveTrace of
         TracePolicy.NoTrace -> False
         TracePolicy.CollectTrace _ -> True
-  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env NumberClock]
 evalDirective env (LazyEvalTrace ann expr) = do
   tracePolicy <- getTracePolicy
   let shouldTrace = case tracePolicy.evaltraceDirectiveTrace of
         TracePolicy.NoTrace -> False
         TracePolicy.CollectTrace _ -> True
-  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace NotAnAssert expr env NumberClock]
 evalDirective _env (Check _ann _expr) =
   pure []
-evalDirective env (Contract ann expr t evs) =
-  evalDirective env . LazyEval ann =<< contractToEvalDirective expr t evs
+evalDirective env (Contract ann expr t evs) = do
+  ds <- evalDirective env . LazyEval ann =<< contractToEvalDirective expr t evs
+  -- a trace whose start the checker found to be a DATE is dated (Time Units
+  -- U4): its instants print as dates ('L4.Instant.isDatedStart')
+  let clk = if isDatedStart t then DatedClock else NumberClock
+  pure [ MkEvalDirective r traced kind e env' clk | MkEvalDirective r traced kind e env' _ <- ds ]
 evalDirective env (Assert ann expr) = do
   tracePolicy <- getTracePolicy
   let shouldTrace = case tracePolicy.evalDirectiveTrace of
         TracePolicy.NoTrace -> False
         TracePolicy.CollectTrace _ -> True
-  pure [MkEvalDirective (rangeOf ann) shouldTrace AssertHolds expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace AssertHolds expr env NumberClock]
 evalDirective env (AssertRefused ann expr mmsg) = do
   tracePolicy <- getTracePolicy
   let shouldTrace = case tracePolicy.evalDirectiveTrace of
@@ -8600,12 +9033,38 @@ evalDirective env (AssertRefused ann expr mmsg) = do
   let wanted = case mmsg of
         Just (Lit _ (StringLit _ t)) -> Just t
         _                            -> Nothing
-  pure [MkEvalDirective (rangeOf ann) shouldTrace (AssertRefuses wanted) expr env]
+  pure [MkEvalDirective (rangeOf ann) shouldTrace (AssertRefuses wanted) expr env NumberClock]
 
 contractToEvalDirective :: Expr Resolved -> Expr Resolved -> [Expr Resolved] -> Machine (Expr Resolved)
 contractToEvalDirective contract t evs = do
-  pure $ App emptyAnno TypeCheck.evalContractRef [contract, t, evListExpr]
+  pure $ App emptyAnno TypeCheck.evalContractRef [contract, lower t, evListExpr]
   where
+  -- A DATED trace (its start is a DATE, Time Units U4) runs on day serials:
+  -- its start, each stamp written in its events and each WAITUNTIL's
+  -- argument become their DATE_SERIAL here, so everything after this point is
+  -- the machine as it was, THE JOIN, THE DEADLINE and THE ARMING are day
+  -- numbers (U4 condition 7), and a trace started at a NUMBER takes no new
+  -- path. A literal number stamp is left alone: the checker refuses one in a
+  -- dated trace's source, so only a stamp a tool synthesised has one (the
+  -- what-if's hypothetical acts and ticks, already serials). These Apps exist
+  -- only at run time, like the EVALTRACE App itself.
+  dated = isDatedStart t
+  lower e
+    | not dated = e
+    | Lit _ (NumericLit _ _) <- e = e
+    | otherwise = App emptyAnno TypeCheck.dateSerialRef [e]
+  -- Every event and every WAITUNTIL written anywhere inside an element, not
+  -- only at its top: the checker stamps them all with a DATE, because
+  -- 'datedTraceList' holds while the whole element is checked, so an IF's
+  -- branches and a WHERE-bound WAITUNTIL are lowered too (review of U4,
+  -- 2026-12-03: those type-checked and then met a DATE where the machine
+  -- wants a NUMBER, an internal error). A number trace is not walked.
+  lowerEvent
+    | not dated = id
+    | otherwise = Optics.transformOf (Optics.gplate @(Expr Resolved)) \ case
+        Event ann (MkEvent a p act stamp atFirst) -> Event ann (MkEvent a p act (lower stamp) atFirst)
+        App ann f [x] | getUnique f == TypeCheck.waitUntilUnique -> App ann f [lower x]
+        o -> o
   -- A trace is a SET of timestamped facts that must be processed in time order.
   -- STABLE-sort the authored #TRACE/EVALTRACE WITH event list by AT (nondecreasing),
   -- preserving authored order for equal timestamps. This is the single point where the
@@ -8621,7 +9080,7 @@ contractToEvalDirective contract t evs = do
   -- an unkeyed element. This is why we use a comparison that only orders when both keys
   -- are present, rather than a plain @sortOn@ (which would float unkeyed entries to one
   -- end and scramble positional markers like WAITUNTIL).
-  evListExpr = List emptyAnno $ map eventExpr (sortByStablePinned eventAtKey evs)
+  evListExpr = List emptyAnno $ map (eventExpr . lowerEvent) (sortByStablePinned eventAtKey evs)
 
 -- | Sort key for an authored event: the literal AT timestamp as a 'Rational'.
 -- Non-literal or already-desugared events yield 'Nothing'.
@@ -8829,6 +9288,7 @@ data EvalDirective =
     , assertKind :: !AssertKind -- ^ whether, and how, it is to be treated as an assertion
     , expr     :: !(Expr Resolved) -- ^ expression to evaluate
     , env      :: !Environment -- ^ environment to evaluate the expression in
+    , clock    :: !TraceClock -- ^ a dated @#TRACE@ (Time Units U4) prints its instants as dates
     }
   deriving stock (Generic, Show)
 
@@ -8921,6 +9381,7 @@ initialEnvironment = do
   orRef <- allocateValue (ValConnective ConnOr)
   impliesRef <- allocateValue (ValConnective ConnImplies)
   notRef <- allocateValue (ValConnective ConnNot)
+  periodCountedByRef <- allocateValue (ValUnappliedConstructor TypeCheck.periodCountedByRef)
 
   builtinBinOpRefs <-
     traverse
@@ -9010,6 +9471,8 @@ initialEnvironment = do
       -- Ternary string functions
       , (TypeCheck.substringUnique, substringRef)
       , (TypeCheck.replaceUnique, replaceRef)
+      -- PERIOD (Time Units U1)
+      , (TypeCheck.periodCountedByUnique, periodCountedByRef)
       ]
       <> builtinBinOpRefs
 
@@ -9175,6 +9638,8 @@ lowerInstant what armed v = do
       armedT <- readThunk armed >>= \ case
         WHNF (ValNumber t)         -> pure (Just t)
         WHNFWhen _ (ValNumber t) _ _ -> pure (Just t)
+        WHNF w                     -> Nothing <$ datedClockGuard "the arming instant" w
+        WHNFWhen _ w _ _           -> Nothing <$ datedClockGuard "the arming instant" w
         _                          -> pure Nothing
       -- the arming instant is a forced NUMBER on every path that reaches an
       -- edge ('App1' hands the frames the trace's clock); should it not be,
@@ -9186,8 +9651,69 @@ lowerInstant what armed v = do
     _ -> pure ()
   case anchorInstant v of
     Right t -> pure t
+    -- an instant that is not known: say what the run waits on
+    Left _ | Just ns <- unknownNames v -> stuckOn ns
     Left _  -> internalException $ RuntimeTypeError $
       what <> " is expected to be a NUMBER or a DATE but got: " <> prettyLayout v
+
+-- | A calendar period, forced (Time Units U1): the one constructor of
+-- @PERIOD@ applied to its counting function.
+isPeriodValue :: Value a -> Bool
+isPeriodValue = \ case
+  ValConstructor n [_] -> n `sameResolved` TypeCheck.periodCountedByRef
+  _ -> False
+
+-- | A calendar period after @WITHIN@ or @AFTER@, forced (Time Units U1).
+-- @base@ is the instant the edge would add a NUMBER to, and @resume@ the
+-- edge itself.
+--
+-- On a dated trace the period's counting function is applied to the day
+-- @base@ falls on ('countPeriodFrom'), and its last day comes back to
+-- 'ContractPeriod', which resumes the edge. The deadline is the last day's
+-- serial, the start of that day. Every stamp written in a dated trace's own
+-- event list is a DATE (card U4, condition 1), so an act stamped on the last
+-- day meets it, as it meets @BEFORE@ that day: the two forms give the same
+-- last day (card U1). An event built elsewhere is not checked and may carry
+-- a time of day; part-way through the last day it is late, for @BEFORE@ that
+-- day too. @base@ itself need not be whole (@AFTER 0.5@): it is counted from
+-- the day it falls on.
+--
+-- On a trace started at a number it is refused (card U1, condition 1), as
+-- a date is there ('floatingClockRefusal'): a period counts calendar days,
+-- and that trace's clock is in floating units.
+periodEdge :: Text -> Reference -> WHNF -> Rational -> ContractFrame -> Machine Config
+periodEdge what armed v base resume = asks (.traceClock) >>= \ case
+  DatedClock -> do
+    pushFrame (ContractFrame (ContractPeriod PeriodLastDay {resume, base}))
+    countPeriodFrom v (Time.utctDay (serialToUTCTime base))
+  NumberClock -> do
+    armedT <- readThunk armed >>= \ case
+      WHNF (ValNumber t)           -> pure (Just t)
+      WHNFWhen _ (ValNumber t) _ _ -> pure (Just t)
+      _                            -> pure Nothing
+    userException $ UserError $ Text.unwords
+      [ what <> " takes a calendar period here, which counts calendar days, but this trace"
+      , "does not start at a date"
+        <> maybe "" (\ t -> ": this obligation's clock read " <> prettyRatio t <> " when it was entered") armedT
+        <> "."
+      , "Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates,"
+      , "or write the edge as a number of the trace's units."
+      ]
+
+-- | Apply a calendar period's counting function to the day it is counted
+-- from (Time Units U1). The result, the period's last day, goes to the
+-- frame on top of the stack. The machine's edges ('periodEdge') and the
+-- residual printer ("L4.EvaluateLazy", 'datedDisplayResidual') both count a
+-- period through this, so a run and a printed residual cannot disagree
+-- about a period's last day.
+countPeriodFrom :: WHNF -> Time.Day -> Machine Config
+countPeriodFrom v day = case v of
+  ValConstructor _ [counting] -> do
+    from <- allocateValue (ValDate day)
+    pushFrame (App1 [from] Nothing)
+    evalRef counting
+  _ -> internalException $ RuntimeTypeError $
+    "expected a PERIOD but got: " <> prettyLayout v
 
 -- | The serial of the earliest calendar date, @DATE_SERIAL (YMD 1 1 1)@: a
 -- clock reading below it is not on the date-serial scale ('lowerInstant').
@@ -9225,10 +9751,10 @@ floatingClockRefusal what d t = Text.unwords
 -- would stop the whole trace, its @LEST@ (the drafter's own answer to a
 -- failure) included. So it runs, fails (or lapses, or is kept) the moment
 -- it is entered rather than before it existed, and the run says so here.
-armedAfterDeadlineNote :: DeonticModal -> Pattern Resolved -> MaybeEvaluated' (Maybe (Deadline Resolved)) -> Rational -> Rational -> Text
-armedAfterDeadlineNote modal actPat due entered deadline = Text.unwords $
+armedAfterDeadlineNote :: (Rational -> Text) -> DeonticModal -> Pattern Resolved -> MaybeEvaluated' (Maybe (Deadline Resolved)) -> Rational -> Rational -> Text
+armedAfterDeadlineNote inst modal actPat due entered deadline = Text.unwords $
   [ what <> ", " <> modalWord <> " " <> act <> ","
-  , "was entered at " <> prettyRatio entered <> ", after its own deadline of " <> prettyRatio deadline <> ","
+  , "was entered at " <> inst entered <> ", after its own deadline of " <> inst deadline <> ","
   ] <> outcome <> cause <> [ "(EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)" ]
   where
     act = Text.strip (docText (printActionPattern actPat))
@@ -9238,9 +9764,9 @@ armedAfterDeadlineNote modal actPat due entered deadline = Text.unwords $
       DMay     -> ("A permission", "MAY")
       DMustNot -> ("A prohibition", "SHANT")
     outcome = case modal of
-      DMustNot -> [ "so nothing could violate it: it is kept at " <> prettyRatio entered <> ", when it was entered." ]
-      DMay     -> [ "so it could never be exercised in time: it lapses at " <> prettyRatio entered <> ", when it was entered." ]
-      _        -> [ "so it could never be met in time: it fails at " <> prettyRatio entered <> ", when it was entered." ]
+      DMustNot -> [ "so nothing could violate it: it is kept at " <> inst entered <> ", when it was entered." ]
+      DMay     -> [ "so it could never be exercised in time: it lapses at " <> inst entered <> ", when it was entered." ]
+      _        -> [ "so it could never be met in time: it fails at " <> inst entered <> ", when it was entered." ]
     cause = case due of
       Left (Just (MkDeadline _ _ (Just a)))
         | lifecyclePointOfAnchor a == Just LifecycleArming ->
@@ -9252,21 +9778,21 @@ armedAfterDeadlineNote modal actPat due entered deadline = Text.unwords $
         [ "Its BEFORE date had already passed." ]
       _ -> []
 
-earlyActNote :: DeonticModal -> NF -> Pattern Resolved -> Rational -> Rational -> Maybe Rational -> Text
-earlyActNote modal partyNF actPat stamp open deadlineAt = Text.unwords $
+earlyActNote :: (Rational -> Text) -> DeonticModal -> NF -> Pattern Resolved -> Rational -> Rational -> Maybe Rational -> Text
+earlyActNote inst modal partyNF actPat stamp open deadlineAt = Text.unwords $
   [ "PARTY " <> prettyLayout partyNF <> " did " <> Text.strip (docText (printActionPattern actPat))
-  , "at " <> prettyRatio stamp <> ", before the window opened at " <> prettyRatio open <> ":"
+  , "at " <> inst stamp <> ", before the window opened at " <> inst open <> ":"
   ] <> case (modal, closedBeforeOpen) of
     (DMustNot, Just d) ->
       [ "the prohibition had not started, so this is not a violation. It stays"
-      , "in force until " <> prettyRatio d <> ", before the window opens, so nothing"
+      , "in force until " <> inst d <> ", before the window opens, so nothing"
       , "can violate it." ]
     (DMustNot, Nothing) ->
       [ "the prohibition had not started, so this is not a violation. It stays"
       , "in force" <> untilClose <> "." ]
     (_, Just d) ->
       [ "the act does not count as performance. The obligation stays live, but"
-      , "its window closes at " <> prettyRatio d <> ", before it opens, so no act can"
+      , "its window closes at " <> inst d <> ", before it opens, so no act can"
       , "be in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)" ]
     (_, Nothing) ->
       [ "the act does not count as performance. The obligation stays live," <> clockClause
@@ -9280,9 +9806,9 @@ earlyActNote modal partyNF actPat stamp open deadlineAt = Text.unwords $
     -- with a closing edge the deadline is what the early act leaves alone;
     -- without one (AFTER alone) there is no deadline to speak of
     clockClause = case deadlineAt of
-      Just d  -> " with its deadline untouched (the window closes at " <> prettyRatio d <> "),"
+      Just d  -> " with its deadline untouched (the window closes at " <> inst d <> "),"
       Nothing -> " with no closing edge,"
-    untilClose = maybe "" (\ d -> " (the window closes at " <> prettyRatio d <> ")") deadlineAt
+    untilClose = maybe "" (\ d -> " (the window closes at " <> inst d <> ")") deadlineAt
 
 -- | An empty window met at run time (§5.1.2.2): the closing instant is
 -- before the opening one. Worded per the shape of the two edges as written
@@ -9302,9 +9828,9 @@ earlyActNote modal partyNF actPat stamp open deadlineAt = Text.unwords $
 -- WITHIN's anchor). The second says whether the @WITHIN@'s anchor instant
 -- IS the obligation's own clock — the join under @HENCE@, say — in which
 -- case a bare @AFTER@ shares it and the ruled advice applies.
-emptyWindowNote :: Opening Resolved -> Deadline Resolved -> Bool -> Bool -> Rational -> Rational -> Text
-emptyWindowNote (MkOpening _ _ moa) closing openAbsolute anchorIsClock open close = Text.unwords $
-  [ "This window closes at " <> prettyRatio close <> ", before it opens at " <> prettyRatio open <> ":" ]
+emptyWindowNote :: (Rational -> Text) -> Opening Resolved -> Deadline Resolved -> Bool -> Bool -> Rational -> Rational -> Text
+emptyWindowNote inst (MkOpening _ _ moa) closing openAbsolute anchorIsClock open close = Text.unwords $
+  [ "This window closes at " <> inst close <> ", before it opens at " <> inst open <> ":" ]
   <> shape
   <> [ "so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)" ]
   where
@@ -9361,29 +9887,8 @@ peekNF = go (8 :: Int)
       WHNFWhen _ w _ _ -> go d w
       Unevaluated{}    -> pure Omitted
 
-dayNumberFromDay :: Time.Day -> Integer
-dayNumberFromDay day =
-  Time.diffDays day l4EpochDay - 1
-
-l4EpochDay :: Time.Day
-l4EpochDay = Time.fromGregorian 0 1 1
-
-secondsPerDay :: Rational
-secondsPerDay = 86400
-
-serialToUTCTime :: Rational -> Time.UTCTime
-serialToUTCTime serial =
-  -- `floor` (not `properFraction`/`truncate`) so the fractional part is always
-  -- in [0,1): `properFraction` truncates toward zero, which for a negative
-  -- serial yields a negative `fraction`, hence a negative DiffTime and an
-  -- invalid UTCTime. `floor` == `truncate` for all non-negative serials, so
-  -- this is behaviour-preserving on every real (all non-negative) input.
-  let wholeDays = floor serial :: Integer
-      fraction  = serial - fromInteger wholeDays
-      day = Time.addDays (wholeDays + 1) l4EpochDay
-      seconds :: Pico
-      seconds = realToFrac (fraction * secondsPerDay)
-  in Time.UTCTime day (realToFrac seconds)
+-- The serial helpers ('dayNumberFromDay', 'l4EpochDay', 'secondsPerDay',
+-- 'serialToUTCTime') are in "L4.Instant", which the printers can import.
 
 dateFormats :: [String]
 dateFormats =
@@ -9589,14 +10094,165 @@ parseTimeText raw =
 -- stand for the offset 0. No other zone name is read: @CST@ is US Central to
 -- one reader and China Standard Time to another, so the text does not fix an
 -- instant. 'datetimeRefusal' says so when a text is refused.
+--
+-- After an offset or @Z@ the text may carry an IANA zone name in square
+-- brackets, @2026-07-01T23:00:00-05:00[America/Chicago]@ (RFC 9557). The
+-- offset still fixes the instant; 'parseDatetimeZoned' also returns the name.
 parseDatetimeText :: Text -> Maybe UTCTime
-parseDatetimeText raw =
+parseDatetimeText = either (const Nothing) (Just . fst) . parseDatetimeZoned
+
+-- | 'parseDatetimeText', and the IANA zone the text named, when it named one,
+-- or the reason it was refused. A name is taken only when
+--
+-- * the time zone database lists it, spelt as the database spells it ('knownTZ',
+--   which opens no file, because the name is input text);
+-- * an offset before it is that zone's offset at that instant, to the second,
+--   or the offset is @Z@, which says the UTC time and leaves the zone to the
+--   name;
+-- * the zone's data reaches the instant: see 'zoneDataEndsEarly'.
+--
+-- A name with no offset before it is refused: on the day the clocks go back a
+-- local time occurs twice, and on the day they go forward not at all, so the
+-- text would not fix an instant. A second bracket, such as RFC 9557's
+-- @[u-ca=gregory]@ tag, and a space before the bracket are refused as well.
+parseDatetimeZoned :: Text -> Either Text (UTCTime, Maybe Text)
+parseDatetimeZoned raw = case splitZoneName (Text.strip raw) of
+  Nothing -> case parseDatetimeInstant raw of
+    Just (utc, _) -> Right (utc, Nothing)
+    Nothing       -> Left (datetimeRefusal raw)
+  Just (core, bracket)
+    | Just (_, c) <- Text.unsnoc core, Char.isSpace c -> Left bracketFormat
+    | otherwise -> case parseDatetimeInstant core of
+        Nothing
+          | isJust (parseDatetimeInstant (core <> "Z")) ->
+              Left $ refused "a zone name needs the offset before it, as in 2026-07-01T23:00:00+08:00[Asia/Singapore]: on the day the clocks change a local time occurs twice, or not at all, so the name alone does not fix an instant."
+          | otherwise -> Left bracketFormat
+        Just (utc, written) ->
+          let name = fromMaybe bracket (Text.stripPrefix "!" bracket)
+              seconds = floor (utcTimeToPOSIXSeconds utc) :: Int64
+          in case knownTZ name of
+               Nothing ->
+                 Left $ refused $ "'" <> name <> "' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it."
+               Just tz
+                 | seconds >= endOf2037, zoneDataEndsEarly tz ->
+                     Left $ refused $ "the time zone data this program carries cannot be relied on after 2037 for " <> name
+                       <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
+                       <> " The program cannot work out local time in this zone after 2037 however the zone is given."
+                 | Just given <- written
+                 , given * 60 /= TZ.diffForPOSIX tz seconds ->
+                     Left $ refused $ offsetRefusal tz name utc (given * 60) (writtenOffset core)
+                 | otherwise -> Right (utc, Just name)
+  where
+    refused why = "Could not parse datetime string '" <> raw <> "': " <> why
+    bracketFormat = "Could not parse datetime string '" <> raw <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]"
+
+-- | Why the offset a text wrote (@written@ as it wrote it, @given@ seconds) is
+-- not the zone's at the instant @utc@. The diagnosis is of the local time the
+-- text writes, its own clock reading, and not of the instant: the writer meant
+-- that clock reading, with the wrong offset. The zone has, for it,
+--
+-- * no time at all, because the clocks go forward over it, and no offset would
+--   make it exist;
+-- * two, because the clocks go back over it, and the offset says which is meant;
+-- * one, and that is the offset to write, unless it has seconds (Singapore
+--   before 1901 was @+06:55:25@), which an offset in the text cannot carry.
+--
+-- Each is said as what it is, so that the advice does not send the writer
+-- round in a circle, and does not call a local time that exists one that
+-- does not.
+offsetRefusal :: TZ.TZ -> Text -> UTCTime -> Int -> Text -> Text
+offsetRefusal tz name utc given written = case TZ.localTimeToUTCFull tz clockReading of
+  TZ.LTUNone _ _ ->
+    "that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has."
+  TZ.LTUUnique u _
+    | hasSeconds (offsetAt u) -> secondsRefusal (offsetAt u)
+    | otherwise ->
+        "the offset " <> written <> " is not the offset of " <> name
+          <> " at that time, which is " <> offsetText (offsetAt u)
+          <> ". Write the offset the zone has at that time, or leave the zone name out."
+  TZ.LTUAmbiguous u1 u2 _ _
+    | hasSeconds (offsetAt u1) -> secondsRefusal (offsetAt u1)
+    | hasSeconds (offsetAt u2) -> secondsRefusal (offsetAt u2)
+    | otherwise ->
+        "the offset " <> written <> " is not an offset of " <> name
+          <> " at that time: the clocks go back over it, so it occurs twice, at " <> offsetText (offsetAt u1)
+          <> " and " <> offsetText (offsetAt u2) <> ". Write one of them, or leave the zone name out."
+  where
+    clockReading = Time.utcToLocalTime Time.utc (Time.addUTCTime (fromIntegral given) utc)
+    offsetAt u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
+    hasSeconds o = o `mod` 60 /= 0
+    secondsRefusal o =
+      "the offset of " <> name <> " at that time is " <> offsetText o
+        <> ", which has seconds, and an offset in the text cannot carry them. Leave the zone name out."
+
+-- | The offset a text wrote, as written (@-00:00@, @+0800@), for a message: the
+-- sign and what follows the last @+@ or @-@. @-00:00@ is read as the offset 0,
+-- so it would otherwise come back as @+00:00@.
+writtenOffset :: Text -> Text
+writtenOffset t = case Text.unsnoc rest of
+  Just (_, sign) -> Text.cons sign digits
+  Nothing        -> digits
+  where
+    digits = Text.takeWhileEnd (\c -> c /= '+' && c /= '-') t
+    rest = Text.dropEnd (Text.length digits) t
+
+-- | POSIX seconds of 2038-01-01T00:00:00Z.
+endOf2037 :: Int64
+endOf2037 = 2145916800
+
+-- | Whether the time zone library's data for the zone cannot be relied on after
+-- 2037. For most zones the library lists no clock change after 2037 and keeps
+-- the offset it has at the end of 2037 for every later time. A zone that still
+-- changes its clocks (Chicago, London, Sydney) has a change during 2037, so
+-- from 2038 the library gives it the wrong offset for part of every year: July
+-- 2040 in Chicago comes out as @-06:00@. A zone with no change in 2037
+-- (Singapore, Tokyo, UTC) is right after 2037 as it is before.
+--
+-- Measured over all 597 zones of the library's list, every day from 2038-01-01
+-- to 2100-01-01: 201 zones change during 2037; of the rest, none changes after
+-- it; and 593 of the 597 keep the end-2037 offset on every one of those days.
+-- The four that do not (Africa/Casablanca, Africa/El_Aaiun, Asia/Gaza,
+-- Asia/Hebron) list some later changes, which cannot be relied on either, and
+-- all four change during 2037, so this answers True for them too.
+zoneDataEndsEarly :: TZ.TZ -> Bool
+zoneDataEndsEarly tz = or (zipWith (/=) offsets (drop 1 offsets))
+  where
+    -- a sample a day through 2037, and the last second of it
+    offsets = [ TZ.diffForPOSIX tz t | t <- [startOf2037, startOf2037 + 86400 .. endOf2037 - 1] ++ [endOf2037 - 1] ]
+    startOf2037 = 2114380800
+
+-- | The text split at its last @[@: what comes before, and what is inside the
+-- brackets, when the text ends in a bracket. @Nothing@ for a text that does not.
+splitZoneName :: Text -> Maybe (Text, Text)
+splitZoneName t = do
+  inner <- Text.stripSuffix "]" t
+  let (open, name) = Text.breakOnEnd "[" inner
+  core <- Text.stripSuffix "[" open
+  pure (core, name)
+
+-- | An offset in seconds as @+08:00@ or @-05:00@, and with its seconds when it
+-- has some (@+06:55:25@).
+offsetText :: Int -> Text
+offsetText s = Text.pack (sign : two (a `div` 3600) <> ":" <> two (a `mod` 3600 `div` 60) <> rest)
+  where
+    a = abs s
+    sign = if s < 0 then '-' else '+'
+    rest = if a `mod` 60 == 0 then "" else ":" <> two (a `mod` 60)
+    two n = (if n < 10 then "0" else "") <> show n
+
+-- | The instant a datetime text stands for when it carries no zone name, and the
+-- offset it wrote in minutes (@Nothing@ when it wrote @Z@, @UTC@ or @GMT@). The
+-- time ends in @Z@, in a numeric offset, or in the word @UTC@ or @GMT@.
+parseDatetimeInstant :: Text -> Maybe (UTCTime, Maybe Int)
+parseDatetimeInstant raw =
   listToMaybe
-    [ utc
-    | fmt <- formats
-    , Just utc <- [TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt (Text.unpack zoned)]
+    [ (Time.zonedTimeToUTC zt, if offsetWritten then Just (Time.timeZoneMinutes (Time.zonedTimeZone zt)) else Nothing)
+    | (fmt, offsetWritten) <- formats
+    , Just zt <- [parseZoned fmt (Text.unpack zoned)]
     ]
   where
+    parseZoned :: String -> String -> Maybe Time.ZonedTime
+    parseZoned = TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale
     trimmed = Text.strip raw
     -- the word touches the time, as it did when the zone was read by name
     zoned = case [ body
@@ -9608,12 +10264,19 @@ parseDatetimeText raw =
       body : _ -> body <> "Z"
       []       -> trimmed
     formats =
-      [ "%Y-%m-%dT%H:%M:%SZ"
-      , "%Y-%m-%dT%H:%M:%S%QZ"
-      , "%Y-%m-%dT%H:%M:%S%z"
-      , "%Y-%m-%dT%H:%M:%S%Q%z"
-      , "%Y-%m-%d %H:%M:%SZ"
-      , "%Y-%m-%d %H:%M:%S%z"
+      [ ("%Y-%m-%dT%H:%M:%SZ", False)
+      , ("%Y-%m-%dT%H:%M:%S%QZ", False)
+      , ("%Y-%m-%dT%H:%M:%S%z", True)
+      , ("%Y-%m-%dT%H:%M:%S%Q%z", True)
+      , ("%Y-%m-%d %H:%M:%SZ", False)
+      , ("%Y-%m-%d %H:%M:%S%z", True)
+      -- the text of a UTCTime, which jl4-service answers a DATETIME with
+      -- (Backend/Jl4.hs, @textShow utc@): @2026-01-31 10:30:00 UTC@, with a
+      -- fraction of a second after the seconds when there is one
+      -- (smucclaw/l4-ide#1085). The word is separated from the time by a space
+      -- here, so 'zoned' above leaves it alone.
+      , ("%Y-%m-%d %H:%M:%S UTC", False)
+      , ("%Y-%m-%d %H:%M:%S%Q UTC", False)
       ]
 
 -- | What is said of a text that 'parseDatetimeText' refused. It names the fix:
@@ -9630,6 +10293,266 @@ datetimeRefusal s
   where
     letters = Text.takeWhileEnd Char.isAlpha (Text.strip s)
     body = Text.stripEnd (Text.dropWhileEnd Char.isAlpha (Text.strip s))
+
+-- | A DATE as JSONDECODE reads it: what TODATE reads ('parseDateText'), or a
+-- year, month and day whose month and day may have one digit (@"2026-1-5"@).
+--
+-- The form beyond TODATE's is one jl4-service's direct path read before it
+-- read inputs as JSONDECODE does, so that no input it read is refused now,
+-- and so that both paths read the same values (assumed, not ruled; review of
+-- #779, 2026-11-21). A string with anything else after its date, which that
+-- path also read, is not one of them. Nor is a date with a time after it
+-- (@"2026-01-31T10:30:00Z"@), which main's JSONDECODE reads as the date
+-- written: JSONDECODE refuses it, as TODATE does and as JSONDECODE did on
+-- unstable before main was merged in, and so do @l4 batch@ and the service's
+-- wrapper path, which read a DATE with JSONDECODE or TODATE. Only the
+-- service's direct path reads it ('directDateText').
+jsonDateText :: Text -> Maybe Time.Day
+jsonDateText s = parseDateText s <|> looseYmd s
+
+-- | A DATE as jl4-service's direct path reads it, and as its check before
+-- routing lets one through: what JSONDECODE reads ('jsonDateText'), or the
+-- date written at the start of a date and a time in a form main's JSONDECODE
+-- read a DATETIME in ('mainDatetimeForm'), so that @"2026-01-31T10:30:00Z"@
+-- and @"2026-01-31 10:30:00 EST"@ are 31 January 2026.
+--
+-- That is what main's direct path read. Unstable's direct path read every
+-- such string too, as the same date, from its first ten characters, and read
+-- more: a date with a word after it (@"2026-01-31xyz"@), a time followed by a
+-- zone's name in brackets or by a zone the list does not have, a date with
+-- nothing after the @T@. This reads only what both read, and refuses what
+-- either refused (decided by Claude 2026-12-05, pending Meng's review,
+-- when main was merged into unstable). The wrapper path, which reads a DATE
+-- with JSONDECODE or TODATE, refuses a date with a time after it, as it did
+-- on unstable.
+directDateText :: Text -> Maybe Time.Day
+directDateText s =
+  jsonDateText s
+    <|> (if mainDatetimeForm s then looseYmd (Text.take 10 s) else Nothing)
+
+-- | Whether a string is a date and a time in a form main's JSONDECODE read a
+-- DATETIME in when main was merged into unstable: one main's TODATETIME read
+-- (the formats below: @Z@, an offset, or an abbreviation the time library
+-- knows, such as @EST@ or @CST@, straight after the seconds), or a date, a
+-- @T@ or a space, and a clock ('looseClock') followed by nothing, @Z@ or
+-- @UTC@, or, when the clock has seconds, by a space and the name of a zone.
+-- Main looked that name up with 'tryLoadTZ', which opens a file the name
+-- leads to; this looks it up in the list compiled into the binary
+-- ('knownTZ'), because the name is input text (decided by Claude 2026-12-05,
+-- pending Meng's review). Only the form is checked and no instant is read,
+-- so a local time the zone skips or has twice is a form like any other, as it
+-- was on main. 'directDateText' reads the date of such a string.
+mainDatetimeForm :: Text -> Bool
+mainDatetimeForm s = any parses formats || isJust loose
+ where
+  trimmed = Text.unpack (Text.strip s)
+  parses fmt = isJust (TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt trimmed :: Maybe UTCTime)
+  formats =
+    [ "%Y-%m-%dT%H:%M:%S%Z"
+    , "%Y-%m-%dT%H:%M:%S%Q%Z"
+    , "%Y-%m-%dT%H:%M:%SZ"
+    , "%Y-%m-%dT%H:%M:%S%QZ"
+    , "%Y-%m-%dT%H:%M:%S%z"
+    , "%Y-%m-%dT%H:%M:%S%Q%z"
+    , "%Y-%m-%d %H:%M:%S%Z"
+    , "%Y-%m-%d %H:%M:%S%z"
+    ]
+  loose = do
+    _ <- strictYmd (Text.take 10 s)
+    (sep, afterDate) <- Text.uncons (Text.drop 10 s)
+    (_, hasSeconds, zone) <- if sep == 'T' || sep == ' ' then looseClock afterDate else Nothing
+    if zone `elem` ["", "Z", " UTC", "UTC"] || (hasSeconds && maybe False (isJust . knownTZ) (Text.stripPrefix " " zone))
+      then Just ()
+      else Nothing
+  strictYmd t = case Text.splitOn "-" t of
+    [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
+    _ -> Nothing
+
+-- | A TIME as JSONDECODE reads it: what TOTIME reads ('parseTimeText'), or
+-- hours, minutes and optionally seconds, each of one or two digits, with a
+-- fraction of a second (@"1:5"@), with nothing after them. A TIME followed by
+-- @Z@, an offset or the name of a zone is refused, as TOTIME refuses it and as
+-- JSONDECODE refused it on unstable before main was merged in: a TIME has no
+-- zone, and main's reader, which read the clock and dropped the zone, read
+-- @"23:30:00-05:00"@ as 23:30 in a document whose zone is Asia/Singapore
+-- (review of the sync of main, 2026-12-05). jl4-service's direct path reads
+-- those forms ('directTimeText').
+jsonTimeText :: Text -> Maybe TimeOfDay
+jsonTimeText s = parseTimeText s <|> do
+  (tod, _, rest) <- looseClock s
+  if Text.null rest then Just tod else Nothing
+
+-- | A TIME as jl4-service's direct path reads it: what 'jsonTimeText' reads,
+-- and the same clock followed by @Z@, @" UTC"@, an offset on either side of
+-- UTC (@"+08:00"@, @"-05:00"@, @"-0500"@) or the name of a zone
+-- (@" Asia/Singapore"@), the clock read as written and the zone left out,
+-- because a TIME has no zone. Main's and unstable's direct paths both read
+-- @Z@, @" UTC"@, an offset ahead of UTC and a zone's name so, to the same clock
+-- (measured on 2026-12-05 against builds of both, 32 texts, at the top level,
+-- in a record's field and on the batch route). Where they differed this reads
+-- main's value (decided by Claude 2026-12-05, pending Meng's review):
+-- unstable's dropped a fraction of a second (@"14:30:15.5"@ was 14:30:15,
+-- where its wrapper path read 14:30:15.5), and passed an offset behind UTC
+-- (@"14:30:00-05:00"@) or a leading space to the rule as text. What only
+-- unstable's read, such as @"14:30:00 CST"@, @"14:30:00+08"@ or @"2:30 PM"@,
+-- which it read as 02:30, is refused, as main refuses it.
+directTimeText :: Text -> Maybe TimeOfDay
+directTimeText s = parseTimeText s <|> do
+  (tod, _, rest) <- looseClock s
+  if rest `elem` ["", "Z", " UTC"] || isOffset rest || isZoneName rest
+    then Just tod
+    else Nothing
+ where
+  -- a negative offset was refused until review of #779, 2026-11-25
+  isOffset r = case Text.uncons r of
+    Just (sign, o) | sign == '+' || sign == '-' -> isHhMm o
+    _ -> False
+  isHhMm o = case Text.splitOn ":" o of
+    [h, m] -> twoDigits h && twoDigits m
+    [hm] -> Text.length hm == 4 && Text.all Char.isDigit hm
+    _ -> False
+  twoDigits t = Text.length t == 2 && Text.all Char.isDigit t
+  -- looked up in the list compiled into the binary, which opens no file,
+  -- because the name is input text ('knownTZ')
+  isZoneName r = case Text.uncons r of
+    Just (' ', name) -> isJust (knownTZ name)
+    _ -> False
+
+-- | A DATETIME as JSONDECODE reads it: the instant, and the zone the text
+-- names by name, with the time as written there; or why the text is refused.
+-- It reads what TODATETIME reads ('parseDatetimeZoned'), which may name a zone
+-- in brackets after the offset, and nothing else: a text with no zone
+-- (@"2026-01-31T10:30:00"@), or with a zone's name after the time
+-- (@"2026-01-31 10:30:00 Asia/Singapore"@, @"2026-01-31T10:30:00 UTC"@), is
+-- refused, as JSONDECODE refused it on unstable before main was merged in.
+-- Main reads such text, a time with no zone in UTC. Card Z1b (option B,
+-- 2026-12-04) fixes where this ends, a named zone kept and a time with no zone
+-- read in the document's TIMEZONE, and is to be built in its own pull request;
+-- until then JSONDECODE, and so @l4 batch@, read as unstable did (the interim
+-- the card sets).
+jsonDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
+jsonDatetimeRead s = case parseDatetimeZoned s of
+  Right (utc, Nothing) -> Right (utc, Nothing)
+  Right (utc, Just name) -> Right (utc, Just (name, localIn name utc))
+  Left refusal -> Left refusal
+ where
+  localIn name utc = case knownTZ name of
+    Just tz -> TZ.utcToLocalTimeTZ tz utc
+    Nothing -> Time.utcToLocalTime Time.utc utc
+
+-- | A DATETIME as jl4-service's direct path reads it: what 'jsonDatetimeRead'
+-- reads, and, for a text it refuses, the forms that path read with parsers of
+-- its own before it read inputs as JSONDECODE does (see 'jsonDateText'): a
+-- date and a time (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) followed by
+-- nothing, @Z@ or @UTC@, which is read in UTC, and one whose time has seconds
+-- and is followed by a space and the name of a zone
+-- (@"2026-01-31 10:30:00 Asia/Singapore"@, @"2026-01-31 10:30:00 EST"@),
+-- which is read as the local time in that zone. Main's JSONDECODE reads them
+-- too; until card Z1b is built, JSONDECODE here does not (see
+-- 'jsonDatetimeRead').
+--
+-- The name after a space is held to what a name in the text is held to
+-- (decided by Claude 2026-12-04, pending Meng's review, when the two readers
+-- were joined): it is looked up in the list compiled into the binary
+-- ('knownTZ'), which opens no file, because the name is input text; a
+-- time after 2037 in a zone that still changes its clocks is refused, as in
+-- 'parseDatetimeZoned'; and so is a local time the zone has twice, on the day
+-- its clocks go back, or not at all, on the day they go forward, since the
+-- text then fixes no one instant (decided by Claude 2026-12-04, pending Meng's
+-- review). #779 read such a time with @TZ.localTimeToUTCTZ@, which gives no
+-- sign: in tz 0.1.3.6 it takes the later of the two instants of a time the
+-- zone has twice, and reads a time the zone skips at the offset in force
+-- before the skip.
+--
+-- A name with no @/@ in it is read when the list has it, @EST@, @CET@ and
+-- @Singapore@ among them, as the local time there, as main and unstable both
+-- read it on this path; one the list does not have, such as @CST@, is not
+-- (decided by Claude 2026-12-05, pending Meng's review; review of the sync of
+-- main, which found those three refused here, where both read them). The
+-- sync had refused every such name but GMT, as TODATETIME refuses an
+-- abbreviation after the time ('datetimeRefusal'), because one such as CST
+-- does not fix one offset; a name the list has fixes the zone whose rules
+-- give the offset.
+directDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
+directDatetimeRead s = case jsonDatetimeRead s of
+  Right read' -> Right read'
+  Left refusal -> fromMaybe (Left refusal) loose
+ where
+  loose = do
+    day <- strictYmd (Text.take 10 s)
+    (sep, afterDate) <- Text.uncons (Text.drop 10 s)
+    if sep == 'T' || sep == ' ' then Just () else Nothing
+    (tod, hasSeconds, zone) <- looseClock afterDate
+    let written = LocalTime day tod
+    if zone `elem` ["", "Z", " UTC", "UTC"]
+      then Just (Right (Time.UTCTime day (timeOfDayToTime tod), Nothing))
+      else case Text.uncons zone of
+        Just (' ', name)
+          | hasSeconds
+          , Just tz <- knownTZ name ->
+              case TZ.localTimeToUTCFull tz written of
+                TZ.LTUNone _ _ ->
+                  Just (Left (refusedHere ("that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has.")))
+                TZ.LTUAmbiguous u1 u2 _ _ ->
+                  Just (Left (refusedHere ("that local time occurs twice in " <> name <> ", at " <> offsetText (offsetAt tz u1) <> " and "
+                                            <> offsetText (offsetAt tz u2) <> ", because the clocks go back over it, so the name alone does not fix an instant."
+                                            <> " Write the offset meant before the name, in brackets, as in 2026-07-01T23:00:00+08:00[Asia/Singapore].")))
+                TZ.LTUUnique utc _
+                  | floor (utcTimeToPOSIXSeconds utc) >= endOf2037 && zoneDataEndsEarly tz ->
+                      Just (Left (refusedHere ("the time zone data this program carries cannot be relied on after 2037 for " <> name
+                                                <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
+                                                <> " The program cannot work out local time in this zone after 2037 however the zone is given.")))
+                  | otherwise -> Just (Right (utc, Just (name, written)))
+        _ -> Nothing
+  strictYmd t = case Text.splitOn "-" t of
+    [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
+    _ -> Nothing
+  refusedHere why = "Could not parse datetime string '" <> s <> "': " <> why
+  offsetAt tz u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
+
+-- | 'directDatetimeRead', without the reason for a refusal: what jl4-service's
+-- direct path reads a DATETIME input with, and checks one by. It reads more
+-- than JSONDECODE reads a DATETIME with ('jsonDatetimeRead') until card Z1b
+-- is built. A DATE with a time after it is read by a reader of its own
+-- ('directDateText').
+jsonDatetimeText :: Text -> Maybe (UTCTime, Maybe (Text, LocalTime))
+jsonDatetimeText = either (const Nothing) Just . directDatetimeRead
+
+-- | A year of four digits, and a month and a day of one or two, separated by
+-- hyphens, that make a date.
+looseYmd :: Text -> Maybe Time.Day
+looseYmd t = case Text.splitOn "-" t of
+  [y, m, d]
+    | Text.length y == 4
+    , all (\x -> not (Text.null x) && Text.all Char.isDigit x) [y, m, d]
+    , Text.length m <= 2
+    , Text.length d <= 2 ->
+        Time.fromGregorianValid (read (Text.unpack y)) (read (Text.unpack m)) (read (Text.unpack d))
+  _ -> Nothing
+
+-- | A clock at the start of a string: hours and minutes, and optionally
+-- seconds with a fraction, each of one or two digits, separated by colons,
+-- that make a time of day; whether it had seconds; and what follows it.
+looseClock :: Text -> Maybe (TimeOfDay, Bool, Text)
+looseClock t = do
+  (h, r1) <- field t
+  r1' <- Text.stripPrefix ":" r1
+  (m, r2) <- field r1'
+  (sec, hasSeconds, rest) <- case Text.stripPrefix ":" r2 of
+    Just r2' -> do
+      (whole, r3) <- field r2'
+      case Text.stripPrefix "." r3 of
+        Just r3' | (frac, r4) <- Text.span Char.isDigit r3', not (Text.null frac) ->
+          Just (fromIntegral whole + read ("0." <> Text.unpack frac), True, r4)
+        _ -> Just (fromIntegral whole, True, r3)
+    Nothing -> Just (0, False, r2)
+  tod <- Time.makeTimeOfDayValid h m sec
+  pure (tod, hasSeconds, rest)
+ where
+  field :: Text -> Maybe (Int, Text)
+  field x = case Text.span Char.isDigit x of
+    (ds, rest) | not (Text.null ds), Text.length ds <= 2 -> Just (read (Text.unpack ds), rest)
+    _ -> Nothing
 
 -- | Format a TimeOfDay as HH:MM:SS
 formatTimeOfDay :: TimeOfDay -> Text

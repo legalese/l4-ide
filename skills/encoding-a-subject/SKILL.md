@@ -76,6 +76,8 @@ Every other module imports it.
 The membership test: **could a witness of ordinary competence testify to this fact, or does answering it require reading the Act?** Only the first kind belongs here.
 "The will was signed at the foot or end" is a fact a witness can testify to; whether that makes the will valid is a rule, and belongs with the section that says so.
 
+A list the source uses in two places (the harm intended and the harm caused) is one type here, with one `BOOLEAN` field for each alternative.
+
 Doing this first matters because two chapters written separately will each invent their own record for the same person or thing, and the difference only surfaces when the modules have to compose — by which time one of them gets rewritten.
 
 ### 5. Encode the rules against those nouns
@@ -88,6 +90,11 @@ The rules that decide whether a reviewer can trust the result:
   One source provision → one recognisable place in the L4, with the source's numbering and an `@ref` citation on every rule.
   If you keep the source as a text file, quote it and put source locators on the `@ref`, so that a script can check the quotation and the citation against the file: [`references/source-locators.md`](references/source-locators.md).
   In inert style, field opening lets an operative atom read as the source's own words (`building`, not `f's building`) (target `unstable`). It is experimental: a `main` target keeps the `f's`, whatever `l4` you run (`main` rejects it, `writing-l4-rules`' `references/dialects.md`, probe 41); see "Field opening" in `writing-l4-rules`' `references/drafting-patterns.md`.
+- **One leaf for each alternative the source lists**, including a list inside one phrase ("threatening, abusive or insulting words or behaviour"), in inert style, with the facts in a record so that a leaf reads as a path (`accused's intent's alarm`).
+  This is the resolution to encode at.
+  The splitting, the record and the path reading were asked for by Meng 2026-12-04; what this skill, the brief template and the reviewer's lens say about shared types, tests and forks is decided by Claude 2026-12-04, pending Meng's review.
+  How to do it, and what it changes, is "Split every list inside a phrase" in `writing-l4-rules`' `references/drafting-patterns.md`; it reads on `main` as well as `unstable`.
+  A name that still contains " or " needs a reason: the source defines the span, or it is a doublet that names one thing.
 - **Vintages are inputs, never merged.** Where the law exists in two versions, use the rule-version (rule-effective-time) mechanism in `writing-l4-rules` (`references/source-patterns/04-dates-and-periods.md`), or take the vintage as an explicit input. A vintage that is silent on something answers with silence — never with a number borrowed from another vintage.
 - **`REFUSE "…"` where the sources do not answer** (target `unstable`) — never `FALSE`, `0` or a plausible default.
   By a run on 2026-11-27, `main` builds 98, 99, 102 and 108 have no `REFUSE`, and builds 109 and 112 read it.
@@ -116,6 +123,7 @@ The rules that decide whether a reviewer can trust the result:
 
 Write a tests module whose expected values come **from the source**: worked examples the source or the regulator prints, scenarios on both sides of every threshold and every date edge, one per route through each schedule, and — for a law with vintages — the same scenario asserted against each vintage.
 
+- **Each leaf is tested for the difference it makes.** In an "or" list, each member alone gives yes and none gives no; in an "and" list, all give yes and each one missing gives no; the answers swap under a negation. Where two lists share a type, keep the member of the same name false in the other list. The full recipe is in "Split every list inside a phrase".
 - **A failing assertion is a finding.** Never edit an expected value until it matches what the code computed. If the source and the encoding disagree, one of them is wrong, and which one is the interesting question.
 - **Some tests are meant to fail.** When you transcribe a table of expectations that the law as enacted does not meet (a draft's test cases run against the final text), keep those in their own file, say how many are expected to fail, and count them. That file doubles as proof your harness can fail.
 - Test count is not a quality measure. In the comparison above, assertion counts ran from 149 to 871, and the encoding with the most was the one that departed from the source.
@@ -164,6 +172,7 @@ A reviewer reads this first. It carries:
 2. **The coverage table** from step 3, with no row left `deferred` (or with the reason if some are).
 3. **The fork register**: every ambiguity you met — the readings you saw, the one you took, and why, with the text that licenses each reading.[^judgment-calls]
    A fork resolved by a court or the regulator says who settled it. "No ambiguities found" is a claim a reviewer will not believe; if you found none, say where you looked.
+   Splitting a list opens forks that a long name hides: whether a list used twice must match (the harm caused being one of those intended), whether separate lists may be satisfied by different acts, and whether a noun is implied by its qualities. Register each.
 4. **An answer table** where the subject has one — the fee for each service in each vintage, the threshold for each grade — with the provision cited per cell.
 5. **What `check.sh` prints**, main columns included, and the main build it compared with, and which failing assertions are expected, and why.
    Also the **target** the encoding was written for, `main` or `unstable`.
@@ -197,6 +206,7 @@ Each of these is a way for an encoding to look finished and not be:
 | one 2,000-line module nobody can review against the source       | split along the source's structure (step 5)              |
 | a home-made `Unresolved` value instead of `REFUSE` / `MAYBE`     | step 5, and `writing-l4-rules`' page 11                  |
 | a number from the amended text answering for the original        | vintages as inputs (step 5)                              |
+| a list of alternatives hidden inside one name                    | one leaf for each alternative (step 5)                   |
 | tests that restate the code, so they cannot fail                 | tests from the source; the independent pass (steps 6, 8) |
 | an expected value edited until the test passed                   | a failing assertion is a finding (step 6)                |
 | "all green" over a run with failed or refused assertions         | `check.sh`, not the exit code (step 7)                   |

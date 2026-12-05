@@ -261,7 +261,9 @@ Two flags are specific to this side:
   one rule is refused rather than concatenated; the refusal names the candidates.
 - `--deadline-unit=days|refuse` is the `DeadlineUnitPolicy` knob. `days` (the
   default) reads a bare `WITHIN 30` as `P30D` and records `P-DEADLINE-UNIT`;
-  `refuse` emits no timer at all and records `P-DEADLINE`.
+  `refuse` emits no timer at all and records `P-DEADLINE`. A calendar period
+  (`WITHIN 2 days`, with `IMPORT periods`) carries its own unit, so the policy
+  does not apply to it; see `doc/exports/dmn-bpmn.md`.
 
 Each fixture produces two goldens under `expected/`:
 

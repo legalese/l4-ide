@@ -1,0 +1,105 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+period-deadline.l4:62:1-63:33:
+  WITHIN takes a calendar period here, which counts calendar days, but this trace does not start at a date: this obligation's clock read 0 when it was entered. Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates, or write the edge as a number of the trace's units.
+period-deadline.l4:67:1-69:33:
+  WITHIN takes a calendar period here, which counts calendar days, but this trace does not start at a date: this obligation's clock read 9 when it was entered. Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates, or write the edge as a number of the trace's units.
+period-deadline.l4:74:1-75:47:
+  FULFILLED
+period-deadline.l4:81:1-82:46:
+  FULFILLED
+period-deadline.l4:84:1-85:46:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      deliver
+    at
+      2026-06-05, Friday
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      2026-06-04, Thursday
+period-deadline.l4:88:1-89:47:
+  FULFILLED
+period-deadline.l4:91:1-92:47:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      deliver
+    at
+      2026-06-16, Tuesday
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      2026-06-15, Monday
+period-deadline.l4:95:1-96:47:
+  FULFILLED
+period-deadline.l4:98:1-99:47:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      deliver
+    at
+      2026-06-23, Tuesday
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      2026-06-22, Monday
+period-deadline.l4:103:1-105:46:
+  FULFILLED
+period-deadline.l4:107:1-109:46:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay OF 100
+    at
+      2026-07-11, Saturday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-07-10, Friday
+period-deadline.l4:114:1-115:47:
+  FULFILLED
+period-deadline.l4:117:1-118:47:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      deliver
+    at
+      2026-02-15, Sunday
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      2026-02-14, Saturday
+period-deadline.l4:122:1-124:46:
+  FULFILLED
+period-deadline.l4:126:1-128:46:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay OF 100
+    at
+      2027-06-12, Saturday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2027-06-11, Friday

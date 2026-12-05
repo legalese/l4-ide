@@ -25,7 +25,7 @@ import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
-import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyAssertionOutcome, prettyEvalException, prettyReductionOutcome, undeterminedJson)
+import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, prettyAssertionOutcome, prettyEvalException, prettyReductionOutcome, undeterminedJson)
 import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), UserEvalException (..), stopsTheRun)
 import L4.Print (termNeedText)
 import L4.Parser.SrcSpan (prettySrcRange, prettySrcRangeM)
@@ -74,6 +74,9 @@ runCmd opts = do
   (errs, diags, (mTc, mEval)) <- runOneshotWithDiagnostics evalConfig opts.runFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
+    -- The export check's warnings, as @l4 check@ prints them, so an author who
+    -- only runs a file sees them too.
+    _     <- Shake.use Rules.ExportCheck uri
     mtc   <- Shake.use Rules.SuccessfulTypeCheck uri
     meval <- Shake.use Rules.EvaluateLazy uri
     pure (mtc, meval)
@@ -203,7 +206,7 @@ evalDirectiveFailsRun r = case r.result of
 ----------------------------------------------------------------------------
 
 evalResultToJson :: EvalDirectiveResult -> Aeson.Value
-evalResultToJson MkEvalDirectiveResult{range = mRange, result, trace = _, notes = ns} =
+evalResultToJson MkEvalDirectiveResult{range = mRange, result, trace = mTrace, notes = ns0, presumed} =
   Aeson.object $
     [ Key.fromString "range" Aeson..= fmap prettySrcRange mRange
     , Key.fromString "kind"  Aeson..= kindText
@@ -215,6 +218,9 @@ evalResultToJson MkEvalDirectiveResult{range = mRange, result, trace = _, notes 
     -- the silent nullity R-X6 forbids (adversarial pass of 2026-09-16, G1).
     <> [ Key.fromString "notes" Aeson..= ns | not (null ns) ]
   where
+    -- and each TYPICALLY default the run took (W11): a consumer that read only
+    -- "value" would be handed an answer that rests on a presumption, unsaid
+    ns = ns0 <> defaultNotes mTrace presumed
     (kindText, valueJson, errorField) = case result of
       Assertion Holds         -> ("assertion" :: Text, Aeson.Bool True, [])
       Assertion Fails         -> ("assertion", Aeson.Bool False, [])

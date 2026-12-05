@@ -9,8 +9,14 @@ carrying no exported decision. `not-ok/` holds eight sources that `l4 export cat
 **refuses**, each because emitting it would have made the Catala say something
 other than the L4 says; `tests-cli` pins the refusals.
 
-Every golden here has been run through the real toolchain (catala 1.2.1). The
-repeatable way to do that is the R9 harness, which finds the toolchain on PATH,
+The goldens have been run through the real toolchain: the 12 of the branch that first made the check, on 2026-10-30, with Catala 1.3.0 and with Catala built from upstream commit `fdf4ccd5`, which reports itself as 1.2.1 and which 1.3.0 contains, and all 15 of 2026-12-02 with Catala 1.3.0 in CI (GitHub Actions run 46857485172: 529 tests passed).
+The CI job `catala-validate` checks them whenever a change touches them.
+It is not the 1.2.1 release.
+On the release, `clerk test` failed 41 of the 83 tests of those 12 goldens (run 41010257517), because the release prints JSON numbers as decimals (`0.25`) where the goldens' `catala-test-cli` blocks hold exact fractions (`"1/4"`), and it crashes on a result that holds an enumerated value.
+`doc/exports/catala.md`, "Which Catala to check it with", has the install route and the numbers.
+The remarks in these sources and in `jl4-core/src/L4/Catala/` about what Catala accepts or refuses (module names, lines that start with `>`, fieldless structures, scope calls outside a scope) give the same result on the 1.2.1 release as on that commit, checked 2026-10-30, though the wording of the fieldless-structure error differs.
+The remarks about JSON output in `jl4/app/L4/Cli/Catala.hs` are the ones that differ.
+The repeatable way to run them through it is the R9 harness, which finds the toolchain on PATH,
 in `CATALA_EXE`/`CLERK_EXE`, or in an opam switch, and skips with one line when
 it finds none:
 
@@ -32,6 +38,15 @@ eight inputs per realisable combination of the ladder's leaf conditions (`a OR b
 languages agree on those points — the middle tier of the OpenFisca doc's
 three-tier claim ladder (golden / executed round-trip / law-validated), never
 the third.
+
+A generated test scope declares no inputs, so it cannot call a decision that
+reads a section `GIVEN` or an `ASSUME`. For those, a hand-written file of the
+same name under `tests/` is appended to the staged copy of the golden before
+anything runs (`tests/defaults.catala_en` pins the `context` default of the
+section `GIVEN` in `defaults.l4`, omitted and supplied; the `ASSUME` there is a
+plain `input`, which every scope supplies). It is never written into
+a golden, and its expected values are worked out from the source and said so,
+not computed by L4's evaluator.
 
 | file           | what it exercises                                                                                                                       |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |

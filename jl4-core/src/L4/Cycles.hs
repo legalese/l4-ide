@@ -1379,7 +1379,7 @@ mulF _ _ = Unbounded
 --     It proves the recursion ends on a finite value. A list a cycle builds
 --     from itself (@ones MEANS 1 FOLLOWED BY ones@) is not one, and that
 --     cycle is reported on its own.
---     'L4.Dmn.Analysis' keeps its own, narrower TERMINATES check (a tail
+--     'L4.Safety' keeps its own, narrower TERMINATES check (a tail
 --     bound by @FOLLOWED BY@, on self-recursion), which decides what the DMN
 --     export will lower; this one decides only what is reported.
 --   * countdown: some parameter position where every call passes the
@@ -2114,7 +2114,7 @@ decideName (MkDecide _ _ (MkAppForm _ n _ _) _) = n
 
 -- | A definition's body with the type checker's prefix applications of the
 -- builtin operators turned back into 'Minus', 'Gt' and the rest
--- ('carameliseExpr'), as 'L4.Dmn.Analysis' reads it: the countdown check
+-- ('carameliseExpr'), as 'L4.Safety' reads it: the countdown check
 -- matches those forms.
 bodyOf :: Decide Resolved -> Expr Resolved
 bodyOf (MkDecide _ _ _ b) = b

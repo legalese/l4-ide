@@ -1,0 +1,10 @@
+-- A DATE as an input. `l4 batch` reads it with JSONDECODE, which refuses a
+-- date with a time after it, as TODATE does and as it did before main was
+-- merged into unstable; main read the date written.
+
+@export default The day itself
+GIVEN d IS A DATE
+GIVETH A DATE
+`day` MEANS d
+
+#EVAL `day` (DATE_FROM_DMY 31 1 2026)
