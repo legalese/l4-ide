@@ -100,10 +100,11 @@ A rule that needs the zone has to take it from the DATETIME while it is still in
 `Datetime "2026-07-01T23:00:00-05:00[America/Chicago]" "Asia/Tokyo"` is 23:00 in Tokyo, and `Datetime "2026-07-02T04:00:00Z" "Asia/Tokyo"` in a document with no `TIMEZONE IS` line is 04:00 in Tokyo.
 
 A request to a deployed function does not always read a DATETIME in its body by the rule on this page.
-A request that holds `{}` anywhere or `null` inside a record or list, a function with a DEONTIC result, and a function whose module did not precompile convert a DATETIME input with `TODATETIME`, so they read everything on this page, a bracketed zone name included.
-Any other request reads it with a reader of the service's own, which takes `Z`, and a zone name after a space such as `"2026-07-01 23:00:00 America/Chicago"`, a bare local time that this page refuses.
-That reader does not read an offset or a bracketed zone name.
-It reads a time with no zone at all as UTC, which this page refuses, and it drops a fraction of a second, which this page keeps.
+A request that holds `{}` anywhere or `null` inside a record or list, and a function whose module did not precompile, convert a DATETIME input with `TODATETIME`, so they read everything on this page, a bracketed zone name included.
+Any other request reads it with a reader of the service's own, which reads everything on this page and more.
+It reads a date and a time followed by nothing, `Z` or `UTC`, with or without seconds, as UTC, so a time with no zone at all, which this page refuses, is read as UTC.
+It reads a time with seconds followed by a space and the name of a zone, such as `"2026-07-01 23:00:00 America/Chicago"`, a bare local time that this page refuses, as that local time in that zone.
+Every request's inputs are checked with that reader before the request goes either way, so text it does not read is refused on both.
 Everything above this paragraph is the rule of `Datetime`, `TODATETIME` and `JSONDECODE`.
 
 ## Reading a DATETIME
