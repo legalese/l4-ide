@@ -1,0 +1,28 @@
+IMPORT prelude
+
+-- Before any member of an EVERY has acted, the evaluator has not looked at
+-- their fields: the tick that lapses them names each as `Tenant OF …`.
+
+DECLARE Actor IS ONE OF
+    Landlord HAS name IS A STRING
+    Tenant   HAS name IS A STRING
+
+DECLARE Action IS ONE OF
+    Sign    HAS signer IS AN Actor
+    Deliver HAS who    IS AN Actor
+
+theLandlord MEANS Landlord OF "Ms Ng"
+alice       MEANS Tenant OF "Alice"
+bob         MEANS Tenant OF "Bob"
+tenants     MEANS LIST alice, bob
+
+GIVETH A DEONTIC Actor Action
+`the tenancy` MEANS
+    EVERY Tenant t IN tenants
+        MUST   Sign t
+        WITHIN 14
+        ONCE   ALL HAVE
+        HENCE  (PARTY theLandlord MUST Deliver theLandlord WITHIN 5)
+        LEST   BREACH
+
+#TRACE `the tenancy` AT 0 WITH

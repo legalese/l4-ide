@@ -101,6 +101,9 @@ module L4.Lts.Explore
   , StateNode (..)
   , Transition (..)
   , EdgeKind (..)
+  , EdgeInfo (..)
+  , Lapse (..)
+  , lapseOfKey
   , LedgerCell (..)
   , Keep (..)
   , Coverage (..)
@@ -162,9 +165,10 @@ import L4.EvaluateLazy
   , prettyEvalException
   , prettyReductionOutcome
   )
-import L4.EvaluateLazy.DeonticStep (NormKey (..))
+import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..), isLimitStop)
-import L4.Lts.Marking (Bearer (..), Countdown (..), LiveNorm (..), RawObligation (..), liveObligations, renderLive)
+import L4.Lts.List (partyText)
+import L4.Lts.Marking (Bearer (..), Blame (..), BlameEntry (..), Countdown (..), LiveNorm (..), RawObligation (..), blameOf, liveObligations, modalWord, renderLive)
 import L4.Lts.WhatIf
 import L4.Print (prettyLayout)
 import L4.Syntax
@@ -361,6 +365,9 @@ data Graph = MkGraph
     -- ^ the event each act or tick edge was first taken by, with its
     -- instant, keyed as the edge is: a step's counterexample is the path to
     -- its source and then this event ("L4.Lts.Explore.Check")
+  , gEdgeInfo    :: !(Map (Int, Text, Int) EdgeInfo)
+    -- ^ whose move each act or tick edge is, keyed as the edge is; the
+    -- terminal self-loops have none ('graphJson')
   , gKept        :: !(Map Text Bool)
     -- ^ every cell the state keeps, in every ledger: 'True' for its whole
     -- history, 'False' for its latest entry. A cell not here was dropped
@@ -389,6 +396,11 @@ data StateNode = MkStateNode
     -- ^ the clock of the position that first reached it; under the region
     -- scheme not part of the state
   , snTerminal :: !Bool
+  , snBlame    :: !(Maybe [Text])
+    -- ^ 'Nothing' unless the residual is breached; then the parties its breach
+    -- names, in the order it lists them (none, for a bare @LEST BREACH@). The
+    -- key holds the residual's text, which prints the same entries, so the
+    -- merged positions agree on it
   }
 
 data Transition = MkTransition
@@ -401,6 +413,112 @@ data Transition = MkTransition
 
 data EdgeKind = EdgeAct | EdgeTick | EdgeTerminal
   deriving stock (Eq, Ord, Show)
+
+-- | What an act or a tick edge is, beside its label (which stays the edge's
+-- identity). Read from the machine's own record of the event the edge is (the
+-- steps the hypothetical caused, 'ocSteps'), never from the label's text and
+-- never from the source state's obligations: a tick lapses what the machine
+-- expires at its stamp, which includes a cure that a lapse arms and that then
+-- lapses within the same tick. No instant is here but a tick's deadline,
+-- which the label also prints: the clock is not part of a state, so an
+-- instant of an edge is the one of the position that first took it.
+data EdgeInfo
+  = ActInfo
+      { eiParty  :: !Text
+      , eiAct    :: !Text
+        -- ^ spelled as the label spells it, so the label is @PARTY party DOES act@
+      , eiModals :: ![DeonticModal]
+        -- ^ the obligations the act matched, once each: the machine logs a
+        -- 'Matched' step for each, and an act before a window opens is not
+        -- one. One act can be a @MUST@'s and a @SHANT@'s at once. An edge
+        -- reached at several instants says the union
+      , eiLapsed :: ![Lapse]
+        -- ^ what the act's own event expired, when it came after a deadline
+        -- and so revealed the lapse; empty for an act in time
+      }
+  | TickInfo
+      { eiDeadline :: !Rational
+        -- ^ the deadline the tick is named for, as its label prints it
+      , eiFirst    :: !Bool
+        -- ^ the earliest deadline among the ticks the explorer took from the
+        -- state, in the visit that took this one
+      , eiWhose    :: ![Lapse]
+        -- ^ every obligation the machine expired at the tick, earliest
+        -- deadline first
+      }
+  deriving stock (Eq, Show)
+
+-- | One obligation that lapses at an event.
+data Lapse = MkLapse
+  { lpParty     :: !(Maybe Text)
+    -- ^ the party as the machine had it at the expiry, as @l4 lts --json@
+    -- writes it: its rendered name, else its ledger key with heap references
+    -- elided; 'Nothing' when the machine had not looked at it
+  , lpAsWritten :: !(Maybe Text)
+    -- ^ only when 'lpParty' is 'Nothing': the party as the contract writes it,
+    -- which is not a resolved party
+  , lpKnown     :: !Bool
+    -- ^ the machine had the party's name: 'False' for a ledger key with
+    -- elisions, for a party only as written, and for none
+  , lpModal     :: !DeonticModal
+  , lpAction    :: !Text
+    -- ^ the action pattern as written (a variable an @EVERY@ binds stays a
+    -- variable)
+  , lpRank      :: !Int
+    -- ^ 0 for the earliest deadline among the duties this event lapses, 1 for
+    -- the next distinct one, and so on; duties with one deadline share a
+    -- rank. Which deadline comes first is in the state's key, an instant is
+    -- not, so this is the order of the lapses without an instant
+  }
+  deriving stock (Eq, Ord, Show)
+
+-- | A lapse, from the norm the machine logged expiring and its rank.
+lapseOfKey :: Int -> NormKey -> Lapse
+lapseOfKey rank k = MkLapse
+  { lpParty = party
+  , lpAsWritten = if isNothing party then k.nkBearerSource else Nothing
+  , lpKnown = isJust k.nkBearerName
+  , lpModal = k.nkModal
+  , lpAction = fromMaybe "" k.nkAction
+  , lpRank = rank
+  }
+  where party = partyText k.nkBearerName k.nkBearer
+
+-- | The duties a tick lapses: the norms the machine logged an 'Expired' step
+-- for, each once, ranked by the deadline it missed.
+lapsesOf :: [DeonticStep] -> [Lapse]
+lapsesOf steps = [ lapseOfKey (Map.findWithDefault 0 dl ranks) k | (dl, k) <- sortOn fst expired ]
+  where
+    expired = foldl' (\ acc x -> if x `elem` acc then acc else acc <> [x]) []
+      [ (dl, k) | s <- steps, Expired _ dl <- [s.dsOutcome], Just k <- [s.dsNorm] ]
+    ranks = Map.fromList (zip (nubOrd (sort (map fst expired))) [0 :: Int ..])
+
+-- | The same edge tried twice says what both said, once: an act's modals are
+-- the union and its lapses are those of the first try that lapsed anything, a
+-- tick keeps the first visit's.
+mergeInfo :: EdgeInfo -> EdgeInfo -> EdgeInfo
+mergeInfo (ActInfo p a ms ls) (ActInfo _ _ ms' ls') = ActInfo p a (sort (nubOrd (ms <> ms'))) (if null ls then ls' else ls)
+mergeInfo old _                              = old
+
+-- | The edge a candidate's try is, when it is an act or a tick of the shape
+-- the explorer builds ('Nothing' otherwise, and 'graphJson' then says nothing
+-- of the edge). @firstDeadline@ is the earliest deadline the visit offered a
+-- tick for.
+edgeInfoOf :: Maybe Rational -> Candidate -> Hypothetical -> [DeonticStep] -> Maybe EdgeInfo
+edgeInfoOf firstDeadline cand = \ hyp steps -> case hyp of
+  Act p a _ | ActBy _ <- cand.cdKind ->
+    Just (ActInfo (prettyLayout p) (prettyLayout a)
+      (sort (nubOrd [ k.nkModal | s <- steps, Matched _ <- [s.dsOutcome], Just k <- [s.dsNorm] ]))
+      (lapsesOf steps))
+  Tick _ | TickPast d _ <- cand.cdKind -> Just (TickInfo d (Just d == firstDeadline) (lapsesOf steps))
+  _ -> Nothing
+
+-- | The parties a breached position's breach names; 'Nothing' for a position
+-- that is not breached.
+blamedBy :: Position -> Maybe [Text]
+blamedBy pos = case pos.posResidual of
+  Just (ValBreached r) -> Just [ p | e <- (blameOf r).blNamed, Just p <- [e.beParty] ]
+  _                    -> Nothing
 
 -- | One cell of one ledger, as the state keeps it.
 data LedgerCell = MkLedgerCell
@@ -801,7 +919,7 @@ waitingLines withTimes pos dues opens = sort (carried <> unread)
     own = length (maybe [] liveObligations pos.posResidual)
     carried =
       [ Text.unwords (catMaybes
-          [ Just (bearerWord live.lnBearer), Just (modalWord' live.lnModal), Just live.lnAction
+          [ Just (bearerWord live.lnBearer), Just (modalWord live.lnModal), Just live.lnAction
           , if withTimes then within due else Nothing
           , if withTimes then opening open else Nothing ])
       | (p, due, open) <- zip3 pos.posPending (drop own dues <> repeat Nothing) (drop own opens <> repeat Nothing)
@@ -824,13 +942,6 @@ bearerWord = \ case
   KnownParty t    -> t
   UnforcedParty t -> t
 
-modalWord' :: DeonticModal -> Text
-modalWord' = \ case
-  DMust    -> "MUST"
-  DMay     -> "MAY"
-  DMustNot -> "SHANT"
-  DDo      -> "DO"
-
 firstJust :: [Maybe a] -> Maybe a
 firstJust = listToMaybe . catMaybes
 
@@ -841,7 +952,7 @@ unreadLine :: NormKey -> Text
 unreadLine k = Text.unwords
   [ "(unread)"
   , fromMaybe "(party not yet known)" (firstJust [k.nkBearerName, k.nkBearer, fmap (<> " (as written)") k.nkBearerSource])
-  , modalWord' k.nkModal
+  , modalWord k.nkModal
   , case k.nkSite of
       Just r  -> "(at " <> prettySrcRange r <> ")"
       Nothing -> "(no location)"
@@ -1184,7 +1295,7 @@ regionInstants ex w probe = go Map.empty
           ran <- for now \ t -> do
             r <- probe t
             th <- case r of
-              TriedEdge _ _ _ p -> thresholdsOf ex p
+              TriedEdge _ _ _ p _ -> thresholdsOf ex p
               _                 -> pure []
             pure (t, (r, th))
           go (foldl' (\ m (t, r) -> Map.insert t r m) tried ran)
@@ -1335,8 +1446,9 @@ data Node = MkNode
 
 -- | What one try of one candidate came to.
 data Tried
-  = TriedEdge !Text !EdgeKind !(Expr Resolved) !Position
-    -- ^ taken: the label, the event appended, the position it led to
+  = TriedEdge !Text !EdgeKind !(Expr Resolved) !Position !(Maybe EdgeInfo)
+    -- ^ taken: the label, the event appended, the position it led to, what the
+    -- edge is
   | TriedPassed !Text !(Maybe Rational)
     -- ^ passed over; when the act came before its window opened, the
     -- instant it opens
@@ -1356,6 +1468,7 @@ data Accum = MkAccum
   , acEdgeList   :: ![Transition]
     -- ^ newest first
   , acEdgeEvents :: !(Map (Int, Text, Int) (Expr Resolved))
+  , acEdgeInfo   :: !(Map (Int, Text, Int) EdgeInfo)
   , acQueue      :: !(Seq Node)
   , acPassedAt   :: !(Map Int (Set Text))
     -- ^ per state, the acts some visit passed over; a state is visited again
@@ -1564,6 +1677,7 @@ exploreWith ex = do
               , acEdges = Set.empty
               , acEdgeList = []
               , acEdgeEvents = Map.empty
+              , acEdgeInfo = Map.empty
               , acQueue = Seq.singleton node0
               , acPassedAt = Map.empty
               , acFiredAt = Map.empty
@@ -1641,7 +1755,7 @@ loop ex acc = case acc.acQueue of
             -- visits found: a pass-over counts once per state and act, and
             -- only if no instant of any visit took the act; an untried
             -- candidate and a refusal once per state and reason
-            firedHere = Set.fromList [ l | TriedEdge l _ _ _ <- tried ]
+            firedHere = Set.fromList [ l | TriedEdge l _ _ _ _ <- tried ]
             passedHere = Set.fromList [ l | TriedPassed l _ <- tried ]
             -- once per state and label, whatever the clock of the visit
             untriedHere = Map.map nubOrd (Map.fromListWith (flip (<>)) [ ((node.ndId, l), [why]) | TriedUntried l why <- tried ])
@@ -1665,7 +1779,7 @@ loop ex acc = case acc.acQueue of
       TriedRefused {} -> True
       _               -> False
     -- the one self-loop of §4.6, and the mark on the state
-    terminal node a = (addEdge a Nothing (MkTransition node.ndId "terminal" node.ndId EdgeTerminal))
+    terminal node a = (addEdge a Nothing Nothing (MkTransition node.ndId "terminal" node.ndId EdgeTerminal))
       { acNodes = map (\ s -> if s.snId == node.ndId then s {snTerminal = True} else s) a.acNodes }
 
 refusalKey :: Refusal -> (Text, Text, Maybe Text, Text)
@@ -1679,11 +1793,11 @@ mergeRefusal rs r = case break ((== refusalKey r) . refusalKey) rs of
 -- | Fold one try into the graph.
 record :: Explorer -> Node -> Accum -> Tried -> IO Accum
 record ex node acc = \ case
-  TriedEdge label kind event pos' -> do
+  TriedEdge label kind event pos' info -> do
     (key, notes) <- stateKey ex pos'
     case Map.lookup key acc.acSeen of
       Just j -> do
-        let acc1 = addEdge (noteKey notes acc) (Just event) (MkTransition node.ndId label j kind)
+        let acc1 = addEdge (noteKey notes acc) (Just event) info (MkTransition node.ndId label j kind)
             earlier = maybe False (pos'.posClock <) (Map.lookup j acc.acBest)
         pure if not earlier then acc1
           else if node.ndDepth + 1 < ex.exOptions.eoMaxDepth
@@ -1707,20 +1821,23 @@ record ex node acc = \ case
               , acNodes = stateNode j (node.ndDepth + 1) events key pos' : acc.acNodes
               , acNext = j + 1
               , acQueue = acc.acQueue :|> new
-              }) (Just event) (MkTransition node.ndId label j kind)
+              }) (Just event) info (MkTransition node.ndId label j kind)
   TriedStats st -> pure acc {acInstants = acc.acInstants <> st}
   _ -> pure acc
 
 -- | An edge, once; the event it was first taken by is kept beside it.
-addEdge :: Accum -> Maybe (Expr Resolved) -> Transition -> Accum
-addEdge acc mevent t
-  | Set.member k acc.acEdges = acc
+addEdge :: Accum -> Maybe (Expr Resolved) -> Maybe EdgeInfo -> Transition -> Accum
+addEdge acc mevent minfo t
+  | Set.member k acc.acEdges = acc {acEdgeInfo = info}
   | otherwise = acc
       { acEdges = Set.insert k acc.acEdges
       , acEdgeList = t : acc.acEdgeList
       , acEdgeEvents = maybe acc.acEdgeEvents (\ e -> Map.insert k e acc.acEdgeEvents) mevent
+      , acEdgeInfo = info
       }
-  where k = (t.tnFrom, t.tnLabel, t.tnTo)
+  where
+    k = (t.tnFrom, t.tnLabel, t.tnTo)
+    info = maybe acc.acEdgeInfo (\ i -> Map.insertWith (\ new old -> mergeInfo old new) k i acc.acEdgeInfo) minfo
 
 noteKey :: KeyNotes -> Accum -> Accum
 noteKey n acc = acc
@@ -1741,6 +1858,7 @@ stateNode i depth events key pos = MkStateNode
   , snLedger = key.skLedger
   , snClock = pos.posClock
   , snTerminal = False
+  , snBlame = blamedBy pos
   }
 
 finish :: Explorer -> Accum -> Graph
@@ -1749,6 +1867,7 @@ finish ex acc = MkGraph
   , gStates = reverse acc.acNodes
   , gTransitions = reverse acc.acEdgeList
   , gEdgeEvents = acc.acEdgeEvents
+  , gEdgeInfo = acc.acEdgeInfo
   , gKept = Map.map (|| ex.exSites.rsTimeScoped) ex.exSites.rsCells
   , gCoverage = MkCoverage
       { cvStates = Map.size acc.acSeen
@@ -1814,6 +1933,9 @@ expand ex node = do
   let lives :: [(LiveNorm, (RawObligation NF, Maybe (Either Text Rational)))]
       lives = [ (renderLive pos.posContext raw, (raw, due)) | (raw, due) <- deadlines ]
       known = nubOrd [ d | (_, Just (Right d)) <- deadlines ]
+      -- every deadline this visit offers a tick for, for the tick that is first
+      -- (a deadline the exploration could not read has none: 'NoTick')
+      offeredTicks = [ d | MkCandidate {cdKind = TickPast d _} <- cands ]
       -- the stamp that reveals deadline d: one unit past it, or, on a grid,
       -- the next point of the grid past it
       -- (never earlier than the clock: a deadline the clock has already passed
@@ -1832,7 +1954,7 @@ expand ex node = do
             -- what a breach leaves standing is carried to the position it leads to
             (Right hyp, Just pos') | isJust pos'.posResidual -> do
               carried <- carryBreach ex.exClosed pos pos'
-              pure (TriedEdge label kind (hypotheticalExpr hyp) carried)
+              pure (TriedEdge label kind (hypotheticalExpr hyp) carried (edgeInfoOf (listToMaybe (sort offeredTicks)) cand hyp outcome.ocSteps))
             _ -> pure (TriedUntried label "the replay produced no position")
       -- a tick, and the instants a lapse it reveals arms (see 'tickRecord')
       tick label d cand = case cand.cdHypothetical of
@@ -1840,7 +1962,7 @@ expand ex node = do
         Right (Tick t) -> do
           r <- run label EdgeTick cand
           armed <- case r of
-            TriedEdge _ _ _ pos' | Regions <- ex.exOptions.eoTime -> tickRecord label d t pos'
+            TriedEdge _ _ _ pos' _ | Regions <- ex.exOptions.eoTime -> tickRecord label d t pos'
             _ -> pure []
           pure ([r], armed)
         _ -> (\ r -> ([r], [])) <$> run label EdgeTick cand
@@ -2198,6 +2320,8 @@ graphJson g = Aeson.object
       , "residual" .= s.snResidual
       , "ledger" .= map cellJson s.snLedger
       , "terminal" .= s.snTerminal
+      , "breached" .= isJust s.snBlame
+      , "breach" .= fromMaybe [] s.snBlame
       ]
     cellJson c = Aeson.object
       [ "ledger" .= c.lcLedger
@@ -2205,12 +2329,23 @@ graphJson g = Aeson.object
       , "kept" .= (case c.lcKeep of KeptAll -> "all" :: Text; KeptLatest -> "latest")
       , "values" .= c.lcValues
       ]
-    transitionJson t = Aeson.object
+    transitionJson t = Aeson.object $
       [ "from" .= t.tnFrom
       , "to" .= t.tnTo
       , "label" .= t.tnLabel
       , "kind" .= (case t.tnKind of EdgeAct -> "act" :: Text; EdgeTick -> "tick"; EdgeTerminal -> "terminal")
-      ]
+      ] <> infoFields t
+    infoFields t = case Map.lookup (t.tnFrom, t.tnLabel, t.tnTo) g.gEdgeInfo of
+      Just (ActInfo p a ms ls) -> [ "party" .= p, "act" .= a, "modals" .= map modalWord ms ] <> [ "whose" .= map lapseJson ls | not (null ls) ]
+      Just (TickInfo d f ws) ->
+        [ "deadline" .= (fromRational d :: Double)
+        , "first" .= f
+        , "whose" .= map lapseJson ws
+        ]
+      Nothing -> []
+    lapseJson w = Aeson.object $
+      [ "party" .= w.lpParty, "modal" .= modalWord w.lpModal, "action" .= w.lpAction, "known" .= w.lpKnown, "rank" .= w.lpRank ]
+      <> [ "partyAsWritten" .= a | Just a <- [w.lpAsWritten] ]
 
 coverageJson :: Coverage -> Aeson.Value
 coverageJson cv = Aeson.object

@@ -82,6 +82,7 @@ module L4.Lts.Marking
   , Progress (..)
   , thresholdMet
   , blameOf
+  , modalWord
     -- * The raw walk
   , RawObligation (..)
   , liveObligations
@@ -528,7 +529,7 @@ placementText :: NormPlacement -> Text
 placementText = \ case
   Created {crSource} -> "created, not entered: " <> crSource
   InEffect n -> Text.unwords $
-    [ "in effect:", bearerText n.lnBearer, modalText n.lnModal, n.lnAction ]
+    [ "in effect:", bearerText n.lnBearer, modalWord n.lnModal, n.lnAction ]
     <> opensText n.lnOpens
     <> dueText n.lnDue
     <> maybe [] (\ m -> ["(member of " <> familyText m <> ")"]) n.lnMember
@@ -543,11 +544,6 @@ placementText = \ case
     bearerText = \ case
       KnownParty t    -> t
       UnforcedParty t -> t
-    modalText = \ case
-      DMust    -> "MUST"
-      DMay     -> "MAY"
-      DMustNot -> "SHANT"
-      DDo      -> "DO"
     -- the window as the residual prints it: AFTER n WITHIN d
     opensText = \ case
       NoOpening             -> []
@@ -582,3 +578,11 @@ placementText = \ case
       , (\ d -> "due " <> prettyRatio d) <$> e.beDeadline
       , ("because " <>) <$> e.beReason
       ]
+
+-- | A modal as the source spells it (@SHANT@ for @MUST NOT@).
+modalWord :: DeonticModal -> Text
+modalWord = \ case
+  DMust    -> "MUST"
+  DMay     -> "MAY"
+  DMustNot -> "SHANT"
+  DDo      -> "DO"
