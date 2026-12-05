@@ -114,7 +114,7 @@ So on the same day the two forms agree: `` `next business day on or after` `week
 A day number with a fraction is rounded down to its day, so an event at noon is read as its day; a time of day placed in hours is not a date, and is not caught.
 
 The two forms share a name, so the checker chooses between them by the type of the argument, and it will not guess.
-A date written without brackets (`Date 31 10 2026` where `(Date 31 10 2026)` is meant) leaves the choice open, and so does a function of your own whose input is declared with no type (`GIVEN x`) when its body calls one of these overloaded functions on that input; the check then stops with an `ambiguous identifier` error.
+A date written without brackets (`Date 31 10 2026` where `(Date 31 10 2026)` is meant) leaves the choice open, and so can a function of your own whose input is declared with no type (`GIVEN x`) when its body calls one of these overloaded functions on that input; the check then stops with an `ambiguous identifier` error.
 Bracket the date, and give every input a type (`GIVEN x IS A DATE`).
 
 **The day-number form is a stopgap.**

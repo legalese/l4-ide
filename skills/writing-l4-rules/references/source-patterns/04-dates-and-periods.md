@@ -807,7 +807,7 @@ DATE OF 30, 12, 2026
 ```
 
 _(Checked with `l4 run` on a copy of this block: on 2 December 2026 against the draft of the
-`calendar` library of that day, and on 5 December 2026 with this library's file on
+`calendar` library of that day, and on 5 December 2026 with this tree's `jl4-core/libraries` folder as
 `JL4_LIBRARY_PATH`. Both times exit 0, the `#EVAL` gives `DATE OF 30, 12, 2026`, and both
 assertions are satisfied.)_
 
