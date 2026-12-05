@@ -62,7 +62,7 @@ GIVETH AN EITHER STRING (LIST OF (EITHER STRING NUMBER))
 
 #ASSERT `read back a list` (LIST (LEFT "missing document"), (RIGHT 250)) EQUALS RIGHT (LIST (LEFT "missing document"), (RIGHT 250))
 
--- the old form, the value without its array, is refused, naming the type
+-- the old form, the value without its array, is refused, naming the form
 GIVEN s IS A STRING
 GIVETH AN EITHER STRING (EITHER STRING NUMBER)
 `read an EITHER` s MEANS JSONDECODE s

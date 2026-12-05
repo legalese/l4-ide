@@ -32,6 +32,9 @@
       content="https://legalese.com/opengraph/ai-is-eating-law-v2.jpg"
     />
     <link rel="icon" href="%sveltekit.assets%/favicon.ico" />
+    <!-- The editor installs as an app; src/service-worker.ts keeps it working offline -->
+    <link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+    <meta name="theme-color" content="#fafaf9" />
     <!-- Starts the language server (WASM) download with the page, behind the editor's own code; hooks.server.ts fills in the URL -->
     <link
       rel="preload"

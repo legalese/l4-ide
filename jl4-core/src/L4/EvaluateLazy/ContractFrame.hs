@@ -157,6 +157,26 @@ data ContractFrame
   -- ('L4.EvaluateLazy.Machine.operandHandoff'), because a compound's value
   -- holds its operands as expressions and a value one of them evaluates to
   -- is not reached by rebinding the compound.
+  | ContractPeriod PeriodLastDay
+  -- ^ Time Units U1: a calendar period after @WITHIN@ or @AFTER@, on a
+  -- dated trace. Its counting function has been applied to the day the edge
+  -- counts from, and its last day, a DATE, has just been forced. The edge
+  -- the period came from is pushed again and handed the period as the
+  -- number of days from the edge's origin to that last day, so the edge's
+  -- own arithmetic puts the instant on the last day's serial, and the edge
+  -- stays an offset (a period is not an @AFTER@ date or a @BEFORE@ date).
+  deriving stock Show
+
+-- | A calendar period's last day is being worked out ('ContractPeriod').
+data PeriodLastDay = PeriodLastDay
+  { resume :: ContractFrame
+    -- ^ the edge to go on with: the 'Contract4o' or 'Contract5' that met
+    -- the period
+  , base :: Rational
+    -- ^ the instant that edge counts from: the @AFTER@'s anchor or the
+    -- clock, the @WITHIN@'s origin or the clock. The period is counted from
+    -- the day it falls on.
+  }
   deriving stock Show
 
 -- | The window's opening edge as the act frames carry it (EVERY-EACH-QUANTIFIER-SPEC

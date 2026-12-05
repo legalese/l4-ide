@@ -21,6 +21,7 @@ import L4.Export (ExportedFunction (..))
 import qualified L4.Export as Export
 import qualified L4.Export.Document as Doc
 import qualified L4.Export.Render as Render
+import qualified L4.Export.Shape as Shape
 import qualified L4.JsonSchema as JsonSchema
 import qualified L4.Nlg as Nlg
 import L4.DirectiveFilter (filterIdeDirectives)
@@ -117,12 +118,6 @@ main = do
   nlgFailsFiles <- sort <$> globDir1 (compile "not-ok/nlg/**/*.l4") examplesRoot
   semanticTokenFiles <- sort <$> globDir1 (compile "lsp/semantic-tokens/**/*.l4") examplesRoot
   hoverFiles <- sort <$> globDir1 (compile "lsp/hover/**/*.l4") examplesRoot
-  -- Top-level not-ok/ fixtures, missed by the not-ok/tc and not-ok/nlg globs.
-  -- The export-*.l4 files typecheck fine but assert (via their schema golden)
-  -- that an @export in an unsupported position yields no default export.
-  -- (empty.l4 used to live here while warnings still failed typecheck; now
-  -- that only SError blocks 'SuccessfulTypeCheck', it lives in ok/.)
-  exportPlacementFiles <- sort <$> globDir1 (compile "not-ok/export-*.l4") examplesRoot
   -- A cross-IMPORT refusal takes two files: the module that declares the
   -- section binder, and the importer whose @export reaches it. Imports resolve
   -- importer-relative, so the two have to share a directory -- and only the
@@ -163,7 +158,6 @@ main = do
       corpusNonEmpty "nlg-fails"       nlgFailsFiles
       corpusNonEmpty "semantic-tokens" semanticTokenFiles
       corpusNonEmpty "hover"           hoverFiles
-      corpusNonEmpty "export-placement" exportPlacementFiles
       corpusNonEmpty "import-refusal"   importRefusalFiles
       corpusNonEmpty "import-unresolved" importUnresolvedFiles
     describe "ok files" $ tests checkMemo evalConfig (True, True) goldenCorpus examplesRoot
@@ -221,7 +215,7 @@ main = do
     -- token. jl4-core-test's NestedParenParserSpec does the same on deeper
     -- and broken nests, which the corpus has few of.
     describe "parser memo changes nothing (memo on = memo off; #1017)" $
-      forM_ (goldenCorpus <> tcFailsFiles <> nlgFailsFiles <> semanticTokenFiles <> hoverFiles <> exportPlacementFiles <> importRefusalFiles <> importUnresolvedFiles) $ \inputFile ->
+      forM_ (goldenCorpus <> tcFailsFiles <> nlgFailsFiles <> semanticTokenFiles <> hoverFiles <> importRefusalFiles <> importUnresolvedFiles) $ \inputFile ->
         it (makeRelative examplesRoot inputFile) $
           jl4ParserMemoChangesNothing inputFile
     describe "tc fails" $ tests checkMemo evalConfig (False, True) tcFailsFiles examplesRoot
@@ -230,8 +224,6 @@ main = do
     describe "unresolvable IMPORT (#971)" $
       tests checkMemo evalConfig (False, True) importUnresolvedFiles examplesRoot
     describe "nlg fails" $ tests checkMemo evalConfig (True, False) nlgFailsFiles examplesRoot
-    describe "export placement (typechecks; no default export)" $
-      tests checkMemo evalConfig (True, True) exportPlacementFiles examplesRoot
     describe "lsp" $ SemanticTokens.semanticTokenTests evalConfig semanticTokenFiles examplesRoot
     describe "lsp hover" $ Hover.hoverTests evalConfig hoverFiles examplesRoot
     describe "viz" VizAutoRefresh.spec
@@ -693,7 +685,7 @@ jl4JsonSchemaGolden memo evalConfig dir inputFile = do
        in case defaultExport of
             Nothing -> pure "No @export annotations found in file\n"
             Just export ->
-              case JsonSchema.generateJsonSchema (schemaContextFrom checkResult) export of
+              case JsonSchema.generateJsonSchema (schemaContextFrom checkResult) (schemaShapeEnv checkResult) export of
                 -- A refusal is a result like any other, and is blessed as one.
                 -- It names no command, so that the command that reaches the
                 -- generator can change without re-blessing.
@@ -758,6 +750,14 @@ schemaContextFrom checkResult =
   JsonSchema.schemaContextFor
     checkResult.module'
     (map (.module') (Rules.transitiveDependencies checkResult))
+
+-- | What the export check reads types from, as jl4-schema builds it: the
+-- declarations of the module and of every module it imports.
+schemaShapeEnv :: Rules.TypeCheckResult -> Shape.ShapeEnv
+schemaShapeEnv tc =
+  Shape.shapeEnvFromDeclares
+    (foldMap (Shape.moduleDeclares . (.module')) (tc : Rules.transitiveDependencies tc))
+    tc.entityInfo
 
 -- ----------------------------------------------------------------------------
 -- Test helpers
@@ -848,9 +848,13 @@ checkFile memo evalConfig isOk file = do
       liftIO $ writeIORef parsedRef (Just parsed)
       checked  <- MaybeT $ Shake.use SuccessfulTypeCheck uri <* liftIO (Text.putStrLn "Typechecking successful")
       liftIO $ writeIORef checkedRef (Just checked)
+      -- The export check is a rule of its own, not part of the typecheck, so a
+      -- refused @export does not fail the typecheck above (see L4.Export).
+      exports  <- MaybeT $ Shake.use ExportCheck uri
       results' <- MaybeT $ Shake.use EvaluateLazy uri
       when (not (null results')) $ liftIO $ Text.putStrLn "Evaluation successful"
       let msgs  =    map typeErrorToMessage checked.infos
+                  <> map exportErrorToMessage exports
                   <> map evalLazyDirectiveResultToMessage results'
           formatted = foldMap (sanitizeFilePaths . renderMessage) $ sortOn fst msgs
       liftIO $ Text.putStr formatted
@@ -896,6 +900,14 @@ checkFile memo evalConfig isOk file = do
     _severity == Just DiagnosticSeverity_Error && _source /= Just "eval"
 
   typeErrorToMessage err = (JL4.rangeOf err, JL4.prettyCheckErrorWithContext err)
+  -- The first line says which kind of problem it is, as the editor's
+  -- diagnostic source ("export") does.
+  exportErrorToMessage err =
+    ( Export.exportErrorRange err
+    , case Export.prettyExportError err of
+        l : ls -> ("[export warning] " <> l) : ls
+        [] -> []
+    )
   evalLazyDirectiveResultToMessage res@(JL4Lazy.MkEvalDirectiveResult r _ _ _ _ _ _ _) =
     (r, Text.lines (JL4Lazy.prettyEvalDirectiveResult res))
   renderMessage (r, txt) = cliErrorMessage r txt

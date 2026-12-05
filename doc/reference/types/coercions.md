@@ -100,6 +100,7 @@ Parses a string to a datetime.
 - ISO-8601 with an offset: `"2024-06-15T10:30:00+08:00"`
 - ISO-8601 with Z (UTC): `"2024-06-15T10:30:00Z"`
 - A space in place of the `T`: `"2024-06-15 10:30:00Z"`
+- A space in place of the `T` and a space and `UTC` after the time, the text `jl4-service` answers a DATETIME with: `"2024-06-15 10:30:00 UTC"`
 
 **Behavior:**
 

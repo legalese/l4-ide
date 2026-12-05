@@ -17,6 +17,7 @@
 - [Regulative](reference/regulative/README.md)
   - [AFTER](reference/regulative/AFTER.md)
   - [Traces on the calendar: starting a `#TRACE` at a date](reference/regulative/dated-traces.md)
+  - [Deadlines in weeks, months and years: calendar periods](reference/regulative/periods.md)
   - [What is owed now: `l4 lts`](reference/regulative/lts-list.md)
   - [Every position a contract can reach: `l4 explore`](reference/regulative/explore.md)
   - [State graph and `--dominators`](reference/regulative/STATE-GRAPH.md)

@@ -142,6 +142,11 @@ mkBuiltins
   -- Rule-version axis (nullary → DATE); NOTE: keep at END so existing
   -- builtin uniques stay stable
   , "rulesEffectiveDate" `rename` "RULES EFFECTIVE DATE"
+  -- Time Units U1: a calendar period, which WITHIN and AFTER take beside a
+  -- NUMBER, and its one constructor (a function from the day a period is
+  -- counted from to its last day). At the END, for the reason above.
+  , "period" `rename` "PERIOD"
+  , "periodCountedBy" `rename` "PERIOD_COUNTED_BY"
   ]
 
 boolean :: Type' Resolved
@@ -166,6 +171,11 @@ time = app timeRef []
 
 datetime :: Type' Resolved
 datetime = app datetimeRef []
+
+-- PERIOD (Time Units U1)
+
+period :: Type' Resolved
+period = app periodRef []
 
 -- STRING
 
@@ -556,6 +566,16 @@ timeInfo =
 datetimeInfo :: CheckEntity
 datetimeInfo =
   KnownType 0 [] Nothing
+
+-- | Time Units U1: @PERIOD@ is opaque to L4 code, which builds one with
+-- @PERIOD_COUNTED_BY@ and uses it after @WITHIN@ or @AFTER@. The function is
+-- the whole of the period's counting (B6's rule lives in the library that
+-- defines each period word, not here): given the day the period is counted
+-- from, it gives the period's last day.
+periodInfo, periodCountedByInfo :: CheckEntity
+periodInfo = KnownType 0 [] Nothing
+periodCountedByInfo =
+  KnownTerm (Forall emptyAnno [] (fun_ [fun_ [date] date] period)) Constructor
 
 stringInfo :: CheckEntity
 stringInfo =
@@ -1092,6 +1112,9 @@ initialEnvironment =
     , (rawName toDatetimeName,   [toDatetimeUnique  ])
     -- TIMEZONE
     , (rawName timezoneName,     [timezoneUnique    ])
+    -- PERIOD (Time Units U1)
+    , (rawName periodName,       [periodUnique      ])
+    , (rawName periodCountedByName, [periodCountedByUnique])
     ]
       -- NOTE: we currently do not include the Cons constructor because it has special syntax
 
@@ -1205,6 +1228,9 @@ initialEntityInfo =
     , (toDatetimeUnique,   (toDatetimeName,   toDatetimeInfo  ))
     -- TIMEZONE
     , (timezoneUnique,     (timezoneName,     timezoneInfo    ))
+    -- PERIOD (Time Units U1)
+    , (periodUnique,       (periodName,       periodInfo      ))
+    , (periodCountedByUnique, (periodCountedByName, periodCountedByInfo))
     ]
     <>
       [ (uniq, (name, info))

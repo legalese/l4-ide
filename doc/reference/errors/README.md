@@ -79,7 +79,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 
 - [An @export input that is a rule, not a value](#an-export-input-that-is-a-rule-not-a-value)
 - [An @export of clauses with no GIVEN](#an-export-of-clauses-with-no-given)
-- [An @export that takes or returns an EVENT](#an-export-that-takes-or-returns-an-event)
+- [An @export with an input or result that cannot be sent yet](#an-export-with-an-input-or-result-that-cannot-be-sent-yet)
+- [An @export with an input that has no written type](#an-export-with-an-input-that-has-no-written-type)
 
 ---
 
@@ -1331,7 +1332,21 @@ REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
 The manual explains the move: doc/reference/types/ASSUME.md.
 ```
 
-`l4 check` and `l4 run` print it under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
+When the `ASSUME` carries a `TYPICALLY`, the suggested `GIVEN` line carries it across, and the message adds a paragraph after that line, because a `GIVEN` uses the default and an `ASSUME` does not:
+
+```
+This one carries TYPICALLY 0.2. As an ASSUME the default is checked
+and kept, but a run never takes it as the fact's value. The GIVEN above
+carries it across, and on a GIVEN it counts, so a case that leaves the
+fact out takes 0.2, where today the file supplies no value for it.
+That can change an answer, so this is more than a respelling. To keep
+what the file does now, write the GIVEN without the TYPICALLY.
+```
+
+A head with inputs (`ASSUME f x IS A NUMBER TYPICALLY 5`) is the exception.
+Its suggested `GIVEN` is of function type, which cannot take a default for the result, so the line leaves the `TYPICALLY` off and the message adds nothing.
+
+`l4 check` and `l4 run` print the warning under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
 
 **What you wrote:**
 
@@ -1762,16 +1777,25 @@ Or remove the `@export`, if the rule is not meant to be published.
 
 <a id="check-export-event-type"></a>
 
-### An @export that takes or returns an EVENT
+<a id="check-export-function-input"></a>
 
-**Error:**
+<a id="check-export-function-result"></a>
+
+<a id="check-export-deontic-type"></a>
+
+<a id="check-export-unsupported-type"></a>
+
+### An @export with an input or result that cannot be sent yet
+
+**Warning:**
 
 ```
-`who acted` is published with @export, but its input `e` has a type that is or contains an EVENT.
-@export does not support an EVENT as an input yet.
+`who acted` cannot be deployed, because its input `e` is an EVENT.
+Take the party, the action and the time as separate inputs, and build the event inside the rule.
 ```
 
-For a result, the second line reads `@export does not support an EVENT as a result yet.`
+The first line names the input, or says "its result", and says what the type is.
+The second line says what to do about it, and is different for each kind of type.
 
 **What you wrote:**
 
@@ -1787,13 +1811,40 @@ GIVETH A Party
   WHEN EVENT p a n THEN p
 ```
 
-**What went wrong:** `@export` publishes a rule as a web endpoint, and a request to it supplies each input as a value written in JSON.
-L4 has no JSON form for an [EVENT](../regulative/EVENT.md), so the input would be published as a bare `object`, and no request could give the rule an event.
-The same goes for a result, and for an `EVENT` inside a `LIST OF` or a `MAYBE OF`, or named through a type that you declared as another name for it.
-So an `@export` of such a rule is an error, reported at the `@export` line.
-The error stops the whole file from checking: `l4 run` and `l4 batch` refuse the file, the `#EVAL`s of its other rules included, and jl4-service will not deploy it, until you remove the `@export` or the `EVENT`.
+**What went wrong:** `@export` publishes a rule as a web endpoint, and a request to it supplies each input as a value written in JSON, and the answer comes back as a value written in JSON.
+That works for a `NUMBER`, a `BOOLEAN`, a `STRING`, a `DATE`, a `TIME`, a `DATETIME`, a `LIST OF` or a `MAYBE` of those, and a type that you declare as a record or as an enumeration of those.
+It does not work yet for these, so an `@export` of a rule that takes or returns one gets a warning at the `@export` line, and the rule is not deployed:
+
+| the input or result is...                                        | the warning says                                                          |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| an [EVENT](../regulative/EVENT.md)                               | `an EVENT`                                                                |
+| a `DEONTIC`, a contract rule                                     | `a DEONTIC, a contract rule`                                              |
+| a `FUNCTION FROM ... TO ...`                                     | `a function`                                                              |
+| a type variable, in a rule that works for any type               | ``of the type variable `...`, so the rule is generic``                    |
+| a type itself, as in `GIVEN a IS A TYPE`                         | `a type, so the rule is generic`                                          |
+| a result with no `GIVETH`, whose type L4 cannot work out         | `of a type that L4 could not work out from the rule`                      |
+| any other built-in type that has no JSON form yet                | ``of the type `...` ``                                                    |
+| a record with a field of one of those types                      | ``of a record type `...` whose field `...` is ...``                       |
+| a type with a constructor that has a field of one of those types | ``of a type `...` whose constructor `...` has a field `...` that is ...`` |
+| a `LIST OF` one of those types                                   | `a list whose elements are each ...`                                      |
+| a `MAYBE` of one of those types                                  | `a MAYBE whose value is ...`                                              |
+| an `EITHER` with one of those types on one side                  | `an EITHER one of whose sides is ...`                                     |
+
+The same goes for one of those types named through a type that you declared as another name for it.
+A type that you declare to take a type (`DECLARE Box a HAS ...`) has no JSON form when what it is given has none, whether or not it uses it: `Box OF (FUNCTION FROM NUMBER TO NUMBER)` is refused, and the warning says ``of the type `Box`, given a function``.
 A rule that builds or reads an `EVENT` inside its body, and does not name one in its inputs or its result, is published as usual.
-A record that you declare with an `EVENT` among its fields is not looked into, so a rule that takes such a record is not refused.
+
+A rule that gives back a `DEONTIC` is a contract: it says who must do what by when.
+Contract rules cannot be deployed yet, so an `@export` of a contract rule gets this warning too, whether the result is the `DEONTIC` itself or holds one.
+A contract rule that is refused is still evaluated where you write it, so its `#EVAL` and `#EVALTRACE` results still show.
+
+It is a warning, so the rest of the file is not affected: `l4 check` and `l4 run` print it and still exit with status 0, the editor still shows the results of the file's `#EVAL`s and `#EVALTRACE`s, the refused rule's own included, and **Deploy** stays on.
+The deploy preview, `l4 deploy`, `l4 batch`, `jl4-schema` and the service leave the rule out and deploy the file's other rules.
+`l4 deploy` lists each rule it left out under `Left out`, with its file and reason, and exits with status 0; with `--json`, they are in a `refused` list.
+The service gives the same reasons in a `refusedExports` field of the deployment's status, and a call to the left-out rule gets a `404` that says why.
+If the deployment also exports a rule whose name matches it and that can be sent (in another file, or in the same file under a name a call addresses the same way, such as `` `who-acted` `` beside `` `who acted` ``), the service serves that one under the name: the entry in `refusedExports` carries `"nameServed": true`, and `l4 deploy` says that the name is still served.
+When every exported rule of the deployment, in the file and in the files it imports, is refused, nothing is deployed, and `l4 deploy` prints the reasons and exits with status 1.
+`@export default` is refused the same way.
 
 **How to fix it:** Take the parts of the event as separate inputs, and build the event inside the rule if it needs one.
 A helper that is not published can still take an `EVENT`:
@@ -1816,4 +1867,41 @@ GIVETH A NUMBER
 `when it happened` MEANS `event time` (EVENT who what time)
 ```
 
-Or remove the `@export`, if the rule is not meant to be published.
+For a function, pass the values it would work on, and apply the function inside the rule.
+For a contract rule, remove the `@export`.
+For a generic rule, one written with `GIVEN a IS A TYPE`, write the type it is used at in its `GIVEN` and `GIVETH`, or publish a small rule that calls it at that type.
+
+---
+
+<a id="lint-export-untyped-given"></a>
+
+### An @export with an input that has no written type
+
+**Warning:**
+
+```
+`is it positive` is published with @export, but its input `n` has no written type.
+Write one in the GIVEN, so that the schema says what to send.
+```
+
+**What you wrote:**
+
+```l4
+@export Is it positive
+GIVEN n
+GIVETH A BOOLEAN
+`is it positive` MEANS n > 0
+```
+
+**What went wrong:** `@export` publishes a rule as a web endpoint, and the schema of that endpoint tells a caller what to send for each input.
+A `GIVEN` with no `IS A` has no written type, so the schema is not told what to send for it.
+This is a warning, not an error: the rule is still published, the file still checks, and `l4 check` and `l4 run`, which both print it, do not fail on it.
+
+**How to fix it:** Write the type in the `GIVEN`:
+
+```l4
+@export Is it positive
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is it positive` MEANS n > 0
+```

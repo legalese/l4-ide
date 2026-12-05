@@ -1,3 +1,4 @@
+-- Kept on ASSUME deliberately (IMPLICIT-PROPS-DESIGN.md §11.1, R0: ASSUME is deprecated): doc/exports/yscript.md ("The ASSUME-for-leaf-facts inversion") documents a nullary ASSUME BOOLEAN as this target's leaf-fact spelling; this file probes two of that page's refusals at once, in the page's spelling. A section GIVEN gives the same refusal text apart from source positions (measured 2026-12-03); the file stays in step with the page until the page is revisited.
 -- R5 shape probe: TWO independent, unrelated @export entries, each with its
 -- own defect (a NOT, and a non-boolean ASSUME reached as a bare atom).
 -- `l4 export yscript` must report BOTH in a single run (batched, not

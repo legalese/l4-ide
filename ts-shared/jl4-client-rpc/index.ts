@@ -22,10 +22,6 @@ export * from './render-l4-value.js'
 // arithmetic a host needs to redraw the pane after an edit
 export * from './state-graph.js'
 
-// Whether a function takes the DEONTIC simulation envelope, for the deploy
-// sidebar's schema diff
-export * from './deontic-envelope.js'
-
 // What the chat shows for an assistant message's blocks
 export * from './assistant-blocks.js'
 

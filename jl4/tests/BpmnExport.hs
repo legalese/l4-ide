@@ -31,6 +31,8 @@ import L4.Dmn.IR (Decision (..), Drg (..), drgDecisions)
 import L4.Interchange.Fidelity
 import L4.StateGraph
 import L4.Syntax (DeonticModal (..))
+import qualified L4.TypeCheck as TC
+import L4.TypeCheck.Types (Severity (..))
 
 import DmnExport (drgAsCli)
 
@@ -517,6 +519,7 @@ edge src dst ty act =
           , labelBranch = Nothing
           , labelQuantifier = Nothing
           , labelSite = Nothing
+          , labelDeadlinePeriod = Nothing
           }
     , transType = ty
     }
@@ -710,10 +713,7 @@ acyclicGraph =
 --------------------------------------------------------------------------------
 
 graphsFor :: [Text] -> [StateGraph]
-graphsFor body =
-  case checkWithImports emptyVFS (Text.unlines (preamble <> body)) of
-    Left errs -> error ("fixture failed to typecheck: " <> show errs)
-    Right r -> extractStateGraphs r.tcdModule
+graphsFor body = extractStateGraphs (checkedFixture (Text.unlines (preamble <> body))).tcdModule
 
 graphNamed :: Text -> [Text] -> StateGraph
 graphNamed nm body = case [g | g <- graphsFor body, g.sgName == nm] of
@@ -722,6 +722,34 @@ graphNamed nm body = case [g | g <- graphsFor body, g.sgName == nm] of
 
 exportOf :: BpmnOptions -> Text -> [Text] -> BpmnExport
 exportOf opts nm body = stateGraphToBpmn opts (graphNamed nm body)
+
+-- | 'exportOf' for a module that imports libraries, which go before the
+-- preamble's declarations.
+periodExportOf :: BpmnOptions -> [Text] -> Text -> [Text] -> BpmnExport
+periodExportOf opts imports nm body =
+  case [g | g <- extractStateGraphs (checkedFixture (Text.unlines (imports <> preamble <> body))).tcdModule, g.sgName == nm] of
+    (g : _) -> stateGraphToBpmn opts g
+    [] -> error ("no state graph named " <> show nm)
+
+-- | Check a fixture, INSISTING that L4 accepts it, as 'DmnExport' does:
+-- 'checkWithImports' is 'Left' only when a module does not parse or an import
+-- is not found, and a module that does not type-check comes back 'Right',
+-- with its errors in 'tcdErrors'. Reading only the 'Left' let a test assert on
+-- the export of @WITHIN days OF 2@, which the checker refuses (2026-12-04).
+checkedFixture :: Text -> TypeCheckWithDepsResult
+checkedFixture src = case checkWithImports emptyVFS src of
+  Left errs -> error ("fixture failed to parse: " <> show errs)
+  Right r
+    | errs@(_ : _) <- filter ((== SError) . TC.severity) r.tcdErrors ->
+        error
+          ( "fixture failed to typecheck: "
+              <> Text.unpack (Text.unlines (concatMap TC.prettyCheckErrorWithContext errs))
+          )
+    | otherwise -> r
+
+-- | What a module that writes a calendar period imports (Time Units U1).
+periodImports :: [Text]
+periodImports = ["IMPORT prelude", "IMPORT daydate", "IMPORT periods", ""]
 
 xmlOf :: Text -> [Text] -> Text
 xmlOf nm = renderBpmn . exportOf defaultBpmnOptions nm
@@ -984,8 +1012,8 @@ graphWithDeadline due =
         , ContractState 2 "Breach" TerminalBreach Linear Nothing Nothing
         ]
     , sgTransitions =
-        [ Transition 0 1 (TransitionLabel (Just "Alice") (Just DMust) "pay" Nothing Nothing (Just due) Nothing Nothing Nothing Nothing) HenceTransition
-        , Transition 0 2 (TransitionLabel Nothing Nothing "timeout" Nothing Nothing Nothing Nothing Nothing Nothing Nothing) LestTransition
+        [ Transition 0 1 (TransitionLabel (Just "Alice") (Just DMust) "pay" Nothing Nothing (Just due) Nothing Nothing Nothing Nothing Nothing) HenceTransition
+        , Transition 0 2 (TransitionLabel Nothing Nothing "timeout" Nothing Nothing Nothing Nothing Nothing Nothing Nothing Nothing) LestTransition
         ]
     , sgInitialState = 0
     }
@@ -1568,6 +1596,167 @@ spec = do
     forM_ cases \(due, expected) ->
       it (Text.unpack (due <> " → " <> Text.pack (show expected))) $
         triggerFor due `shouldBe` [expected]
+
+  -- Time Units U1, condition 7 (EVERY-EACH-QUANTIFIER-SPEC, "U1, marked
+  -- accept, option B"): a period of days or weeks from the periods library is
+  -- a timer, as a bare number is; one of months or years is not. These
+  -- fixtures go through the API's pipeline, which names the library
+  -- project:/periods.l4, so they name that module as the library, as a caller
+  -- that has judged it would; which modules the CLI takes for the library is
+  -- tested in tests-cli (CliTest.DmnBpmn).
+  describe "a calendar period from the periods library (Time Units U1)" $ do
+    let api =
+          defaultBpmnOptions
+            { optLibraryModules =
+                LibraryModulesAt (Map.singleton (toNormalizedUri (Uri "project:/periods.l4")) "periods.l4")
+            }
+        duty d =
+          [ "`late` MEANS"
+          , "  PARTY Alice"
+          , "  MUST pay"
+          , "  WITHIN " <> d
+          , "  HENCE FULFILLED"
+          , "  LEST BREACH"
+          ]
+        within opts d = periodExportOf opts periodImports "late" (duty d)
+        severities c bx = map (.severity) (findingsFor c bx)
+
+    it "draws a period of days as a timer of days, with an advisory note" $ do
+      let bx = within api "2 days"
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (TimerAfter "P2D")]
+      severities "P-DEADLINE-PERIOD" bx `shouldBe` [Advisory]
+      findingsFor "P-DEADLINE-UNIT" bx `shouldBe` []
+      findingsFor "P-DEADLINE" bx `shouldBe` []
+
+    -- Unbracketed, `WITHIN days OF 2` is the anchored form, which the
+    -- checker refuses; the bracketed call is the period.
+    it "reads the period written as a call with OF, in brackets" $
+      map (.nodeKind) (boundaries (within api "(days OF 2)"))
+        `shouldBe` [Boundary "Task_0" (TimerAfter "P2D")]
+
+    it "draws a period of weeks as a timer of seven days a week" $
+      map (.nodeKind) (boundaries (within api "3 weeks"))
+        `shouldBe` [Boundary "Task_0" (TimerAfter "P21D")]
+
+    it "gives a period of no days no timer, and a blocking note" $ do
+      let bx = within api "0 days"
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF 0)")]
+      severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
+
+    it "draws a period on the obligation a HENCE leads to" $ do
+      let bx = periodExportOf api periodImports "late"
+            [ "`late` MEANS"
+            , "  PARTY Alice"
+            , "  MUST pay"
+            , "  WITHIN 30"
+            , "  HENCE (PARTY Bob MUST deliver WITHIN 2 weeks LEST BREACH)"
+            , "  LEST BREACH"
+            ]
+      [k | Boundary "Task_1" k <- map (.nodeKind) (boundaries bx)] `shouldBe` [TimerAfter "P14D"]
+      severities "P-DEADLINE-PERIOD" bx `shouldBe` [Advisory]
+
+    it "draws a period on each member of an EVERY" $ do
+      let bx = periodExportOf api periodImports "group"
+            [ "`group` MEANS"
+            , "  EVERY p"
+            , "    MUST pay"
+            , "    WITHIN 2 days"
+            , "    ONCE ALL HAVE"
+            , "    HENCE FULFILLED"
+            , "    LEST BREACH"
+            ]
+          kinds = [k | Boundary _ k <- map (.nodeKind) (boundaries bx)]
+      kinds `shouldSatisfy` elem (TimerAfter "P2D")
+      kinds `shouldSatisfy` notElem (WhenCondition "(days OF 2)")
+      severities "P-DEADLINE-PERIOD" bx `shouldSatisfy` elem Advisory
+
+    it "gives a period of months no timer, and a blocking note" $ do
+      let bx = within api "2 months"
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(months OF 2)")]
+      severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
+
+    it "gives a period of years no timer, and a blocking note" $ do
+      let bx = within api "1 years"
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(years OF 1)")]
+      severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
+
+    -- The singulars (card PW, 2026-12-04) are the library's aliases of the
+    -- plurals, so a call resolves to the singular's own name, `_ day`, and
+    -- the lowering must read it as the plural's unit, whatever the count.
+    it "draws a singular day or week as its plural, with any count" $ do
+      let one = within api "1 day"
+      map (.nodeKind) (boundaries one) `shouldBe` [Boundary "Task_0" (TimerAfter "P1D")]
+      severities "P-DEADLINE-PERIOD" one `shouldBe` [Advisory]
+      map (.nodeKind) (boundaries (within api "3 day")) `shouldBe` [Boundary "Task_0" (TimerAfter "P3D")]
+      map (.nodeKind) (boundaries (within api "1 week")) `shouldBe` [Boundary "Task_0" (TimerAfter "P7D")]
+      map (.nodeKind) (boundaries (within api "2 week")) `shouldBe` [Boundary "Task_0" (TimerAfter "P14D")]
+
+    -- `calendar days` and `calendar day` (card PW2, 2026-12-04) are aliases
+    -- of `days`, each resolving to its own name.
+    it "draws calendar days, plural or singular, as days" $ do
+      let three = within api "3 `calendar days`"
+      map (.nodeKind) (boundaries three) `shouldBe` [Boundary "Task_0" (TimerAfter "P3D")]
+      severities "P-DEADLINE-PERIOD" three `shouldBe` [Advisory]
+      map (.nodeKind) (boundaries (within api "1 `calendar day`")) `shouldBe` [Boundary "Task_0" (TimerAfter "P1D")]
+      map (.nodeKind) (boundaries (within api "2 `calendar day`")) `shouldBe` [Boundary "Task_0" (TimerAfter "P2D")]
+
+    it "gives a singular period of no days the note its plural gets" $ do
+      let bx = within api "0 day"
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(day OF 0)")]
+      severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
+
+    it "gives a singular month or year no timer, and a blocking note, as its plural" $ do
+      let m = within api "1 month"
+          y = within api "2 year"
+      map (.nodeKind) (boundaries m) `shouldBe` [Boundary "Task_0" (WhenCondition "(month OF 1)")]
+      severities "P-DEADLINE-PERIOD" m `shouldBe` [Blocking]
+      map (.nodeKind) (boundaries y) `shouldBe` [Boundary "Task_0" (WhenCondition "(year OF 2)")]
+      severities "P-DEADLINE-PERIOD" y `shouldBe` [Blocking]
+
+    it "gives a period of days whose count is not written out no timer" $ do
+      let bx = periodExportOf api periodImports "late" (["`grace` MEANS 3", ""] <> duty "grace days")
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF grace)")]
+      severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
+
+    -- The controls: the same spelling, where it is not the library's. Each one
+    -- first draws the library's period, so that it cannot pass while every
+    -- period is missed: measured 2026-12-04, when these three passed and the
+    -- tests above them all failed.
+    let drawsTheLibrarys =
+          map (.nodeKind) (boundaries (within api "2 days"))
+            `shouldBe` [Boundary "Task_0" (TimerAfter "P2D")]
+
+    it "draws no timer when the pipeline's library is not read as the API's, and says why" $ do
+      drawsTheLibrarys
+      let bx = within defaultBpmnOptions "2 days"
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF 2)")]
+      findingsFor "P-DEADLINE" bx `shouldBe` []
+      case findingsFor "P-DEADLINE-PERIOD" bx of
+        [f] -> do
+          f.severity `shouldBe` Blocking
+          f `shouldSatisfy` mentions "not taken for the periods library"
+        other -> expectationFailure ("expected one P-DEADLINE-PERIOD note, got " <> show (length other))
+
+    it "does not take a module's own days for the library's" $ do
+      drawsTheLibrarys
+      let bx = periodExportOf api ["IMPORT prelude", "IMPORT daydate", ""] "late" $
+            [ "GIVEN n IS A NUMBER"
+            , "GIVETH A PERIOD"
+            , "n `days` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD d PLUS n)"
+            , ""
+            ] <> duty "2 days"
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF 2)")]
+      findingsFor "P-DEADLINE-PERIOD" bx `shouldBe` []
+      severities "P-DEADLINE" bx `shouldBe` [Blocking]
+
+    it "leaves an anchored period to the anchored note" $ do
+      drawsTheLibrarys
+      let bx = within api "(2 days) OF THE ARMING"
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF 2) OF THE ARMING")]
+      findingsFor "P-DEADLINE-PERIOD" bx `shouldBe` []
+      case findingsFor "P-DEADLINE" bx of
+        [f] -> f `shouldSatisfy` mentions "anchored"
+        other -> expectationFailure ("expected one P-DEADLINE note, got " <> show (length other))
 
   describe "the fidelity report" $ do
     let bx = exportOf defaultBpmnOptions "chain" linearSrc

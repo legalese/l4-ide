@@ -40,7 +40,6 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
 import qualified Data.Aeson.KeyMap as Aeson.KeyMap
 import Data.Aeson.Types (Pair)
-import qualified Data.Either as Either
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
 import qualified Data.ByteString.Lazy as LBS
@@ -52,7 +51,7 @@ import qualified Data.Text as Text
 import qualified Data.Text.IO as Text.IO
 import Data.Time (diffUTCTime, getCurrentTime)
 import qualified Data.Text.Encoding as Text.Encoding
-import Network.HTTP.Client (HttpException, defaultManagerSettings, managerResponseTimeout, managerRetryableException, newManager, responseTimeoutMicro, httpLbs, parseRequest, requestBody, requestHeaders, method, Request, RequestBody (..), Response, responseStatus, responseBody, responseHeaders, Manager)
+import Network.HTTP.Client (HttpException, defaultManagerSettings, managerResponseTimeout, managerRetryableException, newManager, responseTimeoutMicro, httpLbs, parseRequest, requestBody, requestHeaders, method, Request, RequestBody (..), Response, responseStatus, responseBody, Manager)
 import Network.HTTP.Types.Status (statusCode)
 import Network.Wai.Handler.Warp (testWithApplication)
 import System.FilePath (takeDirectory, (</>))
@@ -64,9 +63,8 @@ import System.IO.Error (isPermissionError)
 import System.Timeout (timeout)
 import TestData (maybeSynonymJL4, synonymWrapperJL4)
 
-import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, deonticExportJL4, deonticDeadlineJL4, deonticShapesJL4, deonticLineBreakJL4, deonticRecordPartyJL4, deonticSpacedPartyJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, sectionBooleanJL4, deonticBooleanJL4, considerBooleanJL4, decidedAnywayJL4, deonticConsiderJL4, maybeInputsJL4, timeInputsJL4, ruleDefaultJL4, recordDefaultJL4, maybeHardJL4, sectionSecondJL4, twoDefaultsJL4, refuseDefaultJL4, exactDecimalJL4, enumSchemaJL4, wrapperNullJL4, enumNullJL4, recordWrapJL4, ownDecodeJL4, deonticDefaultJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4, headingDecodeJL4, withalJL4, refuseNamedDefaultJL4, namedSiteDefaultJL4, constructorNamedDefaultJL4, collideSectionsJL4, collideSpacedJL4, deonticFieldDefaultJL4, deonticNestedFieldDefaultJL4, echoRecordJL4, deonticSectionDefaultJL4, directivesAboveDefaultJL4, truncatedTraceJL4)
+import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, ruleDefaultJL4, recordDefaultJL4, maybeHardJL4, sectionSecondJL4, twoDefaultsJL4, refuseDefaultJL4, exactDecimalJL4, enumSchemaJL4, wrapperNullJL4, enumNullJL4, recordWrapJL4, ownDecodeJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4, headingDecodeJL4, withalJL4, refuseNamedDefaultJL4, namedSiteDefaultJL4, constructorNamedDefaultJL4, collideSectionsJL4, collideSpacedJL4, echoRecordJL4, directivesAboveDefaultJL4, truncatedTraceJL4)
 import TestStoreDir (withStoreDir)
-import TestData (deonticEventRecordsJL4, deonticListPartyJL4, deonticMaybeFieldsJL4)
 import TestData (takenLibJL4, takenMainJL4, takenMainAloneJL4, takenLocalJL4)
 
 spec :: SpecWith ()
@@ -610,10 +608,10 @@ spec = describe "integration" do
     -- which does not parse after a field whose type is an application
     -- (`MAYBE OF NUMBER`), so a function with such an input before another input
     -- failed with a parser error on every request that takes the wrapper: a `{}`
-    -- value, a batch case or an MCP call with a `null`, and every request to a
-    -- DEONTIC function. `syn then number` and `syn then maybe` take a synonym for
-    -- a MAYBE first, `plain maybe then number` a MAYBE NUMBER written out first,
-    -- and `number then syn` takes the synonym last: the control.
+    -- value, a batch case or an MCP call with a `null`. `syn then number` and
+    -- `syn then maybe` take a synonym for a MAYBE first, `plain maybe then
+    -- number` a MAYBE NUMBER written out first, and `number then syn` takes the
+    -- synonym last: the control.
     describe "a MAYBE input followed by another input, on the wrapper path" do
       let deployId = "wrapper-then-input"
           withFns = withServiceFromSources deployId [("then-input.l4", inputThenInputJL4)]
@@ -657,20 +655,6 @@ spec = describe "integration" do
                   Just (isErr, text) -> Just (isErr, "\"value\":3" `Text.isInfixOf` text)
                   Nothing -> Nothing
             (statusCode' resp, answered) `shouldBe` (200, Just (False, True))
-      forM_ ["syn contract", "plain contract", "control contract" :: Text] \fn -> describe (Text.unpack fn) do
-        forM_ [("a value", Aeson.Number 2020), ("a null", Aeson.Null)] \(what, y) ->
-          it ("answers " <> what <> " for the MAYBE input of a DEONTIC function") do
-            withFns \baseUrl mgr -> do
-              resp <- evalFunction baseUrl mgr deployId fn
-                (Aeson.object
-                  [ "arguments" Aeson..= Aeson.object [ "y" Aeson..= y, "z" Aeson..= (3 :: Int) ]
-                  , "startTime" Aeson..= (0 :: Int)
-                  , "events" Aeson..= ([] :: [Aeson.Value])
-                  ])
-              assertSuccess resp \r -> case Map.lookup "value" r.fnResult of
-                Just (FnObject [("OBLIGATION", FnObject fields)]) ->
-                  Map.lookup "modal" (Map.fromList fields) `shouldBe` Just (FnLitString "MUST")
-                other -> expectationFailure ("Expected OBLIGATION, got: " <> show other)
 
   describe "missing BOOLEAN on the wrapper path (smucclaw/l4-ide#992)" do
     -- A {} anywhere in a request sends it through the generated wrapper,
@@ -724,17 +708,6 @@ spec = describe "integration" do
             ])
         assertNotSupplied resp "has capacity"
 
-    it "stops a deontic rule instead of taking its ELSE branch" do
-      withServiceFromSources "w1-deontic" [("seatbelt.l4", deonticBooleanJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "w1-deontic" "seatbelt requirement"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object
-                [ "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)] ]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..= ([] :: [Aeson.Value])
-            ])
-        assertNotSupplied resp "is motorway"
-
     it "stops and names a missing BOOLEAN read by CONSIDER, not taking its OTHERWISE" do
       withServiceFromSources "w1-consider" [("fee.l4", considerBooleanJL4)] \baseUrl mgr -> do
         resp <- evalFunction baseUrl mgr "w1-consider" "fee"
@@ -768,17 +741,6 @@ spec = describe "integration" do
             ])
         assertSuccess resp \r ->
           Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 10)
-
-    it "stops a deontic rule instead of taking its OTHERWISE" do
-      withServiceFromSources "w1-deontic-consider" [("seatbelt.l4", deonticConsiderJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "w1-deontic-consider" "seatbelt requirement"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object
-                [ "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)] ]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..= ([] :: [Aeson.Value])
-            ])
-        assertNotSupplied resp "is motorway"
 
     it "delivers a supplied section GIVEN, not its default" do
       withServiceFromSources "w1-binder" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
@@ -849,7 +811,7 @@ spec = describe "integration" do
         onEverySurface :: String -> Manager -> Text -> [Pair] -> IO [(Text, SurfaceAnswer)]
         onEverySurface baseUrl mgr fn inputs = sequence
           [ ("/evaluation",) <$> askRest baseUrl mgr deployId fn inputs []
-            -- a tool for a function that is not DEONTIC takes its inputs flat
+            -- a tool takes its inputs flat
           , ("MCP",) <$> askMcpWith baseUrl mgr deployId fn (Aeson.object inputs)
           , ("batch",) <$> askBatch baseUrl mgr deployId fn inputs []
           ]
@@ -970,28 +932,6 @@ spec = describe "integration" do
       withJanus \baseUrl mgr -> do
         answers <- onEverySurface baseUrl mgr "orZero" ["m" Aeson..= Aeson.Null]
         departures (answeredAs (FnLitInt 0)) answers `shouldBe` []
-
-    -- A DEONTIC function takes the wrapper path on every surface, so a top-level
-    -- null for its BOOLEAN input is an assumed term on all three, and is refused
-    -- only because the rule reads it.
-    it "reads a top-level null for a DEONTIC function's BOOLEAN input the same way on all three" do
-      withServiceFromSources "null-surfaces-deontic" [("seatbelt.l4", deonticBooleanJL4)] \baseUrl mgr -> do
-        let inputs = ["driver" Aeson..= Aeson.object ["name" Aeson..= ("Ann" :: Text)], "is motorway" Aeson..= Aeson.Null]
-            trace = ["startTime" Aeson..= (0 :: Int), "events" Aeson..= ([] :: [Aeson.Value])] :: [Pair]
-            fn = "seatbelt requirement"
-        answers <- sequence
-          [ ("/evaluation",) <$> askRest baseUrl mgr "null-surfaces-deontic" fn inputs trace
-          , ("MCP",) <$> askMcp baseUrl mgr "null-surfaces-deontic" fn inputs trace
-          , ("batch",) <$> askBatch baseUrl mgr "null-surfaces-deontic" fn inputs trace
-          ]
-        [ surface <> ": " <> why
-          | (surface, answer) <- answers
-          , Just why <- [case answer of
-              Right r -> Just ("answered " <> Text.pack (show (Map.lookup "value" r)))
-              -- MCP spells the input as its tool does, with a hyphen
-              Left msg | "`is motorway (not supplied)`" `Text.isInfixOf` Text.replace "is-motorway" "is motorway" msg -> Nothing
-                       | otherwise -> Just ("refused in other words: " <> msg)] ]
-          `shouldBe` ([] :: [Text])
 
   -- A section GIVEN that an export reads and another rule overrides with an inner
   -- @WITH@ (smucclaw/l4-ide#1000). @l4 run@ answers 103 for `outer`, and a
@@ -1128,6 +1068,19 @@ spec = describe "integration" do
           resp <- evalFunction baseUrl mgr "wire" (Text.replace " " "%20" fn) (Aeson.object ["arguments" Aeson..= args])
           resp `shouldCarry` expected
 
+      -- A pad of {} takes the wrapper, which reads its inputs with decodeArgs,
+      -- and a pad of 1 the direct path, which does not: so the wrapper rows
+      -- above test the wrapper. Its trace says so.
+      it "a pad of {} takes the wrapper, and a pad of 1 does not" \(baseUrl, mgr) -> do
+        let traced pad = do
+              req <- buildJsonPost (baseUrl <> "/deployments/wire/functions/twice/evaluation?trace=full")
+                (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (5 :: Int), "pad" Aeson..= pad]])
+              httpLbs req mgr
+        throughWrapper <- traced (Aeson.object [])
+        onDirect <- traced (Aeson.Number 1)
+        map (Text.isInfixOf "decodeArgs" . Text.Encoding.decodeUtf8 . LBS.toStrict . responseBody) [throughWrapper, onDirect] `shouldBe` [True, False]
+        map statusCode' [throughWrapper, onDirect] `shouldBe` [200, 200]
+
       -- Under trace=full the wrapper's directive is #EVALTRACE rather than #EVAL.
       it "trace=full, wrapper path: cap and single" \(baseUrl, mgr) -> do
         let traced fn = do
@@ -1186,17 +1139,6 @@ spec = describe "integration" do
           direct <- call (Aeson.Bool True)
           direct `shouldCarry` Refuses "ASSUME 'age': missing required parameter"
 
-      it "names a missing input of a deontic rule" do
-        withServiceFromSources "decline-deontic" [("seatbelt.l4", deonticRecordPartyJL4)] \baseUrl mgr -> do
-          resp <- evalFunction baseUrl mgr "decline-deontic" "Seatbelt Requirement"
-            (Aeson.object
-              [ "arguments" Aeson..= Aeson.object
-                  [ "car" Aeson..= Aeson.object ["number of wheels" Aeson..= (4 :: Int)] ]
-              , "startTime" Aeson..= (0 :: Int)
-              , "events" Aeson..= ([] :: [Aeson.Value])
-              ])
-          resp `shouldCarry` Refuses "Missing required field 'driver' in JSON object"
-
       -- A DATE is read from a string, so it is still unwrapped by the wrapper,
       -- which declines without calling the function. Only an ASSUME the author
       -- wrote is called one; a section GIVEN is a parameter.
@@ -1209,6 +1151,33 @@ spec = describe "integration" do
           readable `shouldCarry` Answers (Aeson.Number 1)
           declined <- call "2026/01/31" "2026-02-30"
           declined `shouldCarry` Refuses "Parameter 'd two': could not read \"2026-02-30\" as a DATE"
+
+      -- A DATE that does not parse is refused before the request is routed
+      -- now (review of #779, 2026-11-21), where the wrapper refused it and the
+      -- direct path answered it as text. The case comes back with the message
+      -- as its @error, where it used to be dropped and only counted.
+      it "returns a batch case the wrapper declines with its @error, and counts it" do
+        withServiceFromSources "decline-batch" [("labels.l4", declineBatchJL4)] \baseUrl mgr -> do
+          req <- buildJsonPost (baseUrl <> "/deployments/decline-batch/functions/date%20first/evaluation/batch")
+            (Aeson.object
+              [ "outcomes" Aeson..= ([] :: [Text])
+              , "cases" Aeson..=
+                  [ Aeson.object ["@id" Aeson..= (1 :: Int), "end date" Aeson..= ("garbage" :: Text), "pad" Aeson..= Aeson.Null]
+                  , Aeson.object ["@id" Aeson..= (2 :: Int), "end date" Aeson..= ("2026-01-31" :: Text), "pad" Aeson..= Aeson.Null]
+                  ]
+              ])
+          resp <- httpLbs req mgr
+          statusCode' resp `shouldBe` 200
+          wireAt resp ["summary", "casesIgnored"] `shouldBe` Right (Aeson.Number 1)
+          wireAt resp ["summary", "casesProcessed"] `shouldBe` Right (Aeson.Number 1)
+          caseKeys resp ["@id", "@error", "value"] `shouldBe`
+            Just [ [ Just (Aeson.Number 1)
+                   , Just (Aeson.String "Parameter 'end date': could not read \"garbage\" as a DATE, a string such as \"2026-01-31\"")
+                   , Nothing ]
+                 , [Just (Aeson.Number 2), Nothing, Just (Aeson.String "2026-01-31")] ]
+          -- and a client decoding the body reads the same outcomes
+          fmap (map (.outcome) . (.cases)) (Aeson.decode (responseBody resp) :: Maybe BatchResponse)
+            `shouldBe` Just [CaseErrored "Parameter 'end date': could not read \"garbage\" as a DATE, a string such as \"2026-01-31\"", CaseAnswered]
 
       it "labels a missing DATE as the direct path does" do
         withServiceFromSources "decline-labels" [("dated.l4", declineLabelsJL4)] \baseUrl mgr -> do
@@ -1703,84 +1672,6 @@ spec = describe "integration" do
           (Aeson.object ["arguments" Aeson..= Aeson.object ["amount" Aeson..= (5 :: Int)], "presumption" Aeson..= ("hard" :: Text)])
         expectAnswer overHard (FnLitBool True) ["WITH Settings: limit"]
 
-    it "fills a default on the deontic wrapper path and lists it" do
-      withServiceFromSources "ty-deontic" [("seatbelt.l4", deonticDefaultJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-deontic" "seatbelt requirement"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object [ "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)] ]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..= ([] :: [Aeson.Value])
-            ])
-        assertSuccess resp \r -> r.presumed `shouldBe` ["is motorway"]
-
-    -- Review F2, 2026-10-03: the wrapper turns an event's party record into
-    -- SOURCE, which since W5 filled a field it left out from its TYPICALLY, under
-    -- "presumption": "hard" as well, and listed it as a default no request could
-    -- supply. The event no longer matched the party it named. An event's record
-    -- is part of the request, so it keeps what it had: every field is written.
-    -- (Card O4, ruled 2026-10-11: the target is to list such a default, and until
-    -- that is built this refusal stays.)
-    it "refuses an event whose record leaves out a defaulted field, in both modes" do
-      withServiceFromSources "ty-event" [("seatbelt.l4", deonticFieldDefaultJL4)] \baseUrl mgr -> do
-        let driver = Aeson.object ["name" Aeson..= ("Alice" :: Text), "licence" Aeson..= ("learner" :: Text)]
-            event party = Aeson.object ["party" Aeson..= party, "action" Aeson..= ("drive" :: Text), "at" Aeson..= (0 :: Int)]
-            request presumption party = Aeson.object $
-              [ "arguments" Aeson..= Aeson.object ["driver" Aeson..= driver]
-              , "startTime" Aeson..= (0 :: Int)
-              , "events" Aeson..= [event party]
-              ] <> [ "presumption" Aeson..= (presumption :: Text) | presumption /= "soft" ]
-            nameOnly = Aeson.object ["name" Aeson..= ("Alice" :: Text)]
-            whole    = Aeson.object ["name" Aeson..= ("Alice" :: Text), "licence" Aeson..= ("learner" :: Text)]
-            message = "Missing required field 'events[0].party.licence' (Driver)"
-        softGap <- evalFunction baseUrl mgr "ty-event" "seatbelt requirement" (request "soft" nameOnly)
-        expectError softGap message
-        hardGap <- evalFunction baseUrl mgr "ty-event" "seatbelt requirement" (request "hard" nameOnly)
-        expectError hardGap message
-        -- the positive control: the same request with the field written is answered,
-        -- and nothing is presumed
-        written <- evalFunction baseUrl mgr "ty-event" "seatbelt requirement" (request "soft" whole)
-        assertSuccess written \r -> r.presumed `shouldBe` []
-        -- the argument's own record is decoded from JSON, where the switch applies:
-        -- soft takes the default, hard refuses it. (Whether `presumed` lists the
-        -- default is not asserted here.)
-        let argRequest presumption = Aeson.object $
-              [ "arguments" Aeson..= Aeson.object ["driver" Aeson..= nameOnly]
-              , "startTime" Aeson..= (0 :: Int)
-              , "events" Aeson..= ([] :: [Aeson.Value])
-              ] <> [ "presumption" Aeson..= (presumption :: Text) | presumption /= "soft" ]
-        argSoft <- evalFunction baseUrl mgr "ty-event" "seatbelt requirement" (argRequest "soft")
-        assertSuccess argSoft \_ -> pure ()
-        argHard <- evalFunction baseUrl mgr "ty-event" "seatbelt requirement" (argRequest "hard")
-        expectError argHard "Missing required field 'driver.licence'"
-
-    -- Review rulings R2-2: the refusal above looked only at the top level of
-    -- an event's record. A record nested in it is generated as source too, so a
-    -- field it left out was filled from its TYPICALLY, in both modes, and the
-    -- event stopped matching its party with status success.
-    it "refuses an event whose nested record leaves out a defaulted field, in both modes" do
-      withServiceFromSources "ty-event-nested" [("seatbelt.l4", deonticNestedFieldDefaultJL4)] \baseUrl mgr -> do
-        let address fields = Aeson.object ["Address" Aeson..= Aeson.object fields]
-            zip5 = "zip" Aeson..= (5 :: Int)
-            floor2 = "floor" Aeson..= (2 :: Int)
-            driverWith home = Aeson.object ["name" Aeson..= ("Alice" :: Text), "zhome" Aeson..= home]
-            -- an argument's record is decoded from plain JSON, an event's is generated
-            -- as source and sent constructor-keyed, the shape the service's answers use
-            plainDriver = driverWith (Aeson.object [zip5, floor2])
-            event party = Aeson.object ["party" Aeson..= party, "action" Aeson..= ("wear seatbelt" :: Text), "at" Aeson..= (0 :: Int)]
-            request presumption party = Aeson.object $
-              [ "arguments" Aeson..= Aeson.object ["driver" Aeson..= plainDriver]
-              , "startTime" Aeson..= (0 :: Int)
-              , "events" Aeson..= [event party]
-              ] <> [ "presumption" Aeson..= (presumption :: Text) | presumption /= "soft" ]
-            message = "Missing required field 'events[0].party.zhome.Address.floor' (Address)"
-        softGap <- evalFunction baseUrl mgr "ty-event-nested" "seatbelt requirement" (request "soft" (driverWith (address [zip5])))
-        expectError softGap message
-        hardGap <- evalFunction baseUrl mgr "ty-event-nested" "seatbelt requirement" (request "hard" (driverWith (address [zip5])))
-        expectError hardGap message
-        -- the positive control: the same request with the nested field written is answered
-        written <- evalFunction baseUrl mgr "ty-event-nested" "seatbelt requirement" (request "soft" (driverWith (address [zip5, floor2])))
-        assertSuccess written \r -> r.presumed `shouldBe` []
-
     -- Review M1 (decided overnight 2026-10-02, pending Meng's review): where
     -- an input or a field left out takes its default, a name that matches
     -- nothing is refused, naming the nearest; elsewhere it is ignored.
@@ -1959,6 +1850,31 @@ spec = describe "integration" do
             batch.summary.casesIgnored `shouldBe` 0
         -- every response states its report (UNKNOWN-EVALUATION-SPEC §4.7.4)
         reportOf resp `shouldBe` Just "default"
+
+    -- One case's exception is that case's error. The only way to raise one in a
+    -- case now that decimals are read is to make the evaluator do it, so the
+    -- test replaces the evaluator of an ordinary function with one that throws on
+    -- an input that is the string "boom", and runs a batch of three.
+    it "errors a batch case whose evaluation raised an exception and answers the cases beside it" do
+      let raisesOnBoom vf = vf { fnEvaluator = Map.map wrapped vf.fnEvaluator }
+          wrapped (RunFunction run) = RunFunction \args filt level gv presumption ->
+            if lookup "drinks" args == Just (Just (FnLitString "boom"))
+              then liftIO (throwIO (userError "boom: internal detail"))
+              else run args filt level gv presumption
+          caseOf i drinks = Aeson.object
+            [ "@id" Aeson..= (i :: Int), "walks" Aeson..= True, "eats" Aeson..= True, "drinks" Aeson..= (drinks :: Aeson.Value) ]
+      withServiceFromSourcesTVar "batch-raises" [("qualifies.l4", qualifiesJL4)] \registry baseUrl mgr -> do
+        atomically $ modifyTVar' registry $ Map.map \case
+          DeploymentReady fns meta -> DeploymentReady (Map.map raisesOnBoom fns) meta
+          other -> other
+        answers <- askBatchCases baseUrl mgr "batch-raises" "compute_qualifies"
+          [caseOf 1 (Aeson.Bool True), caseOf 2 (Aeson.String "boom"), caseOf 3 (Aeson.Bool False)]
+        case answers of
+          [Right first, Left raised, Right third] -> do
+            (Map.lookup "value" first, Map.lookup "value" third) `shouldBe` (Just (FnLitBool True), Just (FnLitBool False))
+            -- it says that the case failed, and none of what the exception said
+            ("could not be evaluated" `Text.isInfixOf` raised, "boom" `Text.isInfixOf` raised) `shouldBe` (True, False)
+          other -> expectationFailure ("expected an answer, an error and an answer, got " <> show other)
 
     -- TRAFFICJAM (2026-10-02). A case's time limit is wall-clock, and the batch
     -- used to start every case at once. On one core each case's timer then
@@ -2560,6 +2476,416 @@ spec = describe "integration" do
       outcome <- bothPaths "because-tabs-section"
         (Text.unlines (sectionFeeModule "\t" ["\t\tBECAUSE \"not modelled\""]))
       outcome `shouldBe` answersOnBoth
+
+  -- One @export that cannot be sent no longer refuses its file: the deploy
+  -- serves the file's other exports, and names the refused one, with its
+  -- reasons, in the job, in the deployment's status and in the 404 that a call
+  -- to it gets (Meng, DEADWOOD, 2026-11-24). A deployment in which every
+  -- @export is refused still fails, with the reasons.
+  describe "an @export that cannot be sent" do
+    let eventExport = Text.unlines
+          [ "DECLARE Party IS ONE OF alice, bob"
+          , "DECLARE Act IS ONE OF ping, pong"
+          , ""
+          , "@export Who acted"
+          , "GIVEN e IS AN EVENT Party Act"
+          , "GIVETH A Party"
+          , "`who acted` MEANS"
+          , "  CONSIDER e"
+          , "  WHEN EVENT p a n THEN p"
+          ]
+        bigExport = Text.unlines
+          [ "@export Whether a number is big"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A BOOLEAN"
+          , "DECIDE big IF n > 10"
+          ]
+        -- One file: one export that can be sent, one that cannot.
+        mixed = bigExport <> "\n" <> eventExport
+        eventReason = "its input `e` is an EVENT"
+        -- The refused exports a response names at a path: each name and its reasons.
+        refusedAt :: Response LBS.ByteString -> [Aeson.Key] -> [(Text, [Text])]
+        refusedAt resp path = either (const []) refusedOf (wireAt resp path)
+        refusedOf :: Aeson.Value -> [(Text, [Text])]
+        refusedOf = \case
+          Aeson.Array xs ->
+            [ (n, [r | Aeson.String r <- reasons])
+            | Aeson.Object o <- toList xs
+            , Just (Aeson.String n) <- [Aeson.KeyMap.lookup "name" o]
+            , let reasons = case Aeson.KeyMap.lookup "reasons" o of
+                    Just (Aeson.Array a) -> toList a
+                    _ -> []
+            ]
+          _ -> []
+        refusedAsEvent :: [(Text, [Text])] -> Bool
+        refusedAsEvent = \case
+          [("who acted", [reason])] -> eventReason `Text.isInfixOf` reason
+          _ -> False
+        -- A call to the refused export is not found, and says why.
+        callRefused baseUrl mgr deployId = do
+          resp <- evalFunction baseUrl mgr deployId "who%20acted"
+            (Aeson.object ["arguments" Aeson..= Aeson.object []])
+          statusCode' resp `shouldBe` 404
+          case wireAt resp ["error"] of
+            Right (Aeson.String e) -> do
+              e `shouldSatisfy` Text.isInfixOf "Function not found: `who acted` cannot be deployed, because"
+              e `shouldSatisfy` Text.isInfixOf eventReason
+            other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
+        callBig baseUrl mgr deployId = do
+          resp <- evalFunction baseUrl mgr deployId "big"
+            (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (11 :: Int)]])
+          assertSuccess resp \r ->
+            Map.lookup "value" r.fnResult `shouldBe` Just (FnLitBool True)
+        -- Each refused entry's fields other than its reasons.
+        refusedFields :: Either LBS.ByteString Aeson.Value -> [[(Aeson.Key, Aeson.Value)]]
+        refusedFields = \case
+          Right (Aeson.Array xs) ->
+            [ List.sortOn fst [(k, v) | (k, v) <- Aeson.KeyMap.toList o, k /= "reasons"]
+            | Aeson.Object o <- toList xs ]
+          _ -> []
+        absent :: Either LBS.ByteString Aeson.Value -> Bool
+        absent = either (const True) (const False)
+        -- The visibility headers a gateway sets for a caller that may see
+        -- nothing, or everything but the files.
+        hideAll = [("X-Include-Functions", "false"), ("X-Include-Files", "false"), ("X-Include-Evaluate", "false")]
+        hideFiles = [("X-Include-Files", "false")]
+        getWith mgr hs url = do
+          req <- parseRequest url
+          httpLbs req { requestHeaders = hs } mgr
+        mcpWith baseUrl mgr deployId hs method' params = do
+          req <- buildJsonPost (baseUrl <> "/deployments/" <> Text.unpack deployId <> "/.mcp") $ Aeson.object
+            [ "jsonrpc" Aeson..= ("2.0" :: Text), "id" Aeson..= (1 :: Int)
+            , "method" Aeson..= (method' :: Text), "params" Aeson..= params ]
+          httpLbs req { requestHeaders = hs <> requestHeaders req } mgr
+        callTool baseUrl mgr deployId hs name args =
+          mcpWith baseUrl mgr deployId hs "tools/call" $ Aeson.object
+            ["name" Aeson..= (name :: Text), "arguments" Aeson..= Aeson.object args]
+
+    it "deploys the file's other exports, and names the refused one in the job, the status and a call to it" do
+      withEmptyService \baseUrl mgr -> do
+        resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "refused-one"
+          (createZipBundle [("mixed.l4", mixed)])
+        statusCode' resp `shouldBe` 202
+        (st, err) <- pollUpdate baseUrl mgr "refused-one" resp
+        (st, err) `shouldBe` ("applied", Nothing)
+        -- the job, read again once it is applied
+        job <- case jobOutcome resp of
+          Just j -> httpGet mgr (baseUrl <> "/deployments/refused-one/updates/" <> Text.unpack j)
+          Nothing -> fail "the deploy named no job"
+        refusedAt job ["refusedExports"] `shouldSatisfy` refusedAsEvent
+        -- the deployment's status, as a later read returns it
+        status <- httpGet mgr (baseUrl <> "/deployments/refused-one")
+        wireAt status ["status"] `shouldBe` Right (Aeson.String "ready")
+        refusedAt status ["metadata", "refusedExports"] `shouldSatisfy` refusedAsEvent
+        refusedFields (wireAt status ["metadata", "refusedExports"])
+          `shouldBe` [[("file", Aeson.String "mixed.l4"), ("name", Aeson.String "who acted")]]
+        -- and the list of deployments
+        list <- httpGet mgr (baseUrl <> "/deployments")
+        case Aeson.decode (responseBody list) :: Maybe [Aeson.Value] of
+          Just entries ->
+            [ refusedOf refused
+            | Aeson.Object o <- entries
+            , Aeson.KeyMap.lookup "id" o == Just (Aeson.String "refused-one")
+            , let refused = case Aeson.KeyMap.lookup "metadata" o of
+                    Just (Aeson.Object m) -> Maybe.fromMaybe Aeson.Null (Aeson.KeyMap.lookup "refusedExports" m)
+                    _ -> Aeson.Null
+            ] `shouldSatisfy` \case [one] -> refusedAsEvent one; _ -> False
+          Nothing -> expectationFailure "Failed to decode the list of deployments"
+        listed <- httpGet mgr (baseUrl <> "/deployments/refused-one/functions")
+        functionNames (responseBody listed) `shouldBe` ["big"]
+        callBig baseUrl mgr "refused-one"
+        callRefused baseUrl mgr "refused-one"
+
+    it "answers an MCP call to the refused export with why, and names it under the tool list's _meta" do
+      withServiceFromSources "refused-mcp" [("mixed.l4", mixed)] \baseUrl mgr -> do
+        let rpc method' params = do
+              req <- buildJsonPost (baseUrl <> "/deployments/refused-mcp/.mcp") $ Aeson.object
+                [ "jsonrpc" Aeson..= ("2.0" :: Text), "id" Aeson..= (1 :: Int)
+                , "method" Aeson..= (method' :: Text), "params" Aeson..= params ]
+              httpLbs req mgr
+        called <- rpc "tools/call" $ Aeson.object
+          ["name" Aeson..= ("who-acted" :: Text), "arguments" Aeson..= Aeson.object []]
+        case wireAt called ["error", "message"] of
+          Right (Aeson.String m) -> do
+            m `shouldSatisfy` Text.isInfixOf "Unknown tool: who-acted: `who acted` cannot be deployed, because"
+            m `shouldSatisfy` Text.isInfixOf eventReason
+          other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
+        -- a name that is no export at all is still just unknown
+        unknown <- rpc "tools/call" $ Aeson.object
+          ["name" Aeson..= ("no-such-rule" :: Text), "arguments" Aeson..= Aeson.object []]
+        wireAt unknown ["error", "message"] `shouldBe` Right (Aeson.String "Unknown tool: no-such-rule")
+        listed <- rpc "tools/list" (Aeson.object [])
+        refusedAt listed ["result", "_meta", "l4/refusedExports"] `shouldSatisfy` refusedAsEvent
+        case wireAt listed ["result", "tools"] of
+          Right (Aeson.Array tools) ->
+            [n | Aeson.Object t <- toList tools, Just (Aeson.String n) <- [Aeson.KeyMap.lookup "name" t]]
+              `shouldSatisfy` notElem "who-acted"
+          other -> expectationFailure ("Expected a tool list, got " <> show other)
+
+    -- The refused exports name rules and quote their inputs, so they follow
+    -- the visibility headers as the functions and files do.
+    it "names no refused export to a caller that may not see functions, and no file to one that may not see files: status, list, job and a repeated POST" do
+      withEmptyService \baseUrl mgr -> do
+        let bundle = createZipBundle [("mixed.l4", mixed)]
+        resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "refused-vis" bundle
+        pollUpdate baseUrl mgr "refused-vis" resp `shouldReturn` ("applied", Nothing)
+        jobUrl <- case jobOutcome resp of
+          Just j -> pure (baseUrl <> "/deployments/refused-vis/updates/" <> Text.unpack j)
+          Nothing -> fail "the deploy named no job"
+        let statusUrl = baseUrl <> "/deployments/refused-vis"
+            listed hs = do
+              list <- getWith mgr hs (baseUrl <> "/deployments")
+              pure [ Aeson.KeyMap.lookup "refusedExports" m
+                   | Just entries <- [Aeson.decode (responseBody list) :: Maybe [Aeson.Value]]
+                   , Aeson.Object o <- entries
+                   , Aeson.KeyMap.lookup "id" o == Just (Aeson.String "refused-vis")
+                   , Just (Aeson.Object m) <- [Aeson.KeyMap.lookup "metadata" o] ]
+        -- nothing visible: no names anywhere
+        hidden <- getWith mgr hideAll statusUrl
+        wireAt hidden ["metadata", "refusedExports"] `shouldSatisfy` absent
+        BS8.unpack (LBS.toStrict (responseBody hidden)) `shouldNotContain` "who acted"
+        listed hideAll `shouldReturn` [Nothing]
+        hiddenJob <- getWith mgr hideAll jobUrl
+        wireAt hiddenJob ["refusedExports"] `shouldSatisfy` absent
+        again <- (`httpLbs` mgr) =<< (\r -> r { requestHeaders = hideAll <> requestHeaders r })
+          <$> buildMultipartRequest (baseUrl <> "/deployments") "refused-vis" bundle
+        wireAt again ["status"] `shouldBe` Right (Aeson.String "ready")
+        wireAt again ["metadata", "refusedExports"] `shouldSatisfy` absent
+        BS8.unpack (LBS.toStrict (responseBody again)) `shouldNotContain` "who acted"
+        -- functions visible, files not: the names, without their files
+        let nameOnly = [[("name", Aeson.String "who acted")]]
+        noFiles <- getWith mgr hideFiles statusUrl
+        refusedFields (wireAt noFiles ["metadata", "refusedExports"]) `shouldBe` nameOnly
+        refusedAt noFiles ["metadata", "refusedExports"] `shouldSatisfy` refusedAsEvent
+        map (refusedFields . maybe (Left "") Right) <$> listed hideFiles `shouldReturn` [nameOnly]
+        noFilesJob <- getWith mgr hideFiles jobUrl
+        refusedFields (wireAt noFilesJob ["refusedExports"]) `shouldBe` nameOnly
+
+    it "names no refused export under MCP's tools/list, and gives no reason for a call, to a caller that may not see functions" do
+      withServiceFromSources "refused-mcp-vis" [("mixed.l4", mixed)] \baseUrl mgr -> do
+        let rpc hs = mcpWith baseUrl mgr "refused-mcp-vis" hs
+        hidden <- rpc hideAll "tools/list" (Aeson.object [])
+        wireAt hidden ["result", "_meta"] `shouldSatisfy` absent
+        BS8.unpack (LBS.toStrict (responseBody hidden)) `shouldNotContain` "who acted"
+        called <- callTool baseUrl mgr "refused-mcp-vis" hideAll "who-acted" []
+        wireAt called ["error", "message"] `shouldBe` Right (Aeson.String "Unknown tool: who-acted")
+        -- functions visible, files not: named, without the file
+        noFiles <- rpc hideFiles "tools/list" (Aeson.object [])
+        map (filter ((/= "deployment") . fst)) (refusedFields (wireAt noFiles ["result", "_meta", "l4/refusedExports"]))
+          `shouldBe` [[("name", Aeson.String "who acted")]]
+        withFiles <- rpc [] "tools/list" (Aeson.object [])
+        map (lookup "file") (refusedFields (wireAt withFiles ["result", "_meta", "l4/refusedExports"]))
+          `shouldBe` [Just (Aeson.String "mixed.l4")]
+
+    it "gives no reason in a REST call's 404 to a caller that may not see functions" do
+      withServiceFromSources "refused-rest-vis" [("mixed.l4", mixed)] \baseUrl mgr -> do
+        req <- buildJsonPost (baseUrl <> "/deployments/refused-rest-vis/functions/who%20acted/evaluation")
+          (Aeson.object ["arguments" Aeson..= Aeson.object []])
+        resp <- httpLbs req { requestHeaders = hideAll <> requestHeaders req } mgr
+        statusCode' resp `shouldBe` 404
+        wireAt resp ["error"] `shouldBe` Right (Aeson.String "Function not found")
+
+    -- Two files may export the same name, and the export check may refuse
+    -- one and not the other. The name is served, by the export it does not
+    -- refuse, and the refused entry says so, with its file.
+    it "marks a refused export whose name another file's export serves, and serves the call" do
+      let numberWho = "@export Who acted\nGIVEN p IS A NUMBER\nGIVETH A NUMBER\n`who acted` MEANS p\n"
+      withServiceFromSources "refused-shared-name" [("a.l4", numberWho), ("b.l4", eventExport)] \baseUrl mgr -> do
+        status <- httpGet mgr (baseUrl <> "/deployments/refused-shared-name")
+        refusedFields (wireAt status ["metadata", "refusedExports"])
+          `shouldBe` [[("file", Aeson.String "b.l4"), ("name", Aeson.String "who acted"), ("nameServed", Aeson.Bool True)]]
+        listed <- httpGet mgr (baseUrl <> "/deployments/refused-shared-name/functions")
+        functionNames (responseBody listed) `shouldBe` ["who acted"]
+        resp <- evalFunction baseUrl mgr "refused-shared-name" "who%20acted"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["p" Aeson..= (3 :: Int)]])
+        assertSuccess resp \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 3)
+        tools <- mcpWith baseUrl mgr "refused-shared-name" [] "tools/list" (Aeson.object [])
+        map (lookup "nameServed") (refusedFields (wireAt tools ["result", "_meta", "l4/refusedExports"]))
+          `shouldBe` [Just (Aeson.Bool True)]
+        called <- callTool baseUrl mgr "refused-shared-name" [] "who-acted" ["p" Aeson..= (3 :: Int)]
+        wireAt called ["error"] `shouldSatisfy` absent
+
+    -- One file may export two names that a call addresses the same way; the
+    -- check refuses one, and the other serves the name.
+    it "marks a refused export whose name an export of the same file serves once sanitized" do
+      let hyphenWho = "@export Who acted, hyphenated\nGIVEN p IS A NUMBER\nGIVETH A NUMBER\n`who-acted` MEANS p\n"
+      withServiceFromSources "refused-same-file" [("both.l4", hyphenWho <> "\n" <> eventExport)] \baseUrl mgr -> do
+        status <- httpGet mgr (baseUrl <> "/deployments/refused-same-file")
+        refusedFields (wireAt status ["metadata", "refusedExports"])
+          `shouldBe` [[("file", Aeson.String "both.l4"), ("name", Aeson.String "who acted"), ("nameServed", Aeson.Bool True)]]
+        resp <- evalFunction baseUrl mgr "refused-same-file" "who%20acted"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["p" Aeson..= (3 :: Int)]])
+        assertSuccess resp \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 3)
+
+    -- Under --lazy-load the tool list is read from the metadata cache that
+    -- the service which last compiled the deployment wrote. One written
+    -- before the export check lists an export this build refuses; a call to
+    -- it compiles the deployment, and then says why it is not there.
+    it "says why, when a call to a function a stale cache lists finds it refused once compiled" do
+      let staleCache meta = meta
+            { metaFunctions = meta.metaFunctions <> [fs { fsName = "who acted" } | fs <- take 1 meta.metaFunctions]
+            , metaRefusedExports = []
+            }
+      withPendingCachedService "refused-stale-cache" [("mixed.l4", mixed)] staleCache \baseUrl mgr -> do
+        tools <- mcpWith baseUrl mgr "refused-stale-cache" [] "tools/list" (Aeson.object [])
+        case wireAt tools ["result", "tools"] of
+          Right (Aeson.Array ts) ->
+            [n | Aeson.Object t <- toList ts, Just (Aeson.String n) <- [Aeson.KeyMap.lookup "name" t]]
+              `shouldSatisfy` elem "who-acted"
+          other -> expectationFailure ("Expected a tool list, got " <> show other)
+        let untilCompiled (n :: Int) = do
+              called <- callTool baseUrl mgr "refused-stale-cache" [] "who-acted" []
+              if n > 0 && BS8.isInfixOf "compiling" (LBS.toStrict (responseBody called))
+                then threadDelay 500_000 >> untilCompiled (n - 1)
+                else pure called
+        called <- untilCompiled 120
+        case wireAt called ["error", "message"] of
+          Right (Aeson.String m) -> do
+            m `shouldSatisfy` Text.isInfixOf "Function not found: `who acted` cannot be deployed, because"
+            m `shouldSatisfy` Text.isInfixOf eventReason
+          other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
+        callRefused baseUrl mgr "refused-stale-cache"
+
+    -- A deployment in which every @export is refused fails to compile, and its
+    -- stale cache still lists the tool. A call with its inputs wrapped in
+    -- `arguments` was refused for the wrapper, read against the cached inputs,
+    -- where a call it would honour is answered with the failure; now both are
+    -- (decided by Claude 2026-12-05, pending Meng's review). Under
+    -- --lazy-load the deployment is pending, and the refused call compiles it
+    -- to find out.
+    it "answers a call wrapped in arguments to a failed deployment with the failure" do
+      let staleCache meta = meta
+            { metaFunctions = [fs { fsName = "who acted" } | fs <- take 1 meta.metaFunctions]
+            , metaRefusedExports = []
+            }
+      withPendingCachedServiceOf "refused-all-cached" [("big.l4", bigExport)] [("event.l4", eventExport)] staleCache \baseUrl mgr -> do
+        let wrapped = ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int)]]
+            failure called = case wireAt called ["error", "message"] of
+              Right (Aeson.String m) -> Just m
+              _ -> Nothing
+            untilFailed (n :: Int) = do
+              called <- callTool baseUrl mgr "refused-all-cached" [] "who-acted" wrapped
+              if n > 0 && Maybe.isNothing (failure called)
+                then threadDelay 500_000 >> untilFailed (n - 1)
+                else pure called
+        called <- untilFailed 120
+        case failure called of
+          Just m -> do
+            m `shouldSatisfy` Text.isPrefixOf "Deployment failed: "
+            m `shouldSatisfy` Text.isInfixOf eventReason
+          Nothing -> expectationFailure ("Expected the deployment's failure, got " <> show (responseBody called))
+        -- and once it has failed, at once
+        again <- callTool baseUrl mgr "refused-all-cached" [] "who-acted" wrapped
+        failure again `shouldBe` failure called
+
+    it "still refuses a deployment in which every @export is refused, with the reasons" do
+      withEmptyService \baseUrl mgr -> do
+        resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "refused-all"
+          (createZipBundle [("event.l4", eventExport), ("plain.l4", "DECIDE nothing IS 1\n")])
+        statusCode' resp `shouldBe` 202
+        (st, err) <- pollUpdate baseUrl mgr "refused-all" resp
+        st `shouldBe` "rejected"
+        err `shouldSatisfy` maybe False (Text.isInfixOf eventReason)
+        gone <- httpGet mgr (baseUrl <> "/deployments/refused-all")
+        statusCode' gone `shouldBe` 404
+
+    -- Card CLEDGER (Meng, 2026-12-05, option A): a deployment whose every
+    -- @export is refused stays rejected; when each refusal is of a contract
+    -- rule's result, a DEONTIC itself, the message adds one sentence on the
+    -- instance ledger, and it does not when any refusal has another cause, or
+    -- when the ledger would refuse the bundle's instances, as it does a bundle
+    -- with two .l4 files that no other imports.
+    describe "the instance ledger in the rejection of a deployment that would serve nothing (card CLEDGER)" do
+      let parties = ["DECLARE Party IS ONE OF alice, bob", "DECLARE Act IS ONE OF ping, pong", ""]
+          duty = ["@export The duty", "GIVETH A DEONTIC Party Act", "`the duty` MEANS PARTY alice MUST ping WITHIN 3", ""]
+          otherDuty = ["@export Other duty", "GIVETH A DEONTIC Party Act", "`other duty` MEANS PARTY bob MUST pong WITHIN 3", ""]
+          contractReason = "its result is a DEONTIC, a contract rule"
+          ledger = Text.isInfixOf "The instance ledger runs a contract rule once its @export is removed"
+          rejection files = do
+            logger <- newLogger False
+            result <- compileBundle logger "test" (Map.fromList files)
+            case result of
+              Left err -> pure err
+              Right (_fns, meta) -> do
+                expectationFailure ("Expected rejection, but published " <> show [fs.fsName | fs <- meta.metaFunctions])
+                pure ""
+      it "adds it when every refused export is a contract rule's result and the bundle has one root file, which may import another" do
+        one <- rejection [("contract.l4", Text.unlines (parties <> duty))]
+        one `shouldSatisfy` Text.isInfixOf contractReason
+        one `shouldSatisfy` ledger
+        two <- rejection [("contract.l4", Text.unlines (parties <> duty <> otherDuty))]
+        two `shouldSatisfy` ledger
+        imported <- rejection [("parties.l4", Text.unlines parties), ("contract.l4", Text.unlines ("IMPORT parties" : "" : duty))]
+        imported `shouldSatisfy` Text.isInfixOf contractReason
+        imported `shouldSatisfy` ledger
+      it "leaves it out for a bundle with two files that no other imports, whose instances the ledger refuses" do
+        files <- rejection [("a.l4", Text.unlines (parties <> duty)), ("b.l4", Text.unlines (parties <> otherDuty))]
+        files `shouldSatisfy` Text.isInfixOf contractReason
+        files `shouldNotSatisfy` ledger
+      it "leaves it out when any refused export has another cause" do
+        -- a contract beside a refused rule that is not a contract, in one file
+        -- and in two
+        mixedFile <- rejection [("mixed.l4", Text.unlines (parties <> duty) <> Text.unlines (drop 3 (Text.lines eventExport)))]
+        mixedFile `shouldSatisfy` Text.isInfixOf contractReason
+        mixedFile `shouldSatisfy` Text.isInfixOf eventReason
+        mixedFile `shouldNotSatisfy` ledger
+        mixedFiles <- rejection [("contract.l4", Text.unlines (parties <> duty)), ("event.l4", eventExport)]
+        mixedFiles `shouldSatisfy` Text.isInfixOf eventReason
+        mixedFiles `shouldNotSatisfy` ledger
+        -- a refused rule that is not a contract, alone
+        eventOnly <- rejection [("event.l4", eventExport)]
+        eventOnly `shouldSatisfy` Text.isInfixOf eventReason
+        eventOnly `shouldNotSatisfy` ledger
+        -- a contract rule whose input is refused too
+        withEvent <- rejection [("duty.l4", Text.unlines (parties <> ["@export The duty", "GIVEN e IS AN EVENT Party Act", "GIVETH A DEONTIC Party Act", "`the duty` MEANS PARTY alice MUST ping WITHIN 3"]))]
+        withEvent `shouldSatisfy` Text.isInfixOf contractReason
+        withEvent `shouldSatisfy` Text.isInfixOf eventReason
+        withEvent `shouldNotSatisfy` ledger
+        -- a contract held in another type
+        carried <- rejection [("carrier.l4", Text.unlines (parties <> ["DECLARE Carrier IS ONE OF Duty HAS d IS A DEONTIC Party Act", "", "@export The carrier", "GIVETH A Carrier", "`the carrier` MEANS Duty (PARTY alice MUST ping WITHIN 3)"]))]
+        carried `shouldSatisfy` Text.isInfixOf "has a field `d` that is a DEONTIC, a contract rule"
+        carried `shouldNotSatisfy` ledger
+      it "says it in the deploy's rejection, and a deployment without the @export is applied" do
+        withEmptyService \baseUrl mgr -> do
+          resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "ledger-hint"
+            (createZipBundle [("contract.l4", Text.unlines (parties <> duty))])
+          statusCode' resp `shouldBe` 202
+          (st, err) <- pollUpdate baseUrl mgr "ledger-hint" resp
+          st `shouldBe` "rejected"
+          err `shouldSatisfy` maybe False ledger
+          unexported <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "ledger-hint"
+            (createZipBundle [("contract.l4", Text.unlines (parties <> drop 1 duty))])
+          pollUpdate baseUrl mgr "ledger-hint" unexported `shouldReturn` ("applied", Nothing)
+
+    it "names a live rule that a redeploy now refuses as removed because it is refused" do
+      withEmptyService \baseUrl mgr -> do
+        first <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "refused-put"
+          (createZipBundle [("rules.l4", bigExport <> "\n@export Who acted\nGIVEN p IS A NUMBER\nGIVETH A NUMBER\n`who acted` MEANS p\n")])
+        pollUpdate baseUrl mgr "refused-put" first `shouldReturn` ("applied", Nothing)
+        put <- (`httpLbs` mgr) =<< buildMultipartMethod "PUT" (baseUrl <> "/deployments/refused-put") Nothing
+          (createZipBundle [("rules.l4", mixed)])
+        (st, err) <- pollUpdate baseUrl mgr "refused-put" put
+        st `shouldBe` "rejected"
+        err `shouldSatisfy` maybe False (Text.isInfixOf "rule who acted removed: `who acted` cannot be deployed, because")
+        err `shouldSatisfy` maybe False (Text.isInfixOf eventReason)
+
+    it "loads a stored deployment that has a refused export with its other exports after a restart" do
+      -- A store an older service wrote, before the export check refused
+      -- anything, holds such a file; the restart used to register it as failed.
+      withServicesRestarted [("refused-restart", [("qualifies.l4", qualifiesJL4), ("mixed.l4", mixed)])] (const (pure ())) \logLines baseUrl mgr -> do
+        assertRecompiled "refused-restart" logLines
+        status <- httpGet mgr (baseUrl <> "/deployments/refused-restart")
+        wireAt status ["status"] `shouldBe` Right (Aeson.String "ready")
+        refusedAt status ["metadata", "refusedExports"] `shouldSatisfy` refusedAsEvent
+        listed <- httpGet mgr (baseUrl <> "/deployments/refused-restart/functions")
+        functionNames (responseBody listed) `shouldBe` ["big", "compute_qualifies"]
+        resp <- evalFunction baseUrl mgr "refused-restart" "compute_qualifies" allTrueArgs
+        assertSuccess resp \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitBool True)
+        callBig baseUrl mgr "refused-restart"
+        callRefused baseUrl mgr "refused-restart"
 
   describe "control plane (HTTP multipart)" do
     it "deploys a bundle and reaches ready state" do
@@ -3858,12 +4184,6 @@ spec = describe "integration" do
               in file <> ":" <> Text.pack (show n) <> ":" <> Text.pack (show start) <> "-" <> Text.pack (show (start + Text.length value))
             [] -> error ("no line of the fixture has " <> Text.unpack needle)
         saidBy r = [said | (_, said, _) <- events r]
-        -- a deontic function's request: a driver, from the start, no events
-        deonticBody = Aeson.object
-          [ "arguments" Aeson..= Aeson.object [ "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)] ]
-          , "startTime" Aeson..= (0 :: Int)
-          , "events" Aeson..= ([] :: [Aeson.Value])
-          ]
 
     it "shows a section default on the direct path, with its value and where it was declared" do
       withServiceFromSources "w8-sec" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
@@ -3954,17 +4274,6 @@ spec = describe "integration" do
         resp <- traced "w8-two" "may contract" (args ["is adult" Aeson..= True]) baseUrl mgr
         -- in the order they were read
         whenTraced (\r -> intact r >> (codes r `shouldBe` ["has capacity", "of sound mind"])) resp
-      withServiceFromSources "w8-deontic" [("seatbelt.l4", deonticDefaultJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-deontic" "seatbelt requirement"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object [ "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)] ]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..= ([] :: [Aeson.Value])
-            ]) baseUrl mgr
-        assertSuccess resp \r -> do
-          intact r
-          r.presumed `shouldBe` ["is motorway"]
-          codes r `shouldBe` ["is motorway"]
 
     -- R8's "with the declaration line" must be the author's, on every path: the
     -- wrapper is evaluated as the author's source followed by generated code,
@@ -3984,14 +4293,6 @@ spec = describe "integration" do
         whenTraced (\r -> saidBy r `shouldBe` [sentence "has capacity" rule]) direct
         wrapped <- traced "w8-at-rule" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain]) baseUrl mgr
         whenTraced (\r -> saidBy r `shouldBe` [sentence "has capacity" rule]) wrapped
-      -- a deontic function always takes the wrapper path, and its evaluation
-      -- is named for the function, not the file
-      withServiceFromSources "w8-at-deontic" [("seatbelt.l4", deonticDefaultJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-at-deontic" "seatbelt requirement" deonticBody baseUrl mgr
-        whenTraced (\r -> saidBy r `shouldBe` [sentence "is motorway" (declaredAt "seatbelt.l4" deonticDefaultJL4 "`is motorway`" "FALSE")]) resp
-      withServiceFromSources "w8-at-deontic-sec" [("belt.l4", deonticSectionDefaultJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-at-deontic-sec" "belt rule" deonticBody baseUrl mgr
-        whenTraced (\r -> saidBy r `shouldBe` [sentence "is motorway" (declaredAt "belt.l4" deonticSectionDefaultJL4 "`is motorway`" "FALSE")]) resp
       -- directives above the default are not part of the wrapper's source, and
       -- must not move the lines below them
       withServiceFromSources "w8-at-lines" [("capacity.l4", directivesAboveDefaultJL4)] \baseUrl mgr -> do
@@ -3999,9 +4300,8 @@ spec = describe "integration" do
         whenTraced (\r -> saidBy r `shouldBe` [sentence "has capacity" (declaredAt "capacity.l4" directivesAboveDefaultJL4 "`has capacity`" "TRUE")]) wrapped
 
     -- Review F1: a rule that runs while the answer is written out (the wrapper
-    -- returns JUST of it, and so does every deontic function) shows the
-    -- default under the step that read it, in the trace of that run, and not
-    -- as a sibling of the call that follows it.
+    -- returns JUST of it) shows the default under the step that read it, in the
+    -- trace of that run, and not as a sibling of the call that follows it.
     it "hangs the event under the step that read the default on the wrapper path, not under its JUST" do
       withServiceFromSources "w8-place" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
         wrapped <- traced "w8-place" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain]) baseUrl mgr
@@ -4012,17 +4312,6 @@ spec = describe "integration" do
                 `shouldSatisfy` all (\(parentCode, _) -> not (any (Text.isPrefixOf "JUST OF") parentCode))
               length (events r) `shouldBe` 1)
           wrapped
-      withServiceFromSources "w8-place-deontic" [("seatbelt.l4", deonticDefaultJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-place-deontic" "seatbelt requirement" deonticBody baseUrl mgr
-        whenTraced
-          (\r -> do
-              let parents = [parent.exampleCode | (parent, kid) <- edges r.reasoning, kid.exampleCode == ["is motorway"]]
-              length parents `shouldBe` 1
-              -- the step that read it is the field of the decoded input, which
-              -- is where the rule's own input is read
-              parents `shouldSatisfy` all (any (Text.isInfixOf "is motorway (input)"))
-              parents `shouldSatisfy` all (not . any (Text.isPrefixOf "JUST OF")))
-          resp
 
     -- Review N2: a trace is cut off at its display limit (10000 nodes), and the
     -- step that read the default can be past the cut. The tree must still have
@@ -4082,7 +4371,8 @@ spec = describe "integration" do
     -- spells it, a line break as \n and a tab as \t. #595 changed that from a
     -- raw line break, and with it `l4 run`'s trace text and `l4 trace`.
     -- `explanation` of a plain string result prints a VALUE, and keeps the line
-    -- break; one that prints rule source, such as a DEONTIC contract, is escaped.
+    -- break; one that prints rule source (a contract did, while the service
+    -- evaluated contracts) is escaped.
     -- Ruled 2026-10-12 (bench "Main Wave Rulings", card R2, option A): the
     -- escaped form stays on every surface; recorded in
     -- specs/done/BATCH-PROCESSING-SPEC.md.
@@ -4422,488 +4712,14 @@ spec = describe "integration" do
           Just (Aeson.Array deps) -> length deps `shouldBe` 0
           _ -> expectationFailure "Expected empty deployments array"
 
-  describe "deontic evaluation" do
-    it "evaluates a deontic function to FULFILLED with all events" do
-      withServiceFromSources "deontic-ok" [("contract.l4", deonticExportJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-ok" "the sale contract"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object []
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..=
-                [ Aeson.object ["party" Aeson..= ("the seller" :: Text), "action" Aeson..= ("deliver the goods" :: Text), "at" Aeson..= (5 :: Int)]
-                , Aeson.object ["party" Aeson..= ("the buyer" :: Text), "action" Aeson..= ("pay the invoice" :: Text), "at" Aeson..= (20 :: Int)]
-                ]
-            ])
-        assertSuccess resp \r ->
-          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitString "FULFILLED")
-
-    it "returns initial OBLIGATION with empty events" do
-      withServiceFromSources "deontic-init" [("contract.l4", deonticExportJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-init" "the sale contract"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object []
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..= ([] :: [Aeson.Value])
-            ])
-        assertSuccess resp \r -> do
-          let mValue = Map.lookup "value" r.fnResult
-          case mValue of
-            Just (FnObject [("OBLIGATION", FnObject fields)]) -> do
-              let fieldMap = Map.fromList fields
-              Map.lookup "modal" fieldMap `shouldBe` Just (FnLitString "MUST")
-            other ->
-              expectationFailure ("Expected OBLIGATION, got: " <> show other)
-
-    it "returns residual OBLIGATION after partial events" do
-      withServiceFromSources "deontic-partial" [("contract.l4", deonticExportJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-partial" "the sale contract"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object []
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..=
-                [ Aeson.object ["party" Aeson..= ("the seller" :: Text), "action" Aeson..= ("deliver the goods" :: Text), "at" Aeson..= (5 :: Int)]
-                ]
-            ])
-        assertSuccess resp \r -> do
-          let mValue = Map.lookup "value" r.fnResult
-          case mValue of
-            Just (FnObject [("OBLIGATION", FnObject fields)]) -> do
-              let fieldMap = Map.fromList fields
-              Map.lookup "modal" fieldMap `shouldBe` Just (FnLitString "MUST")
-            other ->
-              expectationFailure ("Expected OBLIGATION for buyer to pay, got: " <> show other)
-
-    it "returns 400 when events provided for non-deontic function" do
-      withServiceFromSources "deontic-err" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
-        req <- buildJsonPost (baseUrl <> "/deployments/deontic-err/functions/compute_qualifies/evaluation")
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object ["walks" Aeson..= True, "eats" Aeson..= True, "drinks" Aeson..= True]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..= ([] :: [Aeson.Value])
-            ])
-        resp <- httpLbs req mgr
-        statusCode' resp `shouldBe` 400
-        let body = decodeObject (responseBody resp)
-        lookupKey "error" body `shouldSatisfy` Maybe.isJust
-
-    it "returns 400 when startTime missing for deontic function" do
-      withServiceFromSources "deontic-no-st" [("contract.l4", deonticExportJL4)] \baseUrl mgr -> do
-        req <- buildJsonPost (baseUrl <> "/deployments/deontic-no-st/functions/the%20sale%20contract/evaluation")
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object []
-            , "events" Aeson..= ([] :: [Aeson.Value])
-            ])
-        resp <- httpLbs req mgr
-        statusCode' resp `shouldBe` 400
-        let body = decodeObject (responseBody resp)
-        lookupKey "error" body `shouldSatisfy` Maybe.isJust
-
-    it "returns 400 when events missing for deontic function" do
-      withServiceFromSources "deontic-no-ev" [("contract.l4", deonticExportJL4)] \baseUrl mgr -> do
-        req <- buildJsonPost (baseUrl <> "/deployments/deontic-no-ev/functions/the%20sale%20contract/evaluation")
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object []
-            , "startTime" Aeson..= (0 :: Int)
-            ])
-        resp <- httpLbs req mgr
-        statusCode' resp `shouldBe` 400
-        let body = decodeObject (responseBody resp)
-        lookupKey "error" body `shouldSatisfy` Maybe.isJust
-
-    -- a name in an event that L4 cannot write inside quotes is refused as an
-    -- ordinary evaluation error, and nothing is evaluated
-    it "refuses an event name that L4 cannot quote" do
-      withServiceFromSources "deontic-bad-name" [("contract.l4", deonticExportJL4)] \baseUrl mgr ->
-        forM_ ["the `seller", "", "two\nlines"] \name -> do
-          resp <- evalFunction baseUrl mgr "deontic-bad-name" "the sale contract"
-            (Aeson.object
-              [ "arguments" Aeson..= Aeson.object []
-              , "startTime" Aeson..= (0 :: Int)
-              , "events" Aeson..=
-                  [ Aeson.object ["party" Aeson..= (name :: Text), "action" Aeson..= ("deliver the goods" :: Text), "at" Aeson..= (5 :: Int)] ]
-              ])
-          statusCode' resp `shouldBe` 422
-          case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
-            Just (SimpleError (InterpreterError msg)) -> msg `shouldSatisfy` Text.isInfixOf "cannot write"
-            other -> expectationFailure ("Expected the name to be refused, got: " <> show other)
-
-    it "includes startTime and events in function schema for deontic function" do
-      withServiceFromSources "deontic-schema" [("contract.l4", deonticExportJL4)] \baseUrl mgr -> do
-        req <- parseRequest (baseUrl <> "/deployments/deontic-schema/functions/the%20sale%20contract")
-        resp <- httpLbs req mgr
-        statusCode' resp `shouldBe` 200
-        let body = decodeObject (responseBody resp)
-        -- Check that parameters include startTime and events in required
-        case lookupKey "parameters" body of
-          Just (Aeson.Object params) ->
-            case Aeson.KeyMap.lookup "required" params of
-              Just reqArr -> do
-                let reqList = Aeson.decode (Aeson.encode reqArr) :: Maybe [Text]
-                reqList `shouldSatisfy` maybe False (elem "startTime")
-                reqList `shouldSatisfy` maybe False (elem "events")
-              _ -> expectationFailure "Missing required array in parameters"
-          _ -> expectationFailure "Missing parameters in response"
-
-  -- A DEONTIC export is replayed against a trace on every surface that
-  -- evaluates it. MCP @tools/call@ and the batch endpoint used to evaluate it
-  -- "like any other" and drop @startTime@ and @events@ without an error, so a
-  -- late delivery came back as the contract's initial obligation. These ask
-  -- each surface the same question. REST's answer is the oracle for the other
-  -- two, and each verdict is checked on its own as well, so that three surfaces
-  -- giving the same wrong answer do not pass.
-  describe "deontic trace on every surface" do
-    let deployId = "deontic-surfaces"
-        fn = "the sale contract" :: Text
-        saleSource = [("contract.l4", deonticExportJL4)]
-        withSale = withServiceFromSources deployId saleSource
-        seller = "the seller" :: Text
-        buyer = "the buyer" :: Text
-        delivery = "deliver the goods" :: Text
-        payment = "pay the invoice" :: Text
-        event who what time = Aeson.object
-          ["party" Aeson..= (who :: Text), "action" Aeson..= (what :: Text), "at" Aeson..= (time :: Int)]
-        -- the trace fields, spelled as a request spells them on every surface
-        trace events = ["startTime" Aeson..= (0 :: Int), "events" Aeson..= (events :: [Aeson.Value])] :: [Pair]
-        late = trace [event seller delivery 20]
-        payable = trace [event seller delivery 5]
-        performed = trace [event seller delivery 5, event buyer payment 20]
-        noStartTime = "startTime is required for functions returning DEONTIC"
-        noEvents = "events is required for functions returning DEONTIC"
-        noInputs = "arguments" Aeson..= Aeson.object [] :: Pair
-        surfaces baseUrl mgr = surfacesFor baseUrl mgr deployId fn []
-        surfacesFor baseUrl mgr deployId' fn' inputs pairs = (,,)
-          <$> askRest baseUrl mgr deployId' fn' inputs pairs
-          <*> askMcp baseUrl mgr deployId' fn' inputs pairs
-          <*> askBatch baseUrl mgr deployId' fn' inputs pairs
-        isBreach = \case
-          Just (FnObject [("BREACH", _)]) -> True
-          _ -> False
-        owesPayment = \case
-          Just (FnObject [("OBLIGATION", FnObject fields)]) ->
-            lookup "party" fields == Just (FnLitString buyer) && lookup "action" fields == Just (FnLitString payment)
-          _ -> False
-        isFulfilled = (== Just (FnLitString "FULFILLED"))
-
-    forM_ [ ("a late delivery", late, isBreach, "BREACH")
-          , ("an on-time delivery that leaves the payment owed", payable, owesPayment, "the buyer's obligation to pay")
-          , ("a delivery and a payment", performed, isFulfilled, "FULFILLED") ] \(what, pairs, verdict, expected) ->
-      it ("answers " <> what <> " as " <> expected <> " on REST, on MCP and in a batch") do
-        withSale \baseUrl mgr -> do
-          (viaRest, viaMcp, viaBatch) <- surfaces baseUrl mgr pairs
-          for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
-            case answer of
-              Left refusal -> expectationFailure (surface <> " refused: " <> Text.unpack refusal)
-              Right r -> (surface, verdict (Map.lookup "value" r)) `shouldBe` (surface, True)
-          viaMcp `shouldBe` viaRest
-          viaBatch `shouldBe` viaRest
-
-    it "gives byte-identical result values on REST, on MCP and in a batch" do
-      withSale \baseUrl mgr ->
-        forM_ [late, payable, performed] \pairs -> do
-          (viaRest, viaMcp, viaBatch) <- surfaces baseUrl mgr pairs
-          viaRest `shouldSatisfy` Either.isRight
-          fmap Aeson.encode viaMcp `shouldBe` fmap Aeson.encode viaRest
-          fmap Aeson.encode viaBatch `shouldBe` fmap Aeson.encode viaRest
-
-    -- A batch case does not send the reasoning tree, so it is not charged for
-    -- building it. The allocation header shows the charge: one case traced in
-    -- full cost 70.9 kB against 70.9 kB untraced when this was written, and
-    -- 269 kB when the tree was kept and forced inside the limits.
-    it "does not charge a traced batch case for the reasoning tree it does not send" do
-      withSale \baseUrl mgr -> do
-        let batchUrl query = baseUrl <> "/deployments/" <> Text.unpack deployId <> "/functions/the%20sale%20contract/evaluation/batch" <> query
-            body = Aeson.object [ "outcomes" Aeson..= ([] :: [Text]), "cases" Aeson..= [Aeson.object ("@id" Aeson..= (1 :: Int) : performed)] ]
-            allocOf query = do
-              req <- buildJsonPost (batchUrl query) body
-              resp <- httpLbs req mgr
-              pure $ Maybe.listToMaybe
-                [ n | Just h <- [lookup "X-Eval-Alloc-Bytes" (responseHeaders resp)]
-                    , (n, "") <- reads (Text.unpack (Text.Encoding.decodeUtf8 h)) ] :: IO (Maybe Integer)
-        untraced <- allocOf ""
-        traced <- allocOf "?trace=full"
-        case (untraced, traced) of
-          (Just plain, Just full) -> (plain > 0, full < plain * 3 `div` 2) `shouldBe` (True, True)
-          other -> expectationFailure ("no allocation header: " <> show other)
-
-    it "refuses a request that carries no trace, on REST, on MCP and in a batch" do
-      withSale \baseUrl mgr ->
-        forM_ [ ("neither field", [], noStartTime)
-              , ("no startTime", ["events" Aeson..= ([] :: [Aeson.Value])], noStartTime)
-              , ("a null startTime", ["startTime" Aeson..= Aeson.Null, "events" Aeson..= ([] :: [Aeson.Value])], noStartTime)
-              , ("no events", ["startTime" Aeson..= (0 :: Int)], noEvents)
-              , ("null events", ["startTime" Aeson..= (0 :: Int), "events" Aeson..= Aeson.Null], noEvents) ] \(what, pairs, refusal) -> do
-          (viaRest, viaMcp, viaBatch) <- surfaces baseUrl mgr pairs
-          for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
-            (what :: String, surface :: String, answer) `shouldBe` (what, surface, Left refusal)
-
-    it "refuses an events field that is not a list of events, naming the field, on MCP and in a batch" do
-      withSale \baseUrl mgr -> do
-        let pairs = ["startTime" Aeson..= (0 :: Int), "events" Aeson..= ("late" :: Text)]
-        viaMcp <- askMcp baseUrl mgr deployId fn [] pairs
-        viaBatch <- askBatch baseUrl mgr deployId fn [] pairs
-        for_ [("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
-          case answer of
-            Left refusal -> (surface, "events: " `Text.isPrefixOf` refusal) `shouldBe` (surface, True)
-            Right r -> expectationFailure (surface <> " answered: " <> show r)
-
-    it "errors a batch case that carries no trace and answers the cases beside it" do
-      withSale \baseUrl mgr -> do
-        let caseOf i pairs = Aeson.object ("@id" Aeson..= (i :: Int) : pairs)
-        answers <- askBatchCases baseUrl mgr deployId fn [caseOf 1 late, caseOf 2 [], caseOf 3 performed, caseOf 4 payable]
-        restLate <- askRest baseUrl mgr deployId fn [] late
-        restPerformed <- askRest baseUrl mgr deployId fn [] performed
-        restPayable <- askRest baseUrl mgr deployId fn [] payable
-        answers `shouldBe` [restLate, Left noStartTime, restPerformed, restPayable]
-
-    -- Times a client writes with a decimal point. 0.0, 2.00 and 20.0 reached the
-    -- wrapper's number formatter as a coefficient and a negative exponent that
-    -- were not normalised, and it threw "Negative exponent"; 0.05 and 12345678.5
-    -- were printed as the Double nearest to them, 5.0e-2 and 1.23456785e7, which
-    -- L4's lexer does not read.
-    it "reads times written with a decimal point, on REST, on MCP and in a batch" do
-      let num = Maybe.fromMaybe Aeson.Null . Aeson.decode :: LBS.ByteString -> Aeson.Value
-          happening who what time = Aeson.object ["party" Aeson..= (who :: Text), "action" Aeson..= (what :: Text), "at" Aeson..= (time :: Aeson.Value)]
-          traced start happenings = ["startTime" Aeson..= (start :: Aeson.Value), "events" Aeson..= (happenings :: [Aeson.Value])] :: [Pair]
-      withSale \baseUrl mgr ->
-        forM_ [ ( "a start of 0.0 and times of 2.00 and 20.0"
-                , traced (num "0.0") [happening seller delivery (num "2.00"), happening buyer payment (num "20.0")]
-                , isFulfilled, "FULFILLED" )
-              , ( "an event at 0.05"
-                , traced (num "0") [happening seller delivery (num "0.05")]
-                , owesPayment, "the buyer's obligation to pay" )
-              , ( "an event at 12345678.5"
-                , traced (num "0") [happening seller delivery (num "12345678.5")]
-                , isBreach, "BREACH" )
-              , ( "a start at 12345678.5"
-                , traced (num "12345678.5") [happening seller delivery (num "12345680.5")]
-                , owesPayment, "the buyer's obligation to pay" ) ] \(what, pairs, verdict, expected) -> do
-          (viaRest, viaMcp, viaBatch) <- surfaces baseUrl mgr pairs
-          for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
-            case answer of
-              Left refusal -> expectationFailure (what <> ", " <> surface <> " refused: " <> Text.unpack refusal)
-              Right r -> (what :: String, surface :: String, verdict (Map.lookup "value" r)) `shouldBe` (what, surface, True)
-          (what :: String, expected :: String, viaMcp) `shouldBe` (what, expected, viaRest)
-          (what, expected, viaBatch) `shouldBe` (what, expected, viaRest)
-
-    -- A party or an action that is a record has fields whose names tools/list
-    -- advertises sanitized (a space becomes a hyphen). The inputs were read back
-    -- under the rule's names; the trace was not, so a client that followed the
-    -- schema sent a record the rule has no field for.
-    it "reads the record fields of a trace under the names the rule has, on MCP" do
-      let spacedId = "deontic-spaced"
-          spacedFn = "Seatbelt Requirement" :: Text
-          happening who what time = Aeson.object ["party" Aeson..= who, "action" Aeson..= (what :: Text), "at" Aeson..= (time :: Int)]
-          alice key = Aeson.object [key Aeson..= ("Alice" :: Text)]
-          traceOf key = ["startTime" Aeson..= (0 :: Int), "events" Aeson..= [happening (alice key) "wear seatbelt" 2, happening (alice key) "drive" 3]] :: [Pair]
-      withServiceFromSources spacedId [("seatbelt.l4", deonticSpacedPartyJL4)] \baseUrl mgr -> do
-        -- the schema is the one the client follows: sanitized, with no space
-        schema <- mcpToolInputSchema baseUrl mgr spacedId spacedFn
-        let advertised = maybe "" (Text.Encoding.decodeUtf8 . LBS.toStrict . Aeson.encode) schema
-        (("full-name" `Text.isInfixOf` advertised), ("full name" `Text.isInfixOf` advertised)) `shouldBe` (True, False)
-        viaRest <- askRest baseUrl mgr spacedId spacedFn ["driver" Aeson..= alice "full name"] (traceOf "full name")
-        viaMcp <- askMcp baseUrl mgr spacedId spacedFn ["driver" Aeson..= alice "full-name"] (traceOf "full-name")
-        viaMcpOwn <- askMcp baseUrl mgr spacedId spacedFn ["driver" Aeson..= alice "full-name"] (traceOf "full name")
-        viaRest `shouldSatisfy` (either (const False) (isFulfilled . Map.lookup "value"))
-        viaMcp `shouldBe` viaRest
-        -- a client that sends the rule's own names is read as well
-        viaMcpOwn `shouldBe` viaRest
-
-    -- One case's exception is that case's error. The only way to raise one in a
-    -- case now that decimals are read is to make the evaluator do it, so the
-    -- test replaces the evaluator of an ordinary function with one that throws on
-    -- an input that is the string "boom", and runs a batch of three.
-    it "errors a batch case whose evaluation raised an exception and answers the cases beside it" do
-      let raisesOnBoom vf = vf { fnEvaluator = Map.map wrapped vf.fnEvaluator }
-          wrapped (RunFunction run) = RunFunction \args filt level gv presumption ->
-            if lookup "drinks" args == Just (Just (FnLitString "boom"))
-              then liftIO (throwIO (userError "boom: internal detail"))
-              else run args filt level gv presumption
-          caseOf i drinks = Aeson.object
-            [ "@id" Aeson..= (i :: Int), "walks" Aeson..= True, "eats" Aeson..= True, "drinks" Aeson..= (drinks :: Aeson.Value) ]
-      withServiceFromSourcesTVar "batch-raises" [("qualifies.l4", qualifiesJL4)] \registry baseUrl mgr -> do
-        atomically $ modifyTVar' registry $ Map.map \case
-          DeploymentReady fns meta -> DeploymentReady (Map.map raisesOnBoom fns) meta
-          other -> other
-        answers <- askBatchCases baseUrl mgr "batch-raises" "compute_qualifies"
-          [caseOf 1 (Aeson.Bool True), caseOf 2 (Aeson.String "boom"), caseOf 3 (Aeson.Bool False)]
-        case answers of
-          [Right first, Left raised, Right third] -> do
-            (Map.lookup "value" first, Map.lookup "value" third) `shouldBe` (Just (FnLitBool True), Just (FnLitBool False))
-            -- it says that the case failed, and none of what the exception said
-            ("could not be evaluated" `Text.isInfixOf` raised, "boom" `Text.isInfixOf` raised) `shouldBe` (True, False)
-          other -> expectationFailure ("expected an answer, an error and an answer, got " <> show other)
-
-    -- Meng, 2026-10-26: a null is a field left out. On a rule that is not a
-    -- DEONTIC, a batch case passed it on to the evaluator as an input it does
-    -- not have, which took a defaulted input's default away from the case.
-    it "treats a null startTime or events in a batch case as left out, for a rule with a defaulted input" do
-      let nullsId = "deontic-null-default"
-          inputs = ["is adult" Aeson..= True, "unused flag" Aeson..= False] :: [Pair]
-          nulls = ["startTime" Aeson..= Aeson.Null, "events" Aeson..= Aeson.Null] :: [Pair]
-      withServiceFromSources nullsId [("capacity.l4", ruleDefaultJL4)] \baseUrl mgr -> do
-        viaRest <- askRest baseUrl mgr nullsId "may contract" inputs nulls
-        viaMcp <- askMcpWith baseUrl mgr nullsId "may contract" (Aeson.object (inputs <> nulls))
-        viaBatch <- askBatch baseUrl mgr nullsId "may contract" inputs nulls
-        for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
-          (surface :: String, fmap (Map.lookup "value") answer) `shouldBe` (surface, Right (Just (FnLitBool True)))
-
-    -- the fixture the REST tests use for a party that is a record: the rule has
-    -- inputs of its own, and its function is spelled with a space. It returns
-    -- `PROVISION OF …`, the deprecated alias of DEONTIC, so its MCP tool has the
-    -- DEONTIC shape (the inputs inside "arguments", the trace beside it); a call
-    -- written flat, the inputs and the trace side by side, is read too.
-    it "replays a trace of record-typed parties, for a rule with inputs, on REST, on MCP and in a batch" do
-      let recDeploy = "deontic-surfaces-rec"
-          recFn = "Seatbelt Requirement" :: Text
-          inputs = [ "car" Aeson..= Aeson.object ["number of wheels" Aeson..= (4 :: Int)]
-                   , "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)] ] :: [Pair]
-          alice = Aeson.object ["name" Aeson..= ("Alice" :: Text)]
-          act what time = Aeson.object ["party" Aeson..= alice, "action" Aeson..= (what :: Text), "at" Aeson..= (time :: Int)]
-      withServiceFromSources recDeploy [("seatbelt.l4", deonticRecordPartyJL4)] \baseUrl mgr -> do
-        let surfacesOfTool pairs = (,,)
-              <$> askRest baseUrl mgr recDeploy recFn inputs pairs
-              <*> askMcp baseUrl mgr recDeploy recFn inputs pairs
-              <*> askBatch baseUrl mgr recDeploy recFn inputs pairs
-        (fulfilledRest, fulfilledMcp, fulfilledBatch) <-
-          surfacesOfTool (trace [act "wear seatbelt" 1, act "drive" 2])
-        (owingRest, owingMcp, owingBatch) <-
-          surfacesOfTool (trace [act "drive" 1])
-        for_ [("REST", fulfilledRest), ("MCP", fulfilledMcp), ("batch", fulfilledBatch)] \(surface, answer) ->
-          (surface :: String, fmap (Map.lookup "value") answer) `shouldBe` (surface, Right (Just (FnLitString "FULFILLED")))
-        for_ [("REST", owingRest), ("MCP", owingMcp), ("batch", owingBatch)] \(surface, answer) ->
-          case answer of
-            Right r | Just (FnObject [("OBLIGATION", FnObject fields)]) <- Map.lookup "value" r ->
-              (surface :: String, lookup "modal" fields) `shouldBe` (surface, Just (FnLitString "MUST"))
-            other -> expectationFailure (surface <> " did not answer an OBLIGATION: " <> show other)
-        owingMcp `shouldBe` owingRest
-        owingBatch `shouldBe` owingRest
-        flatMcp <- askMcpWith baseUrl mgr recDeploy recFn (Aeson.object (inputs <> trace [act "drive" 1]))
-        flatMcp `shouldBe` owingRest
-
-    -- tools/list advertises startTime and events twice: beside "arguments", and
-    -- inside it, where they are among the function's parameters
-    describe "an MCP call" do
-      let agreesWithRest expected toolArguments = withSale \baseUrl mgr -> do
-            viaRest <- askRest baseUrl mgr deployId fn [] expected
-            viaMcp <- askMcpWith baseUrl mgr deployId fn toolArguments
-            viaRest `shouldSatisfy` Either.isRight
-            viaMcp `shouldBe` viaRest
-          beside pairs = Aeson.object (noInputs : pairs)
-          inside pairs = Aeson.object ["arguments" Aeson..= Aeson.object pairs]
-          -- both places, the one beside "arguments" first
-          both outer inner = Aeson.object (("arguments" Aeson..= Aeson.object inner) : outer)
-
-      it "takes the trace beside \"arguments\", the shape the README documents" do
-        agreesWithRest late (beside late)
-      it "takes the trace inside \"arguments\"" do
-        agreesWithRest late (inside late)
-      it "takes the trace with no \"arguments\" at all, the inputs flat" do
-        agreesWithRest late (Aeson.object late)
-      -- the other way round as well, so that the answer is not simply the late one
-      it "reads the trace beside \"arguments\" when the trace inside it says something else" do
-        agreesWithRest late (both late payable)
-        agreesWithRest payable (both payable late)
-      it "reads the trace inside \"arguments\" when the one beside it is null" do
-        agreesWithRest late (both ["startTime" Aeson..= Aeson.Null, "events" Aeson..= Aeson.Null] late)
-
-    -- A call made while the deployment is still compiling is answered by a
-    -- task, which evaluates once the deployment is ready.
-    describe "an MCP task" do
-      it "replays the trace it was called with" do
-        withCompilingService deployId saleSource \compiling ready baseUrl mgr -> do
-          answer <- askMcpTask baseUrl mgr deployId fn compiling ready (Aeson.object (noInputs : late))
-          viaRest <- askRest baseUrl mgr deployId fn [] late
-          answer `shouldBe` viaRest
-          either (const False) (isBreach . Map.lookup "value") answer `shouldBe` True
-
-      it "refuses a call that carries no trace" do
-        withCompilingService deployId saleSource \compiling ready baseUrl mgr -> do
-          answer <- askMcpTask baseUrl mgr deployId fn compiling ready (Aeson.object [noInputs])
-          answer `shouldBe` Left noStartTime
-
-    -- Meng, 2026-10-26, on the PROVISION synonym: "i'd be in favour of fixing
-    -- the PROVISION synonym as well. should be easy, right? We can look at the
-    -- AST?" PROVISION is the deprecated alias of DEONTIC and the same type, so a
-    -- function that returns it is a DEONTIC on every surface. MCP's tools/list
-    -- and the explorer used to decide that from the name the return type is
-    -- displayed under, and listed it as an ordinary function.
-    describe "a function whose return type is written PROVISION OF" do
-      let provisionId = "deontic-provision"
-          provisionSource = [("contract.l4", Text.replace "GIVETH A DEONTIC Party `Contract Action`" "GIVETH A PROVISION OF Party, `Contract Action`" deonticExportJL4)]
-          withProvision = withServiceFromSources provisionId provisionSource
-          shape = fmap schemaProperties
-          deonticShape = Just ["arguments", "events", "presumption", "startTime"]
-
-      it "is the sale contract written with the alias, and nothing else" do
-        let written = Text.concat (map snd provisionSource)
-        written `shouldNotBe` deonticExportJL4
-        ("PROVISION OF" `Text.isInfixOf` written, "DEONTIC" `Text.isInfixOf` written) `shouldBe` (True, False)
-
-      it "is listed as a tool with the DEONTIC shape, the one its DEONTIC twin has" do
-        twin <- withSale \baseUrl mgr -> mcpToolInputSchema baseUrl mgr deployId fn
-        provision <- withProvision \baseUrl mgr -> mcpToolInputSchema baseUrl mgr provisionId fn
-        (shape twin, shape provision) `shouldBe` (deonticShape, deonticShape)
-        provision `shouldBe` twin
-
-      it "is tagged as a DEONTIC on the explorer page" do
-        logger <- newLogger False
-        compiled <- compileBundle logger "test" (Map.fromList provisionSource)
-        (fns, meta) <- either (fail . Text.unpack) pure compiled
-        let page = Text.Encoding.decodeUtf8 $ LBS.toStrict $ renderExplorerPageBS $
-              Map.singleton (DeploymentId provisionId) (DeploymentReady fns meta)
-        ("tag tag-deontic" `Text.isInfixOf` page, "tag tag-other" `Text.isInfixOf` page) `shouldBe` (True, False)
-
-      -- the page is a script in a string: this reads it, it does not run it
-      it "is a DEONTIC to the WebMCP page, which reads the flag and not the display name" do
-        let RawJs js = renderOrgWebMCPScript Nothing
-            script = Text.Encoding.decodeUtf8 (LBS.toStrict js)
-            has needle = needle `Text.isInfixOf` script
-        (has "startsWith('DEONTIC')", has "isDeontic: fn.isDeontic === true", has "fn.isDeontic ?")
-          `shouldBe` (False, True, True)
-
-      it "answers a trace as its DEONTIC twin does, on REST, on MCP and in a batch" do
-        withSale \baseUrl twinMgr -> withProvision \provisionUrl provisionMgr ->
-          forM_ [(late, isBreach), (payable, owesPayment), (performed, isFulfilled)] \(pairs, verdict) -> do
-            twin <- surfaces baseUrl twinMgr pairs
-            provision <- surfacesFor provisionUrl provisionMgr provisionId fn [] pairs
-            provision `shouldBe` twin
-            let (viaRest, _, _) = provision
-            either (const False) (verdict . Map.lookup "value") viaRest `shouldBe` True
-
-      -- the flag is part of what the metadata cache holds, so a deployment that
-      -- is listed from the cache, and one that comes back after a restart, are
-      -- still a DEONTIC
-      it "is still a DEONTIC after the service restarts" do
-        let probe baseUrl mgr did = (,)
-              <$> mcpToolInputSchema baseUrl mgr did fn
-              <*> surfacesFor baseUrl mgr did fn [] late
-        (fresh, restarted) <- beforeAndAfterRestart "deontic-provision-restart" provisionSource probe
-        restarted `shouldBe` fresh
-        let (schema, (viaRest, viaMcp, viaBatch)) = restarted
-        shape schema `shouldBe` deonticShape
-        for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
-          (surface :: String, either (const False) (isBreach . Map.lookup "value") answer) `shouldBe` (surface, True)
-
-      it "is listed as a DEONTIC from the metadata cache while its deployment compiles" do
-        withCompilingService provisionId provisionSource \compiling _ready baseUrl mgr -> do
-          compiling
-          schema <- mcpToolInputSchema baseUrl mgr provisionId fn
-          shape schema `shouldBe` deonticShape
-
-      it "is replayed against its trace by a task started while it compiles" do
-        withCompilingService provisionId provisionSource \compiling ready baseUrl mgr -> do
-          answer <- askMcpTask baseUrl mgr provisionId fn compiling ready (Aeson.object (noInputs : late))
-          viaRest <- askRest baseUrl mgr provisionId fn [] late
-          answer `shouldBe` viaRest
-          either (const False) (isBreach . Map.lookup "value") answer `shouldBe` True
-
-    -- The other half of reading the type and not the parameters' names: a
-    -- function that does not return a DEONTIC, with inputs that happen to be
-    -- called startTime and events. /evaluation used to take it for a DEONTIC,
-    -- because the compiler adds parameters of those names to a DEONTIC, and
-    -- asked it for a trace. Behaviour change, 2026-10-26.
-    describe "a rule that is not a DEONTIC, with inputs called startTime and events" do
-      let elapsedId = "deontic-elapsed"
+  -- DEON, ruled 2026-12-04 (option B): the service has no contract path, so a
+  -- startTime or an events has no meaning of its own. A rule may have inputs of
+  -- those names, which arrive as any input does; on a rule without them they
+  -- are what any other unknown key is on that surface (decided by Claude
+  -- 2026-12-05, pending Meng's review). The tests below pin both.
+  describe "startTime and events, which have no meaning of their own" do
+    describe "a rule with inputs called startTime and events" do
+      let elapsedId = "inputs-elapsed"
           elapsedFn = "elapsed" :: Text
           elapsedSource = [("elapsed.l4", Text.unlines
             [ "@export default elapsed time"
@@ -4923,9 +4739,10 @@ spec = describe "integration" do
           for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
             (surface :: String, fmap (Map.lookup "value") answer) `shouldBe` (surface, seven)
 
-      -- Pre-existing, found with the decimal times: 3.0 arrives as a coefficient
-      -- and a negative exponent, and the parser multiplied by 10 to the exponent
-      -- without normalising it, which throws. Every numeric input, not a trace's.
+      -- Pre-existing, found with the decimal times of a trace: 3.0 arrives as a
+      -- coefficient and a negative exponent, and the parser multiplied by 10 to
+      -- the exponent without normalising it, which throws. It held for every
+      -- numeric input.
       it "reads inputs written 3.0 and 10.00 as the integers they are, on REST, on MCP and in a batch" do
         withServiceFromSources elapsedId elapsedSource \baseUrl mgr -> do
           let num = Maybe.fromMaybe Aeson.Null . Aeson.decode :: LBS.ByteString -> Aeson.Value
@@ -4942,11 +4759,11 @@ spec = describe "integration" do
           fmap schemaProperties schema `shouldBe` Just ["events", "presumption", "startTime"]
 
     -- A tool, and a batch case, may give an input by the name a tool lists it
-    -- under, so an input spelt `events?` is the key `events`. The check that a
-    -- startTime or events is a trace and not an input compared the rule's own
-    -- spelling only, so such an input was refused as a trace sent to a rule that
-    -- is not a DEONTIC (the same class as the `arguments?` input).
-    describe "a rule that is not a DEONTIC, with an input spelt events? or startTime?" do
+    -- under, so an input spelt `events?` is the key `events`. While the service
+    -- had a contract path, such an input was once refused as a trace sent to a
+    -- rule that does not return a contract (the same class as the `arguments?`
+    -- input).
+    describe "a rule with an input spelt events? or startTime?" do
       let ruleFor name maybeInput = Text.unlines
             [ "@export default " <> name <> " q"
             , "GIVEN `" <> name <> "?` IS A " <> (if maybeInput then "MAYBE " else "") <> "NUMBER"
@@ -4965,13 +4782,13 @@ spec = describe "integration" do
               fmap (Map.lookup "value") viaBatch `shouldBe` Right (Just (FnLitBool True))
 
     -- Found in review, 2026-10-27: MCP left a top-level @arguments@ out of every
-    -- call to a function that is not a DEONTIC, taking it for the wrapper a
+    -- call to a flat tool, taking it for the wrapper a
     -- client puts around a flat call, so an input of that name was never read:
     -- the tool listed it as required and then the call said it was missing, or,
     -- for a MAYBE, answered as if it had been NOTHING. /evaluation and a batch
-    -- answered. A wrapper that is not an input is still left out.
-    describe "a rule that is not a DEONTIC, with an input called arguments" do
-      let sevenId = "deontic-arguments-input"
+    -- answered. A wrapper that is not an input is refused (below).
+    describe "a rule with an input called arguments" do
+      let sevenId = "arguments-input"
           sevenFn = "is seven" :: Text
           sevenSource = [("seven.l4", Text.unlines
             [ "@export default is seven"
@@ -4979,7 +4796,7 @@ spec = describe "integration" do
             , "GIVETH A BOOLEAN"
             , "`is seven` MEANS arguments EQUALS 7"
             ])]
-          maybeId = "deontic-arguments-maybe"
+          maybeId = "arguments-maybe"
           maybeFn = "was given" :: Text
           maybeSource = [("given.l4", Text.unlines
             [ "@export default was given"
@@ -4987,7 +4804,7 @@ spec = describe "integration" do
             , "GIVETH A BOOLEAN"
             , "`was given` MEANS NOT arguments EQUALS NOTHING"
             ])]
-          eventsId = "deontic-events-startTime-boolean"
+          eventsId = "events-startTime-boolean"
           eventsFn = "events match" :: Text
           eventsSource = [("match.l4", Text.unlines
             [ "@export default events match"
@@ -4996,7 +4813,7 @@ spec = describe "integration" do
             , "GIVETH A BOOLEAN"
             , "`events match` MEANS events EQUALS startTime"
             ])]
-          doubleId = "deontic-arguments-wrapper"
+          doubleId = "arguments-wrapper"
           doubleFn = "double it" :: Text
           doubleSource = [("double.l4", Text.unlines
             [ "@export default double"
@@ -5033,13 +4850,13 @@ spec = describe "integration" do
               , "GIVETH A BOOLEAN"
               , "`was given q` MEANS NOT `arguments?` EQUALS NOTHING"
               ])]
-        withServiceFromSources "deontic-arguments-q" sevenQ \baseUrl mgr -> do
-          schema <- mcpToolInputSchema baseUrl mgr "deontic-arguments-q" "is seven q"
+        withServiceFromSources "arguments-q" sevenQ \baseUrl mgr -> do
+          schema <- mcpToolInputSchema baseUrl mgr "arguments-q" "is seven q"
           fmap schemaProperties schema `shouldBe` Just ["arguments", "presumption"]
-          viaMcp <- askMcpWith baseUrl mgr "deontic-arguments-q" "is seven q" (Aeson.object ["arguments" Aeson..= (7 :: Int)])
+          viaMcp <- askMcpWith baseUrl mgr "arguments-q" "is seven q" (Aeson.object ["arguments" Aeson..= (7 :: Int)])
           answered viaMcp `shouldBe` isBool True
-        withServiceFromSources "deontic-arguments-q-maybe" givenQ \baseUrl mgr -> do
-          viaMcp <- askMcpWith baseUrl mgr "deontic-arguments-q-maybe" "was given q" (Aeson.object ["arguments" Aeson..= (3 :: Int)])
+        withServiceFromSources "arguments-q-maybe" givenQ \baseUrl mgr -> do
+          viaMcp <- askMcpWith baseUrl mgr "arguments-q-maybe" "was given q" (Aeson.object ["arguments" Aeson..= (3 :: Int)])
           answered viaMcp `shouldBe` isBool True
 
       it "reads it as an input: the same answer on REST, on MCP and in a batch" do
@@ -5106,11 +4923,16 @@ spec = describe "integration" do
               (Aeson.object ["n" Aeson..= (3 :: Int), "arguments" Aeson..= Aeson.Null])
             answered viaMcp `shouldBe` Right (Just (FnLitInt 6))
 
-    -- Meng, 2026-10-26: "trace going to non-DEONTIC should error." /evaluation
-    -- has always answered 400 to a startTime or events for such a function. MCP
-    -- and a batch case used to drop them and answer as if they had not been sent.
-    describe "a trace sent to a function that is not a DEONTIC" do
-      let ordinaryId = "deontic-ordinary"
+    -- Decided by Claude 2026-12-05, pending Meng's review. Until DEON (B,
+    -- 2026-12-04) these were refused on every surface, as a trace sent to a rule
+    -- that does not return a contract. /evaluation reads only "arguments",
+    -- "presumption" and "evalBackend" from its body, so a startTime or events
+    -- beside them is not read. MCP and a batch case carry the inputs at the top
+    -- level, so there they are arguments the rule does not have, and an unknown
+    -- argument is ignored, except where an input left out takes its default,
+    -- where it is refused naming the nearest input (review M1, 2026-10-02).
+    describe "a startTime or events sent to a rule with no input of that name" do
+      let ordinaryId = "stray-trace-ordinary"
           ordinaryFn = "double it" :: Text
           ordinarySource = [("double.l4", Text.unlines
             [ "@export default double"
@@ -5118,504 +4940,63 @@ spec = describe "integration" do
             , "GIVETH A NUMBER"
             , "DECIDE `double it` IS n TIMES 2"
             ])]
+          defaultedId = "stray-trace-defaulted"
+          defaultedFn = "five unless said" :: Text
+          defaultedSource = [("defaulted.l4", Text.unlines
+            [ "@export default five unless said"
+            , "GIVEN d IS A NUMBER TYPICALLY 5"
+            , "GIVETH A NUMBER"
+            , "DECIDE `five unless said` IS d"
+            ])]
           withOrdinary = withServiceFromSources ordinaryId ordinarySource
-          refusal = "startTime and events are only valid for functions returning DEONTIC"
           n k = ["n" Aeson..= (k :: Int)] :: [Pair]
           valueOf k = Right (Just (FnLitInt k))
           answered = fmap (Map.lookup "value")
+          event = Aeson.object
+            ["party" Aeson..= ("the seller" :: Text), "action" Aeson..= ("deliver the goods" :: Text), "at" Aeson..= (5 :: Int)]
+          strays =
+            [ ("startTime and events", ["startTime" Aeson..= (0 :: Int), "events" Aeson..= [event]])
+            , ("startTime", ["startTime" Aeson..= (0 :: Int)])
+            , ("events", ["events" Aeson..= ([] :: [Aeson.Value])])
+            , ("both as null", ["startTime" Aeson..= Aeson.Null, "events" Aeson..= Aeson.Null])
+            ] :: [(String, [Pair])]
 
-      it "is refused on REST, on MCP and in a batch, with the same message" do
+      it "is answered as if it were not sent, on REST, on MCP and in a batch" do
         withOrdinary \baseUrl mgr ->
-          forM_ [ ("startTime and events", late), ("startTime", ["startTime" Aeson..= (0 :: Int)])
-                , ("events", ["events" Aeson..= ([] :: [Aeson.Value])]) ] \(what, pairs) -> do
+          forM_ strays \(what, pairs) -> do
             viaRest <- askRest baseUrl mgr ordinaryId ordinaryFn (n 3) pairs
             viaMcp <- askMcpWith baseUrl mgr ordinaryId ordinaryFn (Aeson.object (n 3 <> pairs))
             viaBatch <- askBatch baseUrl mgr ordinaryId ordinaryFn (n 3) pairs
             for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
-              (what :: String, surface :: String, answer) `shouldBe` (what, surface, Left refusal)
+              (what, surface :: String, answered answer) `shouldBe` (what, surface, valueOf 6)
 
-      it "is refused in a task started while the deployment compiles" do
+      it "is answered as if it were not sent in a task started while the deployment compiles" do
         withCompilingService ordinaryId ordinarySource \compiling ready baseUrl mgr -> do
-          answer <- askMcpTask baseUrl mgr ordinaryId ordinaryFn compiling ready (Aeson.object (n 3 <> late))
-          answer `shouldBe` Left refusal
+          answer <- askMcpTask baseUrl mgr ordinaryId ordinaryFn compiling ready
+            (Aeson.object (n 3 <> ["startTime" Aeson..= (0 :: Int), "events" Aeson..= [event]]))
+          answered answer `shouldBe` valueOf 6
 
-      it "does not stop the other cases of a batch" do
+      it "does not change the other cases of a batch" do
         withOrdinary \baseUrl mgr -> do
           let caseOf i pairs = Aeson.object ("@id" Aeson..= (i :: Int) : pairs)
           answers <- askBatchCases baseUrl mgr ordinaryId ordinaryFn
-            [caseOf 1 (n 1), caseOf 2 (n 2 <> late), caseOf 3 (n 3)]
-          map answered answers `shouldBe` [valueOf 2, Left refusal, valueOf 6]
+            [caseOf 1 (n 1), caseOf 2 (n 2 <> ["startTime" Aeson..= (0 :: Int), "events" Aeson..= [event]]), caseOf 3 (n 3)]
+          map answered answers `shouldBe` [valueOf 2, valueOf 4, valueOf 6]
 
-      -- a null is a field left out, on /evaluation and here
-      it "answers a call that sends the trace as null, on REST, on MCP and in a batch" do
-        withOrdinary \baseUrl mgr -> do
-          let nulls = ["startTime" Aeson..= Aeson.Null, "events" Aeson..= Aeson.Null] :: [Pair]
-          viaRest <- askRest baseUrl mgr ordinaryId ordinaryFn (n 3) nulls
-          viaMcp <- askMcpWith baseUrl mgr ordinaryId ordinaryFn (Aeson.object (n 3 <> nulls))
-          viaBatch <- askBatch baseUrl mgr ordinaryId ordinaryFn (n 3) nulls
-          for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
-            (surface :: String, answered answer) `shouldBe` (surface, valueOf 6)
-
-      it "answers a call that sends no trace, as it always did" do
-        withOrdinary \baseUrl mgr -> do
-          viaRest <- askRest baseUrl mgr ordinaryId ordinaryFn (n 3) []
-          viaMcp <- askMcpWith baseUrl mgr ordinaryId ordinaryFn (Aeson.object (n 3))
-          viaBatch <- askBatch baseUrl mgr ordinaryId ordinaryFn (n 3) []
-          for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
-            (surface :: String, answered answer) `shouldBe` (surface, valueOf 6)
-
-  -- TWOFACE (fired 2026-10-08): one party and one action were spelled two ways
-  -- in the same answer. BREACH's `eventParty` and `eventAction` are a
-  -- constructor's name, plain, but OBLIGATION's `party`, `action`, and BREACH's
-  -- `obligationAction` and the `action` of a failure were L4 source, so a name
-  -- with a space in it came back in backticks. A client that asks "is the party
-  -- who acted the party who was obliged?" by comparing the two strings got a
-  -- false no. The README's rule for an enum answer is the plain name, and a
-  -- party or an action NAME is an enum answer.
-  --
-  -- This is not the string-literal escaping of R2 (2026-10-12, recorded in
-  -- specs/done/BATCH-PROCESSING-SPEC.md): that covers rule source, and an
-  -- action that carries a value, @say "pay\nnow"@, is still printed as rule
-  -- source, escaped. A bare name is not a string value, and not rule source.
-  describe "deontic answers spell a party and an action one way" do
-    let seller = "the seller" :: Text
-        buyer = "the buyer" :: Text
-        delivery = "deliver the goods" :: Text
-        payment = "pay the invoice" :: Text
-        sale events = Aeson.object
-          [ "arguments" Aeson..= Aeson.object []
-          , "startTime" Aeson..= (0 :: Int)
-          , "events" Aeson..= (events :: [Aeson.Value])
-          ]
-        event who what time = Aeson.object
-          ["party" Aeson..= (who :: Text), "action" Aeson..= (what :: Text), "at" Aeson..= (time :: Int)]
-        stringAt key fields = case lookup key fields of
-          Just (FnLitString t) -> Just t
-          _ -> Nothing
-        -- the party and the action an OBLIGATION names
-        obligationNames fields = (stringAt "party" fields, stringAt "action" fields)
-
-    it "names the obliged party and its action without backticks, before any event" do
-      withServiceFromSources "deontic-names-init" [("contract.l4", deonticExportJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-names-init" "the sale contract" (sale [])
-        assertSuccess resp \r ->
-          case Map.lookup "value" r.fnResult of
-            Just (FnObject [("OBLIGATION", FnObject fields)]) ->
-              obligationNames fields `shouldBe` (Just seller, Just delivery)
-            other -> expectationFailure ("Expected OBLIGATION, got: " <> show other)
-
-    it "names the obliged party and its action without backticks, after an event" do
-      withServiceFromSources "deontic-names-resid" [("contract.l4", deonticExportJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-names-resid" "the sale contract"
-          (sale [event seller delivery 5])
-        assertSuccess resp \r ->
-          case Map.lookup "value" r.fnResult of
-            Just (FnObject [("OBLIGATION", FnObject fields)]) ->
-              obligationNames fields `shouldBe` (Just buyer, Just payment)
-            other -> expectationFailure ("Expected OBLIGATION, got: " <> show other)
-
-    it "spells the party and the action of a BREACH the same in every field" do
-      withServiceFromSources "deontic-names-breach" [("contract.l4", deonticDeadlineJL4)] \baseUrl mgr -> do
-        -- the seller delivers at 20, after its deadline of 14
-        resp <- evalFunction baseUrl mgr "deontic-names-breach" "the sale contract"
-          (sale [event seller delivery 20])
-        assertSuccess resp \r ->
-          case Map.lookup "value" r.fnResult of
-            Just (FnObject [("BREACH", FnObject fields)]) -> do
-              -- the event that revealed the miss
-              stringAt "eventParty" fields `shouldBe` Just seller
-              stringAt "eventAction" fields `shouldBe` Just delivery
-              -- the obligation that was missed
-              stringAt "obligatedParty" fields `shouldBe` Just seller
-              stringAt "obligationAction" fields `shouldBe` Just delivery
-              lookup "obligatedParties" fields `shouldBe` Just (FnArray [FnLitString seller])
-              case lookup "failures" fields of
-                Just (FnArray [FnObject failure]) -> do
-                  stringAt "party" failure `shouldBe` Just seller
-                  stringAt "action" failure `shouldBe` Just delivery
-                other -> expectationFailure ("Expected one failure, got: " <> show other)
-            other -> expectationFailure ("Expected BREACH, got: " <> show other)
-
-    -- the client's question, asked across two answers
-    it "lets a client compare the party who acted with the party who was obliged" do
-      withServiceFromSources "deontic-names-compare" [("contract.l4", deonticDeadlineJL4)] \baseUrl mgr -> do
-        punctual <- evalFunction baseUrl mgr "deontic-names-compare" "the sale contract" (sale [])
-        tardy <- evalFunction baseUrl mgr "deontic-names-compare" "the sale contract"
-          (sale [event seller delivery 20])
-        assertSuccess punctual \b -> assertSuccess tardy \l ->
-          case (Map.lookup "value" b.fnResult, Map.lookup "value" l.fnResult) of
-            (Just (FnObject [("OBLIGATION", FnObject obl)]), Just (FnObject [("BREACH", FnObject br)])) -> do
-              stringAt "eventParty" br `shouldBe` stringAt "party" obl
-              stringAt "eventAction" br `shouldBe` stringAt "action" obl
-            other -> expectationFailure ("Expected an OBLIGATION and a BREACH, got: " <> show other)
-
-    -- the operands of a ROR or a RAND are OBLIGATIONs of their own
-    it "names the party and the action of each operand of a ROR and of a RAND" do
-      withServiceFromSources "deontic-names-rops" [("contract.l4", deonticShapesJL4)] \baseUrl mgr -> do
-        let operands tag fn = do
-              resp <- evalFunction baseUrl mgr "deontic-names-rops" fn (sale [])
-              assertSuccess resp \r ->
-                case Map.lookup "value" r.fnResult of
-                  Just (FnObject [(t, FnArray [FnObject [("OBLIGATION", FnObject first)], FnObject [("OBLIGATION", FnObject second)]])])
-                    | t == tag -> do
-                        obligationNames first `shouldBe` (Just seller, Just delivery)
-                        obligationNames second `shouldBe` (Just buyer, Just payment)
-                  other -> expectationFailure ("Expected two OBLIGATIONs under " <> show tag <> ", got: " <> show other)
-        operands "OR" "the alternative"
-        operands "AND" "the conjunction"
-
-    -- an action the rule does not declare is a binder, and a space in it changes nothing
-    it "names an action that is a binder without backticks" do
-      withServiceFromSources "deontic-names-binder" [("contract.l4", deonticShapesJL4)] \baseUrl mgr -> do
-        initial <- evalFunction baseUrl mgr "deontic-names-binder" "the binder" (sale [])
-        late <- evalFunction baseUrl mgr "deontic-names-binder" "the binder"
-          (sale [event seller "inspect the goods" 50])
-        assertSuccess initial \r ->
-          case Map.lookup "value" r.fnResult of
-            Just (FnObject [("OBLIGATION", FnObject fields)]) ->
-              obligationNames fields `shouldBe` (Just seller, Just "some act")
-            other -> expectationFailure ("Expected OBLIGATION, got: " <> show other)
-        assertSuccess late \r ->
-          case Map.lookup "value" r.fnResult of
-            Just (FnObject [("BREACH", FnObject fields)]) -> do
-              stringAt "obligationAction" fields `shouldBe` Just "some act"
-              case lookup "failures" fields of
-                Just (FnArray [FnObject failure]) ->
-                  stringAt "action" failure `shouldBe` Just "some act"
-                other -> expectationFailure ("Expected one failure, got: " <> show other)
-            other -> expectationFailure ("Expected BREACH, got: " <> show other)
-
-    -- a party read from a GIVEN: the answer is the input's name, not the party
-    -- it was given, until an event has been compared with it
-    it "names a party that is a GIVEN input by its name, without backticks" do
-      withServiceFromSources "deontic-names-given" [("contract.l4", deonticShapesJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-names-given" "the given party"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object ["the payer" Aeson..= seller]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..= ([] :: [Aeson.Value])
-            ])
-        assertSuccess resp \r ->
-          case Map.lookup "value" r.fnResult of
-            Just (FnObject [("OBLIGATION", FnObject fields)]) ->
-              obligationNames fields `shouldBe` (Just "the payer", Just delivery)
-            other -> expectationFailure ("Expected OBLIGATION, got: " <> show other)
-
-    -- R2: an action that carries a string is rule source, and stays escaped
-    it "keeps an action that carries a string as rule source, escaped" do
-      withServiceFromSources "deontic-names-literal" [("contract.l4", deonticLineBreakJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-names-literal" "the contract" (sale [])
-        assertSuccess resp \r ->
-          case Map.lookup "value" r.fnResult of
-            Just (FnObject [("OBLIGATION", FnObject fields)]) -> do
-              stringAt "party" fields `shouldBe` Just "Alice"
-              stringAt "action" fields `shouldBe` Just "say \"pay\\nnow\""
-            other -> expectationFailure ("Expected OBLIGATION, got: " <> show other)
-
-  describe "deontic evaluation with record-typed parties" do
-    it "evaluates to FULFILLED when record-typed party wears seatbelt then drives" do
-      withServiceFromSources "deontic-rec-ok" [("seatbelt.l4", deonticRecordPartyJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-rec-ok" "Seatbelt Requirement"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object
-                [ "car" Aeson..= Aeson.object ["number of wheels" Aeson..= (4 :: Int)]
-                , "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)]
-                ]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..=
-                [ Aeson.object ["party" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)], "action" Aeson..= ("wear seatbelt" :: Text), "at" Aeson..= (1 :: Int)]
-                , Aeson.object ["party" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)], "action" Aeson..= ("drive" :: Text), "at" Aeson..= (2 :: Int)]
-                ]
-            ])
-        assertSuccess resp \r ->
-          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitString "FULFILLED")
-
-    it "returns OBLIGATION when record-typed party drives without seatbelt" do
-      withServiceFromSources "deontic-rec-obl" [("seatbelt.l4", deonticRecordPartyJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-rec-obl" "Seatbelt Requirement"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object
-                [ "car" Aeson..= Aeson.object ["number of wheels" Aeson..= (4 :: Int)]
-                , "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)]
-                ]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..=
-                [ Aeson.object ["party" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)], "action" Aeson..= ("drive" :: Text), "at" Aeson..= (1 :: Int)]
-                ]
-            ])
-        assertSuccess resp \r -> do
-          let mValue = Map.lookup "value" r.fnResult
-          case mValue of
-            Just (FnObject [("OBLIGATION", FnObject fields)]) -> do
-              let fieldMap = Map.fromList fields
-              Map.lookup "modal" fieldMap `shouldBe` Just (FnLitString "MUST")
-            other ->
-              expectationFailure ("Expected OBLIGATION, got: " <> show other)
-
-    -- a record string is written so that it reads back as the text it was given:
-    -- the party in the events is the driver in the arguments, quote and backslash included
-    it "reads a record string with a quote and a backslash as the same text as the argument" do
-      withServiceFromSources "deontic-rec-str" [("seatbelt.l4", deonticRecordPartyJL4)] \baseUrl mgr -> do
-        let name = "A\"l\\ice" :: Text
-        resp <- evalFunction baseUrl mgr "deontic-rec-str" "Seatbelt Requirement"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object
-                [ "car" Aeson..= Aeson.object ["number of wheels" Aeson..= (4 :: Int)]
-                , "driver" Aeson..= Aeson.object ["name" Aeson..= name]
-                ]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..=
-                [ Aeson.object ["party" Aeson..= Aeson.object ["name" Aeson..= name], "action" Aeson..= ("wear seatbelt" :: Text), "at" Aeson..= (1 :: Int)]
-                , Aeson.object ["party" Aeson..= Aeson.object ["name" Aeson..= name], "action" Aeson..= ("drive" :: Text), "at" Aeson..= (2 :: Int)]
-                ]
-            ])
-        assertSuccess resp \r ->
-          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitString "FULFILLED")
-
-    it "refuses a record key in an event that L4 cannot quote" do
-      withServiceFromSources "deontic-rec-key" [("seatbelt.l4", deonticRecordPartyJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-rec-key" "Seatbelt Requirement"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object
-                [ "car" Aeson..= Aeson.object ["number of wheels" Aeson..= (4 :: Int)]
-                , "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)]
-                ]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..=
-                [ Aeson.object ["party" Aeson..= Aeson.object ["na`me" Aeson..= ("Alice" :: Text)], "action" Aeson..= ("drive" :: Text), "at" Aeson..= (1 :: Int)] ]
-            ])
-        statusCode' resp `shouldBe` 422
-        case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
-          Just (SimpleError (InterpreterError msg)) -> msg `shouldSatisfy` Text.isInfixOf "cannot write"
-          other -> expectationFailure ("Expected the key to be refused, got: " <> show other)
-
-    it "evaluates 3-wheeled car to FULFILLED without seatbelt" do
-      withServiceFromSources "deontic-rec-3w" [("seatbelt.l4", deonticRecordPartyJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "deontic-rec-3w" "Seatbelt Requirement"
-          (Aeson.object
-            [ "arguments" Aeson..= Aeson.object
-                [ "car" Aeson..= Aeson.object ["number of wheels" Aeson..= (3 :: Int)]
-                , "driver" Aeson..= Aeson.object ["name" Aeson..= ("Bob" :: Text)]
-                ]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..=
-                [ Aeson.object ["party" Aeson..= Aeson.object ["name" Aeson..= ("Bob" :: Text)], "action" Aeson..= ("drive" :: Text), "at" Aeson..= (1 :: Int)]
-                ]
-            ])
-        assertSuccess resp \r ->
-          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitString "FULFILLED")
-
-    it "includes record-typed party schema in events parameter" do
-      withServiceFromSources "deontic-rec-sch" [("seatbelt.l4", deonticRecordPartyJL4)] \baseUrl mgr -> do
-        req <- parseRequest (baseUrl <> "/deployments/deontic-rec-sch/functions/Seatbelt%20Requirement")
-        resp <- httpLbs req mgr
-        statusCode' resp `shouldBe` 200
-        let body = decodeObject (responseBody resp)
-        -- Check events parameter has object-typed party with "name" field
-        case lookupKey "parameters" body of
-          Just (Aeson.Object params) ->
-            case Aeson.KeyMap.lookup "properties" params of
-              Just (Aeson.Object props) ->
-                case Aeson.KeyMap.lookup "events" props of
-                  Just (Aeson.Object eventsParam) ->
-                    case Aeson.KeyMap.lookup "items" eventsParam of
-                      Just (Aeson.Object items) ->
-                        case Aeson.KeyMap.lookup "properties" items of
-                          Just (Aeson.Object eventProps) -> do
-                            -- party should be an object type (record), not a string (enum)
-                            case Aeson.KeyMap.lookup "party" eventProps of
-                              Just (Aeson.Object partyParam) ->
-                                Aeson.KeyMap.lookup "type" partyParam `shouldBe` Just (Aeson.String "object")
-                              _ -> expectationFailure "Missing party in event properties"
-                            -- action should be a string type (enum)
-                            case Aeson.KeyMap.lookup "action" eventProps of
-                              Just (Aeson.Object actionParam) ->
-                                Aeson.KeyMap.lookup "type" actionParam `shouldBe` Just (Aeson.String "string")
-                              _ -> expectationFailure "Missing action in event properties"
-                          _ -> expectationFailure "Missing properties in events items"
-                      _ -> expectationFailure "Missing items in events parameter"
-                  _ -> expectationFailure "Missing events in properties"
-              _ -> expectationFailure "Missing properties in parameters"
-          _ -> expectationFailure "Missing parameters in response"
-
-  -- O4 of the 2026-10-11 overnight bench. An argument record is decoded from
-  -- JSON, so it may leave out a field that has a TYPICALLY and take the default,
-  -- and its schema says so. An event's record is written into the generated
-  -- wrapper as source text, so it may not: a request that leaves a field out is
-  -- refused. The schema built both records the same way and promised the
-  -- default for the event too, and described a record nested in an event in the
-  -- plain form an argument uses, which the wrapper does not read. (Card O4: the
-  -- schema stops promising the default.) Nothing here changes how an event is
-  -- evaluated.
-  describe "an event's record in the published schema (O4)" do
-    let getJson baseUrl mgr path = do
-          req <- parseRequest (baseUrl <> path)
-          resp <- httpLbs req mgr
-          statusCode' resp `shouldBe` 200
-          case Aeson.decode (responseBody resp) of
-            Just v -> pure (v :: Aeson.Value)
-            Nothing -> expectationFailure ("not JSON: " <> path) >> pure Aeson.Null
-        functionPath dep = "/deployments/" <> dep <> "/functions/seatbelt%20requirement"
-
-    it "requires every field of an event's party and action, with no default, at any depth" do
-      withServiceFromSources "ev-schema" [("events.l4", deonticEventRecordsJL4)] \baseUrl mgr -> do
-        fnDoc <- getJson baseUrl mgr (functionPath "ev-schema")
-        openapi <- getJson baseUrl mgr "/deployments/ev-schema/openapi.json"
-        -- openapi.json carries the typed event under `arguments` of /evaluation and in the
-        -- batch cases, where the service does not read it (its top-level `events` is
-        -- untyped), so only the function document describes an event as it is read; what
-        -- openapi.json says must not be a false promise either
-        forM_ [("the function document" :: String, fnDoc), ("openapi.json", openapi)] \(label, doc) -> do
-          let items = typedEventItems doc
-          -- the search finds the typed events in this document
-          (label, null items) `shouldBe` (label, False)
-          forM_ items \item -> do
-            let at path = jsonTexts (jsonAt path item)
-                party = ["properties", "party"]
-                action = ["properties", "action"]
-                address = party <> ["properties", "zhome", "properties", "Address"]
-            (label, at (party <> ["required"])) `shouldBe` (label, Just ["name", "licence", "zhome"])
-            (label, at (action <> ["required"])) `shouldBe` (label, Just ["body", "channel"])
-            -- a record in the party is written under its constructor's name
-            (label, at (party <> ["properties", "zhome", "required"])) `shouldBe` (label, Just ["Address"])
-            (label, at (address <> ["required"])) `shouldBe` (label, Just ["zip", "floor"])
-            (label, hasKeyAnywhere "default" item) `shouldBe` (label, False)
-
-    it "still publishes an argument record's defaults, optional and in the plain form" do
-      withServiceFromSources "ev-schema-args" [("events.l4", deonticEventRecordsJL4)] \baseUrl mgr -> do
-        fnDoc <- getJson baseUrl mgr (functionPath "ev-schema-args")
-        let at path = jsonAt (["parameters", "properties"] <> path) fnDoc
-        jsonTexts (at ["driver", "required"]) `shouldBe` Just ["name", "zhome"]
-        at ["driver", "properties", "licence", "default"] `shouldBe` Just (Aeson.String "full")
-        -- a nested argument record is plain, with its own optional field
-        jsonTexts (at ["driver", "properties", "zhome", "required"]) `shouldBe` Just ["zip"]
-        at ["driver", "properties", "zhome", "properties", "floor", "default"] `shouldBe` Just (Aeson.Number 1)
-        at ["driver", "properties", "zhome", "properties", "Address"] `shouldBe` Nothing
-        jsonTexts (at ["note", "required"]) `shouldBe` Just ["body"]
-        at ["note", "properties", "channel", "default"] `shouldBe` Just (Aeson.String "email")
-
-    it "answers an event written the way the schema says, and refuses one that leaves a field out" do
-      withServiceFromSources "ev-schema-wire" [("events.l4", deonticEventRecordsJL4)] \baseUrl mgr -> do
-        fnDoc <- getJson baseUrl mgr (functionPath "ev-schema-wire")
-        item <- case typedEventItems fnDoc of
-          [i] -> pure i
-          other -> expectationFailure ("expected one typed events schema, got " <> show (length other)) >> pure Aeson.Null
-        let request event = Aeson.object
-              [ "arguments" Aeson..= Aeson.object
-                  [ "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text), "zhome" Aeson..= Aeson.object ["zip" Aeson..= (5 :: Int)]]
-                  , "note" Aeson..= Aeson.object ["body" Aeson..= ("hi" :: Text)]
-                  ]
-              , "startTime" Aeson..= (0 :: Int)
-              , "events" Aeson..= [event]
-              ]
-            -- Under "hard" the arguments may not leave a default out either, so they
-            -- write every field; only the event is under test.
-            requestHard event = Aeson.object
-              [ "arguments" Aeson..= Aeson.object
-                  [ "driver" Aeson..= Aeson.object
-                      [ "name" Aeson..= ("Alice" :: Text), "licence" Aeson..= ("full" :: Text)
-                      , "zhome" Aeson..= Aeson.object ["zip" Aeson..= (5 :: Int), "floor" Aeson..= (1 :: Int)] ]
-                  , "note" Aeson..= Aeson.object ["body" Aeson..= ("hi" :: Text), "channel" Aeson..= ("email" :: Text)]
-                  ]
-              , "startTime" Aeson..= (0 :: Int)
-              , "presumption" Aeson..= ("hard" :: Text)
-              , "events" Aeson..= [event]
-              ]
-            -- The example is the schema's own: every required field, the nested record
-            -- under its name. Its values are the arguments' (the defaults the arguments
-            -- took, "full", 1 and "email", written out), so that the event is the
-            -- obligated party doing the obligated action.
-            written = exampleOf
-              [ (["party", "name"], Aeson.String "Alice")
-              , (["party", "licence"], Aeson.String "full")
-              , (["party", "zhome", "Address", "zip"], Aeson.Number 5)
-              , (["party", "zhome", "Address", "floor"], Aeson.Number 1)
-              , (["action", "body"], Aeson.String "hi")
-              , (["action", "channel"], Aeson.String "email")
-              ] item
-        jsonAt ["party", "zhome", "Address"] written `shouldSatisfy` Maybe.isJust
-        -- FULFILLED, not merely a 200: an event that was dropped, or read as some other
-        -- party, would leave the obligation open
-        answered <- evalFunction baseUrl mgr "ev-schema-wire" "seatbelt requirement" (request written)
-        assertSuccess answered \r -> Map.lookup "value" r.fnResult `shouldBe` Just (FnLitString "FULFILLED")
-        -- the same event with one field left out is refused, whether or not the field has a default
-        forM_ [["party", "licence"], ["action", "channel"], ["party", "zhome", "Address", "floor"], ["party", "name"]] \path -> do
-          refused <- evalFunction baseUrl mgr "ev-schema-wire" "seatbelt requirement" (request (deleteAt path written))
-          (path, statusCode' refused) `shouldBe` (path, 422)
-        -- and under "presumption": "hard" the same event is answered, and the same
-        -- omissions are refused: a field that has a default is not taken for the event
-        -- in either mode, so the schema's "required" is true in both
-        answeredHard <- evalFunction baseUrl mgr "ev-schema-wire" "seatbelt requirement" (requestHard written)
-        assertSuccess answeredHard \r -> Map.lookup "value" r.fnResult `shouldBe` Just (FnLitString "FULFILLED")
-        forM_ [["party", "licence"], ["action", "channel"], ["party", "zhome", "Address", "floor"], ["party", "name"]] \path -> do
-          refused <- evalFunction baseUrl mgr "ev-schema-wire" "seatbelt requirement" (requestHard (deleteAt path written))
-          (path, "hard" :: Text, statusCode' refused) `shouldBe` (path, "hard", 422)
-
-    -- Review finding 2: a party that is a LIST of records is an array, and the
-    -- records in it are written like a record in any other list.
-    it "describes a party that is a list of records like a record in a list" do
-      withServiceFromSources "ev-schema-list" [("crew.l4", deonticListPartyJL4)] \baseUrl mgr -> do
-        fnDoc <- getJson baseUrl mgr (functionPath "ev-schema-list")
-        item <- case typedEventItems fnDoc of
-          [i] -> pure i
-          other -> expectationFailure ("expected one typed events schema, got " <> show (length other)) >> pure Aeson.Null
-        let at path = jsonAt path item
-            crew = ["properties", "party", "items", "properties", "Crew"]
-        jsonAt ["properties", "party", "type"] item `shouldBe` Just (Aeson.String "array")
-        jsonTexts (at ["properties", "party", "items", "required"]) `shouldBe` Just ["Crew"]
-        jsonTexts (at (crew <> ["required"])) `shouldBe` Just ["id", "shift"]
-        hasKeyAnywhere "default" item `shouldBe` False
-        -- what the schema says is read, and is the crew the arguments gave
-        let event = exampleOf [(["party", "[]", "Crew", "id"], Aeson.Number 7), (["action", "body"], Aeson.String "hi")] item
-            request = Aeson.object
-              [ "arguments" Aeson..= Aeson.object
-                  [ "crew" Aeson..= [Aeson.object ["id" Aeson..= (7 :: Int)]]
-                  , "note" Aeson..= Aeson.object ["body" Aeson..= ("hi" :: Text)]
-                  ]
-              , "startTime" Aeson..= (0 :: Int)
-              , "events" Aeson..= [event]
-              ]
-        answered <- evalFunction baseUrl mgr "ev-schema-list" "seatbelt requirement" request
-        assertSuccess answered \r -> Map.lookup "value" r.fnResult `shouldBe` Just (FnLitString "FULFILLED")
-
-    -- Review finding 8: a MAYBE field is read only as null, which its published
-    -- type (the inner one) does not admit, so the description says to write it.
-    it "tells a MAYBE field of an event to be written as null, and reads it so" do
-      withServiceFromSources "ev-schema-maybe" [("maybe.l4", deonticMaybeFieldsJL4)] \baseUrl mgr -> do
-        fnDoc <- getJson baseUrl mgr (functionPath "ev-schema-maybe")
-        item <- case typedEventItems fnDoc of
-          [i] -> pure i
-          other -> expectationFailure ("expected one typed events schema, got " <> show (length other)) >> pure Aeson.Null
-        let party = ["properties", "party"]
-            describes path = case jsonAt path item of
-              Just (Aeson.String d) -> d
-              _ -> ""
-        jsonTexts (jsonAt (party <> ["required"]) item) `shouldBe` Just ["name", "nickname", "zhome"]
-        describes (party <> ["properties", "nickname", "description"]) `shouldSatisfy` Text.isInfixOf "write null"
-        describes (party <> ["properties", "zhome", "description"]) `shouldSatisfy` Text.isInfixOf "write null"
-        -- a field that is not a MAYBE has no such hint
-        describes (party <> ["properties", "name", "description"]) `shouldBe` ""
-        -- a record in a MAYBE is plain, not constructor-keyed: that form is not read there
-        jsonAt (party <> ["properties", "zhome", "properties", "Address"]) item `shouldBe` Nothing
-        jsonTexts (jsonAt (party <> ["properties", "zhome", "required"]) item) `shouldBe` Just ["zip"]
-        -- and null is what is read: the parties are equal, so the obligation is discharged
-        let event = exampleOf
-              [ (["party", "name"], Aeson.String "Alice")
-              , (["party", "nickname"], Aeson.Null)
-              , (["party", "zhome"], Aeson.Null)
-              , (["action", "body"], Aeson.String "hi")
-              ] item
-            request = Aeson.object
-              [ "arguments" Aeson..= Aeson.object
-                  [ "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)]
-                  , "note" Aeson..= Aeson.object ["body" Aeson..= ("hi" :: Text)]
-                  ]
-              , "startTime" Aeson..= (0 :: Int)
-              , "events" Aeson..= [event]
-              ]
-        answered <- evalFunction baseUrl mgr "ev-schema-maybe" "seatbelt requirement" request
-        assertSuccess answered \r -> Map.lookup "value" r.fnResult `shouldBe` Just (FnLitString "FULFILLED")
-
+      -- The one place the surfaces differ: where a default is taken, MCP and a
+      -- batch refuse an argument the rule does not have, and /evaluation, which
+      -- never reads a startTime beside "arguments", answers.
+      it "is refused by name on MCP and in a batch where a default is taken, and not read on REST" do
+        withServiceFromSources defaultedId defaultedSource \baseUrl mgr -> do
+          let stray = ["startTime" Aeson..= (0 :: Int)] :: [Pair]
+          viaRest <- askRest baseUrl mgr defaultedId defaultedFn [] stray
+          answered viaRest `shouldBe` valueOf 5
+          viaMcp <- askMcpWith baseUrl mgr defaultedId defaultedFn (Aeson.object stray)
+          viaBatch <- askBatch baseUrl mgr defaultedId defaultedFn [] stray
+          for_ [("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
+            case answer of
+              Left msg -> (surface :: String, "Unknown parameter 'startTime' (did you mean 'd'?)" `Text.isInfixOf` msg) `shouldBe` (surface, True)
+              Right r -> expectationFailure (surface <> ": answered, not refused: " <> show r)
   describe "state graphs" do
     it "returns empty list for a boolean-only module" do
       withServiceFromSources "sg-empty" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
@@ -5825,7 +5206,7 @@ spec = describe "integration" do
           Left msg -> (what :: String, needle `Text.isInfixOf` msg) `shouldBe` (what, True)
           Right r -> expectationFailure (what <> " was answered, not refused: " <> show r.fnResult)
         presumedOf = fmap (\r -> (Map.lookup "value" r.fnResult, r.presumed))
-        -- a rule whose input is named like the reserved key, flat and DEONTIC
+        -- a rule whose input is named like the reserved key
         namedInputFlat = [("named.l4", Text.unlines
           [ "@export default may proceed"
           , "GIVEN presumption IS A BOOLEAN"
@@ -5833,12 +5214,6 @@ spec = describe "integration" do
           , "GIVETH A BOOLEAN"
           , "`may proceed` MEANS presumption AND `other flag`"
           ])]
-        namedInputDeontic = [("named.l4", Text.replace "`is motorway`" "presumption" deonticDefaultJL4)]
-        seatbelt extra = Aeson.object $
-          [ "arguments" Aeson..= Aeson.object [ "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)] ]
-          , "startTime" Aeson..= (0 :: Int)
-          , "events" Aeson..= ([] :: [Aeson.Value])
-          ] <> extra
 
     it "takes a default when the call sends no presumption, or soft, and lists it" do
       withServiceFromSources "mcp-soft" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
@@ -5867,20 +5242,6 @@ spec = describe "integration" do
         hardAsk <- asked baseUrl mgr "mcp-maybe" "premium due" [hardArg, "unused flag" Aeson..= False]
         refusedWith "MCP" hardAsk "a MAYBE left out is NOTHING only while presumption is soft"
 
-    it "reads it beside \"arguments\" on a DEONTIC tool, as HTTP does" do
-      withServiceFromSources "mcp-deontic" [("seatbelt.l4", deonticDefaultJL4)] \baseUrl mgr -> do
-        let traceOnly = ["startTime" Aeson..= (0 :: Int), "events" Aeson..= ([] :: [Aeson.Value])] :: [Pair]
-            driver = ["driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)]] :: [Pair]
-        soft <- askMcpFull baseUrl mgr "mcp-deontic" "seatbelt requirement" (seatbelt [])
-        fmap (.presumed) soft `shouldBe` Right ["is motorway"]
-        hardAsk <- askMcpFull baseUrl mgr "mcp-deontic" "seatbelt requirement" (seatbelt [hardArg])
-        refusedWith "MCP" hardAsk "motorway"
-        viaRest <- askRest baseUrl mgr "mcp-deontic" "seatbelt requirement" driver (hardArg : traceOnly)
-        either (Text.isInfixOf "motorway") (const False) viaRest `shouldBe` True
-        -- the flat shape a DEONTIC call is also read in takes it too
-        flat <- askMcpFull baseUrl mgr "mcp-deontic" "seatbelt requirement" (Aeson.object (hardArg : driver <> traceOnly))
-        refusedWith "MCP, flat" flat "motorway"
-
     it "refuses a value that is not soft or hard, naming it, instead of reading it as soft" do
       withServiceFromSources "mcp-bad" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
         medium <- asked baseUrl mgr "mcp-bad" "may contract" ("presumption" Aeson..= ("medium" :: Text) : capacityInputs)
@@ -5892,26 +5253,6 @@ spec = describe "integration" do
     -- soft, with a success: a silent wrong answer. Each of these is now refused,
     -- and the message says where the key goes.
     describe "a presumption in the wrong place" do
-      let driver = ["driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)]] :: [Pair]
-          trace = ["startTime" Aeson..= (0 :: Int), "events" Aeson..= ([] :: [Aeson.Value])] :: [Pair]
-
-      it "inside the arguments of a DEONTIC tool, when the rule has no input of that name, is refused" do
-        withServiceFromSources "mcp-misplace-in" [("seatbelt.l4", deonticDefaultJL4)] \baseUrl mgr -> do
-          answered <- askMcpFull baseUrl mgr "mcp-misplace-in" "seatbelt requirement" $ Aeson.object $
-            ("arguments" Aeson..= Aeson.object (driver <> [hardArg])) : trace
-          refusedWith "inside arguments" answered "put it beside `arguments`"
-          -- beside `arguments`, where it goes, the same request is read as hard
-          placed <- askMcpFull baseUrl mgr "mcp-misplace-in" "seatbelt requirement" (seatbelt [hardArg])
-          refusedWith "beside arguments" placed "motorway"
-
-      -- null is a key left out, in the call's params and among a flat tool's
-      -- arguments, and so it is here
-      it "inside the arguments of a DEONTIC tool, a null is a key left out, not a refusal" do
-        withServiceFromSources "mcp-misplace-null" [("seatbelt.l4", deonticDefaultJL4)] \baseUrl mgr -> do
-          answered <- askMcpFull baseUrl mgr "mcp-misplace-null" "seatbelt requirement" $ Aeson.object $
-            ("arguments" Aeson..= Aeson.object (driver <> ["presumption" Aeson..= Aeson.Null])) : trace
-          fmap (.presumed) answered `shouldBe` Right ["is motorway"]
-
       it "beside arguments in the request's params, the shape of an HTTP body, is refused on a flat tool" do
         withServiceFromSources "mcp-misplace-params" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
           answered <- askMcpFullParams baseUrl mgr "mcp-misplace-params" "may contract" [hardArg]
@@ -5922,11 +5263,6 @@ spec = describe "integration" do
           nulled <- askMcpFullParams baseUrl mgr "mcp-misplace-params" "may contract" ["presumption" Aeson..= Aeson.Null]
             (Aeson.object capacityInputs)
           presumedOf nulled `shouldBe` Right (Just (FnLitBool True), ["has capacity"])
-
-      it "beside arguments in the request's params is refused on a DEONTIC tool too" do
-        withServiceFromSources "mcp-misplace-params-d" [("seatbelt.l4", deonticDefaultJL4)] \baseUrl mgr -> do
-          answered <- askMcpFullParams baseUrl mgr "mcp-misplace-params-d" "seatbelt requirement" [hardArg] (seatbelt [])
-          refusedWith "params, DEONTIC" answered "beside the rule's own `arguments`"
 
     it "is advertised on every function tool, optional, as soft or hard" do
       let advertised schema =
@@ -5947,11 +5283,6 @@ spec = describe "integration" do
         enumOf flatProp `shouldBe` Just (Aeson.toJSON (["soft", "hard"] :: [Text]))
         flatRequired `shouldNotContain` ["presumption"]
         (flatProp >>= id) `shouldBe` Just presumptionSchema
-      withServiceFromSources "mcp-adv-deontic" [("seatbelt.l4", deonticDefaultJL4)] \baseUrl mgr -> do
-        schema <- mcpToolInputSchema baseUrl mgr "mcp-adv-deontic" "seatbelt requirement"
-        let (prop, required) = advertised schema
-        (prop >>= id) `shouldBe` Just presumptionSchema
-        required `shouldNotContain` ["presumption"]
 
     it "reaches a task started while the deployment compiles" do
       withCompilingService "mcp-task" [("capacity.l4", sectionBooleanJL4)] \compiling ready baseUrl mgr -> do
@@ -5988,27 +5319,6 @@ spec = describe "integration" do
           viaRest <- askRest baseUrl mgr "mcp-clash-rest" "may proceed" ["presumption" Aeson..= True, "other flag" Aeson..= True] []
           fmap (Map.lookup "value") viaRest `shouldBe` Right (Just (FnLitBool True))
 
-      it "is listed as a DEONTIC tool: the inputs are nested, the switch is a sibling of them" do
-        withServiceFromSources "mcp-clash-deontic" namedInputDeontic \baseUrl mgr -> do
-          schema <- mcpToolInputSchema baseUrl mgr "mcp-clash-deontic" "seatbelt requirement"
-          fmap schemaProperties schema `shouldBe` Just ["arguments", "events", "presumption", "startTime"]
-          -- the input of that name goes inside "arguments", the switch beside it
-          answered <- askMcpFull baseUrl mgr "mcp-clash-deontic" "seatbelt requirement" $ Aeson.object
-            [ "arguments" Aeson..= Aeson.object
-                [ "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)]
-                , "presumption" Aeson..= False ]
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..= ([] :: [Aeson.Value])
-            , hardArg ]
-          fmap (.presumed) answered `shouldBe` Right []
-          -- a call with no "arguments" cannot say which is which, and is refused
-          flat <- askMcpFull baseUrl mgr "mcp-clash-deontic" "seatbelt requirement" $ Aeson.object
-            [ "driver" Aeson..= Aeson.object ["name" Aeson..= ("Alice" :: Text)]
-            , "presumption" Aeson..= False
-            , "startTime" Aeson..= (0 :: Int)
-            , "events" Aeson..= ([] :: [Aeson.Value]) ]
-          refusedWith "flat DEONTIC" flat "an input named 'presumption'"
-
     -- WebMCP builds a second copy of the tool surface in a script. The page is
     -- a script in a string: this reads it, it does not run it.
     describe "the WebMCP script" do
@@ -6019,10 +5329,10 @@ spec = describe "integration" do
         ("var presumptionSchema = " <> Text.Encoding.decodeUtf8 (LBS.toStrict (Aeson.encode presumptionSchema)) <> ";")
           `shouldSatisfy` (`Text.isInfixOf` script)
         ("var presumptionKey = \"presumption\";" `Text.isInfixOf` script) `shouldBe` True
-      it "advertises the key on the discovery tool, the flat tool and the DEONTIC tool" do
-        -- evaluate_rule, and the DEONTIC shape of a direct tool, put it beside
-        -- "arguments"; a flat direct tool puts it among the inputs
-        occurrences "presumption: presumptionSchema" `shouldBe` 3
+      it "advertises the key on the discovery tool and on a rule's own tool" do
+        -- evaluate_rule puts it beside "arguments"; a rule's own tool puts it
+        -- among the inputs
+        occurrences "presumption: presumptionSchema" `shouldBe` 2
       it "forwards the key into the /evaluation body beside arguments, in both tools that post it" do
         occurrences "body[presumptionKey] = args[presumptionKey]" `shouldBe` 2
       it "refuses a value that is not soft or hard before posting it, in both tools that post" do
@@ -6068,6 +5378,18 @@ spec = describe "integration" do
       Maybe.isNothing (mkOriginTrialToken "") `shouldBe` True
       Maybe.isNothing (mkOriginTrialToken "abc def") `shouldBe` True
       Maybe.isNothing (mkOriginTrialToken (BS8.replicate 4097 'A')) `shouldBe` True
+
+  describe "WebMCP embed script loading" do
+    it "asks browser agents to wait while it registers its tools" do
+      let RawJs js = renderOrgWebMCPScript Nothing
+          script = Text.Encoding.decodeUtf8 (LBS.toStrict js)
+      script `shouldSatisfy` Text.isInfixOf "mc.waitForToolsUntil(promise);"
+      script `shouldSatisfy` Text.isInfixOf "waitForTools(toolsRegistered);"
+
+    it "is loaded in the explorer page's head, so it runs before the page has loaded" do
+      let page = Text.Encoding.decodeUtf8 (LBS.toStrict (renderExplorerPageBS Map.empty))
+          headPart = fst (Text.breakOn "</head>" page)
+      headPart `shouldSatisfy` Text.isInfixOf "<script src=\"/.webmcp/embed.js\"></script>"
 
   describe "deployments query params" do
     it "?functions=full includes parameters in listing" do
@@ -6134,6 +5456,43 @@ spec = describe "integration" do
           _ -> expectationFailure "Expected empty deployments array"
 
   describe "lazy-load (compile on first request)" do
+    -- A pending deployment's cached metadata was written by the binary that
+    -- deployed it. A PUT or POST over it used to be compared with that cache,
+    -- so a schema this binary writes differently refused an unchanged PUT, and
+    -- bumped BREAKING on a POST, where an eager start compared the bundle with
+    -- itself. Now the stored sources are compiled first, as eager mode does
+    -- (STALEMENU, Meng, 2026-11-18).
+    describe "PUT and POST over a pending deployment whose cached schema differs" do
+      let major = Text.pack (show Version.serviceMajor)
+          staleCache meta = meta
+            { metaFunctions =
+                [ fs { fsParameters = MkParameters (Map.map (\p -> p { parameterType = "string" }) m) r }
+                | fs <- meta.metaFunctions
+                , let MkParameters m r = fs.fsParameters
+                ]
+            }
+          src = [("qualifies.l4", qualifiesJL4)]
+      it "applies a PUT of the unchanged bundle, at RUNNING + 1" do
+        withPendingCachedService "lazy-stale-put" src staleCache \baseUrl mgr -> do
+          resp <- (`httpLbs` mgr) =<< buildMultipartMethod "PUT" (baseUrl <> "/deployments/lazy-stale-put") Nothing (createZipBundle src)
+          statusCode' resp `shouldBe` 202
+          outcome <- pollUpdate baseUrl mgr "lazy-stale-put" resp
+          outcome `shouldBe` ("applied", Nothing)
+          deploymentVersionOf baseUrl mgr "lazy-stale-put" `shouldReturn` Just (major <> ".0.1")
+      it "answers a POST of the unchanged bundle with the deployment as it stands, as in eager mode" do
+        withPendingCachedService "lazy-stale-post-same" src staleCache \baseUrl mgr -> do
+          resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "lazy-stale-post-same" (createZipBundle src)
+          let decoded = Aeson.decode (responseBody resp) :: Maybe DeploymentStatusResponse
+          fmap (\d -> (d.dsStatus, d.dsUpdateId)) decoded `shouldBe` Just ("ready", Nothing)
+          deploymentVersionOf baseUrl mgr "lazy-stale-post-same" `shouldReturn` Just (major <> ".0.0")
+      it "does not bump BREAKING on a POST of a bundle with the same interface" do
+        withPendingCachedService "lazy-stale-post" src staleCache \baseUrl mgr -> do
+          resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "lazy-stale-post"
+            (createZipBundle [("qualifies.l4", qualifiesJL4 <> "\n-- v2\n")])
+          outcome <- pollUpdate baseUrl mgr "lazy-stale-post" resp
+          outcome `shouldBe` ("applied", Nothing)
+          deploymentVersionOf baseUrl mgr "lazy-stale-post" `shouldReturn` Just (major <> ".0.1")
+
     it "GET /deployments/{id} compiles pending deployment and returns ready" do
       withPendingService "lazy-get" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
         req <- parseRequest (baseUrl <> "/deployments/lazy-get")
@@ -6543,6 +5902,533 @@ spec = describe "integration" do
         -- Small file compiles fast enough for the 2s optimistic timeout
         statusCode' resp `shouldSatisfy` (\s -> s == 200 || s == 202)
 
+  -- An EITHER input is read as the schema writes it (card J3, option B): on the
+  -- direct path, and through JSONDECODE on the wrapper path, which `pad: {}`
+  -- takes. Any other form, a bare value among them, is refused, naming the
+  -- input, on every path (review of #779, 2026-11-17).
+  describe "reads an EITHER input as {\"LEFT\": [v]} or {\"RIGHT\": [v]}" do
+    aroundAll (\k -> withServiceFromSources "either-in" [("either.l4", eitherInputJL4)] (curry k)) do
+      let call baseUrl mgr fn args = evalFunction baseUrl mgr "either-in" fn (Aeson.object ["arguments" Aeson..= args])
+          side :: Aeson.Value -> Aeson.Value
+          side v = Aeson.object ["e" Aeson..= v]
+      it "RIGHT and LEFT, on the direct path" \(baseUrl, mgr) -> do
+        call baseUrl mgr "side" (side (Aeson.object ["RIGHT" Aeson..= [5 :: Int]])) >>= (`shouldCarry` Answers (Aeson.Number 5))
+        call baseUrl mgr "side" (side (Aeson.object ["LEFT" Aeson..= ["x" :: Text]])) >>= (`shouldCarry` Answers (Aeson.Number (-1)))
+      it "a field of a record, on the wrapper path" \(baseUrl, mgr) -> do
+        let boxed v = Aeson.object ["b" Aeson..= Aeson.object ["v" Aeson..= v], "pad" Aeson..= Aeson.object []]
+        call baseUrl mgr "boxed" (boxed (Aeson.object ["RIGHT" Aeson..= [7 :: Int]])) >>= (`shouldCarry` Answers (Aeson.Number 7))
+        call baseUrl mgr "boxed" (boxed (Aeson.object ["LEFT" Aeson..= ["x" :: Text]])) >>= (`shouldCarry` Answers (Aeson.Number (-1)))
+      -- The wrapper's input record used to declare the input as `MAYBE EITHER
+      -- OF STRING, NUMBER`, which does not parse, so these failed.
+      it "an EITHER input itself, on the wrapper path: a batch case with a null" \(baseUrl, mgr) -> do
+        req <- buildJsonPost (baseUrl <> "/deployments/either-in/functions/side/evaluation/batch")
+          (Aeson.object
+            [ "outcomes" Aeson..= ([] :: [Text])
+            , "cases" Aeson..=
+                [ Aeson.object ["@id" Aeson..= (1 :: Int), "e" Aeson..= Aeson.object ["RIGHT" Aeson..= [5 :: Int]], "pad" Aeson..= Aeson.Null]
+                , Aeson.object ["@id" Aeson..= (2 :: Int), "e" Aeson..= Aeson.object ["LEFT" Aeson..= ["x" :: Text]], "pad" Aeson..= Aeson.Null]
+                ]
+            ])
+        resp <- httpLbs req mgr
+        -- every case carries the defaults it rests on, here none
+        wireAt resp ["cases"] `shouldBe` Right (Aeson.toJSON
+          [ Aeson.object ["@id" Aeson..= (1 :: Int), "@presumed" Aeson..= ([] :: [Text]), "value" Aeson..= (5 :: Int)]
+          , Aeson.object ["@id" Aeson..= (2 :: Int), "@presumed" Aeson..= ([] :: [Text]), "value" Aeson..= (-1 :: Int)]
+          ])
+      it "refuses an object that is neither form, on the direct path" \(baseUrl, mgr) ->
+        call baseUrl mgr "side" (side (Aeson.object ["RIGHT" Aeson..= [1 :: Int, 2]]))
+          >>= (`shouldCarry` Refuses "an EITHER is written {\"LEFT\": [value]} or {\"RIGHT\": [value]}")
+      -- The reviewer's rule: `WHEN RIGHT amount THEN amount * 0.05`, `OTHERWISE
+      -- 50`. A bare 2000 reached it without its side and answered 50, on both
+      -- paths, in a batch and through MCP.
+      describe "refuses a bare value, or an object with both keys, naming the input" do
+        let refusal = "Parameter 'the claim': an EITHER is written {\"LEFT\": [value]} or {\"RIGHT\": [value]}"
+            claim v extra = Aeson.object (("the claim" Aeson..= v) : extra)
+            bare = Aeson.Number 2000
+            both = Aeson.object ["LEFT" Aeson..= ["x" :: Text], "RIGHT" Aeson..= [1 :: Int]]
+            wrapped = ["pad" Aeson..= Aeson.object []]
+        it "answers the published form, on both paths" \(baseUrl, mgr) -> do
+          let right = Aeson.object ["RIGHT" Aeson..= [2000 :: Int]]
+          call baseUrl mgr "fee" (claim right []) >>= (`shouldCarry` Answers (Aeson.Number 100))
+          call baseUrl mgr "fee" (claim right wrapped) >>= (`shouldCarry` Answers (Aeson.Number 100))
+        it "on the direct path" \(baseUrl, mgr) -> do
+          call baseUrl mgr "fee" (claim bare []) >>= (`shouldCarry` Refuses refusal)
+          call baseUrl mgr "fee" (claim both []) >>= (`shouldCarry` Refuses refusal)
+          call baseUrl mgr "fee" (claim (Aeson.String "2000") []) >>= (`shouldCarry` Refuses refusal)
+        it "on the wrapper path" \(baseUrl, mgr) -> do
+          call baseUrl mgr "fee" (claim bare wrapped) >>= (`shouldCarry` Refuses refusal)
+          call baseUrl mgr "fee" (claim both wrapped) >>= (`shouldCarry` Refuses refusal)
+        it "in a record's field, on both paths" \(baseUrl, mgr) -> do
+          let boxed extra = Aeson.object (("b" Aeson..= Aeson.object ["v" Aeson..= bare]) : extra)
+              inField = "Parameter 'b': an EITHER is written"
+          call baseUrl mgr "boxed" (boxed []) >>= (`shouldCarry` Refuses inField)
+          call baseUrl mgr "boxed" (boxed wrapped) >>= (`shouldCarry` Refuses inField)
+        it "in an element of a list" \(baseUrl, mgr) ->
+          call baseUrl mgr "total" (Aeson.object ["es" Aeson..= [Aeson.object ["RIGHT" Aeson..= [1 :: Int]], bare]])
+            >>= (`shouldCarry` Refuses "Parameter 'es': an EITHER is written")
+        it "in a batch case" \(baseUrl, mgr) -> do
+          req <- buildJsonPost (baseUrl <> "/deployments/either-in/functions/fee/evaluation/batch")
+            (Aeson.object
+              [ "outcomes" Aeson..= ([] :: [Text])
+              , "cases" Aeson..=
+                  [ Aeson.object ["@id" Aeson..= (1 :: Int), "the claim" Aeson..= bare]
+                  , Aeson.object ["@id" Aeson..= (2 :: Int), "the claim" Aeson..= bare, "pad" Aeson..= Aeson.Null]
+                  , Aeson.object ["@id" Aeson..= (3 :: Int), "the claim" Aeson..= Aeson.object ["RIGHT" Aeson..= [2000 :: Int]]]
+                  ]
+              ])
+          resp <- httpLbs req mgr
+          -- every case carries the defaults it rests on, here none
+          wireAt resp ["cases"] `shouldBe` Right (Aeson.toJSON
+            [ Aeson.object ["@id" Aeson..= (1 :: Int), "@presumed" Aeson..= ([] :: [Text]), "@error" Aeson..= refusal]
+            , Aeson.object ["@id" Aeson..= (2 :: Int), "@presumed" Aeson..= ([] :: [Text]), "@error" Aeson..= refusal]
+            , Aeson.object ["@id" Aeson..= (3 :: Int), "@presumed" Aeson..= ([] :: [Text]), "value" Aeson..= (100 :: Int)]
+            ])
+        it "in an MCP tool call" \(baseUrl, mgr) -> do
+          called <- mcpRpc baseUrl mgr "either-in" "tools/call" $ Aeson.object
+            ["name" Aeson..= ("fee" :: Text), "arguments" Aeson..= claim bare []]
+          fmap fst (mcpPayloadText =<< called) `shouldBe` Just True
+          fmap (Text.isInfixOf "an EITHER is written" . snd) (mcpPayloadText =<< called) `shouldBe` Just True
+        -- A null or {} EITHER input is "not known", as any input is on
+        -- unstable (ruling T3, IMPLICIT-PROPS-DESIGN.md), not missing as on
+        -- main, where #779 wrote this test (sync of main into unstable,
+        -- 2026-12-04).
+        it "still calls a missing EITHER input missing, and a null or {} one not known" \(baseUrl, mgr) -> do
+          call baseUrl mgr "fee" (Aeson.object []) >>= (`shouldCarry` Refuses "Parameter 'the claim': missing required parameter")
+          call baseUrl mgr "fee" (claim Aeson.Null []) >>= (`shouldCarry` Refuses "Parameter 'the claim' is null, which means the value is not known: supply a value")
+          call baseUrl mgr "fee" (claim (Aeson.object []) []) >>= (`shouldCarry` Refuses "Field 'the claim' is {}, which means the value is not known: supply a value")
+
+  -- A constructor that carries fields is read as {"Card": {its fields}}, and
+  -- one that carries none as its name (wire-form card J1, option A; HATBOX,
+  -- Meng, 2026-11-18). Any other form, the bare name of a constructor that
+  -- carries fields among them, is refused, naming the input, on every path.
+  describe "reads a constructor that carries data as {\"Card\": {its fields}}" do
+    aroundAll (\k -> withServiceFromSources "tagged-in" [("tagged.l4", taggedInputJL4)] (curry k)) do
+      let call baseUrl mgr fn args = evalFunction baseUrl mgr "tagged-in" fn (Aeson.object ["arguments" Aeson..= args])
+          pay v extra = Aeson.object (("p" Aeson..= v) : extra)
+          wrapped = ["pad" Aeson..= Aeson.object []]
+          card = Aeson.object ["Card" Aeson..= Aeson.object ["card fee" Aeson..= (2 :: Int)]]
+          bare = "Parameter 'p': the constructor `Card` carries fields, so it is written {\"Card\": {its fields}}"
+          malformed = "Parameter 'p': a `Payment` is the name of a constructor that carries no fields (Cash) or {\"<constructor>\": {its fields}} for one that does (Card, Voucher)"
+      it "answers the tagged form and a fieldless name, on both paths" \(baseUrl, mgr) -> do
+        forM_ [[], wrapped] \extra -> do
+          call baseUrl mgr "fee for" (pay card extra) >>= (`shouldCarry` Answers (Aeson.Number 2))
+          call baseUrl mgr "fee for" (pay (Aeson.String "Cash") extra) >>= (`shouldCarry` Answers (Aeson.Number 0))
+      it "gives a constructor whose fields are all MAYBE as {\"Voucher\": {}}" \(baseUrl, mgr) ->
+        call baseUrl mgr "fee for" (pay (Aeson.object ["Voucher" Aeson..= Aeson.object []]) [])
+          >>= (`shouldCarry` Answers (Aeson.Number 1))
+      it "refuses the bare name of a constructor that carries fields, on both paths" \(baseUrl, mgr) ->
+        forM_ [[], wrapped] \extra ->
+          call baseUrl mgr "fee for" (pay (Aeson.String "Card") extra) >>= (`shouldCarry` Refuses bare)
+      it "refuses a malformed object, on both paths" \(baseUrl, mgr) ->
+        forM_ [ Aeson.object ["card fee" Aeson..= (2 :: Int)]
+              , Aeson.object ["Cash" Aeson..= Aeson.object []]
+              , Aeson.object ["Card" Aeson..= Aeson.object ["card fee" Aeson..= (2 :: Int)], "Cash" Aeson..= Aeson.object []]
+              ] \v -> forM_ [[], wrapped] \extra ->
+          call baseUrl mgr "fee for" (pay v extra) >>= (`shouldCarry` Refuses malformed)
+      it "in a batch case and an MCP tool call" \(baseUrl, mgr) -> do
+        req <- buildJsonPost (baseUrl <> "/deployments/tagged-in/functions/fee%20for/evaluation/batch")
+          (Aeson.object
+            [ "outcomes" Aeson..= ([] :: [Text])
+            , "cases" Aeson..=
+                [ Aeson.object ["@id" Aeson..= (1 :: Int), "p" Aeson..= card]
+                , Aeson.object ["@id" Aeson..= (2 :: Int), "p" Aeson..= card, "pad" Aeson..= Aeson.Null]
+                , Aeson.object ["@id" Aeson..= (3 :: Int), "p" Aeson..= Aeson.String "Card"]
+                ]
+            ])
+        resp <- httpLbs req mgr
+        -- every case carries the defaults it rests on, here none
+        wireAt resp ["cases"] `shouldBe` Right (Aeson.toJSON
+          [ Aeson.object ["@id" Aeson..= (1 :: Int), "@presumed" Aeson..= ([] :: [Text]), "value" Aeson..= (2 :: Int)]
+          , Aeson.object ["@id" Aeson..= (2 :: Int), "@presumed" Aeson..= ([] :: [Text]), "value" Aeson..= (2 :: Int)]
+          , Aeson.object ["@id" Aeson..= (3 :: Int), "@presumed" Aeson..= ([] :: [Text]), "@error" Aeson..= bare]
+          ])
+        called <- mcpRpc baseUrl mgr "tagged-in" "tools/call" $ Aeson.object
+          ["name" Aeson..= ("fee-for" :: Text), "arguments" Aeson..= pay card []]
+        fmap (Text.isInfixOf "\"value\":2" . snd) (mcpPayloadText =<< called) `shouldBe` Just True
+      -- JSONDECODE, which the wrapper path reads with, used to take a type with
+      -- a constructor named like it for a record.
+      it "reads a type with a constructor named like it, on both paths" \(baseUrl, mgr) ->
+        forM_ [[], wrapped] \extra -> do
+          let v x = Aeson.object (("v" Aeson..= x) : extra)
+          call baseUrl mgr "verdict" (v (Aeson.object ["Verdict" Aeson..= Aeson.object ["reason" Aeson..= ("ok" :: Text)]])) >>= (`shouldCarry` Answers (Aeson.Number 1))
+          call baseUrl mgr "verdict" (v (Aeson.String "None")) >>= (`shouldCarry` Answers (Aeson.Number 0))
+      it "in a record's field and a list's element" \(baseUrl, mgr) -> do
+        call baseUrl mgr "boxed fee" (Aeson.object ["b" Aeson..= Aeson.object ["p" Aeson..= card]]) >>= (`shouldCarry` Answers (Aeson.Number 2))
+        call baseUrl mgr "boxed fee" (Aeson.object ["b" Aeson..= Aeson.object ["p" Aeson..= Aeson.String "Card"]])
+          >>= (`shouldCarry` Refuses "Parameter 'b': the constructor `Card` carries fields")
+        call baseUrl mgr "total fee" (Aeson.object ["ps" Aeson..= [card, Aeson.String "Cash", card]]) >>= (`shouldCarry` Answers (Aeson.Number 4))
+      -- The schema says so: a oneOf of the names and the tagged constructors
+      -- (MULLET), on the function's schema and in MCP's tools/list, where a
+      -- field's name is hyphenated and read back.
+      it "publishes the oneOf, and MCP reads a hyphenated field back" \(baseUrl, mgr) -> do
+        fnResp <- (`httpLbs` mgr) =<< parseRequest (baseUrl <> "/deployments/tagged-in/functions/fee%20for")
+        let pSchema = wireAt fnResp ["parameters", "properties", "p"]
+            oneOf = case pSchema of
+              Right (Aeson.Object o) -> Aeson.KeyMap.lookup "oneOf" o
+              _ -> Nothing
+        fmap (\case Aeson.Array a -> length a; _ -> 0) oneOf `shouldBe` Just 2
+        listed <- mcpRpc baseUrl mgr "tagged-in" "tools/list" (Aeson.object [])
+        let tool = case listed of
+              Just (Aeson.Object r) | Just (Aeson.Array ts) <- Aeson.KeyMap.lookup "tools" r ->
+                [ t | Aeson.Object t <- toList ts, Aeson.KeyMap.lookup "name" t == Just (Aeson.String "fee-for") ]
+              _ -> []
+        show tool `shouldSatisfy` List.isInfixOf "card-fee"
+        called <- mcpRpc baseUrl mgr "tagged-in" "tools/call" $ Aeson.object
+          ["name" Aeson..= ("fee-for" :: Text), "arguments" Aeson..= Aeson.object ["p" Aeson..= Aeson.object ["Card" Aeson..= Aeson.object ["card-fee" Aeson..= (3 :: Int)]]]]
+        fmap (Text.isInfixOf "\"value\":3" . snd) (mcpPayloadText =<< called) `shouldBe` Just True
+
+  -- A record is an object of its fields. A value that is not one used to reach
+  -- the rule on the direct path as a value its type does not allow, where
+  -- JSONDECODE, on the wrapper path, refused it; it is refused before routing
+  -- now, naming the input, on both paths (assumed, not ruled; review of #779,
+  -- 2026-11-19).
+  describe "refuses a record input that is not an object" do
+    aroundAll (\k -> withServiceFromSources "record-form" [("pair.l4", recordFormJL4)] (curry k)) do
+      let call baseUrl mgr args = evalFunction baseUrl mgr "record-form" "pair sum" (Aeson.object ["arguments" Aeson..= args])
+          wrapped = ["pad" Aeson..= Aeson.object []]
+          notObject = "Parameter 'p': a `Pair` is an object of its fields (left, right)"
+      it "on both paths, for a string, a number and an array" \(baseUrl, mgr) ->
+        forM_ [[], wrapped] \extra -> do
+          forM_ [Aeson.String "x", Aeson.Number 5, Aeson.toJSON [1 :: Int, 2]] \v ->
+            call baseUrl mgr (Aeson.object (("p" Aeson..= v) : extra)) >>= (`shouldCarry` Refuses notObject)
+          call baseUrl mgr (Aeson.object (("p" Aeson..= Aeson.object ["left" Aeson..= (2 :: Int), "right" Aeson..= (3 :: Int)]) : extra))
+            >>= (`shouldCarry` Answers (Aeson.Number 5))
+      it "in a record's field" \(baseUrl, mgr) -> do
+        let held v = evalFunction baseUrl mgr "record-form" "held sum" (Aeson.object ["arguments" Aeson..= Aeson.object ["h" Aeson..= Aeson.object ["q" Aeson..= v]]])
+        held (Aeson.String "x") >>= (`shouldCarry` Refuses "Parameter 'h': a `Pair` is an object of its fields (left, right)")
+        held (Aeson.object ["left" Aeson..= (2 :: Int), "right" Aeson..= (3 :: Int)]) >>= (`shouldCarry` Answers (Aeson.Number 5))
+
+  -- An enumeration, a type none of whose constructors carries fields, is the
+  -- name of one of them. A name it does not have was refused on the direct
+  -- path only, and a number or a boolean reached the rule as it stood on both,
+  -- which answered it from its OTHERWISE; it is refused before routing now,
+  -- naming the input, on both paths (review of #779, 2026-11-21).
+  describe "refuses a value of an enumeration that is not one of its names" do
+    aroundAll (\k -> withServiceFromSources "enum-form" [("party.l4", enumFormJL4)] (curry k)) do
+      let call baseUrl mgr fn args = evalFunction baseUrl mgr "enum-form" fn (Aeson.object ["arguments" Aeson..= args])
+          wrapped = ["pad" Aeson..= Aeson.object []]
+          notParty input = "Parameter '" <> input <> "': a `Party` is one of the strings \"Landlord\", \"Tenant\", the names of its constructors"
+          refused = [Aeson.String "Lodger", Aeson.Number 5, Aeson.Bool True, Aeson.object ["x" Aeson..= (1 :: Int)]]
+      it "answers each of its names, on both paths" \(baseUrl, mgr) ->
+        forM_ [[], wrapped] \extra -> do
+          let given input v = Aeson.object ((input Aeson..= v) : extra)
+          call baseUrl mgr "who pays" (given "p" (Aeson.String "Landlord")) >>= (`shouldCarry` Answers (Aeson.Number 1))
+          call baseUrl mgr "who pays" (given "p" (Aeson.String "Tenant")) >>= (`shouldCarry` Answers (Aeson.Number 2))
+          -- JSONDECODE, on the wrapper path, took Tone for a type with one
+          -- constructor named like it, and refused "Loud"
+          call baseUrl mgr "tone" (given "t" (Aeson.String "Tone")) >>= (`shouldCarry` Answers (Aeson.Number 1))
+          call baseUrl mgr "tone" (given "t" (Aeson.String "Loud")) >>= (`shouldCarry` Answers (Aeson.Number 2))
+          call baseUrl mgr "waiver" (given "w" (Aeson.String "Signed Waiver")) >>= (`shouldCarry` Answers (Aeson.Number 1))
+      it "refuses a name it does not have, a number, a boolean and an object, on both paths" \(baseUrl, mgr) ->
+        forM_ [[], wrapped] \extra -> do
+          let given input v = Aeson.object ((input Aeson..= v) : extra)
+          forM_ refused \v ->
+            call baseUrl mgr "who pays" (given "p" v) >>= (`shouldCarry` Refuses (notParty "p"))
+          forM_ [Aeson.String "Quiet", Aeson.Number 5] \v ->
+            call baseUrl mgr "tone" (given "t" v)
+              >>= (`shouldCarry` Refuses "Parameter 't': a `Tone` is one of the strings \"Tone\", \"Loud\", the names of its constructors")
+          forM_ [Aeson.String "Unsigned", Aeson.Number 5] \v ->
+            call baseUrl mgr "waiver" (given "w" v)
+              >>= (`shouldCarry` Refuses "Parameter 'w': a `Signed Waiver` is the string \"Signed Waiver\", the name of its constructor")
+      it "in a record's field, a list's element and a MAYBE, on both paths" \(baseUrl, mgr) -> do
+        forM_ [[], wrapped] \extra -> do
+          let given input v = Aeson.object ((input Aeson..= v) : extra)
+          call baseUrl mgr "lease payer" (given "l" (Aeson.object ["payer" Aeson..= ("Tenant" :: Text)])) >>= (`shouldCarry` Answers (Aeson.Number 2))
+          forM_ refused \v -> do
+            call baseUrl mgr "lease payer" (given "l" (Aeson.object ["payer" Aeson..= v])) >>= (`shouldCarry` Refuses (notParty "l"))
+            call baseUrl mgr "first party" (given "ps" (Aeson.toJSON [Aeson.String "Landlord", v])) >>= (`shouldCarry` Refuses (notParty "ps"))
+            call baseUrl mgr "maybe party" (given "mp" v) >>= (`shouldCarry` Refuses (notParty "mp"))
+          call baseUrl mgr "maybe party" (given "mp" (Aeson.String "Tenant")) >>= (`shouldCarry` Answers (Aeson.Number 2))
+          call baseUrl mgr "maybe party" (given "mp" Aeson.Null) >>= (`shouldCarry` Answers (Aeson.Number 0))
+        -- a LIST input fails on the wrapper path whatever its elements (a
+        -- limit of the wrapper, in the design note), so it is answered on the
+        -- direct path only
+        call baseUrl mgr "first party" (Aeson.object ["ps" Aeson..= [Aeson.String "Tenant", Aeson.String "Landlord"]]) >>= (`shouldCarry` Answers (Aeson.Number 2))
+      it "refuses a name a type with a constructor that carries fields does not have, on both paths" \(baseUrl, mgr) ->
+        forM_ [[], wrapped] \extra ->
+          call baseUrl mgr "payment" (Aeson.object (("pay" Aeson..= Aeson.String "Cheque") : extra))
+            >>= (`shouldCarry` Refuses "Parameter 'pay': a `Payment` is the name of a constructor that carries no fields (Cash) or {\"<constructor>\": {its fields}} for one that does (Card)")
+
+  -- A value of a basic type that JSONDECODE refuses, which the wrapper path
+  -- reads its inputs with, is refused before routing, naming the input: the
+  -- direct path passed it to the rule as it stood, so "TRUE" for a BOOLEAN
+  -- stopped on an internal type error and 5 for a STRING was answered 5. What
+  -- JSONDECODE reads the direct path reads the same way (assumed, not ruled;
+  -- review of #779, 2026-11-21).
+  describe "refuses a value of a basic type that JSONDECODE refuses" do
+    aroundAll (\k -> withServiceFromSources "scalar-form" [("scalars.l4", scalarFormJL4)] (curry k)) do
+      let call baseUrl mgr fn args = evalFunction baseUrl mgr "scalar-form" fn (Aeson.object ["arguments" Aeson..= args])
+          wrapped = ["pad" Aeson..= Aeson.object []]
+          paths = [[], wrapped]
+          given extra input v = Aeson.object ((input Aeson..= v) : extra)
+          str :: Text -> Aeson.Value
+          str = Aeson.String
+          notBoolean input = "Parameter '" <> input <> "': a BOOLEAN is true or false"
+          notNumber input = "Parameter '" <> input <> "': a NUMBER is a number, such as 5 or 2.5"
+          notString input = "Parameter '" <> input <> "': a STRING is a string, in quotes"
+      it "at the top level, on both paths" \(baseUrl, mgr) ->
+        forM_ paths \extra -> do
+          forM_ [str "TRUE", Aeson.Number 1, Aeson.object ["x" Aeson..= (1 :: Int)]] \v ->
+            call baseUrl mgr "flag" (given extra "b" v) >>= (`shouldCarry` Refuses (notBoolean "b"))
+          forM_ [str "5", Aeson.Bool True] \v ->
+            call baseUrl mgr "plus one" (given extra "n" v) >>= (`shouldCarry` Refuses (notNumber "n"))
+          forM_ [Aeson.Number 5, Aeson.Bool True] \v ->
+            call baseUrl mgr "echo" (given extra "s" v) >>= (`shouldCarry` Refuses (notString "s"))
+          call baseUrl mgr "day of" (given extra "d" (Aeson.Number 20260131))
+            >>= (`shouldCarry` Refuses "Parameter 'd': a DATE is a string such as \"2026-01-31\"")
+          call baseUrl mgr "day of" (given extra "d" (str "2026-13-45"))
+            >>= (`shouldCarry` Refuses "Parameter 'd': could not read \"2026-13-45\" as a DATE, a string such as \"2026-01-31\"")
+          call baseUrl mgr "clock" (given extra "t" (Aeson.Number 1030))
+            >>= (`shouldCarry` Refuses "Parameter 't': a TIME is a string such as \"14:30:00\" or \"14:30\"")
+          call baseUrl mgr "clock" (given extra "t" (str "25:99"))
+            >>= (`shouldCarry` Refuses "Parameter 't': could not read \"25:99\" as a TIME")
+          call baseUrl mgr "when" (given extra "w" (Aeson.Number 1))
+            >>= (`shouldCarry` Refuses "Parameter 'w': a DATETIME is a string such as \"2026-01-31T14:30:00Z\"")
+          call baseUrl mgr "when" (given extra "w" (str "2026-01-3110:30"))
+            >>= (`shouldCarry` Refuses "Parameter 'w': could not read \"2026-01-3110:30\" as a DATETIME")
+      it "in a record's field, a list's element and a MAYBE, and a LIST that is not an array, on both paths" \(baseUrl, mgr) ->
+        forM_ paths \extra -> do
+          call baseUrl mgr "held flag" (given extra "h" (Aeson.object ["f" Aeson..= str "TRUE", "t" Aeson..= str "10:30", "w" Aeson..= str "2026-01-31T10:30:00Z"]))
+            >>= (`shouldCarry` Refuses (notBoolean "h"))
+          call baseUrl mgr "total" (given extra "ns" (Aeson.toJSON [Aeson.Number 1, str "2"])) >>= (`shouldCarry` Refuses (notNumber "ns"))
+          call baseUrl mgr "maybe echo" (given extra "m" (Aeson.Number 5)) >>= (`shouldCarry` Refuses (notString "m"))
+          forM_ [Aeson.Number 5, Aeson.object ["x" Aeson..= (1 :: Int)]] \v ->
+            call baseUrl mgr "total" (given extra "ns" v) >>= (`shouldCarry` Refuses "Parameter 'ns': a LIST is an array")
+      it "answers what JSONDECODE reads, the same on both paths" \(baseUrl, mgr) -> do
+        forM_ paths \extra -> do
+          call baseUrl mgr "flag" (given extra "b" (Aeson.Bool True)) >>= (`shouldCarry` Answers (Aeson.Number 1))
+          call baseUrl mgr "plus one" (given extra "n" (Aeson.Number 2.5)) >>= (`shouldCarry` Answers (Aeson.Number 3.5))
+          call baseUrl mgr "echo" (given extra "s" (str "a")) >>= (`shouldCarry` Answers (str "a"))
+          -- the direct path read "31/01/2026" as the text, and the wrapper as a DATE
+          call baseUrl mgr "day of" (given extra "d" (str "31/01/2026")) >>= (`shouldCarry` Answers (str "2026-01-31"))
+          call baseUrl mgr "maybe echo" (given extra "m" Aeson.Null) >>= (`shouldCarry` Answers (str "none"))
+          -- a TIME and a DATETIME in a record's field, which the wrapper path
+          -- reads with JSONDECODE (at the top level it reads them with TOTIME
+          -- and TODATETIME): the direct path dropped the half second, and
+          -- stopped on the offset as an unknown timezone
+          let held = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30:15.5", "w" Aeson..= str "2026-01-31T10:30:00+08:00"]
+          call baseUrl mgr "held time" (given extra "h" held) >>= (`shouldCarry` Answers (str "10:30:15.5"))
+          call baseUrl mgr "held when" (given extra "h" held) >>= (`shouldCarry` Answers (str "2026-01-31 02:30:00 UTC"))
+        call baseUrl mgr "total" (Aeson.object ["ns" Aeson..= [1, 2 :: Int]]) >>= (`shouldCarry` Answers (Aeson.Number 3))
+      -- JSONDECODE reads some forms the direct path read with parsers of its
+      -- own, among them the service's own answer for a DATETIME; the wrapper
+      -- reads a DATE at the top level with TODATE, so it is given the date as
+      -- JSONDECODE reads it (assumed, not ruled; review of #779, 2026-11-21).
+      -- The forms the wrapper refuses are in the next three tests.
+      it "reads the forms the direct path read, the same on both paths" \(baseUrl, mgr) ->
+        forM_ paths \extra -> do
+          call baseUrl mgr "day of" (given extra "d" (str "2026-1-5")) >>= (`shouldCarry` Answers (str "2026-01-05"))
+          let held t w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str t, "w" Aeson..= str w]
+          call baseUrl mgr "held time" (given extra "h" (held "1:5" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "01:05:00"))
+          call baseUrl mgr "held when" (given extra "h" (held "10:30" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "2026-01-31 10:30:00 UTC"))
+      -- A DATE with a time after it is read by the direct path as the date
+      -- written, where main and unstable both read it there; JSONDECODE and
+      -- TODATE, which the wrapper path reads a DATE with, refuse it, as they
+      -- did on unstable. What only one of main and unstable read on the
+      -- direct path is refused on both paths (decided by Claude 2026-12-05,
+      -- pending Meng's review, when main was merged into unstable).
+      it "reads a DATE with a time after it on the direct path only, where main and unstable both read it" \(baseUrl, mgr) -> do
+        let dated d = Aeson.object ["d" Aeson..= str d]
+            reads' =
+              [ ("2026-01-31T10:30:00Z", "2026-01-31")
+              , ("2026-01-31T10:30:00", "2026-01-31")
+              , ("2026-01-31 10:30", "2026-01-31")
+              , ("2026-01-31 10:30:00 UTC", "2026-01-31")
+              , ("2026-01-31T23:30:00-05:00", "2026-01-31")
+              , ("2026-01-31T10:30:00CST", "2026-01-31")
+              , ("2026-01-31 10:30:00 EST", "2026-01-31")
+              , ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31")
+              , ("2026-03-08 02:30:00 America/New_York", "2026-03-08")
+              ]
+            refused =
+              [ "2026-01-31xyz", "2026-01-31 xyz", "2026-01-31T", "2026-01-3110:30"
+              , "2026-01-31 10:30:00 CST", "2026-01-31 10:30 Asia/Singapore"
+              , "2026-01-31T10:30:00+08:00[Asia/Singapore]", "2026-01-31T10:30:00+08"
+              , " 2026-01-31 10:30"
+              ]
+            notRead input d = "Parameter '" <> input <> "': could not read " <> Text.pack (show d) <> " as a DATE"
+        forM_ reads' \(d, answer) -> do
+          call baseUrl mgr "day of" (given [] "d" (str d)) >>= (`shouldCarry` Answers (str answer))
+          call baseUrl mgr "dated day" (given [] "e" (dated d)) >>= (`shouldCarry` Answers (str answer))
+          call baseUrl mgr "day of" (given wrapped "d" (str d)) >>= (`shouldCarry` Refuses (notRead "d" d))
+          call baseUrl mgr "dated day" (given wrapped "e" (dated d))
+            >>= (`shouldCarry` Refuses ("Could not parse date string '" <> d <> "'"))
+        forM_ paths \extra -> forM_ refused \d -> do
+          call baseUrl mgr "day of" (given extra "d" (str d)) >>= (`shouldCarry` Refuses (notRead "d" d))
+          call baseUrl mgr "dated day" (given extra "e" (dated d)) >>= (`shouldCarry` Refuses (notRead "e" d))
+      -- A DATETIME with no zone, or with the name of a zone after a space, is
+      -- read by the direct path, as main reads it; JSONDECODE, which
+      -- the wrapper path reads a field with, refuses it, as it did on unstable,
+      -- until card Z1b (option B, 2026-12-04) is built: the interim the card
+      -- sets for the sync of main into unstable.
+      it "reads a DATETIME with no zone, or a zone's name after a space, on the direct path only, until card Z1b" \(baseUrl, mgr) -> do
+        let held w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30", "w" Aeson..= str w]
+            forms = ["2026-01-31 10:30", "2026-01-31T10:30:00", "2026-01-31 18:30:00 Asia/Singapore"]
+        forM_ forms \w ->
+          call baseUrl mgr "held when" (given [] "h" (held w)) >>= (`shouldCarry` Answers (str "2026-01-31 10:30:00 UTC"))
+        forM_ forms \w ->
+          call baseUrl mgr "held when" (given wrapped "h" (held w))
+            >>= (`shouldCarry` Refuses ("Could not parse datetime string '" <> w <> "'"))
+      -- The direct path reads a DATETIME followed by a space and a zone's name
+      -- that has no "/", EST, CET or Singapore, as the local time there, as
+      -- main and unstable both read it; the sync had refused them (decided by
+      -- Claude 2026-12-05, pending Meng's review; review of the sync of main).
+      -- It keeps what the sync repaired, where unstable stopped on an internal
+      -- error or read a wrong instant: an offset, a zone's name in brackets
+      -- after an offset or Z, and " UTC" after a T are read; an abbreviation
+      -- the tz list does not have, after a space or straight after the time,
+      -- and a zone's name after a time with no seconds, which unstable read as
+      -- that clock in UTC, are refused.
+      it "reads a DATETIME with a zone's name after a space as the local time there, on the direct path" \(baseUrl, mgr) -> do
+        let reads' =
+              [ ("2026-01-31 10:30:00 EST", "2026-01-31 15:30:00 UTC")
+              , ("2026-01-31 10:30:00 CET", "2026-01-31 09:30:00 UTC")
+              , ("2026-01-31 10:30:00 Singapore", "2026-01-31 02:30:00 UTC")
+              , ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31 02:30:00 UTC")
+              , ("2026-01-31T10:30:00+08:00", "2026-01-31 02:30:00 UTC")
+              , ("2026-01-31T10:30:00+0800", "2026-01-31 02:30:00 UTC")
+              , ("2026-01-31T10:30:00+08:00[Asia/Singapore]", "2026-01-31 02:30:00 UTC")
+              , ("2026-01-31T10:30:00Z[Asia/Singapore]", "2026-01-31 10:30:00 UTC")
+              , ("2026-01-31T10:30:00 UTC", "2026-01-31 10:30:00 UTC")
+              ]
+            refused = ["2026-01-31 10:30:00 CST", "2026-01-31T10:30:00CST", "2026-01-31 10:30 Asia/Singapore", "2026-01-31 10:30 EST"]
+        forM_ reads' \(w, answer) ->
+          call baseUrl mgr "when" (Aeson.object ["w" Aeson..= str w]) >>= (`shouldCarry` Answers (str answer))
+        forM_ refused \w ->
+          call baseUrl mgr "when" (Aeson.object ["w" Aeson..= str w])
+            >>= (`shouldCarry` Refuses ("Parameter 'w': could not read " <> Text.pack (show w) <> " as a DATETIME"))
+      -- A TIME followed by Z, an offset of either sign or a zone's name is read
+      -- by the direct path as the clock written, the zone left out, as main
+      -- and unstable both read it there (review of #779, 2026-11-25, which
+      -- found "-05:00" refused after a TIME where "+08:00" was read; where
+      -- unstable passed "-05:00" to the rule as text, main's value is kept,
+      -- decided by Claude 2026-12-05, pending Meng's review). JSONDECODE,
+      -- which the wrapper path reads a field with, refuses it, as TOTIME does
+      -- and as it did on unstable (review of the sync of main, 2026-12-05). A
+      -- DATETIME followed by an offset is the instant it names, on both paths.
+      it "reads a TIME followed by Z, an offset or a zone's name on the direct path only, as the clock written" \(baseUrl, mgr) -> do
+        let zoned =
+              [ "14:30:00+08:00", "14:30:00-05:00", "14:30:00+00:00", "14:30:00-00:00", "14:30:00Z", "14:30:00+0800", "14:30:00-0500", "14:30-05:00"
+              , "14:30:00 UTC", "14:30Z", "14:30:00 Asia/Singapore", "14:30:00 EST"
+              ]
+            held t w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str t, "w" Aeson..= str w]
+        -- at the top level the wrapper path reads a TIME with TOTIME, which
+        -- refuses each of these as JSONDECODE does, so the top level is asked
+        -- of the direct path only
+        forM_ zoned \t -> do
+          call baseUrl mgr "clock" (Aeson.object ["t" Aeson..= str t]) >>= (`shouldCarry` Answers (str "14:30:00"))
+          call baseUrl mgr "held time" (given [] "h" (held t "2026-01-31T10:30:00Z")) >>= (`shouldCarry` Answers (str "14:30:00"))
+          call baseUrl mgr "held time" (given wrapped "h" (held t "2026-01-31T10:30:00Z"))
+            >>= (`shouldCarry` Refuses ("Could not parse time string '" <> t <> "'"))
+        forM_ paths \extra -> do
+          forM_ ["14:30:00-05", "14:30:00+05", "14:30:00 CST", "14:30:00+08", "2:30 PM"] \t ->
+            call baseUrl mgr "held time" (given extra "h" (held t "2026-01-31T10:30:00Z"))
+              >>= (`shouldCarry` Refuses ("could not read " <> Text.pack (show t) <> " as a TIME"))
+          forM_ [("2026-01-31T10:30:00-05:00", "2026-01-31 15:30:00 UTC"), ("2026-01-31T10:30:00-00:00", "2026-01-31 10:30:00 UTC"), ("2026-01-31T10:30:00+08:00", "2026-01-31 02:30:00 UTC")] \(w, answer) ->
+            call baseUrl mgr "held when" (given extra "h" (held "10:30" w)) >>= (`shouldCarry` Answers (str answer))
+      -- A DATETIME refused for a reason the reader names is refused with that
+      -- reason, on both paths, at the top level and in a record's field, as
+      -- JSONDECODE gave it on unstable for a record's field; a text of which
+      -- no part reads keeps the example (review of the sync of main,
+      -- 2026-12-05, which found the reason replaced by the example).
+      it "quotes the reason a DATETIME is refused, on both paths" \(baseUrl, mgr) -> do
+        let held w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30", "w" Aeson..= str w]
+            reasons =
+              [ ("2026-01-31 10:30:00 CST", "the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset")
+              , ("2026-01-31T10:30:00CST", "the time zone abbreviation 'CST' is not read")
+              , ("2026-01-31T10:30:00[Asia/Singapore]", "a zone name needs the offset before it")
+              , ("2026-01-31T10:30:00+09:00[Asia/Singapore]", "the offset +09:00 is not the offset of Asia/Singapore at that time, which is +08:00")
+              , ("2026-03-08 02:30:00 America/New_York", "that local time does not exist in America/New_York")
+              ]
+        forM_ paths \extra -> do
+          forM_ reasons \(w, why) -> do
+            let quoted input = "Parameter '" <> input <> "': could not read " <> Text.pack (show w) <> " as a DATETIME: " <> why
+            call baseUrl mgr "when" (given extra "w" (str w)) >>= (`shouldCarry` Refuses (quoted "w"))
+            call baseUrl mgr "held when" (given extra "h" (held w)) >>= (`shouldCarry` Refuses (quoted "h"))
+          call baseUrl mgr "when" (given extra "w" (str "garbage"))
+            >>= (`shouldCarry` Refuses "Parameter 'w': could not read \"garbage\" as a DATETIME, a string such as \"2026-01-31T14:30:00Z\"")
+
+  -- A type whose only constructor is named like it and carries fields is what
+  -- DECLARE T HAS declares, to the evaluator, so JSONDECODE reads it as a
+  -- record; the schemas and the direct path read it so too, and every path
+  -- reads the one form, its fields alone (assumed, not ruled; review of #779,
+  -- 2026-11-19, which found it published tagged and refused by JSONDECODE).
+  describe "reads a type whose only constructor is named like it as a record" do
+    aroundAll (\k -> withServiceFromSources "record-like" [("refund.l4", recordLikeJL4)] (curry k)) do
+      let call baseUrl mgr fn args = evalFunction baseUrl mgr "record-like" fn (Aeson.object ["arguments" Aeson..= args])
+          refund v extra = Aeson.object (("r" Aeson..= v) : extra)
+          wrapped = ["pad" Aeson..= Aeson.object []]
+          fields = Aeson.object ["amount" Aeson..= (40 :: Int)]
+          tagged = Aeson.object ["Deposit Refund" Aeson..= fields]
+          notObject = "Parameter 'r': a `Deposit Refund` is an object of its fields (amount)"
+      it "answers its fields alone, on both paths" \(baseUrl, mgr) ->
+        forM_ [[], wrapped] \extra ->
+          call baseUrl mgr "refund amount" (refund fields extra) >>= (`shouldCarry` Answers (Aeson.Number 40))
+      -- unstable's readers name the field by its path from the input (sync
+      -- of main into unstable, 2026-12-04)
+      it "refuses the tagged form, as a record sent in its envelope is, on both paths" \(baseUrl, mgr) -> do
+        call baseUrl mgr "refund amount" (refund tagged []) >>= (`shouldCarry` Refuses "Parameter 'r': field 'r.amount' is missing")
+        call baseUrl mgr "refund amount" (refund tagged wrapped) >>= (`shouldCarry` Refuses "Missing required field 'r.amount' in JSON object")
+      it "refuses its bare name, as a record that is not an object is, naming the input on both paths" \(baseUrl, mgr) ->
+        forM_ [[], wrapped] \extra ->
+          call baseUrl mgr "refund amount" (refund (Aeson.String "Deposit Refund") extra) >>= (`shouldCarry` Refuses notObject)
+      it "publishes it as a record, its fields alone, and answers it as a record is answered" \(baseUrl, mgr) -> do
+        fnResp <- (`httpLbs` mgr) =<< parseRequest (baseUrl <> "/deployments/record-like/functions/refund%20amount")
+        let keysAt path = case wireAt fnResp path of
+              Right (Aeson.Object o) -> Just (map Aeson.Key.toText (Aeson.KeyMap.keys o))
+              _ -> Nothing
+        keysAt ["parameters", "properties", "r", "properties"] `shouldBe` Just ["amount"]
+        wireAt fnResp ["parameters", "properties", "r", "required"] `shouldBe` Right (Aeson.toJSON ["amount" :: Text])
+        -- the answer keeps the envelope a record's has (card J2, not built)
+        call baseUrl mgr "refund of" (Aeson.object ["n" Aeson..= (40 :: Int)])
+          >>= (`shouldCarry` Answers (Aeson.object ["Deposit Refund" Aeson..= fields]))
+
+  -- A type whose only constructor is named like it and carries no fields is
+  -- published as its name, and JSONDECODE, which the fallback path reads with,
+  -- reads that name too, so both paths answer it (assumed, not ruled; review
+  -- of #779, 2026-11-19).
+  describe "reads a fieldless type named like its constructor as its name" do
+    aroundAll (\k -> withServiceFromSources "unit" [("unit.l4", unitJL4)] (curry k)) do
+      let call baseUrl mgr fn args = evalFunction baseUrl mgr "unit" fn (Aeson.object ["arguments" Aeson..= args])
+      it "on both paths, and answers it as its name" \(baseUrl, mgr) -> do
+        forM_ [[], ["pad" Aeson..= Aeson.object []]] \extra ->
+          call baseUrl mgr "takes unit" (Aeson.object (("u" Aeson..= Aeson.String "Unit") : extra))
+            >>= (`shouldCarry` Answers (Aeson.Number 1))
+        call baseUrl mgr "gives unit" (Aeson.object ["n" Aeson..= (1 :: Int)])
+          >>= (`shouldCarry` Answers (Aeson.String "Unit"))
+
+  -- A type that takes a type is read with what it is given in place of its
+  -- parameters. The direct path read each of these; JSONDECODE, which the
+  -- fallback path reads with, decoded every one to NOTHING (review of #779,
+  -- 2026-11-20).
+  describe "reads a type that takes a type, as the schemas publish it" do
+    aroundAll (\k -> withServiceFromSources "type-params" [("params.l4", typeParamsJL4)] (curry k)) do
+      let call baseUrl mgr fn args = evalFunction baseUrl mgr "type-params" fn (Aeson.object ["arguments" Aeson..= args])
+          bothPaths = [[], ["pad" Aeson..= Aeson.object []]]
+          number = Aeson.Number
+          cases =
+            [ ("holding amount", "h", Aeson.object ["amount" Aeson..= (5 :: Int)], number 5)
+            , ("box value", "b", Aeson.object ["value" Aeson..= (5 :: Int)], number 5)
+            , ("pick value", "p", Aeson.object ["Take" Aeson..= Aeson.object ["item" Aeson..= (5 :: Int)]], number 5)
+            , ("pick value", "p", Aeson.String "Skip", number 0)
+            , ("bag total", "g", Aeson.object ["items" Aeson..= [1, 2 :: Int]], number 3)
+            , ("opt value", "o", Aeson.object ["inner" Aeson..= (5 :: Int)], number 5)
+              -- a null takes the fallback path with or without the pad
+            , ("opt value", "o", Aeson.object ["inner" Aeson..= Aeson.Null], number (-1))
+            ]
+      it "answers each form on both paths" \(baseUrl, mgr) ->
+        forM_ cases \(fn, input, v, answer) -> forM_ bothPaths \extra ->
+          call baseUrl mgr fn (Aeson.object ((Aeson.Key.fromText input Aeson..= v) : extra)) >>= (`shouldCarry` Answers answer)
+      it "publishes a record of its fields, and a type with a constructor that carries data as a oneOf" \(baseUrl, mgr) -> do
+        let paramAt fn path = do
+              resp <- (`httpLbs` mgr) =<< parseRequest (baseUrl <> "/deployments/type-params/functions/" <> fn)
+              pure (wireAt resp (["parameters", "properties"] <> path))
+            keysOf = \case
+              Right (Aeson.Object o) -> Just (map Aeson.Key.toText (Aeson.KeyMap.keys o))
+              _ -> Nothing
+        (keysOf <$> paramAt "holding%20amount" ["h", "properties"]) `shouldReturn` Just ["amount"]
+        (either (const False) (const True) <$> paramAt "pick%20value" ["p", "oneOf"]) `shouldReturn` True
+
   describe "compiler" do
     it "compiles valid L4 sources" do
       logger <- newLogger False
@@ -6850,7 +6736,7 @@ spec = describe "integration" do
         ]
       case result of
         Left err -> do
-          err `shouldSatisfy` Text.isInfixOf "@export does not support an EVENT as an input yet"
+          err `shouldSatisfy` Text.isInfixOf "its input `e` is an EVENT"
           err `shouldSatisfy` Text.isInfixOf "who acted"
         Right (_fns, meta) ->
           expectationFailure $
@@ -6870,12 +6756,56 @@ spec = describe "integration" do
         ]
       case result of
         Left err -> do
-          err `shouldSatisfy` Text.isInfixOf "@export does not support an EVENT as a result yet"
+          err `shouldSatisfy` Text.isInfixOf "its result is an EVENT"
           err `shouldSatisfy` Text.isInfixOf "make event"
         Right (_fns, meta) ->
           expectationFailure $
             "Expected rejection, but published "
               <> show [fs.fsName | fs <- meta.metaFunctions]
+
+    -- A rule that returns a DEONTIC is a contract, and contract rules cannot be
+    -- deployed: the export check refuses it, and the service no longer takes a
+    -- startTime and events for one. The rule still evaluates in the editor.
+    it "rejects an @export that returns a DEONTIC" do
+      logger <- newLogger False
+      result <- compileBundle logger "test" $ Map.singleton "contract.l4" $ Text.unlines
+        [ "DECLARE Party IS ONE OF alice, bob"
+        , "DECLARE Act IS ONE OF ping, pong"
+        , ""
+        , "@export The duty"
+        , "GIVETH A DEONTIC Party Act"
+        , "`the duty` MEANS PARTY alice MUST ping WITHIN 3"
+        ]
+      case result of
+        Left err -> do
+          err `shouldSatisfy` Text.isInfixOf "its result is a DEONTIC, a contract rule"
+          err `shouldSatisfy` Text.isInfixOf "the duty"
+        Right (_fns, meta) ->
+          expectationFailure $
+            "Expected rejection, but published "
+              <> show [fs.fsName | fs <- meta.metaFunctions]
+    -- A constructor's fields are looked at too: one that carries a DEONTIC is
+    -- refused, where it used to deploy as a function that is not a contract and
+    -- answer with the contract.
+    it "rejects an @export whose result has a constructor with a DEONTIC field" do
+      logger <- newLogger False
+      result <- compileBundle logger "test" $ Map.singleton "carrier.l4" $ Text.unlines
+        [ "DECLARE Party IS ONE OF alice, bob"
+        , "DECLARE Act IS ONE OF ping, pong"
+        , "DECLARE Carrier IS ONE OF Duty HAS d IS A DEONTIC Party Act"
+        , ""
+        , "@export The carrier"
+        , "GIVETH A Carrier"
+        , "`the carrier` MEANS Duty (PARTY alice MUST ping WITHIN 3)"
+        ]
+      case result of
+        Left err ->
+          err `shouldSatisfy` Text.isInfixOf "its result is of a type `Carrier` whose constructor `Duty` has a field `d` that is a DEONTIC, a contract rule"
+        Right (_fns, meta) ->
+          expectationFailure $
+            "Expected rejection, but published "
+              <> show [fs.fsName | fs <- meta.metaFunctions]
+
 
     -- Ruling M2, option A (2026-10-08). A clause group with no GIVEN has
     -- inputs that only the compiler named, and that nothing gives a type. It
@@ -6988,6 +6918,13 @@ wireAt resp path =
     foldl (\mv k -> mv >>= \case Aeson.Object o -> Aeson.KeyMap.lookup k o; _ -> Nothing)
       (Aeson.decode (responseBody resp)) path
 
+-- | Some keys of each case of a batch response, in order; 'Nothing' when the
+-- body has no @cases@ array.
+caseKeys :: Response LBS.ByteString -> [Aeson.Key] -> Maybe [[Maybe Aeson.Value]]
+caseKeys resp keys = case wireAt resp ["cases"] of
+  Right (Aeson.Array cs) -> Just [ [ Aeson.KeyMap.lookup k c | k <- keys ] | Aeson.Object c <- toList cs ]
+  _ -> Nothing
+
 -- | Requests against 'wireProbeJL4': the 28 measured for smucclaw/l4-ide#1003,
 -- then B7, B8, D3d and E1-E4. A pad of 1 keeps a request on the direct path
 -- and a pad of {} sends it through the wrapper; on this endpoint a JSON null
@@ -7022,20 +6959,19 @@ wireCases =
   , ("C8", "big", args [n 15, wrapper], Answers (Aeson.Bool True))
   , ("C9", "twice", args [n 5, direct], Answers (num 10))
   , ("C10", "twice", args [n 5, wrapper], Answers (num 10))
-    -- D1, D4 and D5 show that a pad of {} really takes the wrapper: their
-    -- "Expected JSON number" comes from its JSONDECODE, which the direct path
-    -- never runs. Should they stop saying so, the routing has changed, and the
-    -- other wrapper rows may be testing the direct path twice.
-  , ("D1", "twice", args ["n" Aeson..= ("abc" :: Text), wrapper], Refuses "Expected JSON number for field 'n' but got: String")
-    -- The direct path does not check that a scalar matches its parameter's
-    -- type, so this stops on an internal type error, as it did on main. That
-    -- is main's answer, pinned as such, not a good one.
-  , ("D2", "twice", args ["n" Aeson..= ("abc" :: Text), direct], Refuses "type error")
+    -- A value of a basic type that JSONDECODE refuses is refused before the
+    -- request is routed, so both paths give the same words and name the input
+    -- (assumed, not ruled; review of #779, 2026-11-21). D1, D4 and D5 used to
+    -- show that a pad of {} takes the wrapper, by JSONDECODE's own words; the
+    -- trace=full test below shows it now. D2, on the direct path, stopped on an
+    -- internal type error.
+  , ("D1", "twice", args ["n" Aeson..= ("abc" :: Text), wrapper], Refuses notNumber)
+  , ("D2", "twice", args ["n" Aeson..= ("abc" :: Text), direct], Refuses notNumber)
     -- main answered "NOTHING" here, as if the rule had.
   , ("D3", "twice", args [wrapper], Refuses "Missing required field 'n' in JSON object")
   , ("D3d", "twice", args [direct], Refuses "Parameter 'n': missing required parameter")
-  , ("D4", "twice", args ["n" Aeson..= [1, 2 :: Int], wrapper], Refuses "Expected JSON number for field 'n' but got: Array")
-  , ("D5", "twice", args ["n" Aeson..= Aeson.object ["a" Aeson..= (1 :: Int)], wrapper], Refuses "Expected JSON number for field 'n' but got: Object")
+  , ("D4", "twice", args ["n" Aeson..= [1, 2 :: Int], wrapper], Refuses notNumber)
+  , ("D5", "twice", args ["n" Aeson..= Aeson.object ["a" Aeson..= (1 :: Int)], wrapper], Refuses notNumber)
     -- A rule's own Nothing and Just are answers, not L4's MAYBE.
   , ("E1", "penalty", args [n 5, direct], Answers (Aeson.String "Nothing"))
   , ("E2", "penalty", args [n 5, wrapper], Answers (Aeson.String "Nothing"))
@@ -7049,6 +6985,7 @@ wireCases =
   direct = "pad" Aeson..= (1 :: Int)
   wrapper = "pad" Aeson..= uncertain
   uncertain = Aeson.object []
+  notNumber = "Parameter 'n': a NUMBER is a number, such as 5 or 2.5"
   num :: Int -> Aeson.Value
   num = Aeson.toJSON
   nums :: [Int] -> Aeson.Value
@@ -7291,6 +7228,50 @@ withPendingServices' storeName deployments act = withStoreDir (Text.unpack store
     let baseUrl = "http://localhost:" <> show port
     result <- act baseUrl mgr
     pure result
+
+-- | A deployment registered as pending, as after a lazy restart, whose stored
+-- metadata says version MAJOR.0.0 and whose cached metadata (in the registry
+-- and in the store) is what this binary compiles the sources to, changed by
+-- the given function: the cache an older binary would have written.
+withPendingCachedService
+  :: Text -> [(FilePath, Text)] -> (DeploymentMetadata -> DeploymentMetadata)
+  -> (String -> Manager -> IO a) -> IO a
+withPendingCachedService deployId sources = withPendingCachedServiceOf deployId sources sources
+
+-- | 'withPendingCachedService', with the cache made from one set of sources
+-- and another set stored: a bundle this binary does not compile, whose cache
+-- an older binary wrote from what it did compile.
+withPendingCachedServiceOf
+  :: Text -> [(FilePath, Text)] -> [(FilePath, Text)] -> (DeploymentMetadata -> DeploymentMetadata)
+  -> (String -> Manager -> IO a) -> IO a
+withPendingCachedServiceOf deployId cachedFrom sources change act = withStoreDir (Text.unpack deployId) \tmpPath -> do
+  let sourceMap = Map.fromList sources
+      major = Text.pack (show Version.serviceMajor) <> ".0.0"
+  store <- initStore tmpPath
+  logger <- newLogger False
+  compiled <- compileBundle logger deployId (Map.fromList cachedFrom)
+  meta <- case compiled of
+    Right (_, m) -> pure (change m) {metaDeploymentVersion = major}
+    Left err -> expectationFailure (Text.unpack err) >> fail "did not compile"
+  BundleStore.saveBundle store deployId sourceMap BundleStore.StoredMetadata
+    { BundleStore.smVersion = computeVersion sourceMap
+    , BundleStore.smCreatedAt = "2026-01-01T00:00:00Z"
+    , BundleStore.smDescription = Nothing
+    , BundleStore.smServiceVersion = Nothing
+    , BundleStore.smDeploymentVersion = Just major
+    }
+  -- A lazy start registers the pending deployment with the cache it reads
+  -- from the store (Application.hs), and the tool list reads the same cache,
+  -- so both hold the changed metadata.
+  BundleStore.saveMetadataCache store deployId (encodeMetadataCache meta)
+  registry <- newTVarIO (Map.singleton (DeploymentId deployId) (DeploymentPending (Just meta)))
+  pendingUpd <- newTVarIO Map.empty
+  tasksReg <- newTVarIO Map.empty
+  slots <- newBatchSlots
+  let env = MkAppEnv registry pendingUpd store Nothing logger testOptions tasksReg slots Nothing
+  mgr <- newManager defaultManagerSettings
+  testWithApplication (pure $ app env) \port ->
+    act ("http://localhost:" <> show port) mgr
 
 -- | A service whose one deployment is compiled, but is registered as
 -- 'DeploymentCompiling' until the test says otherwise: a call to it waits for
@@ -7859,8 +7840,8 @@ mcpToolText body = do
         _                   -> False
   pure (isErr, t)
 
--- | What one surface answered a request to a DEONTIC function: the refusal it
--- gave, or the result of the evaluation.
+-- | What one surface answered a request: the refusal it gave, or the result of
+-- the evaluation.
 type SurfaceAnswer = Either Text (Map Text FnLiteral)
 
 -- | The message of an @{"error": ...}@ body, or the body itself when it is not one.
@@ -7869,20 +7850,14 @@ errorMessageOf body = case Aeson.decode body of
   Just (Aeson.Object o) | Just (Aeson.String t) <- Aeson.KeyMap.lookup "error" o -> t
   _ -> Text.Encoding.decodeUtf8 (LBS.toStrict body)
 
--- | A function asked over REST, with the request's inputs and the trace fields
--- as given: @{"arguments": {...inputs}, ...trace}@.
+-- | A function asked over REST, with the request's inputs and the fields beside
+-- them as given: @{"arguments": {...inputs}, ...beside}@.
 askRest :: String -> Manager -> Text -> Text -> [Pair] -> [Pair] -> IO SurfaceAnswer
-askRest baseUrl mgr deployId fn inputs trace = do
-  resp <- evalFunction baseUrl mgr deployId fn (Aeson.object ("arguments" Aeson..= Aeson.object inputs : trace))
+askRest baseUrl mgr deployId fn inputs beside = do
+  resp <- evalFunction baseUrl mgr deployId fn (Aeson.object ("arguments" Aeson..= Aeson.object inputs : beside))
   pure $ case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
     Just (SimpleResponse r) | statusCode' resp == 200 -> Right r.fnResult
     _ -> Left (errorMessageOf (responseBody resp))
-
--- | The same call over MCP, in the shape the README documents: the trace fields
--- beside @arguments@.
-askMcp :: String -> Manager -> Text -> Text -> [Pair] -> [Pair] -> IO SurfaceAnswer
-askMcp baseUrl mgr deployId fn inputs trace =
-  askMcpWith baseUrl mgr deployId fn (Aeson.object ("arguments" Aeson..= Aeson.object inputs : trace))
 
 -- | An MCP @tools/call@ with the tool's arguments as given.
 askMcpWith :: String -> Manager -> Text -> Text -> Aeson.Value -> IO SurfaceAnswer
@@ -7936,10 +7911,10 @@ mcpAnswer body = case mcpToolText body of
   Nothing -> Left ("not a tool result: " <> Text.Encoding.decodeUtf8 (LBS.toStrict body))
 
 -- | The same call as one case of a batch, whose attributes are the inputs and
--- the trace fields together.
+-- any other fields given, together.
 askBatch :: String -> Manager -> Text -> Text -> [Pair] -> [Pair] -> IO SurfaceAnswer
-askBatch baseUrl mgr deployId fn inputs trace = do
-  answers <- askBatchCases baseUrl mgr deployId fn [Aeson.object ("@id" Aeson..= (1 :: Int) : inputs <> trace)]
+askBatch baseUrl mgr deployId fn inputs more = do
+  answers <- askBatchCases baseUrl mgr deployId fn [Aeson.object ("@id" Aeson..= (1 :: Int) : inputs <> more)]
   case answers of
     [answer] -> pure answer
     other -> fail ("expected the answer to one case, got " <> show (length other))
@@ -8105,6 +8080,60 @@ buildMultipartRequest url deployId zipBytes = do
     , requestHeaders = [("Content-Type", "multipart/form-data; boundary=" <> boundary)]
     }
 
+-- | A multipart request by this method, with an "id" field when given, and a
+-- "sources" zip file.
+buildMultipartMethod :: BS.ByteString -> String -> Maybe Text -> LBS.ByteString -> IO Request
+buildMultipartMethod httpMethod url mDeployId zipBytes = do
+  req <- parseRequest url
+  let boundary = "----TestBoundary12345" :: BS.ByteString
+      crlf = "\r\n" :: BS.ByteString
+      dashdash = "--" :: BS.ByteString
+      idPart = case mDeployId of
+        Nothing -> []
+        Just deployId ->
+          [ dashdash <> boundary <> crlf
+          , "Content-Disposition: form-data; name=\"id\"" <> crlf <> crlf
+          , Text.Encoding.encodeUtf8 deployId <> crlf
+          ]
+      bodyParts = idPart <>
+        [ dashdash <> boundary <> crlf
+        , "Content-Disposition: form-data; name=\"sources\"; filename=\"bundle.zip\"" <> crlf
+        , "Content-Type: application/zip" <> crlf <> crlf
+        ]
+      body = LBS.fromChunks bodyParts <> zipBytes <> LBS.fromChunks [crlf, dashdash <> boundary <> dashdash <> crlf]
+  pure req
+    { method = httpMethod
+    , requestBody = RequestBodyLBS body
+    , requestHeaders = [("Content-Type", "multipart/form-data; boundary=" <> boundary)]
+    }
+
+-- | The update id of a deploy response, if it has one.
+jobOutcome :: Response LBS.ByteString -> Maybe Text
+jobOutcome resp = (Aeson.decode (responseBody resp) :: Maybe DeploymentStatusResponse) >>= (.dsUpdateId)
+
+-- | Poll the job a deploy response names until it is applied or rejected:
+-- its status and error.
+pollUpdate :: String -> Manager -> Text -> Response LBS.ByteString -> IO (Text, Maybe Text)
+pollUpdate baseUrl mgr deployId resp = case jobOutcome resp of
+  Nothing -> pure ("no job: " <> Text.Encoding.decodeUtf8 (LBS.toStrict (responseBody resp)), Nothing)
+  Just job -> go job (120 :: Int)
+ where
+  go _ 0 = pure ("timeout", Nothing)
+  go job n = do
+    r <- (`httpLbs` mgr) =<< parseRequest (baseUrl <> "/deployments/" <> Text.unpack deployId <> "/updates/" <> Text.unpack job)
+    let field k = case wireAt r [k] of Right (Aeson.String t) -> Just t; _ -> Nothing
+    case field "status" of
+      Just st | st `elem` ["applied", "rejected"] -> pure (st, field "error")
+      _ -> threadDelay 250_000 >> go job (n - 1)
+
+-- | The deploymentVersion GET /deployments/{id} reports.
+deploymentVersionOf :: String -> Manager -> Text -> IO (Maybe Text)
+deploymentVersionOf baseUrl mgr deployId = do
+  r <- (`httpLbs` mgr) =<< parseRequest (baseUrl <> "/deployments/" <> Text.unpack deployId)
+  pure $ case wireAt r ["metadata", "deploymentVersion"] of
+    Right (Aeson.String v) -> Just v
+    _ -> Nothing
+
 -- | Build a JSON POST request.
 buildJsonPost :: String -> Aeson.Value -> IO Request
 buildJsonPost url body = do
@@ -8183,72 +8212,6 @@ ladderLeafAtoms fd = maybe [] go (Aeson.KeyMap.lookup "body" fd)
      in here <> concatMap go (Aeson.KeyMap.elems o)
   go (Aeson.Array xs) = concatMap go (toList xs)
   go _ = []
-
--- | The value at a path of object keys, if every step is there.
-jsonAt :: [Text] -> Aeson.Value -> Maybe Aeson.Value
-jsonAt [] v = Just v
-jsonAt (k : ks) (Aeson.Object o) = Aeson.KeyMap.lookup (Aeson.Key.fromText k) o >>= jsonAt ks
-jsonAt _ _ = Nothing
-
--- | The texts of a JSON array of strings.
-jsonTexts :: Maybe Aeson.Value -> Maybe [Text]
-jsonTexts (Just (Aeson.Array xs)) = traverse (\case Aeson.String t -> Just t; _ -> Nothing) (toList xs)
-jsonTexts _ = Nothing
-
--- | Whether a key is anywhere in a JSON value, at any depth.
-hasKeyAnywhere :: Text -> Aeson.Value -> Bool
-hasKeyAnywhere k = \case
-  Aeson.Object o -> Aeson.KeyMap.member (Aeson.Key.fromText k) o || any (hasKeyAnywhere k) (Aeson.KeyMap.elems o)
-  Aeson.Array xs -> any (hasKeyAnywhere k) (toList xs)
-  _ -> False
-
--- | The @items@ schema of every @events@ property, at any depth, that describes
--- a party: the typed events a deontic function takes. The untyped
--- @{"type": "object"}@ that openapi.json also gives the top-level @events@ has
--- no party, so it is not one.
-typedEventItems :: Aeson.Value -> [Aeson.Value]
-typedEventItems = \case
-  Aeson.Object o ->
-    [ items
-    | Just events <- [Aeson.KeyMap.lookup "events" o]
-    , Just items <- [jsonAt ["items"] events]
-    , Maybe.isJust (jsonAt ["properties", "party"] items)
-    ] <> concatMap typedEventItems (Aeson.KeyMap.elems o)
-  Aeson.Array xs -> concatMap typedEventItems (toList xs)
-  _ -> []
-
--- | A value that satisfies a published schema: its required properties, filled
--- in. A value at a path (the property names down to it, @"[]"@ for an array's
--- element) is taken from the overrides instead.
-exampleOf :: [([Text], Aeson.Value)] -> Aeson.Value -> Aeson.Value
-exampleOf overrides = go []
- where
-  go path schema = case lookup path overrides of
-    Just v -> v
-    Nothing -> case jsonAt ["type"] schema of
-      Just (Aeson.String "object") ->
-        let props = case jsonAt ["properties"] schema of
-              Just (Aeson.Object o) -> o
-              _ -> mempty
-            required = Maybe.fromMaybe [] (jsonTexts (jsonAt ["required"] schema))
-        in Aeson.object
-             [ (Aeson.Key.fromText k, go (path <> [k]) v)
-             | k <- required
-             , Just v <- [Aeson.KeyMap.lookup (Aeson.Key.fromText k) props]
-             ]
-      Just (Aeson.String "string") -> case jsonAt ["enum"] schema of
-        Just (Aeson.Array es) | e : _ <- toList es -> e
-        _ -> Aeson.String "x"
-      Just (Aeson.String "number") -> Aeson.Number 1
-      Just (Aeson.String "boolean") -> Aeson.Bool True
-      Just (Aeson.String "array") -> Aeson.toJSON (maybe [] (\items -> [go (path <> ["[]"]) items]) (jsonAt ["items"] schema))
-      _ -> Aeson.Null
-
--- | A JSON value without the key at the end of a path.
-deleteAt :: [Text] -> Aeson.Value -> Aeson.Value
-deleteAt [k] (Aeson.Object o) = Aeson.Object (Aeson.KeyMap.delete (Aeson.Key.fromText k) o)
-deleteAt (k : ks) (Aeson.Object o) = Aeson.Object (Aeson.KeyMap.mapWithKey (\key v -> if key == Aeson.Key.fromText k then deleteAt ks v else v) o)
-deleteAt _ v = v
 
 -- | Decode a JSON response body as an Aeson Object.
 decodeObject :: LBS.ByteString -> Maybe Aeson.Object
@@ -8341,3 +8304,365 @@ withoutNodeIds = \case
       (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId"]) o))
   Aeson.Array xs -> Aeson.Array (fmap withoutNodeIds xs)
   v -> v
+
+-- | Rules with a type whose constructors carry data, as an input and as the
+-- result.
+taggedInputJL4 :: Text
+taggedInputJL4 = Text.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "DECLARE Payment IS ONE OF"
+  , "  Cash"
+  , "  Card HAS `card fee` IS A NUMBER"
+  , "  Voucher HAS code IS A MAYBE STRING"
+  , ""
+  , "DECLARE Box HAS p IS A Payment"
+  , ""
+  , "DECLARE Verdict IS ONE OF"
+  , "  Verdict HAS reason IS A STRING"
+  , "  None"
+  , ""
+  , "GIVEN p IS A Payment"
+  , "GIVETH A NUMBER"
+  , "`fee of` p MEANS"
+  , "  CONSIDER p"
+  , "  WHEN Card f THEN f"
+  , "  WHEN Voucher c THEN 1"
+  , "  WHEN Cash THEN 0"
+  , ""
+  , "@export Fee for a payment"
+  , "GIVEN p IS A Payment"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`fee for` MEANS `fee of` p"
+  , ""
+  , "@export Fee in a box"
+  , "GIVEN b IS A Box"
+  , "GIVETH A NUMBER"
+  , "`boxed fee` MEANS `fee of` (b's p)"
+  , ""
+  , "@export Total fee"
+  , "GIVEN ps IS A LIST OF Payment"
+  , "GIVETH A NUMBER"
+  , "`total fee` MEANS sum (map `fee of` ps)"
+  , ""
+  , "@export Verdict"
+  , "GIVEN v IS A Verdict"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`verdict` MEANS"
+  , "  CONSIDER v"
+  , "  WHEN Verdict r THEN 1"
+  , "  WHEN None THEN 0"
+  ]
+
+unitJL4 :: Text
+unitJL4 = Text.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "DECLARE Unit IS ONE OF Unit"
+  , ""
+  , "@export Takes a unit"
+  , "GIVEN u IS A Unit"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`takes unit` MEANS"
+  , "  CONSIDER u"
+  , "  WHEN Unit THEN 1"
+  , ""
+  , "@export Gives a unit"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A Unit"
+  , "`gives unit` MEANS Unit"
+  ]
+
+recordFormJL4 :: Text
+recordFormJL4 = Text.unlines
+  [ "DECLARE Pair HAS"
+  , "  left IS A NUMBER"
+  , "  right IS A NUMBER"
+  , ""
+  , "@export Pair sum"
+  , "GIVEN p IS A Pair"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`pair sum` MEANS p's left + p's right"
+  , ""
+  , "DECLARE Holder HAS q IS A Pair"
+  , ""
+  , "@export Held sum"
+  , "GIVEN h IS A Holder"
+  , "GIVETH A NUMBER"
+  , "`held sum` MEANS h's q's left + h's q's right"
+  ]
+
+scalarFormJL4 :: Text
+scalarFormJL4 = Text.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "DECLARE Held HAS"
+  , "  f IS A BOOLEAN"
+  , "  t IS A TIME"
+  , "  w IS A DATETIME"
+  , ""
+  , "DECLARE Dated HAS"
+  , "  d IS A DATE"
+  , ""
+  , "@export Flag"
+  , "GIVEN b IS A BOOLEAN"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`flag` MEANS IF b THEN 1 ELSE 0"
+  , ""
+  , "@export Plus one"
+  , "GIVEN n IS A NUMBER"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`plus one` MEANS n + 1"
+  , ""
+  , "@export Echo"
+  , "GIVEN s IS A STRING"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A STRING"
+  , "`echo` MEANS s"
+  , ""
+  , "@export Day of"
+  , "GIVEN d IS A DATE"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A DATE"
+  , "`day of` MEANS d"
+  , ""
+  , "@export Clock"
+  , "GIVEN t IS A TIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A TIME"
+  , "`clock` MEANS t"
+  , ""
+  , "@export When"
+  , "GIVEN w IS A DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A DATETIME"
+  , "`when` MEANS w"
+  , ""
+  , "@export Held flag"
+  , "GIVEN h IS A Held"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`held flag` MEANS IF h's f THEN 1 ELSE 0"
+  , ""
+  , "@export Held time"
+  , "GIVEN h IS A Held"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A TIME"
+  , "`held time` MEANS h's t"
+  , ""
+  , "@export Held when"
+  , "GIVEN h IS A Held"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A DATETIME"
+  , "`held when` MEANS h's w"
+  , ""
+  , "@export Dated day"
+  , "GIVEN e IS A Dated"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A DATE"
+  , "`dated day` MEANS e's d"
+  , ""
+  , "@export Total"
+  , "GIVEN ns IS A LIST OF NUMBER"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`total` MEANS sum ns"
+  , ""
+  , "@export Maybe echo"
+  , "GIVEN m IS A MAYBE STRING"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A STRING"
+  , "`maybe echo` MEANS"
+  , "  CONSIDER m"
+  , "  WHEN JUST x THEN x"
+  , "  WHEN NOTHING THEN \"none\""
+  ]
+
+enumFormJL4 :: Text
+enumFormJL4 = Text.unlines
+  [ "DECLARE Party IS ONE OF Landlord, Tenant"
+  , "DECLARE Lease HAS payer IS A Party"
+  , "DECLARE Tone IS ONE OF Tone, Loud"
+  , "DECLARE `Signed Waiver` IS ONE OF `Signed Waiver`"
+  , "DECLARE Payment IS ONE OF"
+  , "  Cash"
+  , "  Card HAS fee IS A NUMBER"
+  , ""
+  , "GIVEN p IS A Party"
+  , "GIVETH A NUMBER"
+  , "`payer number` p MEANS"
+  , "  CONSIDER p"
+  , "  WHEN Landlord THEN 1"
+  , "  OTHERWISE 2"
+  , ""
+  , "@export Who pays"
+  , "GIVEN p IS A Party"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`who pays` MEANS `payer number` p"
+  , ""
+  , "@export Lease payer"
+  , "GIVEN l IS A Lease"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`lease payer` MEANS `payer number` (l's payer)"
+  , ""
+  , "@export First party"
+  , "GIVEN ps IS A LIST OF Party"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`first party` MEANS"
+  , "  CONSIDER ps"
+  , "  WHEN EMPTY THEN 0"
+  , "  WHEN x FOLLOWED BY rest THEN `payer number` x"
+  , ""
+  , "@export Maybe party"
+  , "GIVEN mp IS A MAYBE Party"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`maybe party` MEANS"
+  , "  CONSIDER mp"
+  , "  WHEN NOTHING THEN 0"
+  , "  WHEN JUST x THEN `payer number` x"
+  , ""
+  , "@export Tone"
+  , "GIVEN t IS A Tone"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`tone` MEANS"
+  , "  CONSIDER t"
+  , "  WHEN Tone THEN 1"
+  , "  WHEN Loud THEN 2"
+  , ""
+  , "@export Waiver"
+  , "GIVEN w IS A `Signed Waiver`"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`waiver` MEANS 1"
+  , ""
+  , "@export Payment"
+  , "GIVEN pay IS A Payment"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`payment` MEANS"
+  , "  CONSIDER pay"
+  , "  WHEN Cash THEN 1"
+  , "  OTHERWISE 2"
+  ]
+
+typeParamsJL4 :: Text
+typeParamsJL4 = Text.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "DECLARE Holding a IS ONE OF"
+  , "  Holding HAS amount IS AN a"
+  , "DECLARE Box a HAS value IS AN a"
+  , "DECLARE Pick a IS ONE OF"
+  , "  Skip"
+  , "  Take HAS item IS AN a"
+  , "DECLARE Bag a HAS items IS A LIST OF a"
+  , "DECLARE Opt a HAS inner IS A MAYBE a"
+  , ""
+  , "@export Holding amount"
+  , "GIVEN h IS A Holding OF NUMBER"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`holding amount` MEANS"
+  , "  CONSIDER h"
+  , "  WHEN Holding n THEN n"
+  , ""
+  , "@export Box value"
+  , "GIVEN b IS A Box OF NUMBER"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`box value` MEANS b's value"
+  , ""
+  , "@export Pick value"
+  , "GIVEN p IS A Pick OF NUMBER"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`pick value` MEANS"
+  , "  CONSIDER p"
+  , "  WHEN Skip THEN 0"
+  , "  WHEN Take n THEN n"
+  , ""
+  , "@export Bag total"
+  , "GIVEN g IS A Bag OF NUMBER"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`bag total` MEANS sum (g's items)"
+  , ""
+  , "@export Opt value"
+  , "GIVEN o IS AN Opt OF NUMBER"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`opt value` MEANS"
+  , "  CONSIDER o's inner"
+  , "  WHEN JUST n THEN n"
+  , "  WHEN NOTHING THEN -1"
+  ]
+
+recordLikeJL4 :: Text
+recordLikeJL4 = Text.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "DECLARE `Deposit Refund` IS ONE OF"
+  , "  `Deposit Refund` HAS amount IS A NUMBER"
+  , ""
+  , "@export Refund amount"
+  , "GIVEN r IS A `Deposit Refund`"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`refund amount` MEANS"
+  , "  CONSIDER r"
+  , "  WHEN `Deposit Refund` a THEN a"
+  , ""
+  , "@export A refund"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A `Deposit Refund`"
+  , "`refund of` MEANS `Deposit Refund` n"
+  ]
+
+eitherInputJL4 :: Text
+eitherInputJL4 = Text.unlines
+  [ "DECLARE Box HAS v IS AN EITHER STRING NUMBER"
+  , ""
+  , "GIVEN e IS AN EITHER STRING NUMBER"
+  , "GIVETH A NUMBER"
+  , "`value of` e MEANS"
+  , "  CONSIDER e"
+  , "  WHEN LEFT s THEN -1"
+  , "  WHEN RIGHT n THEN n"
+  , ""
+  , "@export Side"
+  , "GIVEN e IS AN EITHER STRING NUMBER"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`side` MEANS `value of` e"
+  , ""
+  , "@export Boxed"
+  , "GIVEN b IS A Box"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`boxed` MEANS `value of` (b's v)"
+  , ""
+  , "@export Fee"
+  , "GIVEN `the claim` IS AN EITHER STRING NUMBER"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`fee` MEANS"
+  , "  CONSIDER `the claim`"
+  , "  WHEN RIGHT amount THEN amount * 0.05"
+  , "  OTHERWISE 50"
+  , ""
+  , "@export Total"
+  , "GIVEN es IS A LIST OF (EITHER STRING NUMBER)"
+  , "GIVETH A NUMBER"
+  , "`total` MEANS 0"
+  ]

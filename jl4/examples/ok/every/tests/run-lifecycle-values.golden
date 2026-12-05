@@ -295,8 +295,8 @@ run-lifecycle-values.l4:233:1-235:50:
       MUST Refund theLandlord
     before their deadline, which was at
       34
-  Ledger (Tenant OF &1436@run-lifecycle-values.l4):
-    RECORD `receipt` IS 4   [party=Tenant OF &1436@run-lifecycle-values.l4, source=RECORD, at=2025-01-31T15:45:30Z]
+  Ledger (Tenant OF &1437@run-lifecycle-values.l4):
+    RECORD `receipt` IS 4   [party=Tenant OF &1437@run-lifecycle-values.l4, source=RECORD, at=2025-01-31T15:45:30Z]
 run-lifecycle-values.l4:246:27-32:
   I found a problem while checking the definition of `own arming, as a value`:
     In this action, `alice` refers to

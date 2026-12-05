@@ -74,6 +74,9 @@ runCmd opts = do
   (errs, diags, (mTc, mEval)) <- runOneshotWithDiagnostics evalConfig opts.runFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
+    -- The export check's warnings, as @l4 check@ prints them, so an author who
+    -- only runs a file sees them too.
+    _     <- Shake.use Rules.ExportCheck uri
     mtc   <- Shake.use Rules.SuccessfulTypeCheck uri
     meval <- Shake.use Rules.EvaluateLazy uri
     pure (mtc, meval)
