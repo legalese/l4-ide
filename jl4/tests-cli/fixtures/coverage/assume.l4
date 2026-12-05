@@ -1,0 +1,7 @@
+-- A decision that reads an ASSUME is not covered: a witness is an input to
+-- the decision, and an ASSUME is not one of its inputs.
+ASSUME `the threshold` IS A NUMBER
+
+GIVEN `the income` IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `the income is above the threshold` IF `the income` GREATER THAN `the threshold`

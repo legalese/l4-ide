@@ -1,0 +1,12 @@
+-- ASSUMEs whose symbols a naive scheme could merge: `x`, `x#2`, which a
+-- numbering suffix could produce from `x`, and `x 2`, which a sanitiser could
+-- map to the same symbol. Each must keep its own symbol.
+ASSUME x IS A NUMBER
+ASSUME `x#2` IS A NUMBER
+ASSUME `x 2` IS A NUMBER
+
+GIVETH A NUMBER
+`inner x` MEANS x
+
+-- refuted: three independent numbers
+#ASSERT x PLUS `inner x` PLUS `x 2` EQUALS `x#2`

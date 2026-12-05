@@ -272,6 +272,7 @@ Run the whole suite with `l4 run loan-rules.l4`.
 
 ## Next steps
 
+- [Find gaps and contradictions](checking-rules.md): check every case, not only the examples you wrote.
 - [Fix errors](debugging-type-errors.md): when the file does not type-check.
 - [Manage rules in git and CI](version-control-for-rules.md): run these tests on every change.
 - [Regulative rules](../../reference/regulative/README.md): `PARTY`, `MUST`, `MAY`, `SHANT` and `DEONTIC`.
