@@ -7,54 +7,54 @@
 --
 -- @since 0.1
 module L4.API.EmbeddedLibraries.TH
-  ( embedLibrariesFromDir
+  ( embedLibraries
   , embedOneLibrary
   ) where
 
+import Control.Monad (filterM, unless)
+import Data.List (intercalate)
 import Language.Haskell.TH
 import Language.Haskell.TH.Syntax (addDependentFile)
-import System.Directory (listDirectory)
-import System.FilePath ((</>), takeBaseName, takeExtension)
+import System.Directory (doesFileExist)
+import System.FilePath ((</>), (<.>), takeBaseName)
 
--- | Template Haskell helper to embed all .l4 files from a directory.
--- Returns an expression of type @[(Text, Text)]@.
-embedLibrariesFromDir :: FilePath -> Q Exp
-embedLibrariesFromDir libDir = do
-  -- List all .l4 files
-  files <- runIO $ do
-    allFiles <- listDirectory libDir
-    pure $ filter ((== ".l4") . takeExtension) allFiles
-  
-  -- Read each file and create a list expression
-  libs <- mapM (embedOneLibrary libDir) files
+-- | Embed the named libraries, each the file @\<name\>.l4@ in the directory.
+-- Returns an expression of type @[(String, String)]@.
+--
+-- The names come from the source of "L4.API.EmbeddedLibraries", not from a
+-- listing of the folder, because a build notices a change to that source and
+-- does not notice a new file in the folder. A listed name with no file is a
+-- compile error.
+embedLibraries :: FilePath -> [String] -> Q Exp
+embedLibraries libDir names = do
+  missing <- runIO $ filterM (\n -> not <$> doesFileExist (libDir </> n <.> "l4")) names
+  unless (null missing) $
+    fail $
+      "L4.API.EmbeddedLibraries lists libraries with no file in "
+        <> libDir <> ": " <> intercalate ", " missing
+        <> ". Remove the name, or restore the file."
+  libs <- mapM (embedOneLibrary libDir . (<.> "l4")) names
   listE (map pure libs)
 
 -- | Template Haskell helper to embed a single library file.
--- Returns an expression of type @(Text, Text)@.
+-- Returns an expression of type @(String, String)@.
 embedOneLibrary :: FilePath -> FilePath -> Q Exp
 embedOneLibrary libDir fileName = do
   let name = takeBaseName fileName
       path = libDir </> fileName
 
-  -- Register dependency so that GHC re-embeds a library that changed.
-  --
-  -- STALENESS GOTCHA, measured 2026-10-13 (GHC 9.10.3, Cabal 3.16, a checkout
-  -- built with @cabal build@): @path@ is the checkout's own
-  -- @jl4-core/libraries/<name>.l4@, and GHC records it in
-  -- "L4.API.EmbeddedLibraries"'s interface with a content hash, so when GHC
-  -- runs it does notice an edited library and re-embeds it. But editing only
-  -- @libraries/*.l4@ leaves nothing for Cabal to rebuild: @cabal build@ prints
-  -- @Up to date@, never calls GHC, and the binary keeps the old stdlib.
-  -- @touch@ does not help either (Cabal compares content). Any real change to
-  -- a jl4-core source file makes Cabal call GHC, which then re-embeds. While
-  -- developing the stdlib the reliable way is to set @JL4_LIBRARY_PATH@ to your
-  -- worktree's @jl4-core/libraries@, which outranks the embed in import
-  -- resolution. See jl4-core/libraries/README.md and
-  -- specs/as-built/import-resolution.md (§3.4).
+  -- Register the file, so that GHC compiles "L4.API.EmbeddedLibraries" again
+  -- when its text changes. That governs GHC only: Cabal decides first whether
+  -- to call GHC at all, and it does after an edit to a library because
+  -- jl4-core.cabal lists the library files under @extra-source-files@ as well
+  -- as @data-files@. A binary built before the edit keeps the old copy; while
+  -- developing the stdlib, set @JL4_LIBRARY_PATH@ to your worktree's
+  -- @jl4-core/libraries@, which outranks the embed with no rebuild. See
+  -- jl4-core/libraries/README.md.
   addDependentFile path
-  
+
   -- Read file contents at compile time
   contents <- runIO $ readFile path
-  
-  -- Create the tuple expression: (Text.pack name, Text.pack contents)
+
+  -- Create the tuple expression: (name, contents)
   [| (name, contents) |]

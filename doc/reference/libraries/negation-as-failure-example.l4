@@ -1,0 +1,28 @@
+-- negation-as-failure example: yes/no facts that may not be known
+IMPORT `negation-as-failure`
+
+-- A MAYBE BOOLEAN is a yes/no fact that may not be known yet:
+-- JUST TRUE (shown true), JUST FALSE (shown false) or NOTHING (not known).
+
+-- holds: TRUE only when the fact is shown true
+#EVAL holds (JUST TRUE)     -- TRUE
+#EVAL holds (JUST FALSE)    -- FALSE
+#EVAL holds NOTHING         -- FALSE
+
+-- naf: TRUE unless the fact is shown true
+#EVAL naf (JUST TRUE)       -- FALSE
+#EVAL naf (JUST FALSE)      -- TRUE
+#EVAL naf NOTHING           -- TRUE
+
+-- presumed: TRUE unless the fact is shown false
+#EVAL presumed (JUST TRUE)  -- TRUE
+#EVAL presumed (JUST FALSE) -- FALSE
+#EVAL presumed NOTHING      -- TRUE
+
+-- In a rule: the filer is in breach until filing on time is shown
+GIVEN `filed on time` IS A MAYBE BOOLEAN
+GIVETH A BOOLEAN
+`in breach` `filed on time` MEANS naf `filed on time`
+
+#EVAL `in breach` NOTHING       -- TRUE
+#EVAL `in breach` (JUST TRUE)   -- FALSE
