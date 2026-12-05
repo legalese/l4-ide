@@ -6202,10 +6202,10 @@ spec = describe "integration" do
           -- the direct path read "31/01/2026" as the text, and the wrapper as a DATE
           call baseUrl mgr "day of" (given extra "d" (str "31/01/2026")) >>= (`shouldCarry` Answers (str "2026-01-31"))
           call baseUrl mgr "maybe echo" (given extra "m" Aeson.Null) >>= (`shouldCarry` Answers (str "none"))
-          -- a TIME and a DATETIME in a record's field, as the wrapper path
-          -- cannot take one at the top level (a limit in the design note): the
-          -- direct path dropped the half second, and stopped on the offset as
-          -- an unknown timezone
+          -- a TIME and a DATETIME in a record's field, which the wrapper path
+          -- reads with JSONDECODE (at the top level it reads them with TOTIME
+          -- and TODATETIME): the direct path dropped the half second, and
+          -- stopped on the offset as an unknown timezone
           let held = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30:15.5", "w" Aeson..= str "2026-01-31T10:30:00+08:00"]
           call baseUrl mgr "held time" (given extra "h" held) >>= (`shouldCarry` Answers (str "10:30:15.5"))
           call baseUrl mgr "held when" (given extra "h" held) >>= (`shouldCarry` Answers (str "2026-01-31 02:30:00 UTC"))
@@ -6312,8 +6312,9 @@ spec = describe "integration" do
               , "14:30:00 UTC", "14:30Z", "14:30:00 Asia/Singapore", "14:30:00 EST"
               ]
             held t w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str t, "w" Aeson..= str w]
-        -- the wrapper path cannot take a TIME at the top level (a limit in the
-        -- design note), so the top level is asked of the direct path only
+        -- at the top level the wrapper path reads a TIME with TOTIME, which
+        -- refuses each of these as JSONDECODE does, so the top level is asked
+        -- of the direct path only
         forM_ zoned \t -> do
           call baseUrl mgr "clock" (Aeson.object ["t" Aeson..= str t]) >>= (`shouldCarry` Answers (str "14:30:00"))
           call baseUrl mgr "held time" (given [] "h" (held t "2026-01-31T10:30:00Z")) >>= (`shouldCarry` Answers (str "14:30:00"))
