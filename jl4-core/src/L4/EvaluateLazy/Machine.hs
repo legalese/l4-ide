@@ -10362,16 +10362,15 @@ jsonDatetimeRead s = case parseDatetimeZoned s of
 -- date and a time (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) followed by
 -- nothing, @Z@ or @UTC@, which is read in UTC, and one whose time has seconds
 -- and is followed by a space and the name of a zone
--- (@"2026-01-31 10:30:00 Asia/Singapore"@), which is read as the local time
--- in that zone. Main's JSONDECODE reads them too; until card Z1b is built,
--- JSONDECODE here does not (see 'jsonDatetimeRead').
+-- (@"2026-01-31 10:30:00 Asia/Singapore"@, @"2026-01-31 10:30:00 EST"@),
+-- which is read as the local time in that zone. Main's JSONDECODE reads them
+-- too; until card Z1b is built, JSONDECODE here does not (see
+-- 'jsonDatetimeRead').
 --
 -- The name after a space is held to what a name in the text is held to
 -- (decided by Claude 2026-12-04, pending Meng's review, when the two readers
 -- were joined): it is looked up in the list compiled into the binary
--- ('knownTZ'), which opens no file, because the name is input text; a name with
--- no @/@ in it, other than GMT, is not read, because @EST@ and its like are
--- abbreviations, which do not fix one offset (see 'datetimeRefusal'); a
+-- ('knownTZ'), which opens no file, because the name is input text; a
 -- time after 2037 in a zone that still changes its clocks is refused, as in
 -- 'parseDatetimeZoned'; and so is a local time the zone has twice, on the day
 -- its clocks go back, or not at all, on the day they go forward, since the
@@ -10380,6 +10379,16 @@ jsonDatetimeRead s = case parseDatetimeZoned s of
 -- sign: in tz 0.1.3.6 it takes the later of the two instants of a time the
 -- zone has twice, and reads a time the zone skips at the offset in force
 -- before the skip.
+--
+-- A name with no @/@ in it is read when the list has it, @EST@, @CET@ and
+-- @Singapore@ among them, as the local time there, as main and unstable both
+-- read it on this path; one the list does not have, such as @CST@, is not
+-- (decided by Claude 2026-12-05, pending Meng's review; review of the sync of
+-- main, which found those three refused here, where both read them). The
+-- sync had refused every such name but GMT, as TODATETIME refuses an
+-- abbreviation after the time ('datetimeRefusal'), because one such as CST
+-- does not fix one offset; a name the list has fixes the zone whose rules
+-- give the offset.
 directDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
 directDatetimeRead s = case jsonDatetimeRead s of
   Right read' -> Right read'
@@ -10396,7 +10405,6 @@ directDatetimeRead s = case jsonDatetimeRead s of
       else case Text.uncons zone of
         Just (' ', name)
           | hasSeconds
-          , Text.any (== '/') name || name == "GMT"
           , Just tz <- knownTZ name ->
               case TZ.localTimeToUTCFull tz written of
                 TZ.LTUNone _ _ ->

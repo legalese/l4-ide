@@ -6167,6 +6167,34 @@ spec = describe "integration" do
         forM_ forms \w ->
           call baseUrl mgr "held when" (given wrapped "h" (held w))
             >>= (`shouldCarry` Refuses ("Could not parse datetime string '" <> w <> "'"))
+      -- The direct path reads a DATETIME followed by a space and a zone's name
+      -- that has no "/", EST, CET or Singapore, as the local time there, as
+      -- main and unstable both read it; the sync had refused them (decided by
+      -- Claude 2026-12-05, pending Meng's review; review of the sync of main).
+      -- It keeps what the sync repaired, where unstable stopped on an internal
+      -- error or read a wrong instant: an offset, a zone's name in brackets
+      -- after an offset or Z, and " UTC" after a T are read; an abbreviation
+      -- the tz list does not have, after a space or straight after the time,
+      -- and a zone's name after a time with no seconds, which unstable read as
+      -- that clock in UTC, are refused.
+      it "reads a DATETIME with a zone's name after a space as the local time there, on the direct path" \(baseUrl, mgr) -> do
+        let reads' =
+              [ ("2026-01-31 10:30:00 EST", "2026-01-31 15:30:00 UTC")
+              , ("2026-01-31 10:30:00 CET", "2026-01-31 09:30:00 UTC")
+              , ("2026-01-31 10:30:00 Singapore", "2026-01-31 02:30:00 UTC")
+              , ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31 02:30:00 UTC")
+              , ("2026-01-31T10:30:00+08:00", "2026-01-31 02:30:00 UTC")
+              , ("2026-01-31T10:30:00+0800", "2026-01-31 02:30:00 UTC")
+              , ("2026-01-31T10:30:00+08:00[Asia/Singapore]", "2026-01-31 02:30:00 UTC")
+              , ("2026-01-31T10:30:00Z[Asia/Singapore]", "2026-01-31 10:30:00 UTC")
+              , ("2026-01-31T10:30:00 UTC", "2026-01-31 10:30:00 UTC")
+              ]
+            refused = ["2026-01-31 10:30:00 CST", "2026-01-31T10:30:00CST", "2026-01-31 10:30 Asia/Singapore", "2026-01-31 10:30 EST"]
+        forM_ reads' \(w, answer) ->
+          call baseUrl mgr "when" (Aeson.object ["w" Aeson..= str w]) >>= (`shouldCarry` Answers (str answer))
+        forM_ refused \w ->
+          call baseUrl mgr "when" (Aeson.object ["w" Aeson..= str w])
+            >>= (`shouldCarry` Refuses ("Parameter 'w': could not read " <> Text.pack (show w) <> " as a DATETIME"))
       -- A TIME followed by an offset is the clock as written, whichever side
       -- of UTC the offset is, as http-json.md says; a DATETIME followed by
       -- one is the instant it names (review of #779, 2026-11-25, which found
