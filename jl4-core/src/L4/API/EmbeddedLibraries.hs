@@ -64,7 +64,7 @@ embeddedLibraries = Map.fromList $ map (\(n, c) -> (Text.pack n, Text.pack c)) $
   -- Every library file, by name without .l4. Add a new file's name here.
   let names =
         [ "actus", "actus-core", "actus-daycount", "actus-events", "actus-schedule"
-        , "actus-state", "actus-terms", "currency", "date-compat", "datetime"
+        , "actus-state", "actus-terms", "calendar", "currency", "date-compat", "datetime"
         , "daydate", "excel-date", "hierarchy", "holdings", "jurisdiction"
         , "legal-persons", "llm", "math", "negation-as-failure", "periods"
         , "prelude", "time", "timezone"
