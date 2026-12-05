@@ -1238,8 +1238,8 @@ recordDecl' comma =
   *> annoHole (Lexer.indentLevel >>= \fieldCol -> lsepBy (const reqParam) (comma fieldCol))
 
 -- | The comma between two of a constructor's fields,
--- @Rect HAS w IS A NUMBER, h IS A NUMBER@. The argument is the column of the
--- constructor's first field.
+-- @Rect HAS w IS A NUMBER, h IS A NUMBER@. The arguments are the column of the
+-- constructor's name and the column of its first field.
 --
 -- A field name is always followed by @IS@ (or @:@), and a constructor never
 -- is, so here a comma counts as a field separator when a name and @IS@
@@ -1263,23 +1263,39 @@ recordDecl' comma =
 -- above it as a field, so that is an error too, as it was before the
 -- look-ahead.
 --
--- The price is paid everywhere else. Written without @IS@, a later field is no
--- longer asked for one, on ONE line and on a later line that is not in the
--- column of the first field: @Rect HAS w IS A NUMBER, h@ declares a
--- constructor @h@, and so do a bare @h@ one column right of @w@ on a later
--- line, then @Circle@. In @Rect HAS w IS A NUMBER, h NUMBER@ the error is
--- still at @NUMBER@, but @IS@ is gone from its list of expected tokens.
+-- The rule is off unless the first field starts to the right of the
+-- constructor's name ('fieldCol' greater than 'conCol'). When the first field
+-- starts in the constructor's own column, or to the left of it, a name in its
+-- column is as likely the next constructor as a field, so the look-ahead
+-- decides alone:
+--
+-- > Post HAS
+-- > height IS A NUMBER,
+-- > Rail
+--
+-- declares the constructor @Rail@. The same three lines without the comma are
+-- an error, because 'lsepBy' reads @Rail@ as a second field of @Post@ and asks
+-- it for @IS@. In the lined layout, with the first field to the right of the
+-- name, the comma changes nothing.
+--
+-- The price is paid wherever the rule does not apply. Written without @IS@, a
+-- later field is no longer asked for one, on ONE line, on a later line that is
+-- not in the column of the first field, and wherever the first field is not to
+-- the right of the name: @Rect HAS w IS A NUMBER, h@ declares a constructor
+-- @h@, and so do a bare @h@ one column right of @w@ on a later line, then
+-- @Circle@. In @Rect HAS w IS A NUMBER, h NUMBER@ the error is still at
+-- @NUMBER@, but @IS@ is gone from its list of expected tokens.
 --
 -- A record's fields keep the plain comma. No list surrounds them, so there is
 -- nothing to leave a comma for, and consuming it keeps the parse error on the
 -- field that is wrong: in @DECLARE R HAS a IS A NUMBER, b A NUMBER@ the error
 -- is at the @A@ after @b@, where @IS@ is missing, and not at the comma.
-conFieldComma :: Pos -> Parser (Lexeme PosToken)
-conFieldComma fieldCol = try do
+conFieldComma :: Pos -> Pos -> Parser (Lexeme PosToken)
+conFieldComma conCol fieldCol = try do
   commaLine <- sourceLine <$> getSourcePos
   comma <- spacedSymbol_ TComma
   next <- getSourcePos
-  let lined = sourceLine next > commaLine && sourceColumn next == fieldCol
+  let lined = fieldCol > conCol && sourceLine next > commaLine && sourceColumn next == fieldCol
   void $ lookAhead $ if lined then void name else name *> void separator
   pure comma
 
@@ -1305,11 +1321,12 @@ synonymDecl =
     <$> annoHole type'
 
 conDecl :: Parser (ConDecl Name)
-conDecl =
+conDecl = do
+  conCol <- Lexer.indentLevel
   attachAnno $
     MkConDecl emptyAnno
       <$> annoHole name
-      <*> option [] (recordDecl' conFieldComma)
+      <*> option [] (recordDecl' (conFieldComma conCol))
 
 decide :: TypeSig Name -> Parser (Decide Name)
 decide sig = do

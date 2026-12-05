@@ -491,8 +491,8 @@ DECLARE Shape IS ONE OF
 You also see this message when a later field on the same line is missing its `IS`, as in `Rectangle HAS width IS A NUMBER, height NUMBER`.
 L4 has read `height` as a new alternative, not as a second field.
 Write `height IS A NUMBER`.
-A later field on its own line, directly under the first field, gets the message `expecting IS or space token` instead, because L4 reads a name there as a field.
-A later field on a line that is not directly under the first field gets the message above.
+A later field on its own line, directly under a first field that starts to the right of the value's name, gets the message `expecting IS or space token` instead, because L4 reads a name there as a field.
+A later field on a line that is not directly under the first field, or under a first field in the value's own column or to the left of it, gets the message above.
 See [DECLARE](../types/DECLARE.md).
 
 ---

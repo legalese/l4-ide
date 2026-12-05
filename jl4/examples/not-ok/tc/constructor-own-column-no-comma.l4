@@ -1,0 +1,11 @@
+-- This file pins that the comma matters (smucclaw/l4-ide#1045). A name in the
+-- column of a constructor's first field, on a later line, is read as a second
+-- field of that constructor when no comma comes before it: `Rail` below is read
+-- as a second field of `Post`, and IS is expected after it.
+-- It does not pin the layout rule's guard. The error is the same whether or not
+-- the rule is on in this column, and the same on a build without the rule.
+
+DECLARE Gate IS ONE OF
+  Post HAS
+  height IS A NUMBER
+  Rail

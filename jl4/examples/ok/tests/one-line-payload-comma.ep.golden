@@ -7,6 +7,8 @@
 -- One layout rule widens this: a name on a later line, directly under the
 -- constructor's first field, is a field whether or not IS follows it, so a
 -- missing IS there is still an error (not-ok/tc/constructor-field-missing-is.l4).
+-- The rule is off when the first field is not to the right of the
+-- constructor's name (Gate, below).
 
 -- `Circle` is the third constructor, not a third field of `Rect`.
 DECLARE Shape IS ONE OF Dot, Rect HAS width IS A NUMBER, height IS A NUMBER, Circle
@@ -34,6 +36,15 @@ DECLARE Pane IS ONE OF
              -- the frame
              frame IS A NUMBER,
   Wall
+
+-- When a constructor's first field is not to the right of the constructor's
+-- name, here in the same column, the layout rule is off: `Rail` is a
+-- constructor, not a second field of `Post`. (Without the comma after
+-- `height IS A NUMBER`, the same lines are an error.)
+DECLARE Gate IS ONE OF
+  Post HAS
+  height IS A NUMBER,
+  Rail
 
 -- The price of the look-ahead, stated on the DECLARE page: on one line, a later
 -- field written without IS is read as a constructor, with no message. `tip` is
@@ -99,6 +110,13 @@ GIVETH A NUMBER
   WHEN Window g f THEN g TIMES f
   WHEN Wall THEN 0
 
+GIVEN g IS A Gate
+GIVETH A NUMBER
+`rise of` g MEANS
+  CONSIDER g
+  WHEN Post h THEN h
+  WHEN Rail THEN 1
+
 GIVEN x IS A Hinge
 GIVETH A NUMBER
 `reach of` x MEANS
@@ -108,5 +126,7 @@ GIVETH A NUMBER
 
 #ASSERT `weight of` (Window OF 2, 3) EQUALS 6
 #ASSERT `weight of` Wall EQUALS 0
+#ASSERT `rise of` (Post OF 7) EQUALS 7
+#ASSERT `rise of` Rail EQUALS 1
 #ASSERT `reach of` (Pin OF 3) EQUALS 3
 #ASSERT `reach of` tip EQUALS 0

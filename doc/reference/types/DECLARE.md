@@ -127,9 +127,11 @@ DECLARE Figure IS ONE OF
 ```
 
 L4 reads `Dot` as a second field of `Frame` and reports the missing `IS`.
-What counts is the column of the first field, wherever that field is written.
-If the first field starts on its own line, a name in its column on a later line, after a comma, is read as a field too.
-So `Rail` below, in the column of `height`, is read as a second field of `Post`, and L4 reports the missing `IS`:
+Write each value in the column of the values above it.
+
+This rule needs the first field to start to the right of the value's name.
+If a value's first field starts on its own line, in the same column as the value's name or to the left of it, a name in that column could be a field or the next value, and L4 does not use the rule.
+Then `Rail` below, in the column of `height`, is a second value of `Gate`:
 
 ```l4
 DECLARE Gate IS ONE OF
@@ -138,7 +140,8 @@ DECLARE Gate IS ONE OF
   Rail
 ```
 
-Keep each value out of the column of the first field of the value above it.
+Take the comma after `NUMBER` away and the same lines are an error, because L4 then reads `Rail` as a second field of `Post` and expects `IS` after it.
+Where the first field is to the right of the value's name, as in the `Frame` examples above, the comma changes nothing: a name directly under the first field is a field, with the comma or without it.
 
 Everywhere else, a name after a comma with no `IS` after it is read as the next value, not as a field.
 That is the price of letting a value with fields come before the end of a line.

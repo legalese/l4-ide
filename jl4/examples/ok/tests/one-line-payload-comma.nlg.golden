@@ -11,5 +11,7 @@
 `brightness of` with `Candle` is equal to 1
 `weight of` with `Window` with 2 and 3 is equal to 6
 `weight of` with `Wall` is equal to 0
+`rise of` with `Post` with 7 is equal to 7
+`rise of` with `Rail` is equal to 1
 `reach of` with `Pin` with 3 is equal to 3
 `reach of` with `tip` is equal to 0
