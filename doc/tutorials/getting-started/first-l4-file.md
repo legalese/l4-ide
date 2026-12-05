@@ -24,6 +24,8 @@ l4 --help
 
 To try L4 without installing anything, open the web editor at [play.legalese.com](https://play.legalese.com/).
 
+The editor keeps your program in the browser between visits and, once loaded, works offline. Chrome and Edge can install it as an app from the address bar.
+
 Developers can also build `l4` from source; see [Using the l4 CLI](l4-cli.md).
 
 ---

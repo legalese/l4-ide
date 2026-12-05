@@ -43,7 +43,6 @@ function localFn(c: SharedCase): ExportedFunctionInfo {
     description: '',
     isDefault: false,
     returnType: 'NUMBER',
-    isDeontic: false,
     parameters: c.new as FunctionParameters,
   }
 }
@@ -52,7 +51,6 @@ function remoteFn(c: SharedCase): RemoteFunctionSchema {
   return {
     name: c.function,
     returnType: 'NUMBER',
-    isDeontic: false,
     parameters: c.old as FunctionParameters,
   }
 }
@@ -122,7 +120,6 @@ describe('detectDefaultChanges', () => {
     description: '',
     isDefault: false,
     returnType: 'NUMBER',
-    isDeontic: false,
     parameters: {
       type: 'object' as const,
       properties,
@@ -446,7 +443,6 @@ describe('a retyped node: its default is not compared (as the service skips it)'
     description: '',
     isDefault: false,
     returnType: 'NUMBER',
-    isDeontic: false,
     parameters: {
       type: 'object' as const,
       properties,
@@ -517,7 +513,6 @@ describe('reviewDeploy: a failure in the default check cannot hide the breaking 
     description: '',
     isDefault: false,
     returnType: 'NUMBER',
-    isDeontic: false,
     parameters: {
       type: 'object' as const,
       properties,
@@ -587,7 +582,6 @@ describe('an input named like something every object has', () => {
     description: '',
     isDefault: false,
     returnType: 'NUMBER',
-    isDeontic: false,
     parameters: {
       type: 'object' as const,
       properties,
@@ -633,7 +627,6 @@ describe('a failing default check is logged, names the rule, and loses nothing e
     description: '',
     isDefault: false,
     returnType: 'NUMBER',
-    isDeontic: false,
     parameters: {
       type: 'object' as const,
       properties: { b: { type: 'number', default: d } },

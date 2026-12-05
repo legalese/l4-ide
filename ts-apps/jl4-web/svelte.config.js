@@ -24,7 +24,13 @@ const config = {
       crawl: false,
     },
     serviceWorker: {
+      // src/lib/register-service-worker.ts registers it once the page has loaded
       register: false,
+      // The static files src/service-worker.ts keeps for offline use. It adds
+      // the WASM by URL: static/wasm/ may hold other builds too. robots.txt
+      // and the wasm-test.html dev page aren't part of the editor.
+      files: (file) =>
+        !/^wasm\/|^wasm-test\.html$|^robots\.txt$|\.DS_Store$/.test(file),
     },
   },
 }

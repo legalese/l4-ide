@@ -38,4 +38,4 @@ json-encode-either.l4:63:1-132:
 json-encode-either.l4:70:1-41:
   RIGHT OF (RIGHT OF 5)
 json-encode-either.l4:71:1-39:
-  Could not decode {"RIGHT":5} as EITHER OF STRING, NUMBER: an EITHER is written as an object with one key, LEFT or RIGHT, holding an array of one value: {"LEFT": [value]} or {"RIGHT": [value]}.
+  Expected an EITHER written {"LEFT": [value]} or {"RIGHT": [value]} but got: {"RIGHT":5}

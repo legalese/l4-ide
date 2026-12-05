@@ -3,8 +3,6 @@
 -- @export that takes a function) and its warning for a GIVEN with no type.
 -- They printed every one again each time the file's diagnostics changed
 -- (review of #779, 2026-11-21).
--- On unstable, which has no untyped-GIVEN warning, the file carries the first
--- two only, and its export error stops evaluation.
 
 DECLARE Colour IS ONE OF Red, Green, Blue
 

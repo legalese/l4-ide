@@ -27,7 +27,6 @@ const fn = (
   description: '',
   isDefault: false,
   returnType: 'NUMBER',
-  isDeontic: false,
   parameters: parameters as ExportedFunctionInfo['parameters'],
   ...rest,
 })
@@ -196,13 +195,6 @@ describe('ToolCard: What callers see', () => {
     const { json } = published(fn(smaller))
     expect(json.properties.b).toEqual({ type: 'number', default: 0 })
     expect(json.required).toEqual(['a'])
-  })
-
-  it('says a DEONTIC rule also takes the simulation envelope', () => {
-    const t = text(fn(smaller, { isDeontic: true }))
-    expect(t).toContain('startTime')
-    expect(t).toContain('events')
-    expect(text(fn(smaller))).not.toContain('startTime')
   })
 })
 

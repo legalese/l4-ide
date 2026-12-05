@@ -8,6 +8,10 @@ module Shared (
   -- * Metadata collection
   collectMetadataEntries,
   collectDeploymentMetadata,
+  collectRefusedExports,
+  visibleRefused,
+  findRefused,
+  refusedExportReason,
   -- * Exceptions
   trySynchronous,
   -- * JSON error encoding
@@ -24,7 +28,6 @@ module Shared (
   inputSanitizedTo,
   buildPropertyReverseMap,
   remapFnLiteralKeys,
-  remapTraceKeys,
   remapArguments,
   -- * Render-meta annotation
   annotateSanitizedNames,
@@ -135,6 +138,52 @@ collectDeploymentMetadata mScope = do
            then []
            else [(did.unDeploymentId, meta { metaFunctions = filteredFns })]
     ) (Map.toList registry)
+
+-- | The exports that deployments in scope left out because the export check
+-- refuses them ('metaRefusedExports'), with the deployment's ID, as far as
+-- the caller may see them ('visibleRefused').
+collectRefusedExports :: Visibility -> Maybe Text -> AppM [(Text, RefusedExport)]
+collectRefusedExports vis mScope = do
+  metas <- collectDeploymentMetadata mScope
+  pure
+    [ (did, r)
+    | (did, meta) <- metas
+    , r <- visibleRefused vis meta.metaRefusedExports
+    , matchesScope mScope did r.reName
+    ]
+
+-- | The refused exports a caller may see. They name rules and quote their
+-- inputs, so a caller that may not see functions (@X-Include-Functions:
+-- false@) sees none, and one that may not see files (@X-Include-Files:
+-- false@) sees no file. Every surface that names them (the deployment status,
+-- the job status, MCP's @tools/list@ and the reason a call is given) goes
+-- through here.
+visibleRefused :: Visibility -> [RefusedExport] -> [RefusedExport]
+visibleRefused vis rs
+  | not vis.showFunctions = []
+  | vis.showFiles = rs
+  | otherwise = [r { reFile = "" } | r <- rs]
+
+-- | Why a call to an export the deployment left out gets no answer: the same
+-- words on REST (a 404) and MCP (an error for the tool call). Each reason
+-- names the rule and says it cannot be deployed ('Export.prettyExportError').
+refusedExportReason :: RefusedExport -> Text
+refusedExportReason r = Text.intercalate "; " r.reReasons
+
+-- | The refused export, among those the caller may see, that a call by this
+-- name would have reached: by its exact name, else by the same sanitized
+-- name, as 'DataPlane.requireFunction' matches a served one. Only consulted
+-- once no served function answers to the name, so an entry whose name is also
+-- served ('reNameServed') is never the answer to a call that was served.
+findRefused :: Visibility -> DeploymentMetadata -> Text -> Maybe RefusedExport
+findRefused vis meta fnName =
+  case [r | r <- rs, r.reName == fnName] of
+    (r : _) -> Just r
+    [] -> case [r | r <- rs, sanitizePropertyName r.reName == sanitizePropertyName fnName] of
+      (r : _) -> Just r
+      [] -> Nothing
+ where
+  rs = visibleRefused vis meta.metaRefusedExports
 
 -- | 'try' for what a computation raises by itself. An asynchronous exception
 -- (the limits' timeout and allocation counter, a cancelled request) is not the
@@ -252,6 +301,7 @@ sanitizeParameterValue p =
            $ Aeson.KeyMap.delete "properties"
            $ Aeson.KeyMap.delete "items"
            $ Aeson.KeyMap.delete "required"
+           $ Aeson.KeyMap.delete "oneOf"
            $ case Aeson.toJSON p of
                Aeson.Object o -> o
                _ -> Aeson.KeyMap.empty
@@ -274,7 +324,12 @@ sanitizeParameterValue p =
       withItems = case p.parameterItems of
         Just items -> Aeson.KeyMap.insert "items" (sanitizeParameterValue items) withProps
         Nothing -> withProps
-  in Aeson.Object withItems
+      -- the two forms of a type with a constructor that carries fields and one
+      -- that carries none (MULLET)
+      withOneOf = case p.parameterOneOf of
+        Just members -> Aeson.KeyMap.insert "oneOf" (Aeson.toJSON (map sanitizeParameterValue members)) withItems
+        Nothing -> withItems
+  in Aeson.Object withOneOf
 
 -- | The reserved argument that sets the presumption (U3 option A, bench ruling
 -- 2026-11-17): the same name and values as @/evaluation@ and @l4 batch@.
@@ -333,6 +388,7 @@ buildNestedReverseMap props =
   collectFromParameter p =
     maybe mempty buildNestedReverseMap p.parameterProperties
     <> maybe mempty (maybe mempty buildNestedReverseMap . (.parameterProperties)) p.parameterItems
+    <> maybe mempty (foldMap collectFromParameter) p.parameterOneOf
 
 -- | Wrapper around 'FunctionSummary' whose 'ToJSON' instance enriches
 -- the `parameters` and `returnSchema` fields with `x-sanitized-name`
@@ -377,7 +433,8 @@ annotateSanitizedNames (Aeson.Object obj) =
       Just v -> Aeson.KeyMap.insert k (f v) m
     obj' = update "properties" annotatePropertiesObject obj
     obj'' = update "items" annotateSanitizedNames obj'
-  in Aeson.Object obj''
+    obj''' = update "oneOf" annotateSanitizedNames obj''
+  in Aeson.Object obj'''
 annotateSanitizedNames (Aeson.Array arr) =
   Aeson.Array (fmap annotateSanitizedNames arr)
 annotateSanitizedNames v = v
@@ -410,30 +467,6 @@ remapFnLiteralKeys reverseMap = go
   go (FnObject ps) = FnObject [(Map.findWithDefault k k reverseMap, go v) | (k, v) <- ps]
   go (FnArray vs) = FnArray (map go vs)
   go other = other
-
--- | Remap the record keys inside a trace's events (the JSON a client sent as
--- @events@) with the sanitized -> original reverse map. Only the values of an
--- event's @party@ and @action@ are touched, at every depth: the event's own
--- @party@, @action@ and @at@ are the trace's fields, not a record's, and a
--- record field that happens to be spelled alike must not rename them. Anything
--- that is not a list of objects is returned as it is, for the decoder to refuse.
-remapTraceKeys :: Map Text Text -> Aeson.Value -> Aeson.Value
-remapTraceKeys reverseMap = \case
-  Aeson.Array events -> Aeson.Array (fmap event events)
-  other -> other
- where
-  event = \case
-    Aeson.Object o -> Aeson.Object (Aeson.KeyMap.mapWithKey (\k v -> if k `elem` ["party", "action"] then record v else v) o)
-    other -> other
-  record = \case
-    Aeson.Object o ->
-      Aeson.Object $ Aeson.KeyMap.fromList
-        [ (Aeson.Key.fromText (Map.findWithDefault k k reverseMap), record v)
-        | (key, v) <- Aeson.KeyMap.toList o
-        , let k = Aeson.Key.toText key
-        ]
-    Aeson.Array vs -> Aeson.Array (fmap record vs)
-    other -> other
 
 -- | Remap both top-level argument keys and nested FnLiteral object keys.
 remapArguments :: Map Text Text -> [(Text, Maybe FnLiteral)] -> [(Text, Maybe FnLiteral)]
@@ -498,3 +531,4 @@ checkParameter parentContext (fieldName, p) =
      ++ maybe [] (\items ->
           maybe [] (checkPropertyMap (nestedContext <> "[]")) items.parameterProperties
         ) p.parameterItems
+     ++ maybe [] (concatMap (\m -> maybe [] (checkPropertyMap nestedContext) m.parameterProperties)) p.parameterOneOf

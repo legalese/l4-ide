@@ -5,6 +5,7 @@ import qualified Base.Text as Text
 import qualified Data.Aeson.Encode.Pretty as AesonPretty
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.List as List
+import Data.Maybe (fromMaybe)
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
 import Language.LSP.Protocol.Types (normalizedFilePathToUri, toNormalizedFilePath)
 import Options.Applicative
@@ -19,7 +20,8 @@ import LSP.Logger
 
 import L4.EvaluateLazy (resolveEvalConfig)
 import L4.TracePolicy (apiDefaultPolicy)
-import L4.Export (ExportedFunction (..), getExportedFunctions)
+import L4.Export (ExportedFunction (..), getExportedFunctions, prettyExportError, refusalsOf)
+import qualified L4.Export.Shape as Shape
 import L4.JsonSchema (RefusalKind (..), SchemaRefusal (..), danglingRefs, generateJsonSchema, schemaContextFor)
 
 data Options = MkOptions
@@ -69,13 +71,18 @@ main = do
       Nothing -> pure Nothing
       Just tcRes
         | not tcRes.success -> pure Nothing
-        | otherwise -> pure $ Just tcRes
+        | otherwise -> do
+            exportErrs <- Shake.use Rules.ExportCheck uri
+            -- What the check reads types from, so the schema is the shape it gives.
+            let declares = foldMap (Shape.moduleDeclares . (.module')) (tcRes : Rules.transitiveDependencies tcRes)
+                env = Shape.shapeEnvFromDeclares declares tcRes.entityInfo
+            pure $ Just (tcRes, env, fromMaybe [] exportErrs)
 
   case result of
     Nothing -> do
       hPutStrLn stderr "Error: Failed to parse or typecheck L4 file"
       exitWith (ExitFailure 1)
-    Just tcRes -> do
+    Just (tcRes, env, exportErrs) -> do
       let exports = getExportedFunctions tcRes.module'
       if null exports
         then do
@@ -88,11 +95,17 @@ main = do
               hPutStrLn stderr $ "Error: Export not found: " <> maybe "(default)" Text.unpack options.functionName
               hPutStrLn stderr $ "Available exports: " <> List.intercalate ", " (map (Text.unpack . (.exportName)) exports)
               exitWith (ExitFailure 2)
+            -- What the check refuses is not published, so it has no schema.
+            Just export | refused@(_ : _) <- refusalsOf exportErrs export -> do
+              mapM_ (hPutStrLn stderr . Text.unpack) (concatMap prettyExportError refused)
+              exitWith (ExitFailure 1)
             Just export -> do
               -- Every declaration of the module and of everything it imports,
-              -- keyed by the unique of its name (L4.JsonSchema.schemaContextFor).
+              -- keyed by the unique of its name (L4.JsonSchema.schemaContextFor),
+              -- for a refusal of two types of one name; the JSON forms are the
+              -- ones the export check gives ('env').
               let ctx = schemaContextFor tcRes.module' (map (.module') (Rules.transitiveDependencies tcRes))
-              case generateJsonSchema ctx export of
+              case generateJsonSchema ctx env export of
                 Left refusal -> case refusal.kind of
                   Refused -> do
                     -- 3: the schema was refused, and the message says why.

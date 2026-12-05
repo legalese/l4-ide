@@ -91,6 +91,17 @@ module L4.EvaluateLazy.Machine
 , peekWHNF
 , peekNF
 , renderPresumedPath
+-- * The string readers JSONDECODE reads a DATE and a TIME with, and those
+-- jl4-service's direct path reads a DATE, a TIME and a DATETIME with, which
+-- read forms JSONDECODE refuses.
+, jsonDateText
+, directDateText
+, jsonTimeText
+, directTimeText
+, jsonDatetimeText
+, directDatetimeRead
+-- * A JSON value in an error message, as JSONDECODE's errors write it.
+, jsonForMessage
 , Config (..)
 , forwardExpr
 , matchBranches
@@ -121,6 +132,7 @@ import Data.IntMap.Strict (IntMap)
 import Control.Concurrent
 import System.Environment (lookupEnv)
 import qualified Data.ByteString as BS
+import qualified Data.ByteString.Lazy as BSL
 import qualified Data.Text.Encoding as TE
 #ifdef HTTP_ENABLED
 import           Network.HTTP.Req ((=:))
@@ -6692,14 +6704,6 @@ cannotDecode at typeName jsonValue why =
   userException $ UserError $
     couldNotDecodeText (TE.decodeUtf8 (BS.toStrict (Aeson.encode jsonValue))) typeName (atField at) why
 
--- | Is this a constructor of the given type, with or without fields?
-constructorReturning :: Type' Resolved -> Resolved -> Bool
-constructorReturning conType targetTypeRef = case conType of
-  Forall _ _ innerTy -> constructorReturning innerTy targetTypeRef
-  Fun _ _ resultTy   -> constructorReturning resultTy targetTypeRef
-  TyApp _ tyRef _    -> getUnique tyRef == getUnique targetTypeRef
-  _                  -> False
-
 -- | Check if a constructor type is nullary (no arguments) and returns the given type
 -- Used for enum (ONE OF) type detection
 isNullaryConstructorReturning :: Type' Resolved -> Resolved -> Bool
@@ -6709,7 +6713,8 @@ isNullaryConstructorReturning conType targetTypeRef = case conType of
   -- If it's a function type, it's not nullary
   Fun {} -> False
   -- If it's directly a type application, check if it matches our target
-  TyApp _ tyRef [] -> getUnique tyRef == getUnique targetTypeRef
+  -- (a type that takes types too: Skip in Pick a IS ONE OF Skip, Take ...)
+  TyApp _ tyRef _ -> getUnique tyRef == getUnique targetTypeRef
   -- Other cases: not a match
   _ -> False
 
@@ -6843,7 +6848,7 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             jsonListToWHNFTyped at values elementType
           _ -> do
             userException $ UserError $
-              "Expected JSON array to decode to LIST type" <> atField at <> ", but got: " <> Text.pack (show jsonValue)
+              "Expected JSON array to decode to LIST type" <> atField at <> ", but got: " <> jsonForMessage jsonValue
 
     -- Handle MAYBE α
     TyApp _anno maybeRef [innerType]
@@ -6858,35 +6863,50 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             innerRef <- allocateValue innerVal
             pure $ ValConstructor TypeCheck.justRef [innerRef]
 
-    -- Handle EITHER α β. Without this case an EITHER took the untyped decode
-    -- below, which gave @NOTHING@ for an object, a value of the wrong type
-    -- handed on with no error (smucclaw/l4-ide#1084). An EITHER is read in the
-    -- form Meng ruled for the wire on 2026-10-15 (card J3, "Wire Form of
-    -- Sums", option B): an object with the side as its one key and an array
-    -- of one value under it, @{"LEFT": [a]}@ or @{"RIGHT": [b]}@, the value
-    -- decoded at the type of that side. The array keeps a payload that is
-    -- itself a list apart from the wrapper. Any other JSON, the bare
-    -- @{"RIGHT": 5}@ included, is refused, naming the type.
+    -- An EITHER is read only in the form Meng ruled for the wire on 2026-10-15
+    -- (card J3, "Wire Form of Sums", option B), the one the service publishes
+    -- and JSONENCODE writes (card E1b, option (a), condition 1): an object with
+    -- the side as its one key and an array of one value under it,
+    -- {"LEFT": [v]} or {"RIGHT": [v]}, the value decoded at the type of that
+    -- side. The array keeps a payload that is itself a list apart from the
+    -- wrapper. Anything else, a bare value, {"RIGHT": 5} without the array, or
+    -- an object with both keys or neither, is refused, as a value of the wrong
+    -- JSON type is for a NUMBER: read without its side, it reached the rule as
+    -- a value its type does not allow, and a CONSIDER on it fell through to its
+    -- OTHERWISE (review of #779, 2026-11-17; smucclaw/l4-ide#1084, where it
+    -- decoded to NOTHING).
+    --
+    -- Two readers of this came together in the sync of main into unstable, #779's
+    -- and #859's, which read the same form. This is #779's, with its message, as
+    -- main has it; from #859 it takes the path of the value, e.RIGHT[0], as a list
+    -- element is at e[0] (decided by Claude 2026-12-05, pending Meng's review).
     TyApp _anno eitherRef [leftType, rightType]
-      | getUnique eitherRef == TypeCheck.eitherUnique -> do
-        let side = \ case
-              "LEFT"  -> Just (TypeCheck.leftRef, leftType)
-              "RIGHT" -> Just (TypeCheck.rightRef, rightType)
-              _       -> Nothing
-        case jsonValue of
+      | getUnique eitherRef == TypeCheck.eitherUnique ->
+        case eitherSide jsonValue of
+          Just (conRef, sideType, key, v) -> do
+            let payloadAt = at { fieldPath = at.fieldPath <> [key, "[0]"] }
+            sideVal <- jsonValueToWHNFTyped payloadAt v sideType
+            sideRef <- allocateValue sideVal
+            pure $ ValConstructor conRef [sideRef]
+          Nothing ->
+            userException $ UserError $
+              "Expected an EITHER written {\"LEFT\": [value]} or {\"RIGHT\": [value]}" <> atField at <> " but got: " <> jsonForMessage jsonValue
+      where
+        eitherSide = \case
           Aeson.Object obj
-            | [(key, Aeson.Array payloads)] <- KeyMap.toList obj
-            , Just (conRef, sideType) <- side (Key.toText key)
-            , [payload] <- Vector.toList payloads -> do
-                -- the value is at the EITHER's path, then the side, then the one
-                -- place of the array, @e.RIGHT[0]@, as a list element is at @e[0]@
-                let payloadAt = at { fieldPath = at.fieldPath <> [Key.toText key, "[0]"] }
-                value <- jsonValueToWHNFTyped payloadAt payload sideType
-                valueRef <- allocateValue value
-                pure $ ValConstructor conRef [valueRef]
-          _ ->
-            cannotDecode at (prettyLayout ty) jsonValue
-              "an EITHER is written as an object with one key, LEFT or RIGHT, holding an array of one value: {\"LEFT\": [value]} or {\"RIGHT\": [value]}."
+            | [(key, Aeson.Array vec)] <- KeyMap.toList obj
+            , [v] <- Vector.toList vec ->
+                case Key.toText key of
+                  "LEFT" -> Just (TypeCheck.leftRef, leftType, "LEFT", v)
+                  "RIGHT" -> Just (TypeCheck.rightRef, rightType, "RIGHT", v)
+                  _ -> Nothing
+          _ -> Nothing
+
+    -- A declared type given types (Box OF NUMBER): read as the type is, with
+    -- what it is given put in place of its parameters in each constructor's
+    -- fields (review of #779, 2026-11-20: without them, every form of such a
+    -- type that the schemas publish decoded to NOTHING).
+    TyApp _anno tyRef args@(_ : _) -> jsonValueToDeclared at tyRef args jsonValue
 
     -- Handle custom record types and primitives: TyApp conRef []
     TyApp _anno tyRef [] -> do
@@ -6898,58 +6918,66 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
           case jsonValue of
             Aeson.String s -> pure $ ValString s
             _ -> userException $ UserError $
-                  "Expected JSON string" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "NUMBER" -> do
           case jsonValue of
             Aeson.Number n -> pure $ ValNumber (toRational n)
             _ -> userException $ UserError $
-                  "Expected JSON number" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON number" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "BOOLEAN" -> do
           case jsonValue of
             Aeson.Bool b -> pure $ if b then ValBool True else ValBool False
             _ -> userException $ UserError $
-                  "Expected JSON boolean" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON boolean" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "DATE" -> do
           -- DATE fields in JSON should be ISO-8601 strings (YYYY-MM-DD)
           case jsonValue of
             Aeson.String s -> do
-              case parseDateText s of
+              case jsonDateText s of
                 Just day -> pure $ ValDate day
                 Nothing -> userException $ UserError $
                   "Could not parse date string '" <> s <> "'. Expected format: YYYY-MM-DD"
             _ -> userException $ UserError $
-                  "Expected JSON string for DATE" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string for DATE" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "TIME" -> do
           -- TIME fields in JSON should be strings (HH:MM:SS or HH:MM)
           case jsonValue of
             Aeson.String s -> do
-              case parseTimeText s of
+              case jsonTimeText s of
                 Just tod -> pure $ ValTime tod
                 Nothing -> userException $ UserError $
                   "Could not parse time string '" <> s <> "'. Expected format: HH:MM:SS or HH:MM"
             _ -> userException $ UserError $
-                  "Expected JSON string for TIME" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string for TIME" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "DATETIME" -> do
           -- DATETIME fields in JSON should be ISO-8601 strings with timezone
           case jsonValue of
             Aeson.String s -> do
-              case parseDatetimeZoned s of
+              case jsonDatetimeRead s of
                 Right (utc, named) -> do
                   -- A zone the text names is the DATETIME's zone. Otherwise the
                   -- document's is, and that read is instrumented: the tz affects
                   -- the result value (T6)
                   tzName <- case named of
-                    Just name -> pure name
-                    Nothing   -> fromMaybe "Etc/UTC" <$> readTcDocumentTimezone
+                    Just (name, _) -> pure name
+                    Nothing        -> fromMaybe "Etc/UTC" <$> readTcDocumentTimezone
                   pure $ ValDateTime utc tzName
                 Left refusal -> userException $ UserError refusal
             _ -> userException $ UserError $
-                  "Expected JSON string for DATETIME" <> atField at <> " but got: " <> Text.pack (show jsonValue)
+                  "Expected JSON string for DATETIME" <> atField at <> " but got: " <> jsonForMessage jsonValue
 
         -- Not a primitive, check if it's a custom record type
-        _ -> do
+        _ -> jsonValueToDeclared at tyRef [] jsonValue
+
+    -- For other types, fall back to generic decoding
+    _ -> jsonValueToWHNF jsonValue
+
+-- | A value of a declared type, given what the type is given ('instantiate').
+jsonValueToDeclared :: DecodeAt -> Resolved -> [Type' Resolved] -> Aeson.Value -> Machine WHNF
+jsonValueToDeclared at tyRef args jsonValue = do
           -- For record types, we need to find the constructor with the same name
           entityInfo <- getEntityInfo
+          let typeName = nameToText (TypeCheck.getName tyRef)
 
           -- First check if this is a type
           case Map.lookup (getUnique tyRef) entityInfo of
@@ -6960,6 +6988,31 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
               -- error rather than an untyped decode.
               cannotDecode at typeName jsonValue $
                 "the decoder cannot find the declaration of " <> typeName
+            Just (typeNameRef, _checkEntity)
+              -- A type with a constructor that carries fields, other than a
+              -- record's one constructor named like the type, is written tagged:
+              -- a constructor that carries fields is {"Card": {its fields}},
+              -- one that carries none its name, "Cash" (the wire-form bench, card
+              -- J1, option A; HATBOX, Meng, 2026-11-18). Anything else is refused,
+              -- as a value of the wrong JSON type is for a NUMBER.
+              | ctors <- [ (u, n, instantiate args t) | (u, n, t) <- constructorsOf entityInfo tyRef ]
+              , any (\(_, _, conType) -> not (isNullaryConstructorReturning conType tyRef)) ctors
+              , not (isRecordShaped typeNameRef ctors) ->
+                  jsonValueToTagged at (getUnique tyRef) typeNameRef ctors jsonValue
+            -- A type none of whose constructors carries fields, other than a
+            -- type with one constructor named like it (DECLARE Unit IS ONE OF
+            -- Unit, read below), is an enumeration: it is written as the name
+            -- of one of its constructors, "Landlord", as both schemas publish
+            -- it and JSONENCODE writes it. Anything else, a name it does not
+            -- have or a value that is not a string, is refused, as it is for
+            -- every other kind of type. It reached the rule as it stood, so a
+            -- CONSIDER on it found no branch, and one that ends in OTHERWISE
+            -- answered it (review of #779, 2026-11-21).
+            Just (typeNameRef, _checkEntity)
+              | ctors@(_ : _) <- constructorsOf entityInfo tyRef
+              , all (\(_, _, conType) -> isNullaryConstructorReturning conType tyRef) ctors
+              , not (isRecordShaped typeNameRef ctors) ->
+                  jsonValueToEnumeration at typeNameRef ctors jsonValue
             Just (typeNameRef, _checkEntity) -> do
               -- Now look for a constructor with the same name
               let constructors = Map.toList entityInfo
@@ -6968,140 +7021,262 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
                     | (unique, (name, TypeCheck.KnownTerm conType Constructor)) <- constructors
                     , nameToText (TypeCheck.getName name) == nameToText (TypeCheck.getName typeNameRef)
                     ]
+                    & fmap (\(u, n, t) -> (u, n, instantiate args t))
 
               case matchingConstructor of
-                Nothing -> do
-                  -- No record constructor found. Check if this is an enum type
-                  -- by looking for nullary constructors that return this type.
-                  -- Only those can be given as JSON: a constructor with fields
-                  -- has no JSON spelling (smucclaw/l4-ide#1012).
-                  -- Named bare: a constructor declared under a § is stored
-                  -- with its section path (`Part A.Red`), which is not what
-                  -- JSONENCODE writes or what anyone should be told to send.
-                  let ofThisType =
-                        [ (unqualifiedRawNameToText (rawName (TypeCheck.getName name)), isNullaryConstructorReturning conType tyRef)
-                        | (_, (name, TypeCheck.KnownTerm conType Constructor)) <- constructors
-                        , constructorReturning conType tyRef
-                        ]
-                      withoutFields = [ n | (n, True)  <- ofThisType ]
-                      withFields    = [ n | (n, False) <- ofThisType ]
-                      expected = choiceExpectation typeName withoutFields withFields
-                  case jsonValue of
-                    Aeson.String enumName -> do
-                      -- Look for a nullary constructor with this name that returns tyRef
-                      let enumConstructor = listToMaybe
-                            [ (unique, name)
-                            | (unique, (name, TypeCheck.KnownTerm conType Constructor)) <- constructors
-                            -- the bare name as well as the stored one: under a
-                            -- §, `Red` is stored as `Part A.Red`, and the bare
-                            -- name is what JSONENCODE writes (smucclaw/l4-ide#947)
-                            , let spelled = TypeCheck.getName name
-                            , enumName `elem` [ nameToText spelled
-                                              , unqualifiedRawNameToText (rawName spelled) ]
-                            , isNullaryConstructorReturning conType tyRef
-                            ]
-                      case enumConstructor of
-                        Just (enumUnique, enumConName) -> do
-                          -- Found a matching enum constructor
-                          let enumRef = Def enumUnique enumConName
-                          pure $ ValConstructor enumRef []
-                        Nothing ->
-                          cannotDecode at typeName jsonValue
-                            (choiceNameMiss typeName enumName withoutFields withFields)
-                    _ ->
-                      cannotDecode at typeName jsonValue expected
+                -- No constructor named like the type, and, after the cases
+                -- above, none of its own: a type declared with no body, or one
+                -- the table does not know. It is refused, as every value the
+                -- typed decoder cannot make into its type is ('cannotDecode',
+                -- smucclaw/l4-ide#1012). #779 read it as JSON is read without
+                -- a type (decided by Claude 2026-12-04, pending Meng's review).
+                Nothing ->
+                  cannotDecode at typeName jsonValue (choiceExpectation typeName [] [])
                 Just (conUnique, conName, conType) -> do
                   -- Construct a Resolved reference for the constructor
                   let conRef = Def conUnique conName
-                  -- Extract BOTH field names AND types from the constructor type
-                  fieldNamesAndTypes <- extractFieldNamesAndTypes conType
                   case jsonValue of
-                    Aeson.Object obj -> do
-                      -- Decode each field from the JSON object WITH TYPE INFORMATION.
-                      -- Extra fields are ignored (Postel's Law), except in an
-                      -- object where a field took its default (below).
-                      -- The presumption switch reaches the request's own
-                      -- decode only; a decode the rules make always fills its
-                      -- defaults, because no request can supply them (T4b).
-                      presumeOn <- if at.isRequest then asks (.presume) else pure True
-                      declared <- asks (.recordDefaults)
-                      let defaults = Map.findWithDefault Map.empty (getUnique tyRef) declared
-                          origin | at.isRequest = FromRequest
-                                 | otherwise    = FromDecode at.decodeFrom
-                      fields <- forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
-                        -- a synonym for MAYBE is a MAYBE: expand before deciding
-                        fieldType <- expandTypeSynonyms fieldType0
-                        let given = suppliedField (KeyMap.lookup (Key.fromText fieldName) obj)
-                            fieldAt  = at { fieldPath = at.fieldPath <> [fieldName] }
-                            mDefault = Map.lookup fieldName defaults >>= \ d -> (d,) <$> typicallyLiteralValue d
-                            decision = fillDecision presumeOn (isMaybeFieldTy fieldType) mDefault given
-                        pure (fieldType, fieldAt, given, decision)
-                      -- Where a field left out takes its default, a key that
-                      -- matches no field is refused, naming it and the nearest
-                      -- field, rather than ignored: it may misspell the one left
-                      -- out, which would otherwise take the default with no
-                      -- error (review M1; decided overnight 2026-10-02, pending
-                      -- Meng's review, spec §4.1).
-                      let fieldNames = map fst fieldNamesAndTypes
-                          tookDefault = or [ True | (_, _, _, UseDefault _) <- fields ]
-                          unknown = [ Key.toText k | k <- KeyMap.keys obj, Key.toText k `notElem` fieldNames ]
-                          pathTo k = renderPresumedPath (at.fieldPath <> [k])
-                      when (tookDefault && not (null unknown)) $
-                        userException $ UserError $ unrecognisedMessage "field"
-                          [ (pathTo k, pathTo <$> nearestName k fieldNames) | k <- unknown ]
-                      -- Every field that is absent and that nothing fills,
-                      -- named together, so that one run names them all (as
-                      -- @l4 batch --validate-only@ does), rather than the
-                      -- first and then the next on the following run.
-                      let missing =
-                            [ (renderPresumedPath fieldAt.fieldPath, withheldText why)
-                            | (_, fieldAt, _, RefuseMissing why) <- fields
-                            ]
-                      unless (null missing) $
-                        userException $ UserError $ missingFieldsMessage missing
-                      fieldRefs <- forM fields $ \(fieldType, fieldAt, given, decision) -> do
-                        let fieldTxt = renderPresumedPath fieldAt.fieldPath
-                            presumedHere declaredAt =
-                              MkPresumed { path = fieldAt.fieldPath, declaredAt, origin, valueText = Nothing }
-                        case (decision, given) of
-                          -- A declared default, reported when it is forced,
-                          -- not here: a field the rule never reads did not
-                          -- shape the answer (T6).
-                          (UseDefault (d, v), _) -> do
-                            rf <- allocateValue v
-                            registerPresumable rf (presumedHere (rangeOf d))
-                            pure rf
-                          -- D7.3's NOTHING for a MAYBE left out: a presumption
-                          -- too (T1b puts it under the switch), reported the
-                          -- same way, with no TYPICALLY behind it.
-                          (UseNothing, _) -> do
-                            rf <- allocateValue $ ValConstructor TypeCheck.nothingRef []
-                            registerPresumable rf (presumedHere Nothing)
-                            pure rf
-                          (NullIsNothing, _) ->
-                            allocateValue $ ValConstructor TypeCheck.nothingRef []
-                          -- "Not known" on a non-MAYBE is refused, naming the
-                          -- field, and never takes a default (T3).
-                          (RefuseNull spelling hasDefault, _) ->
-                            userException $ UserError $
-                              "Field '" <> fieldTxt <> "' " <> nullRefusalText spelling hasDefault
-                          (_, Supplied fieldValue) -> do
-                            -- RECURSIVELY decode the field value WITH TYPE INFORMATION
-                            fieldWHNF <- jsonValueToWHNFTyped fieldAt fieldValue fieldType
-                            allocateValue fieldWHNF
-                          -- unreachable: an absent field that nothing fills
-                          -- was refused above, with the others
-                          _ -> internalException $ RuntimeTypeError $
-                                 "decoder: no value for field '" <> fieldTxt <> "'"
-                      -- Construct the record with the decoded fields
-                      pure $ ValConstructor conRef fieldRefs
-                    _ -> do
-                      -- JSON value is not an object, can't decode to record
-                      userException $ UserError $
-                        "Expected JSON object to decode to record type" <> atField at <> ", but got: " <> Text.pack (show jsonValue)
+                    Aeson.Object obj -> decodeConstructorFields at (getUnique tyRef) conRef conType obj
+                    -- A constructor that carries no fields, named like its
+                    -- type, is also read as its name, which is how JSONENCODE
+                    -- writes it and the schemas publish one declared IS ONE OF
+                    -- (DECLARE Unit IS ONE OF Unit): so "Unit" is read on every
+                    -- path and JSONENCODE's output reads back. The entity table
+                    -- cannot tell it from DECLARE Unit HAS, which this reads so
+                    -- too (assumed, not ruled; review of #779, 2026-11-19).
+                    Aeson.String s
+                      | isNullaryConstructorReturning conType tyRef
+                      , s == nameToText (TypeCheck.getName conName) ->
+                          pure $ ValConstructor conRef []
+                    -- Anything else is refused, naming the type and the form
+                    -- it is read in, as the service's check names it
+                    -- ('recordFormMessage'): one whose constructor carries no
+                    -- fields is the string of its name, published so, and one
+                    -- that carries fields is an object of them. It said
+                    -- "record type" for both, though the first is published
+                    -- as a string (review of #779, 2026-11-20).
+                    _ | isNullaryConstructorReturning conType tyRef ->
+                          userException $ UserError $
+                            "Expected a `" <> typeText <> "`" <> atField at <> " written as the string \"" <> typeText
+                              <> "\", the name of its constructor, but got: " <> jsonForMessage jsonValue
+                      | otherwise -> do
+                          fields <- extractFieldNamesAndTypes conType
+                          userException $ UserError $
+                            "Expected a `" <> typeText <> "`" <> atField at <> " written as an object of its fields ("
+                              <> Text.intercalate ", " (map fst fields) <> "), but got: " <> jsonForMessage jsonValue
+                 where
+                  typeText = nameToText (TypeCheck.getName typeNameRef)
 
-    -- For other types, fall back to generic decoding
-    _ -> jsonValueToWHNF jsonValue
+-- | The constructors of a declared type, from the entity info: each one's
+-- unique, name and type.
+constructorsOf :: EntityInfo -> Resolved -> [(Unique, Name, Type' Resolved)]
+constructorsOf entityInfo tyRef =
+  [ (unique, name, conType)
+  | (unique, (name, TypeCheck.KnownTerm conType Constructor)) <- Map.toList entityInfo
+  , constructorResult conType == Just (getUnique tyRef)
+  ]
+ where
+  constructorResult = \case
+    Forall _ _ t -> constructorResult t
+    Fun _ _ t -> constructorResult t
+    TyApp _ r _ -> Just (getUnique r)
+    _ -> Nothing
+
+-- | A record: one constructor, named like the type.
+isRecordShaped :: Name -> [(Unique, Name, Type' Resolved)] -> Bool
+isRecordShaped typeName = \case
+  [(_, conName, _)] -> nameToText (TypeCheck.getName conName) == nameToText (TypeCheck.getName typeName)
+  _ -> False
+
+-- | A constructor's type with what its type is given put in place of the
+-- type's parameters: @Holding OF NUMBER@'s constructor @Holding@, of type
+-- @FOR ALL a. amount IS AN a -> Holding OF a@, has a field @amount@ of type
+-- @NUMBER@. The parameters are matched by place in the constructor's result,
+-- which names them in the order the type declares them.
+instantiate :: [Type' Resolved] -> Type' Resolved -> Type' Resolved
+instantiate [] conType = conType
+instantiate args conType = case conType of
+  Forall _ vs body
+    | TyApp _ _ resultArgs <- resultOf body ->
+        substituteTypeParams
+          (Map.fromList
+            [ (getUnique v, arg)
+            | (TyApp _ v [], arg) <- zip resultArgs args
+            , getUnique v `elem` map getUnique vs
+            ])
+          body
+  _ -> conType
+ where
+  resultOf = \case
+    Fun _ _ t -> resultOf t
+    t -> t
+
+-- | A value of an enumeration (see 'jsonValueToDeclared'): the name of one of
+-- its constructors. A constructor declared under a § is named bare, as
+-- JSONENCODE writes it, or by the name it is stored with, `Part A.Red`
+-- ('namesConstructor', smucclaw/l4-ide#947); the message names it bare.
+jsonValueToEnumeration :: DecodeAt -> Name -> [(Unique, Name, Type' Resolved)] -> Aeson.Value -> Machine WHNF
+jsonValueToEnumeration at typeName ctors jsonValue = case jsonValue of
+  Aeson.String s
+    | (u, n, _) : _ <- [ c | c@(_, n, _) <- ctors, namesConstructor s n ] ->
+        pure (ValConstructor (Def u n) [])
+  _ -> userException $ UserError $
+    "Expected a `" <> nameToText (TypeCheck.getName typeName) <> "`" <> atField at <> " written as " <> theNames <> ", but got: " <> jsonForMessage jsonValue
+ where
+  quoted = [ "\"" <> jsonConName n <> "\"" | (_, n, _) <- ctors ]
+  theNames = case quoted of
+    [one] -> "the string " <> one <> ", the name of its constructor"
+    _ -> "one of the strings " <> Text.intercalate ", " quoted <> ", the names of its constructors"
+
+-- | A value of a type written tagged (see 'jsonValueToWHNFTyped'). The fields
+-- of a constructor are read as a record's are ('decodeConstructorFields'), at
+-- the path of the constructor's key.
+jsonValueToTagged :: DecodeAt -> Unique -> Name -> [(Unique, Name, Type' Resolved)] -> Aeson.Value -> Machine WHNF
+jsonValueToTagged at tyUnique typeName ctors jsonValue = case jsonValue of
+  Aeson.String s
+    | Just (u, n, conType) <- byName s ->
+        if carriesFields conType
+          then userException $ UserError $
+            "The constructor `" <> jsonConName n <> "` carries fields, so it is written {\"" <> jsonConName n <> "\": {its fields}}" <> atField at <> ", but got: " <> jsonForMessage jsonValue
+          else pure (ValConstructor (Def u n) [])
+  Aeson.Object obj
+    | [(key, given)] <- KeyMap.toList obj
+    , Just inner <- case given of
+        Aeson.Object o -> Just o
+        -- no fields given, as the service's wrapper writes {"Voucher": {}}
+        Aeson.Null -> Just KeyMap.empty
+        _ -> Nothing
+    , Just (u, n, conType) <- byName (Key.toText key)
+    , carriesFields conType ->
+        decodeConstructorFields at { fieldPath = at.fieldPath <> [Key.toText key] } tyUnique (Def u n) conType inner
+  _ -> userException $ UserError $
+    "Expected a `" <> nameToText (TypeCheck.getName typeName) <> "`" <> atField at <> " written as the name of a constructor that carries no fields ("
+      <> Text.intercalate ", " [ jsonConName n | (_, n, t) <- ctors, not (carriesFields t) ]
+      <> ") or as {\"<constructor>\": {its fields}} for one that does ("
+      <> Text.intercalate ", " [ jsonConName n | (_, n, t) <- ctors, carriesFields t ]
+      <> "), but got: " <> jsonForMessage jsonValue
+ where
+  byName s = listToMaybe [ c | c@(_, n, _) <- ctors, namesConstructor s n ]
+  carriesFields = \case
+    Forall _ _ t -> carriesFields t
+    Fun {} -> True
+    _ -> False
+
+-- | A constructor's name as JSON writes it: bare, without the section path that
+-- a constructor declared under a § is stored with (`Part A.Red` is @Red@).
+jsonConName :: Name -> Text
+jsonConName n = unqualifiedRawNameToText (rawName (TypeCheck.getName n))
+
+-- | Whether a JSON string names a constructor: by its bare name, which is what
+-- JSONENCODE writes, or by the name it is stored with (smucclaw/l4-ide#947).
+namesConstructor :: Text -> Name -> Bool
+namesConstructor s n = s == nameToText (TypeCheck.getName n) || s == jsonConName n
+
+-- | A JSON value as it is written, compactly, for an error message: the value
+-- a reader refused, which the caller sent as JSON and should see as JSON, not
+-- in Haskell's notation (@Object (fromList [...])@; review of #779,
+-- 2026-11-20). A value longer than 'jsonInMessageLimit' characters is cut
+-- there, and the message says so, and how long it was.
+jsonForMessage :: Aeson.Value -> Text
+jsonForMessage v
+  | Text.length t <= jsonInMessageLimit = t
+  | otherwise =
+      Text.take jsonInMessageLimit t
+        <> "... (the first " <> Text.pack (show jsonInMessageLimit)
+        <> " of " <> Text.pack (show (Text.length t)) <> " characters)"
+ where
+  t = TE.decodeUtf8 (BSL.toStrict (Aeson.encode v))
+
+-- | How much of a refused JSON value an error message shows.
+jsonInMessageLimit :: Int
+jsonInMessageLimit = 200
+
+-- | A constructor's fields, read by name from a JSON object, each by its type:
+-- a record's, and those of a constructor written tagged. What a field left out
+-- or sent as null comes to is decided by 'fillDecision'; the defaults are those
+-- declared on the type with the given unique ('EvalState.recordDefaults').
+decodeConstructorFields :: DecodeAt -> Unique -> Resolved -> Type' Resolved -> Aeson.Object -> Machine WHNF
+decodeConstructorFields at tyUnique conRef conType obj = do
+  -- Extract BOTH field names AND types from the constructor type
+  fieldNamesAndTypes <- extractFieldNamesAndTypes conType
+  -- Decode each field from the JSON object WITH TYPE INFORMATION.
+  -- Extra fields are ignored (Postel's Law), except in an
+  -- object where a field took its default (below).
+  -- The presumption switch reaches the request's own
+  -- decode only; a decode the rules make always fills its
+  -- defaults, because no request can supply them (T4b).
+  presumeOn <- if at.isRequest then asks (.presume) else pure True
+  declared <- asks (.recordDefaults)
+  let defaults = Map.findWithDefault Map.empty tyUnique declared
+      origin | at.isRequest = FromRequest
+             | otherwise    = FromDecode at.decodeFrom
+  fields <- forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
+    -- a synonym for MAYBE is a MAYBE: expand before deciding
+    fieldType <- expandTypeSynonyms fieldType0
+    let given = suppliedField (KeyMap.lookup (Key.fromText fieldName) obj)
+        fieldAt  = at { fieldPath = at.fieldPath <> [fieldName] }
+        mDefault = Map.lookup fieldName defaults >>= \ d -> (d,) <$> typicallyLiteralValue d
+        decision = fillDecision presumeOn (isMaybeFieldTy fieldType) mDefault given
+    pure (fieldType, fieldAt, given, decision)
+  -- Where a field left out takes its default, a key that
+  -- matches no field is refused, naming it and the nearest
+  -- field, rather than ignored: it may misspell the one left
+  -- out, which would otherwise take the default with no
+  -- error (review M1; decided overnight 2026-10-02, pending
+  -- Meng's review, spec §4.1).
+  let fieldNames = map fst fieldNamesAndTypes
+      tookDefault = or [ True | (_, _, _, UseDefault _) <- fields ]
+      unknown = [ Key.toText k | k <- KeyMap.keys obj, Key.toText k `notElem` fieldNames ]
+      pathTo k = renderPresumedPath (at.fieldPath <> [k])
+  when (tookDefault && not (null unknown)) $
+    userException $ UserError $ unrecognisedMessage "field"
+      [ (pathTo k, pathTo <$> nearestName k fieldNames) | k <- unknown ]
+  -- Every field that is absent and that nothing fills,
+  -- named together, so that one run names them all (as
+  -- @l4 batch --validate-only@ does), rather than the
+  -- first and then the next on the following run.
+  let missing =
+        [ (renderPresumedPath fieldAt.fieldPath, withheldText why)
+        | (_, fieldAt, _, RefuseMissing why) <- fields
+        ]
+  unless (null missing) $
+    userException $ UserError $ missingFieldsMessage missing
+  fieldRefs <- forM fields $ \(fieldType, fieldAt, given, decision) -> do
+    let fieldTxt = renderPresumedPath fieldAt.fieldPath
+        presumedHere declaredAt =
+          MkPresumed { path = fieldAt.fieldPath, declaredAt, origin, valueText = Nothing }
+    case (decision, given) of
+      -- A declared default, reported when it is forced,
+      -- not here: a field the rule never reads did not
+      -- shape the answer (T6).
+      (UseDefault (d, v), _) -> do
+        rf <- allocateValue v
+        registerPresumable rf (presumedHere (rangeOf d))
+        pure rf
+      -- D7.3's NOTHING for a MAYBE left out: a presumption
+      -- too (T1b puts it under the switch), reported the
+      -- same way, with no TYPICALLY behind it.
+      (UseNothing, _) -> do
+        rf <- allocateValue $ ValConstructor TypeCheck.nothingRef []
+        registerPresumable rf (presumedHere Nothing)
+        pure rf
+      (NullIsNothing, _) ->
+        allocateValue $ ValConstructor TypeCheck.nothingRef []
+      -- "Not known" on a non-MAYBE is refused, naming the
+      -- field, and never takes a default (T3).
+      (RefuseNull spelling hasDefault, _) ->
+        userException $ UserError $
+          "Field '" <> fieldTxt <> "' " <> nullRefusalText spelling hasDefault
+      (_, Supplied fieldValue) -> do
+        -- RECURSIVELY decode the field value WITH TYPE INFORMATION
+        fieldWHNF <- jsonValueToWHNFTyped fieldAt fieldValue fieldType
+        allocateValue fieldWHNF
+      -- unreachable: an absent field that nothing fills
+      -- was refused above, with the others
+      _ -> internalException $ RuntimeTypeError $
+             "decoder: no value for field '" <> fieldTxt <> "'"
+  -- Construct the record with the decoded fields
+  pure $ ValConstructor conRef fieldRefs
 
 -- | The error for the fields an object leaves out that nothing fills. One
 -- field keeps the message the documentation quotes; several are listed in it.
@@ -10118,6 +10293,266 @@ datetimeRefusal s
   where
     letters = Text.takeWhileEnd Char.isAlpha (Text.strip s)
     body = Text.stripEnd (Text.dropWhileEnd Char.isAlpha (Text.strip s))
+
+-- | A DATE as JSONDECODE reads it: what TODATE reads ('parseDateText'), or a
+-- year, month and day whose month and day may have one digit (@"2026-1-5"@).
+--
+-- The form beyond TODATE's is one jl4-service's direct path read before it
+-- read inputs as JSONDECODE does, so that no input it read is refused now,
+-- and so that both paths read the same values (assumed, not ruled; review of
+-- #779, 2026-11-21). A string with anything else after its date, which that
+-- path also read, is not one of them. Nor is a date with a time after it
+-- (@"2026-01-31T10:30:00Z"@), which main's JSONDECODE reads as the date
+-- written: JSONDECODE refuses it, as TODATE does and as JSONDECODE did on
+-- unstable before main was merged in, and so do @l4 batch@ and the service's
+-- wrapper path, which read a DATE with JSONDECODE or TODATE. Only the
+-- service's direct path reads it ('directDateText').
+jsonDateText :: Text -> Maybe Time.Day
+jsonDateText s = parseDateText s <|> looseYmd s
+
+-- | A DATE as jl4-service's direct path reads it, and as its check before
+-- routing lets one through: what JSONDECODE reads ('jsonDateText'), or the
+-- date written at the start of a date and a time in a form main's JSONDECODE
+-- read a DATETIME in ('mainDatetimeForm'), so that @"2026-01-31T10:30:00Z"@
+-- and @"2026-01-31 10:30:00 EST"@ are 31 January 2026.
+--
+-- That is what main's direct path read. Unstable's direct path read every
+-- such string too, as the same date, from its first ten characters, and read
+-- more: a date with a word after it (@"2026-01-31xyz"@), a time followed by a
+-- zone's name in brackets or by a zone the list does not have, a date with
+-- nothing after the @T@. This reads only what both read, and refuses what
+-- either refused (decided by Claude 2026-12-05, pending Meng's review,
+-- when main was merged into unstable). The wrapper path, which reads a DATE
+-- with JSONDECODE or TODATE, refuses a date with a time after it, as it did
+-- on unstable.
+directDateText :: Text -> Maybe Time.Day
+directDateText s =
+  jsonDateText s
+    <|> (if mainDatetimeForm s then looseYmd (Text.take 10 s) else Nothing)
+
+-- | Whether a string is a date and a time in a form main's JSONDECODE read a
+-- DATETIME in when main was merged into unstable: one main's TODATETIME read
+-- (the formats below: @Z@, an offset, or an abbreviation the time library
+-- knows, such as @EST@ or @CST@, straight after the seconds), or a date, a
+-- @T@ or a space, and a clock ('looseClock') followed by nothing, @Z@ or
+-- @UTC@, or, when the clock has seconds, by a space and the name of a zone.
+-- Main looked that name up with 'tryLoadTZ', which opens a file the name
+-- leads to; this looks it up in the list compiled into the binary
+-- ('knownTZ'), because the name is input text (decided by Claude 2026-12-05,
+-- pending Meng's review). Only the form is checked and no instant is read,
+-- so a local time the zone skips or has twice is a form like any other, as it
+-- was on main. 'directDateText' reads the date of such a string.
+mainDatetimeForm :: Text -> Bool
+mainDatetimeForm s = any parses formats || isJust loose
+ where
+  trimmed = Text.unpack (Text.strip s)
+  parses fmt = isJust (TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt trimmed :: Maybe UTCTime)
+  formats =
+    [ "%Y-%m-%dT%H:%M:%S%Z"
+    , "%Y-%m-%dT%H:%M:%S%Q%Z"
+    , "%Y-%m-%dT%H:%M:%SZ"
+    , "%Y-%m-%dT%H:%M:%S%QZ"
+    , "%Y-%m-%dT%H:%M:%S%z"
+    , "%Y-%m-%dT%H:%M:%S%Q%z"
+    , "%Y-%m-%d %H:%M:%S%Z"
+    , "%Y-%m-%d %H:%M:%S%z"
+    ]
+  loose = do
+    _ <- strictYmd (Text.take 10 s)
+    (sep, afterDate) <- Text.uncons (Text.drop 10 s)
+    (_, hasSeconds, zone) <- if sep == 'T' || sep == ' ' then looseClock afterDate else Nothing
+    if zone `elem` ["", "Z", " UTC", "UTC"] || (hasSeconds && maybe False (isJust . knownTZ) (Text.stripPrefix " " zone))
+      then Just ()
+      else Nothing
+  strictYmd t = case Text.splitOn "-" t of
+    [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
+    _ -> Nothing
+
+-- | A TIME as JSONDECODE reads it: what TOTIME reads ('parseTimeText'), or
+-- hours, minutes and optionally seconds, each of one or two digits, with a
+-- fraction of a second (@"1:5"@), with nothing after them. A TIME followed by
+-- @Z@, an offset or the name of a zone is refused, as TOTIME refuses it and as
+-- JSONDECODE refused it on unstable before main was merged in: a TIME has no
+-- zone, and main's reader, which read the clock and dropped the zone, read
+-- @"23:30:00-05:00"@ as 23:30 in a document whose zone is Asia/Singapore
+-- (review of the sync of main, 2026-12-05). jl4-service's direct path reads
+-- those forms ('directTimeText').
+jsonTimeText :: Text -> Maybe TimeOfDay
+jsonTimeText s = parseTimeText s <|> do
+  (tod, _, rest) <- looseClock s
+  if Text.null rest then Just tod else Nothing
+
+-- | A TIME as jl4-service's direct path reads it: what 'jsonTimeText' reads,
+-- and the same clock followed by @Z@, @" UTC"@, an offset on either side of
+-- UTC (@"+08:00"@, @"-05:00"@, @"-0500"@) or the name of a zone
+-- (@" Asia/Singapore"@), the clock read as written and the zone left out,
+-- because a TIME has no zone. Main's and unstable's direct paths both read
+-- @Z@, @" UTC"@, an offset ahead of UTC and a zone's name so, to the same clock
+-- (measured on 2026-12-05 against builds of both, 32 texts, at the top level,
+-- in a record's field and on the batch route). Where they differed this reads
+-- main's value (decided by Claude 2026-12-05, pending Meng's review):
+-- unstable's dropped a fraction of a second (@"14:30:15.5"@ was 14:30:15,
+-- where its wrapper path read 14:30:15.5), and passed an offset behind UTC
+-- (@"14:30:00-05:00"@) or a leading space to the rule as text. What only
+-- unstable's read, such as @"14:30:00 CST"@, @"14:30:00+08"@ or @"2:30 PM"@,
+-- which it read as 02:30, is refused, as main refuses it.
+directTimeText :: Text -> Maybe TimeOfDay
+directTimeText s = parseTimeText s <|> do
+  (tod, _, rest) <- looseClock s
+  if rest `elem` ["", "Z", " UTC"] || isOffset rest || isZoneName rest
+    then Just tod
+    else Nothing
+ where
+  -- a negative offset was refused until review of #779, 2026-11-25
+  isOffset r = case Text.uncons r of
+    Just (sign, o) | sign == '+' || sign == '-' -> isHhMm o
+    _ -> False
+  isHhMm o = case Text.splitOn ":" o of
+    [h, m] -> twoDigits h && twoDigits m
+    [hm] -> Text.length hm == 4 && Text.all Char.isDigit hm
+    _ -> False
+  twoDigits t = Text.length t == 2 && Text.all Char.isDigit t
+  -- looked up in the list compiled into the binary, which opens no file,
+  -- because the name is input text ('knownTZ')
+  isZoneName r = case Text.uncons r of
+    Just (' ', name) -> isJust (knownTZ name)
+    _ -> False
+
+-- | A DATETIME as JSONDECODE reads it: the instant, and the zone the text
+-- names by name, with the time as written there; or why the text is refused.
+-- It reads what TODATETIME reads ('parseDatetimeZoned'), which may name a zone
+-- in brackets after the offset, and nothing else: a text with no zone
+-- (@"2026-01-31T10:30:00"@), or with a zone's name after the time
+-- (@"2026-01-31 10:30:00 Asia/Singapore"@, @"2026-01-31T10:30:00 UTC"@), is
+-- refused, as JSONDECODE refused it on unstable before main was merged in.
+-- Main reads such text, a time with no zone in UTC. Card Z1b (option B,
+-- 2026-12-04) fixes where this ends, a named zone kept and a time with no zone
+-- read in the document's TIMEZONE, and is to be built in its own pull request;
+-- until then JSONDECODE, and so @l4 batch@, read as unstable did (the interim
+-- the card sets).
+jsonDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
+jsonDatetimeRead s = case parseDatetimeZoned s of
+  Right (utc, Nothing) -> Right (utc, Nothing)
+  Right (utc, Just name) -> Right (utc, Just (name, localIn name utc))
+  Left refusal -> Left refusal
+ where
+  localIn name utc = case knownTZ name of
+    Just tz -> TZ.utcToLocalTimeTZ tz utc
+    Nothing -> Time.utcToLocalTime Time.utc utc
+
+-- | A DATETIME as jl4-service's direct path reads it: what 'jsonDatetimeRead'
+-- reads, and, for a text it refuses, the forms that path read with parsers of
+-- its own before it read inputs as JSONDECODE does (see 'jsonDateText'): a
+-- date and a time (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) followed by
+-- nothing, @Z@ or @UTC@, which is read in UTC, and one whose time has seconds
+-- and is followed by a space and the name of a zone
+-- (@"2026-01-31 10:30:00 Asia/Singapore"@, @"2026-01-31 10:30:00 EST"@),
+-- which is read as the local time in that zone. Main's JSONDECODE reads them
+-- too; until card Z1b is built, JSONDECODE here does not (see
+-- 'jsonDatetimeRead').
+--
+-- The name after a space is held to what a name in the text is held to
+-- (decided by Claude 2026-12-04, pending Meng's review, when the two readers
+-- were joined): it is looked up in the list compiled into the binary
+-- ('knownTZ'), which opens no file, because the name is input text; a
+-- time after 2037 in a zone that still changes its clocks is refused, as in
+-- 'parseDatetimeZoned'; and so is a local time the zone has twice, on the day
+-- its clocks go back, or not at all, on the day they go forward, since the
+-- text then fixes no one instant (decided by Claude 2026-12-04, pending Meng's
+-- review). #779 read such a time with @TZ.localTimeToUTCTZ@, which gives no
+-- sign: in tz 0.1.3.6 it takes the later of the two instants of a time the
+-- zone has twice, and reads a time the zone skips at the offset in force
+-- before the skip.
+--
+-- A name with no @/@ in it is read when the list has it, @EST@, @CET@ and
+-- @Singapore@ among them, as the local time there, as main and unstable both
+-- read it on this path; one the list does not have, such as @CST@, is not
+-- (decided by Claude 2026-12-05, pending Meng's review; review of the sync of
+-- main, which found those three refused here, where both read them). The
+-- sync had refused every such name but GMT, as TODATETIME refuses an
+-- abbreviation after the time ('datetimeRefusal'), because one such as CST
+-- does not fix one offset; a name the list has fixes the zone whose rules
+-- give the offset.
+directDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
+directDatetimeRead s = case jsonDatetimeRead s of
+  Right read' -> Right read'
+  Left refusal -> fromMaybe (Left refusal) loose
+ where
+  loose = do
+    day <- strictYmd (Text.take 10 s)
+    (sep, afterDate) <- Text.uncons (Text.drop 10 s)
+    if sep == 'T' || sep == ' ' then Just () else Nothing
+    (tod, hasSeconds, zone) <- looseClock afterDate
+    let written = LocalTime day tod
+    if zone `elem` ["", "Z", " UTC", "UTC"]
+      then Just (Right (Time.UTCTime day (timeOfDayToTime tod), Nothing))
+      else case Text.uncons zone of
+        Just (' ', name)
+          | hasSeconds
+          , Just tz <- knownTZ name ->
+              case TZ.localTimeToUTCFull tz written of
+                TZ.LTUNone _ _ ->
+                  Just (Left (refusedHere ("that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has.")))
+                TZ.LTUAmbiguous u1 u2 _ _ ->
+                  Just (Left (refusedHere ("that local time occurs twice in " <> name <> ", at " <> offsetText (offsetAt tz u1) <> " and "
+                                            <> offsetText (offsetAt tz u2) <> ", because the clocks go back over it, so the name alone does not fix an instant."
+                                            <> " Write the offset meant before the name, in brackets, as in 2026-07-01T23:00:00+08:00[Asia/Singapore].")))
+                TZ.LTUUnique utc _
+                  | floor (utcTimeToPOSIXSeconds utc) >= endOf2037 && zoneDataEndsEarly tz ->
+                      Just (Left (refusedHere ("the time zone data this program carries cannot be relied on after 2037 for " <> name
+                                                <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
+                                                <> " The program cannot work out local time in this zone after 2037 however the zone is given.")))
+                  | otherwise -> Just (Right (utc, Just (name, written)))
+        _ -> Nothing
+  strictYmd t = case Text.splitOn "-" t of
+    [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
+    _ -> Nothing
+  refusedHere why = "Could not parse datetime string '" <> s <> "': " <> why
+  offsetAt tz u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
+
+-- | 'directDatetimeRead', without the reason for a refusal: what jl4-service's
+-- direct path reads a DATETIME input with, and checks one by. It reads more
+-- than JSONDECODE reads a DATETIME with ('jsonDatetimeRead') until card Z1b
+-- is built. A DATE with a time after it is read by a reader of its own
+-- ('directDateText').
+jsonDatetimeText :: Text -> Maybe (UTCTime, Maybe (Text, LocalTime))
+jsonDatetimeText = either (const Nothing) Just . directDatetimeRead
+
+-- | A year of four digits, and a month and a day of one or two, separated by
+-- hyphens, that make a date.
+looseYmd :: Text -> Maybe Time.Day
+looseYmd t = case Text.splitOn "-" t of
+  [y, m, d]
+    | Text.length y == 4
+    , all (\x -> not (Text.null x) && Text.all Char.isDigit x) [y, m, d]
+    , Text.length m <= 2
+    , Text.length d <= 2 ->
+        Time.fromGregorianValid (read (Text.unpack y)) (read (Text.unpack m)) (read (Text.unpack d))
+  _ -> Nothing
+
+-- | A clock at the start of a string: hours and minutes, and optionally
+-- seconds with a fraction, each of one or two digits, separated by colons,
+-- that make a time of day; whether it had seconds; and what follows it.
+looseClock :: Text -> Maybe (TimeOfDay, Bool, Text)
+looseClock t = do
+  (h, r1) <- field t
+  r1' <- Text.stripPrefix ":" r1
+  (m, r2) <- field r1'
+  (sec, hasSeconds, rest) <- case Text.stripPrefix ":" r2 of
+    Just r2' -> do
+      (whole, r3) <- field r2'
+      case Text.stripPrefix "." r3 of
+        Just r3' | (frac, r4) <- Text.span Char.isDigit r3', not (Text.null frac) ->
+          Just (fromIntegral whole + read ("0." <> Text.unpack frac), True, r4)
+        _ -> Just (fromIntegral whole, True, r3)
+    Nothing -> Just (0, False, r2)
+  tod <- Time.makeTimeOfDayValid h m sec
+  pure (tod, hasSeconds, rest)
+ where
+  field :: Text -> Maybe (Int, Text)
+  field x = case Text.span Char.isDigit x of
+    (ds, rest) | not (Text.null ds), Text.length ds <= 2 -> Just (read (Text.unpack ds), rest)
+    _ -> Nothing
 
 -- | Format a TimeOfDay as HH:MM:SS
 formatTimeOfDay :: TimeOfDay -> Text

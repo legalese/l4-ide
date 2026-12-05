@@ -216,9 +216,7 @@
             The schema of this rule's inputs, as the service describes them to
             callers, less the keys that are only for L4's own tools. MCP and
             WebMCP spell input names without spaces (for example start year
-            becomes start-year).{#if func.isDeontic}
-              A DEONTIC rule also takes <code>startTime</code> and
-              <code>events</code>, which the service adds.{/if}
+            becomes start-year).
           </p>
           <pre class="callers-see-json">{publishedSchema}</pre>
         </details>

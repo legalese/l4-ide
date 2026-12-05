@@ -46,6 +46,7 @@ module L4.EvaluateLazy
 , datedOr
 , prettyNotes
 , defaultNotes
+, evalDirectiveResultToJsonWithFields
 , prettyAssertionOutcome
 , prettyReductionOutcome
 , prettyUndetermined
@@ -97,7 +98,7 @@ import L4.Evaluate.Ledger
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy
 import L4.Instant (TraceClock (..), dayNumberFromDay, serialToUTCTime)
-import L4.Evaluate.ValueLazyJSON () -- ToJSON instances for NF/Value/ReasonForBreach (batch --json)
+import L4.Evaluate.ValueLazyJSON (nfToJsonWithFieldNames) -- and the ToJSON instances for NF/Value/ReasonForBreach (batch --json)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Annotation
 import L4.Print
@@ -1389,6 +1390,22 @@ undeterminedJson = \ case
       [ "needs"   Aeson..= map termNeedText (toList ns)
       , "message" Aeson..= message
       ]
+
+-- | A result as its 'Aeson.ToJSON' instance writes it, except that a value's
+-- constructors are written with the names of their fields
+-- ('nfToJsonWithFieldNames'): @{"Injury": {"days off work": 3}}@, as
+-- jl4-service answers it and reads it as an input, where the instance writes
+-- @{"Injury": [3]}@. @l4 batch@ writes its results so (review of #779,
+-- 2026-11-20).
+evalDirectiveResultToJsonWithFields :: ConstructorFieldNames -> EvalDirectiveResult -> Aeson.Value
+evalDirectiveResultToJsonWithFields fields r@(MkEvalDirectiveResult _range res _trace _ledger ns _presumed _shown _dated) = case res of
+  Reduction (Reduced val) -> Aeson.object $
+    [ "result" Aeson..= nfToJsonWithFieldNames fields val
+    , "trace"  Aeson..= Aeson.Null
+    ]
+    -- the run's notes, as the 'Aeson.ToJSON' instance writes them
+    <> [ "notes" Aeson..= ns | not (null ns) ]
+  _ -> Aeson.toJSON r
 
 prettyEvalDirectiveValueWithFields :: ConstructorFieldNames -> EvalDirectiveValue -> Text
 prettyEvalDirectiveValueWithFields _fields (Assertion a)                    = prettyAssertionOutcome a

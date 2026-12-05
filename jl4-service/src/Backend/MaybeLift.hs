@@ -125,7 +125,9 @@ liftTypeText tyText0
       let elemType = Text.strip $ Text.drop 8 tyText
       in "MAYBE (LIST OF (" <> liftTypeText elemType <> "))"
   -- Other types (records, enums, custom types) - just wrap in MAYBE
-  -- The JSON decoder will handle field-level nulls
+  -- The JSON decoder will handle field-level nulls. A type of more than one
+  -- word is bracketed: @MAYBE EITHER OF STRING, NUMBER@ and @MAYBE Box OF
+  -- NUMBER@ do not parse.
   | otherwise =
       "MAYBE " <> bracketIfNeeded tyText
   where

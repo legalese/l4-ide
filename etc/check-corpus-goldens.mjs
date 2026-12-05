@@ -48,12 +48,6 @@ const ROOTS = [
   { label: "tc-fails", dir: join(examples, "not-ok", "tc"), recursive: true },
   { label: "nlg-fails", dir: join(examples, "not-ok", "nlg"), recursive: true },
   {
-    label: "export-placement",
-    dir: join(examples, "not-ok"),
-    recursive: false,
-    only: (n) => n.startsWith("export-"),
-  },
-  {
     // Only the importer is globbed; the library it imports has to sit beside it
     // (imports resolve importer-relative) and is deliberately in no glob, so it
     // ships no goldens. See jl4/tests/Main.hs's "import refusal" describe.

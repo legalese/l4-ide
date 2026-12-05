@@ -554,22 +554,40 @@ or a module-level `ASSUME` — is promoted to a parameter of that function
 and must be supplied by the caller. Names that no exported function reads stay
 internal.
 
+**Only a type with a JSON form can cross the `@export` boundary.** Every
+input (a `GIVEN`, or a referenced `ASSUME`) and the result must be a `NUMBER`,
+`BOOLEAN`, `STRING`, `DATE`, `TIME`, `DATETIME`, a `LIST OF` or `MAYBE` of
+those, or a record or enumeration of those. A `FUNCTION FROM … TO …`, an
+`EVENT`, a `DEONTIC` (a contract rule, as an input or as the result) and a type
+variable have no JSON form yet, so an `@export` of a rule with one gets a
+warning at the `@export` and is not deployed: the deployment serves the file's
+other exports without it, naming it in `refusedExports` (a deployment whose
+every export is refused fails). The warning says "`r` cannot be deployed,
+because its input `x` is a function" (or "its result", or "an EVENT", or "a
+DEONTIC, a contract rule"). `l4 check` still passes, and the rule still
+evaluates in the editor with its `#EVAL` and `#EVALTRACE`. Remove the
+`@export`, or pass the parts of an event as separate inputs and build it
+inside the rule. Function-typed ASSUMEs also stay uninterpreted at runtime
+(any call fails with a stuck "assumed term" error).
+
 **An `@export`ed rule's inputs must be values, never rules.** A request arrives
 as JSON, which carries a value and cannot carry a rule, so neither a `GIVEN`
 parameter nor an `ASSUME` the export reaches may be one. Two spellings, both
-refused at check time since 2026-09-08 (R-X4):
+caught at check time since 2026-09-08 (R-X4), in different ways (decided by
+Claude 2026-12-04, pending Meng's review):
 
-- a `FUNCTION FROM … TO …` type, on a `GIVEN` or an `ASSUME` —
-  `Function type inputs are not supported for @export`;
+- a `FUNCTION FROM … TO …` type, on a `GIVEN` or an `ASSUME` — the warning
+  above, and the rule is left out of the deployment;
 - an `ASSUME` that takes inputs on its head, ``ASSUME `is eligible` p IS A BOOLEAN``,
-  whose declared type is `BOOLEAN` — `The @export rule … reads …,
-which is assumed and takes 1 input of its own`. This one used to pass
-  `l4 check` and then fail on every request.
+  whose declared type is `BOOLEAN` — a type error,
+  `The @export rule … reads …, which is assumed and takes 1 input of its own`,
+  and the service refuses the whole bundle. This one used to pass `l4 check`
+  and then fail on every request.
 
 An `ASSUME` of **no** inputs is a value and stays publishable. The check follows
 every rule the export reaches, so hiding one behind a helper does not help. The
-typechecker and the `jl4-service` deploy both reject such bundles; `l4 export blawx` is
-the exception and compiles them, because a Blawx interview asks a person for the
+typechecker and the `jl4-service` deploy both reject the head-form spelling;
+`l4 export blawx` is the exception and compiles it, because a Blawx interview asks a person for the
 answer rather than receiving it in a request.
 
 **Only within one module, and reaching outside it is refused (2026-09-08).** An
@@ -654,7 +672,7 @@ Other useful well-known paths on a Legalese Cloud org:
 - `/openapi.json` — org-wide OpenAPI 3.0 spec
 - `/deployments?functions=full` — cached metadata for all deployments
 
-For the full service reference (CLI flags, resource limits, deontic evaluation shapes), see the `jl4-service` README bundled with the running server.
+For the full service reference (CLI flags, resource limits), see the `jl4-service` README bundled with the running server.
 
 ---
 
