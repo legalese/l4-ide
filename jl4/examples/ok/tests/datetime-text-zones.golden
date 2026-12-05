@@ -1,49 +1,49 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-datetime-text-zones.l4:33:1-70:
+datetime-text-zones.l4:30:1-70:
   assertion satisfied
-datetime-text-zones.l4:34:1-74:
+datetime-text-zones.l4:31:1-74:
   assertion satisfied
-datetime-text-zones.l4:35:1-75:
+datetime-text-zones.l4:32:1-75:
   assertion satisfied
-datetime-text-zones.l4:36:1-75:
+datetime-text-zones.l4:33:1-75:
   assertion satisfied
-datetime-text-zones.l4:37:1-76:
+datetime-text-zones.l4:34:1-76:
   assertion satisfied
-datetime-text-zones.l4:38:1-72:
+datetime-text-zones.l4:35:1-72:
   assertion satisfied
-datetime-text-zones.l4:39:1-72:
+datetime-text-zones.l4:36:1-72:
   assertion satisfied
-datetime-text-zones.l4:40:1-73:
+datetime-text-zones.l4:37:1-73:
+  assertion satisfied
+datetime-text-zones.l4:40:1-55:
+  assertion satisfied
+datetime-text-zones.l4:41:1-55:
+  assertion satisfied
+datetime-text-zones.l4:42:1-55:
   assertion satisfied
 datetime-text-zones.l4:43:1-55:
   assertion satisfied
-datetime-text-zones.l4:44:1-55:
+datetime-text-zones.l4:44:1-54:
   assertion satisfied
 datetime-text-zones.l4:45:1-55:
   assertion satisfied
-datetime-text-zones.l4:46:1-55:
+datetime-text-zones.l4:48:1-52:
   assertion satisfied
-datetime-text-zones.l4:47:1-54:
+datetime-text-zones.l4:49:1-56:
   assertion satisfied
-datetime-text-zones.l4:48:1-55:
+datetime-text-zones.l4:53:1-56:
   assertion satisfied
-datetime-text-zones.l4:51:1-52:
+datetime-text-zones.l4:54:1-56:
   assertion satisfied
-datetime-text-zones.l4:52:1-56:
+datetime-text-zones.l4:55:1-58:
   assertion satisfied
-datetime-text-zones.l4:56:1-56:
+datetime-text-zones.l4:56:1-52:
   assertion satisfied
-datetime-text-zones.l4:57:1-56:
-  assertion satisfied
-datetime-text-zones.l4:58:1-58:
-  assertion satisfied
-datetime-text-zones.l4:59:1-52:
-  assertion satisfied
-datetime-text-zones.l4:62:1-44:
+datetime-text-zones.l4:59:1-44:
   Could not parse datetime string '2026-01-31T10:30:00CST': the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time.
-datetime-text-zones.l4:63:1-41:
-  RIGHT OF (2026-01-31T10:30:00+0000)
-datetime-text-zones.l4:64:1-47:
+datetime-text-zones.l4:60:1-41:
+  Could not parse datetime string '2026-01-31T10:30:00'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00
+datetime-text-zones.l4:61:1-47:
   RIGHT OF (2026-01-31T02:30:00+0000)

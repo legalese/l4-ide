@@ -5008,14 +5008,11 @@ spec bin = do
       fromOld <- resultOf batchDatetimeYear99
       fromOld `shouldSatisfy` ("\"result\":\"0099-01-31T10:30:00Z\"" `isInfixOf`)
 
-    it "reads a fraction of a second after \"... UTC\", a time with an offset and a space and UTC after a T, and refuses an abbreviation after a space" $ do
+    it "reads a fraction of a second after \"... UTC\" and a time with an offset, and refuses an abbreviation after a space and a space before UTC after a T" $ do
       -- Rows: "2026-01-31 10:30:00.5 UTC" and "2026-01-31T18:30:00+08:00",
-      -- which are read (#1085), then "2026-01-31 10:30:00 CST", which is not,
-      -- and "2026-01-31T10:30:00 UTC". A case is read with JSONDECODE, which
-      -- since the sync of main into unstable reads a DATETIME with readers of
-      -- its own (#779): they read " UTC" after a T as UTC, where TODATETIME
-      -- refuses it (datetime-text-zones.l4), so the last row is read (decided
-      -- by Claude 2026-12-05, pending Meng's review).
+      -- which are read, then "2026-01-31 10:30:00 CST" and
+      -- "2026-01-31T10:30:00 UTC", which are not: only the word UTC after a
+      -- space, in the text that has a space and no T, is read (#1085).
       Output code sout _ <-
         runL4 bin ["batch", batchDatetimeFixture, "--inputs", batchDatetimeMore, "--continue-on-error"]
       code `shouldSatisfy` (/= ExitSuccess)
@@ -5026,9 +5023,9 @@ spec bin = do
           -- the fraction is kept, and the offset is turned into UTC
           fraction `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00.5Z\"" `isInfixOf`)
           offset   `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00Z\"" `isInfixOf`)
-          abbreviation `shouldSatisfy` ("Could not parse datetime string" `isInfixOf`)
-          abbreviation `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
-          afterT `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00Z\"" `isInfixOf`)
+          flip mapM_ [abbreviation, afterT] $ \r -> do
+            r `shouldSatisfy` ("Could not parse datetime string" `isInfixOf`)
+            r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
         _ -> expectationFailure "l4 batch did not print the four rows"
 
     it "decodes an EITHER input written as {\"LEFT\": [x]} or {\"RIGHT\": [x]}, and refuses every other JSON" $ do

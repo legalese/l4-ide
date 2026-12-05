@@ -10337,12 +10337,34 @@ jsonTimeText s = parseTimeText s <|> do
 -- | A DATETIME as JSONDECODE reads it: the instant, and the zone the text
 -- names by name, with the time as written there; or why the text is refused.
 -- It reads what TODATETIME reads ('parseDatetimeZoned'), which may name a zone
--- in brackets after the offset, and, for a text that refuses, the forms
--- jl4-service's direct path read (see 'jsonDateText'): a date and a time
--- (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) followed by nothing, @Z@
--- or @UTC@, which is read in UTC, and one whose time has seconds and is
--- followed by a space and the name of a zone
--- (@"2026-01-31 10:30:00 Asia/Singapore"@), which is read in that zone.
+-- in brackets after the offset, and nothing else: a text with no zone
+-- (@"2026-01-31T10:30:00"@), or with a zone's name after the time
+-- (@"2026-01-31 10:30:00 Asia/Singapore"@, @"2026-01-31T10:30:00 UTC"@), is
+-- refused, as JSONDECODE refused it on unstable before main was merged in.
+-- Main reads such text, a time with no zone in UTC. Card Z1b (option B,
+-- 2026-12-04) fixes where this ends, a named zone kept and a time with no zone
+-- read in the document's TIMEZONE, and is to be built in its own pull request;
+-- until then JSONDECODE, and so @l4 batch@, read as unstable did (the interim
+-- the card sets).
+jsonDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
+jsonDatetimeRead s = case parseDatetimeZoned s of
+  Right (utc, Nothing) -> Right (utc, Nothing)
+  Right (utc, Just name) -> Right (utc, Just (name, localIn name utc))
+  Left refusal -> Left refusal
+ where
+  localIn name utc = case knownTZ name of
+    Just tz -> TZ.utcToLocalTimeTZ tz utc
+    Nothing -> Time.utcToLocalTime Time.utc utc
+
+-- | A DATETIME as jl4-service's direct path reads it: what 'jsonDatetimeRead'
+-- reads, and, for a text it refuses, the forms that path read with parsers of
+-- its own before it read inputs as JSONDECODE does (see 'jsonDateText'): a
+-- date and a time (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) followed by
+-- nothing, @Z@ or @UTC@, which is read in UTC, and one whose time has seconds
+-- and is followed by a space and the name of a zone
+-- (@"2026-01-31 10:30:00 Asia/Singapore"@), which is read as the local time
+-- in that zone. Main's JSONDECODE reads them too; until card Z1b is built,
+-- JSONDECODE here does not (see 'jsonDatetimeRead').
 --
 -- The name after a space is held to what a name in the text is held to
 -- (decided by Claude 2026-12-04, pending Meng's review, when the two readers
@@ -10358,15 +10380,11 @@ jsonTimeText s = parseTimeText s <|> do
 -- sign: in tz 0.1.3.6 it takes the later of the two instants of a time the
 -- zone has twice, and reads a time the zone skips at the offset in force
 -- before the skip.
-jsonDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
-jsonDatetimeRead s = case parseDatetimeZoned s of
-  Right (utc, Nothing) -> Right (utc, Nothing)
-  Right (utc, Just name) -> Right (utc, Just (name, localIn name utc))
+directDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
+directDatetimeRead s = case jsonDatetimeRead s of
+  Right read' -> Right read'
   Left refusal -> fromMaybe (Left refusal) loose
  where
-  localIn name utc = case knownTZ name of
-    Just tz -> TZ.utcToLocalTimeTZ tz utc
-    Nothing -> Time.utcToLocalTime Time.utc utc
   loose = do
     day <- strictYmd (Text.take 10 s)
     (sep, afterDate) <- Text.uncons (Text.drop 10 s)
@@ -10400,10 +10418,12 @@ jsonDatetimeRead s = case parseDatetimeZoned s of
   refusedHere why = "Could not parse datetime string '" <> s <> "': " <> why
   offsetAt tz u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
 
--- | 'jsonDatetimeRead', without the reason for a refusal: what jl4-service's
--- direct path reads a DATETIME input with, and checks one by.
+-- | 'directDatetimeRead', without the reason for a refusal: what jl4-service's
+-- direct path reads a DATETIME input with, and checks one by, and what a DATE
+-- may be written as ('jsonDateText'). It reads more than JSONDECODE reads a
+-- DATETIME with ('jsonDatetimeRead') until card Z1b is built.
 jsonDatetimeText :: Text -> Maybe (UTCTime, Maybe (Text, LocalTime))
-jsonDatetimeText = either (const Nothing) Just . jsonDatetimeRead
+jsonDatetimeText = either (const Nothing) Just . directDatetimeRead
 
 -- | A year of four digits, and a month and a day of one or two, separated by
 -- hyphens, that make a date.

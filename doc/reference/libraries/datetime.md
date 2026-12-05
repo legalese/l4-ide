@@ -39,8 +39,7 @@ The number forms take the day before the month, as in `Datetime 15 6 2024 10 30 
 
 ## The text a DATETIME is read from
 
-`Datetime` text and `TODATETIME` read the same text: a date, then `T` or a space, then the time, then the zone.
-`JSONDECODE` of a DATETIME reads all of it and more, among them a time with no zone after it, read in UTC, and a time with seconds followed by a zone's name, such as `Asia/Singapore` ([JSONDECODE](../builtins/http-json.md)); this section is about the first two.
+`Datetime` text, `TODATETIME` and `JSONDECODE` of a DATETIME all read the same text: a date, then `T` or a space, then the time, then the zone.
 The zone is one of these:
 
 - `Z`, as in `"2026-01-31T10:30:00Z"`.

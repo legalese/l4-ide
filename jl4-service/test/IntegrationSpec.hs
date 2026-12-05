@@ -6153,8 +6153,20 @@ spec = describe "integration" do
           call baseUrl mgr "day of" (given extra "d" (str "2026-01-31T10:30:00Z")) >>= (`shouldCarry` Answers (str "2026-01-31"))
           let held t w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str t, "w" Aeson..= str w]
           call baseUrl mgr "held time" (given extra "h" (held "10:30:00Z" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "10:30:00"))
-          forM_ ["2026-01-31 10:30:00 UTC", "2026-01-31 10:30", "2026-01-31T10:30:00", "2026-01-31 18:30:00 Asia/Singapore"] \w ->
-            call baseUrl mgr "held when" (given extra "h" (held "10:30" w)) >>= (`shouldCarry` Answers (str "2026-01-31 10:30:00 UTC"))
+          call baseUrl mgr "held when" (given extra "h" (held "10:30" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "2026-01-31 10:30:00 UTC"))
+      -- A DATETIME with no zone, or with the name of a zone after a space, is
+      -- read by the direct path, as main reads it; JSONDECODE, which
+      -- the wrapper path reads a field with, refuses it, as it did on unstable,
+      -- until card Z1b (option B, 2026-12-04) is built: the interim the card
+      -- sets for the sync of main into unstable.
+      it "reads a DATETIME with no zone, or a zone's name after a space, on the direct path only, until card Z1b" \(baseUrl, mgr) -> do
+        let held w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30", "w" Aeson..= str w]
+            forms = ["2026-01-31 10:30", "2026-01-31T10:30:00", "2026-01-31 18:30:00 Asia/Singapore"]
+        forM_ forms \w ->
+          call baseUrl mgr "held when" (given [] "h" (held w)) >>= (`shouldCarry` Answers (str "2026-01-31 10:30:00 UTC"))
+        forM_ forms \w ->
+          call baseUrl mgr "held when" (given wrapped "h" (held w))
+            >>= (`shouldCarry` Refuses ("Could not parse datetime string '" <> w <> "'"))
       -- A TIME followed by an offset is the clock as written, whichever side
       -- of UTC the offset is, as http-json.md says; a DATETIME followed by
       -- one is the instant it names (review of #779, 2026-11-25, which found
