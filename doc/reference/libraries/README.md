@@ -21,6 +21,7 @@ Functions built into the language, such as `TOSTRING`, `CONCAT` or `FETCH`, need
 - [timezone](timezone.md): constants such as `SGT` and `EST` for IANA time zone names.
 - [periods](../regulative/periods.md): `days`, `weeks`, `months` and `years`, or `day`, `week`, `month` and `year`, and `` `calendar days` `` for `days`, calendar periods for a deadline (`WITHIN 2 months`), counted on a trace that starts at a date.
 - [excel-date](excel-date.md): Excel date serials and `DATEDIF`, `DAYS360`, `YEARFRAC`, `EDATE`, `EOMONTH`, `WORKDAY` and `NETWORKDAYS`.
+- [calendar](calendar.md): business days, public-holiday lists, and the conventions that move a deadline off a weekend or holiday. A draft; the names were ruled on 24 October 2026.
 
 ### Money and finance
 

@@ -1,0 +1,141 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+calendar-rollover.l4:80:1-50:
+  assertion satisfied
+calendar-rollover.l4:95:1-97:38:
+  FULFILLED
+calendar-rollover.l4:100:1-102:38:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay
+    at
+      740287
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740286
+calendar-rollover.l4:105:1-107:38:
+  FULFILLED
+calendar-rollover.l4:110:1-112:38:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay
+    at
+      740288
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740287
+calendar-rollover.l4:126:1-128:55:
+  FULFILLED
+calendar-rollover.l4:131:1-133:26:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740290
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST serve d PROVIDED (`is a business day` OF `weekdays only`, d)
+    before their deadline, which was at
+      740289
+calendar-rollover.l4:139:1-141:55:
+  DEONTIC BREACHED:
+    party
+      Landlord
+    who did action
+      serve OF 740286
+    at
+      740286
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST serve d PROVIDED (`is a business day` OF `weekdays only`, d)
+    before their deadline, which was at
+      740284
+calendar-rollover.l4:155:1-157:55:
+  FULFILLED
+calendar-rollover.l4:164:1-165:56:
+  FULFILLED
+calendar-rollover.l4:177:1-179:27:
+  FULFILLED
+calendar-rollover.l4:181:1-182:57:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      deliver OF 740284
+    at
+      740284
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST NOT deliver d PROVIDED (NOT (`is a business day` OF `weekdays only`, d))
+    before their deadline, which was at
+      740284
+calendar-rollover.l4:202:1-204:53:
+  FULFILLED
+calendar-rollover.l4:207:1-209:27:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740300
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST lodge d PROVIDED (NOT (`is one of the public holidays` OF holidays, d))
+    before their deadline, which was at
+      740293
+calendar-rollover.l4:212:1-213:53:
+  FULFILLED
+calendar-rollover.l4:216:1-217:55:
+  FULFILLED
+calendar-rollover.l4:232:1-234:38:
+  FULFILLED
+calendar-rollover.l4:237:1-239:38:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay
+    at
+      740287
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740286
+calendar-rollover.l4:254:1-256:43:
+  FULFILLED
+calendar-rollover.l4:258:1-260:43:
+  DEONTIC BREACHED:
+    party
+      Landlord
+    who did action
+      reply
+    at
+      740290
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST reply
+    before their deadline, which was at
+      740289
+calendar-rollover.l4:263:1-265:43:
+  FULFILLED

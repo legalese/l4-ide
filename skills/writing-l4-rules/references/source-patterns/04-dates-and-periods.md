@@ -767,48 +767,55 @@ almost always means "not a Saturday, not a Sunday, and not a public holiday **in
 and the named place is somewhere else in the instrument — a definitions section, a governing-law
 clause, or an assumption nobody wrote down.
 
-**Write** it with the weekend test `daydate` gives you and a holiday list you supply and date
-yourself. There is no holiday calendar in the library, and no import will produce one. The
-`periods` library does not help: its words count calendar days, and none of them is a business day.
+**Write** it with the `calendar` library, which has the calendar functions over `DATE`
+(`weekdays only`, `weekdays except`, `is a business day`, `next business day on or after`,
+`previous business day on or before`, `modified following business day`, `add business days`,
+`business days between`; page: `doc/reference/libraries/calendar.md`).
+A calendar is a function from a `DATE` to `BOOLEAN`, `TRUE` meaning a business day, and
+`weekdays except` takes a `LIST OF DATE` of holidays.
+The library ships no jurisdiction's holidays: those are data with their own source, which your
+encoding supplies and dates.
+Shared holiday tables live in `legalese/commons`, one module per jurisdiction at `subjects/<jurisdiction>/_jurisdiction/library/`: on 6 December 2026, `uk-holidays.l4` and `sg-holidays.l4`, each marked as a draft that a lawyer has not read.
+An encoding copies the module beside itself and records the original's path and `sha256`; a deployment ships its copy in the bundle.
+`calendar` is a draft library: an `l4` built before it landed has no `IMPORT calendar`.
+The `periods` library does not help here: its words count calendar days, and none of them is a
+business day.
 
 ```l4
--- "within five business days". `daydate` knows Saturdays and Sundays; it knows
--- no public holidays, so the holiday calendar is data you supply and date.
+IMPORT prelude
+IMPORT daydate
+IMPORT calendar
+
+-- "within five business days". `calendar` knows Saturdays and Sundays and takes
+-- the public holidays as a list of dates. It ships no jurisdiction's holidays:
+-- that list is data you supply, and date.
 @ref 17 CFR 227.203(b)(3) — "within five business days from the date on which the issuer becomes eligible"
 `the public holidays for 2026` MEANS
     LIST (YMD 2026 1 1), (YMD 2026 4 3), (YMD 2026 12 25)
 
-GIVEN d IS A DATE
-GIVETH A BOOLEAN
-`is a business day` MEANS
-        `is weekday` d
-    AND NOT (elem d `the public holidays for 2026`)
-
-GIVEN n IS A NUMBER
-      d IS A DATE
-GIVETH A DATE
-`the day` n `business days after` d MEANS
-    IF   n AT MOST 0
-    THEN d
-    ELSE IF   `is a business day` next
-         THEN `the day` (n MINUS 1) `business days after` next
-         ELSE `the day` n           `business days after` next
-    WHERE
-        next MEANS Date (Day d PLUS 1)
+`the business days for 2026` MEANS
+    `weekdays except` `the public holidays for 2026`
 
 -- Thursday 2026-12-24; Friday the 25th is a holiday, the 26th and 27th a weekend.
-#EVAL `the day` 3 `business days after` (YMD 2026 12 24)
-#ASSERT NOT `is a business day` (YMD 2026 12 25)
-#ASSERT     `is a business day` (YMD 2026 12 24)
+#EVAL `add business days` `the business days for 2026` 3 (YMD 2026 12 24)
+#ASSERT NOT `is a business day` `the business days for 2026` (YMD 2026 12 25)
+#ASSERT     `is a business day` `the business days for 2026` (YMD 2026 12 24)
 ```
 
 ```text
 DATE OF 30, 12, 2026
 ```
 
-_(Probe `q16-business-day.l4`, exit 0, no errors. `is weekday` and `is weekend` come from
-`daydate`; the parameters of a mixfix definition must appear in the order of its `GIVEN`, which is
-why `n` is declared before `d`.)_
+_(Checked with `l4 run` on a copy of this block: on 2 December 2026 against the draft of the
+`calendar` library of that day, and on 5 December 2026 with this tree's `jl4-core/libraries` folder as
+`JL4_LIBRARY_PATH`. Both times exit 0, the `#EVAL` gives `DATE OF 30, 12, 2026`, and both
+assertions are satisfied.)_
+
+To anchor a `WITHIN … OF` on a rolled day, give it the date: a date anchor is lowered to its
+serial on a trace stamped in date serials, and is refused with an error on a trace that starts
+`AT 0`. Where the day is already a number on the trace's clock, such as `THE JOIN`, the library's
+day-number forms take a number and give a number back: see "Day numbers" in
+`doc/reference/libraries/calendar.md`.
 
 **Say which jurisdiction's holidays the list is, and which years it covers.** A holiday list is a
 dated fact like any other, and a list that runs out is a rule that starts answering as though every
@@ -997,5 +1004,5 @@ raises no diagnostic at all: it rolls 2027 days into month 4 of year 1 and answe
 (probe `r4c-transposed-date.l4`, exit 0, no errors). Prefer `YMD` for every literal.
 
 **See** [4.9](#e4-9) for the clamping and rolling difference the table only names,
-[4.10](#e4-10) for the holiday calendar no library ships, and [gotchas.md](../gotchas.md),
+[4.10](#e4-10) for business days and holiday lists with the `calendar` library, and [gotchas.md](../gotchas.md),
 "The `daydate` month-subtraction footgun".
