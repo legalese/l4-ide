@@ -21,9 +21,10 @@ module CliTest.Prove (spec, fixtures) where
 
 import Control.Monad (forM_)
 import Data.List (isInfixOf, isPrefixOf, sort)
+import Data.Maybe (fromMaybe)
 import System.Directory
   ( createDirectory, doesFileExist, findExecutable, getPermissions, listDirectory
-  , setOwnerExecutable, setPermissions )
+  , makeAbsolute, setOwnerExecutable, setPermissions )
 import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -164,8 +165,10 @@ stubUnsat = Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN
 --
 -- The body gets DIR and the child's environment, in which @PATH@ is the stubs'
 -- directory ALONE and @Z3_EXE@ and @CVC5_EXE@ are unset: no solver installed
--- on this machine can answer in a stub's place. A stub runs only @/bin/cat@
--- and @/bin/sleep@, by absolute path, for the same reason.
+-- on this machine can answer in a stub's place. So a stub runs @cat@ and
+-- @sleep@, the only tools it needs, by absolute path: the one each has on this
+-- test process's own @PATH@ when the stub is written (NixOS has no @/bin/cat@),
+-- or @/bin/cat@ and @/bin/sleep@ where that @PATH@ has none.
 withStubSolvers :: [(String, StubReply)] -> (FilePath -> [(String, String)] -> IO ()) -> IO ()
 withStubSolvers stubs body
   | Info.os == "mingw32" = pendingWith "the stub solvers are POSIX shell scripts"
@@ -178,32 +181,41 @@ withStubSolvers stubs body
 
 writeStub :: FilePath -> FilePath -> String -> StubReply -> IO ()
 writeStub dir path name reply = do
+  cat <- hostTool "cat"
+  sleep <- hostTool "sleep"
   let record ext = "'" <> (dir </> name) <> ext <> "'"
+      replyLines = \case
+        Says out code -> [cat <> " <<'L4_STUB_END'", out, "L4_STUB_END", "exit " <> show code]
+        SaysOnStderr err code -> [cat <> " >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
+        SaysBoth out err code ->
+          [cat <> " <<'L4_STUB_END'", out, "L4_STUB_END", cat <> " >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
+        Hangs -> ["exec " <> sleep <> " 60"]
+        ByPosition cases fallback ->
+          ["case \"$script\" in"]
+          <> concat [ ("  *'" <> pat <> "'*)") : replyLines r <> ["  ;;"] | (pat, r) <- cases ]
+          <> ["  *)"] <> replyLines fallback <> ["  ;;", "esac"]
   writeFile path $ unlines $
     [ "#!/bin/sh"
     , "if [ \"$1\" = \"--version\" ]; then echo started >> " <> record ".version"
         <> "; echo 'stub-" <> name <> " version 0'; exit 0; fi"
     , "printf '%s\\n' \"$*\" > " <> record ".args"
     , "last=; for a in \"$@\"; do last=$a; done"
-    , "if [ -n \"$last\" ] && [ -f \"$last\" ]; then /bin/cat \"$last\" > " <> record ".in"
-        <> "; else /bin/cat > " <> record ".in" <> "; fi"
-    , "/bin/cat " <> record ".in" <> " >> " <> record ".all"
-    , "script=$(/bin/cat " <> record ".in" <> ")"
+    , "if [ -n \"$last\" ] && [ -f \"$last\" ]; then " <> cat <> " \"$last\" > " <> record ".in"
+        <> "; else " <> cat <> " > " <> record ".in" <> "; fi"
+    , cat <> " " <> record ".in" <> " >> " <> record ".all"
+    , "script=$(" <> cat <> " " <> record ".in" <> ")"
     ]
     <> replyLines reply
   p <- getPermissions path
   setPermissions path (setOwnerExecutable True p)
- where
-  replyLines = \case
-    Says out code -> ["/bin/cat <<'L4_STUB_END'", out, "L4_STUB_END", "exit " <> show code]
-    SaysOnStderr err code -> ["/bin/cat >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
-    SaysBoth out err code ->
-      ["/bin/cat <<'L4_STUB_END'", out, "L4_STUB_END", "/bin/cat >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
-    Hangs -> ["exec /bin/sleep 60"]
-    ByPosition cases fallback ->
-      ["case \"$script\" in"]
-      <> concat [ ("  *'" <> pat <> "'*)") : replyLines r <> ["  ;;"] | (pat, r) <- cases ]
-      <> ["  *)"] <> replyLines fallback <> ["  ;;", "esac"]
+
+-- | The absolute path of a tool a stub runs, quoted for the shell: where it is
+-- on this test process's @PATH@ (made absolute, since a @PATH@ entry may be
+-- relative), or under @/bin@ where it is not found.
+hostTool :: String -> IO String
+hostTool tool = do
+  found <- traverse makeAbsolute =<< findExecutable tool
+  pure ("'" <> fromMaybe ("/bin/" <> tool) found <> "'")
 
 -- | Was this stub asked about an obligation?
 wasAsked :: FilePath -> String -> IO Bool
