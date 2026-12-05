@@ -4860,22 +4860,56 @@ spec bin = do
       batchAnswer bin contexts row "let in if" `shouldReturn` Number 1
 
   -- A chain of obligations joined by RAND or ROR is a group of operands that
-  -- each break lines. The module has to survive the print and the check again;
-  -- `t` answers 3 for x = 2 and b true, whatever the obligations are.
-  describe "l4 batch keeps a chain of obligations" $
-    it "re-prints RAND and ROR chains of obligations as source that checks" $
-      batchAnswer bin (fixtureDir </> "batch-obligation-chain.l4") (fixtureDir </> "batch-obligation-chain.json") "t"
-        `shouldReturn` Number 3
+  -- each break lines. Each export runs one chain against the same ten lists of
+  -- events, one answer for each: TRUE when they fulfil the chain. The first
+  -- list has both parties act in time; each of the others gets one party, one
+  -- amount or one deadline wrong, so a re-print that changed any of them, or
+  -- swapped RAND and ROR, changes an answer. The expected answers are the
+  -- fixture's own #EVAL lines under `l4 run`, for lim = 10.
+  describe "l4 batch keeps a chain of obligations" $ do
+    let chain = fixtureDir </> "batch-obligation-chain.l4"
+        row   = fixtureDir </> "batch-obligation-chain.json"
+    it "keeps a RAND of two obligations" $
+      batchAnswer bin chain row "both met"
+        `shouldReturn` toJSON [True, False, False, False, False, False, False, False, False, False]
+    it "keeps a ROR of two obligations" $
+      batchAnswer bin chain row "either met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, False, False, False, False]
+    it "keeps a RAND of three operands" $
+      batchAnswer bin chain row "all three met"
+        `shouldReturn` toJSON [True, False, False, False, False, False, False, False, False, False]
 
   -- An obligation that is nested in another's HENCE or LEST, or is the arm of a
   -- BRANCH, is not the first thing on its line, and the parser reads its parts
-  -- from the column of its own PARTY. The module has to survive the print and
-  -- the check again; `t` answers 3 for x = 2 and b true, whatever the
-  -- obligations are.
-  describe "l4 batch keeps an obligation nested in another" $
-    it "re-prints nested obligations as source that checks" $
-      batchAnswer bin (fixtureDir </> "batch-obligation-nested.l4") (fixtureDir </> "batch-obligation-nested.json") "t"
-        `shouldReturn` Number 3
+  -- from the column of its own PARTY. Each export runs one rule against the
+  -- same ten lists of events, so a nested obligation that the re-print moved
+  -- to another HENCE or LEST, or whose amount or deadline it changed, changes
+  -- an answer. The expected answers are the fixture's own #EVAL lines under
+  -- `l4 run`, for lim = 10 and, where a BRANCH takes its OTHERWISE, low = 2.
+  describe "l4 batch keeps an obligation nested in another" $ do
+    let nested = fixtureDir </> "batch-obligation-nested.l4"
+        row    = fixtureDir </> "batch-obligation-nested.json"
+    it "keeps an obligation in a HENCE" $
+      batchAnswer bin nested row "hence met"
+        `shouldReturn` toJSON [True, False, False, False, True, True, False, False, False, False]
+    it "keeps an obligation in a LEST" $
+      batchAnswer bin nested row "lest met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, True, False, False, False]
+    it "keeps an obligation in a HENCE that is itself in a HENCE" $
+      batchAnswer bin nested row "two deep met"
+        `shouldReturn` toJSON [False, False, False, False, True, False, False, False, False, False]
+    it "keeps an obligation that is the arm of a BRANCH" $
+      batchAnswer bin nested row "branch met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, False, False, False, False]
+    it "keeps the OTHERWISE of that BRANCH" $
+      batchAnswer bin nested row "branch otherwise met"
+        `shouldReturn` toJSON (replicate 10 True)
+    it "keeps a BRANCH in the condition of an obligation in a HENCE" $
+      batchAnswer bin nested row "hence with a branch met"
+        `shouldReturn` toJSON [True, False, False, False, True, True, False, False, False, False]
+    it "keeps the OTHERWISE of that BRANCH" $
+      batchAnswer bin nested row "hence with a branch otherwise met"
+        `shouldReturn` toJSON [False, False, True, False, False, False, False, False, False, False]
 
   -- `l4 batch` prints the checked module back and checks it again beside a
   -- generated record with a field for each input. An annotation that names an

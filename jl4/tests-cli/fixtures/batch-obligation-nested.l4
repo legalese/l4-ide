@@ -1,11 +1,14 @@
--- `l4 batch` re-prints the module and checks the printed text again, so an
--- obligation that is nested inside another's HENCE or LEST, or is the arm of a
--- BRANCH, has to print as source that parses. The parser reads each part of an
--- obligation from the column of its own PARTY, so the lines of a nested one have
--- to sit under it, and not at the column the enclosing obligation's lines use.
--- `t` is trivial: the point is that the module still re-parses and re-checks,
--- since `l4 batch` refuses to run a module whose printed text does not. The
--- rules do not run.
+-- `l4 batch` re-prints the module and runs the printed text, so an obligation
+-- that is nested inside another's HENCE or LEST, or is the arm of a BRANCH, has
+-- to print as source that parses and means the same. The parser reads each part
+-- of an obligation from the column of its own PARTY, so the lines of a nested
+-- one have to sit under it, and not at the column the enclosing obligation's
+-- lines use.
+-- Each export runs one rule against the lists of events in `outcomes`, so a
+-- nested obligation that moved to another HENCE or LEST, or lost its amount or
+-- its deadline, changes its answer. The expected answers are those of the
+-- #EVAL lines at the end, which `l4 run` gives for lim = 10 and low = 2; at
+-- low, both BRANCHes take their OTHERWISE.
 
 DECLARE Who IS ONE OF Seller, Buyer
 DECLARE Act IS ONE OF
@@ -73,9 +76,80 @@ GIVETH DEONTIC Who Act
                           OTHERWISE n EQUALS 0
     WITHIN 5
 
-@export default A rule that does not mention the obligations
-GIVEN x IS A NUMBER
-      b IS A BOOLEAN
-GIVETH A NUMBER
-DECIDE t x b IS
-  IF b THEN x PLUS 1 ELSE x
+-- TRUE when the events fulfil the contract, run from time 0.
+GIVEN contract IS A DEONTIC Who Act
+      events IS A LIST OF EVENT Who Act
+GIVETH A BOOLEAN
+`is fulfilled by` contract events MEANS
+  CONSIDER EVALTRACE contract 0 events
+  WHEN FULFILLED THEN TRUE
+  OTHERWISE FALSE
+
+-- One answer for each list of events below, in order.
+GIVEN contract IS A DEONTIC Who Act
+      lim IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`outcomes` contract lim MEANS
+  LIST -- the seller delivers, then the buyer pays in time
+       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay lim) 3, WAITUNTIL 20)
+     , -- the seller delivers, then the buyer pays too little
+       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay (lim MINUS 1)) 3, WAITUNTIL 20)
+     , -- the seller delivers, then the buyer pays nothing
+       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay 0) 3, WAITUNTIL 20)
+     , -- the seller delivers, then the buyer pays after its deadline, which runs from the delivery
+       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay lim) 7, WAITUNTIL 20)
+     , -- the seller delivers, the buyer pays, and the seller delivers again in time
+       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay lim) 3, EVENT Seller deliver 5, WAITUNTIL 20)
+     , -- the seller delivers, the buyer pays, and the seller delivers again too late
+       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay lim) 3, EVENT Seller deliver 12, WAITUNTIL 20)
+     , -- the seller misses its deadline, then the buyer pays in time
+       `is fulfilled by` contract (LIST WAITUNTIL 4, EVENT Buyer (pay lim) 6, WAITUNTIL 20)
+     , -- the seller misses its deadline, then the buyer pays too little
+       `is fulfilled by` contract (LIST WAITUNTIL 4, EVENT Buyer (pay (lim MINUS 1)) 6, WAITUNTIL 20)
+     , -- the seller misses its deadline, then the buyer pays too late
+       `is fulfilled by` contract (LIST WAITUNTIL 4, EVENT Buyer (pay lim) 12, WAITUNTIL 20)
+     , -- nobody acts
+       `is fulfilled by` contract (LIST WAITUNTIL 20)
+
+@export default Whether the obligation with another in its HENCE is met, for each list of events
+GIVEN lim IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`hence met` lim MEANS `outcomes` (`in a hence` lim) lim
+
+@export Whether the obligation with another in its LEST is met, for each list of events
+GIVEN lim IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`lest met` lim MEANS `outcomes` (`in a lest` lim) lim
+
+@export Whether the obligations nested two deep are met, for each list of events
+GIVEN lim IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`two deep met` lim MEANS `outcomes` (`two deep` lim) lim
+
+@export Whether the obligation in a BRANCH is met, for each list of events
+GIVEN lim IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`branch met` lim MEANS `outcomes` (`in a branch` lim) lim
+
+@export Whether the obligation in a BRANCH is met, for each list of events, at a limit that takes the OTHERWISE
+GIVEN low IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`branch otherwise met` low MEANS `outcomes` (`in a branch` low) low
+
+@export Whether the obligation with a BRANCH in its HENCE is met, for each list of events
+GIVEN lim IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`hence with a branch met` lim MEANS `outcomes` (`in a hence with a branch` lim) lim
+
+@export Whether the obligation with a BRANCH in its HENCE is met, for each list of events, at a limit that takes the OTHERWISE
+GIVEN low IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`hence with a branch otherwise met` low MEANS `outcomes` (`in a hence with a branch` low) low
+
+#EVAL `hence met` 10
+#EVAL `lest met` 10
+#EVAL `two deep met` 10
+#EVAL `branch met` 10
+#EVAL `branch otherwise met` 2
+#EVAL `hence with a branch met` 10
+#EVAL `hence with a branch otherwise met` 2

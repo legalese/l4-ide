@@ -1,10 +1,12 @@
--- `l4 batch` re-prints the module and checks the printed text again, so a chain
--- of obligations joined by RAND or ROR has to print as source that parses. Each
--- operand is an obligation on several lines; a group, which the connective
--- opens, flattens a plain line break to nothing, and the later lines of an
--- operand have to sit under its own PARTY. `t` is trivial: the point is that
--- the module still re-parses and re-checks, since `l4 batch` refuses to run a
--- module whose printed text does not. The rules do not run.
+-- `l4 batch` re-prints the module and runs the printed text, so a chain of
+-- obligations joined by RAND or ROR has to print as source that parses and
+-- means the same. Each operand is an obligation on several lines; a group,
+-- which the connective opens, flattens a plain line break to nothing, and the
+-- later lines of an operand have to sit under its own PARTY.
+-- Each export runs one chain against the lists of events in `outcomes`, so an
+-- operand that lost its party, its amount or its deadline, or a RAND printed
+-- as a ROR, changes its answer. The expected answers are those of the #EVAL
+-- lines at the end, which `l4 run` gives for lim = 10.
 
 DECLARE Who IS ONE OF Seller, Buyer
 DECLARE Act IS ONE OF
@@ -46,9 +48,57 @@ GIVETH DEONTIC Who Act
   RAND
   FULFILLED
 
-@export default A rule that does not mention the obligations
-GIVEN x IS A NUMBER
-      b IS A BOOLEAN
-GIVETH A NUMBER
-DECIDE t x b IS
-  IF b THEN x PLUS 1 ELSE x
+-- TRUE when the events fulfil the contract, run from time 0.
+GIVEN contract IS A DEONTIC Who Act
+      events IS A LIST OF EVENT Who Act
+GIVETH A BOOLEAN
+`is fulfilled by` contract events MEANS
+  CONSIDER EVALTRACE contract 0 events
+  WHEN FULFILLED THEN TRUE
+  OTHERWISE FALSE
+
+-- One answer for each list of events below, in order. Each list after the
+-- first gets one part of an obligation wrong, or leaves one obligation out.
+GIVEN contract IS A DEONTIC Who Act
+      lim IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`outcomes` contract lim MEANS
+  LIST -- both act in time
+       `is fulfilled by` contract (LIST EVENT Buyer (pay lim) 1, EVENT Seller deliver 2, WAITUNTIL 10)
+     , -- only the seller acts
+       `is fulfilled by` contract (LIST EVENT Seller deliver 2, WAITUNTIL 10)
+     , -- only the buyer acts
+       `is fulfilled by` contract (LIST EVENT Buyer (pay lim) 1, WAITUNTIL 10)
+     , -- both act in time, but the buyer pays too little
+       `is fulfilled by` contract (LIST EVENT Buyer (pay (lim MINUS 1)) 1, EVENT Seller deliver 2, WAITUNTIL 10)
+     , -- both act, but the buyer pays after its deadline
+       `is fulfilled by` contract (LIST EVENT Seller deliver 2, EVENT Buyer (pay lim) 6, WAITUNTIL 10)
+     , -- both act, but the seller delivers after its deadline
+       `is fulfilled by` contract (LIST EVENT Buyer (pay lim) 1, EVENT Seller deliver 4, WAITUNTIL 10)
+     , -- only the buyer acts, and pays too little
+       `is fulfilled by` contract (LIST EVENT Buyer (pay (lim MINUS 1)) 1, WAITUNTIL 10)
+     , -- only the buyer acts, after its deadline
+       `is fulfilled by` contract (LIST EVENT Buyer (pay lim) 6, WAITUNTIL 10)
+     , -- only the seller acts, after its deadline
+       `is fulfilled by` contract (LIST EVENT Seller deliver 4, WAITUNTIL 10)
+     , -- nobody acts
+       `is fulfilled by` contract (LIST WAITUNTIL 10)
+
+@export default Whether both obligations are met, for each list of events
+GIVEN lim IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`both met` lim MEANS `outcomes` (`both obligations` lim) lim
+
+@export Whether either obligation is met, for each list of events
+GIVEN lim IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`either met` lim MEANS `outcomes` (`either obligation` lim) lim
+
+@export Whether both obligations and the third are met, for each list of events
+GIVEN lim IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`all three met` lim MEANS `outcomes` (`both obligations and a third` lim) lim
+
+#EVAL `both met` 10
+#EVAL `either met` 10
+#EVAL `all three met` 10
