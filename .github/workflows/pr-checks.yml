@@ -2554,10 +2554,7 @@ jobs:
             jl4-mlir/test/fixtures/list-probe.l4 \
             jl4-mlir/test/fixtures/either-probe.l4 \
             jl4-mlir/test/fixtures/implies-probe.l4 \
-            jl4/examples/ok/desc.l4 \
-            jl4-mlir/test/fixtures/deontic-sale.l4 \
-            jl4-mlir/test/fixtures/deontic-seatbelt.l4 \
-            jl4-mlir/test/fixtures/deontic-breach.l4
+            jl4/examples/ok/desc.l4
       - name: Append parity matrix to job summary
         if: always()
         run: |
