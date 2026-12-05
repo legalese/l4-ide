@@ -30,11 +30,11 @@ etc/dmn-check/run.sh --corpus [ROOT ...]        # ROOT defaults to this checkout
 etc/dmn-check/selftest.sh                       # does the harness still do what this page says?
 ```
 
-`--corpus` exports every `.l4` file under the roots with `l4 export dmn`, except any below a directory named `not-ok` (negative fixtures, written to be refused) and any `*.evaldiff.l4` (scratch files, CLAUDE.md section 3.2.1).
+`--corpus` exports every `.l4` file under the roots with `l4 export dmn`, except any below a directory named `not-ok` (negative fixtures, written to be refused) and any `*.evaldiff.l4` (scratch files, AGENTS.md section 3.2.1).
 It keeps the files for which that exits 0 and writes a non-empty file containing `<definitions`, and checks those.
 A `tests` directory is swept: `jl4/examples/legal/tests/imaginary-alcohol-act.l4` is a corpus file that exports, and an earlier version of the sweep skipped it.
 With no root, the root is `jl4/examples` of the checkout `run.sh` lives in.
-Put your own build's `l4` first on `PATH` or set `DMN_CHECK_L4`: an `l4` older than the corpus misreads newer syntax (CLAUDE.md section 3.1).
+Put your own build's `l4` first on `PATH` or set `DMN_CHECK_L4`: an `l4` older than the corpus misreads newer syntax (AGENTS.md section 3.1).
 The banner names the JDK that ran.
 The corpus run writes into `$DMN_CHECK_WORKDIR/corpus`: the exported DMN and the exporter's fidelity report beside each, `export-status.tsv`, `report.txt` and `findings.tsv`.
 `summarise.sh` regroups `findings.tsv` into the table of kinds.

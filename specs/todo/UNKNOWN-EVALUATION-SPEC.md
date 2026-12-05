@@ -229,7 +229,7 @@ The proposal is to give constitutive `AND`/`OR`/`NOT`/`IMPLIES` the same structu
 ### 3.6 The four-cell input model (`RUNTIME-INPUT-STATE-SPEC.md`)
 
 `WithDefault a = Either (Maybe a) (Maybe a)`: `Left Nothing` not asked and no default; `Left (Just v)` not asked, `TYPICALLY v`; `Right Nothing` asked, "I don't know"; `Right (Just v)` asked and answered (`RUNTIME-INPUT-STATE-SPEC.md:62-72`).
-Its status header still reads "BLOCKED (December 2025) — depends on TYPICALLY"; `TYPICALLY` has since landed for section `GIVEN`s, so the header is stale.
+Its status header once read "BLOCKED (December 2025) — depends on TYPICALLY"; it now says superseded (2026-10-09) and that the model is kept as the interview layer's reference.
 The ladder adopted the model as a provenance axis (DESIGN §22) and keeps `Left` as its own map, `ViewSpec.defaults`, beneath `valuation`, with `respectDefaults` to withdraw presumptions (`ViewSpec.defaults` and `ViewSpec.respectDefaults` in `ts-shared/ladder-core/src/types.ts`).
 
 ### 3.7 The ladder's seam constrains the algebra (DESIGN §25f)
@@ -861,6 +861,13 @@ A traced stop at its own number carries the usual one (`ClosureApplications`' th
 Measured on a runaway `#EVALTRACE` before: under `l4 run` 978 MB at `--max-steps 100000` and 7.0 GB at 1,000,000, so at the 10,000,000 default it ran out of memory first.
 After, with no flags: `l4 run` and `l4 trace` stop it at 100,000 in 1.5 s with 974 MB and 978 MB, and a `:traceascii` line in 3.2 s with 918 MB; with `--max-steps 1000`, at 1,000 with 64 MB and the usual message.
 No `#EVALTRACE` in the corpus, the docs or the CLI fixtures (15 files, each under `l4 run` and `l4 trace`) is stopped by it.
+**AMENDED 2026-12-02**, decided by Claude 2026-12-02, pending Meng's review, in the carry of legalese/l4-ide#745, where card LED (`specs/done/STATE-AS-LEDGER-SPEC.md`, under M4) gives each ledger row a display budget of its own: forcing a ledger row for display is outside both counts.
+It is not counted against the directive's open or work number, it cannot raise their stops, and the counters are put back after each row (`tryOutsideCountedBudgets`); the display budget (`maximumDisplaySteps`) bounds a row in their place.
+C4's own counter, the one this section defines, is not suspended: once it has started, in the directive or while the ledger is shown (it restarts for each directive, not for each row), the display steps tick it too, and a row that runs it out shows that in its value column.
+It never counts down past zero, so once it has run out, in the directive or in a row, every later row that takes a step shows it too, as `RanOutOfSteps` itself, where a directive's result is rewritten into `Stuck` naming the inputs that started the count, when there are any.
+The opt-in time and memory limits stay on, measured from the directive's start (`resetBudget`, once per directive) and read every 4,096 steps: once one has run out, in the directive or while the ledger is shown, the first row forced past a reading shows it in its value column, in words that say only that the limit had run out by the time the value was shown, and so does any later row of that ledger that runs long enough to be read, while a shorter row still shows. It does not stop the run, because only the directive's own result can (`nfDirectiveWith`), and the next directive starts the limits afresh.
+Measured 2026-12-02 with `l4 run --max-eval-memory-mb` on an earlier build of the carry's commit that made this amendment, whose later changes to that commit are comments and the row wording: at 10 MB, two rows that each force `sum (upto 300000)` both show the limit's row wording, a third row holding `LIST 1` shows its value, and the next directive answers; at 400 MB, a row forcing `sum (upto 20000)` runs out its display budget when shown alone but the memory limit when it follows a row that used its whole display budget, and a directive evaluating `sum (upto 10000)` after that one answers 50005000, as it does alone.
+The test is in `jl4-core/test/BudgetSpec.hs`, "showing the ledger stays outside the counted budgets".
 U4: "a cumulative step counter, explore mode only".
 U7b: "Every evaluation is lifted; there is no evaluation mode."
 A counter that runs from the first step of every evaluation would turn a long but fully supplied computation into a `gave-up`, which breaks §4.3's conservativity.
@@ -1016,6 +1023,7 @@ An assumption is not a ruling: a builder who finds one wrong changes it here, in
 Row 58, every corpus directive not stuck after build step 1, holds from step 2 on; each step measures it by rerunning §2.6's census on its own build and comparing every directive's result kind and value with the tree after step 1, while §7's item 4 measures wall clock.
 
 **Steps 4 to 7 are parked** (Meng, 2026-10-02, MOTHBALL): they are not planned until a user asks for them, and the build stops after step 3.
+_Un-parked in part, 2026-10-10:_ step 6's two dependencies (W1's placeholders extended to every input that is not a `MAYBE`, and lazy binding on the direct path) were accepted on bench card C1 of the Presumption and Assertion bench, recorded in `presumption-assertion/CONTRACT.md` §5.4; the rest of steps 4 to 7 stays parked.
 Their text below, and the rulings whose full form lands in them, stay as recorded, so that a later build starts from the decisions already made; none is reversed.
 Where steps 1 to 3 carry an interim for such a ruling (step 3's step counter, its re-raising of an error or refusal under an unknown as `Stuck`, and `IF`, `BRANCH` and `CONSIDER` on a term staying `Stuck`), the interim is what ships.
 The decision followed a review that weighed this spec, none of whose §4 to §8 was built then, against §2.6's census: 9 stuck results among the corpus's 7,211.

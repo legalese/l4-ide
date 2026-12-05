@@ -701,6 +701,7 @@ Every one of these is +2 (patterns, args, binders, collisions, hazard) or unchan
 `95dcd92d` numbers, and the entire delta traces to one file,
 `jl4/examples/canon/sg/child-support/sg-childcare-leave.l4`, vendored into the tree by PR #398
 ("canon-vendor", merged as `11b7534b`) after the memo ran. See A.3.
+_Note 2026-12-02: that file left l4-ide's mirror that day; it is at `legalese/commons@ba32c99b8`, `subjects/sg/child-support/encodings/legalese/sg-childcare-leave.l4`, byte-identical to the mirror's copy at pin `2ae4fee7d` (`CANON-REGRESSION-CORPUS-SPEC.md` §4.3)._
 
 ### A.2 The 36, by innermost colliding scope
 
@@ -728,6 +729,7 @@ WHERE local; **goldened**); `jl4/experiments/promissory-note-amount.l4` :84 :97 
 rule's own `GIVEN`; `days` again, this time colliding with an outer action's own binder as well as
 the `GIVEN`). Both read, on inspection, as the same hazard as the other 34 — the file's own drafter
 plainly meant the `GIVEN` value, not a fresh wildcard.
+_Note 2026-12-02: `sg-childcare-leave.l4` left l4-ide's mirror that day; at `legalese/commons@ba32c99b8` its lines 259 and 262 are the two sites named above (`MUST (`grant the leave` days)` and `MUST (`take the leave` days)`)._
 
 ### A.4 The 26 selector-spelled wildcards
 

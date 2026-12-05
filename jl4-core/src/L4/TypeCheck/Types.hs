@@ -276,15 +276,12 @@ data CheckError =
     -- See 'L4.Export.validateExportImplicitImports'.
   | SuppliedComputedField Name
     -- ^ Tried to supply a computed field in a record constructor (field name)
-  | ExportFunctionTypeInput Resolved Resolved
-    -- ^ An @export-decorated DECIDE has a function-typed input (GIVEN or
-    -- referenced ASSUME). Arguments: exported-function name, offending
-    -- parameter/assume name.
   | ExportAssumeArityInput Resolved Resolved Int
     -- ^ An @export-decorated DECIDE reads a module-level ASSUME whose /app
     -- form/ carries arguments — @ASSUME \`is authorised\` p IS A BOOLEAN@,
     -- usually under a @GIVEN p IS A Person@. Its declared type is @BOOLEAN@
-    -- and not an arrow, so 'ExportFunctionTypeInput' cannot see it, but at
+    -- and not an arrow, so the export check ('L4.Export.checkExports') cannot
+    -- see it, but at
     -- run time it is still a rule of one or more inputs: it cannot be
     -- supplied over JSON, and every request that reaches it dies on an
     -- assumed term. Ruled R-X4, 2026-09-07 — the gate is keyed on the
@@ -509,11 +506,6 @@ data CheckError =
     -- stacked on the identical range.
     -- Emitted only alongside an 'OpenedFieldCollisionAtRead' — two binders
     -- that merely share a field name and read it as @r's f@ are fine.
-  | ExportEventType (Maybe SrcRange) Resolved (Maybe Resolved)
-    -- ^ An @export-decorated DECIDE takes or returns an EVENT (see
-    -- 'L4.Export.mentionsEvent'). Arguments: the range of the @\@export@,
-    -- the exported function's name, and the input's name (Nothing when it is
-    -- the result).
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -721,6 +713,13 @@ data DeprecatedAssumeInfo = MkDeprecatedAssumeInfo
     -- @AKA@, so the advice names them.
   , annotated :: Bool
     -- ^ A @\@desc@ or @\@ref@ was written above the @ASSUME@; it moves with it.
+  , carriesDefault :: Maybe Text
+    -- ^ The @TYPICALLY@ default, as printed, when the suggested line carries it
+    -- across. An @ASSUME@'s default is checked and kept but a run never takes it
+    -- as the fact's value; as a section @GIVEN@'s it counts, so the advice has to
+    -- say that moving it can change an answer (TYPICALLY-ONE-BEHAVIOUR-SPEC.md,
+    -- S2). 'Nothing' when there is none, when the default is no literal, or when
+    -- the line leaves the type a @\<type\>@ hole and so does not carry it.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
@@ -808,6 +807,7 @@ data ExpectationContext =
     -- written.
   | ExpectRegulativeDeadlineContext -- within clause of obligation
   | ExpectRegulativeTimestampContext -- timestamp of a regulative event
+  | ExpectDatedTraceStampContext -- a time written in the events of a #TRACE that starts at a DATE (Time Units U4)
   | ExpectRegulativeFollowupContext -- hence clause of regulative rule
   | ExpectRegulativeContractContext -- when invoking a contract directive
   | ExpectRegulativeEventContext -- check an event expr
@@ -977,12 +977,14 @@ checkDirectiveResults = filter isCheckResult
 -- | Does this diagnostic refuse an @\@export@ for a reason that belongs to the
 -- __JSON publication boundary alone__?
 --
--- Both of these say the same thing: a request carries values, and one of this
--- export's inputs is a /rule/, so no request can ever supply it.
--- 'ExportFunctionTypeInput' catches the arrow spelling
--- (@ASSUME f IS A FUNCTION FROM Person TO BOOLEAN@) and
--- 'ExportAssumeArityInput' the app-form one
--- (@GIVEN p IS A Person@ / @ASSUME f p IS A BOOLEAN@) — R-X4, 2026-09-07.
+-- It says: a request carries values, and one of this export's inputs is a
+-- /rule/, so no request can ever supply it. 'ExportAssumeArityInput' catches
+-- the app-form spelling (@GIVEN p IS A Person@ / @ASSUME f p IS A BOOLEAN@) —
+-- R-X4, 2026-09-07. The arrow spelling
+-- (@ASSUME f IS A FUNCTION FROM Person TO BOOLEAN@) and an @EVENT@, which
+-- were checker diagnostics here too, are refused since legalese/l4-ide#779
+-- by the export check ('L4.Export.checkExports'), a pass of its own and not
+-- a checker diagnostic, so they need no exception here.
 --
 -- __Why anything would want to skip them.__ @\@export@ carries two meanings at
 -- once. To @l4 batch@, @l4 export@ and @jl4-service@ it means "publish this as
@@ -999,9 +1001,7 @@ checkDirectiveResults = filter isCheckResult
 -- the 'SError's they are. Callers that skip them say so at the call site.
 isExportPublicationRefusal :: CheckError -> Bool
 isExportPublicationRefusal = \ case
-  ExportFunctionTypeInput {}  -> True
   ExportAssumeArityInput {}   -> True
-  ExportEventType {}          -> True
   _                           -> False
 
 -- | The stable diagnostic code of a checker diagnostic.
@@ -1051,8 +1051,6 @@ checkErrorCode = \ case
   CyclicTypeSynonyms {}          -> "check/cyclic-type-synonyms"
   SynonymExpansionLimit {}       -> "check/type-synonym-chain-too-long"
   SuppliedComputedField {}       -> "check/supplied-computed-field"
-  ExportFunctionTypeInput {}     -> "check/export-function-input"
-  ExportEventType {}             -> "check/export-event-type"
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   MisattachedSectionGiven {}      -> "check/misattached-section-given"
   UnreadImplicitSupply {}         -> "check/unread-implicit-supply"
@@ -1223,7 +1221,6 @@ instance HasSrcRange CheckError where
   rangeOf (InconsistentNameInAppForm n _)   = rangeOf n
   rangeOf (ClausePatternCountMismatch r _ _ _) = r
   rangeOf (ExportedClausesWithoutGiven r _) = r
-  rangeOf (ExportEventType r _ _)           = r
   rangeOf (CheckInfo _ mr)                  = mr
   rangeOf (RegulativeActorMismatch p _ _)   = rangeOf p
   rangeOf (JoinWithoutEvery j)              = rangeOf j
@@ -1539,6 +1536,13 @@ data CheckEnv =
     -- 'L4.TypeCheck.checkLifecycle') is refused as the bare anchor is
     -- (refusal 3, §5.1.1.1): that @WITHIN@ is what defines both. Set via
     -- 'local' in 'L4.TypeCheck.checkDeadline'; never carried across imports.
+    , datedTraceList       :: !Bool
+    -- ^ Are we checking the events written in a @#TRACE@ whose start is a
+    -- @DATE@ (a dated trace, Time Units card U4, accepted 2026-12-02)? There
+    -- each event's @AT@ is a @DATE@ ('L4.TypeCheck.inferEvent') and so is
+    -- the argument of a @WAITUNTIL@ written in the list. Set via 'local' in
+    -- 'L4.TypeCheck.inferDirective'; an event built anywhere else is
+    -- checked with a NUMBER stamp, as before.
     , inGuard              :: !Bool
     -- ^ Are we checking a @PROVIDED@ guard? There @THE INSTANT@ is bound to
     -- the stamp of the event being matched ('L4.EvaluateLazy.Machine'),
@@ -1658,6 +1662,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , onJoinLine = False
+    , datedTraceList = False
     , inGuard = False
     , inOwnSlots = False
     , errorContext = None
@@ -3145,6 +3150,7 @@ extendEnv cis env =
     , inNonexhaustiveDecide = e.inNonexhaustiveDecide
     , enclosingObligation = e.enclosingObligation
     , onJoinLine = e.onJoinLine
+    , datedTraceList = e.datedTraceList
     , inGuard = e.inGuard
     , inOwnSlots = e.inOwnSlots
     , sectionStack = e.sectionStack

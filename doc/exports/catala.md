@@ -36,9 +36,11 @@ high-fidelity — and unusually useful as a cross-check.
   evaluators written separately agreeing on the same rules is stronger evidence than either being
   self-consistent. The limits: Catala evaluates the module _we_ generate, so a bug in the
   generation shows up, and so does a bug in either evaluator, but a misreading of your L4 shared by
-  the generator and L4's own evaluator would not. And nothing runs it for you: Catala is not
-  installed on the CI runners, so that job skips, and the check is `node etc/validate-catala.mjs`
-  on a machine that has Catala.
+  the generator and L4's own evaluator would not. The pull-request checks
+  run it for you only when a change touches the Catala exporter, its tests, its examples or the
+  checking script: that job installs Catala and fails if Catala rejects a golden. A change that
+  touches only other Haskell files runs the job without Catala, and it skips. To run the check on
+  your own machine, install Catala and run `node etc/validate-catala.mjs`.
 - **Catala's prover can inspect the ladder.** `catala proof` verifies that no two rungs of an
   exception ladder can fire simultaneously.
 - **Every exception ladder is checked against L4 on the scope you ship.** Rewriting an `UNLESS`
@@ -95,7 +97,18 @@ Catala module name rather than writing a file the toolchain would refuse.
 
 The **constitutive subset** — the definitional layer of L4. `WHERE` bindings become `let … in`,
 `CONSIDER` over an enumeration becomes a `match`, `UNLESS` provisos become exception ladders, and
-`TYPICALLY` becomes a Catala `context` variable carrying an in-scope default.
+`TYPICALLY` on a rule's own `GIVEN` or on a section `GIVEN` becomes a Catala `context` variable
+carrying an in-scope default: a Catala caller may leave the variable out and get the default, or
+supply it and override it. A `TYPICALLY` on an `ASSUME` the rule reads is only noted: the variable
+stays a plain `input`, which a Catala caller must supply, and the notes block at the top of the
+emitted module (printed on standard error too) says that the default was dropped. The export still
+succeeds, because Catala has no fidelity report and so no `--fail-on` setting that could stop on it.
+
+Two places have no Catala form: a `TYPICALLY` on a **record field**, and one on the field of a **sum
+type's constructor** (`Circle HAS radius IS A NUMBER TYPICALLY 1`). A Catala structure's fields have no
+defaults, and an enumeration case's `content` is a type and nothing more, so the field is emitted
+without one, a caller builds the structure or the case with everything in it, and the notes block says
+that the default was dropped.
 
 A pleasant consequence of both backends taking the same subset: the OpenFisca examples compile to
 Catala **unchanged**. The same L4 file feeds both bridges with no edits.
@@ -153,11 +166,47 @@ name has to be exported anyway — see
 `export-chain-*` under `jl4/examples/catala/not-ok/` are the two ways of getting it wrong, one of
 them through a rule handed to `map` rather than called directly.
 
+## Which Catala to check it with
+
+`l4 export catala` does not need Catala installed.
+You need Catala only to check the module it wrote, by running Catala's own `catala typecheck`, `catala proof` and `clerk test` over it.
+`node etc/validate-catala.mjs` runs all three over the examples.
+
+For that check, use Catala 1.3.0, released on 2026-09-30.
+Do not use the 1.2.1 release.
+The generated tests expect numbers written as exact fractions, so a quarter is `"1/4"`.
+The 1.2.1 release writes a quarter as the decimal `0.25`, and it also crashes on a result that holds an enumerated value.
+On 2026-10-30, over the 12 goldens of the branch that first made this check (there were 15 by 2026-12-02), `clerk test` failed 41 of 83 tests on the 1.2.1 release (GitHub Actions run 41010257517).
+It passed all 83 on 1.3.0 (run 41034218632), and on upstream commit `fdf4ccd5`, a local build and not a CI run, which is the commit the goldens were first checked with and which reports itself as 1.2.1; 1.3.0 contains that commit.
+`catala typecheck` and `catala proof` passed on all three.
+The CI job `catala-validate` checks the goldens on 1.3.0 whenever a change touches them or the Catala code that writes them; on 2026-12-02 it passed all 15 goldens, 529 tests (run 46857485172).
+
+To install it with opam, the OCaml package manager (run `opam init` first if you have not used opam before):
+
+```
+opam switch create catala 5.2.1
+opam install --switch catala catala.1.3.0
+opam pin add --switch catala catala-proof.1.3.0 https://github.com/CatalaLang/catala/archive/9534f81294282490720a690898dc86e5d9798d2c.tar.gz
+```
+
+The `catala-proof` plugin, which `catala proof` needs, is not in opam-repository (checked 2026-10-30), so it is pinned from the tarball of the commit that the tag `1.3.0` points at (`9534f812…`; the tag is a lightweight one, checked 2026-12-02), which is fetched by content and not by a tag that could move, as the CI job does.
+The pin spells the version `1.3.0` so that the plugin's requirement of the same version of `catala` is met by the `catala` beside it.
+That pin also installs the Z3 solver.
+`etc/validate-catala.mjs` uses `CATALA_EXE` and `CLERK_EXE` if they are set, then a `catala` and a `clerk` on `PATH`, and otherwise finds a switch named `catala` by itself.
+
+Two things about 1.3.0 matter if you write your own script around `clerk test` (measured on 2026-10-30; the notes in `etc/validate-catala.mjs` have the detail):
+
+- Its summary has no `tests` row.
+  It prints one row per backend, and the number of tests is on the `Interpreted` row.
+  `etc/validate-catala.mjs` reads both that banner and the older one, and it fails when the number of tests `clerk` ran differs from the number the goldens declare.
+- Its `clerk` stops with "Conflicting module name" when two files declare the same module, and it silently skips a directory whose name is another directory's name plus a dash and a suffix (`bands` and `bands-boolean-only`).
+  The harness stages each golden in a numbered directory, and `bands-boolean-only.catala_en` declares `Bands_boolean_only`, because the test that pins it writes it with `-o bands_boolean_only.catala_en`.
+
 ## Where to look
 
 - **Worked examples:** `jl4/examples/catala/`, with byte-for-byte goldens pinned by the test suite
   and a `not-ok/` directory of deliberate refusals.
 - **Design and rulings:** `CATALA-EXPORT-SPEC.md` under `specs/`.
-- **Evidence:** the goldens have been run through the real toolchain at Catala 1.2.1 —
-  `catala typecheck`, `catala proof`, and `clerk test` — via `etc/validate-catala.mjs`, which skips
-  cleanly when no toolchain is installed.
+- **Evidence:** the goldens have been run through the real toolchain, Catala 1.3.0 (see "Which
+  Catala to check it with" above) — `catala typecheck`, `catala proof`, and `clerk test` — via
+  `etc/validate-catala.mjs`, which skips cleanly when no toolchain is installed.

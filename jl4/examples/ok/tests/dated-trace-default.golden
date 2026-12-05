@@ -1,0 +1,46 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+dated-trace-default.l4:45:1-46:47:
+  PARTY Buyer MUST pay 100 BEFORE 2026-06-24, Wednesday HENCE FULFILLED
+  NOTE: grace took its default 14 (declared at dated-trace-default.l4:11:41-43), to work out a date shown above
+dated-trace-default.l4:50:1-51:33:
+  PARTY Buyer MUST pay 100 WITHIN grace HENCE FULFILLED
+dated-trace-default.l4:55:1-57:46:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      pay OF 100
+    at
+      2026-06-30, Tuesday
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay 100
+    before their deadline, which was at
+      2026-06-24, Wednesday
+  NOTE: grace took its default 14 (declared at dated-trace-default.l4:11:41-43)
+dated-trace-default.l4:61:1-49:
+  PARTY Seller MUST deliver BEFORE 2026-07-01, Wednesday HENCE (PARTY Buyer MUST pay 100 WITHIN grace) LEST BREACH
+dated-trace-default.l4:65:1-66:45:
+  PARTY Buyer MUST pay 50 BEFORE 2026-06-24, Wednesday HENCE FULFILLED
+  NOTE: grace took its default 14 (declared at dated-trace-default.l4:11:41-43)
+dated-trace-default.l4:71:1-51:
+  PARTY Buyer MUST pay 50 WITHIN grace HENCE (PARTY Buyer MUST pay 50 WITHIN grace)
+  NOTE: This #TRACE starts at a date that could not be worked out here, so a deadline in its result that counts from that start is printed as the days it counts, not as a date: I could not continue evaluating, because I needed to know the value of `contract start` but it is an assumed term.
+dated-trace-default.l4:76:1-79:44:
+  FULFILLED
+  NOTE: grace took its default 14 (declared at dated-trace-default.l4:11:41-43)
+dated-trace-default.l4:84:1-87:45:
+  This #TRACE's events must be written in date order: an event at 2026-06-02, Tuesday is written after 2026-06-08, Monday, the trace's start or an event before it.
+  
+  NOTE: early day took its default 2 (declared at dated-trace-default.l4:13:45-46), to work out a date shown above
+  NOTE: grace took its default 14 (declared at dated-trace-default.l4:11:41-43)
+dated-trace-default.l4:92:1-50:
+  PARTY Buyer MUST pay 100 WITHIN grace HENCE FULFILLED AND PARTY Seller MUST deliver BEFORE 2026-07-01, Wednesday HENCE FULFILLED
+  NOTE: This #TRACE starts at a date that could not be worked out here, so a deadline in its result that counts from that start is printed as the days it counts, not as a date: I could not continue evaluating, because I needed to know the value of `contract start` but it is an assumed term.
+dated-trace-default.l4:97:1-98:45:
+  PARTY Buyer MUST pay 50 BEFORE 2026-06-24, Wednesday HENCE FULFILLED
+  NOTE: early day took its default 2 (declared at dated-trace-default.l4:13:45-46)
+  NOTE: grace took its default 14 (declared at dated-trace-default.l4:11:41-43)

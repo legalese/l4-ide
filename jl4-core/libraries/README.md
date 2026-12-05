@@ -25,8 +25,9 @@ User documentation for each library: `doc/reference/libraries/` (published at <h
 ## How `IMPORT` finds these files (resolution order)
 
 The libraries reach a running binary by two routes: an **embedded copy**
-(a Template Haskell splice in `L4.API.EmbeddedLibraries` compiles this whole
-directory into the binary at build time, so an installed `jl4`/`l4` works with
+(a Template Haskell splice in `L4.API.EmbeddedLibraries` compiles the files it
+names, which `jl4-core-test` checks are every file here, into the binary at
+build time, so an installed `jl4`/`l4` works with
 no checkout on disk) and a **filesystem search**. A bare `IMPORT prelude`
 resolves in this priority order (first hit wins):
 
@@ -71,26 +72,35 @@ GIVETH A BOOLEAN
 
 The embedded copy is captured at **build** time, when GHC compiles
 `L4.API.EmbeddedLibraries`. For a checkout it reads the checkout's own
-`jl4-core/libraries/`, and GHC re-embeds a library whose content changed — but
-only if Cabal calls GHC at all. Measured 2026-10-13 (GHC 9.10.3, Cabal 3.16):
+`jl4-core/libraries/`. Measured 2026-12-04 (GHC 9.10.3, Cabal 3.16, a build
+that reuses an earlier `dist-newstyle`):
 
-- Editing `jl4-core/libraries/*.l4` and nothing else does **not** re-embed on a
-  plain `cabal build`: it prints `Up to date`, rebuilds nothing, and the binary
-  keeps serving the old stdlib, so your edit "mysteriously" doesn't take
-  effect. `touch`-ing a source file does not help (Cabal compares content).
-- A real change to any `jl4-core/src` file makes Cabal call GHC, and GHC then
-  notices the edited library and re-embeds it.
-- The reliable way to develop stdlib changes is to pin the resolver at your
-  worktree:
+- **An edit to a library is re-embedded by the next `cabal build`**, because
+  `jl4-core.cabal` lists `libraries/*.l4` under `extra-source-files` as well as
+  `data-files`, so Cabal builds `jl4-core` again and GHC re-embeds the changed
+  file (measured with Cabal 3.16, and for WASM with
+  `wasm32-wasi-cabal` 3.14.2; `embeds each library's current text` in
+  `jl4-core-test` fails if it does not). Before that line was added, an edit alone left `cabal build` at
+  `Up to date` and the binary on the old copy (measured 2026-10-13).
+- **A new library file is embedded only once its name is added** to the list
+  in `jl4-core/src/L4/API/EmbeddedLibraries.hs`, in the same commit. Cabal does
+  not notice a new file matching the glob, with or without `-fforce-recomp`, so
+  a listing of the folder would be stale in any build that reuses an earlier
+  `dist-newstyle`: a local incremental build (measured) and, judging by their
+  cache keys rather than by a replayed run, the pull-request checks and the
+  release's WASM build, which restore one from a cache. A name is a
+  source change, which every build sees. A file whose name is missing fails
+  `embeds exactly the library files` in `jl4-core-test`, and a name with no
+  file fails the build.
+- A binary built before the edit, an installed `l4` among them, keeps the copy
+  it was built with. To try stdlib changes without rebuilding, pin the
+  resolver at your worktree:
 
   ```sh
   export JL4_LIBRARY_PATH="$PWD/jl4-core/libraries"
   ```
 
-  which outranks every other source, including the (possibly stale) embed.
-
-- To actually refresh the embed without the pin, make a real content change to
-  a `jl4-core` source file, or clean-rebuild `jl4-core`.
+  which outranks every other source, including the embed.
 
 Note: the local test suites want `JL4_LIBRARY_PATH` set anyway (CI exports
 it), so the pin above is the normal dev configuration.

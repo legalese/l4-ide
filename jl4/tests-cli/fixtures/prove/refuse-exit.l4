@@ -1,0 +1,8 @@
+-- An #ASSERT that reads no section GIVEN is the evaluator's, and here it comes
+-- out as a REFUSE: the rule declines, in its author's words, to answer. That is the rule's
+-- own answer, not a failure, and `l4 prove` exits 0 on it, as `l4 run` does; the
+-- help and the page say so.
+GIVETH A BOOLEAN
+`not modelled` MEANS REFUSE "this case is not modelled"
+
+#ASSERT `not modelled`

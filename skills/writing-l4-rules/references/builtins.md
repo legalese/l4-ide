@@ -122,8 +122,9 @@ outline file gets `LIST` and `map` for free — but do not rely on that. A file 
 at all does not have `sum`: it exits 1 with `I could not find a definition for the identifier / sum`
 (probe `g1-no-import.l4`, and `IMPORT prelude` fixes it in `g1b-with-import.l4`).
 
-This table is the whole set: twenty-two files, one row each, all measured to import cleanly on this
-release.
+This table is the whole set: twenty-three files, one row each. Twenty-two were measured to import
+cleanly on this release; `periods`, added after it, imports cleanly on a build of this tree
+(`jl4/examples/ok/period-singular.l4`).
 
 | Library               | Import line                       | Purpose                                                                         |
 | --------------------- | --------------------------------- | ------------------------------------------------------------------------------- |
@@ -134,6 +135,7 @@ release.
 | `timezone`            | `IMPORT timezone`                 | Timezone constants from the IANA (Internet Assigned Numbers Authority) database |
 | `excel-date`          | ``IMPORT `excel-date` ``          | Excel serial-date compatibility                                                 |
 | `date-compat`         | ``IMPORT `date-compat` ``         | Legacy `DATE` syntax compatibility                                              |
+| `periods`             | `IMPORT periods`                  | Calendar periods for a deadline: `WITHIN 2 months`, `days` … `years`, singulars |
 | `math`                | `IMPORT math`                     | Mathematical functions                                                          |
 | `currency`            | `IMPORT currency`                 | Currency codes and their decimal places (ISO 4217) — a table, not a money type  |
 | `hierarchy`           | `IMPORT hierarchy`                | Nested lists — recitals, schedules, numbered paragraphs; renders an outline     |

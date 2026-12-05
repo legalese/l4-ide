@@ -1,0 +1,10 @@
+executing contract `deliver then pay` at 1 June 2026 with the following events: party `Seller` did `deliver` at 10 June 2026
+executing contract `deliver then pay` at 0 with the following events: party `Seller` did `deliver` at 9
+executing contract `deliver then pay` at 1 June 2026 with the following events: party `Seller` did `deliver` at 10 June 2026 party `Buyer` did `pay` with 100 at 30 June 2026
+executing contract `deliver then pay` at 1 June 2026 with the following events:
+executing contract `pay in two parts` at 1 June 2026 with the following events: party `Buyer` did `pay` with 50 at 10 June 2026
+executing contract `pay in two parts` at `contract start` with the following events:
+executing contract `pay in two parts` at 1 June 2026 with the following events: party `Buyer` did `pay` with 50 at 5 June 2026 party `Buyer` did `pay` with 50 at 8 June 2026 party `Buyer` did `pay` with 50 at `late in June`
+executing contract `pay in two parts` at 1 June 2026 with the following events: party `Buyer` did `pay` with 50 at 5 June 2026 party `Buyer` did `pay` with 50 at 8 June 2026 party `Buyer` did `pay` with 50 at `early in June`
+executing contract `pay and deliver` at `contract start` with the following events:
+executing contract `pay in two parts` at `early in June` with the following events: party `Buyer` did `pay` with 50 at 10 June 2026

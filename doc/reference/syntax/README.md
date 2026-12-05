@@ -259,7 +259,7 @@ DECIDE `is old enough` IF age >= 18
 ```
 
 `@export default` marks the file's main entry point among its exports.
-A function written as [several clauses](../functions/DECIDE.md#several-clauses) needs a `GIVEN` to be exported, and a function-typed input cannot be exported ([ASSUME](../types/ASSUME.md#function-typed-inputs-are-not-supported-for-export)).
+A function written as [several clauses](../functions/DECIDE.md#several-clauses) needs a `GIVEN` to be exported, and a function-typed input cannot be exported ([ASSUME](../types/ASSUME.md#function-typed-inputs-are-not-supported-yet-for-export)).
 How to deploy: [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md).
 
 **Example:** [annotation-example.l4](annotation-example.l4)
@@ -373,6 +373,8 @@ DECIDE `is an adult` IF age >= 18
 #ASSERT NOT `is an adult` 12
 ```
 
+A plain `#EVAL` or `#ASSERT` that read a name which took its [`TYPICALLY`](../types/TYPICALLY.md#beside-an-answer) default names it in a `NOTE:` line after its answer, with the value it took.
+
 **Example:** [directive-example.l4](directive-example.l4)
 
 ### #EVALTRACE
@@ -395,6 +397,7 @@ For `both p q MEANS p AND q`, `#EVALTRACE both TRUE FALSE` shows:
 
 A first operand written as plain `TRUE` or `FALSE` is not shown, since its value is already in the source: `#EVALTRACE TRUE AND FALSE` is `┌ TRUE AND FALSE`, `├ FALSE`, `└ FALSE`.
 `UNLESS` appears as what it means, so `p UNLESS q` shows as `p AND (NOT q)`.
+A name that took its [`TYPICALLY`](../types/TYPICALLY.md#in-a-trace) default is shown, where it was read, with the line the default was written on.
 
 **Syntax:**
 

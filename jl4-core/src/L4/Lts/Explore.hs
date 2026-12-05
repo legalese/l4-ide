@@ -150,7 +150,7 @@ import Control.Exception (handle, throwIO)
 
 import L4.Annotation (emptyAnno, getAnno)
 import L4.Parser.SrcSpan (prettySrcRange)
-import L4.Evaluate.Ledger (LedgerEvent (..), LedgerStore (..), Provenance (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..))
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy.Machine (anchorInstant)
 import L4.EvaluateLazy

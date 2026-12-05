@@ -2,10 +2,12 @@
 -- release can be sliced per backend.
 module CliTest.Catala (spec, fixtures) where
 
+import Control.Monad (unless)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import System.Directory (listDirectory)
 import System.Exit (ExitCode(..))
 import System.FilePath ((</>))
+import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import CliTest.Common
@@ -19,8 +21,11 @@ fixtures = []
 spec :: FilePath -> Spec
 spec bin = do
   -- `l4 export catala` (specs/todo/CATALA-EXPORT-SPEC.md). Each golden below has been
-  -- run through the real toolchain — `catala typecheck` and `clerk test`
-  -- against catala 1.2.1 — so the goldens are not merely "what the emitter
+  -- run through the real toolchain — `catala typecheck` and `clerk test`:
+  -- the 12 of 2026-10-30 against Catala built from upstream commit fdf4ccd5, which
+  -- reports 1.2.1 but is not the 1.2.1 release (on the release, `clerk test` failed
+  -- 41 of the 83 tests in those goldens), and against Catala 1.3.0 in CI on
+  -- 2026-12-02 — so the goldens are not merely "what the emitter
   -- currently prints"; see examples/catala/README.md.
   describe "l4 export catala" $ do
     it "compiles the spec's Appendix A example to its golden Catala module" $
@@ -250,6 +255,53 @@ spec bin = do
       sout `shouldSatisfy`
         ("match a.class with pattern -- Domestic : 0.2" `isInfixOf`)
 
+    -- TYPICALLY-ONE-BEHAVIOUR-SPEC T5. A section GIVEN's default lowers as a rule
+    -- GIVEN's does; a record field's cannot (a Catala structure has no field
+    -- defaults), and an ASSUME's is only noted (bench card N550, accept option A,
+    -- 2026-12-04), so both of those are dropped and said so.
+    it "lowers a section GIVEN's TYPICALLY to a context with a default" $ do
+      Output code sout _ <- runL4 bin ["export", "catala", "examples/catala/defaults.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("  context rate content decimal" `isInfixOf`)
+      filter (/= '\r') sout `shouldSatisfy` ("  definition rate\n    equals\n      3.0" `isInfixOf`)
+
+    it "keeps an ASSUME with a TYPICALLY a plain input, and says on stderr and in the notes that the default was dropped" $ do
+      Output code sout serr <- runL4 bin ["export", "catala", "examples/catala/defaults.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("  input allowance content decimal" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("context allowance" `isInfixOf`))
+      sout `shouldSatisfy` (not . ("definition allowance" `isInfixOf`))
+      let note = "the ASSUME `allowance` carries TYPICALLY 100, which is dropped"
+      sout `shouldSatisfy` (note `isInfixOf`)
+      serr `shouldSatisfy` (note `isInfixOf`)
+
+    it "does the same for an ASSUME it reads through an IMPORT, and names the module" $ do
+      Output code sout serr <-
+        runL4 bin ["export", "catala", fixtureDir </> "typically-import" </> "dmn-main.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("  input allowance content decimal" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("definition allowance" `isInfixOf`))
+      let note = "the ASSUME `allowance` (in the imported module `ratelib`) carries TYPICALLY 100, which is dropped"
+      serr `shouldSatisfy` (note `isInfixOf`)
+
+    it "says, in the notes block, that a record field's TYPICALLY was dropped" $ do
+      Output code sout serr <- runL4 bin ["export", "catala", "examples/catala/defaults.l4"]
+      code `shouldBe` ExitSuccess
+      let note = "field `timeout` of `Config` carries TYPICALLY 30, which is dropped"
+      sout `shouldSatisfy` (note `isInfixOf`)
+      serr `shouldSatisfy` (note `isInfixOf`)
+      -- ... and the field itself is still emitted, with no default of its own
+      sout `shouldSatisfy` ("  data timeout content decimal" `isInfixOf`)
+
+    it "compiles the section GIVEN / ASSUME / field exhibit to its golden" $
+      expectGolden bin ["export", "catala", "examples/catala/defaults.l4"]
+                       "examples/catala/expected/defaults.catala_en"
+
+    it "leaves a module with no TYPICALLY on an input as it was (no TYPICALLY note)" $ do
+      Output code sout _ <- runL4 bin ["export", "catala", "examples/catala/flat-tax.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` (not . ("carries TYPICALLY" `isInfixOf`))
+
     -- L4 has no way to omit an argument, so every ordinary test scope supplies
     -- the cap and the emitted `definition cap equals 500.0` is dead: change it
     -- and nothing fails. The twin scope omits it, over a directive whose cap
@@ -314,9 +366,31 @@ spec bin = do
     -- nothing re-ran its output through the toolchain. It has one now, and
     -- etc/validate-catala.mjs walks `expected/`, so the flag's output is under
     -- `catala typecheck`, `catala proof` and `clerk test` like everything else.
+    --
+    -- It is written with -o, to a basename of its own, because the module name
+    -- is the output file's basename capitalised (above) and Catala 1.3.0's
+    -- clerk stops with "Conflicting module name" on two modules of one name.
+    -- Written to stdout this golden said `> Module Bands`, like bands.catala_en;
+    -- with -o bands_boolean_only.catala_en it says `> Module Bands_boolean_only`.
+    -- The golden's own file name keeps its dashes: etc/validate-catala.mjs reads
+    -- the module name out of the file.
     it "pins the --boolean-only rendering as a golden the R9 harness checks" $
-      expectGolden bin ["export", "catala", "--boolean-only", "examples/catala/bands.l4"]
-                       "examples/catala/expected/bands-boolean-only.catala_en"
+      withSystemTempDirectory "l4-catala-boolean-only" \dir -> do
+        let out = dir </> "bands_boolean_only.catala_en"
+            goldenPath = "examples/catala/expected/bands-boolean-only.catala_en"
+        Output code _ serr <- runL4 bin
+          ["export", "catala", "--boolean-only", "examples/catala/bands.l4", "-o", out]
+        code `shouldBe` ExitSuccess
+        got <- readUtf8 out
+        golden <- readUtf8 goldenPath
+        unless (got == golden) $
+          expectationFailure $
+            "Generated output does not match golden " ++ goldenPath
+            ++ "\n(to update: l4 export catala --boolean-only examples/catala/bands.l4"
+            ++ " -o bands_boolean_only.catala_en, then copy it over the golden)"
+            ++ "\n--- stderr ---\n" ++ serr
+            ++ "\n--- got ---\n" ++ got
+            ++ "\n--- golden ---\n" ++ golden
 
     -- Catala wants the module name to be the file's basename with its first
     -- letter capitalised, so a basename it cannot spell is rejected here rather

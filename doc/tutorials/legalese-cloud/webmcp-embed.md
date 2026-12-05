@@ -18,6 +18,8 @@ Add one `<script>` tag to your website so that your visitors' browser AI assista
 ></script>
 ```
 
+Put the tag in your page's `<head>`, without `async` or `defer`. The script then tells browser agents to wait while it loads your rules, so they don't read the page's tools before your rules are among them.
+
 The **Integrate** dialog of a deployment in VS Code shows this tag filled in for that deployment.
 
 | Attribute      | Meaning                                                                                         |
@@ -44,7 +46,7 @@ Values can be combined: `data-tools="rules,file-tools"`. With `auto`, the tools 
 
 ## Telling a rule not to assume anything
 
-Every rule tool, and `evaluate_rule`, accepts a `presumption` argument that is `"soft"` (the default) or `"hard"`. With `"hard"`, no default is used: a call that leaves out an input that has a default is refused, naming the input, instead of using the default. The script passes the argument on to the rule with the other arguments, and refuses any other value before sending it. An ordinary rule that has an input called `presumption` is not registered as a tool, and the browser console says so; a rule that describes obligations (its result is a contract) is registered, because its inputs are inside `arguments`. See [Connect an AI agent](ai-agents.md#telling-a-rule-not-to-assume-anything).
+Every rule tool, and `evaluate_rule`, accepts a `presumption` argument that is `"soft"` (the default) or `"hard"`. With `"hard"`, no default is used: a call that leaves out an input that has a default is refused, naming the input, instead of using the default. The script passes the argument on to the rule with the other arguments, and refuses any other value before sending it. A rule that has an input called `presumption` is not registered as a tool, and the browser console says so. See [Connect an AI agent](ai-agents.md#telling-a-rule-not-to-assume-anything).
 
 ## The API key
 

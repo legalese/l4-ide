@@ -366,7 +366,7 @@ The objection was taken: the ruling names D-13, limits refusal to scalar columns
 **Not taken.**
 Option B, today's first-match resolution and type sentinel, gives silent wrong answers at exit 0 in both renderers, and four readings of one table.
 Option C, conflicts rendered as "undefined" leaves, publishes a provision with a hole in it.
-For a Boolean output, DMN `null` is observationally the `FALSE` sentinel, because it "reads as `false` in every consuming boolean position" (`jl4-core/src/L4/Dmn/Analysis.hs:14-16`).
+For a Boolean output, DMN `null` is observationally the `FALSE` sentinel, because it "reads as `false` in every consuming boolean position" (`jl4-core/src/L4/Safety.hs:14-16`).
 
 **A consequence for this repo, not ruled.**
 `L4.Dmn.Markdown` downgrades a U table that has a default to F with a final all-`-` row, because emitting `U` with a catch-all "would be a table dmnmd reads back as saying something else" (`jl4-core/src/L4/Dmn/Markdown.hs:164-171`).
