@@ -368,6 +368,14 @@ In a `result`, a choice that carries data is written as a deployed rule answers 
 A record is written the same way, `{"Pair": {"left": 5, "right": 6}}`, while a record parameter is read from its fields alone, `{"left": 5, "right": 6}`.
 An `EITHER` is `{"RIGHT": [value]}` or `{"LEFT": [value]}`, a `MAYBE` is its value or `null`, and a choice that carries nothing is its name.
 
+A `#TRACE` left in the file runs for each line too, and its result appears in `output` beside the function's.
+Some files that `l4 run` runs give a type error here on every case: among them, any that uses `GIVEN … YIELD`, and any rule whose action puts `EXACTLY` on an argument before its last.
+If a `#TRACE` ends in a breach for a missed deadline, the result is `{"breached": {"type": "deadline_missed", ...}}`: `eventParty`, `eventAction` and `timestamp` describe the event that showed the deadline had passed, and `obligatedParty`, `obligationAction` and `deadline` describe the duty that was missed.
+When that event is a `WAITUNTIL`, `eventParty` and `eventAction` read `NEVERMATCHESPARTY` and `NEVERMATCHESACT`, since a `WAITUNTIL` only moves the clock.
+`obligationAction` is the action as the rule writes it, so an input of the rule shows by its name: `MUST pay n`, not the amount.
+Inside `breached`, unlike in a `result`, a party or an action that carries data is written by position, `"eventAction":{"pay":[1100]}`, where the same value as a result is `{"pay": {"amount": 1100}}`.
+That holds for `eventParty` and `eventAction` of a missed deadline and for the `party` of an explicit breach.
+
 Natural-language names work too: exported functions and parameters written with backticks and spaces (`` `the base rate` ``) are matched by input keys spelled the same way (`"the base rate": 100`).
 A value is read as the type its parameter declares, whichever kind of file the case comes from.
 A parameter declared as `NUMBER` or `BOOLEAN` that is given as text is read as the number or boolean the text spells: a CSV cell is always text, so a `100` or `true` cell arrives as a number or boolean, and so does `"100"` or `"true"` in a JSON or YAML file.

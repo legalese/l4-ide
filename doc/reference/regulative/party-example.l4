@@ -72,7 +72,7 @@ DECLARE `Contract Action` IS ONE OF
   LEST (
     PARTY `The Borrower`
     MUST `make payment` 1100  -- 10% penalty
-    WITHIN 15  -- 15-day grace period, counted from when the first deadline is found to have passed
+    WITHIN 15  -- 15-day grace period, counted from the missed deadline
     LEST BREACH
   )
 
