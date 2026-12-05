@@ -5,7 +5,7 @@ This directory contains the standard libraries for L4, providing common function
 ## Available Libraries
 
 - **prelude.l4** - Core functions and types (lists, maybe, either, basic operations)
-- **negation-as-failure.l4** - Negation-as-failure combinators (`holds` / `naf` / `presumed`) over `MAYBE BOOLEAN`
+- **negation-as-failure.l4** - Yes/no facts that may not be known (`holds`, `naf`, `presumed`)
 - **math.l4** - Mathematical functions (trigonometry, logarithms, etc.)
 - **daydate.l4** - Date arithmetic and calendar functions
 - **date-compat.l4** - Backwards compatibility layer for legacy DATE syntax
@@ -25,9 +25,9 @@ User documentation for each library: `doc/reference/libraries/` (published at <h
 ## How `IMPORT` finds these files (resolution order)
 
 The libraries reach a running binary by two routes: an **embedded copy**
-(a Template Haskell splice in `L4.API.EmbeddedLibraries` compiles this whole
-directory into the binary at build time, so an installed `jl4`/`l4` works with
-no checkout on disk) and a **filesystem search**. A bare `IMPORT prelude`
+(a Template Haskell splice in `L4.API.EmbeddedLibraries` compiles the files it
+names, which `jl4-core-test` checks are every file here, into the binary at
+build time, so an installed `jl4`/`l4` works with no checkout on disk) and a **filesystem search**. A bare `IMPORT prelude`
 resolves in this priority order (first hit wins):
 
 1. `$JL4_LIBRARY_PATH/<mod>.l4` — explicit operator override
@@ -65,30 +65,28 @@ GIVETH A BOOLEAN
 - Say what the rule means, and read the body first: the sentence has to be true of it. Leave out programmer detail such as what happens on bad input, since it would print at every call.
 - Keep words between slots, because a sentence is spliced into others without brackets.
 
-## Editing these files? Read this first (the staleness gotcha)
+## Adding or editing a library
 
-The embedded copy is captured at **build** time, when GHC compiles
-`L4.API.EmbeddedLibraries`. For a checkout it reads the checkout's own
-`jl4-core/libraries/`, and GHC re-embeds a library whose content changed — but
-only if Cabal calls GHC at all. Measured 2026-10-13 (GHC 9.10.3, Cabal 3.16):
+The binary carries a copy of each library, captured when GHC compiles
+`L4.API.EmbeddedLibraries`.
 
-- Editing `jl4-core/libraries/*.l4` and nothing else does **not** re-embed on a
-  plain `cabal build`: it prints `Up to date`, rebuilds nothing, and the binary
-  keeps serving the old stdlib, so your edit "mysteriously" doesn't take
-  effect. `touch`-ing a source file does not help (Cabal compares content).
-- A real change to any `jl4-core/src` file makes Cabal call GHC, and GHC then
-  notices the edited library and re-embeds it.
-- The reliable way to develop stdlib changes is to pin the resolver at your
-  worktree:
+- **Adding a library:** add its name to the list in
+  `jl4-core/src/L4/API/EmbeddedLibraries.hs`, in the same commit. The list,
+  not the folder, decides what is embedded: a build that reuses an earlier
+  `dist-newstyle` (an incremental build, or a CI job that restores one from its
+  cache) does not notice a new file, but it does notice the changed list.
+  `jl4-core-test` fails when the folder and the list disagree, and a name with
+  no file fails the build.
+- **Editing a library:** the next `cabal build` embeds the new text, because
+  `jl4-core.cabal` lists the files under `extra-source-files` as well as
+  `data-files`. `jl4-core-test` fails if the embedded text is not the file's.
+- **Trying a change without rebuilding:** a binary built before your edit, an
+  installed `l4` among them, keeps its old copy. Pin the resolver at your
+  worktree, which outranks every other source, the embedded copy included:
 
   ```sh
   export JL4_LIBRARY_PATH="$PWD/jl4-core/libraries"
   ```
-
-  which outranks every other source, including the (possibly stale) embed.
-
-- To actually refresh the embed without the pin, make a real content change to
-  a `jl4-core` source file, or clean-rebuild `jl4-core`.
 
 Note: the local test suites want `JL4_LIBRARY_PATH` set anyway (CI exports
 it), so the pin above is the normal dev configuration.

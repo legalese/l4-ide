@@ -17,8 +17,13 @@ tested-with: GHC==9.10.2
 --
 -- That is not hypothetical: it is what happened between 61653b0e (which
 -- inserted `flag safe-mode` here) and this commit. See the CI step that runs
--- `cabal check` and greps `cabal sdist --list-only`.
+-- `cabal check` and greps `cabal sdist --list-only`. The `extra-source-files`
+-- line below sits under the same rule.
 data-files: libraries/*.l4
+-- Also source files, so that an edit to a library makes cabal build jl4-core
+-- again and re-embed it (L4.API.EmbeddedLibraries.TH). A new library also
+-- needs its name in L4.API.EmbeddedLibraries.
+extra-source-files: libraries/*.l4
 
 flag safe-mode
   description: Disable FETCH/POST builtins (for WASM builds). When enabled, HTTP operations return errors.
@@ -220,6 +225,7 @@ test-suite jl4-core-test
     MaxFrameDepthSpec
     HoverApiSpec
     WarningViableForkSpec
+    NegationAsFailureSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:
@@ -228,6 +234,8 @@ test-suite jl4-core-test
     bytestring,
     containers,
     deepseq,
+    directory,
+    filepath,
     hspec,
     jl4-core,
     megaparsec,

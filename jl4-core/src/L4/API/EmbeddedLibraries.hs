@@ -6,8 +6,18 @@
 -- at compile time. This allows the API to resolve IMPORT statements
 -- for core libraries without needing filesystem access.
 --
--- The libraries are read from the @data-files@ specified in @jl4-core.cabal@
--- (i.e., @libraries/*.l4@) during compilation.
+-- The splice below embeds the libraries it names, each read from
+-- @libraries/\<name\>.l4@ (the @data-files@ of @jl4-core.cabal@) during
+-- compilation.
+--
+-- __Adding a library file? Add its name to the list in the splice.__ The
+-- list, not a listing of the folder, decides what is embedded: a build that
+-- reuses an earlier @dist-newstyle@ (an incremental build, or a CI job that
+-- restores one from its cache) does not notice a new file in the folder, but
+-- it does notice a change to this module. jl4-core-test fails when the folder
+-- and the list disagree, and a name with no file fails the build. An edit to
+-- a listed file is embedded by the next build, because @jl4-core.cabal@ also
+-- lists the files under @extra-source-files@.
 --
 -- @since 0.1
 module L4.API.EmbeddedLibraries
@@ -27,7 +37,7 @@ import Language.Haskell.TH.Syntax (runIO)
 import qualified Paths_jl4_core
 
 -- Import TH helpers from separate module (GHC stage restriction)
-import L4.API.EmbeddedLibraries.TH (embedLibrariesFromDir)
+import L4.API.EmbeddedLibraries.TH (embedLibraries)
 
 -- | List of embedded library names (without .l4 extension).
 embeddedLibraryNames :: [Text]
@@ -41,14 +51,16 @@ lookupEmbeddedLibrary = flip Map.lookup embeddedLibraries
 -- | Embedded libraries as a Map from name to source code.
 -- The name is without the .l4 extension.
 -- This is computed at compile time using Template Haskell.
---
--- A library file added to @libraries/@ is embedded only when GHC compiles this
--- module again: 'embedLibrariesFromDir' registers a dependency on each file it
--- finds, not on the directory, so a build that reuses a cached @dist-newstyle@
--- can keep the old list. A change to this file makes the module compile again;
--- this note was added with @negation-as-failure@ for that reason.
 embeddedLibraries :: Map Text Text
 embeddedLibraries = Map.fromList $ map (\(n, c) -> (Text.pack n, Text.pack c)) $(do
+  -- Every library file, by name without .l4. Add a new file's name here.
+  let names =
+        [ "actus", "actus-core", "actus-daycount", "actus-events", "actus-schedule"
+        , "actus-state", "actus-terms", "currency", "date-compat", "datetime"
+        , "daydate", "excel-date", "holdings", "jurisdiction", "legal-persons"
+        , "llm", "math", "negation-as-failure", "prelude", "time", "timezone"
+        ]
+
   -- Get the data directory at compile time
   dataDir <- runIO Paths_jl4_core.getDataDir
   let libDir = dataDir </> "libraries"
@@ -57,19 +69,19 @@ embeddedLibraries = Map.fromList $ map (\(n, c) -> (Text.pack n, Text.pack c)) $
   libDirExists <- runIO $ doesFileExist (libDir </> "prelude.l4")
   
   if libDirExists
-    then embedLibrariesFromDir libDir
+    then embedLibraries libDir names
     else do
       -- Fallback: try relative path for development
       let devLibDir = "libraries"
       devExists <- runIO $ doesFileExist (devLibDir </> "prelude.l4")
       if devExists
-        then embedLibrariesFromDir devLibDir
+        then embedLibraries devLibDir names
         else do
           -- Try jl4-core/libraries for building from repo root
           let repoLibDir = "jl4-core" </> "libraries"
           repoExists <- runIO $ doesFileExist (repoLibDir </> "prelude.l4")
           if repoExists
-            then embedLibrariesFromDir repoLibDir
+            then embedLibraries repoLibDir names
             -- FAIL. This used to be `[| [] |]`, which turned "I cannot find the
             -- standard library" at BUILD time into a binary that ships without
             -- one and only fails when a user writes `IMPORT prelude`. A

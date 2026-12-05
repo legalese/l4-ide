@@ -8,6 +8,10 @@ import qualified Data.Text as Text
 import L4.API.VirtualFS
 import L4.TypeCheck.Types (CheckResult(errors))
 import qualified Data.Map.Strict as Map
+import qualified Data.ByteString as BS
+import Data.Text.Encoding (decodeUtf8)
+import System.Directory (doesFileExist, listDirectory)
+import System.FilePath ((</>), takeBaseName, takeExtension)
 
 spec :: Spec
 spec = describe "Import Resolution" $ do
@@ -24,6 +28,33 @@ spec = describe "Import Resolution" $ do
       lookupEmbeddedLibrary "math" `shouldSatisfy` \case
         Just _ -> True
         Nothing -> False
+
+    -- L4.API.EmbeddedLibraries embeds the libraries it names, not whatever the
+    -- folder holds, because a build that reuses an earlier dist-newstyle does
+    -- not notice a new file in the folder. A file added without its name would
+    -- be missing from the binary while every suite that sets JL4_LIBRARY_PATH
+    -- still passes; this test fails instead. A name with no file fails the
+    -- build.
+    it "embeds exactly the library files in jl4-core/libraries (add a new file's name in L4.API.EmbeddedLibraries)" $ do
+      (_, files) <- libraryFiles
+      let onDisk = map (Text.pack . takeBaseName) files
+      [n | n <- onDisk, Map.notMember n embeddedLibraries] `shouldBe` []
+      [n | n <- Map.keys embeddedLibraries, n `notElem` onDisk] `shouldBe` []
+
+    -- An edited library is embedded again by the next cabal build only because
+    -- jl4-core.cabal lists the files under extra-source-files. Every other
+    -- suite that sets JL4_LIBRARY_PATH would pass on a stale copy, so this one
+    -- compares the text, line endings aside.
+    it "embeds each library's current text (jl4-core.cabal lists them under extra-source-files)" $ do
+      (dir, files) <- libraryFiles
+      let norm = Text.replace "\r\n" "\n"
+      stale <- concat <$> traverse
+        (\f -> do
+          onDisk <- decodeUtf8 <$> BS.readFile (dir </> f)
+          let n = Text.pack (takeBaseName f)
+          pure [n | Just embedded <- [Map.lookup n embeddedLibraries], norm embedded /= norm onDisk])
+        files
+      stale `shouldBe` []
 
   describe "Type checking without imports" $ do
     it "type-checks a simple declaration" $ do
@@ -140,3 +171,12 @@ spec = describe "Import Resolution" $ do
       case result of
         Left errs -> errs `shouldSatisfy` \es -> any (Text.isInfixOf "not found") es
         Right _ -> fail "Expected an error for missing module"
+
+-- | The library folder, from the package directory (cabal test) or the
+-- repository root, and the .l4 files in it.
+libraryFiles :: IO (FilePath, [FilePath])
+libraryFiles = do
+  inPackage <- doesFileExist ("libraries" </> "prelude.l4")
+  let dir = if inPackage then "libraries" else "jl4-core" </> "libraries"
+  files <- filter ((== ".l4") . takeExtension) <$> listDirectory dir
+  pure (dir, files)
