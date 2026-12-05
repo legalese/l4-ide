@@ -611,6 +611,10 @@ batchDateWithTimeFixture, batchDateWithTimeJson :: FilePath
 batchDateWithTimeFixture = fixtureDir </> "batch-date-with-time.l4"
 batchDateWithTimeJson    = fixtureDir </> "batch-date-with-time.json"
 
+batchTimeWithZoneFixture, batchTimeWithZoneJson :: FilePath
+batchTimeWithZoneFixture = fixtureDir </> "batch-time-with-zone.l4"
+batchTimeWithZoneJson    = fixtureDir </> "batch-time-with-zone.json"
+
 batchEitherInputFixture, batchEitherInputJson :: FilePath
 batchEitherInputFixture = fixtureDir </> "batch-either-input.l4"
 batchEitherInputJson    = fixtureDir </> "batch-either-input.json"
@@ -5051,6 +5055,27 @@ spec bin = do
             r `shouldSatisfy` ("Could not parse date string" `isInfixOf`)
             r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
         _ -> expectationFailure "l4 batch did not print the four rows"
+
+    it "reads a TIME as TOTIME does, or with fields of one digit, and refuses one followed by Z, an offset or a zone's name" $ do
+      -- Rows: "14:30", "14:30:15.5" and "1:5", which are read, then
+      -- "14:30:00Z", "14:30:00 UTC", "14:30:00+08:00", "23:30:00-05:00" and
+      -- "14:30:00 Asia/Singapore", which are not. Main's JSONDECODE read the
+      -- clock written and left the zone out; unstable's refused it, as TOTIME
+      -- does, and so does this one, which l4 batch reads its inputs with
+      -- (review of the sync of main, 2026-12-05).
+      Output code sout _ <-
+        runL4 bin ["batch", batchTimeWithZoneFixture, "--inputs", batchTimeWithZoneJson, "--continue-on-error"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      let rows = filter (not . all isSpace) (lines sout)
+      length rows `shouldBe` 8
+      case splitAt 3 rows of
+        (readRows, zoned) -> do
+          flip mapM_ (zip readRows ["\"14:30:00\"", "\"14:30:15.5\"", "\"01:05:00\""]) $ \(r, answer) -> do
+            r `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+            r `shouldSatisfy` (answer `isInfixOf`)
+          flip mapM_ zoned $ \r -> do
+            r `shouldSatisfy` ("Could not parse time string" `isInfixOf`)
+            r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
 
     it "decodes an EITHER input written as {\"LEFT\": [x]} or {\"RIGHT\": [x]}, and refuses every other JSON" $ do
       -- Rows: {"RIGHT": [5]}, {"LEFT": ["no"]}, then eleven that are refused:

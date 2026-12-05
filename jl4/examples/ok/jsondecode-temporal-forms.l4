@@ -1,8 +1,8 @@
--- JSONDECODE reads a DATE and a TIME in the forms TODATE and TOTIME read, and in
--- some forms jl4-service's direct path read with parsers of its own (assumed, not
--- ruled; review of #779, 2026-11-21); a DATE with a time after it, and, until card
--- Z1b (2026-12-04) is built, a DATETIME, only as TODATE and TODATETIME read them.
--- A string with anything else after it is refused. TODATE itself is not changed.
+-- JSONDECODE reads a DATE and a TIME as TODATE and TOTIME read them, or with a
+-- month, day or time field of one digit, as jl4-service's direct path read them
+-- (assumed, not ruled; review of #779, 2026-11-21). A DATE with a time after it,
+-- a TIME with a zone after it and, until card Z1b (2026-12-04) is built, a
+-- DATETIME are read only as TODATE, TOTIME and TODATETIME read them, as on unstable.
 
 GIVEN s IS A STRING
 GIVETH AN EITHER STRING DATE

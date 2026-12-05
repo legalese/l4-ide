@@ -6219,7 +6219,7 @@ spec = describe "integration" do
         forM_ paths \extra -> do
           call baseUrl mgr "day of" (given extra "d" (str "2026-1-5")) >>= (`shouldCarry` Answers (str "2026-01-05"))
           let held t w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str t, "w" Aeson..= str w]
-          call baseUrl mgr "held time" (given extra "h" (held "10:30:00Z" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "10:30:00"))
+          call baseUrl mgr "held time" (given extra "h" (held "1:5" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "01:05:00"))
           call baseUrl mgr "held when" (given extra "h" (held "10:30" "2026-01-31 10:30:00 UTC")) >>= (`shouldCarry` Answers (str "2026-01-31 10:30:00 UTC"))
       -- A DATE with a time after it is read by the direct path as the date
       -- written, where main and unstable both read it there; JSONDECODE and
@@ -6297,21 +6297,30 @@ spec = describe "integration" do
         forM_ refused \w ->
           call baseUrl mgr "when" (Aeson.object ["w" Aeson..= str w])
             >>= (`shouldCarry` Refuses ("Parameter 'w': could not read " <> Text.pack (show w) <> " as a DATETIME"))
-      -- A TIME followed by an offset is the clock as written, whichever side
-      -- of UTC the offset is, as http-json.md says; a DATETIME followed by
-      -- one is the instant it names (review of #779, 2026-11-25, which found
-      -- "-05:00" refused after a TIME where "+08:00" was read)
-      it "reads a TIME followed by an offset of either sign as the clock written, on both paths" \(baseUrl, mgr) -> do
-        let offsets = ["14:30:00+08:00", "14:30:00-05:00", "14:30:00+00:00", "14:30:00-00:00", "14:30:00Z", "14:30:00+0800", "14:30:00-0500", "14:30-05:00"]
+      -- A TIME followed by Z, an offset of either sign or a zone's name is read
+      -- by the direct path as the clock written, the zone left out, as main
+      -- and unstable both read it there (review of #779, 2026-11-25, which
+      -- found "-05:00" refused after a TIME where "+08:00" was read; where
+      -- unstable passed "-05:00" to the rule as text, main's value is kept,
+      -- decided by Claude 2026-12-05, pending Meng's review). JSONDECODE,
+      -- which the wrapper path reads a field with, refuses it, as TOTIME does
+      -- and as it did on unstable (review of the sync of main, 2026-12-05). A
+      -- DATETIME followed by an offset is the instant it names, on both paths.
+      it "reads a TIME followed by Z, an offset or a zone's name on the direct path only, as the clock written" \(baseUrl, mgr) -> do
+        let zoned =
+              [ "14:30:00+08:00", "14:30:00-05:00", "14:30:00+00:00", "14:30:00-00:00", "14:30:00Z", "14:30:00+0800", "14:30:00-0500", "14:30-05:00"
+              , "14:30:00 UTC", "14:30Z", "14:30:00 Asia/Singapore", "14:30:00 EST"
+              ]
             held t w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str t, "w" Aeson..= str w]
         -- the wrapper path cannot take a TIME at the top level (a limit in the
         -- design note), so the top level is asked of the direct path only
-        forM_ offsets \t ->
+        forM_ zoned \t -> do
           call baseUrl mgr "clock" (Aeson.object ["t" Aeson..= str t]) >>= (`shouldCarry` Answers (str "14:30:00"))
+          call baseUrl mgr "held time" (given [] "h" (held t "2026-01-31T10:30:00Z")) >>= (`shouldCarry` Answers (str "14:30:00"))
+          call baseUrl mgr "held time" (given wrapped "h" (held t "2026-01-31T10:30:00Z"))
+            >>= (`shouldCarry` Refuses ("Could not parse time string '" <> t <> "'"))
         forM_ paths \extra -> do
-          forM_ offsets \t ->
-            call baseUrl mgr "held time" (given extra "h" (held t "2026-01-31T10:30:00Z")) >>= (`shouldCarry` Answers (str "14:30:00"))
-          forM_ ["14:30:00-05", "14:30:00+05"] \t ->
+          forM_ ["14:30:00-05", "14:30:00+05", "14:30:00 CST", "14:30:00+08", "2:30 PM"] \t ->
             call baseUrl mgr "held time" (given extra "h" (held t "2026-01-31T10:30:00Z"))
               >>= (`shouldCarry` Refuses ("could not read " <> Text.pack (show t) <> " as a TIME"))
           forM_ [("2026-01-31T10:30:00-05:00", "2026-01-31 15:30:00 UTC"), ("2026-01-31T10:30:00-00:00", "2026-01-31 10:30:00 UTC"), ("2026-01-31T10:30:00+08:00", "2026-01-31 02:30:00 UTC")] \(w, answer) ->

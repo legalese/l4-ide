@@ -10,7 +10,7 @@ import L4.Annotation
 -- import qualified L4.Evaluate.Value as Eval
 import qualified L4.Evaluate.ValueLazy as Eval
 import qualified L4.EvaluateLazy as Eval
-import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, directDateText, jsonTimeText, jsonDatetimeText)
+import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, directDateText, directTimeText, jsonDatetimeText)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import L4.EvaluateLazy.Trace
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
@@ -739,15 +739,16 @@ wireFormError mi ty0 val = case val of
 -- | A value of a basic type in a form JSONDECODE refuses, which the wrapper
 -- path reads its inputs with: a BOOLEAN is true or false, a NUMBER a number,
 -- a STRING a string, and a DATE, a TIME or a DATETIME a string that the
--- direct path's readers read ('directDateText', 'jsonTimeText',
+-- direct path's readers read ('directDateText', 'directTimeText',
 -- 'jsonDatetimeText'). The direct path passed anything else to the rule as
 -- it stood, so "TRUE" for a BOOLEAN stopped on an internal type error, 5 for
 -- a STRING was answered 5, and a number for a DATE was answered as that
 -- number (assumed, not ruled; review of #779, 2026-11-21). Anything
 -- JSONDECODE reads is let through, so the two paths read the same values,
 -- and so are the forms only the direct path reads, which the wrapper then
--- refuses: a DATE with a time after it, and, until card Z1b is built, a
--- DATETIME with no zone or with a zone's name after a space.
+-- refuses: a DATE with a time after it, a TIME followed by Z, an offset or a
+-- zone's name, and, until card Z1b is built, a DATETIME with no zone or with
+-- a zone's name after a space.
 scalarFormError :: Type' Resolved -> FnLiteral -> Maybe Text
 scalarFormError ty val
   | isTypeUnique TypeCheck.booleanUnique ty = case val of
@@ -763,7 +764,7 @@ scalarFormError ty val
   | isTypeUnique TypeCheck.dateUnique ty =
       temporal "DATE" "\"2026-01-31\"" (isJust . directDateText)
   | isTypeUnique TypeCheck.timeUnique ty =
-      temporal "TIME" "\"14:30:00\" or \"14:30\"" (isJust . jsonTimeText)
+      temporal "TIME" "\"14:30:00\" or \"14:30\"" (isJust . directTimeText)
   | isTypeUnique TypeCheck.datetimeUnique ty =
       temporal "DATETIME" "\"2026-01-31T14:30:00Z\"" (isJust . jsonDatetimeText)
   | otherwise = Nothing
@@ -859,10 +860,10 @@ nonEitherValue mi ctx path ty = \case
     -- STRING literal.
     --
     -- A DATE, a TIME and a DATETIME are read as the check before routing
-    -- reads them ('scalarFormError'): a TIME by JSONDECODE's reader, and a
-    -- DATE and a DATETIME by readers that read what JSONDECODE reads and
-    -- more ('directDateText', 'jsonDatetimeText'), so the direct path reads
-    -- the same values as the wrapper wherever both read a string:
+    -- reads them ('scalarFormError'), by readers that read what JSONDECODE
+    -- reads and more ('directDateText', 'directTimeText',
+    -- 'jsonDatetimeText'), so the direct path reads the same values as the
+    -- wrapper wherever both read a string:
     -- "31/01/2026" was a STRING here and a DATE there, and "10:30:15.5" lost
     -- its half second (assumed, not ruled; review of #779, 2026-11-21). This
     -- path's parsers of its own are gone.
@@ -870,7 +871,7 @@ nonEitherValue mi ctx path ty = \case
         let (y, m, d) = Time.toGregorian day
         in pure (App emptyAnno TypeCheck.dateFromDMYRef
                     [numLit d, numLit m, Lit emptyAnno (NumericLit emptyAnno (fromInteger y))])
-    | isTypeUnique TypeCheck.timeUnique ty, Just tod <- jsonTimeText s ->
+    | isTypeUnique TypeCheck.timeUnique ty, Just tod <- directTimeText s ->
         pure (App emptyAnno TypeCheck.timeFromHMSRef
                  [ numLit (Time.todHour tod), numLit (Time.todMin tod)
                  , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ])

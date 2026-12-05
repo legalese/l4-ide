@@ -92,11 +92,12 @@ module L4.EvaluateLazy.Machine
 , peekNF
 , renderPresumedPath
 -- * The string readers JSONDECODE reads a DATE and a TIME with, and those
--- jl4-service's direct path reads a DATE and a DATETIME with, which read
--- forms JSONDECODE refuses.
+-- jl4-service's direct path reads a DATE, a TIME and a DATETIME with, which
+-- read forms JSONDECODE refuses.
 , jsonDateText
 , directDateText
 , jsonTimeText
+, directTimeText
 , jsonDatetimeText
 -- * A JSON value in an error message, as JSONDECODE's errors write it.
 , jsonForMessage
@@ -10368,12 +10369,34 @@ mainDatetimeForm s = any parses formats || isJust loose
 
 -- | A TIME as JSONDECODE reads it: what TOTIME reads ('parseTimeText'), or
 -- hours, minutes and optionally seconds, each of one or two digits, with a
--- fraction of a second, followed by nothing, @Z@, @" UTC"@, an offset on
--- either side of UTC (@"+08:00"@, @"-05:00"@, @"-0500"@) or the name of a zone
--- (@" Asia/Singapore"@). A TIME has no zone, so the clock is read as written
--- and the zone left out, as the direct path read it (see 'jsonDateText').
+-- fraction of a second (@"1:5"@), with nothing after them. A TIME followed by
+-- @Z@, an offset or the name of a zone is refused, as TOTIME refuses it and as
+-- JSONDECODE refused it on unstable before main was merged in: a TIME has no
+-- zone, and main's reader, which read the clock and dropped the zone, read
+-- @"23:30:00-05:00"@ as 23:30 in a document whose zone is Asia/Singapore
+-- (review of the sync of main, 2026-12-05). jl4-service's direct path reads
+-- those forms ('directTimeText').
 jsonTimeText :: Text -> Maybe TimeOfDay
 jsonTimeText s = parseTimeText s <|> do
+  (tod, _, rest) <- looseClock s
+  if Text.null rest then Just tod else Nothing
+
+-- | A TIME as jl4-service's direct path reads it: what 'jsonTimeText' reads,
+-- and the same clock followed by @Z@, @" UTC"@, an offset on either side of
+-- UTC (@"+08:00"@, @"-05:00"@, @"-0500"@) or the name of a zone
+-- (@" Asia/Singapore"@), the clock read as written and the zone left out,
+-- because a TIME has no zone. Main's and unstable's direct paths both read
+-- @Z@, @" UTC"@, an offset ahead of UTC and a zone's name so, to the same clock
+-- (measured on 2026-12-05 against builds of both, 32 texts, at the top level,
+-- in a record's field and on the batch route). Where they differed this reads
+-- main's value (decided by Claude 2026-12-05, pending Meng's review):
+-- unstable's dropped a fraction of a second (@"14:30:15.5"@ was 14:30:15,
+-- where its wrapper path read 14:30:15.5), and passed an offset behind UTC
+-- (@"14:30:00-05:00"@) or a leading space to the rule as text. What only
+-- unstable's read, such as @"14:30:00 CST"@, @"14:30:00+08"@ or @"2:30 PM"@,
+-- which it read as 02:30, is refused, as main refuses it.
+directTimeText :: Text -> Maybe TimeOfDay
+directTimeText s = parseTimeText s <|> do
   (tod, _, rest) <- looseClock s
   if rest `elem` ["", "Z", " UTC"] || isOffset rest || isZoneName rest
     then Just tod

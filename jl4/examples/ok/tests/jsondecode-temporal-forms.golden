@@ -10,13 +10,13 @@ jsondecode-temporal-forms.l4:28:1-43:
 jsondecode-temporal-forms.l4:29:1-30:
   RIGHT OF (TIME OF 1, 5, 0.0)
 jsondecode-temporal-forms.l4:30:1-36:
-  RIGHT OF (TIME OF 10, 30, 0.0)
+  Could not parse time string '10:30:00Z'. Expected format: HH:MM:SS or HH:MM
 jsondecode-temporal-forms.l4:31:1-41:
-  RIGHT OF (TIME OF 10, 30, 15.5)
+  Could not parse time string '10:30:15.5 UTC'. Expected format: HH:MM:SS or HH:MM
 jsondecode-temporal-forms.l4:32:1-41:
-  RIGHT OF (TIME OF 10, 30, 0.0)
+  Could not parse time string '10:30:00+08:00'. Expected format: HH:MM:SS or HH:MM
 jsondecode-temporal-forms.l4:33:1-50:
-  RIGHT OF (TIME OF 10, 30, 0.0)
+  Could not parse time string '10:30:00 Asia/Singapore'. Expected format: HH:MM:SS or HH:MM
 jsondecode-temporal-forms.l4:34:1-54:
   RIGHT OF (2026-01-31T10:30:00+0000)
 jsondecode-temporal-forms.l4:35:1-47:
