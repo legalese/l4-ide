@@ -159,7 +159,14 @@ Trace:
 
 Each `Evaluation[n]` block shows the result of one `#EVAL` (or `#EVALTRACE`), in file order. The `Trace:` line under each result is explained below, in "Seeing how an answer was reached". Results go to standard output; errors and warnings go to standard error.
 
-`l4 run` fails when the file, or a file it imports, has an error, when a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero, or when an `#ASSERT` comes out false. The other directives still show their results. Warnings, and an `#ASSERT` the rules decline to answer with `REFUSE`, don't make it fail.
+`l4 run` fails, with a non-zero exit code, when:
+
+- the file, or a file it imports, has an error;
+- a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero;
+- an `#ASSERT` comes out false.
+
+The other directives still show their results.
+Warnings don't make it fail, and neither does an `#ASSERT` the rules decline to answer with `REFUSE`.
 An `@export` that cannot be published, such as one that takes a function, is a warning, so it doesn't make it fail either.
 
 If a `FETCH` or `POST` can't reach its server, `l4 run` fails and shows no results for any directive in the file. To see the other results, move the directives that make requests to a file of their own.
@@ -168,19 +175,19 @@ As a convenience, `l4 late-fee.l4` (no subcommand) is shorthand for `l4 run late
 
 ### Seeing how an answer was reached
 
-Under every result, `l4 run` prints a `Trace:` line.
-For an ordinary `#EVAL` it says `(no trace captured; add #EVALTRACE to the directive)`.
-That is not a fault in your file: an `#EVAL` gives you the answer only, and L4 does not keep a record of the steps.
+Under each result, `l4 run` prints a `Trace:` line.
+For an `#EVAL` it says `(no trace captured; add #EVALTRACE to the directive)`: an `#EVAL` gives the answer only.
 
-To see the steps, ask with `#EVALTRACE` instead.
-Add one more line to the end of `late-fee.l4`:
+To see the steps behind an answer, write `#EVALTRACE` instead of `#EVAL`.
+Add this line to the end of `late-fee.l4`:
 
 ```l4
 #EVALTRACE `late fee` `a slightly late invoice`
 ```
 
 Run the file again.
-A third block appears, and this time its `Trace:` is the working itself:
+A third block appears, and its `Trace:` now shows the working.
+It is about 40 lines long; here it is shortened to its main steps:
 
 ```
 Evaluation[3] @ late-fee.l4:29:1-48
@@ -191,68 +198,32 @@ Result:
 
 Trace:
   ┌ `late fee` OF `a slightly late invoice`
-  │┌ `late fee`
-  │└ <function>
+  …
   ├ IF ((invoice's `days overdue`) AT MOST 0) THEN 0 ELSE (IF ((invoice's `days overdue`) AT MOST 30) THEN ((invoice's amount) TIMES 0.02) ELSE ((invoice's amount) TIMES 0.05))
-  │┌ (invoice's `days overdue`) AT MOST 0
-  ││┌ invoice's `days overdue`
-  ││├ `days overdue` OF invoice
-  │││┌ `days overdue`
-  │││└ <function>
-  ││├ CONSIDER Invoice
-  │││   WHEN Invoice amount
-  │││                 `days overdue` THEN `days overdue`
-  ││├ `days overdue`
-  ││└ 12
+  …
   │└ FALSE
   ├ IF ((invoice's `days overdue`) AT MOST 30) THEN ((invoice's amount) TIMES 0.02) ELSE ((invoice's amount) TIMES 0.05)
-  │┌ (invoice's `days overdue`) AT MOST 30
-  ││┌ invoice's `days overdue`
-  ││├ `days overdue` OF invoice
-  │││┌ `days overdue`
-  │││└ <function>
-  ││├ CONSIDER Invoice
-  │││   WHEN Invoice amount
-  │││                 `days overdue` THEN `days overdue`
-  ││├ `days overdue`
-  ││└ 12
+  …
   │└ TRUE
   ├ (invoice's amount) TIMES 0.02
-  │┌ invoice's amount
-  │├ amount OF invoice
-  ││┌ amount
-  ││└ <function>
-  │├ CONSIDER Invoice
-  ││   WHEN Invoice amount
-  ││                 `days overdue` THEN amount
-  │├ amount
-  │└ 1000
+  …
   └ 20
 ```
 
-Read it from the top.
-The first line is what you asked.
-Each line starting with `├` is one step toward the answer: here the rule first checks whether the invoice is 0 days overdue or fewer (`FALSE`, because it is 12), then whether it is 30 or fewer (`TRUE`), then multiplies the amount, 1000, by `0.02`.
-The indented lines beside a step are the smaller questions that step had to settle first.
-The last line, `└ 20`, is the answer.
+The first line is what you asked, and the last line, `└ 20`, is the answer.
+Each line starting with `├` is one step: the rule checks whether the invoice is overdue at all (`FALSE`: it is 12 days late), then whether it is 30 days late or less (`TRUE`), and then multiplies the amount by `0.02`.
+In the full trace you will also see lines such as `<function>` and `CONSIDER Invoice`: that is L4 looking up a rule and reading a field of the invoice, and you can skip them.
+[What `#EVALTRACE` shows](../../reference/syntax/README.md#what-evaltrace-shows) explains traces in more detail.
 
-Two kinds of line in it are ones you did not write, and you can pass over both.
-A line reading `<function>` is a rule being looked up by its name; what is found is the rule itself, which has no answer of its own until it is given its inputs.
-A `CONSIDER Invoice` with a `WHEN Invoice amount …` beneath it is L4 reading one field out of the invoice: it matches the invoice against its list of fields and takes the one it needs.
-
-On a terminal you will see the trace twice.
-It also appears in the messages L4 prints on the error stream, where warnings and errors go, ahead of the results.
-Add `2>/dev/null` to the command to hide that stream and see the trace once.
-
-Traces are on by default, and a trace costs time and memory in proportion to the work the directive does: a rule that calls itself 100,000 times takes about 2 s and 1.3 GB with its trace, against about 0.25 s and 0.2 GB without.
-If a file has many `#EVALTRACE` lines and you want only the results, add `--trace none`:
+A long trace takes time and memory to build.
+To leave the traces out, add `--trace none`:
 
 ```bash
 l4 run --trace none late-fee.l4
 ```
 
-Only the text output shows traces: `--json` (below) carries none, whatever `--trace` says.
-To see the same working as a diagram, use `l4 trace`, described further down.
+`--json` (below) never includes traces.
+To see the steps as a diagram, use `l4 trace`, described further down.
 
 ### Machine-readable output
 

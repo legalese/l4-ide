@@ -8,6 +8,10 @@
 -- what the user expects when the file is clean, has eval directives,
 -- fails typechecking, or is empty?  Golden-text tests would be brittle
 -- against small wording changes; this suite checks *structure* instead.
+--
+-- The one exception is 'RunConfigSpec', which runs inside the process: it
+-- checks what @l4 run@ asks of the rules where the binary prints nothing that
+-- would show it.
 module Main where
 
 import Control.Applicative ((<|>))
@@ -72,6 +76,8 @@ import qualified Network.Wai as Wai
 import Network.Wai.Handler.Warp (testWithApplication)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import qualified Language.LSP.Protocol.Types as LSP
+
+import qualified RunConfigSpec
 
 ----------------------------------------------------------------------------
 -- Locating the l4 binary
@@ -818,7 +824,9 @@ main = do
       putStrLn ("Missing fixture: " ++ fp)
       putStrLn "Run this suite from the repository root (jl4/ is the working directory)."
       exitFailure
-  hspec (spec bin)
+  hspec do
+    spec bin
+    RunConfigSpec.spec
   where
     for_ xs f = mapM_ f xs
 
@@ -1021,36 +1029,32 @@ spec bin = do
         Just (Array v) -> length v `shouldBe` 2
         other          -> expectationFailure ("Expected results array, got " ++ show other)
 
-    -- The trace does not only reach stdout. The directive's own diagnostic
-    -- carries it too ("TRUE", then a line of ─────, then the trace), and `l4 run`
-    -- writes diagnostics to stderr and puts them in the JSON "diagnostics". So
-    -- "no trace under --trace none / --json" has to be pinned in those two places
-    -- as well as in the Trace: section, or a trace collected and not shown would
-    -- leak there unseen. The first case is the positive control: it shows the
-    -- marker really does reach stderr when a trace is collected, so the two
-    -- cases after it are not vacuous.
-    it "puts the trace into stderr too, by default (the control for the next two)" $ do
-      Output _ _ serr <- runL4 bin ["run", runEvalTraceFixture]
-      serr `shouldSatisfy` ("─────" `isInfixOf`)
-
-    it "`--trace none` leaves the trace out of stderr as well" $ do
-      Output _ _ serr <- runL4 bin ["run", "--trace", "none", runEvalTraceFixture]
-      -- the diagnostics are still there; only the trace is not
+    -- The trace is printed once, under Trace: on stdout. In the editor a
+    -- directive's diagnostic carries its trace after its result (a line of
+    -- ─────, then the trace), and `l4 run` writes the diagnostics to stderr and
+    -- into the JSON "diagnostics": there they carry the result alone. Printed
+    -- in both places, a trace of 1,000 calls was 10 MB on each stream.
+    it "prints the trace once: on stdout, not again in the diagnostics on stderr" $ do
+      Output code sout serr <- runL4 bin ["run", runEvalTraceFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+      -- the diagnostics are still there, with the result; only the trace is not
       serr `shouldSatisfy` ("DiagnosticSeverity_Information" `isInfixOf`)
       serr `shouldNotSatisfy` ("─────" `isInfixOf`)
+      serr `shouldNotSatisfy` ("doubleNot OF" `isInfixOf`)
 
     -- `l4 run` shows the directives of the file it is given and of no other
     -- module, so it asks the rules for a trace of that file alone
     -- ('traceOnlyIn'). What pins what:
     --   * TraceScopeSpec (jl4-lsp-test) sets the field itself and asks whether
     --     the imported module's directive HAS a trace: the rules honour it.
+    --   * RunConfigSpec (this suite, inside the process) runs the rules under
+    --     the config `l4 run` builds: `l4 run` asks. A trace collected for an
+    --     imported module costs time and memory but changes no output, so no
+    --     example that runs the binary can see it.
     --   * This example: an importing file still shows its own trace and
     --     nothing of the module it imports. Were `l4 run` to name its entry
     --     file wrongly, its own trace would be the one that went missing.
-    --   * Nothing pins that `l4 run` sets the field at all. This suite sees
-    --     only what the binary prints, and a trace collected for an imported
-    --     module costs time and memory but changes no output, so deleting
-    --     the assignment in `makeRunEvalConfig` leaves every test green.
     it "shows the entry file's #EVALTRACE, and nothing of the module it imports" $ do
       Output code sout _ <- runL4 bin ["run", runEvalTraceImporterFixture]
       code `shouldBe` ExitSuccess

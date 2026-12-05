@@ -222,7 +222,7 @@ In `--json` the result's `"kind"` is `"assertion"` in all four.
 An assertion that cannot be evaluated is not a verdict, so `#ASSERT P` and `#ASSERT NOT P` then report the same thing. Asserting an `ASSUME`d `BOOLEAN` directly, as in `#ASSERT b`, is one such case: `b` has no value to check.
 [Testing your rules](../../tutorials/getting-started/testing-your-rules.md#what-an-error-looks-like) shows an example.
 
-A refused assertion is not a verdict either, but unlike a failed one it leaves `l4 run` at exit `0`, so a CI job that checks the exit code also looks for `assertion refused`.
+A refused assertion is not a verdict either. Unlike a failed one, it leaves `l4 run` at exit code `0`, so a CI job that checks the exit code should also look for `assertion refused`.
 
 To assert that an expression refuses, use `#ASSERT REFUSED`; [Testing a refusal](../control-flow/REFUSE.md#testing-a-refusal-assert-refused) lists what it reports.
 
@@ -266,33 +266,29 @@ Trace:
   └ TRUE
 ```
 
-Read it from the top: the first line is what was asked, each line starting `├` is one step in working it out, and the last line, `└ TRUE`, is the answer.
-The indented lines beside a step are the smaller questions that step had to answer first.
+Read it from the top:
 
-Two lines in it are ones you did not write.
-`IF a THEN b ELSE FALSE` is how L4 itself works out an `AND`: `a` is the left side and `b` is the right, and if `a` is not true the answer is `FALSE`.
-`<function>` is a rule being looked up by its name; what is found is the rule itself, which has no answer of its own until it is given its inputs.
+- The first line is what was asked.
+- Each line starting with `├` is one step towards the answer.
+- The indented lines under a step are the smaller questions that step had to answer first.
+- The last line, `└ TRUE`, is the answer.
 
-`l4 run FILE` prints the trace of every `#EVALTRACE` in the file; this is the default, and `--trace none` leaves the traces out.
-`l4 trace FILE` draws the same traces as diagrams instead; see [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md).
+Some lines are L4's own working, not yours:
 
-What it does not do:
+- `<function>` means a rule was looked up by its name.
+- `IF a THEN b ELSE FALSE` is how L4 works out an `AND`: `a` is the left side, `b` the right side, and if `a` is not true the answer is `FALSE`.
 
-- A plain `#EVAL` keeps no trace.
-  Its `Trace:` line says so: `(no trace captured; add #EVALTRACE to the directive)`.
-  That is not a fault in your file; change the `#EVAL` to `#EVALTRACE` to see the working.
-- `l4 run --json` carries no trace, whatever `--trace` says.
-- An `#EVALTRACE` inside a module that other files `IMPORT` is not shown: `l4 run` prints only the results of the file you gave it, and keeps no trace for a directive in any other module, so such a directive costs no more than an `#EVAL` does.
-- A trace grows with the work done: a rule that calls itself 100 times prints a trace of about a thousand lines.
-- A trace past a fixed size is cut off, and the cut is marked `• "… trace truncated (exceeded maximum display size)"`.
-  In a test with a rule that adds 1 each time it calls itself, 600 calls printed in full and 1,000 were cut.
-- Lines can be very wide: each level of nesting adds a character of indentation, so that rule called 600 times prints lines more than 600 characters wide.
-- A trace is printed twice: under `Trace:` on standard output, and again in the directive's message on standard error.
-  That rule called 1,000 times printed about 10 MB on each, and the whole run took about 0.2 s with both going to a file or a pipe.
-- Keeping a trace takes memory and time, and nothing limits either.
-  The cut-off limits what is shown, not what is kept: that rule called 100,000 times used about 1.3 GB and took about 2 s, against about 0.2 GB and 0.25 s without the trace.
-  A file whose `#EVALTRACE` lines stay in it, and that a script runs on every change, pays this on every run.
-  For a large computation, or in a script, run with `--trace none`.
+`l4 run FILE` prints the trace of every `#EVALTRACE` in the file.
+`l4 trace FILE` draws the same traces as diagrams; see [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md).
+
+Good to know:
+
+- A plain `#EVAL` keeps no trace. Its `Trace:` line says `(no trace captured; add #EVALTRACE to the directive)`. Change `#EVAL` to `#EVALTRACE` to see the steps.
+- `l4 run --trace none` leaves the traces out. `l4 run --json` never includes them.
+- `l4 run` shows the traces of the file you give it, not of the files it imports.
+- A trace grows with the work done. A rule that calls itself 100 times gives a trace of about 1,000 lines.
+- A very long trace is cut short. Each part left out shows as the line `• "… trace truncated (exceeded maximum display size)"`, so that line can appear many times.
+- A long trace takes time and memory to build: a rule that calls itself 100,000 times needs about 1.3 GB with its trace, and 0.2 GB without. If a run is slow, use `--trace none`.
 
 **Example:** [evaltrace-example.l4](evaltrace-example.l4)
 

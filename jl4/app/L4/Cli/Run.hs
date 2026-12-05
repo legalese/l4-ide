@@ -7,6 +7,7 @@ module L4.Cli.Run
   ( RunOptions(..)
   , runOptionsParser
   , runCmd
+  , runEvalConfig
   ) where
 
 import Base (for_)
@@ -17,13 +18,13 @@ import qualified Data.Aeson.Key as Key
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Options.Applicative
 import System.Exit (exitFailure, exitSuccess)
-import System.IO (stderr)
+import System.IO (stderr, stdout)
 
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
-import L4.EvaluateLazy (EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyAssertionOutcome, prettyEvalException)
+import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyAssertionOutcome, prettyEvalException)
 import L4.Parser.SrcSpan (prettySrcRange)
 
 import L4.Cli.Common
@@ -57,14 +58,19 @@ runOptionsParser = RunOptions
 -- Entry point
 ----------------------------------------------------------------------------
 
+-- | The config @l4 run@ evaluates under. A trace is collected only to be
+-- printed, and only by the text output: 'evalResultToJson' carries none, and
+-- collecting one under --json would cost time and memory for a value that is
+-- dropped. So --json asks for none.
+runEvalConfig :: RunOptions -> IO EvalConfig
+runEvalConfig opts =
+  makeRunEvalConfig traceMode opts.runFixedNow opts.runFile
+ where
+  traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
+
 runCmd :: RunOptions -> IO ()
 runCmd opts = do
-  -- A trace is collected only to be printed, and only by the text output:
-  -- 'evalResultToJson' carries none, and collecting one under --json would cost
-  -- time and memory for a value that is dropped (and put its text into the
-  -- diagnostics). So --json asks for none.
-  let traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
-  evalConfig <- makeRunEvalConfig traceMode opts.runFixedNow opts.runFile
+  evalConfig <- runEvalConfig opts
   (errs, diags, (mTc, mEval)) <- runOneshotWithDiagnostics evalConfig opts.runFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
@@ -111,9 +117,11 @@ runCmd opts = do
       if overallOk then exitSuccess else exitFailure
     else do
       -- Plain text: diagnostics first (stderr), then eval results (stdout).
+      -- A result can be long (a trace), so it is written as 'putDiagnostics'
+      -- writes, and keeps every CR LF on Windows.
       putDiagnostics errs
       for_ (zip [1 :: Int ..] evalResults) \(idx, r) ->
-        Text.putStrLn (renderEvalOutput opts.runTrace idx r <> "\n")
+        hPutLines stdout [renderEvalOutput opts.runTrace idx r <> "\n"]
       if overallOk
         then do
           -- Only say "success" when there are no eval results, so output

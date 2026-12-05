@@ -39,8 +39,10 @@ module L4.Cli.Common
   , graphVizFormatExt
   , graphVizFormatToTraceFormat
 
-    -- * Diagnostics output
+    -- * Writing text
   , putDiagnostics
+  , hPutLines
+  , encodeLines
   , diagnosticsToJson
   ) where
 
@@ -51,8 +53,9 @@ import Data.Maybe (catMaybes)
 import Data.Time (UTCTime)
 import Options.Applicative (ReadM, eitherReader, long, metavar, help, option, optional)
 import qualified Options.Applicative as Options
-import Control.Exception (bracket_, finally)
-import System.IO (BufferMode (..), hFlush, hGetBuffering, hSetBuffering, stderr)
+import qualified Data.ByteString as BS
+import qualified Data.Text.Encoding as TextEncoding
+import System.IO (Handle, Newline (..), nativeNewline, stderr)
 import Control.Applicative ((<|>))
 
 import LSP.Core.Types.Diagnostics (FileDiagnostic(..))
@@ -78,7 +81,7 @@ import qualified LSP.L4.Rules as Rules
 import L4.Syntax (Module (..), Resolved)
 import qualified Data.List as List
 import L4.EvaluateLazy
-  ( EvalConfig(traceOnlyIn)
+  ( EvalConfig(traceOnlyIn, traceInDiagnostic)
   , EvalDirectiveResult(..)
   , EvalDirectiveValue(..)
   , parseFixedNow
@@ -197,13 +200,21 @@ makeEvalConfig (FixedNowOpt mClock) = do
 -- the trace policy follows the @--trace@ mode, see 'makeTracePolicyForRun', and
 -- it holds for @FILE@ alone: a module that @FILE@ imports is evaluated with no
 -- trace, because @l4 run@ prints the results of @FILE@ and of no other module.
+-- @l4 run@ prints each trace under @Trace:@, so the directives' diagnostics
+-- leave it out ('traceInDiagnostic'), and it is printed once.
+--
+-- @RunConfigSpec@ in @l4-cli-test@ runs the rules under this config: neither
+-- field changes what the tests of the binary can see of an imported module.
 makeRunEvalConfig :: TraceTextMode -> FixedNowOpt -> FilePath -> IO EvalConfig
 makeRunEvalConfig traceMode (FixedNowOpt mClock) file = do
   envFixed <- readFixedNowEnv
   cfg <- resolveEvalConfig (mClock <|> envFixed) (makeTracePolicyForRun traceMode)
   -- The entry module is named the way 'oneshotL4ActionWithDiags' names it to
   -- the rules: 'normalizeFilePath' of the path as given.
-  pure cfg { traceOnlyIn = Just (normalizedFilePathToUri (normalizeFilePath file)) }
+  pure cfg
+    { traceOnlyIn = Just (normalizedFilePathToUri (normalizeFilePath file))
+    , traceInDiagnostic = False
+    }
 
 -- | No trace for anything: the policy of every verb that prints only results.
 makeTracePolicyForEval :: TracePolicy
@@ -476,23 +487,32 @@ graphVizFormatToTraceFormat = \case
 -- Diagnostic dump helpers
 ----------------------------------------------------------------------------
 
--- | Write collected diagnostic lines to stderr, one per line.
---
--- stderr is unbuffered, and base writes to an unbuffered handle one character
--- at a time, a system call for each, whatever the size of the text. A
--- diagnostic can be long: an @#EVALTRACE@'s trace is part of its directive's
--- diagnostic, and a rule that calls itself 1,000 times makes it 10 MB. So the
--- lines go through a block buffer, which is flushed, and the handle is left as
--- it was on every path out: 'bracket_' sets the buffer under a mask, so an
--- exception cannot arrive between the change and the restore, and the restore
--- runs when the flush itself throws (a closed pipe).
+-- | Write collected diagnostic lines to stderr, one per line ('hPutLines').
 putDiagnostics :: [Text] -> IO ()
-putDiagnostics diags = do
-  mode <- hGetBuffering stderr
-  bracket_
-    (hSetBuffering stderr (BlockBuffering Nothing))
-    (hFlush stderr `finally` hSetBuffering stderr mode)
-    (mapM_ (Text.hPutStrLn stderr) diags)
+putDiagnostics = hPutLines stderr
+
+-- | Write lines to a handle, each followed by a newline, as the handle's own
+-- text output would write them (UTF-8, which @Main@ sets on all three standard
+-- handles, and the platform's newline), but as bytes, in one write.
+--
+-- Not through the handle's text output, for two reasons. stderr is unbuffered,
+-- and base writes text to an unbuffered handle one character at a time, a
+-- system call for each: a diagnostic can be long (@l4 trace@ puts a directive's
+-- trace in it). And on Windows, where each newline is written as CR LF, the
+-- block-buffered text output of the text library we build with drops the CR of
+-- a newline that falls on the last free place of its buffer: a long trace lost
+-- it from a few of its lines, on stdout too.
+hPutLines :: Handle -> [Text] -> IO ()
+hPutLines h = BS.hPut h . encodeLines nativeNewline
+
+-- | The bytes 'hPutLines' writes: each line in UTF-8, followed by a newline, and
+-- each newline, inside a line or after it, written as @nl@ says.
+encodeLines :: Newline -> [Text] -> BS.ByteString
+encodeLines nl = TextEncoding.encodeUtf8 . Text.concat . map withEnd
+ where
+  withEnd l = case nl of
+    LF   -> l <> "\n"
+    CRLF -> Text.replace "\n" "\r\n" l <> "\r\n"
 
 -- | Convert a list of rendered diagnostic lines to a JSON array of strings.
 -- A richer structured-diagnostics shape is a future upgrade; for now the

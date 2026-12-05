@@ -80,6 +80,13 @@ data EvalConfig = EvalConfig
     -- for the module and for each import, and sets no such field) gives every
     -- module the full policy, and so would any new caller that evaluates
     -- modules itself instead of through the rules.
+  , traceInDiagnostic :: !Bool
+    -- ^ Whether a directive's diagnostic shows its trace after its result.
+    -- 'True', the default: the editor shows the trace there. @l4 run@ prints
+    -- each trace itself, under @Trace:@, and sets it to 'False', so that the
+    -- trace is printed once and not again with the diagnostics. The rules read
+    -- it where they turn a directive's result into a diagnostic
+    -- ('LSP.L4.Rules', 'EvaluateLazy').
   , safeMode :: !Bool  -- ^ When True, HTTP operations (FETCH/POST) return errors instead of making requests
   , answerInJust :: !Bool
     -- ^ When True, a directive that answers @JUST x@ reads @x@ as deep as a
@@ -99,7 +106,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing safe False postprocessTrace)
+  pure (EvalConfig mTime tracePolicy Nothing True safe False postprocessTrace)
 
 -- | Resolve the eval time: use the fixed time if set, otherwise get the wall clock.
 resolveEvalTime :: EvalConfig -> IO UTCTime

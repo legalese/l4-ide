@@ -118,9 +118,14 @@ test-suite l4-cli-test
   import: defaults
   ghc-options: -threaded -rtsopts
   type: exitcode-stdio-1.0
-  hs-source-dirs: tests-cli
+  -- `app` for RunConfigSpec, which checks inside the process what `l4 run`
+  -- asks of the rules; every other example runs the binary.
+  hs-source-dirs: tests-cli app
   main-is: Main.hs
   other-modules:
+    L4.Cli.Common
+    L4.Cli.Run
+    RunConfigSpec
     Paths_jl4
   autogen-modules:
     Paths_jl4
@@ -132,14 +137,20 @@ test-suite l4-cli-test
   build-depends:
     aeson,
     bytestring,
+    containers,
     directory,
     filepath,
+    hls-graph,
     hspec,
     http-types,
+    jl4-core,
+    jl4-lsp,
     lsp-types,
+    optparse-applicative,
     process,
     temporary,
     text,
+    time,
     wai,
     warp,
 
