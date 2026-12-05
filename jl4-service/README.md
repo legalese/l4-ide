@@ -249,18 +249,30 @@ An input declared through a synonym for `MAYBE` is a `MAYBE`, so it may be left 
 The function's published schema lists such an input as optional, as it does a plain `MAYBE NUMBER`: `GET /functions/{fn}`, `openapi.json` and MCP `tools/list` leave it out of `required`.
 
 Some requests go through a generated wrapper instead: any request with a `{}` in the value of one of its inputs, or a `null` inside a record or list; and every batch case or MCP call with a `null` in it.
-On that path a missing input that is neither a `BOOLEAN` nor a `MAYBE` is rejected with the direct path's message.
+On that path a missing input that is neither a `BOOLEAN` nor a `MAYBE` is rejected with the direct path's message, and a missing `BOOLEAN` is not read as `FALSE` but stops evaluation only if the rule reads it (see below).
 On both paths, an input declared through a synonym for a `MAYBE` is a `MAYBE`: it may be left out, or sent as `null` or `{}`.
 An input declared through any other synonym takes the values of the type the synonym stands for: a record's fields, one of an enum's names, a list, or a date, a time or a date and time as a string. So does a synonym below the head of a type, as in `MAYBE Hue`.
 A synonym that takes no type (`DECLARE Years IS A LIST OF Year`) is answered where the type written out is not: a required `LIST`, `TIME` or `DATETIME` input fails on this path (see the limits below), and a synonym for one does not.
 A synonym that takes a type (`DECLARE Many OF a IS A LIST OF a`, used as `Many OF NUMBER`) fails with a parser error.
 One kind of synonym differs from the type written out when the input is left out; the limits below say how.
 
+A `BOOLEAN` left out on the wrapper path, or sent as `null` in a batch case or an MCP call, is not read as `FALSE`.
+The wrapper puts a placeholder in its place, an assumed term named after the input: `` `has criminal record (not supplied)` ``.
+When the rule does not read the input, the request is answered as usual: `` `is resident` AND NOT `has criminal record` `` answers `false` when `is resident` is `false`.
+When the rule reads the input, evaluation stops with a `422` that names the placeholder: ``I could not continue evaluating, because I needed to know the value of `has criminal record (not supplied)` but it is an assumed term.``
+When the rule's answer is the input itself, the `422` says ``#EVAL produced ASSUME: `b (not supplied)` `` instead, naming the wrapper's own `#EVAL`.
+A batch case stopped this way comes back with that message as its `@error`, and an MCP call with it as its text and `isError: true`.
+Whether the rule reads the input depends on the order it evaluates its inputs in, so a missing input read first stops the request even when a later input would settle the answer.
+For `a OR b`, a request with `a` left out and `b` true fails naming `` `a (not supplied)` ``, and one with `a` true and `b` left out answers `true`.
+Sent without a `{}`, the first takes the direct path and is rejected before evaluation: `Parameter 'a': missing required parameter`.
+
 Limits:
 
 - On the wrapper path, a function with a required `LIST`, `TIME` or `DATETIME` input fails the request with a type error.
-- On the wrapper path, a function with a `MAYBE DATE`, `MAYBE TIME` or `MAYBE DATETIME` input fails the request, with an error about the generated code: `incorrect indentation (got 7, should be greater than 7)`, or, when another input is required, a type error about `TODATE`.
-- On the wrapper path, an input declared through a synonym for a `BOOLEAN` that is left out, or sent as `null` in a batch case or an MCP call, is rejected with `Parameter 'b': missing required parameter`, where a `BOOLEAN` written out is `FALSE`.
+- On the wrapper path, a function with a `MAYBE DATE`, `MAYBE TIME` or `MAYBE DATETIME` input fails the request with a type error about the generated code, whether the value is supplied or left out, and whether or not another input is required: `The first argument of function TODATE (predefined) is expected to be of type STRING but is here of type DATE`, and the same with `TOTIME` and `TIME`, or `TODATETIME` and `DATETIME`.
+- On the wrapper path, an input declared through a synonym for a `BOOLEAN` that is left out, or sent as `null` in a batch case or an MCP call, is rejected with `Parameter 'b': missing required parameter`, where a `BOOLEAN` written out is given the placeholder described above, so the request is answered when the rule does not read it.
+- On the wrapper path, a value supplied for an input declared with `ASSUME` is not used: a rule that reads the input stops on it, naming the input itself (`` `has criminal record` ``), whatever the request sends for it.
+  This holds for a `NUMBER` as for a `BOOLEAN`; the direct path uses the value.
 - A list answer of more than 200 elements comes back cut short and ending in two `null`s, with status 200, on the direct path, the wrapper path and in a batch alike.
   Each constructor around the list takes one element of that depth: a list inside the rule's own `JUST`, or in a record's field, is cut one element sooner, and a list in a record inside a record two sooner.
   So a `MAYBE` list of 200 elements comes back as 199 elements and two `null`s.
