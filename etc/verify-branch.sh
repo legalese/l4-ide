@@ -17,9 +17,18 @@
 #   says which one it was.
 #
 # USAGE
-#   etc/verify-branch.sh [--quick] [--base <ref>] <absolute-worktree-path>
+#   etc/verify-branch.sh [--quick] [--serial] [--base <ref>] <absolute-worktree-path>
 #
-#     --quick        skip jl4-test (~12 min). Everything else still runs.
+#     --quick        skip jl4-test (602 s on nye alone, as one process, 2026-12-02). Everything else still runs.
+#     --serial       run the test suites one after another. The default runs them at
+#                    the same time, after one serial build of all of them, because
+#                    two cabal processes that BUILD in one worktree corrupt each
+#                    other (CLAUDE.md §2.1). A `cabal test` of a suite that was just
+#                    built should have nothing to compile (nothing here checks it),
+#                    and that several are safe together is what two full runs showed
+#                    (CLAUDE.md §3.0), not a proof; l4-cli-test itself calls `cabal
+#                    list-bin`. Use --serial to tell a failure caused by the suites
+#                    running together from one that is not.
 #     --base <ref>   what to diff against for changed-file checks and commit
 #                    trailers. Default origin/unstable.
 #
@@ -55,20 +64,22 @@
 set -uo pipefail
 
 QUICK=0
+SERIAL=0
 BASE=origin/unstable
 WT=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --quick) QUICK=1; shift ;;
+    --serial) SERIAL=1; shift ;;
     --base)  BASE="${2:-}"; [ -n "$BASE" ] || { echo "--base needs a ref" >&2; exit 2; }; shift 2 ;;
-    -h|--help) sed -n '3,48p' "$0"; exit 0 ;;
+    -h|--help) sed -n '3,54p' "$0"; exit 0 ;;
     -*) echo "unknown flag: $1" >&2; exit 2 ;;
     *)  [ -z "$WT" ] || { echo "give exactly one worktree path" >&2; exit 2; }; WT="$1"; shift ;;
   esac
 done
 
-[ -n "$WT" ] || { echo "usage: $0 [--quick] [--base <ref>] <absolute-worktree-path>" >&2; exit 2; }
+[ -n "$WT" ] || { echo "usage: $0 [--quick] [--serial] [--base <ref>] <absolute-worktree-path>" >&2; exit 2; }
 
 # An absolute path is the whole point: a relative one would be resolved against
 # whatever directory the caller happens to be in, which is the bug this script
@@ -146,18 +157,61 @@ KEPT=()
 # The probes below run copies of the built binaries, kept here and always removed.
 PROBEDIR=$(mktemp -d "${TMPDIR:-/tmp}/verify-branch-probe.XXXXXX") \
   || { echo "FATAL: cannot create a probe directory" >&2; exit 2; }
-# On any exit, Ctrl-C included, the log directory goes unless a failed suite's log is in it.
-cleanup() { rm -rf "$PROBEDIR"; [ "${#KEPT[@]}" -gt 0 ] || rm -rf "$LOGDIR"; }
+# The suites and the static checks run in the background, and a background job in a script ignores
+# Ctrl-C and survives a TERM sent to the script alone: left alone it would go on writing into the
+# directory removed below, and a rerun would start a build beside it. So on any exit every job still
+# running is stopped, with everything it started, by PID and never by name (other sessions share `cabal`).
+descendants() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do descendants "$c"; echo "$c"; done; }
+stop_jobs() { local j; for j in $(jobs -p); do kill "$j" $(descendants "$j") 2>/dev/null; done; return 0; }
+# On any exit, Ctrl-C included, the jobs stop, and the log directory goes unless a failed suite's log is in it.
+# Signals are ignored while it runs, so that a second Ctrl-C cannot cut it short. A job that ignores TERM would
+# outlive the script: there is no escalation to KILL.
+cleanup() { trap '' INT TERM; stop_jobs; rm -rf "$PROBEDIR"; [ "${#KEPT[@]}" -gt 0 ] || rm -rf "$LOGDIR"; }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-suite() { # suite <label> <cabal test target> <summary lines to show>
+# A suite is started (its `cabal test` writes the log), then reported (the
+# summary lines, the verdict, the failing examples). Splitting the two lets the
+# suites run at the same time and still be reported in a fixed order.
+suite_start() { # suite_start <cabal test target | jl4-test:<slice>>
+  local target="$1" log="$LOGDIR/$1.log"
+  case "$target" in
+    jl4-test:*)
+      # One slice of the jl4-test examples, run from the built binary, because four `cabal test`
+      # processes would write one test log. This is what `cabal test jl4-test` sets up for it:
+      # the package directory as cwd, and the two data directories.
+      shard_opts "${target#jl4-test:}"
+      ( cd "$WT/jl4" && env jl4_datadir="$WT/jl4" jl4_core_datadir="$WT/jl4-core" \
+          "$JL4_TEST_BIN" "${SHARD_OPTS[@]}" > "$log" 2>&1 \
+        && echo "Test suite $target: PASS" >> "$log" ) & ;;
+    *) ( cd "$WT" && cabal test "$target" > "$log" 2>&1 ) & ;;
+  esac
+  LAST_SUITE_PID=$!
+  SUITE_PIDS="$SUITE_PIDS $!"
+}
+# jl4-test as four processes, chosen by hspec example path. Whatever the three named slices do not select
+# lands in "rest", so no example is missed; the example counts are checked against hspec's own count below.
+# Measured on nye (10 cores), 2026-12-02, one at a time and with no check that the host was quiet: 602 s for one
+# process, and 77, 78, 281 and 288 s for the four slices
+# (canon, ok files outside canon, prettyLayout, everything else); the carried change recorded 299 s against 663-679 s earlier, with no date.
+shard_opts() { # shard_opts <slice> sets SHARD_OPTS
+  case "$1" in
+    canon)        SHARD_OPTS=(--match "ok files/canon/") ;;
+    oknotcanon)   SHARD_OPTS=(--match "ok files/" --skip "ok files/canon/") ;;
+    prettylayout) SHARD_OPTS=(--match "prettyLayout round-trip") ;;
+    rest)         SHARD_OPTS=(--skip "ok files/" --skip "prettyLayout round-trip") ;;
+  esac
+}
+suite_report() { # suite_report <label> <cabal test target> <summary lines to show>
   local label="$1" target="$2" lines="$3" log="$LOGDIR/$2.log"
-  if step "$label" bash -c "cd '$WT' && cabal test $target 2>&1 | tee '$log' | grep -E 'examples,|PASS|FAIL' | tail -$lines; grep -q '$target: PASS' '$log'"; then
-    rm -f "$log"
+  printf '\n=== %s ===\n' "$label"
+  grep -E 'examples,|PASS|FAIL' "$log" | tail -"$lines"
+  if grep -q "$target: PASS" "$log"; then
+    RESULTS+=("PASS  $label"); rm -f "$log"
     return 0
   fi
+  RESULTS+=("FAIL  $label"); FAILED=1
   KEPT+=("$log")
   echo "  full log: $log"
   # hspec numbers each failure "  1) <the example's path>". A suite that did not
@@ -169,6 +223,21 @@ suite() { # suite <label> <cabal test target> <summary lines to show>
   fi
   return 1
 }
+LAST_SUITE_PID=
+SUITE_PIDS=""
+# The suites, in report order: <label>|<cabal test target>|<summary lines to show>.
+# jl4-service-test renders a state graph over the HTTP surface and asserts its captions
+# (jl4-service/test/IntegrationSpec.hs). Added 2026-09-22: a caption change on
+# lts/draw-what-it-means turned it red while this script stayed green, because it was not here.
+SUITES=()
+if [ "$QUICK" != 1 ]; then
+  if [ "$SERIAL" = 1 ]; then SUITES+=("jl4-test (corpus goldens + round-trip)|jl4-test|3")
+  else
+    SUITES+=("jl4-test, slice canon|jl4-test:canon|3" "jl4-test, slice ok files outside canon|jl4-test:oknotcanon|3")
+    SUITES+=("jl4-test, slice prettyLayout round-trip|jl4-test:prettylayout|3" "jl4-test, slice everything else|jl4-test:rest|3")
+  fi
+fi
+SUITES+=("l4-cli-test|l4-cli-test|2" "jl4-core-test|jl4-core-test|2" "jl4-service-test|jl4-service-test|2")
 
 # The build passes or fails on cabal's exit code. Until 2026-11-23 it failed on
 # any output line containing "error" in any case and ignored the exit code, so
@@ -195,21 +264,174 @@ build_all() {
   return 1
 }
 
+# The test suites' own build, judged on cabal's exit code like build_all (the version this
+# replaces grepped the output for "error" in any case and so failed any build that compiled
+# a module with Error in its name, the bug build_all was changed for on 2026-11-23).
+build_suites() { # build_suites <cabal target>...
+  local log="$LOGDIR/build-suites.log" rc
+  ( cd "$WT" && cabal build "$@" ) >"$log" 2>&1
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    rm -f "$log"
+    return 0
+  fi
+  KEPT+=("$log")
+  echo "  cabal build of the test suites exited $rc; full log: $log"
+  if grep -qE '^[^[:space:]].*: error:' "$log"; then
+    grep -A8 -E '^[^[:space:]].*: error:' "$log" | head -60 | sed 's/^/  | /'
+  else
+    tail -15 "$log" | sed 's/^/  | /'
+  fi
+  return 1
+}
+
+# The checks below read files and run node or git, so they can run while the test suites do (see
+# the gate section). One of them can reach cabal: with no copy of this worktree's own `l4` and none on
+# PATH, doc/test-docs.sh asks `cabal list-bin jl4:l4` itself (doc/test-docs.sh:361-365), beside the suites.
+static_checks() {
+  step "check-corpus-goldens" bash -c "cd '$WT' && node etc/check-corpus-goldens.mjs"
+
+  # Citations INTO legalese/canon. Selftest first -- a checker's green means
+  # nothing until something has shown it can go red. The sweep itself needs no
+  # canon checkout for the file:line and assertion-count classes, which resolve
+  # against the vendored mirror; NOTES.md section citations print as explicitly
+  # unchecked when canon is absent, and CANON_DIR=... makes them checkable. This
+  # gate does not pass --require, because a laptop without canon beside l4-ide is
+  # a normal state and not a branch defect.
+  step "check-canon-citations --selftest" bash -c "cd '$WT' && node etc/check-canon-citations.mjs --selftest"
+  step "check-canon-citations" bash -c "cd '$WT' && node etc/check-canon-citations.mjs"
+
+  # The vendored mirror under jl4/examples/canon/ must equal legalese/canon at the
+  # pin (CLAUDE.md §3.1). Nothing above looks at that: jl4-test compares the
+  # mirror's files with the mirror's own goldens, so a mirror file edited together
+  # with its golden stays green here and goes red only in CI's Canon Mirror job.
+  # A merge makes exactly that edit, with no conflict, when one side moves a file
+  # into the mirror and the other side edits it at its old path (measured
+  # 2026-09-24 on #489). --check fetches canon at the pin; its exit 3 means canon
+  # was unreachable, which offline is a normal state and not a branch defect, so
+  # it is noted rather than failed.
+  step "sync-canon --selftest" bash -c "cd '$WT' && node etc/sync-canon.mjs --selftest | tail -1; exit \${PIPESTATUS[0]}"
+  printf '\n=== sync-canon --check (mirror = canon at the pin) ===\n'
+  (cd "$WT" && node etc/sync-canon.mjs --check)
+  case $? in
+    0) RESULTS+=("PASS  sync-canon --check (mirror = canon at the pin)") ;;
+    3) note "sync-canon --check SKIPPED: canon unreachable at the pin; CI's Canon Mirror job still runs it" ;;
+    *) RESULTS+=("FAIL  sync-canon --check (mirror = canon at the pin)"); FAILED=1 ;;
+  esac
+
+  # doc/test-docs.sh type-checks every .l4 file under doc/ with the first `l4` on
+  # PATH (doc/test-docs.sh:329). An installed one can be older than this tree and
+  # reject syntax the tree has just added, which reads as a broken doc example
+  # (CLAUDE.md §3.1). So this step runs a COPY of this worktree's build, first on
+  # PATH, as CI's Haskell job runs the tree's own build (pr-checks.yml). With no
+  # build to copy it falls back to --no-l4, which checks links and orphans only,
+  # and the summary says so. The copy is made before the suites start (HAVE_DOCS_L4,
+  # below), because `cabal list-bin` is a cabal invocation.
+  if [ "$HAVE_DOCS_L4" = 1 ]; then
+    step "doc/test-docs.sh (this worktree's l4)" \
+      bash -c "cd '$WT' && PATH='$DOCS_BIN':\"\$PATH\" ./doc/test-docs.sh 2>&1 | tail -6; exit \${PIPESTATUS[0]}"
+  else
+    step "doc/test-docs.sh --no-l4" bash -c "cd '$WT' && ./doc/test-docs.sh --no-l4 2>&1 | tail -6; exit \${PIPESTATUS[0]}"
+    note "no built l4 to copy, so no .l4 file under doc/ was type-checked"
+  fi
+
+  # Prettier over the WHOLE repo trips on a missing workspace package in a fresh
+  # worktree (`@repo/prettier-config` under ts-apps), which is an install gap and
+  # not a formatting defect. Check the files this branch actually changed, and
+  # only those that still exist: `--diff-filter=d` leaves out deletions, which
+  # prettier would otherwise report as "No files matching the pattern".
+  CHANGED=$(git -C "$WT" diff --name-only --diff-filter=d "$BASE"...HEAD 2>/dev/null | grep -E '\.(md|mjs|yml|yaml|json|ts|js|svelte)$' || true)
+  if [ -n "$CHANGED" ]; then
+    # shellcheck disable=SC2086
+    step "prettier 3.4.2 (changed files)" bash -c "cd '$WT' && npx -y prettier@3.4.2 --check $(echo $CHANGED | tr '\n' ' ')"
+  else
+    note "prettier SKIPPED (no changed files it handles)"
+  fi
+}
+
 # ---------------------------------------------------------------- the gate
 step "cabal build all" build_all
 
 if [ "$QUICK" = 1 ]; then
   note "jl4-test SKIPPED (--quick)"
-else
-  suite "jl4-test (corpus goldens + round-trip)" jl4-test 3
 fi
 
-suite "l4-cli-test"   l4-cli-test 2
-suite "jl4-core-test" jl4-core-test 2
-# jl4-service-test renders a state graph over the HTTP surface and asserts its captions
-# (jl4-service/test/IntegrationSpec.hs). Added 2026-09-22: a caption change on
-# lts/draw-what-it-means turned it red while this script stayed green, because it was not here.
-suite "jl4-service-test" jl4-service-test 2
+# The copy of this worktree's own `l4` for the doc check (see static_checks). It is made
+# here, in the foreground and before anything runs beside the test suites: `cabal list-bin`
+# is a cabal invocation, and two of those in one worktree can corrupt each other (CLAUDE.md §2.1).
+DOCS_BIN="$PROBEDIR/docs-bin"
+HAVE_DOCS_L4=0
+if mkdir -p "$DOCS_BIN" && DOCS_L4=$(cd "$WT" && cabal list-bin exe:l4 2>/dev/null) \
+   && [ -x "$DOCS_L4" ] && cp "$DOCS_L4" "$DOCS_BIN/l4"; then
+  HAVE_DOCS_L4=1
+fi
+
+if [ "$SERIAL" != 1 ]; then
+  # Their results come back through files: a background subshell cannot append to RESULTS.
+  ( RESULTS=(); FAILED=0; static_checks
+    printf '%s\n' "${RESULTS[@]}" > "$LOGDIR/static.results"; echo "$FAILED" > "$LOGDIR/static.failed" ) > "$LOGDIR/static.out" 2>&1 &
+  STATIC_PID=$!
+fi
+
+if [ "$SERIAL" = 1 ]; then
+  note "test suites ran one after another (--serial)"
+  for spec in "${SUITES[@]}"; do
+    IFS='|' read -r label target lines <<< "$spec"
+    suite_start "$target"; wait "$LAST_SUITE_PID"
+    suite_report "$label" "$target" "$lines"
+  done
+else
+  # Build every suite once, here, so that no `cabal test` below has anything to compile.
+  targets=(); for spec in "${SUITES[@]}"; do IFS='|' read -r _ target _ <<< "$spec"; t="${target%%:*}"
+    case " ${targets[*]-} " in *" $t "*) ;; *) targets+=("$t") ;; esac; done
+  if step "cabal build the test suites" build_suites "${targets[@]}"; then
+    note "test suites ran at the same time (use --serial to run them one at a time)"
+    JL4_TEST_BIN=""; JL4_TEST_COUNT=""
+    case " ${targets[*]-} " in *" jl4-test "*)
+      JL4_TEST_BIN=$(cd "$WT" && cabal list-bin jl4-test 2>/dev/null)
+      # hspec's own count of the examples, to hold the four slices against.
+      JL4_TEST_COUNT=$( [ -x "$JL4_TEST_BIN" ] && cd "$WT/jl4" && env jl4_datadir="$WT/jl4" jl4_core_datadir="$WT/jl4-core" "$JL4_TEST_BIN" --dry-run 2>&1 | grep -E '^[0-9]+ examples?' | tail -1 | cut -d' ' -f1)
+      ;; esac
+    if case " ${targets[*]-} " in *" jl4-test "*) [ -z "$JL4_TEST_COUNT" ] ;; *) false ;; esac; then
+      RESULTS+=("FAIL  jl4-test: no built binary or no example count from --dry-run ($JL4_TEST_BIN)"); FAILED=1
+    else
+      # On a host with fewer than 8 cores the jl4-test slices run AFTER the other suites, not beside them:
+      # on lhs (4 cores, Intel N150), in October, four slices beside jl4-service-test starved its batch
+      # examples (forty cases through one capability, then against a fixed 30-second HTTP timeout), and
+      # three of them failed in all four full-gate runs. nice -n 10 on the slices did not help (the load
+      # average stayed near 3.5 of 4), so the cause is not CPU share alone. Since 2026-11-25 (8a59a7f56)
+      # those examples take their limits from the machine, and this rule has not been re-measured since.
+      # On 8 or more cores everything starts together.
+      CORES=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+      for phase in 1 2; do
+        SUITE_PIDS=""
+        for spec in "${SUITES[@]}"; do IFS='|' read -r _ target _ <<< "$spec"
+          late=0; case "$target" in jl4-test:*) [ "$CORES" -lt 8 ] && late=1 ;; esac
+          [ "$late" = $((phase - 1)) ] && suite_start "$target"
+        done
+        # shellcheck disable=SC2086
+        [ -z "$SUITE_PIDS" ] || wait $SUITE_PIDS
+      done
+      [ "$CORES" -lt 8 ] && [ -n "$JL4_TEST_COUNT" ] && note "jl4-test slices ran after the other suites ($CORES cores; they run beside them from 8)"
+      if [ -n "$JL4_TEST_COUNT" ]; then
+        SLICED=0
+        for sl in canon oknotcanon prettylayout rest; do
+          n=$(grep -E '^[0-9]+ examples?' "$LOGDIR/jl4-test:$sl.log" 2>/dev/null | tail -1 | cut -d' ' -f1); SLICED=$((SLICED + ${n:-0}))
+          # `rest` takes whatever the three named slices do not, so a --match that stops naming a group
+          # in jl4/tests/Main.hs would leave the counts adding up and the speed-up gone, unseen.
+          if [ "${n:-0}" = 0 ] && [ "$sl" != rest ]; then
+            RESULTS+=("FAIL  jl4-test slice $sl selected no examples: its --match no longer names a group in jl4/tests/Main.hs"); FAILED=1
+          fi
+        done
+        if [ "$SLICED" = "$JL4_TEST_COUNT" ]; then RESULTS+=("PASS  jl4-test slices cover all $JL4_TEST_COUNT examples (hspec --dry-run)")
+        else RESULTS+=("FAIL  jl4-test slices ran $SLICED examples; hspec counts $JL4_TEST_COUNT"); FAILED=1; fi
+      fi
+      for spec in "${SUITES[@]}"; do IFS='|' read -r label target lines <<< "$spec"; suite_report "$label" "$target" "$lines"; done
+    fi
+  else
+    note "test suites NOT run: they did not build"
+  fi
+fi
 
 # ---------------------------------------------------------------- probes
 # Each probe guards a defect that a review of a main-bound PR found after every
@@ -258,64 +480,18 @@ else NOT_PROBED+=("(c) CLI \\r"); fi
 [ "${#NOT_PROBED[@]}" -eq 0 ] ||
   note "probes not run, the diff does not touch what they guard: $(printf '%s, ' "${NOT_PROBED[@]}" | sed 's/, $//')"
 
-step "check-corpus-goldens" bash -c "cd '$WT' && node etc/check-corpus-goldens.mjs"
-
-# Citations INTO legalese/canon. Selftest first -- a checker's green means
-# nothing until something has shown it can go red. The sweep itself needs no
-# canon checkout for the file:line and assertion-count classes, which resolve
-# against the vendored mirror; NOTES.md section citations print as explicitly
-# unchecked when canon is absent, and CANON_DIR=... makes them checkable. This
-# gate does not pass --require, because a laptop without canon beside l4-ide is
-# a normal state and not a branch defect.
-step "check-canon-citations --selftest" bash -c "cd '$WT' && node etc/check-canon-citations.mjs --selftest"
-step "check-canon-citations" bash -c "cd '$WT' && node etc/check-canon-citations.mjs"
-
-# The vendored mirror under jl4/examples/canon/ must equal legalese/canon at the
-# pin (CLAUDE.md §3.1). Nothing above looks at that: jl4-test compares the
-# mirror's files with the mirror's own goldens, so a mirror file edited together
-# with its golden stays green here and goes red only in CI's Canon Mirror job.
-# A merge makes exactly that edit, with no conflict, when one side moves a file
-# into the mirror and the other side edits it at its old path (measured
-# 2026-09-24 on #489). --check fetches canon at the pin; its exit 3 means canon
-# was unreachable, which offline is a normal state and not a branch defect, so
-# it is noted rather than failed.
-step "sync-canon --selftest" bash -c "cd '$WT' && node etc/sync-canon.mjs --selftest | tail -1; exit \${PIPESTATUS[0]}"
-printf '\n=== sync-canon --check (mirror = canon at the pin) ===\n'
-(cd "$WT" && node etc/sync-canon.mjs --check)
-case $? in
-  0) RESULTS+=("PASS  sync-canon --check (mirror = canon at the pin)") ;;
-  3) note "sync-canon --check SKIPPED: canon unreachable at the pin; CI's Canon Mirror job still runs it" ;;
-  *) RESULTS+=("FAIL  sync-canon --check (mirror = canon at the pin)"); FAILED=1 ;;
-esac
-
-# doc/test-docs.sh type-checks every .l4 file under doc/ with the first `l4` on
-# PATH (doc/test-docs.sh:329). An installed one can be older than this tree and
-# reject syntax the tree has just added, which reads as a broken doc example
-# (CLAUDE.md §3.1). So this step runs a COPY of this worktree's build, first on
-# PATH, as CI's Haskell job runs the tree's own build (pr-checks.yml). With no
-# build to copy it falls back to --no-l4, which checks links and orphans only,
-# and the summary says so.
-DOCS_BIN="$PROBEDIR/docs-bin"
-if mkdir -p "$DOCS_BIN" && DOCS_L4=$(cd "$WT" && cabal list-bin exe:l4 2>/dev/null) \
-   && [ -x "$DOCS_L4" ] && cp "$DOCS_L4" "$DOCS_BIN/l4"; then
-  step "doc/test-docs.sh (this worktree's l4)" \
-    bash -c "cd '$WT' && PATH='$DOCS_BIN':\"\$PATH\" ./doc/test-docs.sh 2>&1 | tail -6; exit \${PIPESTATUS[0]}"
+if [ "$SERIAL" = 1 ]; then
+  static_checks
 else
-  step "doc/test-docs.sh --no-l4" bash -c "cd '$WT' && ./doc/test-docs.sh --no-l4 2>&1 | tail -6; exit \${PIPESTATUS[0]}"
-  note "no built l4 to copy, so no .l4 file under doc/ was type-checked"
-fi
-
-# Prettier over the WHOLE repo trips on a missing workspace package in a fresh
-# worktree (`@repo/prettier-config` under ts-apps), which is an install gap and
-# not a formatting defect. Check the files this branch actually changed, and
-# only those that still exist: `--diff-filter=d` leaves out deletions, which
-# prettier would otherwise report as "No files matching the pattern".
-CHANGED=$(git -C "$WT" diff --name-only --diff-filter=d "$BASE"...HEAD 2>/dev/null | grep -E '\.(md|mjs|yml|yaml|json|ts|js|svelte)$' || true)
-if [ -n "$CHANGED" ]; then
-  # shellcheck disable=SC2086
-  step "prettier 3.4.2 (changed files)" bash -c "cd '$WT' && npx -y prettier@3.4.2 --check $(echo $CHANGED | tr '\n' ' ')"
-else
-  note "prettier SKIPPED (no changed files it handles)"
+  wait "$STATIC_PID"
+  cat "$LOGDIR/static.out"
+  if [ -s "$LOGDIR/static.results" ] && [ -f "$LOGDIR/static.failed" ]; then
+    while IFS= read -r r; do RESULTS+=("$r"); done < "$LOGDIR/static.results"
+    [ "$(cat "$LOGDIR/static.failed")" = 1 ] && FAILED=1
+  else
+    # A background run that died before it wrote its results would otherwise pass, silently.
+    RESULTS+=("FAIL  the file and node checks left no result (their background run died; see above)"); FAILED=1
+  fi
 fi
 
 # ---------------------------------------------------------------- hygiene
