@@ -131,6 +131,12 @@ This works because:
 
 > Note, 2026-12-05 (smucclaw/l4-ide#1045): the first bullet above and point 3 describe a record.
 > A constructor's field list now has its own comma, `conFieldComma` in `jl4-core/src/L4/Parser.hs`, which leaves a comma that no field follows to the list of constructors.
+>
+> Note, 2026-12-05 (smucclaw/l4-ide#1045, decided by Claude 2026-12-05, pending Meng's review): `conFieldComma` has one layout rule on top of the look-ahead.
+> A comma followed by a name on a later line, in the column of the constructor's first field, separates two fields whether or not `IS` follows it.
+> So a missing `IS` there is still a parse error at the next token, as it was before the look-ahead; `jl4/examples/not-ok/tc/constructor-field-missing-is.l4` pins it.
+> The same rule makes a constructor lined up under the first field of the one above it an error, as it was before the look-ahead, though the first form of legalese/l4-ide#959 accepted it.
+> The cost that remains: on one line, and on a later line not in the column of the first field, `Rect HAS w IS A NUMBER, h` declares a constructor `h` with no message, where the code before the look-ahead reported a parse error.
 
 ### Contrast with WHERE blocks
 

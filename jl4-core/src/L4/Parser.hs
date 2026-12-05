@@ -1227,21 +1227,22 @@ recordDecl =
   attachAnno $
     RecordDecl emptyAnno
       <$> annoHole (pure Nothing)
-      <*> recordDecl' (spacedSymbol_ TComma)
+      <*> recordDecl' (const (spacedSymbol_ TComma))
 
 -- | @HAS@ and the fields of a record or of a constructor. The argument parses
 -- the comma between two fields, which the two read differently (see
--- 'conFieldComma').
-recordDecl' :: Parser (Lexeme PosToken) -> AnnoParser [TypedName Name]
+-- 'conFieldComma'); it is given the column of the first field.
+recordDecl' :: (Pos -> Parser (Lexeme PosToken)) -> AnnoParser [TypedName Name]
 recordDecl' comma =
      annoLexeme (spacedKeyword_ TKHas)
-  *> annoHole (lsepBy (const reqParam) comma)
+  *> annoHole (Lexer.indentLevel >>= \fieldCol -> lsepBy (const reqParam) (comma fieldCol))
 
--- | The comma between two of a constructor's fields on one line,
--- @Rect HAS w IS A NUMBER, h IS A NUMBER@.
+-- | The comma between two of a constructor's fields,
+-- @Rect HAS w IS A NUMBER, h IS A NUMBER@. The argument is the column of the
+-- constructor's first field.
 --
 -- A field name is always followed by @IS@ (or @:@), and a constructor never
--- is, so here a comma counts as a field separator only when a name and @IS@
+-- is, so here a comma counts as a field separator when a name and @IS@
 -- follow it. Any other comma is left where it is, for the list of
 -- constructors: in @DECLARE Shape IS ONE OF Dot, Rect HAS w IS A NUMBER,
 -- Circle@ it separates @Rect@ from @Circle@. Consuming it made @Circle@ a
@@ -1249,17 +1250,38 @@ recordDecl' comma =
 -- constructor with fields could only come last on its line
 -- (smucclaw/l4-ide#1045). 'try' puts the comma back when no field follows it.
 --
--- The price is that a later field written without @IS@ is no longer asked for
--- one: @Rect HAS w IS A NUMBER, h@ declares a constructor @h@, and in
--- @Rect HAS w IS A NUMBER, h NUMBER@ the error is still at @NUMBER@, but @IS@
--- is gone from its list of expected tokens.
+-- One layout rule widens this. A comma followed by a name that starts a LATER
+-- line, in the column of the constructor's first field, separates two fields
+-- whether or not @IS@ follows it. A name lined up under the fields is meant as
+-- a field, so a missing @IS@ there is still reported, at the next token, as it
+-- was before the look-ahead:
+--
+-- > Rect HAS w IS A NUMBER,
+-- >          h NUMBER      -- error at NUMBER
+--
+-- The same rule reads a constructor written under the first field of the one
+-- above it as a field, so that is an error too, as it was before the
+-- look-ahead.
+--
+-- The price is paid everywhere else. Written without @IS@, a later field is no
+-- longer asked for one, on ONE line and on a later line that is not in the
+-- column of the first field: @Rect HAS w IS A NUMBER, h@ declares a
+-- constructor @h@, and so do a bare @h@ one column right of @w@ on a later
+-- line, then @Circle@. In @Rect HAS w IS A NUMBER, h NUMBER@ the error is
+-- still at @NUMBER@, but @IS@ is gone from its list of expected tokens.
 --
 -- A record's fields keep the plain comma. No list surrounds them, so there is
 -- nothing to leave a comma for, and consuming it keeps the parse error on the
 -- field that is wrong: in @DECLARE R HAS a IS A NUMBER, b A NUMBER@ the error
 -- is at the @A@ after @b@, where @IS@ is missing, and not at the comma.
-conFieldComma :: Parser (Lexeme PosToken)
-conFieldComma = try (spacedSymbol_ TComma <* lookAhead (name *> separator))
+conFieldComma :: Pos -> Parser (Lexeme PosToken)
+conFieldComma fieldCol = try do
+  commaLine <- sourceLine <$> getSourcePos
+  comma <- spacedSymbol_ TComma
+  next <- getSourcePos
+  let lined = sourceLine next > commaLine && sourceColumn next == fieldCol
+  void $ lookAhead $ if lined then void name else name *> void separator
+  pure comma
 
 enumOrSynonymDecl :: Parser (TypeDecl Name)
 enumOrSynonymDecl =

@@ -104,10 +104,48 @@ The list can also be written on one line, and a value with fields need not come 
 DECLARE Figure IS ONE OF Disc HAS radius IS A NUMBER, Frame HAS width IS A NUMBER, height IS A NUMBER, Dot
 ```
 
-After a value's field, a comma starts another field only when a field name followed by `IS` (or `:`) comes after it; otherwise it starts the next value.
+After a value's field, a comma starts another field when a field name followed by `IS` (or `:`) comes after it; otherwise it starts the next value.
 So `height` above is a second field of `Frame`, and `Dot` is a third value of `Figure`.
-This also means that a field written without its `IS A …` is not read as a field, whether it follows the comma on the same line or starts the next one.
-In `DECLARE Figure IS ONE OF Frame HAS width IS A NUMBER, height`, `height` is a second value of `Figure`, and L4 accepts the line.
+
+Layout settles one case.
+When a line ends with a comma and the next line starts with a name directly under the value's first field, L4 reads that name as a field, and expects `IS` after it.
+So a field written without its `IS A …` there is an error:
+
+```l4
+DECLARE Figure IS ONE OF
+  Frame HAS width IS A NUMBER,
+            height NUMBER
+```
+
+L4 stops at `NUMBER` and says it expected `IS`.
+The same rule applies to a value that you line up under the first field of the value above it, as `Dot` is lined up under `width` here:
+
+```l4
+DECLARE Figure IS ONE OF
+  Frame HAS width IS A NUMBER,
+            Dot
+```
+
+L4 reads `Dot` as a second field of `Frame` and reports the missing `IS`.
+What counts is the column of the first field, wherever that field is written.
+If the first field starts on its own line, a name in its column on a later line, after a comma, is read as a field too.
+So `Rail` below, in the column of `height`, is read as a second field of `Post`, and L4 reports the missing `IS`:
+
+```l4
+DECLARE Gate IS ONE OF
+  Post HAS
+  height IS A NUMBER,
+  Rail
+```
+
+Keep each value out of the column of the first field of the value above it.
+
+Everywhere else, a name after a comma with no `IS` after it is read as the next value, not as a field.
+That is the price of letting a value with fields come before the end of a line.
+If a type follows the name, as in `Frame HAS width IS A NUMBER, height NUMBER`, L4 still reports an error at the type, but the message no longer says that `IS` was expected.
+If nothing follows the name, L4 accepts it as a value: in `DECLARE Figure IS ONE OF Frame HAS width IS A NUMBER, height`, `height` is a second value of `Figure`, and L4 accepts the line.
+The same goes for a name on the next line that is not directly under the first field.
+When you write a list of values on one line, check each field for its `IS A …` yourself.
 
 A comma that follows a type written with `OF`, such as `LIST OF NUMBER`, is read as part of that type, even at the end of a line.
 So `DECLARE Basket IS ONE OF Bag HAS items IS A LIST OF NUMBER, Box` is an error.

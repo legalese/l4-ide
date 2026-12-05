@@ -9,3 +9,7 @@
 `length of` with `Nowhere` is equal to 0
 `brightness of` with `Lamp` with 60 is equal to 60
 `brightness of` with `Candle` is equal to 1
+`weight of` with `Window` with 2 and 3 is equal to 6
+`weight of` with `Wall` is equal to 0
+`reach of` with `Pin` with 3 is equal to 3
+`reach of` with `tip` is equal to 0
