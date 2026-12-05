@@ -769,12 +769,14 @@ clause, or an assumption nobody wrote down.
 
 **Write** it with the `calendar` library, which has the calendar functions over `DATE`
 (`weekdays only`, `weekdays except`, `is a business day`, `next business day on or after`,
-`add business days`, `business days between`; page: `doc/reference/libraries/calendar.md`).
+`previous business day on or before`, `modified following business day`, `add business days`,
+`business days between`; page: `doc/reference/libraries/calendar.md`).
 A calendar is a function from a `DATE` to `BOOLEAN`, `TRUE` meaning a business day, and
 `weekdays except` takes a `LIST OF DATE` of holidays.
 The library ships no jurisdiction's holidays: those are data with their own source, which your
 encoding supplies and dates.
-Copying a shared table is a later option, once one lands in `legalese/commons`; none exists yet.
+Shared holiday tables live in `legalese/commons`, one module per jurisdiction at `subjects/<jurisdiction>/_jurisdiction/library/`: on 6 December 2026, `uk-holidays.l4` and `sg-holidays.l4`, each marked as a draft that a lawyer has not read.
+An encoding copies the module beside itself and records the original's path and `sha256`; a deployment ships its copy in the bundle.
 `calendar` is a draft library: an `l4` built before it landed has no `IMPORT calendar`.
 The `periods` library does not help here: its words count calendar days, and none of them is a
 business day.
@@ -804,9 +806,10 @@ IMPORT calendar
 DATE OF 30, 12, 2026
 ```
 
-_(Checked 2 December 2026 with `l4 run` on a copy of this block, against the draft of the
-`calendar` library of that day: exit 0, the `#EVAL` gives `DATE OF 30, 12, 2026`, both
-assertions satisfied.)_
+_(Checked with `l4 run` on a copy of this block: on 2 December 2026 against the draft of the
+`calendar` library of that day, and on 5 December 2026 with this library's file on
+`JL4_LIBRARY_PATH`. Both times exit 0, the `#EVAL` gives `DATE OF 30, 12, 2026`, and both
+assertions are satisfied.)_
 
 To anchor a `WITHIN … OF` on a rolled day, give it the date: a date anchor is lowered to its
 serial on a trace stamped in date serials, and is refused with an error on a trace that starts
