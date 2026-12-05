@@ -91,6 +91,8 @@ With the prelude imported, `<`, `<=`, `>` and `>=` (and `LESS THAN`, `AT MOST`, 
 | `maybeToList` | `x`: MAYBE a                                             | LIST OF a | An empty list or a list of one                                  |
 | `listToMaybe` | `list`: LIST OF a                                        | MAYBE a   | The first item, or `NOTHING` for an empty list                  |
 
+For a yes/no fact that may not be known, a `MAYBE BOOLEAN`, the [negation-as-failure](negation-as-failure.md) library turns it into a plain yes or no.
+
 ## EITHER values
 
 | Function | Inputs                                                                       | Gives | What it does                                                 |

@@ -1,58 +1,53 @@
-# Negation as Failure Library
+# negation-as-failure
 
-Negation-as-failure (NAF) combinators over `MAYBE BOOLEAN`, in the style of Prolog's `\+`, with no new language machinery. Import it into L4 files with `IMPORT` `` `negation-as-failure` `` (the name needs backticks because of the hyphens).
+Turns a yes/no fact that may not be known yet into a plain yes or no. Import it with ``IMPORT `negation-as-failure` ``; the backticks are needed because the name has hyphens. It loads the [prelude](prelude.md) too.
 
-### Location
+**Example:** [negation-as-failure-example.l4](negation-as-failure-example.l4)
 
-[jl4-core/libraries/negation-as-failure.l4](https://github.com/legalese/l4-ide/blob/main/jl4-core/libraries/negation-as-failure.l4)
+## Facts that may not be known
 
-### The three epistemic states
+A yes/no fact that may not be known has the type `MAYBE BOOLEAN`, with three possible values:
 
-A `MAYBE BOOLEAN` distinguishes three epistemic states, which lets L4 express
-negation as failure without any special operator:
+| Value        | Meaning           |
+| ------------ | ----------------- |
+| `JUST TRUE`  | shown to be true  |
+| `JUST FALSE` | shown to be false |
+| `NOTHING`    | not known (yet)   |
 
-| Value        | Reading                                 |
-| ------------ | --------------------------------------- |
-| `JUST TRUE`  | proven true                             |
-| `JUST FALSE` | proven false                            |
-| `NOTHING`    | no proof either way (the open question) |
+A rule usually needs a plain `BOOLEAN`. The three functions below give one. They differ only in how they treat `NOTHING`.
 
-The closed-world assumption -- "absence of proof is failure" -- is exactly
-`fromMaybe FALSE`, which this library names `holds`. Its complement is `naf`, and
-its open-world dual (defaulting the open question the other way) is `presumed`.
+## Functions
 
-### Functions
+Each takes `x`: MAYBE BOOLEAN and gives a BOOLEAN.
 
-| Function     | Signature                 | Definition          | `JUST TRUE` | `JUST FALSE` | `NOTHING` |
-| ------------ | ------------------------- | ------------------- | ----------- | ------------ | --------- |
-| `holds p`    | `MAYBE BOOLEAN → BOOLEAN` | `fromMaybe FALSE p` | `TRUE`      | `FALSE`      | `FALSE`   |
-| `naf p`      | `MAYBE BOOLEAN → BOOLEAN` | `NOT (holds p)`     | `FALSE`     | `TRUE`       | `TRUE`    |
-| `presumed p` | `MAYBE BOOLEAN → BOOLEAN` | `fromMaybe TRUE p`  | `TRUE`      | `FALSE`      | `TRUE`    |
+| Function     | TRUE when              | `JUST TRUE` | `JUST FALSE` | `NOTHING` |
+| ------------ | ---------------------- | ----------- | ------------ | --------- |
+| `holds x`    | `x` is shown true      | TRUE        | FALSE        | FALSE     |
+| `naf x`      | `x` is not shown true  | FALSE       | TRUE         | TRUE      |
+| `presumed x` | `x` is not shown false | TRUE        | FALSE        | TRUE      |
 
-`naf` succeeds on everything not provably true -- both the refuted (`JUST FALSE`)
-and the unknown (`NOTHING`) cases -- mirroring Prolog's `\+`. Choosing the default
-is the closed-world / open-world switch: `holds` reads silence as failure (an
-obligation left undischarged), while `presumed` reads silence as permission.
+## Which one to use
 
-```l4
-#EVAL holds NOTHING       -- FALSE  (no proof => fails, closed-world)
-#EVAL naf NOTHING         -- TRUE   (unprovable => negation succeeds)
-#EVAL presumed NOTHING    -- TRUE   (no prohibition => permitted, open-world)
+- **`holds`:** the fact counts only once it is shown, such as a condition the claimant must prove. Not known counts as no.
+- **`naf`:** the opposite of `holds`. It is TRUE until the fact is shown, such as a breach that stands until on-time filing is shown. The name is short for "negation as failure": failing to show the fact counts as its denial.
+- **`presumed`:** the fact counts unless it is shown false, such as a presumption of good faith. Not known counts as yes.
+
+`naf x` gives the same answer as `NOT (holds x)`.
+
+## In rendered documents
+
+When `l4 render` or the VS Code Render tab writes a rule that uses these functions, each call reads as a phrase:
+
+| Call         | Reads as                    |
+| ------------ | --------------------------- |
+| `holds x`    | x has been proven true      |
+| `naf x`      | x has not been proven true  |
+| `presumed x` | x has not been proven false |
+
+The `in breach` rule in the example, rendered with `l4 render --format text`, reads:
+
+```text
+1. In breach if [filed on time] has not been proven true.
 ```
 
-### Natural-language rendering
-
-Each combinator carries an `@nlg` annotation, so both the library's own generated
-documentation and any rule that calls it (without its own `@nlg` override) read as
-plain English:
-
-```l4
-GIVEN `filed on time` IS A MAYBE BOOLEAN
-GIVETH A BOOLEAN
-`in breach` `filed on time` MEANS naf `filed on time`
-```
-
-renders as "In breach if filed on time has not been proven true." -- suitable for
-citizen-facing wizards and audit-grade explanations, not just source code.
-
-**See [negation-as-failure.l4](https://github.com/legalese/l4-ide/blob/main/jl4-core/libraries/negation-as-failure.l4) source for the full library.**
+The square brackets mark an input of the rule, a blank for the reader to fill in (see [How it reads](../syntax/nlg.md#how-it-reads)).

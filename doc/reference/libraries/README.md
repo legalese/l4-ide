@@ -9,7 +9,7 @@ Functions built into the language, such as `TOSTRING`, `CONCAT` or `FETCH`, need
 ### Core
 
 - [prelude](prelude.md): lists, MAYBE and EITHER values, pairs and dictionaries.
-- [negation-as-failure](negation-as-failure.md): `holds`, `naf` and `presumed` over `MAYBE BOOLEAN`. It imports the prelude itself, so ``IMPORT `negation-as-failure` `` alone is enough.
+- [negation-as-failure](negation-as-failure.md): `holds`, `naf` and `presumed` turn a yes/no fact that may not be known into a plain yes or no. It loads the prelude too.
 - [math](math.md): `exp`, logarithms, square roots and trigonometry that give `NOTHING` instead of failing on bad input.
 
 ### Dates and time
