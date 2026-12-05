@@ -2794,7 +2794,9 @@ spec = describe "integration" do
     -- Card CLEDGER (Meng, 2026-12-05, option A): a deployment whose every
     -- @export is refused stays rejected; when each refusal is of a contract
     -- rule's result, a DEONTIC itself, the message adds one sentence on the
-    -- instance ledger, and it does not when any refusal has another cause.
+    -- instance ledger, and it does not when any refusal has another cause, or
+    -- when the ledger would refuse the bundle's instances, as it does a bundle
+    -- with two .l4 files that no other imports.
     describe "the instance ledger in the rejection of a deployment that would serve nothing (card CLEDGER)" do
       let parties = ["DECLARE Party IS ONE OF alice, bob", "DECLARE Act IS ONE OF ping, pong", ""]
           duty = ["@export The duty", "GIVETH A DEONTIC Party Act", "`the duty` MEANS PARTY alice MUST ping WITHIN 3", ""]
@@ -2809,14 +2811,19 @@ spec = describe "integration" do
               Right (_fns, meta) -> do
                 expectationFailure ("Expected rejection, but published " <> show [fs.fsName | fs <- meta.metaFunctions])
                 pure ""
-      it "adds it when every refused export is a contract rule's result, in one file or several" do
+      it "adds it when every refused export is a contract rule's result and the bundle has one root file, which may import another" do
         one <- rejection [("contract.l4", Text.unlines (parties <> duty))]
         one `shouldSatisfy` Text.isInfixOf contractReason
         one `shouldSatisfy` ledger
         two <- rejection [("contract.l4", Text.unlines (parties <> duty <> otherDuty))]
         two `shouldSatisfy` ledger
+        imported <- rejection [("parties.l4", Text.unlines parties), ("contract.l4", Text.unlines ("IMPORT parties" : "" : duty))]
+        imported `shouldSatisfy` Text.isInfixOf contractReason
+        imported `shouldSatisfy` ledger
+      it "leaves it out for a bundle with two files that no other imports, whose instances the ledger refuses" do
         files <- rejection [("a.l4", Text.unlines (parties <> duty)), ("b.l4", Text.unlines (parties <> otherDuty))]
-        files `shouldSatisfy` ledger
+        files `shouldSatisfy` Text.isInfixOf contractReason
+        files `shouldNotSatisfy` ledger
       it "leaves it out when any refused export has another cause" do
         -- a contract beside a refused rule that is not a contract, in one file
         -- and in two

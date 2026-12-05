@@ -15,6 +15,7 @@ import L4.TypeCheck.Types (CheckErrorWithContext (..), CheckError (..), CheckWar
 import L4.TypeCheck (prettyCheckErrorWithContext, severity)
 import Types
 import Control.Monad (forM, forM_, unless)
+import Data.Either (isRight)
 import qualified Crypto.Hash.SHA256 as SHA256
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as Builder
@@ -36,6 +37,7 @@ import L4.Print (prettyTypeForDisplay)
 import L4.Syntax (Resolved, Declare(..), Type'(..), RawName(..), Name, LifecyclePoint, getActual, lifecyclePointNoun, lifecyclePointWords, rawName, rawNameToText)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import Logging (Logger, logInfo, logWarn)
+import Ledger (ledgerDeployment)
 import qualified LSP.L4.Rules as Rules
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import System.FilePath (normalise, takeBaseName, takeDirectory, takeExtension)
@@ -195,6 +197,12 @@ compileBundle logger deployId sources = do
           -- Whether every refusal in the deployment is of a contract rule's
           -- result, a DEONTIC itself ('processTypecheckedFile').
           onlyContracts = and [c | (_, Right (_, _, c)) <- results]
+          -- Whether the instance ledger would run the bundle as it stands,
+          -- which removing an @export does not change: it runs the one .l4
+          -- file that no other imports, and refuses a bundle with two such
+          -- files, two that share an import name, or none
+          -- ('ledgerDeployment', asked here and not copied).
+          ledgerRuns = isRight (ledgerDeployment deployId "" sources)
 
       -- Any file that failed to compile (a parse or type error) fails the
       -- whole deploy. Previously this only rejected when NO file produced
@@ -208,10 +216,13 @@ compileBundle logger deployId sources = do
       -- the metadata ('metaRefusedExports'). Only a deployment in which every
       -- @export is refused fails, with the reasons, because it would serve
       -- nothing (Meng, DEADWOOD, 2026-11-24). When every refusal is of a
-      -- contract rule's result, a DEONTIC itself, the message adds that the
-      -- instance ledger runs the contract once the @export is removed, which
-      -- a deployment with no @export can do; the editor's and `l4 check`'s
-      -- words for the refusal are not changed (Meng, card CLEDGER, option A,
+      -- contract rule's result, a DEONTIC itself, and the ledger would run the
+      -- bundle, the message adds that the instance ledger runs the contract
+      -- once the @export is removed, which a deployment with no @export can
+      -- do; the editor's and `l4 check`'s words for the refusal are not
+      -- changed (Meng, card CLEDGER, option A, 2026-12-05). A bundle of two
+      -- designs side by side, each its own root file, is not told so: its
+      -- instances would be refused with 422 (review of the sync of main,
       -- 2026-12-05).
       if not (null errors)
         then pure $ Left $ Text.intercalate "\n" errors
@@ -225,7 +236,7 @@ compileBundle logger deployId sources = do
             [ Text.intercalate "; " (concatMap (.reReasons) rs)
             | (_, Right (_, rs@(_ : _), _)) <- results
             ]
-            <> [ledgerHint | onlyContracts]
+            <> [ledgerHint | onlyContracts, ledgerRuns]
         else do
           let fnMap = Map.fromList [(fn.fnImpl.name, fn) | fn <- allFunctions]
 
@@ -257,8 +268,8 @@ compileBundle logger deployId sources = do
           pure $ Right (fnMap, meta)
 
 -- | The sentence a deployment whose every @export is refused, each as a
--- contract rule's result, is rejected with besides the reasons (Meng, card
--- CLEDGER, option A, 2026-12-05).
+-- contract rule's result, is rejected with besides the reasons, when the
+-- ledger would run it (Meng, card CLEDGER, option A, 2026-12-05).
 ledgerHint :: Text
 ledgerHint =
   "The instance ledger runs a contract rule once its @export is removed: deploy without the @export, and name the contract in POST /deployments/{id}/instances."
