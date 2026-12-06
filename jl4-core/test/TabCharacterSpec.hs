@@ -1,0 +1,140 @@
+{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE OverloadedRecordDot #-}
+
+-- | A tab character outside a string, a comment and an annotation is a lexer
+-- error, @parse/tab-character@, with one error for each run of tabs.
+--
+-- A tab inside any of those is part of one token whose text is free, and
+-- stays legal. The golden fixtures under @jl4\/examples\/not-ok\/tc\/tab-*.l4@
+-- and @jl4\/examples\/ok\/tab-in-*.l4@ show the same rule through @l4 check@;
+-- these tests pin the ranges, the counts and the edges.
+module TabCharacterSpec (spec) where
+
+import Base
+import qualified Base.Text as Text
+
+import L4.Lexer
+  ( PError (..)
+  , computedPayload
+  , displayTokenType
+  , execLexer
+  )
+import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
+import Test.Hspec
+
+specUri :: NormalizedUri
+specUri = toNormalizedUri (Uri "file:///tab-character-spec")
+
+-- | The errors the lexer gives for a source; none when it lexes.
+errorsOf :: Text -> [PError]
+errorsOf src = either toList (const []) (execLexer specUri src)
+
+-- | Where each error of a source starts and ends: line, column, line, column.
+rangesOf :: Text -> [(Int, Int, Int, Int)]
+rangesOf src =
+  [ (e.range.start.line, e.range.start.column, e.range.end.line, e.range.end.column)
+  | e <- errorsOf src
+  ]
+
+-- | Lexes, and the tokens print back to the source.
+lexesAsItStands :: Text -> Expectation
+lexesAsItStands src = case execLexer specUri src of
+  Left errs -> expectationFailure ("the lexer refused the source: " <> show errs)
+  Right toks -> Text.concat [ displayTokenType (computedPayload t) | t <- toks ] `shouldBe` src
+
+spec :: Spec
+spec = describe "a tab character" $ do
+  describe "outside a string, a comment and an annotation" $ do
+    it "is refused, at the tab, with its code and in words that name the place and the fix" $ do
+      let src = "DECIDE x IS\n\t1\n"
+      case errorsOf src of
+        [e] -> do
+          e.code `shouldBe` "parse/tab-character"
+          e.origin `shouldBe` "lexer"
+          e.fixes `shouldBe` []
+          e.range `shouldBe` MkSrcSpan (MkSrcPos 2 1) (MkSrcPos 2 2)
+          e.message `shouldSatisfy` Text.isInfixOf "line 2, column 1"
+          e.message `shouldSatisfy` Text.isInfixOf "Replace it with spaces."
+        other -> expectationFailure ("expected one error, got " <> show other)
+
+    it "is one error for a run of tabs side by side, which names the columns it covers" $ do
+      let src = "DECIDE x IS\n\t\t\t1\n"
+      rangesOf src `shouldBe` [(2, 1, 2, 4)]
+      case errorsOf src of
+        [e] -> do
+          e.message `shouldSatisfy` Text.isInfixOf "3 tab characters at line 2, columns 1 to 3"
+          e.message `shouldSatisfy` Text.isInfixOf "Replace them with spaces."
+        other -> expectationFailure ("expected one error, got " <> show other)
+
+    it "is one error for each run, so a file is fixed in one pass" $
+      rangesOf "DECIDE x\tIS\t\t1\n\n\tAND\n"
+        `shouldBe` [(1, 9, 1, 10), (1, 12, 1, 14), (3, 1, 3, 2)]
+
+    it "is refused between two tokens, after a keyword, and at the end of a line" $ do
+      rangesOf "DECIDE x IS 1\t+ 2\n" `shouldBe` [(1, 14, 1, 15)]
+      rangesOf "GIVEN\tn IS A NUMBER\n" `shouldBe` [(1, 6, 1, 7)]
+      rangesOf "DECIDE x IS 1\t\n" `shouldBe` [(1, 14, 1, 15)]
+
+    it "is refused on a line of nothing else" $
+      rangesOf "DECIDE x IS 1\n\t\nDECIDE y IS 2\n" `shouldBe` [(2, 1, 2, 2)]
+
+    it "is refused after the herald of an annotation that takes nothing" $
+      rangesOf "@nonassertable\tDECIDE x IS 1\n" `shouldBe` [(1, 15, 1, 16)]
+
+    it "is refused inside a backtick name, in the same words as anywhere else" $ do
+      let src = "DECIDE `two\twords` IS 2\n"
+      case errorsOf src of
+        [e] -> do
+          e.code `shouldBe` "parse/tab-character"
+          e.range `shouldBe` MkSrcSpan (MkSrcPos 1 12) (MkSrcPos 1 13)
+          e.message `shouldSatisfy` Text.isInfixOf "line 1, column 12"
+        other -> expectationFailure ("expected one error, got " <> show other)
+
+    it "is found at its character column, however many tabs in strings and comments came before on the line" $ do
+      -- the string holds a tab and ends in column 17, so the tab after it is at 18
+      rangesOf "DECIDE x IS \"a\tb\"\t+ 1\n" `shouldBe` [(1, 18, 1, 19)]
+      rangesOf "DECIDE x IS {- a\tb -}\t1\n" `shouldBe` [(1, 22, 1, 23)]
+
+    it "reaches the parser, which gives the same error, and the other consumers of the lexer" $
+      case execProgramParserWithHintPass specUri "DECIDE x IS\n\t1\n" of
+        Left (e :| []) -> do
+          e.code `shouldBe` "parse/tab-character"
+          e.range.start `shouldBe` MkSrcPos 2 1
+        other -> expectationFailure ("expected the one lexer error, got " <> show (either toList (const []) other))
+
+    it "waits for a failure of the lexer proper, which the lexer stops at" $ do
+      -- the curly apostrophe is the first failure, so the tab is not yet looked at
+      map (.code) (errorsOf "DECIDE\tx IS p\x2019s\n") `shouldBe` ["parse/syntax-error"]
+      -- and once it is straightened, the tab is the error
+      map (.code) (errorsOf "DECIDE\tx IS p's\n") `shouldBe` ["parse/tab-character"]
+
+  describe "inside a string, a comment or an annotation" $ do
+    it "is legal in a string literal" $
+      lexesAsItStands "DECIDE x IS \"Fee\tAmount\"\nDECIDE y IS \"\tindented\"\n"
+
+    it "is legal in a line comment, however it starts" $
+      lexesAsItStands "-- (a)\tmeans\n// (b)\tmeans\nDECIDE x IS 1 -- ends in a tab\t\n"
+
+    it "is legal in a block comment, nested or not, across lines" $
+      lexesAsItStands "{- one\n\ttwo {- nested\t-} three -}\n/* four\tfive */\nDECIDE x IS 1\n"
+
+    it "is legal in the text of an annotation line, whether L4 knows the annotation or not" $
+      lexesAsItStands $ Text.unlines
+        [ "@desc\ta description"
+        , "@nlg\tsome words"
+        , "@ref\tsection 5"
+        , "@export\tdefault"
+        , "@future-annotation\ttext"
+        , "@lang\ten"
+        , "DECIDE x IS 1"
+        ]
+
+    it "is legal in an inline annotation" $
+      lexesAsItStands "DECIDE x IS 1 [a\tb] <<c\td>>\n"
+
+    it "gives no error for a source of no tabs" $
+      errorsOf "DECIDE x IS 1\n" `shouldBe` []
+
+    it "is not looked at in a source that has none outside them, whatever else is in it" $
+      errorsOf "-- a\tb\nDECIDE x IS \"c\td\" {- e\tf -}\n" `shouldBe` []

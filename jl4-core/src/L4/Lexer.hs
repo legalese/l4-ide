@@ -541,7 +541,9 @@ isAnnotationNameChar c = isAlphaNum c || c == '_'
 --   * a name L4 has no annotation for (@\@exprot@, or one from a newer L4);
 --   * a name it does know whose own lexer refused the line. Only @\@lang@ can
 --     be refused: the rest accept a bare herald, a trailing space, a tab and a
---     non-ASCII letter after them. A bare @\@lang@,
+--     non-ASCII letter after them (a tab after @\@nonassertable is the one
+--     exception: that herald takes nothing, so the tab is whitespace, which
+--     'tabErrors' refuses). A bare @\@lang@,
 --     @\@lang<TAB>en@ and a non-ASCII code are plausible typos, and a lexer
 --     error on any of them leaves the file with no semantic tokens at all.
 --
@@ -1056,9 +1058,14 @@ rawNlgTokens = many (MkRawToken <$> getOffset <*> nlgTokenPayload <*> getOffset)
 execLexer :: NormalizedUri -> Text -> Either (NonEmpty PError) [PosToken]
 execLexer uri input =
   case parse (rawTokens <* eof) (showNormalizedUri uri) input of
-    Right rtoks -> Right (mkPosTokens Nothing uri input rtoks)
+    -- The input lexed, so every tab left in it sits in whitespace: a tab inside
+    -- a string, a comment or an annotation is part of that token, and is not
+    -- looked at. See 'tabErrors'.
+    Right rtoks -> case tabErrors input rtoks of
+      []       -> Right (mkPosTokens Nothing uri input rtoks)
+      e : more -> Left (e :| more)
     Left errs   ->
-      Left $ case confusableLexError input errs of
+      Left $ case confusableLexError input errs <|> tabLexError input errs of
         -- A confusable character gets the word-processor-aware message and
         -- structured fixes instead of megaparsec's default "unexpected …,
         -- expecting …" list — see 'confusableLexError'. Megaparsec stops at
@@ -1068,6 +1075,128 @@ execLexer uri input =
         -- A lexer error is about a raw character, which is user text: it has
         -- no token kind to name.
         Nothing   -> bundleToPErrors "lexer" (const Nothing) errs
+
+-- | The stable diagnostic code of a tab character outside every string, comment
+-- and annotation ('tabErrors').
+tabCharacterCode :: Text
+tabCharacterCode = "parse/tab-character"
+
+-- | One error for each run of adjacent tab characters that stands outside every
+-- string literal, comment and annotation. A tab is not part of L4's
+-- whitespace, because a tab and spaces can look aligned and not be: the
+-- layout rule read a tab as the next multiple of eight columns, and an editor
+-- set to another width shows something else.
+--
+-- __Where a tab is still legal.__ Inside a string literal, a line or block
+-- comment, an annotation line (@\@desc@, @\@nlg@, @\@ref@ and the rest, and
+-- @\@name@ lines this version does not know, which are trivia, see
+-- 'ignoredAnnotation') and an inline @[…]@ or @\<\<…\>\>@ annotation. Each of
+-- those is one token, whose text is free; only a 'TSpace' token is looked at
+-- here, and it is whitespace and nothing else. So @\@lang\<TAB\>en@, which
+-- 'ignoredAnnotation' takes as one token, stays a warning and not an error.
+--
+-- A tab inside a backtick name never gets here: that name stops at it, and the
+-- lexer fails there ('tabLexError').
+--
+-- One error for each RUN of tabs, not for each tab and not for each line: a
+-- line indented by three tabs is one error, a line with a tab after a keyword
+-- and another after an identifier is two. Every run is reported, so a file is
+-- fixed in one pass. Unlike the failure of the lexer proper, which stops at the
+-- first.
+--
+-- The columns are character columns, so the range is on the tab itself
+-- whatever width an editor gives it and however many tabs, in strings and
+-- comments, came before on the line.
+tabErrors :: Text -> [RawToken] -> [PError]
+tabErrors input rtoks
+  | not (Text.any (== '\t') input) = []
+  | otherwise = map (uncurry tabError) (tabRuns (locateOffsets input offsets))
+  where
+    offsets =
+      [ rtok.start + i
+      | rtok <- rtoks
+      , TSpaces (TSpace ws) <- [rtok.payload]
+      , (i, '\t') <- zip [0 ..] (Text.unpack ws)
+      ]
+
+-- | The error for one run of @n@ tabs that starts at a position.
+tabError :: SrcPos -> Int -> PError
+tabError start n =
+  PError
+    { message = tabMessage start n
+    , range = MkSrcSpan start (start { column = start.column + n })
+    , origin = "lexer"
+    , fixes = []
+    , code = tabCharacterCode
+    }
+
+-- | Names the line and the column, and says what to do. A run of several tabs
+-- names the columns it covers.
+tabMessage :: SrcPos -> Int -> Text
+tabMessage start n =
+  Text.unlines
+    [ what
+    , ""
+    , "L4 does not accept " <> (if n == 1 then "a tab" else "tabs")
+        <> " outside a string or a comment, because a tab and spaces can look"
+        <> " aligned and not be."
+    , ""
+    , "Replace " <> (if n == 1 then "it" else "them") <> " with spaces."
+    ]
+  where
+    shown :: Int -> Text
+    shown = Text.pack . show
+    line = shown start.line
+    what
+      | n == 1    = "A tab character at line " <> line <> ", column " <> shown start.column <> "."
+      | otherwise = shown n <> " tab characters at line " <> line <> ", columns "
+          <> shown start.column <> " to " <> shown (start.column + n - 1) <> "."
+
+-- | The lexer fails at a tab that stands inside a backtick name, whose
+-- characters must be printable, and a tab is not. Say what the tab is, in the
+-- words of 'tabError', where megaparsec's own message would list the
+-- characters the name could have continued with. 'Nothing' when the failure is
+-- not at a tab.
+tabLexError :: Text -> ParseErrorBundle Text Void -> Maybe PError
+tabLexError input ParseErrorBundle{ bundleErrors } = do
+  err <- case bundleErrors of
+    e :| _ -> Just e
+  off <- case err of
+    TrivialError o _ _ -> Just o
+    FancyError _ _     -> Nothing
+  ('\t', rest) <- Text.uncons (Text.drop off input)
+  start <- fmap snd (listToMaybe (locateOffsets input [off]))
+  pure (tabError start (1 + Text.length (Text.takeWhile (== '\t') rest)))
+
+-- | The position, in lines and in characters, of each of some offsets (given in
+-- ascending order) of a text, found in one pass over the text.
+locateOffsets :: Text -> [Offset] -> [(Offset, SrcPos)]
+locateOffsets = go 0 1 1
+  where
+    go :: Offset -> Int -> Int -> Text -> [Offset] -> [(Offset, SrcPos)]
+    go _ _ _ _ [] = []
+    go off ln col txt targets@(t : ts) = case Text.uncons txt of
+      Nothing -> []
+      Just (c, rest)
+        | off == t  -> (off, MkSrcPos ln col) : go (off + 1) ln (col + 1) rest ts
+        | c == '\n' -> go (off + 1) (ln + 1) 1 rest targets
+        | otherwise -> go (off + 1) ln (col + 1) rest targets
+
+-- | The runs of adjacent offsets, each as the position of its first and its
+-- length.
+tabRuns :: [(Offset, SrcPos)] -> [(SrcPos, Int)]
+tabRuns = \ case
+  []            -> []
+  (o, p) : rest ->
+    let (run, others) = takeAdjacent (o + 1) rest
+    in (p, 1 + run) : tabRuns others
+  where
+    takeAdjacent :: Offset -> [(Offset, SrcPos)] -> (Int, [(Offset, SrcPos)])
+    takeAdjacent next = \ case
+      (o, _) : rest | o == next ->
+        let (run, others) = takeAdjacent (next + 1) rest
+        in (1 + run, others)
+      others -> (0, others)
 
 -- | When the lexer's first failure sits on a character
 -- 'L4.SmartPunctuation.lookupConfusable' recognises, build the

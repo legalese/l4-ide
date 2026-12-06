@@ -1,0 +1,14 @@
+-- A tab in indentation is refused, whatever the spaces around it would have made of it:
+-- the layout rule used to read a tab as the next multiple of eight columns, and an editor
+-- set to another width shows something else. One error for each run of tabs: the
+-- first body line has one tab, the second has two.
+--
+-- See doc/reference/errors/README.md, "A tab character".
+
+DECLARE Person
+  HAS age IS A NUMBER
+
+GIVEN p IS A Person
+DECIDE `is adult` IF
+	p's age >= 18
+		AND p's age < 150

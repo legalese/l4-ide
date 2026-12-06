@@ -160,6 +160,10 @@ spec = describe "diagnostic codes" do
     it "report indentation" do
       codesOf "DECIDE x IS\n  IF TRUE THEN 1 ELSE\nDECIDE y IS 1\n" `shouldReturn` ["parse/indentation"]
 
+    it "name a tab, once for each run of tabs" do
+      codesOf "DECIDE x IS\n\t1\n" `shouldReturn` ["parse/tab-character"]
+      codesOf "DECIDE x\tIS\t\t1\n" `shouldReturn` ["parse/tab-character", "parse/tab-character"]
+
   describe "type errors" do
     it "name an identifier nothing defines" do
       codesOf (fun "f" "`nothing by that name`") `shouldReturn` ["check/unknown-identifier"]
@@ -254,6 +258,7 @@ spec = describe "diagnostic codes" do
   describe "every code" do
     let examples =
           [ "DECLARE Foo HAS\n  x WITH\n"
+          , "DECIDE x IS\n\t1\n"
           , fun "f" "`nothing by that name`"
           , "#ASSERT FALSE\n#ASSERT TRUE\n#EVAL 1\n#EVAL 1 / 0\n#CHECK 1\n"
           , "@lang en\n\nDECIDE x IS 1\n"
