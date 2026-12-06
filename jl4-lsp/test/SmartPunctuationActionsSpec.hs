@@ -34,7 +34,7 @@ import Language.LSP.Protocol.Types
 import L4.Annotation (rangeOf)
 import L4.EvaluateLazy (resolveEvalConfig)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
-import L4.Lexer (execLexer, straightenDocument)
+import L4.Lexer (PError (code), execLexer, straightenDocument)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Syntax (Name, Resolved, Type' (..), rawName, rawNameToText)
 import L4.TracePolicy (lspDefaultPolicy)
