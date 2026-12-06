@@ -252,8 +252,10 @@ The options are:
 Provoke it deliberately, read the list, then delete the `#CHECK`.
 
 For the drafting side — "within 30 days", period boundaries, the holiday calendar — see area 4 of
-the phrasebook, entry 4.12,
-[source-patterns/04-dates-and-periods.md](source-patterns/04-dates-and-periods.md#e4-12).
+the phrasebook, [source-patterns/04-dates-and-periods.md](source-patterns/04-dates-and-periods.md):
+entries [4.3](source-patterns/04-dates-and-periods.md#e4-3),
+[4.5](source-patterns/04-dates-and-periods.md#e4-5) and
+[4.10](source-patterns/04-dates-and-periods.md#e4-10) (business days, with the `calendar` library).
 
 ---
 
