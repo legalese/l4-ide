@@ -327,12 +327,13 @@ These are stated here because you would otherwise find them out from a wrong con
 - **Rules from other files are followed but not pre-checked.** A safety check that runs before the solver (for side effects, refusals and the like) sees only the file you named; when a proof relies on rules from an imported file, the report names them.
 - **A counterexample that needs an irrational number** (for `x TIMES x EQUALS 2`, say) cannot be given as an L4 value, so the verdict is `unknown (model value not a rational: …)`, even though the assertion is refutable.
 - **Arithmetic that multiplies two unknowns together** is harder for any solver; z3 often still decides it, cvc5 sometimes decides what z3 cannot, and when neither does the verdict is `unknown` with that reason.
-- **Rounding down (`FLOOR`) across two unknown inputs can defeat the solver, even for a true statement.**
+- **Rounding down (`FLOOR`) across two unknown inputs can defeat z3, even for a true statement.**
   In the worked example above, "the buggy rebate never rises when income rises" is true.
-  With z3 4.16.0, `l4 prove` returns `unknown (timeout)` for it, after 10 seconds (the default) and after 120 seconds (`--timeout 120`).
-  The same question about the fixed rule is proved in under a second, and the question about both rules is proved in a fraction of a second once the `FLOOR` is taken out.
+  With z3 4.16.0 and no cvc5 installed, `l4 prove` reports it `unknown`, with the reason `timeout after 10s` at the default timeout and `timeout after 120s` with `--timeout 120`.
+  It has not been tried with cvc5, which `l4 prove` asks next where it is installed; [Two solvers](#two-solvers) above shows cvc5 proving another claim of this kind, about a grant rounded down to a whole number, that z3 did not settle in 10 seconds.
+  The same question is proved of the fixed rule, and of both rules once the `FLOOR` is taken out, each in a run of about a second or less.
   `unknown` is the honest answer, and it is not a counterexample.
-  Treat it as "not decided": say so, or restate the question without the rounding.
+  Treat it as "not decided": say so, run it again with cvc5 installed, or restate the question without the rounding.
 - **cvc5 is a second chance, not a second opinion.**
   It is not asked to confirm what z3 proved or refuted; the evaluator's checks above are what stand behind every answer.
   And when z3 finds a counterexample that cannot be written as an L4 number (above), cvc5 is not asked for another.

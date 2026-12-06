@@ -7,10 +7,10 @@
 -- Why this file exists: "the rebate does not rise when income rises" is the
 -- first assertion a tester would write, and it holds of the BUGGY form too, so
 -- it cannot find the bug.
--- `l4 prove` says so here, with the FLOOR out, in a fraction of a second.
+-- `l4 prove` says so here, with the FLOOR out, in a run of a second or two.
 -- With the FLOOR in, adding the same assertion to rates-rebate-buggy.l4 gives
--- `unknown (timeout)` from z3 4.16.0, at the default 10 seconds and at
--- `--timeout 120` alike, while the fixed form is proved in under a second.
+-- `unknown` (`timeout after 10s`, and `after 120s` with `--timeout 120`) from
+-- z3 4.16.0 with no cvc5, while the fixed form is proved in about a second.
 -- A test must not depend on a solver's patience, so that case is not a
 -- fixture.
 -- The assertion that does find the bug is the ceiling, last in this file.
