@@ -173,14 +173,15 @@ DECIDE `is adult` IF
 ```
 
 **How to fix it:** replace each tab with spaces.
-In the editor, click the lightbulb on the error and choose "Replace the tab with spaces, up to the next multiple of 8 columns": each tab becomes the spaces that reach the next multiple of 8 columns, counting characters from the start of the line, so the layout is the one a tab had in L4 before it was refused.
+In the editor, click the lightbulb on the error and choose "Replace the tab with spaces, up to the next multiple of 8 columns": each tab becomes the spaces that reach the next multiple of 8 columns, counting columns from the start of the line (a wide character, such as an East Asian ideograph, or an emoji, is two columns), so the layout is the one a tab had in L4 before it was refused.
+The quick fix is not offered on a line where a character above U+FFFF, such as most emoji, comes before the tab, because an editor counts such a character as two units of its own and would put the edit in the wrong place; the error is still reported, and the tab can be replaced by hand.
 Most editors can also convert a file's indentation to spaces, and most can show tabs, as an arrow or a dot, so that you can find the ones that are left.
 Take care with a tool that replaces every tab in the file, such as `expand`: a tab inside a string is part of the text, and a replacement changes what the string says.
 
 **Where a tab is still allowed.** A tab inside a string literal, a comment (`--`, `//`, `{- -}` and `/* */`) or the text of an annotation is part of that token, and L4 does not refuse it.
 Text pasted into a comment from a statute can keep its tabs.
 L4 counts such a tab as one column, as it counts every character, and an editor draws it wider.
-So code that follows one on the same line can look out of line with the lines above it, though L4 reads it as aligned with them.
+So code that follows one on the same line can look out of line with the lines above it, though L4 counts the tab as one column.
 Keep tabs out of a line that has code after them.
 The text of an annotation line is free in the same way, including a line L4 does not understand: an annotation whose name it does not know, or `@lang` followed by a tab, is ignored with a warning, not refused (see [Unknown annotation](#unknown-annotation) and [Malformed annotation](#malformed-annotation)).
 The one place a tab after an annotation is refused is after `@nonassertable`, which takes nothing after it.

@@ -300,6 +300,10 @@ code point), with tabs expanded to tab stops. dmnmd's `displayWidth`/`isWideChar
 basis (extended with the wide-emoji blocks it omits).** `L4.Print.Columnar` has been updated from
 `Text.length` to `displayWidth` accordingly.
 
+**Update 2026-12-06 (this change).** "With tabs expanded to tab stops" is no longer what the lexer
+does: a tab is one column (§4.8), and a tab outside a string, a comment and an annotation is refused.
+The ruling is otherwise as it was.
+
 Accepted, stated consequence: a CJK/Tamil guard column is aligned **for the lexer, not for the
 eye** — `中` advances one lexer column but renders two glyph-widths, so a lexically-correct table
 can _look_ ragged. **Carets remain correct under code-point padding even with CJK** (they only
@@ -507,16 +511,24 @@ resolved AST (never surface whitespace):
 
 ### 4.8 Tabs
 
-The lexer refuses a tab outside a string, a comment and an annotation (`parse/tab-character`), so a
-tab-indented file does not lex. A tab inside one of those tokens is still accepted, and the lexer
-counts it as one column, like any other narrow character: its position state has a tab width of one.
-So the kernel needs no tab-stop arithmetic to reproduce a caret column, and a space-only kernel
-reproduces it by counting the tab as one column. An editor draws that tab wider, so a line that
-holds one, with code after it, can look misaligned on screen. **Ruling: state a tab policy
-explicitly** — on the _touched_ path, replace tabs with spaces and re-run the verifier; for
-_untouched_ (byte-copied) groups, count a tab as one column when modeling caret alignment, or
-exclude tab-containing groups from caret analysis. §4.1, §5 and the summary of rulings say "tab
-expansion" and "tab stops": the lexer's tab stop is now one column, and they read that way.
+`whitespace` accepts `\t`; megaparsec expands it to width-8 tab stops. A space-only kernel cannot
+reproduce a tab-indented file's caret columns. **Ruling: state a tab policy explicitly** — on the
+_touched_ path, expand tabs to spaces and re-run the verifier; for _untouched_ (byte-copied)
+groups, either replicate the tab-stop math when modeling caret alignment or exclude tab-containing
+groups from caret analysis. Tabs are code points that are not column-units; "code points" in §4.1
+means "code points **with tab expansion**."
+
+**Update 2026-12-06 (this change; the ruling above is as it was ruled, and is not rewritten).** The
+lexer now refuses a tab outside a string, a comment and an annotation (`parse/tab-character`), so
+`whitespace` no longer accepts `\t` and a tab-indented file does not lex. It counts a tab inside
+those tokens as one column: its position state has a tab width of one, and megaparsec's tab stop
+of eight is not used. So read the ruling this way. Where it says to expand tabs on the _touched_
+path, only a tab outside a string, a comment and an annotation can be replaced by spaces, and that
+tab no longer lexes; a tab inside a string, a comment or an annotation is legal and is left, since
+replacing one inside a string changes the string. Where it says to replicate the tab-stop math,
+the stop is one column. An editor draws a legal tab wider, so a line that holds one with code after
+it can look misaligned on screen. §4.1, §5 and the summary of rulings say "tab expansion" and "tab
+stops": they read the same way.
 
 ---
 
