@@ -371,7 +371,7 @@ def resolved_decide_head(d):
     with any pattern binder anywhere named `x`), when the real binding the
     checker creates is named `APPEND` and `x` is never a standalone term at
     all. Confirmed empirically: prelude.l4 has exactly two Decides whose
-    parsed head is the bare name `x` (lines 79 and 1282), both mixfix
+    parsed head is the bare name `x` (lines 79 and 1291), both mixfix
     head-as-parameter definitions, zero of which are real `x` bindings."""
     tysig = d.args[1]
     appform = d.args[2]

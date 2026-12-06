@@ -1531,9 +1531,9 @@ anfTerm ctx env e0 = case e0 of
 --
 -- Spelled after what @jl4-core\/libraries\/prelude.l4@ actually defines, which is
 -- not what a Haskell or SQL reader expects and not what the M1 brief's IR
--- constraint 6 says: the prelude has @sum@ (@:265@), @count@ (@:119@ — there is
--- no @length@), @maximum@ (@:336@) and @minimum@ (@:345@); @max@\/@min@
--- (@:302,309@) are the BINARY combinators and lower to 'REval', not to an
+-- constraint 6 says: the prelude has @sum@ (@:268@), @count@ (@:122@ — there is
+-- no @length@), @maximum@ (@:348@) and @minimum@ (@:357@); @max@\/@min@
+-- (@:305,321@) are the BINARY combinators and lower to 'REval', not to an
 -- aggregate; and no @average@ exists at all, which is why 'RAvg' is produced
 -- only from the composite idiom (see 'avgPattern').
 --
@@ -1576,8 +1576,8 @@ firstOrderCombinator :: Text -> Bool
 firstOrderCombinator t = t `elem` (["elem", "nub", "reverse", "concat"] :: [Text])
 
 -- | @minimum@ and @maximum@ are __overloaded__ in the prelude: once over
--- @LIST OF NUMBER@ (@:336,345@) and again over @LIST OF MAYBE NUMBER@
--- (@:353,385@). A name-keyed recogniser matches both, so the overloads are
+-- @LIST OF NUMBER@ (@:348,357@) and again over @LIST OF MAYBE NUMBER@
+-- (@:365,397@). A name-keyed recogniser matches both, so the overloads are
 -- separated __by sort__ — the resolved callee's own result type — and the
 -- @MAYBE@ one is rejected as out of fragment rather than lowered to an
 -- aggregate that would silently drop the @NOTHING@s.

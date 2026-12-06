@@ -190,8 +190,8 @@ Not changed in slice 1 (D10, M3), but measured, because the brief asked whether 
 - **Measured, cause not investigated:** a choice type with a parameter fares no better.
   For the corpus file `ok/schema-own-optional.l4` (`DECLARE Optional a IS ONE OF Absent, Present HAS value IS A a`, used as `Optional NUMBER`), `JSONDECODE` reads `"Absent"` as the text `"Absent"`, reads `"Present"`, an alternative with a field, as the text `"Present"` instead of refusing it, and reads `{"tag": "Present", "value": 3}` as `NOTHING`.
   `l4 batch` accepts `"Absent"`, `"Present"`, `{"tag": "Absent"}`, `42` and `{"tag": "Present", "value": 3}` for that field, status success each time.
-- **Measured:** prelude `SET OF NUMBER` (`DECLARE SET OF a`, `jl4-core/libraries/prelude.l4:1246`) is misread the same way: `{"elements": [1, 2, 3]}`, `[1, 2, 3]` and `{"elements": ["a"]}` all fail with "reached a CONSIDER that has no branch for it".
-  Prelude `Dictionary k v` (`prelude.l4:831`) is a record with parameters of the same kind; not run.
+- **Measured:** prelude `SET OF NUMBER` (`DECLARE SET OF a`, `jl4-core/libraries/prelude.l4:1255`) is misread the same way: `{"elements": [1, 2, 3]}`, `[1, 2, 3]` and `{"elements": ["a"]}` all fail with "reached a CONSIDER that has no branch for it".
+  Prelude `Dictionary k v` (`prelude.l4:840`) is a record with parameters of the same kind; not run.
 - A value of the wrong type reaches the rule in every case, so the failure is silent unless the rule happens to inspect it.
   That is why slice A1 refuses to describe any such input (D4).
 
@@ -739,7 +739,7 @@ F7, a seventh, is not filed: PR5's designer will measure it, then comment on #10
 - No Haskell was built or run from the worktree; every statement about the code after a slice is a plan.
 - Version 2's renderings (D5, D6, D7) were written by hand into a schema and measured through ajv, the generator and Pydantic; no binary has produced them.
 - The red team's measurements cited as such, and not re-run by me: the `AKA` and `EITHER` dangling references, `openapi.json`'s `enum`, the type-variable probe, `%` and `#` keys, `DATETIME` `UTC`/`GMT` spellings and `T10:30Z` at `l4 batch`, Python `jsonschema`'s `DATETIME` column, the two-section same-name probe, the regex engine differences on `\d`, the `PAIR` under `MEANS TRUE` probe, and the echo normalisations other than `TIME`.
-- `Dictionary` is listed among the misread types by its declaration (`prelude.l4:831`), not by a run.
+- `Dictionary` is listed among the misread types by its declaration (`prelude.l4:840`), not by a run.
 - The `AppForm` unique of a record or choice type being the unique a `TyApp` carries (A1 says to confirm it first).
 - How an `ASSUME`d type appears in the resolved module: A1's reliance on a top-level `Assume` whose type is `TYPE` is read from `L4.Syntax` (lines 222-223 and 900), not run.
 - That a value sent for a computed field is ignored is measured (§1.10) but pinned by no test: B1's echo omits computed fields.

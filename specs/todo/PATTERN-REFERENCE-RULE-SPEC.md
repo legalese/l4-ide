@@ -327,14 +327,14 @@ multi-clause `DECIDE`). The numbers are in Appendix A.5.
 The criterion asked whether every colliding binder is, on reading the file, intended as a
 reference. It is not — **all 22 are deliberate wildcards**, and several would break outright:
 
-- **The `Maybe`-unwrap idiom, 8 sites** (`jl4-core/libraries/prelude.l4:481, 493, 504, 533` and
+- **The `Maybe`-unwrap idiom, 8 sites** (`jl4-core/libraries/prelude.l4:493, 506, 517, 547` and
   their `thailand-cosmetics/prelude.l4` copies at `405, 417, 427, 454`). `fromMaybe default x`
   is written `CONSIDER x WHEN NOTHING THEN default WHEN JUST x THEN x`: the inner `x` rebinds to
   the **unwrapped payload**, and the arm body needs that payload, not the outer `MAYBE a`. Under
   R1 the inner `x` would refer to the scrutinee, making the arm an equality test `x == JUST x` —
   a self-referential type error that breaks `fromMaybe`, `maybe`, `orElse` and `maybeToList`, i.e.
   the standard library.
-- **The mnemonic payload name, 7 sites** (`prelude.l4:691, 692`; `ok/datatypes.l4:68, 69, 78`;
+- **The mnemonic payload name, 7 sites** (`prelude.l4:708, 709`; `ok/datatypes.l4:68, 69, 78`;
   `ok/nlg_decide3.l4:15, 17`, plus `thailand-cosmetics/prelude.l4:600, 601`). `either left right x`
   writes `WHEN LEFT a THEN left a` where the outer `a` is a **type variable**. An equality reading
   is not even meaningful — you cannot compare a value to a type — so the collision is with
