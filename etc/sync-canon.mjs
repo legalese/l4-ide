@@ -87,6 +87,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -874,7 +875,7 @@ function selftest() {
   // file is touched), and TMPDIR pointed at a directory that starts empty, so
   // anything found there afterwards is this run's.
   {
-    const cli = join(realpathSync(root), "cli"); // realpath: import.meta.url is one, argv[1] must match
+    const cli = join(root, "cli");
     const gh = join(cli, "gh", "t");
     const work = join(cli, "canon-src");
     const scratchTmp = join(cli, "tmp");
@@ -1037,6 +1038,105 @@ function selftest() {
     );
   }
 
+  // The entry-point guard. The check it replaced did nothing, silently and with
+  // exit 0, for a path with a space or a `#` in it and for any path through a
+  // symlink: no output and no work, `--check` and `--selftest` included. A bogus
+  // mode is the probe, because the usage check runs before anything is read or
+  // fetched: a run that got that far exits 2 with the usage line, and one that
+  // did not exits 0 with nothing. Each case runs a COPY of this script by the
+  // path under test.
+  {
+    // A real path, so that each case differs from the control in one way only
+    // (the temp directory itself can be behind a symlink: /var on macOS).
+    const guardDir = join(realpathSync(root), "guard");
+    const place = (...parts) => {
+      const dest = join(guardDir, ...parts);
+      mkdirSync(dirname(dest), { recursive: true });
+      copyFileSync(fileURLToPath(import.meta.url), dest);
+      return dest;
+    };
+    const run = (script, flags = []) =>
+      spawnSync(process.execPath, [...flags, script, "--nonsense"], {
+        encoding: "utf8",
+      });
+    const reachedUsage = (r) =>
+      r.status === EXIT.USAGE &&
+      /^usage: sync-canon\.mjs --check/m.test(r.stderr);
+    // For the import cases: the CLI did not run (it would have exited 2 with the
+    // usage line) and nothing crashed. stderr need not be empty: a debugger
+    // banner from NODE_OPTIONS=--inspect lands there.
+    const notRun = (r) => r.status === EXIT.CLEAN && !/usage:/.test(r.stderr);
+    const plainScript = place("plain", "sync-canon.mjs");
+
+    ok(
+      "the CLI runs from a plain path (the control for the cases below)",
+      reachedUsage(run(plainScript)),
+    );
+    ok(
+      "...from a path with a space in it",
+      reachedUsage(run(place("a b", "sync-canon.mjs"))),
+    );
+    ok(
+      "...from a path with a '#', a '%' and a non-ASCII letter in it",
+      reachedUsage(run(place("x#1%é", "sync-canon.mjs"))),
+    );
+    // Linux CI's temp directory is not a symlink, so make the symlinks here.
+    // Where they cannot be made (Windows without the privilege) say so, not
+    // silence; any other error is a real failure and is not swallowed.
+    let linked = true;
+    try {
+      symlinkSync(dirname(plainScript), join(guardDir, "link"), "dir");
+      symlinkSync(plainScript, join(guardDir, "alias.mjs"));
+    } catch (e) {
+      if (!["EPERM", "EACCES", "ENOSYS"].includes(e.code)) throw e;
+      linked = false;
+      process.stdout.write(`skip the symlink cases: ${e.code}\n`);
+    }
+    if (linked) {
+      const viaLink = join(guardDir, "link", "sync-canon.mjs");
+      ok("...through a symlinked directory", reachedUsage(run(viaLink)));
+      ok(
+        "...through a symlink to the file",
+        reachedUsage(run(join(guardDir, "alias.mjs"))),
+      );
+      // With this flag import.meta.url keeps the symlink, as argv[1] always does
+      // (Node only makes it absolute), so a check that realpaths only ONE side
+      // compares a real path with a symlink and fails here.
+      ok(
+        "...through a symlinked directory, under --preserve-symlinks-main",
+        reachedUsage(run(viaLink, ["--preserve-symlinks-main"])),
+      );
+    }
+    // The other direction: imported, it must not run.
+    writeFileSync(
+      join(guardDir, "importer.mjs"),
+      `import "./plain/sync-canon.mjs";\n`,
+    );
+    ok(
+      "imported from another script, it does not run the CLI",
+      notRun(
+        spawnSync(process.execPath, [join(guardDir, "importer.mjs")], {
+          encoding: "utf8",
+        }),
+      ),
+    );
+    // `node -e` has no argv[1]: a guard that reads it unguarded crashes the import.
+    ok(
+      "imported under `node -e` (no argv[1]), it neither runs the CLI nor crashes",
+      notRun(
+        spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `await import("./plain/sync-canon.mjs")`,
+          ],
+          { cwd: guardDir, encoding: "utf8" },
+        ),
+      ),
+    );
+  }
+
   rmSync(root, { recursive: true, force: true });
   process.stdout.write(
     bad
@@ -1047,7 +1147,28 @@ function selftest() {
 }
 
 // -------------------------------------------------------------------- CLI ---
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Is this file the program being run, or a module somebody imported? Both sides
+// are made real paths and compared as paths. The check this replaced,
+// `import.meta.url === \`file://${process.argv[1]}\``, set a percent-encoded URL
+// of the REAL path against the path as typed, so a path with a space or a `#` in
+// it, or any path through a symlink (macOS's /tmp and /var are two), made the
+// whole CLI do nothing: no output, exit 0, `--check` and `--selftest` included.
+// Anything that cannot be resolved (no argv[1] under `node -e`, a path that does
+// not exist) counts as "not the entry point", as it did before. The one
+// difference is a script moved after it was loaded, which only a loader hook can
+// do: then this says "not the entry point" too, silently.
+function isEntryPoint() {
+  try {
+    return (
+      realpathSync(process.argv[1]) ===
+      realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint()) {
   const argv = process.argv.slice(2);
   const mode = argv[0];
   if (mode === "--selftest") process.exit(selftest());
