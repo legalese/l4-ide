@@ -7,7 +7,7 @@ For how to write rules that read well, see [Writing in the L4 style](../../conce
 
 L4 is layout-sensitive: indentation, not braces or semicolons, shows what belongs to what.
 The lines of a block are indented further than the line that opens it, and the items of a block (fields, inputs, branches) start in the same column.
-Spaces only; a tab is not a substitute.
+Spaces only: a tab outside a string or a comment is an error, `parse/tab-character` ([A tab character](../errors/README.md#a-tab-character)).
 
 **Example:** [layout-example.l4](layout-example.l4)
 
@@ -333,7 +333,7 @@ The annotations this version knows are `@desc`, `@ends-because`, `@export`, `@in
 - **A name that begins with a known annotation's is that annotation.** `@exports default x` is `@export` followed by the text `s default x`, and `@descr` is `@desc` followed by `r`, as they always have been. They are not unknown, so they are not warned about, and the stray text is the annotation's own: `@exports` publishes nothing, because the first word of an export's text must be `export`. The lexer ignores only a name it used to refuse.
 - **What it takes with it.** The rest of its line and nothing from the next line, as every line annotation does: there are no continuation lines. That holds in the middle of a line too, so `DECIDE f n IS n @oops + 1` ignores the `+ 1` along with `@oops`, and the warning says so.
 - **Where it can go.** Anywhere a comment can. It is not attached to the rule below it, it does not come between a known annotation and the rule that annotation describes, and it does not interrupt a table of ditto marks `^`: the rows on either side of it still copy from each other, as they do across a comment. A known annotation between ditto rows is an error (`unexpected ^`), so a table with an unknown annotation inside it stops parsing on the first version of L4 that knows that annotation: keep annotations out of ditto tables.
-- **A known annotation that lacks the form it needs is ignored too, with its own warning.** `@lang` is the only one that can: it needs a language code after a space, so a bare `@lang`, `@lang` followed by a tab, and `@lang` followed by a code with a non-ASCII letter are each ignored and warned about, instead of ending the file. Every other annotation accepts all of those forms. The module's language then stays what it would be with no `@lang` at all.
+- **A known annotation that lacks the form it needs is ignored too, with its own warning.** `@lang` is the only one that can: it needs a language code after a space, so a bare `@lang`, `@lang` followed by a tab, and `@lang` followed by a code with a non-ASCII letter are each ignored and warned about, instead of ending the file. Every other annotation accepts all of those forms, except that `@nonassertable` takes nothing after it, so a tab after it is an error, as a tab is anywhere outside a string, a comment or annotation text ([A tab character](../errors/README.md#a-tab-character)). The module's language then stays what it would be with no `@lang` at all.
 - **An `@` that is not followed by a letter is still an error.** That is not the shape of an annotation, so no annotation of any version can take it, and L4 cannot tell what the line was meant to be.
 - **`l4 format` keeps the line** exactly as written, as it keeps comments.
 

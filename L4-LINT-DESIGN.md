@@ -507,8 +507,10 @@ resolved AST (never surface whitespace):
 
 ### 4.8 Tabs
 
-`whitespace` accepts `\t`; megaparsec expands it to width-8 tab stops. A space-only kernel cannot
-reproduce a tab-indented file's caret columns. **Ruling: state a tab policy explicitly** — on the
+The lexer refuses a tab outside a string, a comment and an annotation (`parse/tab-character`), so a
+tab-indented file does not lex. A tab inside one of those tokens is still accepted, and megaparsec
+expands it to width-8 tab stops in the columns of what follows it on the line. A space-only kernel
+cannot reproduce the caret columns of a line that holds one. **Ruling: state a tab policy explicitly** — on the
 _touched_ path, expand tabs to spaces and re-run the verifier; for _untouched_ (byte-copied)
 groups, either replicate the tab-stop math when modeling caret alignment or exclude tab-containing
 groups from caret analysis. Tabs are code points that are not column-units; "code points" in §4.1

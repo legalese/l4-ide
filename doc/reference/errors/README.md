@@ -13,6 +13,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Layout and syntax**
 
 - [Incorrect indentation](#incorrect-indentation)
+- [A tab character](#a-tab-character)
 - [A HENCE or LEST for a rule that already has one](#a-hence-or-lest-for-a-rule-that-already-has-one)
 - [IF without ELSE](#if-without-else)
 - [Arguments on the lines below a function](#arguments-on-the-lines-below-a-function)
@@ -86,7 +87,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 
 ## Layout and syntax
 
-L4 is layout-sensitive, like Python: indentation decides what belongs to what. Use spaces, not tabs, and indent a continuation line further than the line it continues.
+L4 is layout-sensitive, like Python: indentation decides what belongs to what. Use spaces, not tabs (a tab outside a string or a comment is an error, see [A tab character](#a-tab-character)), and indent a continuation line further than the line it continues.
 
 <a id="parse-indentation"></a>
 
@@ -146,6 +147,43 @@ result a b c MEANS
 ```
 
 BRANCH takes the first condition that is TRUE, and OTHERWISE covers the rest. See [BRANCH](../control-flow/BRANCH.md).
+
+---
+
+<a id="parse-tab-character"></a>
+
+### A tab character
+
+**Error:** `A tab character at line 12, column 1.` (several tabs side by side are one error: `3 tab characters at line 12, columns 1 to 3.`)
+
+The error has the code `parse/tab-character`.
+
+L4 does not accept a tab outside a string or a comment.
+An editor draws a tab as four columns, eight or something else, so two lines can look aligned and not be: a rule indented with tabs can look right on your screen and mean something else to a reader whose editor is set differently.
+Spaces are the same everywhere.
+
+Each run of tabs is one error, at the first tab of the run, and every run in the file is listed, so you can see every line to change.
+In the example below, the second line has one tab and the third has two side by side, so there are two errors, one on each of those lines.
+`<TAB>` stands for the tab character:
+
+```text
+DECIDE `is adult` IF
+<TAB>p's age >= 18
+<TAB><TAB>AND p's age < 150
+```
+
+**How to fix it:** replace each tab with spaces.
+Most editors can convert a file's indentation to spaces, and most can show tabs, as an arrow or a dot, so that you can find the ones that are left.
+Take care with a tool that replaces every tab in the file, such as `expand`: a tab inside a string is part of the text, and a replacement changes what the string says.
+
+**Where a tab is still allowed.** A tab inside a string literal, a comment (`--`, `//`, `{- -}` and `/* */`) or the text of an annotation is not layout, and L4 does not look at it.
+Text pasted into a comment from a statute can keep its tabs.
+The text of an annotation line is free in the same way, including a line L4 does not understand: an annotation whose name it does not know, or `@lang` followed by a tab, is ignored with a warning, not refused (see [Unknown annotation](#unknown-annotation) and [Malformed annotation](#malformed-annotation)).
+The one place a tab after an annotation is refused is after `@nonassertable`, which takes nothing after it.
+A tab on a line of its own, or at the end of a line after code, is outside all of these, and is an error.
+
+L4 looks for a tab only once the rest of the file reads as tokens.
+If the file also has another character L4 cannot read, such as a curly quote from a word processor, that error is reported first, and the tabs are reported after it is fixed.
 
 ---
 
@@ -1229,6 +1267,7 @@ or `@lang` followed by a tab, or by a language code with a non-ASCII letter.
 Without one, L4 cannot use the line, so it ignores it, as it ignores an [unknown annotation](#unknown-annotation), and the module's language is what it would be with no `@lang` at all.
 It is a warning, not an error, so the rest of the file is still checked and highlighted.
 `@lang` is the only annotation that can be malformed; every other accepts a bare herald, a trailing space, a tab and a non-ASCII letter after it.
+The one exception is a tab after `@nonassertable`, which takes nothing after it: that tab is outside any annotation text, and is a [tab character](#a-tab-character) error.
 
 **How to fix it:** Write the language code after one or more spaces, in letters, digits and hyphens: `@lang en`, `@lang he`.
 
