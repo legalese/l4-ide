@@ -96,6 +96,8 @@ runtimeFunctions =
   , ("__l4_datetime_tz",       [l4NumberType], [l4NumberType])
   , ("__l4_datetime_serial",   [l4NumberType], [l4NumberType])
   , ("__l4_to_datetime",       [l4NumberType], [l4NumberType]) -- STRING -> MAYBE DATETIME
+  , ("__l4_datetime_in_tz",    [l4NumberType, l4NumberType], [l4NumberType]) -- DATETIME, STRING -> DATETIME
+  , ("__l4_datetime_from_text", [l4NumberType], [l4NumberType]) -- STRING -> DATETIME, stopping where TODATETIME gives NOTHING
     -- Extended numeric intrinsics.
   , ("__l4_sqrt",     [l4NumberType], [l4NumberType])
   , ("__l4_ln",       [l4NumberType], [l4NumberType])
@@ -128,7 +130,6 @@ runtimeFunctions =
   , ("__l4_today_serial",  [], [l4NumberType])
   , ("__l4_now_serial",    [], [l4NumberType])
   , ("__l4_current_time",  [], [l4NumberType])
-  , ("__l4_timezone_name", [], [l4NumberType])
     -- JSON.
   , ("__l4_json_encode", [l4NumberType], [l4NumberType])
   , ("__l4_json_decode", [l4NumberType], [l4NumberType])

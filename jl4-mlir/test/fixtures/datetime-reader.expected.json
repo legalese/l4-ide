@@ -1,0 +1,5104 @@
+{
+  "generator": "node jl4-mlir/scripts/gen-datetime-expected.mjs --l4 <l4>",
+  "documents": {
+    "Asia/Singapore": {
+      "read": {
+        "2026-01-31T10:30:00Z": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31T10:30:00z": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31T10:30:00+08:00": "2026-01-31T02:30:00Z Asia/Singapore",
+        "2026-01-31T10:30:00+0800": "2026-01-31T02:30:00Z Asia/Singapore",
+        "2026-01-31T10:30:00-05:00": "2026-01-31T15:30:00Z Asia/Singapore",
+        "2026-01-31T10:30:00-00:00": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31T10:30:00UTC": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31T10:30:00GMT": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31 10:30:00 UTC": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31 10:30:00 utc": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31T10:30:00.5Z": "2026-01-31T10:30:00.5Z Asia/Singapore",
+        "2026-01-31T10:30:00.123456Z": "2026-01-31T10:30:00.123456Z Asia/Singapore",
+        "2026-01-31T10:30:00.Z": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31 10:30Z": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31 10:30 UTC": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31T10:30Z": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31  10:30:00Z": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2026-01-31t10:30:00Z": "2026-01-31T10:30:00Z Asia/Singapore",
+        " 2026-01-31T10:30:00Z ": "2026-01-31T10:30:00Z Asia/Singapore",
+        "2040-01-15T12:00:00Z": "2040-01-15T12:00:00Z Asia/Singapore",
+        "2040-07-01T12:00:00Z": "2040-07-01T12:00:00Z Asia/Singapore",
+        "2026-01-31T10:30:00": "2026-01-31T02:30:00Z Asia/Singapore",
+        "2026-01-31 10:30:00": "2026-01-31T02:30:00Z Asia/Singapore",
+        "2026-01-31 10:30": "2026-01-31T02:30:00Z Asia/Singapore",
+        "2026-01-31T10:30": "2026-01-31T02:30:00Z Asia/Singapore",
+        "2026-01-31T10:30:00.25": "2026-01-31T02:30:00.25Z Asia/Singapore",
+        "2026-1-31T10:30:00": "refused",
+        "2026-01-3T10:30:00": "refused",
+        "2026-07-01T23:00:00": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2040-07-01T23:00:00": "2040-07-01T15:00:00Z Asia/Singapore",
+        "2040-01-15T12:00:00": "2040-01-15T04:00:00Z Asia/Singapore",
+        "2026-03-08T01:59:59": "2026-03-07T17:59:59Z Asia/Singapore",
+        "2026-03-08T02:00:00": "2026-03-07T18:00:00Z Asia/Singapore",
+        "2026-03-08T02:30:00": "2026-03-07T18:30:00Z Asia/Singapore",
+        "2026-03-08T03:00:00": "2026-03-07T19:00:00Z Asia/Singapore",
+        "2026-11-01T00:59:59": "2026-10-31T16:59:59Z Asia/Singapore",
+        "2026-11-01T01:00:00": "2026-10-31T17:00:00Z Asia/Singapore",
+        "2026-11-01T01:30:00": "2026-10-31T17:30:00Z Asia/Singapore",
+        "2026-11-01T02:00:00": "2026-10-31T18:00:00Z Asia/Singapore",
+        "2026-10-04T01:59:59": "2026-10-03T17:59:59Z Asia/Singapore",
+        "2026-10-04T02:30:00": "2026-10-03T18:30:00Z Asia/Singapore",
+        "2026-10-04T03:00:00": "2026-10-03T19:00:00Z Asia/Singapore",
+        "2026-04-05T01:59:59": "2026-04-04T17:59:59Z Asia/Singapore",
+        "2026-04-05T02:30:00": "2026-04-04T18:30:00Z Asia/Singapore",
+        "2026-04-05T03:00:00": "2026-04-04T19:00:00Z Asia/Singapore",
+        "2026-01-31 10:30:00 Asia/Tokyo": "2026-01-31T01:30:00Z Asia/Tokyo",
+        "2026-07-01 23:00:00 America/Chicago": "2026-07-02T04:00:00Z America/Chicago",
+        "2026-07-01 23:00:00.5 America/Chicago": "2026-07-02T04:00:00.5Z America/Chicago",
+        "2026-03-08 02:30:00 America/New_York": "refused",
+        "2026-11-01 01:30:00 America/Chicago": "refused",
+        "2040-07-01 23:00:00 America/Chicago": "refused",
+        "2040-07-01 23:00:00 Asia/Tokyo": "2040-07-01T14:00:00Z Asia/Tokyo",
+        "2026-01-31T10:30:00 Asia/Tokyo": "2026-01-31T01:30:00Z Asia/Tokyo",
+        "2026-01-31 10:30 Asia/Tokyo": "refused",
+        "2026-01-31 10:30:00 america/chicago": "refused",
+        "2026-01-31 10:30:00 Asia/Nowhere": "refused",
+        "2026-01-31 23:59:60 Asia/Tokyo": "refused",
+        "2026-01-31T10:30:60": "refused",
+        "2026-01-31T10:30:60.5": "refused",
+        "2026-01-31 10:30:60 Asia/Tokyo": "refused",
+        "2026-01-31T10:30:60[Asia/Singapore]": "refused",
+        "2026-01-31T23:59:60[America/Chicago]": "refused",
+        "0000-01-01T00:00:00Z": "0000-01-01T00:00:00Z Asia/Singapore",
+        "0000-01-01T00:00:00+08:00": "-0001-12-31T16:00:00Z Asia/Singapore",
+        "0000-06-15T12:00:00": "0000-06-15T05:04:35Z Asia/Singapore",
+        "0000-01-01T00:00:00": "-0001-12-31T17:04:35Z Asia/Singapore",
+        "0000-02-29T00:00:00": "0000-02-28T17:04:35Z Asia/Singapore",
+        "0000-12-31T23:00:00": "0000-12-31T16:04:35Z Asia/Singapore",
+        "0000-06-15T12:00:00[Asia/Singapore]": "0000-06-15T05:04:35Z Asia/Singapore",
+        "0000-06-15T12:00:00[America/Chicago]": "0000-06-15T17:50:36Z America/Chicago",
+        "0000-06-15T12:00:00Z[Asia/Singapore]": "0000-06-15T12:00:00Z Asia/Singapore",
+        "0000-06-15T12:00:00+08:00[Asia/Singapore]": "refused",
+        "0000-01-01 00:00:00 Asia/Singapore": "-0001-12-31T17:04:35Z Asia/Singapore",
+        "0000-06-15 12:00:00 America/Chicago": "0000-06-15T17:50:36Z America/Chicago",
+        "0001-01-01T00:00:00[America/Chicago]": "0001-01-01T05:50:36Z America/Chicago",
+        "2026-01-31 10:30:00 CST": "refused",
+        "2026-01-31T10:30:00CST": "refused",
+        "2026-01-31 10:30:00 UTC+8": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T23:00:00[America/Chicago]": "2026-07-02T04:00:00Z America/Chicago",
+        "2026-07-01T23:00:00[!Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T23:00:00+08:00[Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T15:00:00Z[Asia/Tokyo]": "2026-07-01T15:00:00Z Asia/Tokyo",
+        "2026-01-31T10:30:00Z[America/Chicago]": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-05:00[America/Chicago]": "2026-11-01T06:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-06:00[America/Chicago]": "2026-11-01T07:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-07:00[America/Chicago]": "refused",
+        "2026-03-08T02:30:00-06:00[America/Chicago]": "refused",
+        "2026-03-08T02:30:00[America/New_York]": "refused",
+        "2026-11-01T01:30:00[America/Chicago]": "refused",
+        "2026-07-01T23:00:00[GMT]": "2026-07-01T23:00:00Z GMT",
+        "2026-07-01T23:00:00[UTC]": "2026-07-01T23:00:00Z UTC",
+        "2026-07-01T23:00:00[Etc/UTC]": "2026-07-01T23:00:00Z Etc/UTC",
+        "2026-07-01T23:00:00[Nowhere/Land]": "refused",
+        "2026-07-01T23:00:00[america/chicago]": "refused",
+        "2026-07-01T23:00:00[]": "refused",
+        "2026-01-31T10:30:00+09:00[Asia/Singapore]": "refused",
+        "2040-07-01T23:00:00[America/Chicago]": "refused",
+        "2040-07-01T23:00:00[Asia/Tokyo]": "2040-07-01T14:00:00Z Asia/Tokyo",
+        "2040-07-01T12:00:00Z[America/Chicago]": "refused",
+        "2040-07-01T12:00:00Z[Asia/Tokyo]": "2040-07-01T12:00:00Z Asia/Tokyo",
+        "2026-07-01T23:00:00 [Asia/Singapore]": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore][x]": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore] ": "2026-07-01T15:00:00Z Asia/Singapore",
+        "": "refused",
+        "garbage": "refused",
+        "2026-01-31": "refused",
+        "10:30": "refused",
+        "2026-02-30T10:30:00Z": "refused",
+        "2026-13-01T10:30:00Z": "refused",
+        "2026-01-31T24:00:00Z": "refused",
+        "2026-01-31T10:30:00ZZ": "refused",
+        "2026-01-31T23:59:60": "refused",
+        "2026-01-31 10:30:5": "2026-01-31T02:30:05Z Asia/Singapore",
+        "2026-01-3110:30:00Z": "refused",
+        " x": "refused",
+        "2026-07-01T10:30:00 [Asia/Tokyo]": "refused"
+      },
+      "readByTheInterpreterOnly": {
+        "2026-07-01T23:00:00[Factory]": "2026-07-01T23:00:00Z Factory",
+        "26-01-31T10:30:00Z": "0026-01-31T10:30:00Z Asia/Singapore",
+        "20261-01-31T10:30:00Z": "20261-01-31T10:30:00Z Asia/Singapore",
+        "2026-07-01T23:59:60Z": "2026-07-01T23:59:60Z Asia/Singapore",
+        "2026-07-01T10:30:60+08:00": "2026-07-01T02:31:00Z Asia/Singapore",
+        "2026-07-01 23:59:60 UTC": "2026-07-01T23:59:60Z Asia/Singapore",
+        "2026-07-01T10:30:00.1234567Z": "2026-07-01T10:30:00.1234567Z Asia/Singapore",
+        "2026-07-01T10:30:00.5000000009+08:00": "2026-07-01T02:30:00.5000000009Z Asia/Singapore",
+        "2026-07-01T10:30:00.1234567": "2026-07-01T02:30:00.1234567Z Asia/Singapore",
+        "2026-07-01T10:30:00.1234567[Asia/Tokyo]": "2026-07-01T01:30:00.1234567Z Asia/Tokyo"
+      }
+    },
+    "": {
+      "read": {
+        "2026-01-31T10:30:00Z": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31T10:30:00z": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31T10:30:00+08:00": "2026-01-31T02:30:00Z Etc/UTC",
+        "2026-01-31T10:30:00+0800": "2026-01-31T02:30:00Z Etc/UTC",
+        "2026-01-31T10:30:00-05:00": "2026-01-31T15:30:00Z Etc/UTC",
+        "2026-01-31T10:30:00-00:00": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31T10:30:00UTC": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31T10:30:00GMT": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31 10:30:00 UTC": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31 10:30:00 utc": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31T10:30:00.5Z": "2026-01-31T10:30:00.5Z Etc/UTC",
+        "2026-01-31T10:30:00.123456Z": "2026-01-31T10:30:00.123456Z Etc/UTC",
+        "2026-01-31T10:30:00.Z": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31 10:30Z": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31 10:30 UTC": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31T10:30Z": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31  10:30:00Z": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31t10:30:00Z": "2026-01-31T10:30:00Z Etc/UTC",
+        " 2026-01-31T10:30:00Z ": "2026-01-31T10:30:00Z Etc/UTC",
+        "2040-01-15T12:00:00Z": "2040-01-15T12:00:00Z Etc/UTC",
+        "2040-07-01T12:00:00Z": "2040-07-01T12:00:00Z Etc/UTC",
+        "2026-01-31T10:30:00": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31 10:30:00": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31 10:30": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31T10:30": "2026-01-31T10:30:00Z Etc/UTC",
+        "2026-01-31T10:30:00.25": "2026-01-31T10:30:00.25Z Etc/UTC",
+        "2026-1-31T10:30:00": "refused",
+        "2026-01-3T10:30:00": "refused",
+        "2026-07-01T23:00:00": "2026-07-01T23:00:00Z Etc/UTC",
+        "2040-07-01T23:00:00": "2040-07-01T23:00:00Z Etc/UTC",
+        "2040-01-15T12:00:00": "2040-01-15T12:00:00Z Etc/UTC",
+        "2026-03-08T01:59:59": "2026-03-08T01:59:59Z Etc/UTC",
+        "2026-03-08T02:00:00": "2026-03-08T02:00:00Z Etc/UTC",
+        "2026-03-08T02:30:00": "2026-03-08T02:30:00Z Etc/UTC",
+        "2026-03-08T03:00:00": "2026-03-08T03:00:00Z Etc/UTC",
+        "2026-11-01T00:59:59": "2026-11-01T00:59:59Z Etc/UTC",
+        "2026-11-01T01:00:00": "2026-11-01T01:00:00Z Etc/UTC",
+        "2026-11-01T01:30:00": "2026-11-01T01:30:00Z Etc/UTC",
+        "2026-11-01T02:00:00": "2026-11-01T02:00:00Z Etc/UTC",
+        "2026-10-04T01:59:59": "2026-10-04T01:59:59Z Etc/UTC",
+        "2026-10-04T02:30:00": "2026-10-04T02:30:00Z Etc/UTC",
+        "2026-10-04T03:00:00": "2026-10-04T03:00:00Z Etc/UTC",
+        "2026-04-05T01:59:59": "2026-04-05T01:59:59Z Etc/UTC",
+        "2026-04-05T02:30:00": "2026-04-05T02:30:00Z Etc/UTC",
+        "2026-04-05T03:00:00": "2026-04-05T03:00:00Z Etc/UTC",
+        "2026-01-31 10:30:00 Asia/Tokyo": "2026-01-31T01:30:00Z Asia/Tokyo",
+        "2026-07-01 23:00:00 America/Chicago": "2026-07-02T04:00:00Z America/Chicago",
+        "2026-07-01 23:00:00.5 America/Chicago": "2026-07-02T04:00:00.5Z America/Chicago",
+        "2026-03-08 02:30:00 America/New_York": "refused",
+        "2026-11-01 01:30:00 America/Chicago": "refused",
+        "2040-07-01 23:00:00 America/Chicago": "refused",
+        "2040-07-01 23:00:00 Asia/Tokyo": "2040-07-01T14:00:00Z Asia/Tokyo",
+        "2026-01-31T10:30:00 Asia/Tokyo": "2026-01-31T01:30:00Z Asia/Tokyo",
+        "2026-01-31 10:30 Asia/Tokyo": "refused",
+        "2026-01-31 10:30:00 america/chicago": "refused",
+        "2026-01-31 10:30:00 Asia/Nowhere": "refused",
+        "2026-01-31 23:59:60 Asia/Tokyo": "refused",
+        "2026-01-31T10:30:60": "refused",
+        "2026-01-31T10:30:60.5": "refused",
+        "2026-01-31 10:30:60 Asia/Tokyo": "refused",
+        "2026-01-31T10:30:60[Asia/Singapore]": "refused",
+        "2026-01-31T23:59:60[America/Chicago]": "refused",
+        "0000-01-01T00:00:00Z": "0000-01-01T00:00:00Z Etc/UTC",
+        "0000-01-01T00:00:00+08:00": "-0001-12-31T16:00:00Z Etc/UTC",
+        "0000-06-15T12:00:00": "0000-06-15T12:00:00Z Etc/UTC",
+        "0000-01-01T00:00:00": "0000-01-01T00:00:00Z Etc/UTC",
+        "0000-02-29T00:00:00": "0000-02-29T00:00:00Z Etc/UTC",
+        "0000-12-31T23:00:00": "0000-12-31T23:00:00Z Etc/UTC",
+        "0000-06-15T12:00:00[Asia/Singapore]": "0000-06-15T05:04:35Z Asia/Singapore",
+        "0000-06-15T12:00:00[America/Chicago]": "0000-06-15T17:50:36Z America/Chicago",
+        "0000-06-15T12:00:00Z[Asia/Singapore]": "0000-06-15T12:00:00Z Asia/Singapore",
+        "0000-06-15T12:00:00+08:00[Asia/Singapore]": "refused",
+        "0000-01-01 00:00:00 Asia/Singapore": "-0001-12-31T17:04:35Z Asia/Singapore",
+        "0000-06-15 12:00:00 America/Chicago": "0000-06-15T17:50:36Z America/Chicago",
+        "0001-01-01T00:00:00[America/Chicago]": "0001-01-01T05:50:36Z America/Chicago",
+        "2026-01-31 10:30:00 CST": "refused",
+        "2026-01-31T10:30:00CST": "refused",
+        "2026-01-31 10:30:00 UTC+8": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T23:00:00[America/Chicago]": "2026-07-02T04:00:00Z America/Chicago",
+        "2026-07-01T23:00:00[!Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T23:00:00+08:00[Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T15:00:00Z[Asia/Tokyo]": "2026-07-01T15:00:00Z Asia/Tokyo",
+        "2026-01-31T10:30:00Z[America/Chicago]": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-05:00[America/Chicago]": "2026-11-01T06:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-06:00[America/Chicago]": "2026-11-01T07:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-07:00[America/Chicago]": "refused",
+        "2026-03-08T02:30:00-06:00[America/Chicago]": "refused",
+        "2026-03-08T02:30:00[America/New_York]": "refused",
+        "2026-11-01T01:30:00[America/Chicago]": "refused",
+        "2026-07-01T23:00:00[GMT]": "2026-07-01T23:00:00Z GMT",
+        "2026-07-01T23:00:00[UTC]": "2026-07-01T23:00:00Z UTC",
+        "2026-07-01T23:00:00[Etc/UTC]": "2026-07-01T23:00:00Z Etc/UTC",
+        "2026-07-01T23:00:00[Nowhere/Land]": "refused",
+        "2026-07-01T23:00:00[america/chicago]": "refused",
+        "2026-07-01T23:00:00[]": "refused",
+        "2026-01-31T10:30:00+09:00[Asia/Singapore]": "refused",
+        "2040-07-01T23:00:00[America/Chicago]": "refused",
+        "2040-07-01T23:00:00[Asia/Tokyo]": "2040-07-01T14:00:00Z Asia/Tokyo",
+        "2040-07-01T12:00:00Z[America/Chicago]": "refused",
+        "2040-07-01T12:00:00Z[Asia/Tokyo]": "2040-07-01T12:00:00Z Asia/Tokyo",
+        "2026-07-01T23:00:00 [Asia/Singapore]": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore][x]": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore] ": "2026-07-01T15:00:00Z Asia/Singapore",
+        "": "refused",
+        "garbage": "refused",
+        "2026-01-31": "refused",
+        "10:30": "refused",
+        "2026-02-30T10:30:00Z": "refused",
+        "2026-13-01T10:30:00Z": "refused",
+        "2026-01-31T24:00:00Z": "refused",
+        "2026-01-31T10:30:00ZZ": "refused",
+        "2026-01-31T23:59:60": "refused",
+        "2026-01-31 10:30:5": "2026-01-31T10:30:05Z Etc/UTC",
+        "2026-01-3110:30:00Z": "refused",
+        " x": "refused",
+        "2026-07-01T10:30:00 [Asia/Tokyo]": "refused"
+      },
+      "readByTheInterpreterOnly": {
+        "2026-07-01T23:00:00[Factory]": "2026-07-01T23:00:00Z Factory",
+        "26-01-31T10:30:00Z": "0026-01-31T10:30:00Z Etc/UTC",
+        "20261-01-31T10:30:00Z": "20261-01-31T10:30:00Z Etc/UTC",
+        "2026-07-01T23:59:60Z": "2026-07-01T23:59:60Z Etc/UTC",
+        "2026-07-01T10:30:60+08:00": "2026-07-01T02:31:00Z Etc/UTC",
+        "2026-07-01 23:59:60 UTC": "2026-07-01T23:59:60Z Etc/UTC",
+        "2026-07-01T10:30:00.1234567Z": "2026-07-01T10:30:00.1234567Z Etc/UTC",
+        "2026-07-01T10:30:00.5000000009+08:00": "2026-07-01T02:30:00.5000000009Z Etc/UTC",
+        "2026-07-01T10:30:00.1234567": "2026-07-01T10:30:00.1234567Z Etc/UTC",
+        "2026-07-01T10:30:00.1234567[Asia/Tokyo]": "2026-07-01T01:30:00.1234567Z Asia/Tokyo"
+      }
+    },
+    "America/Chicago": {
+      "read": {
+        "2026-01-31T10:30:00Z": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31T10:30:00z": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31T10:30:00+08:00": "2026-01-31T02:30:00Z America/Chicago",
+        "2026-01-31T10:30:00+0800": "2026-01-31T02:30:00Z America/Chicago",
+        "2026-01-31T10:30:00-05:00": "2026-01-31T15:30:00Z America/Chicago",
+        "2026-01-31T10:30:00-00:00": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31T10:30:00UTC": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31T10:30:00GMT": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31 10:30:00 UTC": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31 10:30:00 utc": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31T10:30:00.5Z": "2026-01-31T10:30:00.5Z America/Chicago",
+        "2026-01-31T10:30:00.123456Z": "2026-01-31T10:30:00.123456Z America/Chicago",
+        "2026-01-31T10:30:00.Z": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31 10:30Z": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31 10:30 UTC": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31T10:30Z": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31  10:30:00Z": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-01-31t10:30:00Z": "2026-01-31T10:30:00Z America/Chicago",
+        " 2026-01-31T10:30:00Z ": "2026-01-31T10:30:00Z America/Chicago",
+        "2040-01-15T12:00:00Z": "2040-01-15T12:00:00Z America/Chicago",
+        "2040-07-01T12:00:00Z": "2040-07-01T12:00:00Z America/Chicago",
+        "2026-01-31T10:30:00": "2026-01-31T16:30:00Z America/Chicago",
+        "2026-01-31 10:30:00": "2026-01-31T16:30:00Z America/Chicago",
+        "2026-01-31 10:30": "2026-01-31T16:30:00Z America/Chicago",
+        "2026-01-31T10:30": "2026-01-31T16:30:00Z America/Chicago",
+        "2026-01-31T10:30:00.25": "2026-01-31T16:30:00.25Z America/Chicago",
+        "2026-1-31T10:30:00": "refused",
+        "2026-01-3T10:30:00": "refused",
+        "2026-07-01T23:00:00": "2026-07-02T04:00:00Z America/Chicago",
+        "2040-07-01T23:00:00": "refused",
+        "2040-01-15T12:00:00": "refused",
+        "2026-03-08T01:59:59": "2026-03-08T07:59:59Z America/Chicago",
+        "2026-03-08T02:00:00": "refused",
+        "2026-03-08T02:30:00": "refused",
+        "2026-03-08T03:00:00": "2026-03-08T08:00:00Z America/Chicago",
+        "2026-11-01T00:59:59": "2026-11-01T05:59:59Z America/Chicago",
+        "2026-11-01T01:00:00": "refused",
+        "2026-11-01T01:30:00": "refused",
+        "2026-11-01T02:00:00": "2026-11-01T08:00:00Z America/Chicago",
+        "2026-10-04T01:59:59": "2026-10-04T06:59:59Z America/Chicago",
+        "2026-10-04T02:30:00": "2026-10-04T07:30:00Z America/Chicago",
+        "2026-10-04T03:00:00": "2026-10-04T08:00:00Z America/Chicago",
+        "2026-04-05T01:59:59": "2026-04-05T06:59:59Z America/Chicago",
+        "2026-04-05T02:30:00": "2026-04-05T07:30:00Z America/Chicago",
+        "2026-04-05T03:00:00": "2026-04-05T08:00:00Z America/Chicago",
+        "2026-01-31 10:30:00 Asia/Tokyo": "2026-01-31T01:30:00Z Asia/Tokyo",
+        "2026-07-01 23:00:00 America/Chicago": "2026-07-02T04:00:00Z America/Chicago",
+        "2026-07-01 23:00:00.5 America/Chicago": "2026-07-02T04:00:00.5Z America/Chicago",
+        "2026-03-08 02:30:00 America/New_York": "refused",
+        "2026-11-01 01:30:00 America/Chicago": "refused",
+        "2040-07-01 23:00:00 America/Chicago": "refused",
+        "2040-07-01 23:00:00 Asia/Tokyo": "2040-07-01T14:00:00Z Asia/Tokyo",
+        "2026-01-31T10:30:00 Asia/Tokyo": "2026-01-31T01:30:00Z Asia/Tokyo",
+        "2026-01-31 10:30 Asia/Tokyo": "refused",
+        "2026-01-31 10:30:00 america/chicago": "refused",
+        "2026-01-31 10:30:00 Asia/Nowhere": "refused",
+        "2026-01-31 23:59:60 Asia/Tokyo": "refused",
+        "2026-01-31T10:30:60": "refused",
+        "2026-01-31T10:30:60.5": "refused",
+        "2026-01-31 10:30:60 Asia/Tokyo": "refused",
+        "2026-01-31T10:30:60[Asia/Singapore]": "refused",
+        "2026-01-31T23:59:60[America/Chicago]": "refused",
+        "0000-01-01T00:00:00Z": "0000-01-01T00:00:00Z America/Chicago",
+        "0000-01-01T00:00:00+08:00": "-0001-12-31T16:00:00Z America/Chicago",
+        "0000-06-15T12:00:00": "0000-06-15T17:50:36Z America/Chicago",
+        "0000-01-01T00:00:00": "0000-01-01T05:50:36Z America/Chicago",
+        "0000-02-29T00:00:00": "0000-02-29T05:50:36Z America/Chicago",
+        "0000-12-31T23:00:00": "0001-01-01T04:50:36Z America/Chicago",
+        "0000-06-15T12:00:00[Asia/Singapore]": "0000-06-15T05:04:35Z Asia/Singapore",
+        "0000-06-15T12:00:00[America/Chicago]": "0000-06-15T17:50:36Z America/Chicago",
+        "0000-06-15T12:00:00Z[Asia/Singapore]": "0000-06-15T12:00:00Z Asia/Singapore",
+        "0000-06-15T12:00:00+08:00[Asia/Singapore]": "refused",
+        "0000-01-01 00:00:00 Asia/Singapore": "-0001-12-31T17:04:35Z Asia/Singapore",
+        "0000-06-15 12:00:00 America/Chicago": "0000-06-15T17:50:36Z America/Chicago",
+        "0001-01-01T00:00:00[America/Chicago]": "0001-01-01T05:50:36Z America/Chicago",
+        "2026-01-31 10:30:00 CST": "refused",
+        "2026-01-31T10:30:00CST": "refused",
+        "2026-01-31 10:30:00 UTC+8": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T23:00:00[America/Chicago]": "2026-07-02T04:00:00Z America/Chicago",
+        "2026-07-01T23:00:00[!Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T23:00:00+08:00[Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T15:00:00Z[Asia/Tokyo]": "2026-07-01T15:00:00Z Asia/Tokyo",
+        "2026-01-31T10:30:00Z[America/Chicago]": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-05:00[America/Chicago]": "2026-11-01T06:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-06:00[America/Chicago]": "2026-11-01T07:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-07:00[America/Chicago]": "refused",
+        "2026-03-08T02:30:00-06:00[America/Chicago]": "refused",
+        "2026-03-08T02:30:00[America/New_York]": "refused",
+        "2026-11-01T01:30:00[America/Chicago]": "refused",
+        "2026-07-01T23:00:00[GMT]": "2026-07-01T23:00:00Z GMT",
+        "2026-07-01T23:00:00[UTC]": "2026-07-01T23:00:00Z UTC",
+        "2026-07-01T23:00:00[Etc/UTC]": "2026-07-01T23:00:00Z Etc/UTC",
+        "2026-07-01T23:00:00[Nowhere/Land]": "refused",
+        "2026-07-01T23:00:00[america/chicago]": "refused",
+        "2026-07-01T23:00:00[]": "refused",
+        "2026-01-31T10:30:00+09:00[Asia/Singapore]": "refused",
+        "2040-07-01T23:00:00[America/Chicago]": "refused",
+        "2040-07-01T23:00:00[Asia/Tokyo]": "2040-07-01T14:00:00Z Asia/Tokyo",
+        "2040-07-01T12:00:00Z[America/Chicago]": "refused",
+        "2040-07-01T12:00:00Z[Asia/Tokyo]": "2040-07-01T12:00:00Z Asia/Tokyo",
+        "2026-07-01T23:00:00 [Asia/Singapore]": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore][x]": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore] ": "2026-07-01T15:00:00Z Asia/Singapore",
+        "": "refused",
+        "garbage": "refused",
+        "2026-01-31": "refused",
+        "10:30": "refused",
+        "2026-02-30T10:30:00Z": "refused",
+        "2026-13-01T10:30:00Z": "refused",
+        "2026-01-31T24:00:00Z": "refused",
+        "2026-01-31T10:30:00ZZ": "refused",
+        "2026-01-31T23:59:60": "refused",
+        "2026-01-31 10:30:5": "2026-01-31T16:30:05Z America/Chicago",
+        "2026-01-3110:30:00Z": "refused",
+        " x": "refused",
+        "2026-07-01T10:30:00 [Asia/Tokyo]": "refused"
+      },
+      "readByTheInterpreterOnly": {
+        "2026-07-01T23:00:00[Factory]": "2026-07-01T23:00:00Z Factory",
+        "26-01-31T10:30:00Z": "0026-01-31T10:30:00Z America/Chicago",
+        "20261-01-31T10:30:00Z": "20261-01-31T10:30:00Z America/Chicago",
+        "2026-07-01T23:59:60Z": "2026-07-01T23:59:60Z America/Chicago",
+        "2026-07-01T10:30:60+08:00": "2026-07-01T02:31:00Z America/Chicago",
+        "2026-07-01 23:59:60 UTC": "2026-07-01T23:59:60Z America/Chicago",
+        "2026-07-01T10:30:00.1234567Z": "2026-07-01T10:30:00.1234567Z America/Chicago",
+        "2026-07-01T10:30:00.5000000009+08:00": "2026-07-01T02:30:00.5000000009Z America/Chicago",
+        "2026-07-01T10:30:00.1234567": "2026-07-01T15:30:00.1234567Z America/Chicago",
+        "2026-07-01T10:30:00.1234567[Asia/Tokyo]": "2026-07-01T01:30:00.1234567Z Asia/Tokyo"
+      }
+    },
+    "Australia/Sydney": {
+      "read": {
+        "2026-01-31T10:30:00Z": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31T10:30:00z": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31T10:30:00+08:00": "2026-01-31T02:30:00Z Australia/Sydney",
+        "2026-01-31T10:30:00+0800": "2026-01-31T02:30:00Z Australia/Sydney",
+        "2026-01-31T10:30:00-05:00": "2026-01-31T15:30:00Z Australia/Sydney",
+        "2026-01-31T10:30:00-00:00": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31T10:30:00UTC": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31T10:30:00GMT": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31 10:30:00 UTC": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31 10:30:00 utc": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31T10:30:00.5Z": "2026-01-31T10:30:00.5Z Australia/Sydney",
+        "2026-01-31T10:30:00.123456Z": "2026-01-31T10:30:00.123456Z Australia/Sydney",
+        "2026-01-31T10:30:00.Z": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31 10:30Z": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31 10:30 UTC": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31T10:30Z": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31  10:30:00Z": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2026-01-31t10:30:00Z": "2026-01-31T10:30:00Z Australia/Sydney",
+        " 2026-01-31T10:30:00Z ": "2026-01-31T10:30:00Z Australia/Sydney",
+        "2040-01-15T12:00:00Z": "2040-01-15T12:00:00Z Australia/Sydney",
+        "2040-07-01T12:00:00Z": "2040-07-01T12:00:00Z Australia/Sydney",
+        "2026-01-31T10:30:00": "2026-01-30T23:30:00Z Australia/Sydney",
+        "2026-01-31 10:30:00": "2026-01-30T23:30:00Z Australia/Sydney",
+        "2026-01-31 10:30": "2026-01-30T23:30:00Z Australia/Sydney",
+        "2026-01-31T10:30": "2026-01-30T23:30:00Z Australia/Sydney",
+        "2026-01-31T10:30:00.25": "2026-01-30T23:30:00.25Z Australia/Sydney",
+        "2026-1-31T10:30:00": "refused",
+        "2026-01-3T10:30:00": "refused",
+        "2026-07-01T23:00:00": "2026-07-01T13:00:00Z Australia/Sydney",
+        "2040-07-01T23:00:00": "refused",
+        "2040-01-15T12:00:00": "refused",
+        "2026-03-08T01:59:59": "2026-03-07T14:59:59Z Australia/Sydney",
+        "2026-03-08T02:00:00": "2026-03-07T15:00:00Z Australia/Sydney",
+        "2026-03-08T02:30:00": "2026-03-07T15:30:00Z Australia/Sydney",
+        "2026-03-08T03:00:00": "2026-03-07T16:00:00Z Australia/Sydney",
+        "2026-11-01T00:59:59": "2026-10-31T13:59:59Z Australia/Sydney",
+        "2026-11-01T01:00:00": "2026-10-31T14:00:00Z Australia/Sydney",
+        "2026-11-01T01:30:00": "2026-10-31T14:30:00Z Australia/Sydney",
+        "2026-11-01T02:00:00": "2026-10-31T15:00:00Z Australia/Sydney",
+        "2026-10-04T01:59:59": "2026-10-03T15:59:59Z Australia/Sydney",
+        "2026-10-04T02:30:00": "refused",
+        "2026-10-04T03:00:00": "2026-10-03T16:00:00Z Australia/Sydney",
+        "2026-04-05T01:59:59": "2026-04-04T14:59:59Z Australia/Sydney",
+        "2026-04-05T02:30:00": "refused",
+        "2026-04-05T03:00:00": "2026-04-04T17:00:00Z Australia/Sydney",
+        "2026-01-31 10:30:00 Asia/Tokyo": "2026-01-31T01:30:00Z Asia/Tokyo",
+        "2026-07-01 23:00:00 America/Chicago": "2026-07-02T04:00:00Z America/Chicago",
+        "2026-07-01 23:00:00.5 America/Chicago": "2026-07-02T04:00:00.5Z America/Chicago",
+        "2026-03-08 02:30:00 America/New_York": "refused",
+        "2026-11-01 01:30:00 America/Chicago": "refused",
+        "2040-07-01 23:00:00 America/Chicago": "refused",
+        "2040-07-01 23:00:00 Asia/Tokyo": "2040-07-01T14:00:00Z Asia/Tokyo",
+        "2026-01-31T10:30:00 Asia/Tokyo": "2026-01-31T01:30:00Z Asia/Tokyo",
+        "2026-01-31 10:30 Asia/Tokyo": "refused",
+        "2026-01-31 10:30:00 america/chicago": "refused",
+        "2026-01-31 10:30:00 Asia/Nowhere": "refused",
+        "2026-01-31 23:59:60 Asia/Tokyo": "refused",
+        "2026-01-31T10:30:60": "refused",
+        "2026-01-31T10:30:60.5": "refused",
+        "2026-01-31 10:30:60 Asia/Tokyo": "refused",
+        "2026-01-31T10:30:60[Asia/Singapore]": "refused",
+        "2026-01-31T23:59:60[America/Chicago]": "refused",
+        "0000-01-01T00:00:00Z": "0000-01-01T00:00:00Z Australia/Sydney",
+        "0000-01-01T00:00:00+08:00": "-0001-12-31T16:00:00Z Australia/Sydney",
+        "0000-06-15T12:00:00": "0000-06-15T01:55:08Z Australia/Sydney",
+        "0000-01-01T00:00:00": "-0001-12-31T13:55:08Z Australia/Sydney",
+        "0000-02-29T00:00:00": "0000-02-28T13:55:08Z Australia/Sydney",
+        "0000-12-31T23:00:00": "0000-12-31T12:55:08Z Australia/Sydney",
+        "0000-06-15T12:00:00[Asia/Singapore]": "0000-06-15T05:04:35Z Asia/Singapore",
+        "0000-06-15T12:00:00[America/Chicago]": "0000-06-15T17:50:36Z America/Chicago",
+        "0000-06-15T12:00:00Z[Asia/Singapore]": "0000-06-15T12:00:00Z Asia/Singapore",
+        "0000-06-15T12:00:00+08:00[Asia/Singapore]": "refused",
+        "0000-01-01 00:00:00 Asia/Singapore": "-0001-12-31T17:04:35Z Asia/Singapore",
+        "0000-06-15 12:00:00 America/Chicago": "0000-06-15T17:50:36Z America/Chicago",
+        "0001-01-01T00:00:00[America/Chicago]": "0001-01-01T05:50:36Z America/Chicago",
+        "2026-01-31 10:30:00 CST": "refused",
+        "2026-01-31T10:30:00CST": "refused",
+        "2026-01-31 10:30:00 UTC+8": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T23:00:00[America/Chicago]": "2026-07-02T04:00:00Z America/Chicago",
+        "2026-07-01T23:00:00[!Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T23:00:00+08:00[Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T15:00:00Z[Asia/Tokyo]": "2026-07-01T15:00:00Z Asia/Tokyo",
+        "2026-01-31T10:30:00Z[America/Chicago]": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-05:00[America/Chicago]": "2026-11-01T06:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-06:00[America/Chicago]": "2026-11-01T07:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-07:00[America/Chicago]": "refused",
+        "2026-03-08T02:30:00-06:00[America/Chicago]": "refused",
+        "2026-03-08T02:30:00[America/New_York]": "refused",
+        "2026-11-01T01:30:00[America/Chicago]": "refused",
+        "2026-07-01T23:00:00[GMT]": "2026-07-01T23:00:00Z GMT",
+        "2026-07-01T23:00:00[UTC]": "2026-07-01T23:00:00Z UTC",
+        "2026-07-01T23:00:00[Etc/UTC]": "2026-07-01T23:00:00Z Etc/UTC",
+        "2026-07-01T23:00:00[Nowhere/Land]": "refused",
+        "2026-07-01T23:00:00[america/chicago]": "refused",
+        "2026-07-01T23:00:00[]": "refused",
+        "2026-01-31T10:30:00+09:00[Asia/Singapore]": "refused",
+        "2040-07-01T23:00:00[America/Chicago]": "refused",
+        "2040-07-01T23:00:00[Asia/Tokyo]": "2040-07-01T14:00:00Z Asia/Tokyo",
+        "2040-07-01T12:00:00Z[America/Chicago]": "refused",
+        "2040-07-01T12:00:00Z[Asia/Tokyo]": "2040-07-01T12:00:00Z Asia/Tokyo",
+        "2026-07-01T23:00:00 [Asia/Singapore]": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore][x]": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore] ": "2026-07-01T15:00:00Z Asia/Singapore",
+        "": "refused",
+        "garbage": "refused",
+        "2026-01-31": "refused",
+        "10:30": "refused",
+        "2026-02-30T10:30:00Z": "refused",
+        "2026-13-01T10:30:00Z": "refused",
+        "2026-01-31T24:00:00Z": "refused",
+        "2026-01-31T10:30:00ZZ": "refused",
+        "2026-01-31T23:59:60": "refused",
+        "2026-01-31 10:30:5": "2026-01-30T23:30:05Z Australia/Sydney",
+        "2026-01-3110:30:00Z": "refused",
+        " x": "refused",
+        "2026-07-01T10:30:00 [Asia/Tokyo]": "refused"
+      },
+      "readByTheInterpreterOnly": {
+        "2026-07-01T23:00:00[Factory]": "2026-07-01T23:00:00Z Factory",
+        "26-01-31T10:30:00Z": "0026-01-31T10:30:00Z Australia/Sydney",
+        "20261-01-31T10:30:00Z": "20261-01-31T10:30:00Z Australia/Sydney",
+        "2026-07-01T23:59:60Z": "2026-07-01T23:59:60Z Australia/Sydney",
+        "2026-07-01T10:30:60+08:00": "2026-07-01T02:31:00Z Australia/Sydney",
+        "2026-07-01 23:59:60 UTC": "2026-07-01T23:59:60Z Australia/Sydney",
+        "2026-07-01T10:30:00.1234567Z": "2026-07-01T10:30:00.1234567Z Australia/Sydney",
+        "2026-07-01T10:30:00.5000000009+08:00": "2026-07-01T02:30:00.5000000009Z Australia/Sydney",
+        "2026-07-01T10:30:00.1234567": "2026-07-01T00:30:00.1234567Z Australia/Sydney",
+        "2026-07-01T10:30:00.1234567[Asia/Tokyo]": "2026-07-01T01:30:00.1234567Z Asia/Tokyo"
+      }
+    },
+    "Nowhere/Land": {
+      "read": {
+        "2026-01-31T10:30:00Z": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31T10:30:00z": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31T10:30:00+08:00": "2026-01-31T02:30:00Z Nowhere/Land",
+        "2026-01-31T10:30:00+0800": "2026-01-31T02:30:00Z Nowhere/Land",
+        "2026-01-31T10:30:00-05:00": "2026-01-31T15:30:00Z Nowhere/Land",
+        "2026-01-31T10:30:00-00:00": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31T10:30:00UTC": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31T10:30:00GMT": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31 10:30:00 UTC": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31 10:30:00 utc": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31T10:30:00.5Z": "2026-01-31T10:30:00.5Z Nowhere/Land",
+        "2026-01-31T10:30:00.123456Z": "2026-01-31T10:30:00.123456Z Nowhere/Land",
+        "2026-01-31T10:30:00.Z": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31 10:30Z": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31 10:30 UTC": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31T10:30Z": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31  10:30:00Z": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2026-01-31t10:30:00Z": "2026-01-31T10:30:00Z Nowhere/Land",
+        " 2026-01-31T10:30:00Z ": "2026-01-31T10:30:00Z Nowhere/Land",
+        "2040-01-15T12:00:00Z": "2040-01-15T12:00:00Z Nowhere/Land",
+        "2040-07-01T12:00:00Z": "2040-07-01T12:00:00Z Nowhere/Land",
+        "2026-01-31T10:30:00": "refused",
+        "2026-01-31 10:30:00": "refused",
+        "2026-01-31 10:30": "refused",
+        "2026-01-31T10:30": "refused",
+        "2026-01-31T10:30:00.25": "refused",
+        "2026-1-31T10:30:00": "refused",
+        "2026-01-3T10:30:00": "refused",
+        "2026-07-01T23:00:00": "refused",
+        "2040-07-01T23:00:00": "refused",
+        "2040-01-15T12:00:00": "refused",
+        "2026-03-08T01:59:59": "refused",
+        "2026-03-08T02:00:00": "refused",
+        "2026-03-08T02:30:00": "refused",
+        "2026-03-08T03:00:00": "refused",
+        "2026-11-01T00:59:59": "refused",
+        "2026-11-01T01:00:00": "refused",
+        "2026-11-01T01:30:00": "refused",
+        "2026-11-01T02:00:00": "refused",
+        "2026-10-04T01:59:59": "refused",
+        "2026-10-04T02:30:00": "refused",
+        "2026-10-04T03:00:00": "refused",
+        "2026-04-05T01:59:59": "refused",
+        "2026-04-05T02:30:00": "refused",
+        "2026-04-05T03:00:00": "refused",
+        "2026-01-31 10:30:00 Asia/Tokyo": "2026-01-31T01:30:00Z Asia/Tokyo",
+        "2026-07-01 23:00:00 America/Chicago": "2026-07-02T04:00:00Z America/Chicago",
+        "2026-07-01 23:00:00.5 America/Chicago": "2026-07-02T04:00:00.5Z America/Chicago",
+        "2026-03-08 02:30:00 America/New_York": "refused",
+        "2026-11-01 01:30:00 America/Chicago": "refused",
+        "2040-07-01 23:00:00 America/Chicago": "refused",
+        "2040-07-01 23:00:00 Asia/Tokyo": "2040-07-01T14:00:00Z Asia/Tokyo",
+        "2026-01-31T10:30:00 Asia/Tokyo": "2026-01-31T01:30:00Z Asia/Tokyo",
+        "2026-01-31 10:30 Asia/Tokyo": "refused",
+        "2026-01-31 10:30:00 america/chicago": "refused",
+        "2026-01-31 10:30:00 Asia/Nowhere": "refused",
+        "2026-01-31 23:59:60 Asia/Tokyo": "refused",
+        "2026-01-31T10:30:60": "refused",
+        "2026-01-31T10:30:60.5": "refused",
+        "2026-01-31 10:30:60 Asia/Tokyo": "refused",
+        "2026-01-31T10:30:60[Asia/Singapore]": "refused",
+        "2026-01-31T23:59:60[America/Chicago]": "refused",
+        "0000-01-01T00:00:00Z": "0000-01-01T00:00:00Z Nowhere/Land",
+        "0000-01-01T00:00:00+08:00": "-0001-12-31T16:00:00Z Nowhere/Land",
+        "0000-06-15T12:00:00": "refused",
+        "0000-01-01T00:00:00": "refused",
+        "0000-02-29T00:00:00": "refused",
+        "0000-12-31T23:00:00": "refused",
+        "0000-06-15T12:00:00[Asia/Singapore]": "0000-06-15T05:04:35Z Asia/Singapore",
+        "0000-06-15T12:00:00[America/Chicago]": "0000-06-15T17:50:36Z America/Chicago",
+        "0000-06-15T12:00:00Z[Asia/Singapore]": "0000-06-15T12:00:00Z Asia/Singapore",
+        "0000-06-15T12:00:00+08:00[Asia/Singapore]": "refused",
+        "0000-01-01 00:00:00 Asia/Singapore": "-0001-12-31T17:04:35Z Asia/Singapore",
+        "0000-06-15 12:00:00 America/Chicago": "0000-06-15T17:50:36Z America/Chicago",
+        "0001-01-01T00:00:00[America/Chicago]": "0001-01-01T05:50:36Z America/Chicago",
+        "2026-01-31 10:30:00 CST": "refused",
+        "2026-01-31T10:30:00CST": "refused",
+        "2026-01-31 10:30:00 UTC+8": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T23:00:00[America/Chicago]": "2026-07-02T04:00:00Z America/Chicago",
+        "2026-07-01T23:00:00[!Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T23:00:00+08:00[Asia/Singapore]": "2026-07-01T15:00:00Z Asia/Singapore",
+        "2026-07-01T15:00:00Z[Asia/Tokyo]": "2026-07-01T15:00:00Z Asia/Tokyo",
+        "2026-01-31T10:30:00Z[America/Chicago]": "2026-01-31T10:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-05:00[America/Chicago]": "2026-11-01T06:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-06:00[America/Chicago]": "2026-11-01T07:30:00Z America/Chicago",
+        "2026-11-01T01:30:00-07:00[America/Chicago]": "refused",
+        "2026-03-08T02:30:00-06:00[America/Chicago]": "refused",
+        "2026-03-08T02:30:00[America/New_York]": "refused",
+        "2026-11-01T01:30:00[America/Chicago]": "refused",
+        "2026-07-01T23:00:00[GMT]": "2026-07-01T23:00:00Z GMT",
+        "2026-07-01T23:00:00[UTC]": "2026-07-01T23:00:00Z UTC",
+        "2026-07-01T23:00:00[Etc/UTC]": "2026-07-01T23:00:00Z Etc/UTC",
+        "2026-07-01T23:00:00[Nowhere/Land]": "refused",
+        "2026-07-01T23:00:00[america/chicago]": "refused",
+        "2026-07-01T23:00:00[]": "refused",
+        "2026-01-31T10:30:00+09:00[Asia/Singapore]": "refused",
+        "2040-07-01T23:00:00[America/Chicago]": "refused",
+        "2040-07-01T23:00:00[Asia/Tokyo]": "2040-07-01T14:00:00Z Asia/Tokyo",
+        "2040-07-01T12:00:00Z[America/Chicago]": "refused",
+        "2040-07-01T12:00:00Z[Asia/Tokyo]": "2040-07-01T12:00:00Z Asia/Tokyo",
+        "2026-07-01T23:00:00 [Asia/Singapore]": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore][x]": "refused",
+        "2026-07-01T23:00:00[Asia/Singapore] ": "2026-07-01T15:00:00Z Asia/Singapore",
+        "": "refused",
+        "garbage": "refused",
+        "2026-01-31": "refused",
+        "10:30": "refused",
+        "2026-02-30T10:30:00Z": "refused",
+        "2026-13-01T10:30:00Z": "refused",
+        "2026-01-31T24:00:00Z": "refused",
+        "2026-01-31T10:30:00ZZ": "refused",
+        "2026-01-31T23:59:60": "refused",
+        "2026-01-31 10:30:5": "refused",
+        "2026-01-3110:30:00Z": "refused",
+        " x": "refused",
+        "2026-07-01T10:30:00 [Asia/Tokyo]": "refused"
+      },
+      "readByTheInterpreterOnly": {
+        "2026-07-01T23:00:00[Factory]": "2026-07-01T23:00:00Z Factory",
+        "26-01-31T10:30:00Z": "0026-01-31T10:30:00Z Nowhere/Land",
+        "20261-01-31T10:30:00Z": "20261-01-31T10:30:00Z Nowhere/Land",
+        "2026-07-01T23:59:60Z": "2026-07-01T23:59:60Z Nowhere/Land",
+        "2026-07-01T10:30:60+08:00": "2026-07-01T02:31:00Z Nowhere/Land",
+        "2026-07-01 23:59:60 UTC": "2026-07-01T23:59:60Z Nowhere/Land",
+        "2026-07-01T10:30:00.1234567Z": "2026-07-01T10:30:00.1234567Z Nowhere/Land",
+        "2026-07-01T10:30:00.5000000009+08:00": "2026-07-01T02:30:00.5000000009Z Nowhere/Land",
+        "2026-07-01T10:30:00.1234567": "refused",
+        "2026-07-01T10:30:00.1234567[Asia/Tokyo]": "2026-07-01T01:30:00.1234567Z Asia/Tokyo"
+      }
+    }
+  },
+  "zoneClockDays": [
+    "2026-01-01",
+    "2026-07-01",
+    "2027-01-01",
+    "2027-07-01",
+    "2028-01-01",
+    "2028-07-01"
+  ],
+  "zoneClocks": {
+    "Africa/Abidjan": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Accra": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Addis_Ababa": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Africa/Algiers": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Asmara": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Africa/Asmera": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Africa/Bamako": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Bangui": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Banjul": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Bissau": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Blantyre": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Brazzaville": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Bujumbura": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Cairo": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Africa/Casablanca": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Ceuta": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Conakry": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Dakar": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Dar_es_Salaam": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Africa/Djibouti": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Africa/Douala": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/El_Aaiun": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Freetown": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Gaborone": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Harare": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Johannesburg": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Juba": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Kampala": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Africa/Khartoum": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Kigali": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Kinshasa": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Lagos": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Libreville": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Lome": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Luanda": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Lubumbashi": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Lusaka": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Malabo": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Maputo": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Maseru": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Mbabane": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Mogadishu": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Africa/Monrovia": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Nairobi": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Africa/Ndjamena": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Niamey": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Nouakchott": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Ouagadougou": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Porto-Novo": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Sao_Tome": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Timbuktu": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Africa/Tripoli": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Africa/Tunis": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Africa/Windhoek": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "America/Adak": [
+      "2026-01-01T22:00:00Z",
+      "2026-07-01T21:00:00Z",
+      "2027-01-01T22:00:00Z",
+      "2027-07-01T21:00:00Z",
+      "2028-01-01T22:00:00Z",
+      "2028-07-01T21:00:00Z"
+    ],
+    "America/Anchorage": [
+      "2026-01-01T21:00:00Z",
+      "2026-07-01T20:00:00Z",
+      "2027-01-01T21:00:00Z",
+      "2027-07-01T20:00:00Z",
+      "2028-01-01T21:00:00Z",
+      "2028-07-01T20:00:00Z"
+    ],
+    "America/Anguilla": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Antigua": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Araguaina": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/Buenos_Aires": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/Catamarca": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/ComodRivadavia": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/Cordoba": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/Jujuy": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/La_Rioja": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/Mendoza": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/Rio_Gallegos": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/Salta": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/San_Juan": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/San_Luis": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/Tucuman": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Argentina/Ushuaia": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Aruba": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Asuncion": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Atikokan": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Atka": [
+      "2026-01-01T22:00:00Z",
+      "2026-07-01T21:00:00Z",
+      "2027-01-01T22:00:00Z",
+      "2027-07-01T21:00:00Z",
+      "2028-01-01T22:00:00Z",
+      "2028-07-01T21:00:00Z"
+    ],
+    "America/Bahia": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Bahia_Banderas": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Barbados": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Belem": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Belize": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Blanc-Sablon": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Boa_Vista": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Bogota": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Boise": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Buenos_Aires": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Cambridge_Bay": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Campo_Grande": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Cancun": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Caracas": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Catamarca": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Cayenne": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Cayman": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Chicago": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Chihuahua": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Ciudad_Juarez": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Coral_Harbour": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Cordoba": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Costa_Rica": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Coyhaique": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Creston": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Cuiaba": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Curacao": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Danmarkshavn": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "America/Dawson": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Dawson_Creek": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Denver": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Detroit": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Dominica": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Edmonton": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Eirunepe": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/El_Salvador": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Ensenada": [
+      "2026-01-01T20:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T20:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T20:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Fort_Nelson": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Fort_Wayne": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Fortaleza": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Glace_Bay": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Godthab": [
+      "2026-01-01T14:00:00Z",
+      "2026-07-01T13:00:00Z",
+      "2027-01-01T14:00:00Z",
+      "2027-07-01T13:00:00Z",
+      "2028-01-01T14:00:00Z",
+      "2028-07-01T13:00:00Z"
+    ],
+    "America/Goose_Bay": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Grand_Turk": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Grenada": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Guadeloupe": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Guatemala": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Guayaquil": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Guyana": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Halifax": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Havana": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Hermosillo": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Indiana/Indianapolis": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Indiana/Knox": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Indiana/Marengo": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Indiana/Petersburg": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Indiana/Tell_City": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Indiana/Vevay": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Indiana/Vincennes": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Indiana/Winamac": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Indianapolis": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Inuvik": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Iqaluit": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Jamaica": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Jujuy": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Juneau": [
+      "2026-01-01T21:00:00Z",
+      "2026-07-01T20:00:00Z",
+      "2027-01-01T21:00:00Z",
+      "2027-07-01T20:00:00Z",
+      "2028-01-01T21:00:00Z",
+      "2028-07-01T20:00:00Z"
+    ],
+    "America/Kentucky/Louisville": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Kentucky/Monticello": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Knox_IN": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Kralendijk": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/La_Paz": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Lima": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Los_Angeles": [
+      "2026-01-01T20:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T20:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T20:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Louisville": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Lower_Princes": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Maceio": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Managua": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Manaus": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Marigot": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Martinique": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Matamoros": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Mazatlan": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Mendoza": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Menominee": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Merida": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Metlakatla": [
+      "2026-01-01T21:00:00Z",
+      "2026-07-01T20:00:00Z",
+      "2027-01-01T21:00:00Z",
+      "2027-07-01T20:00:00Z",
+      "2028-01-01T21:00:00Z",
+      "2028-07-01T20:00:00Z"
+    ],
+    "America/Mexico_City": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Miquelon": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T14:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T14:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T14:00:00Z"
+    ],
+    "America/Moncton": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Monterrey": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Montevideo": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Montreal": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Montserrat": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Nassau": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/New_York": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Nipigon": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Nome": [
+      "2026-01-01T21:00:00Z",
+      "2026-07-01T20:00:00Z",
+      "2027-01-01T21:00:00Z",
+      "2027-07-01T20:00:00Z",
+      "2028-01-01T21:00:00Z",
+      "2028-07-01T20:00:00Z"
+    ],
+    "America/Noronha": [
+      "2026-01-01T14:00:00Z",
+      "2026-07-01T14:00:00Z",
+      "2027-01-01T14:00:00Z",
+      "2027-07-01T14:00:00Z",
+      "2028-01-01T14:00:00Z",
+      "2028-07-01T14:00:00Z"
+    ],
+    "America/North_Dakota/Beulah": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/North_Dakota/Center": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/North_Dakota/New_Salem": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Nuuk": [
+      "2026-01-01T14:00:00Z",
+      "2026-07-01T13:00:00Z",
+      "2027-01-01T14:00:00Z",
+      "2027-07-01T13:00:00Z",
+      "2028-01-01T14:00:00Z",
+      "2028-07-01T13:00:00Z"
+    ],
+    "America/Ojinaga": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Panama": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Pangnirtung": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Paramaribo": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Phoenix": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Port-au-Prince": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Port_of_Spain": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Porto_Acre": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Porto_Velho": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Puerto_Rico": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Punta_Arenas": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Rainy_River": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Rankin_Inlet": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Recife": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Regina": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Resolute": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Rio_Branco": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Rosario": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Santa_Isabel": [
+      "2026-01-01T20:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T20:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T20:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Santarem": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Santiago": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Santo_Domingo": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Sao_Paulo": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Scoresbysund": [
+      "2026-01-01T14:00:00Z",
+      "2026-07-01T13:00:00Z",
+      "2027-01-01T14:00:00Z",
+      "2027-07-01T13:00:00Z",
+      "2028-01-01T14:00:00Z",
+      "2028-07-01T13:00:00Z"
+    ],
+    "America/Shiprock": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Sitka": [
+      "2026-01-01T21:00:00Z",
+      "2026-07-01T20:00:00Z",
+      "2027-01-01T21:00:00Z",
+      "2027-07-01T20:00:00Z",
+      "2028-01-01T21:00:00Z",
+      "2028-07-01T20:00:00Z"
+    ],
+    "America/St_Barthelemy": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/St_Johns": [
+      "2026-01-01T15:30:00Z",
+      "2026-07-01T14:30:00Z",
+      "2027-01-01T15:30:00Z",
+      "2027-07-01T14:30:00Z",
+      "2028-01-01T15:30:00Z",
+      "2028-07-01T14:30:00Z"
+    ],
+    "America/St_Kitts": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/St_Lucia": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/St_Thomas": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/St_Vincent": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Swift_Current": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Tegucigalpa": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "America/Thule": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "America/Thunder_Bay": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Tijuana": [
+      "2026-01-01T20:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T20:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T20:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Toronto": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Tortola": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Vancouver": [
+      "2026-01-01T20:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Virgin": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "America/Whitehorse": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "America/Winnipeg": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "America/Yakutat": [
+      "2026-01-01T21:00:00Z",
+      "2026-07-01T20:00:00Z",
+      "2027-01-01T21:00:00Z",
+      "2027-07-01T20:00:00Z",
+      "2028-01-01T21:00:00Z",
+      "2028-07-01T20:00:00Z"
+    ],
+    "America/Yellowknife": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "Antarctica/Casey": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Antarctica/Davis": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Antarctica/DumontDUrville": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Antarctica/Macquarie": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Antarctica/Mawson": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Antarctica/McMurdo": [
+      "2025-12-31T23:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2026-12-31T23:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2027-12-31T23:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Antarctica/Palmer": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "Antarctica/Rothera": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "Antarctica/South_Pole": [
+      "2025-12-31T23:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2026-12-31T23:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2027-12-31T23:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Antarctica/Syowa": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Antarctica/Troll": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Antarctica/Vostok": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Arctic/Longyearbyen": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Asia/Aden": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Almaty": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Amman": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Anadyr": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Asia/Aqtau": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Aqtobe": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Ashgabat": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Ashkhabad": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Atyrau": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Baghdad": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Bahrain": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Baku": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Asia/Bangkok": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Barnaul": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Beirut": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Bishkek": [
+      "2026-01-01T06:00:00Z",
+      "2026-07-01T06:00:00Z",
+      "2027-01-01T06:00:00Z",
+      "2027-07-01T06:00:00Z",
+      "2028-01-01T06:00:00Z",
+      "2028-07-01T06:00:00Z"
+    ],
+    "Asia/Brunei": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Calcutta": [
+      "2026-01-01T06:30:00Z",
+      "2026-07-01T06:30:00Z",
+      "2027-01-01T06:30:00Z",
+      "2027-07-01T06:30:00Z",
+      "2028-01-01T06:30:00Z",
+      "2028-07-01T06:30:00Z"
+    ],
+    "Asia/Chita": [
+      "2026-01-01T03:00:00Z",
+      "2026-07-01T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-07-01T03:00:00Z",
+      "2028-01-01T03:00:00Z",
+      "2028-07-01T03:00:00Z"
+    ],
+    "Asia/Choibalsan": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Chongqing": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Chungking": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Colombo": [
+      "2026-01-01T06:30:00Z",
+      "2026-07-01T06:30:00Z",
+      "2027-01-01T06:30:00Z",
+      "2027-07-01T06:30:00Z",
+      "2028-01-01T06:30:00Z",
+      "2028-07-01T06:30:00Z"
+    ],
+    "Asia/Dacca": [
+      "2026-01-01T06:00:00Z",
+      "2026-07-01T06:00:00Z",
+      "2027-01-01T06:00:00Z",
+      "2027-07-01T06:00:00Z",
+      "2028-01-01T06:00:00Z",
+      "2028-07-01T06:00:00Z"
+    ],
+    "Asia/Damascus": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Dhaka": [
+      "2026-01-01T06:00:00Z",
+      "2026-07-01T06:00:00Z",
+      "2027-01-01T06:00:00Z",
+      "2027-07-01T06:00:00Z",
+      "2028-01-01T06:00:00Z",
+      "2028-07-01T06:00:00Z"
+    ],
+    "Asia/Dili": [
+      "2026-01-01T03:00:00Z",
+      "2026-07-01T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-07-01T03:00:00Z",
+      "2028-01-01T03:00:00Z",
+      "2028-07-01T03:00:00Z"
+    ],
+    "Asia/Dubai": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Asia/Dushanbe": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Famagusta": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Gaza": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Harbin": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Hebron": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Ho_Chi_Minh": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Hong_Kong": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Hovd": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Irkutsk": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Istanbul": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Jakarta": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Jayapura": [
+      "2026-01-01T03:00:00Z",
+      "2026-07-01T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-07-01T03:00:00Z",
+      "2028-01-01T03:00:00Z",
+      "2028-07-01T03:00:00Z"
+    ],
+    "Asia/Jerusalem": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Kabul": [
+      "2026-01-01T07:30:00Z",
+      "2026-07-01T07:30:00Z",
+      "2027-01-01T07:30:00Z",
+      "2027-07-01T07:30:00Z",
+      "2028-01-01T07:30:00Z",
+      "2028-07-01T07:30:00Z"
+    ],
+    "Asia/Kamchatka": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Asia/Karachi": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Kashgar": [
+      "2026-01-01T06:00:00Z",
+      "2026-07-01T06:00:00Z",
+      "2027-01-01T06:00:00Z",
+      "2027-07-01T06:00:00Z",
+      "2028-01-01T06:00:00Z",
+      "2028-07-01T06:00:00Z"
+    ],
+    "Asia/Kathmandu": [
+      "2026-01-01T06:15:00Z",
+      "2026-07-01T06:15:00Z",
+      "2027-01-01T06:15:00Z",
+      "2027-07-01T06:15:00Z",
+      "2028-01-01T06:15:00Z",
+      "2028-07-01T06:15:00Z"
+    ],
+    "Asia/Katmandu": [
+      "2026-01-01T06:15:00Z",
+      "2026-07-01T06:15:00Z",
+      "2027-01-01T06:15:00Z",
+      "2027-07-01T06:15:00Z",
+      "2028-01-01T06:15:00Z",
+      "2028-07-01T06:15:00Z"
+    ],
+    "Asia/Khandyga": [
+      "2026-01-01T03:00:00Z",
+      "2026-07-01T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-07-01T03:00:00Z",
+      "2028-01-01T03:00:00Z",
+      "2028-07-01T03:00:00Z"
+    ],
+    "Asia/Kolkata": [
+      "2026-01-01T06:30:00Z",
+      "2026-07-01T06:30:00Z",
+      "2027-01-01T06:30:00Z",
+      "2027-07-01T06:30:00Z",
+      "2028-01-01T06:30:00Z",
+      "2028-07-01T06:30:00Z"
+    ],
+    "Asia/Krasnoyarsk": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Kuala_Lumpur": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Kuching": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Kuwait": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Macao": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Macau": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Magadan": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Asia/Makassar": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Manila": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Muscat": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Asia/Nicosia": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Novokuznetsk": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Novosibirsk": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Omsk": [
+      "2026-01-01T06:00:00Z",
+      "2026-07-01T06:00:00Z",
+      "2027-01-01T06:00:00Z",
+      "2027-07-01T06:00:00Z",
+      "2028-01-01T06:00:00Z",
+      "2028-07-01T06:00:00Z"
+    ],
+    "Asia/Oral": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Phnom_Penh": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Pontianak": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Pyongyang": [
+      "2026-01-01T03:00:00Z",
+      "2026-07-01T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-07-01T03:00:00Z",
+      "2028-01-01T03:00:00Z",
+      "2028-07-01T03:00:00Z"
+    ],
+    "Asia/Qatar": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Qostanay": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Qyzylorda": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Rangoon": [
+      "2026-01-01T05:30:00Z",
+      "2026-07-01T05:30:00Z",
+      "2027-01-01T05:30:00Z",
+      "2027-07-01T05:30:00Z",
+      "2028-01-01T05:30:00Z",
+      "2028-07-01T05:30:00Z"
+    ],
+    "Asia/Riyadh": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Saigon": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Sakhalin": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Asia/Samarkand": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Seoul": [
+      "2026-01-01T03:00:00Z",
+      "2026-07-01T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-07-01T03:00:00Z",
+      "2028-01-01T03:00:00Z",
+      "2028-07-01T03:00:00Z"
+    ],
+    "Asia/Shanghai": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Singapore": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Srednekolymsk": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Asia/Taipei": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Tashkent": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Tbilisi": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Asia/Tehran": [
+      "2026-01-01T08:30:00Z",
+      "2026-07-01T08:30:00Z",
+      "2027-01-01T08:30:00Z",
+      "2027-07-01T08:30:00Z",
+      "2028-01-01T08:30:00Z",
+      "2028-07-01T08:30:00Z"
+    ],
+    "Asia/Tel_Aviv": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Asia/Thimbu": [
+      "2026-01-01T06:00:00Z",
+      "2026-07-01T06:00:00Z",
+      "2027-01-01T06:00:00Z",
+      "2027-07-01T06:00:00Z",
+      "2028-01-01T06:00:00Z",
+      "2028-07-01T06:00:00Z"
+    ],
+    "Asia/Thimphu": [
+      "2026-01-01T06:00:00Z",
+      "2026-07-01T06:00:00Z",
+      "2027-01-01T06:00:00Z",
+      "2027-07-01T06:00:00Z",
+      "2028-01-01T06:00:00Z",
+      "2028-07-01T06:00:00Z"
+    ],
+    "Asia/Tokyo": [
+      "2026-01-01T03:00:00Z",
+      "2026-07-01T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-07-01T03:00:00Z",
+      "2028-01-01T03:00:00Z",
+      "2028-07-01T03:00:00Z"
+    ],
+    "Asia/Tomsk": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Ujung_Pandang": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Ulaanbaatar": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Ulan_Bator": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Asia/Urumqi": [
+      "2026-01-01T06:00:00Z",
+      "2026-07-01T06:00:00Z",
+      "2027-01-01T06:00:00Z",
+      "2027-07-01T06:00:00Z",
+      "2028-01-01T06:00:00Z",
+      "2028-07-01T06:00:00Z"
+    ],
+    "Asia/Ust-Nera": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Asia/Vientiane": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Asia/Vladivostok": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Asia/Yakutsk": [
+      "2026-01-01T03:00:00Z",
+      "2026-07-01T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-07-01T03:00:00Z",
+      "2028-01-01T03:00:00Z",
+      "2028-07-01T03:00:00Z"
+    ],
+    "Asia/Yangon": [
+      "2026-01-01T05:30:00Z",
+      "2026-07-01T05:30:00Z",
+      "2027-01-01T05:30:00Z",
+      "2027-07-01T05:30:00Z",
+      "2028-01-01T05:30:00Z",
+      "2028-07-01T05:30:00Z"
+    ],
+    "Asia/Yekaterinburg": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Asia/Yerevan": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Atlantic/Azores": [
+      "2026-01-01T13:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T13:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T13:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Atlantic/Bermuda": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "Atlantic/Canary": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Atlantic/Cape_Verde": [
+      "2026-01-01T13:00:00Z",
+      "2026-07-01T13:00:00Z",
+      "2027-01-01T13:00:00Z",
+      "2027-07-01T13:00:00Z",
+      "2028-01-01T13:00:00Z",
+      "2028-07-01T13:00:00Z"
+    ],
+    "Atlantic/Faeroe": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Atlantic/Faroe": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Atlantic/Jan_Mayen": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Atlantic/Madeira": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Atlantic/Reykjavik": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Atlantic/South_Georgia": [
+      "2026-01-01T14:00:00Z",
+      "2026-07-01T14:00:00Z",
+      "2027-01-01T14:00:00Z",
+      "2027-07-01T14:00:00Z",
+      "2028-01-01T14:00:00Z",
+      "2028-07-01T14:00:00Z"
+    ],
+    "Atlantic/St_Helena": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Atlantic/Stanley": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "Australia/ACT": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/Adelaide": [
+      "2026-01-01T01:30:00Z",
+      "2026-07-01T02:30:00Z",
+      "2027-01-01T01:30:00Z",
+      "2027-07-01T02:30:00Z",
+      "2028-01-01T01:30:00Z",
+      "2028-07-01T02:30:00Z"
+    ],
+    "Australia/Brisbane": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/Broken_Hill": [
+      "2026-01-01T01:30:00Z",
+      "2026-07-01T02:30:00Z",
+      "2027-01-01T01:30:00Z",
+      "2027-07-01T02:30:00Z",
+      "2028-01-01T01:30:00Z",
+      "2028-07-01T02:30:00Z"
+    ],
+    "Australia/Canberra": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/Currie": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/Darwin": [
+      "2026-01-01T02:30:00Z",
+      "2026-07-01T02:30:00Z",
+      "2027-01-01T02:30:00Z",
+      "2027-07-01T02:30:00Z",
+      "2028-01-01T02:30:00Z",
+      "2028-07-01T02:30:00Z"
+    ],
+    "Australia/Eucla": [
+      "2026-01-01T03:15:00Z",
+      "2026-07-01T03:15:00Z",
+      "2027-01-01T03:15:00Z",
+      "2027-07-01T03:15:00Z",
+      "2028-01-01T03:15:00Z",
+      "2028-07-01T03:15:00Z"
+    ],
+    "Australia/Hobart": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/LHI": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:30:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:30:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:30:00Z"
+    ],
+    "Australia/Lindeman": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/Lord_Howe": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:30:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:30:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:30:00Z"
+    ],
+    "Australia/Melbourne": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/NSW": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/North": [
+      "2026-01-01T02:30:00Z",
+      "2026-07-01T02:30:00Z",
+      "2027-01-01T02:30:00Z",
+      "2027-07-01T02:30:00Z",
+      "2028-01-01T02:30:00Z",
+      "2028-07-01T02:30:00Z"
+    ],
+    "Australia/Perth": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Australia/Queensland": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/South": [
+      "2026-01-01T01:30:00Z",
+      "2026-07-01T02:30:00Z",
+      "2027-01-01T01:30:00Z",
+      "2027-07-01T02:30:00Z",
+      "2028-01-01T01:30:00Z",
+      "2028-07-01T02:30:00Z"
+    ],
+    "Australia/Sydney": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/Tasmania": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/Victoria": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Australia/West": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Australia/Yancowinna": [
+      "2026-01-01T01:30:00Z",
+      "2026-07-01T02:30:00Z",
+      "2027-01-01T01:30:00Z",
+      "2027-07-01T02:30:00Z",
+      "2028-01-01T01:30:00Z",
+      "2028-07-01T02:30:00Z"
+    ],
+    "Brazil/Acre": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "Brazil/DeNoronha": [
+      "2026-01-01T14:00:00Z",
+      "2026-07-01T14:00:00Z",
+      "2027-01-01T14:00:00Z",
+      "2027-07-01T14:00:00Z",
+      "2028-01-01T14:00:00Z",
+      "2028-07-01T14:00:00Z"
+    ],
+    "Brazil/East": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "Brazil/West": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "Canada/Atlantic": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "Canada/Central": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "Canada/Eastern": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "Canada/Mountain": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "Canada/Newfoundland": [
+      "2026-01-01T15:30:00Z",
+      "2026-07-01T14:30:00Z",
+      "2027-01-01T15:30:00Z",
+      "2027-07-01T14:30:00Z",
+      "2028-01-01T15:30:00Z",
+      "2028-07-01T14:30:00Z"
+    ],
+    "Canada/Pacific": [
+      "2026-01-01T20:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "Canada/Saskatchewan": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "Canada/Yukon": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "Chile/Continental": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "Chile/EasterIsland": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "Etc/GMT": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Etc/GMT+0": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Etc/GMT+1": [
+      "2026-01-01T13:00:00Z",
+      "2026-07-01T13:00:00Z",
+      "2027-01-01T13:00:00Z",
+      "2027-07-01T13:00:00Z",
+      "2028-01-01T13:00:00Z",
+      "2028-07-01T13:00:00Z"
+    ],
+    "Etc/GMT+10": [
+      "2026-01-01T22:00:00Z",
+      "2026-07-01T22:00:00Z",
+      "2027-01-01T22:00:00Z",
+      "2027-07-01T22:00:00Z",
+      "2028-01-01T22:00:00Z",
+      "2028-07-01T22:00:00Z"
+    ],
+    "Etc/GMT+11": [
+      "2026-01-01T23:00:00Z",
+      "2026-07-01T23:00:00Z",
+      "2027-01-01T23:00:00Z",
+      "2027-07-01T23:00:00Z",
+      "2028-01-01T23:00:00Z",
+      "2028-07-01T23:00:00Z"
+    ],
+    "Etc/GMT+12": [
+      "2026-01-02T00:00:00Z",
+      "2026-07-02T00:00:00Z",
+      "2027-01-02T00:00:00Z",
+      "2027-07-02T00:00:00Z",
+      "2028-01-02T00:00:00Z",
+      "2028-07-02T00:00:00Z"
+    ],
+    "Etc/GMT+2": [
+      "2026-01-01T14:00:00Z",
+      "2026-07-01T14:00:00Z",
+      "2027-01-01T14:00:00Z",
+      "2027-07-01T14:00:00Z",
+      "2028-01-01T14:00:00Z",
+      "2028-07-01T14:00:00Z"
+    ],
+    "Etc/GMT+3": [
+      "2026-01-01T15:00:00Z",
+      "2026-07-01T15:00:00Z",
+      "2027-01-01T15:00:00Z",
+      "2027-07-01T15:00:00Z",
+      "2028-01-01T15:00:00Z",
+      "2028-07-01T15:00:00Z"
+    ],
+    "Etc/GMT+4": [
+      "2026-01-01T16:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T16:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T16:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "Etc/GMT+5": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "Etc/GMT+6": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "Etc/GMT+7": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "Etc/GMT+8": [
+      "2026-01-01T20:00:00Z",
+      "2026-07-01T20:00:00Z",
+      "2027-01-01T20:00:00Z",
+      "2027-07-01T20:00:00Z",
+      "2028-01-01T20:00:00Z",
+      "2028-07-01T20:00:00Z"
+    ],
+    "Etc/GMT+9": [
+      "2026-01-01T21:00:00Z",
+      "2026-07-01T21:00:00Z",
+      "2027-01-01T21:00:00Z",
+      "2027-07-01T21:00:00Z",
+      "2028-01-01T21:00:00Z",
+      "2028-07-01T21:00:00Z"
+    ],
+    "Etc/GMT-0": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Etc/GMT-1": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Etc/GMT-10": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Etc/GMT-11": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Etc/GMT-12": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Etc/GMT-13": [
+      "2025-12-31T23:00:00Z",
+      "2026-06-30T23:00:00Z",
+      "2026-12-31T23:00:00Z",
+      "2027-06-30T23:00:00Z",
+      "2027-12-31T23:00:00Z",
+      "2028-06-30T23:00:00Z"
+    ],
+    "Etc/GMT-14": [
+      "2025-12-31T22:00:00Z",
+      "2026-06-30T22:00:00Z",
+      "2026-12-31T22:00:00Z",
+      "2027-06-30T22:00:00Z",
+      "2027-12-31T22:00:00Z",
+      "2028-06-30T22:00:00Z"
+    ],
+    "Etc/GMT-2": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Etc/GMT-3": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Etc/GMT-4": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Etc/GMT-5": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Etc/GMT-6": [
+      "2026-01-01T06:00:00Z",
+      "2026-07-01T06:00:00Z",
+      "2027-01-01T06:00:00Z",
+      "2027-07-01T06:00:00Z",
+      "2028-01-01T06:00:00Z",
+      "2028-07-01T06:00:00Z"
+    ],
+    "Etc/GMT-7": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Etc/GMT-8": [
+      "2026-01-01T04:00:00Z",
+      "2026-07-01T04:00:00Z",
+      "2027-01-01T04:00:00Z",
+      "2027-07-01T04:00:00Z",
+      "2028-01-01T04:00:00Z",
+      "2028-07-01T04:00:00Z"
+    ],
+    "Etc/GMT-9": [
+      "2026-01-01T03:00:00Z",
+      "2026-07-01T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-07-01T03:00:00Z",
+      "2028-01-01T03:00:00Z",
+      "2028-07-01T03:00:00Z"
+    ],
+    "Etc/GMT0": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Etc/Greenwich": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Etc/UCT": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Etc/UTC": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Etc/Universal": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Etc/Zulu": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T12:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T12:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T12:00:00Z"
+    ],
+    "Europe/Amsterdam": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Andorra": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Astrakhan": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Europe/Athens": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Belfast": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Europe/Belgrade": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Berlin": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Bratislava": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Brussels": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Bucharest": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Budapest": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Busingen": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Chisinau": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Copenhagen": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Dublin": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Europe/Gibraltar": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Guernsey": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Europe/Helsinki": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Isle_of_Man": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Europe/Istanbul": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Jersey": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Europe/Kaliningrad": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Kiev": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Kirov": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Kyiv": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Lisbon": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Europe/Ljubljana": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/London": [
+      "2026-01-01T12:00:00Z",
+      "2026-07-01T11:00:00Z",
+      "2027-01-01T12:00:00Z",
+      "2027-07-01T11:00:00Z",
+      "2028-01-01T12:00:00Z",
+      "2028-07-01T11:00:00Z"
+    ],
+    "Europe/Luxembourg": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Madrid": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Malta": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Mariehamn": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Minsk": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Monaco": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Moscow": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Nicosia": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Oslo": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Paris": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Podgorica": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Prague": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Riga": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Rome": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Samara": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Europe/San_Marino": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Sarajevo": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Saratov": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Europe/Simferopol": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Skopje": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Sofia": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Stockholm": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Tallinn": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Tirane": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Tiraspol": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Ulyanovsk": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Europe/Uzhgorod": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Vaduz": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Vatican": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Vienna": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Vilnius": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Volgograd": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Warsaw": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Zagreb": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Europe/Zaporozhye": [
+      "2026-01-01T10:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T10:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T10:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Europe/Zurich": [
+      "2026-01-01T11:00:00Z",
+      "2026-07-01T10:00:00Z",
+      "2027-01-01T11:00:00Z",
+      "2027-07-01T10:00:00Z",
+      "2028-01-01T11:00:00Z",
+      "2028-07-01T10:00:00Z"
+    ],
+    "Indian/Antananarivo": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Indian/Chagos": [
+      "2026-01-01T06:00:00Z",
+      "2026-07-01T06:00:00Z",
+      "2027-01-01T06:00:00Z",
+      "2027-07-01T06:00:00Z",
+      "2028-01-01T06:00:00Z",
+      "2028-07-01T06:00:00Z"
+    ],
+    "Indian/Christmas": [
+      "2026-01-01T05:00:00Z",
+      "2026-07-01T05:00:00Z",
+      "2027-01-01T05:00:00Z",
+      "2027-07-01T05:00:00Z",
+      "2028-01-01T05:00:00Z",
+      "2028-07-01T05:00:00Z"
+    ],
+    "Indian/Cocos": [
+      "2026-01-01T05:30:00Z",
+      "2026-07-01T05:30:00Z",
+      "2027-01-01T05:30:00Z",
+      "2027-07-01T05:30:00Z",
+      "2028-01-01T05:30:00Z",
+      "2028-07-01T05:30:00Z"
+    ],
+    "Indian/Comoro": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Indian/Kerguelen": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Indian/Mahe": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Indian/Maldives": [
+      "2026-01-01T07:00:00Z",
+      "2026-07-01T07:00:00Z",
+      "2027-01-01T07:00:00Z",
+      "2027-07-01T07:00:00Z",
+      "2028-01-01T07:00:00Z",
+      "2028-07-01T07:00:00Z"
+    ],
+    "Indian/Mauritius": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Indian/Mayotte": [
+      "2026-01-01T09:00:00Z",
+      "2026-07-01T09:00:00Z",
+      "2027-01-01T09:00:00Z",
+      "2027-07-01T09:00:00Z",
+      "2028-01-01T09:00:00Z",
+      "2028-07-01T09:00:00Z"
+    ],
+    "Indian/Reunion": [
+      "2026-01-01T08:00:00Z",
+      "2026-07-01T08:00:00Z",
+      "2027-01-01T08:00:00Z",
+      "2027-07-01T08:00:00Z",
+      "2028-01-01T08:00:00Z",
+      "2028-07-01T08:00:00Z"
+    ],
+    "Mexico/BajaNorte": [
+      "2026-01-01T20:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T20:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T20:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "Mexico/BajaSur": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "Mexico/General": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "Pacific/Apia": [
+      "2025-12-31T23:00:00Z",
+      "2026-06-30T23:00:00Z",
+      "2026-12-31T23:00:00Z",
+      "2027-06-30T23:00:00Z",
+      "2027-12-31T23:00:00Z",
+      "2028-06-30T23:00:00Z"
+    ],
+    "Pacific/Auckland": [
+      "2025-12-31T23:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2026-12-31T23:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2027-12-31T23:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Pacific/Bougainville": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Pacific/Chatham": [
+      "2025-12-31T22:15:00Z",
+      "2026-06-30T23:15:00Z",
+      "2026-12-31T22:15:00Z",
+      "2027-06-30T23:15:00Z",
+      "2027-12-31T22:15:00Z",
+      "2028-06-30T23:15:00Z"
+    ],
+    "Pacific/Chuuk": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Pacific/Easter": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "Pacific/Efate": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Pacific/Enderbury": [
+      "2025-12-31T23:00:00Z",
+      "2026-06-30T23:00:00Z",
+      "2026-12-31T23:00:00Z",
+      "2027-06-30T23:00:00Z",
+      "2027-12-31T23:00:00Z",
+      "2028-06-30T23:00:00Z"
+    ],
+    "Pacific/Fakaofo": [
+      "2025-12-31T23:00:00Z",
+      "2026-06-30T23:00:00Z",
+      "2026-12-31T23:00:00Z",
+      "2027-06-30T23:00:00Z",
+      "2027-12-31T23:00:00Z",
+      "2028-06-30T23:00:00Z"
+    ],
+    "Pacific/Fiji": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Pacific/Funafuti": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Pacific/Galapagos": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "Pacific/Gambier": [
+      "2026-01-01T21:00:00Z",
+      "2026-07-01T21:00:00Z",
+      "2027-01-01T21:00:00Z",
+      "2027-07-01T21:00:00Z",
+      "2028-01-01T21:00:00Z",
+      "2028-07-01T21:00:00Z"
+    ],
+    "Pacific/Guadalcanal": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Pacific/Guam": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Pacific/Honolulu": [
+      "2026-01-01T22:00:00Z",
+      "2026-07-01T22:00:00Z",
+      "2027-01-01T22:00:00Z",
+      "2027-07-01T22:00:00Z",
+      "2028-01-01T22:00:00Z",
+      "2028-07-01T22:00:00Z"
+    ],
+    "Pacific/Johnston": [
+      "2026-01-01T22:00:00Z",
+      "2026-07-01T22:00:00Z",
+      "2027-01-01T22:00:00Z",
+      "2027-07-01T22:00:00Z",
+      "2028-01-01T22:00:00Z",
+      "2028-07-01T22:00:00Z"
+    ],
+    "Pacific/Kanton": [
+      "2025-12-31T23:00:00Z",
+      "2026-06-30T23:00:00Z",
+      "2026-12-31T23:00:00Z",
+      "2027-06-30T23:00:00Z",
+      "2027-12-31T23:00:00Z",
+      "2028-06-30T23:00:00Z"
+    ],
+    "Pacific/Kiritimati": [
+      "2025-12-31T22:00:00Z",
+      "2026-06-30T22:00:00Z",
+      "2026-12-31T22:00:00Z",
+      "2027-06-30T22:00:00Z",
+      "2027-12-31T22:00:00Z",
+      "2028-06-30T22:00:00Z"
+    ],
+    "Pacific/Kosrae": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Pacific/Kwajalein": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Pacific/Majuro": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Pacific/Marquesas": [
+      "2026-01-01T21:30:00Z",
+      "2026-07-01T21:30:00Z",
+      "2027-01-01T21:30:00Z",
+      "2027-07-01T21:30:00Z",
+      "2028-01-01T21:30:00Z",
+      "2028-07-01T21:30:00Z"
+    ],
+    "Pacific/Midway": [
+      "2026-01-01T23:00:00Z",
+      "2026-07-01T23:00:00Z",
+      "2027-01-01T23:00:00Z",
+      "2027-07-01T23:00:00Z",
+      "2028-01-01T23:00:00Z",
+      "2028-07-01T23:00:00Z"
+    ],
+    "Pacific/Nauru": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Pacific/Niue": [
+      "2026-01-01T23:00:00Z",
+      "2026-07-01T23:00:00Z",
+      "2027-01-01T23:00:00Z",
+      "2027-07-01T23:00:00Z",
+      "2028-01-01T23:00:00Z",
+      "2028-07-01T23:00:00Z"
+    ],
+    "Pacific/Norfolk": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Pacific/Noumea": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Pacific/Pago_Pago": [
+      "2026-01-01T23:00:00Z",
+      "2026-07-01T23:00:00Z",
+      "2027-01-01T23:00:00Z",
+      "2027-07-01T23:00:00Z",
+      "2028-01-01T23:00:00Z",
+      "2028-07-01T23:00:00Z"
+    ],
+    "Pacific/Palau": [
+      "2026-01-01T03:00:00Z",
+      "2026-07-01T03:00:00Z",
+      "2027-01-01T03:00:00Z",
+      "2027-07-01T03:00:00Z",
+      "2028-01-01T03:00:00Z",
+      "2028-07-01T03:00:00Z"
+    ],
+    "Pacific/Pitcairn": [
+      "2026-01-01T20:00:00Z",
+      "2026-07-01T20:00:00Z",
+      "2027-01-01T20:00:00Z",
+      "2027-07-01T20:00:00Z",
+      "2028-01-01T20:00:00Z",
+      "2028-07-01T20:00:00Z"
+    ],
+    "Pacific/Pohnpei": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Pacific/Ponape": [
+      "2026-01-01T01:00:00Z",
+      "2026-07-01T01:00:00Z",
+      "2027-01-01T01:00:00Z",
+      "2027-07-01T01:00:00Z",
+      "2028-01-01T01:00:00Z",
+      "2028-07-01T01:00:00Z"
+    ],
+    "Pacific/Port_Moresby": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Pacific/Rarotonga": [
+      "2026-01-01T22:00:00Z",
+      "2026-07-01T22:00:00Z",
+      "2027-01-01T22:00:00Z",
+      "2027-07-01T22:00:00Z",
+      "2028-01-01T22:00:00Z",
+      "2028-07-01T22:00:00Z"
+    ],
+    "Pacific/Saipan": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Pacific/Samoa": [
+      "2026-01-01T23:00:00Z",
+      "2026-07-01T23:00:00Z",
+      "2027-01-01T23:00:00Z",
+      "2027-07-01T23:00:00Z",
+      "2028-01-01T23:00:00Z",
+      "2028-07-01T23:00:00Z"
+    ],
+    "Pacific/Tahiti": [
+      "2026-01-01T22:00:00Z",
+      "2026-07-01T22:00:00Z",
+      "2027-01-01T22:00:00Z",
+      "2027-07-01T22:00:00Z",
+      "2028-01-01T22:00:00Z",
+      "2028-07-01T22:00:00Z"
+    ],
+    "Pacific/Tarawa": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Pacific/Tongatapu": [
+      "2025-12-31T23:00:00Z",
+      "2026-06-30T23:00:00Z",
+      "2026-12-31T23:00:00Z",
+      "2027-06-30T23:00:00Z",
+      "2027-12-31T23:00:00Z",
+      "2028-06-30T23:00:00Z"
+    ],
+    "Pacific/Truk": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "Pacific/Wake": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Pacific/Wallis": [
+      "2026-01-01T00:00:00Z",
+      "2026-07-01T00:00:00Z",
+      "2027-01-01T00:00:00Z",
+      "2027-07-01T00:00:00Z",
+      "2028-01-01T00:00:00Z",
+      "2028-07-01T00:00:00Z"
+    ],
+    "Pacific/Yap": [
+      "2026-01-01T02:00:00Z",
+      "2026-07-01T02:00:00Z",
+      "2027-01-01T02:00:00Z",
+      "2027-07-01T02:00:00Z",
+      "2028-01-01T02:00:00Z",
+      "2028-07-01T02:00:00Z"
+    ],
+    "US/Alaska": [
+      "2026-01-01T21:00:00Z",
+      "2026-07-01T20:00:00Z",
+      "2027-01-01T21:00:00Z",
+      "2027-07-01T20:00:00Z",
+      "2028-01-01T21:00:00Z",
+      "2028-07-01T20:00:00Z"
+    ],
+    "US/Aleutian": [
+      "2026-01-01T22:00:00Z",
+      "2026-07-01T21:00:00Z",
+      "2027-01-01T22:00:00Z",
+      "2027-07-01T21:00:00Z",
+      "2028-01-01T22:00:00Z",
+      "2028-07-01T21:00:00Z"
+    ],
+    "US/Arizona": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "US/Central": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "US/East-Indiana": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "US/Eastern": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "US/Hawaii": [
+      "2026-01-01T22:00:00Z",
+      "2026-07-01T22:00:00Z",
+      "2027-01-01T22:00:00Z",
+      "2027-07-01T22:00:00Z",
+      "2028-01-01T22:00:00Z",
+      "2028-07-01T22:00:00Z"
+    ],
+    "US/Indiana-Starke": [
+      "2026-01-01T18:00:00Z",
+      "2026-07-01T17:00:00Z",
+      "2027-01-01T18:00:00Z",
+      "2027-07-01T17:00:00Z",
+      "2028-01-01T18:00:00Z",
+      "2028-07-01T17:00:00Z"
+    ],
+    "US/Michigan": [
+      "2026-01-01T17:00:00Z",
+      "2026-07-01T16:00:00Z",
+      "2027-01-01T17:00:00Z",
+      "2027-07-01T16:00:00Z",
+      "2028-01-01T17:00:00Z",
+      "2028-07-01T16:00:00Z"
+    ],
+    "US/Mountain": [
+      "2026-01-01T19:00:00Z",
+      "2026-07-01T18:00:00Z",
+      "2027-01-01T19:00:00Z",
+      "2027-07-01T18:00:00Z",
+      "2028-01-01T19:00:00Z",
+      "2028-07-01T18:00:00Z"
+    ],
+    "US/Pacific": [
+      "2026-01-01T20:00:00Z",
+      "2026-07-01T19:00:00Z",
+      "2027-01-01T20:00:00Z",
+      "2027-07-01T19:00:00Z",
+      "2028-01-01T20:00:00Z",
+      "2028-07-01T19:00:00Z"
+    ],
+    "US/Samoa": [
+      "2026-01-01T23:00:00Z",
+      "2026-07-01T23:00:00Z",
+      "2027-01-01T23:00:00Z",
+      "2027-07-01T23:00:00Z",
+      "2028-01-01T23:00:00Z",
+      "2028-07-01T23:00:00Z"
+    ]
+  }
+}

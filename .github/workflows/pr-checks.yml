@@ -133,6 +133,12 @@ jobs:
               - '.github/workflows/pr-checks.yml'
             wasm-runtime:
               - 'jl4-mlir/runtime/**'
+              # runtime/datetime-reader.test.mjs reads this file, which is the
+              # interpreter's reader's answers; a change to that reader
+              # (readDatetimeText, readDatetime) in jl4-core alone leaves the
+              # file and the JS reader stale, and ran no node test before.
+              - 'jl4-mlir/test/fixtures/datetime-reader.expected.json'
+              - 'jl4-core/src/L4/EvaluateLazy/Machine.hs'
             # specs/** must trigger doc checks too: a spec-only PR that skips
             # both this filter and 'haskell' never runs test-docs.sh or
             # prettier, so a broken link or unformatted file merges silently.
@@ -2385,7 +2391,7 @@ jobs:
         run: |
           set -e
           fail=0
-          for f in test datetime-probe list-probe either-probe implies-probe deontic-sale deontic-seatbelt deontic-breach; do
+          for f in test datetime-probe datetime-input datetime-input-none datetime-input-chicago datetime-input-sgt list-probe either-probe implies-probe deontic-sale deontic-seatbelt deontic-breach; do
             p="jl4-mlir/test/fixtures/$f.l4"
             if [ ! -s "$p" ]; then echo "MISSING/EMPTY fixture: $p" >&2; fail=1; fi
           done
@@ -2394,6 +2400,20 @@ jobs:
           # fix could silently regress.
           if [ ! -s "jl4-mlir/test/fixtures/datetime-probe.cases.json" ]; then
             echo "MISSING/EMPTY cases sidecar: jl4-mlir/test/fixtures/datetime-probe.cases.json" >&2; fail=1
+          fi
+          # datetime-input*.cases.json guard the DATETIME input and TODATETIME
+          # reader of the compiled backend (card Z1b): before it, every DATETIME
+          # input was read as 1970-01-01T00:00:00Z, and TODATETIME ignored the
+          # document's zone. Without the sidecars the harness generates one
+          # case per function and compares nothing worth comparing.
+          for f in datetime-input datetime-input-none datetime-input-chicago datetime-input-sgt; do
+            p="jl4-mlir/test/fixtures/$f.cases.json"
+            if [ ! -s "$p" ]; then echo "MISSING/EMPTY cases sidecar: $p" >&2; fail=1; fi
+          done
+          # The interpreter's answers the runtime's reader is tested against
+          # (runtime/datetime-reader.test.mjs).
+          if [ ! -s "jl4-mlir/test/fixtures/datetime-reader.expected.json" ]; then
+            echo "MISSING/EMPTY: jl4-mlir/test/fixtures/datetime-reader.expected.json" >&2; fail=1
           fi
           # list-probe.cases.json guards the lambda-lifted-local-helper symbol
           # collision: every arity-2 `go` in the prelude (sum, product, count,
@@ -2551,6 +2571,10 @@ jobs:
             --out jl4-mlir/parity-report \
             jl4-mlir/test/fixtures/test.l4 \
             jl4-mlir/test/fixtures/datetime-probe.l4 \
+            jl4-mlir/test/fixtures/datetime-input.l4 \
+            jl4-mlir/test/fixtures/datetime-input-none.l4 \
+            jl4-mlir/test/fixtures/datetime-input-chicago.l4 \
+            jl4-mlir/test/fixtures/datetime-input-sgt.l4 \
             jl4-mlir/test/fixtures/list-probe.l4 \
             jl4-mlir/test/fixtures/either-probe.l4 \
             jl4-mlir/test/fixtures/implies-probe.l4 \

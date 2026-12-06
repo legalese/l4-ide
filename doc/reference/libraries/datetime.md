@@ -48,6 +48,8 @@ The text fixes the instant, and the DATETIME gets a zone: the one the text names
 Use `TODATETIME` when the rule has an answer for text that does not read, and `DATETIME_FROM_TEXT` when it has none and the caller should be told why.
 `jl4-service` converts a DATETIME input with it (decided by Claude 2026-12-05, pending Meng's review).
 It is read when the rule uses the value, as any value is.
+The WASM backend, `jl4-mlir`, reads the same text in the zone of the document, and refuses some forms the interpreter reads: a year that is not four digits (the year 0000 is read), a second 60 with `Z`, an offset or `UTC`, more than six digits of fraction, `Factory`, in the eight zones below an offset the interpreter's data give, and, after 2037, a local time in a zone that still changes its clocks where the host's data say it does.
+Its clocks come from the host's `Intl` and the interpreter's from the `tz` package, and on 2026-12-06 the two differ by an hour on some days in eight zones (`Africa/Casablanca`, `Africa/El_Aaiun` and six Canadian names): see its [README](../../../jl4-mlir/README.md#datetime-inputs-and-text).
 
 | The text ends in                                                                                  | The instant                            | The zone of the DATETIME       |
 | ------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------ |

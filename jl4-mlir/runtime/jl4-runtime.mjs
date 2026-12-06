@@ -520,14 +520,15 @@ export class MissingInputError extends Error {
  * The HTTP status and body for an evaluation that threw, and whether the
  * worker's wasm state may be inconsistent after it. A missing input gets
  * jl4-service's own 422 body, byte for byte: an 'InterpreterError' under
- * the 'Error' tag, with the report every response states (U7b). A
+ * the 'Error' tag, with the report every response states (U7b); so does a
+ * DATETIME input the reader refuses ('DatetimeInputError', card Z1b). A
  * malformed deontic request is a 400, a function the schema marks
  * "supported": false a 501 ('UnsupportedFunctionError', thrown before
  * anything runs), and a memory cap a 413, each with a plain error body;
  * anything else is a 500. Only the last two are fatal.
  */
 export function evaluationErrorResponse(err) {
-  if (err instanceof MissingInputError) {
+  if (err instanceof MissingInputError || err instanceof DatetimeInputError) {
     return {
       status: 422,
       body: aesonStringify({
@@ -2582,6 +2583,808 @@ function buildConsChain(events, idx, forced, actionForced) {
   };
 }
 
+// ===========================================================================
+// DATETIME text reader (card Z1b, option B, accepted by Meng 2026-12-04).
+//
+// The same table as the interpreter's reader, `readDatetimeText` and
+// `readDatetime` in jl4-core/src/L4/EvaluateLazy/Machine.hs, which TODATETIME,
+// JSONDECODE and jl4-service read a DATETIME from text with. A text is one of
+//
+//   Z, an offset, UTC or GMT straight after the time, or a space and UTC
+//                      the instant the text names, in the document's zone
+//   an offset or Z, then [Zone]
+//                      the instant the text names, in that zone
+//   a time with seconds, a space and a zone name the list has
+//                      that local time in that zone
+//   [Zone] with no offset
+//                      that local time in that zone
+//   no zone, no offset that clock time in the document's zone
+//
+// and where the interpreter refuses a text this refuses it, in the same words,
+// in every zone whose data this host's Intl and the interpreter's agree on (the
+// README names the eight that do not). A local time is turned into an instant by the
+// two-candidate method (the offsets a day before and a day after, each kept
+// where it agrees with itself): it is refused where the zone skips it, has it
+// twice, or has no reliable data for it after 2037 in a zone that still
+// changes its clocks. Decided by Claude 2026-12-05, pending Meng's review.
+//
+// Some forms the interpreter reads are not read here and are refused, for a
+// refusal is never a wrong time: a year that is not four digits, a second 60
+// with Z, an offset or UTC (a leap second), a fraction of a second of more than
+// six digits (a double cannot hold it exactly), and a zone whose name this
+// host's Intl cannot work with.
+// ===========================================================================
+
+// BEGIN GENERATED: the zone names the interpreter's list has (what knownTZ
+// accepts, jl4-core/src/L4/Print.hs), and those of them whose clocks change
+// during 2037 (zoneDataEndsEarly). Regenerate with
+//   cabal exec -- runghc jl4-mlir/scripts/known-zones.hs
+// and a test in jl4-mlir/test/Main.hs fails when this block and the list differ.
+const KNOWN_ZONE_NAMES = [
+  "Africa/Abidjan Africa/Accra Africa/Addis_Ababa Africa/Algiers Africa/Asmara",
+  "Africa/Asmera Africa/Bamako Africa/Bangui Africa/Banjul Africa/Bissau",
+  "Africa/Blantyre Africa/Brazzaville Africa/Bujumbura Africa/Cairo",
+  "Africa/Casablanca Africa/Ceuta Africa/Conakry Africa/Dakar",
+  "Africa/Dar_es_Salaam Africa/Djibouti Africa/Douala Africa/El_Aaiun",
+  "Africa/Freetown Africa/Gaborone Africa/Harare Africa/Johannesburg",
+  "Africa/Juba Africa/Kampala Africa/Khartoum Africa/Kigali Africa/Kinshasa",
+  "Africa/Lagos Africa/Libreville Africa/Lome Africa/Luanda Africa/Lubumbashi",
+  "Africa/Lusaka Africa/Malabo Africa/Maputo Africa/Maseru Africa/Mbabane",
+  "Africa/Mogadishu Africa/Monrovia Africa/Nairobi Africa/Ndjamena",
+  "Africa/Niamey Africa/Nouakchott Africa/Ouagadougou Africa/Porto-Novo",
+  "Africa/Sao_Tome Africa/Timbuktu Africa/Tripoli Africa/Tunis Africa/Windhoek",
+  "America/Adak America/Anchorage America/Anguilla America/Antigua",
+  "America/Araguaina America/Argentina/Buenos_Aires America/Argentina/Catamarca",
+  "America/Argentina/ComodRivadavia America/Argentina/Cordoba",
+  "America/Argentina/Jujuy America/Argentina/La_Rioja America/Argentina/Mendoza",
+  "America/Argentina/Rio_Gallegos America/Argentina/Salta",
+  "America/Argentina/San_Juan America/Argentina/San_Luis",
+  "America/Argentina/Tucuman America/Argentina/Ushuaia America/Aruba",
+  "America/Asuncion America/Atikokan America/Atka America/Bahia",
+  "America/Bahia_Banderas America/Barbados America/Belem America/Belize",
+  "America/Blanc-Sablon America/Boa_Vista America/Bogota America/Boise",
+  "America/Buenos_Aires America/Cambridge_Bay America/Campo_Grande",
+  "America/Cancun America/Caracas America/Catamarca America/Cayenne",
+  "America/Cayman America/Chicago America/Chihuahua America/Ciudad_Juarez",
+  "America/Coral_Harbour America/Cordoba America/Costa_Rica America/Coyhaique",
+  "America/Creston America/Cuiaba America/Curacao America/Danmarkshavn",
+  "America/Dawson America/Dawson_Creek America/Denver America/Detroit",
+  "America/Dominica America/Edmonton America/Eirunepe America/El_Salvador",
+  "America/Ensenada America/Fort_Nelson America/Fort_Wayne America/Fortaleza",
+  "America/Glace_Bay America/Godthab America/Goose_Bay America/Grand_Turk",
+  "America/Grenada America/Guadeloupe America/Guatemala America/Guayaquil",
+  "America/Guyana America/Halifax America/Havana America/Hermosillo",
+  "America/Indiana/Indianapolis America/Indiana/Knox America/Indiana/Marengo",
+  "America/Indiana/Petersburg America/Indiana/Tell_City America/Indiana/Vevay",
+  "America/Indiana/Vincennes America/Indiana/Winamac America/Indianapolis",
+  "America/Inuvik America/Iqaluit America/Jamaica America/Jujuy America/Juneau",
+  "America/Kentucky/Louisville America/Kentucky/Monticello America/Knox_IN",
+  "America/Kralendijk America/La_Paz America/Lima America/Los_Angeles",
+  "America/Louisville America/Lower_Princes America/Maceio America/Managua",
+  "America/Manaus America/Marigot America/Martinique America/Matamoros",
+  "America/Mazatlan America/Mendoza America/Menominee America/Merida",
+  "America/Metlakatla America/Mexico_City America/Miquelon America/Moncton",
+  "America/Monterrey America/Montevideo America/Montreal America/Montserrat",
+  "America/Nassau America/New_York America/Nipigon America/Nome America/Noronha",
+  "America/North_Dakota/Beulah America/North_Dakota/Center",
+  "America/North_Dakota/New_Salem America/Nuuk America/Ojinaga America/Panama",
+  "America/Pangnirtung America/Paramaribo America/Phoenix",
+  "America/Port-au-Prince America/Port_of_Spain America/Porto_Acre",
+  "America/Porto_Velho America/Puerto_Rico America/Punta_Arenas",
+  "America/Rainy_River America/Rankin_Inlet America/Recife America/Regina",
+  "America/Resolute America/Rio_Branco America/Rosario America/Santa_Isabel",
+  "America/Santarem America/Santiago America/Santo_Domingo America/Sao_Paulo",
+  "America/Scoresbysund America/Shiprock America/Sitka America/St_Barthelemy",
+  "America/St_Johns America/St_Kitts America/St_Lucia America/St_Thomas",
+  "America/St_Vincent America/Swift_Current America/Tegucigalpa America/Thule",
+  "America/Thunder_Bay America/Tijuana America/Toronto America/Tortola",
+  "America/Vancouver America/Virgin America/Whitehorse America/Winnipeg",
+  "America/Yakutat America/Yellowknife Antarctica/Casey Antarctica/Davis",
+  "Antarctica/DumontDUrville Antarctica/Macquarie Antarctica/Mawson",
+  "Antarctica/McMurdo Antarctica/Palmer Antarctica/Rothera",
+  "Antarctica/South_Pole Antarctica/Syowa Antarctica/Troll Antarctica/Vostok",
+  "Arctic/Longyearbyen Asia/Aden Asia/Almaty Asia/Amman Asia/Anadyr Asia/Aqtau",
+  "Asia/Aqtobe Asia/Ashgabat Asia/Ashkhabad Asia/Atyrau Asia/Baghdad",
+  "Asia/Bahrain Asia/Baku Asia/Bangkok Asia/Barnaul Asia/Beirut Asia/Bishkek",
+  "Asia/Brunei Asia/Calcutta Asia/Chita Asia/Choibalsan Asia/Chongqing",
+  "Asia/Chungking Asia/Colombo Asia/Dacca Asia/Damascus Asia/Dhaka Asia/Dili",
+  "Asia/Dubai Asia/Dushanbe Asia/Famagusta Asia/Gaza Asia/Harbin Asia/Hebron",
+  "Asia/Ho_Chi_Minh Asia/Hong_Kong Asia/Hovd Asia/Irkutsk Asia/Istanbul",
+  "Asia/Jakarta Asia/Jayapura Asia/Jerusalem Asia/Kabul Asia/Kamchatka",
+  "Asia/Karachi Asia/Kashgar Asia/Kathmandu Asia/Katmandu Asia/Khandyga",
+  "Asia/Kolkata Asia/Krasnoyarsk Asia/Kuala_Lumpur Asia/Kuching Asia/Kuwait",
+  "Asia/Macao Asia/Macau Asia/Magadan Asia/Makassar Asia/Manila Asia/Muscat",
+  "Asia/Nicosia Asia/Novokuznetsk Asia/Novosibirsk Asia/Omsk Asia/Oral",
+  "Asia/Phnom_Penh Asia/Pontianak Asia/Pyongyang Asia/Qatar Asia/Qostanay",
+  "Asia/Qyzylorda Asia/Rangoon Asia/Riyadh Asia/Saigon Asia/Sakhalin",
+  "Asia/Samarkand Asia/Seoul Asia/Shanghai Asia/Singapore Asia/Srednekolymsk",
+  "Asia/Taipei Asia/Tashkent Asia/Tbilisi Asia/Tehran Asia/Tel_Aviv Asia/Thimbu",
+  "Asia/Thimphu Asia/Tokyo Asia/Tomsk Asia/Ujung_Pandang Asia/Ulaanbaatar",
+  "Asia/Ulan_Bator Asia/Urumqi Asia/Ust-Nera Asia/Vientiane Asia/Vladivostok",
+  "Asia/Yakutsk Asia/Yangon Asia/Yekaterinburg Asia/Yerevan Atlantic/Azores",
+  "Atlantic/Bermuda Atlantic/Canary Atlantic/Cape_Verde Atlantic/Faeroe",
+  "Atlantic/Faroe Atlantic/Jan_Mayen Atlantic/Madeira Atlantic/Reykjavik",
+  "Atlantic/South_Georgia Atlantic/St_Helena Atlantic/Stanley Australia/ACT",
+  "Australia/Adelaide Australia/Brisbane Australia/Broken_Hill",
+  "Australia/Canberra Australia/Currie Australia/Darwin Australia/Eucla",
+  "Australia/Hobart Australia/LHI Australia/Lindeman Australia/Lord_Howe",
+  "Australia/Melbourne Australia/NSW Australia/North Australia/Perth",
+  "Australia/Queensland Australia/South Australia/Sydney Australia/Tasmania",
+  "Australia/Victoria Australia/West Australia/Yancowinna Brazil/Acre",
+  "Brazil/DeNoronha Brazil/East Brazil/West CET CST6CDT Canada/Atlantic",
+  "Canada/Central Canada/Eastern Canada/Mountain Canada/Newfoundland",
+  "Canada/Pacific Canada/Saskatchewan Canada/Yukon Chile/Continental",
+  "Chile/EasterIsland Cuba EET EST EST5EDT Egypt Eire Etc/GMT Etc/GMT+0",
+  "Etc/GMT+1 Etc/GMT+10 Etc/GMT+11 Etc/GMT+12 Etc/GMT+2 Etc/GMT+3 Etc/GMT+4",
+  "Etc/GMT+5 Etc/GMT+6 Etc/GMT+7 Etc/GMT+8 Etc/GMT+9 Etc/GMT-0 Etc/GMT-1",
+  "Etc/GMT-10 Etc/GMT-11 Etc/GMT-12 Etc/GMT-13 Etc/GMT-14 Etc/GMT-2 Etc/GMT-3",
+  "Etc/GMT-4 Etc/GMT-5 Etc/GMT-6 Etc/GMT-7 Etc/GMT-8 Etc/GMT-9 Etc/GMT0",
+  "Etc/Greenwich Etc/UCT Etc/UTC Etc/Universal Etc/Zulu Europe/Amsterdam",
+  "Europe/Andorra Europe/Astrakhan Europe/Athens Europe/Belfast Europe/Belgrade",
+  "Europe/Berlin Europe/Bratislava Europe/Brussels Europe/Bucharest",
+  "Europe/Budapest Europe/Busingen Europe/Chisinau Europe/Copenhagen",
+  "Europe/Dublin Europe/Gibraltar Europe/Guernsey Europe/Helsinki",
+  "Europe/Isle_of_Man Europe/Istanbul Europe/Jersey Europe/Kaliningrad",
+  "Europe/Kiev Europe/Kirov Europe/Kyiv Europe/Lisbon Europe/Ljubljana",
+  "Europe/London Europe/Luxembourg Europe/Madrid Europe/Malta Europe/Mariehamn",
+  "Europe/Minsk Europe/Monaco Europe/Moscow Europe/Nicosia Europe/Oslo",
+  "Europe/Paris Europe/Podgorica Europe/Prague Europe/Riga Europe/Rome",
+  "Europe/Samara Europe/San_Marino Europe/Sarajevo Europe/Saratov",
+  "Europe/Simferopol Europe/Skopje Europe/Sofia Europe/Stockholm Europe/Tallinn",
+  "Europe/Tirane Europe/Tiraspol Europe/Ulyanovsk Europe/Uzhgorod Europe/Vaduz",
+  "Europe/Vatican Europe/Vienna Europe/Vilnius Europe/Volgograd Europe/Warsaw",
+  "Europe/Zagreb Europe/Zaporozhye Europe/Zurich Factory GB GB-Eire GMT GMT+0",
+  "GMT-0 GMT0 Greenwich HST Hongkong Iceland Indian/Antananarivo Indian/Chagos",
+  "Indian/Christmas Indian/Cocos Indian/Comoro Indian/Kerguelen Indian/Mahe",
+  "Indian/Maldives Indian/Mauritius Indian/Mayotte Indian/Reunion Iran Israel",
+  "Jamaica Japan Kwajalein Libya MET MST MST7MDT Mexico/BajaNorte",
+  "Mexico/BajaSur Mexico/General NZ NZ-CHAT Navajo PRC PST8PDT Pacific/Apia",
+  "Pacific/Auckland Pacific/Bougainville Pacific/Chatham Pacific/Chuuk",
+  "Pacific/Easter Pacific/Efate Pacific/Enderbury Pacific/Fakaofo Pacific/Fiji",
+  "Pacific/Funafuti Pacific/Galapagos Pacific/Gambier Pacific/Guadalcanal",
+  "Pacific/Guam Pacific/Honolulu Pacific/Johnston Pacific/Kanton",
+  "Pacific/Kiritimati Pacific/Kosrae Pacific/Kwajalein Pacific/Majuro",
+  "Pacific/Marquesas Pacific/Midway Pacific/Nauru Pacific/Niue Pacific/Norfolk",
+  "Pacific/Noumea Pacific/Pago_Pago Pacific/Palau Pacific/Pitcairn",
+  "Pacific/Pohnpei Pacific/Ponape Pacific/Port_Moresby Pacific/Rarotonga",
+  "Pacific/Saipan Pacific/Samoa Pacific/Tahiti Pacific/Tarawa Pacific/Tongatapu",
+  "Pacific/Truk Pacific/Wake Pacific/Wallis Pacific/Yap Poland Portugal ROC ROK",
+  "Singapore Turkey UCT US/Alaska US/Aleutian US/Arizona US/Central",
+  "US/East-Indiana US/Eastern US/Hawaii US/Indiana-Starke US/Michigan",
+  "US/Mountain US/Pacific US/Samoa UTC Universal W-SU WET Zulu",
+]
+  .join(" ")
+  .split(" ");
+const ZONE_NAMES_CHANGING_IN_2037 = [
+  "Africa/Cairo Africa/Ceuta America/Adak America/Anchorage America/Atka",
+  "America/Boise America/Cambridge_Bay America/Chicago America/Ciudad_Juarez",
+  "America/Denver America/Detroit America/Ensenada America/Fort_Wayne",
+  "America/Glace_Bay America/Godthab America/Goose_Bay America/Grand_Turk",
+  "America/Halifax America/Havana America/Indiana/Indianapolis",
+  "America/Indiana/Knox America/Indiana/Marengo America/Indiana/Petersburg",
+  "America/Indiana/Tell_City America/Indiana/Vevay America/Indiana/Vincennes",
+  "America/Indiana/Winamac America/Indianapolis America/Iqaluit America/Juneau",
+  "America/Kentucky/Louisville America/Kentucky/Monticello America/Knox_IN",
+  "America/Los_Angeles America/Louisville America/Matamoros America/Menominee",
+  "America/Metlakatla America/Miquelon America/Moncton America/Montreal",
+  "America/Nassau America/New_York America/Nipigon America/Nome",
+  "America/North_Dakota/Beulah America/North_Dakota/Center",
+  "America/North_Dakota/New_Salem America/Nuuk America/Ojinaga",
+  "America/Pangnirtung America/Port-au-Prince America/Rainy_River",
+  "America/Rankin_Inlet America/Resolute America/Santa_Isabel America/Santiago",
+  "America/Scoresbysund America/Shiprock America/Sitka America/St_Johns",
+  "America/Thule America/Thunder_Bay America/Tijuana America/Toronto",
+  "America/Winnipeg America/Yakutat Antarctica/Macquarie Antarctica/McMurdo",
+  "Antarctica/South_Pole Antarctica/Troll Arctic/Longyearbyen Asia/Beirut",
+  "Asia/Famagusta Asia/Gaza Asia/Hebron Asia/Jerusalem Asia/Nicosia",
+  "Asia/Tel_Aviv Atlantic/Azores Atlantic/Bermuda Atlantic/Canary",
+  "Atlantic/Faeroe Atlantic/Faroe Atlantic/Jan_Mayen Atlantic/Madeira",
+  "Australia/ACT Australia/Adelaide Australia/Broken_Hill Australia/Canberra",
+  "Australia/Currie Australia/Hobart Australia/LHI Australia/Lord_Howe",
+  "Australia/Melbourne Australia/NSW Australia/South Australia/Sydney",
+  "Australia/Tasmania Australia/Victoria Australia/Yancowinna CET CST6CDT",
+  "Canada/Atlantic Canada/Central Canada/Eastern Canada/Newfoundland",
+  "Chile/Continental Chile/EasterIsland Cuba EET EST5EDT Egypt Eire",
+  "Europe/Amsterdam Europe/Andorra Europe/Athens Europe/Belfast Europe/Belgrade",
+  "Europe/Berlin Europe/Bratislava Europe/Brussels Europe/Bucharest",
+  "Europe/Budapest Europe/Busingen Europe/Chisinau Europe/Copenhagen",
+  "Europe/Dublin Europe/Gibraltar Europe/Guernsey Europe/Helsinki",
+  "Europe/Isle_of_Man Europe/Jersey Europe/Kiev Europe/Kyiv Europe/Lisbon",
+  "Europe/Ljubljana Europe/London Europe/Luxembourg Europe/Madrid Europe/Malta",
+  "Europe/Mariehamn Europe/Monaco Europe/Nicosia Europe/Oslo Europe/Paris",
+  "Europe/Podgorica Europe/Prague Europe/Riga Europe/Rome Europe/San_Marino",
+  "Europe/Sarajevo Europe/Skopje Europe/Sofia Europe/Stockholm Europe/Tallinn",
+  "Europe/Tirane Europe/Tiraspol Europe/Uzhgorod Europe/Vaduz Europe/Vatican",
+  "Europe/Vienna Europe/Vilnius Europe/Warsaw Europe/Zagreb Europe/Zaporozhye",
+  "Europe/Zurich GB GB-Eire Israel MET MST7MDT Mexico/BajaNorte NZ NZ-CHAT",
+  "Navajo PST8PDT Pacific/Auckland Pacific/Chatham Pacific/Easter",
+  "Pacific/Norfolk Poland Portugal US/Alaska US/Aleutian US/Central",
+  "US/East-Indiana US/Eastern US/Indiana-Starke US/Michigan US/Mountain",
+  "US/Pacific WET",
+]
+  .join(" ")
+  .split(" ");
+// END GENERATED
+
+const KNOWN_ZONES = new Set(KNOWN_ZONE_NAMES);
+// The names, for the generator of the expected answers and the tests.
+export const KNOWN_ZONE_LIST = [...KNOWN_ZONE_NAMES];
+const ZONES_CHANGING_IN_2037 = new Set(ZONE_NAMES_CHANGING_IN_2037);
+
+// POSIX seconds of 2037-01-01T00:00:00Z and of 2038-01-01T00:00:00Z.
+const START_OF_2037 = 2114380800;
+const END_OF_2037 = 2145916800;
+
+// ---- calendar -------------------------------------------------------------
+const isLeapYear = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+const daysInMonth = (y, m) =>
+  m === 2 ? (isLeapYear(y) ? 29 : 28) : [4, 6, 9, 11].includes(m) ? 30 : 31;
+const validYmd = (y, m, d) =>
+  y >= 0 && y <= 9999 && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
+// Days from 1970-01-01 to a proleptic Gregorian date (Hinnant's algorithm).
+function daysFromCivil(y, m, d) {
+  y -= m <= 2 ? 1 : 0;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+const two = (n) => (n < 10 ? "0" : "") + n;
+
+// ---- zone clocks, from the host's Intl ------------------------------------
+const zoneFormatters = new Map();
+function zoneFormatter(zone) {
+  let f = zoneFormatters.get(zone);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hourCycle: "h23",
+      // the era, because before 0001-01-01 local time Intl gives the year of
+      // the era (1 BC is "1"), which the year 0 and below need turned back
+      era: "short",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    });
+    zoneFormatters.set(zone, f);
+  }
+  return f;
+}
+// The offset from UTC, in seconds east, in force in the zone at a POSIX
+// instant (whole seconds).
+function zoneOffsetAt(zone, utcSec) {
+  const t = Math.floor(utcSec);
+  const map = {};
+  let beforeCommonEra = false;
+  for (const p of zoneFormatter(zone).formatToParts(new Date(t * 1000))) {
+    if (p.type === "era") beforeCommonEra = /^B/i.test(p.value);
+    else if (p.type !== "literal") map[p.type] = parseInt(p.value, 10);
+  }
+  // the proleptic year 0 is 1 BC, and -1 is 2 BC
+  const year = beforeCommonEra ? 1 - map.year : map.year;
+  const local =
+    daysFromCivil(year, map.month, map.day) * 86400 +
+    map.hour * 3600 +
+    map.minute * 60 +
+    map.second;
+  return local - t;
+}
+// The instants at which a zone's clock reads a local time (as seconds, with
+// the clock taken for UTC): none where it skips it, two where it has it twice.
+function localCandidates(zone, localSec) {
+  const found = [];
+  for (const probe of [localSec - 86400, localSec + 86400]) {
+    const o = zoneOffsetAt(zone, probe);
+    const u = localSec - o;
+    if (zoneOffsetAt(zone, u) === o && !found.includes(u)) found.push(u);
+  }
+  return found.sort((a, b) => a - b);
+}
+// Whether the data for a zone cannot be relied on after 2037: its clocks change
+// during 2037 (the interpreter's list, generated above), or this host's Intl
+// says they do, sampled a day at a time through 2037 and at its last second.
+const sampledEarly = new Map();
+function zoneEndsEarly(zone) {
+  if (ZONES_CHANGING_IN_2037.has(zone)) return true;
+  let r = sampledEarly.get(zone);
+  if (r === undefined) {
+    r = false;
+    let prev = zoneOffsetAt(zone, START_OF_2037);
+    for (let t = START_OF_2037 + 86400; t < END_OF_2037 && !r; t += 86400) {
+      const o = zoneOffsetAt(zone, t);
+      if (o !== prev) r = true;
+      prev = o;
+    }
+    if (!r && zoneOffsetAt(zone, END_OF_2037 - 1) !== prev) r = true;
+    sampledEarly.set(zone, r);
+  }
+  return r;
+}
+// A zone this host cannot work with, though the list has it ("Factory").
+function zoneUsable(zone) {
+  try {
+    zoneFormatter(zone);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ---- refusals, in the interpreter's words ---------------------------------
+export class DatetimeRefusal extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "DatetimeRefusal";
+  }
+}
+const refuse = (raw, why) =>
+  new DatetimeRefusal("Could not parse datetime string '" + raw + "': " + why);
+function offsetText(s) {
+  const a = Math.abs(s);
+  return (
+    (s < 0 ? "-" : "+") +
+    two(Math.floor(a / 3600)) +
+    ":" +
+    two(Math.floor((a % 3600) / 60)) +
+    (a % 60 === 0 ? "" : ":" + two(a % 60))
+  );
+}
+const after2037Named = (name) =>
+  "the time zone data this program carries cannot be relied on after 2037 for " +
+  name +
+  ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z." +
+  " The program cannot work out local time in this zone after 2037 however the zone is given.";
+const after2037Document = (name) =>
+  "the time zone data this program carries cannot be relied on after 2037 for " +
+  name +
+  ", the time zone of the document, so a time with no zone then is not read in it. Write the time with its offset, or with Z." +
+  " The program cannot work out local time in this zone after 2037 however the zone is given.";
+const notAZone = (raw, name) =>
+  refuse(
+    raw,
+    "'" +
+      name +
+      "' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it.",
+  );
+
+// A zone the text names, or the document's: known to the list and usable here.
+function zoneOrRefuse(raw, name) {
+  if (!KNOWN_ZONES.has(name) || !zoneUsable(name)) throw notAZone(raw, name);
+}
+
+// A local time in a zone, as an instant, when it fixes one (clockInZone).
+// `localSec` is whole seconds of the clock taken for UTC and `frac` the
+// fraction of a second; `source` is "text" or "document".
+const LEAP_SECOND_REFUSAL =
+  "the second 60 is not read as a local time, which has no leap second. Write a second from 00 to 59.";
+function clockInZone(raw, source, name, localSec, frac, secondField) {
+  if (secondField >= 60) throw refuse(raw, LEAP_SECOND_REFUSAL);
+  const cands = localCandidates(name, localSec);
+  if (cands.length === 0)
+    throw refuse(
+      raw,
+      source === "text"
+        ? "that local time does not exist in " +
+            name +
+            ": the clocks go forward over it. Write a local time the zone has."
+        : "that local time does not exist in " +
+            name +
+            ", the time zone of the document: the clocks go forward over it. Write a local time the zone has, or write the time with an offset or Z.",
+    );
+  if (cands.length > 1) {
+    const o1 = offsetText(zoneOffsetAt(name, cands[0]));
+    const o2 = offsetText(zoneOffsetAt(name, cands[1]));
+    throw refuse(
+      raw,
+      source === "text"
+        ? "that local time occurs twice in " +
+            name +
+            ", at " +
+            o1 +
+            " and " +
+            o2 +
+            ", because the clocks go back over it, so the name alone does not fix an instant." +
+            " Write the offset meant before the name, in brackets, as in 2026-07-01T23:00:00+08:00[Asia/Singapore]."
+        : "that local time occurs twice in " +
+            name +
+            ", the time zone of the document, at " +
+            o1 +
+            " and " +
+            o2 +
+            ", because the clocks go back over it, so a time with no zone does not fix an instant." +
+            " Write the time with the offset meant, " +
+            o1 +
+            " or " +
+            o2 +
+            ", or with Z.",
+    );
+  }
+  const u = cands[0];
+  if (u >= END_OF_2037 && zoneEndsEarly(name))
+    throw refuse(
+      raw,
+      source === "text" ? after2037Named(name) : after2037Document(name),
+    );
+  return u + frac;
+}
+
+// Why the offset a text wrote is not the zone's at the instant (offsetRefusal).
+function offsetRefusal(name, utcSec, givenSec, written) {
+  const clockSec = Math.floor(utcSec) + givenSec;
+  const cands = localCandidates(name, clockSec);
+  const hasSeconds = (o) => o % 60 !== 0;
+  const secondsRefusal = (o) =>
+    "the offset of " +
+    name +
+    " at that time is " +
+    offsetText(o) +
+    ", which has seconds, and an offset in the text cannot carry them. Leave the zone name out.";
+  if (cands.length === 0)
+    return (
+      "that local time does not exist in " +
+      name +
+      ": the clocks go forward over it. Write a local time the zone has."
+    );
+  const offs = cands.map((u) => zoneOffsetAt(name, u));
+  if (cands.length === 1) {
+    if (hasSeconds(offs[0])) return secondsRefusal(offs[0]);
+    return (
+      "the offset " +
+      written +
+      " is not the offset of " +
+      name +
+      " at that time, which is " +
+      offsetText(offs[0]) +
+      ". Write the offset the zone has at that time, or leave the zone name out."
+    );
+  }
+  if (hasSeconds(offs[0])) return secondsRefusal(offs[0]);
+  if (hasSeconds(offs[1])) return secondsRefusal(offs[1]);
+  return (
+    "the offset " +
+    written +
+    " is not an offset of " +
+    name +
+    " at that time: the clocks go back over it, so it occurs twice, at " +
+    offsetText(offs[0]) +
+    " and " +
+    offsetText(offs[1]) +
+    ". Write one of them, or leave the zone name out."
+  );
+}
+// The offset as written (@-00:00@, @+0800@): its sign and what follows the last + or -.
+function writtenOffset(core) {
+  const m = /([+-])([^+-]*)$/.exec(core);
+  return m ? m[1] + m[2] : "";
+}
+
+// ---- the text ---------------------------------------------------------------
+// The instant of a text with Z, an offset, UTC or GMT straight after the time (and
+// the offset it wrote, in minutes, or null): parseDatetimeInstant.
+const YMD = "(\\d{4})-(\\d{2})-(\\d{2})";
+const HMS = "(\\d{2}):(\\d{2}):(\\d{2})";
+const FRAC = "(\\.\\d*)?";
+const OFFSET = "([+-])(\\d{2}):?(\\d{2})";
+// The letters match in either case and a space matches any run of spaces, as
+// the interpreter's reader does.
+const INSTANT_FORMATS = [
+  { re: new RegExp("^" + YMD + "T" + HMS + FRAC + "Z$", "i"), zone: "z" },
+  {
+    re: new RegExp("^" + YMD + "T" + HMS + FRAC + OFFSET + "$", "i"),
+    zone: "off",
+  },
+  { re: new RegExp("^" + YMD + "\\s+" + HMS + "Z$", "i"), zone: "z" },
+  { re: new RegExp("^" + YMD + "\\s+" + HMS + OFFSET + "$", "i"), zone: "off" },
+  {
+    re: new RegExp("^" + YMD + "\\s+" + HMS + FRAC + "\\s+UTC$", "i"),
+    zone: "z",
+  },
+];
+function ymdhms(y, mo, d, h, mi, s) {
+  // a second 60 (a leap second) is not read here; see the note at the top
+  if (!validYmd(+y, +mo, +d) || +h > 23 || +mi > 59 || +s > 59) return null;
+  return daysFromCivil(+y, +mo, +d) * 86400 + +h * 3600 + +mi * 60 + +s;
+}
+function parseDatetimeInstant(raw) {
+  const trimmed = raw.trim();
+  let zoned = trimmed;
+  for (const word of ["UTC", "GMT"]) {
+    if (trimmed.endsWith(word)) {
+      const body = trimmed.slice(0, trimmed.length - word.length);
+      if (body.length > 0 && !/\s$/.test(body)) {
+        zoned = body + "Z";
+        break;
+      }
+    }
+  }
+  for (const f of INSTANT_FORMATS) {
+    const m = f.re.exec(zoned);
+    if (!m) continue;
+    const local = ymdhms(m[1], m[2], m[3], m[4], m[5], m[6]);
+    if (local === null) continue;
+    // more than a microsecond of fraction cannot be held exactly: not read
+    if (m[7] && /^\./.test(m[7]) && m[7].length > 7) continue;
+    const frac = m[7] && /^\./.test(m[7]) ? parseFloat("0" + m[7] + "0") : 0;
+    if (f.zone === "off") {
+      const hh = +m[m.length - 2],
+        mm = +m[m.length - 1];
+      const minutes = (m[m.length - 3] === "-" ? -1 : 1) * (hh * 60 + mm);
+      return { utcSec: local - minutes * 60 + frac, writtenMin: minutes };
+    }
+    return { utcSec: local + frac, writtenMin: null };
+  }
+  return null;
+}
+
+// The refusal for a text no row of the table reads (datetimeRefusal).
+function datetimeRefusal(s) {
+  const stripped = s.trim();
+  const letters = /\p{L}*$/u.exec(stripped)[0];
+  const body = stripped.slice(0, stripped.length - letters.length).trimEnd();
+  if ([...letters].length >= 2 && parseDatetimeInstant(body + "Z") !== null)
+    return new DatetimeRefusal(
+      "Could not parse datetime string '" +
+        s +
+        "': the time zone abbreviation '" +
+        letters +
+        "' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time.",
+    );
+  return new DatetimeRefusal(
+    "Could not parse datetime string '" +
+      s +
+      "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00",
+  );
+}
+
+// The forms with nothing before the zone name, or no zone (unbracketedClock):
+// a month, a day, an hour and a minute of one or two digits, seconds optional.
+function looseYmd(t) {
+  const parts = t.split("-");
+  if (parts.length !== 3) return null;
+  const [y, m, d] = parts;
+  if (
+    y.length !== 4 ||
+    ![y, m, d].every((x) => /^\d+$/.test(x)) ||
+    m.length > 2 ||
+    d.length > 2
+  )
+    return null;
+  return validYmd(+y, +m, +d) ? { y: +y, m: +m, d: +d } : null;
+}
+function strictYmd(t) {
+  const parts = t.split("-");
+  if (parts.length !== 3 || parts[1].length !== 2 || parts[2].length !== 2)
+    return null;
+  return looseYmd(t);
+}
+function looseClock(t) {
+  const field = (x) => {
+    const m = /^(\d{1,2})(.*)$/s.exec(x);
+    return m ? { n: +m[1], rest: m[2] } : null;
+  };
+  const h = field(t);
+  if (!h || !h.rest.startsWith(":")) return null;
+  const mi = field(h.rest.slice(1));
+  if (!mi) return null;
+  let sec = 0,
+    frac = 0,
+    fracDigits = 0,
+    hasSeconds = false,
+    rest = mi.rest;
+  if (mi.rest.startsWith(":")) {
+    const s = field(mi.rest.slice(1));
+    if (!s) return null;
+    hasSeconds = true;
+    sec = s.n;
+    rest = s.rest;
+    const fm = /^\.(\d+)(.*)$/s.exec(s.rest);
+    if (fm) {
+      frac = parseFloat("0." + fm[1]);
+      fracDigits = fm[1].length;
+      rest = fm[2];
+    }
+  }
+  if (h.n > 23 || mi.n > 59 || sec > 60) return null;
+  return { h: h.n, mi: mi.n, sec, frac, fracDigits, hasSeconds, rest };
+}
+// -> { kind: "instant", utcSec } | { kind: "named", utcSec, name } |
+//    { kind: "clock", localSec, frac, sec } , or throws DatetimeRefusal
+function unbracketedClock(s) {
+  const day = strictYmd(s.slice(0, 10));
+  if (!day) return null;
+  const sep = s.charAt(10);
+  if (sep !== "T" && sep !== " ") return null;
+  const clock = looseClock(s.slice(11));
+  if (!clock || clock.fracDigits > 6) return null;
+  const localSec =
+    daysFromCivil(day.y, day.m, day.d) * 86400 +
+    clock.h * 3600 +
+    clock.mi * 60 +
+    Math.floor(clock.sec);
+  const zone = clock.rest;
+  if (zone === "")
+    return { kind: "clock", localSec, frac: clock.frac, sec: clock.sec };
+  if (["Z", " UTC", "UTC"].includes(zone))
+    return clock.sec >= 60 || clock.fracDigits > 6
+      ? null
+      : { kind: "instant", utcSec: localSec + clock.frac };
+  if (zone.startsWith(" ") && clock.hasSeconds) {
+    const name = zone.slice(1);
+    if (KNOWN_ZONES.has(name)) {
+      zoneOrRefuse(s, name);
+      return {
+        kind: "named",
+        utcSec: clockInZone(s, "text", name, localSec, clock.frac, clock.sec),
+        name,
+      };
+    }
+  }
+  return null;
+}
+
+// What a text says, before the document's zone is read: readDatetimeText.
+function readDatetimeText(raw) {
+  const trimmed = raw.trim();
+  // splitZoneName breaks at the LAST "[": the name is what follows it
+  let core = null,
+    bracket = null;
+  if (trimmed.endsWith("]")) {
+    const inner = trimmed.slice(0, -1);
+    const open = inner.lastIndexOf("[");
+    if (open >= 0) {
+      core = inner.slice(0, open);
+      bracket = inner.slice(open + 1);
+    }
+  }
+  if (core === null) {
+    const instant = parseDatetimeInstant(raw);
+    if (instant) return { kind: "instant", utcSec: instant.utcSec };
+    const clock = unbracketedClock(raw);
+    if (clock) return clock;
+    throw datetimeRefusal(raw);
+  }
+  const bracketFormat = () =>
+    new DatetimeRefusal(
+      "Could not parse datetime string '" +
+        raw +
+        "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]",
+    );
+  if (/\s$/.test(core)) throw bracketFormat();
+  const name = bracket.startsWith("!") ? bracket.slice(1) : bracket;
+  const instant = parseDatetimeInstant(core);
+  if (instant) {
+    if (!KNOWN_ZONES.has(name)) throw notAZone(raw, name);
+    zoneOrRefuse(raw, name);
+    const seconds = Math.floor(instant.utcSec);
+    if (seconds >= END_OF_2037 && zoneEndsEarly(name))
+      throw refuse(raw, after2037Named(name));
+    if (
+      instant.writtenMin !== null &&
+      instant.writtenMin * 60 !== zoneOffsetAt(name, seconds)
+    )
+      throw refuse(
+        raw,
+        offsetRefusal(
+          name,
+          instant.utcSec,
+          instant.writtenMin * 60,
+          writtenOffset(core),
+        ),
+      );
+    return { kind: "named", utcSec: instant.utcSec, name };
+  }
+  // no offset before the name: the text reads as a local time
+  const asZ = parseDatetimeInstant(core + "Z");
+  if (!asZ) {
+    // parseDatetimeInstant does not read a second 60 (a leap second), and the
+    // interpreter refuses it here in its own words, before it looks at the name
+    if (
+      /:60(?:\.\d+)?$/.test(core) &&
+      parseDatetimeInstant(core.replace(/:60(?=(?:\.\d+)?$)/, ":59") + "Z")
+    )
+      throw refuse(raw, LEAP_SECOND_REFUSAL);
+    throw bracketFormat();
+  }
+  if (!KNOWN_ZONES.has(name)) throw notAZone(raw, name);
+  zoneOrRefuse(raw, name);
+  const whole = Math.floor(asZ.utcSec);
+  return {
+    kind: "named",
+    utcSec: clockInZone(raw, "text", name, whole, asZ.utcSec - whole, 0),
+    name,
+  };
+}
+
+// A DATETIME read from text, in a document whose time zone is the second
+// argument (undefined or null when it declares none, which is spelt Etc/UTC):
+// { utcSec, zone }, or a thrown DatetimeRefusal (readDatetime).
+export function readDatetime(raw, documentZone) {
+  const r = readDatetimeText(raw);
+  const docName = documentZone || "Etc/UTC";
+  if (r.kind === "named") return { utcSec: r.utcSec, zone: r.name };
+  if (r.kind === "instant") return { utcSec: r.utcSec, zone: docName };
+  if (!KNOWN_ZONES.has(docName) || !zoneUsable(docName))
+    throw new DatetimeRefusal(
+      "Could not parse datetime string '" +
+        raw +
+        "': it has no zone and no offset, so it is read in the time zone of the document, '" +
+        docName +
+        "', which is not an IANA time zone name this program knows. Write Z or an offset after the time, or give the document a zone" +
+        ' the time zone database lists, such as TIMEZONE IS "Asia/Singapore".',
+    );
+  return {
+    utcSec: clockInZone(raw, "document", docName, r.localSec, r.frac, r.sec),
+    zone: docName,
+  };
+}
+
+// The same instant, with the clock of another zone (DATETIME_IN_TZ): refused
+// for a name the list does not have, and after 2037 in a zone that still
+// changes its clocks.
+export function datetimeInTz(utcSec, tzName) {
+  if (!KNOWN_ZONES.has(tzName) || !zoneUsable(tzName))
+    throw new Error(
+      "Unknown timezone: '" +
+        tzName +
+        '\'. Use an IANA timezone name like "Asia/Singapore" or "America/New_York".',
+    );
+  if (Math.floor(utcSec) >= END_OF_2037 && zoneEndsEarly(tzName))
+    throw new Error(
+      "DATETIME_IN_TZ does not give the local time in " +
+        tzName +
+        " after 2037: the time zone data this program carries cannot be relied on then for a zone that still changes its clocks." +
+        " The program cannot work out local time in this zone after 2037 however the zone is given.",
+    );
+  return tzName;
+}
+
+// The clock of a DATETIME in its own zone, as { days, secs } since the Unix
+// epoch (used by DATETIME_DATE and DATETIME_TIME). The offset is the host's
+// (Intl). The clock is UTC's for UTC, and for a DATETIME whose zone is empty or
+// one this host's Intl cannot work with. The reader makes one of those: a text
+// with Z or an offset takes the document's zone, and a document whose zone the
+// list does not have can have one Intl cannot use (Nowhere/Land).
+// DATETIME_FROM_DTZ cannot make one,
+// because tzOffsetMs throws for a name Intl rejects, and an empty name is UTC.
+// Such a DATETIME has the clock it had before the zone was read.
+export function datetimeLocal(utcSec, zone) {
+  const whole = Math.floor(utcSec);
+  const offset =
+    zone === "UTC" || zone === "Etc/UTC" || !zoneUsable(zone)
+      ? 0
+      : zoneOffsetAt(zone, whole);
+  const local = whole + offset;
+  const days = Math.floor(local / 86400);
+  return { days, secs: local - days * 86400 + (utcSec - whole) };
+}
+
+// The refusal an input DATETIME gets, in the words jl4-service uses for one
+// its check before routing refuses.
+export class DatetimeInputError extends Error {
+  constructor(parameter, text, why, notAString) {
+    super(
+      "Parameter '" +
+        parameter +
+        "': " +
+        (notAString
+          ? why
+          : "could not read " +
+            JSON.stringify(text) +
+            " as a DATETIME" +
+            (why ? ": " + why : ', a string such as "2026-01-31T14:30:00Z"')),
+    );
+    this.name = "DatetimeInputError";
+    this.parameter = parameter;
+    this.text = text;
+    this.why = why;
+    this.notAString = !!notAString;
+  }
+}
+
 export function createRuntime(opts) {
   const maxHeapBytes =
     opts && typeof opts.maxHeapBytes === "number"
@@ -2734,8 +3537,11 @@ export function createRuntime(opts) {
     const Y = d.getUTCFullYear(),
       M = d.getUTCMonth() + 1,
       D = d.getUTCDate();
+    // a year before 0 has its sign first, as jl4-service writes it and as
+    // formatDatetime does: -0001-12-31, not 00-1-12-31
     return (
-      String(Y).padStart(4, "0") +
+      (Y < 0 ? "-" : "") +
+      String(Math.abs(Y)).padStart(4, "0") +
       "-" +
       String(M).padStart(2, "0") +
       "-" +
@@ -2878,6 +3684,93 @@ export function createRuntime(opts) {
     return ratBox(ratFromDecimalString(String(value)));
   }
 
+  // The document's time zone, read from the module's own TIMEZONE export (the
+  // lowering of `TIMEZONE IS`) the first time a DATETIME is read from text in
+  // an invocation, and not at all in one that reads none: a text with no zone
+  // is a clock reading in it, and a text with Z or an offset gets it as its
+  // zone. null when the document declares none, which reads as Etc/UTC.
+  let invocationInstance = null;
+  let documentZone; // undefined until read, in this invocation
+  function startInvocation(instance) {
+    invocationInstance = instance;
+    documentZone = undefined;
+  }
+  function currentDocumentZone() {
+    if (documentZone === undefined) {
+      documentZone = null;
+      const tz =
+        invocationInstance &&
+        invocationInstance.exports &&
+        invocationInstance.exports.TIMEZONE;
+      if (typeof tz === "function") {
+        const name = readCString(Number(f64ToU64(tz())));
+        if (name) documentZone = name;
+      }
+    }
+    return documentZone;
+  }
+  // A DATETIME record: [utcSeconds (f64), zone name pointer (u64)].
+  function newDatetime(utcSec, zone) {
+    const p = allocBytes(16);
+    memView.setFloat64(p, utcSec, true);
+    memView.setBigUint64(p + 8, BigInt(writeString(zone)), true);
+    return p;
+  }
+  // The zone name of the DATETIME record at p ("" when it has none).
+  function datetimeZoneName(p) {
+    const z = Number(memView.getBigUint64(p + 8, true));
+    return z ? readCString(z) : "";
+  }
+  // An input DATETIME is read from its text as the interpreter reads one
+  // (card Z1b), in the document's zone, and refused in the reader's words
+  // where the interpreter refuses it: it is never given a time.
+  function marshalDatetime(value) {
+    if (typeof value !== "string")
+      throw new DatetimeInputError(
+        null,
+        value,
+        'a DATETIME is a string such as "2026-01-31T14:30:00Z"',
+        true,
+      );
+    try {
+      const r = readDatetime(value, currentDocumentZone());
+      return newDatetime(r.utcSec, r.zone);
+    } catch (e) {
+      if (!(e instanceof DatetimeRefusal)) throw e;
+      const prefix = "Could not parse datetime string '" + value + "': ";
+      throw new DatetimeInputError(
+        null,
+        value,
+        e.message.startsWith(prefix) ? e.message.slice(prefix.length) : null,
+      );
+    }
+  }
+  // Marshal every input in parameter order; a DATETIME that does not read is
+  // refused naming the input that holds it.
+  function marshalInputs(meta, args) {
+    const props = meta.parameters.properties || {};
+    const order = meta.paramOrder || Object.keys(props);
+    const required = new Set(meta.parameters.required || order);
+    return order.map((pn) => {
+      const fs_ = props[pn] || {};
+      const v = args[pn];
+      const isMaybe = !required.has(pn);
+      const isEnum = !!(fs_.enum && fs_.enum.length > 0);
+      let m;
+      try {
+        if (isMaybe) m = marshalMaybe(v, fs_);
+        else m = marshalArg(v, fs_);
+      } catch (e) {
+        if (e instanceof DatetimeInputError && e.parameter === null)
+          throw new DatetimeInputError(pn, e.text, e.why, e.notAString);
+        throw e;
+      }
+      if (isMaybe || isPointerSchema(fs_)) return u64ToF64(m);
+      if (fs_.type === "number" || isEnum) return Number(m);
+      return Number(m);
+    });
+  }
+
   function marshalArg(value, schema) {
     if (value === null || value === undefined) return 0;
     if (schema && schema.enum && schema.enum.length > 0) {
@@ -2888,6 +3781,8 @@ export function createRuntime(opts) {
       return parseDateStr(value);
     if (schema && schema.format === "time" && schema.type === "string")
       return parseTimeStr(value);
+    if (schema && schema.format === "date-time" && schema.type === "string")
+      return marshalDatetime(value);
     switch (schema && schema.type) {
       case "number":
         return ratHandleFromInput(value);
@@ -3283,18 +4178,45 @@ export function createRuntime(opts) {
       // DATETIME — DATETIME is a pointer (bit-cast to f64); the NUMBER
       // serial it can produce is a handle.
       __l4_datetime_from_dtz: (d, t, tz) => datetimeFromDTZ(d, t, tz),
+      // DATETIME_FROM_TEXT s: what TODATETIME reads, as a DATETIME, and an
+      // evaluation error carrying the reader's own words where TODATETIME
+      // gives NOTHING (as the interpreter's does).
+      __l4_datetime_from_text: (sPtrF) => {
+        const s = readCString(Number(f64ToU64(sPtrF)));
+        try {
+          const r = readDatetime(s, currentDocumentZone());
+          return u64ToF64(newDatetime(r.utcSec, r.zone));
+        } catch (e) {
+          if (e instanceof DatetimeRefusal) throw new Error(e.message);
+          throw e;
+        }
+      },
+      // DATETIME_IN_TZ dt tz: the same instant with the clock of another zone.
+      __l4_datetime_in_tz: (dtF, tzPtrF) => {
+        const p = Number(f64ToU64(dtF));
+        const tz = readCString(Number(f64ToU64(tzPtrF)));
+        const utcSec = p ? memView.getFloat64(p, true) : 0;
+        datetimeInTz(utcSec, tz);
+        return u64ToF64(newDatetime(utcSec, tz));
+      },
+      // The date and the time of day on the clock of the DATETIME's own zone,
+      // as the interpreter's are (decided by Claude 2026-12-06, pending Meng's
+      // review: after 2037, in a zone that still changes its clocks, this
+      // answers the host's clock where the interpreter answers a wrong hour,
+      // smucclaw/l4-ide#1134, and the README lists the difference).
       __l4_datetime_date: (dtF) => {
         const p = Number(f64ToU64(dtF));
         if (!p) return 0;
         return (
-          Math.floor(memView.getFloat64(p, true) / 86400) + DATE_EPOCH_SHIFT
+          datetimeLocal(memView.getFloat64(p, true), datetimeZoneName(p)).days +
+          DATE_EPOCH_SHIFT
         );
       },
       __l4_datetime_time: (dtF) => {
         const p = Number(f64ToU64(dtF));
         if (!p) return 0;
-        const sec = memView.getFloat64(p, true);
-        return ((sec % 86400) + 86400) % 86400;
+        return datetimeLocal(memView.getFloat64(p, true), datetimeZoneName(p))
+          .secs;
       },
       __l4_datetime_tz: (dtF) => {
         const p = Number(f64ToU64(dtF));
@@ -3306,13 +4228,18 @@ export function createRuntime(opts) {
         if (!p) return ratFromInt(0);
         return f64ToNum(memView.getFloat64(p, true));
       },
+      // TODATETIME reads the text as the interpreter does (card Z1b): in the
+      // document's zone, NOTHING where the interpreter gives NOTHING.
       __l4_to_datetime: (sPtrF) => {
         const s = readCString(Number(f64ToU64(sPtrF)));
-        const t = Date.parse(s);
-        if (Number.isNaN(t)) return mbNothing();
-        const p = allocBytes(16);
-        memView.setFloat64(p, t / 1000, true);
-        memView.setBigUint64(p + 8, BigInt(writeString("UTC")), true);
+        let r;
+        try {
+          r = readDatetime(s, currentDocumentZone());
+        } catch (e) {
+          if (e instanceof DatetimeRefusal) return mbNothing();
+          throw e;
+        }
+        const p = newDatetime(r.utcSec, r.zone);
         const recPtr = u64ToF64(p);
         const jp = allocBytes(16);
         memView.setFloat64(jp, 1.0, true);
@@ -3444,7 +4371,6 @@ export function createRuntime(opts) {
           d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds()
         );
       },
-      __l4_timezone_name: () => u64ToF64(writeString("UTC")),
       // JSON: jl4-core's JSON_ENCODE on a NUMBER renders integers exact and
       // non-integers as the shortest-round-trip Double — same rule as the
       // top-level JSON marshaller (ratToJSONValue).
@@ -3580,22 +4506,8 @@ export function createRuntime(opts) {
       return invokeDeontic(meta, args);
     }
     refuseMissingInputs(meta, args);
-    const props = meta.parameters.properties || {};
-    const order = meta.paramOrder || Object.keys(props);
-    const required = new Set(meta.parameters.required || order);
-
-    const marshaled = order.map((pn) => {
-      const fs_ = props[pn] || {};
-      const v = args[pn];
-      const isMaybe = !required.has(pn);
-      const isEnum = !!(fs_.enum && fs_.enum.length > 0);
-      let m;
-      if (isMaybe) m = marshalMaybe(v, fs_);
-      else m = marshalArg(v, fs_);
-      if (isMaybe || isPointerSchema(fs_)) return u64ToF64(m);
-      if (fs_.type === "number" || isEnum) return Number(m);
-      return Number(m);
-    });
+    startInvocation(instance);
+    const marshaled = marshalInputs(meta, args);
     const fn = instance.exports[meta.wasmSymbol];
     const raw = fn(...marshaled);
     return unmarshalResult(raw, meta.returnType, meta.returnSchema);
@@ -3751,21 +4663,8 @@ export function createRuntime(opts) {
   function invokeFunctionRaw(instance, meta, args, wasmSymbol) {
     resetHeap();
     refuseMissingInputs(meta, args);
-    const props = meta.parameters.properties || {};
-    const order = meta.paramOrder || Object.keys(props);
-    const required = new Set(meta.parameters.required || order);
-    const marshaled = order.map((pn) => {
-      const fs_ = props[pn] || {};
-      const v = args[pn];
-      const isMaybe = !required.has(pn);
-      const isEnum = !!(fs_.enum && fs_.enum.length > 0);
-      let m;
-      if (isMaybe) m = marshalMaybe(v, fs_);
-      else m = marshalArg(v, fs_);
-      if (isMaybe || isPointerSchema(fs_)) return u64ToF64(m);
-      if (fs_.type === "number" || isEnum) return Number(m);
-      return Number(m);
-    });
+    startInvocation(instance);
+    const marshaled = marshalInputs(meta, args);
     const fn = instance.exports[wasmSymbol];
     const raw = fn(...marshaled);
     return unmarshalResult(raw, meta.returnType, meta.returnSchema);

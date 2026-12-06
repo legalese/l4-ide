@@ -1,0 +1,76 @@
+-- A DATETIME input, and a DATETIME read from text, in a document whose time zone is SGT, a name from the timezone library.
+-- The compiled backend reads a DATETIME input and TODATETIME's text as the interpreter
+-- does (card Z1b, option B, accepted by Meng 2026-12-04): the instant the text names, in the
+-- document's zone where the text leaves it to the document, and a refusal where the
+-- interpreter refuses. Before, jl4-mlir read every DATETIME input as 1970-01-01T00:00:00Z
+-- and TODATETIME ignored the document's zone. The expected answers are the interpreter's:
+-- jl4-service, which the parity harness (scripts/parity-harness.mjs) compares against.
+IMPORT prelude
+
+IMPORT timezone
+
+TIMEZONE IS SGT
+
+@export A DATETIME input, given back
+GIVEN d IS A DATETIME
+GIVETH A DATETIME
+DECIDE `input datetime` IS d
+
+@export The zone of a DATETIME input
+GIVEN d IS A DATETIME
+GIVETH A STRING
+DECIDE `input zone` IS DATETIME_TZ d
+
+@export A DATETIME read from text with TODATETIME
+GIVEN s IS A STRING
+GIVETH A MAYBE DATETIME
+DECIDE `text datetime` IS TODATETIME s
+
+@export The zone of a DATETIME read from text with TODATETIME
+GIVEN s IS A STRING
+GIVETH A STRING
+DECIDE `text zone` IS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN DATETIME_TZ d
+  WHEN NOTHING THEN "refused"
+
+@export The zone of a DATETIME moved to another place's clock
+GIVEN d IS A DATETIME
+      tz IS A STRING
+GIVETH A STRING
+DECIDE `moved zone` IS DATETIME_TZ (DATETIME_IN_TZ d tz)
+
+@export A DATETIME moved to another place's clock
+GIVEN d IS A DATETIME
+      tz IS A STRING
+GIVETH A DATETIME
+DECIDE `moved` IS DATETIME_IN_TZ d tz
+
+@export A DATETIME read from text with DATETIME_FROM_TEXT, which stops where TODATETIME gives NOTHING
+GIVEN s IS A STRING
+GIVETH A DATETIME
+DECIDE `text datetime or stop` IS DATETIME_FROM_TEXT s
+
+@export The hour of a DATETIME input, on the clock of the zone it carries
+GIVEN d IS A DATETIME
+GIVETH A NUMBER
+DECIDE `hour of input` IS TIME_HOUR (DATETIME_TIME d)
+
+@export The date of a DATETIME input, on the clock of the zone it carries
+GIVEN d IS A DATETIME
+GIVETH A DATE
+DECIDE `date of input` IS DATETIME_DATE d
+
+@export The hour of a DATETIME read from text with TODATETIME, or -1 where it gives NOTHING
+GIVEN s IS A STRING
+GIVETH A NUMBER
+DECIDE `hour of text` IS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN TIME_HOUR (DATETIME_TIME d)
+  WHEN NOTHING THEN -1
+
+@export The hour of a DATETIME moved to another place's clock
+GIVEN d IS A DATETIME
+      tz IS A STRING
+GIVETH A NUMBER
+DECIDE `hour in zone` IS TIME_HOUR (DATETIME_TIME (DATETIME_IN_TZ d tz))
