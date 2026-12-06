@@ -39,6 +39,7 @@ Match it with `^\s*Code:\s+(\S+)$`.
 | Code                      | Meaning                                                                  |
 | ------------------------- | ------------------------------------------------------------------------ |
 | `parse/indentation`       | A token is not indented as the construct it is in requires.              |
+| `parse/tab-character`     | A tab outside a string, a comment and an annotation: one for each run.   |
 | `parse/unexpected-<kind>` | A token of this kind cannot come here, see below.                        |
 | `parse/syntax-error`      | Any other syntax error, including a character that cannot start a token. |
 

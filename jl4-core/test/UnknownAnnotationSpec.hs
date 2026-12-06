@@ -106,7 +106,8 @@ positions =
 
 -- | A KNOWN annotation that does not have the form it needs. Only @\@lang@ can
 -- fail this way: every other herald accepts a bare herald, a trailing space, a
--- tab and a non-ASCII letter (the test "can only be @lang" below keeps that true).
+-- tab and a non-ASCII letter (the test "can only be @lang" below keeps that
+-- true, with the exception of a tab after @nonassertable, which takes nothing).
 -- The lexer used to stop at each of these, which blanks the whole file in an
 -- editor just as an unknown annotation did.
 malformedLangs :: [(String, Text)]
@@ -216,9 +217,13 @@ spec = do
     -- known annotation bare and in three odd forms, and see which come back as
     -- ignored. A new annotation with structured arguments joins the list or
     -- changes the message, and this is what tells whoever adds it.
+    --
+    -- The form with a tab is left out for @nonassertable, which takes nothing:
+    -- what follows its herald is source, so the tab is whitespace, and the lexer
+    -- refuses it ("TabCharacterSpec").
     it "can only be @lang" $ do
       refused <- fmap concat $ forM knownAnnotationHeralds $ \h ->
-        fmap concat $ forM ["@" <> h <> "\n", "@" <> h <> " \n", "@" <> h <> "\tx\n", "@" <> h <> " \233\n"] $ \src -> do
+        fmap concat $ forM (["@" <> h <> "\n", "@" <> h <> " \n"] <> ["@" <> h <> "\tx\n" | h /= "nonassertable"] <> ["@" <> h <> " \233\n"]) $ \src -> do
           toks <- lexed src
           pure [ h | t <- toks, TSpaces (TIgnoredAnnotation _ _) <- [computedPayload t] ]
       Set.toList (Set.fromList refused) `shouldBe` ["lang"]

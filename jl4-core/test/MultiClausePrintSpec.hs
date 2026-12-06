@@ -19,7 +19,8 @@
 -- desugarer makes up, which printed as text could be captured by a drafter's
 -- definition of the same text; and clauses copied out of the source text,
 -- whose dittos then resolved against the printer's lines, whose infix
--- operators lost their brackets, and whose tab indentation did not re-parse.
+-- operators lost their brackets, and whose indentation, a tab then, did not
+-- re-parse.
 -- And every kind of pattern a clause head can hold, which must print as one
 -- the parser reads back the same.
 module MultiClausePrintSpec (spec) where
@@ -298,14 +299,16 @@ spec = describe "a multi-clause group, printed and run again" $ do
     , "#EVAL calc Red"
     , "#EVAL calc Green"
     ]
-  describe "indented with tabs" $ answersAgain $ Text.unlines
+  -- Clauses indented well past their GIVEN, which printed from the source text
+  -- did not re-parse when the indentation was a tab (the lexer refuses one now).
+  describe "indented by eight spaces and by sixteen" $ answersAgain $ Text.unlines
     [ "DECLARE Colour IS ONE OF Red, Green, Blue"
     , "GIVEN c IS A Colour"
     , "GIVETH A NUMBER"
-    , "\tDECIDE fee Red   IS 1"
-    , "\tDECIDE fee Green IS"
-    , "\t\t2 + 1"
-    , "\tDECIDE fee c     IS 3"
+    , "        DECIDE fee Red   IS 1"
+    , "        DECIDE fee Green IS"
+    , "                2 + 1"
+    , "        DECIDE fee c     IS 3"
     , "#EVAL fee Red"
     , "#EVAL fee Green"
     , "#EVAL fee Blue"

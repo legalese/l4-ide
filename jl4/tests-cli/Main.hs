@@ -4445,9 +4445,14 @@ spec bin = do
       it "keeps the precedence of declared infix operators in a clause body" $
         results [batchClausesFixity, "--inputs", batchClausesColours]
           >>= (`shouldBe` map ok [Number 7, Number 7, Number 0])
-      it "reads clauses indented with tabs" $
-        results [batchClausesTabs, "--inputs", batchClausesColours]
-          >>= (`shouldBe` map ok [Number 1, Number 3, Number 3])
+      -- Clauses indented with tabs are refused now, not read: the lexer gives a
+      -- tab outside a string, a comment and an annotation its own error ("parse/tab-character"),
+      -- one for each run of tabs, so four here, and batch answers no row.
+      it "refuses clauses indented with tabs, naming each run of tabs" $ do
+        Output code sout serr <- runL4 bin ["batch", batchClausesTabs, "--inputs", batchClausesColours]
+        code `shouldBe` ExitFailure 1
+        sout `shouldNotSatisfy` ("success" `isInfixOf`)
+        length (filter ("Code:     parse/tab-character" `isPrefixOf`) (tails serr)) `shouldBe` 4
       -- A string that spans lines keeps the later lines as the source wrote
       -- them: printed back as source, its line break is written as an escape
       -- (#1028), so the printer's indentation cannot enter the string. `l4 run`

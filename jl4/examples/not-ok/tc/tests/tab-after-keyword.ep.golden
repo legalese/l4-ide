@@ -1,0 +1,13 @@
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: tab-after-keyword.l4
+  Hidden: no
+  Range: 5:6-5:7
+  Source: lexer
+  Severity: DiagnosticSeverity_Error
+  Code: parse/tab-character
+  Message:
+    A tab character at line 5, column 6.
+
+    L4 does not accept a tab outside a string, a comment or an annotation, because a tab and spaces can look aligned and not be.
+
+    Replace it with spaces.

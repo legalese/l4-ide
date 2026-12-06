@@ -1,0 +1,20 @@
+-- A tab inside a comment or an annotation is legal: each is one token whose text
+-- is free, and L4 counts the tab as one column, like any character. Statute text
+-- pasted into a comment can carry one after a clause number: see macma3.l4.
+--
+-- See doc/reference/errors/README.md, "A tab character".
+
+-- (a)	means a line comment with a tab after the clause number
+// (b)	means a slash comment with a tab after the clause number
+-- a line comment that ends in a tab	
+
+{- a block comment
+	whose second line starts with a tab
+-}
+
+/* another block comment,	inline */
+
+@desc	a description with a tab after the herald
+DECIDE `ten` IS 10
+
+#EVAL `ten`

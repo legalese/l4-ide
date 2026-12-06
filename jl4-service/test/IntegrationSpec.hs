@@ -2358,8 +2358,8 @@ spec = describe "integration" do
   -- nor indented further than the directive. A BECAUSE of an #ASSERT REFUSED
   -- on a line of its own is indented further (the parser rejects one that is
   -- not), so it is taken out with its directive, and the function answers on
-  -- both paths. Both measure indentation in columns, a tab reaching the next
-  -- multiple of eight, so they agree on a line indented by a tab as well.
+  -- both paths. Both measure indentation in columns, so they agree on whether a
+  -- line is indented further than the directive.
   -- A {} for a MAYBE input takes the wrapper, and a null stays direct.
   describe "a module whose #ASSERT REFUSED has its BECAUSE on a line of its own" do
     it "answers on the direct path and on the wrapper path" do
@@ -2387,7 +2387,7 @@ spec = describe "integration" do
         wrapped <- call baseUrl mgr (Aeson.object [])
         wrapped `shouldCarry` Answers (Aeson.Number 100)
 
-    it "answers on both paths in a section, for a BECAUSE indented by a tab and by spaces" do
+    it "answers on both paths in a section, for a BECAUSE indented by eight spaces and by six" do
       let src = Text.unlines
             [ "§ `Fees`"
             , "    GIVETH A NUMBER"
@@ -2401,27 +2401,27 @@ spec = describe "integration" do
             , "        IF y AT LEAST 2000 THEN 100 ELSE `not modelled`"
             , ""
             , "    #ASSERT REFUSED fee 1999 NOTHING"
-            , "\tBECAUSE \"not modelled\""
+            , "        BECAUSE \"not modelled\""
             , ""
             , "    #ASSERT REFUSED fee 1999 NOTHING"
             , "      BECAUSE \"not modelled\""
             , ""
             , "    #ASSERT fee 2001 NOTHING EQUALS 100"
             ]
-          call baseUrl mgr pad = evalFunction baseUrl mgr "because-tab" "fee"
+          call baseUrl mgr pad = evalFunction baseUrl mgr "because-eight-spaces" "fee"
             (Aeson.object ["arguments" Aeson..= Aeson.object ["y" Aeson..= (2001 :: Int), "pad" Aeson..= pad]])
-      withServiceFromSources "because-tab" [("fee.l4", src)] \baseUrl mgr -> do
+      withServiceFromSources "because-eight-spaces" [("fee.l4", src)] \baseUrl mgr -> do
         direct <- call baseUrl mgr Aeson.Null
         direct `shouldCarry` Answers (Aeson.Number 100)
         wrapped <- call baseUrl mgr (Aeson.object [])
         wrapped `shouldCarry` Answers (Aeson.Number 100)
 
-    -- A line the filter keeps must not be read as a directive's continuation
-    -- either. Here the section's items stand at column 9, eight spaces in or
-    -- two spaces and a tab in, which the parser reads as the same column; the
-    -- function after the #ASSERT REFUSED is indented the second way, and the
-    -- filter keeps it, so the wrapper path finds the function.
-    it "answers on both paths in a section whose items are indented by spaces, and by spaces and a tab" do
+    -- A line at the directive's own column is not a continuation of it, so the
+    -- filter keeps a function that follows an #ASSERT REFUSED, and the wrapper
+    -- path finds the function. No other case here has anything the filter
+    -- keeps after the directive: the lines after it are another directive, or
+    -- blank.
+    it "answers on both paths in a section, for a function that follows the #ASSERT REFUSED in its own column" do
       let src = Text.unlines
             [ "§ `Fees`"
             , "        GIVETH A NUMBER"
@@ -2429,18 +2429,18 @@ spec = describe "integration" do
             , ""
             , "        #ASSERT REFUSED `not modelled` BECAUSE \"not modelled\""
             , ""
-            , "  \t@export default the fee"
-            , "  \tGIVEN y IS A NUMBER"
-            , "  \t      pad IS A MAYBE NUMBER"
-            , "  \tGIVETH A NUMBER"
-            , "  \tfee y pad MEANS"
-            , "  \t    IF y AT LEAST 2000 THEN 100 ELSE `not modelled`"
+            , "        @export default the fee"
+            , "        GIVEN y IS A NUMBER"
+            , "              pad IS A MAYBE NUMBER"
+            , "        GIVETH A NUMBER"
+            , "        fee y pad MEANS"
+            , "            IF y AT LEAST 2000 THEN 100 ELSE `not modelled`"
             , ""
-            , "  \t#ASSERT fee 2001 NOTHING EQUALS 100"
+            , "        #ASSERT fee 2001 NOTHING EQUALS 100"
             ]
-          call baseUrl mgr pad = evalFunction baseUrl mgr "items-tab" "fee"
+          call baseUrl mgr pad = evalFunction baseUrl mgr "function-after-directive" "fee"
             (Aeson.object ["arguments" Aeson..= Aeson.object ["y" Aeson..= (2001 :: Int), "pad" Aeson..= pad]])
-      withServiceFromSources "items-tab" [("fee.l4", src)] \baseUrl mgr -> do
+      withServiceFromSources "function-after-directive" [("fee.l4", src)] \baseUrl mgr -> do
         direct <- call baseUrl mgr Aeson.Null
         direct `shouldCarry` Answers (Aeson.Number 100)
         wrapped <- call baseUrl mgr (Aeson.object [])
@@ -2454,9 +2454,9 @@ spec = describe "integration" do
     -- At the margin a "\r" line is indented further than the #ASSERT as
     -- well, so the CRLF case runs in a section too, where only its being
     -- blank keeps it in the directive, and so does a line of each other
-    -- whitespace character alone. A section indented by one tab, with a
-    -- BECAUSE indented by two, asks that a tab after a tab count to the next
-    -- multiple of eight as well.
+    -- whitespace character alone. A tab is the one whitespace character left
+    -- out: the lexer refuses it ("TabCharacterSpec" in jl4-core-test), so
+    -- neither path has a file to answer for.
     let (feeHead, feeTail) =
           ( [ "GIVETH A NUMBER"
             , "`not modelled` MEANS REFUSE \"not modelled\""
@@ -2487,9 +2487,9 @@ spec = describe "integration" do
             pure (statusCode' resp, wireAt resp ["contents", "result", "value"])
         answersOnBoth = replicate 2 (200, Right (Aeson.Number 100))
 
-    it "answers on both paths for a BECAUSE indented by two of any whitespace character but a newline" do
-      let whitespace = [ c | c <- [minBound .. maxBound], isSpace c, c /= '\n' ]
-      whitespace `shouldSatisfy` \cs -> all (`elem` cs) ("\t\v\f\r \x00A0\x2003\x3000" :: String)
+    it "answers on both paths for a BECAUSE indented by two of any whitespace character but a newline and a tab" do
+      let whitespace = [ c | c <- [minBound .. maxBound], isSpace c, c /= '\n', c /= '\t' ]
+      whitespace `shouldSatisfy` \cs -> all (`elem` cs) ("\v\f\r \x00A0\x2003\x3000" :: String)
       outcomes <- forM whitespace \c ->
         (,) c <$> bothPaths ("because-ws-" <> Text.pack (show (fromEnum c)))
           (Text.unlines (feeModule [Text.pack [c, c] <> "BECAUSE \"not modelled\""]))
@@ -2505,16 +2505,16 @@ spec = describe "integration" do
         (Text.concat [ l <> "\r\n" | l <- sectionFeeModule "    " ["", "      BECAUSE \"not modelled\""] ])
       outcome `shouldBe` answersOnBoth
 
-    it "answers on both paths in a section, for a BECAUSE after a line of any one whitespace character but a newline" do
-      let whitespace = [ c | c <- [minBound .. maxBound], isSpace c, c /= '\n' ]
+    it "answers on both paths in a section, for a BECAUSE after a line of any one whitespace character but a newline and a tab" do
+      let whitespace = [ c | c <- [minBound .. maxBound], isSpace c, c /= '\n', c /= '\t' ]
       outcomes <- forM whitespace \c ->
         (,) c <$> bothPaths ("blank-ws-" <> Text.pack (show (fromEnum c)))
           (Text.unlines (sectionFeeModule "    " [Text.singleton c, "      BECAUSE \"not modelled\""]))
       [ (c, outcome) | (c, outcome) <- outcomes, outcome /= answersOnBoth ] `shouldBe` []
 
-    it "answers on both paths in a section indented by a tab, for a BECAUSE indented by two" do
-      outcome <- bothPaths "because-tabs-section"
-        (Text.unlines (sectionFeeModule "\t" ["\t\tBECAUSE \"not modelled\""]))
+    it "answers on both paths in a section indented by eight spaces, for a BECAUSE indented by sixteen" do
+      outcome <- bothPaths "because-sixteen-section"
+        (Text.unlines (sectionFeeModule "        " ["                BECAUSE \"not modelled\""]))
       outcome `shouldBe` answersOnBoth
 
   -- One @export that cannot be sent no longer refuses its file: the deploy
