@@ -74,15 +74,17 @@
 // source means somebody hand-edited the mirror, which is the thing the mirror
 // is not for.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -842,6 +844,105 @@ function selftest() {
     );
   }
 
+  // The CLI must not leave its canon checkout behind. It did, on every run:
+  // `process.exit()` inside a `try` skips the `finally` that was meant to remove
+  // it (see the CLI block below). Nothing about the run looked wrong -- the exit
+  // code and the output were right -- so the only way to see it is to look in
+  // the temp directory afterwards, which is what this does.
+  //
+  // Hermetic: a COPY of this script in a scratch tree (so MIRROR and the pin
+  // are the scratch ones), a pin at a local fixture repo (git's `insteadOf`
+  // maps https://github.com/ onto it, set through the environment so no config
+  // file is touched), and TMPDIR pointed at a directory that starts empty, so
+  // anything found there afterwards is this run's.
+  {
+    const cli = join(realpathSync(root), "cli"); // realpath: import.meta.url is one, argv[1] must match
+    const gh = join(cli, "gh", "t");
+    const work = join(cli, "canon-src");
+    const scratchTmp = join(cli, "tmp");
+    mkdirSync(join(cli, "etc"), { recursive: true });
+    mkdirSync(scratchTmp, { recursive: true });
+    mkdirSync(gh, { recursive: true });
+    mkdirSync(work, { recursive: true });
+    const g = (cwd, args) =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
+        { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      );
+    const sub = "subjects/x/encodings/legalese";
+    mkdirSync(join(work, sub), { recursive: true });
+    writeFileSync(join(work, sub, "a.l4"), "A\n");
+    writeFileSync(join(work, sub, "encoding.json"), "{}\n");
+    g(work, ["init", "--quiet", "-b", "main"]);
+    g(work, ["add", "."]);
+    g(work, ["commit", "--quiet", "-m", "canon"]);
+    const sha = g(work, ["rev-parse", "HEAD"]).trim();
+    const bare = join(gh, "canon.git");
+    g(cli, ["clone", "--quiet", "--bare", work, bare]);
+    // `fetch <sha>` needs this on a server; GitHub has it on for public repos.
+    g(bare, ["config", "uploadpack.allowAnySHA1InWant", "true"]);
+    g(bare, ["config", "uploadpack.allowFilter", "true"]);
+    writeFileSync(
+      join(cli, "etc", "canon-pin.json"),
+      JSON.stringify({
+        repo: "t/canon",
+        sha,
+        ref: "main",
+        pinned: new Date().toISOString().slice(0, 10),
+        blessed: [{ from: sub, to: "x" }],
+      }),
+    );
+    const script = join(cli, "etc", "sync-canon.mjs");
+    copyFileSync(fileURLToPath(import.meta.url), script);
+    const env = { ...process.env, TMPDIR: scratchTmp };
+    delete env.GITHUB_STEP_SUMMARY;
+    // A contributor's own config must not reach the fixture: a global
+    // https->ssh rewrite ties with the rule below, and if it wins the fetch
+    // goes to real GitHub.
+    env.GIT_CONFIG_GLOBAL = "/dev/null";
+    env.GIT_CONFIG_NOSYSTEM = "1";
+    env.GIT_CONFIG_COUNT = "1";
+    env.GIT_CONFIG_KEY_0 = `url.file://${join(cli, "gh")}/.insteadOf`;
+    env.GIT_CONFIG_VALUE_0 = "https://github.com/";
+    const runCli = (mode) =>
+      spawnSync(process.execPath, [script, mode], { env, encoding: "utf8" });
+    const leftovers = () =>
+      readdirSync(scratchTmp).filter((n) => n.startsWith("canon-pin-"));
+
+    const pull = runCli("--pull");
+    ok(
+      "the CLI test ran --pull to completion, so the fetch path was taken",
+      pull.status === EXIT.CLEAN && /mirror rewritten/.test(pull.stderr),
+    );
+    ok(
+      "--pull leaves no canon checkout in the temp directory",
+      leftovers().length === 0,
+    );
+    const chk = runCli("--check");
+    ok(
+      "the CLI test ran --check to a clean exit",
+      chk.status === EXIT.CLEAN && /mirror matches/.test(chk.stderr),
+    );
+    ok(
+      "--check (clean) leaves no canon checkout in the temp directory",
+      leftovers().length === 0,
+    );
+    // Guarded: if the pull above failed there is no mirror to edit, and the
+    // assertions below should say FAIL, not crash the selftest on a write.
+    const mirrored = join(cli, "jl4", "examples", "canon", "x", "a.l4");
+    if (existsSync(mirrored)) writeFileSync(mirrored, "EDITED\n");
+    const bad1 = runCli("--check");
+    ok(
+      "the CLI test ran --check to a finding",
+      bad1.status === EXIT.FINDING && /DIFFERING sources/.test(bad1.stderr),
+    );
+    ok(
+      "--check (finding) leaves no canon checkout in the temp directory",
+      leftovers().length === 0,
+    );
+  }
+
   rmSync(root, { recursive: true, force: true });
   process.stdout.write(
     bad
@@ -902,39 +1003,50 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(e.exitCode ?? EXIT.FINDING);
   }
 
-  try {
-    if (mode === "--check") {
-      const findings = diffMirror(plan(canonRoot, pin));
-      const r = report(findings);
-      if (r.text) process.stderr.write(r.text + "\n");
-      if (r.fatal) {
+  // THE WORK RETURNS ITS EXIT CODE; `process.exit` IS CALLED ONCE, AFTER THE
+  // `finally`. `process.exit()` ends the process on the spot and does not unwind
+  // the stack, so a `finally` around it never runs. The cleanup below used to
+  // sit in a `finally` whose `try` left through `process.exit(...)` on every
+  // path (--check, --pull, --bump, and the catch), so it ran on none of them:
+  // each run left its depth-1 checkout of canon behind in the temp directory.
+  // Nothing failed and the exit code was right, which is why it went unseen
+  // until the disk filled (512 clones found on one machine on 2026-12-06).
+  const code = (() => {
+    try {
+      if (mode === "--check") {
+        const findings = diffMirror(plan(canonRoot, pin));
+        const r = report(findings);
+        if (r.text) process.stderr.write(r.text + "\n");
+        if (r.fatal) {
+          process.stderr.write(
+            `\nsync-canon: the mirror does not match ${pin.repo}@${pin.sha.slice(0, 12)}.\n` +
+              `  Do not fix this by editing jl4/examples/canon/ — it is a copy.\n` +
+              `  Edit in canon and \`node etc/sync-canon.mjs --bump <sha>\`, or \`--pull\` if the pin is right.\n`,
+          );
+          return EXIT.FINDING;
+        }
         process.stderr.write(
-          `\nsync-canon: the mirror does not match ${pin.repo}@${pin.sha.slice(0, 12)}.\n` +
-            `  Do not fix this by editing jl4/examples/canon/ — it is a copy.\n` +
-            `  Edit in canon and \`node etc/sync-canon.mjs --bump <sha>\`, or \`--pull\` if the pin is right.\n`,
+          r.goldens.length
+            ? `sync-canon: sources match ${pin.repo}@${pin.sha.slice(0, 12)}; ` +
+                `${r.goldens.length} golden(s) DIFFER (listed above, not fatal)\n`
+            : `sync-canon: mirror matches ${pin.repo}@${pin.sha.slice(0, 12)}\n`,
         );
-        process.exit(EXIT.FINDING);
+        announceIfBranchPin(pin);
+        return EXIT.CLEAN;
       }
+      if (bumpTo !== null) writePin(bumpTo, bumpRef);
+      const n = doPull(pin, canonRoot);
       process.stderr.write(
-        r.goldens.length
-          ? `sync-canon: sources match ${pin.repo}@${pin.sha.slice(0, 12)}; ` +
-              `${r.goldens.length} golden(s) DIFFER (listed above, not fatal)\n`
-          : `sync-canon: mirror matches ${pin.repo}@${pin.sha.slice(0, 12)}\n`,
+        `sync-canon: mirror rewritten from ${pin.repo}@${pin.sha.slice(0, 12)} — ${n} file(s)\n`,
       );
-      announceIfBranchPin(pin);
-      process.exit(EXIT.CLEAN);
+      if (bumpTo !== null) announceIfBranchPin(readPin());
+      return EXIT.CLEAN;
+    } catch (e) {
+      process.stderr.write(`sync-canon: ${e.message}\n`);
+      return EXIT.FINDING;
+    } finally {
+      rmSync(canonRoot, { recursive: true, force: true });
     }
-    if (bumpTo !== null) writePin(bumpTo, bumpRef);
-    const n = doPull(pin, canonRoot);
-    process.stderr.write(
-      `sync-canon: mirror rewritten from ${pin.repo}@${pin.sha.slice(0, 12)} — ${n} file(s)\n`,
-    );
-    if (bumpTo !== null) announceIfBranchPin(readPin());
-    process.exit(EXIT.CLEAN);
-  } catch (e) {
-    process.stderr.write(`sync-canon: ${e.message}\n`);
-    process.exit(EXIT.FINDING);
-  } finally {
-    rmSync(canonRoot, { recursive: true, force: true });
-  }
+  })();
+  process.exit(code);
 }
