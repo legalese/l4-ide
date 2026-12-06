@@ -1,7 +1,7 @@
 -- The New Zealand rates rebate as the deck "20190514 Multilateral Isomorphism
 -- in L4" encodes it: the FIXED form.
--- It is rates-rebate-buggy.l4 with one change, the clamp on the income excess,
--- which is the deck's "Bug fix by @Br3nda and @Verbman".
+-- Its rule is that of rates-rebate-buggy.l4 with one change, the clamp on the
+-- income excess, which is the deck's "Bug fix by @Br3nda and @Verbman".
 -- No section of the Act is cited here, because none has been checked against
 -- the Act; the formula and the parameters are the deck's.
 --

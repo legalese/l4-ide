@@ -300,9 +300,9 @@ At rates of 1000 and an income of 20000 the fixed rule pays 560, the figure abov
 
 A proof answers the question you asked, and only that.
 The assertion most people write first is "the rebate never rises when income rises".
-It is true of the buggy rule as well, so `l4 prove` proves it of both, and it could not have found this bug.
+It is true of the buggy rule as well, so it could not have found this bug.
 The reason is that income reaches the rebate only through the income excess, and a larger income never makes that excess smaller; the buggy rule's mistake is that the excess can be negative, which makes the rebate too _large_ for a low income, and not that the rebate moves the wrong way.
-(`rates-rebate-no-floor.l4` shows it, with the rounding-down taken out of the income excess; see the limits below for why.)
+With the rounding down taken out of the income excess, `l4 prove` proves it of both rules (`rates-rebate-no-floor.l4`); with the rounding down left in, z3 gives no verdict on the buggy rule (see the limits below).
 The assertion that found the bug is the one that restates the rule's own words: the property to assert is the sentence of the rule, not an intuition about how the outcome should behave.
 
 ## Limits
@@ -330,7 +330,7 @@ These are stated here because you would otherwise find them out from a wrong con
 - **Rounding down (`FLOOR`) across two unknown inputs can defeat z3, even for a true statement.**
   In the worked example above, "the buggy rebate never rises when income rises" is true.
   With z3 4.16.0 and no cvc5 installed, `l4 prove` reports it `unknown`, with the reason `timeout after 10s` at the default timeout and `timeout after 120s` with `--timeout 120`.
-  It has not been tried with cvc5, which `l4 prove` asks next where it is installed; [Two solvers](#two-solvers) above shows cvc5 proving another claim of this kind, about a grant rounded down to a whole number, that z3 did not settle in 10 seconds.
+  It has not been tried with cvc5, which `l4 prove` asks next where it is installed; [Two solvers](#two-solvers) above shows cvc5 proving a claim that z3 did not settle in 10 seconds, about a grant rounded to a whole number with `FLOOR`.
   The same question is proved of the fixed rule, and of both rules once the `FLOOR` is taken out, each in a run of about a second or less.
   `unknown` is the honest answer, and it is not a counterexample.
   Treat it as "not decided": say so, run it again with cvc5 installed, or restate the question without the rounding.

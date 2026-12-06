@@ -137,17 +137,27 @@ verdictOf n sout = case rowFor n sout of
   (r : _) -> takeWhile (/= ' ') (dropWhile (== ' ') r)
   [] -> "<no row for line " <> show n <> ">"
 
--- | The value a counterexample gives to a name: @x = 0.5@ gives @0.5@.
+-- | The value a counterexample gives to a name, read from the row's
+-- @counterexample:@ line up to the comma that ends it or the end of the line:
+-- @x = 0.5@ gives @0.5@, and @x = 4 DIVIDED BY 3@ gives @4 DIVIDED BY 3@.
 valueOf :: String -> [String] -> Maybe String
-valueOf name = go . words . unwords
+valueOf name row = case filter ("counterexample:" `isInfixOf`) row of
+  (l : _) -> go (words l)
+  [] -> Nothing
  where
-  go (n : "=" : v : _) | n == name = Just (filter (/= ',') v)
+  go (n : "=" : rest) | n == name = Just (unwords (upToComma rest))
   go (_ : rest) = go rest
   go [] = Nothing
+  upToComma (t : ts) = case reverse t of
+    ',' : r -> [reverse r]
+    _ -> t : upToComma ts
+  upToComma [] = []
 
--- | A value printed as a decimal or a ratio is not a whole number.
+-- | A value that is not a whole number: one printed with a decimal point, or
+-- as a division, which is how @l4 prove@ prints a number with no short
+-- decimal form (@4 DIVIDED BY 3@).
 isFraction :: String -> Bool
-isFraction v = '.' `elem` v || '/' `elem` v
+isFraction v = '.' `elem` v || "DIVIDED BY" `isInfixOf` v
 
 ----------------------------------------------------------------------------
 -- Stub solvers, and the real cvc5
