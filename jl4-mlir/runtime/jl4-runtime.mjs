@@ -2601,8 +2601,9 @@ function buildConsChain(events, idx, forced, actionForced) {
 //   no zone, no offset that clock time in the document's zone
 //
 // and where the interpreter refuses a text this refuses it, in the same words,
-// in every zone whose data this host's Intl and the interpreter's agree on (the
-// README names the eight that do not). A local time is turned into an instant by the
+// in every zone whose data this host's Intl and the interpreter's agree on
+// (which zones do not depends on the host's tz release; the README names those
+// measured). A local time is turned into an instant by the
 // two-candidate method (the offsets a day before and a day after, each kept
 // where it agrees with itself): it is refused where the zone skips it, has it
 // twice, or has no reliable data for it after 2037 in a zone that still

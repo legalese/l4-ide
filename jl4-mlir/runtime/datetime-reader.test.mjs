@@ -532,15 +532,31 @@ invoke(SG, "echo", "DATETIME", "2026-01-31T10:30:00Z");
 // expected.zoneClocks holds, for every zone name with a "/" in it, the
 // interpreter's instant for local noon on 1 January and 1 July of 2026, 2027
 // and 2028. The compiled backend takes its offsets from the host's Intl and the
-// interpreter from the tz package's data, so the two can differ (and do, for
-// the eight zones below, on the host this was written on). A row that differs
-// in a zone that is not listed fails here, loudly. In a listed zone a row that
-// matches passes, a row that differs by exactly an hour (3600 s) is only noted,
-// and any other difference fails; a listed zone that agrees in every row is
-// noted too, so a Node with other data does not fail a pull request that has
-// nothing to do with it, and a reader that goes wrong in one of the eight does
-// not pass unseen.
-// Decided by Claude 2026-12-06, pending Meng's review.
+// interpreter from the tz package's data (the tzdata package 0.2.20260911.0,
+// which ships IANA 2026c, as read on 2026-12-06), so the two differ wherever the host's release
+// differs from that one, and which zones those are depends on the host:
+//   - Node 26.4.0 with tz 2026a: eight zones, the ones in KNOWN_TO_DIFFER;
+//   - Node 24.22.3 with tz 2026e (GitHub's runner, 2026-12-06): those eight
+//     agree, and America/Winnipeg, America/Rainy_River and Canada/Central give
+//     17:00Z for local noon on 1 January 2027 and 2028, where the
+//     interpreter's data give 18:00Z.
+// So no fixed list of zones can decide pass or fail, and none does. The rule
+// (decided by Claude 2026-12-06, pending Meng's review):
+//   - a row that matches passes;
+//   - a row that differs by exactly 3600 s, in any zone, is noted and not
+//     failed; the note names the zones, says which are on KNOWN_TO_DIFFER and
+//     which are not, and prints the host's Node and tz versions;
+//   - any other difference fails: a difference that is not exactly an hour (a
+//     30-minute rule, a zone that moves by two hours), garbage, a refusal;
+//   - the test also fails when more than MAX_ZONES_AN_HOUR_OFF of the zones
+//     have a row that differs by an hour: a release has moved 8 zones and 3,
+//     and a reader that goes wrong (one that ignores summer time moves the
+//     summer rows of every zone that keeps it, July in the north and January
+//     in the south) moves far more.
+// KNOWN_TO_DIFFER is the record of the zones measured on Node 26.4.0 with tz
+// 2026a; it only labels the note, and a listed zone that agrees on this host
+// is noted too. What still fails is a host-data change that is not exactly an
+// hour, and a release that moves more than MAX_ZONES_AN_HOUR_OFF zones at once.
 {
   const KNOWN_TO_DIFFER = new Set([
     "Africa/Casablanca",
@@ -552,6 +568,7 @@ invoke(SG, "echo", "DATETIME", "2026-01-31T10:30:00Z");
     "Canada/Mountain",
     "Canada/Pacific",
   ]);
+  const MAX_ZONES_AN_HOUR_OFF = 40;
   const days = expected.zoneClockDays;
   const zones = Object.keys(expected.zoneClocks);
   eq(
@@ -559,7 +576,7 @@ invoke(SG, "echo", "DATETIME", "2026-01-31T10:30:00Z");
     zones.length,
     KNOWN_ZONE_LIST.filter((z) => z.includes("/")).length,
   );
-  const differing = new Map();
+  const anHourOff = new Map();
   const failing = new Set();
   let rows = 0;
   for (const zone of zones)
@@ -572,25 +589,33 @@ invoke(SG, "echo", "DATETIME", "2026-01-31T10:30:00Z");
         pass++;
         return;
       }
-      const anHour =
-        Math.abs(Date.parse(got) - Date.parse(want)) === 3600 * 1000;
-      if (KNOWN_TO_DIFFER.has(zone) && anHour) {
-        differing.set(zone, (differing.get(zone) || 0) + 1);
+      if (Math.abs(Date.parse(got) - Date.parse(want)) === 3600 * 1000) {
+        anHourOff.set(zone, (anHourOff.get(zone) || 0) + 1);
       } else {
-        if (KNOWN_TO_DIFFER.has(zone)) failing.add(zone);
+        failing.add(zone);
         eq(`the zone clock ${text}`, got, want);
       }
     });
   eq("the zone clocks hold rows", rows > 3000, true);
+  const host = `Node ${process.versions.node}, tz ${process.versions.tz}`;
+  const names = [...anHourOff.keys()];
+  eq(
+    `at most ${MAX_ZONES_AN_HOUR_OFF} of the ${zones.length} zones differ by an hour from the interpreter's data (this host, ${host}: ${names.length}: ${names.join(", ")})`,
+    names.length <= MAX_ZONES_AN_HOUR_OFF,
+    true,
+  );
   for (const zone of KNOWN_TO_DIFFER)
-    if (!differing.has(zone) && !failing.has(zone))
+    if (!anHourOff.has(zone) && !failing.has(zone))
       console.log(
-        `NOTE ${zone} is listed as differing from the interpreter's time zone data, and agrees on this host (Node ${process.versions.node}, tz ${process.versions.tz}): the list can lose it`,
+        `NOTE ${zone} is on the list of zones measured to differ on Node 26.4.0 (tz 2026a), and agrees on this host (${host})`,
       );
-  if (differing.size)
+  if (names.length) {
+    const listed = names.filter((z) => KNOWN_TO_DIFFER.has(z));
+    const others = names.filter((z) => !KNOWN_TO_DIFFER.has(z));
     console.log(
-      `NOTE this host's Intl (Node ${process.versions.node}, tz ${process.versions.tz}) differs from the interpreter's time zone data by an hour in ${[...differing.values()].reduce((a, b) => a + b, 0)} of ${rows} rows, in ${[...differing.keys()].join(", ")}; the zones are listed in this test and in the README`,
+      `NOTE this host's Intl (${host}) differs from the interpreter's time zone data by an hour in ${[...anHourOff.values()].reduce((a, b) => a + b, 0)} of ${rows} rows, in ${names.length} zones; on the list measured on Node 26.4.0 (tz 2026a): ${listed.join(", ") || "none"}; not on it: ${others.join(", ") || "none"}`,
     );
+  }
 }
 
 // ---- a second 60 in brackets, the year 0000 ----------------------------------
