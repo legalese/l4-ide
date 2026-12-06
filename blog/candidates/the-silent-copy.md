@@ -203,7 +203,7 @@ The same page, though, is headed "Informal Consolidation", and SSO's terms call 
 We do not know whether any given page on SSO is an electronic revised edition under that section, or what mechanism, if any, lets a reader check that a copy matches one.
 That is a plain question for AGC.
 
-An article of September 2026 by Bryan Leow, a law librarian in Singapore, on copyright in unreported judgments (the raw text of a court's written reasons, as distinct from a law report's edited version), is current thinking along the same lines.[^18]
+An article of September 2026 by Bryan Leow, a law librarian in Singapore, on copyright in unreported judgments (the raw text of a court's written reasons not published by any recognized law report series), is current thinking along the same lines.[^18]
 It records that Crown control of printing was once justified partly as protection against inaccurate copies of the law.
 Its own example of commercial reuse, a subscription service that packages Singapore's judgments, is a close cousin of the layer this post describes.
 It argues that integrity is better protected by mechanisms other than copyright.
