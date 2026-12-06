@@ -6315,29 +6315,30 @@ spec = describe "integration" do
               ]
         forM_ paths \extra -> forM_ forms \(w, answer) ->
           call baseUrl mgr "held when" (given extra "h" (held w)) >>= (`shouldCarry` Answers (str answer))
-      -- The direct path reads a DATETIME followed by a space and a zone's name
-      -- that has no "/", EST, CET or Singapore, as the local time there, as
-      -- main and unstable both read it; the sync had refused them (decided by
-      -- Claude 2026-12-05, pending Meng's review; review of the sync of main).
-      -- It keeps what the sync repaired, where unstable stopped on an internal
-      -- error or read a wrong instant: an offset, a zone's name in brackets
-      -- after an offset or Z, and " UTC" after a T are read; an abbreviation
-      -- the tz list does not have, after a space or straight after the time,
-      -- and a zone's name after a time with no seconds, which unstable read as
-      -- that clock in UTC, are refused.
-      it "reads a DATETIME with a zone's name after a space as the local time there, on the direct path" \(baseUrl, mgr) -> do
+      -- The direct path reads a DATETIME followed by a space and an Area/City
+      -- zone's name as the local time there. A name with no "/", other than UTC
+      -- and GMT, EST, CET and Singapore among them, which main and unstable
+      -- read there as the local time in that zone, is refused as an abbreviation
+      -- is: it narrows what this path read (decided by Claude 2026-12-05,
+      -- pending Meng's review). It keeps what the sync repaired, where unstable
+      -- stopped on an internal error or read a wrong instant: an offset, a
+      -- zone's name in brackets after an offset or Z, and " UTC" after a T are
+      -- read; an abbreviation the tz list does not have, after a space or
+      -- straight after the time, and a zone's name after a time with no
+      -- seconds, which unstable read as that clock in UTC, are refused.
+      it "reads a DATETIME with an Area/City zone's name after a space as the local time there, on the direct path" \(baseUrl, mgr) -> do
         let reads' =
-              [ ("2026-01-31 10:30:00 EST", "2026-01-31T15:30:00Z")
-              , ("2026-01-31 10:30:00 CET", "2026-01-31T09:30:00Z")
-              , ("2026-01-31 10:30:00 Singapore", "2026-01-31T02:30:00Z")
-              , ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31T02:30:00Z")
+              [ ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00+08:00", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00+0800", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00+08:00[Asia/Singapore]", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00Z[Asia/Singapore]", "2026-01-31T10:30:00Z")
               , ("2026-01-31T10:30:00 UTC", "2026-01-31T10:30:00Z")
               ]
-            refused = ["2026-01-31 10:30:00 CST", "2026-01-31T10:30:00CST", "2026-01-31 10:30 Asia/Singapore", "2026-01-31 10:30 EST"]
+            refused =
+              [ "2026-01-31 10:30:00 CST", "2026-01-31T10:30:00CST", "2026-01-31 10:30 Asia/Singapore", "2026-01-31 10:30 EST"
+              , "2026-01-31 10:30:00 EST", "2026-01-31 10:30:00 CET", "2026-01-31 10:30:00 Singapore", "2026-07-01T23:00:00[CET]"
+              ]
         forM_ reads' \(w, answer) ->
           call baseUrl mgr "when" (Aeson.object ["w" Aeson..= str w]) >>= (`shouldCarry` Answers (str answer))
         forM_ refused \w ->
@@ -6384,6 +6385,7 @@ spec = describe "integration" do
               , ("2026-01-31T10:30:00CST", "the time zone abbreviation 'CST' is not read")
               , ("2026-03-08T02:30:00[America/New_York]", "that local time does not exist in America/New_York")
               , ("2026-11-01T01:30:00[America/Chicago]", "that local time occurs twice in America/Chicago, at -05:00 and -06:00")
+              , ("2026-07-01 10:30:00 CET", "the time zone name 'CET' is not read, because a name with no Area/City form")
               , ("2026-01-31T10:30:00+09:00[Asia/Singapore]", "the offset +09:00 is not the offset of Asia/Singapore at that time, which is +08:00")
               , ("2026-03-08 02:30:00 America/New_York", "that local time does not exist in America/New_York")
               , ("2026-01-31T23:59:60", "the second 60 is not read as a local time, which has no leap second")
@@ -6419,6 +6421,7 @@ spec = describe "integration" do
           [ ("2026-01-31T10:30:00Z", 18, "Asia/Singapore", "2026-01-31T10:30:00Z")
           , ("2026-01-31T10:30:00+08:00", 10, "Asia/Singapore", "2026-01-31T02:30:00Z")
           , ("2026-01-31 10:30:00 UTC", 18, "Asia/Singapore", "2026-01-31T10:30:00Z")
+          , ("2026-01-31 10:30:00 GMT", 18, "Asia/Singapore", "2026-01-31T10:30:00Z")
           , ("2026-01-31T10:30:00", 10, "Asia/Singapore", "2026-01-31T02:30:00Z")
           , ("2026-01-31 10:30", 10, "Asia/Singapore", "2026-01-31T02:30:00Z")
           , ("2026-01-31 10:30:00 Asia/Tokyo", 10, "Asia/Tokyo", "2026-01-31T01:30:00Z")

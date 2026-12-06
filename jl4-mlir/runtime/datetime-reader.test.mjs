@@ -138,6 +138,11 @@ eq(
   "2026-01-31T10:30:00Z Asia/Singapore",
 );
 eq(
+  "a space and GMT reads as a space and UTC does",
+  reading("2026-01-31 10:30:00 GMT", SG),
+  "2026-01-31T10:30:00Z Asia/Singapore",
+);
+eq(
   "no zone in Singapore",
   reading("2026-01-31T10:30:00", SG),
   "2026-01-31T02:30:00Z Asia/Singapore",
@@ -261,6 +266,14 @@ eq(
   MSG(
     "2026-01-31 10:30:00 CST",
     "the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time.",
+  ),
+);
+eq(
+  "a name with no Area/City form",
+  refusal("2026-01-31 10:30:00 EST", SG),
+  MSG(
+    "2026-01-31 10:30:00 EST",
+    "the time zone name 'EST' is not read, because a name with no Area/City form is refused as an abbreviation is (EST is -05:00 all year, and CET follows summer time, which a writer of either rarely means). Write Z or an offset such as +08:00 after the time, or an offset and an Area/City name in brackets, as in 2026-07-01T23:00:00-05:00[America/Chicago].",
   ),
 );
 eq(

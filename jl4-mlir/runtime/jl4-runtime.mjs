@@ -2590,13 +2590,13 @@ function buildConsChain(events, idx, forced, actionForced) {
 // `readDatetime` in jl4-core/src/L4/EvaluateLazy/Machine.hs, which TODATETIME,
 // JSONDECODE and jl4-service read a DATETIME from text with. A text is one of
 //
-//   Z, an offset, UTC or GMT straight after the time, or a space and UTC
+//   Z, an offset, UTC or GMT straight after the time, or a space and UTC or GMT
 //                      the instant the text names, in the document's zone
 //   an offset or Z, then [Zone]
 //                      the instant the text names, in that zone
-//   a time with seconds, a space and a zone name the list has
+//   a time with seconds, a space and an `Area/City` name the list has
 //                      that local time in that zone
-//   [Zone] with no offset
+//   [Zone] with no offset, an `Area/City` name the list has
 //                      that local time in that zone
 //   no zone, no offset that clock time in the document's zone
 //
@@ -2943,6 +2943,14 @@ const after2037Document = (name) =>
   name +
   ", the time zone of the document, so a time with no zone then is not read in it. Write the time with its offset, or with Z." +
   " The program cannot work out local time in this zone after 2037 however the zone is given.";
+const abbreviationRefusal = (name) =>
+  "the time zone name '" +
+  name +
+  "' is not read, because a name with no Area/City form is refused as an abbreviation is" +
+  " (EST is -05:00 all year, and CET follows summer time, which a writer of either rarely means). Write Z or an offset such as +08:00 after the time," +
+  " or an offset and an Area/City name in brackets, as in 2026-07-01T23:00:00-05:00[America/Chicago].";
+const noAreaCity = (name) =>
+  !name.includes("/") && name !== "UTC" && name !== "GMT";
 const notAZone = (raw, name) =>
   refuse(
     raw,
@@ -3208,13 +3216,14 @@ function unbracketedClock(s) {
   const zone = clock.rest;
   if (zone === "")
     return { kind: "clock", localSec, frac: clock.frac, sec: clock.sec };
-  if (["Z", " UTC", "UTC"].includes(zone))
+  if (["Z", " UTC", " GMT", "UTC"].includes(zone))
     return clock.sec >= 60 || clock.fracDigits > 6
       ? null
       : { kind: "instant", utcSec: localSec + clock.frac };
   if (zone.startsWith(" ") && clock.hasSeconds) {
     const name = zone.slice(1);
     if (KNOWN_ZONES.has(name)) {
+      if (noAreaCity(name)) throw refuse(s, abbreviationRefusal(name));
       zoneOrRefuse(s, name);
       return {
         kind: "named",
@@ -3290,6 +3299,7 @@ function readDatetimeText(raw) {
     throw bracketFormat();
   }
   if (!KNOWN_ZONES.has(name)) throw notAZone(raw, name);
+  if (noAreaCity(name)) throw refuse(raw, abbreviationRefusal(name));
   zoneOrRefuse(raw, name);
   const whole = Math.floor(asZ.utcSec);
   return {

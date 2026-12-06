@@ -57,109 +57,147 @@ datetime-read-zone-singapore.l4:97:1-108:
   assertion satisfied
 datetime-read-zone-singapore.l4:98:1-110:
   assertion satisfied
-datetime-read-zone-singapore.l4:100:1-87:
+datetime-read-zone-singapore.l4:101:1-93:
   assertion satisfied
-datetime-read-zone-singapore.l4:101:1-89:
+datetime-read-zone-singapore.l4:102:1-95:
   assertion satisfied
-datetime-read-zone-singapore.l4:104:1-93:
+datetime-read-zone-singapore.l4:104:1-90:
   assertion satisfied
-datetime-read-zone-singapore.l4:105:1-95:
+datetime-read-zone-singapore.l4:105:1-92:
   assertion satisfied
-datetime-read-zone-singapore.l4:107:1-90:
+datetime-read-zone-singapore.l4:106:1-97:
   assertion satisfied
-datetime-read-zone-singapore.l4:108:1-92:
+datetime-read-zone-singapore.l4:107:1-99:
   assertion satisfied
-datetime-read-zone-singapore.l4:109:1-97:
+datetime-read-zone-singapore.l4:109:1-92:
   assertion satisfied
-datetime-read-zone-singapore.l4:110:1-99:
+datetime-read-zone-singapore.l4:110:1-94:
   assertion satisfied
-datetime-read-zone-singapore.l4:112:1-92:
+datetime-read-zone-singapore.l4:113:1-108:
   assertion satisfied
-datetime-read-zone-singapore.l4:113:1-94:
+datetime-read-zone-singapore.l4:114:1-110:
   assertion satisfied
-datetime-read-zone-singapore.l4:116:1-108:
+datetime-read-zone-singapore.l4:115:1-109:
   assertion satisfied
-datetime-read-zone-singapore.l4:117:1-110:
+datetime-read-zone-singapore.l4:116:1-111:
   assertion satisfied
-datetime-read-zone-singapore.l4:118:1-109:
+datetime-read-zone-singapore.l4:117:1-109:
   assertion satisfied
-datetime-read-zone-singapore.l4:119:1-111:
+datetime-read-zone-singapore.l4:118:1-111:
   assertion satisfied
-datetime-read-zone-singapore.l4:120:1-109:
+datetime-read-zone-singapore.l4:119:1-108:
   assertion satisfied
-datetime-read-zone-singapore.l4:121:1-111:
+datetime-read-zone-singapore.l4:120:1-110:
   assertion satisfied
-datetime-read-zone-singapore.l4:122:1-108:
+datetime-read-zone-singapore.l4:123:1-62:
   assertion satisfied
-datetime-read-zone-singapore.l4:123:1-110:
-  assertion satisfied
-datetime-read-zone-singapore.l4:126:1-62:
-  assertion satisfied
-datetime-read-zone-singapore.l4:127:1-54:
+datetime-read-zone-singapore.l4:124:1-54:
   Could not parse datetime string '2026-03-08T02:30:00[America/Chicago]': that local time does not exist in America/Chicago: the clocks go forward over it. Write a local time the zone has.
-datetime-read-zone-singapore.l4:128:1-62:
+datetime-read-zone-singapore.l4:125:1-62:
   assertion satisfied
-datetime-read-zone-singapore.l4:129:1-54:
+datetime-read-zone-singapore.l4:126:1-54:
   Could not parse datetime string '2026-11-01T01:30:00[America/Chicago]': that local time occurs twice in America/Chicago, at -05:00 and -06:00, because the clocks go back over it, so the name alone does not fix an instant. Write the offset meant before the name, in brackets, as in 2026-07-01T23:00:00+08:00[Asia/Singapore].
-datetime-read-zone-singapore.l4:130:1-62:
+datetime-read-zone-singapore.l4:127:1-62:
   assertion satisfied
-datetime-read-zone-singapore.l4:131:1-54:
+datetime-read-zone-singapore.l4:128:1-54:
   Could not parse datetime string '2040-07-01T23:00:00[America/Chicago]': the time zone data this program carries cannot be relied on after 2037 for America/Chicago, so a time then is not read with this name. Write the time with its offset and no zone name, or with Z. The program cannot work out local time in this zone after 2037 however the zone is given.
-datetime-read-zone-singapore.l4:132:1-61:
+datetime-read-zone-singapore.l4:129:1-61:
   assertion satisfied
-datetime-read-zone-singapore.l4:133:1-53:
+datetime-read-zone-singapore.l4:130:1-53:
   Could not parse datetime string '2026-03-08 02:30:00 America/Chicago': that local time does not exist in America/Chicago: the clocks go forward over it. Write a local time the zone has.
-datetime-read-zone-singapore.l4:134:1-61:
+datetime-read-zone-singapore.l4:131:1-61:
   assertion satisfied
-datetime-read-zone-singapore.l4:135:1-53:
+datetime-read-zone-singapore.l4:132:1-53:
   Could not parse datetime string '2026-11-01 01:30:00 America/Chicago': that local time occurs twice in America/Chicago, at -05:00 and -06:00, because the clocks go back over it, so the name alone does not fix an instant. Write the offset meant before the name, in brackets, as in 2026-07-01T23:00:00+08:00[Asia/Singapore].
-datetime-read-zone-singapore.l4:136:1-61:
+datetime-read-zone-singapore.l4:133:1-61:
   assertion satisfied
-datetime-read-zone-singapore.l4:137:1-53:
+datetime-read-zone-singapore.l4:134:1-53:
   Could not parse datetime string '2040-07-01 23:00:00 America/Chicago': the time zone data this program carries cannot be relied on after 2037 for America/Chicago, so a time then is not read with this name. Write the time with its offset and no zone name, or with Z. The program cannot work out local time in this zone after 2037 however the zone is given.
-datetime-read-zone-singapore.l4:140:1-59:
+datetime-read-zone-singapore.l4:137:1-98:
   assertion satisfied
-datetime-read-zone-singapore.l4:141:1-51:
+datetime-read-zone-singapore.l4:138:1-100:
+  assertion satisfied
+datetime-read-zone-singapore.l4:139:1-95:
+  assertion satisfied
+datetime-read-zone-singapore.l4:140:1-97:
+  assertion satisfied
+datetime-read-zone-singapore.l4:143:1-92:
+  assertion satisfied
+datetime-read-zone-singapore.l4:144:1-94:
+  assertion satisfied
+datetime-read-zone-singapore.l4:145:1-94:
+  assertion satisfied
+datetime-read-zone-singapore.l4:146:1-96:
+  assertion satisfied
+datetime-read-zone-singapore.l4:150:1-49:
+  assertion satisfied
+datetime-read-zone-singapore.l4:151:1-41:
+  Could not parse datetime string '2026-01-31 10:30:00 EST': the time zone name 'EST' is not read, because a name with no Area/City form is refused as an abbreviation is (EST is -05:00 all year, and CET follows summer time, which a writer of either rarely means). Write Z or an offset such as +08:00 after the time, or an offset and an Area/City name in brackets, as in 2026-07-01T23:00:00-05:00[America/Chicago].
+datetime-read-zone-singapore.l4:152:1-49:
+  assertion satisfied
+datetime-read-zone-singapore.l4:153:1-41:
+  Could not parse datetime string '2026-07-01 10:30:00 CET': the time zone name 'CET' is not read, because a name with no Area/City form is refused as an abbreviation is (EST is -05:00 all year, and CET follows summer time, which a writer of either rarely means). Write Z or an offset such as +08:00 after the time, or an offset and an Area/City name in brackets, as in 2026-07-01T23:00:00-05:00[America/Chicago].
+datetime-read-zone-singapore.l4:154:1-55:
+  assertion satisfied
+datetime-read-zone-singapore.l4:155:1-51:
+  assertion satisfied
+datetime-read-zone-singapore.l4:156:1-53:
+  assertion satisfied
+datetime-read-zone-singapore.l4:157:1-50:
+  assertion satisfied
+datetime-read-zone-singapore.l4:158:1-49:
+  assertion satisfied
+datetime-read-zone-singapore.l4:159:1-50:
+  assertion satisfied
+datetime-read-zone-singapore.l4:160:1-42:
+  Could not parse datetime string '2026-07-01T23:00:00[EST]': the time zone name 'EST' is not read, because a name with no Area/City form is refused as an abbreviation is (EST is -05:00 all year, and CET follows summer time, which a writer of either rarely means). Write Z or an offset such as +08:00 after the time, or an offset and an Area/City name in brackets, as in 2026-07-01T23:00:00-05:00[America/Chicago].
+datetime-read-zone-singapore.l4:161:1-50:
+  assertion satisfied
+datetime-read-zone-singapore.l4:162:1-56:
+  assertion satisfied
+datetime-read-zone-singapore.l4:165:1-59:
+  assertion satisfied
+datetime-read-zone-singapore.l4:166:1-51:
   Could not parse datetime string '2026-07-01T23:00:00[Nowhere/Land]': 'Nowhere/Land' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it.
-datetime-read-zone-singapore.l4:142:1-48:
+datetime-read-zone-singapore.l4:167:1-48:
   assertion satisfied
-datetime-read-zone-singapore.l4:143:1-40:
+datetime-read-zone-singapore.l4:168:1-40:
   Could not parse datetime string '2026-01-31T10:30:00CST': the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time.
-datetime-read-zone-singapore.l4:144:1-49:
+datetime-read-zone-singapore.l4:169:1-49:
   assertion satisfied
-datetime-read-zone-singapore.l4:145:1-41:
+datetime-read-zone-singapore.l4:170:1-41:
   Could not parse datetime string '2026-01-31 10:30:00 CST': the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time.
-datetime-read-zone-singapore.l4:146:1-53:
+datetime-read-zone-singapore.l4:171:1-53:
   assertion satisfied
-datetime-read-zone-singapore.l4:147:1-45:
+datetime-read-zone-singapore.l4:172:1-45:
   Could not parse datetime string '2026-01-31 10:30 Asia/Tokyo'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00
-datetime-read-zone-singapore.l4:148:1-62:
+datetime-read-zone-singapore.l4:173:1-62:
   assertion satisfied
-datetime-read-zone-singapore.l4:149:1-54:
+datetime-read-zone-singapore.l4:174:1-54:
   Could not parse datetime string '2026-07-01T23:00:00 [Asia/Singapore]'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]
-datetime-read-zone-singapore.l4:153:1-45:
+datetime-read-zone-singapore.l4:178:1-45:
   assertion satisfied
-datetime-read-zone-singapore.l4:154:1-37:
+datetime-read-zone-singapore.l4:179:1-37:
   Could not parse datetime string '2026-01-31T23:59:60': the second 60 is not read as a local time, which has no leap second. Write a second from 00 to 59.
-datetime-read-zone-singapore.l4:155:1-56:
+datetime-read-zone-singapore.l4:180:1-56:
   assertion satisfied
-datetime-read-zone-singapore.l4:156:1-48:
+datetime-read-zone-singapore.l4:181:1-48:
   Could not parse datetime string '2026-01-31 23:59:60 Asia/Tokyo': the second 60 is not read as a local time, which has no leap second. Write a second from 00 to 59.
-datetime-read-zone-singapore.l4:157:1-61:
+datetime-read-zone-singapore.l4:182:1-61:
   assertion satisfied
-datetime-read-zone-singapore.l4:158:1-53:
+datetime-read-zone-singapore.l4:183:1-53:
   Could not parse datetime string '2026-07-01T23:59:60[Asia/Singapore]': the second 60 is not read as a local time, which has no leap second. Write a second from 00 to 59.
-datetime-read-zone-singapore.l4:159:1-45:
+datetime-read-zone-singapore.l4:184:1-45:
   assertion satisfied
-datetime-read-zone-singapore.l4:160:1-37:
+datetime-read-zone-singapore.l4:185:1-37:
   Could not parse datetime string '2026-01-31T10:30:60': the second 60 is not read as a local time, which has no leap second. Write a second from 00 to 59.
-datetime-read-zone-singapore.l4:161:1-56:
+datetime-read-zone-singapore.l4:186:1-56:
   assertion satisfied
-datetime-read-zone-singapore.l4:162:1-48:
+datetime-read-zone-singapore.l4:187:1-48:
   Could not parse datetime string '2026-01-31 10:30:60 Asia/Tokyo': the second 60 is not read as a local time, which has no leap second. Write a second from 00 to 59.
-datetime-read-zone-singapore.l4:163:1-61:
+datetime-read-zone-singapore.l4:188:1-61:
   assertion satisfied
-datetime-read-zone-singapore.l4:164:1-53:
+datetime-read-zone-singapore.l4:189:1-53:
   Could not parse datetime string '2026-01-31T10:30:60[Asia/Singapore]': the second 60 is not read as a local time, which has no leap second. Write a second from 00 to 59.
-datetime-read-zone-singapore.l4:165:1-95:
+datetime-read-zone-singapore.l4:190:1-95:
   assertion satisfied

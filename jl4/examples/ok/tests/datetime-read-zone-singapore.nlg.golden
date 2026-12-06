@@ -26,8 +26,6 @@
 `decode matches` with 2026-01-31 10:30:00 Asia/Tokyo, `UTC at` with 31, 1, 2026, 1, 30 and 0, Asia/Tokyo and 10
 `read matches` with 2026-07-01 23:00:00 America/Chicago, `UTC at` with 2, 7, 2026, 4, 0 and 0, America/Chicago and 23
 `decode matches` with 2026-07-01 23:00:00 America/Chicago, `UTC at` with 2, 7, 2026, 4, 0 and 0, America/Chicago and 23
-`read matches` with 2026-01-31 10:30:00 EST, `UTC at` with 31, 1, 2026, 15, 30 and 0, EST and 10
-`decode matches` with 2026-01-31 10:30:00 EST, `UTC at` with 31, 1, 2026, 15, 30 and 0, EST and 10
 `read matches` with 2026-01-31T10:30:00, `UTC at` with 31, 1, 2026, 2, 30 and 0, Asia/Singapore and 10
 `decode matches` with 2026-01-31T10:30:00, `UTC at` with 31, 1, 2026, 2, 30 and 0, Asia/Singapore and 10
 `read matches` with 2026-01-31 10:30, `UTC at` with 31, 1, 2026, 2, 30 and 0, Asia/Singapore and 10
@@ -56,6 +54,27 @@
 `decode` with 2026-11-01 01:30:00 America/Chicago
 `read refuses` with 2040-07-01 23:00:00 America/Chicago
 `decode` with 2040-07-01 23:00:00 America/Chicago
+`read matches` with 2026-01-31 10:30:00 GMT, `UTC at` with 31, 1, 2026, 10, 30 and 0, Asia/Singapore and 18
+`decode matches` with 2026-01-31 10:30:00 GMT, `UTC at` with 31, 1, 2026, 10, 30 and 0, Asia/Singapore and 18
+`read matches` with 2026-01-31T10:30 GMT, `UTC at` with 31, 1, 2026, 10, 30 and 0, Asia/Singapore and 18
+`decode matches` with 2026-01-31T10:30 GMT, `UTC at` with 31, 1, 2026, 10, 30 and 0, Asia/Singapore and 18
+`read matches` with 2026-07-01T23:00:00+02:00[CET], `UTC at` with 1, 7, 2026, 21, 0 and 0, CET and 23
+`decode matches` with 2026-07-01T23:00:00+02:00[CET], `UTC at` with 1, 7, 2026, 21, 0 and 0, CET and 23
+`read matches` with 2026-01-31T10:30:00-05:00[EST], `UTC at` with 31, 1, 2026, 15, 30 and 0, EST and 10
+`decode matches` with 2026-01-31T10:30:00-05:00[EST], `UTC at` with 31, 1, 2026, 15, 30 and 0, EST and 10
+`read refuses` with 2026-01-31 10:30:00 EST
+`decode` with 2026-01-31 10:30:00 EST
+`read refuses` with 2026-07-01 10:30:00 CET
+`decode` with 2026-07-01 10:30:00 CET
+`read refuses` with 2026-01-31 10:30:00 Singapore
+`read refuses` with 2026-01-31 10:30:00 Japan
+`read refuses` with 2026-01-31 10:30:00 EST5EDT
+`read refuses` with 2026-01-31 10:30:00 Zulu
+`read refuses` with 2026-01-31T10:30:00 MST
+`read refuses` with 2026-07-01T23:00:00[EST]
+`decode` with 2026-07-01T23:00:00[EST]
+`read refuses` with 2026-07-01T23:00:00[CET]
+`read refuses` with 2026-07-01T23:00:00[Singapore]
 `read refuses` with 2026-07-01T23:00:00[Nowhere/Land]
 `decode` with 2026-07-01T23:00:00[Nowhere/Land]
 `read refuses` with 2026-01-31T10:30:00CST

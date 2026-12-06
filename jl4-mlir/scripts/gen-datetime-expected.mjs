@@ -53,7 +53,7 @@ const documents = [
 
 // The texts both readers read, and must read the same.
 const texts = [
-  // Z, an offset, UTC or GMT straight after the time, or a space and UTC: the instant the text names, in the document's zone
+  // Z, an offset, UTC or GMT straight after the time, or a space and UTC or GMT: the instant the text names, in the document's zone
   "2026-01-31T10:30:00Z",
   "2026-01-31T10:30:00z",
   "2026-01-31T10:30:00+08:00",
@@ -63,12 +63,14 @@ const texts = [
   "2026-01-31T10:30:00UTC",
   "2026-01-31T10:30:00GMT",
   "2026-01-31 10:30:00 UTC",
+  "2026-01-31 10:30:00 GMT",
   "2026-01-31 10:30:00 utc",
   "2026-01-31T10:30:00.5Z",
   "2026-01-31T10:30:00.123456Z",
   "2026-01-31T10:30:00.Z",
   "2026-01-31 10:30Z",
   "2026-01-31 10:30 UTC",
+  "2026-01-31 10:30 GMT",
   "2026-01-31T10:30Z",
   "2026-01-31  10:30:00Z",
   "2026-01-31t10:30:00Z",
@@ -135,6 +137,11 @@ const texts = [
   "0000-01-01 00:00:00 Asia/Singapore",
   "0000-06-15 12:00:00 America/Chicago",
   "0001-01-01T00:00:00[America/Chicago]",
+  // a name with no Area/City form, other than UTC and GMT
+  "2026-01-31 10:30:00 EST",
+  "2026-07-01 10:30:00 CET",
+  "2026-01-31 10:30:00 Singapore",
+  "2026-01-31 10:30:00 Japan",
   // an abbreviation the list does not have
   "2026-01-31 10:30:00 CST",
   "2026-01-31T10:30:00CST",
@@ -152,9 +159,14 @@ const texts = [
   "2026-03-08T02:30:00-06:00[America/Chicago]",
   "2026-03-08T02:30:00[America/New_York]",
   "2026-11-01T01:30:00[America/Chicago]",
+  "2026-07-01T23:00:00+02:00[CET]",
+  "2026-07-01T23:00:00[CET]",
+  "2026-07-01T23:00:00[EST]",
+  "2026-07-01T23:00:00[Singapore]",
   "2026-07-01T23:00:00[GMT]",
   "2026-07-01T23:00:00[UTC]",
   "2026-07-01T23:00:00[Etc/UTC]",
+  "2026-07-01T23:00:00[Factory]",
   "2026-07-01T23:00:00[Nowhere/Land]",
   "2026-07-01T23:00:00[america/chicago]",
   "2026-07-01T23:00:00[]",
@@ -184,10 +196,8 @@ const texts = [
 
 // The texts the interpreter reads and the JS reader refuses, by design: a year
 // that is not four digits, a second 60 with Z, an offset or UTC, a fraction of
-// more than six digits, and a zone this host's Intl cannot work with (Factory).
-// The test checks the JS reader refuses each.
+// more than six digits. The test checks the JS reader refuses each.
 const refusedHere = [
-  "2026-07-01T23:00:00[Factory]",
   "26-01-31T10:30:00Z",
   "20261-01-31T10:30:00Z",
   "2026-07-01T23:59:60Z",

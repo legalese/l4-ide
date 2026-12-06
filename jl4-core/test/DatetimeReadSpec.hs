@@ -100,6 +100,23 @@ spec = describe "readDatetime (card Z1b)" do
         , "2026-01-31T23:59:60[America/Chicago]", "2026-12-31T23:59:60[Asia/Singapore]" ]
       singapore "2026-01-31T23:59:59" `shouldBe` Right (at 2026 1 31 15 59 59, "Asia/Singapore")
 
+  describe "a name with no Area/City form fixes no instant, and a space and GMT is a space and UTC" do
+    it "refuses the list's names with no slash, other than UTC and GMT, after a space and in brackets with no offset" do
+      mapM_ (\ name -> do
+          singapore ("2026-01-31 10:30:00 " <> name) `shouldSatisfy` (`refusedWith` ("the time zone name '" <> name <> "' is not read"))
+          singapore ("2026-07-01T23:00:00[" <> name <> "]") `shouldSatisfy` (`refusedWith` ("the time zone name '" <> name <> "' is not read")))
+        ["EST", "CET", "MST", "HST", "EET", "WET", "MET", "Zulu", "UCT", "Universal", "Factory", "EST5EDT", "Japan", "Singapore"]
+    it "keeps such a name after an offset, where the offset fixes the instant" do
+      singapore "2026-07-01T23:00:00+02:00[CET]" `shouldBe` Right (at 2026 7 1 21 0 0, "CET")
+      singapore "2026-01-31T10:30:00-05:00[EST]" `shouldBe` Right (at 2026 1 31 15 30 0, "EST")
+    it "reads UTC and GMT after a space as an instant in the document's zone" do
+      mapM_ (\ t -> singapore t `shouldBe` Right (at 2026 1 31 10 30 0, "Asia/Singapore"))
+        ["2026-01-31 10:30:00 UTC", "2026-01-31 10:30:00 GMT", "2026-01-31T10:30:00 GMT", "2026-01-31 10:30 GMT"]
+      none "2026-01-31 10:30:00 GMT" `shouldBe` Right (at 2026 1 31 10 30 0, "Etc/UTC")
+    it "reads UTC and GMT in brackets with no offset as local times in that zone" do
+      singapore "2026-07-01T23:00:00[UTC]" `shouldBe` Right (at 2026 7 1 23 0 0, "UTC")
+      singapore "2026-07-01T23:00:00[GMT]" `shouldBe` Right (at 2026 7 1 23 0 0, "GMT")
+
   describe "a document zone the list does not have (D6)" do
     it "refuses a time with no zone, naming the zone, and does not read it as UTC" do
       unknown "2026-01-31T10:30:00" `shouldSatisfy` (`refusedWith` "'Nowhere/Land', which is not an IANA time zone name this program knows")

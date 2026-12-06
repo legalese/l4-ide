@@ -10166,12 +10166,14 @@ parseTimeText raw =
 -- The text is one of
 --
 -- * an instant with no zone name: @Z@, an offset (@+0800@, @+08:00@), the word
---   @UTC@ or @GMT@ straight after the time, or a space and @UTC@
+--   @UTC@ or @GMT@ straight after the time, or a space and @UTC@ or @GMT@
 --   ('DatetimeInstant'). The DATETIME's zone is the document's;
 -- * an instant or a local time and the IANA name of a zone: an offset or @Z@
 --   and then the name in brackets, or the name in brackets after a time with
---   no offset, or a time with seconds, a space and a name the list in the
---   binary has ('DatetimeNamed'). The DATETIME's zone is that name;
+--   no offset, or a time with seconds, a space and an @Area/City@ name the list
+--   in the binary has ('DatetimeNamed'). The DATETIME's zone is that name. A
+--   name with no @/@ in it, other than @UTC@ and @GMT@, fixes no instant here
+--   (see 'abbreviationRefusal');
 -- * a date and a time with no zone and no offset ('DatetimeClock'): a clock
 --   reading, in the document's zone.
 --
@@ -10181,13 +10183,15 @@ parseTimeText raw =
 --
 -- * D1: the forms read are the union of what TODATETIME read on unstable and
 --   what jl4-service's direct path read, so that no surface refuses a form it
---   read before; only the zone, and the instant of a text with no zone,
---   change. D2 refuses some times written in those forms that a surface read
---   before: a second 60 as a local time, which the direct path read (as UTC
---   with no zone, and as that local time after a zone's name and a space), and
---   a time with no zone that the document's zone skips, has twice or has after
---   2037 in a zone that still changes its clocks, which the direct path read
---   as UTC.
+--   read before, except a name with no @/@ in it, other than @UTC@ and @GMT@,
+--   after a space (@EST@, @CET@ and @Singapore@, which the direct path read as
+--   that local time: see 'abbreviationRefusal'); only the zone, and the instant
+--   of a text with no zone, change. D2 refuses some times written in those
+--   forms that a surface read before: a second 60 as a local time, which the
+--   direct path read (as UTC with no zone, and as that local time after a
+--   zone's name and a space), and a time with no zone that the document's zone
+--   skips, has twice or has after 2037 in a zone that still changes its
+--   clocks, which the direct path read as UTC.
 -- * D2: a clock reading in the document's zone that the zone skips or has
 --   twice, or that falls after 2037 in a zone that still changes its clocks,
 --   is refused, as the same text with that zone's name after it is. So is a
@@ -10243,7 +10247,8 @@ evalReadDatetime raw = case readDatetimeText raw of
 -- date and time, then
 --
 -- * @Z@, an offset, or the word @UTC@ or @GMT@, which stand for the offset 0,
---   straight after the time; or a space and @UTC@. No other letters are read:
+--   straight after the time; or a space and @UTC@ or @GMT@. No other letters are
+--   read:
 --   @CST@ is US Central to one reader and China Standard Time to another, so
 --   the text does not fix an instant. 'datetimeRefusal' says so when a text is
 --   refused;
@@ -10304,6 +10309,7 @@ readDatetimeText raw = case splitZoneName (Text.strip raw) of
              | otherwise -> Right (DatetimeNamed utc name)
     clockNamed name clock = case knownTZ name of
       Nothing -> Left (notAZone name)
+      Just _ | noAreaCity name -> Left (refused (abbreviationRefusal name))
       Just tz -> (\utc -> DatetimeNamed utc name) <$> clockInZone raw ZoneInText name tz clock
 
 -- | The forms that have no offset before them, which 'readDatetimeText' reads
@@ -10312,9 +10318,9 @@ readDatetimeText raw = case splitZoneName (Text.strip raw) of
 -- fraction of a second), with a @T@ or a space between them, followed by
 --
 -- * nothing: a clock reading in the document's zone ('DatetimeClock');
--- * @Z@, @UTC@ or a space and @UTC@: the clock reading as UTC, at the
+-- * @Z@, @UTC@ or a space and @UTC@ or @GMT@: the clock reading as UTC, at the
 --   document's zone ('DatetimeInstant');
--- * when the time has seconds, a space and the name of a zone the binary's
+-- * when the time has seconds, a space and an @Area/City@ name the binary's
 --   list has: that local time in that zone ('DatetimeNamed').
 --
 -- These are what jl4-service's direct path read with parsers of its own before
@@ -10323,12 +10329,15 @@ readDatetimeText raw = case splitZoneName (Text.strip raw) of
 -- Where the first reading of such a text is refused, that refusal is the
 -- reason given: @Nothing@ is for a text that is none of these forms.
 --
--- A name with no @/@ in it is read when the list has it, @EST@, @CET@ and
--- @Singapore@ among them; one the list does not have, such as @CST@, is not
--- (decided by Claude 2026-12-05, pending Meng's review; review of the sync of
--- main, which found those three refused on the direct path, where both main
--- and unstable read them). A name the list has fixes the zone whose rules give
--- the offset.
+-- A name with no @/@ in it other than @UTC@ and @GMT@ is refused, as the
+-- abbreviation @CST@ is ('abbreviationRefusal'): @EST@ is a fixed -05:00 and
+-- @CET@ follows summer time, which a writer of either rarely means, and the
+-- rule of 2026-11-23 is that letters after the time other than @Z@, @UTC@ and
+-- @GMT@ are an abbreviation and are not read (decided by Claude 2026-12-05,
+-- pending Meng's review). Until then the list's @EST@, @CET@ and @Singapore@
+-- were read on the direct path and refused by TODATETIME; this narrows what the
+-- direct path read. A space and @GMT@ is read as a space and @UTC@ is, the
+-- instant the text names, in the document's zone.
 unbracketedClock :: Text -> Maybe (Either Text DatetimeText)
 unbracketedClock s = do
   day <- strictYmd (Text.take 10 s)
@@ -10339,12 +10348,31 @@ unbracketedClock s = do
   case zone of
     "" | todSec tod >= 60 -> Just (Left (leapSecondRefusal s))
        | otherwise -> Just (Right (DatetimeClock clock))
-    _ | zone `elem` ["Z", " UTC", "UTC"] -> Just (Right (DatetimeInstant (Time.UTCTime day (timeOfDayToTime tod))))
+    _ | zone `elem` ["Z", " UTC", " GMT", "UTC"] -> Just (Right (DatetimeInstant (Time.UTCTime day (timeOfDayToTime tod))))
     _ | Just (' ', name) <- Text.uncons zone
       , hasSeconds
       , Just tz <- knownTZ name ->
-          Just ((\utc -> DatetimeNamed utc name) <$> clockInZone s ZoneInText name tz clock)
+          if noAreaCity name
+            then Just (Left ("Could not parse datetime string '" <> s <> "': " <> abbreviationRefusal name))
+            else Just ((\utc -> DatetimeNamed utc name) <$> clockInZone s ZoneInText name tz clock)
     _ -> Nothing
+
+-- | Whether a name the list has is one the reader refuses where the text puts it
+-- after a time with no offset before it: a name with no @/@ in it, other than
+-- @UTC@ and @GMT@ (@EST@, @CET@, @Singapore@, @Japan@, @Zulu@, @EST5EDT@). The
+-- list keeps these as aliases of its @Area/City@ names and as old fixed or
+-- summer-time zones, and a text that writes one reads as a text that writes an
+-- abbreviation does (decided by Claude 2026-12-05, pending Meng's review).
+noAreaCity :: Text -> Bool
+noAreaCity name = not (Text.any (== '/') name) && name `notElem` ["UTC", "GMT"]
+
+-- | Why such a name is refused, in the words of 'datetimeRefusal', and naming
+-- an @Area/City@ name as the fix.
+abbreviationRefusal :: Text -> Text
+abbreviationRefusal name =
+  "the time zone name '" <> name <> "' is not read, because a name with no Area/City form is refused as an abbreviation is"
+    <> " (EST is -05:00 all year, and CET follows summer time, which a writer of either rarely means). Write Z or an offset such as +08:00 after the time,"
+    <> " or an offset and an Area/City name in brackets, as in 2026-07-01T23:00:00-05:00[America/Chicago]."
 
 -- | The refusal of a clock reading whose second is 60. A leap second is a second
 -- of UTC, not of a zone's clock: the library rolls 23:59:60 over into the next

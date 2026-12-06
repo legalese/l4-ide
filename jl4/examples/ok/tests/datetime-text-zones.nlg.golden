@@ -15,6 +15,8 @@
 `read` with 2026-01-31T10:30:00 is equal to `JUST` with `ten thirty in UTC`
 `read` with 2026-01-31T10:30:00 UTC is equal to `JUST` with `ten thirty in UTC`
 `read` with 2026-01-31 10:30:00 CST is equal to `NOTHING`
+`read` with 2026-01-31 10:30:00 EST is equal to `NOTHING`
+`read` with 2026-07-01 10:30:00 CET is equal to `NOTHING`
 `read` with 2026-01-31 10:30:00 UTC+8 is equal to `NOTHING`
 `read` with 2026-01-31 10:30:00 GMT is equal to `JUST` with `ten thirty in UTC`
 `read` with 2026-01-31 10:30:00 is equal to `JUST` with `ten thirty in UTC`

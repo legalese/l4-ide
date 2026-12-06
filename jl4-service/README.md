@@ -422,8 +422,9 @@ This narrows and changes what the direct path read, decided by Claude 2026-12-05
 - It gave `UTC` as the zone of a text that names none, and read a time with no zone as UTC.
   In a document in `Asia/Singapore`, `"2026-01-31 10:30"` was 10:30 UTC on the direct path and is now 02:30 UTC on both, and `DATETIME_TZ` and `DATETIME_TIME` of a `"2026-01-31T10:30:00Z"` input are now `Asia/Singapore` and 18:30, where they were `UTC` and 10:30.
   The instant of a text with `Z`, an offset or `UTC` is unchanged.
-- A zone's name with no `/` in it is read where the list has it, as the direct path read it: `"2026-01-31 10:30:00 EST"` and `"2026-01-31 10:30:00 Singapore"` are the local time in that zone, and `"2026-01-31 10:30:00 GMT"` is the local time in the zone `GMT`.
-  A name in brackets after an offset, such as `"2026-07-01T23:00:00+02:00[CET]"`, keeps the instant the offset names.
+- It read a zone's name with no `/` in it after a space (`"2026-01-31 10:30:00 EST"`, `"2026-01-31 10:30:00 CET"`, `"2026-01-31 10:30:00 Singapore"`) as the local time in that zone, and now refuses them, in brackets with no offset as well, as `TODATETIME` does, and as it refuses `CST`: a name with no `/` in it other than `UTC` and `GMT` is read as an abbreviation is.
+  `"2026-01-31 10:30:00 GMT"` is read as `"2026-01-31 10:30:00 UTC"` is.
+  A name with no `/` in it after an offset, such as `"2026-07-01T23:00:00+02:00[CET]"`, is still read: the offset fixes the instant.
 - It rebuilt a time that names a zone through `DATETIME_FROM_DTZ`, so at the hour the clocks go back it took the later of the two instants, and `"2026-11-01T01:30:00-05:00[America/Chicago]"` was 07:30 UTC, where the offset in the text says 06:30 UTC.
   It now gives 06:30 UTC.
 - A time with `Z` or an offset after 2037, in a document whose zone still changes its clocks, is read as the instant it names in the document's zone, as `TODATETIME` reads it.

@@ -60,7 +60,7 @@ GIVETH A BOOLEAN
   WHEN JUST d THEN FALSE
   WHEN NOTHING THEN TRUE
 
--- An instant with no zone name: Z, an offset, UTC or GMT after the time, or a space and UTC. The instant is the one the text names; the zone is the document's, so the same 10:30 UTC is hour 18 here.
+-- An instant with no zone name: Z, an offset, UTC or GMT after the time, or a space and UTC or GMT. The instant is the one the text names; the zone is the document's, so the same 10:30 UTC is hour 18 here.
 #ASSERT `read matches` "2026-01-31T10:30:00Z" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
 #ASSERT `decode matches` "2026-01-31T10:30:00Z" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
 #ASSERT `read matches` "2026-01-31T10:30:00+08:00" (`UTC at` 31 1 2026 2 30 0) "Asia/Singapore" 10
@@ -96,9 +96,6 @@ GIVETH A BOOLEAN
 #ASSERT `decode matches` "2026-01-31 10:30:00 Asia/Tokyo" (`UTC at` 31 1 2026 1 30 0) "Asia/Tokyo" 10
 #ASSERT `read matches` "2026-07-01 23:00:00 America/Chicago" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
 #ASSERT `decode matches` "2026-07-01 23:00:00 America/Chicago" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
--- a name with no slash that the list has is a zone; one it does not have (CST) is not
-#ASSERT `read matches` "2026-01-31 10:30:00 EST" (`UTC at` 31 1 2026 15 30 0) "EST" 10
-#ASSERT `decode matches` "2026-01-31 10:30:00 EST" (`UTC at` 31 1 2026 15 30 0) "EST" 10
 
 -- A date and a time with no zone and no offset: that clock time in the document's zone (here 10:30 in Singapore is 02:30 UTC).
 #ASSERT `read matches` "2026-01-31T10:30:00" (`UTC at` 31 1 2026 2 30 0) "Asia/Singapore" 10
@@ -135,6 +132,34 @@ GIVETH A BOOLEAN
 #EVAL `decode` "2026-11-01 01:30:00 America/Chicago"
 #ASSERT `read refuses` "2040-07-01 23:00:00 America/Chicago"
 #EVAL `decode` "2040-07-01 23:00:00 America/Chicago"
+
+-- A space and GMT is read as a space and UTC is: the instant the text names, in the document's zone
+#ASSERT `read matches` "2026-01-31 10:30:00 GMT" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `decode matches` "2026-01-31 10:30:00 GMT" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `read matches` "2026-01-31T10:30 GMT" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `decode matches` "2026-01-31T10:30 GMT" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+
+-- A name in brackets after an offset keeps its zone, whatever its form: the offset fixes the instant (D1)
+#ASSERT `read matches` "2026-07-01T23:00:00+02:00[CET]" (`UTC at` 1 7 2026 21 0 0) "CET" 23
+#ASSERT `decode matches` "2026-07-01T23:00:00+02:00[CET]" (`UTC at` 1 7 2026 21 0 0) "CET" 23
+#ASSERT `read matches` "2026-01-31T10:30:00-05:00[EST]" (`UTC at` 31 1 2026 15 30 0) "EST" 10
+#ASSERT `decode matches` "2026-01-31T10:30:00-05:00[EST]" (`UTC at` 31 1 2026 15 30 0) "EST" 10
+
+-- Refused: a name with no Area/City form, other than UTC and GMT, where the name fixes the instant:
+-- after a space, and in brackets with no offset. EST is -05:00 all year, CET follows summer time
+#ASSERT `read refuses` "2026-01-31 10:30:00 EST"
+#EVAL `decode` "2026-01-31 10:30:00 EST"
+#ASSERT `read refuses` "2026-07-01 10:30:00 CET"
+#EVAL `decode` "2026-07-01 10:30:00 CET"
+#ASSERT `read refuses` "2026-01-31 10:30:00 Singapore"
+#ASSERT `read refuses` "2026-01-31 10:30:00 Japan"
+#ASSERT `read refuses` "2026-01-31 10:30:00 EST5EDT"
+#ASSERT `read refuses` "2026-01-31 10:30:00 Zulu"
+#ASSERT `read refuses` "2026-01-31T10:30:00 MST"
+#ASSERT `read refuses` "2026-07-01T23:00:00[EST]"
+#EVAL `decode` "2026-07-01T23:00:00[EST]"
+#ASSERT `read refuses` "2026-07-01T23:00:00[CET]"
+#ASSERT `read refuses` "2026-07-01T23:00:00[Singapore]"
 
 -- Refused: a name the database does not list, an abbreviation, a name after a time with no seconds, a space before the bracket
 #ASSERT `read refuses` "2026-07-01T23:00:00[Nowhere/Land]"

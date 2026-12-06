@@ -75,13 +75,13 @@ A DATETIME input (`"format": "date-time"` in the schema), and the text that `TOD
 The zone is what the module's own `TIMEZONE` export returns (the lowering of `TIMEZONE IS`, a literal or a name such as `SGT`), and `Etc/UTC` when the document declares none.
 Card Z1b, option B, accepted by Meng 2026-12-04; the choices the card leaves are decided by Claude 2026-12-05, pending Meng's review.
 
-| The text                                                                     | The instant                  | The zone       |
-| ---------------------------------------------------------------------------- | ---------------------------- | -------------- |
-| `Z`, an offset, `UTC` or `GMT` straight after the time, or a space and `UTC` | the one the text names       | the document's |
-| an offset or `Z`, then `[Zone]`                                              | the one the text names       | that name      |
-| a time with seconds, a space and a name the interpreter's list has           | that local time in that zone | that name      |
-| `[Zone]` with no offset                                                      | that local time in that zone | that name      |
-| no zone and no offset                                                        | that clock time              | the document's |
+| The text                                                                              | The instant                  | The zone       |
+| ------------------------------------------------------------------------------------- | ---------------------------- | -------------- |
+| `Z`, an offset, `UTC` or `GMT` straight after the time, or a space and `UTC` or `GMT` | the one the text names       | the document's |
+| an offset or `Z`, then `[Zone]`                                                       | the one the text names       | that name      |
+| a time with seconds, a space and an `Area/City` name the interpreter's list has       | that local time in that zone | that name      |
+| `[Zone]` with no offset, an `Area/City` name the interpreter's list has               | that local time in that zone | that name      |
+| no zone and no offset                                                                 | that clock time              | the document's |
 
 A local time is turned into an instant by the two-candidate method (the offsets a day before and a day after, each kept where it agrees with itself), and is refused where the zone skips it, has it twice, or has no reliable data for it after 2037 in a zone that still changes its clocks.
 A refusal is the interpreter's own message.
@@ -102,8 +102,8 @@ In those zones, on those days, the compiled backend reads a local time an hour f
 The host cannot work with `Factory` at all, which it refuses where the interpreter reads it.
 After 2037 a local time in a zone that still changes its clocks is refused when either the interpreter's list or the host's data says so.
 
-What the compiled reader does not read, and refuses, where the interpreter reads: a year that is not four digits (the year 0000 is read), a second 60 with `Z`, an offset or `UTC`, a fraction of a second of more than six digits, `Factory` (after a space or in brackets, and after an offset too), an offset the interpreter's data give in the eight zones above on the days where the two differ, and, after 2037, a local time in a zone that still changes its clocks where the host's data say it does, which the interpreter's list may not.
-`runtime/datetime-reader.test.mjs` runs the reader over `test/fixtures/datetime-reader.expected.json`, the interpreter's answer for each of 127 texts in five documents (`scripts/gen-datetime-expected.mjs` writes it from a built `l4`, and `--check` says whether it is current; a `jl4-mlir-test` case fails when it is not), and `test/fixtures/datetime-input*.l4` with their `.cases.json` are run against jl4-service by `scripts/parity-harness.mjs`.
+What the compiled reader does not read, and refuses, where the interpreter reads: a year that is not four digits (the year 0000 is read), a second 60 with `Z`, an offset or `UTC`, a fraction of a second of more than six digits, `Factory` after an offset (after a space, or in brackets with no offset, both refuse it), an offset the interpreter's data give in the eight zones above on the days where the two differ, and, after 2037, a local time in a zone that still changes its clocks where the host's data say it does, which the interpreter's list may not.
+`runtime/datetime-reader.test.mjs` runs the reader over `test/fixtures/datetime-reader.expected.json`, the interpreter's answer for each of 137 texts in five documents (`scripts/gen-datetime-expected.mjs` writes it from a built `l4`, and `--check` says whether it is current; a `jl4-mlir-test` case fails when it is not), and `test/fixtures/datetime-input*.l4` with their `.cases.json` are run against jl4-service by `scripts/parity-harness.mjs`.
 `DATETIME_DATE` and `DATETIME_TIME` read the clock of the DATETIME's own zone, from the host's `Intl`, as the interpreter's do; a DATETIME whose zone is empty, or one `Intl` cannot work with, has its UTC clock read.
 In a document whose `TIMEZONE IS` zone the interpreter cannot load, the interpreter stops there with "Could not load timezone", and the compiled backend answers: for an input `"2026-01-31T10:30:00Z"` the hour is 10 in a document in `Nowhere/Land` (UTC's clock) and 18 in one in `"+08:00"`, which `Intl` takes as an offset (measured on 2026-12-06).
 The parity fixtures call them for an input, for the text of `TODATETIME` and through `DATETIME_IN_TZ`, in a document in `Asia/Singapore`, one in `America/Chicago`, one with `TIMEZONE IS SGT` and one with none.

@@ -100,10 +100,10 @@ Parses a string to a datetime.
 - ISO-8601 with an offset: `"2024-06-15T10:30:00+08:00"`
 - ISO-8601 with Z (UTC): `"2024-06-15T10:30:00Z"`
 - A space in place of the `T`: `"2024-06-15 10:30:00Z"`
-- A space in place of the `T` and a space and `UTC` after the time, the text `jl4-service` answered a DATETIME with until it wrote RFC 3339: `"2024-06-15 10:30:00 UTC"`
+- A space in place of the `T` and a space and `UTC` or `GMT` after the time (`UTC` is the text `jl4-service` answered a DATETIME with until it wrote RFC 3339): `"2024-06-15 10:30:00 UTC"`
 - No zone and no offset: `"2024-06-15T10:30:00"`, a clock time in the document's `TIMEZONE IS` zone (UTC when the document has none)
-- A space and an IANA zone name after a time with seconds: `"2024-06-15 10:30:00 Asia/Tokyo"`, that local time in that zone
-- An IANA zone name in brackets, after an offset or after the time: `"2024-06-15T10:30:00+08:00[Asia/Singapore]"`
+- A space and an IANA zone name after a time with seconds: `"2024-06-15 10:30:00 Asia/Tokyo"`, that local time in that zone; a name with no `/` in it, such as `EST`, is refused, as an abbreviation is
+- An IANA zone name in brackets, after an offset or after the time: `"2024-06-15T10:30:00+08:00[Asia/Singapore]"`; after the time with no offset, a name with no `/` in it is refused
 
 **Behavior:**
 
