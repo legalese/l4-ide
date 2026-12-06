@@ -3,14 +3,14 @@ title: "Walls do not prevent silent copies of law; provenance can expose them"
 status: draft
 date: 2026-12-06
 facet: political-economy
-words: 5008
+words: 5015
 license: CC-BY-NC-4.0
 sources_checked: "figures and quoted strings checked 2026-12-06; persona critique and prior-art check 2026-12-07; no full citation pass"
 ---
 
 **STATUS 2026-12-07: DRAFT — written by Claude at Meng's direction, pending Meng's review. Not yet read by Meng in this revision.
 Revised on 2026-12-07 after the persona critique that `blog/STYLE.md` §7 asks for; the errors its six readers found are fixed, and its notes on phrasing were applied within a 20% allowance of words that Meng set. The live fact-check of every source has not been run.
-Separate Claude instances checked the claims against our own request log, records and notes, and checked the prior art added in this revision (footnotes 14 and 19); their findings are fixed.
+Separate Claude instances checked the claims against our own request log, records and notes, and checked the prior art added in this revision (footnotes 14 and 19), and a further instance reviewed the whole revision adversarially; their findings are fixed.
 Not read at all: the Knesset's own 2018 announcement, the electronic Gazette, and the Courts' page on authentic court orders. The measurements were made on 2026-12-06 and are dated where they appear. This is a candidate, so it lives in `blog/candidates/`.**
 
 # Walls do not prevent silent copies of law; provenance can expose them
@@ -18,7 +18,7 @@ Not read at all: the Knesset's own 2018 announcement, the electronic Gazette, an
 _Epistemic status: an argument with measurements behind it, not a study. Each measurement is one site, a few Acts or a few nights of requests, and says so where it appears. One of the six reasons in the section on why a silent copy can be worse than none is a forecast, and is labeled as one._
 
 **TL;DR:** A website that turns away software cannot stop copies of its text from existing, and some of those copies are silently incomplete or silently out of date.
-A copy that gives no sign of being incomplete, while it carries the marks of the official text, can do more harm than no copy at all.
+A copy that gives no sign of being incomplete or altered, while it carries the marks of the official text, can do more harm than no copy at all.
 So the remedy belongs at the source: the publisher should say what each text is and as at what date, publish a fingerprint of each text (a hash) that a copy can be checked against, and give software that names itself a way in.
 
 At 3:05 on the morning of 4 December 2026, a Python script on one connection in Singapore asked Singapore Statutes Online (SSO), the Attorney-General's Chambers (AGC) website that publishes the Acts of Singapore, for a file called `robots.txt`.
@@ -31,19 +31,19 @@ SSO's `robots.txt` is three lines long and says that everything is open except t
 We know what it says because a desktop browser on the same connection, driven by an AI assistant, showed it to us, though we did not capture the status code; a phone browser showed it too, on a network we did not record.
 `curl`, the command-line fetcher, was refused in the same way under its own default name, so the refusal was not about ours.
 When we wrote the name in the conventional form, `Mozilla/5.0 (compatible; our-name; +our-address)`, the page for the Currency Act 1967 came back, 157,502 bytes long, but `robots.txt` still did not.
-The request for it got status 202, which ordinarily means a request was accepted, with a header reading `x-amzn-waf-action: challenge` and a page that asks a browser to run a script to prove that it is not a robot.
+The request for it got status 202, which ordinarily means accepted, with a header reading `x-amzn-waf-action: challenge` and a page that asks a browser to run a script to prove that it is not a robot.
 A crawler that follows the rules and reads `robots.txt` first therefore cannot read `robots.txt`.
 
 We kept going, and here is exactly what we did.
-Programs we ran sent sixteen requests in all, on the mornings of 4, 5 and 6 December, one at a time, inside the window and with no cookies; the two browser views above, and one repeat of a refused request that one of us typed by hand, are not in that count.
+Sixteen requests came from our crawler and from the AI assistant working with us, on the mornings of 4, 5 and 6 December, one at a time, inside the window and with no cookies; the two browser views above, and one repeat of a refused request that one of us ran directly, are not in that count.
 Our crawler sent the first two.
-We sent the other fourteen by hand: four before we met the first challenge (the crawler's request again, the same name through plain `curl`, the same name on an ordinary page, and the conventional form that drew the challenge), and ten after it.
+The assistant sent the other fourteen, one command at a time: four before we met the first challenge (the crawler's request again, the same name through plain `curl`, the same name on an ordinary page, and the conventional form that drew the challenge), and ten after it.
 In those ten we changed one thing at a time, the page or the User-Agent text or a single header, to learn what the rule keyed on.
 We tried an Act page, the plain name, the `Mozilla/5.0 (compatible; …)` form with and without our address, a second product name, curl's own default and an `Accept-Language` header, and one of the ten deliberately repeated an earlier request.
 Nothing retried by itself, and we never ran the challenge script.
 
 We do not know why SSO answers this way, and we cannot see its configuration.
-When we put a different product name in the same form, the Act page challenged that too.
+When we put a different product name in the same form, even the Act page was challenged, where ours had been served.
 To us that looks more like a rule about a category of robot than a decision about us, though it is only an inference.
 AGC may have good reasons that do not show from outside: robots cost money, and some of them are rude.
 The terms also reserve to AGC the right to block any address or class of person, and to change or withdraw the permission, at any time and without notice.[^2]
@@ -83,8 +83,8 @@ In November our own notes on the Broadcasting Act recorded that some subsidiary 
 **A copy that is out of date.**
 We asked a second vendor for five long Acts (the Penal Code, the Companies Act, the Criminal Procedure Code, the Securities and Futures Act and the Road Traffic Act) and compared each with the copy we retrieved from SSO in September and October.
 The Penal Code is the sharpest case.
-Each amendment leaves a marker in a consolidated text, naming the amending Act and the date it took effect.
-The vendor's copy has no marker after 30 December 2025, while ours, retrieved on 9 September 2026, carries 44 markers for one amending Act, Act 21 of 2025, in force from 17 August 2026.
+Most amendments leave a marker in a consolidated text naming the amending Act, and in the Penal Code each marker also gives the date the amendment took effect.
+The vendor's copy has no marker after 30 December 2025, while ours, retrieved on 9 September 2026, carries 44 markers for the part of one amending Act, Act 21 of 2025, that came into force on 17 August 2026; three more mark a part in force from 30 December 2025, the date of the vendor's latest marker.
 The two copies read differently in at least two penalty provisions, and in one of them the maximum terms are 4 and 3 years in the vendor's copy and 7 and 5 years in ours.[^5]
 We report that as a difference between texts, and we have not checked which is in force today.
 By marker the same lag shows in all five Acts: in each, the latest marker in the vendor's copy is earlier than the latest in ours, and for the four besides the Penal Code we compared markers and where sections end, and not the wording.
@@ -139,7 +139,7 @@ There are six reasons for that condition.
    A person with a doubt can go to the source, and a pipeline does not.
 
 None of this says that copying is the problem.
-Copies of the Acts will exist whether or not anyone is allowed to make one, and the danger lies in copies that carry the source's marks while being silently incomplete or impossible to check, which an access wall does not address.
+Copies of the Acts will exist whether or not anyone is allowed to make one, and the danger lies in copies that carry the source's marks while being silently incomplete, silently altered or impossible to check, which an access wall does not address.
 A forger can use an ordinary browser, and at SSO, the one site where we compared the two, it was the ordinary browser that was served the robots file and the client that named itself that was stopped.
 
 > **Sidebar: the consolidators we are glad of.**
@@ -165,7 +165,7 @@ A forger can use an ordinary browser, and at SSO, the one site where we compared
 If silence is the harm, the remedy is a copy that cannot be silent: the source states what a given text is, as at what date, and gives a way to check that a copy matches.
 That is authentication at the source, and it works whoever makes the copy, provided the reader checks the copy against the source's own record, fetched from the source or signed with a key the reader already knows to be the publisher's, and not against a record the copy brought with it.
 
-Software met this problem as tampered mirrors and look-alike packages, and its registries answer the first with hashes and the second, in part, with signatures tied to a named publisher.
+Software met this problem as tampered mirrors and look-alike packages, and its registries answer the first with hashes; signatures tied to a named publisher help against the second only when the reader knows the publisher's key.
 On 6 December we looked at what they publish.
 PyPI's interface returned a hash for each file of a package, and the npm registry returned an integrity hash for each version of a package we tried, in the same response as the release.[^10]
 pip, the installer for Python packages, has a mode that checks each download against hashes held locally, "to protect against remote tampering and network issues"; the mode is all-or-nothing, because a single requirement without a hash would otherwise let a bad copy in.[^11]
@@ -173,12 +173,12 @@ npm can record a signed statement of where a package was built and by whom in a 
 Python Enhancement Proposal (PEP) 740, now final, defines signed attestations for package indexes, and it says plainly that it does not make the index itself more trustworthy, because an index that could alter a package could alter its attestations as well.[^13]
 The index stays trusted to deliver what was published.
 A hash cannot tell a reader that the site in front of them is the wrong one; a signature can, if the reader already knows which key is the publisher's.
-For law, only the publisher of a text can say what it is.
+For law, only the publisher of a text can say with authority what it is.
 For SSO's pages that publisher is AGC, which is why the remedy has to start there.
 
 Three limits apply to the comparison.
 First, software has not solved the problem: the proposal makes no demand that anyone verify, pip's check is opt-in, and a signature shows who signed and not whether they were truthful.
-We can say only that provenance became cheap and checkable in software, and that it is meant to blunt the attack and not to end it; we have no measure of how far it has.
+Provenance became cheap and checkable in software, to blunt the attack and not to end it, and we have no measure of how much it has.
 Second, the registries welcome machines at their machine doors and not on their websites, and even at those doors the welcome is for package tools: PyPI's robots file asks generic crawlers to keep off its index and JSON paths.
 With one plain `curl` each, PyPI's `robots.txt` and its package index answered 200, the status for success, and so did the npm registry, while npm's human website answered `robots.txt` with a 403 and a page reading "Just a moment".
 So npm shows on its website the robot check we met at SSO, and not on its registry, and the difference is that the registry is a published machine interface with published rules.
@@ -186,11 +186,12 @@ Third, a law is not a package.
 A package release is a fixed set of files, and a mirror serves each of them byte for byte, so the publisher's hash matches every faithful copy.
 A copy of an Act is re-rendered by whoever makes it, and an Act on SSO is a page assembled in two steps, with versions as at dates, so a hash of SSO's page would fail faithful copies as well as altered ones.
 AGC would have to name a canonical text, section by section, that any copier can reproduce and hash; a count of sections survives reformatting, which is why we ask for one below.
-Our record of each Act lists a PDF view, and we have not been able to check whether SSO signs that file.
+Our records list a PDF view for all but one Act, and we have not been able to check whether SSO signs that file.
 
-Governments have done the legal version of this, with limits, and for nearly twenty years.
-In March 2007 the American Association of Law Libraries reported that a significant number of American states' online legal resources were official and that none were authenticated; the US Government Publishing Office has signed the PDFs of public laws since 2008, and Spain's official gazette has made its signed electronic edition the official and authentic one since 1 January 2009.[^14]
-The European Union's Regulation 216/2013, as first made, made the electronic edition of the Official Journal the only authentic one, required it to bear an advanced electronic signature, and required the certificate behind the signature to be published so that the public could verify the signature and the edition's authenticity.[^15]
+Governments have done the legal version of this, with limits, for nearly twenty years.
+In March 2007 the American Association of Law Libraries reported that a significant number of American states' online legal resources were official and that none were authenticated.
+The US Government Publishing Office has signed the PDFs of public laws since 2008.[^14]
+The European Union's Regulation 216/2013, as first made, made the electronic edition of the Official Journal the authentic one, save when a breakdown of its systems prevents publication, required it to bear an advanced electronic signature, and required the certificate behind it to be published so that the public could verify both.[^15]
 In the United States, the Uniform Law Commission's Uniform Electronic Legal Material Act (UELMA) of 2011 is a uniform act, offered to the states to enact.
 In a state that enacts it, an official publisher must give users a method to determine that the record they received is unaltered from the official one, and a record authenticated that way is presumed to be an accurate copy, with the burden on anyone contesting it.
 Its prefatory note states our problem in one sentence: electronic legal material can be altered, accidentally or maliciously, and the alteration can be "virtually undetectable by the consumer".[^16]
@@ -202,9 +203,9 @@ The same page, though, is headed "Informal Consolidation", and SSO's terms call 
 We do not know whether any given page on SSO is an electronic revised edition under that section, or what mechanism, if any, lets a reader check that a copy matches one.
 That is a plain question for AGC.
 
-An article of September 2026 by Bryan Leow, a law librarian in Singapore, on copyright in unreported judgments (the text of a court's written reasons that no law report has published), is current thinking along the same lines and sets out the legal frame.[^18]
+An article of September 2026 by Bryan Leow, a law librarian in Singapore, on copyright in unreported judgments (the raw text of a court's written reasons, as distinct from a law report's edited version), is current thinking along the same lines.[^18]
 It records that Crown control of printing was once justified partly as protection against inaccurate copies of the law.
-As its own example of commercial reuse, it gives an operator that packages the whole of Singapore's judicial output as a subscription service, a close cousin of the layer this post describes, though its example is judgments and ours is statutes.
+Its own example of commercial reuse, a subscription service that packages Singapore's judgments, is a close cousin of the layer this post describes.
 It argues that integrity is better protected by mechanisms other than copyright.
 Singapore, it says, is already moving toward "authoritative electronic versions with hash verification", which the Courts already apply to court orders, and extending the same mechanisms to legislation and to unreported judgments would meet the concern without copyright.
 It also says that Singapore's infrastructure for electronic legislation already provides ways to establish authenticity, without describing them; we could not find what SSO offers.
@@ -214,9 +215,10 @@ What we would ask of a publisher, then, is four things.
 Publish an as-at-dated, versioned export that a program can read.
 Publish, at the source and signed, a manifest of section counts and of a hash for each section of each Act, so that a truncated copy fails a mechanical check and the reader can see where it fails.
 Say plainly what each text is.
-And give an identified crawler a door, since without one a program cannot fetch the manifest it is meant to check against.
+And give an identified crawler a door, since without one a program cannot fetch the source's own record from the source, or learn promptly that a new one exists.
 Most of this is not new.
-legislation.gov.uk has served revised Acts as they stood on a given date, in a structured format through an interface for programs, since 2010; the Law.Gov principles of 2010 asked that primary legal materials be available in bulk and be authenticated; and Akoma Ntoso, an international standard since 2018, separates a law's version at a date from the file format it is published in, a distinction a canonical form for hashing needs.[^19]
+legislation.gov.uk has served revised Acts as they stood on a given date, in a structured format through an interface for programs, since 2010, although on 26 November a plain fetch there met a challenge, as above.
+The Law.Gov principles of 2010 asked that primary legal materials be available in bulk and be authenticated.[^19]
 We have not searched for an earlier proposal of a manifest of section counts.
 We do not claim to know that SSO offers none of these; we looked for a signed PDF or an integrity check and could not find one, and a search that returns nothing is weak evidence.
 
@@ -279,7 +281,7 @@ Checked 2026-12-06 unless noted. "Read" means we read the passage in the source;
 
 [^13]: Python Enhancement Proposal 740, status Final. It makes no policy recommendation on mandatory attestations or on verification by installers.
 
-[^14]: American Association of Law Libraries, _State-by-State Report on Authentication of Online Legal Resources_ (March 2007), whose finding is that "a significant number of state online resources are official but none are authenticated", read in the Internet Archive's copy of AALL's own page and report because AALL's address no longer serves them; govinfo's pages on authentication and on its history ("March 2008 ... GPO authenticated Public and Private Laws following a beta period"); Real Decreto 181/2008, articles 3.1 and 12.1 and its second final provision, on boe.es. All read on 7 December 2026 by a separate Claude instance checking sources for this revision.
+[^14]: American Association of Law Libraries, _State-by-State Report on Authentication of Online Legal Resources_ (March 2007), whose finding is that "a significant number of state online resources are official but none are authenticated", read in the Internet Archive's copy of AALL's own page and report because AALL's address no longer serves them; govinfo's pages on authentication and on its history ("March 2008 ... GPO authenticated Public and Private Laws following a beta period"). All read on 7 December 2026 by a separate Claude instance checking sources for this revision.
 
 [^15]: Regulation (EU) No 216/2013 on the electronic publication of the Official Journal of the European Union, Articles 1(2) and 2(1) and recitals 8 and 10, as first made. The signature was defined by reference to Directive 1999/93/EC, which has since been replaced, and we did not read later changes.
 
@@ -289,6 +291,6 @@ Checked 2026-12-06 unless noted. "Read" means we read the passage in the source;
 
 [^18]: Chin Seng Bryan Leow, "Copyright in unreported judgments: perspectives from Singapore", Journal of Intellectual Property Law & Practice (2026), https://doi.org/10.1093/jiplp/jpag083: the history of Crown printing at part II, the commercial operator at note 60, the integrity discussion and notes 63 and 64 (on court orders and on AGC's likely responsibility for misuse of an electronic version since the 2025 amendments) in part V. The article's copyright is the author's, and Oxford University Press publishes it with all rights reserved, so we paraphrase it and quote only short phrases. The gloss on unreported judgments paraphrases the article's own, in its introduction.
 
-[^19]: The National Archives' announcement of legislation.gov.uk and its interface for programs, on data.blog.gov.uk, 29 July 2010, and a National Archives author on point-in-time addresses, on Cornell's VoxPopuLII blog, 15 August 2010 (legislation.gov.uk itself refused automated access); the Law.Gov principles at law.resource.org; Akoma Ntoso version 1.0, Part 1, OASIS Standard of 29 August 2018. All read on 7 December 2026 by the same instance.
+[^19]: The National Archives' announcement of legislation.gov.uk and its interface for programs, on data.blog.gov.uk, 29 July 2010, and a National Archives author on point-in-time addresses, on Cornell's VoxPopuLII blog, 15 August 2010 (legislation.gov.uk itself refused automated access); the Law.Gov principles at law.resource.org. All read on 7 December 2026 by the same instance.
 
 This research is supported by the National Research Foundation (NRF), Singapore, under its Industry Alignment Fund – Pre-Positioning Programme, as the Research Programme in Computational Law. Any opinions, findings and conclusions or recommendations expressed in this material are those of the author(s) and do not reflect the views of National Research Foundation, Singapore.
