@@ -59,18 +59,19 @@ Reference: <https://legalese.com/l4/reference/types/coercions.md>
 
 The bridge from L4 rules to real-world data. No `IMPORT` required.
 
-| Function     | Signature                           | Purpose                                                                                                                     |
-| ------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `FETCH`      | `STRING → STRING`                   | HTTP GET; returns response body as STRING. **Lazy + cached** — multiple references to the same call return the same result. |
-| `POST`       | `STRING → STRING → STRING → STRING` | HTTP POST: `POST url headers body`; `headers` is one `Name: value` line per header, joined by `\n`                          |
-| `ENV`        | `STRING → MAYBE STRING`             | Read environment variable: `JUST` the value, or `NOTHING` if unset. Use for application programming interface (API) keys.   |
-| `JSONENCODE` | `a → STRING`                        | Serialize a value to a JSON string                                                                                          |
-| `JSONDECODE` | `STRING → EITHER STRING a`          | Parse a JSON string into a typed value: `RIGHT value`, or `LEFT message` when the text is not valid JSON                    |
+| Function     | Signature                           | Purpose                                                                                                                                                                                                                            |
+| ------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FETCH`      | `STRING → STRING`                   | HTTP GET to an `https://` address, sent only when its result is needed; returns the response body as STRING. **No cache:** it sends a request each time it is evaluated, so two calls can give two different bodies.               |
+| `POST`       | `STRING → STRING → STRING → STRING` | HTTP POST to an `https://` address: `POST url headers body`; `headers` is one `Name: value` line per header, joined by `\n`; a request each time it is evaluated, as `FETCH`                                                       |
+| `ENV`        | `STRING → MAYBE STRING`             | Read environment variable: `JUST` the value, or `NOTHING` if unset. Use for application programming interface (API) keys.                                                                                                          |
+| `JSONENCODE` | `a → STRING`                        | Serialize a value to a JSON string                                                                                                                                                                                                 |
+| `JSONDECODE` | `STRING → EITHER STRING a`          | Parse a JSON string into a typed value: `RIGHT value`, or `LEFT message` when the text is not valid JSON; valid JSON that does not fit the type, such as a string where a number belongs, stops the evaluation (`eval/user-error`) |
 
 ```l4
 DECIDE uuid     IS FETCH "https://www.uuidtools.com/api/generate/v4"
 DECIDE apiKey   IS ENV "ANTHROPIC_API_KEY"
-DECIDE response IS POST
+DECIDE response IS
+  POST
     "https://api.example.com/data"
     "Content-Type: application/json"
     "{\"name\": \"test\"}"
@@ -93,10 +94,10 @@ Reference: <https://legalese.com/l4/reference/builtins/http-json.md>
 | `LEFT x`      | `EITHER a b` |                                                                    |
 | `RIGHT y`     | `EITHER a b` |                                                                    |
 | `EMPTY`       | `LIST a`     |                                                                    |
-| `TODAY`       | `DATE`       | Requires `TIMEZONE IS …` at top of file                            |
+| `TODAY`       | `DATE`       | Requires `TIMEZONE IS …` anywhere in the file                      |
 | `NOW`         | `DATETIME`   | Defaults to UTC (Coordinated Universal Time) without `TIMEZONE IS` |
 | `CURRENTTIME` | `TIME`       | Requires `TIMEZONE IS …`                                           |
-| `TIMEZONE`    | `STRING`     | The document's declared timezone                                   |
+| `TIMEZONE`    | `STRING`     | The document's declared timezone; requires `TIMEZONE IS …`         |
 
 **`TIMEZONE IS` is a document-level declaration**, not an expression:
 
@@ -106,7 +107,7 @@ TIMEZONE IS "Asia/Singapore"
 -- Now TODAY, CURRENTTIME, and TIMEZONE all resolve to Singapore values.
 ```
 
-If you use `TODAY` or `CURRENTTIME` without `TIMEZONE IS`, `l4 check` passes, but evaluating it stops with an error (`eval/user-error`, "TIMEZONE is not declared").
+If you use `TODAY`, `CURRENTTIME` or `TIMEZONE` without `TIMEZONE IS`, `l4 check` passes, but evaluating it stops with an error (`eval/user-error`, "TIMEZONE is not declared").
 
 For reproducible evaluation, pin the clock from the command line (CLI):
 
