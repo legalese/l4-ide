@@ -82,6 +82,7 @@ l4VerbTable =
   [ ("run", Door [Eval RunText, Eval RunJson])
   , ("batch", Door [Eval Batch])
   , ("trace", Door [Eval Trace])
+  , ("prove", NotRunHere "prints core's verdict on each #ASSERT that reads no ASSUME, a refusal among them as decided, \"by evaluation: refused:\" and its reason, with exit status 0, which l4-cli-test's \"says that a REFUSE the evaluator decided keeps exit status 0, and it does\" pins, all but the reason's text; asks an SMT solver about each other #ASSERT it can lower and the safety check accepts, and never reports one that reaches a REFUSE as proved: the lowering stops at a REFUSE it reaches, and the safety check refuses a rule of the file with one in a local that nothing uses, the second of which its \"says each clause it can refuse a rule by in a rule author's words, with no code, exception name or export\" pins")
   , ("check", NotResult "type-checks a file, and evaluates nothing")
   , ("format", NotResult "prints a file as written")
   , ("ast", NotResult "prints a file's syntax tree")
