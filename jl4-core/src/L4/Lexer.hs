@@ -1056,12 +1056,14 @@ rawNlgTokens :: Lexer [RawToken]
 rawNlgTokens = many (MkRawToken <$> getOffset <*> nlgTokenPayload <*> getOffset)
 
 -- | Run a lexer over a text with a TAB WIDTH OF ONE, so that a tab is one
--- column, as every other character is, and every column is a character
--- column. Megaparsec's default is a tab stop of eight, which would move each
--- token after a tab, on the same line, by up to seven columns: and a tab can
--- stand before a token on its line, inside a string, a block comment or an
--- inline annotation, which stay legal ('tabErrors'). The position state of
--- 'mkPosTokens' has the same width ('lexerPosState').
+-- column, as an ordinary character is. (Megaparsec counts a column for each
+-- character, but two for an East Asian wide character and for an emoji, so a
+-- column is not always a character: see 'charInc' in megaparsec's
+-- "Text.Megaparsec.Unicode".) Its default for a tab is a tab stop of eight,
+-- which would move each token after a tab, on the same line, by up to seven
+-- columns: and a tab can stand before a token on its line, inside a string, a
+-- block comment or an inline annotation, which stay legal ('tabErrors'). The
+-- position state of 'mkPosTokens' has the same width ('lexerPosState').
 runLexer :: Lexer a -> FilePath -> Text -> Either (ParseErrorBundle Text Void) a
 runLexer p name input =
   snd $ runParser' p State
@@ -1141,13 +1143,16 @@ tabCharacterCode = "parse/tab-character"
 -- fixed in one pass. Unlike the failure of the lexer proper, which stops at the
 -- first.
 --
--- The columns are character columns, so the range is on the tab itself
--- whatever width an editor gives it and however many tabs, in strings and
--- comments, came before on the line. Each error carries a fix, 'tabFix'.
+-- The range is in L4's columns, the ones that every other diagnostic of the
+-- file has: a tab is one, and a wide character or an emoji before it on the
+-- line is two. So it is on the tab itself whatever width an editor gives it
+-- and however many tabs, in strings and comments, came before on the line.
+-- Each error carries a fix, 'tabFix', unless a character above U+FFFF stands
+-- before the tab on its line.
 tabErrors :: Text -> [RawToken] -> [PError]
 tabErrors input rtoks
   | not (Text.any (== '\t') input) = []
-  | otherwise = map (uncurry tabError) (tabRuns (locateOffsets input offsets))
+  | otherwise = map (uncurry tabError) (tabRuns (tabSites input offsets))
   where
     offsets =
       [ rtok.start + i
@@ -1156,35 +1161,64 @@ tabErrors input rtoks
       , (i, '\t') <- zip [0 ..] (Text.unpack ws)
       ]
 
--- | The error for one run of @n@ tabs that starts at a position.
-tabError :: SrcPos -> Int -> PError
-tabError start n =
-  PError
-    { message = tabMessage start n
-    , range = MkSrcSpan start (start { column = start.column + n })
+-- | Where a run of tabs starts. The same place in three ways: in L4's columns
+-- (what the diagnostic says, as every other diagnostic of the file does), in
+-- characters (what an edit of the text takes), and whether a character above
+-- U+FFFF stands before it on its line.
+data TabSite = MkTabSite
+  { l4Pos        :: SrcPos
+  , charPos      :: SrcPos
+  , astralBefore :: Bool
+  }
+
+-- | The error for one run of @n@ tabs that starts at a site.
+tabError :: TabSite -> Int -> PError
+tabError site n =
+  let l4 = site.l4Pos
+  in PError
+    { message = tabMessage site.l4Pos n
+    , range = MkSrcSpan l4 (l4 { column = l4.column + n })
     , origin = "lexer"
-    , fixes = [tabFix start n]
+    , fixes = [ tabFix site n | not site.astralBefore ]
     , code = tabCharacterCode
     }
 
--- | The fix for a run of @n@ tabs that starts at a position: spaces in their
--- place, each tab replaced by the spaces that reach the next multiple of
--- eight characters from the start of the line. That is the layout a tab had
--- under the rule L4 used to have, so the file means what it meant. The title
--- says so.
-tabFix :: SrcPos -> Int -> LexFix
-tabFix start n =
+-- | The fix for a run of @n@ tabs that starts at a site: spaces in their place,
+-- each tab replaced by the spaces that reach the next multiple of eight
+-- columns, counted in L4's columns from the start of the line, where a wide
+-- character or an emoji is two. That is the layout a tab had under the rule L4
+-- used to have, so the file means what it meant. The title says so. The edit
+-- is in characters, which is what a position of the editor counts.
+--
+-- __No fix after a character above U+FFFF on the line.__ An editor counts the
+-- units of UTF-16, so such a character, which is two, moves the tab by one
+-- from the position this edit gives it, and applying the fix would replace the
+-- character before the tab. That is the same for every other edit of this
+-- module, and 'LSP.L4.Actions.srcSpanToLspRange' would be the place to mend it
+-- for all of them. Until then the error stays and the fix is not offered.
+--
+-- A fix is applied alone, against the diagnostics of the text it was made for:
+-- after one is applied the diagnostics are made again, and a second fix from the
+-- old ones would be out of place.
+tabFix :: TabSite -> Int -> LexFix
+tabFix site n =
   MkLexFix
     { title =
         if n == 1
           then "Replace the tab with spaces, up to the next multiple of 8 columns"
           else "Replace the tabs with spaces, each up to the next multiple of 8 columns"
-    , edits = [(MkSrcSpan start (start { column = start.column + n }), tabSpaces (start.column - 1) n)]
+    , edits =
+        [ ( MkSrcSpan chars (chars { column = chars.column + n })
+          , tabSpaces (site.l4Pos.column - 1) n
+          )
+        ]
     }
+  where
+    chars = site.charPos
 
 -- | The spaces that stand for a run of @n@ tabs that starts after @col@
--- characters of its line: the first reaches the next multiple of eight, and
--- every one after it adds eight.
+-- columns of its line: the first reaches the next multiple of eight, and every
+-- one after it adds eight.
 tabSpaces :: Int -> Int -> Text
 tabSpaces col n = Text.replicate (8 * n - col `mod` 8) " "
 
@@ -1223,33 +1257,51 @@ tabLexError input ParseErrorBundle{ bundleErrors } = do
     TrivialError o _ _ -> Just o
     FancyError _ _     -> Nothing
   ('\t', rest) <- Text.uncons (Text.drop off input)
-  start <- fmap snd (listToMaybe (locateOffsets input [off]))
-  pure (tabError start (1 + Text.length (Text.takeWhile (== '\t') rest)))
+  site <- fmap snd (listToMaybe (tabSites input [off]))
+  pure (tabError site (1 + Text.length (Text.takeWhile (== '\t') rest)))
+
+-- | The site of each of some offsets (given in ascending order) of a text.
+tabSites :: Text -> [Offset] -> [(Offset, TabSite)]
+tabSites input offsets =
+  [ (o, MkTabSite { l4Pos = lp, charPos = cp, astralBefore = astral })
+  | ((o, cp, astral), lp) <- zip (locateChars input offsets) (l4Positions input offsets)
+  ]
+
+-- | The position in L4's columns of each of some offsets (given in ascending
+-- order) of a text, from megaparsec's own count, one step after another.
+l4Positions :: Text -> [Offset] -> [SrcPos]
+l4Positions input = go (lexerPosState "" input)
+  where
+    go _ [] = []
+    go pst (o : os) =
+      let pst' = reachOffsetNoLine o pst
+      in convertPos (pstateSourcePos pst') : go pst' os
 
 -- | The position, in lines and in characters, of each of some offsets (given in
--- ascending order) of a text, found in one pass over the text.
-locateOffsets :: Text -> [Offset] -> [(Offset, SrcPos)]
-locateOffsets = go 0 1 1
+-- ascending order) of a text, found in one pass over the text, and whether a
+-- character above U+FFFF came before it on its line.
+locateChars :: Text -> [Offset] -> [(Offset, SrcPos, Bool)]
+locateChars = go 0 1 1 False
   where
-    go :: Offset -> Int -> Int -> Text -> [Offset] -> [(Offset, SrcPos)]
-    go _ _ _ _ [] = []
-    go off ln col txt targets@(t : ts) = case Text.uncons txt of
+    go :: Offset -> Int -> Int -> Bool -> Text -> [Offset] -> [(Offset, SrcPos, Bool)]
+    go _ _ _ _ _ [] = []
+    go off ln col astral txt targets@(t : ts) = case Text.uncons txt of
       Nothing -> []
       Just (c, rest)
-        | off == t  -> (off, MkSrcPos ln col) : go (off + 1) ln (col + 1) rest ts
-        | c == '\n' -> go (off + 1) (ln + 1) 1 rest targets
-        | otherwise -> go (off + 1) ln (col + 1) rest targets
+        | off == t  -> (off, MkSrcPos ln col, astral) : go (off + 1) ln (col + 1) astral rest ts
+        | c == '\n' -> go (off + 1) (ln + 1) 1 False rest targets
+        | otherwise -> go (off + 1) ln (col + 1) (astral || ord c > 0xFFFF) rest targets
 
--- | The runs of adjacent offsets, each as the position of its first and its
+-- | The runs of adjacent offsets, each as the site of its first and its
 -- length.
-tabRuns :: [(Offset, SrcPos)] -> [(SrcPos, Int)]
+tabRuns :: [(Offset, TabSite)] -> [(TabSite, Int)]
 tabRuns = \ case
   []            -> []
   (o, p) : rest ->
     let (run, others) = takeAdjacent (o + 1) rest
     in (p, 1 + run) : tabRuns others
   where
-    takeAdjacent :: Offset -> [(Offset, SrcPos)] -> (Int, [(Offset, SrcPos)])
+    takeAdjacent :: Offset -> [(Offset, TabSite)] -> (Int, [(Offset, TabSite)])
     takeAdjacent next = \ case
       (o, _) : rest | o == next ->
         let (run, others) = takeAdjacent (next + 1) rest

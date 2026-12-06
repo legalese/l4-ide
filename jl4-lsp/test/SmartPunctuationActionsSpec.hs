@@ -160,6 +160,20 @@ spec = do
           map (.edits) (lexErrorQuickFixes pErr) `shouldBe`
             [ [ TextEdit (Range (Position 0 13) (Position 0 14)) "   " ] ]
 
+    it "counts the columns of a wide character, and puts the edit where an editor counts characters" $
+      case execLexer specUri "DECIDE `\26085\26412`\tIS 1\n" of
+        Right _ -> expectationFailure "expected this to fail lexing"
+        Left (pErr :| _) ->
+          map (.edits) (lexErrorQuickFixes pErr) `shouldBe`
+            [ [ TextEdit (Range (Position 0 11) (Position 0 12)) "   " ] ]
+
+    it "offers no fix on a line where a character above U+FFFF comes before the tab, and keeps the error" $
+      case execLexer specUri "DECIDE `x \128512` IS\t1\n" of
+        Right _ -> expectationFailure "expected this to fail lexing"
+        Left (pErr :| _) -> do
+          lexErrorQuickFixes pErr `shouldBe` []
+          pErr.code `shouldBe` "parse/tab-character"
+
     it "leaves a file that lexes, with each tab in the layout it had under the old rule" $ do
       let src = "GIVEN x IS A NUMBER\nGIVETH A NUMBER\nDECIDE f x IS\n\tx PLUS 1\n"
       case execLexer specUri src of

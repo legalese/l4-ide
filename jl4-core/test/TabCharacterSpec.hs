@@ -53,7 +53,13 @@ fixTextOf src = case errorsOf src of
 -- | The line and the column at which a source has an identifier, or a name in
 -- backticks, of that spelling.
 nameAt :: Text -> Text -> Maybe (Int, Int)
-nameAt src name = case execLexer specUri src of
+nameAt = nameAtWith execLexer
+
+-- | 'nameAt', with the lexer of the caller's choice.
+nameAtWith
+  :: (NormalizedUri -> Text -> Either (NonEmpty PError) [PosToken])
+  -> Text -> Text -> Maybe (Int, Int)
+nameAtWith lexer src name = case lexer specUri src of
   Left _ -> Nothing
   Right toks -> case
     [ (t.range.start.line, t.range.start.column)
@@ -127,7 +133,7 @@ spec = describe "a tab character" $ do
           e.message `shouldSatisfy` Text.isInfixOf "line 1, column 12"
         other -> expectationFailure ("expected one error, got " <> show other)
 
-    it "is found at its character column, however many tabs in strings and comments came before on the line" $ do
+    it "is found at its column, however many tabs in strings and comments came before on the line" $ do
       -- the string holds a tab and ends in column 17, so the tab after it is at 18
       rangesOf "DECIDE x IS \"a\tb\"\t+ 1\n" `shouldBe` [(1, 18, 1, 19)]
       rangesOf "DECIDE x IS {- a\tb -}\t1\n" `shouldBe` [(1, 22, 1, 23)]
@@ -188,18 +194,56 @@ spec = describe "a tab character" $ do
     it "is legal in an inline annotation" $
       lexesAsItStands "DECIDE x IS 1 [a\tb] <<c\td>>\n"
 
-    it "counts as one column, and moves nothing that follows it on its line" $ do
+    it "counts as one column, and moves nothing that follows it on its line" $
       -- a block comment, a string and an inline annotation, each with a tab in
       -- it and a name after it; every name stands where it stands in the same
       -- text with a space for the tab
-      nameAt "GIVEN a IS A NUMBER\n{-c\t-}b IS A NUMBER\n" "b" `shouldBe` Just (2, 7)
-      nameAt "DECIDE x IS \"a\tb\" + `nope`\n" "nope" `shouldBe` Just (1, 21)
-      nameAt "DECIDE x IS 1 [a\tb] y\n" "y" `shouldBe` Just (1, 21)
-      nameAt "-- a\tb\nDECIDE x IS 1 {- c\t-} y\n" "y" `shouldBe` Just (2, 23)
-      forM_ [ "GIVEN a IS A NUMBER\n{-c -}b IS A NUMBER\n"
-            , "DECIDE x IS \"a b\" + `nope`\n"
-            ] $ \space ->
-        execLexer specUri space `shouldSatisfy` either (const False) (const True)
+      forM_
+        [ ("GIVEN a IS A NUMBER\n{-c\t-}b IS A NUMBER\n", "GIVEN a IS A NUMBER\n{-c -}b IS A NUMBER\n", "b", (2, 7))
+        , ("DECIDE x IS \"a\tb\" + `nope`\n", "DECIDE x IS \"a b\" + `nope`\n", "nope", (1, 21))
+        , ("DECIDE x IS 1 [a\tb] y\n", "DECIDE x IS 1 [a b] y\n", "y", (1, 21))
+        , ("-- a\tb\nDECIDE x IS 1 {- c\t-} y\n", "-- a b\nDECIDE x IS 1 {- c -} y\n", "y", (2, 23))
+        ] $ \(withTab, withSpace, name, place) -> do
+          nameAt withTab name `shouldBe` Just place
+          nameAt withSpace name `shouldBe` Just place
+
+    it "is at the column L4 gives its position, which counts a wide character and an emoji as two" $ do
+      -- the two ideographs are four columns, and the fix is made of the columns,
+      -- so a tab at column 14 reaches 16: three spaces, where a count of
+      -- characters would give five; the edit stays in characters, which is what
+      -- an editor takes, so it is at character 12
+      let wide = "DECIDE `\26085\26412`\tzed IS 1\n"
+      rangesOf wide `shouldBe` [(1, 14, 1, 15)]
+      -- the same column as the code after it has, which is the next
+      nameAtWith execLexerTabsAllowed wide "zed" `shouldBe` Just (1, 15)
+      case errorsOf wide of
+        [e] -> do
+          e.message `shouldSatisfy` Text.isInfixOf "line 1, column 14"
+          e.fixes `shouldBe`
+            [ MkLexFix
+                { title = "Replace the tab with spaces, up to the next multiple of 8 columns"
+                , edits = [(MkSrcSpan (MkSrcPos 1 12) (MkSrcPos 1 13), Text.replicate 3 " ")]
+                }
+            ]
+        other -> expectationFailure ("expected one error, got " <> show other)
+      -- a pictograph below U+FFFF is wide as well, and an editor counts it as one unit
+      let pictograph = "DECIDE `\10024`\tzed IS 1\n"
+      rangesOf pictograph `shouldBe` [(1, 12, 1, 13)]
+      nameAtWith execLexerTabsAllowed pictograph "zed" `shouldBe` Just (1, 13)
+      fixTextOf pictograph `shouldBe` Just (Text.replicate 5 " ")
+
+    it "has no fix after a character above U+FFFF on its line, and the error stays at its column" $ do
+      -- an emoji is two columns for L4 and two units of UTF-16 for an editor,
+      -- and an edit is counted in characters: after one, the edit would land
+      -- one place early
+      let emoji = "DECIDE `x \128512`\tzed IS 1\n"
+      rangesOf emoji `shouldBe` [(1, 14, 1, 15)]
+      nameAtWith execLexerTabsAllowed emoji "zed" `shouldBe` Just (1, 15)
+      map (.fixes) (errorsOf emoji) `shouldBe` [[]]
+      map (.fixes) (errorsOf "DECIDE `x \128512` IS\t1\n") `shouldBe` [[]]
+      -- an emoji later on the line, or on an earlier line, does not take it away
+      fixTextOf "DECIDE x IS\t\"\128512\"\n" `shouldBe` Just (Text.replicate 5 " ")
+      fixTextOf "-- \128512\nDECIDE x\tIS 1\n" `shouldBe` Just (Text.replicate 8 " ")
 
     it "ends the range of an annotation that holds one where a space would end it" $
       case execLexer specUri "@lang\ten\n" of
