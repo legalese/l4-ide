@@ -1193,9 +1193,14 @@ tabError site n =
 -- __No fix after a character above U+FFFF on the line.__ An editor counts the
 -- units of UTF-16, so such a character, which is two, moves the tab by one
 -- from the position this edit gives it, and applying the fix would replace the
--- character before the tab. That is the same for every other edit of this
--- module, and 'LSP.L4.Actions.srcSpanToLspRange' would be the place to mend it
--- for all of them. Until then the error stays and the fix is not offered.
+-- character before the tab. Below U+FFFF a character is one unit and one
+-- character, so this edit is right there, whatever the width of the character.
+-- Every other span of this module, and the ranges of the errors, are in
+-- columns, which are not characters after a wide character, and are not UTF-16
+-- units after one above U+FFFF; they are a fault of their own, to be mended
+-- where a span becomes a position of the editor ('LSP.L4.Actions'). That repair
+-- must not convert this edit's span, which is already in characters. Until then
+-- the error stays and this fix is not offered after such a character.
 --
 -- A fix is applied alone, against the diagnostics of the text it was made for:
 -- after one is applied the diagnostics are made again, and a second fix from the

@@ -180,7 +180,7 @@ Take care with a tool that replaces every tab in the file, such as `expand`: a t
 
 **Where a tab is still allowed.** A tab inside a string literal, a comment (`--`, `//`, `{- -}` and `/* */`) or the text of an annotation is part of that token, and L4 does not refuse it.
 Text pasted into a comment from a statute can keep its tabs.
-L4 counts such a tab as one column, as it counts every character, and an editor draws it wider.
+L4 counts such a tab as one column, as it counts a narrow character, and an editor draws it wider.
 So code that follows one on the same line can look out of line with the lines above it, though L4 counts the tab as one column.
 Keep tabs out of a line that has code after them.
 The text of an annotation line is free in the same way, including a line L4 does not understand: an annotation whose name it does not know, or `@lang` followed by a tab, is ignored with a warning, not refused (see [Unknown annotation](#unknown-annotation) and [Malformed annotation](#malformed-annotation)).

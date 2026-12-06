@@ -519,8 +519,9 @@ groups from caret analysis. Tabs are code points that are not column-units; "cod
 means "code points **with tab expansion**."
 
 **Update 2026-12-06 (this change; the ruling above is as it was ruled, and is not rewritten).** The
-lexer now refuses a tab outside a string, a comment and an annotation (`parse/tab-character`), so
-`whitespace` no longer accepts `\t` and a tab-indented file does not lex. It counts a tab inside
+lexer now refuses a tab outside a string, a comment and an annotation (`parse/tab-character`). The
+`whitespace` lexer still takes a tab, and the check that refuses it runs afterwards, so a
+tab-indented file does not lex. It counts a tab inside
 those tokens as one column: its position state has a tab width of one, and megaparsec's tab stop
 of eight is not used. So read the ruling this way. Where it says to expand tabs on the _touched_
 path, only a tab outside a string, a comment and an annotation can be replaced by spaces, and that
