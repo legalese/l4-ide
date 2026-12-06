@@ -485,8 +485,24 @@ jobs:
           node-version: "24.x"
       # The checker must still be able to fail, so its own mutations run first.
       # A mirror check that cannot go red would report every mirror clean.
+      # Exit 0 is not enough here. A selftest that never runs (the script's
+      # entry-point check false for the path it was started from) also exits 0
+      # and prints nothing, so the step must SEE the verdict line. The output
+      # streams to the log as it is written, so a run that hangs still shows how
+      # far it got, and is kept in a file for the grep: no `grep -q` at the end
+      # of a pipeline, which can SIGPIPE its writer under pipefail. `--check`
+      # below has the same hole. Its exit-0 output is one of two lines ("mirror
+      # matches" or "sources match ... golden(s) DIFFER"), so it needs a
+      # two-line rule and is left for a separate change.
       - name: The mirror checker can still tell right from wrong
-        run: node etc/sync-canon.mjs --selftest
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/sync-canon-selftest.out"
+          node etc/sync-canon.mjs --selftest 2>&1 | tee "$out"
+          if ! grep -qx 'sync-canon selftest: all checks passed' "$out"; then
+            echo "::error::etc/sync-canon.mjs --selftest exited 0 without printing 'sync-canon selftest: all checks passed', so it did not run"
+            exit 1
+          fi
       - name: The vendored mirror equals canon at the pin
         run: node etc/sync-canon.mjs --check
       # A mode difference is invisible to --check, which compares content. The
