@@ -27,25 +27,26 @@ The functions and values Claude is most likely to need but least likely to know 
 
 L4 does **no implicit coercion** between types. Use these explicit conversions. They are in the compiler core — no `IMPORT` required.
 
-| Function             | Signature                                                          | Notes                                                                                                                                                    |
-| -------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TOSTRING`           | `NUMBER \| BOOLEAN \| DATE \| TIME \| DATETIME \| STRING → STRING` | Numbers render canonically; dates `YYYY-MM-DD`; datetimes in the International Organization for Standardization (ISO) 8601 form                          |
-| `TONUMBER`           | `STRING → MAYBE NUMBER`                                            | Accepts optional sign, decimals, `1.2E3` scientific                                                                                                      |
-| `TODATE`             | `STRING → MAYBE DATE`                                              | Accepts `YYYY-MM-DD`, `YYYY/MM/DD`, `DD-MMM-YYYY`, `DD/MM/YYYY`, `MMM DD, YYYY`                                                                          |
-| `TOTIME`             | `STRING → MAYBE TIME`                                              | Accepts `HH:MM:SS`, `HH:MM`, `h:MM AM/PM`                                                                                                                |
-| `TODATETIME`         | `STRING → MAYBE DATETIME`                                          | ISO 8601 with `Z`, or with seconds and an offset or a zone name; with none of them, a clock time in the document's `TIMEZONE` (`Etc/UTC` if it has none) |
-| `DATETIME_FROM_TEXT` | `STRING → DATETIME`                                                | `TODATETIME`'s reading, stopping with its message where `TODATETIME` gives `NOTHING`                                                                     |
-| `TRUNC`              | `NUMBER NUMBER → NUMBER`                                           | `TRUNC value digits` — truncates toward zero                                                                                                             |
-| `value AS STRING`    | inline                                                             | Equivalent to `TOSTRING value`                                                                                                                           |
+| Function             | Signature                                                          | Notes                                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TOSTRING`           | `NUMBER \| BOOLEAN \| DATE \| TIME \| DATETIME \| STRING → STRING` | Numbers render canonically; dates `YYYY-MM-DD`; datetimes in the International Organization for Standardization (ISO) 8601 form                                                     |
+| `TONUMBER`           | `STRING → MAYBE NUMBER`                                            | Accepts optional sign, decimals, `1.2E3` scientific                                                                                                                                 |
+| `TODATE`             | `STRING → MAYBE DATE`                                              | Accepts `YYYY-MM-DD`, `YYYY/MM/DD`, `DD-MMM-YYYY`, `DD/MM/YYYY`, `MMM DD, YYYY`                                                                                                     |
+| `TOTIME`             | `STRING → MAYBE TIME`                                              | Accepts the 24-hour `HH:MM:SS` (with a fraction of a second, too) and `HH:MM`; `"9:05"` and `"2:30 PM"` give `NOTHING` (for a 12-hour time, `IMPORT time` and write `Time 2 30 pm`) |
+| `TODATETIME`         | `STRING → MAYBE DATETIME`                                          | ISO 8601 with `Z`, or with seconds and an offset or a zone name; with none of them, a clock time in the document's `TIMEZONE` (`Etc/UTC` if it has none)                            |
+| `DATETIME_FROM_TEXT` | `STRING → DATETIME`                                                | `TODATETIME`'s reading, stopping with its message where `TODATETIME` gives `NOTHING`                                                                                                |
+| `TRUNC`              | `NUMBER NUMBER → NUMBER`                                           | `TRUNC value digits` — truncates toward zero                                                                                                                                        |
+| `value AS STRING`    | inline                                                             | Equivalent to `TOSTRING value`                                                                                                                                                      |
 
 `TONUMBER`, `TODATE`, `TOTIME` and `TODATETIME` return `MAYBE` and yield `NOTHING` on failure.
 `DATETIME_FROM_TEXT` is the exception, and stops the evaluation: where `TODATETIME` gives `NOTHING`, `l4 run` reports the reader's message as an error (`eval/user-error`), so use it only where the rule has no answer for text that does not read.
+In a document whose `TIMEZONE` still changes its clocks, such as `"America/Chicago"`, `TODATETIME` gives `NOTHING` for a time with no zone from 2038-01-01Z on, and reads one with `Z` or an offset as the right instant but on that zone's clock at the end of 2037 (`-0600` in July 2040), because the program's time zone data cannot be relied on after 2037.
 Coercions are deterministic and locale-independent.
 
 ```l4
 #EVAL TOSTRING 42                 -- "42"
-#EVAL TONUMBER "  3.14  "         -- JUST 3.14
-#EVAL TODATE "29-Feb-2024"        -- JUST <2024-02-29>
+#EVAL TONUMBER "  3.14  "         -- JUST OF 3.14
+#EVAL TODATE "29-Feb-2024"        -- JUST OF (DATE OF 29, 2, 2024)
 #EVAL TRUNC 12.987 2              -- 12.98
 #EVAL 42 AS STRING                -- "42"
 ```
@@ -58,18 +59,19 @@ Reference: <https://legalese.com/l4/reference/types/coercions.md>
 
 The bridge from L4 rules to real-world data. No `IMPORT` required.
 
-| Function     | Signature                           | Purpose                                                                                                                     |
-| ------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `FETCH`      | `STRING → STRING`                   | HTTP GET; returns response body as STRING. **Lazy + cached** — multiple references to the same call return the same result. |
-| `POST`       | `STRING → STRING → STRING → STRING` | HTTP POST: `POST url headers body`; `headers` is one `Name: value` line per header, joined by `\n`                          |
-| `ENV`        | `STRING → MAYBE STRING`             | Read environment variable: `JUST` the value, or `NOTHING` if unset. Use for application programming interface (API) keys.   |
-| `JSONENCODE` | `a → STRING`                        | Serialize a value to a JSON string                                                                                          |
-| `JSONDECODE` | `STRING → EITHER STRING a`          | Parse a JSON string into a typed value: `RIGHT value`, or `LEFT message` when the text is not valid JSON                    |
+| Function     | Signature                           | Purpose                                                                                                                                                                                                                            |
+| ------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FETCH`      | `STRING → STRING`                   | HTTP GET to an `https://` address, sent only when its result is needed; returns the response body as STRING. **No cache:** it sends a request each time it is evaluated, so two calls can give two different bodies.               |
+| `POST`       | `STRING → STRING → STRING → STRING` | HTTP POST to an `https://` address: `POST url headers body`; `headers` is one `Name: value` line per header, joined by `\n`; a request each time it is evaluated, as `FETCH`                                                       |
+| `ENV`        | `STRING → MAYBE STRING`             | Read environment variable: `JUST` the value, or `NOTHING` if unset. Use for application programming interface (API) keys.                                                                                                          |
+| `JSONENCODE` | `a → STRING`                        | Serialize a value to a JSON string                                                                                                                                                                                                 |
+| `JSONDECODE` | `STRING → EITHER STRING a`          | Parse a JSON string into a typed value: `RIGHT value`, or `LEFT message` when the text is not valid JSON; valid JSON that does not fit the type, such as a string where a number belongs, stops the evaluation (`eval/user-error`) |
 
 ```l4
 DECIDE uuid     IS FETCH "https://www.uuidtools.com/api/generate/v4"
 DECIDE apiKey   IS ENV "ANTHROPIC_API_KEY"
-DECIDE response IS POST
+DECIDE response IS
+  POST
     "https://api.example.com/data"
     "Content-Type: application/json"
     "{\"name\": \"test\"}"
@@ -92,10 +94,10 @@ Reference: <https://legalese.com/l4/reference/builtins/http-json.md>
 | `LEFT x`      | `EITHER a b` |                                                                    |
 | `RIGHT y`     | `EITHER a b` |                                                                    |
 | `EMPTY`       | `LIST a`     |                                                                    |
-| `TODAY`       | `DATE`       | Requires `TIMEZONE IS …` at top of file                            |
+| `TODAY`       | `DATE`       | Requires `TIMEZONE IS …` anywhere in the file                      |
 | `NOW`         | `DATETIME`   | Defaults to UTC (Coordinated Universal Time) without `TIMEZONE IS` |
 | `CURRENTTIME` | `TIME`       | Requires `TIMEZONE IS …`                                           |
-| `TIMEZONE`    | `STRING`     | The document's declared timezone                                   |
+| `TIMEZONE`    | `STRING`     | The document's declared timezone; requires `TIMEZONE IS …`         |
 
 **`TIMEZONE IS` is a document-level declaration**, not an expression:
 
@@ -105,7 +107,7 @@ TIMEZONE IS "Asia/Singapore"
 -- Now TODAY, CURRENTTIME, and TIMEZONE all resolve to Singapore values.
 ```
 
-If you use `TODAY` or `CURRENTTIME` without `TIMEZONE IS`, the compiler errors.
+If you use `TODAY`, `CURRENTTIME` or `TIMEZONE` without `TIMEZONE IS`, `l4 check` passes, but evaluating it stops with an error (`eval/user-error`, "TIMEZONE is not declared").
 
 For reproducible evaluation, pin the clock from the command line (CLI):
 
