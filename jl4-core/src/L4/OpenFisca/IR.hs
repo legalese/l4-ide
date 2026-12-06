@@ -14,6 +14,7 @@ module L4.OpenFisca.IR
   , OFRole (..)
   , OFEntity (..)
   , OFVariable (..)
+  , OFDefault (..)
   , OFExpr (..)
   , OFBinOp (..)
   , OFCmpOp (..)
@@ -22,12 +23,17 @@ module L4.OpenFisca.IR
   , OFScalarParam (..)
   , OFEnumDef (..)
   , OFPackage (..)
+  , subExprs
+  , readsVariables
+  , usesParams
+  , variableRefs
   ) where
 
 import Base
 
 -- | OpenFisca @value_type@s. @OFEnum class default@ carries the Python enum
--- class name and its default member (for @default_value@).
+-- class name and its default member (for @default_value@): the first declared
+-- member, unless the source wrote @TYPICALLY <member>@ on the input.
 data OFType = OFFloat | OFInt | OFBool | OFStr | OFEnum Text Text
   deriving stock (Eq, Show, Generic)
 
@@ -76,7 +82,24 @@ data OFVariable = OFVariable
   , varLabel   :: !Text
   , varFormula :: !(Maybe OFExpr)        -- ^ the undated @formula@; Nothing = input variable
   , varDated   :: ![(Text, OFExpr)]      -- ^ dated @formula_YYYY_MM@ overrides (ISO date → body)
+  , varDefault :: !(Maybe OFDefault)
+    -- ^ the @default_value@ an input variable takes when a simulation leaves it
+    -- out, from the source's @TYPICALLY@. @Nothing@ means OpenFisca's own default
+    -- for the type (@0.0@, @False@, @''@), which is what an input with no
+    -- @TYPICALLY@ has always got. An enum's default is carried in 'OFEnum', not
+    -- here.
+    --
+    -- OpenFisca has a default for every variable, so this is not optional
+    -- politeness: leaving a @TYPICALLY 3@ out writes @0.0@, which asserts a
+    -- different presumption (TYPICALLY-ONE-BEHAVIOUR-SPEC T5).
   }
+  deriving stock (Eq, Show, Generic)
+
+-- | A literal @default_value@ for a scalar input variable.
+data OFDefault
+  = OFDefNum  Rational
+  | OFDefBool Bool
+  | OFDefStr  Text
   deriving stock (Eq, Show, Generic)
 
 data OFBinOp = OFAdd | OFSub | OFMul | OFDiv | OFMod
@@ -110,6 +133,50 @@ data OFExpr
   | OFPeriodField Text              -- ^ @period.start.<field>@ — e.g. period's year
   | OFParamRef Text                 -- ^ @parameters(period).<path>@ — a scalar parameter
   deriving stock (Eq, Show, Generic)
+
+-- | The immediate subexpressions of an expression.
+subExprs :: OFExpr -> [OFExpr]
+subExprs = \case
+  OFSum _ e       -> [e]
+  OFAny _ e       -> [e]
+  OFAll _ e       -> [e]
+  OFBin _ a b     -> [a, b]
+  OFCmp _ a b     -> [a, b]
+  OFAnd a b       -> [a, b]
+  OFOr a b        -> [a, b]
+  OFNot a         -> [a]
+  OFNeg a         -> [a]
+  OFCond a b c    -> [a, b, c]
+  OFScaleCalc _ a -> [a]
+  OFNpCall _ as   -> as
+  _               -> []
+
+-- | Does the expression read a variable of some entity? One that does is an
+-- array of the entity's size; one that does not is a Python or numpy scalar.
+readsVariables :: OFExpr -> Bool
+readsVariables = \case
+  OFVarRef _     -> True
+  OFMembersVar _ -> True
+  OFNbPersons _  -> True
+  OFSum _ _      -> True
+  OFAny _ _      -> True
+  OFAll _ _      -> True
+  e              -> any readsVariables (subExprs e)
+
+-- | Does the expression read a legislation parameter?
+usesParams :: OFExpr -> Bool
+usesParams = \case
+  OFScaleCalc _ _ -> True
+  OFParamRef _    -> True
+  e               -> any usesParams (subExprs e)
+
+-- | The names of the variables the expression reads, of its own entity or of
+-- the members.
+variableRefs :: OFExpr -> [Text]
+variableRefs = \case
+  OFVarRef n     -> [n]
+  OFMembersVar n -> [n]
+  e              -> concatMap variableRefs (subExprs e)
 
 -- | One bracket of a marginal-rate scale. Threshold and rate are date-indexed
 -- time-series (ISO @YYYY-MM-DD@ → value), mirroring OpenFisca's parameter YAML.

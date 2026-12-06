@@ -786,6 +786,7 @@ against an `ASSUME` is a check error).
 **`legalese/canon` is untouched** and holds exactly one `ASSUME`,
 `subjects/sg/child-support/encodings/legalese/sg-csp.l4:79`, refusal-role ("no Baby Bonus Cash
 Gift rate is encoded for a birth before 2015-01-01"); it is the GM's to queue.
+_Note 2026-12-02: `sg-csp.l4` left l4-ide's mirror that day and is at `legalese/commons@ba32c99b8`, same path (`CANON-REGRESSION-CORPUS-SPEC.md` §4.3); and "exactly one" is not true of the mirror, which holds two other live `ASSUME`s, `us/regcf/regcf.l4:143` and `:494` (`grep -rn ASSUME jl4/examples/canon --include=*.l4`, checked 2026-12-02)._
 
 **What this does not decide.** Whether `daydate.l4`'s out-of-range `YMD` should answer `EITHER`
 (the taxonomy row §2.8 puts it in) rather than refuse: that is a change to the library's
@@ -816,11 +817,11 @@ draws it too.
 is being retired."_ — and the rest is phrased by the job the declaration's shape says it was doing,
 read off the checked signature alone (`assumeRoleOf`):
 
-| shape                                                                                      | role     | the line it offers, pasteable                                                                                                           |
-| ------------------------------------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `… IS A TYPE`, or `GIVETH A TYPE` above a bare `ASSUME T`                                  | type     | `DECLARE T` (with the head's parameters, `DECLARE T x`), citing §11.1.1                                                                 |
-| result type is one of the declaration's own type variables, or no type written             | any-type | none: nothing can ever supply it, so `REFUSE "<the reason>"` alone                                                                      |
-| everything else — a value, or a function (`… IS A FUNCTION FROM …`, or a head with inputs) | term     | `GIVEN name IS A type`, function type spelled out from the head's inputs, `TYPICALLY` carried across; `REFUSE` named as the alternative |
+| shape                                                                                      | role     | the line it offers, pasteable                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `… IS A TYPE`, or `GIVETH A TYPE` above a bare `ASSUME T`                                  | type     | `DECLARE T` (with the head's parameters, `DECLARE T x`), citing §11.1.1                                                                                                                                                                                                                    |
+| result type is one of the declaration's own type variables, or no type written             | any-type | none: nothing can ever supply it, so `REFUSE "<the reason>"` alone                                                                                                                                                                                                                         |
+| everything else — a value, or a function (`… IS A FUNCTION FROM …`, or a head with inputs) | term     | `GIVEN name IS A type`, function type spelled out from the head's inputs, `TYPICALLY` carried across, except by a head with inputs (and, when it is carried, a paragraph saying that moving it changes what runs: `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` S2); `REFUSE` named as the alternative |
 
 The term role names `REFUSE` as well because a term-shaped refusal (`regcf.l4:143`,
 `daydate.l4:104`) is indistinguishable from a suppliable fact by shape; the rewrite half is what
@@ -1098,19 +1099,29 @@ binder or a definition (`beta TYPICALLY phi`), is evaluated lazily at the root, 
 `b ∈ R*(default(b))` is a check error, the default's read-set joining the requirement of every root
 that may use it. Surfaces: the trace records a defaulted binder as its own event with the
 declaration line and value; the JSON schema lists a `TYPICALLY` parameter as optional, never in
-`required`, with its default (as source text when it is an expression) and description.
+`required`, with its default (as source text when it is an expression; since HAIRCUT, 2026-10-12, it is always a literal) and description.
+
+**RULE 3 REVERSED 2026-10-12 (HAIRCUT, in chat).** `TYPICALLY` takes only a literal: a number, a string, or a nullary constructor (an enum value such as `Green`, and `TRUE`, `FALSE`, `NOTHING`), which is `isTypicallyLiteral` (`TypeCheck.hs`) as it stands.
+A default is therefore not a module-scope expression, may not name another binder or a definition, and there is no cycle to check; rules 1 and 2 and the surfaces stand, the schema's `default` is always a literal, and W7 (expression defaults, legalese/l4-ide#557) does not land.
+The fallback a default used to compute is written as an input `MAYBE … TYPICALLY NOTHING` plus an ordinary `CONSIDER … WHEN JUST d THEN d OTHERWISE <expr>`.
+The ruling's words, verbatim, 2026-10-12 in chat: _"if we radically simplified TYPICALLY to prohibit complex expressions and only allowed simple values we increase simplicity without making the desired ideas impossible to express; the programmer just has to find other existing ways of saying the same thing, no?"_ and _"It just feels like we're asking the TYPICALLY keyword to do the job of an OTHERWISE branch."_
+Recorded in `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4, which carries the same line.
+**RULE 1 KEPT 2026-11-17 (bench card U1, declined).** A rule's own defaulted `GIVEN` may be left out only at a named site, and a positional call or construction gives all of them; a section `GIVEN` flows, or takes its default, at either kind of call. Recorded, with the card's three conditions, in `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.2.
+The text above is kept as the record of what was ruled on 2026-09-04.
 
 **What decided it.** Three images today (schema required-and-defaulted, Catala `context`,
 evaluator discards) and a reference page saying defaults do not change evaluation. Meng's own
 note: this expands `TYPICALLY` from a literal annotation into a defaulted expression, a language
-change in its own right; `doc/reference/types/TYPICALLY.md` says so when R8 lands. Detail:
+change in its own right (HAIRCUT, 2026-10-12, reversed it: `TYPICALLY` stays a literal annotation); `doc/reference/types/TYPICALLY.md` says so when R8 lands. Detail:
 `PROPS-REDTEAM-2026-09-03.md` §2.5.
 
 **EXTENDED 2026-09-06 to `DECLARE` record fields (D7.3, upstream #645).** R8 as written governs
 `GIVEN` binders and `TYPICALLY.md:69-72` carves record fields out. D7.3 rules that a `MAYBE`-typed
 field may be declared `field IS A MAYBE T TYPICALLY NOTHING`, and only then may a construction
 site omit it — same principle, one declaration, the default living where the name is declared.
-Ruled 2026-09-06, **not built**, and **blocked on R8's own named-site half**. The governing text for
+Ruled 2026-09-06, and **built 2026-11-17** with R8's named-site half (W4 and W5 of
+`TYPICALLY-ONE-BEHAVIOUR-SPEC.md`, §4.2; `feat/typically-in-file`, not yet merged), for a
+record's fields. The governing text for
 that ruling is `TYPICALLY-DEFAULTS-SPEC.md:420-428` and the record is
 `SURFACE-SUGAR-CLUSTER-2026-09.md` §D7.3, which also rules the source/boundary asymmetry R8 does not
 reach: the JSON and service boundary keeps defaulting an absent `MAYBE` field to `NOTHING`
@@ -1119,6 +1130,7 @@ gate it.
 
 **EXTENDED 2026-10-01 by `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §5 (PR #525), ruled on bench "Unknowns and Defaults".**
 T1: any field declared `TYPICALLY`, not only a `MAYBE … TYPICALLY NOTHING` field, may be omitted at construction and may be absent in JSON, taking its default.
+Lane C L7 (RULED 2026-10-12, built 2026-11-17 in `feat/typically-in-file`, not yet merged): "any field" includes the payload fields of an enum constructor that carries data, and a `MEANS` on one is a check error (`TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.2, "Payload fields").
 T2: a module-level `ASSUME … TYPICALLY` takes its default at the root.
 T3: on the wire, absent means not asked and takes the default, `null` means "don't know" and never does, and `fromMaybe FALSE` leaves the service.
 T4: one switch turns presumption off for every evaluation.
@@ -1266,7 +1278,7 @@ review changed"):
   `GIVEN p IS A Person YIELD bankrupt` is refused as it was before (the selector's type).
 - **Nothing inside an `EVENT`, a regulative (`PARTY ... MUST ...`) or an inert element opens.**
   The precedent never descended into them and this build keeps the exclusion, so
-  `probate-administration-act.l4:2744`'s `ELSE PARTY `the grantee``under`GIVEN gr IS A Grantee`
+  `probate-administration-act.l4:2745`'s `ELSE PARTY `the grantee``under`GIVEN gr IS A Grantee`
   — a constructor that is also a field of the opened record — still names the constructor. Opening
   inside regulatives is where the interesting encodings (a contract's parties) live; it is owed,
   and it needs the constructor question below answered first.
@@ -1371,7 +1383,7 @@ were found false by measurement rather than by design:
   `null args`, and the build keeps that, so none of them changes meaning. The projection label
   and `WITH` labels are likewise not term occurrences.
 - **The declaration-site error is companion-only, or the prelude fails to type-check.**
-  `prelude.l4:1007-1023` (`dictUnion`, `dictUnionWith`) opens two `Dictionary` binders in one
+  `prelude.l4:1052-1069` (`dictUnion`, `dictUnionWith`) opens two `Dictionary` binders in one
   signature; 50 corpus rules in 19 files (38 under goldened globs) open two records sharing a
   field name and every one reads `r's f`. An unconditional error at the second binder would have
   turned the embedded prelude red and every file with it.
@@ -1582,6 +1594,7 @@ sites across 9 `.l4` files" and "**0 sites in canon**".
 `no Baby Bonus Cash Gift rate is encoded for a birth before 2015-01-01`, is a pre-commencement
 bottom of exactly this shape. There are **five** `dmn/not-ok` fixtures with floor arms, not four; a
 sixth, `dated-chain-regulative.l4`, declares no floor and is not counted.
+_Note 2026-12-02: the `canon` row names a file that left l4-ide's mirror that day (`subjects/sg/child-support/encodings/legalese/sg-csp.l4:79` at `legalese/commons@ba32c99b8`), so the table counts a tree that held it._
 
 **A correction to this paragraph's own first version, kept because the method error is the reusable
 part.** It said **25**, and blamed the difference on `gst-rate.l4`'s second arm. Both were wrong.
@@ -1630,7 +1643,7 @@ These ten are not one population, and the migration must classify per site rathe
 say _the law was not in force_ — `regcf.l4:143`, `dmn/gst-rate.l4:65`, `dmn/ymd-dates.l4:86`, the
 five fixtures — and belong in the gate row. Two say _this encoding does not carry that period_:
 `regcf-denovo.l4:211` ("no encoding of Part 227 exists for rule dates before 2022-09-20") and
-canon's `sg-csp.l4:79`, whose own comment at `:70-78` says the encoding lacks the earlier rates.
+canon's `sg-csp.l4:79`, whose own comment at `:70-78` says the encoding lacks the earlier rates (the file left l4-ide's mirror on 2026-12-02; `legalese/commons@ba32c99b8` holds it).
 Those are the `REFUSE` row of R7's taxonomy, not the gate row, even though both are guarded on a
 date — and canon's is guarded on the **child's date of birth**, not on `RULES EFFECTIVE DATE`, so no
 rule-version axis can answer it at all.
@@ -1699,6 +1712,7 @@ that up like any other (`jl4-core/src/L4/Catala/Lower.hs:2116-2126`); and `assum
 wherever `cxAssumeOK` is `False` (`:1677-1683`), which is everywhere except inside an exported
 decision's scope — `True` at `:1088`, `False` at `:387` for the toplevel and `:1208` for a helper.
 `scopeCall` refuses the same thing one call deeper (`:1689-1691`).
+Corrected 2026-12-06: desugaring does the elaboration, not the parser (`desugarSectionGivens`, `jl4-core/src/L4/Desugar.hs:594-600` on `30bbc026`, `:958-964` on `2dfaca0`); `Names.hs:61-65` on `30bbc026` (`:156-160` on `2dfaca0`) is `isSectionBinderElaboration`, which recognises the elaborated `ASSUME` and does not build it.
 
 Reproduced here on a three-declaration probe — a section `GIVEN`, a plain helper that reads it, an
 `@export` decision that calls the helper — run on the `l4` built at `9d6536a9` with its embedded
@@ -1882,9 +1896,9 @@ the toolchain was absent, with no way to distinguish that from a pass, and it ra
 `KIE_CHECK_REQUIRED` pattern), and `pr-checks.yml` gains a `catala` paths filter plus a
 `catala-validate` job. The filter is the load-bearing half: a hand-edited `.catala_en` golden or a
 new `.l4` under `jl4/examples/catala/` previously matched **no** filter in that file, so such a PR
-ran no Catala-aware job — only the four unfiltered ones — and merged green. The job itself skips on a hosted runner — ubuntu-latest has no OCaml
-catala and R9 forbids a hard dependency — and its header says so, so a green tick is not misread as
-validation.
+ran no Catala-aware job — only the four unfiltered ones — and merged green.
+The harness is still optional when present (R9 forbids a hard dependency), but with legalese/l4-ide#918 (the carry of #786) the job installs Catala 1.3.0 through opam and sets `CATALA_CHECK_REQUIRED=1` when the `catala` filter matches, so on such a PR a missing toolchain is a failure and a green tick means Catala accepted the goldens.
+A PR that matches only the `haskell` filter still runs the job and the harness skips; that tick is not evidence about Catala, and the job header says so.
 
 ### 11.11 R11 — `@reads`. RULED 2026-09-04 (marked accept).
 
@@ -1976,6 +1990,7 @@ glob, so it is carried on the `--verify` oracle alone (6 identical, 1 differing 
 number quoted by a pre-existing lexer error). Measured 2026-09-05:
 `canon` holds exactly one `ASSUME`, `subjects/sg/child-support/encodings/legalese/sg-csp.l4:79`,
 and it is refusal-role — **no canon change is owed by this item.**
+_Note 2026-12-02: that `ASSUME`, `sg-csp.l4:79`, is in a file that left l4-ide's mirror that day (`legalese/commons@ba32c99b8`), and the mirror holds two other live `ASSUME`s, `us/regcf/regcf.l4:143` and `:494`, so "exactly one" does not describe the mirror._
 
 **Answer-preservation.** An oracle (`--verify`) diffs `l4 run --json` for every changed file, HEAD
 against worktree: 58 identical, 1 reordered, 4 different, and all five non-identical results are one
@@ -2222,7 +2237,8 @@ it on, so the only site that can reach that definition is a root that supplied
 nothing — and a 0-ary definition is a shared thunk, so `d` is forced at most
 once per evaluation and every reader sees the same value. `WITH` still wins,
 being an argument. The default's own read-set joins the call graph, so R8 rule 3
-("Closure") holds by construction. `doc/reference/types/TYPICALLY.md` now says
+("Closure") holds by construction. Since HAIRCUT (2026-10-12, §11.5) `d` is a
+literal, so that read-set is empty and the closure is trivial. `doc/reference/types/TYPICALLY.md` now says
 this is a change of meaning and says where it stops, which is Meng's own note in
 §11.5.
 
@@ -2477,24 +2493,27 @@ which owns the defect; this section owns the ruling and the limit.
   `L4.Discharge.implicitSupplySites` names so a backend can refuse rather than
   answer wrongly; wiring that refusal into each backend is part of the same
   follow-up.
-- **A rule's own defaulted `GIVEN` still cannot be omitted at a named site.**
-  R8's other half. The default lives on the declaration's `GivenSig`, and
-  `supplyAppNamed` sees only the callee's `Fun` type, which carries names and
-  types but not defaults; supplying it needs the callee's `FunTypeSig` threaded
-  to the call site. `TYPICALLY` therefore has two behaviours today, not the one
-  R8 asks for — but they are two, down from three, and `TYPICALLY.md` says which
-  is which.
+- ~~A rule's own defaulted `GIVEN` still cannot be omitted at a named site.~~
+  **Built 2026-11-17 (W4 of `TYPICALLY-ONE-BEHAVIOUR-SPEC.md`, §4.2),** on
+  `feat/typically-in-file`, not yet merged. `supplyAppNamed` now reads the callee's
+  defaults from a table the checker keeps (`CheckEnv.visibleInputDefaults`, built
+  from each `FunTypeSig`'s own checked signature and carried across `IMPORT`) and
+  adds the default as one more named argument; a positional site still gives
+  every input (R8 rule 1).
 - ~~R5, field-opening, is not built.~~ **Built 2026-09-16**, see §11.7.1 for
   what is in the tree and what is not (typed binders only; no synonyms, no
   lambdas, nothing inside a regulative or an `EVENT`; constructors and top-level
   definitions rank with the selectors, below every opened field).
 - **R11, `@reads`, and the hover/index surfaces of §2.9 are not built.** They are
   §6 item 6 with the backends.
-- **A defaulted binder gets no dedicated trace event.** §2.5 asks for one naming
-  the binder, the declaration line and the value. Because the default becomes an
-  ordinary 0-ary definition, the trace records it as a definition force, which
-  is accurate but is not the "alpha took its default 10" line the directive
-  output was supposed to render from.
+- ~~**A defaulted binder gets no dedicated trace event.**~~ **Carried 2026-12-03
+  onto `unstable` from #552, not merged** (`TYPICALLY-ONE-BEHAVIOUR-SPEC.md`
+  §4.4): a default that is read is an event in the text trace, the service's
+  reasoning tree and the graph, naming the binder, the declaration and the
+  value. The "alpha took its default" line of a plain `#EVAL` or `#ASSERT` is
+  built beside it as W11 (§4.4): a `NOTE:` line naming the binder, its value
+  and the declaration. Still open: a section default read through an `IMPORT`
+  has no event at all (§4.4, F5).
 - ~~A rule that reads a binder cannot be passed as a first-class value.~~
   **Built after review.** The pass now eta-expands a bare reference to a reader
   with parameters of its own, minting `Unique`s with the sort char `'d'` (no

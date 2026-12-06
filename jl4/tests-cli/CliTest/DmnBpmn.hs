@@ -4,17 +4,22 @@
 -- backend; 'Main.spec' calls 'spec' where these describes always ran.
 module CliTest.DmnBpmn (spec, fixtures) where
 
-import Control.Monad (unless, when)
+import Control.Monad (forM_, unless, when)
+import qualified Data.ByteString.Char8 as BS8
 import Data.List (isInfixOf, sort)
 import System.Directory
-  ( createDirectoryIfMissing
+  ( copyFile
+  , createDirectoryIfMissing
   , doesFileExist
   , getTemporaryDirectory
+  , listDirectory
+  , makeAbsolute
   , removePathForcibly
   )
-import System.Environment (lookupEnv)
+import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode(..))
-import System.FilePath ((</>))
+import System.FilePath (takeExtension, (</>))
+import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import CliTest.Common
@@ -141,7 +146,92 @@ exportTwoRulesFixture, exportNothingFixture :: FilePath
 exportBlockingOnlyFixture, exportAdvisoryOnlyFixture :: FilePath
 exportTwoRulesFixture     = fixtureDir </> "export-two-rules.l4"
 exportNothingFixture      = fixtureDir </> "export-nothing.l4"
+-- The two empty-model refusals of smucclaw/l4-ide#1104: every decision left
+-- out as test scaffolding; and scaffolding beside an uncalled regulative rule,
+-- which --include-tests does not bring back.
+exportScaffoldingFixture, exportScaffoldingDutyFixture :: FilePath
+exportScaffoldingFixture     = fixtureDir </> "export-scaffolding-only.l4"
+exportScaffoldingDutyFixture = fixtureDir </> "export-scaffolding-and-duty.l4"
+-- every decision rebinds the rule date, which --include-tests does not cure
+exportRebindOnlyFixture :: FilePath
+exportRebindOnlyFixture = fixtureDir </> "export-rebind-only.l4"
 exportBlockingOnlyFixture = fixtureDir </> "export-blocking-only.l4"
+-- smucclaw/l4-ide#1102: a module reading closed constants from the module
+-- it imports (copied into the model as decisions), and one reading values
+-- from it that are not closed (refused, Blocking). Both import the same file.
+exportImportedConstantFixture, exportImportedOpenFixture :: FilePath
+exportImportedLimitsFixture, exportImportedConstantCases :: FilePath
+exportImportedConstantFixture = fixtureDir </> "export-imported-constant.l4"
+exportImportedOpenFixture     = fixtureDir </> "export-imported-open.l4"
+exportImportedLimitsFixture   = fixtureDir </> "export-imported-limits.l4"
+exportImportedConstantCases   = fixtureDir </> "export-imported-constant.cases.json"
+-- A copied constant whose own module's checker reports its CONSIDER
+-- non-exhaustive: it must be reported exactly as it would be written locally.
+exportImportedPartialFixture :: FilePath
+exportImportedPartialFixture = fixtureDir </> "export-imported-partial.l4"
+-- A constant read from an imported module that does not type-check.
+exportImportedUncheckedFixture :: FilePath
+exportImportedUncheckedFixture = fixtureDir </> "export-imported-unchecked.l4"
+-- An import with no error of its own that imports one with errors.
+exportImportedHopFixture :: FilePath
+exportImportedHopFixture = fixtureDir </> "export-imported-hop.l4"
+-- Inputs spelled like a FEEL function the export calls.
+-- Raw L4 in a boxed literal and in an input column, beside plain FEEL.
+exportRawL4Fixture, exportRawL4Cases :: FilePath
+exportRawL4Fixture = fixtureDir </> "export-raw-l4.l4"
+exportRawL4Cases   = fixtureDir </> "export-raw-l4.cases.json"
+exportRawL4DefaultFixture, exportRawL4DefaultCases :: FilePath
+exportRawL4DefaultFixture = fixtureDir </> "export-raw-l4-default.l4"
+exportRawL4DefaultCases   = fixtureDir </> "export-raw-l4-default.cases.json"
+exportRawL4BareNameFixture, exportRawL4BareNameCases :: FilePath
+exportRawL4BareNameFixture = fixtureDir </> "export-raw-l4-bare-name.l4"
+exportRawL4BareNameCases   = fixtureDir </> "export-raw-l4-bare-name.cases.json"
+-- A rule with the name of a computed field (smucclaw/l4-ide#1038), alone and
+-- beside scaffolding, and a computed field with no rule.
+exportTakenForFieldFixture, exportTakenForFieldMixFixture, exportComputedFieldOnlyFixture :: FilePath
+exportTakenForFieldFixture     = fixtureDir </> "export-taken-for-field.l4"
+exportTakenForFieldMixFixture  = fixtureDir </> "export-taken-for-field-mix.l4"
+exportComputedFieldOnlyFixture = fixtureDir </> "export-computed-field-only.l4"
+-- A prelude.l4 and a daydate.l4 of the author's own, beside the importer,
+-- and the same calls against the real libraries.
+exportShadowPreludeFixture, exportPreludeCallsFixture :: FilePath
+exportShadowPreludeFixture = fixtureDir </> "export-shadow-prelude" </> "uses-shadow.l4"
+exportPreludeCallsFixture  = fixtureDir </> "export-prelude-calls.l4"
+-- A JL4_LIBRARY_PATH directory whose prelude.l4 is not the compiled-in copy.
+exportAlteredPreludeFixture, exportAlteredPreludeLib :: FilePath
+exportAlteredPreludeFixture = fixtureDir </> "export-altered-prelude" </> "uses-altered.l4"
+exportAlteredPreludeLib     = fixtureDir </> "export-altered-prelude" </> "lib"
+-- A date-compat.l4 of the author's own that breaks the compiled-in daydate,
+-- and a module that imports the prelude and calls nothing in it.
+exportBrokenDateCompatFixture, exportImportsPreludeUnusedFixture :: FilePath
+exportBrokenDateCompatFixture     = fixtureDir </> "export-broken-date-compat" </> "uses-daydate.l4"
+exportImportsPreludeUnusedFixture = fixtureDir </> "export-imports-prelude-unused.l4"
+-- A module that calls a function of math.l4, which the export does not lower.
+exportImportsMathFixture :: FilePath
+exportImportsMathFixture = fixtureDir </> "export-imports-math.l4"
+-- What the seven calls in those fixtures become when lowered as the
+-- library's.
+preludeCallForms :: [String]
+preludeCallForms =
+  [ "<text>count(xs)</text>"
+  , "<text>sum(concatenate([0], xs))</text>"
+  , "<text>max(a, b)</text>"
+  , "<text>list contains(xs, x)</text>"
+  , "<text>(every n_elem in xs satisfies n_elem &gt; 0)</text>"
+  , "<text>m != null</text>"
+  , "<text>date(\"2024-01-02\")</text>"
+  ]
+exportShadowedBuiltinsFixture, exportShadowedBuiltinsCases :: FilePath
+exportShadowedBuiltinsFixture = fixtureDir </> "export-shadowed-builtins.l4"
+exportShadowedBuiltinsCases   = fixtureDir </> "export-shadowed-builtins.cases.json"
+-- EMPTY, the empty list, read by count, sum and an equality test.
+exportEmptyListFixture, exportEmptyListCases :: FilePath
+exportEmptyListFixture = fixtureDir </> "export-empty-list.l4"
+exportEmptyListCases   = fixtureDir </> "export-empty-list.cases.json"
+-- EMPTY as a table's output entry, and a list tested against it in a table
+exportEmptyListTableFixture, exportEmptyListTableCases :: FilePath
+exportEmptyListTableFixture = fixtureDir </> "export-empty-list-table.l4"
+exportEmptyListTableCases   = fixtureDir </> "export-empty-list-table.cases.json"
 exportAdvisoryOnlyFixture = fixtureDir </> "export-advisory-only.l4"
 
 -- The FIXTURE(d) backticked-import pair: a HYPHENATED module beside a sibling
@@ -154,6 +244,16 @@ bpmnOfferingSource, bpmnOfferingGolden, bpmnOfferingFidelity :: FilePath
 bpmnOfferingSource   = "examples/bpmn/offering.l4"
 bpmnOfferingGolden   = "examples/bpmn/expected/offering.bpmn"
 bpmnOfferingFidelity = "examples/bpmn/expected/offering.fidelity.txt"
+
+-- A decision and a regulative rule, in a module that imports the prelude and
+-- calls nothing in it: one file for both the DMN and the BPMN report.
+exportImportsPreludeDutyFixture :: FilePath
+exportImportsPreludeDutyFixture = fixtureDir </> "export-imports-prelude-duty.l4"
+
+-- Two rules whose deadlines are calendar periods (Time Units U1): one of days,
+-- one of months.
+exportBpmnPeriodFixture :: FilePath
+exportBpmnPeriodFixture = fixtureDir </> "export-bpmn-period.l4"
 
 dmnSource, dmnGolden, dmnMarkdownGolden :: FilePath
 dmnSource         = "examples/dmn/reg-cf.l4"
@@ -203,6 +303,85 @@ dmnXsdOrderCases    = dmnXsdOrderDir </> "M1-itemdef.cases.json"
 
 dmnXsdOrderDir :: FilePath
 dmnXsdOrderDir = fixtureDir </> "dmn-xsd-order"
+
+-- The TYPICALLY exhibit (TYPICALLY-ONE-BEHAVIOUR-SPEC ruling T5, W9). DMN has no
+-- default on an inputData, a BKM parameter or an itemComponent, so the exporter
+-- reports each @TYPICALLY@ as D-TYPICALLY instead of dropping it without a word.
+-- `jl4/tests/DmnExport.hs` owns the goldens; `typicallyEngineCases` supplies every
+-- input, which is all a DMN model can honestly be asked.
+typicallySource, typicallyGolden, typicallyMarkdownGolden, typicallyEngineCases, typicallyOmitCases :: FilePath
+typicallySource         = "examples/dmn/defaults.l4"
+typicallyGolden         = "examples/dmn/expected/defaults.dmn"
+typicallyMarkdownGolden = "examples/dmn/expected/defaults.dmn.md"
+typicallyEngineCases    = "examples/dmn/defaults.cases.json"
+-- One case with a record's @timeout@ component left out. Its expectation is the
+-- answer the source gives, so each engine reports a mismatch, and the legs below
+-- read what each engine printed.
+typicallyOmitCases      = "examples/dmn/defaults-omit-component.cases.json"
+
+-- A default the export reads through an IMPORT. `ratelib.l4` writes the
+-- defaults; `dmn-main.l4` reads two of them (a record field and an ASSUME) and
+-- `bpmn-main.l4` reads a third. A default in an imported file is lost to the
+-- model exactly as a local one is, and used to be dropped without a note.
+typicallyImportLib, typicallyImportDmn, typicallyImportDmnField, typicallyImportBpmn, typicallyImportBpmnField, typicallyImportBpmnHelper :: FilePath
+typicallyImportLib       = fixtureDir </> "typically-import" </> "ratelib.l4"
+typicallyImportDmn       = fixtureDir </> "typically-import" </> "dmn-main.l4"
+typicallyImportDmnField  = fixtureDir </> "typically-import" </> "dmn-field-main.l4"
+typicallyImportBpmn      = fixtureDir </> "typically-import" </> "bpmn-main.l4"
+typicallyImportBpmnField = fixtureDir </> "typically-import" </> "bpmn-field-main.l4"
+-- reads the imported ASSUME through an imported HELPER (`may act`), never naming it
+typicallyImportBpmnHelper = fixtureDir </> "typically-import" </> "bpmn-helper-main.l4"
+
+-- A module that reads `ratelib`'s `allowance` only in an unused WHERE binding,
+-- beside a decision written as L4 text that names a GIVEN of its own with that
+-- name. The goldens are what `unstable` wrote for it before the DMN refusal of an
+-- imported ASSUME, which must not touch it.
+typicallyImportShadowed, typicallyImportShadowedGolden, typicallyImportShadowedMarkdownGolden :: FilePath
+typicallyImportShadowed               = fixtureDir </> "typically-import" </> "dmn-shadowed-main.l4"
+typicallyImportShadowedGolden         = fixtureDir </> "typically-import" </> "dmn-shadowed-main.expected.dmn"
+typicallyImportShadowedMarkdownGolden = fixtureDir </> "typically-import" </> "dmn-shadowed-main.expected.dmn.md"
+
+-- A module the DMN export refuses, reading `advicelib`'s ASSUMEs by an AKA, a
+-- full name and from a computed field; and the same module with the advice of
+-- the refusal applied to it.
+adviceLib, adviceMain, adviceRemedied :: FilePath
+adviceLib      = fixtureDir </> "typically-import" </> "advicelib.l4"
+adviceMain     = fixtureDir </> "typically-import" </> "advice-main.l4"
+adviceRemedied = fixtureDir </> "typically-import" </> "advice-remedied.l4"
+
+-- A TYPICALLY on the field of a sum type's constructor, the fifth place one can
+-- sit. See the fixture's header.
+typicallyConField :: FilePath
+typicallyConField = fixtureDir </> "typically-con-field.l4"
+
+-- The BPMN side: one regulative rule, with the default written on its own GIVEN,
+-- on a section GIVEN it reads, on an ASSUME it reads (also one read by a rule it
+-- reaches by HENCE), and on a record's field. Each must be reported as P-TYPICALLY.
+-- The GIVEN of a rule it reaches by HENCE is the one place a default is NOT
+-- reported: the HENCE supplies the argument (bpmnTypicallyHence, and the same with
+-- the opposite argument, bpmnTypicallyHenceFalse).
+bpmnTypicallyGiven, bpmnTypicallySection, bpmnTypicallyAssume, bpmnTypicallyHence, bpmnTypicallyField :: FilePath
+bpmnTypicallyHenceFalse, bpmnTypicallyHenceAssume, bpmnTypicallyFieldPattern :: FilePath
+bpmnTypicallyHenceFalse   = fixtureDir </> "bpmn-typically-hence-false.l4"
+bpmnTypicallyHenceAssume  = fixtureDir </> "bpmn-typically-hence-assume.l4"
+bpmnTypicallyFieldPattern = fixtureDir </> "bpmn-typically-field-pattern.l4"
+bpmnTypicallyField   = fixtureDir </> "bpmn-typically-field.l4"
+bpmnTypicallyGiven   = fixtureDir </> "bpmn-typically-given.l4"
+bpmnTypicallySection = fixtureDir </> "bpmn-typically-section.l4"
+bpmnTypicallyAssume  = fixtureDir </> "bpmn-typically-assume.l4"
+bpmnTypicallyHence   = fixtureDir </> "bpmn-typically-hence.l4"
+
+-- | The drawn rule's process must report its TYPICALLY as P-TYPICALLY, say which
+-- GIVEN it was, and say what BPMN lacks. Asserts on the report (stderr) and also
+-- that the document is still written: a fidelity note never replaces the artifact.
+bpmnReportsTypically :: FilePath -> FilePath -> String -> Expectation
+bpmnReportsTypically bin fixture rule = do
+  Output code sout serr <-
+    runL4 bin ["export", "bpmn", fixture, "--rule", rule, "--fidelity-report"]
+  code `shouldBe` ExitSuccess
+  serr `shouldSatisfy` ("[P-TYPICALLY] lossy" `isInfixOf`)
+  serr `shouldSatisfy` ("carries TYPICALLY TRUE, and BPMN has no default for a process variable" `isInfixOf`)
+  sout `shouldSatisfy` ("<bpmn:process" `isInfixOf`)
 
 -- The LAW-TIME date axis (DMN-EXPORT-PROGRAM-MODEL-SPEC.md §15).
 --
@@ -404,6 +583,9 @@ dmnNullProbeDir = fixtureDir </> "dmn-null-probe"
 fixtures :: [FilePath]
 fixtures =
   [ exportTwoRulesFixture, exportNothingFixture
+  , exportScaffoldingFixture, exportScaffoldingDutyFixture
+  , exportImportedConstantFixture, exportImportedOpenFixture
+  , exportImportedLimitsFixture, exportImportedConstantCases
   , exportBlockingOnlyFixture, exportAdvisoryOnlyFixture
   , bpmnOfferingSource, bpmnOfferingGolden, bpmnOfferingFidelity
   , dmnSource, dmnGolden, dmnMarkdownGolden, dmnEngineCases
@@ -416,6 +598,12 @@ fixtures =
   , hydrationGolden, hydrationEngineCases, sumtypeGolden
   , bkmSource, bkmDmnGolden, bkmEngineCases
   , svcSource, svcGolden, svcKieDmnGolden, svcEngineCases
+  , typicallySource, typicallyGolden, typicallyMarkdownGolden, typicallyEngineCases, typicallyOmitCases
+  , bpmnTypicallyGiven, bpmnTypicallySection, bpmnTypicallyAssume, bpmnTypicallyHence
+  , bpmnTypicallyField, bpmnTypicallyHenceFalse, bpmnTypicallyHenceAssume, bpmnTypicallyFieldPattern
+  , typicallyImportLib, typicallyImportDmn, typicallyImportDmnField, typicallyImportBpmn, typicallyImportBpmnField
+  , typicallyImportBpmnHelper, typicallyImportShadowed, typicallyImportShadowedGolden
+  , typicallyImportShadowedMarkdownGolden, adviceLib, adviceMain, adviceRemedied, typicallyConField
   ]
 
 spec :: FilePath -> Spec
@@ -552,8 +740,435 @@ spec bin = do
       -- exports an empty model, which the CLI refuses loudly rather than
       -- writing a decision-free document. This is the behaviour change that
       -- retired export-two-rules.l4 from the blocking-only role above.
-      it "refuses an all-regulative module as DMN (empty model after the population filter)" $
-        expectFail bin ["export", "dmn", exportTwoRulesFixture]
+      --
+      -- The refusal says WHY (smucclaw/l4-ide#1104): the module has DECIDEs,
+      -- so "no DECIDE or MEANS" would be false, and --include-tests would not
+      -- bring a regulative rule back, so it must not be offered.
+      it "refuses an all-regulative module as DMN (empty model after the population filter)" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", exportTwoRulesFixture]
+        code `shouldSatisfy` (/= ExitSuccess)
+        serr `shouldSatisfy` ("every decision in this module was left out" `isInfixOf`)
+        serr `shouldSatisfy` ("`the filing`, `the fee`: left out as regulative rules" `isInfixOf`)
+        serr `shouldSatisfy` ("l4 export bpmn" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("--include-tests" `isInfixOf`))
+        serr `shouldSatisfy` (not . ("No decisions found" `isInfixOf`))
+
+      -- smucclaw/l4-ide#1104: a module whose decisions are all test
+      -- scaffolding is refused with the reason, the names, and the flag
+      -- that puts them back, and the flag does put them back.
+      it "refuses an all-scaffolding module by naming the scaffolding and --include-tests" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", exportScaffoldingFixture]
+        code `shouldSatisfy` (/= ExitSuccess)
+        serr `shouldSatisfy`
+          ("`sample prices`, `price with tax`: left out as test scaffolding" `isInfixOf`)
+        serr `shouldSatisfy` ("Pass --include-tests to export them." `isInfixOf`)
+        serr `shouldSatisfy` (not . ("No decisions found" `isInfixOf`))
+        Output code' sout' _ <- runL4 bin ["export", "dmn", "--include-tests", exportScaffoldingFixture]
+        code' `shouldBe` ExitSuccess
+        sout' `shouldSatisfy` ("id=\"decision_sample_prices\"" `isInfixOf`)
+        sout' `shouldSatisfy` ("id=\"decision_price_with_tax\"" `isInfixOf`)
+
+      it "names each reason separately when scaffolding sits beside an uncalled duty" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", exportScaffoldingDutyFixture]
+        code `shouldSatisfy` (/= ExitSuccess)
+        serr `shouldSatisfy`
+          ("`sample amounts`: left out as test scaffolding" `isInfixOf`)
+        serr `shouldSatisfy` ("`the payment`: left out as regulative rules" `isInfixOf`)
+        -- the flag is offered on the scaffolding line, and only there
+        let flagLines = [l | l <- lines serr, "--include-tests" `isInfixOf` l]
+        flagLines `shouldSatisfy` all ("`sample amounts`" `isInfixOf`)
+        length flagLines `shouldBe` 1
+
+      -- The third reason, alone: a rule-date rebind stays out with the flag
+      -- set too, so the flag is not offered, and setting it changes nothing.
+      it "refuses a module whose every decision rebinds the rule date, without offering --include-tests" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", exportRebindOnlyFixture]
+        code `shouldSatisfy` (/= ExitSuccess)
+        serr `shouldSatisfy` ("every decision in this module was left out" `isInfixOf`)
+        serr `shouldSatisfy`
+          ("`the rule date in 2016`, `the rule date in 2021`: left out because each evaluates under its own rule date" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("--include-tests" `isInfixOf`))
+        serr `shouldSatisfy` (not . ("No decisions found" `isInfixOf`))
+        Output code' _ serr' <- runL4 bin ["export", "dmn", "--include-tests", exportRebindOnlyFixture]
+        code' `shouldSatisfy` (/= ExitSuccess)
+        serr' `shouldSatisfy` ("left out because each evaluates under its own rule date" `isInfixOf`)
+
+      -- A raw-L4 note says what it costs: the whole file, on both engines.
+      it "says in each raw-L4 note that both engines refuse the whole file" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", exportRawL4Fixture, "--fidelity-report"]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` ("[D-LITERALEXPR] blocking — decision_as_text" `isInfixOf`)
+        serr `shouldSatisfy` ("[D-NONFEELINPUT] blocking — decision_banded" `isInfixOf`)
+        let says = [l | l <- lines serr, "the whole file goes with it: KIE 8.44 refuses to load the file" `isInfixOf` l]
+        length says `shouldBe` 2
+        serr `shouldSatisfy` ("execution of every decision in the file" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("silently treated as non-matching" `isInfixOf`))
+
+      it "says in a raw-L4 output note what each engine does with the file" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", exportRawL4DefaultFixture, "--fidelity-report"]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` ("[D-NONFEELOUTPUT] blocking" `isInfixOf`)
+        serr `shouldSatisfy`
+          ("execution of every decision in the file: Camunda 8.7.6 refuses to parse the file" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("loudly when the rule fires" `isInfixOf`))
+        serr `shouldSatisfy`
+          ("Camunda parses a file whose only such text reads as a FEEL name, such as a bare `TBD`" `isInfixOf`)
+
+      -- smucclaw/l4-ide#1038: the checker takes a rule with a computed
+      -- field's name for that field, and the export leaves the rule out.
+      it "names a rule taken for a computed field, rather than saying the module has no DECIDE" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", exportTakenForFieldFixture]
+        code `shouldSatisfy` (/= ExitSuccess)
+        serr `shouldSatisfy` ("every decision in this module was left out" `isInfixOf`)
+        serr `shouldSatisfy`
+          ("`bonus`: left out because each has the name of a computed field of a record" `isInfixOf`)
+        serr `shouldSatisfy` ("smucclaw/l4-ide#1038" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("No decisions found" `isInfixOf`))
+
+      it "names a rule taken for a computed field beside the scaffolding" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", exportTakenForFieldMixFixture]
+        code `shouldSatisfy` (/= ExitSuccess)
+        serr `shouldSatisfy` ("`sample prices`: left out as test scaffolding" `isInfixOf`)
+        serr `shouldSatisfy` ("`bonus`: left out because each has the name of a computed field" `isInfixOf`)
+
+      it "keeps the one-line refusal for a module whose only MEANS is a computed field" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", exportComputedFieldOnlyFixture]
+        code `shouldSatisfy` (/= ExitSuccess)
+        serr `shouldSatisfy` ("No decisions found in module" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("left out" `isInfixOf`))
+
+      -- smucclaw/l4-ide#1102: a closed constant from an imported module is
+      -- carried into the model as a decision; nothing else from it is.
+      it "carries the closed imported constants a module reads into the model, and no others" $ do
+        Output code sout serr <- runL4 bin ["export", "dmn", exportImportedConstantFixture]
+        code `shouldBe` ExitSuccess
+        forM_ ["the_threshold", "the_longest_week", "hours_per_day", "days_per_week"] \nm ->
+          sout `shouldSatisfy` (("id=\"decision_" <> nm <> "\"") `isInfixOf`)
+        sout `shouldSatisfy` (not . ("an_unused_constant" `isInfixOf`))
+        sout `shouldSatisfy` (not . ("weekly_hours_at" `isInfixOf`))
+        serr `shouldSatisfy` (not . ("blocking" `isInfixOf`))
+
+      it "refuses an imported value that is not a closed constant, rather than naming it" $ do
+        Output code sout serr <- runL4 bin ["export", "dmn", exportImportedOpenFixture]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` ("2 blocking" `isInfixOf`)
+        -- the name with nothing behind it that the export used to write
+        sout `shouldSatisfy` (not . ("default_colour = " `isInfixOf`))
+        sout `shouldSatisfy` (not . ("id=\"decision_default_colour\"" `isInfixOf`))
+
+      -- A copy is certified with its own module's checker warnings, so a
+      -- constant whose CONSIDER the checker reports non-exhaustive is Blocking
+      -- here exactly as it is when written in the importing file, and so is
+      -- the decision that reads it.
+      it "reports a copied constant that is not total as Blocking, as it would a local one" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", "--fidelity-report", exportImportedPartialFixture]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` ("2 blocking" `isInfixOf`)
+        serr `shouldSatisfy` ("[D-PARTIAL] blocking — decision_first_of_nothing" `isInfixOf`)
+        serr `shouldSatisfy` ("[D-PARTIAL] blocking — decision_g2" `isInfixOf`)
+        serr `shouldSatisfy` ("the checker reports this CONSIDER non-exhaustive" `isInfixOf`)
+
+      -- EMPTY is FEEL's empty list. It used to be written as the string
+      -- "EMPTY", which FEEL reads as a list of one under count, and which no
+      -- list equals.
+      it "writes EMPTY as FEEL's empty list, never the string \"EMPTY\"" $ do
+        Output code sout _ <- runL4 bin ["export", "dmn", exportEmptyListFixture]
+        code `shouldBe` ExitSuccess
+        sout `shouldSatisfy` (not . ("\"EMPTY\"" `isInfixOf`))
+        sout `shouldSatisfy` ("h + count([])" `isInfixOf`)
+        sout `shouldSatisfy` ("xs = []" `isInfixOf`)
+
+      it "writes EMPTY in a table as an output entry [] and a boolean column xs = []" $ do
+        Output code sout _ <- runL4 bin ["export", "dmn", exportEmptyListTableFixture]
+        code `shouldBe` ExitSuccess
+        sout `shouldSatisfy` (not . ("\"EMPTY\"" `isInfixOf`))
+        sout `shouldSatisfy` ("<text>[]</text>" `isInfixOf`)
+        sout `shouldSatisfy` ("<text>xs = []</text>" `isInfixOf`)
+
+      -- An input spelled like a FEEL function the export calls hides that
+      -- function, so it is renamed as a keyword would be; its label keeps
+      -- the L4 name.
+      -- Which module is the library is asked of the module, not of its file
+      -- name. JL4_LIBRARY_PATH outranks a file beside the importer, so each
+      -- test sets the variable as it needs, whatever the suite was given.
+      describe "the prelude and daydate, recognised as the library only when they are" $ do
+        let envWithout = filter ((/= "JL4_LIBRARY_PATH") . fst) <$> getEnvironment
+            -- A copy of the checkout's libraries under the temporary
+            -- directory, with one file of it appended to.
+            editedLibraryCopy name file edit = do
+              tmp <- getTemporaryDirectory
+              let libCopy = tmp </> name
+                  libSrc  = ".." </> "jl4-core" </> "libraries"
+              removePathForcibly libCopy
+              createDirectoryIfMissing True libCopy
+              files <- filter ((== ".l4") . takeExtension) <$> listDirectory libSrc
+              forM_ files \f -> copyFile (libSrc </> f) (libCopy </> f)
+              appendFile (libCopy </> file) edit
+              pure libCopy
+            notLibrary = "[D-NOT-LIBRARY] advisory — definitions"
+        it "lowers no call into a prelude.l4 or daydate.l4 of the author's own as the library's" $ do
+          env <- envWithout
+          Output code sout serr <- runL4WithEnv (Just env) bin
+            ["export", "dmn", exportShadowPreludeFixture, "--fidelity-report"]
+          code `shouldBe` ExitSuccess
+          -- the author's copies won resolution (`shadow marker` is theirs alone)
+          serr `shouldSatisfy` ("[chosen]   project root:" `isInfixOf`)
+          sout `shouldSatisfy` ("h + shadow_marker" `isInfixOf`)
+          forM_ preludeCallForms \form -> sout `shouldNotSatisfy` (form `isInfixOf`)
+          serr `shouldSatisfy` ("7 blocking" `isInfixOf`)
+          forM_ ["how_many", "how_much", "the_bigger", "is_listed", "all_positive", "is_given", "the_start"] \d ->
+            serr `shouldSatisfy` (("[D-LITERALEXPR] blocking — decision_" <> d) `isInfixOf`)
+
+        it "lowers the same calls as the library's from the copy compiled into l4" $ do
+          env <- envWithout
+          Output code sout serr <- runL4WithEnv (Just env) bin
+            ["export", "dmn", exportPreludeCallsFixture, "--fidelity-report"]
+          code `shouldBe` ExitSuccess
+          forM_ preludeCallForms \form -> sout `shouldSatisfy` (form `isInfixOf`)
+          serr `shouldNotSatisfy` ("D-NOT-LIBRARY" `isInfixOf`)
+
+        it "lowers them as the library's from a copy of the libraries that JL4_LIBRARY_PATH names" $ do
+          env <- envWithout
+          tmp <- getTemporaryDirectory
+          let libCopy = tmp </> "l4-dmn-library-copy"
+              libSrc  = ".." </> "jl4-core" </> "libraries"
+          removePathForcibly libCopy
+          createDirectoryIfMissing True libCopy
+          files <- filter ((== ".l4") . takeExtension) <$> listDirectory libSrc
+          forM_ files \f -> copyFile (libSrc </> f) (libCopy </> f)
+          Output code sout serr <- runL4WithEnv (Just (("JL4_LIBRARY_PATH", libCopy) : env)) bin
+            ["export", "dmn", exportPreludeCallsFixture, "--fidelity-report"]
+          code `shouldBe` ExitSuccess
+          forM_ preludeCallForms \form -> sout `shouldSatisfy` (form `isInfixOf`)
+          serr `shouldNotSatisfy` ("D-NOT-LIBRARY" `isInfixOf`)
+
+        -- A Windows checkout can write the libraries with CRLF line endings.
+        it "lowers them as the library's from a copy of the libraries with CRLF line endings" $ do
+          env <- envWithout
+          tmp <- getTemporaryDirectory
+          let libCopy = tmp </> "l4-dmn-library-crlf"
+              libSrc  = ".." </> "jl4-core" </> "libraries"
+          removePathForcibly libCopy
+          createDirectoryIfMissing True libCopy
+          files <- filter ((== ".l4") . takeExtension) <$> listDirectory libSrc
+          forM_ files \f -> do
+            src <- BS8.readFile (libSrc </> f)
+            BS8.writeFile (libCopy </> f) (BS8.intercalate (BS8.pack "\r\n") (BS8.split '\n' src))
+          Output code sout serr <- runL4WithEnv (Just (("JL4_LIBRARY_PATH", libCopy) : env)) bin
+            ["export", "dmn", exportPreludeCallsFixture, "--fidelity-report"]
+          code `shouldBe` ExitSuccess
+          forM_ preludeCallForms \form -> sout `shouldSatisfy` (form `isInfixOf`)
+          serr `shouldNotSatisfy` ("D-NOT-LIBRARY" `isInfixOf`)
+
+        -- The directory is not enough: the text must be the compiled-in copy's.
+        it "lowers no call into a JL4_LIBRARY_PATH prelude.l4 whose sum and count are not the library's" $ do
+          env <- envWithout
+          Output code sout serr <- runL4WithEnv (Just (("JL4_LIBRARY_PATH", exportAlteredPreludeLib) : env)) bin
+            ["export", "dmn", exportAlteredPreludeFixture, "--fidelity-report"]
+          code `shouldBe` ExitSuccess
+          sout `shouldSatisfy` (not . ("sum(concatenate([0], xs))" `isInfixOf`))
+          sout `shouldSatisfy` (not . ("count(xs)" `isInfixOf`))
+          serr `shouldSatisfy` ("[D-LITERALEXPR] blocking — decision_total" `isInfixOf`)
+
+        it "lowers no prelude call from a JL4_LIBRARY_PATH copy that differs from the compiled-in one by a comment" $ do
+          env <- envWithout
+          libCopy <- editedLibraryCopy "l4-dmn-library-edited" "prelude.l4" "\n-- edited\n"
+          Output code sout serr <- runL4WithEnv (Just (("JL4_LIBRARY_PATH", libCopy) : env)) bin
+            ["export", "dmn", exportPreludeCallsFixture, "--fidelity-report"]
+          code `shouldBe` ExitSuccess
+          forM_ (filter (not . ("date(" `isInfixOf`)) preludeCallForms) \form ->
+            sout `shouldNotSatisfy` (form `isInfixOf`)
+          -- daydate.l4 and the date-compat.l4 it imports are unedited, so they
+          -- are still the library
+          sout `shouldSatisfy` ("<text>date(\"2024-01-02\")</text>" `isInfixOf`)
+          -- and the report names the file that is not, once, and says why
+          serr `shouldSatisfy` (notLibrary `isInfixOf`)
+          serr `shouldSatisfy` ("`prelude.l4` in the JL4_LIBRARY_PATH folder is not the copy compiled into this `l4`: its text differs" `isInfixOf`)
+          serr `shouldNotSatisfy` ("`daydate.l4` in the JL4_LIBRARY_PATH folder" `isInfixOf`)
+
+        -- The case the stale-embed trap produces most: an edit to one file
+        -- that another library file imports.
+        it "lowers no daydate call from a JL4_LIBRARY_PATH copy whose date-compat.l4 alone differs, and says which file and why" $ do
+          env <- envWithout
+          libCopy <- editedLibraryCopy "l4-dmn-library-date-compat" "date-compat.l4" "\n-- edited\n"
+          Output code sout serr <- runL4WithEnv (Just (("JL4_LIBRARY_PATH", libCopy) : env)) bin
+            ["export", "dmn", exportPreludeCallsFixture, "--fidelity-report"]
+          code `shouldBe` ExitSuccess
+          sout `shouldNotSatisfy` ("date(" `isInfixOf`)
+          -- the prelude is unedited, so it is still the library
+          forM_ (filter (not . ("date(" `isInfixOf`)) preludeCallForms) \form ->
+            sout `shouldSatisfy` (form `isInfixOf`)
+          -- One note, on daydate.l4, whose calls are the ones refused; it names
+          -- date-compat.l4 and says why that file is not the library's.
+          -- date-compat.l4 gets none of its own: nothing in it is lowered.
+          length (filter (notLibrary `isInfixOf`) (lines serr)) `shouldBe` 1
+          serr `shouldSatisfy` ("`daydate.l4` in the JL4_LIBRARY_PATH folder has the text of the copy compiled into this `l4`, but it imports `date-compat.l4`, whose text there differs from its compiled-in copy (line endings aside)" `isInfixOf`)
+          serr `shouldSatisfy` ("or one built before the last edit to `jl4-core/libraries`: export with an `l4` built from this folder's checkout since that edit, or leave JL4_LIBRARY_PATH unset" `isInfixOf`)
+
+        -- The lowering asks of a module only whether it is prelude.l4 or
+        -- daydate.l4 ('L4.Dmn.Lower.loweredLibraryFiles'), so whether any
+        -- other library file is taken for the library changes nothing.
+        it "gives no D-NOT-LIBRARY note for a library file none of whose functions is lowered by name" $ do
+          env <- envWithout
+          plain  <- editedLibraryCopy "l4-dmn-library-math-plain" "math.l4" ""
+          edited <- editedLibraryCopy "l4-dmn-library-math" "math.l4" "\n-- edited\n"
+          let over lib = runL4WithEnv (Just (("JL4_LIBRARY_PATH", lib) : env)) bin
+                           ["export", "dmn", exportImportsMathFixture, "--fidelity-report"]
+          Output codePlain soutPlain _ <- over plain
+          Output code sout serr <- over edited
+          codePlain `shouldBe` ExitSuccess
+          code `shouldBe` ExitSuccess
+          -- the call into math.l4 is refused either way, and the DMN is the same
+          serr `shouldSatisfy` ("[D-LITERALEXPR] blocking — decision_magnitude" `isInfixOf`)
+          map (filter (/= '\r')) (lines sout) `shouldBe` map (filter (/= '\r')) (lines soutPlain)
+          serr `shouldNotSatisfy` ("D-NOT-LIBRARY" `isInfixOf`)
+          -- With prelude.l4 edited instead, the one note is on prelude.l4, and
+          -- none is on the math.l4 that imports it.
+          editedPrelude <- editedLibraryCopy "l4-dmn-library-math-prelude" "prelude.l4" "\n-- edited\n"
+          Output codePrelude _ serrPrelude <- over editedPrelude
+          codePrelude `shouldBe` ExitSuccess
+          length (filter (notLibrary `isInfixOf`) (lines serrPrelude)) `shouldBe` 1
+          serrPrelude `shouldSatisfy` ("`prelude.l4` in the JL4_LIBRARY_PATH folder is not the copy compiled into this `l4`" `isInfixOf`)
+          serrPrelude `shouldNotSatisfy` ("`math.l4` in the JL4_LIBRARY_PATH folder" `isInfixOf`)
+
+        -- The note is Advisory: each refused call carries its own Blocking
+        -- note, and a module that calls nothing in the file loses nothing.
+        it "reports a library file that is not the compiled-in copy in an Advisory note, which --fail-on blocking passes when nothing calls into it" $ do
+          env <- envWithout
+          libCopy <- editedLibraryCopy "l4-dmn-library-unused" "prelude.l4" "\n-- edited\n"
+          let withLib = Just (("JL4_LIBRARY_PATH", libCopy) : env)
+          Output code _ serr <- runL4WithEnv withLib bin
+            ["export", "dmn", exportImportsPreludeUnusedFixture, "--fidelity-report", "--fail-on", "blocking"]
+          code `shouldBe` ExitSuccess
+          serr `shouldSatisfy` (notLibrary `isInfixOf`)
+          serr `shouldNotSatisfy` ("] blocking —" `isInfixOf`)
+          -- dmn-md's report carries it too
+          Output codeMd _ serrMd <- runL4WithEnv withLib bin
+            ["export", "dmn-md", exportImportsPreludeUnusedFixture, "--fidelity-report"]
+          codeMd `shouldBe` ExitSuccess
+          serrMd `shouldSatisfy` ("[D-NOT-LIBRARY] advisory" `isInfixOf`)
+
+        -- The note is the DMN reports': the BPMN report leaves it out.
+        it "leaves the D-NOT-LIBRARY note out of the BPMN report" $ do
+          env <- envWithout
+          libCopy <- editedLibraryCopy "l4-dmn-library-bpmn" "prelude.l4" "\n-- edited\n"
+          let withLib = Just (("JL4_LIBRARY_PATH", libCopy) : env)
+          Output code sout serr <- runL4WithEnv withLib bin
+            ["export", "bpmn", exportImportsPreludeDutyFixture, "--fidelity-report"]
+          code `shouldBe` ExitSuccess
+          -- the process was written, and its report printed
+          sout `shouldSatisfy` ("Process_the_payment" `isInfixOf`)
+          serr `shouldSatisfy` ("— Process_the_payment" `isInfixOf`)
+          serr `shouldNotSatisfy` ("D-NOT-LIBRARY" `isInfixOf`)
+          -- the same file over the same folder, exported to DMN, gets the note
+          Output codeDmn _ serrDmn <- runL4WithEnv withLib bin
+            ["export", "dmn", exportImportsPreludeDutyFixture, "--fidelity-report"]
+          codeDmn `shouldBe` ExitSuccess
+          serrDmn `shouldSatisfy` (notLibrary `isInfixOf`)
+
+        -- Time Units U1, condition 7: the periods library's days become an
+        -- ISO timer, its months do not, whether the library is the copy
+        -- compiled into l4, the checkout's (JL4_LIBRARY_PATH, as CI sets it),
+        -- or a copy of it in a folder of any other name: the library is
+        -- judged as `l4 export dmn` judges it, by its text.
+        it "draws a period of days as a timer and a period of months as a condition (U1)" $ do
+          env <- envWithout
+          libs <- makeAbsolute "../jl4-core/libraries"
+          elsewhere <- editedLibraryCopy "l4-bpmn-periods-copy" "periods.l4" ""
+          forM_
+            [ ("compiled-in" :: String, Just env)
+            , ("JL4_LIBRARY_PATH at the checkout", Just (("JL4_LIBRARY_PATH", libs) : env))
+            , ("JL4_LIBRARY_PATH at a copy", Just (("JL4_LIBRARY_PATH", elsewhere) : env))
+            ] \ (which, e) -> do
+            Output codeDays soutDays serrDays <- runL4WithEnv e bin
+              ["export", "bpmn", exportBpmnPeriodFixture, "--rule", "deliver within two days", "--fidelity-report"]
+            (which, codeDays) `shouldBe` (which, ExitSuccess)
+            soutDays `shouldSatisfy` (">P2D</bpmn:timeDuration>" `isInfixOf`)
+            serrDays `shouldSatisfy` ("[P-DEADLINE-PERIOD] advisory" `isInfixOf`)
+            Output codeMonths soutMonths serrMonths <- runL4WithEnv e bin
+              ["export", "bpmn", exportBpmnPeriodFixture, "--rule", "deliver within a month", "--fidelity-report"]
+            (which, codeMonths) `shouldBe` (which, ExitSuccess)
+            soutMonths `shouldNotSatisfy` ("timeDuration" `isInfixOf`)
+            serrMonths `shouldSatisfy` ("[P-DEADLINE-PERIOD] blocking" `isInfixOf`)
+
+        -- The control: a periods.l4 in the JL4_LIBRARY_PATH folder that is not
+        -- the library, because its own text differs from the compiled-in
+        -- copy's or because the daydate.l4 it imports does, could count
+        -- anything, so its days are drawn as no timer, with a note that names
+        -- the file. It first draws the same rule over an unedited copy, so
+        -- that it cannot pass while no period is drawn at all.
+        it "draws no timer for a period whose periods.l4 is not the library, and says why (U1)" $ do
+          env <- envWithout
+          sameCopy <- editedLibraryCopy "l4-bpmn-periods-same" "periods.l4" ""
+          Output codeSame soutSame _ <- runL4WithEnv (Just (("JL4_LIBRARY_PATH", sameCopy) : env)) bin
+            ["export", "bpmn", exportBpmnPeriodFixture, "--rule", "deliver within two days"]
+          codeSame `shouldBe` ExitSuccess
+          soutSame `shouldSatisfy` (">P2D</bpmn:timeDuration>" `isInfixOf`)
+          forM_ [("periods.l4" :: FilePath, "l4-bpmn-periods-edited"), ("daydate.l4", "l4-bpmn-daydate-edited")] \ (file, dir) -> do
+            libCopy <- editedLibraryCopy dir file "\n-- edited\n"
+            Output code sout serr <- runL4WithEnv (Just (("JL4_LIBRARY_PATH", libCopy) : env)) bin
+              ["export", "bpmn", exportBpmnPeriodFixture, "--rule", "deliver within two days", "--fidelity-report"]
+            (file, code) `shouldBe` (file, ExitSuccess)
+            (file, "timeDuration" `isInfixOf` sout) `shouldBe` (file, False)
+            (file, "[P-DEADLINE-PERIOD] blocking" `isInfixOf` serr) `shouldBe` (file, True)
+            (file, "not taken for the periods library" `isInfixOf` serr) `shouldBe` (file, True)
+            (file, (dir <> "/periods.l4, which was not taken") `isInfixOf` serr) `shouldBe` (file, True)
+            (file, "[P-DEADLINE] blocking" `isInfixOf` serr) `shouldBe` (file, False)
+
+        -- The compiled-in copy is the library only when it type-checks.
+        -- The export still exits 0 on a file `l4 check` refuses; that is
+        -- smucclaw/l4-ide#1110, not fixed here.
+        it "lowers no Date or YMD from the compiled-in daydate when the date-compat.l4 beside the file breaks it" $ do
+          env <- envWithout
+          Output code sout serr <- runL4WithEnv (Just env) bin
+            ["export", "dmn", exportBrokenDateCompatFixture, "--fidelity-report"]
+          code `shouldBe` ExitSuccess
+          -- the author's date-compat.l4 won resolution
+          serr `shouldSatisfy` ("[chosen]   project root:" `isInfixOf`)
+          sout `shouldNotSatisfy` ("date(" `isInfixOf`)
+          forM_ ["the_day", "the_ymd"] \d ->
+            serr `shouldSatisfy` (("[D-LITERALEXPR] blocking — decision_" <> d) `isInfixOf`)
+          -- in a table, too: the guard and both output entries
+          serr `shouldSatisfy` ("[D-NONFEELINPUT] blocking — decision_the_deadline" `isInfixOf`)
+          length (filter ("[D-NONFEELOUTPUT] blocking — decision_the_deadline" `isInfixOf`) (lines serr))
+            `shouldBe` 2
+          serr `shouldSatisfy` (notLibrary `isInfixOf`)
+          serr `shouldSatisfy` ("`daydate.l4`, a library file, does not type-check here with the modules it imports, among them `date-compat.l4`" `isInfixOf`)
+
+      it "renames an input spelled like a FEEL function the export calls" $ do
+        Output code sout _ <- runL4 bin ["export", "dmn", exportShadowedBuiltinsFixture]
+        code `shouldBe` ExitSuccess
+        forM_ ["floor", "decimal", "concatenate"] \w ->
+          sout `shouldSatisfy` (("<inputData id=\"input_" <> w <> "\" name=\"" <> w <> "_\"") `isInfixOf`)
+        sout `shouldSatisfy` ("max(floor(x), floor_)" `isInfixOf`)
+
+      -- A caller sending `floor` reaches nothing (null on Camunda, a skipped
+      -- decision on KIE), so the rename is reported.
+      it "reports each input renamed for a FEEL function's name with a Lossy D-RENAME note" $ do
+        Output code _ serr <- runL4 bin ["export", "dmn", exportShadowedBuiltinsFixture, "--fidelity-report"]
+        code `shouldBe` ExitSuccess
+        forM_ ["floor", "decimal", "concatenate"] \w ->
+          serr `shouldSatisfy` (("[D-RENAME] lossy — input_" <> w) `isInfixOf`)
+        serr `shouldSatisfy` ("`floor` is emitted as the FEEL name `floor_`, because `floor` is the name of a FEEL function this export calls" `isInfixOf`)
+
+      -- `l4 check` refuses the importer of a module with errors, so a constant
+      -- from one is no value L4 has: it is refused, not copied. The export
+      -- still exits 0 on it; that is smucclaw/l4-ide#1110, not fixed here.
+      it "refuses a constant from an imported module that does not type-check, rather than copying it" $ do
+        Output code sout serr <- runL4 bin ["export", "dmn", exportImportedUncheckedFixture]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` ("1 blocking" `isInfixOf`)
+        sout `shouldSatisfy` (not . ("id=\"decision_the_rate\"" `isInfixOf`))
+        sout `shouldSatisfy` (not . ("\"three\"" `isInfixOf`))
+
+      -- One import further on, the module `l4 check` refuses has no error of
+      -- its own. The exit code (0) is smucclaw/l4-ide#1110, not fixed here.
+      it "refuses a constant from an imported module whose own import does not type-check" $ do
+        Output code sout serr <- runL4 bin ["export", "dmn", exportImportedHopFixture, "--fidelity-report"]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` ("[D-LITERALEXPR] blocking — decision_pay2" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("D-IMPORTED" `isInfixOf`))
+        sout `shouldSatisfy` (not . ("id=\"decision_clean\"" `isInfixOf`))
 
     -- FIXTURE(d)'s importer view must see a BACKTICKED import. A hyphenated
     -- module name can only be imported as IMPORT `interp-common`, and the
@@ -608,6 +1223,9 @@ spec bin = do
       Output code _ serr <- runL4 bin ["export", "dmn", exportNothingFixture]
       code `shouldSatisfy` (/= ExitSuccess)
       serr `shouldSatisfy` ("No decisions found" `isInfixOf`)
+      -- the wording for a module that really has no DECIDE or MEANS is
+      -- unchanged, and says nothing about a filter that did not run
+      serr `shouldSatisfy` (not . ("--include-tests" `isInfixOf`))
 
     it "refuses to guess which process to draw, and names the candidates" $ do
       -- renderBpmn writes its own XML prolog, so two processes concatenated is
@@ -835,7 +1453,263 @@ spec bin = do
   -- plus a rule date well before commencement. F, J and K all reach the floor
   -- now; until the migration F and J handed the model -1 and expected -1 back,
   -- so only K (2026-09-05, ruling D1) reached the bottom the floor arm names.
+  -- TYPICALLY-ONE-BEHAVIOUR-SPEC ruling T5 ("map or say"), for the two backends
+  -- that cannot map: DMN has no default on an input, and BPMN does not even carry
+  -- the process variable. Both used to drop the default without a word.
+  describe "l4 export: a TYPICALLY the target cannot carry is reported" $ do
+    it "writes the TYPICALLY exhibit to its golden DMN" $
+      expectGolden bin ["export", "dmn", typicallySource] typicallyGolden
+
+    it "writes the TYPICALLY exhibit to its golden dmnmd markdown" $
+      expectGolden bin ["export", "dmn-md", typicallySource] typicallyMarkdownGolden
+
+    it "reports D-TYPICALLY once for each place a default can sit, naming the engines" $ do
+      Output code _ serr <- runL4 bin ["export", "dmn", typicallySource, "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      -- a record field, a section GIVEN, and two rules' own GIVENs
+      length (filter ("[D-TYPICALLY] lossy" `isInfixOf`) (lines serr)) `shouldBe` 4
+      serr `shouldSatisfy` ("the field `timeout` of `Config` carries TYPICALLY 30" `isInfixOf`)
+      serr `shouldSatisfy` ("the section GIVEN `has capacity` carries TYPICALLY TRUE" `isInfixOf`)
+      serr `shouldSatisfy` ("the GIVEN `rate` of `the fee` carries TYPICALLY 3" `isInfixOf`)
+      serr `shouldSatisfy` ("the GIVEN `income` of `the band` carries TYPICALLY 50000" `isInfixOf`)
+      serr `shouldSatisfy` ("`null` on Camunda 8, a model error on KIE" `isInfixOf`)
+      -- a record's component is not a top-level input: both engines read null
+      -- and neither complains, which is what the field's note says
+      serr `shouldSatisfy`
+        ("`null` for it on Camunda 8 and on KIE alike, and neither reports an error" `isInfixOf`)
+
+    it "reports the same notes in the dmnmd report" $ do
+      Output code _ serr <- runL4 bin ["export", "dmn-md", typicallySource, "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      length (filter ("[D-TYPICALLY] lossy" `isInfixOf`) (lines serr)) `shouldBe` 4
+
+    it "counts the notes in the tally even without --fidelity-report" $ do
+      Output code _ serr <- runL4 bin ["export", "dmn", typicallySource]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy` ("4 lossy" `isInfixOf`)
+
+    it "trips --fail-on=lossy, which it could not before" $ do
+      Output code _ _ <- runL4 bin ["export", "dmn", typicallySource, "--fail-on=lossy"]
+      code `shouldSatisfy` (/= ExitSuccess)
+
+    -- The checker accepts a default on a constructor's field. Catala, docassemble
+    -- and DMN used to drop it with exit 0 and no word; none of the exports now
+    -- does. The ones that exit 0 say what they did, and the one that cannot carry
+    -- it refuses by name.
+    it "does not drop a constructor field's TYPICALLY in DMN, Catala or docassemble, and OpenFisca refuses it by name" $ do
+      Output cd _ ed <- runL4 bin ["export", "dmn", typicallyConField, "--fidelity-report"]
+      cd `shouldBe` ExitSuccess
+      ed `shouldSatisfy` ("[D-TYPICALLY] lossy" `isInfixOf`)
+      ed `shouldSatisfy` ("the field `radius` of the constructor `Circle` carries TYPICALLY 1" `isInfixOf`)
+      Output cc oc _ <- runL4 bin ["export", "catala", typicallyConField]
+      cc `shouldBe` ExitSuccess
+      oc `shouldSatisfy` ("field `radius` of the constructor `Circle` carries TYPICALLY 1, which is dropped" `isInfixOf`)
+      Output ca oa ea <- runL4 bin ["export", "docassemble", typicallyConField]
+      ca `shouldBe` ExitSuccess
+      oa `shouldSatisfy` ("default: 1" `isInfixOf`)
+      ea `shouldSatisfy` ("DA-TYPICALLY" `isInfixOf`)
+      Output co _ eo <- runL4 bin ["export", "openfisca", typicallyConField]
+      co `shouldBe` ExitFailure 1
+      eo `shouldSatisfy` ("the field `radius` of the constructor `Circle` carries TYPICALLY 1" `isInfixOf`)
+
+    it "says nothing about TYPICALLY on a module that writes none" $ do
+      Output code _ serr <- runL4 bin ["export", "dmn", dmnSource, "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy` (not . ("TYPICALLY" `isInfixOf`))
+
+    it "reports P-TYPICALLY for a default on the drawn rule's own GIVEN" $
+      bpmnReportsTypically bin bpmnTypicallyGiven "the duty"
+
+    it "reports P-TYPICALLY for a default on a section GIVEN the rule reads" $
+      bpmnReportsTypically bin bpmnTypicallySection "the duty"
+
+    it "reports P-TYPICALLY for a default on an ASSUME the rule reads" $
+      bpmnReportsTypically bin bpmnTypicallyAssume "the duty"
+
+    -- The call a HENCE makes supplies the argument, so the source never relies on
+    -- the callee's default in this process. What the process loses is the
+    -- argument, which BPMN has never drawn (not a TYPICALLY matter).
+    it "says nothing of a default on the GIVEN of a rule reached through HENCE: the HENCE supplies it" $ do
+      Output code sout serr <-
+        runL4 bin ["export", "bpmn", bpmnTypicallyHence, "--rule", "the filing", "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy` (not . ("TYPICALLY" `isInfixOf`))
+      sout `shouldSatisfy` ("<bpmn:process" `isInfixOf`)
+
+    it "says nothing of it when the HENCE passes the opposite of the default, either" $ do
+      Output code _ serr <-
+        runL4 bin ["export", "bpmn", bpmnTypicallyHenceFalse, "--rule", "the filing", "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy` (not . ("TYPICALLY" `isInfixOf`))
+
+    it "reports a default on an ASSUME that a rule reached through HENCE reads" $
+      bpmnReportsTypically bin bpmnTypicallyHenceAssume "the filing"
+
+    it "reports a field default it reads through an IMPORT, names the module, and leaves an unread one alone" $ do
+      Output code _ serr <- runL4 bin ["export", "dmn", typicallyImportDmnField, "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      let notes = filter ("[D-TYPICALLY] lossy" `isInfixOf`) (lines serr)
+      length notes `shouldBe` 1
+      serr `shouldSatisfy` ("the field `timeout` of `Config` (in the imported module `ratelib`) carries TYPICALLY 30" `isInfixOf`)
+      -- an ASSUME nobody reads, and a rule's own GIVEN, are not this model's loss.
+      -- (Only the note lines are searched: the library's ASSUME deprecation
+      -- warnings, also on stderr, name every ASSUME it declares.)
+      let noteLines = filter ("carries TYPICALLY" `isInfixOf`) (lines serr)
+      noteLines `shouldSatisfy` (not . any ("an unrelated fact" `isInfixOf`))
+      noteLines `shouldSatisfy` (not . any ("library rule" `isInfixOf`))
+      -- a defaulted field of the imported record that no decision reads
+      noteLines `shouldSatisfy` (not . any ("`grace`" `isInfixOf`))
+      serr `shouldSatisfy` ("builds a `Config` without `timeout`" `isInfixOf`)
+
+    it "reports the same imported field default in the dmnmd report" $ do
+      Output code _ serr <- runL4 bin ["export", "dmn-md", typicallyImportDmnField, "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      length (filter ("[D-TYPICALLY] lossy" `isInfixOf`) (lines serr)) `shouldBe` 1
+
+    -- bench card N550 (accept, option A, 2026-12-04): "DMN refuses an imported
+    -- `ASSUME` it cannot declare". Before, the model named `allowance` and
+    -- declared nothing for it, and the export exited 0.
+    forM_ ["dmn", "dmn-md"] $ \target ->
+      it ("refuses to write " <> target <> " for a decision that names an imported ASSUME, and writes nothing") $
+        withSystemTempDirectory "dmn-undeclared" $ \dir -> do
+          let out = dir </> "model.out"
+          Output code sout serr <- runL4 bin ["export", target, typicallyImportDmn, "-o", out]
+          code `shouldBe` ExitFailure 1
+          sout `shouldBe` ""
+          serr `shouldSatisfy`
+            ("`allowance`, an ASSUME in the imported module `ratelib`, read by `the budget`" `isInfixOf`)
+          serr `shouldSatisfy` ("give each rule that reads it a GIVEN" `isInfixOf`)
+          doesFileExist out `shouldReturn` False
+
+    -- The refusal reads each definition's own text in the model, not every
+    -- text in it: a name spelled like the ASSUME in another decision's text is
+    -- that decision's own.
+    forM_ [("dmn", typicallyImportShadowedGolden), ("dmn-md", typicallyImportShadowedMarkdownGolden)] $ \(target, golden) ->
+      it ("writes " <> target <> " when only another decision's L4 text spells a name of its own like the ASSUME") $
+        expectGolden bin ["export", target, typicallyImportShadowed] golden
+
+    it "says who reads an imported ASSUME and how, and advises what works for an AKA, a full name and a computed field" $ do
+      Output code sout serr <- runL4 bin ["export", "dmn", adviceMain]
+      code `shouldBe` ExitFailure 1
+      sout `shouldBe` ""
+      let said needle = serr `shouldSatisfy` (needle `isInfixOf`)
+      said "`rate`, an ASSUME in the imported module `advicelib`, read by the computed field `total` (written `interest rate`)."
+      said "`level`, an ASSUME in the imported module `advicelib`, read by `the sum` (written `Facts.level`)."
+      said "`scale`, an ASSUME in the imported module `advicelib`, read by `the sum`. A DMN input cannot take arguments."
+      said "Make it an input of advice-main.l4 under a new name, and read that name in its place"
+      said "A computed field takes no GIVEN of its own: use the section GIVEN, or a new stored field of its record."
+      said "Make the result of the call an input of advice-main.l4 instead"
+
+    it "writes DMN for that module once each advice is applied" $ do
+      Output code sout _ <- runL4 bin ["export", "dmn", adviceRemedied]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("<text>w + my_rate</text>" `isInfixOf`)
+      sout `shouldSatisfy` ("<inputData id=\"input_my_level\"" `isInfixOf`)
+      sout `shouldSatisfy` ("<inputData id=\"input_scaled_w\"" `isInfixOf`)
+
+    it "still draws BPMN for a rule that reads an imported ASSUME" $ do
+      Output code sout _ <- runL4 bin ["export", "bpmn", typicallyImportBpmn, "--rule", "the duty"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("<bpmn:process" `isInfixOf`)
+
+    it "reports P-TYPICALLY for a default on an ASSUME the rule reads through an IMPORT" $ do
+      Output code sout serr <-
+        runL4 bin ["export", "bpmn", typicallyImportBpmn, "--rule", "the duty", "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      length (filter ("[P-TYPICALLY] lossy" `isInfixOf`) (lines serr)) `shouldBe` 1
+      serr `shouldSatisfy`
+        ("the ASSUME `is in good standing` (in the imported module `ratelib`) carries TYPICALLY TRUE" `isInfixOf`)
+      filter ("carries TYPICALLY" `isInfixOf`) (lines serr)
+        `shouldSatisfy` (not . any ("an unrelated fact" `isInfixOf`))
+      sout `shouldSatisfy` ("<bpmn:process" `isInfixOf`)
+
+    it "reports P-TYPICALLY for a default on a record field the drawn rule's condition reads" $ do
+      Output code sout serr <-
+        runL4 bin ["export", "bpmn", bpmnTypicallyField, "--rule", "the duty", "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      -- both defaulted fields of the Standing the rule handles: a condition is
+      -- opaque text, so nothing says that none reads `years a member`
+      length (filter ("[P-TYPICALLY] lossy" `isInfixOf`) (lines serr)) `shouldBe` 2
+      serr `shouldSatisfy` ("the field `years a member` of `Standing` carries TYPICALLY 0" `isInfixOf`)
+      serr `shouldSatisfy`
+        ("the field `in good standing` of `Standing` carries TYPICALLY TRUE, and BPMN has no default for a process variable" `isInfixOf`)
+      serr `shouldSatisfy` ("an instance that holds a `Standing` without it does not get TRUE" `isInfixOf`)
+      sout `shouldSatisfy` ("<bpmn:process" `isInfixOf`)
+
+    it "reports P-TYPICALLY for the fields of an IMPORTED record the rule handles, and for nothing else the library writes" $ do
+      Output code _ serr <-
+        runL4 bin ["export", "bpmn", typicallyImportBpmnField, "--rule", "the duty", "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      length (filter ("[P-TYPICALLY] lossy" `isInfixOf`) (lines serr)) `shouldBe` 2
+      serr `shouldSatisfy`
+        ("the field `timeout` of `Config` (in the imported module `ratelib`) carries TYPICALLY 30" `isInfixOf`)
+      serr `shouldSatisfy`
+        ("the field `grace` of `Config` (in the imported module `ratelib`) carries TYPICALLY 5" `isInfixOf`)
+      -- the ASSUMEs nobody reads and a library rule's own GIVEN are not this process's loss
+      let noteLines = filter ("carries TYPICALLY" `isInfixOf`) (lines serr)
+      noteLines `shouldSatisfy` (not . any ("an unrelated fact" `isInfixOf`))
+      noteLines `shouldSatisfy` (not . any ("the ASSUME `allowance`" `isInfixOf`))
+      noteLines `shouldSatisfy` (not . any ("library rule" `isInfixOf`))
+
+    -- A helper that takes the record apart names no selector, and the condition
+    -- that calls it is opaque text: the field's default is lost all the same.
+    it "reports P-TYPICALLY for a field a helper reads by taking the record apart" $ do
+      Output code _ serr <-
+        runL4 bin ["export", "bpmn", bpmnTypicallyFieldPattern, "--rule", "the duty", "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      length (filter ("[P-TYPICALLY] lossy" `isInfixOf`) (lines serr)) `shouldBe` 1
+      serr `shouldSatisfy` ("the field `in good standing` of `Standing` carries TYPICALLY TRUE" `isInfixOf`)
+
+    -- The same ASSUME read through a helper defined in the imported file reached
+    -- no note, while the helper defined locally did: the call graph stopped at the
+    -- import.
+    it "reports P-TYPICALLY for an ASSUME read through a helper defined in an IMPORTED file" $ do
+      Output code _ serr <-
+        runL4 bin ["export", "bpmn", typicallyImportBpmnHelper, "--rule", "the duty", "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      length (filter ("[P-TYPICALLY] lossy" `isInfixOf`) (lines serr)) `shouldBe` 1
+      serr `shouldSatisfy`
+        ("the ASSUME `is in good standing` (in the imported module `ratelib`) carries TYPICALLY TRUE" `isInfixOf`)
+
+    it "says nothing about TYPICALLY on a process that writes none" $ do
+      Output code _ serr <- runL4 bin ["export", "bpmn", bpmnOfferingSource, "--fidelity-report"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy` (not . ("TYPICALLY" `isInfixOf`))
+
   describe "law time on a date axis (opt-in: L4_DMN_ENGINE_CHECK=1)" $ do
+    it "KIE answers the TYPICALLY exhibit correctly when every input is supplied" $
+      dmnEngineCheckOn "KIE" kieCheckScript "KIE_CHECK_REQUIRED" HarnessMustPass
+        typicallyGolden [typicallyGolden, "--cases", typicallyEngineCases] \out -> do
+          out `shouldSatisfy` ("KIE 8.44.0.Final VERDICT" `isInfixOf`)
+          out `shouldSatisfy` ("0 error(s)" `isInfixOf`)
+          out `shouldSatisfy` ("0 warning(s)" `isInfixOf`)
+          out `shouldSatisfy` ("8/8 value(s) as expected" `isInfixOf`)
+
+    it "Camunda answers the TYPICALLY exhibit correctly when every input is supplied" $
+      dmnEngineCheckOn "Camunda" camundaCheckScript "CAMUNDA_CHECK_REQUIRED" HarnessMustPass
+        typicallyGolden [typicallyGolden, "--cases", typicallyEngineCases] \out -> do
+          out `shouldSatisfy` ("Camunda 8.7.6 (zeebe-dmn) VERDICT" `isInfixOf`)
+          out `shouldSatisfy` ("0 error(s)" `isInfixOf`)
+          out `shouldSatisfy` ("8/8 value(s) as expected" `isInfixOf`)
+
+    -- What the D-TYPICALLY note on a record field says, pinned on both engines. A
+    -- record component left out is NOT treated like a top-level input left out:
+    -- the second pair of legs under "FEEL null semantics" shows KIE refusing the
+    -- decision for the latter, and here it answers (null) and calls it succeeded.
+    it "KIE reads a record component that was left out as null, and calls the decision succeeded" $
+      dmnEngineCheckOn "KIE" kieCheckScript "KIE_CHECK_REQUIRED" HarnessMustFail
+        typicallyGolden [typicallyGolden, "--cases", typicallyOmitCases] \out -> do
+          out `shouldSatisfy` ("the_budget" `isInfixOf`)
+          out `shouldSatisfy` ("SUCCEEDED-BUT-NULL" `isInfixOf`)
+          -- the one decision that reads the component raised nothing
+          out `shouldSatisfy` (not . ("Required dependency" `isInfixOf`))
+
+    it "Camunda reads a record component that was left out as null" $
+      dmnEngineCheckOn "Camunda" camundaCheckScript "CAMUNDA_CHECK_REQUIRED" HarnessMustFail
+        typicallyGolden [typicallyGolden, "--cases", typicallyOmitCases] \out -> do
+          out `shouldSatisfy` ("the_budget" `isInfixOf`)
+          out `shouldSatisfy` ("EVALUATED-TO-NULL" `isInfixOf`)
+
     it "KIE answers the dated-regime exhibit correctly for eleven rule dates" $
       dmnEngineCheckOn "KIE" kieCheckScript "KIE_CHECK_REQUIRED" HarnessMustPass
         gstGolden [gstGolden, "--cases", gstEngineCases] \out -> do
@@ -1024,18 +1898,18 @@ spec bin = do
           out `shouldSatisfy` ("decision_stated_term_literal" `isInfixOf`)
           out `shouldSatisfy` ("Unknown variable 'disposal.term_in_years'" `isInfixOf`)
           out `shouldSatisfy` ("<<< FAILED" `isInfixOf`)
-          -- A SECOND, independent error, measured 2026-07-31 and recorded here
-          -- rather than tidied away: KIE resolves itemDefinition typeRefs in
-          -- DOCUMENT ORDER, and `itemdef_claim`'s `assessed grade` component
-          -- points at `Grade_optional`, which this emitter appends AFTER the
-          -- definitions that reference it. Pre-existing (HEAD's sumtype.dmn has
-          -- the same ordering) and previously unmeasured, because no engine had
-          -- ever looked at this file. It is confined to the `_optional` alias
-          -- machinery and `sumtype.dmn` is the only DMN golden that uses it, so
-          -- it changes no MustPass leg -- but it is a real portability defect
-          -- and pinning it here is what stops it being lost. See §11-R8-a.
-          out `shouldSatisfy` ("TYPE_DEF_NOT_FOUND" `isInfixOf`)
-          out `shouldSatisfy` ("Grade_optional" `isInfixOf`)
+          -- A SECOND, independent error was measured here on 2026-07-31 and
+          -- pinned until it was fixed: KIE resolves an itemDefinition typeRef
+          -- to an alias only when the alias comes EARLIER in the document, and
+          -- `itemdef_claim`'s `assessed grade` component points at
+          -- `Grade_optional`, which the emitter used to append after every base
+          -- definition. Fixed by smucclaw/l4-ide#1101's change: definitions
+          -- are now emitted in dependency order, and this leg asserts the
+          -- error is GONE, so the refusal above is the only thing KIE rejects.
+          -- The exhibit that pins the order on both engines as a MustPass is
+          -- `itemdef-order`, through its engine baseline.
+          out `shouldSatisfy` (not . ("TYPE_DEF_NOT_FOUND" `isInfixOf`))
+          out `shouldSatisfy` (not . ("Grade_optional" `isInfixOf`))
 
   -- Tier 1 of the Phase 5 evidence: the 23 hand-written BKM/service probes,
   -- exactly per DMN-PHASE5-BUILD-PLAN.md §1's matrix. See 'bkmProbeMatrix'
@@ -1158,6 +2032,205 @@ spec bin = do
           -- perfectly valid and KIE builds it without complaint.
           out `shouldSatisfy` ("XSD    valid" `isInfixOf`)
           out `shouldSatisfy` ("BUILD  clean" `isInfixOf`)
+
+  -- smucclaw/l4-ide#1102. Exported fresh (there is no committed golden: the
+  -- golden harness resolves only the embedded libraries, and this subject
+  -- imports a sibling file), then run on both engines. Before #1102, KIE
+  -- refused the file with "Unknown variable 'the_longest_week'" and
+  -- "Unknown variable 'the_threshold'", and Camunda answered null for every
+  -- decision that read one, the cases supplying nothing under those names.
+  describe "imported constants (opt-in: L4_DMN_ENGINE_CHECK=1)" $ do
+    let exported = do
+          tmp <- getTemporaryDirectory
+          let outDir  = tmp </> "l4-export-imported-constant"
+              outFile = outDir </> "export-imported-constant.dmn"
+          removePathForcibly outDir
+          createDirectoryIfMissing True outDir
+          Output code _ serr <- runL4 bin ["export", "dmn", exportImportedConstantFixture, "-o", outFile]
+          unless (code == ExitSuccess) $
+            expectationFailure ("l4 export dmn failed:\n" ++ serr)
+          pure outFile
+    it "KIE builds the model and answers every decision that reads an imported constant" $ do
+      dmn <- exported
+      dmnEngineCheckOn "KIE" kieCheckScript "KIE_CHECK_REQUIRED" HarnessMustPass
+        dmn [dmn, "--cases", exportImportedConstantCases] \out -> do
+          out `shouldSatisfy` ("BUILD  clean" `isInfixOf`)
+          out `shouldSatisfy` ("3 case(s), 0 error(s), 0 warning(s)" `isInfixOf`)
+          out `shouldSatisfy` ("21/21 value(s) as expected" `isInfixOf`)
+
+    it "Camunda answers every decision that reads an imported constant" $ do
+      dmn <- exported
+      dmnEngineCheckOn "Camunda" camundaCheckScript "CAMUNDA_CHECK_REQUIRED" HarnessMustPass
+        dmn [dmn, "--cases", exportImportedConstantCases] \out -> do
+          out `shouldSatisfy` ("1 parsed, 0 error(s)" `isInfixOf`)
+          out `shouldSatisfy` ("21/21 value(s) as expected" `isInfixOf`)
+
+  -- What the raw-L4 notes claim: neither engine runs any decision of the
+  -- file, the plain-FEEL `pay` included.
+  describe "raw L4 costs the whole file (opt-in: L4_DMN_ENGINE_CHECK=1)" $ do
+    let exported = do
+          tmp <- getTemporaryDirectory
+          let outDir  = tmp </> "l4-export-raw-l4"
+              outFile = outDir </> "export-raw-l4.dmn"
+          removePathForcibly outDir
+          createDirectoryIfMissing True outDir
+          Output code _ serr <- runL4 bin ["export", "dmn", exportRawL4Fixture, "-o", outFile]
+          unless (code == ExitSuccess) $
+            expectationFailure ("l4 export dmn failed:\n" ++ serr)
+          pure outFile
+    it "KIE refuses to load the file" $ do
+      dmn <- exported
+      dmnEngineCheckOn "KIE" kieCheckScript "KIE_CHECK_REQUIRED" HarnessMustFail
+        dmn [dmn, "--cases", exportRawL4Cases] \out -> do
+          out `shouldSatisfy` ("0 case(s)" `isInfixOf`)
+          out `shouldSatisfy` ("ERR_COMPILING_FEEL" `isInfixOf`)
+
+    it "Camunda refuses to parse the file" $ do
+      dmn <- exported
+      dmnEngineCheckOn "Camunda" camundaCheckScript "CAMUNDA_CHECK_REQUIRED" HarnessMustFail
+        dmn [dmn, "--cases", exportRawL4Cases] \out ->
+          out `shouldSatisfy` ("0 parsed" `isInfixOf`)
+
+  -- What the D-NONFEELOUTPUT note claims for a default output entry.
+  describe "raw L4 in a default output entry (opt-in: L4_DMN_ENGINE_CHECK=1)" $ do
+    let exported = do
+          tmp <- getTemporaryDirectory
+          let outDir  = tmp </> "l4-export-raw-l4-default"
+              outFile = outDir </> "export-raw-l4-default.dmn"
+          removePathForcibly outDir
+          createDirectoryIfMissing True outDir
+          Output code _ serr <- runL4 bin ["export", "dmn", exportRawL4DefaultFixture, "-o", outFile]
+          unless (code == ExitSuccess) $
+            expectationFailure ("l4 export dmn failed:\n" ++ serr)
+          pure outFile
+    it "KIE loads the file and answers null for the decision, reported as success" $ do
+      dmn <- exported
+      dmnEngineCheckOn "KIE" kieCheckScript "KIE_CHECK_REQUIRED" HarnessMustFail
+        dmn [dmn, "--cases", exportRawL4DefaultCases] \out -> do
+          out `shouldSatisfy` ("1 case(s), 0 error(s)" `isInfixOf`)
+          out `shouldSatisfy` ("SUCCEEDED-BUT-NULL" `isInfixOf`)
+
+    it "Camunda refuses to parse the file" $ do
+      dmn <- exported
+      dmnEngineCheckOn "Camunda" camundaCheckScript "CAMUNDA_CHECK_REQUIRED" HarnessMustFail
+        dmn [dmn, "--cases", exportRawL4DefaultCases] \out ->
+          out `shouldSatisfy` ("0 parsed" `isInfixOf`)
+
+  -- The other way round: a bare name in a rule's own output entry.
+  describe "a bare name in a rule's output entry (opt-in: L4_DMN_ENGINE_CHECK=1)" $ do
+    let exported = do
+          tmp <- getTemporaryDirectory
+          let outDir  = tmp </> "l4-export-raw-l4-bare-name"
+              outFile = outDir </> "export-raw-l4-bare-name.dmn"
+          removePathForcibly outDir
+          createDirectoryIfMissing True outDir
+          Output code _ serr <- runL4 bin ["export", "dmn", exportRawL4BareNameFixture, "-o", outFile]
+          unless (code == ExitSuccess) $
+            expectationFailure ("l4 export dmn failed:\n" ++ serr)
+          pure outFile
+    -- Whether or not the case sends a `TBD`: KIE runs no case at all.
+    it "KIE refuses to load the file" $ do
+      dmn <- exported
+      dmnEngineCheckOn "KIE" kieCheckScript "KIE_CHECK_REQUIRED" HarnessMustFail
+        dmn [dmn, "--cases", exportRawL4BareNameCases] \out -> do
+          out `shouldSatisfy` ("0 case(s)" `isInfixOf`)
+          out `shouldSatisfy` ("Unknown variable 'TBD'" `isInfixOf`)
+
+    -- The model declares no input `TBD`, and Camunda reads the name from the
+    -- caller's context all the same: the second case sends "oops".
+    it "Camunda parses the file, answers the plain decision, and for the one with the bare name the caller's TBD, null when it sends none" $ do
+      dmn <- exported
+      dmnEngineCheckOn "Camunda" camundaCheckScript "CAMUNDA_CHECK_REQUIRED" HarnessMustFail
+        dmn [dmn, "--cases", exportRawL4BareNameCases] \out -> do
+          out `shouldSatisfy` ("1 parsed" `isInfixOf`)
+          out `shouldSatisfy` ("3/3 value(s) as expected" `isInfixOf`)
+          -- the first case, which sends no TBD
+          out `shouldSatisfy` ("EVALUATED-TO-NULL" `isInfixOf`)
+          -- the second, which sends "oops"
+          lines out `shouldSatisfy` any (\l -> "banded" `isInfixOf` l && "= oops" `isInfixOf` l)
+
+  -- Before these names were reserved, KIE refused all three decisions
+  -- ("Not an invocable"); Camunda answered them.
+  describe "inputs spelled like FEEL functions (opt-in: L4_DMN_ENGINE_CHECK=1)" $ do
+    let exported = do
+          tmp <- getTemporaryDirectory
+          let outDir  = tmp </> "l4-export-shadowed-builtins"
+              outFile = outDir </> "export-shadowed-builtins.dmn"
+          removePathForcibly outDir
+          createDirectoryIfMissing True outDir
+          Output code _ serr <- runL4 bin ["export", "dmn", exportShadowedBuiltinsFixture, "-o", outFile]
+          unless (code == ExitSuccess) $
+            expectationFailure ("l4 export dmn failed:\n" ++ serr)
+          pure outFile
+    it "KIE calls the function, not the input spelled like it" $ do
+      dmn <- exported
+      dmnEngineCheckOn "KIE" kieCheckScript "KIE_CHECK_REQUIRED" HarnessMustPass
+        dmn [dmn, "--cases", exportShadowedBuiltinsCases] \out -> do
+          out `shouldSatisfy` ("1 case(s), 0 error(s), 0 warning(s)" `isInfixOf`)
+          out `shouldSatisfy` ("3/3 value(s) as expected" `isInfixOf`)
+
+    it "Camunda calls the function, not the input spelled like it" $ do
+      dmn <- exported
+      dmnEngineCheckOn "Camunda" camundaCheckScript "CAMUNDA_CHECK_REQUIRED" HarnessMustPass
+        dmn [dmn, "--cases", exportShadowedBuiltinsCases] \out -> do
+          out `shouldSatisfy` ("1 parsed, 0 error(s)" `isInfixOf`)
+          out `shouldSatisfy` ("3/3 value(s) as expected" `isInfixOf`)
+
+  -- EMPTY, the empty list. Before it was FEEL's [], KIE answered 0 of these
+  -- 10 values as expected (count("EMPTY") is 1, the prelude's sum of it fails, and
+  -- xs = "EMPTY" is null), and Camunda answered null for every decision but
+  -- `no amounts`, which it answered with the string.
+  describe "EMPTY as the empty list (opt-in: L4_DMN_ENGINE_CHECK=1)" $ do
+    let exported = do
+          tmp <- getTemporaryDirectory
+          let outDir  = tmp </> "l4-export-empty-list"
+              outFile = outDir </> "export-empty-list.dmn"
+          removePathForcibly outDir
+          createDirectoryIfMissing True outDir
+          Output code _ serr <- runL4 bin ["export", "dmn", exportEmptyListFixture, "-o", outFile]
+          unless (code == ExitSuccess) $
+            expectationFailure ("l4 export dmn failed:\n" ++ serr)
+          pure outFile
+    it "KIE answers count, sum and an equality test over EMPTY as L4 does" $ do
+      dmn <- exported
+      dmnEngineCheckOn "KIE" kieCheckScript "KIE_CHECK_REQUIRED" HarnessMustPass
+        dmn [dmn, "--cases", exportEmptyListCases] \out -> do
+          out `shouldSatisfy` ("2 case(s), 0 error(s), 0 warning(s)" `isInfixOf`)
+          out `shouldSatisfy` ("10/10 value(s) as expected" `isInfixOf`)
+
+    it "Camunda answers count, sum and an equality test over EMPTY as L4 does" $ do
+      dmn <- exported
+      dmnEngineCheckOn "Camunda" camundaCheckScript "CAMUNDA_CHECK_REQUIRED" HarnessMustPass
+        dmn [dmn, "--cases", exportEmptyListCases] \out -> do
+          out `shouldSatisfy` ("1 parsed, 0 error(s)" `isInfixOf`)
+          out `shouldSatisfy` ("10/10 value(s) as expected" `isInfixOf`)
+
+  -- The same, in a decision table: `[]` as an output entry, and a list tested
+  -- against EMPTY as a boolean column.
+  describe "EMPTY in a decision table (opt-in: L4_DMN_ENGINE_CHECK=1)" $ do
+    let exported = do
+          tmp <- getTemporaryDirectory
+          let outDir  = tmp </> "l4-export-empty-list-table"
+              outFile = outDir </> "export-empty-list-table.dmn"
+          removePathForcibly outDir
+          createDirectoryIfMissing True outDir
+          Output code _ serr <- runL4 bin ["export", "dmn", exportEmptyListTableFixture, "-o", outFile]
+          unless (code == ExitSuccess) $
+            expectationFailure ("l4 export dmn failed:\n" ++ serr)
+          pure outFile
+    it "KIE answers an output entry [] and a test against EMPTY as L4 does" $ do
+      dmn <- exported
+      dmnEngineCheckOn "KIE" kieCheckScript "KIE_CHECK_REQUIRED" HarnessMustPass
+        dmn [dmn, "--cases", exportEmptyListTableCases] \out -> do
+          out `shouldSatisfy` ("2 case(s), 0 error(s), 0 warning(s)" `isInfixOf`)
+          out `shouldSatisfy` ("4/4 value(s) as expected" `isInfixOf`)
+
+    it "Camunda answers an output entry [] and a test against EMPTY as L4 does" $ do
+      dmn <- exported
+      dmnEngineCheckOn "Camunda" camundaCheckScript "CAMUNDA_CHECK_REQUIRED" HarnessMustPass
+        dmn [dmn, "--cases", exportEmptyListTableCases] \out -> do
+          out `shouldSatisfy` ("1 parsed, 0 error(s)" `isInfixOf`)
+          out `shouldSatisfy` ("4/4 value(s) as expected" `isInfixOf`)
 
   -- The placement rule's NEGATIVE control (spec §4.3, §9). Everything else in
   -- this file asserts that a gate stays green, which on its own says nothing

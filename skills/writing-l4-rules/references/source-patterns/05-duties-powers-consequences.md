@@ -80,13 +80,13 @@ is why they do not raise this trap and this entry does.
 > `"Upon the grant of any probate or letters of administration, the grantee shall take an oath in the prescribed form, faithfully to administer the estate and to account for the same."`
 >
 > — Probate and Administration Act 1934 s 28(1), quoted at
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2715`
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2716`
 
 **It is doing** one of two quite different jobs, and the whole encoding turns on which. Either it
 **imposes a duty** — there is a party who owes it, an act they owe, and an omission that is a wrong
 — or it states a **condition** that some other rule consults, in which case the sentence has no
 addressee and nothing turns on omission. The corpus states the test from the duty's side at
-`probate-administration-act.l4:2683-2687`: "the difference between 'shall' and 'may' is the only
+`probate-administration-act.l4:2684-2688`: "the difference between 'shall' and 'may' is the only
 thing some of them decide. A constitutive predicate cannot carry that difference: it is TRUE or
 FALSE either way." Read that backwards for the other case: where nothing turns on the difference, a
 predicate carries everything the sentence decides.
@@ -222,13 +222,13 @@ entry [5.7](#e5-7) for what to do with the penalty the prohibition attracts.
 > `"the LEST arm is therefore a PERMISSION and not a penalty — s 55(1) says letters "may be granted to the Public Trustee" — so it is a MAY, and an unexercised MAY collapses to FULFILLED rather than to a breach"`
 >
 > — the encoding's note at
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2751-2754`, on
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2752-2755`, on
 > Probate and Administration Act 1934 s 55(1)(c)
 
 **It is doing** conferring a power on a **named actor** — the mark of the real permission, and what
 separates this from the passive "may be granted" of entry [5.1](#e5-1). Not exercising it is not a
 wrong, so an unexercised `MAY` is `FULFILLED`, not a breach. That is the whole content of
-"discretionary": the contrast the corpus draws at `probate-administration-act.l4:2782-2785` is
+"discretionary": the contrast the corpus draws at `probate-administration-act.l4:2783-2786` is
 between s 18(1) and s 25(2), which are permissive, and s 27, "the one place in this Act where a
 further grant is compelled."
 
@@ -244,7 +244,7 @@ GIVETH A DEONTIC `A party under this Act` `An act under this Act`
 ```
 
 _(Probe `d03-may.l4`, exit 0. Two traces: the court grants at 10 → `FULFILLED`; the court never
-acts and the clock is advanced past the deadline with ``(`WAIT UNTIL` 31)`` → `FULFILLED`. A
+acts and the clock is advanced past the deadline with `(WAITUNTIL 31)` → `FULFILLED`. A
 permission cannot be breached by not using it.)_
 
 **Not** `MUST`, on the theory that a court told it "may" act will act. The identical rule written
@@ -288,7 +288,7 @@ which is not this.
 > — `jl4/examples/canon/uk/bna-1981/bna.l4:433`, on British Nationality Act 1981 s 1(4); and, for the
 > negative, `` `s 64(1) — it shall not be necessary for the Public Trustee to give notice of his
 intention to distribute the estate` `` at
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2677`
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2678`
 
 **It is doing** stating a **status**, not conferring a power. "Is entitled to" says the applicant is
 inside a class; whatever the office-holder then does about it is a separate provision. "Is not
@@ -306,7 +306,7 @@ can see which provision each belongs to:
 @ref British Nationality Act 1981 s 1(4)
 GIVEN person IS A PersonProfile
 GIVETH A BOOLEAN
-DECIDE `entitled to be registered under subsection (4)` person IF
+DECIDE `entitled to be registered under subsection (4)` IF
         person's `born in the United Kingdom after commencement`
     AND person's `the first ten years of that person's life`
 
@@ -398,7 +398,8 @@ rung. Nobody refunds → `DEONTIC BREACHED … BECAUSE "§ 227.304(c)(1)(ii) …
 failed.)_
 
 `` `five business days` `` in that snippet is **not** a unit the language understands. `WITHIN` takes
-a bare number; this is an ordinary definition sitting in the same file —
+a bare number here (`IMPORT periods` has no word for business days); this is an ordinary definition
+sitting in the same file —
 
 ```l4
 GIVETH A NUMBER
@@ -410,7 +411,20 @@ without it and the file does not check: `I could not find a definition for the i
 `` `five business days` ``, once per `WITHIN`, exit 1 (measured 2026-09-05, probe
 `v-fbd-undefined.l4`). Entry [4.3](04-dates-and-periods.md#e4-3) has the bare-number form and the
 reason `WITHIN 5 days` — and, since the `OF` anchor was built on 2026-09-15, `WITHIN 5 days OF …`
-too — checks only once `days` is defined.
+too — checks only once `days` is defined. `IMPORT periods` defines it, as a calendar period, which
+runs only on a trace that starts at a date; a business day is none of its words.
+On a trace that starts at a date, that `5` counts calendar days, which is the mistake entry
+[4.10](04-dates-and-periods.md#e4-10) names under **Not**: with 25 December 2026 and 1 January
+2027 holidays, a reconfirmation on Wednesday 30 December 2026, three business days after a notice
+on Thursday the 24th, is six calendar days after it, so the `5` counts it late and the chain moves
+on to the refund duty. To count business days, compute each rung's last day with the `calendar`
+library and anchor its `WITHIN 0 OF` on it, as entry 4.10 describes, counting from `THE ARMING` on
+the notice, `THE JOIN` on the reconfirmation and `THE DEADLINE` on the refund.
+Under a `MUST`'s `LEST`, `THE JOIN` is refused, and the refusal offers `THE DEADLINE` or `THE ARMING` instead.
+Passed to `add business days`, or to `PLUS` as in `THE JOIN PLUS 5`, it also makes `l4 run` report that name as ambiguous (`check/ambiguous-identifier`); with `add business days` that error comes before the refusal (`check/lifecycle-unavailable`), so fix the anchor, not the call.
+Anchoring the refund rung on `THE DEADLINE` clears both.
+So does `THE ARMING`, but on the refund rung that is the day of the notice, so a refund on Monday 11 January 2027, the fifth business day after a reconfirmation deadline of 4 January, is reported as breached, with no error.
+(Measured 2026-12-06 with the `l4` of prerelease `unstable-20261206-2dfaca0`.)
 
 The snippet is the corpus chain with one rung dropped for length — the corpus interposes a duty to
 notify the investor of the cancellation before the refund duty, and guards the reconfirmation with
@@ -462,7 +476,7 @@ that shape, three rungs deep: pay, then pay with penalty, then pay everything ou
 > header between `:845` and `:849` the quotation elides. **No offence in `jl4/examples/legal/` and `jl4/examples/canon/`
 > is encoded**. The word "offence" appears there in exactly three `.l4` files, and in each it
 > is a scope-out: that module lists "the s 42 offence" among the provisions it deliberately leaves
-> out (`probate-administration-act.l4:2883-2884`), as does its earlier draft (`sg-paa.l4:1082`), and
+> out (`probate-administration-act.l4:2884-2885`), as does its earlier draft (`sg-paa.l4:1082`), and
 > the Jersey charities module puts "offences" out of scope in its opening note
 > (`jl4/examples/canon/je/charities-2014/charity-test.l4:21-23`). The count is of
 > `jl4/examples/legal/` and `jl4/examples/canon/` only. `jl4/experiments/`, which entry [5.10](#e5-10) draws on for the
@@ -485,7 +499,7 @@ consequence the rules compute.
 @ref Probate and Administration Act 1934 s 42
 GIVEN c IS A `Conduct under section 42`
 GIVETH A BOOLEAN
-DECIDE `s 42 — guilty of an offence` c IF
+DECIDE `s 42 — guilty of an offence` IF
         c's `acted without lawful authority`
     AND (   c's `removed or attempted to remove from Singapore property of which a receiver was appointed under section 39`
          OR c's `destroyed, concealed or refused to yield up the property to the receiver` )
@@ -551,7 +565,7 @@ period **inside** the `HENCE`, where the clock re-anchors at the event:
 @ref 17 CFR 227.304(b)(2)-(3)
 GIVEN n IS A Notice
 GIVETH A DEONTIC `Reg CF party` `Reg CF act`
-`the early-close notice and the period it opens` n MEANS
+`the early-close notice and the period it opens` MEANS
     PARTY  `the issuer`
     MUST   `give notice of the new, anticipated deadline of the offering`
            PROVIDED `304(b)(2) — the early-close notice says what it must` n
@@ -617,11 +631,11 @@ above depends on.
 > `"the probate shall be revoked, and a new probate shall be granted of the will and codicil together"`
 >
 > — Probate and Administration Act 1934 s 12(2), quoted at
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2768` and encoded
-> at `:2773-2779`
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2769` and encoded
+> at `:2774-2780`
 
 **It is doing** imposing a duty and saying nothing about when. Most statutory duties are like this.
-The corpus states the rule at `probate-administration-act.l4:2689-2693`: of the four duties in that
+The corpus states the rule at `probate-administration-act.l4:2690-2694`: of the four duties in that
 Act, one is dated by another section, and "the other three duties are undated in the Act, so they
 carry no `WITHIN`; writing one in would be inventing a period Parliament did not enact."
 
@@ -640,12 +654,12 @@ GIVETH A DEONTIC `A party under this Act` `An act under this Act`
 
 -- Not yet performed: the duty stands, and the trace prints it back.
 #TRACE `s 12(2) — the probate shall be revoked and a new probate granted` AT 0 WITH
-    (`WAIT UNTIL` 900)
+    (WAITUNTIL 900)
 ```
 
 _(Probe `d08-no-deadline.l4`, exit 0. Performed at 900 → `FULFILLED`; the clock advanced to 900 with
 nothing done → ``PARTY `the court` MUST `revoke the probate …` HENCE FULFILLED``, the standing
-obligation. ``(`WAIT UNTIL` n)`` is how a trace moves the clock without an event.)_
+obligation. `(WAITUNTIL n)` is how a trace moves the clock without an event.)_
 
 **Not** a deadline you supply because the shape looks bare. Add `WITHIN 30` to the rule above and a
 court that acts on day 40 — compliance, on any reading of s 12(2) — is reported as
@@ -662,7 +676,7 @@ the false period propagates into every projection of the file.
 
 Where a deadline for the duty lives in **another section**, take it, and say in a comment that the
 two come from different provisions — the corpus does exactly this for s 29(7), dated by s 55(1)(c)
-(`probate-administration-act.l4:2749-2751`).
+(`probate-administration-act.l4:2750-2752`).
 
 **See** [regulative.md](../regulative.md), "`WITHIN` — deadlines" and "`#TRACE` — simulating contract
 execution"; entry [4.3](04-dates-and-periods.md#e4-3), which measures the residual and the
@@ -693,7 +707,7 @@ warranty untrue — that the rules test. The remedy is the duty or power that fa
 @ref Housing Act 1988 Sch 2 Ground 8
 GIVEN claim IS A Ground8Claim
 GIVETH A BOOLEAN
-`Ground 8 made out` claim MEANS
+`Ground 8 made out` MEANS
         "Both at the date of the service of the notice under section 8 of this Act relating to the proceedings for possession and at the date of the hearing—"
     ... `per-period threshold met` claim (claim's `rent unpaid at the date of service of the section 8 notice`)
     AND `per-period threshold met` claim (claim's `rent unpaid at the date of the hearing`)
@@ -701,7 +715,7 @@ GIVETH A BOOLEAN
 @ref Housing Act 1988 Sch 2 Part I; Ground 8
 GIVEN claim IS A Ground8Claim
 GIVETH A DEONTIC Actor Action
-`ground 8 possession order` claim MEANS
+`ground 8 possession order` MEANS
     IF   `Ground 8 made out` claim
     THEN PARTY Court MUST `order possession` WITHIN 30
     ELSE FULFILLED
@@ -771,14 +785,14 @@ two kinds, and they may be mixed freely:
 #TRACE `cl 4 -- the Company must pay each invoice` AT 0 WITH
     PARTY `the Company` DOES `pay the invoice` AT 30
 
--- The clock advanced and nothing done: `WAIT UNTIL` moves time without an act.
+-- The clock advanced and nothing done: WAITUNTIL moves time without an act.
 #TRACE `cl 4 -- the Company must pay each invoice` AT 0 WITH
-    (`WAIT UNTIL` 31)
+    (WAITUNTIL 31)
 
 -- Both kinds in one block, in the order they happen: the deadline passes
 -- un-met, and the reparation is then performed.
 #TRACE `cl 4 -- the Company must pay each invoice` AT 0 WITH
-    (`WAIT UNTIL` 45)
+    (WAITUNTIL 45)
     PARTY `the Company` DOES `pay the unpaid amount with interest` AT 50
 ```
 
@@ -789,15 +803,15 @@ and `FULFILLED` again, the chain discharged on its second rung.
 
 Six facts, all measured on that probe, none of them stated anywhere else:
 
-- **``(`WAIT UNTIL` n)`` is built in.** It is not a prelude name and it needs no `IMPORT`. The
-  parentheses are the house form and what the corpus writes; a bare `` `WAIT UNTIL` n `` on its
+- **`(WAITUNTIL n)` is built in.** It is not a prelude name and it needs no `IMPORT`. The
+  parentheses are the house form and what the corpus writes; a bare `WAITUNTIL n` on its
   own line also parses and gives the same result (measured 2026-09-05, both forms solo and mixed
   with an act).
 - **The two kinds mix, in one block, in authored order.** A clock advance may precede an act, which
   is the only way to show a `LEST` chain fulfilling on its second rung.
   `jl4/examples/ok/deontic-breach-semantics.l4:131-133` stacks two waits and an act in one block.
-- **The deadline is inclusive.** An act `AT 30` against `WITHIN 30` is timely; ``(`WAIT UNTIL` 30)``
-  leaves the duty standing with `WITHIN 0` remaining; ``(`WAIT UNTIL` 31)`` is what expires it.
+- **The deadline is inclusive.** An act `AT 30` against `WITHIN 30` is timely; `(WAITUNTIL 30)`
+  leaves the duty standing with `WITHIN 0` remaining; `(WAITUNTIL 31)` is what expires it.
   Entry [4.3](04-dates-and-periods.md#e4-3) carries this too, because it is the reading a source's
   "within 30 days" leaves you to make.
 - **A rule that takes arguments is applied before `AT`.** `#TRACE rule arg AT 0 WITH` is the one

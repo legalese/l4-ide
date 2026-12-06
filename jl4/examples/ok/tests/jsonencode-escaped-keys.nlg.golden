@@ -1,0 +1,6 @@
+`JSONENCODE` with `Odd` with 1 and x
+`JSONENCODE` with `Inj"ury` with 3
+`JSONENCODE` with `Odd` with 1 and x is equal to {"say \"hi\"":1,"back\\slash":"x"}
+`JSONENCODE` with `Inj"ury` with 3 is equal to {"Inj\"ury":{"days":3}}
+`read back` with `Odd` with 1 and x is equal to `RIGHT` with `Odd` with 1 and x
+`read back a claim` with `Inj"ury` with 3 is equal to `RIGHT` with `Inj"ury` with 3

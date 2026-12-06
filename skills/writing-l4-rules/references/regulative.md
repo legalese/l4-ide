@@ -195,13 +195,19 @@ without offering to remove it until the name itself is fixed.
 
 ## WITHIN — deadlines
 
-`WITHIN` takes a bare number. The unit is a convention of the file, not part of
-the language: `WITHIN 30` means thirty of whatever the file's clock counts, so
+`WITHIN` takes a bare number, or a calendar period from `IMPORT periods` (below).
+A bare number's unit is a convention of the file, not part of the language: `WITHIN 30` means thirty of whatever the file's clock counts, so
 record the unit once in a comment or in the name of the constant.
 
 ```l4
 PARTY Alice  MUST pay 100 WITHIN 30          -- days, by this file's convention
 ```
+
+With `IMPORT periods`, `WITHIN` and `AFTER` also take a calendar period, which records its unit:
+`WITHIN 2 months`, or `days`, `weeks` and `years`, each with a singular that goes with any count
+(`WITHIN 1 month`, `WITHIN 3 month`). A period is counted on a `#TRACE` that starts at a date and
+refused, when the rule reaches it, on one that starts at a number; see
+`doc/reference/regulative/periods.md`.
 
 A plain `WITHIN d` counts from where the obligation sits: at the top level,
 from when it was entered; under `HENCE`, from the act that completed the
@@ -234,8 +240,10 @@ non-actor on the roll (built 2026-09-16, `run-stack.l4`). Under a `LEST`,
 every failure but a `SHANT` violation, where the plain form counts from the
 act and `THE DEADLINE` is the window's end.
 
-`WITHIN 5 days` does not check unless `days` is defined; one line,
-`GIVEN n IS A NUMBER GIVETH A NUMBER DECIDE n days IS n`, makes it check. HOW it
+`WITHIN 5 days` does not check unless `days` is defined. `IMPORT periods`
+defines it, as a calendar period counted only on a trace that starts at a date;
+one line, `GIVEN n IS A NUMBER GIVETH A NUMBER DECIDE n days IS n`, also makes
+it check, as a plain number of the trace's units. Without either, HOW it
 fails depends on what is in scope (measured 2026-09-15): with no import and no
 other mixfix definition in the file, `days` is read as a function applied to
 `5` and the checker reports `could not find a definition for the identifier`;
@@ -266,7 +274,13 @@ program may not name a value `AFTER` (a backticked name is unaffected).
 - `AFTER (YMD 2026 6 10)`, `BEFORE (YMD 2026 6 30)` — the absolute forms. `WITHIN` takes a
   duration and `BEFORE` a date; `WITHIN (YMD …)` and `BEFORE 30` are check errors that name the
   other word. A date is refused by name at run time on a trace that starts `AT 0` (the clock is
-  not on the date-serial scale); stamp the trace `AT (DATE_SERIAL (YMD …))`.
+  not on the date-serial scale). Start the trace at a date instead, `AT (YMD …)`, and stamp each
+  event `AT (YMD …)`: a dated trace counts calendar days and, in text output, prints every instant
+  as a date with its weekday (`doc/reference/regulative/dated-traces.md`; the JSON outputs and
+  `l4 explore` print day numbers, and the `#TRACE` that `l4 explore` prints for you to paste back
+  writes each time as `DATE_FROM_DMY day month year`, unless the path has a time of day in it).
+  `AT (DATE_SERIAL (YMD …))` with serial stamps counts on the same days and prints them as
+  numbers.
 - Order: `AFTER` first, then `WITHIN` or `BEFORE`; `WITHIN 30 AFTER 3` is a parse error that
   says so. No `AFTER` on a join line; `BEFORE` on a join line is refused — write the date there
   as `WITHIN 0 OF date`.
@@ -441,18 +455,54 @@ Full treatment, including the state-graph behaviour and the measured sharp edges
 For recurring payments (loans, subscriptions, installments), define a function that emits the next period's obligation:
 
 ```l4
+DECLARE Party IS ONE OF `The Borrower`
+DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
+
+`monthly installment` MEANS 100
+`late penalty` MEANS 10
+
 GIVEN remainingBalance IS A NUMBER
+GIVETH A DEONTIC Party Action
 `monthly payments` remainingBalance MEANS
     IF remainingBalance GREATER THAN 0
     THEN PARTY `The Borrower`
          MUST pay `monthly installment`
-         WITHIN `next due date`
+         WITHIN 30
          HENCE `monthly payments` (remainingBalance MINUS `monthly installment`)
          LEST  `monthly payments` (remainingBalance PLUS `late penalty`)
     ELSE FULFILLED
+
+#TRACE `monthly payments` 200 AT 0 WITH
+    PARTY `The Borrower` DOES pay 100 AT 20
+    PARTY `The Borrower` DOES pay 100 AT 45
+-- Result: FULFILLED
 ```
 
-The `HENCE` branch reduces the balance; the `LEST` branch increases it with a penalty and re-emits the obligation. The recursion base is `FULFILLED`.
+The `HENCE` branch reduces the balance; the `LEST` branch increases it with a penalty and re-emits the obligation. The recursion base is `FULFILLED`. `` `monthly installment` `` names a constant, so the action refers to it ([Reference and wildcard names](#reference-and-wildcard-names)): a payment of 50 does not discharge a rung.
+
+L4 checks every rule whose `HENCE` or `LEST` leads back to itself, and gives one of three warnings (`doc/reference/regulative/rules-that-start-themselves-again.md` quotes each):
+
+- **"I could not check that this comes to an end"** when it cannot see that each new copy waits, for an event or for a deadline written as a number above 0.
+  The example above checks clean, because its deadline is the number 30 written out.
+  Write `` WITHIN `next due date` `` in its place, and define the name, and it draws the warning unless `` `next due date` `` is a number written out in the same file: `` `next due date` MEANS 30 `` checks clean, and `` `next due date` MEANS 15 PLUS 15 `` warns (measured 2026-11-28 on the dev build), because L4 reads only a number written out there.
+  With no definition of the name at all it is an error (`check/unknown-identifier`), not this warning.
+  If the rule does come to an end, write `@ends-because <reason>` on a line of its own above the rule the warning is shown on (the first, in the file, of rules that lead back to each other).
+  That silences this warning only, and L4 shows the reason in an information message instead.
+  A mark above another rule of the loop does not count.
+- **"starts itself again with no time passing"** for a deadline of `WITHIN 0` (or before the start) on the way round.
+  `@ends-because` cannot silence it: give the deadline time.
+- **"starts 2 copies of itself at once"** for a `HENCE` or `LEST` that joins two or more uses of the loop's rules with `RAND` or `ROR`.
+  It is shown on the rule whose `HENCE` or `LEST` starts the copies.
+  `@ends-because` cannot silence it either.
+
+A rule that uses itself only directly, with no `HENCE` or `LEST` that leads back to it (a countdown, a fold over a list), draws none of these, and an `@ends-because` above it changes nothing.
+One that uses itself directly and also has a `HENCE` or `LEST` back to itself is checked, direct uses and all, and can draw "could not check".
+L4 cannot see a loop through a rule kept in a record or passed in as an input: such an obligation draws no warning, and an `@ends-because` above it draws a warning that L4 finds no way back to itself from the rule, though the mark may be right.
+Every mark still gets one information message carrying its reason and saying what it did.
+A file with an error gets none of these warnings or messages.
+
+When "could not check" is about a rule that uses itself directly, the warning names that rule, which need not be the one it is shown on.
+The doubt is then about that direct use, not about a `HENCE` or `LEST`, and the warning says so; a mark answers it as it answers any other "could not check".
 
 ---
 
@@ -481,23 +531,23 @@ One event per line, in the order they happen. There are exactly **two** kinds an
 #TRACE `the payment duty` AT 0 WITH
     PARTY `the Company` DOES `pay the invoice` AT 12
 
--- A clock advance with no act: `WAIT UNTIL` n
+-- A clock advance with no act: WAITUNTIL n
 #TRACE `the payment duty` AT 0 WITH
-    (`WAIT UNTIL` 31)
+    (WAITUNTIL 31)
 
 -- Both kinds in one block, in authored order — the only way to show a LEST
 -- chain expiring on its first rung and then discharging on its second.
 #TRACE `the payment duty` AT 0 WITH
-    (`WAIT UNTIL` 45)
+    (WAITUNTIL 45)
     PARTY `the Company` DOES `pay the unpaid amount with interest` AT 50
 ```
 
-- **`` `WAIT UNTIL` `` is built into the compiler, not a library name.** The probe above has no
+- **`WAITUNTIL` is built into the compiler, not a library name.** The probe above has no
   `IMPORT` line at all and every trace runs. The parentheses are the house form and what the corpus
-  writes; a bare `` `WAIT UNTIL` 31 `` on its own line also parses and gives the same result
+  writes; a bare `WAITUNTIL 31` on its own line also parses and gives the same result
   (probes `g11b`, `g11c`).
 - **The deadline is inclusive.** An act `AT 30` against `WITHIN 30` is timely; it takes
-  ``(`WAIT UNTIL` 31)`` to expire it.
+  `(WAITUNTIL 31)` to expire it.
 - **A rule that takes arguments is applied before `AT`, and more than one argument is fine.**
   ``#TRACE `cl 6 -- confidentiality` `the Contractor` (`disclose` "the world") AT 0 WITH`` runs and
   produces the breach. Parenthesise a constructed argument.
@@ -564,7 +614,7 @@ saleContract MEANS
 -- Result: FULFILLED
 
 #TRACE saleContract AT 0 WITH
-    (`WAIT UNTIL` 4)
+    (WAITUNTIL 4)
 -- Result: DEONTIC BREACHED: BREACH BY Seller
 --         BECAUSE "the goods were not delivered within 3 days"
 ```

@@ -13,6 +13,7 @@ This directory contains the standard libraries for L4, providing common function
 - **datetime.l4** - Points in time with a time zone
 - **timezone.l4** - IANA time zone constants
 - **excel-date.l4** - Excel-compatible date functions
+- **calendar.l4** - Business-day calendars and roll conventions (draft; names ruled 2026-10-24)
 - **currency.l4** - Currency types and operations
 - **holdings.l4** - Financial holdings and ownership structures
 - **actus.l4** - ACTUS financial contract types (with its `actus-*.l4` modules)
@@ -25,8 +26,9 @@ User documentation for each library: `doc/reference/libraries/` (published at <h
 ## How `IMPORT` finds these files (resolution order)
 
 The libraries reach a running binary by two routes: an **embedded copy**
-(a Template Haskell splice in `L4.API.EmbeddedLibraries` compiles this whole
-directory into the binary at build time, so an installed `jl4`/`l4` works with
+(a Template Haskell splice in `L4.API.EmbeddedLibraries` compiles the files it
+names, which `jl4-core-test` checks are every file here, into the binary at
+build time, so an installed `jl4`/`l4` works with
 no checkout on disk) and a **filesystem search**. A bare `IMPORT prelude`
 resolves in this priority order (first hit wins):
 
@@ -47,30 +49,59 @@ a warning naming all of them (symlinks dereferenced) and the one chosen. See
 `specs/as-built/import-resolution.md` for an as-built description of the code, and
 `specs/todo/LIBRARY-RESOLUTION-SHADOW-SPEC.md` for the design analysis.
 
+## Every rule has a sentence
+
+Each rule in these files carries an `@nlg` sentence, so that a call to it reads as prose in `l4 render`, `l4 nlg` and the editor. `LibraryNlgSpec` in `jl4-core/test` fails if a rule has none, if an input has no slot, or if a sentence landed on the wrong name.
+
+When you add a rule, write its sentence on its own line directly above the head:
+
+```l4
+GIVEN date IS A DATE
+GIVETH A BOOLEAN
+@nlg %date% falls on a weekend
+`is weekend` date MEANS ...
+```
+
+- A rule that gives `BOOLEAN` reads as a clause with a subject: `%list% is empty`.
+- Any other rule reads as a noun phrase, usually starting "the": `the last day of the month containing %date%`.
+- A rule with no inputs reads as a noun phrase with no slots: `the ISO alpha-2 code for Canada`.
+- Give every input a slot, once. Write ``%`the amount`%`` for an input whose name has spaces.
+- Say what the rule means, and read the body first: the sentence has to be true of it. Leave out programmer detail such as what happens on bad input, since it would print at every call.
+- Keep words between slots, because a sentence is spliced into others without brackets.
+
 ## Editing these files? Read this first (the staleness gotcha)
 
 The embedded copy is captured at **build** time, when GHC compiles
 `L4.API.EmbeddedLibraries`. For a checkout it reads the checkout's own
-`jl4-core/libraries/`, and GHC re-embeds a library whose content changed — but
-only if Cabal calls GHC at all. Measured 2026-10-13 (GHC 9.10.3, Cabal 3.16):
+`jl4-core/libraries/`. Measured 2026-12-04 (GHC 9.10.3, Cabal 3.16, a build
+that reuses an earlier `dist-newstyle`):
 
-- Editing `jl4-core/libraries/*.l4` and nothing else does **not** re-embed on a
-  plain `cabal build`: it prints `Up to date`, rebuilds nothing, and the binary
-  keeps serving the old stdlib, so your edit "mysteriously" doesn't take
-  effect. `touch`-ing a source file does not help (Cabal compares content).
-- A real change to any `jl4-core/src` file makes Cabal call GHC, and GHC then
-  notices the edited library and re-embeds it.
-- The reliable way to develop stdlib changes is to pin the resolver at your
-  worktree:
+- **An edit to a library is re-embedded by the next `cabal build`**, because
+  `jl4-core.cabal` lists `libraries/*.l4` under `extra-source-files` as well as
+  `data-files`, so Cabal builds `jl4-core` again and GHC re-embeds the changed
+  file (measured with Cabal 3.16, and for WASM with
+  `wasm32-wasi-cabal` 3.14.2; `embeds each library's current text` in
+  `jl4-core-test` fails if it does not). Before that line was added, an edit alone left `cabal build` at
+  `Up to date` and the binary on the old copy (measured 2026-10-13).
+- **A new library file is embedded only once its name is added** to the list
+  in `jl4-core/src/L4/API/EmbeddedLibraries.hs`, in the same commit. Cabal does
+  not notice a new file matching the glob, with or without `-fforce-recomp`, so
+  a listing of the folder would be stale in any build that reuses an earlier
+  `dist-newstyle`: a local incremental build (measured) and, judging by their
+  cache keys rather than by a replayed run, the pull-request checks and the
+  release's WASM build, which restore one from a cache. A name is a
+  source change, which every build sees. A file whose name is missing fails
+  `embeds exactly the library files` in `jl4-core-test`, and a name with no
+  file fails the build.
+- A binary built before the edit, an installed `l4` among them, keeps the copy
+  it was built with. To try stdlib changes without rebuilding, pin the
+  resolver at your worktree:
 
   ```sh
   export JL4_LIBRARY_PATH="$PWD/jl4-core/libraries"
   ```
 
-  which outranks every other source, including the (possibly stale) embed.
-
-- To actually refresh the embed without the pin, make a real content change to
-  a `jl4-core` source file, or clean-rebuild `jl4-core`.
+  which outranks every other source, including the embed.
 
 Note: the local test suites want `JL4_LIBRARY_PATH` set anyway (CI exports
 it), so the pin above is the normal dev configuration.
@@ -124,7 +155,7 @@ L4 distinguishes between **type constructors** and **value constructors** (data 
 
 - **`Date` function** (in `daydate.l4`) - supported little-endian constructor, used throughout existing corpora
 
-  - `Date 15 3 1990` - from day, month, year
+  - `Date 15 3 1990` - from day, month, year; a day past the end of the month, or a month past 12, rolls forward (`Date 29 2 2025` is 1 March 2025)
   - `Date 738000` - from serial number
   - `Date someDate` - identity/normalization
 
@@ -216,12 +247,12 @@ DECIDE modernDate IS YMD 1971 6 28
 
 ## Documentation
 
-Detailed documentation for each library is available in `doc/libraries/`:
+Detailed documentation for each library is available in `doc/reference/`:
 
-- [daydate.md](../../doc/libraries/daydate.md) - Comprehensive date/time documentation
-- [excel-date.md](../../doc/libraries/excel-date.md) - Excel compatibility guide
-- [coercions.md](../../doc/libraries/coercions.md) - Type coercion functions
-- [math.md](../../doc/libraries/math.md) - Mathematical functions reference
+- [daydate.md](../../doc/reference/libraries/daydate.md) - Comprehensive date/time documentation
+- [excel-date.md](../../doc/reference/libraries/excel-date.md) - Excel compatibility guide
+- [coercions.md](../../doc/reference/types/coercions.md) - Type coercion functions
+- [math.md](../../doc/reference/libraries/math.md) - Mathematical functions reference
 
 ## Testing
 

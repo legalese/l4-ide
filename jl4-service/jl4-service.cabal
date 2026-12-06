@@ -69,7 +69,6 @@ library
     Compiler
     ControlPlane
     DataPlane
-    DeonticTrace
     DeploymentLoader
     EvalLimits
     FileBrowser
@@ -86,6 +85,7 @@ library
     OpenApiDoc
     Options
     Schema
+    SearchPattern
     Shared
     Types
     Version
@@ -129,6 +129,8 @@ library
     lsp-types,
     optics,
     optparse-applicative,
+    -- search_text patterns: linear time, so no pattern can stall the server
+    regex-tdfa,
     template-haskell,
     text,
     time,
@@ -161,9 +163,12 @@ test-suite jl4-service-test
     BundleStoreSpec
     CheckStoreSpec
     CodeGenSpec
+    CompileLimitSpec
     CompatibilitySpec
     DecisionQueryCacheKeySpec
     DeploymentIdSpec
+    DisplayNamesAgreeSpec
+    ImportRingSpec
     IntegrationSpec
     LedgerMcpSpec
     LedgerRoutesSpec
@@ -174,10 +179,12 @@ test-suite jl4-service-test
     QueryPlanSpec
     SchemaSpec
     SanitizationSpec
+    SearchPatternSpec
     StdlibResolutionSpec
     TestData
     TestStoreDir
     UnresolvedImportSpec
+    WebMcpParitySpec
 
   hs-source-dirs:
     test
@@ -207,6 +214,7 @@ test-suite jl4-service-test
     jl4-service,
     lsp-types,
     optparse-applicative,
+    process,
     QuickCheck,
     quickcheck-instances,
     servant >=0.20.2 && <0.21,

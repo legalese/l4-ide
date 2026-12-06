@@ -49,8 +49,8 @@ import L4.API.VirtualFS (vfsFromList, checkWithImports)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Evaluate.Ledger
   ( Ledger
-  , LedgerEvent (..)
-  , LedgerStore (..)
+  , LedgerEvent' (..)
+  , LedgerStore' (..)
   , Provenance (..)
   )
 import L4.Evaluate.ValueLazy (NF (..), Value (..))
@@ -203,7 +203,7 @@ d5Src = Text.unlines
   , ""
   , "#TRACE d5Chain AT 0 WITH"
   , "  PARTY Alice DOES deliver AT 2"
-  , "  (`WAIT UNTIL` 100)"
+  , "  (WAITUNTIL 100)"
   ]
 
 spec :: Spec

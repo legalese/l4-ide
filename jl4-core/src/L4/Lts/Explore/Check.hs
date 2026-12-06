@@ -119,7 +119,7 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Optics
 
 import L4.Annotation (emptyAnno)
-import L4.Evaluate.Ledger (LedgerEvent (..), LedgerStore (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..))
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy
   ( EntityInfo
@@ -131,11 +131,13 @@ import L4.EvaluateLazy
   )
 import L4.EvaluateLazy.Machine (pattern ValBool)
 import L4.Lts.Explore
-import L4.Lts.WhatIf (Position (..), Rig (..), reifyRef, reifyValue)
+import L4.Lts.WhatIf (Position (..), Rig (..), namesIn, reifyRef, reifyValue)
 import L4.Print (prettyLayout)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
 import L4.Utils.Ratio (prettyRatio)
+import L4.Instant (isDatedStart, serialToUTCTime)
+import qualified Data.Time as Time
 
 ----------------------------------------------------------------------------
 -- What is asked
@@ -316,20 +318,21 @@ decisionOf info modules u n = do
     writes = [ cell | Record _ _ cell _ _ _ <- everyExpr ]
     written = Set.fromList [ s | Lit _ (StringLit _ s) <- writes ]
     writesKnown = all (\ case Lit _ (StringLit _ _) -> True; _ -> False) writes
-    -- the rules of every module that read a ledger, directly or by naming
-    -- one that does (as 'readSitesOf' finds them for one module)
+    -- the rules of every module, the file's and those it imports, that read
+    -- a ledger, directly or by naming one that does, however it is spelt
+    -- ('namesIn', every name at every node, as 'readSitesOf' follows them).
+    -- On unstable only variables and positional calls were followed, so a
+    -- property that called its reader with WITH or as a genitive was not
+    -- refused, and was evaluated outside a run, where the RECALL reads
+    -- nothing: `--always` said it held in every state (measured 2026-11-25,
+    -- explore-property-readers/).
     topDecides =
-      [ (getUnique name, body)
+      [ (getUnique name, body, Set.fromList (map getUnique (namesIn body)))
       | MkModule _ _ section <- modules
       , MkDecide _ _ (MkAppForm _ name _ _) body <- decidesOf section ]
-    readers = fixpoint (Set.fromList [ u' | (u', body) <- topDecides, not (null [ () | ReadCell {} <- subExprsIn body ]) ])
-    refsOf body = Set.fromList (concat [ heads e | e <- subExprsIn body ])
-    heads = \ case
-      Var _ r   -> [getUnique r]
-      App _ r _ -> [getUnique r]
-      _         -> []
+    readers = fixpoint (Set.fromList [ u' | (u', body, _) <- topDecides, not (null [ () | ReadCell {} <- subExprsIn body ]) ])
     fixpoint s =
-      let s' = s <> Set.fromList [ u' | (u', body) <- topDecides, not (Set.disjoint (refsOf body) s) ]
+      let s' = s <> Set.fromList [ u' | (u', _, refs) <- topDecides, not (Set.disjoint refs s) ]
       in if s' == s then s else fixpoint s'
 
 exprsIn :: Module Resolved -> [Expr Resolved]
@@ -613,7 +616,7 @@ incompleteText cv = Text.intercalate "; " $ filter (not . Text.null)
   ]
   where
     stopText = \ case
-      StopDepth b n  -> count n "state" <> " at the depth bound " <> textShow b
+      StopDepth b n  -> count n "state" <> " with a visit at the depth bound " <> textShow b
       StopStates b n -> count n "new state" <> " past the state bound " <> textShow b
 
 ----------------------------------------------------------------------------
@@ -623,14 +626,42 @@ incompleteText cv = Text.intercalate "; " $ filter (not . Text.null)
 -- | The path as runnable source: a @#TRACE@ of the start with the path's
 -- events, preceded by a comment saying what it shows. Pasted into the file
 -- explored, @l4 run@ replays it (§5.4).
+--
+-- A dated trace (Time Units U4) is explored on day serials, so its path's
+-- stamps are serials, which its own start refuses. Pasted back, each stamp
+-- is written as the DATE it stands for, @DATE_FROM_DMY d m y@, a builtin, so
+-- the trace needs no import and checks as a dated trace (decided by Claude
+-- 2026-12-03, pending Meng's review). A stamp with a time of day cannot be a
+-- DATE; a path with one is written on the number scale instead, from the
+-- start's serial, which replays the same run.
 traceText :: Start -> Text -> [Expr Resolved] -> Text
 traceText start comment events = Text.unlines $
   [ "-- " <> comment
-  , "#TRACE " <> operand start.stContract <> " AT " <> operand start.stAt <> " WITH" ]
-  <> [ "    " <> eventText e | e <- events ]
+  , "#TRACE " <> operand start.stContract <> " AT " <> operand at <> " WITH" ]
+  <> [ "    " <> eventText e | e <- events' ]
   where
+    (at, events') = case start.stClock of
+      Just clock | isDatedStart start.stAt ->
+        if all wholeDay (mapMaybe stampOf events)
+          then (start.stAt, map (onStamp asDate) events)
+          else (Lit emptyAnno (NumericLit emptyAnno clock), events)
+      _ -> (start.stAt, events)
+    wholeDay r = r == fromInteger (floor r)
+    stampOf = \ case
+      Event _ (MkEvent _ _ _ (Lit _ (NumericLit _ r)) _) -> Just r
+      App _ f [Lit _ (NumericLit _ r)] | getUnique f == TypeCheck.waitUntilUnique -> Just r
+      _ -> Nothing
+    onStamp g = \ case
+      Event a (MkEvent b p act (Lit _ (NumericLit _ r)) atFirst) -> Event a (MkEvent b p act (g r) atFirst)
+      App a f [Lit _ (NumericLit _ r)] | getUnique f == TypeCheck.waitUntilUnique -> App a f [g r]
+      e -> e
+    asDate r =
+      let (y, m, d) = Time.toGregorian (Time.utctDay (serialToUTCTime r))
+          num :: Integer -> Expr Resolved
+          num = Lit emptyAnno . NumericLit emptyAnno . fromInteger
+      in App emptyAnno TypeCheck.dateFromDMYRef [num (toInteger d), num (toInteger m), num y]
     -- an event of a party is written as it prints; any other event (the
-    -- tick, a `WAIT UNTIL`) in brackets, as an authored trace writes it
+    -- tick, a WAITUNTIL) in brackets, as an authored trace writes it
     eventText e = case e of
       Event {} -> oneLine (prettyLayout e)
       _        -> "(" <> oneLine (prettyLayout e) <> ")"

@@ -91,7 +91,7 @@ exercisable on any case; the Part's rule is exercised as [entry 11.9](11-when-th
 
 > `s 28(1) — "Upon the grant of any probate or letters of administration, the grantee shall take an oath in the prescribed form, faithfully to administer the estate and to account for the same."`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2715`
+> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2716`
 
 **It is doing** naming a role that each case fills differently. The Part opens by naming "the
 grantee" and then talks about him for twenty sections without introducing him again — the role is
@@ -193,14 +193,14 @@ renamed role breaks that for no gain.
 
 > `s 6(6) — "For the purposes of this section, "trust corporation" means the Public Trustee or a corporation licensed as a trust company under the Trust Companies Act 2005."`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:222`
+> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:223`
 
 and then, twenty-two sections later, uses "a trust company" unqualified for a class that is **not**
-the same (`:2715`).
+the same (`:2716`).
 
 **It is doing** confining a definition to one section by its own opening words. The corpus records
 having got this wrong and undone it: "An earlier draft called s 6(6) here and said only that the
-class was s 6(6)'s under another name" (`:2728-2729`).
+class was s 6(6)'s under another name" (`:2729-2730`).
 
 **Write** one definition per section, under that section's own `§` heading — **and keep the source's
 own word**. A `§` heading scopes an ordinary definition exactly as it scopes a section `GIVEN`; the
@@ -429,10 +429,13 @@ line is a check error reporting `` `the closing date` `` and `` `the offer date`
 Name every input, as above. **Not** a `TYPICALLY` default to make one reading win: a
 `TYPICALLY` value must be a literal, and `` `the staff reading` `` is a defined name of record type,
 so the typechecker rejects it — _"The TYPICALLY value for `the reading` must be a literal: a number,
-a string, or a nullary constructor such as TRUE, FALSE or NOTHING."_ A constructor of your own
+a string, or a nullary constructor such as TRUE, FALSE or NOTHING. If the usual value needs an
+expression, consider locating this sort of logic inside a decision function's OTHERWISE branch:
+declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with CONSIDER … WHEN JUST v THEN v
+OTHERWISE <the expression>."_ A constructor of your own
 `ONE OF` type is a literal and is accepted, so a reading modelled as a bare enum could carry one —
-and it would still not decide anything, because `TYPICALLY` is metadata in this release and the
-input stays required either way. **Not**, above all, silently picking a reading and presenting it as the text.
+and a `WITH` call that left the input out would then take that reading without anyone having
+chosen it, which is the next **Not**. **Not**, above all, silently picking a reading and presenting it as the text.
 
 **See** [entry 1.4](#e1-4) (the confinement), and [drafting-patterns.md](../drafting-patterns.md), "Provenance —
 pin every inert string".
@@ -660,7 +663,7 @@ DECLARE IntermediaryProfile HAS
 @ref 17 CFR 227.300(c)(2)
 GIVEN intermediary IS AN IntermediaryProfile
 GIVETH A BOOLEAN
-DECIDE `the intermediary is a funding portal` intermediary IF
+DECIDE `the intermediary is a funding portal` IF
         intermediary's `a broker acting as an intermediary in a section 4(a)(6) transaction`
     AND NOT "(i)"   ... intermediary's `offers investment advice or recommendations`
     AND NOT "(ii)"  ... intermediary's `solicits purchases, sales or offers to buy the securities displayed on its platform`
@@ -758,7 +761,7 @@ DECIDE `section 3 — a “child” within the meaning of this Act` IF
 @ref Probate and Administration Act 1934 s 18(4)(a); Intestate Succession Act 1967 s 3
 GIVEN c IS A Child
 GIVETH A BOOLEAN
-`a “child” within the meaning of section 3 of the Intestate Succession Act 1967` c MEANS
+`a “child” within the meaning of section 3 of the Intestate Succession Act 1967` MEANS
         c's `a legitimate child of the person whose child he is`
     OR  c's `adopted by that person by virtue of an order of court`
 
@@ -778,8 +781,8 @@ _(Checked on the release binary, exit 0, no errors, with an `#ASSERT` over the c
 satisfied. The adoption field's name is shortened here; the corpus carries the whole phrase,
 including the three jurisdictions, for the reason its own note gives.)_ The three rule names are the
 corpus's own:
-`jl4/examples/canon/sg/succession/cleanroom/intestate-succession-act.l4:194`,
-`probate-administration-act.l4:417`, and the cross-check at `family-cases.l4:1016-1019`, whose
+`jl4/examples/canon/sg/succession/cleanroom/intestate-succession-act.l4:195`,
+`probate-administration-act.l4:418`, and the cross-check at `family-cases.l4:1017-1020`, whose
 comment says why it exists — "there are two texts of one definition. What a composition can do is
 assert that they still say the same thing, in one expression that fails if either is edited alone".
 
@@ -863,7 +866,7 @@ GIVETH A LIST OF `Scheduled item`
 @ref Civil Law Act 1909 s 36(1)(a)
 GIVEN p IS A Proceeding
 GIVETH A BOOLEAN
-`s 36(1)(a) — a legal proceeding or action specified in the Schedule` p MEANS
+`s 36(1)(a) — a legal proceeding or action specified in the Schedule` MEANS
     any `the item is this proceeding` `the Schedule`
     WHERE
         `the item is this proceeding` i MEANS i's `the proceeding` EQUALS p
@@ -975,7 +978,7 @@ find it: a `#EVAL` or `#ASSERT` on every defined term you actually use, not a cl
 redefines one of its words for itself. Section 2 of the Probate and Administration Act 1934 carries
 "the three definitions" for the Act (`jl4/examples/canon/sg/succession/cleanroom/family-domain.l4:1497`),
 while s 6(6) confines a definition of "trust corporation" to s 6 alone
-(`probate-administration-act.l4:222`; entry [1.4](#e1-4)).
+(`probate-administration-act.l4:223`; entry [1.4](#e1-4)).
 
 **It is doing** exactly what its opening words say, and those words are the whole instruction:
 "In this Act" is the instrument, "In this Part" is the Part, "For the purposes of this section" is
@@ -1074,7 +1077,7 @@ then the directives that use them:
 -- The operative test carries its own rule GIVEN, so a directive can exercise it.
 GIVEN m IS A `Month of the engagement`
 GIVETH A NUMBER
-`the fee for the month` m MEANS
+`the fee for the month` MEANS
     IF   m's `hours worked` AT MOST 40
     THEN m's `hours worked` TIMES 120
     ELSE (40 TIMES 120) PLUS ((m's `hours worked` MINUS 40) TIMES 150)

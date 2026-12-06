@@ -10,57 +10,325 @@
 -- against small wording changes; this suite checks *structure* instead.
 module Main where
 
-import Control.Exception (finally)
-import Control.Monad (forM_, unless, when)
-import Data.Char (isDigit, isSpace)
-import Data.List (dropWhileEnd, isInfixOf, isPrefixOf, isSuffixOf, nub, sort, tails)
+import Control.Applicative ((<|>))
+import Control.Concurrent (forkIO)
+import Control.Exception (IOException, finally, try)
+import Control.Monad (forM, forM_, unless, void, when)
+import qualified Data.Char as Char
+import Data.Char (isAlpha, isDigit, isSpace, toLower)
+import Data.List (dropWhileEnd, isInfixOf, isPrefixOf, isSuffixOf, nub, sort, stripPrefix, tails)
 import qualified Data.ByteString as BS
+import qualified Data.ByteString.Char8 as BS8
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
+import qualified Data.Aeson as Aeson
 import Data.Aeson (Value(..), eitherDecode, toJSON)
-import Data.Foldable (toList)
+import Data.Foldable (toList, traverse_)
+import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
+import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Aeson.Key as Key
 import System.Directory
   ( canonicalizePath
+  , copyFile
   , createDirectoryIfMissing
+  , createFileLink
   , doesFileExist
   , emptyPermissions
   , findExecutable
+  , getTemporaryDirectory
   , makeAbsolute
+  , removePathForcibly
   , setOwnerReadable
   , setOwnerSearchable
   , setOwnerWritable
   , setPermissions
   )
-import System.Environment (lookupEnv)
+import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode(..), exitFailure)
-import System.FilePath ((</>), isAbsolute, normalise, takeFileName)
-import System.IO (hClose, hPutStr, hSetBinaryMode)
+import System.FilePath ((</>), isAbsolute, normalise, takeDirectory, takeFileName)
+import qualified System.Info as Info
+import System.IO (Handle, hClose, hFlush, hPutStr, hSetBinaryMode)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Process
-  ( CreateProcess(cwd, std_err, std_in, std_out)
+  ( CreateProcess(..)
   , StdStream(..)
   , createProcess
   , proc
   , readCreateProcessWithExitCode
+  , terminateProcess
   , waitForProcess
   )
+import System.Timeout (timeout)
 import Test.Hspec
+import qualified Network.HTTP.Types as HTTP
+import qualified Network.Wai as Wai
+import Network.Wai.Handler.Warp (testWithApplication)
+import qualified Language.LSP.Protocol.Types as LSP
+-- for 'replSession' and the tests of the REPL after a file changes on disk
+import System.Directory (removeFile, renameFile)
+import System.IO (IOMode (..), withFile)
+import System.Process (withCreateProcess)
 
 import CliTest.Common
 import qualified CliTest.Blawx as Blawx
 import qualified CliTest.BuildIdentity as BuildIdentity
 import qualified CliTest.BuildVersion as BuildVersion
 import qualified CliTest.Catala as Catala
+import qualified CliTest.Coverage as Coverage
+import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.DmnBpmn as DmnBpmn
 import qualified CliTest.Ledger as Ledger
+import qualified CliTest.Lint as Lint
 import qualified CliTest.Explore as Explore
+import qualified CliTest.RunImported as RunImported
+import qualified CliTest.Budgets as Budgets
+import qualified CliTest.Deploy as Deploy
+import qualified CliTest.JsonDecode as JsonDecode
+import qualified CliTest.SiblingReads as SiblingReads
+import qualified CliTest.WithOverride as WithOverride
+import qualified CliTest.Extensions as Extensions
 import qualified CliTest.Docassemble as Docassemble
 import qualified CliTest.OpenFisca as OpenFisca
 import qualified CliTest.Prove as Prove
 import qualified CliTest.Yscript as Yscript
+
+----------------------------------------------------------------------------
+-- Helpers carried from main (sync of 2026-11-22)
+----------------------------------------------------------------------------
+
+-- | Assert the CLI exited with status 1, which is what a failed check or run
+-- gives on every platform.
+expectExit1 :: FilePath -> [String] -> IO ()
+expectExit1 bin args = do
+  Output code _ _ <- runL4 bin args
+  code `shouldBe` ExitFailure 1
+
+-- | Assert a command run with @--json@ reports @ok: false@ and says why: the
+-- envelope must carry at least one diagnostic.
+expectJsonNotOk :: FilePath -> [String] -> IO ()
+expectJsonNotOk bin args = do
+  env <- jsonEnvelope bin (args ++ ["--json"])
+  objField env "ok" `shouldBe` Just (Bool False)
+  case objField env "diagnostics" of
+    Just (Array ds) -> length ds `shouldSatisfy` (> 0)
+    other -> expectationFailure ("Expected a diagnostics array, got " ++ show other)
+
+-- | The text of the @Evaluation[n]@ block in the output of @l4 run@: from its
+-- header up to the next block's header, or to the end. Empty when there is no
+-- such block. Written against text whose carriage returns are already gone.
+evalBlockIn :: Int -> String -> T.Text
+evalBlockIn n out =
+  let marker = T.pack ("Evaluation[" <> show n <> "]")
+      (_, fromHere) = T.breakOn marker (T.pack out)
+  in fst (T.breakOn "Evaluation[" (T.drop (T.length marker) fromHere))
+
+-- | The @n@th @Evaluation[n]@ block of what @l4 run@ printed, with any @\r@
+-- dropped, so that a result can be matched as @Result:\n  42\n@.
+resultIn :: Int -> Output -> T.Text
+resultIn n o = evalBlockIn n (filter (/= '\r') o.outStdout)
+
+-- | The result of the @n@th evaluation, from @Result:@ to @Trace:@, without
+-- its @Notes:@: what two runs of the same rules in different files can be
+-- compared on, since the header names the file and the range, and so does a
+-- note (@dl took its default 5 (declared at joined.l4:20:36-37)@). Two
+-- runs do not even have the same notes: a default that a section @GIVEN@ gives
+-- an IMPORTED rule has no note when the importer reads it (the limit the
+-- reference page for @TYPICALLY@ states).
+resultBodyIn :: Int -> Output -> T.Text
+resultBodyIn n o =
+  let body = fst (T.breakOn "Trace:" (snd (T.breakOn "Result:" (resultIn n o))))
+      dropNotes ls = case break (== "Notes:") ls of
+        (pre, []) -> pre
+        -- the notes are the indented lines under the header; the next section
+        -- (a ledger, whose header is not indented) is kept
+        (pre, _ : rest) -> pre <> dropWhile (\ l -> T.null l || "  " `T.isPrefixOf` l) rest
+  in T.unlines (dropNotes (T.lines body))
+
+-- | The diagnostic that @l4 run@ printed on standard error against a range
+-- starting at column 1 of the given line: from its @Range:@ row to the next
+-- @File:@ row. Empty when none starts there.
+diagnosticAtLine :: Int -> String -> T.Text
+diagnosticAtLine line err =
+  fst $ T.breakOn "File:" $ T.drop 1 $
+    snd $ T.breakOn (T.pack ("Range:    " <> show line <> ":1-")) (T.pack err)
+
+-- | @l4 run FILE@ on a three-directive file whose middle directive, on the given
+-- line, cannot be evaluated: the run fails, and the other two directives still
+-- print their results (2 and 4). The middle one's message is in its own
+-- @Evaluation[2]@ block and is also printed on standard error against its line,
+-- as an error.
+expectMiddleLostInText :: FilePath -> FilePath -> Int -> [String] -> IO ()
+expectMiddleLostInText bin fixture midLine messages = do
+  Output code sout0 serr0 <- runL4 bin ["run", fixture]
+  let sout = filter (/= '\r') sout0
+      serr = filter (/= '\r') serr0
+  code `shouldBe` ExitFailure 1
+  evalBlockIn 1 sout `shouldSatisfy` T.isInfixOf "Result:\n  2\n"
+  evalBlockIn 3 sout `shouldSatisfy` T.isInfixOf "Result:\n  4\n"
+  forM_ messages \m -> do
+    evalBlockIn 2 sout `shouldSatisfy` T.isInfixOf (T.pack m)
+    diagnosticAtLine midLine serr `shouldSatisfy` T.isInfixOf "DiagnosticSeverity_Error"
+    diagnosticAtLine midLine serr `shouldSatisfy` T.isInfixOf (T.pack m)
+
+-- | The same file with @--json@: @ok@ is false, there are three results, and the
+-- two outer ones are 2 and 4. The middle one carries the message, as its @value@
+-- or, for an @#ASSERT@, its @error@.
+expectMiddleLostInJson :: FilePath -> FilePath -> [String] -> IO ()
+expectMiddleLostInJson bin fixture messages = do
+  expectExit1 bin ["run", "--json", fixture]
+  env <- jsonEnvelope bin ["run", "--json", fixture]
+  objField env "ok" `shouldBe` Just (Bool False)
+  case [ r | Array rs <- maybe [] pure (objField env "results"), r <- toList rs ] of
+    [first, middle, final] -> do
+      objField first "value" `shouldBe` Just (String "2")
+      objField final "value" `shouldBe` Just (String "4")
+      let said = T.concat [ s | k <- ["value", "error"], Just (String s) <- [objField middle k] ]
+      forM_ messages \m -> said `shouldSatisfy` T.isInfixOf (T.pack m)
+    other -> expectationFailure ("Expected three results, got " ++ show (length other))
+
+-- | Rules for the query planners, one of which reads a helper it imports.
+queryPlanDeclineDir :: FilePath
+queryPlanDeclineDir = fixtureDir </> "refuse-queryplan"
+
+-- | doc/test-docs.sh's check of what @l4 run@ printed, relative to @jl4/@.
+checkRunOutputScript :: FilePath
+checkRunOutputScript = "../doc/check-l4-run-output.sh"
+
+-- | Find the @jl4-lsp@ binary: @JL4_LSP_BIN@, else the one Cabal built for this
+-- test suite (@build-tool-depends@ makes sure it is built).
+locateLspBinary :: IO (Maybe FilePath)
+locateLspBinary = do
+  fromEnv <- lookupEnv "JL4_LSP_BIN"
+  case fromEnv of
+    Just p -> do
+      ok <- doesFileExist p
+      if ok then Just <$> makeAbsolute p else pure Nothing
+    Nothing -> do
+      (code, out, _err) <- readCreateProcessWithExitCode (proc "cabal" ["list-bin", "exe:jl4-lsp"]) ""
+      let path = reverse (dropWhile Char.isSpace (reverse (dropWhile Char.isSpace out)))
+      ok <- if code == ExitSuccess then doesFileExist path else pure False
+      if ok then Just <$> makeAbsolute path else pure Nothing
+
+-- | Find the @jl4-repl@ binary: @L4_REPL_BIN@, else the one Cabal built for
+-- this test suite.
+locateReplBinary :: IO (Maybe FilePath)
+locateReplBinary = do
+  fromEnv <- lookupEnv "L4_REPL_BIN"
+  case fromEnv of
+    Just p -> do
+      ok <- doesFileExist p
+      pure (if ok then Just p else Nothing)
+    Nothing -> do
+      (code, out, _) <- readCreateProcessWithExitCode (proc "cabal" ["list-bin", "exe:jl4-repl"]) ""
+      let path = takeWhile (`notElem` ("\r\n" :: String)) out
+      ok <- doesFileExist path
+      pure (if code == ExitSuccess && ok then Just path else Nothing)
+
+-- | The REPL's reply to each query, with the file loaded, run in @work@
+-- because the REPL keeps a history file in the directory it is in.
+replRepliesFor :: FilePath -> FilePath -> FilePath -> [String] -> IO [T.Text]
+replRepliesFor work repl file queries = snd <$> replSessionFor work repl file queries
+
+-- | The same, with what the REPL printed before its first prompt: its banner,
+-- and what it said on loading the file.
+replSessionFor :: FilePath -> FilePath -> FilePath -> [String] -> IO (T.Text, [T.Text])
+replSessionFor work repl file queries = do
+  absFile <- makeAbsolute file
+  (Just hin, Just hout, Just herr, ph) <- createProcess (proc repl [absFile])
+    { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe, cwd = Just work }
+  hPutStr hin (unlines (queries <> [":quit"]))
+  hClose hin
+  hSetBinaryMode hout True
+  hSetBinaryMode herr True
+  soutBytes <- BS.hGetContents hout
+  _ <- BS.hGetContents herr
+  _ <- waitForProcess ph
+  let out = T.pack (filter (/= '\r') (T.unpack (TE.decodeUtf8Lenient soutBytes)))
+      (loaded, prompts) = T.breakOn "jl4> " out
+  pure (T.strip loaded, map T.strip (take (length queries) (drop 1 (T.splitOn "jl4> " prompts))))
+
+-- | Start @jl4-lsp@, initialize it and open the file in it, then hand the
+-- action the file's URI, a way to send a notification, and a way to send a
+-- request and wait for its answer, which is 'Nothing' if none came within two
+-- minutes. A request from the server in the meantime is answered with @null@.
+withOpenDocument :: FilePath -> FilePath -> (T.Text -> (T.Text -> Value -> IO ()) -> (T.Text -> Value -> IO (Maybe Value)) -> IO a) -> IO a
+withOpenDocument lsp file act = do
+  absFile <- makeAbsolute file
+  source <- TE.decodeUtf8 <$> BS.readFile absFile
+  let uri = LSP.getUri (LSP.filePathToUri absFile)
+  (Just hin, Just hout, Just herr, ph) <-
+    createProcess (proc lsp []) {std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
+  mapM_ (`hSetBinaryMode` True) [hin, hout, herr]
+  _ <- forkIO (void (BS.hGetContents herr))
+  nextId <- newIORef (1 :: Int)
+  let send v = do
+        let body = BSL8.toStrict (Aeson.encode v)
+        BS.hPut hin (BS8.pack ("Content-Length: " ++ show (BS.length body) ++ "\r\n\r\n") <> body)
+        hFlush hin
+      notify :: T.Text -> Value -> IO ()
+      notify method params =
+        send (Aeson.object ["jsonrpc" Aeson..= ("2.0" :: T.Text), "method" Aeson..= method, "params" Aeson..= params])
+      request :: T.Text -> Value -> IO (Maybe Value)
+      request method params = do
+        n <- atomicModifyIORef' nextId (\k -> (k + 1, k))
+        send (Aeson.object ["jsonrpc" Aeson..= ("2.0" :: T.Text), "id" Aeson..= n, "method" Aeson..= method, "params" Aeson..= params])
+        let await = readLspMessage hout >>= \case
+              Nothing -> pure Nothing
+              Just msg -> case Aeson.decodeStrict msg of
+                Just v
+                  | Just _ <- v `objField` "method", Just rid <- v `objField` "id" -> do
+                      send (Aeson.object ["jsonrpc" Aeson..= ("2.0" :: T.Text), "id" Aeson..= rid, "result" Aeson..= Null])
+                      await
+                  | Just rid <- v `objField` "id", rid == toJSON n -> pure (Just v)
+                _ -> await
+        fromMaybe Nothing <$> timeout 120000000 await
+      stop = do
+        terminateProcess ph
+        void (waitForProcess ph)
+        void (try (hClose hin) :: IO (Either IOException ()))
+  flip finally stop $ do
+    _ <- request "initialize" (Aeson.object ["processId" Aeson..= Null, "rootUri" Aeson..= Null, "capabilities" Aeson..= Aeson.object []])
+    notify "initialized" (Aeson.object [])
+    notify "textDocument/didOpen" (Aeson.object
+      [ "textDocument" Aeson..= Aeson.object
+          [ "uri" Aeson..= uri, "languageId" Aeson..= ("l4" :: T.Text), "version" Aeson..= (1 :: Int), "text" Aeson..= source ]
+      ])
+    act uri notify request
+
+-- | One @Content-Length@-framed LSP message from a handle, or 'Nothing' at end
+-- of input.
+readLspMessage :: Handle -> IO (Maybe BS.ByteString)
+readLspMessage h = go BS.empty
+  where
+    go acc
+      | "\r\n\r\n" `BS.isSuffixOf` acc = body acc
+      | otherwise = do
+          c <- BS.hGet h 1
+          if BS.null c then pure Nothing else go (acc <> c)
+    body header =
+      case [ BS8.readInt (BS8.dropWhile Char.isSpace (BS.drop 1 (BS8.dropWhile (/= ':') l)))
+           | l <- BS8.lines header, "content-length" `BS.isPrefixOf` BS8.map toLowerAscii l ] of
+        Just (n, _) : _ -> Just <$> BS.hGet h n
+        _ -> pure Nothing
+    toLowerAscii c = if c >= 'A' && c <= 'Z' then toEnum (fromEnum c + 32) else c
+
+bilingualFramesRegionFixture :: FilePath
+bilingualFramesRegionFixture = fixtureDir </> "bilingual-frames-region.l4"
+
+langTagCaseFixture :: FilePath
+langTagCaseFixture = fixtureDir </> "lang-tag-case.l4"
+
+traceOverflowFixture, traceLoopFixture :: FilePath
+traceOverflowFixture = fixtureDir </> "trace-overflow.l4"
+traceLoopFixture     = fixtureDir </> "trace-loop.l4"
+
+nlgPromissorySource, nlgPromissoryGolden, nlgShowcaseSource, nlgShowcaseGolden :: FilePath
+nlgPromissorySource = "examples/legal/promissory-note.l4"
+nlgPromissoryGolden = "examples/legal/tests/promissory-note.nlg.golden"
+nlgShowcaseSource   = "examples/legal/directive-showcase.l4"
+nlgShowcaseGolden   = "examples/legal/tests/directive-showcase.nlg.golden"
 
 ----------------------------------------------------------------------------
 -- Fixtures
@@ -125,6 +393,29 @@ earlyActFixture = fixtureDir </> "early-act.l4"
 -- | Two multi-clause groups, for how @l4 render@ and a trace name their parts.
 multiClauseRenderFixture :: FilePath
 multiClauseRenderFixture = fixtureDir </> "multi-clause-render.l4"
+
+-- | Calls and constructions that leave out a @TYPICALLY@ default, each beside
+-- a twin that writes the value, for how @l4 render@ marks a value the checker
+-- added in a field list and a table cell. The second is a default taken at the
+-- root of a section @GIVEN@, which @l4 nlg@ does not mark.
+renderDefaultMarkFixture, renderDefaultMarkRootFixture :: FilePath
+renderDefaultMarkFixture     = fixtureDir </> "render-default-mark.l4"
+renderDefaultMarkRootFixture = fixtureDir </> "render-default-mark-root.l4"
+
+-- | A record declared under a section heading and decoded by the rules
+-- (@JSONDECODE@): how the entry in @presumed@ names it. The first three are in
+-- one file; the last two are an IMPORTED record, which the entry names bare.
+batchTyDecodeSpelling, batchTyDecodeTwoSections, batchTyDecodeHeading, batchTyDecodeImport, batchTyDecodeJson :: FilePath
+batchTyDecodeSpelling    = fixtureDir </> "batch-typically-decode-spelling.l4"
+batchTyDecodeTwoSections = fixtureDir </> "batch-typically-decode-two-sections.l4"
+batchTyDecodeHeading     = fixtureDir </> "batch-typically-decode-heading.l4"
+batchTyDecodeImport      = fixtureDir </> "batch-typically-decode-import.l4"
+batchTyDecodeJson        = fixtureDir </> "batch-typically-decode.json"
+
+-- | @T WITHAL@ on a record with no fields, as a rule's whole body, as an
+-- argument and as the value of a field: how @l4 render@ and @l4 nlg@ read it.
+renderEmptyRecordFixture :: FilePath
+renderEmptyRecordFixture = fixtureDir </> "render-empty-record.l4"
 
 -- | Typechecks cleanly; every @#ASSERT@ in it RAISES instead of deciding.
 assertRaisesFixture :: FilePath
@@ -216,6 +507,42 @@ batchMaybeFixture = fixtureDir </> "batch-maybe.l4"
 batchMaybeBadJson = fixtureDir </> "batch-maybe-bad.json"
 batchMaybeTextJson = fixtureDir </> "batch-maybe-text.json"
 
+-- | A type whose only constructor is named like it, as an input.
+batchRecordLikeFixture, batchRecordLikeJson :: FilePath
+batchRecordLikeFixture = fixtureDir </> "batch-record-like.l4"
+batchRecordLikeJson = fixtureDir </> "batch-record-like.json"
+
+-- | A type whose only constructor is named like it and carries no fields.
+batchUnitFixture, batchUnitJson :: FilePath
+batchUnitFixture = fixtureDir </> "batch-unit.l4"
+batchUnitJson = fixtureDir </> "batch-unit.json"
+
+-- | Types that take a type, as inputs.
+batchTypeParamsFixture, batchTypeParamsJson :: FilePath
+batchTypeParamsFixture = fixtureDir </> "batch-type-params.l4"
+batchTypeParamsJson = fixtureDir </> "batch-type-params.json"
+
+batchEnumerationFixture, batchEnumerationJson :: FilePath
+batchEnumerationFixture = fixtureDir </> "batch-enumeration.l4"
+batchEnumerationJson = fixtureDir </> "batch-enumeration.json"
+
+-- | A constructor that carries data, as a result, and that result sent back.
+batchTaggedResultFixture, batchTaggedResultJson, batchTaggedResultBackJson :: FilePath
+batchTaggedResultFixture = fixtureDir </> "batch-tagged-result.l4"
+batchTaggedResultJson = fixtureDir </> "batch-tagged-result.json"
+batchTaggedResultBackJson = fixtureDir </> "batch-tagged-result-back.json"
+
+-- | A constructor that carries data, as an input.
+batchTaggedFixture, batchTaggedJson :: FilePath
+batchTaggedFixture = fixtureDir </> "batch-tagged.l4"
+batchTaggedJson = fixtureDir </> "batch-tagged.json"
+
+-- | An EITHER input, as the input itself and as a record's field.
+batchEitherFixture, batchEitherJson, batchEitherBoxedJson :: FilePath
+batchEitherFixture = fixtureDir </> "batch-either.l4"
+batchEitherJson = fixtureDir </> "batch-either.json"
+batchEitherBoxedJson = fixtureDir </> "batch-either-boxed.json"
+
 -- | A CSV with columns no input declares, run against 'batchEligFixture'.
 batchUndeclaredColumnCsv :: FilePath
 batchUndeclaredColumnCsv = fixtureDir </> "batch-undeclared-column.csv"
@@ -272,6 +599,33 @@ batchCsvQuoteClosesAtEof = fixtureDir </> "batch-csv-quote-closes-at-eof.csv"
 batchChoiceFixture, batchChoiceJson :: FilePath
 batchChoiceFixture = fixtureDir </> "batch-choice-input.l4"
 batchChoiceJson    = fixtureDir </> "batch-choice-input.json"
+
+batchDatetimeFixture, batchDatetimeIso, batchDatetimeMore, batchDatetimeService, batchDatetimeYear99 :: FilePath
+batchDatetimeFixture = fixtureDir </> "batch-datetime-result.l4"
+batchDatetimeIso     = fixtureDir </> "batch-datetime-iso.json"
+batchDatetimeMore    = fixtureDir </> "batch-datetime-more.json"
+batchDatetimeService = fixtureDir </> "batch-datetime-service.json"
+batchDatetimeYear99  = fixtureDir </> "batch-datetime-year99.json"
+
+batchDateWithTimeFixture, batchDateWithTimeJson :: FilePath
+batchDateWithTimeFixture = fixtureDir </> "batch-date-with-time.l4"
+batchDateWithTimeJson    = fixtureDir </> "batch-date-with-time.json"
+
+batchTimeWithZoneFixture, batchTimeWithZoneJson :: FilePath
+batchTimeWithZoneFixture = fixtureDir </> "batch-time-with-zone.l4"
+batchTimeWithZoneJson    = fixtureDir </> "batch-time-with-zone.json"
+
+batchEitherInputFixture, batchEitherInputJson :: FilePath
+batchEitherInputFixture = fixtureDir </> "batch-either-input.l4"
+batchEitherInputJson    = fixtureDir </> "batch-either-input.json"
+
+batchEitherMaybeFixture, batchEitherMaybeJson :: FilePath
+batchEitherMaybeFixture = fixtureDir </> "batch-either-maybe.l4"
+batchEitherMaybeJson    = fixtureDir </> "batch-either-maybe.json"
+
+batchEnumValidateFixture, batchEnumValidateJson :: FilePath
+batchEnumValidateFixture = fixtureDir </> "batch-enum-validate.l4"
+batchEnumValidateJson    = fixtureDir </> "batch-enum-validate.json"
 
 -- | A choice type declared under a § section (smucclaw/l4-ide#947).
 batchSectionEnumFixture, batchSectionEnumJson :: FilePath
@@ -340,6 +694,68 @@ batchTyTypoJson      = fixtureDir </> "batch-typically-typo.json"
 batchTyRecordTypoJson  = fixtureDir </> "batch-typically-record-typo.json"
 batchTyRecordEmptyJson = fixtureDir </> "batch-typically-record-empty.json"
 
+-- | @TYPICALLY@ taken at a NAMED site inside the rules (W4, W5): the exported
+-- rule's own input has the spelling of the one the inner rule leaves out.
+batchTyNamed, batchTyNamedJson :: FilePath
+batchTyNamed     = fixtureDir </> "batch-typically-named.l4"
+batchTyNamedJson = fixtureDir </> "batch-typically-named.json"
+
+-- | @T WITHAL@ (T1 of @specs\/todo\/TYPICALLY-ONE-BEHAVIOUR-SPEC.md@, ARCHAISM,
+-- ruled 2026-10-09): over @l4 batch@, and across an @IMPORT@.
+batchWithal, batchWithalJson, withalImportMissing, withalImportMissingDef, withalTypeName :: FilePath
+batchWithal            = fixtureDir </> "batch-withal.l4"
+batchWithalJson        = fixtureDir </> "batch-withal.json"
+withalImportMissing    = fixtureDir </> "withal-import-missing.l4"
+withalImportMissingDef = fixtureDir </> "withal-import-missing-def.l4"
+withalTypeName         = fixtureDir </> "withal-type-name.l4"
+
+-- | The same, for defaults whose value is a bare constructor (TRUE, FALSE, an
+-- enum value), which share a cell with every other use of it unless the checker's
+-- added argument is given a cell of its own.
+batchTyCtors, batchTyCtorsJson :: FilePath
+batchTyCtors     = fixtureDir </> "batch-typically-named-constructors.l4"
+batchTyCtorsJson = fixtureDir </> "batch-typically-named-constructors.json"
+
+-- | The name @presumed@ gives a default taken at a named site: the rule's own,
+-- as declared, whatever the site called it.
+batchTyLabels, batchTyLabelsJson :: FilePath
+batchTyLabels     = fixtureDir </> "batch-typically-named-labels.l4"
+batchTyLabelsJson = fixtureDir </> "batch-typically-named-labels.json"
+
+-- | Two declarations of one name, each with a @TYPICALLY@ default, under
+-- different headings (rules, then records), and the two cases a heading cannot
+-- tell apart: top-level rules of two imported files, and @WHERE@ locals.
+batchTyCollideSecImport, batchTyCollideSecImportA, batchTyCollideSecImportB, batchTyCollideWhereTop, batchTyCollideSections, batchTyCollideSpaced, batchTyCollideDotted, batchTyCollideTopmix, batchTyCollideTopmixJson, batchTyCollideRecords, batchTyCollideImport, batchTyCollideImportA, batchTyCollideImportB, batchTyCollideWhere, batchTyCollideJson, batchTyCollideRowsJson :: FilePath
+batchTyCollideSections = fixtureDir </> "batch-typically-collide-sections.l4"
+batchTyCollideSpaced   = fixtureDir </> "batch-typically-collide-spaced.l4"
+batchTyCollideDotted   = fixtureDir </> "batch-typically-collide-dotted.l4"
+batchTyCollideSecImport  = fixtureDir </> "batch-typically-collide-secimport.l4"
+batchTyCollideSecImportA = fixtureDir </> "batch-typically-collide-secimport-a.l4"
+batchTyCollideSecImportB = fixtureDir </> "batch-typically-collide-secimport-b.l4"
+batchTyCollideWhereTop   = fixtureDir </> "batch-typically-collide-wheretop.l4"
+batchTyCollideTopmix   = fixtureDir </> "batch-typically-collide-topmix.l4"
+batchTyCollideTopmixJson = fixtureDir </> "batch-typically-collide-topmix.json"
+batchTyCollideRecords  = fixtureDir </> "batch-typically-collide-records.l4"
+batchTyCollideImport   = fixtureDir </> "batch-typically-collide-import.l4"
+batchTyCollideImportA  = fixtureDir </> "batch-typically-collide-import-a.l4"
+batchTyCollideImportB  = fixtureDir </> "batch-typically-collide-import-b.l4"
+batchTyCollideWhere    = fixtureDir </> "batch-typically-collide-where.l4"
+batchTyCollideJson     = fixtureDir </> "batch-typically-collide.json"
+batchTyCollideRowsJson = fixtureDir </> "batch-typically-collide-rows.json"
+
+-- | A named site whose callee is an overload that the written inputs settle by
+-- their types: the one rule that fits takes its default (decision O3).
+batchTyOverload, batchTyOverloadJson :: FilePath
+batchTyOverload     = fixtureDir </> "batch-typically-overload.l4"
+batchTyOverloadJson = fixtureDir </> "batch-typically-overload.json"
+
+-- | A file that keeps a @#TRACE@: it runs once per row, ahead of the row's own
+-- directive, and the default its event's party takes is not the row's.
+batchTyDirective, batchTyDirectiveSupplied, batchTyDirectiveOmitted :: FilePath
+batchTyDirective         = fixtureDir </> "batch-typically-directive.l4"
+batchTyDirectiveSupplied = fixtureDir </> "batch-typically-directive-supplied.json"
+batchTyDirectiveOmitted  = fixtureDir </> "batch-typically-directive-omitted.json"
+
 -- | The @output@ result and @presumed@ list of one batch envelope.
 resultAndPresumed :: Value -> (Maybe Value, Maybe Value)
 resultAndPresumed env =
@@ -374,15 +790,38 @@ arrayField v k = case objField v k of
 nonBlankLines :: String -> Int
 nonBlankLines = length . filter (not . all (`elem` (" \t\r" :: String))) . lines
 
-batchEscapeFixture, batchEscapeInput, evalTraceFixture, evalTraceLineBreakFixture :: FilePath
+batchEscapeFixture, batchEscapeInput, evalTraceFixture, evalTraceLineBreakFixture, traceDefaultFixture, runDefaultFixture :: FilePath
 batchEscapeFixture = fixtureDir </> "batch-escape.l4"
 batchEscapeInput   = fixtureDir </> "batch-escape-input.json"
 evalTraceFixture   = fixtureDir </> "evaltrace.l4"
 evalTraceLineBreakFixture = fixtureDir </> "evaltrace-line-break.l4"
+traceDefaultFixture = fixtureDir </> "trace-default.l4"
+runDefaultFixture = fixtureDir </> "run-default.l4"
+
+-- | A trace cut off at its display limit before the step that read a default.
+traceDefaultTruncatedFixture :: FilePath
+traceDefaultTruncatedFixture = fixtureDir </> "trace-default-truncated.l4"
+
+-- | A directory with one module whose assertions read @TYPICALLY@ defaults, and
+-- the encoding skill's self-check that counts them from the text of @l4 run@.
+-- The tests run from the package directory, so the repository root is above it.
+checkShFixtureDir, checkShScript :: FilePath
+checkShFixtureDir = fixtureDir </> "check-sh"
+checkShScript     = ".." </> "skills" </> "encoding-a-subject" </> "assets" </> "check.sh"
 
 -- The fixture for the "@desc attachment to WHERE/LET bindings" describe.
 descAttachmentFixture :: FilePath
 descAttachmentFixture    = fixtureDir </> "desc-attachment.l4"
+
+-- | Split a string where a needle first occurs: what is before it, and the rest
+-- from the needle on (the rest is empty when the needle does not occur).
+breakOn :: String -> String -> (String, String)
+breakOn needle = go []
+ where
+  go acc [] = (reverse acc, [])
+  go acc s@(c : rest)
+    | needle `isPrefixOf` s = (reverse acc, s)
+    | otherwise             = go (c : acc) rest
 
 -- | How many (possibly overlapping) times a needle occurs in a haystack.
 countInfix :: String -> String -> Int
@@ -438,12 +877,49 @@ verifyClauseTableFixture = fixtureDir </> "verify-clause-table.l4"
 verifyClauseGroupMaybeFixture = fixtureDir </> "verify-clause-group-maybe.l4"
 verifyClauseTableLargeFixture = fixtureDir </> "verify-clause-table-large.l4"
 
+-- A redundant condition is looked for in the rule as written, not in the
+-- normal form, which manufactures clauses nobody wrote (smucclaw/l4-ide#1093).
+-- The first file is the positive control (nothing redundant, so nothing
+-- reported), the second the negatives (each redundant condition reported once,
+-- where it is written).
+verifyManufacturedClausesFixture, verifyWrittenGuardsFixture :: FilePath
+verifyManufacturedClausesFixture = fixtureDir </> "verify-manufactured-clauses.l4"
+verifyWrittenGuardsFixture       = fixtureDir </> "verify-written-guards.l4"
+
+-- The dual: an alternative the others already cover, reported where it is
+-- written, and the alternatives that must not be.
+verifyCoveredAlternativesFixture :: FilePath
+verifyCoveredAlternativesFixture = fixtureDir </> "verify-covered-alternatives.l4"
+
+-- A local definition used more than once: one finding nothing deserves, the
+-- limit the help states, and the true findings beside it.
+verifyDefinitionUsedTwiceFixture :: FilePath
+verifyDefinitionUsedTwiceFixture = fixtureDir </> "verify-definition-used-twice.l4"
+
+-- A rule whose requirement is unsatisfiable, kept apart from verify-seam.l4,
+-- which the pipeline uses as its control for unreachable-outcome.
+verifyUnsatRequirementFixture :: FilePath
+verifyUnsatRequirementFixture = fixtureDir </> "verify-unsat-requirement.l4"
+
+-- Conditions under a NOT that a dead branch elsewhere in the rule means, read
+-- the other way round, and controls whose dead branch is the condition's own.
+verifyDeadBranchElsewhereFixture :: FilePath
+verifyDeadBranchElsewhereFixture = fixtureDir </> "verify-dead-branch-elsewhere.l4"
+
 -- Referential transparency (specs/todo/WHERE-INLINING-SPEC.md): a zero-arity
 -- WHERE/LET binding is inlined before analysis, so a rule means the same thing
 -- however its limbs are named. The recursive file is the termination control.
 verifyWhereTransparencyFixture, verifyWhereRecursiveFixture :: FilePath
 verifyWhereTransparencyFixture = fixtureDir </> "verify-where-transparency.l4"
 verifyWhereRecursiveFixture    = fixtureDir </> "verify-where-recursive.l4"
+
+-- A decision whose body is the literal FALSE or TRUE is a constant, not a
+-- finding (smucclaw/l4-ide#1095); the second file holds the rules that read
+-- through a constant, and a contradiction written out, which keep their
+-- findings.
+verifyConstantsFixture, verifyConstantsReadThroughFixture :: FilePath
+verifyConstantsFixture            = fixtureDir </> "verify-constants.l4"
+verifyConstantsReadThroughFixture = fixtureDir </> "verify-constants-read-through.l4"
 
 -- Two read-through copies of a recursive WHERE local, one per call, with
 -- different arguments: two atoms, not one (smucclaw/l4-ide#1013).
@@ -486,10 +962,197 @@ nlgWizardGolden = "examples/canon/us/regcf/tests/regcf-wizard.nlg.golden"
 nlgHeadPlacementSource :: FilePath
 nlgHeadPlacementSource = "examples/ok/nlg-head-placement.l4"
 
+-- An @nlg on its own line above a rule under a section GIVEN, which has no
+-- GIVEN of its own (assumed, not ruled, 2026-11-01, porting legalese/l4-ide#802).
+nlgOwnLineSectionGivenFixture :: FilePath
+nlgOwnLineSectionGivenFixture = fixtureDir </> "nlg-own-line-section-given.l4"
+
+-- Rules whose meaning a flat rendering would change, one per case.
+renderMeaningFixture :: FilePath
+renderMeaningFixture = fixtureDir </> "render-meaning.l4"
+
+-- Rules whose rendering needs the renderer's own connecting words.
+renderHebrewWordsFixture :: FilePath
+renderHebrewWordsFixture = fixtureDir </> "render-hebrew-words.l4"
+
+-- A module that checks, importing one that does not.
+renderBrokenImportFixture, renderBrokenImportLib :: FilePath
+renderBrokenImportFixture = fixtureDir </> "render-broken-import.l4"
+renderBrokenImportLib     = fixtureDir </> "render-broken-import-lib.l4"
+
+-- The shape of a document, as `l4 render` lays it out.
+renderHouseStyleFixture :: FilePath
+renderHouseStyleFixture = fixtureDir </> "render-house-style.l4"
+
+-- An @nlg on its own line above a rule that has no GIVEN.
+nlgOwnLineFixture :: FilePath
+nlgOwnLineFixture = fixtureDir </> "nlg-own-line.l4"
+
+-- The constructs unstable has and main does not, which the prose pass ported
+-- from legalese/l4-ide#802 had no words for.
+renderUnstableConstructsFixture :: FilePath
+renderUnstableConstructsFixture = fixtureDir </> "render-unstable-constructs.l4"
+
+-- A rule with no GIVEN of its own whose body calls another rule, under a
+-- section GIVEN and named by an #EVAL: a provision, not test data.
+renderSectionGivenEvalFixture :: FilePath
+renderSectionGivenEvalFixture = fixtureDir </> "render-section-given-eval.l4"
+
+-- A rule that reaches a rule under another section GIVEN by a named call.
+sectionGivenBridgeSource :: FilePath
+sectionGivenBridgeSource = "examples/ok/section-given-bridge.l4"
+
+-- Rules imported from a file whose section GIVEN has a default, used as operands
+-- (smucclaw/l4-ide#1115), and the same where the section GIVEN has none.
+sectionGivenImportOperandCall, sectionGivenImportOperandUnset, sectionGivenImportOperandChain :: FilePath
+sectionGivenImportOperandCall = "examples/ok/section-given-import-operand-call.l4"
+sectionGivenImportOperandUnset = "examples/ok/section-given-import-operand-unset.l4"
+sectionGivenImportOperandChain = "examples/ok/section-given-import-operand-chain.l4"
+
+-- Contracts imported from a file whose section GIVEN has a default, used as
+-- operands of RAND and ROR (smucclaw/l4-ide#1118); the file they come from, the
+-- one that imports it, one that has a section GIVEN of its own, one that
+-- imports that, and one whose section GIVEN has no default.
+sectionGivenImportContractDef, sectionGivenImportContractCall, sectionGivenImportContractMid, sectionGivenImportContractChain, sectionGivenImportContractUnset :: FilePath
+sectionGivenImportContractDef = "examples/ok/section-given-import-contract-def.l4"
+sectionGivenImportContractCall = "examples/ok/section-given-import-contract-call.l4"
+sectionGivenImportContractMid = "examples/ok/section-given-import-contract-mid.l4"
+sectionGivenImportContractChain = "examples/ok/section-given-import-contract-chain.l4"
+sectionGivenImportContractUnset = "examples/ok/section-given-import-contract-unset.l4"
+
+-- | @l4 run@ on the files of an import chain joined into ONE file, the first
+-- file first and every IMPORT line dropped: the same rules with their section
+-- GIVENs beside them, whose answers an importer's must equal.
+runJoinedFiles :: FilePath -> [FilePath] -> IO Output
+runJoinedFiles bin files = withSystemTempDirectory "l4-joined-files" \dir -> do
+  texts <- traverse (fmap TE.decodeUtf8 . BS.readFile) files
+  let joined = dir </> "joined.l4"
+      withoutImports = filter (not . ("IMPORT " `T.isPrefixOf`)) . T.lines
+  BS.writeFile joined (TE.encodeUtf8 (T.unlines (concatMap ((<> [""]) . withoutImports) texts)))
+  runL4 bin ["run", joined]
+
+-- | How many evaluations a run printed.
+evaluationCount :: Output -> Int
+evaluationCount o = T.count "Evaluation[" (T.pack (filter (/= '\r') o.outStdout))
+
+-- A mixfix call whose first operand is itself a call.
+renderMixfixOperandFixture :: FilePath
+renderMixfixOperandFixture = fixtureDir </> "render-mixfix-operand.l4"
+
+-- Two mixfix calls, nested on the left and on the right.
+renderMixfixNestedFixture :: FilePath
+renderMixfixNestedFixture = fixtureDir </> "render-mixfix-nested.l4"
+
+-- A section GIVEN's input in a slot of a pattern and of a sentence.
+renderSectionGivenBlanksFixture :: FilePath
+renderSectionGivenBlanksFixture = fixtureDir </> "render-section-given-blanks.l4"
+
+-- An obligation whose action is an input.
+regulativeActionParamSource :: FilePath
+regulativeActionParamSource = "examples/ok/regulative-action-param-reference.l4"
+
+-- An EVERY under RAND and ROR.
+everyRandSource :: FilePath
+everyRandSource = "examples/ok/every/rand.l4"
+
+-- An @nlg on a MIXFIX definition, read at a call site in the same module, and
+-- across an IMPORT. The importing fixture makes the same calls, row for row,
+-- as the local one (less one row it says it leaves out), so one expected list
+-- serves both.
+nlgMixfixLocalFixture, nlgMixfixImportFixture, nlgMixfixImportLib :: FilePath
+nlgMixfixLocalFixture  = fixtureDir </> "nlg-mixfix-local.l4"
+nlgMixfixImportFixture = fixtureDir </> "nlg-mixfix-import.l4"
+nlgMixfixImportLib     = fixtureDir </> "nlg-mixfix-import-lib.l4"
+
+-- A rule imported through two levels: top imports mid, which imports deep.
+-- `mid rule` makes a WITH call to a function in deep and is shown in top's
+-- document under "Imported definitions".
+nlgTransTop, nlgTransMid, nlgTransDeep :: FilePath
+nlgTransTop  = fixtureDir </> "nlg-trans-top.l4"
+nlgTransMid  = fixtureDir </> "nlg-trans-mid.l4"
+nlgTransDeep = fixtureDir </> "nlg-trans-deep.l4"
+
+-- A herald belongs to the definition a call resolved to. The main module reuses
+-- the names of definitions that carry heralds, in the library next to it and in
+-- the prelude, for definitions of its own.
+-- A rule named but not called: passed on as a value, or named with no inputs.
+nlgBareReference :: FilePath
+nlgBareReference = fixtureDir </> "nlg-bare-reference.l4"
+
+-- Nested arithmetic, each #EVAL commented with its value.
+nlgArithGrouping :: FilePath
+nlgArithGrouping = fixtureDir </> "nlg-arith-grouping.l4"
+
+-- Arithmetic whose operand is a call, a rule's sentence or an IF.
+nlgArithOperands, renderArithOperands :: FilePath
+nlgArithOperands    = fixtureDir </> "nlg-arith-operands.l4"
+renderArithOperands = fixtureDir </> "render-arith-operands.l4"
+
+-- A NOT beside AND or OR, in each shape that denies with more than one word.
+renderNotScope :: FilePath
+renderNotScope = fixtureDir </> "render-not-scope.l4"
+
+-- A condition that fills a slot of a rule's sentence.
+slotScope :: FilePath
+slotScope = fixtureDir </> "slot-scope.l4"
+
+-- A slot that another slot comes after, and a sentence that fills a slot.
+slotScopeSentence :: FilePath
+slotScopeSentence = fixtureDir </> "slot-scope-sentence.l4"
+
+-- Where #804's slot and operand brackets meet the port's mixfix holes and
+-- unstable's ledger and refusal constructs.
+renderHoleAndClause :: FilePath
+renderHoleAndClause = fixtureDir </> "render-hole-and-clause.l4"
+
+renderLedgerWriteOperand :: FilePath
+renderLedgerWriteOperand = fixtureDir </> "render-ledger-write-operand.l4"
+
+-- Which rule a HENCE or LEST belongs to (smucclaw/l4-ide#1068).
+lestLayoutRepro, lestLayoutFixture, lestLayoutHanging, lestLayoutHenceAfterLest :: FilePath
+lestLayoutRepro = fixtureDir </> "lest-layout-1068.l4"
+lestLayoutFixture = fixtureDir </> "lest-layout.l4"
+lestLayoutHanging = fixtureDir </> "lest-layout-hanging.l4"
+lestLayoutHenceAfterLest = fixtureDir </> "lest-layout-hence-after-lest.l4"
+
+clauseLayoutOutside :: FilePath
+clauseLayoutOutside = fixtureDir </> "clause-layout-1074-outside.l4"
+
+clauseLayoutHeadline, clauseLayoutRecord :: FilePath
+clauseLayoutHeadline = fixtureDir </> "clause-layout-1074-headline.l4"
+clauseLayoutRecord = fixtureDir </> "clause-layout-1074-record.l4"
+
+clauseLayoutSecondLest :: FilePath
+clauseLayoutSecondLest = fixtureDir </> "clause-layout-1074-second-lest.l4"
+
+-- Library sentences at a call site, and library aliases used at two types.
+nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting :: FilePath
+nlgLibraryWording    = fixtureDir </> "nlg-library-wording.l4"
+libraryAliasTwoTypes = fixtureDir </> "library-alias-two-types.l4"
+renderDeepNesting = fixtureDir </> "render-deep-nesting.l4"
+
+nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload :: FilePath
+nlgOwnerMain     = fixtureDir </> "nlg-owner-main.l4"
+nlgOwnerLib      = fixtureDir </> "nlg-owner-lib.l4"
+nlgOwnerOverload = fixtureDir </> "nlg-owner-overload.l4"
+
+-- A positional call is a record construction only if its head is the record's
+-- constructor. The main module has records named like a function in the library
+-- (no herald) and like a function in the prelude (with one).
+nlgPositionalMain, nlgPositionalLib :: FilePath
+nlgPositionalMain = fixtureDir </> "nlg-positional-main.l4"
+nlgPositionalLib  = fixtureDir </> "nlg-positional-lib.l4"
+
+-- The example the syntax reference links for this: one mixfix function with a
+-- herald, and a rule that calls it. The test that reads it pins the page's
+-- claim, not just the output.
+nlgMixfixDocExample :: FilePath
+nlgMixfixDocExample = "../doc/reference/syntax/nlg-mixfix-example.l4"
+
 -- The reference page whose placement table describes that fixture row by row.
 -- The test that reads it pins the page, not just the output.
 placementReadme :: FilePath
-placementReadme = "../doc/reference/syntax/README.md"
+placementReadme = "../doc/reference/syntax/nlg.md"
 
 shadowEmbeddedEntry, shadowSiblingEntry, shadowExtraEntry :: FilePath
 shadowEmbeddedEntry = fixtureDir </> "library-shadow" </> "embedded-wins" </> "main.l4"
@@ -544,12 +1207,38 @@ batchAnswer bin file inputs entry = do
     Just (Array outs) | (o : _) <- foldr (:) [] outs, Just r <- objField o "result" -> pure r
     other -> expectationFailure ("no result in batch output: " ++ show other) >> error "unreachable"
 
+-- Import-cycle fixtures beside unstable's (cycle3Entry, cycle2Entry,
+-- selfImportEntry and cleanImportEntry are defined above): an entry file that
+-- imports a ring without being part of it.
+cycle3OutsideEntry :: FilePath
+cycle3OutsideEntry = fixtureDir </> "cycle3" </> "outside.l4"
+
+-- Multi-file imports that are not rings: one whose imported module only warns,
+-- and four that cannot be loaded cleanly: an imported module with a type error,
+-- with a syntax error, and with a string that is never closed, and an IMPORT of
+-- a module that does not exist. In each of those the entry file is itself fine,
+-- and never uses anything from the import. The warning one is a guard against
+-- the import check over-firing, as cleanImportEntry is.
+warningImportEntry, brokenImportEntry :: FilePath
+warningImportEntry = fixtureDir </> "imports-warning" </> "main.l4"
+brokenImportEntry  = fixtureDir </> "imports-error"   </> "main.l4"
+
+syntaxImportEntry, lexImportEntry, missingImportEntry :: FilePath
+syntaxImportEntry  = fixtureDir </> "imports-syntax"  </> "main.l4"
+lexImportEntry     = fixtureDir </> "imports-lex"     </> "main.l4"
+missingImportEntry = fixtureDir </> "imports-missing" </> "main.l4"
+
 ----------------------------------------------------------------------------
 -- Tests
 ----------------------------------------------------------------------------
 
+-- | Run the suite, or, when the probe variable is set, run as the probe that
+-- "CliTest.Extensions" spawns to test the extension hook.
 main :: IO ()
-main = do
+main = lookupEnv Extensions.probeEnv >>= maybe runSuite Extensions.probeMain
+
+runSuite :: IO ()
+runSuite = do
   bin <- locateL4Binary
   putStrLn ("Using l4 binary: " ++ bin)
   -- Sanity check fixtures exist (test suite must be run from repo root).
@@ -561,10 +1250,18 @@ main = do
          , Blawx.fixtures
          , Docassemble.fixtures
          , Catala.fixtures
+         , Coverage.fixtures
          , Explore.fixtures
+         , RunImported.fixtures
+         , SiblingReads.fixtures
+         , DatedTrace.fixtures
+         , WithOverride.fixtures
+         , Budgets.fixtures
+         , JsonDecode.fixtures
          , Prove.fixtures
          , BuildIdentity.fixtures
          , Ledger.fixtures
+         , Lint.fixtures
          ]) \fp -> do
     ok <- doesFileExist fp
     unless ok $ do
@@ -594,7 +1291,7 @@ coreFixtures =
   , batchCsvOpenQuoteDoubled, batchCsvOpenQuoteHeader, batchCsvQuoteClosesAtEof
   , batchDeclaredText, batchDeclaredTextAnswers, batchDeclaredTextOptional
   , batchDeclaredTextDates, batchDeclaredTextSynonyms
-  , batchEscapeFixture, batchEscapeInput, evalTraceFixture, evalTraceLineBreakFixture
+  , batchEscapeFixture, batchEscapeInput, evalTraceFixture, evalTraceLineBreakFixture, traceDefaultFixture, runDefaultFixture
   , batchTySection, batchTyRule, batchTyRecord, batchTyMaybe
   , batchTyImported, batchTyImportedTypes, batchTyImportedJson
   , batchTyOneCol, batchTyTwo, batchTyOneColCsv, batchTyEmptyRow, batchTyUncertain
@@ -603,22 +1300,60 @@ coreFixtures =
   , batchTyRaggedCsv, batchTyTypoCsv, batchTyTypoJson, batchTyRecordTypoJson, batchTyRecordEmptyJson
   , batchTyOmitted, batchTySupplied, batchTyNull, batchTyUnread, batchTyYaml
   , batchTyNoCol, batchTyEmpty, batchTyRecordJson, batchTyMaybeCsv
+  , batchTyNamed, batchTyNamedJson, batchTyCtors, batchTyCtorsJson, batchTyLabels, batchTyLabelsJson
+  , batchTyCollideSections, batchTyCollideSpaced, batchTyCollideDotted, batchTyCollideTopmix, batchTyCollideTopmixJson
+  , batchTyCollideSecImport, batchTyCollideSecImportA, batchTyCollideSecImportB, batchTyCollideWhereTop
+  , batchTyCollideRecords, batchTyCollideImport, batchTyCollideImportA
+  , batchTyCollideImportB, batchTyCollideWhere, batchTyCollideJson, batchTyCollideRowsJson
+  , batchTyOverload, batchTyOverloadJson
+  , batchTyDirective, batchTyDirectiveSupplied, batchTyDirectiveOmitted
+  , batchWithal, batchWithalJson, withalImportMissing, withalImportMissingDef, withalTypeName
   , cycle3Entry, cycle2Entry, selfImportEntry, cleanImportEntry
+  , cycle3OutsideEntry, warningImportEntry, brokenImportEntry
+  , syntaxImportEntry, lexImportEntry, missingImportEntry
   , dupDiagDiamondEntry
   , embeddedDiamondEntry, shadowEmbeddedEntry, shadowSiblingEntry
   , shadowExtraEntry, shadowImporterEntry
   , verifyCleanFixture, verifyUnsatFixture, verifyDeadBranchFixture, verifyClauseGroupFixture
   , verifyClauseGroupCallFixture, verifyClauseGroupWhereFixture, verifyClauseTableFixture, verifyClauseGroupMaybeFixture
   , verifyClauseTableLargeFixture
+  , verifyManufacturedClausesFixture, verifyWrittenGuardsFixture
+  , verifyCoveredAlternativesFixture, verifyDefinitionUsedTwiceFixture, verifyUnsatRequirementFixture
+  , verifyDeadBranchElsewhereFixture
   , verifyVacuousGuardFixture, verifySeamFixture, verifyNestedFixture
   , verifyWhereTransparencyFixture, verifyWhereRecursiveFixture
+  , verifyConstantsFixture, verifyConstantsReadThroughFixture
   , verifyRecursiveLocalCopiesFixture, verifyLedgerReadsFixture, verifyFieldReadsFixture
   , verifyUnfoldCallsFixture, verifyUnfoldNamedCallsFixture, verifyUnfoldImportsFixture, verifyUnfoldRulesFixture
   , verifyUnfoldRecursiveFixture
   , nlgRegcfSource, nlgRegcfGolden, nlgWizardSource, nlgWizardGolden
-  , nlgHeadPlacementSource, placementReadme
+  , nlgPromissorySource, nlgPromissoryGolden, nlgShowcaseSource, nlgShowcaseGolden
+  , traceOverflowFixture, traceLoopFixture, langTagCaseFixture, bilingualFramesRegionFixture
+  , nlgHeadPlacementSource, placementReadme, nlgOwnLineSectionGivenFixture
+  , renderMeaningFixture, renderHouseStyleFixture, nlgOwnLineFixture, renderUnstableConstructsFixture
+  , renderBrokenImportFixture, renderBrokenImportLib, renderHebrewWordsFixture
+  , renderSectionGivenEvalFixture, sectionGivenBridgeSource
+  , sectionGivenImportOperandCall, sectionGivenImportOperandUnset, sectionGivenImportOperandChain
+  , sectionGivenImportContractDef, sectionGivenImportContractCall, sectionGivenImportContractMid
+  , sectionGivenImportContractChain, sectionGivenImportContractUnset
+  , renderMixfixOperandFixture, renderMixfixNestedFixture, renderSectionGivenBlanksFixture
+  , regulativeActionParamSource
+  , everyRandSource
+  , nlgMixfixLocalFixture, nlgMixfixImportFixture, nlgMixfixImportLib, nlgMixfixDocExample
+  , nlgTransTop, nlgTransMid, nlgTransDeep
+  , nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload, nlgBareReference
+  , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
+  , nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
+  , slotScope, slotScopeSentence, renderHoleAndClause, renderLedgerWriteOperand
+  , clauseLayoutOutside
+  , lestLayoutRepro, lestLayoutFixture, lestLayoutHanging, lestLayoutHenceAfterLest
+  , clauseLayoutHeadline, clauseLayoutRecord
+  , clauseLayoutSecondLest
+  , nlgPositionalMain, nlgPositionalLib
   , assertRaisesFixture, assertAssumedFixture, evalAssumedFixture
   , multiClauseRenderFixture
+  , renderDefaultMarkFixture, renderDefaultMarkRootFixture, renderEmptyRecordFixture
+  , batchTyDecodeSpelling, batchTyDecodeTwoSections, batchTyDecodeHeading, batchTyDecodeImport, batchTyDecodeJson
   , batchClauses, batchClausesCapture, batchClausesColours, batchClausesBooleans
   , batchClausesDitto, batchClausesDittoHead, batchClausesFixity, batchClausesTabs
   , batchClausesString, batchClausesB, batchClausesCatchAll
@@ -717,6 +1452,44 @@ spec bin = do
     it "runs a file whose @lang has no language" $
       expectOk bin ["run", malformedLangFixture] "Result:\n  2\n"
 
+    -- l4 run prints the export check's warnings, on standard error as its
+    -- other diagnostics, and still evaluates the file.
+    it "prints the warning for an @export that cannot be deployed, evaluates, and succeeds" $ do
+      Output code sout serr <- runL4 bin ["run", fixtureDir </> "run-export-refused.l4"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy` ("check/export-function-input" `isInfixOf`)
+      serr `shouldSatisfy` ("Source:   export" `isInfixOf`)
+      sout `shouldSatisfy` ("Result:\n  12" `isInfixOf`) . filter (/= '\r')
+    it "prints the warning for an exported GIVEN with no type, and succeeds" $ do
+      Output code sout serr <- runL4 bin ["run", fixtureDir </> "run-export-untyped.l4"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy` ("lint/export-untyped-given" `isInfixOf`)
+      sout `shouldSatisfy` ("Result:\n  7" `isInfixOf`) . filter (/= '\r')
+
+    -- Each time a file's diagnostics change, the pipeline logs all of them
+    -- again, and l4 run and l4 check printed every list: l4 run printed a
+    -- type checker's warning three times and an export warning and the
+    -- untyped-GIVEN warning twice, l4 check the type checker's warning twice
+    -- (review of #779, 2026-11-21). Only the last list of a file is printed.
+    it "prints each diagnostic once, on l4 run and l4 check, and in --json" $ do
+      let file = fixtureDir </> "run-diagnostics-once.l4"
+          occurrences needle hay = length (filter (needle `isPrefixOf`) (tails hay))
+          codes = ["Code:     lint/non-exhaustive-match", "Code:     check/export-function-input", "Code:     lint/export-untyped-given"]
+      Output runCode runOut runErr <- runL4 bin ["run", file]
+      runCode `shouldBe` ExitSuccess
+      map (`occurrences` runErr) codes `shouldBe` [1, 1, 1]
+      runOut `shouldSatisfy` ("Result:\n  1" `isInfixOf`) . filter (/= '\r')
+      Output checkCode _ checkErr <- runL4 bin ["check", file]
+      checkCode `shouldBe` ExitSuccess
+      map (`occurrences` checkErr) codes `shouldBe` [1, 1, 1]
+      Output _ runJson _ <- runL4 bin ["run", "--json", file]
+      map (`occurrences` runJson) codes `shouldBe` [1, 1, 1]
+    it "still prints a type error once, on l4 run and l4 check" $
+      forM_ ["run", "check"] \cmd -> do
+        Output code _ serr <- runL4 bin [cmd, errorFixture]
+        code `shouldBe` ExitFailure 1
+        length (filter ("Code:     check/type-mismatch" `isPrefixOf`) (tails serr)) `shouldBe` 1
+
     it "emits a well-shaped JSON envelope on a clean file" $ do
       env <- jsonEnvelope bin ["run", cleanFixture, "--json"]
       objField env "ok" `shouldBe` Just (Bool True)
@@ -734,6 +1507,52 @@ spec bin = do
       case objField env "results" of
         Just (Array v) -> length v `shouldBe` 2
         other          -> expectationFailure ("Expected results array, got " ++ show other)
+
+    -- W11 (R8: "every directive ... names each parameter that took its
+    -- default"): a plain #EVAL says which default it took, beside its value,
+    -- on both surfaces, and a directive that supplied the value says nothing.
+    it "says which TYPICALLY default a directive took, and not when the value was supplied" $ do
+      Output code sout _ <- runL4 bin ["run", runDefaultFixture]
+      code `shouldBe` ExitSuccess
+      -- with its value, which R8's example line has ("alpha took its default 10")
+      countInfix "the rate took its default 3 (declared at run-default.l4:" sout `shouldBe` 1
+      countInfix "Notes:" sout `shouldBe` 1
+      env <- jsonEnvelope bin ["run", runDefaultFixture, "--json"]
+      case objField env "results" of
+        Just (Array v) -> case toList v of
+          [first, second] -> do
+            objField first "notes" `shouldSatisfy` (\ n -> case n of
+              Just (Array ns) -> length ns == 1
+              _               -> False)
+            objField second "notes" `shouldBe` Nothing
+          other -> expectationFailure ("Expected two results, got " ++ show other)
+        other -> expectationFailure ("Expected results array, got " ++ show other)
+
+    -- Review N1 of W11: the encoding skill's check.sh reports "satisfied" and
+    -- "failed" counts, which are the deliverable of an encoding, by reading the
+    -- text of `l4 run`. A NOTE line makes `l4 run` print the message on the lines
+    -- below `Message:` and not on it, and a count that reads only that line
+    -- reports an assertion that took a default as neither satisfied nor failed,
+    -- at the same exit status. The fixture has both layouts.
+    it "is counted by the encoding skill's check.sh whichever line the message sits on" $ do
+      mbash  <- findExecutable "bash"
+      hasIt  <- doesFileExist checkShScript
+      case mbash of
+        Just bash | hasIt, Info.os /= "mingw32" -> do
+          script  <- makeAbsolute checkShScript
+          dir     <- makeAbsolute checkShFixtureDir
+          parent  <- getEnvironment
+          -- the target is `unstable`: with the default, `main`, the script also
+          -- runs a main build over the module and adds its own column, and this
+          -- test counts what THIS binary says
+          let env = ("L4", bin) : ("L4_TARGET", "unstable")
+                      : filter ((`notElem` ["L4", "L4_TARGET"]) . fst) parent
+          Output _ sout _ <- runL4In Nothing (Just env) bash [script, dir]
+          let rows = [ words l | l <- lines sout, "rates.l4" `isPrefixOf` l ]
+          -- errors, satisfied, failed, refused, expected: the failed assertion is
+          -- the one error
+          rows `shouldBe` [["rates.l4", "1", "3", "1", "0", "0"]]
+        _ -> pendingWith "needs bash and the skills/ directory beside jl4/"
 
     -- The R-X6 note must reach the machine-readable surface too: a consumer
     -- reading only "value" would be handed the silent nullity the ruling
@@ -1097,10 +1916,10 @@ spec bin = do
       -- Windows ends lines with a carriage return, as in the l4 format test.
       let sout = filter (/= '\r') sout0
       -- the third clause, which an earlier build left out altogether
-      sout `shouldSatisfy` ("- if it is Green: 2\n    - otherwise: 3" `isInfixOf`)
-      sout `shouldSatisfy` ("depending on input 1:" `isInfixOf`)
-      sout `shouldSatisfy` ("- otherwise: the result of clause 2" `isInfixOf`)
-      sout `shouldSatisfy` ("The result of clause 2 is determined by:" `isInfixOf`)
+      sout `shouldSatisfy` ("| Green      | 2      |\n    | otherwise  | 3      |" `isInfixOf`)
+      sout `shouldSatisfy` ("depends on input 1:" `isInfixOf`)
+      sout `shouldSatisfy` ("(b) Otherwise: the result of clause 2." `isInfixOf`)
+      sout `shouldSatisfy` ("The result of clause 2 depends on input 1:" `isInfixOf`)
       sout `shouldNotSatisfy` mentionsOldName
 
     it "names no generated input in the HTML rendering either" $ do
@@ -1114,6 +1933,226 @@ spec bin = do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("OTHERWISE `the result of clauses 2 to 3`" `isInfixOf`)
       sout `shouldNotSatisfy` mentionsOldName
+
+  -- A value the type checker added from a TYPICALLY default is not one the
+  -- author wrote, and a rendered document is read by someone who never sees
+  -- the source. Inline text says so ("`rate` is 3 by default"); a field list or
+  -- a table cell says it with "(by default)" after the value. A rule whose
+  -- whole body is a call to another rule reads as a sentence, and a record
+  -- construction as a field list, and both used to render exactly as a source
+  -- that wrote the value did.
+  describe "l4 render: a value the checker added from a TYPICALLY default" $ do
+    let fieldsNamed name out = filter (name `isInfixOf`) (lines out)
+
+    it "says it in the sentence for a call, and not for the value the author wrote" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderDefaultMarkFixture]
+      code `shouldBe` ExitSuccess
+      -- `the bill` leaves rate out; `the written bill` writes it. Same document,
+      -- same value, two readings.
+      let ls = lines sout
+          saying s = any (s `isInfixOf`) ls
+      saying "The bill means scaled where base is n and rate is 3 by default." `shouldBe` True
+      saying "The written bill means scaled where base is n and rate is 3." `shouldBe` True
+      -- the input the author did write is not marked
+      saying "base is n by default" `shouldBe` False
+
+    it "marks it in a record construction, and not the field the author wrote" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderDefaultMarkFixture]
+      code `shouldBe` ExitSuccess
+      fieldsNamed "\8212 red" sout `shouldBe`
+        [ "    - colour \8212 red (by default)"
+        , "    - colour \8212 red"
+        ]
+
+    it "marks a constructor, a boolean and a number of ten thousand or more" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderDefaultMarkFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("colour is Green by default and urgent is false by default" `isInfixOf`)
+      sout `shouldSatisfy` ("fee is 12,500 by default" `isInfixOf`)
+
+    it "still marks a call inside a larger expression, a large number too" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderDefaultMarkFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("Otherwise: scaled where base is n and rate is 3 by default." `isInfixOf`)
+      -- grouped to 12,500 by the exporter before the mark is looked for
+      sout `shouldSatisfy`
+        ("Otherwise: big fee where base is n and fee is 12,500 by default." `isInfixOf`)
+
+    it "marks each defaulted cell of a table, and not a cell the author wrote" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderDefaultMarkFixture]
+      code `shouldBe` ExitSuccess
+      let rows = [ l | l <- lines sout, "| 1 " `isPrefixOf` dropWhile isSpace l
+                                      || "| 2 " `isPrefixOf` dropWhile isSpace l ]
+      case rows of
+        [row1, row2] -> do
+          row1 `shouldSatisfy` ("| red (by default) |" `isInfixOf`)
+          row2 `shouldSatisfy` ("| blue " `isInfixOf`)
+          row2 `shouldNotSatisfy` ("(by default)" `isInfixOf`)
+        _ -> expectationFailure ("expected the two rows of the table, got " ++ show rows)
+
+    it "says it in the HTML document, sentence, field list and table alike" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "html", renderDefaultMarkFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("<span class=\"var\">rate</span> is 3 by default</span>" `isInfixOf`)
+      sout `shouldSatisfy` ("<span class=\"var\">rate</span> is 3</span>" `isInfixOf`)
+      sout `shouldSatisfy`
+        ("<tr><td class=\"field\">colour</td><td><span class=\"prose\">red (by default)</span></td></tr>" `isInfixOf`)
+      sout `shouldSatisfy` ("<td><span class=\"prose\">red (by default)</span></td>" `isInfixOf`)
+
+    it "carries it in the document JSON as the text of the value, with the shape unchanged" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderDefaultMarkFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("`rate` is 3 by default" `isInfixOf`)
+      -- no key was added to a field: still exactly `label` and `value`
+      sout `shouldSatisfy` ("{\"label\":\"colour\",\"value\":\"red (by default)\"}" `isInfixOf`)
+      sout `shouldSatisfy` ("{\"label\":\"colour\",\"value\":\"red\"}" `isInfixOf`)
+
+    it "says it in the Akoma Ntoso document" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "akn", renderDefaultMarkFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("rate is 3 by default" `isInfixOf`)
+      sout `shouldSatisfy` ("colour \8212 red (by default)" `isInfixOf`)
+
+  -- The limit the mark has, stated on the reference pages: it follows an
+  -- argument the checker added at a call or a construction. A default taken at
+  -- the root of a section GIVEN is not added to the call, so `l4 nlg` prints
+  -- nothing about it, and the `presumed` list is the account. If a later change
+  -- marks it, this test and those pages change together.
+  describe "l4 nlg: a default taken at the root of a section GIVEN" $
+    it "is not marked, while the same value written at the call is printed" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderDefaultMarkRootFixture]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "`tax on` where `amount` is 10 is equal to 12"
+        , "`tax on` where `amount` is 10 and `surcharge` is 7 is equal to 17"
+        ]
+
+  -- smucclaw/l4-ide#1115. A rule that reads a section GIVEN, defined in an
+  -- IMPORTED file, reached the importer's #EVAL as a function of that GIVEN. A
+  -- bare #EVAL applied it; as an operand it did not, so `PLUS 1` was an
+  -- internal error, `EQUALS 30` said one side was a function, and a list or a
+  -- record that held it held the function. The values are those of the same
+  -- rules in one file.
+  describe "l4 run: an imported rule that reads a section GIVEN, used as an operand" $ do
+    it "gives its value in every position, and keeps a rule with inputs and a constructor functions" $ do
+      o <- runL4 bin ["run", sectionGivenImportOperandCall]
+      let Output code sout _ = o
+          resultOf n = T.strip (T.takeWhile (/= '\n') (T.drop (T.length "Result:\n") (snd (T.breakOn "Result:\n" (resultIn n o)))))
+      code `shouldBe` ExitSuccess
+      sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+      map resultOf [1 .. 30] `shouldBe`
+        [ "30", "31", "31", "31", "31", "29", "60", "15"
+        , "TRUE", "FALSE", "TRUE", "TRUE", "assertion satisfied", "assertion satisfied"
+        , "TRUE", "FALSE", "1"
+        , "LIST 30, 1", "Pair OF 30, 2", "31", "31"
+        , "3", "4", "\"thirty\""
+        , "6", "7", "6", "Pair OF 1, 2", "7", "8"
+        ]
+
+    -- Three files: the middle one uses the rule as an operand and has a
+    -- section GIVEN of its own, and this one imports the middle one.
+    it "gives its value through a middle file that uses it as an operand and has a section GIVEN of its own" $ do
+      o <- runL4 bin ["run", sectionGivenImportOperandChain]
+      let Output code sout _ = o
+          resultOf n = T.strip (T.takeWhile (/= '\n') (T.drop (T.length "Result:\n") (snd (T.breakOn "Result:\n" (resultIn n o)))))
+      code `shouldBe` ExitSuccess
+      sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+      map resultOf [1 .. 5] `shouldBe` ["31", "34", "35", "32", "TRUE"]
+
+    it "says it is stuck on the assumed term, never that L4 has a bug, where the section GIVEN has no default" $ do
+      Output code sout serr <- runL4 bin ["run", sectionGivenImportOperandUnset]
+      code `shouldBe` ExitFailure 1
+      (sout <> serr) `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+      let out = filter (/= '\r') sout
+      forM_ [1 .. 7] \n -> do
+        evalBlockIn n out `shouldSatisfy` T.isInfixOf "needed to know the value of"
+        evalBlockIn n out `shouldSatisfy` T.isInfixOf "an assumed term"
+
+  -- smucclaw/l4-ide#1118. The same defect for a CONTRACT. A rule that reads a
+  -- section GIVEN and returns a contract, defined in an IMPORTED file, stopped
+  -- with "given signatures' values' lengths do not match" when an importer
+  -- wrote it as an operand of RAND or ROR, or under an IF that was the
+  -- operand: the compound applies its operand to the time and the events, and
+  -- those reached the closure in place of the section GIVEN. Each answer is
+  -- compared with the answer to the same rules joined into one file, and some
+  -- are named, so that two runs that stopped alike would not pass.
+  describe "l4 run: an imported contract that reads a section GIVEN, used as an operand of RAND or ROR" $ do
+    it "gives, in every position, the answer the same rules give in one file" $ do
+      imported <- runL4 bin ["run", sectionGivenImportContractCall]
+      single <- runJoinedFiles bin [sectionGivenImportContractDef, sectionGivenImportContractCall]
+      let Output code sout serr = imported
+          resultAt n = resultBodyIn n imported
+      code `shouldBe` ExitSuccess
+      (sout <> serr) `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+      evaluationCount imported `shouldBe` 39
+      evaluationCount single `shouldBe` 39
+      forM_ [1 .. 39] \n -> resultBodyIn n imported `shouldBe` resultBodyIn n single
+      -- `left reader`: Alice pays at 4, inside her 5, and then at 7, after it
+      resultAt 1 `shouldNotSatisfy` T.isInfixOf "BY Alice"
+      resultAt 2 `shouldSatisfy` T.isInfixOf "BY Alice BECAUSE \"late\""
+      -- `or, left reader`: in time she satisfies the alternative
+      T.strip (T.drop (T.length "Result:") (resultAt 5)) `shouldBe` "FULFILLED"
+      -- `both readers`: the same contract twice, so Alice breaches twice
+      T.count "BY Alice BECAUSE \"late\"" (resultAt 10) `shouldBe` 2
+      -- `under an IF, else`, late
+      resultAt 20 `shouldSatisfy` T.isInfixOf "BY Alice BECAUSE \"late\""
+
+    it "gives its answer through a middle file that has a section GIVEN of its own and uses it as an operand or a HENCE" $ do
+      mid <- runL4 bin ["run", sectionGivenImportContractMid]
+      chain <- runL4 bin ["run", sectionGivenImportContractChain]
+      single <- runJoinedFiles bin
+        [sectionGivenImportContractDef, sectionGivenImportContractMid, sectionGivenImportContractChain]
+      forM_ [mid, chain] \o -> do
+        o.outExit `shouldBe` ExitSuccess
+        o.outStdout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+      evaluationCount mid `shouldBe` 3
+      evaluationCount chain `shouldBe` 4
+      evaluationCount single `shouldBe` 7
+      forM_ [1 .. 3] \n -> resultBodyIn n mid `shouldBe` resultBodyIn n single
+      forM_ [1 .. 4] \n -> resultBodyIn n chain `shouldBe` resultBodyIn (n + 3) single
+      forM_ [chain, mid] \o -> resultBodyIn 1 o `shouldSatisfy` T.isInfixOf "BY Alice BECAUSE \"late\""
+
+    it "says it is stuck on the assumed term, never that L4 has a bug, where the section GIVEN has no default" $ do
+      imported@(Output code sout serr) <- runL4 bin ["run", sectionGivenImportContractUnset]
+      single <- runJoinedFiles bin [sectionGivenImportContractDef, sectionGivenImportContractUnset]
+      code `shouldBe` ExitFailure 1
+      (sout <> serr) `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+      evaluationCount imported `shouldBe` 3
+      forM_ [1 .. 3] \n -> do
+        resultBodyIn n imported `shouldSatisfy` T.isInfixOf "needed to know the value of"
+        resultBodyIn n imported `shouldSatisfy` T.isInfixOf "an assumed term"
+        resultBodyIn n imported `shouldBe` resultBodyIn n single
+
+  -- `Marker WITHAL` on a record with no fields checks to a named application
+  -- with nothing written. It used to render as a field list with no fields
+  -- ("The marker is a Marker with:" and nothing after it) and as "Marker where"
+  -- (found by the Opus review of the combined branch, 2026-10-12).
+  describe "l4 render and l4 nlg: T WITHAL on a record with no fields" $ do
+    it "reads as the record's name where it stands, with no text left hanging" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderEmptyRecordFixture]
+      code `shouldBe` ExitSuccess
+      let ls = map (filter (/= '\r')) (lines sout)
+      -- a rule whose whole body is the record, an argument, and a field's value
+      ls `shouldSatisfy` any ("The marker means Marker." `isInfixOf`)
+      ls `shouldSatisfy` any ("Check if is marker for Marker." `isInfixOf`)
+      ls `shouldSatisfy` ("    - mark \8212 Marker" `elem`)
+      -- the field that has a value still shows it
+      ls `shouldSatisfy` ("    - n \8212 1" `elem`)
+      sout `shouldNotSatisfy` ("where" `isInfixOf`)
+      sout `shouldNotSatisfy` ("is a Marker with" `isInfixOf`)
+
+    it "says the record's name in the HTML document too" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "html", renderEmptyRecordFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("The marker</span> means" `isInfixOf`)
+      sout `shouldNotSatisfy` ("Marker where" `isInfixOf`)
+      sout `shouldNotSatisfy` ("is a Marker with" `isInfixOf`)
+
+    it "prints the name, and no \"where\", in the natural-language line" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderEmptyRecordFixture]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe` [ "`is marker` with `Marker`" ]
 
   describe "l4 check" $ do
     it "succeeds on a clean file" $
@@ -1149,6 +2188,47 @@ spec bin = do
       err `shouldSatisfy` isInfixOf
         "This @ref (`Section 9`) is at the end of the file, so there is nothing after it to attach to."
       length (filter (isInfixOf "Severity: DiagnosticSeverity_Warning") (lines err)) `shouldBe` 2
+
+    -- smucclaw/l4-ide#1082: the parser publishes the warning, then the checker
+    -- publishes again with its own Information note added. The pipeline logs
+    -- each publish whole, and the CLI printed both, so the parser's warning was
+    -- printed once per stage. Only the last list of the file is printed now.
+    it "prints a parser warning once when the checker adds a diagnostic of its own" $ do
+      let fixture = fixtureDir </> "warning-printed-once.l4"
+          warning = "Two or more @nonassertable marks sit above one construct"
+          occurrences needle hay = length (filter (needle `isPrefixOf`) (tails hay))
+      Output code sout serr <- runL4 bin ["check", fixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("Check succeeded." `isInfixOf`)
+      occurrences warning serr `shouldBe` 1
+      -- Positive control: the checker's note on `#CHECK x` is still printed,
+      -- so the warning is single because the last list, which holds both, is
+      -- the one printed, not because the second publish was dropped.
+      let err = filter (/= '\r') serr
+      err `shouldSatisfy` isInfixOf "Range:    6:1-6:9"
+      length (filter (isInfixOf "Severity: DiagnosticSeverity_Information") (lines err)) `shouldBe` 1
+      -- `--json` carries one string per printed block; the warning is in one.
+      env <- jsonEnvelope bin ["check", fixture, "--json"]
+      case objField env "diagnostics" of
+        Just (Array v) ->
+          sum [occurrences warning (T.unpack t) | String t <- toList v] `shouldBe` 1
+        other -> expectationFailure ("Expected diagnostics array, got " ++ show other)
+
+    -- The same across an IMPORT: each file's last list once, where it fell in
+    -- the log, so the imported file's first.
+    it "prints each file's parser warning once when an imported file has one too" $
+      withSystemTempDirectory "l4-warning-printed-once" \dir -> do
+        let marks = "@nonassertable\n@nonassertable\nGIVETH A NUMBER\n"
+            occurrences needle hay = length (filter (needle `isPrefixOf`) (tails hay))
+        writeFile (dir </> "warnonce.l4") (marks <> "y MEANS 2\n\n#CHECK y\n")
+        writeFile (dir </> "main.l4") ("IMPORT warnonce\n\n" <> marks <> "x MEANS y\n\n#CHECK x\n")
+        Output code _ serr <- runL4 bin ["check", dir </> "main.l4"]
+        code `shouldBe` ExitSuccess
+        let err = filter (/= '\r') serr
+            files = [ f | l <- lines err, Just f <- [stripPrefix "File:" l] ]
+        occurrences "Two or more @nonassertable marks" err `shouldBe` 2
+        occurrences "Info | updateFileDiagnostics published different" err `shouldBe` 2
+        map (unwords . words) files `shouldBe` ["warnonce.l4", "warnonce.l4", "main.l4", "main.l4"]
 
     it "warns that a multi-clause DECIDE misses a case, and still succeeds" $ do
       let fixture = fixtureDir </> "multi-clause-missing.l4"
@@ -1243,13 +2323,1247 @@ spec bin = do
       serr `shouldSatisfy` ("DiagnosticSeverity_Warning" `isInfixOf`)
       serr `shouldNotSatisfy` ("DiagnosticSeverity_Error" `isInfixOf`)
 
+  describe "l4 run on a definition whose evaluation raised" $ do
+    -- A thunk whose evaluation raised is evaluated again on its next use, and
+    -- raises again. It used to keep the mark of the aborted force, so its
+    -- second use was reported as an infinite loop.
+    it "raises the same error again on a second use" $ do
+      Output _ sout _ <- runL4 bin ["run", fixtureDir </> "raise-twice.l4"]
+      T.count "Division by zero" (T.pack sout) `shouldBe` 2
+      sout `shouldNotSatisfy` ("Infinite loop" `isInfixOf`)
+
+    -- The control: the check is still on. A definition that is its own operand,
+    -- and a pair that are each other's, are infinite loops at every use.
+    it "still reports a genuine loop as a loop, at every use" $ do
+      Output _ sout _ <- runL4 bin ["run", fixtureDir </> "loop-twice.l4"]
+      T.count "Infinite loop detected" (T.pack sout) `shouldBe` 4
+      sout `shouldNotSatisfy` ("Division by zero" `isInfixOf`)
+
+  describe "l4 run on an #ASSERT whose expression raises" $ do
+    -- @#ASSERT P@ and @#ASSERT NOT P@ for a @P@ that raises, then one clean
+    -- TRUE and one clean FALSE as controls.
+    let assertRaisesPairFixture = fixtureDir </> "assert-raises-pair.l4"
+        -- Every @#ASSERT@ decides: one holds, one does not.
+        assertCleanFixture = fixtureDir </> "assert-clean.l4"
+
+    -- Alone, so that it cannot be the `NOT b` (which raises either way) that
+    -- fails the run. (Main's test of this name collided with unstable's, which
+    -- reads the two-#ASSERT fixture; renamed when carried.)
+    it "fails the run on a lone #ASSERT stuck on a bare assumed BOOLEAN" $
+      expectFail bin ["run", fixtureDir </> "assert-assumed-bare.l4"]
+
+    -- The second #ASSERT over a definition that raised must say what it raised.
+    it "reports both polarities over one raising definition with what it raised" $ do
+      Output _ sout _ <- runL4 bin ["run", fixtureDir </> "assert-twice.l4"]
+      T.count "assertion could not be evaluated" (T.pack sout) `shouldBe` 2
+      T.count "Division by zero" (T.pack sout) `shouldBe` 2
+      sout `shouldNotSatisfy` ("assertion failed" `isInfixOf`)
+      sout `shouldNotSatisfy` ("Infinite loop" `isInfixOf`)
+
+    -- The control: a genuine loop is still a loop at every use.
+    it "reports an #ASSERT over a genuine loop as a loop, at every use" $ do
+      Output _ sout _ <- runL4 bin ["run", fixtureDir </> "assert-loop.l4"]
+      T.count "assertion could not be evaluated" (T.pack sout) `shouldBe` 2
+      T.count "Infinite loop detected" (T.pack sout) `shouldBe` 2
+      sout `shouldNotSatisfy` ("assertion failed" `isInfixOf`)
+
+    it "does not report P and NOT P as failed when P raises, and keeps the clean verdicts" $ do
+      Output _ sout _ <- runL4 bin ["run", assertRaisesPairFixture]
+      let out = T.pack sout
+      T.count "assertion could not be evaluated" out `shouldBe` 2
+      -- the one clean FALSE (boom 2) is the only "failed"
+      T.count "assertion failed" out `shouldBe` 1
+      T.count "assertion satisfied" out `shouldBe` 1
+
+    it "gives P and NOT P a null value and a reason in JSON, and the controls true and false" $ do
+      env <- jsonEnvelope bin ["run", assertRaisesPairFixture, "--json"]
+      objField env "ok" `shouldBe` Just (Bool False)
+      case objField env "results" of
+        Just (Array v) -> do
+          length v `shouldBe` 4
+          case foldr (:) [] v of
+            [p, notP, holds, fails] -> do
+              mapM_ (\r -> do
+                       objField r "value" `shouldBe` Just Null
+                       case objField r "error" of
+                         Just (String s) -> s `shouldSatisfy` ("assertion could not be evaluated" `T.isInfixOf`)
+                         other -> expectationFailure ("Expected an error string, got " ++ show other))
+                    [p, notP]
+              objField holds "value" `shouldBe` Just (Bool True)
+              objField holds "error" `shouldBe` Nothing
+              objField fails "value" `shouldBe` Just (Bool False)
+              objField fails "error" `shouldBe` Nothing
+            other -> expectationFailure ("Expected four results, got " ++ show other)
+        other -> expectationFailure ("Expected results array, got " ++ show other)
+
+    -- The editor's squiggles come from these diagnostics. A raising #ASSERT is
+    -- an Error that says why, and a satisfied one stays Information.
+    it "publishes a raising #ASSERT as an Error diagnostic that says it could not be evaluated" $ do
+      env <- jsonEnvelope bin ["run", assertRaisesPairFixture, "--json"]
+      case objField env "diagnostics" of
+        Just (Array ds) -> do
+          let diag = T.intercalate "\n" [ s | String s <- foldr (:) [] ds ]
+              -- the published diagnostic that starts at the given line, column 1
+              at line = fst $ T.breakOn "File:" $
+                T.drop 1 $ snd $ T.breakOn ("Range:    " <> line <> ":1-") diag
+          at "7" `shouldSatisfy` ("DiagnosticSeverity_Error" `T.isInfixOf`)
+          at "7" `shouldSatisfy` ("assertion could not be evaluated" `T.isInfixOf`)
+          at "8" `shouldSatisfy` ("DiagnosticSeverity_Error" `T.isInfixOf`)
+          at "8" `shouldSatisfy` ("assertion could not be evaluated" `T.isInfixOf`)
+          at "9" `shouldSatisfy` ("DiagnosticSeverity_Information" `T.isInfixOf`)
+          at "9" `shouldSatisfy` ("assertion satisfied" `T.isInfixOf`)
+          at "10" `shouldSatisfy` ("assertion failed" `T.isInfixOf`)
+        other -> expectationFailure ("Expected a diagnostics array, got " ++ show other)
+
+    -- The other side of the line: a clean FALSE is a verdict, not a crash.
+    -- Not run on unstable (D4, CONFLICT-DECISIONS.md): main exits 0 on a clean FALSE
+    -- #ASSERT; unstable exits 1 on it, as ruled by Meng 2026-09-29
+    -- ('L4.Cli.Run.evalDirectiveFailsRun').
+    xit "leaves a clean FALSE #ASSERT at exit 0, reported as failed" $ do
+      Output code sout _ <- runL4 bin ["run", assertCleanFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("assertion failed" `isInfixOf`)
+      sout `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
+      sout `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
+
+  -- doc/test-docs.sh runs doc/check-l4-run-output.sh on what `l4 run` prints
+  -- for each example under doc/, and fails an example for which it exits 1:
+  -- one with a diagnostic of error severity, or with a refused #ASSERT, whose
+  -- diagnostic is a warning. A refusing #EVAL passes, also when a later line
+  -- of its reason starts as a refused #ASSERT's result does, or is that
+  -- result's line exactly. It reads output whose lines end in CRLF as it reads
+  -- output whose lines end in LF.
+  describe "doc/check-l4-run-output.sh, on what l4 run prints" $ do
+    let posixOnly act
+          | Info.os == "mingw32" = pendingWith "needs a POSIX shell and awk"
+          | otherwise = act
+        checkRun fixture = do
+          (code, _, _) <- readCreateProcessWithExitCode
+            (proc "bash" ["-c", "\"$0\" run \"$1\" 2>&1 | bash \"$2\"", bin, fixtureDir </> fixture, checkRunOutputScript]) ""
+          pure code
+    it "passes a refusing #EVAL whose reason runs onto a line that starts \"assertion refused:\"" $ posixOnly $
+      checkRun "refuse-multiline-reason.l4" `shouldReturn` ExitSuccess
+    it "passes a refusing #EVAL whose reason has a line that holds only \"assertion refused:\"" $ posixOnly $
+      checkRun "refuse-reason-line-assertion-refused.l4" `shouldReturn` ExitSuccess
+    it "passes a refusing #EVAL beside a satisfied #ASSERT REFUSED" $ posixOnly $
+      checkRun "refuse-eval.l4" `shouldReturn` ExitSuccess
+    it "fails a refused #ASSERT" $ posixOnly $
+      checkRun "refuse-assert.l4" `shouldReturn` ExitFailure 1
+    it "fails a failed #ASSERT REFUSED, by its error diagnostic" $ posixOnly $
+      checkRun "assert-refused-fails.l4" `shouldReturn` ExitFailure 1
+    it "fails a refused #ASSERT when the lines end in CRLF" $ posixOnly $ do
+      (code, _, _) <- readCreateProcessWithExitCode
+        (proc "bash" [checkRunOutputScript])
+        "Result:\r\n  assertion refused:\r\n  not modelled\r\n"
+      code `shouldBe` ExitFailure 1
+
+    -- doc/test-docs.sh runs this check, and no other, over what `l4 run`
+    -- prints for each .l4 file under doc/ that it runs at exit 0: a refused
+    -- #ASSERT there fails the docs, at that file, though `l4 run` exits 0
+    -- for it, and a refusing #EVAL passes them, also when a line of its
+    -- reason reads as a refused #ASSERT's result. A copy of the script and
+    -- of the check, with one linked .l4 file beside them, is a doc/ of its
+    -- own; this build's l4 is first on its PATH.
+    let testDocsWith fixture = withSystemTempDirectory "l4-test-docs" \tmp -> do
+          let doc = tmp </> "doc"
+              binDir = tmp </> "bin"
+          forM_ [doc </> "courses", doc </> "reference", binDir] (createDirectoryIfMissing True)
+          forM_ ["test-docs.sh", "check-l4-run-output.sh"] \f ->
+            copyFile (".." </> "doc" </> f) (doc </> f)
+          copyFile (fixtureDir </> fixture) (doc </> "probe.l4")
+          writeFile (doc </> "README.md") "[the probe](probe.l4)\n"
+          createFileLink bin (binDir </> "l4")
+          parent <- getEnvironment
+          let path = binDir <> ":" <> fromMaybe "" (lookup "PATH" parent)
+              inherited = filter ((/= "PATH") . fst) parent
+          (code, out, err) <- readCreateProcessWithExitCode
+            (proc "bash" [doc </> "test-docs.sh"]) {env = Just (("PATH", path) : inherited)} ""
+          pure (code, out <> err)
+    it "fails doc/test-docs.sh at a file under doc/ that holds a refused #ASSERT" $ posixOnly $ do
+      (code, out) <- testDocsWith "refuse-assert.l4"
+      (code, "Validation failed: probe.l4" `isInfixOf` out) `shouldBe` (ExitFailure 1, True)
+    it "passes doc/test-docs.sh at a file under doc/ that holds a refusing #EVAL beside a satisfied #ASSERT REFUSED" $ posixOnly $ do
+      (code, out) <- testDocsWith "refuse-eval.l4"
+      (code, "Validation failed" `isInfixOf` out) `shouldBe` (ExitSuccess, False)
+    forM_ [ ("runs onto a line that starts", "refuse-multiline-reason.l4")
+          , ("has a line that holds only", "refuse-reason-line-assertion-refused.l4") ] \(how, fixture) ->
+      it ("passes doc/test-docs.sh at a file under doc/ that holds a refusing #EVAL whose reason " <> how <> " \"assertion refused:\"") $ posixOnly $ do
+        (code, out) <- testDocsWith fixture
+        (code, "Validation failed" `isInfixOf` out) `shouldBe` (ExitSuccess, False)
+
+  -- A directive that cannot be evaluated is not always the same failure. A
+  -- CONSIDER with no matching branch, a division by zero and an #ASSERT whose
+  -- expression raises are caught for that one directive: the run fails, but the
+  -- other directives still print. A POST or FETCH that fails throws an HTTP
+  -- exception that nothing catches there, so the whole file loses its results.
+  -- doc/tutorials/getting-started/l4-cli.md and
+  -- doc/reference/builtins/http-json.md say both. The same file used to exit 0
+  -- and print "Checking succeeded." after a failed request.
+  --
+  -- The failing address is 127.0.0.1: it is an address, so nothing is looked
+  -- up, and nothing is expected to listen on its https port. Nothing below
+  -- depends on the operating system's wording of why the connection failed.
+  describe "l4 run on a directive that cannot be evaluated" $ do
+    forM_ [ ("POST", "request-post-fails.l4"), ("FETCH", "request-fetch-fails.l4") ] \(verb, file) -> do
+      let fixture = fixtureDir </> file
+
+      it ("fails the run and prints no result for any directive when a " <> verb <> " cannot connect") $ do
+        Output code sout serr0 <- runL4 bin ["run", fixture]
+        let serr = filter (/= '\r') serr0
+        code `shouldBe` ExitFailure 1
+        sout `shouldNotSatisfy` ("Evaluation[" `isInfixOf`)
+        sout `shouldNotSatisfy` ("Result:" `isInfixOf`)
+        sout `shouldNotSatisfy` ("Checking succeeded." `isInfixOf`)
+        -- one message, which names the host and is against the first line of
+        -- the file, not against the directive (line 6) that made the request
+        T.count "VanillaHttpException" (T.pack serr) `shouldBe` 1
+        serr `shouldSatisfy` ("\"127.0.0.1\"" `isInfixOf`)
+        diagnosticAtLine 1 serr `shouldSatisfy` T.isInfixOf "DiagnosticSeverity_Error"
+        diagnosticAtLine 1 serr `shouldSatisfy` T.isInfixOf "VanillaHttpException"
+        diagnosticAtLine 6 serr `shouldBe` ""
+
+      it ("reports ok=false, no results and one diagnostic in JSON when a " <> verb <> " cannot connect") $ do
+        expectExit1 bin ["run", "--json", fixture]
+        env <- jsonEnvelope bin ["run", "--json", fixture]
+        objField env "ok" `shouldBe` Just (Bool False)
+        objField env "results" `shouldBe` Just (Array mempty)
+        case objField env "diagnostics" of
+          Just (Array ds) -> do
+            length ds `shouldBe` 1
+            T.concat [ s | String s <- toList ds ] `shouldSatisfy` T.isInfixOf "VanillaHttpException"
+          other -> expectationFailure ("Expected a diagnostics array, got " ++ show other)
+
+      -- `l4 check` does not evaluate, so it makes no request.
+      it ("does not make the " <> verb <> " under l4 check") $
+        expectOk bin ["check", fixture] "Check succeeded."
+
+    -- The control: take the request out and both results print.
+    it "prints both results and exits 0 for the same file without the request" $ do
+      Output code sout _ <- runL4 bin ["run", fixtureDir </> "request-none.l4"]
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      evalBlockIn 1 out `shouldSatisfy` T.isInfixOf "Result:\n  2\n"
+      evalBlockIn 2 out `shouldSatisfy` T.isInfixOf "Result:\n  4\n"
+
+    it "reports ok=true and both results in JSON for the same file without the request" $ do
+      env <- jsonEnvelope bin ["run", "--json", fixtureDir </> "request-none.l4"]
+      objField env "ok" `shouldBe` Just (Bool True)
+      case objField env "results" of
+        Just (Array v) -> length v `shouldBe` 2
+        other          -> expectationFailure ("Expected a results array, got " ++ show other)
+
+    -- These fail the run too, but only for the one directive.
+    forM_ [ ("a CONSIDER with no matching branch", "eval-consider-mid.l4", 14, ["reached a CONSIDER that has no branch for it"])
+          , ("a division by zero",                 "eval-div0-mid.l4",     5, ["Division by zero"])
+          , ("an #ASSERT whose expression raises", "assert-raises-mid.l4", 5, ["assertion could not be evaluated", "Division by zero"])
+          ] \(what, file, midLine, messages) -> do
+      let fixture = fixtureDir </> file
+
+      it ("fails the run but keeps the other directives' results for " <> what) $
+        expectMiddleLostInText bin fixture midLine messages
+
+      it ("reports ok=false and all three results in JSON for " <> what) $
+        expectMiddleLostInJson bin fixture messages
+
+    -- An address that does not start with https:// is not a failed request: the
+    -- evaluator reports it for that directive, and the others keep their results.
+    forM_ [ ("POST", "request-post-http.l4"), ("FETCH", "request-fetch-http.l4") ] \(verb, file) -> do
+      let fixture = fixtureDir </> file
+          messages = ["Internal error", verb <> " only supports https"]
+
+      it ("fails the run but keeps the other directives' results for a " <> verb <> " to an address that is not https") $
+        expectMiddleLostInText bin fixture 6 messages
+
+      it ("reports ok=false and all three results in JSON for a " <> verb <> " to an address that is not https") $
+        expectMiddleLostInJson bin fixture messages
+
+  -- A REFUSE that a directive reaches stops that directive, which reports the
+  -- refusal and its reason. A refusal is an answer the program gives, not a
+  -- failure of the run, so the run exits 0 (a failed #ASSERT exits 1 on unstable);
+  -- an #ASSERT that RAISES still exits 1, and the two must not be conflated.
+  describe "l4 run on a directive that refuses" $ do
+    let refuseEvalFixture = fixtureDir </> "refuse-eval.l4"
+        refuseAssertFixture = fixtureDir </> "refuse-assert.l4"
+
+    it "reports an #EVAL that refuses with its reason, and exits 0" $ do
+      Output code sout _ <- runL4 bin ["run", refuseEvalFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("The model refuses to answer:" `isInfixOf`)
+      sout `shouldSatisfy` ("not modelled" `isInfixOf`)
+      sout `shouldNotSatisfy` ("evaluation exception" `isInfixOf`)
+
+    it "reports an #ASSERT that refuses as refused in either polarity, with the refusal, and exits 0" $ do
+      Output code sout _ <- runL4 bin ["run", refuseAssertFixture]
+      code `shouldBe` ExitSuccess
+      T.count "assertion refused:" (T.pack sout) `shouldBe` 2
+      T.count "The model refuses to answer:" (T.pack sout) `shouldBe` 2
+      sout `shouldNotSatisfy` ("assertion satisfied" `isInfixOf`)
+      sout `shouldNotSatisfy` ("assertion failed" `isInfixOf`)
+      sout `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
+
+    -- The editor's squiggles come from these diagnostics. A refusal is a
+    -- warning: not the error of a failed or a raising directive, and not the
+    -- information of an answer. A satisfied #ASSERT REFUSED is information.
+    it "publishes a refusing #EVAL and a refused #ASSERT as Warning diagnostics, and a satisfied #ASSERT REFUSED as Information" $ do
+      env <- jsonEnvelope bin ["run", refuseRunFixture, "--json"]
+      case objField env "diagnostics" of
+        Just (Array ds) -> do
+          let diag = T.intercalate "\n" [ s' | String s' <- foldr (:) [] ds ]
+              -- the published diagnostic that starts at the given line, column 1
+              at line = fst $ T.breakOn "File:" $
+                T.drop 1 $ snd $ T.breakOn ("Range:    " <> line <> ":1-") diag
+          at "7" `shouldSatisfy` ("DiagnosticSeverity_Warning" `T.isInfixOf`)
+          at "7" `shouldSatisfy` ("The model refuses to answer:" `T.isInfixOf`)
+          at "8" `shouldSatisfy` ("DiagnosticSeverity_Information" `T.isInfixOf`)
+          at "8" `shouldSatisfy` ("assertion satisfied" `T.isInfixOf`)
+          at "9" `shouldSatisfy` ("DiagnosticSeverity_Warning" `T.isInfixOf`)
+          at "9" `shouldSatisfy` ("assertion refused:" `T.isInfixOf`)
+        other -> expectationFailure ("Expected a diagnostics array, got " ++ show other)
+
+    -- #ASSERT REFUSED has three ways to come out other than satisfied, and
+    -- --json keeps them apart: an answer where a refusal was expected, and a
+    -- refusal for a different reason, are both a false assertion that says
+    -- why; an expression that raises is an assertion that could not be decided.
+    it "reports a failed #ASSERT REFUSED as false with its reason, and a raising one as undecided" $ do
+      env <- jsonEnvelope bin ["run", fixtureDir </> "assert-refused-outcomes.l4", "--json"]
+      objField env "ok" `shouldBe` Just (Bool False)
+      case objField env "results" of
+        Just (Array v) -> case foldr (:) [] v of
+          [answered, wrongReason, raised] -> do
+            objField answered "kind"  `shouldBe` Just (String "assertion")
+            objField answered "value" `shouldBe` Just (Bool False)
+            objField answered "error" `shouldBe`
+              Just (String "assertion failed: expected a refusal, but the expression produced a value")
+            objField wrongReason "kind"  `shouldBe` Just (String "assertion")
+            objField wrongReason "value" `shouldBe` Just (Bool False)
+            objField wrongReason "error" `shouldBe`
+              Just (String "assertion failed: expected the refusal \"some other reason\", got \"this case is not modelled\"")
+            objField raised "kind"  `shouldBe` Just (String "assertion")
+            objField raised "value" `shouldBe` Just Null
+            case objField raised "error" of
+              Just (String t) -> t `shouldSatisfy` T.isPrefixOf "assertion could not be evaluated:"
+              other           -> expectationFailure ("Expected an error text, got " ++ show other)
+          other -> expectationFailure ("Expected 3 results, got " ++ show (length other))
+        other -> expectationFailure ("Expected results array, got " ++ show other)
+
+    -- The editor's squiggles come from these diagnostics: a failed #ASSERT
+    -- REFUSED is an Error that says what failed, as a clean FALSE #ASSERT is.
+    it "publishes a failed #ASSERT REFUSED as an Error diagnostic that says why" $ do
+      env <- jsonEnvelope bin ["run", fixtureDir </> "assert-refused-fails.l4", "--json"]
+      case objField env "diagnostics" of
+        Just (Array ds) -> do
+          let diag = T.intercalate "\n" [ s | String s <- foldr (:) [] ds ]
+              -- the published diagnostic that starts at the given line, column 1
+              at line = fst $ T.breakOn "File:" $
+                T.drop 1 $ snd $ T.breakOn ("Range:    " <> line <> ":1-") diag
+          at "8" `shouldSatisfy` ("DiagnosticSeverity_Error" `T.isInfixOf`)
+          at "8" `shouldSatisfy` ("expected a refusal, but the expression produced a value" `T.isInfixOf`)
+          at "9" `shouldSatisfy` ("DiagnosticSeverity_Error" `T.isInfixOf`)
+          at "9" `shouldSatisfy` ("expected the refusal \"some other reason\"" `T.isInfixOf`)
+        other -> expectationFailure ("Expected a diagnostics array, got " ++ show other)
+
+    -- A failed #ASSERT REFUSED is a verdict, as a clean FALSE #ASSERT is.
+    -- Not run on unstable (D4): a failed #ASSERT REFUSED exits 1 there, as a clean
+    -- FALSE #ASSERT does ('L4.Cli.Run.evalDirectiveFailsRun').
+    xit "leaves a failed #ASSERT REFUSED at exit 0, with what failed and why" $ do
+      Output code sout _ <- runL4 bin ["run", fixtureDir </> "assert-refused-fails.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("assertion failed: expected a refusal, but the expression produced a value" `isInfixOf`)
+      sout `shouldSatisfy`
+        ("assertion failed: expected the refusal \"some other reason\", got \"this case is not modelled\"" `isInfixOf`)
+      sout `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
+
+  -- A refusing batch row has status "refused" and carries the reason under
+  -- its result. Unlike an erroring row it does NOT stop the batch (the row
+  -- after it is still processed, with no -c) and does not make the command
+  -- fail.
+  describe "l4 batch on a row that refuses" $
+    it "gives a refusing batch row the status refused, its reason under its result, and still processes the next row" $ do
+      Output code sout _ <-
+        runL4 bin ["batch", fixtureDir </> "refuse-batch.l4", "--inputs", fixtureDir </> "refuse-batch.json"]
+      code `shouldBe` ExitSuccess
+      case filter (not . null) (lines sout) of
+        [refusedRow, answeredRow] -> do
+          refusedRow `shouldSatisfy` ("\"status\":\"refused\"" `isInfixOf`)
+          refusedRow `shouldSatisfy`
+            ("\"refused\":{\"reason\":\"this schedule is not encoded for years before 2000\"}" `isInfixOf`)
+          -- the reason is also in the diagnostics, as an erroring row's message is
+          refusedRow `shouldSatisfy`
+            ("\"diagnostics\":[\"The model refuses to answer:\"" `isInfixOf`)
+          answeredRow `shouldSatisfy` ("\"diagnostics\":[]" `isInfixOf`)
+          answeredRow `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+          answeredRow `shouldSatisfy` ("\"result\":100" `isInfixOf`)
+          -- the module's #ASSERT REFUSED directives are not run with a row
+          forM_ [refusedRow, answeredRow] $ \row ->
+            case eitherDecode (BSL8.pack row) :: Either String Value of
+              Right v | Just (Array outs) <- objField v "output" -> length outs `shouldBe` 1
+              other -> expectationFailure ("Expected a row with a list of outputs, got " ++ show other)
+        other -> expectationFailure ("Expected 2 rows, got " ++ show (length other))
+
+  -- The REPL says a refusal is one, with its reason, where it would say
+  -- "Error:" for an evaluation that raised: for an expression, for the same
+  -- expression traced, and for an #ASSERT. Its fixture carries an
+  -- #ASSERT REFUSED, which the REPL removes before it answers, so each exact
+  -- reply below is the query's alone.
+  describe "the REPL on an expression that refuses" $ do
+    mRepl <- runIO $ do
+      fromEnv <- lookupEnv "L4_REPL_BIN"
+      case fromEnv of
+        Just p  -> do ok <- doesFileExist p
+                      pure (if ok then Just p else Nothing)
+        Nothing -> do
+          (code, out, _) <- readCreateProcessWithExitCode (proc "cabal" ["list-bin", "exe:jl4-repl"]) ""
+          let path = takeWhile (`notElem` ("\r\n" :: String)) out
+          ok <- doesFileExist path
+          pure (if code == ExitSuccess && ok then Just path else Nothing)
+    let refuseFile = fixtureDir </> "refuse-eval.l4"
+        -- one reply per query, loading the file first, in a directory of its own
+        -- because the REPL keeps a history file in the one it is in
+        replReplies repl queries = withSystemTempDirectory "l4-repl-refuse" \work ->
+          replRepliesIn work repl queries
+        replRepliesIn work repl queries = do
+          absFile <- makeAbsolute refuseFile
+          (Just hin, Just hout, Just herr, ph) <- createProcess (proc repl [absFile])
+            { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe, cwd = Just work }
+          BS.hPut hin (TE.encodeUtf8 (T.pack (unlines (queries <> [":quit"]))))
+          hClose hin
+          hSetBinaryMode hout True
+          hSetBinaryMode herr True
+          soutBytes <- BS.hGetContents hout
+          _ <- BS.hGetContents herr
+          _ <- waitForProcess ph
+          let out = T.pack (filter (/= '\r') (T.unpack (TE.decodeUtf8Lenient soutBytes)))
+          pure (map T.strip (take (length queries) (drop 1 (T.splitOn "jl4> " out))))
+        withRepl act = case mRepl of
+          Nothing   -> pendingWith "jl4-repl was not found: set L4_REPL_BIN, or build it with `cabal build jl4-repl`"
+          Just repl -> act repl
+
+    it "answers Refused: and the reason, for an expression and an #ASSERT, plain and traced" $ withRepl \repl -> do
+      replies <- replReplies repl
+        [ "`not modelled` PLUS 1"
+        , ":traceascii `not modelled` PLUS 1"
+        , "#ASSERT `not modelled` EQUALS 1"
+        , ":traceascii #ASSERT `not modelled` EQUALS 1"
+        ]
+      case replies of
+        [plain, traced, asserted, tracedAsserted] -> do
+          plain `shouldBe` "Refused: not modelled"
+          traced `shouldSatisfy` T.isPrefixOf "Refused: not modelled\n"
+          asserted `shouldBe` "Refused: not modelled"
+          tracedAsserted `shouldSatisfy` T.isPrefixOf "Refused: not modelled\n"
+          forM_ replies $ \reply -> reply `shouldNotSatisfy` T.isInfixOf "Error"
+        other -> expectationFailure ("Expected 4 replies, got " ++ show other)
+
+    -- A reason that runs over several lines stands each later line under its
+    -- first, for an expression and an #ASSERT, plain and traced.
+    it "stands every line of a reason over several lines under the first" $ withRepl \repl -> do
+      let refusal = "REFUSE \"line one\\nline two\"" :: String
+      replies <- replReplies repl
+        [ refusal
+        , ":traceascii " <> refusal
+        , "#ASSERT " <> refusal
+        , ":traceascii #ASSERT " <> refusal
+        ]
+      -- the first two lines of each reply; :traceascii adds the trace below them
+      map (take 2 . T.lines) replies `shouldBe`
+        replicate 4 ["Refused: line one", "         line two"]
+
+    -- A reason outside ASCII comes back as it went in, through a pipe each
+    -- way: UTF-8, which on Windows is not the console's code page.
+    it "reads a query and writes its reply in UTF-8" $ withRepl \repl -> do
+      replies <- replReplies repl ["REFUSE \"§ 12 is not modelled\""]
+      replies `shouldBe` ["Refused: § 12 is not modelled"]
+
+    it "lists #ASSERT REFUSED in its :help" $ withRepl \repl -> do
+      replies <- replReplies repl [":help"]
+      map (T.isInfixOf "#ASSERT REFUSED <expr> [BECAUSE \"reason\"]") replies `shouldBe` [True]
+
+    -- A failed #ASSERT REFUSED is a false assertion that says why, plain and
+    -- under :traceascii, for an answer and for a refusal with another reason.
+    it "answers False and says why, for a failed #ASSERT REFUSED" $ withRepl \repl -> do
+      replies <- replReplies repl
+        [ "#ASSERT REFUSED 1"
+        , ":traceascii #ASSERT REFUSED 1"
+        , "#ASSERT REFUSED `not modelled` BECAUSE \"some other reason\""
+        ]
+      -- the first line of each reply; :traceascii adds the trace below it
+      map (T.takeWhile (/= '\n')) replies `shouldBe`
+        [ "False (assertion failed: expected a refusal, but the expression produced a value)"
+        , "Result: False (assertion failed: expected a refusal, but the expression produced a value)"
+        , "False (assertion failed: expected the refusal \"some other reason\", got \"not modelled\")"
+        ]
+
+    -- The root of a trace carries the directive's outcome, so a refusal met
+    -- only while the answer is read in full, below its head, is at the root,
+    -- in the text trace and in the graph, for an expression and for an
+    -- #ASSERT REFUSED that it satisfies.
+    it "puts a refusal met below the answer's head at the root of the trace" $ withRepl \repl -> do
+      replies <- replReplies repl
+        [ ":traceascii JUST `not modelled`"
+        , ":trace JUST `not modelled`"
+        , ":traceascii #ASSERT REFUSED JUST `not modelled`"
+        ]
+      case replies of
+        [ascii, dot, asserted] -> do
+          ascii `shouldSatisfy` T.isPrefixOf "Refused: not modelled\n"
+          last (T.lines ascii) `shouldSatisfy` T.isSuffixOf "↯ refused: not modelled"
+          asserted `shouldSatisfy` T.isPrefixOf "Result: True (assertion passed)\n"
+          last (T.lines asserted) `shouldSatisfy` T.isSuffixOf "↯ refused: not modelled"
+          let root = fst (T.breakOn "style=filled" (snd (T.breakOn "0 [label=" dot)))
+          root `shouldSatisfy` T.isInfixOf "↯ refused: not modelled"
+          root `shouldSatisfy` T.isInfixOf "#ffcccc"
+        other -> expectationFailure ("Expected 3 replies, got " ++ show other)
+
+    -- A trace saved with :tracefile names its result in its header: a
+    -- refusal as one, not as an error, for an expression and for an #ASSERT,
+    -- and a failed #ASSERT REFUSED as a false assertion that says why.
+    it "names a refusal as one in the header of a trace saved with :tracefile" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-refuse" \work -> do
+        replies <- replRepliesIn work repl
+          [ ":tracefile " <> (work </> "trace")
+          , ":trace `not modelled` PLUS 1"
+          , ":trace #ASSERT `not modelled` EQUALS 1"
+          , ":trace #ASSERT REFUSED 1"
+          ]
+        length replies `shouldBe` 4
+        -- the trace is saved with the platform's line endings, as `l4 trace` saves one
+        headers <- forM ["trace-01.dot", "trace-02.dot", "trace-03.dot"] \name -> do
+          saved <- T.filter (/= '\r') . TE.decodeUtf8Lenient <$> BS.readFile (work </> name)
+          pure [ l | l <- T.lines saved, "// Result: " `T.isPrefixOf` l ]
+        case headers of
+          [[expr], [asserted], [failed]] -> do
+            forM_ [expr, asserted] \resultLine -> do
+              resultLine `shouldSatisfy` T.isPrefixOf "// Result: Refused"
+              resultLine `shouldSatisfy` T.isInfixOf "not modelled"
+              resultLine `shouldNotSatisfy` T.isInfixOf "Error"
+            failed `shouldBe`
+              "// Result: False (assertion failed: expected a refusal, but the expression produced a value)"
+          other -> expectationFailure ("Expected one Result line in each of three traces, got " ++ show other)
+
+  -- The REPL's :type names the inference variables of a polymorphic type `a`,
+  -- `b`, ... by order of first appearance, as #CHECK does, and not by the
+  -- checker's internal labels (`x5`), which change whenever the file does.
+  describe "the REPL's :type" $ do
+    mRepl <- runIO locateReplBinary
+    let withRepl act = maybe (pendingWith "jl4-repl was not found: set L4_REPL_BIN, or build it with `cabal build jl4-repl`") act mRepl
+        replies repl file queries = withSystemTempDirectory "l4-repl-type" \work ->
+          replRepliesFor work repl (fixtureDir </> file) queries
+
+    it "names inference variables a, b, ... and not by the checker's labels" $ withRepl \repl -> do
+      rs <- replies repl "repl-type.l4"
+        [ ":type GIVEN x, y YIELD x"
+        , ":t GIVEN x YIELD granted"
+        ]
+      rs `shouldBe`
+        [ "FUNCTION FROM a AND b TO a"
+        , "FUNCTION FROM a TO decision"
+        ]
+
+    -- Naming the input `a` too would print the text of the identity function.
+    it "skips a name that is a type in the printed type" $ withRepl \repl -> do
+      rs <- replies repl "repl-type-collision.l4" [":type GIVEN `the application` YIELD approved"]
+      rs `shouldBe` ["FUNCTION FROM b TO a"]
+
+  -- The REPL's :info and :env print an inferred polymorphic type as #CHECK
+  -- does, with `a`, `b`, ..., and not with the checker's internal labels (`z5`).
+  describe "the REPL's :info and :env" $ do
+    mRepl <- runIO locateReplBinary
+    let infoFile = fixtureDir </> "repl-info.l4"
+        withRepl act = maybe (pendingWith "jl4-repl was not found: set L4_REPL_BIN, or build it with `cabal build jl4-repl`") act mRepl
+
+    it "names the type variables in :info and :env a, b, ..." $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-info" \work -> do
+        rs <- replRepliesFor work repl infoFile [":info pick", ":info same", ":env"]
+        case rs of
+          [pick, same, env] -> do
+            T.takeWhile (/= '\n') pick `shouldBe` "pick :: FUNCTION FROM a TO a"
+            T.takeWhile (/= '\n') same `shouldBe` "same :: FUNCTION FROM NUMBER TO FUNCTION FROM a TO a"
+            filter (\l -> any (`T.isPrefixOf` l) ["pick: ", "same: "]) (T.lines env) `shouldBe`
+              [ "pick: FUNCTION FROM a TO a"
+              , "same: FUNCTION FROM NUMBER TO FUNCTION FROM a TO a"
+              ]
+          other -> expectationFailure ("Expected 3 replies, got " ++ show other)
+
+  -- The REPL reads a file again from disk at :reload, :load and :reset: the
+  -- file it has loaded, every module that file imports, directly or not, and
+  -- a module added with :import (smucclaw/l4-ide#1099). Each session stays
+  -- open across the changes, which are made between two of its lines, and the
+  -- tests check the answers it gives after them. Where a test also starts a
+  -- fresh REPL on the files as they are at the end, it checks that the two
+  -- agree.
+  describe "the REPL after a file changes on disk" $ do
+    mRepl <- runIO locateReplBinary
+    let withRepl act = maybe (pendingWith "jl4-repl was not found: set L4_REPL_BIN, or build it with `cabal build jl4-repl`") act mRepl
+        inDir work name text = OnDisk (writeFile (work </> name) text)
+        -- the replies to the lines, numbered from 0, that ask for an answer
+        answers ixs rs = [ r | (i, r) <- zip [0 :: Int ..] rs, i `elem` ixs ]
+        -- A fresh REPL on main.l4, started in its folder, as the session is
+        fresh repl work queries = replRepliesFor work repl (work </> "main.l4") queries
+
+    it "reads the loaded file again at :reload, at :load and at :reset" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "main.l4") "x MEANS 1\n"
+        rs <- replSession repl work ["main.l4"]
+          [ Send "x"
+          , inDir work "main.l4" "x MEANS 2\n", Send ":reload", Send "x"
+          , inDir work "main.l4" "x MEANS 3\n", Send ":load main.l4", Send "x"
+          , inDir work "main.l4" "x MEANS 4\n", Send ":reset", Send "x"
+          ]
+        answers [0, 2, 4, 6] rs `shouldBe` ["1", "2", "3", "4"]
+        map (T.takeWhile (/= ':')) (answers [1, 3, 5] rs) `shouldBe` ["Reloaded", "Loaded", "REPL reset. Reloaded"]
+        fresh repl work ["x"] `shouldReturn` ["4"]
+
+    it "sees a definition added to the loaded file, at :reload" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "main.l4") "x MEANS 1\n"
+        rs <- replSession repl work ["main.l4"]
+          [ Send "x"
+          , inDir work "main.l4" "x MEANS 1\n\nfoo MEANS 5\n", Send ":reload", Send "foo", Send "x"
+          ]
+        answers [0, 2, 3] rs `shouldBe` ["1", "5", "1"]
+
+    -- `the other` is imported and never changed: the control, which checks
+    -- that it still gives its answer.
+    it "reads again a module the loaded file imports, directly or not, and still answers from one nobody changed" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "leaf.l4") "`the leaf` MEANS 10\n"
+        writeFile (work </> "mid.l4") "IMPORT leaf\n\n`the mid` MEANS `the leaf` PLUS 1\n"
+        writeFile (work </> "other.l4") "`the other` MEANS 7\n"
+        writeFile (work </> "main.l4") "IMPORT mid\nIMPORT other\n\nx MEANS `the mid`\n"
+        rs <- replSession repl work ["main.l4"]
+          [ Send "x"
+          , inDir work "leaf.l4" "`the leaf` MEANS 20\n", Send ":reload", Send "x"
+          , inDir work "mid.l4" "IMPORT leaf\n\n`the mid` MEANS `the leaf` PLUS 2\n", Send ":load main.l4", Send "x"
+          , inDir work "leaf.l4" "`the leaf` MEANS 30\n", Send ":reset", Send "x"
+          , Send "`the other`"
+          ]
+        answers [0, 2, 4, 6, 7] rs `shouldBe` ["11", "21", "22", "32", "7"]
+        fresh repl work ["x", "`the other`"] `shouldReturn` ["32", "7"]
+
+    -- What the REPL says while the import is broken is #1025's to decide, so
+    -- only the answer once it is fixed is pinned here. Loading the fixed
+    -- module itself is case (b) of the issue.
+    it "takes a fix to a module the loaded file imports, and loads the fixed module" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "lib.l4") "`the answer` MEANS `no such name`\n"
+        writeFile (work </> "main.l4") "IMPORT lib\n\nx MEANS 1\n"
+        rs <- replSession repl work ["main.l4"]
+          [ Send "`the answer`"
+          , inDir work "lib.l4" "`the answer` MEANS 42\n", Send ":reload", Send "`the answer`"
+          , Send ":load lib.l4", Send "`the answer`"
+          ]
+        case rs of
+          [broken, reloaded, fixed, loadedLib, inLib] -> do
+            broken `shouldNotBe` "42"
+            T.takeWhile (/= ':') reloaded `shouldBe` "Reloaded"
+            fixed `shouldBe` "42"
+            T.takeWhile (/= ':') loadedLib `shouldBe` "Loaded"
+            inLib `shouldBe` "42"
+          other -> expectationFailure ("Expected 5 replies, got " ++ show other)
+
+    it "says the loaded file has errors once it has, and answers once they are fixed" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "main.l4") "x MEANS 1\n"
+        rs <- replSession repl work ["main.l4"]
+          [ Send "x"
+          , inDir work "main.l4" "x MEANS 1 PLUS\n", Send ":reload"
+          , inDir work "main.l4" "x MEANS 2\n", Send ":reload", Send "x"
+          ]
+        case rs of
+          [first, broken, fixed, answer] -> do
+            first `shouldBe` "1"
+            T.takeWhile (/= ':') broken `shouldBe` "Error reloading"
+            T.takeWhile (/= ':') fixed `shouldBe` "Reloaded"
+            answer `shouldBe` "2"
+          other -> expectationFailure ("Expected 4 replies, got " ++ show other)
+
+    it "takes a fix to a loaded file that had errors when it was first loaded" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "main.l4") "x MEANS 1 PLUS\n"
+        rs <- replSession repl work ["main.l4"]
+          [ inDir work "main.l4" "x MEANS 2\n", Send ":reload", Send "x" ]
+        map (T.takeWhile (/= ':')) (take 1 rs) `shouldBe` ["Reloaded"]
+        drop 1 rs `shouldBe` ["2"]
+
+    it "reads again a module added with :import" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "lib.l4") "`the answer` MEANS 42\n"
+        writeFile (work </> "main.l4") "x MEANS 1\n"
+        rs <- replSession repl work ["main.l4"]
+          [ Send ":import lib", Send "`the answer`"
+          , inDir work "lib.l4" "`the answer` MEANS 43\n", Send ":reload", Send "`the answer`"
+          ]
+        answers [1, 3] rs `shouldBe` ["42", "43"]
+
+    -- A module deleted from disk is not answered from what the REPL read of it
+    -- before: the reply is the one a fresh REPL gives without it.
+    it "stops answering from a module that has been deleted" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "lib.l4") "`the answer` MEANS 42\n"
+        writeFile (work </> "main.l4") "IMPORT lib\n\nx MEANS 1\n"
+        rs <- replSession repl work ["main.l4"]
+          [ Send "`the answer`"
+          , OnDisk (removeFile (work </> "lib.l4")), Send ":reload", Send "`the answer`"
+          ]
+        freshReply <- fresh repl work ["`the answer`"]
+        answers [0] rs `shouldBe` ["42"]
+        answers [2] rs `shouldBe` freshReply
+        freshReply `shouldNotBe` ["42"]
+
+    -- A file that is not there does not end the session: :load says so and
+    -- keeps the file loaded before, and a line after the loaded file was
+    -- deleted is still answered (decided by Claude 2026-11-25, pending Meng's
+    -- review). 'replSession' fails the test if the REPL ends.
+    it "keeps the file it had loaded when :load names a file that is not there" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "main.l4") "x MEANS 1\n"
+        rs <- replSession repl work ["main.l4"] [Send ":load nosuch.l4", Send "x", Send ":l nosuch.l4", Send "x"]
+        map (saysNoFile "Error: " "nosuch.l4") (answers [0, 2] rs) `shouldBe` [True, True]
+        answers [1, 3] rs `shouldBe` ["1", "1"]
+
+    -- The same words for a loaded file that has gone, at :reload and :reset,
+    -- and at start-up for one that was never there.
+    it "goes on answering after the loaded file is deleted" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "main.l4") "x MEANS 1\n"
+        rs <- replSession repl work ["main.l4"]
+          [ Send "x", OnDisk (removeFile (work </> "main.l4")), Send ":reload", Send "x", Send ":reset", Send "1 PLUS 1" ]
+        case rs of
+          [before', reloaded, _x, reset, sum'] -> do
+            before' `shouldBe` "1"
+            reloaded `shouldSatisfy` saysNoFile "Error reloading: " "main.l4"
+            reset `shouldSatisfy` saysNoFile "Error reloading: " "main.l4"
+            sum' `shouldBe` "2"
+          other -> expectationFailure ("Expected 5 replies, got " ++ show other)
+
+    it "says so when it is started on a file that is not there, and goes on answering" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        (banner, rs) <- replSessionWithBanner repl work ["nosuch.l4"] [Send "1 PLUS 1"]
+        filter ("Error" `T.isPrefixOf`) (T.lines banner) `shouldSatisfy` \case
+          [line] -> saysNoFile "Error loading file: " "nosuch.l4" line
+          _ -> False
+        rs `shouldBe` ["2"]
+
+    -- On a disk that ignores capitals, lib.l4 renamed to Lib.l4 can still be
+    -- read as lib.l4, but `IMPORT lib` does not find it (smucclaw/l4-ide#1080).
+    -- On a disk that does not ignore them it cannot be read, and the test
+    -- checks the same answers. `the other` is imported under its own capitals
+    -- and never changed: the control, which checks that it still gives its
+    -- answer.
+    it "stops answering from a module renamed to other capitals, as a fresh REPL does" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "lib.l4") "`the answer` MEANS 42\n"
+        writeFile (work </> "other.l4") "`the other` MEANS 7\n"
+        writeFile (work </> "main.l4") "IMPORT lib\nIMPORT other\n\nx MEANS 1\n"
+        rs <- replSession repl work ["main.l4"]
+          [ Send "`the answer`"
+          , OnDisk (renameFile (work </> "lib.l4") (work </> "Lib.l4")), Send ":reload", Send "`the answer`", Send "`the other`"
+          ]
+        freshReplies <- fresh repl work ["`the answer`", "`the other`"]
+        answers [0] rs `shouldBe` ["42"]
+        answers [2, 3] rs `shouldBe` freshReplies
+        freshReplies `shouldBe` ["Failed to type check expression", "7"]
+
+    -- A line reads no file again: it answers from the files as the last
+    -- :load, :reload or :reset read them (decided by Claude 2026-11-25,
+    -- pending Meng's review), and :reload then sees both changes.
+    it "answers a line from the files as they were read, until :reload" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "lib.l4") "`the answer` MEANS 42\n"
+        writeFile (work </> "main.l4") "IMPORT lib\n\nx MEANS 1\n"
+        rs <- replSession repl work ["main.l4"]
+          [ Send "x", Send "`the answer`"
+          , inDir work "main.l4" "IMPORT lib\n\nx MEANS 2\n", inDir work "lib.l4" "`the answer` MEANS 43\n"
+          , Send "x", Send "`the answer`", Send ":reload", Send "x", Send "`the answer`"
+          ]
+        answers [0, 1, 2, 3, 5, 6] rs `shouldBe` ["1", "42", "1", "42", "2", "43"]
+
+  -- A rule that may refuse to answer gets no query plan, from the REPL or from
+  -- the language server: each says why in the one sentence core gives, which
+  -- names the rule and every reason it may refuse with, read from the rule and
+  -- from the definitions it calls, in a file it imports or in its own. A rule
+  -- beside it is planned. The REPL declines a rule over a number that may
+  -- refuse, where the ladder would draw nothing. The language server answers
+  -- l4/queryPlan for the rule whose decision graph it drew last, and decides
+  -- the decline when it draws the graph.
+  -- Pending: this asserts main's #762 design; the 2026-11 sync keeps unstable's (D4).
+  xdescribe "the query planners on a rule that may refuse" $ do
+    mRepl <- runIO locateReplBinary
+    mLsp <- runIO locateLspBinary
+    let mainFile = queryPlanDeclineDir </> "main.l4"
+        coveredDeclined :: T.Text
+        coveredDeclined = "No query plan for covered: it may refuse to answer, with the reason \"insurance is not modelled\"."
+        checkedDeclined :: T.Text
+        checkedDeclined = "No query plan for checked: it may refuse to answer, with the reason \"insurance is not modelled\" or \"minors are not modelled\"."
+        settledDeclined :: T.Text
+        settledDeclined = "No query plan for settled: it may refuse to answer, with the reason \"residence is not modelled\"."
+        withRepl act = maybe (pendingWith "jl4-repl was not found: set L4_REPL_BIN, or build it with `cabal build jl4-repl`") act mRepl
+        withLsp act = maybe (pendingWith "no jl4-lsp binary (set JL4_LSP_BIN, or run under cabal test)") act mLsp
+        -- Draw a rule's decision graph in the language server, from its lens,
+        -- the last one at or above the line that names it, and give back the
+        -- version of the document the graph is drawn from.
+        drawRule :: (T.Text -> Value -> IO (Maybe Value)) -> T.Text -> T.Text -> T.Text -> IO (Maybe Value)
+        drawRule request uri source name = drawRuleAt request uri source name 0
+        -- The same, for the rule on the nth line, from 0, that names it.
+        drawRuleAt :: (T.Text -> Value -> IO (Maybe Value)) -> T.Text -> T.Text -> T.Text -> Int -> IO (Maybe Value)
+        drawRuleAt request uri source name nth =
+          lensArgsAt request uri source name nth >>= \case
+            Just args@(verDocId : _) -> do
+              drawn <- request "workspace/executeCommand"
+                (Aeson.object ["command" Aeson..= ("l4.visualize" :: T.Text), "arguments" Aeson..= args])
+              (drawn >>= (`objField` "result")) `shouldSatisfy` maybe False (/= Null)
+              pure (Just verDocId)
+            _ -> pure Nothing
+        -- The arguments of the decision graph lens of the rule on the nth
+        -- line, from 0, that names it: the last lens at or above that line.
+        lensArgsAt :: (T.Text -> Value -> IO (Maybe Value)) -> T.Text -> T.Text -> T.Text -> Int -> IO (Maybe [Value])
+        lensArgsAt request uri source name nth = do
+          lenses <- request "textDocument/codeLens" (Aeson.object ["textDocument" Aeson..= Aeson.object ["uri" Aeson..= uri]])
+          let graphLenses =
+                [ (line, args)
+                | Just (Array ls) <- [lenses >>= (`objField` "result")]
+                , lens <- toList ls
+                , Just (String "Show decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
+                , Just (Number line) <- [lens `objField` "range" >>= (`objField` "start") >>= (`objField` "line")]
+                , Just (Array args) <- [lens `objField` "command" >>= (`objField` "arguments")]
+                ]
+              decideLines = [i | (i, l) <- zip [0 :: Int ..] (T.lines source), ("DECIDE " <> name <> " ") `T.isPrefixOf` l]
+              decideLine = case drop nth decideLines of
+                l : _ -> l
+                [] -> length (T.lines source)
+          case reverse [args | (line, args) <- graphLenses, line <= fromIntegral decideLine] of
+            args : _ | not (null args) -> pure (Just (toList args))
+            _ -> do
+              expectationFailure ("no decision graph lens for " <> T.unpack name <> " in " <> show lenses)
+              pure Nothing
+        -- Ask the language server for the plan of a rule, with an answer for
+        -- each input given and no other, giving the version of the document
+        -- its graph is drawn from: the result, or the error.
+        askPlanWith :: (T.Text -> Value -> IO (Maybe Value)) -> T.Text -> [(T.Text, Bool)] -> Value -> IO (Maybe Value)
+        askPlanWith request name bindings verDocId = do
+          answer <- request "l4/queryPlan" (Aeson.object
+            [ "fnName" Aeson..= name
+            , "bindings" Aeson..= Aeson.object [Key.fromText input Aeson..= known | (input, known) <- bindings]
+            , "verDocId" Aeson..= verDocId
+            ])
+          pure (answer >>= \a -> a `objField` "result" <|> a `objField` "error")
+        -- The same, with no input known.
+        askPlan :: (T.Text -> Value -> IO (Maybe Value)) -> T.Text -> Value -> IO (Maybe Value)
+        askPlan request name = askPlanWith request name []
+        -- The language server with the fixture open, and a way to ask it for
+        -- the plan of a rule: draw the rule's decision graph, then ask
+        -- l4/queryPlan with an answer for each input given.
+        withLspPlanner :: FilePath -> ((T.Text -> [(T.Text, Bool)] -> IO (Maybe Value)) -> IO ()) -> IO ()
+        withLspPlanner lsp act = do
+          source <- TE.decodeUtf8 <$> BS.readFile mainFile
+          withOpenDocument lsp mainFile \uri _notify request ->
+            act \name bindings -> drawRule request uri source name >>= maybe (pure Nothing) (askPlanWith request name bindings)
+        -- The language server with a file of the given text open, in a
+        -- directory of its own.
+        withRuleFile :: FilePath -> T.Text -> (T.Text -> (T.Text -> Value -> IO ()) -> (T.Text -> Value -> IO (Maybe Value)) -> IO ()) -> IO ()
+        withRuleFile lsp source act =
+          withSystemTempDirectory "l4-lsp-queryplan" \scratch -> do
+            work <- canonicalizePath scratch
+            let file = work </> "rule.l4"
+            BS.writeFile file (TE.encodeUtf8 source)
+            withOpenDocument lsp file act
+        -- Draw a decision graph with the given arguments of l4.visualize.
+        visualize :: (T.Text -> Value -> IO (Maybe Value)) -> [Value] -> IO (Maybe Value)
+        visualize request args = request "workspace/executeCommand"
+          (Aeson.object ["command" Aeson..= ("l4.visualize" :: T.Text), "arguments" Aeson..= args])
+        -- The label of every atom of every input a plan asks for, in its
+        -- order.
+        asksOf :: Maybe Value -> [T.Text]
+        asksOf plan =
+          [ label
+          | Just (Array asks) <- [plan >>= (`objField` "asks")]
+          , ask <- toList asks
+          , Just (Array atoms) <- [ask `objField` "atoms"]
+          , atom <- toList atoms
+          , Just (String label) <- [atom `objField` "label"]
+          ]
+        -- The unique of every node of a drawn graph that names the
+        -- definition and can be inlined.
+        inlinableUniques :: T.Text -> Value -> [Value]
+        inlinableUniques label = \case
+          Object o ->
+            [ u
+            | KeyMap.lookup "canInline" o == Just (Bool True)
+            , Just n <- [KeyMap.lookup "name" o]
+            , n `objField` "label" == Just (String label)
+            , Just u <- [n `objField` "unique"]
+            ]
+              <> concatMap (inlinableUniques label) (KeyMap.elems o)
+          Array a -> concatMap (inlinableUniques label) (toList a)
+          _ -> []
+        declinedWith :: T.Text -> T.Text -> [T.Text] -> Value
+        declinedWith rule sentence reasons = Aeson.object
+          [ "error" Aeson..= sentence
+          , "kind" Aeson..= ("declined" :: T.Text)
+          , "rule" Aeson..= rule
+          , "reasons" Aeson..= reasons
+          ]
+        didChange :: (T.Text -> Value -> IO ()) -> T.Text -> Int -> T.Text -> IO ()
+        didChange notify uri version text = notify "textDocument/didChange" (Aeson.object
+          [ "textDocument" Aeson..= Aeson.object ["uri" Aeson..= uri, "version" Aeson..= version]
+          , "contentChanges" Aeson..= [Aeson.object ["text" Aeson..= text]]
+          ])
+
+    it "the REPL's :queryplan says why it declines, with an answer for an input or without, and plans a rule beside it" $ withRepl \repl -> do
+      replies <- withSystemTempDirectory "l4-repl-queryplan" \work ->
+        replRepliesFor work repl mainFile
+          [ ":queryplan covered"
+          , ":queryplan covered adult=false"
+          , ":queryplan checked"
+          , ":queryplan planned"
+          , ":queryplan planned adult=false"
+          ]
+      case replies of
+        [covered, coveredAnswered, checked, planned, plannedAnswered] -> do
+          covered `shouldBe` coveredDeclined
+          coveredAnswered `shouldBe` coveredDeclined
+          checked `shouldBe` checkedDeclined
+          planned `shouldSatisfy` T.isPrefixOf "determined: Unknown\n"
+          plannedAnswered `shouldSatisfy` T.isPrefixOf "determined: False\n"
+        other -> expectationFailure ("Expected 5 replies, got " ++ show other)
+
+    it "the REPL's :queryplan declines a rule that refuses through a definition in its own file" $ withRepl \repl -> do
+      replies <- withSystemTempDirectory "l4-repl-queryplan" \work ->
+        replRepliesFor work repl mainFile [":queryplan settled"]
+      replies `shouldBe` [settledDeclined]
+
+    it "the REPL's :queryplan declines a rule over a number that may refuse, where the ladder would draw nothing" $ withRepl \repl -> do
+      replies <- withSystemTempDirectory "l4-repl-queryplan" \work ->
+        replRepliesFor work repl mainFile [":queryplan fee", ":queryplan charge"]
+      replies `shouldBe`
+        [ "No query plan for fee: it may refuse to answer, with the reason \"a negative fee is not modelled\"."
+        , "Can only visualize, as a ladder diagram, a DECIDE that returns a boolean."
+        ]
+
+    it "the language server's l4/queryPlan declines a rule whose REFUSE is its own, on every path, with an answer for an input or without" $ withLsp \lsp -> do
+      let source = T.unlines
+            [ "GIVEN resident IS A BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "DECIDE target IF IF resident THEN REFUSE \"one\" ELSE REFUSE \"two\""
+            ]
+          declined = Just (declinedWith "target"
+            "No query plan for target: it may refuse to answer, with the reason \"one\" or \"two\"."
+            ["one", "two"])
+      withRuleFile lsp source \uri _notify request -> do
+        drawnAt <- drawRule request uri source "target"
+        let planWith bindings = maybe (pure Nothing) (askPlanWith request "target" bindings) drawnAt
+        planWith [] >>= (`shouldBe` declined)
+        planWith [("resident", True)] >>= (`shouldBe` declined)
+        planWith [("resident", False)] >>= (`shouldBe` declined)
+
+    it "the language server's l4/queryPlan declines a rule that refuses through a definition it imports" $ withLsp \lsp ->
+      withLspPlanner lsp \planOf -> do
+        planOf "covered" [] >>= (`shouldBe` Just (declinedWith "covered" coveredDeclined ["insurance is not modelled"]))
+        planOf "checked" [] >>= (`shouldBe` Just (declinedWith "checked" checkedDeclined ["insurance is not modelled", "minors are not modelled"]))
+
+    it "the language server's l4/queryPlan declines a rule that refuses through a definition it imports, once the graph is drawn again on a change to the document" $ withLsp \lsp -> do
+      source <- TE.decodeUtf8 <$> BS.readFile mainFile
+      withOpenDocument lsp mainFile \uri notify request -> do
+        _ <- drawRule request uri source "covered"
+        didChange notify uri 2 (source <> "\n")
+        redrawn <- visualize request [Aeson.object ["uri" Aeson..= uri, "version" Aeson..= (2 :: Int)]]
+        let redrawnAt = redrawn >>= (`objField` "result") >>= (`objField` "verDocId")
+        (redrawnAt >>= (`objField` "version")) `shouldBe` Just (Number 2)
+        maybe (pure Nothing) (askPlan request "covered") redrawnAt
+          >>= (`shouldBe` Just (declinedWith "covered" coveredDeclined ["insurance is not modelled"]))
+
+    it "the language server's l4/queryPlan declines a rule that refuses through a definition in its own file" $ withLsp \lsp ->
+      withLspPlanner lsp \planOf ->
+        planOf "settled" [] >>= (`shouldBe` Just (declinedWith "settled" settledDeclined ["residence is not modelled"]))
+
+    it "the language server's l4/queryPlan plans a rule that cannot refuse, with an answer for an input or without" $ withLsp \lsp ->
+      withLspPlanner lsp \planOf -> do
+        planned <- planOf "planned" []
+        (planned >>= (`objField` "kind")) `shouldBe` Nothing
+        (planned >>= (`objField` "determined")) `shouldBe` Just Null
+        asksOf planned `shouldBe` ["adult", "resident"]
+        answered <- planOf "planned" [("adult", False)]
+        (answered >>= (`objField` "determined")) `shouldBe` Just (Bool False)
+        asksOf answered `shouldBe` []
+
+    it "the language server's l4/queryPlan answers, of two rules with one name, for the one whose decision graph it drew, the plan and the decline alike" $ withLsp \lsp -> do
+      -- The first rule named target may refuse, through the helper, and the
+      -- second cannot.
+      let overloads = T.unlines
+            [ "GIVETH A BOOLEAN"
+            , "helper MEANS REFUSE \"the helper is not modelled\""
+            , ""
+            , "GIVEN a IS A BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "DECIDE target IF a AND helper"
+            , ""
+            , "GIVEN a IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "DECIDE target IF a > 1"
+            ]
+      withRuleFile lsp overloads \uri _notify request -> do
+        let planOfNth nth = drawRuleAt request uri overloads "target" nth >>= maybe (pure Nothing) (askPlan request "target")
+        second <- planOfNth 1
+        (second >>= (`objField` "kind")) `shouldBe` Nothing
+        asksOf second `shouldBe` ["a GREATER THAN 1"]
+        planOfNth 0 >>= (`shouldBe` Just (declinedWith "target"
+          "No query plan for target: it may refuse to answer, with the reason \"the helper is not modelled\"."
+          ["the helper is not modelled"]))
+        secondAgain <- planOfNth 1
+        (secondAgain >>= (`objField` "kind")) `shouldBe` Nothing
+        asksOf secondAgain `shouldBe` ["a GREATER THAN 1"]
+
+    -- A client draws the decision graph again on a change to the document,
+    -- naming the document and its version only, as the VS Code extension
+    -- does; or from the rule's lens.
+    it "the language server's l4/queryPlan answers for the document as changed once the graph is drawn again, after an edit that adds a REFUSE and one that takes it away" $ withLsp \lsp -> do
+      let answers = T.unlines
+            [ "GIVETH A BOOLEAN"
+            , "helper MEANS TRUE"
+            , ""
+            , "GIVEN a IS A BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "DECIDE target IF a AND helper"
+            ]
+          refuses = T.replace "helper MEANS TRUE" "helper MEANS REFUSE \"the helper is not modelled\"" answers
+      withRuleFile lsp answers \uri notify request -> do
+        planned <- drawRule request uri answers "target" >>= maybe (pure Nothing) (askPlan request "target")
+        (planned >>= (`objField` "kind")) `shouldBe` Nothing
+        asksOf planned `shouldBe` ["a", "helper"]
+        didChange notify uri 2 refuses
+        redrawn <- visualize request [Aeson.object ["uri" Aeson..= uri, "version" Aeson..= (2 :: Int)]]
+        let redrawnAt = redrawn >>= (`objField` "result") >>= (`objField` "verDocId")
+        (redrawnAt >>= (`objField` "version")) `shouldBe` Just (Number 2)
+        declined <- maybe (pure Nothing) (askPlan request "target") redrawnAt
+        declined `shouldBe` Just (declinedWith "target"
+          "No query plan for target: it may refuse to answer, with the reason \"the helper is not modelled\"."
+          ["the helper is not modelled"])
+        didChange notify uri 3 answers
+        redrawnAgain <- visualize request [Aeson.object ["uri" Aeson..= uri, "version" Aeson..= (3 :: Int)]]
+        let redrawnAgainAt = redrawnAgain >>= (`objField` "result") >>= (`objField` "verDocId")
+        (redrawnAgainAt >>= (`objField` "version")) `shouldBe` Just (Number 3)
+        plannedOnChange <- maybe (pure Nothing) (askPlan request "target") redrawnAgainAt
+        (plannedOnChange >>= (`objField` "kind")) `shouldBe` Nothing
+        asksOf plannedOnChange `shouldBe` ["a", "helper"]
+        plannedAgain <- drawRule request uri answers "target" >>= maybe (pure Nothing) (askPlan request "target")
+        (plannedAgain >>= (`objField` "kind")) `shouldBe` Nothing
+        asksOf plannedAgain `shouldBe` ["a", "helper"]
+
+    it "the language server's l4/queryPlan declines a rule after an edit that adds a REFUSE to its own body, once the graph is drawn again on the change" $ withLsp \lsp -> do
+      let answers = T.unlines
+            [ "GIVEN a IS A BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "DECIDE target IF a"
+            ]
+          refuses = T.replace "DECIDE target IF a" "DECIDE target IF IF a THEN REFUSE \"the rule is not modelled\" ELSE FALSE" answers
+      withRuleFile lsp answers \uri notify request -> do
+        planned <- drawRule request uri answers "target" >>= maybe (pure Nothing) (askPlan request "target")
+        (planned >>= (`objField` "kind")) `shouldBe` Nothing
+        asksOf planned `shouldBe` ["a"]
+        didChange notify uri 2 refuses
+        redrawn <- visualize request [Aeson.object ["uri" Aeson..= uri, "version" Aeson..= (2 :: Int)]]
+        let redrawnAt = redrawn >>= (`objField` "result") >>= (`objField` "verDocId")
+        (redrawnAt >>= (`objField` "version")) `shouldBe` Just (Number 2)
+        maybe (pure Nothing) (askPlan request "target") redrawnAt
+          >>= (`shouldBe` Just (declinedWith "target"
+                "No query plan for target: it may refuse to answer, with the reason \"the rule is not modelled\"."
+                ["the rule is not modelled"]))
+
+    -- l4/inlineExprs draws the graph again with a definition's body in place
+    -- of its name.
+    it "the language server's l4/queryPlan keeps the decline of a decision graph that l4/inlineExprs draws again" $ withLsp \lsp -> do
+      let source = T.unlines
+            [ "GIVETH A BOOLEAN"
+            , "helper MEANS REFUSE \"the helper is not modelled\""
+            , ""
+            , "GIVEN a IS A BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "DECIDE target IF a AND helper"
+            ]
+      withRuleFile lsp source \uri _notify request ->
+        lensArgsAt request uri source "target" 0 >>= traverse_ \args -> do
+          drawn <- visualize request args
+          let drawnAt = fromMaybe Null (drawn >>= (`objField` "result") >>= (`objField` "verDocId"))
+          case inlinableUniques "helper" =<< toList (drawn >>= (`objField` "result")) of
+            [helper] -> do
+              inlined <- request "l4/inlineExprs" (Aeson.object ["uniques" Aeson..= [helper], "verDocId" Aeson..= drawnAt])
+              (inlined >>= (`objField` "result")) `shouldSatisfy` maybe False (null . inlinableUniques "helper")
+              askPlan request "target" drawnAt >>= (`shouldBe` Just (declinedWith "target"
+                "No query plan for target: it may refuse to answer, with the reason \"the helper is not modelled\"."
+                ["the helper is not modelled"]))
+            other -> expectationFailure ("expected one node naming the helper that can be inlined, got " <> show other)
+
+  -- A directive reads a list answer only so deep, so a REFUSE or a division by
+  -- zero at the end of a long list stops it for a short list and not for a
+  -- longer one. `l4 batch` reads each row's answer to the same depth as `l4 run`
+  -- reads an #EVAL, so the two give the same verdict for every n, including the
+  -- n on each side of the depth limit.
+  describe "l4 run and l4 batch read a long list answer to the same depth" $ do
+    let depthFixture = fixtureDir </> "refuse-depth.l4"
+        depthRows = fixtureDir </> "refuse-depth-rows.json"
+        verdictOf :: T.Text -> String
+        verdictOf t
+          | "The model refuses to answer:" `T.isInfixOf` t = "refuses"
+          | "Division by zero" `T.isInfixOf` t = "division by zero"
+          | otherwise = "answers"
+        runVerdictsOf fixture = do
+          Output _ sout _ <- runL4 bin ["run", fixture]
+          let blocks = drop 1 (T.splitOn "Evaluation[" (T.pack (filter (/= '\r') sout)))
+              result b = fst (T.breakOn "Trace:" (snd (T.breakOn "Result:" b)))
+          pure (map (verdictOf . result) blocks)
+        runVerdicts = runVerdictsOf depthFixture
+        batchRowsOf :: FilePath -> FilePath -> String -> IO [Value]
+        batchRowsOf fixture rowsFile entry = do
+          Output _ sout _ <- runL4 bin ["batch", "-c", fixture, "-i", rowsFile, "-e", entry]
+          pure [ row | l <- map (filter (/= '\r')) (lines sout)
+                     , Right row <- [eitherDecode (BSL8.pack l)] ]
+        batchRows = batchRowsOf depthFixture depthRows
+        maybeFixture = fixtureDir </> "refuse-depth-maybe.l4"
+        maybeRows = fixtureDir </> "refuse-depth-maybe-rows.json"
+        rowResult row = case objField row "output" of
+          Just (Array outs) | (o : _) <- toList outs -> objField o "result"
+          _ -> Nothing
+        batchVerdict :: Value -> String
+        batchVerdict row = case rowResult row of
+          Just (Object o)
+            | Just (Object _) <- KeyMap.lookup (Key.fromString "refused") o
+            , objField row "status" == Just (String "refused") -> "refuses"
+            | Just (String e) <- KeyMap.lookup (Key.fromString "error") o -> verdictOf e
+          Just (Array _) | objField row "status" == Just (String "success") -> "answers"
+          other -> "unexpected: " <> take 300 (show other)
+        -- each rule, with the verdicts `l4 run` gives for n = 200, 201, 202
+        expected :: [(String, [String])]
+        expected =
+          [ ("refusal in the list",  ["refuses", "answers", "answers"])
+          , ("refusal as the rest",  ["refuses", "refuses", "answers"])
+          , ("division in the list", ["division by zero", "answers", "answers"])
+          , ("division as the rest", ["division by zero", "division by zero", "answers"])
+          ]
+
+    it "l4 run reaches the end of the list for the smaller n and answers for the larger" $ do
+      verdicts <- runVerdicts
+      verdicts `shouldBe` concatMap snd expected
+
+    forM_ expected \(entry, verdicts) ->
+      it ("l4 batch gives the verdict l4 run gives for each n, for `" <> entry <> "`") $ do
+        rows <- batchRows entry
+        map batchVerdict rows `shouldBe` verdicts
+
+    -- An answered row carries the list as deep as the service's direct path
+    -- does: the numbers, then a null for the element and one for the rest of
+    -- the list that the depth limit leaves unprinted.
+    it "l4 batch answers a row past the limit with the numbers the depth limit reaches, then a null for the element and one for the rest" $ do
+      rows <- batchRows "refusal in the list"
+      case drop 1 rows of
+        (row : _) -> case rowResult row of
+          Just (Array xs) -> do
+            let entries = toList xs
+            length entries `shouldBe` 202
+            take 200 entries `shouldBe` map (Number . fromInteger) [201, 200 .. 2]
+            drop 200 entries `shouldBe` [Null, Null]
+          other -> expectationFailure ("Expected a list answer, got " <> take 300 (show other))
+        [] -> expectationFailure "Expected three rows"
+
+    -- The rule's own JUST takes a level on both paths, so the refusal at the
+    -- end of the list is reached one element sooner than in a bare list. l4
+    -- batch reads a function's answer inside a JUST of its own, and only that
+    -- outer JUST takes no level.
+    it "l4 run and l4 batch reach a refusal one element sooner in a list inside the rule's own JUST" $ do
+      runV <- runVerdictsOf maybeFixture
+      rows <- batchRowsOf maybeFixture maybeRows "refusal in a MAYBE list"
+      runV `shouldBe` ["refuses", "answers"]
+      map batchVerdict rows `shouldBe` ["refuses", "answers"]
+
+    it "l4 batch answers the row past that limit with the numbers one element sooner, then the two nulls" $ do
+      rows <- batchRowsOf maybeFixture maybeRows "refusal in a MAYBE list"
+      case drop 1 rows of
+        (row : _) -> case rowResult row of
+          Just (Array xs) -> do
+            let entries = toList xs
+            length entries `shouldBe` 201
+            take 199 entries `shouldBe` map (Number . fromInteger) [200, 199 .. 2]
+            drop 199 entries `shouldBe` [Null, Null]
+          other -> expectationFailure ("Expected a list answer, got " <> take 300 (show other))
+        [] -> expectationFailure "Expected two rows"
+
+    -- An export with no inputs is asked for bare, not inside a JUST, so a JUST
+    -- in its answer is the rule's own and takes a level, as it does for an
+    -- #EVAL of the export. The fixture's list ends in a refusal one level below
+    -- the depth read, so both answer.
+    it "l4 batch gives the verdict l4 run gives for an export with no inputs whose answer is in its own JUST" $ do
+      let fixture = fixtureDir </> "refuse-depth-no-inputs.l4"
+          rowsFile = fixtureDir </> "refuse-depth-no-inputs-rows.json"
+      Output _ rout _ <- runL4 bin ["run", fixture]
+      Output _ bout _ <- runL4 bin ["batch", "-c", fixture, "-i", rowsFile, "-e", "wrapped"]
+      let runResult = fst (T.breakOn "Trace:" (snd (T.breakOn "Result:" (T.pack (filter (/= '\r') rout)))))
+          rows = [ row | l <- map (filter (/= '\r')) (lines bout)
+                       , Right row <- [eitherDecode (BSL8.pack l)] ]
+      runResult `shouldSatisfy` T.isInfixOf "JUST OF (LIST 200, 199"
+      verdictOf runResult `shouldBe` "answers"
+      map batchVerdict rows `shouldBe` ["answers"]
+
+  -- The warnings main added beside the redundant-`@lang en` hint (558e019a8,
+  -- 7cafe2435, bb907feab); the hint's own cases are in "l4 check: a redundant
+  -- @lang en" above. Each is a warning, and the check still succeeds.
+  describe "l4 check: two @lang lines, a percent pair, a lone tag (carried from main)" $ do
+    it "warns that the earlier of two different `@lang` lines is overridden, naming both" $ do
+      Output code _ serr <- runL4 bin ["check", langEnThenHeFixture]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy`
+        ("declares two different languages with @lang: `en` here and `he` on line 4." `isInfixOf`)
+
+    it "does not warn when every `@lang` line names the same language" $ do
+      Output code _ serr <- runL4 bin ["check", langEnHintFixture]
+      code `shouldBe` ExitSuccess
+      serr `shouldNotSatisfy` ("two different languages" `isInfixOf`)
+
+    it "warns that a percent pair with spaces inside it is plain text, naming the slot to write" $ do
+      Output code _ serr <- runL4 bin ["check", "examples/not-ok/nlg/nlg_spaced_slot.l4"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy`
+        ("This wording has `% amount %`, with spaces inside the percent signs, so it prints as plain text." `isInfixOf`)
+      serr `shouldSatisfy` ("A slot is written `%amount%`, with no spaces." `isInfixOf`)
+
+    it "warns that a language tag nothing else backs may be the first word of a sentence" $ do
+      Output code _ serr <- runL4 bin ["check", "examples/not-ok/nlg/nlg_lone_tag.l4"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy`
+        ("`@nlg:the` tags the wording on `over limit` as language `the`" `isInfixOf`)
+      serr `shouldSatisfy` ("write `@nlg the …` with no colon." `isInfixOf`)
+
+    it "names the declared tag when a lone tag differs from it only in case" $ do
+      Output code _ serr <- runL4 bin ["check", langTagCaseFixture]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy`
+        ("the module declares `@lang fr`: `FR` and `fr` differ only in case." `isInfixOf`)
+      serr `shouldSatisfy` ("Write `@nlg:fr`, or leave the tag off" `isInfixOf`)
+      serr `shouldNotSatisfy` ("add `@lang" `isInfixOf`)
+
   describe "l4 format" $ do
-    it "prints the reformatted source of a clean file to stdout" $ do
+    it "prints a clean file to stdout as written" $ do
+      src <- readFile cleanFixture
       Output code sout _ <- runL4 bin ["format", cleanFixture]
       code `shouldBe` ExitSuccess
-      -- Formatter output should contain the DECIDE (exact spelling may
-      -- differ from input, so we only look for the identifier).
-      sout `shouldSatisfy` ("xor" `isInfixOf`)
+      -- Carriage returns are dropped on both sides: the checkout may have
+      -- CRLF line endings, which 'readFile' turns into LF on Windows.
+      filter (/= '\r') sout `shouldBe` filter (/= '\r') src
+
+    -- The output has the file's own line endings, compared byte for byte. On
+    -- Windows, reading the file or writing stdout in text mode would turn LF
+    -- into CRLF or the other way round.
+    it "keeps LF and CRLF line endings as they are in the file" $
+      withSystemTempDirectory "l4-format-line-endings" \dir ->
+        forM_ [("lf.l4", "\n"), ("crlf.l4", "\r\n")] \(name, eol) -> do
+          let file = dir </> name
+              bytes = TE.encodeUtf8 $ T.intercalate eol
+                [ "GIVETH A STRING"
+                , "DECIDE `the city` IS \"São Paulo\""
+                , ""
+                ]
+          BS.writeFile file bytes
+          Output code sout _ <- runL4 bin ["format", file]
+          code `shouldBe` ExitSuccess
+          sout `shouldBe` T.unpack (TE.decodeUtf8 bytes)
 
     -- A postfix call used to lose its argument, and a call written between its
     -- arguments used to be printed head first, with exit code 0 and output that
@@ -1332,13 +3646,24 @@ spec bin = do
     it "l4 nlg --lang he renders the frame words from the phrasebook" $ do
       Output code sout serr <- runL4 bin ["nlg", "--lang", "he", bilingualFramesFixture]
       code `shouldBe` ExitSuccess
-      lines sout `shouldBe`
+      map (filter (/= '\r')) (lines sout) `shouldBe`
         [ "150 עולה על הסף שווה ל־`TRUE`"
         , "לא 5 עולה על הסף"
         , "16 ביולי 2025"
         , "150 as string"
         ]
       serr `shouldSatisfy` ("have no he rendering and stay English: as, string" `isInfixOf`)
+
+    -- A region on the tag, or on the request, changes neither the wording
+    -- picked nor the frame words: one language, one set of frame words.
+    it "l4 nlg --lang he and --lang he-IL both read a he-IL wording, with Hebrew frame words" $
+      forM_ ["he", "he-IL"] $ \ lang -> do
+        Output code sout _ <- runL4 bin ["nlg", "--lang", lang, bilingualFramesRegionFixture]
+        code `shouldBe` ExitSuccess
+        map (filter (/= '\r')) (lines sout) `shouldBe`
+          [ "150 עולה על הסף שווה ל־`TRUE`"
+          , "לא 5 עולה על הסף"
+          ]
 
     it "l4 nlg with no --lang keeps English frame words and reports nothing" $ do
       Output code sout serr <- runL4 bin ["nlg", bilingualFramesFixture]
@@ -1380,7 +3705,8 @@ spec bin = do
         -- `dir=` anywhere" would also forbid a per-element `dir="auto"` on a
         -- prose span, which is the natural remedy for a MIXED document and is
         -- not what any of these cases is about.
-        htmlTag s = unwords [ l | l <- lines s, "<html" `isPrefixOf` l ]
+        -- (A Windows process ends the line with a carriage return; drop it.)
+        htmlTag s = unwords [ filter (/= '\r') l | l <- lines s, "<html" `isPrefixOf` l ]
 
     it "labels a Hebrew rendering he and marks it right-to-left" $ do
       Output code sout _ <- runL4 bin ["render", "--format", "html", "--lang", "he", langModule]
@@ -1462,21 +3788,30 @@ spec bin = do
       htmlTag sout `shouldBe` "<html lang=\"he\" dir=\"rtl\">"
       sout `shouldSatisfy` ("עולה על הסף" `isInfixOf`)
 
-    it "passes a region subtag through unmangled, and falls back because nothing carries it" $ do
-      -- Two things at once, and the name says both because the label alone would
-      -- mislead: the reader keeps `he-IL` as typed (the stderr note quotes it
-      -- back verbatim), and the LABEL is still the module's `he`, because no
-      -- herald in the module is tagged `he-IL`.
+    it "labels the document with a region its Hebrew answers" $ do
+      -- The module's wordings are `he`, and a request for `he-IL` reads them
+      -- (`L4.Lexer.langMatchRank`), so the document is honestly `he-IL`, as
+      -- typed, and nothing is reported.
       Output code sout serr <- runL4 bin ["render", "--format", "html", "--lang", "he-IL", langModule]
       code `shouldBe` ExitSuccess
+      htmlTag sout `shouldBe` "<html lang=\"he-IL\" dir=\"rtl\">"
+      serr `shouldNotSatisfy` ("no renderings" `isInfixOf`)
+
+    it "passes a region subtag through unmangled, and falls back because nothing carries it" $ do
+      -- Two things at once, and the name says both because the label alone would
+      -- mislead: the reader keeps `fr-CA` as typed (the stderr note quotes it
+      -- back verbatim), and the LABEL is still the module's `he`, because no
+      -- wording in the module is in French.
+      Output code sout serr <- runL4 bin ["render", "--format", "html", "--lang", "fr-CA", langModule]
+      code `shouldBe` ExitSuccess
       htmlTag sout `shouldBe` "<html lang=\"he\" dir=\"rtl\">"
-      serr `shouldSatisfy` ("no renderings in \"he-IL\"" `isInfixOf`)
+      serr `shouldSatisfy` ("no renderings in \"fr-CA\"" `isInfixOf`)
 
     it "rejects an empty or malformed --lang instead of putting it in the markup" $ do
       -- `he-`, `he--IL` and the over-long subtag are the SHAPE cases: every
       -- character is legal and the tag is still not one, so a character-class
       -- check alone would have let them into the attribute.
-      for_ ["", "  ", "-he", "he-", "he--IL", "abcdefghij", "he_IL", "en\"><script>"] \bad -> do
+      forM_ ["", "  ", "-he", "he-", "he--IL", "abcdefghij", "he_IL", "en\"><script>"] \bad -> do
         Output code _ serr <- runL4 bin ["render", "--format", "html", "--lang", bad, langModule]
         code `shouldNotBe` ExitSuccess
         serr `shouldSatisfy` ("Invalid --lang value" `isInfixOf`)
@@ -1718,6 +4053,58 @@ spec bin = do
             ++ "raw TDesc token, so the annotation was dropped silently"
 
   describe "l4 trace" $ do
+    -- Both of these raise while forcing an address, before a frame for it is
+    -- pushed. Post-processing used to fail on that, and the fallback gave a graph
+    -- of one empty node with exit 0.
+    -- A limit of 300 frames instead of a million, which took 12 s and 5.6 GB
+    -- to trace. Which frame the limit falls on depends on the limit: at 300, as
+    -- at a million, it is the update frame of `count up`, and the test fails
+    -- without the split's fix for it; at 301 it is another frame, and it passes.
+    it "traces a real stack overflow at an update frame, naming the call" $ do
+      parent <- getEnvironment
+      Output code sout _ <- runL4WithEnv (Just (("JL4_MAX_FRAME_DEPTH", "300") : filter ((/= "JL4_MAX_FRAME_DEPTH") . fst) parent)) bin ["trace", traceOverflowFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("count up` OF 1" `isInfixOf`)
+      sout `shouldSatisfy` ("<error>" `isInfixOf`)
+      sout `shouldNotSatisfy` ("trace unavailable" `isInfixOf`)
+
+    it "traces a definition that needs itself, naming it" $ do
+      Output code sout _ <- runL4 bin ["trace", traceLoopFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("label=\"x\\n" `isInfixOf`)
+      sout `shouldSatisfy` ("<error>" `isInfixOf`)
+
+    -- No known input makes a trace fail to build, so the test seam makes it
+    -- fail: `l4 trace`, and nothing else, reads JL4_TEST_FAIL_TRACE_POSTPROCESS,
+    -- and only the value 1. A graph of one node must not pass for a trace with
+    -- exit 0.
+    it "exits 1 with its error line when a trace cannot be built" $ do
+      parent <- getEnvironment
+      Output code sout serr <- runL4WithEnv (Just (("JL4_TEST_FAIL_TRACE_POSTPROCESS", "1") : parent)) bin ["trace", evalTraceFixture]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("Error: a trace could not be built" `isInfixOf`)
+      sout `shouldSatisfy` ("trace unavailable" `isInfixOf`)
+
+    -- The seam takes exactly "1": any other value is no seam.
+    it "builds traces as usual when the test seam is set to anything but 1" $ do
+      parent <- getEnvironment
+      forM_ ["0", "", "true"] $ \v -> do
+        Output code sout _ <- runL4WithEnv (Just (("JL4_TEST_FAIL_TRACE_POSTPROCESS", v) : parent)) bin ["trace", evalTraceFixture]
+        code `shouldBe` ExitSuccess
+        sout `shouldNotSatisfy` ("trace unavailable" `isInfixOf`)
+
+    it "exits 1 with its error line when a trace written to --output-dir cannot be built" $ do
+      parent <- getEnvironment
+      tmp <- getTemporaryDirectory
+      let outDir = tmp </> "l4-trace-unavailable-out"
+      removePathForcibly outDir
+      Output code _ serr <- runL4WithEnv (Just (("JL4_TEST_FAIL_TRACE_POSTPROCESS", "1") : parent)) bin ["trace", evalTraceFixture, "--format", "dot", "--output-dir", outDir]
+      wrote <- doesFileExist (outDir </> "evaltrace-eval1.dot")
+      removePathForcibly outDir
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("Error: a trace could not be built" `isInfixOf`)
+      wrote `shouldBe` True
+
     it "refuses --format png without --output-dir" $ do
       Output code _ serr <- runL4 bin ["trace", cleanFixture, "--format", "png"]
       code `shouldSatisfy` (/= ExitSuccess)
@@ -1733,6 +4120,61 @@ spec bin = do
       -- it just produces no output but still exits 0.
       Output code _ _ <- runL4 bin ["trace", evalFixture]
       code `shouldBe` ExitSuccess
+
+    -- The graph says a refusal is one, with its reason, as the text trace
+    -- does, and does not label it as an error.
+    it "labels a refusal in the DOT graph with its reason, not as an error" $ do
+      Output code sout _ <- runL4 bin ["trace", fixtureDir </> "refuse-trace.l4", "--format", "dot"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("digraph" `isInfixOf`)
+      sout `shouldSatisfy` ("↯ refused: not modelled" `isInfixOf`)
+      sout `shouldNotSatisfy` ("<error>" `isInfixOf`)
+
+    -- The root of each graph carries the directive's outcome. A refusal met
+    -- only while the answer is read in full, below its head (inside a JUST,
+    -- or at the end of a list), is the directive's outcome, so the root is
+    -- labelled and filled as a refusal, and not as the answer's head.
+    it "labels and fills the root as a refusal when it is met below the answer's head" $ do
+      Output code sout _ <- runL4 bin ["trace", fixtureDir </> "refuse-trace-deep.l4", "--format", "dot"]
+      code `shouldBe` ExitSuccess
+      let roots = [ fst (T.breakOn "style=filled" (snd (T.breakOn "0 [label=" g)))
+                  | g <- drop 1 (T.splitOn "digraph {" (T.pack sout)) ]
+      length roots `shouldBe` 2
+      forM_ roots $ \root -> do
+        root `shouldSatisfy` T.isInfixOf "↯ refused: not modelled"
+        root `shouldSatisfy` T.isInfixOf "#ffcccc"
+
+    -- A reason is printed whole in the graph, every line of it, as it is in
+    -- the text form of the trace.
+    it "labels a refusal with every line of its reason" $ do
+      Output code sout _ <- runL4 bin ["trace", fixtureDir </> "refuse-trace-lines.l4", "--format", "dot"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("↯ refused: not modelled\\nfor this year" `isInfixOf`)
+
+    -- W8: a default that took effect is a node of the graph, as it is a line
+    -- of the text trace, and an IF still labels its condition by position.
+    it "draws a default that took effect, and an IF keeps its labelled condition" $ do
+      Output code sout _ <- runL4 bin ["trace", traceDefaultFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("the rate took its default (declared at trace-default.l4:" `isInfixOf`)
+      sout `shouldSatisfy` ("has capacity took its default (declared at trace-default.l4:" `isInfixOf`)
+      -- one edge is the IF's, and it is the one into the condition, not into
+      -- the default that hangs below the condition
+      countInfix "label=IF" sout `shouldBe` 1
+
+    -- Review N2 of W8: a trace cut off at its display limit before the step that
+    -- read the default shows the default all the same, once, inside the trace (and
+    -- not as a line of the note outside it), and in the graph.
+    it "shows a default that a truncated trace did not reach" $ do
+      Output code sout serr <- runL4 bin ["trace", traceDefaultTruncatedFixture]
+      code `shouldBe` ExitSuccess
+      let said = "the rate took its default (declared at trace-default-truncated.l4:"
+          (beforeTrace, fromTrace) = breakOn "─────" serr
+      serr `shouldSatisfy` ("trace truncated" `isInfixOf`)
+      countInfix said serr `shouldBe` 1
+      said `shouldSatisfy` (`isInfixOf` fromTrace)
+      said `shouldSatisfy` (`notInfixOf` beforeTrace)
+      countInfix said sout `shouldBe` 1
 
   describe "l4 state-graph" $ do
     it "fails on a file without regulative rules" $ do
@@ -2216,7 +4658,8 @@ spec bin = do
                  , sout
                  , [ row | l <- map (filter (/= '\r')) (lines sout)
                          , Right row <- [eitherDecode (BSL8.pack l) :: Either String Value] ] )
-          statusAndResult row = (objField row "status", fst (resultAndPresumed row))
+          resultOf row = fst (resultAndPresumed row)
+          statusAndResult row = (objField row "status", resultOf row)
           succeeded r = (Just (String "success"), Just r)
 
       it "reads text for a NUMBER or BOOLEAN input as a number or a boolean, in JSON" $ do
@@ -2312,6 +4755,130 @@ spec bin = do
             show (objField notANumber "diagnostics") `shouldSatisfy` ("abc" `isInfixOf`)
           other -> expectationFailure ("expected 3 rows, got " ++ show (length other))
 
+      -- An EITHER input is read only as {"LEFT": [v]} or {"RIGHT": [v]} (card
+      -- J3, option B). A bare value reached the rule without its side, so the
+      -- CONSIDER fell through to its OTHERWISE: the claim of 2000 answered 50
+      -- (review of #779, 2026-11-17). An input is refused by name; a record's
+      -- field by JSONDECODE, which names the form.
+      it "refuses an EITHER input that is not {\"LEFT\": [v]} or {\"RIGHT\": [v]}, at the top and in a record" $ do
+        let diagnosed want row = show (objField row "diagnostics") `shouldSatisfy` (want `isInfixOf`)
+        (code, _, rows) <- rowsOf [batchEitherFixture, "--inputs", batchEitherJson]
+        code `shouldSatisfy` (/= ExitSuccess)
+        map (`objField` "status") rows `shouldBe` map (Just . String) ["error", "success", "success", "error", "error"]
+        case rows of
+          [bare, right, left, both, noArray] -> do
+            resultOf bare `shouldBe` Nothing
+            resultOf right `shouldBe` Just (Number 100)
+            resultOf left `shouldBe` Just (Number 50)
+            forM_ [bare, both, noArray] (diagnosed "Field 'the claim': an EITHER is written {")
+          other -> expectationFailure ("expected 5 rows, got " ++ show (length other))
+        (code', _, boxed) <- rowsOf [batchEitherFixture, "-e", "boxed fee", "--inputs", batchEitherBoxedJson]
+        code' `shouldSatisfy` (/= ExitSuccess)
+        map statusAndResult (drop 1 boxed) `shouldBe` [succeeded (Number 100)]
+        forM_ (take 1 boxed) (diagnosed "Expected an EITHER written")
+        (_, _, validated) <- rowsOf [batchEitherFixture, "--inputs", batchEitherJson, "--validate-only"]
+        map (`objField` "status") validated `shouldBe` map (Just . String) ["invalid", "valid", "valid", "invalid", "invalid"]
+
+      -- A constructor that carries data is read as {"Card": {its fields}}, and
+      -- one that carries none as its name (card J1, option A; HATBOX, Meng,
+      -- 2026-11-18). Both forms used to reach the rule without their fields, so
+      -- that no WHEN matched them (review of #779, 2026-11-17).
+      it "reads a constructor that carries data as {\"Card\": {its fields}}, and refuses its bare name" $ do
+        (code, _, rows) <- rowsOf [batchTaggedFixture, "--inputs", batchTaggedJson]
+        code `shouldSatisfy` (/= ExitSuccess)
+        map (`objField` "status") rows `shouldBe` map (Just . String) ["success", "success", "error", "error"]
+        case rows of
+          [cash, card, bare, malformed] -> do
+            resultOf cash `shouldBe` Just (Number 0)
+            resultOf card `shouldBe` Just (Number 2)
+            show (objField bare "diagnostics") `shouldSatisfy` ("The constructor `Card` carries fields" `isInfixOf`)
+            -- the run's words name where the value sat (decided by Claude
+            -- 2026-12-04, pending Meng's review)
+            show (objField malformed "diagnostics") `shouldSatisfy` ("Expected a `Payment` for field 'p' written as the name of a constructor" `isInfixOf`)
+          other -> expectationFailure ("expected 4 rows, got " ++ show (length other))
+
+      -- A type whose only constructor is named like it is read as a record,
+      -- its fields alone, as the schemas publish it (review of #779,
+      -- 2026-11-19); the tagged form is refused.
+      it "reads a type whose only constructor is named like it as a record" $ do
+        (code, _, rows) <- rowsOf [batchRecordLikeFixture, "--inputs", batchRecordLikeJson]
+        code `shouldSatisfy` (/= ExitSuccess)
+        map (`objField` "status") rows `shouldBe` map (Just . String) ["success", "error"]
+        case rows of
+          [fields, tagged] -> do
+            resultOf fields `shouldBe` Just (Number 40)
+            -- the field is named by its path from the input, as unstable's
+            -- readers name it (sync of main into unstable, 2026-12-04)
+            show (objField tagged "diagnostics") `shouldSatisfy` ("Missing required field 'r.amount'" `isInfixOf`)
+          other -> expectationFailure ("expected 2 rows, got " ++ show (length other))
+
+      -- A type whose only constructor is named like it and carries no fields is
+      -- read as its name, the form the schemas publish (assumed, not ruled;
+      -- review of #779, 2026-11-19). On main {} was read as it too; on
+      -- unstable {} is "not known", for this type as for any other (ruling T3,
+      -- IMPLICIT-PROPS-DESIGN.md), and is refused (decided by Claude
+      -- 2026-12-04, pending Meng's review).
+      it "reads a fieldless type named like its constructor as its name, and refuses {} as not known" $ do
+        (_, _, rows) <- rowsOf [batchUnitFixture, "--inputs", batchUnitJson]
+        map (`objField` "status") rows `shouldBe` map (Just . String) ["success", "error", "error"]
+        map resultOf (take 1 rows) `shouldBe` [Just (Number 1)]
+        case drop 1 rows of
+          (emptyRow : _) -> show (objField emptyRow "diagnostics") `shouldSatisfy` ("Field 'u' is {}, which means the value is not known" `isInfixOf`)
+          [] -> expectationFailure "expected 3 rows"
+
+      -- A type that takes a type is read with what it is given in place of its
+      -- parameters, in the form the schemas publish: each of these decoded to
+      -- NOTHING, and the wrapper's input record did not parse with a second
+      -- input after such a type (review of #779, 2026-11-20).
+      -- A result is written as the service answers it: a constructor that
+      -- carries data with its fields' names, which is the form an input of its
+      -- type is read in, so a result can be sent back. It was written
+      -- positionally, {"Injury": [3]}, which no reader takes (review of #779,
+      -- 2026-11-20).
+      it "writes a constructor that carries data with its fields' names, and reads it back" $ do
+        (_, _, out) <- rowsOf [batchTaggedResultFixture, "--inputs", batchTaggedResultJson]
+        let object = Aeson.object
+            (.=) :: Aeson.ToJSON v => Key.Key -> v -> (Key.Key, Value)
+            (.=) = (Aeson..=)
+            injury = object ["Injury" .= object ["days off work" .= (3 :: Int)]]
+        map resultOf out `shouldBe` [Just injury, Just (String "Holiday")]
+        (_, _, back) <- rowsOf [batchTaggedResultFixture, "-e", "days of", "--inputs", batchTaggedResultBackJson]
+        map resultOf back `shouldBe` [Just (Number 3), Just (Number 0)]
+        (_, _, shapes) <- rowsOf [batchTaggedResultFixture, "-e", "shapes", "--inputs", batchTaggedResultJson]
+        take 1 (map resultOf shapes) `shouldBe`
+          [ Just (toJSON
+              [ object ["LEFT" .= [object ["Pair" .= object ["left" .= (3 :: Int), "right" .= (3 :: Int)]]]]
+              , object ["RIGHT" .= [injury]]
+              , object ["RIGHT" .= [Null]]
+              ]) ]
+
+      it "reads a type that takes a type, as the schemas publish it" $ do
+        (code, _, rows) <- rowsOf [batchTypeParamsFixture, "--inputs", batchTypeParamsJson]
+        code `shouldSatisfy` (/= ExitSuccess)
+        map (`objField` "status") rows `shouldBe` map (Just . String) ["success", "success", "error"]
+        map resultOf (take 2 rows) `shouldBe` [Just (Number 115), Just (Number 5)]
+        case drop 2 rows of
+          [tagged] -> show (objField tagged "diagnostics") `shouldSatisfy` ("Missing required field 'h.amount'" `isInfixOf`)
+          other -> expectationFailure ("expected 3 rows, got " ++ show (length other + 2))
+
+      -- An enumeration is read as the name of one of its constructors, and
+      -- anything else is refused, in an input and in a record's field: a name
+      -- it does not have, a number and a boolean reached the rule as they
+      -- stood, and the rule, which ends in OTHERWISE, answered each 2 (review
+      -- of #779, 2026-11-21).
+      it "refuses a value of an enumeration that is not one of its names" $ do
+        forM_ ["who pays", "lease payer"] \entry -> do
+          (code, _, rows) <- rowsOf [batchEnumerationFixture, "-e", entry, "--inputs", batchEnumerationJson]
+          code `shouldSatisfy` (/= ExitSuccess)
+          map (`objField` "status") rows `shouldBe` map (Just . String) ["success", "success", "error", "error", "error"]
+          map resultOf (take 2 rows) `shouldBe` [Just (Number 1), Just (Number 2)]
+          -- the run's words name where the value sat, the input or the
+          -- record's field (decided by Claude 2026-12-04, pending Meng's review)
+          forM_ (zip ["\\\"Lodger\\\"", "5", "true"] (drop 2 rows)) \(given, row) -> do
+            show (objField row "diagnostics") `shouldSatisfy` ("Expected a `Party` for field '" `isInfixOf`)
+            show (objField row "diagnostics") `shouldSatisfy`
+              (("' written as one of the strings \\\"Landlord\\\", \\\"Tenant\\\", the names of its constructors, but got: " <> given) `isInfixOf`)
+
       -- An input declared through a synonym is the type the synonym stands for
       -- (DECLARE Year IS A NUMBER), and --validate-only has to judge it so:
       -- it used to look at the name `Year` and judge nothing, so text that is
@@ -2403,27 +4970,206 @@ spec bin = do
         sout `shouldSatisfy` ("\"result\":\"abc\"" `isInfixOf`)
 
     it "refuses a choice-type input it cannot decode, instead of answering OTHERWISE" $ do
-      -- Rows: "Square", a Circle object, "Bogus", "Circle" (it has a field),
-      -- and 42. Before #1012 the last four decoded to NOTHING or to
-      -- themselves, reached the fixture's OTHERWISE, and came back
-      -- "status":"success" with the answer "other".
+      -- Rows: "Square", a Circle written {"Circle": {"size": 3}}, "Bogus",
+      -- "Circle" (it carries a field, so it is written tagged) and 42. Before
+      -- #1012 the last four decoded to NOTHING or to themselves, reached the
+      -- fixture's OTHERWISE, and came back "status":"success" with the answer
+      -- "other". Since #779 (wire-form card J1, option A; HATBOX) the second is
+      -- a Circle, which the fixture answers "other".
       Output code sout _ <-
         runL4 bin ["batch", batchChoiceFixture, "--inputs", batchChoiceJson, "--continue-on-error"]
       code `shouldSatisfy` (/= ExitSuccess)
       let rows = filter (not . all isSpace) (lines sout)
       length rows `shouldBe` 5
       case rows of
-        (sq : refused) -> do
+        (sq : circle : refused) -> do
           sq `shouldSatisfy` ("\"result\":\"square\"" `isInfixOf`)
           sq `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+          circle `shouldSatisfy` ("\"result\":\"other\"" `isInfixOf`)
+          circle `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+          length refused `shouldBe` 3
           flip mapM_ refused $ \r -> do
-            r `shouldSatisfy` ("Could not decode" `isInfixOf`)
-            r `shouldSatisfy` ("as Shape for field 's'" `isInfixOf`)
-            r `shouldSatisfy` ("one of: Square." `isInfixOf`)
+            r `shouldSatisfy` ("for field 's'" `isInfixOf`)
             r `shouldSatisfy` (not . ("\"other\"" `isInfixOf`))
-        [] -> expectationFailure "l4 batch printed no rows"
-      sout `shouldSatisfy` ("Circle has fields" `isInfixOf`)
-      sout `shouldSatisfy` ("it names no constructor of Shape" `isInfixOf`)
+        _ -> expectationFailure "l4 batch printed fewer than two rows"
+      sout `shouldSatisfy` ("The constructor `Circle` carries fields, so it is written {\\\"Circle\\\": {its fields}} for field 's'" `isInfixOf`)
+      sout `shouldSatisfy` ("Expected a `Shape` for field 's' written as the name of a constructor that carries no fields (Square) or as {\\\"<constructor>\\\": {its fields}} for one that does (Circle), but got: \\\"Bogus\\\"" `isInfixOf`)
+
+    it "writes a DATETIME result as RFC 3339 in UTC, and reads that text, an offset and the older \"... UTC\" text of jl4-service back as a fact" $ do
+      -- #1085: the result was the object {"timezone": ..., "utc": ...}, which
+      -- neither l4 batch nor JSONDECODE reads. Now it is a string, and the
+      -- string, given back as a row, is read as the same instant; so is the
+      -- "2026-01-31 10:30:00 UTC" text jl4-service answered with before card W1 (its
+      -- fraction of a second is kept), and a time with an offset.
+      let resultOf file = do
+            Output code sout _ <- runL4 bin ["batch", batchDatetimeFixture, "--inputs", file]
+            code `shouldBe` ExitSuccess
+            sout `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+            pure sout
+      fromIso <- resultOf batchDatetimeIso
+      fromIso `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00Z\"" `isInfixOf`)
+      fromIso `shouldSatisfy` (not . ("\"timezone\"" `isInfixOf`))
+      fromService <- resultOf batchDatetimeService
+      fromService `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00Z\"" `isInfixOf`)
+      -- a year before 1000 keeps its four digits, as RFC 3339 has it; the
+      -- writer used formatTime's %Y, which wrote "99-01-31T10:30:00Z"
+      fromOld <- resultOf batchDatetimeYear99
+      fromOld `shouldSatisfy` ("\"result\":\"0099-01-31T10:30:00Z\"" `isInfixOf`)
+
+    it "reads a fraction of a second after \"... UTC\" and a time with an offset, and refuses an abbreviation after a space and a space before UTC after a T" $ do
+      -- Rows: "2026-01-31 10:30:00.5 UTC" and "2026-01-31T18:30:00+08:00",
+      -- which are read, then "2026-01-31 10:30:00 CST" and
+      -- "2026-01-31T10:30:00 UTC", which are not: only the word UTC after a
+      -- space, in the text that has a space and no T, is read (#1085).
+      Output code sout _ <-
+        runL4 bin ["batch", batchDatetimeFixture, "--inputs", batchDatetimeMore, "--continue-on-error"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      let rows = filter (not . all isSpace) (lines sout)
+      length rows `shouldBe` 4
+      case rows of
+        [fraction, offset, abbreviation, afterT] -> do
+          -- the fraction is kept, and the offset is turned into UTC
+          fraction `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00.5Z\"" `isInfixOf`)
+          offset   `shouldSatisfy` ("\"result\":\"2026-01-31T10:30:00Z\"" `isInfixOf`)
+          flip mapM_ [abbreviation, afterT] $ \r -> do
+            r `shouldSatisfy` ("Could not parse datetime string" `isInfixOf`)
+            r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
+        _ -> expectationFailure "l4 batch did not print the four rows"
+
+    it "reads a DATE and refuses a DATE with a time after it, as TODATE does" $ do
+      -- Rows: "2026-01-31", which is read, then "2026-01-31T10:30:00Z",
+      -- "2026-01-31 10:30:00 EST" and "2026-01-31 10:30", which are not.
+      -- Main's JSONDECODE read the date written; unstable's refused it, and
+      -- so does this one, which l4 batch reads its inputs with (decided by
+      -- Claude 2026-12-05, pending Meng's review, when main was merged in).
+      Output code sout _ <-
+        runL4 bin ["batch", batchDateWithTimeFixture, "--inputs", batchDateWithTimeJson, "--continue-on-error"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      let rows = filter (not . all isSpace) (lines sout)
+      length rows `shouldBe` 4
+      case rows of
+        (plain : withTime) -> do
+          plain `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+          plain `shouldSatisfy` ("2026-01-31" `isInfixOf`)
+          flip mapM_ withTime $ \r -> do
+            r `shouldSatisfy` ("Could not parse date string" `isInfixOf`)
+            r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
+        _ -> expectationFailure "l4 batch did not print the four rows"
+
+    it "reads a TIME as TOTIME does, or with fields of one digit, and refuses one followed by Z, an offset or a zone's name" $ do
+      -- Rows: "14:30", "14:30:15.5" and "1:5", which are read, then
+      -- "14:30:00Z", "14:30:00 UTC", "14:30:00+08:00", "23:30:00-05:00" and
+      -- "14:30:00 Asia/Singapore", which are not. Main's JSONDECODE read the
+      -- clock written and left the zone out; unstable's refused it, as TOTIME
+      -- does, and so does this one, which l4 batch reads its inputs with
+      -- (review of the sync of main, 2026-12-05).
+      Output code sout _ <-
+        runL4 bin ["batch", batchTimeWithZoneFixture, "--inputs", batchTimeWithZoneJson, "--continue-on-error"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      let rows = filter (not . all isSpace) (lines sout)
+      length rows `shouldBe` 8
+      case splitAt 3 rows of
+        (readRows, zoned) -> do
+          flip mapM_ (zip readRows ["\"14:30:00\"", "\"14:30:15.5\"", "\"01:05:00\""]) $ \(r, answer) -> do
+            r `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+            r `shouldSatisfy` (answer `isInfixOf`)
+          flip mapM_ zoned $ \r -> do
+            r `shouldSatisfy` ("Could not parse time string" `isInfixOf`)
+            r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
+
+    it "decodes an EITHER input written as {\"LEFT\": [x]} or {\"RIGHT\": [x]}, and refuses every other JSON" $ do
+      -- Rows: {"RIGHT": [5]}, {"LEFT": ["no"]}, then eleven that are refused:
+      -- the bare {"RIGHT": 5}, two values in the array, both keys, a payload
+      -- of the wrong type, "RIGHT", 5, an empty array, a lower-case key, a
+      -- null payload, and null and {} for the whole input.
+      -- The typed decoder had no case for a type of two type arguments, so
+      -- each row took the untyped decode: NOTHING for an object, the string or
+      -- the number itself, none of them an EITHER (#1084). The first two are
+      -- the form ruled for the wire (J3, option B); the rest are refused.
+      -- The rule returns what the EITHER holds, so the first two rows also
+      -- show that the value was decoded and not only the side.
+      Output code sout _ <-
+        runL4 bin ["batch", batchEitherInputFixture, "--inputs", batchEitherInputJson, "--continue-on-error"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      let rows = filter (not . all isSpace) (lines sout)
+      length rows `shouldBe` 13
+      case rows of
+        [right, left, bare, two, both, wrongType, side, number, emptyArray, lowerCase, nullPayload, nullInput, emptyInput] -> do
+          right `shouldSatisfy` ("\"result\":\"right 5\"" `isInfixOf`)
+          left  `shouldSatisfy` ("\"result\":\"left no\"" `isInfixOf`)
+          -- {"RIGHT": ["x"]} and {"RIGHT": [null]}: the form is right, and the
+          -- value is not a NUMBER; the field is named by its place in the JSON
+          wrongType   `shouldSatisfy` ("Expected JSON number for field 'e.RIGHT[0]' but got:" `isInfixOf`)
+          nullPayload `shouldSatisfy` ("Expected JSON number for field 'e.RIGHT[0]' but got: null" `isInfixOf`)
+          -- the bare payload, two values, both keys, "RIGHT", 5, an empty
+          -- array and a lower-case key are not the form: l4 batch refuses an
+          -- EITHER input in any other form by name before the row is run (#779)
+          flip mapM_ [bare, two, both, side, number, emptyArray, lowerCase] $ \r ->
+            r `shouldSatisfy` ("Field 'e': an EITHER is written {" `isInfixOf`)
+          -- null and {} for the whole input are "not known" before the
+          -- EITHER is looked at, so the message names the field, not the form
+          nullInput  `shouldSatisfy` ("Field 'e' is null, which means the value is not known" `isInfixOf`)
+          emptyInput `shouldSatisfy` ("Field 'e' is {}, which means the value is not known: supply a value" `isInfixOf`)
+          flip mapM_ [bare, two, both, wrongType, side, number, emptyArray, lowerCase, nullPayload, nullInput, emptyInput] $ \r ->
+            r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
+        _ -> expectationFailure "l4 batch did not print the thirteen rows"
+
+    it "reads {} for an EITHER input as not known: refused for an EITHER, NOTHING for a MAYBE, and --validate-only agrees" $ do
+      -- l4 batch's check of an EITHER input's form (#779) refused a {} as a
+      -- wrong form, a MAYBE's included, where a {} is a value that is not
+      -- known for any input (review M2): NOTHING for a MAYBE, and refused,
+      -- naming the field, for anything else (decided by Claude 2026-12-05,
+      -- pending Meng's review). Rows: {} for the EITHER; {} for the MAYBE.
+      let rowsOf args = do
+            Output _ sout _ <- runL4 bin (["batch", batchEitherMaybeFixture, "--inputs", batchEitherMaybeJson, "--continue-on-error"] <> args)
+            pure (filter (not . all isSpace) (lines sout))
+      ran <- rowsOf []
+      validated <- rowsOf ["--validate-only"]
+      case (ran, validated) of
+        ([refused, nothing], [invalid, valid]) -> do
+          let notKnown = "Field 'e' is {}, which means the value is not known: supply a value"
+          refused `shouldSatisfy` (notKnown `isInfixOf`)
+          invalid `shouldSatisfy` (notKnown `isInfixOf`)
+          nothing `shouldSatisfy` ("\"result\":\"nothing\"" `isInfixOf`)
+          valid `shouldSatisfy` ("\"status\":\"valid\"" `isInfixOf`)
+        _ -> expectationFailure ("expected two rows in each mode, got " ++ show (length ran, length validated))
+
+    it "refuses with --validate-only a row the run refuses for a choice type, with the run's words" $ do
+      -- #1086: --validate-only judged only NUMBER, BOOLEAN and STRING, so a
+      -- name that is no constructor of an enumeration was called valid and the
+      -- run refused it. Rows: one that is fine, then a bad name for an input,
+      -- for a record's field, for an element of a list and for a MAYBE, and a
+      -- number where a name belongs. Each refused row says, in both modes,
+      -- the same thing about the same place.
+      let rowsOf args = do
+            Output _ sout _ <- runL4 bin (["batch", batchEnumValidateFixture, "--inputs", batchEnumValidateJson] <> args)
+            let rows = filter (not . all isSpace) (lines sout)
+            length rows `shouldBe` 6
+            pure rows
+          -- the run's words since #779 ('jsonValueToEnumeration')
+          refusal :: String -> String -> String
+          refusal loc shown =
+            "Expected a `Party` for field '" <> loc <> "' written as one of the strings \\\"Landlord\\\", \\\"Tenant\\\", the names of its constructors, but got: " <> shown
+          lodger :: String
+          lodger = "\\\"Lodger\\\""
+          refusals =
+            [ refusal "p" lodger
+            , refusal "l.payer" lodger
+            , refusal "l.guests[1]" lodger
+            , refusal "l.proxy" lodger
+            , refusal "p" "1"
+            ]
+      validated <- rowsOf ["--validate-only", "--continue-on-error"]
+      ran       <- rowsOf ["--continue-on-error"]
+      case (validated, ran) of
+        (v0 : vs, r0 : rs) -> do
+          v0 `shouldSatisfy` ("\"status\":\"valid\"" `isInfixOf`)
+          r0 `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+          flip mapM_ (zip3 refusals vs rs) $ \(msg, v, r) -> do
+            v `shouldSatisfy` ("\"status\":\"invalid\"" `isInfixOf`)
+            v `shouldSatisfy` (msg `isInfixOf`)
+            r `shouldSatisfy` (msg `isInfixOf`)
+        _ -> expectationFailure "l4 batch printed no rows"
 
     it "decodes a constructor of a choice type declared under a section by its bare name" $ do
       -- "Red" is what JSONENCODE writes for Red, and what a request sends;
@@ -2631,6 +5377,16 @@ spec bin = do
       Output _ vout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyNull, "--validate-only"]
       vout `shouldSatisfy` ("\"status\":\"invalid\"" `isInfixOf`)
 
+    -- Card O4 and the TYPICALLY page (documentation review, round 1, C10): under
+    -- hard, leaving an input out is refused too, so the refusal of a null must
+    -- not offer that as the way out. Under soft it still does.
+    it "S6b: a null for a defaulted input offers to leave it out under soft, and does not under hard" $ do
+      Output _ soft _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyNull]
+      soft `shouldSatisfy` ("never takes the TYPICALLY default: supply a value, or leave it out to use the default" `isInfixOf`)
+      Output _ hard _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyNull, "--presumption", "hard"]
+      hard `shouldSatisfy` ("Field 'has capacity' is null, which means the value is not known, and that never takes the TYPICALLY default: supply a value" `isInfixOf`)
+      hard `shouldSatisfy` (not . ("leave it out to use the default" `isInfixOf`))
+
     -- The cell is the same list as compact JSON, because a name may hold the
     -- characters a separator would need (`of sound mind; sober`).
     it "S7: --format csv carries a presumed column, as a JSON list" $ do
@@ -2739,12 +5495,12 @@ spec bin = do
       sstr `shouldSatisfy` ("\"note\":\"line one\\nline two\"" `isInfixOf`)
 
     -- Review M3 / code #1, T4b: the switch reaches the request's decode only.
-    -- A decode the rule makes of its own fills its default in both modes;
-    -- under hard the answer says it rests on it, because no row could
-    -- supply it. Soft keeps T6b's filter, so it is not listed there.
-    it "lets a rule's own JSONDECODE fill its defaults in both modes" $ do
+    -- A decode the rule makes of its own fills its default in both modes, and
+    -- in both the answer says it rests on it, because no row could supply it
+    -- (O1 condition 3, DECODERRING, ruled 2026-10-11).
+    it "lets a rule's own JSONDECODE fill its defaults in both modes, and lists it in both" $ do
       soft <- jsonEnvelope bin ["batch", batchTyOwnDecode, "--inputs", batchTyOwnDecodeJson]
-      resultAndPresumed soft `shouldBe` (Just (Bool True), presumedOf [])
+      resultAndPresumed soft `shouldBe` (Just (Bool True), presumedOf ["JSONDECODE Settings: limit"])
       hard <- jsonEnvelope bin ["batch", batchTyOwnDecode, "--inputs", batchTyOwnDecodeJson, "--presumption", "hard"]
       resultAndPresumed hard `shouldBe` (Just (Bool True), presumedOf ["JSONDECODE Settings: limit"])
 
@@ -2821,6 +5577,366 @@ spec bin = do
       hrows <- decodeArray hout
       map (`objField` "status") hrows `shouldBe` [Just (String "error"), Just (String "success")]
       hout `shouldSatisfy` ("Missing required field 'premium'" `isInfixOf`)
+
+  -- W4 and W5: a rule's own defaulted input, and a record's defaulted field,
+  -- may be left out at a NAMED site. The default is taken inside the rules, so
+  -- no request could have supplied it: presumption does not withdraw it, soft or
+  -- hard. The answer rests on it in both modes and lists it under the
+  -- application that took it (T4b, R8; O1, ruled 2026-10-11).
+  describe "l4 batch: TYPICALLY at a named site (W4, W5)" $ do
+    -- Before: the module did not check ("you have not supplied these inputs:
+    -- rate", and `timeout`), so there was no row to run. The request's own
+    -- `rate` is 7 and is NOT what `scaled` takes: it takes its default 3.
+    it "takes the default under soft, and lists it under the application: the answer rests on it" $ do
+      Output code sout _ <- runL4 bin ["batch", batchTyNamed, "--inputs", batchTyNamedJson, "--format", "json"]
+      code `shouldBe` ExitSuccess
+      rows <- decodeArray sout
+      map resultAndPresumed rows `shouldBe`
+        [ (Just (Number 60), presumedOf ["WITH scaled: rate", "WITH Config: timeout"])
+        , (Just (Number 0), presumedOf [])
+        ]
+
+    -- The positive control is the second row: `use` FALSE never reaches either
+    -- site, so nothing is listed. The report counts what the answer rests on.
+    it "takes the same defaults with --presumption hard, and lists them under the application" $ do
+      Output code sout _ <-
+        runL4 bin [ "batch", batchTyNamed, "--inputs", batchTyNamedJson
+                  , "--presumption", "hard", "--format", "json" ]
+      code `shouldBe` ExitSuccess
+      rows <- decodeArray sout
+      map resultAndPresumed rows `shouldBe`
+        [ (Just (Number 60), presumedOf ["WITH scaled: rate", "WITH Config: timeout"])
+        , (Just (Number 0), presumedOf [])
+        ]
+
+  -- T1, ARCHAISM, ruled 2026-10-09: `T WITHAL` is the record with EVERY field's
+  -- default and nothing written. It is the record that a rule's own JSONDECODE
+  -- of "{}" gives, and it is a default taken inside the rules, so it is listed
+  -- as `WITH T: field` in both modes exactly as a WITH that leaves the field
+  -- out is (above), beside the decode's own `JSONDECODE T: field` (O1
+  -- and DECODERRING, ruled 2026-10-11). `{}` as the VALUE of a
+  -- record input is still `null` and is refused (M2); WITHAL is the spelling
+  -- for it inside the rules.
+  describe "l4 batch: T WITHAL (T1)" $ do
+    -- What `same defaults` lists: the decode's defaults, then WITHAL's.
+    let withalSameDefaults =
+          [ "JSONDECODE Settings: limit", "WITH Settings: limit"
+          , "JSONDECODE Settings: strict", "WITH Settings: strict" ]
+    it "builds the record a decode of {} gives, and takes and lists the defaults in both modes" $ do
+      -- the second row is the positive control: the answer depends on the default
+      Output code sout _ <-
+        runL4 bin [ "batch", batchWithal, "--inputs", batchWithalJson
+                  , "--entrypoint", "within limit", "--format", "json" ]
+      code `shouldBe` ExitSuccess
+      rows <- decodeArray sout
+      map resultAndPresumed rows `shouldBe`
+        [ (Just (Bool True), presumedOf ["WITH Settings: limit"])
+        , (Just (Bool False), presumedOf ["WITH Settings: limit"])
+        ]
+      Output scode ssout _ <-
+        runL4 bin [ "batch", batchWithal, "--inputs", batchWithalJson, "--format", "json" ]
+      scode `shouldBe` ExitSuccess
+      srows <- decodeArray ssout
+      map resultAndPresumed srows `shouldBe`
+        [ (Just (Bool True), presumedOf withalSameDefaults)
+        , (Just (Bool True), presumedOf withalSameDefaults)
+        ]
+
+    it "lists the same entries with --presumption hard, as WITH T: field beside the decode's own" $ do
+      Output code sout _ <-
+        runL4 bin [ "batch", batchWithal, "--inputs", batchWithalJson
+                  , "--entrypoint", "within limit", "--presumption", "hard", "--format", "json" ]
+      code `shouldBe` ExitSuccess
+      rows <- decodeArray sout
+      map resultAndPresumed rows `shouldBe`
+        [ (Just (Bool True), presumedOf ["WITH Settings: limit"])
+        , (Just (Bool False), presumedOf ["WITH Settings: limit"])
+        ]
+      Output scode ssout _ <-
+        runL4 bin [ "batch", batchWithal, "--inputs", batchWithalJson
+                  , "--presumption", "hard", "--format", "json" ]
+      scode `shouldBe` ExitSuccess
+      srows <- decodeArray ssout
+      map resultAndPresumed (take 1 srows) `shouldBe`
+        [ ( Just (Bool True)
+          , presumedOf withalSameDefaults ) ]
+
+  describe "l4 check: T WITHAL (T1)" $ do
+    it "names the field with no default, on a record from an IMPORT" $ do
+      Output code _ serr <- runL4 bin ["check", withalImportMissing]
+      code `shouldSatisfy` (/= ExitSuccess)
+      serr `shouldSatisfy` ("WITHAL takes the default of every field" `isInfixOf`)
+      serr `shouldSatisfy` ("item of type STRING" `isInfixOf`)
+      serr `shouldSatisfy` (not . ("quantity" `isInfixOf`))
+
+    it "is only the ordinary 'could not find a definition' on the name of a type" $ do
+      Output code _ serr <- runL4 bin ["check", withalTypeName]
+      code `shouldSatisfy` (/= ExitSuccess)
+      serr `shouldSatisfy` ("I could not find a definition for the identifier" `isInfixOf`)
+      serr `shouldSatisfy` (not . ("WITHAL builds a record" `isInfixOf`))
+
+  -- Review F1, 2026-10-03: a default whose value is a bare constructor was
+  -- listed whenever the same constructor was evaluated anywhere later in the
+  -- run, and two such defaults shared one registry slot. Each case below is a
+  -- default that is NOT read, or a pair of which only one is, with a later use
+  -- of the same constructor to trip it. The numeric defaults above never could.
+  describe "l4 batch: a constructor default at a named site is listed only if the answer read it" $ do
+    -- Under hard; soft lists the same entries for these sites (the first test
+    -- of the describe above), so a wrong listing shows in either mode.
+    let rowsFor entry = do
+          Output code sout _ <-
+            runL4 bin [ "batch", batchTyCtors, "--inputs", batchTyCtorsJson
+                      , "--entrypoint", entry, "--presumption", "hard", "--format", "json" ]
+          code `shouldBe` ExitSuccess
+          map resultAndPresumed <$> decodeArray sout
+
+    it "lists nothing while an AND stops before the default, and the default once it is read" $ do
+      rows <- rowsFor "short circuits"
+      rows `shouldBe`
+        [ (Just (Number 0), presumedOf [])
+        , (Just (Number 0), presumedOf ["WITH both: b"])
+        ]
+
+    it "lists nothing for an enum default the rule never mentions, though the rule evaluates that constructor" $ do
+      rows <- rowsFor "never mentioned"
+      rows `shouldBe`
+        [ (Just (String "Red"), presumedOf [])
+        , (Just (String "Red"), presumedOf [])
+        ]
+
+    it "lists the one of two defaults of the same constructor that was read, and not the other" $ do
+      rows <- rowsFor "two of one constructor"
+      rows `shouldBe`
+        [ (Just (Bool False), presumedOf ["WITH readsB: b"])
+        , (Just (Bool False), presumedOf ["WITH readsB: b"])
+        ]
+
+    it "lists nothing for a record's boolean field that the construction left out and nothing read" $ do
+      rows <- rowsFor "unread field"
+      rows `shouldBe`
+        [ (Just (Bool True), presumedOf [])
+        , (Just (Bool True), presumedOf [])
+        ]
+
+  -- Review m1, 2026-10-03: the entry named the rule by whatever the callee's
+  -- resolved name carried, so an AKA alias, the section a rule is declared in
+  -- and a mixfix rule's canonical pattern all leaked into it. Card O6
+  -- (ruled 2026-10-11): the name is the declaration's own, behind the headings
+  -- it is declared under, whatever the site called it.
+  describe "l4 batch: a default taken at a named site is listed under the declaration's own name" $ do
+    it "names the rule and the record behind their section: not an alias, not a mixfix pattern" $ do
+      Output code sout _ <-
+        runL4 bin [ "batch", batchTyLabels, "--inputs", batchTyLabelsJson
+                  , "--presumption", "hard", "--format", "json" ]
+      code `shouldBe` ExitSuccess
+      rows <- decodeArray sout
+      map resultAndPresumed rows `shouldBe`
+        [ ( Just (Number 140)
+          , presumedOf ["WITH Pricing.scaled: rate", "WITH Pricing.`scaled by`: factor", "WITH Pricing.Config: timeout"] )
+        ]
+
+  -- Card O6, ruled 2026-10-11. Before, the entry named a rule by its bare
+  -- name, so two rules of one name in different sections gave one entry for
+  -- three answers (30, 50, 80): the row that rests on two defaults listed one.
+  -- Naming the section tells them apart. It cannot for a rule at the top of a
+  -- file, which has no heading, or for a local of a WHERE: the last two tests
+  -- pin that these still give one entry, so the pages that state the limit
+  -- stay true.
+  describe "l4 batch: two declarations of one name in different sections give two entries" $ do
+    let rowsOf file json = do
+          Output code sout _ <- runL4 bin ["batch", file, "--inputs", json, "--format", "json"]
+          code `shouldBe` ExitSuccess
+          map resultAndPresumed <$> decodeArray sout
+
+    it "tells apart two rules of one name in sibling sections" $ do
+      rows <- rowsOf batchTyCollideSections batchTyCollideJson
+      rows `shouldBe`
+        [ (Just (Number 30), presumedOf ["WITH Alpha.scaled: rate"])
+        , (Just (Number 50), presumedOf ["WITH Beta.scaled: rate"])
+        , (Just (Number 80), presumedOf ["WITH Alpha.scaled: rate", "WITH Beta.scaled: rate"])
+        ]
+
+    it "tells apart two records of one name in sibling sections" $ do
+      rows <- rowsOf batchTyCollideRecords batchTyCollideJson
+      rows `shouldBe`
+        [ (Just (Number 30), presumedOf ["WITH Alpha.Config: timeout"])
+        , (Just (Number 60), presumedOf ["WITH Beta.Config: timeout"])
+        , (Just (Number 90), presumedOf ["WITH Alpha.Config: timeout", "WITH Beta.Config: timeout"])
+        ]
+
+    it "still gives one entry for top-level rules of one name in two imported files" $ do
+      rows <- rowsOf batchTyCollideImport batchTyCollideRowsJson
+      rows `shouldBe`
+        [ (Just (Number 30), presumedOf ["WITH scaled: rate"])
+        , (Just (Number 50), presumedOf ["WITH scaled: rate"])
+        , (Just (Number 80), presumedOf ["WITH scaled: rate"])
+        ]
+
+    -- Assumed, not ruled: a part of a qualified name that is more than one
+    -- plain word, or holds a dot, is written in backticks as L4 writes a
+    -- qualified name in source and in its errors. Without it `Part 1. Fees.scaled`
+    -- cannot be split back into a heading and a rule.
+    it "writes a heading with a space or a dot in backticks, as L4 does" $ do
+      rows <- rowsOf batchTyCollideSpaced batchTyCollideJson
+      rows `shouldBe`
+        [ (Just (Number 30), presumedOf ["WITH `Part 1. Fees`.scaled: rate"])
+        , (Just (Number 50), presumedOf ["WITH `Part 2`.scaled: rate"])
+        , (Just (Number 80), presumedOf ["WITH `Part 1. Fees`.scaled: rate", "WITH `Part 2`.scaled: rate"])
+        ]
+
+    -- Found in review of the quoting commit: an owner with no section in front
+    -- of it was never quoted, so a top-level rule called `Pricing.scaled` and
+    -- the rule `scaled` under `§ Pricing` both printed `Pricing.scaled`. The
+    -- rows answer 30 (the top-level rule, default 3), 50 (the sectioned one,
+    -- default 5) and 80 (both).
+    it "does not print a top-level rule called `Pricing.scaled` as the rule `scaled` under a section" $ do
+      rows <- rowsOf batchTyCollideDotted batchTyCollideRowsJson
+      rows `shouldBe`
+        [ (Just (Number 30), presumedOf ["WITH `Pricing.scaled`: rate"])
+        , (Just (Number 50), presumedOf ["WITH Pricing.scaled: rate"])
+        , (Just (Number 80), presumedOf ["WITH `Pricing.scaled`: rate", "WITH Pricing.scaled: rate"])
+        ]
+
+    it "writes a top-level name that needs backticks in backticks, as it does under a section" $ do
+      rows <- rowsOf batchTyCollideTopmix batchTyCollideTopmixJson
+      rows `shouldBe`
+        [ (Just (Number 50), presumedOf ["WITH `scaled by`: factor", "WITH `two words`: the rate"]) ]
+
+    -- Found in review. The entry names the sections, not the file, so the same
+    -- name under the same sections in two imported files is one entry.
+    it "still gives one entry for the same name under the same section in two imported files" $ do
+      rows <- rowsOf batchTyCollideSecImport batchTyCollideRowsJson
+      rows `shouldBe`
+        [ (Just (Number 30), presumedOf ["WITH Pricing.scaled: rate"])
+        , (Just (Number 50), presumedOf ["WITH Pricing.scaled: rate"])
+        , (Just (Number 80), presumedOf ["WITH Pricing.scaled: rate"])
+        ]
+
+    -- Found in review. A WHERE local is named bare, so it shares an entry with a
+    -- top-level rule of that name.
+    it "still gives one entry for a WHERE local and a top-level rule of one name" $ do
+      rows <- rowsOf batchTyCollideWhereTop batchTyCollideRowsJson
+      rows `shouldBe`
+        [ (Just (Number 30), presumedOf ["WITH scaled: rate"])
+        , (Just (Number 50), presumedOf ["WITH scaled: rate"])
+        , (Just (Number 80), presumedOf ["WITH scaled: rate"])
+        ]
+
+    it "still gives one entry for two WHERE locals of one name" $ do
+      rows <- rowsOf batchTyCollideWhere batchTyCollideRowsJson
+      rows `shouldBe`
+        [ (Just (Number 30), presumedOf ["WITH scaled: rate"])
+        , (Just (Number 50), presumedOf ["WITH scaled: rate"])
+        , (Just (Number 80), presumedOf ["WITH scaled: rate"])
+        ]
+
+  -- Assumed, not ruled (following card O6): a decode the rules make names the record as it is
+  -- DECLARED, behind the heading it is declared under and quoted as the WITH
+  -- entry of the same record is, whichever way the decode site spelled the type.
+  -- Before, it named the type as the site spelled it: the same record decoded
+  -- twice was two entries, two different records of one name were one, and the
+  -- decode entry lacked the heading the WITH entry beside it carried. Both modes
+  -- list the same entries (the switch does not reach a decode the rules make).
+  describe "l4 batch: a JSONDECODE entry names the record as it is declared" $ do
+    let entriesFor file ep extra = do
+          Output code sout _ <-
+            runL4 bin ([ "batch", file, "--inputs", batchTyDecodeJson
+                       , "--entrypoint", ep, "--format", "json" ] <> extra)
+          code `shouldBe` ExitSuccess
+          map resultAndPresumed <$> decodeArray sout
+        inBothModes file ep expected = do
+          soft <- entriesFor file ep []
+          hard <- entriesFor file ep ["--presumption", "hard"]
+          soft `shouldBe` expected
+          hard `shouldBe` expected
+
+    it "names one record once, however the decode site spelled its type" $
+      inBothModes batchTyDecodeSpelling "go"
+        [ ( Just (Number 40)
+          , presumedOf ["JSONDECODE Pricing.Settings: limit", "WITH Pricing.Settings: limit"] ) ]
+
+    it "tells two records of one name apart, as the WITH entries do" $
+      inBothModes batchTyDecodeTwoSections "both"
+        [ ( Just (Number 218)
+          , presumedOf [ "JSONDECODE Alpha.Settings: limit", "JSONDECODE Beta.Settings: limit"
+                       , "WITH Alpha.Settings: limit", "WITH Beta.Settings: limit" ] ) ]
+
+    it "writes a heading that needs backticks in backticks, as the WITH entry does" $
+      inBothModes batchTyDecodeHeading "same defaults"
+        [ ( Just (Bool True)
+          , presumedOf [ "JSONDECODE `Part 1. Fees`.Settings: limit", "WITH `Part 1. Fees`.Settings: limit"
+                       , "JSONDECODE `Part 1. Fees`.Settings: strict", "WITH `Part 1. Fees`.Settings: strict" ] ) ]
+
+    -- a bare MAYBE field the decoder fills with NOTHING is listed too, in both modes
+    it "lists a MAYBE field a decode filled with NOTHING, behind the heading, in both modes" $
+      inBothModes batchTyDecodeHeading "partial decode"
+        [ ( Just (Bool True)
+          , presumedOf ["JSONDECODE `Part 1. Fees`.Partial: cap", "JSONDECODE `Part 1. Fees`.Partial: note"] ) ]
+
+    -- KNOWN LIMIT. The headings of an imported module do not reach the
+    -- evaluator, so a record declared under a heading in an IMPORTED module is
+    -- named bare by a decode, where the WITH entry beside it carries the
+    -- heading. If the headings are ever carried across, this test and the pages
+    -- that state the limit change together.
+    it "still names an imported record bare, where the WITH entry carries its heading" $
+      inBothModes batchTyDecodeImport "coats"
+        [ ( Just (Number 9)
+          , presumedOf ["WITH `Stock items`.`Paint Order`: coats", "JSONDECODE `Paint Order`: coats"] ) ]
+
+  -- Decision O3. A named site whose callee has an overload takes a default only
+  -- when no other rule of that name could take the inputs the site writes. Here
+  -- the other `scaled` wants a STRING for `base` and the request gives a number,
+  -- so the site means the first `scaled` and it takes its default for `rate`.
+  -- Only the answer is pinned under soft: what soft lists in `presumed` for a
+  -- default taken inside the rules is a separate question (decision O1).
+  describe "l4 batch: a named site that the written inputs settle between overloads takes the default" $ do
+    it "answers under soft" $ do
+      Output code sout _ <-
+        runL4 bin [ "batch", batchTyOverload, "--inputs", batchTyOverloadJson, "--format", "json" ]
+      code `shouldBe` ExitSuccess
+      rows <- decodeArray sout
+      map (fst . resultAndPresumed) rows `shouldBe` [Just (Number 30)]
+
+    it "answers under hard, and lists the default under the rule's own name" $ do
+      Output code sout _ <-
+        runL4 bin [ "batch", batchTyOverload, "--inputs", batchTyOverloadJson
+                  , "--presumption", "hard", "--format", "json" ]
+      code `shouldBe` ExitSuccess
+      rows <- decodeArray sout
+      map resultAndPresumed rows `shouldBe`
+        [ (Just (Number 30), presumedOf ["WITH scaled: rate"]) ]
+
+  -- `presumed` lists the defaults THIS ROW's evaluation took. A file that keeps a
+  -- @#TRACE@ evaluates it once per row, and the default its event's party takes
+  -- (`licence`, left out of `Driver WITH name IS "Alice"`) used to be listed in
+  -- every row, in both modes, though the row had supplied `licence` itself.
+  describe "l4 batch: presumed does not list a default the file's own directive took" $ do
+    let batchWith entry presumption input =
+          jsonEnvelope bin [ "batch", batchTyDirective, "--inputs", input, "--entrypoint", entry
+                           , "--presumption", presumption ]
+    -- The contract rule the directive runs is not an export: since DEON (B,
+    -- 2026-12-04) a contract rule cannot be deployed, and l4 batch refuses one.
+    it "a row that supplies the field lists nothing, under soft and under hard" $ do
+      envS <- batchWith "licence of" "soft" batchTyDirectiveSupplied
+      envH <- batchWith "licence of" "hard" batchTyDirectiveSupplied
+      objField envS "presumed" `shouldBe` presumedOf []
+      objField envH "presumed" `shouldBe` presumedOf []
+
+    -- the positive control: the row's own evaluation does take the default
+    it "still lists the row's own default, and only that one" $ do
+      envSupplied <- batchWith "licence of" "soft" batchTyDirectiveSupplied
+      envOmitted  <- batchWith "licence of" "soft" batchTyDirectiveOmitted
+      -- the file's #TRACE has a result of its own, ahead of the row's
+      let rowResult env = case objField env "output" of
+            Just (Array rs) | not (null rs) -> objField (last (toList rs)) "result"
+            _                               -> Nothing
+      (rowResult envSupplied, objField envSupplied "presumed") `shouldBe` (Just (String "learner"), presumedOf [])
+      (rowResult envOmitted,  objField envOmitted  "presumed") `shouldBe` (Just (String "full"),    presumedOf ["driver.licence"])
+
+    it "under hard, a row that leaves the field out is refused and lists nothing" $ do
+      env <- batchWith "licence of" "hard" batchTyDirectiveOmitted
+      objField env "status" `shouldBe` Just (String "error")
+      objField env "presumed" `shouldBe` presumedOf []
 
   -- Each example works in a directory of its own (`withSystemTempDirectory`):
   -- two runs of this suite on one machine, say two worktrees' gates at once,
@@ -2926,42 +6042,757 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-division.l4") (fixtureDir </> "batch-division.json") "divided"
         `shouldReturn` Number 2
 
-  -- Regression tests for the import-cycle false-success bug: `l4 check`/`run`
-  -- previously exited 0 on a 2-/3-module import ring because the engine's cycle
-  -- error attaches to a transitively-imported file, not the entry file, and the
-  -- verdict only inspected the entry file's own typecheck result.
+  -- `l4 batch` prints the checked module back and checks it again beside a
+  -- generated record with a field for each input. An annotation that names an
+  -- input (`%a%`) would then have two candidates and no expected type to choose
+  -- between them, and `main`'s checker refuses that ("multiple definitions").
+  -- `prettyLayout` writes no annotation back, so the row runs; this pins it.
+  describe "l4 batch runs an export whose annotation names its input" $
+    it "answers instead of refusing the printed module" $
+      batchAnswer bin (fixtureDir </> "batch-nlg-input-slot.l4") (fixtureDir </> "batch-nlg-input-slot.json") "is large"
+        `shouldReturn` Bool True
+
+  -- An `@nlg` annotation is wording for the reader of a rule, not part of what
+  -- the rule evaluates to. `prettyLayout` prints evaluation results, and it
+  -- writes no annotation back; a printer that did would put `[a red colour]`
+  -- inside `Shape OF Red [a red colour], 3`.
+  -- Pending: main's printer writes no annotation back; unstable's prettyLayout
+  -- re-emits them, and `l4 run` prints values through it (the 2026-11 sync, D9).
+  xdescribe "l4 run prints a value without its annotations" $ do
+    let runOut = do
+          Output code sout0 _ <- runL4 bin ["run", fixtureDir </> "annotated-values.l4"]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout0)
+    it "leaves an annotation off a constructor inside a value" $ do
+      sout <- runOut
+      sout `shouldSatisfy` ("Shape OF Red, 3" `isInfixOf`)
+      sout `shouldSatisfy` ("JUST OF Green" `isInfixOf`)
+      sout `shouldNotSatisfy` ("a red colour" `isInfixOf`)
+      sout `shouldNotSatisfy` ("a green colour" `isInfixOf`)
+    it "leaves an annotation off the party and the action of an obligation" $ do
+      sout <- runOut
+      sout `shouldSatisfy` ("PARTY Alice" `isInfixOf`)
+      sout `shouldSatisfy` ("MUST `pay the price`" `isInfixOf`)
+      sout `shouldNotSatisfy` ("the payer" `isInfixOf`)
+      sout `shouldNotSatisfy` ("paying" `isInfixOf`)
+
+  -- An import ring used to pass `l4 check` and `l4 run` with exit 0 and "Check
+  -- succeeded." printed under the cycle's own error. The engine reports the
+  -- cycle as an Error on a module that is IMPORTED, not on the file named on the
+  -- command line, and the verdict looked only at the named file's typecheck. A
+  -- self-import is the exception: there the error lands on the entry file, so
+  -- it already failed, which makes it the positive control for the rest.
+  describe "a file on a ring of imports is refused, not run with the import left out" $ do
+    let rule imports = unlines $
+          map ("IMPORT " <>) imports <>
+          [ ""
+          , "@export Doubles a number"
+          , "GIVEN x IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "DECIDE doubled x IS x TIMES 2"
+          ]
+        withProject act = withSystemTempDirectory "l4-import-ring" \dir -> do
+          writeFile (dir </> "left.l4") (rule ["right"])
+          writeFile (dir </> "right.l4") "IMPORT left\n\nDECIDE `the rate` IS 2\n"
+          writeFile (dir </> "solo.l4") (rule ["solo"])
+          writeFile (dir </> "plain.l4") (rule [])
+          writeFile (dir </> "inputs.json") "[{\"x\": 1}]"
+          act dir
+        -- Found as 'locateL4Binary' finds l4, so the jl4-schema tested is the one
+        -- built here: PATH can put an older install first, and one did.
+        schemaGenerator = do
+          fromEnv <- lookupEnv "JL4_SCHEMA_BIN"
+          fromCabal <- case fromEnv of
+            Just p -> pure (Just p)
+            Nothing -> do
+              listed <- try (readCreateProcessWithExitCode (proc "cabal" ["list-bin", "exe:jl4-schema"]) "")
+              case listed :: Either IOException (ExitCode, String, String) of
+                Right (ExitSuccess, out, _) -> do
+                  let path = T.unpack (T.strip (T.pack out))
+                  ok <- doesFileExist path
+                  pure (if ok then Just path else Nothing)
+                _ -> pure Nothing
+          found <- maybe (findExecutable "jl4-schema") (pure . Just) fromCabal
+          maybe (fail "jl4-schema not found: set JL4_SCHEMA_BIN or run this with cabal test") pure found
+
+    it "the same rule with no ring goes through both, which is what the rest refuses" $
+      withProject \dir -> do
+        Output batchCode _ _ <- runL4 bin ["batch", dir </> "plain.l4", "--inputs", dir </> "inputs.json"]
+        batchCode `shouldBe` ExitSuccess
+        schema <- schemaGenerator
+        Output schemaCode _ _ <- runL4 schema [dir </> "plain.l4"]
+        schemaCode `shouldBe` ExitSuccess
+
+    -- Exit 3 is "this file is refused", with the reason on stderr and nothing
+    -- written to stdout; 1 is "this file does not check" (above).
+    -- A type with parameters is described since the sync of main (#779's
+    -- definitions, `Box OF NUMBER`); a type no JSON value can be is still
+    -- refused.
+    it "jl4-schema refuses an input it cannot describe, with exit 3 and the reason" $
+      withProject \dir -> do
+        writeFile (dir </> "widget.l4") $ unlines
+          [ "ASSUME Widget IS A TYPE"
+          , ""
+          , "@export default reads a widget"
+          , "GIVEN x IS A Widget"
+          , "GIVETH A NUMBER"
+          , "f x MEANS 1"
+          ]
+        schema <- schemaGenerator
+        Output code sout serr <- runL4 schema [dir </> "widget.l4"]
+        code `shouldBe` ExitFailure 3
+        serr `shouldSatisfy` ("Error: x: the type Widget has no JSON form" `isInfixOf`)
+        sout `shouldNotSatisfy` ("$schema" `isInfixOf`)
+
+    -- `l4` sets UTF-8 on its handles before anything else (jl4/app/L4/Cli/Main.hs), so
+    -- that a refusal naming a `ß` or a `§` does not die in the runtime's own
+    -- encoding. jl4-schema prints its refusals with hPutStrLn on stderr and reads
+    -- the module with Text.readFile, so it needs the same two lines. The fixture
+    -- is written as bytes and the child is run under LC_ALL=C, so that the
+    -- locale of whoever runs the suite decides nothing.
+    -- Not shown to guard it: on macOS this test passes with and without the two
+    -- lines, because the runtime there writes UTF-8 whatever the locale says
+    -- (measured 2026-12-02 under LC_ALL=C, LANG=C, LC_ALL=POSIX and a Latin-1
+    -- locale). A Linux runner is where it can fail; none was available to try.
+    it "jl4-schema names a type with a non-ASCII name in its refusal, under the C locale" $
+      withProject \dir -> do
+        BS.writeFile (dir </> "strasse.l4") $ TE.encodeUtf8 $ T.pack $ unlines
+          [ "DECLARE Straße"
+          , ""
+          , "@export default reads a Straße"
+          , "GIVEN x IS A Straße"
+          , "GIVETH A NUMBER"
+          , "f x MEANS 1"
+          ]
+        schema <- schemaGenerator
+        parent <- getEnvironment
+        let cLocale = ("LC_ALL", "C") : filter ((`notElem` ["LC_ALL", "LANG", "LC_CTYPE"]) . fst) parent
+        Output code _ serr <- runL4WithEnv (Just cLocale) schema [dir </> "strasse.l4"]
+        code `shouldBe` ExitFailure 3
+        serr `shouldSatisfy` ("Error: x: the type Straße has no JSON form" `isInfixOf`)
+
+    forM_ [("a ring of imports", "left.l4"), ("a self-import", "solo.l4")] \(what, file) -> do
+      it ("l4 batch refuses " <> what) $
+        withProject \dir -> do
+          Output code sout _ <- runL4 bin ["batch", dir </> file, "--inputs", dir </> "inputs.json"]
+          code `shouldBe` ExitFailure 1
+          sout `shouldSatisfy` ("type checking failed" `isInfixOf`)
+
+      it ("jl4-schema refuses " <> what) $
+        withProject \dir -> do
+          schema <- schemaGenerator
+          Output code _ serr <- runL4 schema [dir </> file]
+          code `shouldBe` ExitFailure 1
+          serr `shouldSatisfy` ("Failed to parse or typecheck" `isInfixOf`)
+
+  describe "l4 batch and what the export check refuses" $ do
+    let withRule rule rows act = withSystemTempDirectory "l4-batch-refused" \dir -> do
+          writeFile (dir </> "rule.l4") (unlines rule)
+          writeFile (dir </> "rows.json") rows
+          act (dir </> "rule.l4") (dir </> "rows.json")
+
+    it "refuses an input that is a function, in the words of the check" $
+      withRule
+        [ "@export default r"
+        , "GIVEN f IS A FUNCTION FROM NUMBER TO NUMBER"
+        , "      n IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`r` MEANS f n"
+        ]
+        "[{\"n\":1,\"f\":1}]"
+        \file rows -> do
+          Output code sout serr <- runL4 bin ["batch", file, "--inputs", rows]
+          code `shouldBe` ExitFailure 1
+          (sout <> serr) `shouldSatisfy` ("its input `f` is a function" `isInfixOf`)
+          (sout <> serr) `shouldSatisfy` (not . ("Internal error" `isInfixOf`))
+
+    it "refuses a record with a function among its fields" $
+      withRule
+        [ "DECLARE Rule HAS test IS A FUNCTION FROM NUMBER TO NUMBER"
+        , "@export default r"
+        , "GIVEN x IS A Rule"
+        , "GIVETH A NUMBER"
+        , "`r` MEANS 1"
+        ]
+        "[{\"x\":{\"test\":1}}]"
+        \file rows -> do
+          Output code sout serr <- runL4 bin ["batch", file, "--inputs", rows]
+          code `shouldBe` ExitFailure 1
+          (sout <> serr) `shouldSatisfy` ("whose field `test` is a function" `isInfixOf`)
+
+    it "refuses only the rule it is calling" $
+      withRule
+        [ "@export default The one it calls"
+        , "GIVEN n IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`same` MEANS n"
+        , ""
+        , "@export Another"
+        , "GIVEN f IS A FUNCTION FROM NUMBER TO NUMBER"
+        , "GIVETH A NUMBER"
+        , "`other` MEANS f 1"
+        ]
+        "[{\"n\":1}]"
+        \file rows -> do
+          Output code sout _ <- runL4 bin ["batch", file, "--inputs", rows]
+          code `shouldBe` ExitSuccess
+          sout `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+
+    -- It runs what the service would serve, so it refuses everything the check
+    -- refuses, not only an input that a row cannot hold.
+    it "refuses a rule that returns a DEONTIC, as the service does" $
+      withRule
+        [ "DECLARE Party IS ONE OF alice, bob"
+        , "DECLARE Act IS ONE OF ping, pong"
+        , "@export default r"
+        , "GIVETH A DEONTIC Party Act"
+        , "`r` MEANS PARTY alice MUST ping WITHIN 3"
+        ]
+        "[{}]"
+        \file rows -> do
+          Output code sout serr <- runL4 bin ["batch", file, "--inputs", rows]
+          code `shouldBe` ExitFailure 1
+          (sout <> serr) `shouldSatisfy` ("its result is a DEONTIC" `isInfixOf`)
+
+    it "refuses a rule with an EVENT input, as the service does" $
+      withRule
+        [ "DECLARE Party IS ONE OF alice, bob"
+        , "@export default r"
+        , "GIVEN e IS AN EVENT Party Party"
+        , "GIVETH A NUMBER"
+        , "`r` MEANS 7"
+        ]
+        "[{\"e\":{\"party\":\"alice\",\"action\":\"alice\",\"at\":0}}]"
+        \file rows -> do
+          Output code sout serr <- runL4 bin ["batch", file, "--inputs", rows]
+          code `shouldBe` ExitFailure 1
+          (sout <> serr) `shouldSatisfy` ("its input `e` is an EVENT" `isInfixOf`)
+
+  describe "jl4-schema and what the export check refuses" $ do
+    let withExports act = withSystemTempDirectory "l4-schema-refused" \dir -> do
+          writeFile (dir </> "exports.l4") $ unlines
+            [ "@export default A rule that cannot be published"
+            , "GIVEN test IS A FUNCTION FROM NUMBER TO BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "`apply the test` MEANS test 1"
+            , ""
+            , "@export A rule that can"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`same number` MEANS n"
+            ]
+          act (dir </> "exports.l4")
+        schemaGenerator =
+          findExecutable "jl4-schema" >>= maybe (fail "jl4-schema is not on the PATH: run this with cabal test") pure
+
+    it "writes no schema for an export the check refuses, and says why" $
+      withExports \file -> do
+        schema <- schemaGenerator
+        Output code sout serr <- runL4 schema [file]
+        code `shouldBe` ExitFailure 1
+        sout `shouldBe` ""
+        serr `shouldSatisfy` ("its input `test` is a function" `isInfixOf`)
+
+    it "refuses it by name too" $
+      withExports \file -> do
+        schema <- schemaGenerator
+        Output code _ serr <- runL4 schema [file, "--function", "apply the test"]
+        code `shouldBe` ExitFailure 1
+        serr `shouldSatisfy` ("its input `test` is a function" `isInfixOf`)
+
+    it "writes the schema of another export of that file" $
+      withExports \file -> do
+        schema <- schemaGenerator
+        Output code sout _ <- runL4 schema [file, "--function", "same number"]
+        code `shouldBe` ExitSuccess
+        sout `shouldSatisfy` ("\"n\"" `isInfixOf`)
+
+  describe "an export whose type comes through a broken import" $
+    it "is told about the import, and not that the type cannot be sent" $
+      withSystemTempDirectory "l4-export-broken-import" \dir -> do
+        writeFile (dir </> "a.l4") $ unlines
+          [ "IMPORT b"
+          , "@export r"
+          , "GIVEN x IS A Mid"
+          , "GIVETH A BOOLEAN"
+          , "`r` MEANS TRUE"
+          ]
+        writeFile (dir </> "b.l4") "IMPORT c\nDECLARE Mid HAS\n  d IS A Deep\n"
+        writeFile (dir </> "c.l4") "DECLARE Deep HAS\n  n IS A NUMBER\nthis does not parse (\n"
+        Output code sout serr <- runL4 bin ["check", dir </> "a.l4"]
+        code `shouldBe` ExitFailure 1
+        (sout <> serr) `shouldSatisfy` ("has errors" `isInfixOf`)
+        (sout <> serr) `shouldSatisfy` (not . ("is published with @export" `isInfixOf`))
+
   describe "l4 import cycles" $ do
-    it "fails check on a 3-module import ring" $
-      expectFail bin ["check", cycle3Entry]
+    forM_ ["check", "run"] \cmd -> do
+      it ("fails " <> cmd <> " on a 3-module import ring") $
+        expectExit1 bin [cmd, cycle3Entry]
 
-    it "fails run on a 3-module import ring" $
-      expectFail bin ["run", cycle3Entry]
+      it ("fails " <> cmd <> " on a 2-module import ring") $
+        expectExit1 bin [cmd, cycle2Entry]
 
-    it "fails check on a 2-module import ring" $
-      expectFail bin ["check", cycle2Entry]
+      it ("fails " <> cmd <> " on a self-import") $
+        expectExit1 bin [cmd, selfImportEntry]
 
-    it "fails check on a self-import" $
-      expectFail bin ["check", selfImportEntry]
+      -- The file named on the command line is not in the ring, so the error
+      -- cannot land on it.
+      it ("fails " <> cmd <> " when the entry file imports a ring without being in it") $
+        expectExit1 bin [cmd, cycle3OutsideEntry]
 
-    it "reports ok=false in JSON on a cyclic import" $ do
-      env <- jsonEnvelope bin ["check", cycle3Entry, "--json"]
-      objField env "ok" `shouldBe` Just (Bool False)
+      it ("reports ok=false in JSON from " <> cmd <> " on a cyclic import") $
+        expectJsonNotOk bin [cmd, cycle3Entry]
 
-    it "still succeeds on a clean multi-file import" $
-      -- Guard: the broadened 'any non-eval Error diagnostic fails the run'
-      -- rule must NOT over-fire on a legitimate clean import.
+    -- `l4 FILE` with no command is `l4 run FILE`.
+    it "fails the bare `l4 FILE` form on a 3-module import ring" $
+      expectExit1 bin [cycle3Entry]
+
+  -- The verdict now also looks at the modules a file imports. These are the
+  -- cases it must NOT turn into a failure, so that the check above cannot be
+  -- satisfied by failing everything that has an IMPORT.
+  describe "l4 check and run on imports that are not cycles" $ do
+    it "still succeeds on a clean multi-file import" $ do
       expectOk bin ["check", cleanImportEntry] "Check succeeded."
+      expectOk bin ["run", cleanImportEntry] "Checking succeeded."
+
+    -- A warning in an imported module is a warning, as it is in the entry file.
+    it "still succeeds when an imported module only warns" $ do
+      expectOk bin ["check", warningImportEntry] "Check succeeded."
+      expectOk bin ["run", warningImportEntry] "Checking succeeded."
+
+    -- A failed #ASSERT is published as an Error diagnostic of the evaluator's
+    -- own. It is a verdict about the rules, not a fault in the file, so it must
+    -- not become one now that every Error in the closure counts; the plain-text
+    -- case is "leaves a clean FALSE #ASSERT at exit 0" under `l4 run`.
+    -- Not run on unstable (D4): main keeps l4 run at ok=true on a failed #ASSERT;
+    -- unstable reports ok=false and exits 1 on it (ruled 2026-09-29).
+    xit "still reports ok=true in JSON for a failed #ASSERT" $ do
+      env <- jsonEnvelope bin ["run", fixtureDir </> "assert-clean.l4", "--json"]
+      objField env "ok" `shouldBe` Just (Bool True)
+
+  -- Not a ring, but the same blind spot: the entry file typechecks against the
+  -- modules it imports, and an error INSIDE one of them, or an IMPORT that
+  -- finds no module at all, did not fail the run. In each case the entry file is
+  -- fine and uses nothing from the import, so only the import's own error can
+  -- fail it. The unresolved IMPORT is reported as a module that could not be
+  -- found, and not also as a module that depends on itself.
+  describe "l4 check and run on an import that cannot be loaded" $
+    forM_ [ ("a type error in an imported module", brokenImportEntry)
+          , ("a syntax error in an imported module", syntaxImportEntry)
+          , ("an unclosed string in an imported module", lexImportEntry)
+          , ("an IMPORT that resolves to no module", missingImportEntry)
+          ] \(what, entry) ->
+      forM_ ["check", "run"] \cmd -> do
+        it ("fails " <> cmd <> " on " <> what) $
+          expectExit1 bin [cmd, entry]
+
+        it ("reports ok=false in JSON from " <> cmd <> " on " <> what) $
+          expectJsonNotOk bin [cmd, entry]
+
+  -- smucclaw/l4-ide#1025. A file whose import has errors typechecks against
+  -- what that import did provide, but the import itself is not evaluated, so
+  -- every #EVAL and #ASSERT that read a name from it answered "Internal error:
+  -- ... is not in scope. Please report this as a bug.", which buried the error
+  -- in the import. Such a file is not evaluated at all now, as a file with an
+  -- error of its own is not (decided by Claude 2026-11-25, pending Meng's
+  -- review), and each command that evaluates says why it stopped. The
+  -- controls, the same files over a clean import and a file over an import
+  -- that only warns, are still evaluated.
+  describe "a file whose import has errors is not evaluated (#1025)" $ do
+    mRepl <- runIO locateReplBinary
+    mLsp <- runIO locateLspBinary
+    let errDir = fixtureDir </> "imports-error-eval"
+        okDir = fixtureDir </> "imports-ok-eval"
+        both :: Output -> String
+        both o = filter (/= '\r') (o.outStdout <> o.outStderr)
+        noInternalError :: String -> Expectation
+        noInternalError out = do
+          out `shouldNotSatisfy` isInfixOf "Internal error"
+          out `shouldNotSatisfy` isInfixOf "eval/internal-error"
+        withRepl act = maybe (pendingWith "jl4-repl was not found: set L4_REPL_BIN, or build it with `cabal build jl4-repl`") act mRepl
+        -- The REPL keeps a history file in the directory it runs in, and an
+        -- IMPORT on a line resolves from there, so it runs in a copy, of each
+        -- file under the name given, with main.l4 loaded.
+        session repl files queries = withSystemTempDirectory "l4-repl-imports" \work -> do
+          forM_ files \(from, to) -> copyFile from (work </> to)
+          replSessionFor work repl (work </> "main.l4") queries
+        libAndMain dir = [(dir </> f, f) | f <- ["lib.l4", "main.l4"]]
+        replQueries = ["`the answer`", "1 PLUS 1", ":trace `the answer`", ":traceascii `the answer`"]
+        -- What the REPL says, on loading main.l4 and for each line, while a
+        -- module it imports has errors: which modules, and what is wrong with
+        -- each.
+        fileMessageFor :: T.Text -> T.Text
+        fileMessageFor modules = "This file imports " <> modules <> ", so nothing is evaluated; `l4 check` on the file shows the errors."
+        fileMessage = fileMessageFor "`lib`, which has errors"
+        -- The REPL used to end each refusal by saying it would not see a fix
+        -- until it was started again; it sees one on :reload now
+        -- (legalese/l4-ide#878), so a refusal must not say that.
+        noRestartAdvice :: T.Text -> Expectation
+        noRestartAdvice said = said `shouldNotSatisfy` T.isInfixOf "start the REPL again"
+        withLsp act = maybe (pendingWith "no jl4-lsp binary (set JL4_LSP_BIN, or run under cabal test)") act mLsp
+        -- Draw the decision graph of `we agree` in ladder.l4 from its lens,
+        -- then ask the language server to evaluate the call in it to a rule
+        -- in lib, with TRUE: the answer, or the error.
+        evalAppIn lsp dir = withOpenDocument lsp (dir </> "ladder.l4") \uri _notify request -> do
+          lenses <- request "textDocument/codeLens" (Aeson.object ["textDocument" Aeson..= Aeson.object ["uri" Aeson..= uri]])
+          let lensArgs =
+                [ toList args
+                | Just (Array ls) <- [lenses >>= (`objField` "result")]
+                , lens <- toList ls
+                , Just (String "Show decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
+                , Just (Array args) <- [lens `objField` "command" >>= (`objField` "arguments")]
+                ]
+          case lensArgs of
+            (args@(verDocId : _) : _) -> do
+              drawn <- request "workspace/executeCommand"
+                (Aeson.object ["command" Aeson..= ("l4.visualize" :: T.Text), "arguments" Aeson..= args])
+              case drawn >>= (`objField` "result") >>= firstCall of
+                Just appId -> do
+                  answer <- request "l4/evalApp" (Aeson.object
+                    ["appExpr" Aeson..= appId, "args" Aeson..= [String "TrueV"], "verDocId" Aeson..= verDocId])
+                  pure (answer >>= \a -> a `objField` "result" <|> a `objField` "error")
+                Nothing -> expectationFailure ("no call in the decision graph: " <> show drawn) >> pure Nothing
+            _ -> expectationFailure ("no decision graph lens: " <> show lenses) >> pure Nothing
+        -- The id of the first call ("App") node in a drawn decision graph.
+        firstCall :: Value -> Maybe Value
+        firstCall = \case
+          Object o
+            | Just (String "App") <- KeyMap.lookup "$type" o -> KeyMap.lookup "id" o
+            | otherwise -> foldr ((<|>) . firstCall) Nothing (KeyMap.elems o)
+          Array xs -> foldr ((<|>) . firstCall) Nothing (toList xs)
+          _ -> Nothing
+
+    forM_ [ ("main.l4", "reads a name from it", "The imported module lib has errors")
+          , ("plain.l4", "reads nothing from it", "The imported module lib has errors")
+          , ("top.l4", "reaches it through another import", "The imported module mid imports a module with errors.")
+          ] \(file, how, importError) ->
+      it ("l4 run evaluates nothing in a file that " <> how <> ", and reports both errors") $ do
+        o <- runL4 bin ["run", errDir </> file]
+        o.outExit `shouldBe` ExitFailure 1
+        noInternalError (both o)
+        both o `shouldNotSatisfy` isInfixOf "Evaluation["
+        both o `shouldSatisfy` isInfixOf importError
+        both o `shouldSatisfy` isInfixOf "The second input of PLUS is expected to be of type"
+
+    it "l4 run --json reports no results for it, ok=false and both errors" $ do
+      env <- jsonEnvelope bin ["run", errDir </> "main.l4", "--json"]
+      objField env "ok" `shouldBe` Just (Bool False)
+      objField env "results" `shouldBe` Just (Array mempty)
+      let diags = BSL8.unpack (Aeson.encode (objField env "diagnostics"))
+      diags `shouldSatisfy` isInfixOf "import/module-has-errors"
+      diags `shouldSatisfy` isInfixOf "check/type-mismatch"
+      diags `shouldNotSatisfy` isInfixOf "eval/internal-error"
+
+    it "l4 check fails on it, with the IMPORT's error and the module's, as before" $ do
+      o <- runL4 bin ["check", errDir </> "main.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldSatisfy` isInfixOf "The imported module lib has errors (line 6: The second input of PLUS is expected to be of type)"
+      both o `shouldSatisfy` isInfixOf "check/type-mismatch"
+
+    -- The third form of the error on an IMPORT: the module does not parse.
+    it "l4 run evaluates nothing in a file whose import does not parse, and says the module could not be checked" $ do
+      o <- runL4 bin ["run", fixtureDir </> "imports-unparsable" </> "main.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldNotSatisfy` isInfixOf "Evaluation["
+      both o `shouldSatisfy` isInfixOf "The imported module garbled could not be checked; see the errors in it."
+      both o `shouldSatisfy` isInfixOf "parse/unexpected-WITH"
+
+    it "l4 trace fails on it and says that evaluation failed" $ do
+      o <- runL4 bin ["trace", errDir </> "trace.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      noInternalError (both o)
+      both o `shouldSatisfy` isInfixOf "evaluation failed"
+
+    forM_ ["lts", "explore", "prove", "coverage"] \cmd ->
+      it ("l4 " <> cmd <> " refuses it, with the IMPORT's error, as it refuses a file that does not typecheck") $ do
+        o <- runL4 bin [cmd, errDir </> "duty.l4"]
+        o.outExit `shouldBe` ExitFailure 1
+        noInternalError (both o)
+        both o `shouldSatisfy` isInfixOf "import/module-has-errors"
+
+    it "l4 batch refuses it before evaluating a row" $ do
+      o <- runL4 bin ["batch", errDir </> "export.l4", "--inputs", errDir </> "inputs.json"]
+      o.outExit `shouldBe` ExitFailure 1
+      noInternalError (both o)
+      o.outStdout `shouldSatisfy` isInfixOf "type checking failed"
+      o.outStdout `shouldNotSatisfy` isInfixOf "\"status\""
+
+    it "the language server's l4/evalApp evaluates no call in the decision graph of a rule in it" $ withLsp \lsp -> do
+      answer <- evalAppIn lsp errDir
+      let said = maybe "" (BSL8.unpack . Aeson.encode) answer
+      said `shouldNotSatisfy` isInfixOf "Internal error"
+      said `shouldSatisfy` isInfixOf "A module this file imports has errors, so nothing is evaluated"
+
+    it "the REPL evaluates no line of it, and names the module that stops it, on loading the file and for each line" $ withRepl \repl -> do
+      (loaded, rs) <- session repl (libAndMain errDir) replQueries
+      mapM_ noRestartAdvice (loaded : rs)
+      loaded `shouldSatisfy` T.isSuffixOf ("Error loading file: " <> fileMessage)
+      rs `shouldBe` replicate (length replQueries) fileMessage
+
+    it "the REPL names every module that stops it, and what is wrong with each, a ring of imports among them" $ withRepl \repl -> do
+      (two, _) <- session repl ([(errDir </> f, f) | f <- ["lib.l4", "mid.l4"]] <> [(errDir </> "two.l4", "main.l4")]) ["1 PLUS 1"]
+      two `shouldSatisfy` T.isSuffixOf ("Error loading file: " <> fileMessageFor "`lib`, which has errors, and `mid`, which imports a module with errors")
+      let cyc = fixtureDir </> "cycle-eval"
+      (ring, _) <- session repl [(cyc </> "ra.l4", "ra.l4"), (cyc </> "rb.l4", "rb.l4"), (cyc </> "outside.l4", "main.l4")] ["1 PLUS 1"]
+      ring `shouldSatisfy` T.isSuffixOf ("Error loading file: " <> fileMessageFor "`ra`, which is in a ring of imports: ra.l4 -> rb.l4 -> ra.l4")
+
+    -- A module that :import added stops every line too, though the loaded
+    -- file's own imports are clean, and `l4 check` on the file passes; so the
+    -- REPL says that :import added it, and :reset gets past it. It is told
+    -- apart by where its IMPORT is, not by its spelling, so a name in
+    -- backticks and a comment after the name do not hide it.
+    it "the REPL names a module that :import added and that has errors, and evaluates again after :reset" $ withRepl \repl -> do
+      (_, rs) <- session repl (libAndMain okDir <> [(errDir </> "lib.l4", "broken.l4"), (errDir </> "lib.l4", "my-broken.l4")])
+        [ ":import broken", "1 PLUS 1", ":reset", "1 PLUS 1"
+        , ":import `my-broken`", "1 PLUS 1", ":reset"
+        , ":import broken -- my lib", "1 PLUS 1"
+        ]
+      let refusal name = "`:import` added `" <> name <> "`, which has errors, so nothing is evaluated; `:imports` lists what `:import` added, and `:reset` removes it."
+      mapM_ noRestartAdvice rs
+      case rs of
+        [added, refused, reset, again, addedQuoted, refusedQuoted, _, addedNoted, refusedNoted] -> do
+          added `shouldBe` "Added: IMPORT broken"
+          refused `shouldBe` refusal "broken"
+          reset `shouldSatisfy` T.isPrefixOf "REPL reset."
+          again `shouldBe` "2"
+          addedQuoted `shouldBe` "Added: IMPORT `my-broken`"
+          refusedQuoted `shouldBe` refusal "my-broken"
+          addedNoted `shouldBe` "Added: IMPORT broken -- my lib"
+          refusedNoted `shouldBe` refusal "broken"
+        _ -> expectationFailure ("nine replies were expected, not " <> show rs)
+
+    -- A file that imports a ring of imports without being in it is checked
+    -- without the ring, and was evaluated; it is not now. A file on the ring
+    -- has no typecheck, and never was.
+    it "l4 run evaluates nothing in a file that imports a ring of imports" $ do
+      o <- runL4 bin ["run", fixtureDir </> "cycle-eval" </> "outside.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldNotSatisfy` isInfixOf "Evaluation["
+      both o `shouldSatisfy` isInfixOf "import/cycle"
+
+    it "l4 run evaluates nothing in a file on a ring of imports, as before" $ do
+      o <- runL4 bin ["run", fixtureDir </> "cycle-eval" </> "ra.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldNotSatisfy` isInfixOf "Evaluation["
+      both o `shouldSatisfy` isInfixOf "import/cycle"
+
+    -- A line's file is written to the directory the REPL was started in,
+    -- where the loaded file's IMPORT finds no module, and an IMPORT that finds
+    -- no module does not stop evaluation; a line used to be evaluated there
+    -- while the load said nothing would be. A clean import, so started, still
+    -- lets a line that reads nothing from it be evaluated.
+    it "the REPL evaluates no line of it when started from another directory, and still evaluates one over a clean import" $ withRepl \repl -> do
+      let elsewhere dir = withSystemTempDirectory "l4-repl-imports" \work -> do
+            createDirectoryIfMissing True (work </> "sub")
+            forM_ ["lib.l4", "main.l4"] \f -> copyFile (dir </> f) (work </> "sub" </> f)
+            replSessionFor work repl (work </> "sub" </> "main.l4") ["1 PLUS 1", ":trace 1 PLUS 1", ":traceascii 1 PLUS 1"]
+      (loaded, rs) <- elsewhere errDir
+      loaded `shouldSatisfy` T.isSuffixOf ("Error loading file: " <> fileMessage)
+      rs `shouldBe` replicate 3 fileMessage
+      (loadedOk, rsOk) <- elsewhere okDir
+      loadedOk `shouldSatisfy` T.isSuffixOf "File loaded successfully."
+      take 1 rsOk `shouldBe` ["2"]
+
+    -- A file on a ring of imports has an error of its own, the one on its
+    -- IMPORT, and that error is all a line's file would carry; from another
+    -- directory its IMPORT finds no module, so a line used to be evaluated.
+    it "the REPL evaluates no line of a file on a ring of imports when started from another directory" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-imports" \work -> do
+        createDirectoryIfMissing True (work </> "sub")
+        forM_ ["ra.l4", "rb.l4"] \f -> copyFile (fixtureDir </> "cycle-eval" </> f) (work </> "sub" </> f)
+        (_, rs) <- replSessionFor work repl (work </> "sub" </> "ra.l4") ["1 PLUS 1", ":trace 1 PLUS 1", ":traceascii 1 PLUS 1"]
+        rs `shouldBe` replicate 3 (fileMessageFor "`rb`, which is in a ring of imports: rb.l4 -> ra.l4 -> rb.l4")
+
+    -- The controls.
+    it "still evaluates a file whose import is clean" $ do
+      o <- runL4 bin ["run", okDir </> "main.l4"]
+      o.outExit `shouldBe` ExitSuccess
+      resultIn 1 o `shouldSatisfy` T.isInfixOf "Result:\n  42\n"
+      resultIn 2 o `shouldSatisfy` T.isInfixOf "assertion satisfied"
+
+    it "still evaluates a line that reads nothing from a clean import" $ do
+      o <- runL4 bin ["run", okDir </> "plain.l4"]
+      o.outExit `shouldBe` ExitSuccess
+      resultIn 1 o `shouldSatisfy` T.isInfixOf "Result:\n  2\n"
+
+    it "still evaluates a file whose import only warns" $ do
+      o <- runL4 bin ["run", fixtureDir </> "imports-warning" </> "eval.l4"]
+      o.outExit `shouldBe` ExitSuccess
+      resultIn 1 o `shouldSatisfy` T.isInfixOf "Result:\n  1\n"
+
+    it "still traces, lists, explores, proves and covers over a clean import" $ do
+      traced <- runL4 bin ["trace", okDir </> "trace.l4"]
+      traced.outExit `shouldBe` ExitSuccess
+      -- the traced directive's value, 42 PLUS 1, at the root of its graph
+      traced.outStdout `shouldSatisfy` isInfixOf "\\n43\""
+      listed <- runL4 bin ["lts", okDir </> "duty.l4"]
+      listed.outExit `shouldBe` ExitSuccess
+      listed.outStdout `shouldSatisfy` isInfixOf "duty — after 1 event"
+      explored <- runL4 bin ["explore", okDir </> "duty.l4"]
+      -- the WITHIN reads `the answer` from lib, which the explorer works out
+      -- as 42 and ticks past (smucclaw/l4-ide#1107; before it, it left
+      -- that tick untried, and exited 2 with 2 states and 2 transitions)
+      explored.outExit `shouldBe` ExitSuccess
+      explored.outStdout `shouldSatisfy` isInfixOf "3 states, 4 transitions"
+      explored.outStdout `shouldSatisfy` isInfixOf "time passes the deadline 42 (WAITUNTIL 43)"
+      proved <- runL4 bin ["prove", okDir </> "duty.l4"]
+      proved.outExit `shouldBe` ExitSuccess
+      proved.outStdout `shouldSatisfy` isInfixOf "by evaluation: assertion satisfied"
+      covered <- runL4 bin ["coverage", okDir </> "duty.l4"]
+      covered.outExit `shouldBe` ExitSuccess
+      covered.outStdout `shouldSatisfy` isInfixOf "2 witnessed"
+      mapM_ (noInternalError . both) [traced, listed, explored, proved, covered]
+
+    it "still runs l4 batch over a clean import" $ do
+      o <- runL4 bin ["batch", okDir </> "export.l4", "--inputs", okDir </> "inputs.json"]
+      o.outExit `shouldBe` ExitSuccess
+      o.outStdout `shouldSatisfy` isInfixOf "\"result\":43"
+
+    it "the language server's l4/evalApp still evaluates a call over a clean import" $ withLsp \lsp -> do
+      answer <- evalAppIn lsp okDir
+      (answer >>= (`objField` "value")) `shouldBe` Just (String "TrueV")
+
+    it "the REPL still evaluates every line over a clean import" $ withRepl \repl -> do
+      (loaded, rs) <- session repl (libAndMain okDir) replQueries
+      loaded `shouldSatisfy` T.isSuffixOf "File loaded successfully."
+      take 2 rs `shouldBe` ["42", "2"]
+      mapM_ (`shouldSatisfy` T.isInfixOf "42") (drop 2 rs)
+
+  -- `l4 deploy` and `l4 redeploy` refuse a file for the reasons `l4 check`
+  -- does, and say so before they touch the network. Nothing listens on the
+  -- discard port, so a command that gets past the local check stops at the
+  -- first request with "Could not reach", and one that refuses never gets that
+  -- far. The refusal carries the same diagnostics `l4 check` prints.
+  describe "l4 deploy and redeploy refuse what l4 check refuses" $ do
+    let noServer = ["--server", "http://127.0.0.1:9"]
+        refusal = "doesn't typecheck; fix it before deploying (see `l4 check`)."
+        errorLabel = "Severity: DiagnosticSeverity_Error"
+        textBefore needle = go []
+          where
+            go acc s
+              | needle `isPrefixOf` s = Just (reverse acc)
+              | otherwise = case s of
+                  [] -> Nothing
+                  c : cs -> go (c : acc) cs
+
+    forM_ [ ("a type error in an imported module", brokenImportEntry)
+          , ("a syntax error in an imported module", syntaxImportEntry)
+          , ("an unclosed string in an imported module", lexImportEntry)
+          , ("an IMPORT that resolves to no module", missingImportEntry)
+          , ("a 3-module import ring", cycle3Entry)
+          , ("a file that imports a ring without being in it", cycle3OutsideEntry)
+          , ("a 2-module import ring", cycle2Entry)
+          , ("a self-import", selfImportEntry)
+          ] \(what, entry) ->
+      forM_ ["deploy", "redeploy"] \cmd ->
+        it ("refuses " <> cmd <> " of " <> what <> ", with the diagnostics, before the network") $ do
+          Output check _ _ <- runL4 bin ["check", entry]
+          check `shouldBe` ExitFailure 1
+          Output code sout serr0 <- runL4 bin ([cmd, entry] ++ noServer)
+          let serr = filter (/= '\r') serr0
+          code `shouldBe` ExitFailure 1
+          sout `shouldBe` ""
+          serr `shouldSatisfy` isInfixOf refusal
+          serr `shouldNotSatisfy` isInfixOf "Could not reach"
+          -- The error comes first, then the refusal that says what to do.
+          case textBefore refusal serr of
+            Just printed -> printed `shouldSatisfy` isInfixOf errorLabel
+            Nothing -> expectationFailure ("no refusal in:\n" ++ serr)
+
+    -- The guards: a file `l4 check` accepts, and one it accepts with a warning
+    -- from an imported module, must get past the local check, or the refusal
+    -- above could be satisfied by refusing every file that has an IMPORT.
+    forM_ [ ("a clean multi-file import", cleanImportEntry)
+          , ("an imported module that only warns", warningImportEntry)
+          ] \(what, entry) ->
+      forM_ ["deploy", "redeploy"] \cmd ->
+        it ("lets " <> cmd <> " of " <> what <> " past the local check") $ do
+          Output check _ _ <- runL4 bin ["check", entry]
+          check `shouldBe` ExitSuccess
+          Output code _ serr <- runL4 bin ([cmd, entry] ++ noServer)
+          code `shouldBe` ExitFailure 1
+          serr `shouldSatisfy` isInfixOf "Could not reach http://127.0.0.1:9"
+          serr `shouldNotSatisfy` isInfixOf "doesn't typecheck"
+
+    -- An @export that cannot be sent is a warning, so it does not stop the
+    -- upload: jl4-service deploys the file's other exports and names the
+    -- refused one, which the deploy prints.
+    forM_ ["deploy", "redeploy"] \cmd ->
+      it ("lets " <> cmd <> " of a file with an @export that cannot be sent past the local check") $ do
+        let entry = fixtureDir </> "run-export-refused.l4"
+        Output check _ _ <- runL4 bin ["check", entry]
+        check `shouldBe` ExitSuccess
+        Output code _ serr <- runL4 bin ([cmd, entry] ++ noServer)
+        code `shouldBe` ExitFailure 1
+        serr `shouldSatisfy` isInfixOf "Could not reach http://127.0.0.1:9"
+        serr `shouldNotSatisfy` isInfixOf "doesn't typecheck"
+
+    -- It uploads the file whatever the service, and reports what the service
+    -- answers. 'withFakeService' stands in for jl4-service and counts the
+    -- uploads.
+    let refusedEntry = fixtureDir </> "deploy-export-refused.l4"
+        server port = ["--server", "http://127.0.0.1:" <> show port]
+    it "uploads a file with an @export that cannot be sent to a service that leaves it out, and prints what it left out" $
+      withFakeService True False \port uploads -> do
+        Output code sout serr <- runL4 bin (["deploy", refusedEntry] ++ server port)
+        readIORef uploads `shouldReturn` 1
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` isInfixOf "These rules cannot be deployed (`l4 check` warns about them):"
+        serr `shouldSatisfy` isInfixOf "`apply twice` cannot be deployed, because its input `f` is a function"
+        serr `shouldNotSatisfy` isInfixOf "the rest of the file is uploaded"
+        let out = filter (/= '\r') sout
+        out `shouldSatisfy` isInfixOf "Deployed 'deploy-export-refused'"
+        out `shouldSatisfy` isInfixOf "Left out 1 function that cannot be deployed"
+        out `shouldSatisfy` isInfixOf "  apply twice (deploy-export-refused.l4)\n"
+        out `shouldNotSatisfy` isInfixOf "is still served"
+    -- Another file may export the same name, and the service serves that
+    -- one; the refused entry says so ("nameServed"), and so does the output.
+    it "says when the name of an @export it left out is still served, by an @export whose name matches it" $
+      withFakeService True True \port _ -> do
+        Output code sout _ <- runL4 bin (["deploy", refusedEntry] ++ server port)
+        code `shouldBe` ExitSuccess
+        filter (/= '\r') sout `shouldSatisfy` isInfixOf
+          "  apply twice (deploy-export-refused.l4)\n    `apply twice` cannot be deployed, because its input `f` is a function.\n    `apply twice` is still served, by an @export whose name matches it.\n"
+    it "says in --json when the name of an @export it left out is still served" $
+      withFakeService True True \port _ -> do
+        Output code json _ <- runL4 bin (["deploy", refusedEntry, "--json"] ++ server port)
+        code `shouldBe` ExitSuccess
+        json `shouldSatisfy` isInfixOf "{\"file\":\"deploy-export-refused.l4\",\"name\":\"apply twice\",\"nameServed\":true,"
+    -- A service built before it left such an export out names none, so
+    -- nothing is listed; what it did with the export is its own answer, as
+    -- for any client (the fake applies the deploy).
+    it "uploads a file with an @export that cannot be sent to a service that reports nothing left out, and lists nothing" $
+      withFakeService False False \port uploads -> do
+        Output code sout serr <- runL4 bin (["deploy", refusedEntry] ++ server port)
+        readIORef uploads `shouldReturn` 1
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` isInfixOf "These rules cannot be deployed"
+        filter (/= '\r') sout `shouldNotSatisfy` isInfixOf "Left out"
+    it "still uploads a file with no refused @export, and says nothing of refused exports" $
+      withFakeService False False \port uploads -> do
+        Output code sout serr <- runL4 bin (["deploy", cleanImportEntry] ++ server port)
+        readIORef uploads `shouldReturn` 1
+        code `shouldBe` ExitSuccess
+        filter (/= '\r') sout `shouldNotSatisfy` isInfixOf "Left out"
+        serr `shouldNotSatisfy` isInfixOf "cannot be deployed"
+        serr `shouldNotSatisfy` isInfixOf "the service decides what it leaves out"
 
   -- Regression test for smucclaw/l4-ide#1008: every module used to be checked
   -- (and evaluated) once per import PATH, so a type error in a module reached by
   -- several paths was reported once per path (10 times under `check`, 36 under
-  -- `run` on this fixture). It must be reported exactly once.
+  -- `run` on this fixture). It must be reported exactly once. Since
+  -- smucclaw/l4-ide#1025, `run` does not evaluate a file whose import has
+  -- errors, so the `run` arm only type-checks, as `check` does; the evaluation
+  -- of a diamond is covered by jl4-lsp's ImportOnceSpec, over one with no error.
   describe "l4 diagnostics in a shared imported module" $
     for_ ["check", "run"] \cmd ->
       it ("reports a type error in a diamond's bottom module once under " <> cmd) $ do
         Output code sout serr <- runL4 bin [cmd, dupDiagDiamondEntry]
         code `shouldNotBe` ExitSuccess
-        countInfix "The second input of function" (sout <> serr) `shouldBe` 1
+        -- The error names the operator as written (Thomas's a0a01b3be), and its
+        -- first line is quoted again by each importer's "has errors" note, so
+        -- the count is of the error itself: its first line ends the line.
+        countInfix "The second input of PLUS is expected to be of type\n" (filter (/= '\r') (sout <> serr)) `shouldBe` 1
 
   -- Regression test for smucclaw/l4-ide#906: a diamond import over the
   -- embedded-library fallback used to starve the second sibling of the shared
@@ -3349,6 +7180,190 @@ spec bin = do
           Output _ _ astErr <- runIn dir ["ast", "importer.l4"]
           occurrences warning astErr `shouldBe` 1
 
+  -- smucclaw/l4-ide#1080: capitals count in a module name. `IMPORT dayDate`
+  -- does not load `daydate.l4`, whatever the disk, and the error says what to
+  -- type. Every example writes its files into a fresh temporary folder, so the
+  -- repository tracks no file whose name differs from a module only in
+  -- capitals. This suite runs on Linux in PR CI and on macOS and Windows in
+  -- the release workflow; each example says what it proves on which.
+  describe "l4 IMPORT: capitals count in a module name (#1080)" $ do
+    let sandbox name files act = withSystemTempDirectory name \dir -> do
+          mapM_ (\(nm, body) -> writeFile (dir </> nm) body) files
+          act dir
+        checkIn dir = do
+          absDir <- makeAbsolute dir
+          runL4EmbeddedOnlyIn (Just absDir) bin ["check", "main.l4"]
+        dayDateHint =
+          "Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?"
+        helperHint =
+          "Capital letters count in a module name: `Helper` and `helper` are different names. Did you mean `helper`?"
+        occurrences needle hay = length (filter (needle `isPrefixOf`) (tails hay))
+        helper = "DECIDE helperValue IS 42\n"
+
+    -- Linux: the embedded tier refused `dayDate` before the rule too, so the
+    -- exit code proves nothing there and the hint line is the evidence.
+    it "names the stdlib spelling when only the capitals differ" $
+      sandbox "l4-1080-embedded" [("main.l4", "IMPORT dayDate\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: dayDate" `isInfixOf`)
+        serr `shouldSatisfy` (dayDateHint `isInfixOf`)
+
+    -- Linux: the folder JL4_LIBRARY_PATH names was already exact there, so the
+    -- hint is the evidence; macOS and Windows: this run exited 0 before the
+    -- rule, loading `daydate.l4` under the name `dayDate.l4`.
+    it "refuses it through JL4_LIBRARY_PATH as well, with the same hint" $
+      sandbox "l4-1080-envpath" [("main.l4", "IMPORT dayDate\n")] \dir -> do
+        absDir <- makeAbsolute dir
+        libs <- makeAbsolute (".." </> "jl4-core" </> "libraries")
+        parentEnv <- getEnvironment
+        let childEnv = ("JL4_LIBRARY_PATH", libs) : ("XDG_DATA_HOME", absDir </> "no-xdg")
+              : filter (\ (k, _) -> k `notElem` ["JL4_LIBRARY_PATH", "XDG_DATA_HOME"]) parentEnv
+        Output code _ serr <- runL4In (Just absDir) (Just childEnv) bin ["check", "main.l4"]
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` (dayDateHint `isInfixOf`)
+
+    -- Linux: the hint is the evidence; macOS and Windows: this exited 0.
+    it "refuses a project file whose name differs from the IMPORT only in capitals" $
+      sandbox "l4-1080-sibling" [("helper.l4", helper), ("main.l4", "IMPORT Helper\n#EVAL helperValue\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` (helperHint `isInfixOf`)
+
+    -- macOS and Windows: two spellings used to load the one file twice, and
+    -- every name it defines became ambiguous ("multiple definitions",
+    -- naming `Helper.l4` and `helper.l4`). Linux: the hint is the evidence.
+    it "does not load one file twice under two spellings" $
+      sandbox "l4-1080-twice" [("helper.l4", helper), ("main.l4", "IMPORT Helper\nIMPORT helper\n#EVAL helperValue\n")] \dir -> do
+        Output _ _ serr <- checkIn dir
+        serr `shouldSatisfy` (not . ("multiple definitions" `isInfixOf`))
+        occurrences helperHint serr `shouldSatisfy` (>= 1)
+
+    -- The skipped-variant warning (design probe P12). Linux: this resolved to
+    -- the embedded `math` silently before, so the warning is the evidence;
+    -- macOS and Windows: `Math.l4` was used, with the shadow warning.
+    it "warns, once, when a file is passed over because of its capitals" $
+      sandbox "l4-1080-skipped" [("Math.l4", "DECIDE siblingMarker IS 11\n"), ("main.l4", "IMPORT math\n#EVAL 1 PLUS 1\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldBe` ExitSuccess
+        -- The log line, counted with its prefix: "once" is about the log.
+        let first = "Warning | [Import Resolution] `IMPORT math` did not use `Math.l4` beside the importing file, because capital letters count in a module name: `Math` and `math` are different names."
+        occurrences first serr `shouldBe` 1
+        serr `shouldSatisfy` ("It used the standard library's `math` instead." `isInfixOf`)
+        serr `shouldSatisfy` (not . ("Multiple differing copies" `isInfixOf`))
+
+    -- The control for it: a variant ranked BELOW the copy used could not have
+    -- won under any rule, so nothing was passed over and nothing is said.
+    it "says nothing about a variant below the copy it used" $
+      sandbox "l4-1080-below" [("zzmod.l4", "DECIDE zzValue IS 1\n"), ("main.l4", "IMPORT zzmod\n#EVAL zzValue\n")] \dir -> do
+        absDir <- makeAbsolute dir
+        let store = absDir </> "xdg" </> "jl4" </> "libraries"
+        createDirectoryIfMissing True store
+        writeFile (store </> "Zzmod.l4") "DECIDE zzValue IS 2\n"
+        Output code _ serr <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` (not . ("did not use" `isInfixOf`))
+
+    -- Review finding A, for the warning, as revised by GM (2026-11-21):
+    -- `Math.l4` that writes `IMPORT math` passes over only itself. It is told
+    -- that, and that a module cannot import itself, and is never told to
+    -- change the IMPORT to `Math` or to rename itself to `math.l4`. macOS: an
+    -- `l4` from before the rule loaded the file as its own import and failed
+    -- with a GraphException (measured 2026-11-21 UTC on HFS+). Linux: the
+    -- warning is the evidence.
+    it "tells a file that imports its own name under other capitals what is true" $
+      sandbox "l4-1080-self-warn" [("Math.l4", "IMPORT math\n#EVAL 1 PLUS 1\n")] \dir -> do
+        absDir <- makeAbsolute dir
+        Output code _ serr <- runL4EmbeddedOnlyIn (Just absDir) bin ["check", "Math.l4"]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` ("Warning | [Import Resolution] `IMPORT math` did not use `Math.l4`, which is the importing file itself: `math` differs from `Math`, the name of this file's own module, only in its capitals." `isInfixOf`)
+        serr `shouldSatisfy` ("It used the standard library's `math` instead." `isInfixOf`)
+        serr `shouldSatisfy` ("If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT. If you meant the standard library's `math`, nothing needs to change." `isInfixOf`)
+        serr `shouldSatisfy` (not . ("change the IMPORT to" `isInfixOf`))
+        serr `shouldSatisfy` (not . ("rename the file" `isInfixOf`))
+
+    -- Review finding B: `currency`, in the embedded library, writes `IMPORT
+    -- jurisdiction`. A user's `Jurisdiction.l4` in the project root is kept
+    -- from that import, and nothing tells the user to change an IMPORT they
+    -- did not write.
+    it "says nothing about an IMPORT written inside the standard library" $
+      sandbox "l4-1080-stdlib-import" [("Jurisdiction.l4", "DECIDE userMarker IS 1\n"), ("main.l4", "IMPORT currency\n#EVAL 1 PLUS 1\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` (not . ("did not use" `isInfixOf`))
+
+    -- The control: a name with no near twin gets the message it always had.
+    it "adds nothing to the message when no module is that close" $
+      sandbox "l4-1080-control" [("main.l4", "IMPORT zzNothingLikeIt\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: zzNothingLikeIt" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("Capital letters count" `isInfixOf`))
+
+    -- A file is never offered itself: `Foo.l4` told "Did you mean `Foo`?"
+    -- would import itself (CLAUDE.md §5). It is told what is true instead
+    -- (review finding A, as revised by GM on 2026-11-21; wording assumed, not
+    -- ruled). macOS: an `l4` from before the rule loaded the file as its own
+    -- import and failed with a GraphException (measured on HFS+ for
+    -- `Zzself.l4` and for this `Foo.l4` on 2026-11-21 UTC, and on
+    -- APFS for `Zzself.l4`). Linux: the line is the evidence.
+    it "tells a file whose IMPORT is its own name under other capitals that it cannot import itself" $
+      sandbox "l4-1080-self" [("Foo.l4", "IMPORT foo\n")] \dir -> do
+        absDir <- makeAbsolute dir
+        Output code _ serr <- runL4EmbeddedOnlyIn (Just absDir) bin ["check", "Foo.l4"]
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: foo" `isInfixOf`)
+        serr `shouldSatisfy` ("`foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT." `isInfixOf`)
+        serr `shouldSatisfy` (not . ("Did you mean" `isInfixOf`))
+        serr `shouldSatisfy` (not . ("GraphException" `isInfixOf`))
+
+  -- smucclaw/l4-ide#1036: an IMPORT takes a module name, not a path, so a
+  -- folder in front of the name is ignored. Since 2026-12-04 `l4` warns that
+  -- it was (import/folder-ignored); the IMPORT resolves as before, so a
+  -- project that keeps every module in one folder still checks and runs.
+  -- Decided by Claude 2026-12-04, pending Meng's review.
+  describe "l4 IMPORT: a folder in front of a module name (#1036)" $ do
+    let sandbox name files act = withSystemTempDirectory name \dir -> do
+          forM_ files \(nm, body) -> do
+            createDirectoryIfMissing True (takeDirectory (dir </> nm))
+            writeFile (dir </> nm) body
+          act dir
+        l4In dir args = do
+          absDir <- makeAbsolute dir
+          runL4EmbeddedOnlyIn (Just absDir) bin args
+        firstLine = "This IMPORT is read as `helpers`: L4 ignores the folder `rules` in front of the module name, and looks for `helpers` where it looks for any module."
+        occurrences needle hay = length (filter (needle `isPrefixOf`) (tails (filter (/= '\r') hay)))
+        mainSrc = "IMPORT `rules/helpers`\n#EVAL helperMarker\n"
+
+    it "checks a project that keeps its modules in one folder, and warns once" $
+      sandbox "l4-1036-flat" [("helpers.l4", "DECIDE helperMarker IS 1\n"), ("main.l4", mainSrc)] \dir -> do
+        Output code _ serr <- l4In dir ["check", "main.l4"]
+        code `shouldBe` ExitSuccess
+        occurrences firstLine serr `shouldBe` 1
+
+    -- The case the warning is for: the IMPORT names the file in the folder,
+    -- and gets the one beside main.l4.
+    it "uses the module beside the file, not the one in the folder, and says so" $
+      sandbox "l4-1036-both" [("helpers.l4", "DECIDE helperMarker IS 1\n"), ("rules/helpers.l4", "DECIDE helperMarker IS 2\n"), ("main.l4", mainSrc)] \dir -> do
+        o@(Output code _ serr) <- l4In dir ["run", "main.l4"]
+        code `shouldBe` ExitSuccess
+        resultIn 1 o `shouldSatisfy` T.isInfixOf "Result:\n  1\n"
+        occurrences firstLine serr `shouldBe` 1
+
+    it "warns beside the not-found error when the module is only in the folder" $
+      sandbox "l4-1036-only-in-folder" [("rules/helpers.l4", "DECIDE helperMarker IS 2\n"), ("main.l4", "IMPORT `rules/helpers`\n")] \dir -> do
+        Output code _ serr <- l4In dir ["check", "main.l4"]
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: helpers" `isInfixOf`)
+        occurrences firstLine serr `shouldBe` 1
+
+    -- The control: no folder, no warning.
+    it "says nothing for a module name alone" $
+      sandbox "l4-1036-control" [("helpers.l4", "DECIDE helperMarker IS 1\n"), ("main.l4", "IMPORT helpers\n#EVAL helperMarker\n")] \dir -> do
+        Output code _ serr <- l4In dir ["check", "main.l4"]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` (not . ("ignores the folder" `isInfixOf`))
+
   -- `l4 export` and the DMN engine checks. Called here rather than with the
   -- other backends below because this is where those describes have always
   -- run, so the suite's output order is unchanged.
@@ -3375,6 +7390,14 @@ spec bin = do
     it "reproduces the committed regcf-wizard NLG golden byte for byte" $
       expectGolden bin ["nlg", nlgWizardSource] nlgWizardGolden
 
+    -- Carried from main: two more modules whose committed .nlg.golden
+    -- `l4 nlg` must reproduce.
+    it "reproduces the committed promissory-note NLG golden byte for byte" $
+      expectGolden bin ["nlg", nlgPromissorySource] nlgPromissoryGolden
+
+    it "reproduces the committed directive-showcase NLG golden byte for byte" $
+      expectGolden bin ["nlg", nlgShowcaseSource] nlgShowcaseGolden
+
   -- An @nlg on a rule head's INPUT, which is the one placement the two
   -- projections used to disagree about (smucclaw/l4-ide#972). `l4 render` read it
   -- as the rule's sentence and `l4 nlg` as the input's gloss, so a positional
@@ -3385,6 +7408,138 @@ spec bin = do
   -- Rows 5, 7, 8 and 12 of the fixture are the repaired ones; row 13 and the
   -- `AKA` rows are the controls, and they are the assertions that fail if the
   -- repair is widened into an unconditional promotion.
+  -- A rule under a section GIVEN has no GIVEN of its own, so an @nlg on its own
+  -- line above it is its sentence, as for any rule with no GIVEN; one indented
+  -- under the section GIVEN is the binder's. This is a port decision, assumed,
+  -- not ruled (2026-11-01, legalese/l4-ide#802 to unstable).
+  describe "an @nlg on its own line above a rule under a section GIVEN" $ do
+    it "is that rule's sentence, and one indented under the GIVEN is the binder's" $ do
+      Output code sout _ <- runL4 bin ["nlg", nlgOwnLineSectionGivenFixture]
+      code `shouldBe` ExitSuccess
+      let out = map (filter (/= '\r')) (lines sout)
+      out `shouldSatisfy` any ("the age of the applicant" `isPrefixOf`)
+      -- The rule above used to take these two, so they read as bare names.
+      out `shouldSatisfy` any ("the applicant's age again" `isPrefixOf`)
+      out `shouldSatisfy` any ("the constant seven" `isPrefixOf`)
+      out `shouldSatisfy` any ("the claimant is a minor where the claimant's age in years is 3" `isInfixOf`)
+
+    -- `l4 render` used to leave `age again` out: a rule with no GIVEN of its
+    -- own whose body is a call counted as test data once an #EVAL named it.
+    -- `seven` is a bare literal that only an #EVAL names, which is test data on
+    -- main and unstable alike, and stays out even with an @nlg (assumed, not
+    -- ruled, 2026-11-01).
+    it "renders every rule under the section GIVEN, with its sentence" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", nlgOwnLineSectionGivenFixture]
+      code `shouldBe` ExitSuccess
+      let out = map (filter (/= '\r')) (lines sout)
+      out `shouldSatisfy` any ("The age of the applicant means" `isInfixOf`)
+      out `shouldSatisfy` any ("The applicant's age again means the age of the applicant." `isInfixOf`)
+      out `shouldSatisfy` any ("The claimant is a minor if" `isInfixOf`)
+      out `shouldNotSatisfy` any ("seven" `isInfixOf`)
+
+  describe "l4 render of a rule that a directive names" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderSectionGivenEvalFixture]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+
+    it "keeps a rule under a section GIVEN whose body calls another rule" $ do
+      out <- rows
+      out `shouldSatisfy` any ("The person is an adult if age is at least 18." `isInfixOf`)
+      out `shouldSatisfy` any ("The person may vote" `isInfixOf`)
+      out `shouldSatisfy` any ("May stand" `isInfixOf`)
+
+    -- Such a rule is often a named-argument call to a rule under another
+    -- section GIVEN. With no herald on that rule it used to read as a record
+    -- construction ("F is a g with: foo — foo").
+    it "reads a named-argument call to a rule as a call, not a record" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", sectionGivenBridgeSource]
+      code `shouldBe` ExitSuccess
+      let out = map (filter (/= '\r')) (lines sout)
+      out `shouldSatisfy` any ("1. F means g where foo is foo." `isSuffixOf`)
+      out `shouldNotSatisfy` any ("is a g with" `isInfixOf`)
+
+    it "still leaves out a constant that only a directive names" $ do
+      out <- rows
+      out `shouldSatisfy` any ("Twice " `isInfixOf`)
+      out `shouldNotSatisfy` any ("doubled fee" `isInfixOf`)
+      out `shouldNotSatisfy` any ("test age" `isInfixOf`)
+
+  -- The operands of a mixfix call go in its pattern's slots, whatever the
+  -- operands are. A call whose first operand was itself a call used to reach
+  -- the renderer as a plain function, and lost its subject.
+  describe "l4 render of a mixfix call whose operand is a call" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderMixfixOperandFixture]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+        hasRow r = (`shouldSatisfy` any (r `isSuffixOf`))
+
+    it "puts each operand in its slot" $ do
+      out <- rows
+      hasRow "(a) the day x is on or before the day y;" out
+      hasRow "(b) (the day x plus days 12) is on or before the day y;" out
+      hasRow "(c) the day y is on or before (the day x plus days 12);" out
+      hasRow "(d) (the day y plus days 1) is on or before (the day x plus days 12); and" out
+      hasRow "(e) (the day x plus days 2) precedes the day y." out
+
+    -- A slot holding a call of two or more arguments, or a built-in operator, is
+    -- bracketed. Without that, a left-nested and a right-nested call read the
+    -- same, for two different numbers (85 and 95).
+    it "brackets a slot that holds a call, so left and right nesting read apart" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderMixfixNestedFixture]
+      code `shouldBe` ExitSuccess
+      let out = map (filter (/= '\r')) (lines sout)
+          rowOf w = headOr "" [ l | l <- out, ("Net " <> w <> " means") `isInfixOf` l ]
+      rowOf "one" `shouldSatisfy` ("Net one means ([price] reduced by [discount]) reduced by [rebate]." `isSuffixOf`)
+      rowOf "two" `shouldSatisfy` ("Net two means [price] reduced by ([discount] reduced by [rebate])." `isSuffixOf`)
+      rowOf "three" `shouldSatisfy` ("Net three means (price + discount) reduced by [rebate]." `isSuffixOf`)
+      rowOf "four" `shouldSatisfy` ("Net four means (Money where amount is 100 and cur is SGD) less 5." `isSuffixOf`)
+      drop 7 (rowOf "one") `shouldNotBe` drop 7 (rowOf "two")
+
+    -- A denial, a choice, a list joined on, or a joined list in a slot reads as
+    -- more than one thing too. Each pair below has two values; while those slots
+    -- took no brackets, each pair read as one sentence (the round-3 refuter's G1
+    -- and G2). A rule's reading is its whole entry, less its name.
+    it "brackets a slot that holds a denial, a choice or a list, so each pair reads apart" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderMixfixNestedFixture]
+      code `shouldBe` ExitSuccess
+      let out = map (filter (/= '\r')) (lines sout)
+          entryOf name = case dropWhile (not . ((". " <> name <> " ") `isInfixOf`)) out of
+            (h : rest) -> unwords (drop 1 (dropWhile (/= lastWord name) (words h)))
+                            <> concat (takeWhile (not . null) rest)
+            []         -> ""
+          lastWord name = case reverse (words name) of { (w : _) -> w; [] -> "" }
+      forM_ [("Neg right", "Neg whole"), ("Multi left", "Multi whole"), ("If left", "If right")
+           , ("Cons left", "Cons right"), ("Join left", "Join right")] $ \ (l, r) -> do
+        entryOf l `shouldNotBe` ""
+        entryOf l `shouldNotBe` entryOf r
+      entryOf "Neg right" `shouldSatisfy` ("(b) yes as well as (no is false)." `isSuffixOf`)
+      entryOf "Neg whole" `shouldSatisfy` ("(b) yes as well as no is false." `isSuffixOf`)
+      entryOf "Multi left" `shouldSatisfy` ("(b) (it is not the case that is big for 5) as well as no." `isSuffixOf`)
+      -- A mixfix call that is an operand of arithmetic is bracketed as a whole
+      -- too (legalese/l4-ide#804's operand rule), around the slot's own brackets.
+      entryOf "If left" `shouldBe` "equals 0 + ((if c then base else 7) reduced by [r])."
+      entryOf "Cons left" `shouldBe` "means (1 followed by nums) then also [ys]."
+      entryOf "Cons right" `shouldBe` "means 1 followed by nums then also [ys]."
+      entryOf "Join left" `shouldBe` "means (nums followed by nums) then also [ys]."
+
+    it "reads a section GIVEN's input in a slot as a blank, as a rule's own input" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderSectionGivenBlanksFixture]
+      code `shouldBe` ExitSuccess
+      let out = map (filter (/= '\r')) (lines sout)
+      out `shouldSatisfy` any ("Net income means [income] reduced by 10." `isSuffixOf`)
+      out `shouldSatisfy` any ("Check if [income] is above the age." `isSuffixOf`)
+
+    -- A section GIVEN is unstable's way to write what main writes as an ASSUME,
+    -- and #803 opens a document with what it takes as given. The checker's
+    -- ASSUMEs for the section are stripped, so the section states its inputs.
+    it "states a section GIVEN's inputs as taken as given" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderSectionGivenBlanksFixture]
+      code `shouldBe` ExitSuccess
+      filter (/= '\r') sout `shouldSatisfy`
+        ("The following are taken as given:\n\n1. Age.\n\n2. Income." `isInfixOf`)
+
   describe "an @nlg on a rule head's input" $ do
     let nlgOf   = runL4 bin ["nlg", nlgHeadPlacementSource]
         renderOf = runL4 bin ["render", "--format", "text", nlgHeadPlacementSource]
@@ -3412,10 +7567,10 @@ spec bin = do
     it "renders the same sentences through l4 render, which is the point" $ do
       Output code sout _ <- renderOf
       code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("row five saw amount" `isInfixOf`)
-      sout `shouldSatisfy` ("row seven saw amount" `isInfixOf`)
-      sout `shouldSatisfy` ("row eight saw amount" `isInfixOf`)
-      sout `shouldSatisfy` ("row twelve saw amount over floor" `isInfixOf`)
+      sout `shouldSatisfy` ("Row five saw [amount]" `isInfixOf`)
+      sout `shouldSatisfy` ("Row seven saw [amount]" `isInfixOf`)
+      sout `shouldSatisfy` ("Row eight saw [amount]" `isInfixOf`)
+      sout `shouldSatisfy` ("Row twelve saw [amount] over [floor]" `isInfixOf`)
 
     it "reads the placements that already worked the same way, argument in the slot" $ do
       Output _ sout _ <- nlgOf
@@ -3441,13 +7596,13 @@ spec bin = do
       -- with 200". A call through the alias reads the same.
       nlgOut `shouldNotSatisfy` ("row ten saw `amount` with 200" `isInfixOf`)
       nlgOut `shouldSatisfy` ("row ten saw 200\nrow ten saw `amount` where `amount` is 200\nrow ten saw 200\n" `isInfixOf`)
-      renOut `shouldSatisfy` ("row ten saw amount" `isInfixOf`)
+      renOut `shouldSatisfy` ("Row ten saw [amount] if amount is more than 100." `isInfixOf`)
       -- Row 11: the herald above the head lands on the declaration. A `WITH`
       -- call used to print the bare name, "`row eleven` where ...".
       nlgOut `shouldSatisfy` ("row eleven saw 200\n" `isInfixOf`)
       nlgOut `shouldSatisfy` ("row eleven saw `amount` where `amount` is 200" `isInfixOf`)
       nlgOut `shouldNotSatisfy` ("`row eleven` where" `isInfixOf`)
-      renOut `shouldSatisfy` ("row eleven saw amount" `isInfixOf`)
+      renOut `shouldSatisfy` ("Row eleven saw [amount] if amount is more than 100." `isInfixOf`)
 
     it "heads a WITH call with the herald without re-expanding an input's gloss (row 13)" $ do
       Output _ nlgOut _ <- nlgOf
@@ -3463,8 +7618,8 @@ spec bin = do
       nlgOut `shouldSatisfy` ("`row fourteen` with 200\n" `isInfixOf`)
       nlgOut `shouldSatisfy` ("`row fourteen` where the sum of money is 200" `isInfixOf`)
       nlgOut `shouldNotSatisfy` ("the sum of money with 200" `isInfixOf`)
-      renOut `shouldNotSatisfy` ("holds if the sum of money" `isInfixOf`)
-      renOut `shouldSatisfy` ("Row fourteen holds if amount is more than 100" `isInfixOf`)
+      renOut `shouldNotSatisfy` (" if the sum of money" `isInfixOf`)
+      renOut `shouldSatisfy` ("Row fourteen if amount is more than 100" `isInfixOf`)
 
     it "reads an own-line gloss under a GIVEN list's LAST input as that input's (rows 15-19)" $ do
       Output _ nlgOut _ <- nlgOf
@@ -3480,13 +7635,13 @@ spec bin = do
       nlgOut `shouldSatisfy` ("`row nineteen` where the section's floor is 100" `isInfixOf`)
       -- Render describes each rule by its own body; only a section input's
       -- gloss shows up in it.
-      renOut `shouldSatisfy` ("Row fifteen holds if amount is more than floor" `isInfixOf`)
-      renOut `shouldSatisfy` ("Row sixteen means amount is more than 100" `isInfixOf`)
+      renOut `shouldSatisfy` ("Row fifteen if amount is more than floor" `isInfixOf`)
+      renOut `shouldSatisfy` ("Row sixteen if amount is more than 100" `isInfixOf`)
       renOut `shouldNotSatisfy` ("means the sum of money" `isInfixOf`)
-      renOut `shouldSatisfy` ("Row eighteen holds if amount is more than floor" `isInfixOf`)
-      renOut `shouldSatisfy` ("Row nineteen holds if amount is more than the section's floor" `isInfixOf`)
+      renOut `shouldSatisfy` ("Row eighteen if amount is more than floor" `isInfixOf`)
+      renOut `shouldSatisfy` ("Row nineteen if amount is more than the section's floor" `isInfixOf`)
 
-    -- doc/reference/syntax/README.md says of its placement table that "a
+    -- doc/reference/syntax/nlg.md says of its placement table that "a
     -- change to any cell is a test failure". So the cells are read from the
     -- page: each row's `l4 render` cell, and both `l4 nlg` cells of rows 2 and
     -- 3, name what the output must show. Editing a cell turns this red, and so
@@ -3515,7 +7670,980 @@ spec bin = do
       Output _ nlgOut _ <- nlgOf
       Output _ renOut _ <- renderOf
       nlgOut `shouldSatisfy` ("row seventeen saw 200\n" `isInfixOf`)
-      renOut `shouldSatisfy` ("Row seventeen means row seventeen saw amount" `isInfixOf`)
+      renOut `shouldSatisfy` ("Row seventeen saw [amount] if amount is more than 100." `isInfixOf`)
+
+  -- An @nlg on a MIXFIX definition, read at its call sites. A mixfix call
+  -- resolves to the operator's canonical name (`the lower of _ and _`), while the
+  -- herald table was keyed on the definition's head keyword alone (`the lower
+  -- of`), so an interleaved call never found its herald and printed the pattern
+  -- with the arguments after it, or, where the herald sat on the head, with its
+  -- slots unfilled. The `OF` spelling and a `WITH` call resolve to the head
+  -- keyword and always worked; they are rows here so a repair that keys on the
+  -- canonical name ONLY would fail them.
+  --
+  -- Whole-output equality, not `isInfixOf`: the failure being guarded is a line
+  -- that reads plausibly and is wrong, and an infix test would not see a wrong
+  -- line sitting beside a right one.
+  describe "an @nlg on a mixfix definition" $ do
+    let -- Lines of `l4 nlg`'s output with any carriage return dropped, as the house idiom does.
+        nlgLines fixture = do
+          Output code sout _ <- runL4 bin ["nlg", fixture]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+        -- One line per #EVAL in the fixtures, in order. The first seven are the
+        -- interleaved calls, then the nested one, then the OF and WITH calls.
+        interleaved =
+          [ "the smaller of 840 and 160"
+          , "the amount by which 840 exceeds 160"
+          , "840 less 160"
+          , "840 and 160 together"
+          , "the first of 840 with 160"
+          , "`the bare _ and _` with 840 and 160"
+          , "the greater of 3 and 4"
+          , "the smaller of the smaller of 5 and 6 and 7"
+          ]
+        ofCalls =
+          [ "the smaller of 840 and 160"
+          , "the amount by which 840 exceeds 160"
+          ]
+        lowerWith = "the smaller of `a` and `b` where `a` is 840 and `b` is 160"
+        exceedsWith = "the amount by which `a` exceeds `b` where `a` is 840 and `b` is 160"
+        -- The prefix control with its herald after the last input: positional,
+        -- then WITH. Across an IMPORT the WITH call used to print the herald a
+        -- second time, as the label of `b`.
+        gapRows =
+          [ "the gap between 840 and 160"
+          , "the gap between `a` and `b` where `a` is 840 and `b` is 160"
+          ]
+
+    it "fills the herald's slots at a call in the same module" $ do
+      rows <- nlgLines nlgMixfixLocalFixture
+      rows `shouldBe` interleaved ++ ofCalls ++ [lowerWith, exceedsWith] ++ gapRows
+
+    it "fills the herald's slots at a call across an IMPORT" $ do
+      rows <- nlgLines nlgMixfixImportFixture
+      rows `shouldBe` interleaved ++ ofCalls ++ [lowerWith, exceedsWith] ++ gapRows
+
+    -- The other reader of a herald at a call site: `l4 render`, for a call in the
+    -- body of another rule. The fixtures end in one rule per call shape, named
+    -- "render ...". A rule's bullet is "• Render lower means ..."; the bullet is
+    -- not what is being tested, so the row is the text after it.
+    let renderRows fixture = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", fixture]
+          code `shouldBe` ExitSuccess
+          pure [ drop 1 (dropWhile (/= ' ') l)
+               | l <- map (filter (/= '\r')) (lines sout)
+               , " Render " `isInfixOf` l ]
+        expectedRenderRows =
+          [ "Render lower means the smaller of [n] and 100."
+          , "Render exceeds means the amount by which [n] exceeds 100."
+          , "Render shortfall means 100 less [n]."
+          , "Render plus means [n] and 100 together."
+          , "Render first means the first of [n] with 100."
+          , "Render bare means the bare [n] and 100."
+          , "Render greater means the greater of [n] and 100."
+          , "Render nested means the smaller of the smaller of [n] and 100 and 200."
+          , "Render of [n] means the smaller of [n] and 100."
+          , "Render exceeds with [n] equals (the amount by which a exceeds b where a is n and b is 100) + 1."
+          , "Render gap with [n] equals (the gap between a and b where a is n and b is 100) + 1."
+          , "Render lower with [n] equals (the smaller of a and b where a is n and b is 100) + 1."
+          , "Render half selector means the span's size's half."
+          , "Render third selector means the span's size's third."
+          , "Render exceeds direct means the amount by which a exceeds b where a is n and b is 100."
+          , "Render gap direct means the gap between a and b where a is n and b is 100."
+          , "Render lower direct means the smaller of a and b where a is n and b is 100."
+          , "Render point is a Pt with:"
+          ]
+
+    it "is read by l4 render at a call in the body of another rule" $ do
+      rows <- renderRows nlgMixfixLocalFixture
+      rows `shouldBe` expectedRenderRows
+
+    it "is read by l4 render at such a call across an IMPORT" $ do
+      rows <- renderRows nlgMixfixImportFixture
+      rows `shouldBe` expectedRenderRows
+
+    it "is read by l4 render in the example the syntax reference links" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", nlgMixfixDocExample]
+      code `shouldBe` ExitSuccess
+      filter (/= '\r') sout `shouldSatisfy` ("The price we charge means the smaller of [price] and 100." `isInfixOf`)
+
+  -- A rule shown under "Imported definitions" is rendered from its own module's
+  -- copy of the tree, so it must read as it does when that module is rendered on
+  -- its own. A WITH call made in the middle of a chain used to print the herald
+  -- of a function two modules down a second time, because only the module being
+  -- rendered had its heralds moved onto their rules.
+  describe "l4 render of a rule imported through two modules" $ do
+    let midRows fixture = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", "--include-imports", fixture]
+          code `shouldBe` ExitSuccess
+          pure [ dropWhile (not . isAlpha) l
+               | l <- map (filter (/= '\r')) (lines sout)
+               , "Mid rule " `isInfixOf` l ]
+        expected = ["Mid rule equals (the gap between a and b where a is n and b is 100) + 1."]
+
+    it "reads the same when the middle module is the one rendered" $ do
+      rows <- midRows nlgTransMid
+      rows `shouldBe` expected
+
+    it "reads the same when the top module is the one rendered" $ do
+      rows <- midRows nlgTransTop
+      rows `shouldBe` expected
+
+  -- A herald is found by the definition a call resolved to. It used to be found
+  -- by the call's name and its number of arguments, so any definition with the
+  -- same name read the herald of another one: a record, a rule of the drafter's
+  -- own beside an imported one, a library function reused for something else.
+  describe "a herald belongs to the definition the call resolved to" $ do
+    let -- The rows of `l4 render` whose heading starts with one of these words.
+        renderedRows fixture needles = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", fixture]
+          code `shouldBe` ExitSuccess
+          pure [ row
+               | l <- map (filter (/= '\r')) (lines sout)
+               , let row = dropWhile (not . isAlpha) l
+               , any (`isPrefixOf` row) needles ]
+        nlgRows fixture = do
+          Output code sout _ <- runL4 bin ["nlg", fixture]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+
+    it "reads a WITH body that builds a record as a record, not as a call to a rule named like it" $ do
+      rows <- renderedRows nlgOwnerMain ["Own origin shift", "Own band around"]
+      rows `shouldBe`
+        [ "Own origin shift is a Pt with:"
+        , "Own band around is a range with:"
+        ]
+
+    -- The drafter's own `LESS`, `is in` and `sum` have no herald. The prelude's
+    -- do, on sets and lists; a call to the drafter's reads as an unheralded call.
+    it "gives a definition with no herald no sentence from a prelude definition of the same name" $ do
+      rows <- renderedRows nlgOwnerMain ["Own net price", "Own working age", "Own total"]
+      rows `shouldBe`
+        [ "Own net price means [price] LESS 20."
+        , "Own working age if [age] is in 65."
+        , "Own total means sum of total."
+        ]
+
+    it "gives a #EVAL of a definition with no herald no sentence from a prelude definition of the same name" $ do
+      rows <- nlgRows nlgOwnerMain
+      take 3 rows `shouldBe`
+        [ "`_ LESS _` with 100 and 20"
+        , "`_ is in _` with 5 and 10"
+        , "`sum` with 5"
+        ]
+
+    -- Same pattern, same name, different types, each with a herald: the call
+    -- reads the one it resolved to, from this module or from the library.
+    it "reads the herald of the overload a call resolved to, one in this module and one imported" $ do
+      rows <- renderedRows nlgOwnerMain ["Own first name", "Own cap", "Own first word", "Own floor"]
+      rows `shouldBe`
+        [ "Own first name means whichever of [s] and m comes first in the alphabet."
+        , "Own cap means the smaller of [n] and 100."
+        , "Own first word means whichever of [s] and m comes first in the alphabet, written plainly."
+        , "Own floor means the smaller number of [n] and 100."
+        ]
+
+    it "reads the herald of the overload a #EVAL resolved to, one in this module and one imported" $ do
+      rows <- nlgRows nlgOwnerMain
+      drop 3 rows `shouldBe`
+        [ "whichever of x and y comes first in the alphabet"
+        , "the smaller of 3 and 4"
+        , "whichever of x and y comes first in the alphabet, written plainly"
+        , "the smaller number of 3 and 4"
+        ]
+
+    -- The same, for two overloads of one mixfix pattern in a single module.
+    it "reads the herald of the overload a call resolved to, both written in one module" $ do
+      nlg <- nlgRows nlgOwnerOverload
+      nlg `shouldBe`
+        [ "the smaller number of 3 and 4"
+        , "whichever of x and y comes first in the alphabet"
+        ]
+      ren <- renderedRows nlgOwnerOverload ["Own cap", "Own first name"]
+      ren `shouldBe`
+        [ "Own cap means the smaller number of [n] and 100."
+        , "Own first name means whichever of [s] and m comes first in the alphabet."
+        ]
+
+    -- A positional call builds a record only if its head is the record's
+    -- constructor. These records share a name with a function that is not one:
+    -- the library's `Pt` and the prelude's `range`.
+    it "reads a positional call to a function named like a record as a call, not as building the record" $ do
+      rows <- renderedRows nlgPositionalMain ["Pos shift", "Pos numbers"]
+      rows `shouldBe`
+        [ "Pos shift means Pt with n and 100."
+        , "Pos numbers means the whole numbers from 1 to [n]."
+        ]
+
+    it "still reads a positional call to the record's own constructor as building it" $ do
+      rows <- renderedRows nlgPositionalMain ["Pos point", "Pos band"]
+      rows `shouldBe`
+        [ "Pos point is a Pt with:"
+        , "Pos band is a range with:"
+        ]
+
+  -- A herald is the sentence for a CALL: its slots are bound by the call's
+  -- arguments. A rule that is named but not called, passed to `filter` or
+  -- `foldr` or given a second name, has no arguments to bind them, and used to
+  -- read as its sentence with the slot names of its definition in it
+  -- ("for which x is even holds"), which says something the author did not write.
+  -- What a rendering must never change. A reader of the document has nothing but
+  -- these words, so each row is a rule whose meaning a flat rendering would change
+  -- or lose, read as a whole line: an infix test would not see a wrong line beside
+  -- a right one.
+  describe "l4 render keeps a rule's meaning" $ do
+    let rowOf heading = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderMeaningFixture]
+          code `shouldBe` ExitSuccess
+          pure (unlines (takeWhile (not . null) (dropWhile (not . (heading `isInfixOf`)) (map (filter (/= '\r')) (lines sout)))))
+
+    it "keeps the right operand of a subtraction or a division in brackets" $ do
+      rowOf "Right nested minus" >>= (`shouldSatisfy` ("equals a − (b − c)." `isInfixOf`))
+      rowOf "Right nested division" >>= (`shouldSatisfy` ("equals a ÷ (b × c)." `isInfixOf`))
+      rowOf "Right nested divide by quotient" >>= (`shouldSatisfy` ("equals a ÷ (b ÷ c)." `isInfixOf`))
+
+    it "says where a group of the other connective starts and ends" $ do
+      rowOf "And of or in a condition" >>= (`shouldSatisfy` ("If a and either b or c: 1;" `isInfixOf`))
+      rowOf "Or of and in a condition" >>= (`shouldSatisfy` ("If either a or b, and c: 1;" `isInfixOf`))
+      rowOf "Not of and in a condition" >>= (`shouldSatisfy` ("If it is not the case that both a and b: 1;" `isInfixOf`))
+      rowOf "Not as a whole rule" >>= (`shouldSatisfy` ("neither a nor b." `isInfixOf`))
+      rowOf "Rule with not of an and" >>= (`shouldSatisfy` ("it is not the case that both a and (b or c)." `isInfixOf`))
+
+    it "spells a possessive to fit the word, and leaves an author's alone" $ do
+      rowOf "The rate on the facts" >>= (`shouldSatisfy` ("the contribution facts' rate" `isInfixOf`))
+      rowOf "The age of the witness" >>= (`shouldSatisfy` ("the witness's age" `isInfixOf`))
+
+    it "keeps a denial to the one operand of an OR it covers" $
+      rowOf "Denial of one operand" >>= (`shouldSatisfy` ("If (it is not the case that the facts are not met for the contribution facts) or b: 1;" `isInfixOf`))
+
+    it "does not take a name ending in over for a preposition" $
+      rowOf "Old enough" >>= (`shouldSatisfy` ("I am 18 or over for the contribution facts." `isInfixOf`))
+
+    it "gives each nested calculation words of its own in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderMeaningFixture]
+      code `shouldBe` ExitSuccess
+      take 6 (lines (filter (/= '\r') sout)) `shouldBe`
+        [ "10 minus (5 minus 2)"
+        , "(10 minus 5) minus 2"
+        , "the product of 4 and (5 minus 2)"
+        , "(the product of 4 and 5) minus 2"
+        , "the result of dividing 12 by (6 minus 2)"
+        , "(the result of dividing 12 by 6) minus 2"
+        ]
+
+    it "makes a unit of time agree with the number 1 in a sentence" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderMeaningFixture]
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("the date 1 month after" `isInfixOf`)
+      out `shouldSatisfy` ("the date 2 months after" `isInfixOf`)
+
+    it "keeps a subtraction in the order it was written" $
+      rowOf "Difference in prose" >>= (`shouldSatisfy` ("If a − b is more than 0: more;" `isInfixOf`))
+
+    it "keeps the drafter's name for a role" $ do
+      rowOf "The applicant is eligible" >>= (`shouldSatisfy` ("(a) the applicant is a citizen; and" `isInfixOf`))
+      rowOf "Discount" >>= (`shouldSatisfy` ("If the buyer's age is at least 65: the amount × 0.1;" `isInfixOf`))
+
+    it "tells a deadline of zero from no deadline at all" $ do
+      rowOf "At once" >>= (`shouldSatisfy` ("the Tenant must pay the rent immediately." `isInfixOf`))
+      rowOf "No deadline at all" >>= (`shouldSatisfy` ("the Tenant must pay the rent. Failing" `isInfixOf`))
+
+    it "says who is in breach, and what follows an obligation" $ do
+      rowOf "With a deadline and a chain" >>= (`shouldSatisfy` ("(a) Once that is done, the Landlord must repair the roof within 30." `isInfixOf`))
+      rowOf "With a deadline and a chain" >>= (`shouldSatisfy` ("(b) Failing that, the Tenant is in breach." `isInfixOf`))
+
+    it "reads a day that exists as that day, and no other as a day" $ do
+      rowOf "A real date" >>= (`shouldSatisfy` ("29 February 2024" `isInfixOf`))
+      rowOf "A date that rolls over" >>= (`shouldNotSatisfy` ("29 February 2025" `isInfixOf`))
+
+  -- The two surfaces read one document: `l4 render` with no flags is the Render
+  -- tab's default, so an import is left out but still informs the file's own rules.
+  describe "l4 render and imports" $ do
+    it "writes the document, and fails, when an imported module does not check" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderBrokenImportFixture]
+      code `shouldNotBe` ExitSuccess
+      filter (/= '\r') sout `shouldSatisfy` ("Still fine means 1." `isInfixOf`)
+
+    let run args = do
+          Output code sout _ <- runL4 bin (["render", "--format", "text"] ++ args ++ [nlgTransTop])
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+
+    it "leaves imported rules out by default" $
+      run [] >>= (`shouldNotSatisfy` ("Mid rule" `isInfixOf`))
+
+    it "shows them when asked" $ do
+      run ["--include-imports"] >>= (`shouldSatisfy` ("Mid rule" `isInfixOf`))
+      run ["--include-import", "nlg-trans-mid"] >>= (`shouldSatisfy` ("Mid rule" `isInfixOf`))
+
+    it "numbers sections and clauses unless told not to" $ do
+      run [] >>= (`shouldSatisfy` ("1. " `isInfixOf`))
+      run ["--no-number-clauses"] >>= (`shouldNotSatisfy` ("1. " `isInfixOf`))
+
+  -- unstable has five constructs main does not: a ledger write (RECORD, COMMIT)
+  -- and read (RECALL), a lifecycle noun as a value (THE JOIN), a refusal
+  -- (REFUSE), and #ASSERT REFUSED. The prose pass came from main, where its
+  -- catch-alls sent them to the linearizer, which echoes keywords ("record
+  -- balance is 100"). Each row is read whole.
+  describe "l4 render of the constructs main does not have" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderUnstableConstructsFixture]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+        hasRow r = (`shouldSatisfy` any (r `isSuffixOf`))
+
+    it "says a refusal in the author's words, in a body and in a branch" $ do
+      out <- rows
+      hasRow "The old fee means the model refuses to answer: this schedule is not encoded for years before 2000." out
+      hasRow "(b) Otherwise: the model refuses to answer: years before 2000 are not encoded." out
+
+    it "reads a ledger write as the value it records, and where" $ do
+      out <- rows
+      hasRow "Store the balance means 100, recorded as balance." out
+      hasRow "Commit the balance means 100, recorded as balance in the official record." out
+      hasRow "Tell the landlord means 100, recorded as balance in landlord's record." out
+
+    it "reads a ledger read as the value recorded there" $ do
+      out <- rows
+      hasRow "The stored balance means the value last recorded as balance, if any." out
+      hasRow "The landlord's balance means the value last recorded as balance in landlord's record, if any." out
+      hasRow "Every stored balance means every value recorded as balance, oldest first." out
+      hasRow "The official balance means the value last recorded as balance in the official record, if any." out
+
+    it "lays out a write with a HENCE as a step, then what follows it" $ do
+      out <- rows
+      hasRow "(i) paid is recorded as true; and" out
+      hasRow "(ii) landlord must deliver within 20." out
+
+    it "reads a lifecycle noun as the anchor of a deadline reads it" $ do
+      out <- rows
+      hasRow "(a) Once that is done, landlord must deliver within 0 of the join + 5." out
+
+    it "echoes no keyword" $ do
+      out <- rows
+      out `shouldNotSatisfy` any (\l -> any (`isInfixOf` l) ["record balance", "recall ", "commit balance", " hence "])
+
+    it "prints no directive, and l4 nlg reads #ASSERT REFUSED" $ do
+      out <- rows
+      out `shouldNotSatisfy` any ("must refuse" `isInfixOf`)
+      Output code sout _ <- runL4 bin ["nlg", renderUnstableConstructsFixture]
+      code `shouldBe` ExitSuccess
+      lines (filter (/= '\r') sout) `shouldSatisfy` (("the following must refuse: `the fee in year` with 1999" `elem`))
+
+  -- An action that is an input of the rule is whatever action is passed in.
+  -- Read as a noun after "must" it is not a sentence ("the party must the
+  -- action"), so it takes a verb (assumed, not ruled, 2026-11-01).
+  describe "l4 render of an obligation whose action is an input" $
+    it "says the party must perform that action" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", regulativeActionParamSource]
+      code `shouldBe` ExitSuccess
+      let out = map (filter (/= '\r')) (lines sout)
+      out `shouldSatisfy` any ("the party must perform the action within 30." `isInfixOf`)
+      out `shouldNotSatisfy` any ("must the action" `isInfixOf`)
+
+  -- An EVERY that is an operand of RAND or ROR is laid out like any other
+  -- operand: a lettered list, "; and" before the last entry of a RAND and
+  -- "; or" before the last entry of a ROR. doc/reference/regulative/EVERY.md
+  -- states it, and states that the join line is not rendered.
+  describe "l4 render of an EVERY under RAND and ROR" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", everyRandSource]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+
+    it "lists the operands, joined by and, or by or" $ do
+      out <- rows
+      out `shouldSatisfy` any ("(a) every Tenant t must Sign (t) within 14. Failing that, the obligation is breached; and" `isSuffixOf`)
+      out `shouldSatisfy` any ("(a) every Tenant t must Sign (t) within 14; or" `isSuffixOf`)
+      out `shouldSatisfy` any ("(b) every Tenant t who t is Tenant with Alice must Sign (t) within 7." `isSuffixOf`)
+
+    it "echoes no keyword of the join line" $ do
+      out <- rows
+      out `shouldNotSatisfy` any (\l -> any (`isInfixOf` l) ["once all", "ONCE", "hence", "FULFILLED", "lest"])
+  -- What the renderer does with the shape of a document, none of which reads an
+  -- author's words: a name or a sentence is printed as it stands.
+  describe "l4 render house style" $ do
+    let render format = do
+          Output code sout _ <- runL4 bin ["render", "--format", format, renderHouseStyleFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+
+    -- The marks that tell the renderer's words from an author's are internal, and
+    -- a noncharacter in a document prints as a box.
+    it "leaves none of its internal marks in any format" $
+      forM_ ["text", "html", "akn", "json"] $ \format -> do
+        out <- render format
+        filter (`elem` ['\xFDD0', '\xFDD1']) out `shouldBe` ""
+
+    it "puts its own connecting words into the document's language, in every format" $
+      forM_ ["text", "html", "akn"] $ \format -> do
+        Output code sout _ <- runL4 bin ["render", "--format", format, "--lang", "he", renderHebrewWordsFixture]
+        code `shouldBe` ExitSuccess
+        let out = filter (/= '\r') sout
+        out `shouldSatisfy` ("; \1488\1493" `isInfixOf`)         -- "; or"
+        out `shouldSatisfy` ("\1506\1501 5" `isInfixOf`)         -- "with 5"
+        out `shouldNotSatisfy` ("; or" `isInfixOf`)
+        filter (`elem` ['\xFDD0', '\xFDD1']) out `shouldBe` ""
+
+    it "keeps those words in English without --lang" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderHebrewWordsFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("; or" `isInfixOf`)
+      sout `shouldSatisfy` ("the threshold is passed with 5" `isInfixOf`)
+
+    it "keeps a provision's own labels and lead-in, and generates no letters for them" $ do
+      out <- render "text"
+      out `shouldSatisfy` ("Transfer falls within an exception where such securities are transferred:\n    (1) to the issuer of the securities, for the transfer; or\n    (2) to an accredited investor, for the transfer." `isInfixOf`)
+
+    it "keeps a negation outside the statement it denies" $
+      render "text" >>= (`shouldSatisfy` ("Plain negation if it is not the case that the person is a hotel." `isInfixOf`))
+
+    it "reads a negative wording an author wrote as an @nlg" $
+      render "text" >>= (`shouldSatisfy` ("(a) the person is not a hotel; and\n    (b) the person is licensed." `isInfixOf`))
+
+    it "lays out cases and ladders with short results as decision tables, in order" $ do
+      out <- render "text"
+      out `shouldSatisfy` ("The fee by status depends on the status:\n    | the status | Result |" `isInfixOf`)
+      out `shouldSatisfy` ("| otherwise, if age is at least 18 | adult  |" `isInfixOf`)
+
+    it "opens with an interpretation section" $ do
+      out <- render "text"
+      out `shouldSatisfy` ("§ 1  Interpretation\n\nIn this document, unless the context otherwise requires:" `isInfixOf`)
+      out `shouldSatisfy` ("The following are taken as given:\n\n1. The person is a hotel." `isInfixOf`)
+
+    it "moves long constant data to a Schedule, and says so where it is used" $ do
+      out <- render "text"
+      out `shouldSatisfy` ("The rate for [n] means item number [n] of the rate table (Schedule 1)." `isInfixOf`)
+      out `shouldSatisfy` ("§ 3  Schedule 1: The rate table" `isInfixOf`)
+
+    it "fills a pattern's slots so that an input's name cannot read as more of its words" $ do
+      out <- render "text"
+      out `shouldSatisfy` ("The later schedule applies to the status when assessed on [assessed on] and the pass expires on [expiring on], depending on the status:" `isInfixOf`)
+      out `shouldSatisfy` ("the later schedule applies to Active when assessed on [on date] and the pass expires on 0." `isInfixOf`)
+
+    it "gives a name that ends in a preposition its inputs, and keeps a code's capitals" $
+      render "text" >>= (`shouldSatisfy` ("The band for the C1 sector means 1." `isInfixOf`))
+
+    it "links a citation its file maps to a web address, keeping the address's case" $
+      render "html" >>= (`shouldSatisfy` ("<a href=\"https://example.com/Acts/Grants#S4\">Grants Act 2024, s 4(1)</a>" `isInfixOf`))
+
+    it "puts the rendering's own words into the document's language" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", bilingualFixture]
+      code `shouldBe` ExitSuccess
+      filter (/= '\r') sout `shouldNotSatisfy` (" if amount" `isInfixOf`)
+
+  describe "an @nlg on its own line above a rule" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", nlgOwnLineFixture]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+
+    it "belongs to that rule after a section heading, a name or a DECLARE" $ do
+      out <- rows
+      out `shouldSatisfy` any ("The first constant means 1." `isInfixOf`)
+      out `shouldSatisfy` any ("The second constant means the first constant." `isInfixOf`)
+      out `shouldSatisfy` any ("The third constant means the second constant." `isInfixOf`)
+      out `shouldSatisfy` any ("The declared constant means 4." `isInfixOf`)
+
+    it "prints a rule's @ref with the rule, written above it or below its signature" $ do
+      out <- rows
+      out `shouldSatisfy` any ("Source: Grants Act 2024, s 4(1)" `isInfixOf`)
+      out `shouldSatisfy` any ("Source: Grants Act 2024, s 5" `isInfixOf`)
+
+    it "fills a slot with the input it names, not a rule or a field of that name" $ do
+      out <- rows
+      out `shouldSatisfy` any ("the day 3 for the tenant" `isInfixOf`)
+
+  describe "a rule named but not called" $ do
+    it "reads as its name in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["nlg", nlgBareReference]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "the items of list of 1, 2 and 4 for which `even` holds"
+        , "the items of list of 1, 5 and 3 combined from the right with `max`, starting from 0"
+        , "`the span` 's `size` 's `half`"
+        ]
+
+    it "reads as its name in l4 render" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", nlgBareReference]
+      code `shouldBe` ExitSuccess
+      [ dropWhile (not . isAlpha) l
+        | l <- map (filter (/= '\r')) (lines sout), "Own " `isInfixOf` l ] `shouldBe`
+        [ "Own evens means the items of [xs] for which even holds."
+        , "Own biggest means the items of [xs] combined from the right with max, starting from 0."
+        , "Own mapper means fmap."
+        ]
+
+  -- An operand of an arithmetic phrase says where it starts and ends, or two
+  -- calculations with different answers read alike.
+  describe "l4 nlg and nested arithmetic" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["nlg", nlgArithGrouping]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+
+    it "reads each grouping as it is written" $
+      rows >>= (`shouldBe`
+        [ "10 minus (5 minus 2)"
+        , "(10 minus 5) minus 2"
+        , "the product of 4 and (5 minus 2)"
+        , "(the product of 4 and 5) minus 2"
+        , "the sum of 4 and (5 minus 2)"
+        , "(the sum of 4 and 5) minus 2"
+        , "10 minus (the sum of 5 and 2)"
+        , "the sum of (10 minus 5) and 2"
+        , "the result of dividing 12 by (6 minus 2)"
+        , "(the result of dividing 12 by 6) minus 2"
+        , "the product of (the sum of 4 and 5) and 2"
+        , "the sum of 4 and (the product of 5 and 2)"
+        , "(the result of 12 modulo 5) minus 1"
+        , "the result of 12 modulo (5 minus 1)"
+        , "the result of (10 minus 4) modulo 3"
+        , "10 minus (the result of 4 modulo 3)"
+        , "10 minus 4 is greater than 5"
+        ])
+
+    it "gives no two groupings the same words" $ do
+      out <- rows
+      length (nub out) `shouldBe` length out
+
+  -- A call's arguments, an IF's ELSE and a rule's own sentence do not say where
+  -- they end, so "minus" after one would read as part of it.
+  describe "l4 nlg and operands that are not arithmetic" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["nlg", nlgArithOperands]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+
+    it "reads each grouping as it is written" $
+      rows >>= (`shouldBe`
+        [ "(`f2` with 2 and 5) minus 3"
+        , "`f2` with 2 and (5 minus 3)"
+        , "(5 doubled) minus 2"
+        , "(5 minus 2) doubled"
+        , "5 minus (2 doubled)"
+        , "(twice 5) minus 2"
+        , "twice (5 minus 2)"
+        , "(if `TRUE` then 1 else 10) minus 3"
+        , "if `TRUE` then 1 else 10 minus 3"
+        , "(the sum of 5 and 2) doubled"
+        , "the sum of 5 and (2 doubled)"
+        , "the sum of (`f2` with 2 and 5) and 3"
+        , "`f2` with 2 and the sum of 5 and 3"
+        , "2 less (3 minus 5)"
+        , "(2 less 3) minus 5"
+        ])
+
+    it "gives no two groupings the same words" $ do
+      out <- rows
+      length (nub out) `shouldBe` length out
+
+  describe "l4 render and operands that are not arithmetic" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderArithOperands]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+        hasRow r = rows >>= (`shouldSatisfy` any (r `isInfixOf`))
+
+    it "brackets a call, a sentence or an IF beside an operator" $ do
+      hasRow "Call then minus equals (f2 for 2 and x) − 3."
+      hasRow "Sentence then minus equals (twice [x]) − 3."
+      hasRow "If then minus equals (if c then 1 else 10) − x."
+      hasRow "Year then minus equals (the year of d) − 1."
+      hasRow "Call then minus then call equals a − (f2 for b and c) − d."
+
+    it "brackets arithmetic given to a call or a sentence" $ do
+      hasRow "Minus in a call means f2 for 2 and (x − 3)."
+      hasRow "Minus in a sentence means twice (x − 3)."
+      hasRow "Months less one means the date (n − 1) months after [d]"
+      hasRow "Minus of a call of minus equals a − (f2 for b and (c − d))."
+
+    it "leaves arithmetic inside arithmetic as the formula has it" $
+      hasRow "Times of minus equals 4 × (x − 2)."
+
+    it "brackets a call named like a maths function unless it reads as f(x)" $ do
+      hasRow "Round then minus equals (round for a and b) − c."
+      hasRow "Minus in a round means round for a and (b − c)."
+      hasRow "Floor then minus equals (the floor of [x]) − 3."
+      hasRow "Minus in a floor means the floor of (x − 3)."
+      hasRow "Exp then minus equals (e raised to the power of [x]) − 3."
+      hasRow "Minus in exp means e raised to the power of (x − 3)."
+
+    it "brackets a mod beside a × or a ÷, which do not reassociate with it" $ do
+      hasRow "Times of mod equals a × (b mod c)."
+      hasRow "Mod of times equals (a × b) mod c."
+      hasRow "Mod then times equals (a mod b) × c."
+      hasRow "Mod of a product equals a mod (b × c)."
+      hasRow "Mod then divided equals (a mod b) ÷ c."
+      hasRow "Mod of a quotient equals a mod (b ÷ c)."
+      hasRow "Quotient then mod equals (a ÷ b) mod c."
+      hasRow "Divided by a mod equals a ÷ (b mod c)."
+
+    it "brackets a mod beside a + or a −, where the word could reach further" $ do
+      hasRow "Plus of mod equals a + (b mod c)."
+      hasRow "Minus of mod equals a − (b mod c)."
+      hasRow "Mod then minus equals (a mod b) − c."
+      hasRow "Mod of a difference equals (a − b) mod c."
+
+  -- A denial in more than one word, next to AND or OR, is bracketed, so that it
+  -- cannot be read as denying what follows it as well.
+  describe "l4 render and the scope of a NOT" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderNotScope]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+        hasRow r = rows >>= (`shouldSatisfy` any (r `isInfixOf`))
+
+    it "brackets a denied call beside OR or AND" $ do
+      hasRow "(a) If (it is not the case that the Act governs for n) or b: 1;"
+      hasRow "(a) If (it is not the case that the Act governs for n) and b: 1;"
+
+    it "brackets a denied AND beside OR" $
+      hasRow "(a) If (it is not the case that both the Act governs for n and c) or b: 1;"
+
+    it "brackets a denied call inside a group" $
+      hasRow "(a) If a and either (it is not the case that the Act governs for n) or b: 1;"
+
+    it "brackets a denied OR beside AND or OR" $ do
+      hasRow "(a) If (neither the Act governs for n nor b) and c: 1;"
+      hasRow "(a) If (n is not one of 1 or 2) or b: 1;"
+      hasRow "(a) If (it is not the case that the Act governs for n) and (neither b nor c) and d: 1;"
+
+    it "brackets an IMPLIES or an IF inside a group" $ do
+      hasRow "(a) If neither p nor (q implies r): 1;"
+      hasRow "(a) If neither (q implies r) nor p: 1;"
+      hasRow "(a) If it is not the case that both p and (q implies r): 1;"
+      hasRow "(a) If s and either (q implies r) or p: 1;"
+      hasRow "(a) If neither (if q then r else s) nor p: 1;"
+      hasRow "(a) If not (p or q) implies r: 1;"
+
+    it "leaves a denial that is already delimited as it was" $ do
+      hasRow "(a) If neither the Act governs for n nor b: 1;"
+      hasRow "(a) If a is false or b: 1;"
+
+  -- A denial, an IMPLIES or an IF that fills a slot is bracketed when the
+  -- sentence goes on after the slot, so that the rest of the sentence cannot
+  -- read as part of it. A slot at the end of the sentence is left as it was.
+  describe "l4 render and a condition in a sentence's slot" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", slotScope]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+        hasRow r = rows >>= (`shouldSatisfy` any (r `isInfixOf`))
+
+    it "brackets a denial in a slot the sentence goes on after" $ do
+      hasRow "Denial in the slot if (it is not the case that the Act governs for n) is disclosed."
+      hasRow "Denial of the sentence if it is not the case that the Act governs for n is disclosed."
+      hasRow "Denial in the first slot if (it is not the case that the Act governs for n) is told [p]."
+      hasRow "Denial of the two-slot sentence if it is not the case that the Act governs for n is told [p]."
+      hasRow "Denial in the middle slot if [p] outweighs (it is not the case that the Act governs for n) in law."
+
+    it "brackets a denial in a pattern's hole the pattern goes on after" $ do
+      hasRow "Denial in the hole if (it is not the case that the Act governs for n) is published."
+      hasRow "Denial of the pattern if it is not the case that the Act governs for n is published."
+
+    it "brackets a denied OR or an IMPLIES in such a slot" $ do
+      hasRow "Denied or in the slot if (neither the Act governs for n nor q) is disclosed."
+      hasRow "Denied or around the sentence if neither the Act governs for n nor [q] is disclosed."
+      hasRow "Implies in the slot if (the Act governs for n implies q) is disclosed."
+      hasRow "Implies around the sentence if the Act governs for n implies [q] is disclosed."
+
+    it "brackets an AND in such a slot, so that it is not read as the sentence beside an AND" $ do
+      hasRow "And in the slot if (p and (it is not the case that the Act governs for n)) is disclosed implies r."
+      hasRow "And beside the slot if p and (it is not the case that the Act governs for n) is disclosed implies r."
+      hasRow "Last slot then and if ([p] is told it is not the case that the Act governs for n and r) is disclosed."
+
+    it "brackets a call that ends with such a condition, in such a slot" $ do
+      hasRow "Call ending in a denial in the slot if (fb for it is not the case that the Act governs for n) is disclosed."
+      hasRow "Call around a denied sentence if fb for it is not the case that the Act governs for n is disclosed."
+      hasRow "Call ending in an implies in the slot if (fb for p and (q implies r)) is disclosed."
+      hasRow "Call around an and with the sentence if fb for p and (q implies r) is disclosed."
+      hasRow "And in the last slot if ([p] is told (it is not the case that the Act governs for n) and r) is disclosed."
+
+    it "leaves a slot at the end of the sentence, and a delimited denial, as they were" $ do
+      hasRow "Denial in the last slot if [p] is told it is not the case that the Act governs for n."
+      hasRow "One word denied if p is false is disclosed."
+      hasRow "Inequality in the slot if n is not 3 is disclosed."
+
+  describe "l4 nlg and a condition in a sentence's slot" $
+    it "brackets a denial, an IMPLIES, an IF, an OR, or a call ending in one, in a slot the sentence goes on after" $ do
+      Output code sout _ <- runL4 bin ["nlg", slotScope]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "(not `the Act governs` with 3) is disclosed"
+        , "not `the Act governs` with 3 is disclosed"
+        , "(not `the Act governs` with 3) is told `TRUE`"
+        , "not `the Act governs` with 3 is told `TRUE`"
+        , "`TRUE` is told not `the Act governs` with 3"
+        , "(`TRUE` implies `FALSE`) is disclosed"
+        , "`TRUE` implies `FALSE` is disclosed"
+        , "(if `TRUE` then `FALSE` else `TRUE`) is disclosed"
+        , "if `TRUE` then `FALSE` else `TRUE` is disclosed"
+        , "(`TRUE` or `FALSE`) is disclosed"
+        , "`TRUE` or `FALSE` is disclosed"
+        , "(`fb` with `TRUE` or `FALSE`) is disclosed"
+        , "`fb` with `TRUE` or `FALSE` is disclosed"
+        ]
+
+  -- A slot is the end of the sentence only when nothing of the sentence comes
+  -- after it, words or another slot. And a call with a sentence of its own has
+  -- no closing word when the slot at the end of its sentence holds a condition
+  -- that has none, so in such a slot it is bracketed as a whole.
+  describe "l4 render and a slot that another slot comes after" $ do
+    let rows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", slotScopeSentence]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+        hasRow r = rows >>= (`shouldSatisfy` any (r `isInfixOf`))
+
+    it "brackets a denial in a slot that a slot, or punctuation and a slot, comes after" $ do
+      hasRow "Juxt inside if (it is not the case that the Act governs for n) [q]."
+      hasRow "Juxt outside if it is not the case that the Act governs for n [q]."
+      hasRow "Comma inside if (it is not the case that the Act governs for n), [q]."
+      hasRow "Comma outside if it is not the case that the Act governs for n, [q]."
+      hasRow "Paren inside if (it is not the case that the Act governs for n) ([q])."
+      hasRow "Paren outside if it is not the case that the Act governs for n ([q])."
+
+    it "leaves a denial in the last slot as it was" $
+      hasRow "Juxt last if [q] it is not the case that the Act governs for n."
+
+  describe "l4 nlg and a sentence in a slot" $
+    it "brackets a sentence whose last slot holds a condition, and a condition in a slot another slot comes after" $ do
+      Output code sout _ <- runL4 bin ["nlg", slotScopeSentence]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "(it is shown that `TRUE` or (`FALSE` and `TRUE`)) is shown"
+        , "it is shown that `TRUE` or (`FALSE` and `TRUE`) is shown"
+        , "(`TRUE` is told not (`FALSE` and `TRUE`)) is shown"
+        , "`TRUE` is told not (`FALSE` and `TRUE`) is shown"
+        , "`TRUE` not `FALSE`"
+        , "(not `FALSE`) `TRUE`"
+        , "not `FALSE` `TRUE`"
+        , "(not `FALSE`), `TRUE`"
+        , "not `FALSE`, `TRUE`"
+        ]
+
+  describe "library sentences at a call" $ do
+    let nlgRows = do
+          Output code sout _ <- runL4 bin ["nlg", nlgLibraryWording]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+
+    it "reads a count of one without a plural" $
+      nlgRows >>= (`shouldBe`
+        [ "the date 1 month after 31 January 2025 (capped at the last day of that month)"
+        , "the date 1 year after 29 February 2024 (capped at the last day of that month)"
+        , "a one-entry dictionary mapping 1 to a"
+        , "the date 1 day after 31 January 2025"
+        , "the date 1 day before 31 January 2025"
+        , "the date 1 day after 31 January 2025"
+        , "the date 1 month after 31 January 2025 (capped at the last day of that month)"
+        , "the last day of the month 1 month after the month of 31 January 2025"
+        , "the date 1 day after 31 January 2025"
+        ])
+
+    it "reads a dictionary alias by its sentence in l4 render too" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", nlgLibraryWording]
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("One entry means a one-entry dictionary mapping 1 to a." `isInfixOf`)
+      out `shouldSatisfy` ("From pairs means a dictionary holding the entries list of PAIR where fst is 1 and snd is a." `isInfixOf`)
+
+    it "lets a module use singleton and fromList at two types" $ do
+      Output code _ _ <- runL4 bin ["check", libraryAliasTwoTypes]
+      code `shouldBe` ExitSuccess
+
+    it "looks up what singleton and fromList build" $ do
+      Output code sout _ <- runL4 bin ["run", libraryAliasTwoTypes]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("JUST OF \"a\"" `isInfixOf`)
+      sout `shouldSatisfy` ("JUST OF 2" `isInfixOf`)
+      length (filter ("JUST OF 250" `isInfixOf`) (lines sout)) `shouldSatisfy` (>= 2)
+
+    it "renders a deeply nested call without its time doubling at each level" $ do
+      mOut <- runL4Within 60 bin ["render", "--format", "text", renderDeepNesting]
+      case mOut of
+        Nothing -> expectationFailure "l4 render did not finish in 60 s"
+        Just (Output code sout _) -> do
+          code `shouldBe` ExitSuccess
+          sout `shouldSatisfy` ("[p] is shown" `isInfixOf`)
+
+  -- legalese/l4-ide#804 brackets a call that ends with a condition, in a slot
+  -- the sentence goes on after, and an operand that is prose. On unstable a
+  -- mixfix hole already brackets whatever does not read as one thing, in any
+  -- hole. unstable's ledger write, ledger read and refusal end in a clause of
+  -- their own, so they take both brackets. Each pair below records or returns
+  -- different values.
+  describe "l4 render and nlg where #804 meets unstable" $ do
+    let renderRows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderHoleAndClause]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+        hasRow r = renderRows >>= (`shouldSatisfy` any (r `isInfixOf`))
+
+    -- #804's slot brackets made "[p] beats (q and r) is shown" the reading of
+    -- both rules below, until a mixfix call that ends with a hole was taken to
+    -- end as the argument there does.
+    it "brackets a mixfix call whose last hole would run on, in a slot the sentence goes on after" $ do
+      hasRow "Beats then shown means ([p] beats (q and r)) is shown."
+      hasRow "Shown in a hole means [p] beats (q and r) is shown."
+
+    -- A stated limit (nlg.md): a call with one argument reads as one thing in a
+    -- hole, so these two still read alike.
+    it "leaves a call with one argument in a hole as it was" $ do
+      hasRow "One means ([x] beats fb of q and r) is shown."
+      hasRow "Two means ([x] beats fb of q and r) is shown."
+
+    it "brackets a mixfix call that is an operand of arithmetic" $ do
+      hasRow "Sum then reduced equals price + ([discount] reduced by [rebate])."
+      hasRow "Reduced then sum means (price + discount) reduced by [rebate]."
+
+    it "brackets a ledger write, a ledger read and a refusal that would run on" $ do
+      hasRow "Record then minus equals (100, recorded as balance) − 3."
+      hasRow "Record of a minus means 100 − 3, recorded as balance."
+      hasRow "Refuse then minus equals (the model refuses to answer: not yet) − 3."
+      hasRow "Record doubled means (100, recorded as balance) doubled."
+      hasRow "Record of a double means 100 doubled, recorded as balance."
+      hasRow "Refuse doubled means (the model refuses to answer: not yet) doubled."
+      hasRow "Every recall due if (the sum of every value recorded as balance, oldest first) is due."
+
+    it "brackets a ledger write and a refusal in l4 nlg the same way" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderHoleAndClause]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "(record balance is 100) minus 3"
+        , "record balance is 100 minus 3"
+        , "(record balance is 100) doubled"
+        , "record balance is 100 doubled"
+        , "(the model refuses to answer: not yet) minus 3"
+        , "(the model refuses to answer: not yet) doubled"
+        ]
+
+  -- A ledger write reads "V, recorded as C": its value comes first, and no word
+  -- of its own opens it, so ", recorded as C" can attach to the words before the
+  -- value. So it is bracketed wherever it is part of something larger: a call's
+  -- argument, a sentence's slot in any position, a comparison, an operand of OR,
+  -- a branch, a list's element. Each pair records a different value; before,
+  -- both rules of each pair read the same.
+  describe "l4 render brackets a ledger write given to something larger" $ do
+    let renderRows = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderLedgerWriteOperand]
+          code `shouldBe` ExitSuccess
+          pure (map (filter (/= '\r')) (lines sout))
+        hasRow r = renderRows >>= (`shouldSatisfy` any (r `isInfixOf`))
+
+    it "brackets a write given to a call with no sentence, in any argument" $ do
+      hasRow "Call of a record means plain1 of (100, recorded as balance)."
+      hasRow "Record of a call means plain1 of 100, recorded as balance."
+      hasRow "Second argument record means plain2 for 100 and (3, recorded as balance)."
+      hasRow "Record of two arguments means plain2 for 100 and 3, recorded as balance."
+      hasRow "First argument record means plain2 for (100, recorded as balance) and 3."
+      hasRow "Preposition of a record means minimum of 3 and (100, recorded as balance)."
+      hasRow "Record of a preposition means minimum of 3 and 100, recorded as balance."
+      hasRow "Condition of a record means fb for (p, recorded as flag)."
+      hasRow "Record of a condition means fb for p, recorded as flag."
+
+    it "brackets a write in a sentence's slot that nothing follows" $ do
+      hasRow "Sentence of a record means pay (100, recorded as balance)."
+      hasRow "Record of a sentence means pay 100, recorded as balance."
+      hasRow "Bare of a record means (100, recorded as balance)."
+      hasRow "Record of a bare means 100, recorded as balance."
+
+    it "brackets a write that is compared" $ do
+      hasRow "Compare to a record if p is (true, recorded as flag)."
+      hasRow "Record of a comparison means p is true, recorded as flag."
+
+    it "brackets a write anywhere else inside something larger" $ do
+      hasRow "Or of a record means (p or (q, recorded as flag)) is shown."
+      hasRow "Record of an or means (p or q, recorded as flag) is shown."
+      hasRow "Branch of a record means total of list of if c then 1 else (3, recorded as balance)."
+      hasRow "Record of a branch means total of list of (if c then 1 else 3, recorded as balance)."
+      hasRow "Element of a record means total of list of 1 and (2, recorded as balance)."
+      hasRow "Record of a list means total of list of 1 and 2, recorded as balance."
+
+    it "leaves a write on its own as it was, and keeps the brackets on a list's item" $ do
+      hasRow "A write alone means 100, recorded as balance."
+      hasRow "    (b) (true, recorded as flag)."
+
+    it "gives a write one pair of brackets inside a wrapper that brackets its argument" $ do
+      hasRow "Abs of a record means abs(4, recorded as balance)."
+      hasRow "must Pay (3, recorded as balance) within 14."
+      renderRows >>= (`shouldSatisfy` all (not . ("((" `isInfixOf`)))
+
+  -- smucclaw/l4-ide#1068: clause columns decide which rule a HENCE or LEST
+  -- belongs to. A nested rule keeps one written at its own clauses, and ends
+  -- at one written at the clauses of the rule it is nested in. Before, the
+  -- innermost open rule took it, with exit 0 everywhere, and the residual
+  -- `l4 explore` prints was the only place the wrong reading showed; so each
+  -- case pins that line whole, and the hanging case pins the verdict too.
+  describe "HENCE and LEST belong to the rule whose clauses they line up with" $ do
+    let r0Of args = do
+          Output code sout _ <- runL4 bin ("explore" : args)
+          code `shouldBe` ExitSuccess
+          pure [ l | l <- map (dropWhile (== ' ') . filter (/= '\r')) (lines sout), "r0 " `isPrefixOf` l ]
+
+    it "gives the issue's outer LEST to the Seller, and the Buyer's own LEST to the Buyer" $
+      r0Of [lestLayoutRepro] >>= (`shouldBe`
+        [ "r0  PARTY Seller MUST delivery WITHIN 3 HENCE (PARTY Buyer MUST payment (EXACTLY 100) WITHIN 7 LEST (PARTY Buyer MUST payment (EXACTLY 120) WITHIN 14)) LEST (BREACH BY Seller)" ])
+
+    it "gives the LEST after a rule written on its HENCE's line to the outer rule" $
+      r0Of [lestLayoutFixture, "--contract", "sameLine"] >>= (`shouldBe`
+        [ "r0  PARTY Seller MUST delivery WITHIN 3 HENCE (PARTY Buyer MUST payment 100 WITHIN 7) LEST (BREACH BY Seller)" ])
+
+    it "chains a HENCE written at the nested rule's own clauses after that rule" $
+      r0Of [lestLayoutFixture, "--contract", "henceChain"] >>= (`shouldBe`
+        [ "r0  PARTY Seller MUST delivery WITHIN 3 HENCE (PARTY Buyer MUST payment 100 WITHIN 7 HENCE (PARTY Seller MUST delivery WITHIN 9)) LEST (BREACH BY Seller)" ])
+
+    it "keeps a nested rule's LEST at its own clauses when the outer rule's clauses hang right of them" $
+      r0Of [lestLayoutHanging, "--contract", "hanging"] >>= (`shouldBe`
+        [ "r0  PARTY Seller MUST delivery WITHIN 3 HENCE (PARTY Buyer MUST payment WITHIN 7 LEST (BREACH BY Buyer))" ])
+
+    it "so a missed delivery in that layout is the Seller's breach, not the Buyer's" $ do
+      Output code sout _ <- runL4 bin ["run", lestLayoutHanging]
+      code `shouldBe` ExitSuccess
+      unwords (words (filter (/= '\r') sout)) `shouldSatisfy`
+        ("surpassed the deadline of party Seller who had to do obligatory action MUST delivery" `isInfixOf`)
+
+    it "refuses a HENCE at the outer rule's clauses after its LEST, naming the rule" $ do
+      Output code _ serr <- runL4 bin ["check", lestLayoutHenceAfterLest]
+      code `shouldBe` ExitFailure 1
+      filter (/= '\r') serr `shouldSatisfy`
+        ("This HENCE lines up with the clauses of the rule that starts with PARTY at line 8, column 3. It comes after that rule's LEST. Write HENCE before LEST. If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST." `isInfixOf`)
+
+    -- smucclaw/l4-ide#1074 (F3, ruled by Meng 2026-11-22: Clause Layout
+    -- Rulings F3 A; this test goes with the commit that refuses it): a LEST
+    -- at column 1 used to be a bare "unexpected LEST".
+    it "refuses a LEST left of its definition, naming the rule above it and where to write it" $ do
+      Output code _ serr <- runL4 bin ["check", clauseLayoutOutside]
+      code `shouldBe` ExitFailure 1
+      filter (/= '\r') serr `shouldSatisfy`
+        ("This LEST is at column 1, so it is not part of the rule that starts with PARTY at line 9, column 3: on a later line, a LEST at column 1, where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. To make it that rule's LEST, put what follows its HENCE in brackets, and write the LEST at column 3, in line with that rule's clauses." `isInfixOf`)
+
+    -- smucclaw/l4-ide#1074 (F2): on a rule's first line, a HENCE after its
+    -- LEST is that rule's, and the refusal names it; before, it named the
+    -- rule outside. Where something outside can still take the HENCE (a
+    -- RECORD's continuation), the rule leaves it there, as before.
+    it "refuses a HENCE after the LEST on a nested rule's first line, naming that rule" $ do
+      Output code _ serr <- runL4 bin ["check", clauseLayoutHeadline]
+      code `shouldBe` ExitFailure 1
+      filter (/= '\r') serr `shouldSatisfy`
+        ("This HENCE is part of the rule that starts with PARTY at line 10, column 9, because it is on that rule's first line. It comes after that rule's LEST. Write HENCE before LEST. If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST." `isInfixOf`)
+
+    it "leaves a HENCE on the first line of a RECORD's rule to the RECORD" $ do
+      Output code _ _ <- runL4 bin ["check", clauseLayoutRecord]
+      code `shouldBe` ExitSuccess
+
+    -- smucclaw/l4-ide#1074 (F1, ruled by Meng 2026-11-22: Clause Layout
+    -- Rulings F1 A; this test goes with the commit that refuses it): a second
+    -- LEST on a nested rule's first line is that rule's, where before it went
+    -- to the outer rule with exit 0.
+    it "refuses a second LEST on a nested rule's first line, naming that rule" $ do
+      Output code _ serr <- runL4 bin ["check", clauseLayoutSecondLest]
+      code `shouldBe` ExitFailure 1
+      filter (/= '\r') serr `shouldSatisfy`
+        ("This LEST is part of the rule that starts with PARTY at line 10, column 9, because it is on that rule's first line. That rule already has a LEST, and a rule has one. To give it to the rule that one is nested in, write it on a line of its own at column 3, in line with that rule's clauses." `isInfixOf`)
 
   -- The verifier footing. Every negative control asserts the finding KIND, not
   -- merely a red exit: a checker that goes red for the wrong reason is a
@@ -3568,8 +8696,14 @@ spec bin = do
     it "goes RED on a decision no assignment can satisfy" $
       expectVerifyFinding bin verifyUnsatFixture "unsat"
 
-    it "goes RED on an OR limb that cannot hold where it sits" $
+    it "goes RED on an OR limb that cannot hold where it sits" $ do
       expectVerifyFinding bin verifyDeadBranchFixture "dead-branch"
+      -- Exactly one finding, at its place in the normal form. The rule as
+      -- written is walked too, for a redundant condition, and a dead branch is
+      -- not looked for there; reported from both walks, it would be here twice.
+      env <- jsonEnvelope bin ["verify", verifyDeadBranchFixture, "--format", "json"]
+      lookup "`one limb is inoperative`" (findingSitesByDecision env)
+        `shouldBe` Just [("dead-branch", "body.and[1].or[0]")]
 
     it "goes RED on a conjunct its own siblings already entail" $
       expectVerifyFinding bin verifyVacuousGuardFixture "vacuous-guard"
@@ -3595,15 +8729,261 @@ spec bin = do
       code `shouldBe` ExitFailure 1
       sout `shouldSatisfy` ("\"unreachable-outcome\"" `isInfixOf`)
 
-    -- The suppression that keeps the checker usable. `x XOR y` normalises into
-    -- a CNF containing `x OR NOT x`; reporting that clause as a vacuous guard
-    -- would fire on ordinary drafting and teach the reader to ignore the tool.
-    -- verify-clean.l4's first decision IS an xor, so this is measured, not
-    -- asserted.
+    -- The seam's findings are the normal form's, and each is reported once:
+    -- the walk over the rule as written looks only for a redundant condition,
+    -- so a finding that walk repeated would show here as a second copy.
+    it "reports each finding at a rule's seam once, at its place in the normal form" $ do
+      env <- jsonEnvelope bin ["verify", verifySeamFixture, "--format", "json"]
+      let found = findingSitesByDecision env
+      lookup "`a rule that reaches nobody`" found `shouldBe` Just [("vacuous-guard", "body.scope")]
+      lookup "`everyone in scope is in breach`" found `shouldBe` Just [("unreachable-outcome", "body")]
+      lookup "`a requirement that adds nothing`" found `shouldBe` Just [("unreachable-outcome", "body")]
+      -- None of them is placed in the source: the normal form is not in it.
+      [ nm | (nm, f) <- findingObjectsByDecision env, isJust (objField f "writtenAt") ] `shouldBe` []
+      -- An unsatisfiable requirement, in a fixture of its own: the walk over
+      -- the rule as written reaches it too, and would say `unsat` a second
+      -- time if it reported one.
+      nested <- jsonEnvelope bin ["verify", verifyUnsatRequirementFixture, "--format", "json"]
+      lookup "`a requirement nobody can meet`" (findingSitesByDecision nested)
+        `shouldBe` Just [("unreachable-outcome", "body"), ("unsat", "body.requirement")]
+      [ nm | (nm, f) <- findingObjectsByDecision nested, isJust (objField f "writtenAt") ] `shouldBe` []
+
+    -- `x XOR y` normalises into a CNF containing `x OR NOT x`; reporting that
+    -- clause as a vacuous guard would fire on ordinary drafting and teach the
+    -- reader to ignore the tool. verify-clean.l4's first decision IS an xor, so
+    -- this is measured, not asserted. What keeps the clause out now is that
+    -- redundancy is looked for in the rule as written, where the clause does
+    -- not exist (smucclaw/l4-ide#1093). The gate that used to keep it out, that
+    -- a condition true on its own is not reported, is not reached by this
+    -- file; `a condition true on its own` in verify-covered-alternatives.l4
+    -- is what pins it.
     it "does not report the tautological clauses CNF distribution manufactures" $ do
       Output code sout _ <- runL4 bin ["verify", verifyCleanFixture, "--format", "json"]
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` (not . ("vacuous-guard" `isInfixOf`))
+
+    -- smucclaw/l4-ide#1093. The normal form also manufactures clauses that are
+    -- CONTINGENTLY entailed by their siblings: `(a AND b) OR ((NOT a) AND e)`
+    -- distributes into four clauses, and the last, `b OR e`, follows from the
+    -- two before it. Nothing the drafter wrote is redundant in any rule of this
+    -- file, so nothing may be reported and the run exits 0. Before the fix,
+    -- `eligible` had one finding, `three ways in` nine, and `exclusive rows`
+    -- one, on the negation of the first row that the second row carries;
+    -- `eligible, as a choice` was already clean (an IF is expanded after the
+    -- normal form, so nothing is distributed) and is the control.
+    it "does not report a clause the normal form manufactured, however it is entailed" $ do
+      Output code sout serr <- runL4 bin ["verify", verifyManufacturedClausesFixture, "--format", "json"]
+      unless (code == ExitSuccess) $
+        expectationFailure ("expected exit 0, got " ++ show code ++ "\n" ++ sout ++ serr)
+      env <- jsonEnvelope bin ["verify", verifyManufacturedClausesFixture, "--format", "json"]
+      let found = findingSitesByDecision env
+      lookup "eligible" found `shouldBe` Just []
+      lookup "`eligible, as a choice`" found `shouldBe` Just []
+      lookup "`three ways in`" found `shouldBe` Just []
+      lookup "`exclusive rows`" found `shouldBe` Just []
+      -- Clean because all four were analysed, not because some were skipped.
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "analysed" `shouldBe` Just (Number 4)
+          objField summ "skipped" `shouldBe` Just (Number 0)
+        Nothing -> expectationFailure "expected a summary"
+
+    -- The other half of #1093: a condition the drafter DID write that excludes
+    -- nothing is still reported, once, at the place it sits in the rule as
+    -- written, and the report says where that is in the source. Before the
+    -- fix, `a hurdle in two parts` had two findings, one per clause of the
+    -- condition's normal form, and `a hurdle inside a limb` was reported at
+    -- `body.and[1]`, a conjunction the rule as written does not have. The
+    -- requirement case, the row of a BRANCH and verify-vacuous-guard.l4 read
+    -- the same either way, and are the controls. So are what an ELSE and an
+    -- OTHERWISE say, a call that reads through to a condition already asked
+    -- for, and a redundant condition in a test, which is not checked.
+    it "reports a redundant condition the drafter wrote, once, where it is written" $ do
+      env <- jsonEnvelope bin ["verify", verifyWrittenGuardsFixture, "--format", "json"]
+      let found = findingSitesByDecision env
+      lookup "`a hurdle in two parts`" found `shouldBe` Just [("vacuous-guard", "body.and[1]")]
+      lookup "`a hurdle inside a limb`" found `shouldBe` Just [("vacuous-guard", "body.or[0].and[1]")]
+      lookup "`a hurdle in the requirement`" found `shouldBe` Just [("vacuous-guard", "body.requirement.and[1]")]
+      lookup "`a hurdle in a row`" found `shouldBe` Just [("vacuous-guard", "body.and[1].and[1]")]
+      plain <- jsonEnvelope bin ["verify", verifyVacuousGuardFixture, "--format", "json"]
+      lookup "`the second hurdle is not one`" (findingSitesByDecision plain)
+        `shouldBe` Just [("vacuous-guard", "body.and[1]")]
+      -- Where each is written: the condition's first word, not a bracket
+      -- before it. The type checker hands an operator's brackets to its first
+      -- operand, so before this was fixed the `a` that opens `(a AND b)` was
+      -- placed at the bracket that opens the group around it.
+      lookup "`a hurdle in two brackets`" found `shouldBe` Just [("vacuous-guard", "body.and[1].or[0].and[0]")]
+      lookup "`a hurdle in an ELSE`" found `shouldBe` Just [("vacuous-guard", "body.and[1].and[1]")]
+      lookup "`a hurdle in an OTHERWISE`" found `shouldBe` Just [("vacuous-guard", "body.or[1].and[1].and[1]")]
+      lookup "`a hurdle through a call`" found `shouldBe` Just [("vacuous-guard", "body.and[1]")]
+      lookup "either" found `shouldBe` Just []
+      lookup "`a hurdle in a test`" found `shouldBe` Just []
+      -- Under a NOT, a conjunct the context entails is the normal form's dead
+      -- branch, and is reported as that alone. Before this was fixed each was
+      -- reported twice, also as a redundant condition under the NOT.
+      lookup "`a hurdle under a NOT`" found `shouldBe` Just [("dead-branch", "body.and[1].or[0]")]
+      lookup "`a hurdle in an alternative under a NOT`" found `shouldBe` Just [("dead-branch", "body.and[2].or[0]")]
+      -- A conjunct under a NOT that the normal form reports no dead branch for
+      -- is reported as a redundant condition: one only its sibling entails,
+      -- and one whose NOT sits in an alternative, which the normal form
+      -- distributes away. Skipping every entailed conjunct under a NOT lost
+      -- both, and skipping those the outer context entails lost the second.
+      lookup "`a hurdle inside a NOT`" found `shouldBe` Just [("vacuous-guard", "body.and[1].not.and[1]")]
+      lookup "`a hurdle under a NOT in an alternative`" found `shouldBe` Just [("vacuous-guard", "body.or[0].and[1].not.and[0]")]
+      source <- lines <$> readFile verifyWrittenGuardsFixture
+      let startsWith nm want =
+            case [ (line, col)
+                 | (nm', f) <- findingObjectsByDecision env, nm' == nm
+                 , Just w <- [objField f "writtenAt"]
+                 , Just (Number line) <- [objField w "line"]
+                 , Just (Number col) <- [objField w "column"]
+                 ] of
+              [(line, col)] ->
+                take (length want) (drop (round col - 1) (headOr "" (drop (round line - 1) source)))
+                  `shouldBe` want
+              other -> expectationFailure ("expected one writtenAt for " ++ nm ++ ", got " ++ show other)
+      startsWith "`a hurdle in two parts`" "x OR (q AND r))"
+      startsWith "`a hurdle inside a limb`" "p OR q))"
+      startsWith "`a hurdle in the requirement`" "x OR y))"
+      startsWith "`a hurdle in a row`" "x OR y)"
+      startsWith "`a hurdle in two brackets`" "a AND b) OR c)"
+      startsWith "`a hurdle in an ELSE`" "x OR y)"
+      startsWith "`a hurdle in an OTHERWISE`" "x OR y)"
+      startsWith "`a hurdle through a call`" "`either` a b"
+      -- Before this was fixed, the call was placed at the bracket that opens
+      -- its first argument.
+      lookup "`a hurdle through an infix call`" found `shouldBe` Just [("vacuous-guard", "body.and[2]")]
+      startsWith "`a hurdle through an infix call`" "a AND b) `or else` c)"
+      startsWith "`a hurdle inside a NOT`" "a OR b))"
+      -- A condition whose first word is a parameter is placed in the local
+      -- definition, where it is written, not at the argument of the call.
+      [ round line :: Int
+        | (nm, f) <- findingObjectsByDecision env, nm == "`a hurdle in a definition`"
+        , Just w <- [objField f "writtenAt"], Just (Number line) <- [objField w "line"] ]
+        `shouldBe` [60, 60]
+      Output _ text _ <- runL4 bin ["verify", verifyWrittenGuardsFixture]
+      text `shouldSatisfy` ("[vacuous-guard] at body.or[0].and[1], written at 23:16" `isInfixOf`)
+      -- With --no-coalesce-atoms nothing is read through, so each call is an
+      -- atom of its own and adds a condition; the rest read the same.
+      separate <- jsonEnvelope bin ["verify", verifyWrittenGuardsFixture, "--format", "json", "--no-coalesce-atoms"]
+      let found' = findingSitesByDecision separate
+          throughCalls = ["`a hurdle through a call`", "`a hurdle through an infix call`"]
+      lookup "`a hurdle through a call`" found' `shouldBe` Just []
+      lookup "`a hurdle through an infix call`" found' `shouldBe` Just []
+      filter ((`notElem` throughCalls) . fst) found'
+        `shouldBe` filter ((`notElem` throughCalls) . fst) found
+
+    -- Under a NOT, a conjunct the context entails is left out where the
+    -- normal form reports its negation as a dead branch. That dead branch has
+    -- to be in the same part of the rule, the scope or the requirement, and
+    -- have no atom the NOT does not have. Matched by meaning anywhere in the
+    -- rule, as for a while during the fix of smucclaw/l4-ide#1093, the first,
+    -- third and fourth decisions lost their redundant condition; this test
+    -- failed on that build. unstable reports the first and the third, at the
+    -- normal form's clauses, and not the fourth. The first needs either
+    -- bound, the third the bound on atoms and the fourth the bound on the
+    -- part. The second and the fifth are the controls: the dead branch is the
+    -- condition's own, and is reported alone. The sixth needs the NOTs
+    -- counted: under two, a condition is not read the other way round, and
+    -- leaving it out under any number of NOTs lost its `a`
+    -- (`body.and[2].not.not.and[0]`); this test failed on that build.
+    it "reports a condition under a NOT that a dead branch elsewhere in the rule means" $ do
+      env <- jsonEnvelope bin ["verify", verifyDeadBranchElsewhereFixture, "--format", "json"]
+      let found = findingSitesByDecision env
+          dead site = ("dead-branch", site)
+          guard site = ("vacuous-guard", site)
+      lookup "`the dead branch is in the scope`" found
+        `shouldBe` Just [dead "body.scope.and[1].or[1]", dead "body.requirement.and[1].or[1]", guard "body.requirement.and[1].not.and[1]"]
+      lookup "`no dead branch in the scope`" found
+        `shouldBe` Just [dead "body.requirement.and[1].or[1]", guard "body.requirement.and[1].not.and[1]"]
+      lookup "`the dead branch is a call`" found
+        `shouldBe` Just [dead "body.and[1].or[1]", dead "body.and[4].or[2]", guard "body.and[1].not.and[1]"]
+      lookup "`the dead branch is in the requirement`" found
+        `shouldBe` Just [dead "body.requirement.and[1].or[0]", guard "body.scope.or[0].and[1].not.and[0]"]
+      lookup "`the dead branch is the call under the NOT`" found
+        `shouldBe` Just [dead "body.and[1].or[0]"]
+      lookup "`a condition under two NOTs`" found
+        `shouldBe` Just [dead "body.and[1].or[0]", guard "body.and[0]", guard "body.and[2].not.not.and[0]"]
+      lookup "either" found `shouldBe` Just []
+      [ (round line, round col) :: (Int, Int)
+        | (_, f) <- findingObjectsByDecision env
+        , Just w <- [objField f "writtenAt"]
+        , Just (Number line) <- [objField w "line"]
+        , Just (Number col) <- [objField w "column"] ]
+        `shouldBe` [(20, 66), (26, 42), (33, 24), (43, 18), (60, 5), (60, 42)]
+
+    -- A local definition used more than once. `both qualify` and `either
+    -- qualifies` get a finding nothing in them deserves, at the `c` each use
+    -- repeats: the limit the help and the doc page state, pinned so that its
+    -- fix shows here. The rest are true findings, each placed where the
+    -- definition writes it, or, for a bare parameter (`a parameter twice`),
+    -- at the argument the use passes in. Judging a definition's copies as
+    -- one, tried while smucclaw/l4-ide#1093 was fixed, removed the first two
+    -- and hid every other; this test failed on that build, with no finding on
+    -- any of the seven. The last decision, added since, has both: its
+    -- `p OR c` is redundant and is reported where it is written, at line 87,
+    -- while the definition's `a` and `b`, at line 89, are reported only
+    -- because the other use repeats them, which is the same limit.
+    it "reports a condition in a local definition used twice, once for each use" $ do
+      env <- jsonEnvelope bin ["verify", verifyDefinitionUsedTwiceFixture, "--format", "json"]
+      let found = findingSitesByDecision env
+          guards sites = Just [("vacuous-guard", site) | site <- sites]
+          at i = "body.and[" ++ show (i :: Int) ++ "]"
+          linesOf nm =
+            [ round line :: Int
+            | (nm', f) <- findingObjectsByDecision env, nm' == nm
+            , Just w <- [objField f "writtenAt"], Just (Number line) <- [objField w "line"] ]
+          alt i = "body.and[1].or[" ++ show (i :: Int) ++ "]"
+      lookup "`both qualify`" found `shouldBe` guards (map at [1, 3])
+      lookup "`either qualifies`" found `shouldBe` guards ["body.or[1]", "body.or[3]"]
+      lookup "`a parameter twice`" found `shouldBe` guards (map at [0, 1])
+      lookup "`the same call twice`" found `shouldBe` guards (map at [0 .. 3])
+      lookup "`a name twice`" found `shouldBe` guards (map at [1 .. 4])
+      lookup "`a LET name twice`" found `shouldBe` guards (map at [1 .. 4])
+      lookup "`a name twice in an OR`" found `shouldBe` guards (map alt [0 .. 3])
+      lookup "`a definition with no parameters twice`" found
+        `shouldBe` guards ["body.and[2]", "body.and[2].or[0].and[0]", "body.and[2].or[0].and[1]"]
+      map linesOf
+          [ "`both qualify`", "`either qualifies`", "`a parameter twice`", "`the same call twice`"
+          , "`a name twice`", "`a LET name twice`", "`a name twice in an OR`"
+          , "`a definition with no parameters twice`" ]
+        `shouldBe` [[18, 18], [30, 30], [38, 38], [52, 52, 52, 52], [60, 60, 60, 60], [65, 65, 65, 65], [76, 76, 76, 76], [87, 89, 89]]
+
+    -- An alternative the others already cover adds nothing, and is reported
+    -- where it is written, under a NOT too. Looking in the normal form, as
+    -- l4 verify did before smucclaw/l4-ide#1093 was fixed, finds all three, at
+    -- clauses with no place in the source. Once the normal form was no longer
+    -- looked in for redundancy, none of the three was reported, because the
+    -- rule as written was checked for a redundant condition of a conjunction
+    -- only; this test failed on that build.
+    -- Decisions 4 to 6 are the controls: alternatives that each let a case
+    -- through, one covered only because the condition it sits in is itself
+    -- redundant (reported once, at that condition), and a condition true on
+    -- its own. The seventh, two alternatives that cover each other, is
+    -- reported at both, as the help says.
+    it "reports an alternative the others already cover, once, where it is written" $ do
+      env <- jsonEnvelope bin ["verify", verifyCoveredAlternativesFixture, "--format", "json"]
+      let found = findingSitesByDecision env
+      lookup "absorbed" found `shouldBe` Just [("vacuous-guard", "body.or[0]")]
+      lookup "`absorbed under a NOT`" found `shouldBe` Just [("vacuous-guard", "body.not.or[0]")]
+      lookup "`absorbed inside a condition`" found `shouldBe` Just [("vacuous-guard", "body.and[1].or[2]")]
+      lookup "`two ways in`" found `shouldBe` Just []
+      lookup "`covered by the context`" found `shouldBe` Just [("vacuous-guard", "body.and[1]")]
+      lookup "`a condition true on its own`" found `shouldBe` Just []
+      lookup "`covering each other`" found `shouldBe` Just [("vacuous-guard", "body.or[0]"), ("vacuous-guard", "body.or[1]")]
+      let placed =
+            [ (nm, line, msg)
+            | (nm, f) <- findingObjectsByDecision env
+            , Just w <- [objField f "writtenAt"]
+            , Just (Number line) <- [objField w "line"]
+            , Just (String msg) <- [objField f "message"]
+            ]
+          lineOf nm = [round line :: Int | (nm', line, _) <- placed, nm' == nm]
+      lineOf "absorbed" `shouldBe` [15]
+      lineOf "`absorbed under a NOT`" `shouldBe` [22]
+      lineOf "`absorbed inside a condition`" `shouldBe` [28]
+      [msg | (nm, _, msg) <- placed, nm == "absorbed"]
+        `shouldSatisfy` all ("this alternative is already covered by the ones it is joined with" `T.isPrefixOf`)
 
     -- The weaker mode is documented as weaker; pin that it is not SILENTLY
     -- weaker. `x` here is a nullary reference to a GIVEN binder, so the two
@@ -3613,6 +8993,120 @@ spec bin = do
     it "still finds a binder-level contradiction with --no-coalesce-atoms" $ do
       Output code _ _ <- runL4 bin ["verify", verifyUnsatFixture, "--no-coalesce-atoms"]
       code `shouldBe` ExitFailure 1
+
+    -- smucclaw/l4-ide#1095. A decision whose body IS the literal FALSE is a
+    -- constant the drafter chose ("the text says no", a provision switched
+    -- off), not "a requirement nobody can meet"; one whose body is the literal
+    -- TRUE already got no finding. Both spellings, `DECIDE ... IF` and
+    -- `... MEANS`, are listed as constants, counted in the summary, and the
+    -- run exits 0. Before the fix the two FALSE ones were each reported
+    -- `unsat` and the run exited 1.
+    it "lists a decision whose body is the literal FALSE or TRUE as a constant, not a finding" $ do
+      Output code text serr <- runL4 bin ["verify", verifyConstantsFixture]
+      unless (code == ExitSuccess) $
+        expectationFailure ("expected exit 0, got " ++ show code ++ "\n" ++ text ++ serr)
+      text `shouldSatisfy` ("`the schedule applies`  (0 atoms, 1 ladder nodes) — a constant: its body is the literal FALSE, so there is nothing to check" `isInfixOf`)
+      text `shouldSatisfy` ("`the rule is in force`  (0 atoms, 1 ladder nodes) — a constant: its body is the literal TRUE, so there is nothing to check" `isInfixOf`)
+      text `shouldSatisfy` ("3 of the analysed decision(s) are constants" `isInfixOf`)
+      env <- jsonEnvelope bin ["verify", verifyConstantsFixture, "--format", "json"]
+      [ (nm, c)
+        | Just (Array ds) <- [objField env "decisions"]
+        , d <- toList ds
+        , Just (String nm) <- [objField d "name"]
+        , Just (String c) <- [objField d "constant"]
+        ]
+        `shouldBe` [ ("`the schedule applies`", "FALSE")
+                   , ("`the waiver was signed`", "FALSE")
+                   , ("`the rule is in force`", "TRUE") ]
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "constants" `shouldBe` Just (Number 3)
+          objField summ "analysed" `shouldBe` Just (Number 3)
+          objField summ "skipped" `shouldBe` Just (Number 0)
+          objField summ "findings" `shouldBe` Just (Number 0)
+        Nothing -> expectationFailure "expected a summary"
+
+    -- The controls for #1095: only a body that IS the literal is a constant.
+    -- A contradiction written out is still `unsat`, and a rule that reads
+    -- through a constant keeps the finding the constant gives it. Those four
+    -- findings read the same before the fix and after it; the constant FALSE
+    -- the file also holds was reported `unsat` before.
+    it "keeps the findings of a rule that reads through a constant, or contradicts itself" $ do
+      env <- jsonEnvelope bin ["verify", verifyConstantsReadThroughFixture, "--format", "json"]
+      let found = findingsByDecision env
+      lookup "`false either way`" found `shouldBe` Just ["unsat"]
+      lookup "`nobody can satisfy this`" found `shouldBe` Just ["unsat"]
+      lookup "`needs the waiver`" found `shouldBe` Just ["unsat"]
+      lookup "`x cannot matter`" found `shouldBe` Just ["unreachable-outcome"]
+      lookup "`the waiver was signed`" found `shouldBe` Just []
+      lookup "`the rule is in force`" found `shouldBe` Just []
+      -- Only a constant carries the key: a decision that reads through one is
+      -- not one.
+      [ nm
+        | Just (Array ds) <- [objField env "decisions"]
+        , d <- toList ds
+        , Just (String nm) <- [objField d "name"]
+        , isJust (objField d "constant")
+        ]
+        `shouldBe` ["`the waiver was signed`", "`the rule is in force`"]
+
+    -- #1095's third ask: a finding on a rule that reads through a constant names
+    -- the constant, because the cause is usually intended, and "x cannot
+    -- matter" alone does not say why. A finding that reads through no constant
+    -- says nothing of the kind, and one is named only where it can be why.
+    it "names the constant a finding reads through" $ do
+      env <- jsonEnvelope bin ["verify", verifyConstantsReadThroughFixture, "--format", "json"]
+      let messages nm =
+            [ T.unpack m
+            | (nm', f) <- findingObjectsByDecision env, nm' == nm
+            , Just (String m) <- [objField f "message"]
+            ]
+          names nm want = case messages nm of
+            [m] | want `isInfixOf` m -> pure ()
+            other -> expectationFailure ("expected one finding on " ++ nm ++ " saying " ++ show want ++ ", got " ++ show other)
+          namesNone nm = case messages nm of
+            [m] | not ("constant" `isInfixOf` m) -> pure ()
+            other -> expectationFailure ("expected one finding on " ++ nm ++ " naming no constant, got " ++ show other)
+      names "`needs the waiver`" "It reads through VerifyConstantsReadThroughFixture.`the waiver was signed`, which is the constant FALSE."
+      names "`x cannot matter`" "It reads through VerifyConstantsReadThroughFixture.`the rule is in force`, which is the constant TRUE."
+      namesNone "`nobody can satisfy this`"
+      namesNone "`false either way`"
+      -- A rule whose meaning is FALSE only once read through is not called a
+      -- constant: the listing does not list it as one.
+      names "`needs the recorded waiver`" "It reads through VerifyConstantsReadThroughFixture.`the waiver, as recorded`, whose meaning is FALSE."
+      -- Only a constant of the finding's sign is named: the FALSE one for a
+      -- rule TRUE for no input, the TRUE one for a rule TRUE for every input.
+      -- Before this was fixed, both were named on each.
+      names "`needs the waiver while in force`" "the constant FALSE."
+      messages "`needs the waiver while in force`" `shouldSatisfy` all (not . ("TRUE." `isSuffixOf`))
+      [ m | (nm, f) <- findingObjectsByDecision env, nm == "`x cannot matter, whatever the waiver`"
+          , objField f "kind" == Just (String "unreachable-outcome"), Just (String m) <- [objField f "message"] ]
+        `shouldSatisfy` \ms -> length ms == 1 && all (\m -> "the constant TRUE." `T.isSuffixOf` m && not ("FALSE." `T.isInfixOf` m)) ms
+      -- Under a NOT a constant stands for the other literal. The constant TRUE
+      -- under a NOT can make a rule TRUE for no input, so it is named there;
+      -- inside a condition reported as entailed, which it cannot make hold,
+      -- it is not. Before this was fixed, the sign ignored the NOT: the first
+      -- named nothing and the second named the constant.
+      names "`needs the rule not in force`" "It reads through VerifyConstantsReadThroughFixture.`the rule is in force`, which is the constant TRUE."
+      let messagesAt nm site =
+            [ T.unpack m
+            | (nm', f) <- findingObjectsByDecision env, nm' == nm
+            , objField f "site" == Just (String site)
+            , Just (String m) <- [objField f "message"]
+            ]
+      messagesAt "`a NOT over the constant TRUE`" "body.and[1]"
+        `shouldSatisfy` \ms -> length ms == 1 && not (any ("reads through" `isInfixOf`) ms)
+      messagesAt "`a NOT over the constant TRUE`" "body.and[1].or[1]"
+        `shouldSatisfy` \ms -> length ms == 1 && all ("which is the constant TRUE." `isSuffixOf`) ms
+      -- So does a constant in the scope of an IMPLIES, for a finding that the
+      -- scope entails the requirement. Before this was fixed, that finding
+      -- read the scope and the requirement as if both had to hold: the first
+      -- named the constant TRUE, which the scope entails the requirement
+      -- without, and the second named nothing.
+      messagesAt "`in force, and x, means x`" "body"
+        `shouldSatisfy` \ms -> length ms == 1 && not (any ("reads through" `isInfixOf`) ms)
+      messagesAt "`signed, or x, means x`" "body"
+        `shouldSatisfy` \ms -> length ms == 1 && all ("`the waiver was signed`, which is the constant FALSE." `isSuffixOf`) ms
 
     -- A rule written as DECIDE clauses is analysed as the CONSIDER it stands for.
     -- Before, it was skipped as not boolean; then its generated nesting made
@@ -3901,11 +9395,21 @@ spec bin = do
   Blawx.spec bin
   Docassemble.spec bin
   Catala.spec bin
+  Coverage.spec bin
   Explore.spec bin
+  RunImported.spec bin
+  SiblingReads.spec bin
+  DatedTrace.spec bin
+  WithOverride.spec bin
+  Deploy.spec bin
+  Budgets.spec bin
+  JsonDecode.spec bin
   Prove.spec bin
+  Extensions.spec
   BuildVersion.spec bin
   BuildIdentity.spec
   Ledger.spec bin
+  Lint.spec bin
   where
     for_ xs f = mapM_ f xs
 
@@ -3958,7 +9462,36 @@ findingsByDecision env =
   , Just (String nm) <- [objField d "name"]
   ]
 
--- | The placement table of doc/reference/syntax/README.md: each row's number
+-- | Each decision in an @l4 verify@ JSON envelope, with the kind and site of
+-- each of its findings, in report order.
+findingSitesByDecision :: Value -> [(String, [(String, String)])]
+findingSitesByDecision env =
+  [ ( T.unpack nm
+    , [ (T.unpack k, T.unpack s)
+      | Just (Array fs) <- [objField d "findings"]
+      , f <- toList fs
+      , Just (String k) <- [objField f "kind"]
+      , Just (String s) <- [objField f "site"]
+      ]
+    )
+  | Just (Array ds) <- [objField env "decisions"]
+  , d <- toList ds
+  , Just (String nm) <- [objField d "name"]
+  ]
+
+-- | Every finding object in an @l4 verify@ JSON envelope, with the name of its
+-- decision.
+findingObjectsByDecision :: Value -> [(String, Value)]
+findingObjectsByDecision env =
+  [ (T.unpack nm, f)
+  | Just (Array ds) <- [objField env "decisions"]
+  , d <- toList ds
+  , Just (String nm) <- [objField d "name"]
+  , Just (Array fs) <- [objField d "findings"]
+  , f <- toList fs
+  ]
+
+-- | The placement table of doc/reference/syntax/nlg.md: each row's number
 -- and the cells after it, trimmed.
 placementTable :: String -> [(Int, [String])]
 placementTable page =
@@ -3976,8 +9509,12 @@ placementTable page =
 -- | What an `l4 render` cell of that table promises about a row's line.
 renderCellHolds :: String -> String -> String -> Bool
 renderCellHolds word cell line = case cell of
-  "sentence"          -> ("row " <> word <> " saw amount") `isInfixOf` line
-  "outer sentence"    -> ("row " <> word <> " the rule saw amount") `isInfixOf` line
+  -- A sentence that heads a rule starts with a capital (legalese/l4-ide#802),
+  -- so the rule's own words are matched whatever their case.
+  -- In a rule's own sentence an input of a built-in type reads as a blank,
+  -- "[amount]" (legalese/l4-ide#803).
+  "sentence"          -> ("row " <> word <> " saw [amount]") `isInfixOf` map toLower line
+  "outer sentence"    -> ("row " <> word <> " the rule saw [amount]") `isInfixOf` map toLower line
   "rule's body"       -> "amount is more than" `isInfixOf` line && not (" saw " `isInfixOf` line)
   "gloss in the body" -> "the section's floor" `isInfixOf` line
   _                   -> False
@@ -3993,3 +9530,104 @@ headOr :: a -> [a] -> a
 headOr d xs = case xs of
   x : _ -> x
   []    -> d
+
+-- | One step of a REPL session that stays open: a line to send, whose reply is
+-- kept, or a change to make on disk before the next line.
+data ReplStep = Send String | OnDisk (IO ())
+
+-- | Start @repl@ in @work@ with @args@ and take the steps in turn, sending each
+-- line only once the REPL has printed the prompt for it, so that a change on
+-- disk falls between two lines of one session, and give back the reply to each
+-- line (smucclaw/l4-ide#1099). The REPL's stderr goes to a file in @work@, so
+-- that nothing blocks on it. A prompt that does not come within two minutes,
+-- or a REPL that ends before it, fails the test with what the REPL printed.
+replSession :: FilePath -> FilePath -> [String] -> [ReplStep] -> IO [T.Text]
+replSession repl work args steps = snd <$> replSessionWithBanner repl work args steps
+
+-- | 'replSession', with what the REPL printed before its first prompt.
+replSessionWithBanner :: FilePath -> FilePath -> [String] -> [ReplStep] -> IO (T.Text, [T.Text])
+replSessionWithBanner repl work args steps =
+  withFile (work </> "repl-stderr.log") WriteMode \herr ->
+    withCreateProcess (proc repl args)
+      { std_in = CreatePipe, std_out = CreatePipe, std_err = UseHandle herr, cwd = Just work } \mIn mOut _ ph ->
+        case (mIn, mOut) of
+          (Just hin, Just hout) -> do
+            hSetBinaryMode hout True
+            banner <- toPrompt hout "the first prompt"
+            replies <- forM steps \case
+              OnDisk change -> Nothing <$ change
+              Send line -> do
+                BS.hPut hin (TE.encodeUtf8 (T.pack (line <> "\n")))
+                hFlush hin
+                Just <$> toPrompt hout line
+            BS.hPut hin ":quit\n" >> hClose hin
+            _ <- waitForProcess ph
+            pure (banner, [ r | Just r <- replies ])
+          _ -> fail "replSession: no pipes to the REPL"
+  where
+    prompt = "jl4> "
+    toPrompt hout what = do
+      got <- timeout (120 * 1000000) (readTo hout BS.empty)
+      case got of
+        Just (Right out) ->
+          pure (T.strip (T.filter (/= '\r') (TE.decodeUtf8Lenient (BS.take (BS.length out - BS.length prompt) out))))
+        Just (Left out) -> fail ("the REPL ended before the prompt after " <> what <> "; it printed: " <> show out)
+        Nothing -> fail ("no prompt within two minutes after " <> what)
+    readTo h acc
+      | prompt `BS.isSuffixOf` acc = pure (Right acc)
+      | otherwise = do
+          chunk <- BS.hGetSome h 4096
+          if BS.null chunk then pure (Left acc) else readTo h (acc <> chunk)
+
+-- | Whether @reply@ is the REPL's word that the file @name@ is not there,
+-- after @prefix@. The REPL names the file by an absolute path made from the
+-- folder it runs in, which can be spelled otherwise than the test's own name
+-- for it (on macOS a temporary folder under @/var@ is @/private/var@ to the
+-- REPL), so only the end of the path is compared.
+saysNoFile :: T.Text -> String -> T.Text -> Bool
+saysNoFile prefix name reply =
+  (prefix <> "there is no file ") `T.isPrefixOf` reply && T.pack name `T.isSuffixOf` reply
+
+-- | A stand-in for jl4-service, for `l4 deploy`: a new deployment's lookup is
+-- a 404, an upload is accepted as a job that is applied at once, and the
+-- deployment is then ready. With @reportsRefused@ it names `apply twice` as
+-- refused, as jl4-service does; without, it names nothing, as a service built
+-- before it left such an export out does. With @nameServed@, the refused
+-- entry says its name is still served by an @export whose name matches it.
+-- The action gets the port and the number of uploads so far.
+withFakeService :: Bool -> Bool -> (Int -> IORef Int -> IO a) -> IO a
+withFakeService reportsRefused nameServed act = do
+  uploads <- newIORef (0 :: Int)
+  let reply code v = Wai.responseLBS code [(HTTP.hContentType, "application/json")] (Aeson.encode v)
+      refused =
+        [ Aeson.object $
+            [ "name" Aeson..= ("apply twice" :: T.Text)
+            , "file" Aeson..= ("deploy-export-refused.l4" :: T.Text)
+            , "reasons" Aeson..= ["`apply twice` cannot be deployed, because its input `f` is a function." :: T.Text]
+            ]
+            <> [ "nameServed" Aeson..= True | nameServed ]
+        | reportsRefused ]
+      ready name = Aeson.object
+        [ "id" Aeson..= name
+        , "status" Aeson..= ("ready" :: T.Text)
+        , "metadata" Aeson..= Aeson.object
+            ( [ "functions" Aeson..= [Aeson.object ["name" Aeson..= ("double" :: T.Text)]]
+              , "version" Aeson..= ("v" :: T.Text)
+              , "createdAt" Aeson..= ("2026-11-24T00:00:00Z" :: T.Text)
+              ]
+              <> [ "refusedExports" Aeson..= refused | reportsRefused ] )
+        ]
+      app req respond = case (Wai.requestMethod req, Wai.pathInfo req) of
+        ("POST", ["deployments"]) -> do
+          _ <- Wai.strictRequestBody req
+          atomicModifyIORef' uploads (\n -> (n + 1, ()))
+          respond (reply HTTP.status202 (Aeson.object ["status" Aeson..= ("compiling" :: T.Text), "updateId" Aeson..= ("job1" :: T.Text)]))
+        ("GET", ["deployments", _, "updates", job]) ->
+          respond (reply HTTP.status200 (Aeson.object ["updateId" Aeson..= job, "status" Aeson..= ("applied" :: T.Text)]))
+        ("GET", ["deployments", name]) -> do
+          n <- readIORef uploads
+          if n == 0
+            then respond (Wai.responseLBS HTTP.status404 [] "")
+            else respond (reply HTTP.status200 (ready name))
+        _ -> respond (Wai.responseLBS HTTP.status404 [] "")
+  testWithApplication (pure app) \port -> act port uploads

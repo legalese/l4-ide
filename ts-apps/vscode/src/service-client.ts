@@ -1,3 +1,4 @@
+import type { DefaultChangeNotice } from 'jl4-client-rpc'
 import type { AuthManager } from './auth.js'
 import { LEGALESE_CLOUD_DOMAIN } from './auth.js'
 import { canonicalToApiHostPath } from './api-host-path.js'
@@ -17,6 +18,9 @@ export interface UpdateStatusResponse {
   deploymentId: string
   status: 'compiling' | 'applied' | 'rejected'
   error?: string
+  /** Inputs whose default this update changed (non-blocking; absent
+   *  from a service that predates the report). */
+  notices?: DefaultChangeNotice[]
 }
 
 export interface ServiceHealth {
@@ -37,7 +41,7 @@ async function throwWithBody(resp: Response, context: string): Promise<never> {
 }
 
 /**
- * REST client for jl4-service behind the auth proxy.
+ * REST client for jl4-service.
  *
  * All requests use the AuthManager for credentials and service URL resolution.
  * Dataplane callers pass canonical jl4-service paths (`/deployments/...`);
@@ -61,7 +65,7 @@ export class ServiceClient {
       : path
     const url = `${apiBase.replace(/\/$/, '')}${effectivePath}`
 
-    const headers = await this.auth.getAuthHeaders()
+    const headers = await this.auth.getAuthHeaders(url)
     return fetch(url, {
       ...init,
       headers: {
@@ -240,7 +244,7 @@ export class ServiceClient {
 
   /**
    * Health check. Targets the org subdomain (or self-hosted URL) directly —
-   * `/health` is an ALB-level probe with no `/{slug}` prefix, so it never
+   * `/health` is a host-level probe with no `/{slug}` prefix, so it never
    * routes through `api.legalese.cloud`.
    */
   async getHealth(): Promise<ServiceHealth> {
@@ -250,10 +254,9 @@ export class ServiceClient {
         'No service URL configured. Set jl4.serviceUrl in settings.'
       )
     }
-    const headers = await this.auth.getAuthHeaders()
-    const resp = await fetch(`${serviceUrl.replace(/\/$/, '')}/health`, {
-      headers,
-    })
+    const url = `${serviceUrl.replace(/\/$/, '')}/health`
+    const headers = await this.auth.getAuthHeaders(url)
+    const resp = await fetch(url, { headers })
     if (!resp.ok) await throwWithBody(resp, 'GET /health')
     return (await resp.json()) as ServiceHealth
   }
@@ -276,10 +279,10 @@ export class ServiceClient {
     if (!slug) {
       throw new Error('Plugin install requires a Legalese Cloud session.')
     }
-    const headers = await this.auth.getAuthHeaders()
     const url = `https://mcp.${LEGALESE_CLOUD_DOMAIN}/${slug}/${encodeURIComponent(
       deploymentId
     )}/.plugin`
+    const headers = await this.auth.getAuthHeaders(url)
     const resp = await fetch(url, { headers })
     if (!resp.ok) await throwWithBody(resp, `GET ${url}`)
     const ab = await resp.arrayBuffer()

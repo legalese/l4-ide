@@ -1,0 +1,50 @@
+-- Where the let of a shared local lands, when the local is first used in a
+-- tricky scope: inside a nested LET, inside a CONSIDER arm, in a record that is
+-- compared, in a rule called twice with different arguments, as a CONSIDER
+-- subject, and in both arms of an IF. Each assertion has the verdict its comment
+-- says, and the evaluator, asked at a model or at sample points, agrees.
+-- Each assertion starts with a test of x that always holds, so that unstable's
+-- evaluator cannot decide it by itself: it is then an obligation.
+DECLARE P HAS
+    a IS A NUMBER
+    b IS A NUMBER
+
+DECLARE Shape IS ONE OF
+    Circle HAS r IS A NUMBER
+    Square HAS s IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`via local` n MEANS d PLUS d
+  WHERE
+    d MEANS n TIMES 2
+
+-- a rule with a local, called twice with different arguments
+GIVEN k IS A NUMBER
+GIVETH A NUMBER
+`twice called` k MEANS `via local` k PLUS `via local` (k PLUS 1)
+
+§ `tricky`
+    GIVEN x IS A NUMBER
+          sh IS A Shape
+
+-- 1 proved: an outer local first used inside an inner LET
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (LET o IS x PLUS 1 IN (LET i IS o TIMES 2 IN i EQUALS 2 TIMES o))
+-- 2 proved: a WHERE local that reads a pattern variable, inside a CONSIDER arm
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND CONSIDER sh
+        WHEN Circle rr THEN (LET q IS rr TIMES 2 IN q EQUALS rr PLUS rr)
+        WHEN Square ss THEN TRUE
+-- 3 refuted: the second field of a local record is compared and raises
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (LET p IS P x (1 DIVIDED BY 0) IN NOT (p EQUALS P x 0))
+-- 4 proved: the first fields differ, so the raising second field of the local is never compared
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (LET p IS P x (1 DIVIDED BY 0) IN NOT (p EQUALS P (x PLUS 1) 0))
+-- 5 proved: a rule with a local, called twice: 2*2k + 2*2(k+1) = 8k + 4
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `twice called` x EQUALS 8 TIMES x PLUS 4
+-- 6 refuted: same, with a wrong constant
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `twice called` x EQUALS 8 TIMES x PLUS 5
+-- 7 refuted (raises at x = 0): a local used as a divisor in one arm of a CONSIDER subject bound to a variable that the body reads
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (LET q IS 1 DIVIDED BY x IN CONSIDER q WHEN y THEN y EQUALS y)
+-- 8 proved: the same subject bound and not read
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (LET q IS 1 DIVIDED BY x IN CONSIDER q WHEN y THEN TRUE)
+-- 9 proved: a local used in both arms of an IF on the local itself
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (LET m IS x MINUS 3 IN IF m GREATER THAN 0 THEN m GREATER THAN 0 ELSE m AT MOST 0)

@@ -23,7 +23,7 @@
 // "PR'ed vs committed vs in-flight vs backlogged" and said "a bunch of things
 // were blocked on me". WAITING ON A HUMAN reads etc/status-board-decisions.json
 // -- a queue, not a record: every entry points at the document that owns the
-// decision (CLAUDE.md §4) by file + anchor string, and the anchor is re-read
+// decision (AGENTS.md §4) by file + anchor string, and the anchor is re-read
 // here at generation time so an entry is flagged STALE the moment the sentence
 // it cites is gone. An entry with a `verify` command retires itself when the
 // tree shows the thing done. COMMITTED, NOT PR'D is computed from git: remote
@@ -330,7 +330,7 @@ function idHeading(file, ref, id) {
   const deepest = Math.max(...ruled.map((h) => h.depth));
   return ruled.find((h) => h.depth === deepest);
 }
-// A document named in prose: "CLAUDE.md", "EVERY-EACH", "IMPLICIT-PROPS-DESIGN".
+// A document named in prose: "AGENTS.md", "EVERY-EACH", "IMPLICIT-PROPS-DESIGN".
 function docByName(name, ctxFile, ref) {
   const tree = treeOf(gitRef(ref));
   if (/\.md$/i.test(name)) {
@@ -424,10 +424,9 @@ function linkify(s, ctx = {}) {
       );
     if (g.secN !== undefined) {
       const before = t.slice(Math.max(0, off - 48), off);
-      const named =
-        /([A-Z][A-Z0-9-]{2,}(?:\.md)?|CLAUDE\.md)(?:['’]s)?\s?$/.exec(
-          before,
-        )?.[1];
+      const named = /([A-Z][A-Z0-9-]{2,}(?:\.md)?)(?:['’]s)?\s?$/.exec(
+        before,
+      )?.[1];
       const doc = named ? docByName(named, file, ref) : file;
       if (!doc || !treeOf(gitRef(ref)).has(doc)) return miss("section", m);
       const hit = sectionHeading(doc, ref, g.secN);
@@ -744,7 +743,7 @@ a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:2px}
 <div class="sub">generated ${esc(d.generatedAt)} · unstable ${esc(d.unstableHead)} · main ${esc(d.mainHead)} · regenerate with <b>node etc/status-board.mjs</b></div>
 
 <h2>Waiting on a human<span class="n">${live.length} live · ${quick.length} answerable in minutes · ${d.decisions.length - live.length} deferred or resolved</span></h2>
-<p class="lede">The queue, in the order to take it. Every reference on a card is a link, checked when the page was generated: a PR opens the PR (hover for its title), a § opens the heading in the owning document, a ruling id opens the heading that rules it, a path opens the file on unstable. What stays plain text could not be verified. Each entry names the document that owns the decision; the anchor it cites was re-read when this page was generated${stale.length ? ` — <b>${stale.length} could not be found and are marked STALE</b>` : ", and every one was found"}. A ruling entered on a card below is the <b>intake</b>: the GM reads it back and records it in the owning document in the same change (${linkify("CLAUDE.md §4", { id: "lede", file: "CLAUDE.md" })}). Until that lands, the document — not this page — is the record.</p>
+<p class="lede">The queue, in the order to take it. Every reference on a card is a link, checked when the page was generated: a PR opens the PR (hover for its title), a § opens the heading in the owning document, a ruling id opens the heading that rules it, a path opens the file on unstable. What stays plain text could not be verified. Each entry names the document that owns the decision; the anchor it cites was re-read when this page was generated${stale.length ? ` — <b>${stale.length} could not be found and are marked STALE</b>` : ", and every one was found"}. A ruling entered on a card below is the <b>intake</b>: the GM reads it back and records it in the owning document in the same change (${linkify("AGENTS.md §4", { id: "lede", file: "AGENTS.md" })}). Until that lands, the document — not this page — is the record.</p>
 ${[...live.filter((e) => e.quick), ...live.filter((e) => !e.quick), ...d.decisions.filter((e) => e.deferred || e.resolved)].map(decRow).join("")}
 
 <h2>Committed, not PR'd<span class="n">${d.committed.length} branches · pushed, ahead of unstable, no PR, touched in 45 days</span></h2>

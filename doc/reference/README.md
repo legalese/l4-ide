@@ -2,12 +2,13 @@
 
 The reference describes exactly what each part of L4 is and does. To learn the language step by step, take a [course](../courses/README.md); to get a particular job done, see the [tutorials](../tutorials/README.md).
 
-| Go to                              | If you want to…                                                   |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| [Glossary](GLOSSARY.md)            | Look up a single keyword or symbol                                |
-| [Cheat sheet](cheat-sheet.md)      | Find the L4 version of code you know                              |
-| [Error messages](errors/README.md) | Understand an error or warning                                    |
-| [Library](#library)                | Find a function for dates, money or lists (further down the page) |
+| Go to                                 | If you want to…                                                        |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| [Glossary](GLOSSARY.md)               | Look up a single keyword or symbol                                     |
+| [Cheat sheet](cheat-sheet.md)         | Find the L4 version of code you know                                   |
+| [Error messages](errors/README.md)    | Understand an error or warning                                         |
+| [Override phrases](lint/overrides.md) | Check that "subject to" and "notwithstanding" are kept by the encoding |
+| [Library](#library)                   | Find a function for dates, money or lists (further down the page)      |
 
 ## Language
 
@@ -47,7 +48,7 @@ Choose between cases.
 | [IF](control-flow/IF.md)             | A choice between two values; several conditions                  |
 | [BRANCH](control-flow/BRANCH.md)     | Several conditions checked in order, with an OTHERWISE           |
 | [CONSIDER](control-flow/CONSIDER.md) | Choosing by the shape of a value; missing and redundant branches |
-| [REFUSE](control-flow/REFUSE.md)     | Decline to answer, and say why                                   |
+| [REFUSE](control-flow/REFUSE.md)     | Declining to answer, with a reason; testing a refusal            |
 
 ### [Operators](operators/README.md)
 
@@ -70,7 +71,7 @@ Obligations, permissions and prohibitions: who must, may or must not do what, by
 | [Deadlines and consequences](regulative/consequences.md) | WITHIN, BEFORE, HENCE and LEST, FULFILLED and BREACH, PROVIDED, what a name in an action means (EXACTLY is deprecated), RAND and ROR |
 | [BECAUSE](regulative/BECAUSE.md)                         | The reason given for a breach                                                                                                        |
 | [DEONTIC](regulative/DEONTIC.md)                         | The type of a regulative rule, and how a rule is evaluated                                                                           |
-| [EVENT](regulative/EVENT.md)                             | What a party did and when; WAIT UNTIL                                                                                                |
+| [EVENT](regulative/EVENT.md)                             | What a party did and when; WAITUNTIL                                                                                                 |
 | [AFTER](regulative/AFTER.md)                             | When the window opens: the opening edge, after WITHIN's closing edge                                                                 |
 | [EVERY](regulative/EVERY.md)                             | An obligation on every member of a group at once                                                                                     |
 | [What is owed now: `l4 lts`](regulative/lts-list.md)     | Given what has happened, what is owed, what would discharge it                                                                       |
@@ -82,13 +83,13 @@ How an L4 file is written, on one page:
 
 - **Text and layout:** [layout](syntax/README.md#layout), [comments](syntax/README.md#comments), [identifiers](syntax/README.md#identifiers), [literals](syntax/README.md#literals)
 - **Files:** [IMPORT](syntax/README.md#import), [§ sections](syntax/README.md#sections), [sections in full](syntax/sections.md), [the section `GIVEN`](syntax/section-given.md), [field opening](syntax/field-opening.md)
-- **Annotations:** [`@desc`, `@nlg`, `@ref`, `@export`](syntax/README.md#annotations)
+- **Annotations:** [`@desc`, `@ref`, `@export`](syntax/README.md#annotations), [`@nlg`](syntax/nlg.md)
 - **Directives:** [`#EVAL`, `#CHECK`, `#ASSERT`, `#TRACE`](syntax/README.md#directives)
 - **Legal phrasing:** [genitive 's](syntax/README.md#genitive), [OF](syntax/README.md#of), [ditto ^](syntax/README.md#ditto), [AND and OR over several lines](syntax/README.md#asyndetic-and-and-or)
 
 ### [Query planning](query-planning/README.md)
 
-Turn a Boolean decision into an interactive question-and-answer wizard: which question to ask next, and when the outcome is already settled. The [ROBDD page](query-planning/robdd.md) describes the canonical Boolean form the planner is built on.
+Turn a Boolean decision into an interactive question-and-answer session: which question to ask next, and when the outcome is already settled.
 
 ## Library
 

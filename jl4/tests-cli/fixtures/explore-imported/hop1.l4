@@ -1,0 +1,42 @@
+-- explore-kept-answers/positional.l4 with the constant `taken now` itself in
+-- an imported file (taken.l4), one import away. l4 explore keys a state on
+-- its kept answer, and each path forces its own: 5 states, as positional.l4
+-- explores to. The #TRACE is the skip path alone, and l4 run passes its buy
+-- over, as the explored graph does. (Review of smucclaw/l4-ide#1107: on
+-- unstable the two states after `go` merged into one, from which the buy was
+-- taken: 4 states, measured 2026-11-29 on unstable-20261126-1be4053. That
+-- each path forces its own copy of the constant is the evaluator's, since
+-- smucclaw/l4-ide#1116, which copies the imports' heap for each directive;
+-- what a run did before that was not measured here. With a second #TRACE that
+-- goes the other way, `go peek`, before it or after it, each of the two gets
+-- the result it has alone, on this branch and on unstable-20261126-1be4053,
+-- measured 2026-11-30.)
+
+IMPORT prelude
+IMPORT taken
+
+DECLARE Actor IS ONE OF Bob
+DECLARE Mode IS ONE OF peek, skip
+DECLARE Act IS ONE OF
+    go HAS mode IS A Mode
+    buy
+
+GIVETH A DEONTIC Actor Act
+`shop` MEANS
+    PARTY Bob
+    MAY buy PROVIDED NOT `taken now`
+    WITHIN 10
+    HENCE COMMIT `taken` IS TRUE HENCE `shop`
+    LEST FULFILLED
+
+GIVETH A DEONTIC Actor Act
+`start` MEANS
+    PARTY Bob
+    MAY go m
+    WITHIN 10
+    HENCE COMMIT `taken` IS (IF m EQUALS peek THEN NOT `taken now` ELSE TRUE) HENCE `shop`
+    LEST FULFILLED
+
+#TRACE `start` AT 0 WITH
+    PARTY Bob DOES go skip AT 1
+    PARTY Bob DOES buy AT 2

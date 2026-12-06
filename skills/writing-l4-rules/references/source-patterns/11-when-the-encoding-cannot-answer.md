@@ -179,7 +179,7 @@ compute with, and a draft that silently prices a blank at zero is worse than one
 
 > `s 7 rule 3 — "Subject to the rights of the surviving spouse, if any, the estate (both as to the undistributed portion and the reversionary interest) of an intestate who leaves issue shall be distributed by equal portions per stirpes"`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/intestate-succession-act.l4:1126`
+> — `jl4/examples/canon/sg/succession/cleanroom/intestate-succession-act.l4:1127`
 
 **It is doing** the drafter's own hedge that a thing may not exist, together with an instruction on
 what follows when it does not. The absence is a fact about the case, as solid as any number.
@@ -195,7 +195,7 @@ DECLARE Estate HAS
 @ref Intestate Succession Act 1967 s 7 rule 3
 GIVEN e IS AN Estate
 GIVETH A NUMBER
-`the portion distributable among the issue of` e MEANS
+`the portion distributable among the issue of` MEANS
     e's `the net value of the estate`
     MINUS
     CONSIDER e's `the share of the surviving spouse`
@@ -276,10 +276,13 @@ binary, exit 0.
   In source these are ordinary application — `` `the levy is` 200 ``, `LEFT p`, `RIGHT x`. The word
   `OF` belongs to the printer. Copying output back into a file is the one way to get this wrong.
 
-**Not** `REFUSE`. The standard library agrees, deliberately: `YMD 2023 2 29` — no such leap day —
-evaluates to the distinguished term `` `YMD refused an out-of-range month or day` ``, and **despite
-the word in its name that is not a `REFUSE`**. Out-of-range date components were left as invalid
-input on purpose. Do not tidy them into refusals.
+**Not** `REFUSE`, in your own rules. The standard library's `YMD` is the exception, and a stopgap:
+`YMD 2023 2 29` — no such leap day — is a `REFUSE` with the reason
+`YMD refused an out-of-range month or day` (measured 2026-11-28 on the dev build, which prints
+`The model refuses to answer:` and then that reason). The comment above its definition in
+`jl4-core/libraries/daydate.l4` says the designed shape is a change to the constructor's return type,
+which would make it an `EITHER` like the one above. Do not copy the stopgap into a rule of your own:
+an input the rule rules out returns `LEFT`, so the caller can fix it.
 
 **Not** a silent clamp. `Date 1 (3 MINUS 6) 2025` clamps to January 2025 rather than rolling back to
 September 2024; `YMD` is the bounds-checked constructor and is what new code should use for literals.
@@ -384,7 +387,7 @@ GIVETH A NUMBER
 
 GIVEN y IS A NUMBER
 GIVETH A NUMBER
-`offering maximum in a 12-month period, in year` y MEANS
+`offering maximum in a 12-month period, in year` MEANS
     BRANCH IF y AT LEAST 2021 THEN 5000000
            IF y AT LEAST 2016 THEN 1000000
            OTHERWISE `no Regulation Crowdfunding figure exists before commencement on 2016-05-16`
@@ -695,12 +698,13 @@ the delegating rule's `GIVEN`-parameterised twin and not on the section `GIVEN`;
 
 **Not, yet, in a module whose deliverable is a Catala export.** `l4 export catala` refuses a section
 `GIVEN` read by anything other than the exported decision itself, so the delegating twin does not
-rescue you there unless every delegating rule is `@export`. The parser elaborates a section `GIVEN`
-into a 0-ary `ASSUME` at the head of its section (`jl4-core/src/L4/Names.hs:61-65`), and the
-backends lower the module the author wrote rather than the discharged one — so the Catala lowerer
+rescue you there unless every delegating rule is `@export`. Desugaring elaborates a section `GIVEN`
+into a 0-ary `ASSUME` at the head of its section (`jl4-core/src/L4/Desugar.hs:958-964`), and the
+backends lower the checked module rather than the discharged one — so the Catala lowerer
 meets an `ASSUME` and refuses it wherever `cxAssumeOK` is false, which is everywhere but the
-exported decision's own lowering (`jl4-core/src/L4/Catala/Lower.hs:1677-1683`, set true only at
-`:1088`; `:1689-1691` refuses a call into such a scope). Line references on `unstable` `30bbc026`.
+exported decision's own lowering (`jl4-core/src/L4/Catala/Lower.hs:2118-2121`, set true only at
+`:1505`; `:2130-2133` refuses a call into such a scope from anywhere but another exported
+decision's scope). Line references on `unstable` `2dfaca0`.
 The refusal reads:
 
 ```
@@ -775,7 +779,7 @@ DECLARE Renewal HAS
 -- 7.4 Failing agreement, the renewal fee is the fee for the preceding year.
 GIVEN r IS A Renewal
 GIVETH A NUMBER
-`clause 7.4 — the renewal fee` r MEANS
+`clause 7.4 — the renewal fee` MEANS
     CONSIDER r's `the sum agreed by the parties`
     WHEN JUST s  THEN s
     WHEN NOTHING THEN `the fee for the preceding year`

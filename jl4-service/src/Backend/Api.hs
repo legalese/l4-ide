@@ -31,6 +31,7 @@ import GHC.Generics (Generic)
 import Optics.Cons
 import Servant.API
 import Data.OpenApi (ToSchema)
+import L4.EvaluateLazy.Machine (jsonForMessage)
 
 type FunctionName = Text
 
@@ -144,8 +145,6 @@ instance FromJSON Presumption where
 data FnArguments = FnArguments
   { fnEvalBackend :: Maybe EvalBackend
   , fnArguments :: Map Text (Maybe FnLiteral)
-  , startTime :: Maybe Scientific.Scientific
-  , events :: Maybe [TraceEvent]
   , presumption :: Maybe Presumption
     -- ^ absent means @"soft"@
   }
@@ -155,8 +154,6 @@ instance ToJSON FnArguments where
   toJSON fa = Aeson.object $
     [ "arguments" .= fa.fnArguments ]
     <> maybe [] (\b -> ["evalBackend" .= b]) fa.fnEvalBackend
-    <> maybe [] (\t -> ["startTime" .= t]) fa.startTime
-    <> maybe [] (\e -> ["events" .= e]) fa.events
     <> maybe [] (\p -> ["presumption" .= p]) fa.presumption
 
 instance FromJSON FnArguments where
@@ -164,19 +161,7 @@ instance FromJSON FnArguments where
     FnArguments
       <$> (o .:? "evalBackend"  <|> o .:? "fnEvalBackend")
       <*> o .: "arguments"
-      <*> o .:? "startTime"
-      <*> o .:? "events"
       <*> o .:? "presumption"
-
--- | A single event for deontic trace evaluation.
--- Maps to the L4 EVENT constructor: EVENT party action timestamp
-data TraceEvent = TraceEvent
-  { party  :: !FnLiteral    -- ^ The party performing the action (matches function's Party type)
-  , action :: !FnLiteral    -- ^ The action performed (matches function's Action type)
-  , at     :: !Scientific.Scientific  -- ^ Timestamp when this event occurred
-  }
-  deriving stock (Show, Read, Ord, Eq, Generic)
-  deriving anyclass (FromJSON, ToJSON)
 
 newtype RunFunction = RunFunction
   { -- | Run a function with parameters
@@ -227,11 +212,15 @@ data ResponseWithReason = ResponseWithReason
   , reasoning :: Reasoning
   , graphviz :: Maybe GraphVizResponse
   , presumed :: [Text]
-  -- ^ The arguments the request left out whose TYPICALLY default the answer
-  -- rests on: each took its default and the evaluation read it (T6 of
-  -- specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md). An argument's name, or the
-  -- path to a record field inside one (@config.timeout@). Always present, and
-  -- empty when the answer rests on no default.
+  -- ^ The defaults the answer rests on (T6 of
+  -- specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md). Most entries are arguments
+  -- the request left out whose TYPICALLY default the evaluation read: an
+  -- argument's name, or the path to a record field inside one
+  -- (@config.timeout@). A default the rules themselves took is listed too,
+  -- written @WITH rule: input@, and one from a decode the rules made as
+  -- @JSONDECODE T: path@, in either presumption mode, so an entry with such a
+  -- prefix is not an input of the request. Always present, and empty when the
+  -- answer rests on no default.
   }
   deriving (Show, Read, Ord, Eq, Generic)
   deriving anyclass (NFData)
@@ -283,10 +272,11 @@ isEmptyReasoning r =
 emptyTree :: Reasoning
 emptyTree = emptyReasoning
 
--- | An 'EvaluatorError' is some form of panic thrown by an evaluator.
--- The execution of a function had to be interrupted for /some/ reason.
--- Such an exception is unrecoverable.
--- The error message may contain hints of what might have gone wrong.
+-- | Why an evaluation came back with no answer. Most constructors are some
+-- form of panic: the execution of a function had to be interrupted for
+-- /some/ reason, and the message may hint at what went wrong.
+-- 'EvaluatorRefused' is not a panic: the model declined to answer, with the
+-- reason its author wrote.
 data EvaluatorError
   = InterpreterError !Text
   | EvaluatorRefused !Text ![Text]
@@ -295,8 +285,10 @@ data EvaluatorError
     -- server fault, and a refusal is a designed answer of the model.
     --
     -- The list is the refusal's @presumed@ (T6: "every service response"):
-    -- a refusal that rests on a default is one that supplying the input might
-    -- turn into an answer, so the caller must be able to see it.
+    -- a refusal that rests on a default says which, so the caller can see it.
+    -- For an entry that names an input of the request, supplying that input
+    -- might turn the refusal into an answer. A @WITH rule: input@ entry is a
+    -- default the rules took at their own call, which no request can supply.
   | EvaluatorLimited !LimitHit !Text
     -- ^ The evaluation was stopped by one of the service's limits before it
     -- finished, with the message the batch endpoint reports. Not an
@@ -368,7 +360,7 @@ prettyEvaluatorError = \case
   UnknownArguments args ->
     "Unknown argument(s): " <> Text.intercalate ", " args
   CannotHandleParameterType lit ->
-    "Cannot handle parameter type: " <> Text.pack (show lit)
+    "Cannot handle parameter type: " <> jsonForMessage (toJSON lit)
   CannotHandleUnknownVars ->
     "Cannot handle unknown variables in input"
 

@@ -85,12 +85,110 @@ By default DMN's population filter omits decisions that are only test scaffoldin
 directive arguments with no real callers. Emitting a fixture as a `<decision>` would misdescribe
 the rule set, so you must ask for it with `--include-tests`.
 
+The filter also leaves out a regulative rule that no decision calls, which belongs to the BPMN export, and a rule that evaluates under its own rule date (`EVAL UNDER RULES EFFECTIVE AT`), which a DMN model cannot express.
+When it leaves out every decision in the file, `l4 export dmn` exits 1 and lists what it left out under each reason:
+
+```
+No decisions to export: every decision in this module was left out of the DMN model.
+  - `sample prices`, `price with tax`: left out as test scaffolding, because each is used only by directives such as #EVAL and #ASSERT, or by other test scaffolding. Pass --include-tests to export them.
+```
+
+`--include-tests` is offered only for the scaffolding; it does not bring back the other kinds.
+A rule with the same name as a computed field of a record (a field with a `MEANS` in a `DECLARE`) is left out too, because the checker takes it for that field, a known defect ([smucclaw/l4-ide#1038](https://github.com/smucclaw/l4-ide/issues/1038)); the list names it, and giving the rule a name of its own brings it back.
+Beside other decisions such a rule is left out with no note, so do not give a rule a computed field's name.
+A file with no `DECIDE` or `MEANS` at all gets a one-line refusal saying so.
+
+**Types.** Each record (`DECLARE … HAS`) and each `IS ONE OF` becomes a DMN `<itemDefinition>`.
+L4 lets you use a type before you declare it, but KIE does not load a model in which a record's field points at an `IS ONE OF` written further down the file (it reports `TYPE_DEF_NOT_FOUND`), so the export writes every type before the types that use it, and keeps your order everywhere else.
+A record that refers to itself, or two records that refer to each other, is written in your order: KIE 8.44 and Camunda 8.7.6 both load and run such a model, measured on `jl4/examples/dmn/itemdef-order.l4`.
+No other engine has been checked.
+
+**Names.** Each element's `name`, the one FEEL uses and the one an engine's input keys must match, is written in ASCII letters, digits and underscores: every other character, a space or an accented letter alike, becomes an underscore, and a run of them becomes one, dropped at either end, with one put in front of a name that starts with a digit; so `two words` is `two_words` and `Größe` is `Gr_e`.
+An element whose `name` had to change keeps your L4 name in its `label`; one whose L4 name needed no change, such as `plain`, has no `label`.
+A name that is a FEEL keyword, such as `in` or `for`, the name of a FEEL type or built-in function, such as `date` or `list`, or the name of a FEEL function the export calls (`floor`, `ceiling`, `decimal`, `sum`, `count`, `min`, `max`, `concatenate`, `modulo`), gets an underscore at the end, so an input `GIVEN floor IS A NUMBER` is the input `floor_`, and a case must supply `floor_`.
+On an input, a decision or a record field, the report gives that rename a Lossy `D-RENAME` note, because a caller that uses the L4 name reaches nothing and must use `floor_`: for an input sent as `floor`, Camunda 8.7.6 answers null and KIE 8.44 skips each decision that needs it (`Required dependency 'floor_' not found`).
+A type so named is renamed the same way, with no note, because no caller sends a type's name.
+Two names that come out the same get a number on the second, `amount_2`, with the same note.
+A name changed only by the folding above, such as `two words`, gets no note, although a caller that sends `two words` reaches nothing in the same way (measured on both engines).
+The functions are reserved because FEEL looks a function's name up among the variables first: left as `floor`, the input hid the function, and KIE 8.44 failed each decision that called a function hidden this way (Camunda 8.7.6 did not), measured on `jl4/tests-cli/fixtures/export-shadowed-builtins.l4`.
+
+**Values from a file you import.** `l4 export dmn` writes one DMN file and no DMN `<import>`, so a decision can read only what is in that file.
+A constant defined in a module you `IMPORT` is copied into the model as a decision of its own when nothing can change its value: a `MEANS` with no `GIVEN` whose body uses only fixed values, L4's built-in operators, functions of the prelude and `daydate` libraries, and other such constants.
+Each copy carries an advisory `D-IMPORTED` note, because the model now holds the value rather than a link to it: if the imported file changes, export again.
+
+One thing is refused outright: a model that would name an `ASSUME` declared in a file you import.
+A model declares inputs only for names declared in the file you export, so there would be nothing behind that name.
+`l4 export dmn` and `dmn-md` write nothing and exit 1, naming the `ASSUME`, the file it is in, and the definitions whose own text in the model would name it, with the name each writes where it is an `AKA` or a full name.
+To fix it, make the value an input of your file under a new name, and read that name in its place: declare a section `GIVEN`, or give each rule that reads it a `GIVEN`.
+A computed field of a record takes no `GIVEN` of its own, so for one use the section `GIVEN` or a new stored field of the record.
+If the value is a fixed number, text or truth value, you can instead replace the `ASSUME` in the imported file with a `MEANS`, which the export then copies.
+For an `ASSUME` that takes arguments, make the result of the call an input in the same way and read that in place of the call, or write the calculation there.
+Defining the function with `DECIDE` or `MEANS` in your file under a new name also exports; but where the fidelity report then shows `D-PARAM-AS-INPUT` for it, the model ignores the arguments you pass and reads the function's `GIVEN`s as inputs.
+(An `ASSUME` that only a function or a constant of the imported file reads is not refused this way: the call or the constant is written as L4 text, as follows.
+Nor is one the model never names, such as one read only by a `WHERE` binding that nothing uses, even where another definition in your file has a name of its own spelled the same.)
+
+Everything else read from an imported module is written as L4 text with a Blocking note, which, as the next section says, costs the whole file on both engines (with one exception given there):
+
+- a constant that reads an `ASSUME`, `RULES EFFECTIVE DATE`, or an `IS ONE OF` value the imported module declares;
+- any constant from an imported file that has errors of its own or imports a file that has (`l4 check` on your file then reports `import/module-has-errors`), even a constant that reads nothing from the part with the error; the export still exits 0 on such a file, which is [smucclaw/l4-ide#1110](https://github.com/smucclaw/l4-ide/issues/1110);
+- any function of your own imported module, called or passed.
+
+The test for errors is the one `l4 run` makes: the imported file, and every file it imports, type-checks.
+It is not shown to agree with `l4 check` in every case, and it does not in one: an `IMPORT` that finds no file is refused by `l4 check` (`import/module-not-found`) and not by this test, so a constant from a file with such an import is still copied, with the value `l4 run` prints.
+
+A copied constant is lowered exactly as it would be in your own file, so one that has no FEEL form there has none here either: a `Date 2024 1 15` constant is written as L4 text with a Blocking note, in your file or in an imported one.
+It is checked the same way too: a copied constant whose `CONSIDER` misses a case, which L4's checker warns about in the imported file, gets the same Blocking `D-PARTIAL` note it would get in yours, and so does every decision that reads it.
+Before the fix for smucclaw/l4-ide#1102, a constant or `ASSUME` from an imported module, whether or not it could have been copied, was written as a FEEL name with nothing behind it and no note about it: KIE refused the file (`Unknown variable`) and Camunda answered null when the case supplied nothing under that name.
+A call to an imported function was already written as L4 text.
+Measured on KIE 8.44 and Camunda 8.7.6 with `jl4/tests-cli/fixtures/export-imported-constant.l4`.
+
 ## What doesn't survive
 
 Both emit a **fidelity report**, and reading it is not optional. `Blocking` notes here usually
 describe the target notation's limits rather than a defect in your file — DMN and BPMN are
 substantially less expressive than L4 — which is why `--fail-on` defaults to `none`. A clean exit
 means the export ran, not that everything made it across.
+
+**One kind of Blocking note costs more than the rest.** When a DMN expression has no FEEL form, the export writes the L4 text in its place and reports `D-LITERALEXPR` (or `D-NONFEELINPUT` in a table's input).
+FEEL cannot parse L4, so KIE 8.44 and Camunda 8.7.6 both refuse the whole file, not only that one decision: every other decision in it is lost too.
+The note says so.
+The one exception is raw L4 that happens to read as a FEEL name, such as a bare `TBD`: Camunda parses it and runs the rest, while KIE still refuses the file.
+For that decision Camunda answers whatever the caller supplies under that name: null when it supplies nothing, and the caller's own value when it supplies one, whether or not the model has an input of that name.
+Measured on Camunda 8.7.6, with KIE 8.44 refusing each file: with an input `TBD` given the value "oops", a decision that `MEANS TBD` answered "oops"; and on `jl4/tests-cli/fixtures/export-raw-l4-bare-name.l4`, which has no input `TBD`, a case sending `TBD` as "oops" got "oops" for the rule whose output is a bare `TBD`.
+`D-NONFEELOUTPUT`, raw L4 in a table's output entry or in a record's computed field, costs the whole file in the same way, with two exceptions, one each way:
+when the only raw L4 in the file reads as a FEEL name, such as a rule whose output is a bare `TBD`, Camunda parses the file and runs the rest, answering for that decision what the caller supplies under that name, as above, while KIE refuses the file (measured on `jl4/tests-cli/fixtures/export-raw-l4-bare-name.l4`).
+When the only raw L4 in the file is a table's last-resort (default) output, KIE loads the file and answers null for that decision as though it had succeeded, while Camunda refuses the file.
+Measured on `jl4/examples/dmn/rounding.l4` before its functions were lowered: eight such notes, and neither engine ran a single case.
+`--fail-on blocking` catches it before an engine does.
+
+**Rounding and the prelude's aggregates.** These lower to FEEL's own functions, each checked on both engines against `l4 run`:
+
+| L4                     | FEEL                        | why this form                                                       |
+| ---------------------- | --------------------------- | ------------------------------------------------------------------- |
+| `FLOOR x`, `CEILING x` | `floor(x)`, `ceiling(x)`    | agrees on negatives                                                 |
+| `ROUND x`              | `decimal(x, 0)`             | both round a half to the even neighbour: 2.5 gives 2, -2.5 gives -2 |
+| `sum xs`               | `sum(concatenate([0], xs))` | FEEL's `sum([])` is null; L4's `sum` of an empty list is 0          |
+| `count xs`             | `count(xs)`                 | both give 0 on an empty list                                        |
+| `min a b`, `max a b`   | `min(a, b)`, `max(a, b)`    | on plain numbers only                                               |
+
+They are recognised as the prelude's, so a `sum` or `min` you define yourself is not touched.
+That includes a file of your own called `prelude.l4` or `daydate.l4`: the export treats a module as the library only when it is the copy built into `l4`, or a file in the folder `JL4_LIBRARY_PATH` names whose text is that copy's, line endings aside, so a `prelude.l4` beside your file, which `l4` loads in place of the built-in one, has its calls written as L4 with a Blocking note, as a call into any other file you import is.
+Either way, the library must also type-check with the files it imports: the built-in `daydate` imports a `date-compat.l4` of yours when one is beside your file, and if that file breaks it (`l4 check` then reports that `daydate` has errors), `Date` and `YMD` are written as L4 too.
+The same goes for a library folder that differs from the copy built into your `l4` in any character, a comment included, though not in its line endings: if `JL4_LIBRARY_PATH` names a checkout's `jl4-core/libraries` whose files are not the ones your `l4` was built with, every call into a changed file, or into a library file that imports one, gets a Blocking note, so export with the `l4` built from that checkout, or leave `JL4_LIBRARY_PATH` unset.
+An `l4` built before your last edit to `jl4-core/libraries`, an installed one among them, was built from the old files; export with one built since the edit, or leave `JL4_LIBRARY_PATH` unset (see `jl4-core/libraries/README.md`).
+When the export does not take `prelude.l4` or `daydate.l4` for the library, the report names that file once, in an advisory `D-NOT-LIBRARY` note that says why; the Blocking notes are on the calls.
+It asks this of these two files only, because only their functions are written as FEEL by name, so no other library file gets a note: whether or not an edited `math.l4` is taken for the library, the model is the same.
+One known case passes this test that `l4 check` refuses: a library file whose own `IMPORT` finds no file at all is still taken for the library (with only `prelude.l4` and `daydate.l4` in the folder, `daydate`'s import of `date-compat` finds nothing, and `YMD` is still lowered, to the value `l4 run` prints), although `l4 check` refuses your file.
+Still written as L4, with a Blocking note, and so still fatal to the whole file on both engines: `SQRT` (undefined below zero), `TRUNC` (no single FEEL function), `minimum` and `maximum` (L4 gives no answer on an empty list, while FEEL's `min` and `max` of an empty list answer null on Camunda 8.7.6 and fail the decision on KIE 8.44), and `min` and `max` over `MAYBE NUMBER`, which skip a `NOTHING`.
+
+**The empty list.** `EMPTY` is written as FEEL's empty list, `[]`, so `count EMPTY` is `count([])` and `xs EQUALS EMPTY` is `xs = []`.
+In a decision table, a rule that tests a list against `EMPTY`, such as a `WHEN EMPTY` clause of a `CONSIDER` or a guard `IF xs EQUALS EMPTY`, gets a column of its own that holds the whole test, `xs = []` (or `list_ = []` for an input called `list`, the name of a FEEL type), with the entry `true`, because the simple tests a table cell holds have no form for a list: their values are numbers, strings, booleans and dates.
+Older versions of `l4` wrote `EMPTY` as the text `"EMPTY"`, which gave a wrong answer wherever it was read: no list equals `"EMPTY"`, so a test against it never held and an empty list fell to the wrong rule, and a decision that `MEANS EMPTY` answered the text.
+Measured on KIE 8.44 and Camunda 8.7.6 with `jl4/tests-cli/fixtures/export-empty-list-table.l4`: 2 of 4 answers right before the change, 4 of 4 after it, on each engine.
+
+**Numbers are not exact in DMN.** An L4 `NUMBER` is an exact fraction; a FEEL number keeps 34 significant digits.
+Usually the difference is far below anything a rule cares about, but a rounding function can turn it into a whole unit: `FLOOR (x DIVIDED BY 3 TIMES 3)` is 1 in L4 at x = 1, and 0 on both engines, because one third is stored as 0.333…3.
+The fidelity report does not flag this. If a rule rounds the result of a division, check the boundary cases on the engine you deploy to.
 
 The recurring case for BPMN is the unitless deadline: L4 permits a `WITHIN` with no unit, and BPMN
 timers require one. `--deadline-unit days` assumes days and records a note saying it did; `refuse`
@@ -104,6 +202,13 @@ so it draws no timer: the boundary event is a _conditional_ event carrying the t
 the report says so with a blocking `P-DEADLINE` that names the anchor. An anchored `WITHIN` beside
 an `AFTER` is not re-anchored by it, and the `P-WINDOW-OPENING` note on the task says which shape of
 closing edge it met (see [AFTER](../reference/regulative/AFTER.md#what-the-exports-do-with-it)).
+
+A deadline written as a [calendar period](../reference/regulative/periods.md) from the `periods` library carries its unit, so the unitless-deadline policy does not apply to it.
+A period of days or weeks becomes a timer of days (`WITHIN 2 days` is `P2D`, `WITHIN 3 weeks` is `P21D`, the singulars `WITHIN 1 day` and `WITHIN 1 week` are `P1D` and `P7D`, and ``WITHIN 3 `calendar days` `` is `P3D`), with an advisory `P-DEADLINE-PERIOD` note: L4 counts the period in whole calendar days, an act stamped with its last day's date being in time, while a timer runs from the moment its activity starts.
+A period of months or years gets no timer, and a blocking `P-DEADLINE-PERIOD` note: L4 counts it on the calendar, to the month's last day when the month is short, and no engine's timer has been measured against that rule.
+A period of days or weeks whose count is not a whole number written out gets no timer either, and nor does a period of no days (`WITHIN 0 days`), for which L4 counts an act stamped with that day's date as in time and a timer of zero would end at once; each gets a blocking `P-DEADLINE-PERIOD` note.
+Only a period written out at the deadline is read: a period given by name or as an input (`WITHIN p`, `WITHIN allowed WHERE allowed MEANS 3 weeks`) is treated as any other deadline the export cannot read.
+The export recognises the library's own words only from the library itself, judged as the DMN export judges it: the copy compiled into `l4`, or a file in the `JL4_LIBRARY_PATH` folder whose text is that copy's and whose imports are library files too, and in either case only when it type-checks with the modules it imports. Another module's function of the same name is treated as any other deadline the export cannot read; a word from a `periods.l4` that is not the library gets no timer and a blocking `P-DEADLINE-PERIOD` note that names the file.
 
 A rule written for a group — [`EVERY`](../reference/regulative/EVERY.md) — is drawn as a
 **multi-instance** activity: one run per member of the group, all live at once, which most modelers
@@ -321,6 +426,59 @@ correctly, because terminating is a legitimate way to finish. The defect it was 
 unnoticed for four days and was found by a reader, not by the gate. A number reported in a severity
 class nobody triages is not a check.
 
+## `TYPICALLY`: neither carries a default, and both say so
+
+[`TYPICALLY`](../reference/types/TYPICALLY.md) gives a name a default, the value to use when nothing
+supplies one. Neither notation has anywhere to put it, so each reports every default it could not
+carry, at lossy severity, instead of dropping it without a word.
+
+**DMN** (`D-TYPICALLY`, also in the `dmn-md` report). A DMN `inputData`, a business knowledge model
+parameter and a record's `itemComponent` have no default. What an evaluation that leaves one out gets
+is up to the engine. For a top-level input the two the export is checked against disagree: **Camunda 8
+reads `null`, and KIE reports a model error and skips every decision that needed it.** For a component
+of a record they agree, in the quieter direction: **both read `null`, and neither says a word**. A
+decision that multiplies the missing component answers `null`, and KIE reports that decision as
+succeeded (measured on the `defaults.l4` exhibit with the record's `timeout` left out, Camunda 8.7.6 and
+KIE 8.44.0.Final). Neither reads the default. Worse,
+a decision table over a missing input does not fail on Camunda: `null` matches no condition, so the
+table falls through to its `OTHERWISE` row, and answers confidently with a number the source never
+gave (measured on the `defaults.l4` exhibit: with `income` left out, Camunda answers band 1, where the
+default `TYPICALLY 50000` gives band 2). The export does not rewrite every read as
+`if x = null then d else x`, which would change what each decision says, and for a top-level input would not help KIE at all (it skips the decision before any expression runs).
+It reports one note per default: a rule's own `GIVEN`, a section `GIVEN`, an `ASSUME`, and every record
+field of every `DECLARE` (the model carries all of them whether a decision reads them or not), and the
+field of a sum type's constructor. For a sum type with more than one constructor DMN keeps the
+constructors' names and not their payload (`D-SUMTYPE`, blocking), so the field and its default are both
+gone, and the note says so. A default
+written in a file the module imports is reported too, when an emitted decision reads a field of an
+imported record, and the note says which module it is in. An imported `ASSUME` never gets that far: a
+model that would name one is refused, whether or not it has a default (see "Values from a file you
+import" above). Supply every input the model declares; do not rely on its omission to mean the
+default.
+
+**BPMN** (`P-TYPICALLY`). A process draws no data: a `PROVIDED` condition becomes an opaque
+`conditionExpression` (`F4`), which reads whatever the process instance holds, so an instance that never
+set the variable does not get the default. The note is raised for the drawn rule's own `GIVEN`s (they are
+the process's inputs), for the section `GIVEN`s and `ASSUME`s its body reads, and for every defaulted field
+of a record the process handles. "Reads" follows the call graph through every rule the body reaches, in
+this file or an imported one, and the note names the module when the default is written in an imported
+file. A record is "handled" when it, or the sum type whose constructor holds the field, is named in the
+signature of the drawn rule or of any rule it reaches, or in the type of an `ASSUME` it reads, or is the
+type of a field of one of those. A condition is opaque text, so nothing says that no condition reads a
+field of a record the rule handles, whether it names the field (``PROVIDED s's `in good standing` ``) or a
+helper takes the record apart; the note is raised for each defaulted field, read or not, and says what the
+process lost: an instance that holds an `s` without it does not get the default.
+
+The `GIVEN` of a rule the drawn one reaches, by `HENCE` or from a condition, is reported only when a call
+leaves that input to its default, which a named call may do; BPMN prints a call as it is written, so the
+default would otherwise be gone without a word. A call that supplies the argument does not rely on the
+default. What the process loses there is the argument itself, which BPMN has never drawn, and which has no
+note of its own (it is older than `TYPICALLY`). And a default on an input of an unrelated rule is not this
+process's loss.
+
+Neither note is `blocking` (the notations are not at fault for lacking a default), so
+`--fail-on=lossy` is the setting that makes a default you meant to carry stop a pipeline.
+
 ## When a decision can refuse
 
 [`REFUSE`](../reference/control-flow/REFUSE.md) is how an L4 rule says **"the model does not cover
@@ -390,3 +548,10 @@ The worked example is `jl4/examples/dmn/refuse.l4` — one of each position a re
 - **Evidence:** the DMN goldens are executed in CI against **two independent engines**, KIE and
   Camunda, and the BPMN output is checked for soundness — so the exports are validated against
   real implementations rather than against our reading of the standard.
+
+A further, optional check is [dmn-check](https://github.com/red6/dmn-check) 1.4.0 (Apache-2.0), a linter that reads a DMN file's structure, such as duplicate or shadowed rules, missing types and the shape of the decision graph, and never runs it.
+Run `etc/dmn-check/run.sh FILE.dmn` on one export, or `etc/dmn-check/run.sh --corpus` to run `l4 export dmn` over every `.l4` file under `jl4/examples` (except those below a `not-ok` directory and `*.evaldiff.l4` scratch files) and check the ones that export, using the `l4` on your `PATH` or in `DMN_CHECK_L4`.
+It needs Maven and a JDK 21 or later, which it finds itself (`DMN_CHECK_JAVA_HOME`, else a fixed list of install paths; it does not read `JAVA_HOME` or look for a `java` on `PATH`), and its first run downloads dmn-check and its dependencies from Maven Central.
+It is not run in CI, and it prints one `skipped:` line and exits 0, rather than failing, when Maven, a JDK 21 or later, `shasum` or `sha256sum`, or (with `--corpus`) an `l4` is missing, or when it is offline and has not yet downloaded dmn-check.
+Read what it says as evidence and not as a score: it speaks Camunda 7's vocabulary, so on the 2026-10-30 run about 94% of its 5,677 findings on 488 exported files were dmn-check's own model or opinion and not a problem in the rules or the export (for example, it cannot parse the type `number` or a function call, it reads a decision service's input reference as an input with no id, it asks for a type on every output where DMN 1.3 makes one optional, and it expects one connected graph with a single final decision).
+`etc/dmn-check/README.md` sorts every kind of finding into real, exporter and dmn-check, with the evidence for each.

@@ -20,7 +20,23 @@
 //
 // A checked-in copy of somebody else's files is duplication. The pin plus this
 // script's `--check` is what makes it DETECTED duplication rather than the
-// silent kind: CI fails the moment the mirror and canon disagree.
+// silent kind: CI fails the moment a mirror SOURCE differs from canon at the
+// pin, or any file is missing or extra (goldens included). A golden that
+// merely DIFFERS is printed under "DIFFERING goldens" and is not fatal
+// (`report`, below), so read the output of `--check`, not its exit code.
+//
+// --- a pin on a branch is allowed, and it is announced ------------------------
+//
+// `--check` and `--bump` print one NOTE line, and still exit 0, when the pinned
+// sha is not an ancestor of `main` of the pin's repository, and `--check` also
+// writes it to the GitHub job summary ($GITHUB_STEP_SUMMARY), so a branch pin
+// that lingers is visible without blocking anything. A branch pin is how SPEC §5
+// breaks the cross-repo cycle: the compiler PR's author re-blesses on a branch
+// and pins it. A commit that lives only on a branch is lost if the branch is
+// deleted or force-pushed, and then `--check` fails on every PR for a reason no
+// PR caused, so the note says how to END a branch pin: push the re-bless to the
+// repository's `main` as one commit, then `--bump <that sha> --ref main`. There
+// is no deadline after which the note turns fatal; that is Meng's to set.
 //
 // --- the one place the mirror is not verbatim, and why ------------------------
 //
@@ -58,14 +74,18 @@
 // source means somebody hand-edited the mirror, which is the thing the mirror
 // is not for.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
+  chmodSync,
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -244,6 +264,100 @@ export function fetchCanon(pin, { quiet = true } = {}) {
   return dir;
 }
 
+/**
+ * Is `sha` a commit on `branch` of the repository at `url`?
+ *
+ * COMMITS ONLY: `--filter=tree:0` fetches the branch's history without a tree
+ * or a blob, and `merge-base --is-ancestor` reads nothing else. Measured
+ * 2026-12-02 against legalese/commons: 3,130 commits, 2.3 MB, 2 s.
+ * `merge-base --is-ancestor` exits 1 for "not an ancestor" and 128 for "no such
+ * commit"; a sha the branch's history does not hold can be either, and both mean
+ * "not on the branch". Anything else is a failure to ASK, which throws rather
+ * than answering.
+ */
+export function pinIsOnMain(url, sha, branch = "main") {
+  const dir = mkdtempSync(join(tmpdir(), "canon-main-"));
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  try {
+    git(["init", "--quiet"]);
+    git(["remote", "add", "origin", url]);
+    try {
+      git(["fetch", "--quiet", "--filter=tree:0", "origin", branch]);
+    } catch (e) {
+      const err = new Error(
+        `could not fetch ${branch} of ${url}:\n  ${String(e.stderr || e.message).trim()}`,
+      );
+      err.exitCode = EXIT.UNREACHABLE;
+      throw err;
+    }
+    try {
+      git(["merge-base", "--is-ancestor", sha, "FETCH_HEAD"]);
+      return true;
+    } catch (e) {
+      if (e.status === 1 || e.status === 128) return false;
+      throw e;
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Whole days from the pin's UTC date (`pinned`, YYYY-MM-DD) to `now`; null if the date does not parse. */
+export function daysSince(pinned, now = new Date()) {
+  const t = Date.parse(`${pinned}T00:00:00Z`);
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((now.getTime() - t) / 86400000));
+}
+
+/** The one line printed when the pin is a branch commit. */
+export function branchPinNote(pin, now = new Date()) {
+  const n = daysSince(pin.pinned, now);
+  const when =
+    n === null
+      ? "pin date unknown"
+      : `pinned ${pin.pinned}, ${n} day${n === 1 ? "" : "s"} ago`;
+  return (
+    `sync-canon: NOTE - the pin is a BRANCH commit, not on ${pin.repo} main (${when}); ` +
+    `to end the branch pin, push the re-bless to ${pin.repo} main as one commit, then ` +
+    `\`node etc/sync-canon.mjs --bump <that sha> --ref main\`.`
+  );
+}
+
+/**
+ * Print the note when the pin is not on main, and write it to the job summary
+ * under GitHub Actions. NEVER changes the exit code: a branch pin is the flow
+ * SPEC §5 designs, and failing to ask (no network, say) is itself only a note.
+ */
+function announceIfBranchPin(pin) {
+  let onMain;
+  try {
+    onMain = pinIsOnMain(`https://github.com/${pin.repo}.git`, pin.sha);
+  } catch (e) {
+    process.stderr.write(
+      `sync-canon: NOTE - could not tell whether the pin is on ${pin.repo} main: ${String(e.message).split("\n")[0]}\n`,
+    );
+    return;
+  }
+  if (onMain) return;
+  const line = branchPinNote(pin);
+  process.stderr.write(`${line}\n`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      appendFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `### Canon Mirror\n\n${line}\n\n`,
+      );
+    } catch {
+      // A summary that cannot be written is not worth failing a check over.
+    }
+  }
+}
+
 function readIf(p) {
   try {
     return readFileSync(p);
@@ -417,6 +531,15 @@ function selftest() {
   };
 
   const root = mkdtempSync(join(tmpdir(), "sync-canon-st-"));
+  // Removed on EVERY way out, a crash included: this file's own lesson is that a
+  // cleanup after the work is skipped by anything that leaves early.
+  process.on("exit", () => {
+    try {
+      rmSync(root, { recursive: true, force: true });
+    } catch {
+      // best effort; the temp directory is cleaned eventually
+    }
+  });
   const canon = join(root, "canon");
   const mk = (p, body) => {
     mkdirSync(dirname(p), { recursive: true });
@@ -665,6 +788,255 @@ function selftest() {
     );
   }
 
+  // A pin on a branch is announced, never refused (SPEC §5 designs it).
+  {
+    const repo = join(root, "fixture-repo");
+    mkdirSync(repo, { recursive: true });
+    const g = (args) =>
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@t",
+          "-c",
+          "commit.gpgsign=false",
+          ...args,
+        ],
+        { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      );
+    g(["init", "--quiet", "-b", "main"]);
+    writeFileSync(join(repo, "f"), "1\n");
+    g(["add", "f"]);
+    g(["commit", "--quiet", "-m", "one"]);
+    const onMain = g(["rev-parse", "HEAD"]).trim();
+    g(["switch", "--quiet", "-c", "side"]);
+    writeFileSync(join(repo, "f"), "2\n");
+    g(["commit", "--quiet", "-am", "on a side branch only"]);
+    const onSide = g(["rev-parse", "HEAD"]).trim();
+    ok("a commit on main is on main", pinIsOnMain(repo, onMain) === true);
+    ok(
+      "a commit only on a side branch is NOT on main",
+      pinIsOnMain(repo, onSide) === false,
+    );
+    ok(
+      "a sha the repository does not have is NOT on main",
+      pinIsOnMain(repo, "1".repeat(40)) === false,
+    );
+    let threw = null;
+    try {
+      pinIsOnMain(join(root, "no-such-repo"), onMain);
+    } catch (e) {
+      threw = e;
+    }
+    ok(
+      "an unreachable repository throws UNREACHABLE; it does not answer 'not on main'",
+      threw !== null && threw.exitCode === EXIT.UNREACHABLE,
+    );
+  }
+  ok(
+    "daysSince counts whole UTC days",
+    daysSince("2026-12-01", new Date("2026-12-03T10:00:00Z")) === 2 &&
+      daysSince("2026-12-03", new Date("2026-12-03T23:59:59Z")) === 0,
+  );
+  ok(
+    "daysSince answers null for a date it cannot read, not NaN",
+    daysSince("not a date") === null && daysSince(undefined) === null,
+  );
+  {
+    const note = branchPinNote(
+      { repo: "o/r", pinned: "2026-12-01" },
+      new Date("2026-12-02T08:00:00Z"),
+    );
+    ok(
+      "the branch-pin note is one line naming the pin date, its age and the way out",
+      !note.includes("\n") &&
+        /BRANCH commit, not on o\/r main/.test(note) &&
+        /pinned 2026-12-01, 1 day ago/.test(note) &&
+        /--bump <that sha> --ref main/.test(note),
+    );
+    ok(
+      "...and it says 'unknown' rather than 'NaN days' for an unreadable date",
+      /pin date unknown/.test(branchPinNote({ repo: "o/r", pinned: "?" })),
+    );
+  }
+
+  // The CLI must not leave its canon checkout behind. It did, on every run:
+  // `process.exit()` inside a `try` skips the `finally` that was meant to remove
+  // it (see the CLI block below). Nothing about the run looked wrong -- the exit
+  // code and the output were right -- so the only way to see it is to look in
+  // the temp directory afterwards, which is what this does.
+  //
+  // Hermetic: a COPY of this script in a scratch tree (so MIRROR and the pin
+  // are the scratch ones), a pin at a local fixture repo (git's `insteadOf`
+  // maps https://github.com/ onto it, set through the environment so no config
+  // file is touched), and TMPDIR pointed at a directory that starts empty, so
+  // anything found there afterwards is this run's.
+  {
+    const cli = join(realpathSync(root), "cli"); // realpath: import.meta.url is one, argv[1] must match
+    const gh = join(cli, "gh", "t");
+    const work = join(cli, "canon-src");
+    const scratchTmp = join(cli, "tmp");
+    mkdirSync(join(cli, "etc"), { recursive: true });
+    mkdirSync(scratchTmp, { recursive: true });
+    mkdirSync(gh, { recursive: true });
+    mkdirSync(work, { recursive: true });
+    const g = (cwd, args) =>
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@t",
+          "-c",
+          "commit.gpgsign=false",
+          ...args,
+        ],
+        { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      );
+    const sub = "subjects/x/encodings/legalese";
+    mkdirSync(join(work, sub), { recursive: true });
+    writeFileSync(join(work, sub, "a.l4"), "A\n");
+    writeFileSync(join(work, sub, "encoding.json"), "{}\n");
+    g(work, ["init", "--quiet", "-b", "main"]);
+    g(work, ["add", "."]);
+    g(work, ["commit", "--quiet", "-m", "canon"]);
+    const sha = g(work, ["rev-parse", "HEAD"]).trim();
+    const bare = join(gh, "canon.git");
+    g(cli, ["clone", "--quiet", "--bare", work, bare]);
+    // `fetch <sha>` needs this on a server; GitHub has it on for public repos.
+    g(bare, ["config", "uploadpack.allowAnySHA1InWant", "true"]);
+    g(bare, ["config", "uploadpack.allowFilter", "true"]);
+    writeFileSync(
+      join(cli, "etc", "canon-pin.json"),
+      JSON.stringify({
+        repo: "t/canon",
+        sha,
+        ref: "main",
+        pinned: new Date().toISOString().slice(0, 10),
+        blessed: [{ from: sub, to: "x" }],
+      }),
+    );
+    const script = join(cli, "etc", "sync-canon.mjs");
+    copyFileSync(fileURLToPath(import.meta.url), script);
+    const env = { ...process.env, TMPDIR: scratchTmp };
+    delete env.GITHUB_STEP_SUMMARY;
+    // A contributor's own config must not reach the fixture: a global
+    // https->ssh rewrite ties with the rule below, and if it wins the fetch
+    // goes to real GitHub.
+    env.GIT_CONFIG_GLOBAL = "/dev/null";
+    env.GIT_CONFIG_NOSYSTEM = "1";
+    env.GIT_TERMINAL_PROMPT = "0";
+    env.GIT_CONFIG_COUNT = "1";
+    env.GIT_CONFIG_KEY_0 = `url.file://${join(cli, "gh")}/.insteadOf`;
+    env.GIT_CONFIG_VALUE_0 = "https://github.com/";
+    const runCli = (...args) =>
+      spawnSync(process.execPath, [script, ...args], { env, encoding: "utf8" });
+    // Everything, not just canon-pin-*: pinIsOnMain's canon-main-* is also made
+    // and removed by a --check, and the directory starts empty. It is CLEARED as
+    // it is read, so a path that leaks fails its own assertion and not every one
+    // after it (a read-only entry needs its mode restored before it can go).
+    const leftovers = () => {
+      const found = readdirSync(scratchTmp);
+      for (const n of found) {
+        const d = join(scratchTmp, n);
+        spawnSync("chmod", ["-R", "u+w", d]);
+        rmSync(d, { recursive: true, force: true });
+      }
+      return found;
+    };
+
+    const pull = runCli("--pull");
+    ok(
+      "the CLI test ran --pull to completion, so the fetch path was taken",
+      pull.status === EXIT.CLEAN && /mirror rewritten/.test(pull.stderr),
+    );
+    ok(
+      "--pull leaves no canon checkout in the temp directory",
+      leftovers().length === 0,
+    );
+    const chk = runCli("--check");
+    ok(
+      "the CLI test ran --check to a clean exit",
+      chk.status === EXIT.CLEAN && /mirror matches/.test(chk.stderr),
+    );
+    ok(
+      "--check (clean) leaves no canon checkout in the temp directory",
+      leftovers().length === 0,
+    );
+    // Guarded: if the pull above failed there is no mirror to edit, and the
+    // assertions below should say FAIL, not crash the selftest on a write.
+    const mirrored = join(cli, "jl4", "examples", "canon", "x", "a.l4");
+    if (existsSync(mirrored)) writeFileSync(mirrored, "EDITED\n");
+    const bad1 = runCli("--check");
+    ok(
+      "the CLI test ran --check to a finding",
+      bad1.status === EXIT.FINDING && /DIFFERING sources/.test(bad1.stderr),
+    );
+    ok(
+      "--check (finding) leaves no canon checkout in the temp directory",
+      leftovers().length === 0,
+    );
+    const bump = runCli("--bump", sha, "--ref", "main");
+    ok(
+      "the CLI test ran --bump to completion",
+      bump.status === EXIT.CLEAN && /mirror rewritten/.test(bump.stderr),
+    );
+    ok(
+      "--bump leaves no canon checkout in the temp directory",
+      leftovers().length === 0,
+    );
+    // A removal that FAILS must not turn a good run into a crash. A `git` shim
+    // plants a read-only directory in the clone after `checkout`, so removing the
+    // clone throws. Skipped where it cannot fail: root ignores the mode bits, and
+    // there is no chmod on Windows.
+    if (process.platform !== "win32" && process.getuid?.() !== 0) {
+      const shimDir = join(cli, "shim");
+      mkdirSync(shimDir, { recursive: true });
+      const realGit = execFileSync("sh", ["-c", "command -v git"], {
+        encoding: "utf8",
+      }).trim();
+      const shim = join(shimDir, "git");
+      writeFileSync(
+        shim,
+        `#!/bin/sh\n"${realGit}" "$@"\nrc=$?\n` +
+          `if [ "$rc" = 0 ] && [ "$1" = checkout ]; then mkdir -p ro && : > ro/f && chmod 555 ro; fi\n` +
+          `exit $rc\n`,
+      );
+      chmodSync(shim, 0o755);
+      const shimmed = spawnSync(process.execPath, [script, "--check"], {
+        env: { ...env, PATH: `${shimDir}:${env.PATH}` },
+        encoding: "utf8",
+      });
+      ok(
+        "a removal that fails keeps the run's own result and exit code, and says so",
+        shimmed.status === EXIT.CLEAN &&
+          /mirror matches/.test(shimmed.stderr) &&
+          /NOTE - could not remove/.test(shimmed.stderr),
+      );
+      leftovers(); // the clone it could not remove: expected here, cleared for the next case
+    }
+    // The catch: canon at the pin has no such blessed directory, so plan() throws.
+    const pinFile = join(cli, "etc", "canon-pin.json");
+    const doc = JSON.parse(readFileSync(pinFile, "utf8"));
+    doc.blessed = [{ from: "no/such/dir", to: "x" }];
+    writeFileSync(pinFile, JSON.stringify(doc));
+    const thrown = runCli("--check");
+    ok(
+      "the CLI test ran --check into the catch (a blessed directory canon does not have)",
+      thrown.status === EXIT.FINDING &&
+        /^sync-canon: blessed directory is not present at the pin: no\/such\/dir/m.test(
+          thrown.stderr,
+        ),
+    );
+    ok(
+      "the catch leaves no canon checkout in the temp directory",
+      leftovers().length === 0,
+    );
+  }
+
   rmSync(root, { recursive: true, force: true });
   process.stdout.write(
     bad
@@ -725,37 +1097,59 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(e.exitCode ?? EXIT.FINDING);
   }
 
-  try {
-    if (mode === "--check") {
-      const findings = diffMirror(plan(canonRoot, pin));
-      const r = report(findings);
-      if (r.text) process.stderr.write(r.text + "\n");
-      if (r.fatal) {
+  // THE WORK RETURNS ITS EXIT CODE; `process.exit` IS CALLED ONCE, AFTER THE
+  // `finally`. `process.exit()` ends the process on the spot and does not unwind
+  // the stack, so a `finally` around it never runs. The cleanup below used to
+  // sit in a `finally` whose `try` left through `process.exit(...)` on every
+  // path (--check, --pull, --bump, and the catch), so it ran on none of them:
+  // each run left its depth-1 checkout of canon behind in the temp directory.
+  // Nothing failed and the exit code was right, which is why it went unseen
+  // until a disk filled.
+  const code = (() => {
+    try {
+      if (mode === "--check") {
+        const findings = diffMirror(plan(canonRoot, pin));
+        const r = report(findings);
+        if (r.text) process.stderr.write(r.text + "\n");
+        if (r.fatal) {
+          process.stderr.write(
+            `\nsync-canon: the mirror does not match ${pin.repo}@${pin.sha.slice(0, 12)}.\n` +
+              `  Do not fix this by editing jl4/examples/canon/ — it is a copy.\n` +
+              `  Edit in canon and \`node etc/sync-canon.mjs --bump <sha>\`, or \`--pull\` if the pin is right.\n`,
+          );
+          return EXIT.FINDING;
+        }
         process.stderr.write(
-          `\nsync-canon: the mirror does not match ${pin.repo}@${pin.sha.slice(0, 12)}.\n` +
-            `  Do not fix this by editing jl4/examples/canon/ — it is a copy.\n` +
-            `  Edit in canon and \`node etc/sync-canon.mjs --bump <sha>\`, or \`--pull\` if the pin is right.\n`,
+          r.goldens.length
+            ? `sync-canon: sources match ${pin.repo}@${pin.sha.slice(0, 12)}; ` +
+                `${r.goldens.length} golden(s) DIFFER (listed above, not fatal)\n`
+            : `sync-canon: mirror matches ${pin.repo}@${pin.sha.slice(0, 12)}\n`,
         );
-        process.exit(EXIT.FINDING);
+        announceIfBranchPin(pin);
+        return EXIT.CLEAN;
       }
+      if (bumpTo !== null) writePin(bumpTo, bumpRef);
+      const n = doPull(pin, canonRoot);
       process.stderr.write(
-        r.goldens.length
-          ? `sync-canon: sources match ${pin.repo}@${pin.sha.slice(0, 12)}; ` +
-              `${r.goldens.length} golden(s) DIFFER (listed above, not fatal)\n`
-          : `sync-canon: mirror matches ${pin.repo}@${pin.sha.slice(0, 12)}\n`,
+        `sync-canon: mirror rewritten from ${pin.repo}@${pin.sha.slice(0, 12)} — ${n} file(s)\n`,
       );
-      process.exit(EXIT.CLEAN);
+      if (bumpTo !== null) announceIfBranchPin(readPin());
+      return EXIT.CLEAN;
+    } catch (e) {
+      process.stderr.write(`sync-canon: ${e.message}\n`);
+      return EXIT.FINDING;
+    } finally {
+      // Best effort. This runs after the work succeeded or failed, and a
+      // removal that throws (a read-only file inside the clone, say) must not
+      // replace that result with a stack trace and exit 1.
+      try {
+        rmSync(canonRoot, { recursive: true, force: true });
+      } catch (e) {
+        process.stderr.write(
+          `sync-canon: NOTE - could not remove ${canonRoot}: ${e.message}\n`,
+        );
+      }
     }
-    if (bumpTo !== null) writePin(bumpTo, bumpRef);
-    const n = doPull(pin, canonRoot);
-    process.stderr.write(
-      `sync-canon: mirror rewritten from ${pin.repo}@${pin.sha.slice(0, 12)} — ${n} file(s)\n`,
-    );
-    process.exit(EXIT.CLEAN);
-  } catch (e) {
-    process.stderr.write(`sync-canon: ${e.message}\n`);
-    process.exit(EXIT.FINDING);
-  } finally {
-    rmSync(canonRoot, { recursive: true, force: true });
-  }
+  })();
+  process.exit(code);
 }

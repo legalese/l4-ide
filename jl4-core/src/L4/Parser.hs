@@ -17,6 +17,9 @@ module L4.Parser (
   langTagOfToken,
   declaredModuleLang,
   redundantLangEnRanges,
+  overriddenLangWarnings,
+  spacedSlotsIn,
+  spacedSlotWarnings,
   MixfixHintRegistry,
   buildMixfixHintRegistry,
   emptyMixfixHintRegistry,
@@ -39,6 +42,7 @@ module L4.Parser (
 import Base
 
 import qualified Control.Applicative as Applicative
+import Data.Char (isAlpha, isAlphaNum, isSpace)
 import Generics.SOP.BasicFunctors
 import Generics.SOP.NS
 import qualified Data.IntMap.Strict as IntMap
@@ -75,6 +79,11 @@ type Parser = ReaderT Env (StateT PState (ParsecT Void TokenStream (StateT Group
 data Env = Env
   { moduleUri :: NormalizedUri
   , mixfixHints :: MixfixHintRegistry
+    -- ^ The mixfix words in scope, fixed for a whole run except that the body
+    -- of a rule reads them with the rule's own inputs shadowed
+    -- ('shadowMixfixWords', set by 'clauseBody'). Which inputs those are is
+    -- decided by the position: every body is read under the one signature
+    -- that precedes it.
   , ofIsAnchor :: Bool
     -- ^ Are we parsing the DURATION of a @WITHIN@ (or the offset of an
     -- @AFTER@)? There @OF@ introduces the edge's anchor — @WITHIN 5 OF THE
@@ -86,8 +95,23 @@ data Env = Env
     -- inside the anchor itself ('inExprSlot'). Everywhere else it is
     -- 'False' — including inside a @BEFORE@, which takes no anchor.
     --
-    -- This is the only field any parser changes with 'local', which is why
-    -- 'memoGroup' keys on it and on nothing else of the 'Env'.
+    -- 'memoGroup' keys on this field. It is one of three fields any parser
+    -- changes with 'local'; the others are 'clauseCtx' and 'mixfixHints',
+    -- which the memo does not need to key on, for the reasons given there.
+  , clauseCtx :: ClauseCtx
+    -- ^ Where a rule parsed here sits, which decides whether it takes a
+    -- @HENCE@ or @LEST@ written on a later line (smucclaw/l4-ide#1068; see
+    -- 'obligation'). Set by 'obligation' around its @HENCE@ and @LEST@
+    -- bodies, reset by 'paren' to @'topClauseCtx' 1@, and set by
+    -- 'clauseBody' to @'topClauseCtx'@ of the clause's own column;
+    -- everything else inherits it.
+    --
+    -- The memo need not key on it: 'parenExpr' and 'parenPattern' memoise
+    -- 'paren', which resets it before anything inside reads it, and
+    -- 'clauseBody' sets it from its own column and the enclosing
+    -- 'standAside' and 'ruleOutside', all part of that memo's key. So every
+    -- memoised parser's reply is independent of the rest of the context it
+    -- was reached with.
   , memoiseGroups :: Bool
     -- ^ Does 'memoGroup' memoise? 'True' for every parse the tools run.
     -- 'False' parses a bracketed group afresh wherever it is reached, as the
@@ -97,6 +121,110 @@ data Env = Env
   }
   deriving stock (Show, Eq, Generic)
   deriving anyclass (SOP.Generic)
+
+-- | See 'clauseCtx' and 'obligation'.
+data ClauseCtx = ClauseCtx
+  { threshold :: Pos
+    -- ^ The clause column of the rule whose @HENCE@ or @LEST@ body we are
+    -- in. Outside any rule's body it is the definition's column, or 1 inside
+    -- brackets, and a @HENCE@ or @LEST@ on a later line must be right of it.
+  , nestedIn :: Maybe NestedIn
+    -- ^ Which of that rule's bodies we are in, for the refusal messages
+    -- ('obligation'); 'Nothing' outside any rule's body.
+  , ruleOutside :: Bool
+    -- ^ Is a rule outside this definition still open, so that it may take a
+    -- @HENCE@ or @LEST@ written after the definition ends? Set by
+    -- 'clauseBody' for a definition inside a rule's body (a @WHERE@
+    -- definition; a @LET@ definition inherits the rule's context, whose
+    -- 'nestedIn' already stops the refusal), and carried into the
+    -- definitions inside that one; reset by 'paren'.
+    -- Read only by the refusal of a keyword at or left of the definition's
+    -- column ('obligation'; smucclaw/l4-ide#1074, F3), which must not fire
+    -- then.
+  , standAside :: Bool
+    -- ^ Must a rule's refusal of a @HENCE@ on its first line ('obligation')
+    -- stand aside here, leaving the keyword to what is outside the rule?
+    -- Standing aside is what every rule did before smucclaw/l4-ide#1074,
+    -- so setting this where it is not needed changes which rule a refusal
+    -- names, never what is accepted. It is set in two kinds of place
+    -- ('standingAside'):
+    --
+    -- * Where something outside can still take a @HENCE@ written after this
+    --   point. 'hence' has two callers: a rule's own slot ('obligation') and
+    --   the continuation of a @RECORD@, @COMMIT@ or @ATTEST@
+    --   ('recordOrCommitExpr'). So that is everything a rule parses before
+    --   its @HENCE@ slot (its action, its @AFTER@, @WITHIN@ or @BEFORE@, and
+    --   its join line), and the value of a @RECORD@, @COMMIT@ or @ATTEST@.
+    --   Everywhere else between the nearest brackets or definition and a
+    --   rule, each rule outside has used the slot this one is nested in.
+    -- * Where a @try@ around the parse would backtrack a refusal and another
+    --   parse would then succeed, so that the run failed later at a token
+    --   that is fine, naming nothing. Every @try@ in this module that can
+    --   parse a rule as the last thing it parses, checked one by one
+    --   (ClauseLayoutParserSpec, "every try that can end in a rule"):
+    --
+    --     - stands aside, because what follows a failed @try@ can succeed:
+    --       an operator's right operand ('cont', 'singleLineExpressionCont'),
+    --       a user-defined infix or mixfix operand ('infixAhead',
+    --       'mixfixChainExprNextLine', which covers 'gatherChain'), the
+    --       values of @f WITH x IS ...@ ('baseExpr'' around 'namedApp'), and
+    --       a function's arguments, of which a bullet block can end in a rule
+    --       ('parseAppArgs');
+    --     - needs nothing, because every alternative after it fails as well,
+    --       so the refusal is the error furthest on and is the one reported:
+    --       'event' and 'bulletBlock' in 'baseExpr'', 'decidePatternMatch'
+    --       and the later clauses it reads, 'singleInlineLetDeclRelaxed',
+    --       and @TIMEZONE IS@ ('topdecl').
+    --
+    --   The other @try@s parse no expression that can end in a rule: names,
+    --   literals, patterns, section headings, postfix operators,
+    --   projections, and look-aheads.
+    --
+    -- Carried into a rule's bodies; into the body of a @DECIDE@ or @MEANS@
+    -- definition, a @WHERE@ definition among them ('clauseBody', whose memo
+    -- keys on it); and into a @LET@ definition, which inherits the whole
+    -- context. Reset by 'paren'.
+  , inBranch :: Bool
+    -- ^ Are we in a branch that another branch follows: an @IF@'s @THEN@, a
+    -- @BRANCH@'s guarded @THEN@, or a @CONSIDER@'s @WHEN@, inside the body
+    -- of the rule this one is nested in? Then that rule cannot take a
+    -- keyword until the whole expression ends, so the refusal of a second
+    -- @LEST@ on this rule's first line does not advise writing it at that
+    -- rule's clauses ('obligation'; smucclaw/l4-ide#1074). A @WHEN@ counts
+    -- even when it is the last, which only loses that advice. Refusals on
+    -- later lines keep their advice, as before.
+    -- Set by 'inABranch'; cleared in a rule's bodies, by 'paren' and by
+    -- 'clauseBody', so the memo need not key on it.
+  }
+  deriving stock (Show, Eq)
+
+-- | See 'nestedIn'.
+data NestedIn = InHence | InLest
+  deriving stock (Show, Eq)
+
+-- | Outside any rule's body: at the top of a definition whose clause is at
+-- this column, or inside brackets (column 1).
+topClauseCtx :: Pos -> ClauseCtx
+topClauseCtx col = ClauseCtx
+  { threshold = col
+  , nestedIn = Nothing
+  , ruleOutside = False
+  , standAside = False
+  , inBranch = False
+  }
+
+-- | Parse a branch that another branch follows; see 'inBranch'.
+inABranch :: Parser a -> Parser a
+inABranch = local (\ e -> e { clauseCtx = (e.clauseCtx) { inBranch = True } })
+
+-- | Parse with 'standAside' set; see there for where.
+standingAside :: Parser a -> Parser a
+standingAside = local setStandAside
+
+-- | Set 'standAside'.
+setStandAside :: Env -> Env
+setStandAside e = e { clauseCtx = (e.clauseCtx) { standAside = True } }
+
 -- | Only ever prepended to, and read only once the parse is over: 'memoGroup' replays a group's additions on that basis.
 data PState = PState
   { comments :: [Comment]
@@ -105,10 +233,12 @@ data PState = PState
   , descs :: [Desc]
   , fixities :: [Fixity]
   , nonassertables :: [Nonassertable]
+  , endsBecauses :: [EndsBecause]
   , langs :: [LangTag]
     -- ^ @\@lang@ declarations seen, most recent first. A list rather than a
-    -- 'Maybe' so that a second declaration is a fact we could report on later
-    -- rather than one silently overwriting the other.
+    -- 'Maybe', so that a second declaration does not silently overwrite the
+    -- first. Only the tags are kept; 'overriddenLangWarnings' reports a
+    -- conflict from the token stream, which has each line's range.
   }
   deriving stock (Show, Eq, Generic)
   deriving (Semigroup, Monoid) via Generically PState
@@ -131,6 +261,9 @@ addFixity fx s = over #fixities (fx:) s
 addNonassertable :: Nonassertable -> PState -> PState
 addNonassertable n s = over #nonassertables (n:) s
 
+addEndsBecause :: EndsBecause -> PState -> PState
+addEndsBecause e s = over #endsBecauses (e:) s
+
 spaces :: Parser [PosToken]
 spaces =
   takeWhileP (Just "space token") isSpaceToken
@@ -138,7 +271,7 @@ spaces =
 spaceOrAnnotations :: Parser (Lexeme ())
 spaceOrAnnotations = do
   ws <- spaces
-  nlgs :: [NS Epa [Ref, Nlg, Desc, Fixity, (), LangTag, Nonassertable]] <- many (fmap (S . S . S . S . S . S . Z) nonassertableP <|> fmap (S . S . S . S . S . Z) langP <|> fmap (S . S . S . S . Z) refAdditionalP <|> fmap (S . S . S . Z) fixityP <|> fmap (S . S . Z) descP <|> fmap (S . Z) nlgAnnotationP <|> fmap Z refP)
+  nlgs :: [NS Epa [Ref, Nlg, Desc, Fixity, (), LangTag, Nonassertable, EndsBecause]] <- many (fmap (S . S . S . S . S . S . S . Z) endsBecauseP <|> fmap (S . S . S . S . S . S . Z) nonassertableP <|> fmap (S . S . S . S . S . Z) langP <|> fmap (S . S . S . S . Z) refAdditionalP <|> fmap (S . S . S . Z) fixityP <|> fmap (S . S . Z) descP <|> fmap (S . Z) nlgAnnotationP <|> fmap Z refP)
   traverse_ addAnnotation nlgs
   let
     epaNlgs = fmap (collapse_NS . map_NS (K . epaToHiddenCluster)) nlgs
@@ -156,9 +289,9 @@ langP = hidden $ spacedTokenWs langTagOfToken "Language declaration"
 -- | The language tag a @\@lang@ token carries, if that is what this token is.
 --
 -- Factored out so that the two things that read a @\@lang@ declaration — the
--- parser, through 'langP', and 'declaredModuleLang', which scans a bare token
--- stream — agree on what the token looks like by construction rather than by
--- both being edited together.
+-- parser, through 'langP', and 'redundantLangEnRanges', which scans a bare
+-- token stream — agree on what the token looks like by construction rather
+-- than by both being edited together.
 langTagOfToken :: TokenType -> Maybe LangTag
 langTagOfToken = \ case
   TAnnotations (TLang tag _) -> Just tag
@@ -171,8 +304,7 @@ langTagOfToken = \ case
 -- 'execParserForTokensWithHints' applies below: it takes @listToMaybe
 -- pstate.langs@, and 'addLang' accumulates by prepending, so that head IS the
 -- last one written. Stated in both places because the two have different
--- inputs (a token list here, the parser state there); they are checked against
--- each other by @jl4-test@'s corpus, every file of which goes through both.
+-- inputs (a token list here, the parser state there).
 --
 -- This exists because a consumer downstream of the parse — @l4 render@, which
 -- labels its HTML @<html lang="…">@ — needs the declaration itself, not its
@@ -183,9 +315,9 @@ declaredModuleLang ts =
   listToMaybe [ tag | t <- reverse ts, Just tag <- [langTagOfToken t.payload] ]
 
 -- | The ranges of the @\@lang en@ lines that say nothing the module does not
--- already say, read off the token stream like 'declaredModuleLang'.
+-- already say, read off the token stream.
 --
--- A module that declares no @\@lang@ is English ('defaultModuleLang', R-M2), so
+-- A module that declares no @\@lang@ is English ('defaultModuleLang'), so
 -- a declaration of @en@ changes nothing. That holds only while EVERY
 -- declaration in the module is @en@: the last declaration wins, so in a
 -- module that also says @\@lang he@ an @en@ line is not redundant (written
@@ -204,6 +336,100 @@ redundantLangEnRanges ts
   | otherwise = []
   where
     decls = [ (t.range, tag) | t <- ts, Just tag <- [langTagOfToken (computedPayload t)] ]
+
+-- | The @\@lang@ lines that name a different language from the module's last
+-- one, which is the one in force ('declaredModuleLang', and the
+-- @listToMaybe pstate.langs@ in 'execParserForTokensWithHints').
+--
+-- One warning per such line, carrying that line and the winning line. A line
+-- that repeats the winning tag is not reported, because it contradicts nothing:
+-- the module says the same thing twice.
+--
+-- Read off the token stream, like 'redundantLangEnRanges', so the two agree
+-- on what a @\@lang@ line is ('langTagOfToken'), and so the warning has the
+-- line's range, which the parser state does not keep.
+overriddenLangWarnings :: [PosToken] -> [Resolve.Warning]
+overriddenLangWarnings ts = case reverse decls of
+  [] -> []
+  winner : earlier ->
+    [ Resolve.LangOverridden line winner
+    | line <- reverse earlier
+    , line.payload /= winner.payload
+    ]
+  where
+    decls =
+      [ Resolve.WithSpan (fromSrcRange t.range) tag
+      | t <- ts
+      , Just tag <- [langTagOfToken (computedPayload t)]
+      ]
+
+-- | The percent pairs in an annotation's text that have spaces inside them
+-- around one name, each as @(the pair as written, the name)@.
+--
+-- A slot is @%name%@ with no spaces ('nameRefP'), so @% amount %@ is plain
+-- text and the author's slot is lost without a message. Three things keep the
+-- test from firing on prose:
+--
+-- * a tight slot is consumed whole, so the percent signs of @%amount%@ never
+--   pair with a neighbour;
+--
+-- * a pair whose closing @%@ runs into a word, as in @5% with %amount%@, is
+--   not reported: that is the literal percent sign the tight rule exists to
+--   protect (smucclaw\/l4-ide#957), not a slot with stray spaces;
+--
+-- * a backslash escape ('isNlgEscapable') is skipped, so @\\%@ is a literal
+--   percent sign and never opens a pair.
+--
+-- A name is an identifier or a backtick-quoted name, which is what a tight
+-- slot takes. It is read off the text, because that is all there is by the
+-- time the annotation has parsed: the spaced pair is never a node.
+spacedSlotsIn :: Text -> [(Text, Text)]
+spacedSlotsIn = go . Text.unpack
+  where
+    go :: String -> [(Text, Text)]
+    go = \ case
+      [] -> []
+      '\\' : c : rest | isNlgEscapable c -> go rest
+      '%' : rest
+        | Just (_, '%' : after) <- slotName rest -> go after
+        | Just (written, nm, after) <- spaced rest -> (Text.pack ('%' : written), Text.pack nm) : go after
+        | otherwise -> go rest
+      _ : rest -> go rest
+
+    spaced :: String -> Maybe (String, String, String)
+    spaced rest = do
+      let (leading, afterLeading) = span isSpace rest
+      (nm, afterName) <- slotName afterLeading
+      let (trailing, afterTrailing) = span isSpace afterName
+      '%' : after <- Just afterTrailing
+      guard (not (null leading && null trailing))
+      guard (not (runsIntoWord after))
+      pure (leading <> nm <> trailing <> "%", nm, after)
+
+    runsIntoWord = \ case
+      c : _ -> isAlphaNum c || c `elem` ['_', '\'', '`']
+      [] -> False
+
+    slotName :: String -> Maybe (String, String)
+    slotName = \ case
+      '`' : rest
+        | (inside@(_ : _), '`' : after) <- break (== '`') rest -> Just ('`' : inside <> "`", after)
+      c : rest
+        | isAlpha c || c == '_' ->
+            let (more, after) = span (\ x -> isAlphaNum x || x == '_' || x == '\'') rest
+            in Just (c : more, after)
+      _ -> Nothing
+
+-- | One 'Resolve.SpacedSlot' per spaced percent pair, read off the token
+-- stream like 'overriddenLangWarnings', so the warning carries the range of
+-- the annotation, which the parser state does not keep.
+spacedSlotWarnings :: [PosToken] -> [Resolve.Warning]
+spacedSlotWarnings ts =
+  [ Resolve.SpacedSlot (Resolve.WithSpan (fromSrcRange t.range) written) nm
+  | t <- ts
+  , TAnnotations (TNlg _ text _) <- [computedPayload t]
+  , (written, nm) <- spacedSlotsIn text
+  ]
 
 refP :: Parser (Epa Ref)
 refP = do
@@ -234,6 +460,17 @@ nonassertableP = do
     )
     "Nonassertable annotation"
   pure $ MkNonassertable (mkSimpleEpaAnno e) <$ e
+
+-- | @\@ends-because <reason>@. The node keeps the reason with the spacing
+-- around it stripped; the token keeps the line as written, for exactprint.
+endsBecauseP :: Parser (Epa EndsBecause)
+endsBecauseP = do
+  e <- hidden $ spacedTokenWs (\ case
+    TAnnotations (TEndsBecause t) -> Just t
+    _ -> Nothing
+    )
+    "Ends-because annotation"
+  pure $ fmap (MkEndsBecause (mkSimpleEpaAnno e) . Text.strip) e
 
 fixityP :: Parser (Epa Fixity)
 fixityP = do
@@ -396,8 +633,9 @@ lexeme p = do
     , hiddenClusters = wsOrAnnotation.hiddenClusters
     }
 
-addAnnotation :: NS Epa (Ref : Nlg : Desc : Fixity : () : LangTag : Nonassertable : xs) -> Parser ()
+addAnnotation :: NS Epa (Ref : Nlg : Desc : Fixity : () : LangTag : Nonassertable : EndsBecause : xs) -> Parser ()
 addAnnotation = \ case
+  S (S (S (S (S (S (S (Z eb))))))) -> modify' (addEndsBecause eb.payload)
   S (S (S (S (S (S (Z na)))))) -> modify' (addNonassertable na.payload)
   S (S (S (Z fx))) -> modify' (addFixity fx.payload)
   S (S (Z desc)) -> modify' (addDesc desc.payload)
@@ -808,7 +1046,10 @@ withTypeSig p = do
   p sig
 
 directive :: Parser (Directive Name)
-directive =
+directive = do
+  -- The column of the directive's first token. An #ASSERT REFUSED's BECAUSE
+  -- on a line of its own is measured against it ('assertRefusedReason').
+  current <- Lexer.indentLevel
   attachAnno $
     choice
       -- Use singleLineExpr for simple directives to make them line-oriented.
@@ -841,13 +1082,15 @@ directive =
       -- decided statically in 'evalDirective' without evaluating the payload; a
       -- payload the evaluator cannot read statically would silently degrade to
       -- "no constraint", i.e. an assertion that holds for ANY refusal reason.
-      -- So a non-literal payload is a parse error, not a vacuous success.
+      -- So a non-literal payload is a parse error, not a vacuous success, and
+      -- so is a BECAUSE that a BREACH in the expression would take as its own
+      -- ('assertRefusedSubject'): the directive would then name no reason.
       , tryParser $
           AssertRefused emptyAnno
           <$ annoLexeme (spacedToken_ (TDirectives TAssertDirective))
           <* annoLexeme (spacedKeyword_ TKRefused)
-          <*> annoHole singleLineExpr
-          <*> optionalWithHole (annoLexeme (spacedKeyword_ TKBecause) *> annoHole lit)
+          <*> annoHole assertRefusedSubject
+          <*> optionalWithHole (assertRefusedReason current)
       , Assert emptyAnno
           <$ annoLexeme (spacedToken_ (TDirectives TAssertDirective))
           <*> annoHole singleLineExpr
@@ -855,6 +1098,71 @@ directive =
 
 contractEvents :: AnnoParser [Expr Name]
 contractEvents = annoHole $ lmany (const expr)
+
+-- | The expression of an @#ASSERT REFUSED@.
+--
+-- A BECAUSE inside it can only be a BREACH's ('breach' reads one, and reads
+-- it greedily), and outside parentheses it reads as the directive's own: in
+-- @#ASSERT REFUSED IF c THEN REFUSE "a" ELSE BREACH BECAUSE "b"@ the reason
+-- "b" goes to the BREACH, the directive names no reason, and it holds for a
+-- refusal with any reason. So a BECAUSE outside every pair of parentheses in
+-- the expression is an error, at that BECAUSE.
+--
+-- The error is registered rather than raised, so that it is the directive's
+-- one error: a failure here would be caught by the 'tryParser' around the
+-- directive, and the line read again as a plain #ASSERT.
+assertRefusedSubject :: Parser (Expr Name)
+assertRefusedSubject = do
+  start <- getOffset
+  (toks, e) <- match singleLineExpr
+  for_ (unbracketedBecause toks) \ i ->
+    registerParseError $ FancyError (start + i) $ Set.singleton $ ErrorFail $ Text.unpack $ Text.unlines
+      [ "This BECAUSE belongs to the BREACH before it, and not to the #ASSERT REFUSED."
+      , "Inside an #ASSERT REFUSED, write a BREACH that has a BECAUSE in parentheses:"
+      , ""
+      , "  #ASSERT REFUSED (... BREACH BECAUSE \"...\")"
+      , ""
+      , "To name the reason the refusal must give, put the expression in parentheses, and the BECAUSE after them:"
+      , ""
+      , "  #ASSERT REFUSED (... BREACH) BECAUSE \"...\""
+      ]
+  pure e
+ where
+  -- the position, among the tokens, of the first BECAUSE outside every pair
+  -- of parentheses
+  unbracketedBecause :: [PosToken] -> Maybe Int
+  unbracketedBecause = go (0 :: Int) 0
+   where
+    go _ _ [] = Nothing
+    go depth i (t : ts) = case t.payload of
+      TSymbols TPOpen                     -> go (depth + 1) (i + 1) ts
+      TSymbols TPClose                    -> go (depth - 1) (i + 1) ts
+      TKeywords TKBecause | depth <= 0    -> Just i
+      _                                   -> go depth (i + 1) ts
+
+-- | The BECAUSE clause of an @#ASSERT REFUSED@, given the column of the
+-- directive's first token.
+--
+-- A BECAUSE on the directive's own line is always to the right of it. One
+-- that starts a line of its own continues the directive only when it starts
+-- at a column further right than the directive's. Columns are counted as
+-- everywhere in L4's layout, a tab bringing the indentation to the next
+-- multiple of eight and any other whitespace character adding one, and the
+-- service's text filter counts them the same way when it keeps a directive's
+-- lines together, so the two agree on whether a line is indented further
+-- than the directive. A BECAUSE further left is an error, at the BECAUSE,
+-- registered so that it is the directive's one error.
+assertRefusedReason :: Pos -> AnnoParser (Expr Name)
+assertRefusedReason current = wrapAnnoParser $ do
+  off <- getOffset
+  col <- Lexer.indentLevel
+  r <- unwrapAnnoParser (annoLexeme (spacedKeyword_ TKBecause) *> annoHole (lit <?> "String Literal"))
+  when (col <= current) $
+    registerParseError $ FancyError off $ Set.singleton $ ErrorFail $ Text.unpack $ Text.unlines
+      [ "A BECAUSE that starts a line belongs to the #ASSERT REFUSED above it only when it is indented further than the #ASSERT."
+      , "Indent this line, or move the BECAUSE onto the line of the #ASSERT."
+      ]
+  pure r
 
 import' :: Parser (Import Name)
 import' =
@@ -919,12 +1227,77 @@ recordDecl =
   attachAnno $
     RecordDecl emptyAnno
       <$> annoHole (pure Nothing)
-      <*> recordDecl'
+      <*> recordDecl' (const (spacedSymbol_ TComma))
 
-recordDecl' :: AnnoParser [TypedName Name]
-recordDecl' =
+-- | @HAS@ and the fields of a record or of a constructor. The argument parses
+-- the comma between two fields, which the two read differently (see
+-- 'conFieldComma'); it is given the column of the first field.
+recordDecl' :: (Pos -> Parser (Lexeme PosToken)) -> AnnoParser [TypedName Name]
+recordDecl' comma =
      annoLexeme (spacedKeyword_ TKHas)
-  *> annoHole (lsepBy (const reqParam) (spacedSymbol_ TComma))
+  *> annoHole (Lexer.indentLevel >>= \fieldCol -> lsepBy (const reqParam) (comma fieldCol))
+
+-- | The comma between two of a constructor's fields,
+-- @Rect HAS w IS A NUMBER, h IS A NUMBER@. The arguments are the column of the
+-- constructor's name and the column of its first field.
+--
+-- A field name is always followed by @IS@ (or @:@), and a constructor never
+-- is, so here a comma counts as a field separator when a name and @IS@
+-- follow it. Any other comma is left where it is, for the list of
+-- constructors: in @DECLARE Shape IS ONE OF Dot, Rect HAS w IS A NUMBER,
+-- Circle@ it separates @Rect@ from @Circle@. Consuming it made @Circle@ a
+-- field name and failed at the next token with "expecting IS", so a
+-- constructor with fields could only come last on its line
+-- (smucclaw/l4-ide#1045). 'try' puts the comma back when no field follows it.
+--
+-- One layout rule widens this. A comma followed by a name that starts a LATER
+-- line, in the column of the constructor's first field, separates two fields
+-- whether or not @IS@ follows it. A name lined up under the fields is meant as
+-- a field, so a missing @IS@ there is still reported, at the next token, as it
+-- was before the look-ahead:
+--
+-- > Rect HAS w IS A NUMBER,
+-- >          h NUMBER      -- error at NUMBER
+--
+-- The same rule reads a constructor written under the first field of the one
+-- above it as a field, so that is an error too, as it was before the
+-- look-ahead.
+--
+-- The rule is off unless the first field starts to the right of the
+-- constructor's name ('fieldCol' greater than 'conCol'). When the first field
+-- starts in the constructor's own column, or to the left of it, a name in its
+-- column is as likely the next constructor as a field, so the look-ahead
+-- decides alone:
+--
+-- > Post HAS
+-- > height IS A NUMBER,
+-- > Rail
+--
+-- declares the constructor @Rail@. The same three lines without the comma are
+-- an error, because 'lsepBy' reads @Rail@ as a second field of @Post@ and asks
+-- it for @IS@. In the lined layout, with the first field to the right of the
+-- name, the comma changes nothing.
+--
+-- The price is paid wherever the rule does not apply. Written without @IS@, a
+-- later field is no longer asked for one, on ONE line, on a later line that is
+-- not in the column of the first field, and wherever the first field is not to
+-- the right of the name: @Rect HAS w IS A NUMBER, h@ declares a constructor
+-- @h@, and so do a bare @h@ one column right of @w@ on a later line, then
+-- @Circle@. In @Rect HAS w IS A NUMBER, h NUMBER@ the error is still at
+-- @NUMBER@, but @IS@ is gone from its list of expected tokens.
+--
+-- A record's fields keep the plain comma. No list surrounds them, so there is
+-- nothing to leave a comma for, and consuming it keeps the parse error on the
+-- field that is wrong: in @DECLARE R HAS a IS A NUMBER, b A NUMBER@ the error
+-- is at the @A@ after @b@, where @IS@ is missing, and not at the comma.
+conFieldComma :: Pos -> Pos -> Parser (Lexeme PosToken)
+conFieldComma conCol fieldCol = try do
+  commaLine <- sourceLine <$> getSourcePos
+  comma <- spacedSymbol_ TComma
+  next <- getSourcePos
+  let lined = fieldCol > conCol && sourceLine next > commaLine && sourceColumn next == fieldCol
+  void $ lookAhead $ if lined then void name else name *> void separator
+  pure comma
 
 enumOrSynonymDecl :: Parser (TypeDecl Name)
 enumOrSynonymDecl =
@@ -948,11 +1321,12 @@ synonymDecl =
     <$> annoHole type'
 
 conDecl :: Parser (ConDecl Name)
-conDecl =
+conDecl = do
+  conCol <- Lexer.indentLevel
   attachAnno $
     MkConDecl emptyAnno
       <$> annoHole name
-      <*> option [] recordDecl'
+      <*> option [] (recordDecl' (conFieldComma conCol))
 
 decide :: TypeSig Name -> Parser (Decide Name)
 decide sig = do
@@ -966,7 +1340,7 @@ decide sig = do
           <*  annoLexeme (spacedKeyword_ TKDecide)
           <*> annoHole appForm
           <*  annoLexeme (spacedKeyword_ TKIs <|> spacedKeyword_ TKIf)
-          <*> annoHole (clauseBody current)
+          <*> annoHole (clauseBody sig current)
 
     meansKW current =
       attachAnno $
@@ -974,7 +1348,7 @@ decide sig = do
           <$> annoHole (pure sig)
           <*> annoHole appForm
           <*  annoLexeme (spacedKeyword_ TKMeans)
-          <*> annoHole (clauseBody current)
+          <*> annoHole (clauseBody sig current)
 
 -- ----------------------------------------------------------------------------
 -- Pattern matching in function definitions (Phase 1)
@@ -1049,7 +1423,7 @@ decidePatternMatch sig = do
     -- the resulting Decide's annotation, and drop the hole for the fused body, so
     -- @l4 format@ round-trips the source (see 'desugarPatternClauses').
     (rawToks, (firstClause, rest, restStarts)) <- match $ do
-      firstClause <- pmClause clauseCol
+      firstClause <- pmClause sig clauseCol
       let firstHead  = pmHead firstClause
           firstArity = length (pmPats firstClause)
       rest <- many (try (withIndent EQ clauseCol (\ _ -> (,) <$> getOffset <*> sameHeadClause clauseCol firstHead firstArity)))
@@ -1092,7 +1466,7 @@ decidePatternMatch sig = do
     pure (desugarPatternClauses sig rawToks firstClause rest)
   where
     sameHeadClause clauseCol h ar = do
-      c <- pmClause clauseCol
+      c <- pmClause sig clauseCol
       guard (rawName (pmHead c) == rawName h && length (pmPats c) == ar)
       pure c
     clauseIsPatternMatching c = any isDistinguishablePat (pmPats c)
@@ -1283,8 +1657,8 @@ recordRunFailure p =
 -- @head pats MEANS body@ form. Argument patterns are parsed with
 -- 'atomicPattern', so applied constructors must be parenthesised (as in
 -- Haskell), e.g. @(JUST n)@ or @(x FOLLOWED BY xs)@.
-pmClause :: Pos -> Parser PMClause
-pmClause clauseCol =
+pmClause :: TypeSig Name -> Pos -> Parser PMClause
+pmClause sig clauseCol =
       pmDecideForm
   <|> pmMeansForm
   where
@@ -1295,24 +1669,48 @@ pmClause clauseCol =
       ps <- pmArgs
       ak <- optional aka
       _  <- spacedKeyword_ TKIs <|> spacedKeyword_ TKIf
-      b  <- clauseBody clauseCol
+      b  <- clauseBody sig clauseCol
       pure (PMClause hd ps ak b)
     pmMeansForm = do
       hd <- name
       ps <- pmArgs
       ak <- optional aka
       _  <- spacedKeyword_ TKMeans
-      b  <- clauseBody clauseCol
+      b  <- clauseBody sig clauseCol
       pure (PMClause hd ps ak b)
 
--- | The body of a @DECIDE@ or @MEANS@ clause that starts in column @col@,
--- parsed at most once per position ('memoGroupAt'). Every definition is read
--- first as a clause ('pmClause', for 'decidePatternMatch') and, unless it
--- starts a clause group, again as an ordinary definition ('decide'); both
--- readings parse the same body at the same position with the same column,
--- so the second replays the first instead of parsing the body again.
-clauseBody :: Pos -> Parser (Expr Name)
-clauseBody col = memoGroupAt (unPos col) #clauseBodies (indentedExpr col)
+-- | The body of a @DECIDE@ or @MEANS@ clause that starts in column @col@, in a
+-- rule with this signature, parsed at most once per position ('memoGroupAt').
+-- Every definition is read first as a clause ('pmClause', for
+-- 'decidePatternMatch') and, unless it starts a clause group, again as an
+-- ordinary definition ('decide'); both readings parse the same body at the
+-- same position with the same column and the same signature, so the second
+-- replays the first instead of parsing the body again.
+--
+-- The body's 'clauseCtx' is @'topClauseCtx' col@, keeping only the enclosing
+-- 'standAside' (a @WHERE@ inside a @RECORD@'s value is still inside it), set
+-- inside the memo so the memoised parser depends on nothing but the position,
+-- @col@ and the two flags in its key: the outermost rule of a definition
+-- takes any @HENCE@ or @LEST@ written right of the definition.
+--
+-- The body reads the mixfix words with the rule's own inputs shadowed
+-- ('shadowMixfixWords'), also inside the memo. That makes the memoised parser
+-- depend on the signature as well, which the position already fixes: a body
+-- follows one signature, in every reading of it (smucclaw\/l4-ide#1076).
+clauseBody :: TypeSig Name -> Pos -> Parser (Expr Name)
+clauseBody sig col = do
+  outer <- asks (.clauseCtx)
+  let outerAside = outer.standAside
+      -- Inside a rule's body, that rule is still open and may take a HENCE
+      -- or LEST written after the definition (smucclaw/l4-ide#1074, F3).
+      inRule = outer.ruleOutside || isJust outer.nestedIn
+  memoGroupAt (4 * unPos col + 2 * fromEnum inRule + fromEnum outerAside) #clauseBodies
+    (local (\ e -> e { clauseCtx = (topClauseCtx col) { standAside = outerAside, ruleOutside = inRule }
+                     , mixfixHints = shadowMixfixWords inputWords e.mixfixHints
+                     })
+           (indentedExpr col))
+  where
+    inputWords = map rawName (givenTermNames sig)
 
 
 -- | Extract the term (value) parameter names from a GIVEN signature, skipping
@@ -1657,12 +2055,15 @@ atomicType =
       )
   <|> paren type'
 
+-- | @( p )@. Inside the brackets @OF@ is application again ('inExprSlot'),
+-- and a rule inside competes for a @HENCE@ or @LEST@ only with rules inside
+-- the same brackets ('clauseCtx' is reset to @'topClauseCtx' 1@).
 paren :: (AnnoToken a ~ PosToken, HasAnno a, HasSrcRange a) => Parser a -> Parser a
 paren p =
   inlineAnnoHole $
     id
     <$  annoLexeme (spacedSymbol_ TPOpen)
-    <*> annoHole (inExprSlot p)
+    <*> annoHole (inExprSlot (local (\ e -> e { clauseCtx = topClauseCtx pos1 }) p))
     <*  annoLexeme (spacedSymbol_ TPClose)
 
 -- | Parse @p@ as an ordinary expression: inside parentheses (and inside a
@@ -1743,9 +2144,13 @@ type GroupReply a = Megaparsec.Reply Void TokenStream (a, PState)
 --     replayed state was only advanced to offsets at or below the group's
 --     end, which is where parsing resumes;
 --
---   * of the 'Env', only 'ofIsAnchor' is ever changed with 'local'; the
---     module's URI and the mixfix hints are fixed for a whole run, and so is
---     this memo, which a run starts empty ('runJl4Parser');
+--   * of the 'Env', only 'ofIsAnchor', 'clauseCtx' and 'mixfixHints' are ever
+--     changed with 'local', and no memoised parser's reply depends on the
+--     'clauseCtx' it was reached with (see there); 'clauseBody' sets
+--     'mixfixHints' from the signature of the rule whose body it parses, which
+--     is the same for every reading of a position, so the hints a position is
+--     read with are fixed too; the module's URI is fixed for a whole run, and
+--     so is this memo, which a run starts empty ('runJl4Parser');
 --
 --   * nothing reads the collected annotations ('PState') or megaparsec's
 --     delayed errors while parsing; they are only ever added to, at the
@@ -1764,8 +2169,9 @@ memoGroup = memoGroupAt 0
 -- | 'memoGroup' for a parser that also depends on one more number, which
 -- becomes part of the key: @memoGroupAt k table p@ must behave exactly as
 -- @p@ wherever it is reached at the same position, with the same
--- 'ofIsAnchor' and the same @k@. 'clauseBody' passes its column. (Numbers
--- from 4095 up share one key; no column is that wide.)
+-- 'ofIsAnchor' and the same @k@. 'clauseBody' passes four times its column,
+-- plus two when 'ruleOutside' is set and one when 'standAside' is. (Numbers
+-- from 16383 up share one key; no column is that wide.)
 memoGroupAt :: Int -> Lens' GroupMemo (IntMap.IntMap (GroupReply a)) -> Parser a -> Parser a
 memoGroupAt extra table p =
   ReaderT \ env ->
@@ -1774,7 +2180,7 @@ memoGroupAt extra table p =
       else runReaderT p env
   where
     memoised env = StateT \ outer -> Megaparsec.ParsecT \ s cok cerr eok eerr -> do
-      let key = (2 * s.stateOffset + fromEnum env.ofIsAnchor) * 4096 + min 4095 extra
+      let key = (2 * s.stateOffset + fromEnum env.ofIsAnchor) * 16384 + min 16383 extra
       known <- gets (IntMap.lookup key . view table)
       Megaparsec.Reply s' consumption result <- case known of
         Just reply -> pure reply
@@ -1977,7 +2383,7 @@ singleLineExpressionCont startLine = try $ do
   -- same-line keywords only, preserving the directive's line discipline)
   (prio, assoc, op) <- operator
   l <- currentLine
-  arg <- mixfixChainOperand
+  arg <- standingAside mixfixChainOperand
   pure (MkCont op prio assoc l (mkPos 1) arg)
 
 data Stack a =
@@ -2152,7 +2558,7 @@ cont pop pbase p =
     (prio, assoc, op) <- pop
     -- parg <- Lexer.indentGuard spaces GT p
     l <- currentLine
-    arg <- pbase
+    arg <- standingAside pbase
     pure (MkCont op prio assoc l pos arg) -- the line we store is the line of the argument, not the operator
 
 -- TODO: We should think whether we can obtain this more cheaply.
@@ -2422,7 +2828,7 @@ infixAhead exprLineInfo = try $ do
   tok <- lookAhead anySingle
   guard (tok.range.start.line == exprLineInfo.exprEndLine)
   operandLayout <- peekNextTokenLayout
-  operand <- baseExpr'
+  operand <- standingAside baseExpr'
   pure (MkInfixAhead kw operandLayout operand)
 
 -- | Parse a mixfix chain expression.
@@ -2481,7 +2887,7 @@ mixfixChainExprNextLine nextLineOk = do
   -- When 'baseExprStep' has already parsed a same-line keyword and its
   -- operand, the chain starts from them; see 'postfixOrInfix' for why the
   -- keyword is certain to be one 'mixfixChainCont' would have taken.
-  mChain <- case firstAhead of
+  mChain <- standingAside $ case firstAhead of
     Just ahead -> Just <$> mixfixChainFrom allowNextLine hints ahead
     Nothing -> optional $ try (mixfixChainCont allowNextLine hints firstExprInfo)
   case mChain of
@@ -2615,7 +3021,7 @@ baseExpr' =
   <|> refuse
   <|> lam
   <|> consider
-  <|> try namedApp -- This is not nice
+  <|> try (standingAside namedApp) -- This is not nice; and see 'standAside'.
   <|> app
   <|> lit
   <|> lifecycleExpr
@@ -2833,7 +3239,8 @@ parseAppArgs current fname = go True
     funcLine = nameEndLine fname
 
     go allowBreak = do
-      mArg <- optional $ try $ parseOne allowBreak
+      -- A bullet block can end in a rule ('standAside').
+      mArg <- optional $ try $ standingAside $ parseOne allowBreak
       case mArg of
         Nothing -> pure []
         Just arg -> (arg :) <$> go False
@@ -2879,6 +3286,14 @@ namedApp = do
     AppNamed emptyAnno
     <$> annoHole name
     <*> (   annoLexeme (spacedKeyword_ TKWith) *> annoHole (lsepBy1 namedExpr (spacedSymbol_ TComma))
+        -- @T WITHAL@ (TYPICALLY-ONE-BEHAVIOUR-SPEC.md T1, ARCHAISM): the same
+        -- node as @T WITH …@ with nothing written after the keyword. The
+        -- checker fills it exactly as it fills a @WITH@ that omits fields, so
+        -- no consumer needs to know the spelling; the printer reads it back
+        -- off the empty written list ('L4.Print'). Standalone on purpose: a
+        -- field after it is not parsed here, so it is a parse error at the
+        -- enclosing level, and an override is spelled @WITH@.
+        <|> annoLexeme (spacedKeyword_ TKWithal) *> annoHole (pure [])
         )
     <*> pure Nothing
 
@@ -2967,7 +3382,9 @@ recordOrCommitExpr = do
       <|> ((True, Nothing) <$ annoLexeme (spacedKeyword_ TKAttest) <* annoHole (pure (Nothing :: Maybe (Expr Name))))
     cell  <- annoHole cellExpr                                -- cell hole (field 2)
     _     <- annoLexeme (spacedKeyword_ TKIs)
-    val   <- annoHole (indentedExpr current)                  -- val hole (field 3)
+    -- A rule in the value leaves a HENCE on its first line to mHence below,
+    -- as it did before smucclaw/l4-ide#1074 ('standAside').
+    val   <- annoHole (standingAside (indentedExpr current))  -- val hole (field 3)
     _     <- annoHole (pure isOfficial)                       -- isOfficial placeholder hole (field 4)
     mHence <- optionalWithHole (hence (mkPos 1) <|> implicitSeq current)  -- mHence hole (field 5)
     pure (Record emptyAnno mParty cell val isOfficial mHence)
@@ -3123,7 +3540,7 @@ ifthenelse = do
       <$  annoLexeme (spacedKeyword_ TKIf)
       <*> annoHole (indentedExpr current)
       <*  annoLexeme (spacedKeyword_ TKThen)
-      <*> annoHole (indentedExpr current)
+      <*> annoHole (inABranch (indentedExpr current))
       <*  annoLexeme (spacedKeyword_ TKElse)
       <*> annoHole (indentedExpr current)
 
@@ -3151,7 +3568,7 @@ parseGuardedExpr pos = attachAnno $
         *> annoHole (indentedExpr pos)
     <*> ind do
        annoLexeme (spacedKeyword_ TKThen)
-        *> annoHole (indentedExpr pos)
+        *> annoHole (inABranch (indentedExpr pos))
   where
   ind = flip indented' pos
 
@@ -3173,15 +3590,18 @@ breach = do
 -- | Parse @REFUSE "message"@.
 --
 -- The message is a LITERAL, not an arbitrary expression. That is deliberate:
--- a refusal's reason is meant to be statically readable (so it can be reported
--- without running the program), and a literal payload means 'Refuse' needs no
--- machine 'Frame' and so no 'unwindFrame' arm. @REFUSE 42@ parses and is
--- rejected by the type checker; @REFUSE (something computed)@ does not parse.
+-- a refusal's reason is statically readable (so it can be reported without
+-- running the program), and a literal payload means 'Refuse' needs no machine
+-- 'Frame' to carry it. @REFUSE 42@ parses and is rejected by the type checker;
+-- @REFUSE (something computed)@ does not parse.
+--
+-- The label keeps the parse error to the one thing that works: without it the
+-- error lists the numeric literals too, which the type checker then refuses.
 refuse :: Parser (Expr Name)
 refuse = attachAnno $
   Refuse emptyAnno
     <$  annoLexeme (spacedKeyword_ TKRefuse)
-    <*> annoHole lit
+    <*> annoHole (lit <?> "String Literal")
 
 optionalWithHole :: HasSrcRange a => AnnoParser a -> AnnoParser (Maybe a)
 optionalWithHole p = Just <$> p <|> annoHole (pure Nothing)
@@ -3200,19 +3620,299 @@ optionalWithHole p = Just <$> p <|> annoHole (pure Nothing)
 -- orders reading as the two windows — was put and REJECTED on 2026-09-16 as
 -- a footgun (EVERY-EACH-QUANTIFIER-SPEC §5.1.2): the two readings are told
 -- apart by an anchor, not by word order.
+--
+-- __Which rule a @HENCE@ or @LEST@ belongs to__ (smucclaw/l4-ide#1068). A
+-- rule has no closing token, so a rule nested in another's @HENCE@ or @LEST@
+-- is still open when the next @HENCE@ or @LEST@ arrives. Columns decide:
+--
+--   * A rule's /clause column/ is the smallest column of its own keywords
+--     (the modal, @AFTER@, @WITHIN@\/@BEFORE@, @ONCE@\/@UPON@, @HENCE@,
+--     @LEST@) on lines below its head, or the head's column when there are
+--     none.
+--
+--   * On its head line a rule takes any @HENCE@ or @LEST@. On a later line
+--     ('ownsAt') it takes one written at its own clause column; otherwise
+--     one written at the clause column of the rule it is nested in (the
+--     'threshold' of its 'clauseCtx') ends it and goes to that rule;
+--     otherwise it takes one written right of either of those two columns,
+--     and one left of both ends it. So a rule whose clauses hang right of
+--     the rules nested in it does not take their @HENCE@ or @LEST@, and a
+--     tie (both rules' clauses at one column) goes to the nested rule, as it
+--     always did.
+--
+--   * Only the clause column of the rule /immediately/ enclosing counts. In
+--     a layout whose clause columns do not nest in order, a keyword that
+--     lines up with a rule two levels out, while it is right of the clauses
+--     of the rule one level out, stays with the innermost rule.
+--
+--   * One this rule takes by its column, on a later line, but whose slot
+--     this rule has already used (a second @LEST@, a second @HENCE@, a
+--     @HENCE@ after the @LEST@) is refused by name ('ownershipGuard') rather
+--     than passed outward to a rule its column does not point at.
+--
+-- Before this, the keyword was taken with no column check and only the first
+-- token of its body was checked ('indentedExpr'), so the innermost open rule
+-- with that slot free took a @LEST@ written at the outer rule's clauses
+-- whenever the first token of its body, on the keyword's line or a later one,
+-- sat right of that rule's @PARTY@ or @EVERY@. Brackets reset the context
+-- ('paren'), so a rule inside @( … )@ competes only with rules inside the same
+-- brackets. Operators ('cont') still bind by the enclosing body's head column;
+-- only @HENCE@ and @LEST@ use the clause column.
 obligation :: Parser (Deonton Name)
 obligation = do
   current <- Lexer.indentLevel
-  attachAnno $
-    MkDeonton emptyAnno
-      <$> annoHole (subject current)
-      <*> annoHole (must current)
-      <*> optionalWithHole (opening current)
-      <*> optionalWithHole (closingEdge current)
-      <*  edgeOrderGuard
-      <*> optionalWithHole (joinLine current)
-      <*> optionalWithHole (hence current)
-      <*> optionalWithHole (lest current)
+  headLine <- currentLine
+  ctx <- asks (.clauseCtx)
+  let
+    thr = ctx.threshold
+
+    -- The line and column of the next token; consumes and records nothing.
+    peek :: AnnoParser (Pos, Pos)
+    peek = noAnno ((,) <$> currentLine <*> Lexer.indentLevel)
+
+    -- Fold a keyword's position into the clause column, if it is on a line
+    -- below the head.
+    foldCol :: Maybe Pos -> (Pos, Pos) -> Maybe Pos
+    foldCol cc (line, col)
+      | line > headLine = Just (maybe col (min col) cc)
+      | otherwise = cc
+
+    -- This rule's clause column, given its clause column so far.
+    ownCol :: Maybe Pos -> Pos
+    ownCol = fromMaybe current
+
+    -- Does a HENCE or LEST at this position belong to this rule by its
+    -- layout? See the haddock above; @cc@ is this rule's clause column so far.
+    ownsAt :: Maybe Pos -> (Pos, Pos) -> Bool
+    ownsAt cc (line, col)
+      | line == headLine = True
+      | col == ownCol cc = True
+      | col == thr = False
+      | otherwise = col > thr || col > ownCol cc
+
+    -- An optional slot that starts with one of this rule's keywords: fold
+    -- that keyword's position in only when the slot was there, since
+    -- otherwise the next token belongs to something else.
+    tracked :: Maybe Pos -> AnnoParser (Maybe a) -> AnnoParser (Maybe a, Maybe Pos)
+    tracked cc slot = do
+      pos <- peek
+      r <- slot
+      pure (r, if isJust r then foldCol cc pos else cc)
+
+    -- The HENCE or LEST slot. The keyword is looked at first, without
+    -- 'hidden', so a missing one leaves the same expected-token hint the
+    -- plain optional slot left. Exactly one hole on every path. The 'Bool'
+    -- says whether the body starts with a bracket, for the refusal's advice
+    -- ('ownershipGuard'): a rule in brackets cannot be written into after
+    -- its @)@.
+    clauseSlot :: NestedIn -> AnnoParser (Expr Name) -> Maybe Pos -> AnnoParser (Maybe (Expr Name), Maybe Pos, Bool)
+    clauseSlot which slot cc = do
+      let kw = case which of
+            InHence -> TKHence
+            InLest -> TKLest
+      present <- noAnno (optional (lookAhead (spacedKeyword_ kw)))
+      pos <- peek
+      if isJust present && ownsAt cc pos
+        then do
+          let
+            cc' = foldCol cc pos
+            inner = ctx {threshold = ownCol cc', nestedIn = Just which, inBranch = False}
+          bracketed <- noAnno (isJust <$> optional (try (lookAhead (hidden (spacedKeyword_ kw *> spacedSymbol_ TPOpen)))))
+          body <- localAnno (\ e -> e { clauseCtx = inner }) slot
+          pure (Just body, cc', bracketed)
+        else do
+          none <- annoHole (pure Nothing)
+          pure (none, cc, False)
+
+    -- See the haddock above: a HENCE or LEST that is this rule's by its
+    -- column, but has no slot left.
+    --
+    -- On the head line, after both slots, a HENCE is refused here too, unless
+    -- 'standAside' is set: then nothing outside can take it (each rule this
+    -- one is nested in, inside the same brackets, has used the slot it is
+    -- nested in, so each would refuse it as well: a second HENCE, or a HENCE
+    -- after the LEST), and only this rule can say which rule the HENCE is on
+    -- by the line it is written on (smucclaw/l4-ide#1074, F2). Where
+    -- 'standAside' is set, the keyword is left outward as before #1074: to
+    -- the continuation of a RECORD, to a rule whose action or edge this rule
+    -- is in, or past a try to the rule outside, which refuses it by name.
+    --
+    -- A LEST there is refused too, whether or not 'standAside' is set, as the
+    -- reference page says (a later LEST on one line belongs to the rule on
+    -- that line), where it used to go to an enclosing rule with exit 0 when
+    -- that rule's LEST was free (#1074, F1; ruled by Meng 2026-11-22:
+    -- Clause Layout Rulings F1 A). Under a try the refusal is
+    -- backtracked and the parse fails at the operator, naming nothing; that
+    -- is still loud, where standing aside would hand the LEST to a rule
+    -- outside silently.
+    ownershipGuard :: String -> Maybe Pos -> Maybe (Expr Name) -> Bool -> Bool -> AnnoParser ()
+    ownershipGuard hw cc henceP henceBracketed hasLest = noAnno do
+      next <- optional (lookAhead (hidden (True <$ spacedKeyword_ TKHence <|> False <$ spacedKeyword_ TKLest)))
+      pos@(line, col) <- (,) <$> currentLine <*> Lexer.indentLevel
+      for_ next \ isHence -> do
+        when ((line > headLine && ownsAt cc pos) || (line == headLine && headLineRefuses isHence)) $ do
+          -- Is what follows the HENCE in brackets? For the advice on a HENCE
+          -- after the LEST.
+          nextBracketed <- isJust <$> optional (try (lookAhead (hidden (spacedKeyword_ TKHence *> spacedSymbol_ TPOpen))))
+          fancyFailure (Set.singleton (ErrorFail (refusal isHence nextBracketed line col)))
+        -- A HENCE or LEST on a later line, at or left of the column where
+        -- the definition (or the brackets) this rule is in starts, with no
+        -- rule around this one to take it: no rule can, so the parse would
+        -- fail anyway, at the keyword, with a bare "unexpected". Say which
+        -- rule it is near and where to write it instead (#1074, F3;
+        -- ruled by Meng 2026-11-22: Clause Layout Rulings F3 A). Not
+        -- where a rule outside the definition is still open ('ruleOutside'),
+        -- nor where 'standAside' is set: there something outside may still
+        -- take it (a RECORD's continuation, a rule whose edge this rule is
+        -- in), or a try would backtrack the refusal.
+        when (line > headLine && not (ownsAt cc pos) && isNothing ctx.nestedIn && not ctx.ruleOutside && not ctx.standAside) $ do
+          nextBracketed <- isJust <$> optional (try (lookAhead (hidden (spacedKeyword_ TKHence *> spacedSymbol_ TPOpen))))
+          fancyFailure (Set.singleton (ErrorFail (outsideRefusal isHence nextBracketed col)))
+      where
+        own = ownCol cc
+        -- It fires at the definition's column, or left of both that column
+        -- and this rule's clauses ('ownsAt'); the first sentence says so.
+        outsideRefusal isHence nextBracketed col =
+          "This " <> kwName <> " is at column " <> show (unPos col) <> ", so it is not part of "
+            <> theRule <> ": on a later line, a " <> kwName <> " at column " <> show (unPos thr)
+            <> ", where its definition starts (or column 1 inside brackets), \
+               \or left of both that column and that rule's clauses, ends the rule." <> remedy
+          where
+            kwName = if isHence then "HENCE" else "LEST"
+            remedy
+              | isHence, isJust henceP = " That rule already has a HENCE, and a rule has one."
+              | not isHence, hasLest = " That rule already has a LEST, and a rule has one."
+              -- Moved before the LEST, a rule after the HENCE could take the
+              -- LEST, as for the refusal of a HENCE after the LEST above.
+              | isHence, hasLest =
+                  " To make it that rule's HENCE, write it before that rule's LEST, in line with its clauses."
+                    <> (if nextBracketed then "" else
+                          " If what follows HENCE is a rule, or ends with one, put it in brackets, \
+                          \or that rule can take the LEST.")
+              -- A rule still open at the end of the HENCE would take a LEST
+              -- at this rule's clauses when its own are there too, or
+              -- hang left of them; brackets end it (consequences.md).
+              | not isHence, openRuleAtEnd henceP henceBracketed =
+                  " To make it that rule's LEST, put what follows its HENCE in brackets, and write the LEST at column "
+                    <> show (unPos own) <> ", in line with that rule's clauses."
+              | otherwise =
+                  " To make it that rule's " <> kwName <> ", write it at column " <> show (unPos own)
+                    <> ", in line with that rule's clauses."
+        theRule =
+          "the rule that starts with " <> hw <> " at line "
+            <> show (unPos headLine) <> ", column " <> show (unPos current)
+        -- Which keyword left over on this rule's first line it refuses here,
+        -- rather than leaving it outward (see above).
+        headLineRefuses isHence = not isHence || not ctx.standAside
+        refusal isHence nextBracketed line col =
+          whose <> " " <> problem <> advice
+          where
+            kwName = if isHence then "HENCE" else "LEST"
+            -- Why it is this rule's.
+            whose
+              | line == headLine =
+                  "This " <> kwName <> " is part of " <> theRule <> ", because it is on that rule's first line."
+              | col == own =
+                  "This " <> kwName <> " lines up with the clauses of " <> theRule <> "."
+              | col > thr, isJust ctx.nestedIn =
+                  "This " <> kwName <> " is part of " <> theRule
+                    <> ", because it is right of the clauses of the rule that one is nested in (column "
+                    <> show (unPos thr) <> ")."
+              | col > thr =
+                  "This " <> kwName <> " is part of " <> theRule <> "."
+              | otherwise =
+                  "This " <> kwName <> " is part of " <> theRule
+                    <> ", because it is right of that rule's clauses."
+            -- Moved before the LEST, a rule after the HENCE would take the
+            -- LEST, on one line or at that rule's clauses, unless brackets
+            -- end it (smucclaw/l4-ide#1074).
+            problem
+              | isHence && isNothing henceP && hasLest =
+                  "It comes after that rule's LEST. Write HENCE before LEST."
+                    <> (if nextBracketed then "" else
+                          " If what follows HENCE is a rule, or ends with one, put it in brackets, \
+                          \or that rule can take the LEST.")
+              | isHence = "That rule already has a HENCE, and a rule has one."
+              | otherwise = "That rule already has a LEST, and a rule has one."
+            -- For a second HENCE after a rule in this one's HENCE: say how
+            -- to chain it after that rule, only when that rule can still
+            -- take one. A rule in brackets ends at its @)@, so the HENCE goes
+            -- before it (smucclaw/l4-ide#1074, F4).
+            advice
+              | isHence, isNothing henceP = ""
+              | isHence = case henceP of
+                  Just (Regulative _ nestedRule)
+                    | isNothing nestedRule.hence ->
+                        " To make it follow the rule in that one's HENCE, write it inside "
+                          <> (if henceBracketed then "the innermost brackets around that rule, before their )" else "that rule")
+                          <> ", in line with its clauses"
+                          <> (if isJust nestedRule.lest then ", and before its LEST." else ".")
+                  _ -> ""
+              -- On the first line, in a branch another branch follows, the
+              -- rule this one is nested in cannot take it yet ('inBranch').
+              | ctx.nestedIn == Just InHence, ctx.inBranch, line == headLine = ""
+              | ctx.nestedIn == Just InHence =
+                  if own == thr
+                    then
+                      " To give it to the rule that one is nested in, put the nested rule in brackets: \
+                      \their clauses are at the same column."
+                    else
+                      " To give it to the rule that one is nested in, write it "
+                        <> (if line == headLine then "on a line of its own " else "")
+                        <> "at column " <> show (unPos thr) <> ", in line with that rule's clauses."
+              | otherwise = ""
+  attachAnno $ do
+    subj <- annoHole (subject current)
+    let hw = case subj of
+          Party {} -> "PARTY"
+          Every {} -> "EVERY"
+    modalPos <- peek
+    -- A rule inside these slots leaves a HENCE on its first line to this
+    -- rule, whose HENCE slot is still free ('standAside').
+    act <- annoHole (standingAside (must current))
+    (opensP, cc1) <- tracked (foldCol Nothing modalPos) (optionalWithHole (localAnno setStandAside (opening current)))
+    (dueP, cc2) <- tracked cc1 (optionalWithHole (localAnno setStandAside (closingEdge current)))
+    edgeOrderGuard
+    (joinP, cc3) <- tracked cc2 (optionalWithHole (localAnno setStandAside (joinLine current)))
+    (henceP, cc4, henceBracketed) <- clauseSlot InHence (hence current) cc3
+    (lestP, cc5, _) <- clauseSlot InLest (lest current) cc4
+    ownershipGuard hw cc5 henceP henceBracketed (isJust lestP)
+    pure (MkDeonton emptyAnno subj act opensP dueP joinP henceP lestP)
+
+-- | A plain parser that records no annotation, for use in an 'AnnoParser'.
+noAnno :: Parser a -> AnnoParser a
+noAnno p = wrapAnnoParser (WithAnno [] <$> p)
+
+-- | 'local' through an 'AnnoParser'.
+localAnno :: (Env -> Env) -> AnnoParser a -> AnnoParser a
+localAnno f p = wrapAnnoParser (local f (unwrapAnnoParser p))
+
+-- | Could a rule still be open at the end of this rule body, given whether
+-- the body starts with a bracket ('clauseSlot')? A body that is one rule in
+-- brackets is closed; otherwise follow the body's last part. Errs towards
+-- 'True', which only adds advice ('obligation').
+openRuleAtEnd :: Maybe (Expr Name) -> Bool -> Bool
+openRuleAtEnd body bracketed = case body of
+  Just Regulative {} | bracketed -> False
+  Just e -> endsInRule e
+  Nothing -> False
+  where
+    endsInRule = \ case
+      Regulative {} -> True
+      RAnd _ _ r -> endsInRule r
+      ROr _ _ r -> endsInRule r
+      IfThenElse _ _ _ e -> endsInRule e
+      MultiWayIf _ _ e -> endsInRule e
+      LetIn _ _ e -> endsInRule e
+      -- A WHERE's definitions come after its expression.
+      Where _ e ds -> case reverse [b | LocalDecide _ (MkDecide _ _ _ b) <- ds] of
+        b : _ -> endsInRule b
+        [] -> endsInRule e
+      Consider _ _ bs -> case reverse bs of
+        MkBranch _ _ e : _ -> endsInRule e
+        [] -> False
+      Record _ _ _ v _ mh -> maybe (endsInRule v) endsInRule mh
+      _ -> False
 
 -- | After the closing-edge slot, an @AFTER@ can only be the opening edge
 -- written in the wrong place (@WITHIN 30 AFTER 3@), or a second one; a
@@ -3319,12 +4019,16 @@ quantifierFilter current =
 -- and the @WITHIN@ body — must sit strictly right of the deonton's head
 -- keyword column.
 --
--- The join line is the ONLY clause whose keyword is itself column-checked, and
--- it has to be. @WITHIN@, @HENCE@ and @LEST@ each guard their body expression
--- with 'indentedExpr', so a dedented one of those still fails on its body; a
+-- The join line's keyword is itself column-checked, and it has to be. A
 -- bare @ONCE ALL HAVE@ or @UPON EACH@ has no body, so without this guard it
 -- had NO positional constraint at all and was silently absorbed by whatever
--- deonton was open — measured 2026-09-07: a fork written at the OUTER rule's
+-- deonton was open. (@WITHIN@ guards only the first token of its body, with
+-- 'indentedExpr', which is NOT enough: a @LEST@ checked that way was taken
+-- by the innermost open rule whenever the first token of its body, on any
+-- line, sat right of that rule's @PARTY@ or @EVERY@, smucclaw/l4-ide#1068.
+-- @HENCE@ and @LEST@ are now placed by clause columns instead; see
+-- 'obligation'.)
+-- Measured 2026-09-07: a fork written at the OUTER rule's
 -- clause column attached to a nested @EVERY@ inside the outer's @HENCE@,
 -- checked clean, and exactprinted identically, so nothing in the toolchain
 -- showed the author that the fork had bound to the wrong rule.
@@ -3498,10 +4202,13 @@ anchor current = annoHole $ attachAnno $
     bareNoun = do
       (_, p) <- lifecycleWords
       wrapAnnoParser (WithAnno [] <$> notFollowedBy followingArithmetic)
-      pure $ case p of
-        LifecycleJoin     -> AnchorJoin emptyAnno
-        LifecycleDeadline -> AnchorDeadline emptyAnno
-        LifecycleArming   -> AnchorArming emptyAnno
+      case p of
+        LifecycleJoin     -> pure (AnchorJoin emptyAnno)
+        LifecycleDeadline -> pure (AnchorDeadline emptyAnno)
+        LifecycleArming   -> pure (AnchorArming emptyAnno)
+        -- not an anchor: @OF THE INSTANT@ is left to the expression form
+        -- below ('tryParser' backtracks), and the checker refuses it there
+        LifecycleInstant  -> empty
     followingArithmetic :: Parser ()
     followingArithmetic = do
       next <- anySingle
@@ -3522,6 +4229,7 @@ lifecycleWords =
     (   (\ t -> (t, LifecycleJoin))     <$> annoLexeme (spelled "JOIN")
     <|> (\ t -> (t, LifecycleDeadline)) <$> annoLexeme (spelled "DEADLINE")
     <|> (\ t -> (t, LifecycleArming))   <$> annoLexeme (spelled "ARMING")
+    <|> (\ t -> (t, LifecycleInstant))  <$> annoLexeme (spelled "INSTANT")
     )
   where
     spelled = spacedToken_ . TIdentifiers . TIdentifier
@@ -3614,7 +4322,7 @@ when' = do
                 <$  annoLexeme (spacedKeyword_ TKWhen)
                 <*> annoHole (indentedPattern current)
       <*  annoLexeme (spacedKeyword_ TKThen)
-      <*> annoHole (indentedExpr current)
+      <*> annoHole (inABranch (indentedExpr current))
 
 otherwise' :: Parser (Branch Name)
 otherwise' = do
@@ -3962,6 +4670,7 @@ execNlgParserForTokens p uri input ts =
       { moduleUri = uri
       , mixfixHints = emptyMixfixHintRegistry
       , ofIsAnchor = False
+      , clauseCtx = topClauseCtx pos1
       , memoiseGroups = True
       }
     st = PState
@@ -3971,6 +4680,7 @@ execNlgParserForTokens p uri input ts =
       , descs = []
       , fixities = []
       , nonassertables = []
+      , endsBecauses = []
       , langs = []
       }
     stream = MkTokenStream (Text.unpack input) ts
@@ -3979,55 +4689,58 @@ execNlgParserForTokens p uri input ts =
 -- JL4 parsers
 -- ----------------------------------------------------------------------------
 
-execParser :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a) => Parser a -> NormalizedUri -> Text -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
+execParser :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Parser a -> NormalizedUri -> Text -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
 execParser = execParserWithHints mempty
 
-execParserWithHints :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a) => MixfixHintRegistry -> Parser a -> NormalizedUri -> Text -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
+execParserWithHints :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => MixfixHintRegistry -> Parser a -> NormalizedUri -> Text -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
 execParserWithHints hints p uri input =
   case execLexer uri input of
     Left errs -> Left errs
     Right ts -> execParserForTokensWithHints hints p uri input ts
 
-execParserForTokens :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a) => Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
+execParserForTokens :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
 execParserForTokens = execParserForTokensWithHints mempty
 
-execParserForTokensWithHints :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a) => MixfixHintRegistry -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
+execParserForTokensWithHints :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => MixfixHintRegistry -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
 execParserForTokensWithHints = execParserForTokensWith True
 
 -- | 'execParserForTokensWithHints', with 'memoGroup' on ('True') or off; see
 -- 'memoiseGroups'.
-execParserForTokensWith :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a) => Bool -> MixfixHintRegistry -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
+execParserForTokensWith :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Bool -> MixfixHintRegistry -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
 execParserForTokensWith memoise hints p file input ts =
   case runJl4Parser env st p (showNormalizedUri file) stream  of
-    Left err -> Left (fmap (mkPError "parser") $ errorBundleToErrorMessages err)
+    Left err -> Left (bundleToPErrors "parser" (Just . tokenKindSlug . computedPayload) err)
     Right (a, pstate)  ->
       let
-        -- The module's declared language, or `en` (R-M2). Taken as the
-        -- LAST declaration in source order: `langs` accumulates by
-        -- prepending, so the head is the last one written. Two declarations
-        -- in one module is not diagnosed here — the list keeps both, so a
-        -- check for it has something to read.
+        -- The module's declared language, or `en`. Taken as the LAST
+        -- declaration in source order: `langs` accumulates by prepending, so
+        -- the head is the last one written. Two declarations that name
+        -- different languages are reported by 'overriddenLangWarnings', which
+        -- reads the token stream because it needs each line's range.
         moduleLang = fromMaybe defaultModuleLang (listToMaybe pstate.langs)
         -- Stamp every untagged annotation with it BEFORE attachment, which is
         -- what makes `@lang he` mean exactly "tag every herald in this module
         -- `:he`" rather than a second mechanism with its own precedence — and
         -- makes it order-independent, since pstate is complete by now.
         localisedNlgs = fmap (withDefaultLang moduleLang) pstate.nlgs
-        (withNlg, nlgS) = Resolve.addNlgCommentsToAst moduleLang localisedNlgs a
+        (withNlg, nlgS) = Resolve.addNlgCommentsToAst moduleLang pstate.langs localisedNlgs a
         (withDesc, _descS) = Resolve.addDescCommentsToAst pstate.descs withNlg
         (withFixity, fixityS) = Resolve.addFixityCommentsToAst pstate.fixities withDesc
         (withNonassertable, naS) = Resolve.addNonassertableCommentsToAst pstate.nonassertables withFixity
-        (annotatedA, refS) = Resolve.addRefCommentsToAst (Resolve.trailingRefsOf ts) pstate.refs withNonassertable
+        (withEndsBecause, ebS) = Resolve.addEndsBecauseCommentsToAst pstate.endsBecauses withNonassertable
+        (annotatedA, refS) = Resolve.addRefCommentsToAst (Resolve.trailingRefsOf ts) pstate.refs withEndsBecause
         refWarnings = fmap Resolve.renderRefWarning refS.refWarnings
         fixityWarnings = fmap Resolve.renderFixityWarning fixityS.fixityWarnings
         naWarnings = fmap Resolve.renderNonassertableWarning naS.nonassertableWarnings
+        ebWarnings = fmap Resolve.renderEndsBecauseWarning ebS.endsBecauseWarnings
       in
-        Right (annotatedA, nlgS.warnings ++ refWarnings ++ fixityWarnings ++ naWarnings, pstate)
+        Right (annotatedA, overriddenLangWarnings ts ++ spacedSlotWarnings ts ++ nlgS.warnings ++ refWarnings ++ fixityWarnings ++ naWarnings ++ ebWarnings, pstate)
   where
     env = Env
       { moduleUri = file
       , mixfixHints = hints
       , ofIsAnchor = False
+      , clauseCtx = topClauseCtx pos1
       , memoiseGroups = memoise
       }
     st = PState
@@ -4037,6 +4750,7 @@ execParserForTokensWith memoise hints p file input ts =
       , descs = []
       , fixities = []
       , nonassertables = []
+      , endsBecauses = []
       , langs = []
       }
     stream = MkTokenStream (Text.unpack input) ts
@@ -4113,7 +4827,7 @@ programParserWithHintPass memoise uri input = do
 -- ----------------------------------------------------------------------------
 
 -- | Parse a source file and pretty-print the resulting syntax tree.
-parseFile :: (Show a, Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a) => Parser a -> NormalizedUri -> Text -> IO ()
+parseFile :: (Show a, Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Parser a -> NormalizedUri -> Text -> IO ()
 parseFile p uri input =
   case execParser p uri input of
     Left errs -> Text.putStr $ Text.unlines $ fmap (.message) (toList errs)

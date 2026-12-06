@@ -20,13 +20,12 @@ import Language.LSP.Protocol.Types as LSP
 import L4.Parser.SrcSpan (SrcPos(..), SrcRange(..))
 import L4.Print (prettyLayout, prettyTypeForDisplay, ConstructorFieldNames)
 import L4.Annotation (Anno_(..))
-import L4.Syntax (getActual, Declare, Decide(..), AppForm(..), Resolved)
-import L4.TypeCheck.Environment (isContractType)
+import L4.Syntax (getActual, Decide(..), AppForm(..))
 
 import qualified L4.Export as Export
+import qualified L4.Export.Shape as Shape
 import qualified L4.FunctionSchema as FSchema
 import qualified Data.Map.Strict as Map
-import qualified Data.Set as Set
 
 import qualified L4.EvaluateLazy as EL
 import qualified L4.Evaluate.ValueLazy as Val
@@ -139,7 +138,7 @@ evalDirectiveToResult
   -> SrcRange
   -> EL.EvalDirectiveResult
   -> DirectiveResult
-evalDirectiveToResult fields dirType rng evalRes@(EL.MkEvalDirectiveResult _range res _mtrace _led _notes _) =
+evalDirectiveToResult fields dirType rng evalRes@(EL.MkEvalDirectiveResult _range res _mtrace _led _notes _ _ _) =
   DirectiveResult
     { directiveType = dirType
     , prettyText = EL.prettyEvalDirectiveResultWithFields fields evalRes
@@ -295,7 +294,7 @@ evalDirectiveToUpdateItem
   -> (Int -> Int -> Text)   -- ^ slice raw source lines, inclusive 1-indexed [startLine, endLine]
   -> EL.EvalDirectiveResult
   -> Maybe DirectiveUpdateItem
-evalDirectiveToUpdateItem fields getLines evalRes@(EL.MkEvalDirectiveResult (Just (MkSrcRange (MkSrcPos startLine colNo) (MkSrcPos endLine _) _ _)) res _mtrace _led _notes _) =
+evalDirectiveToUpdateItem fields getLines evalRes@(EL.MkEvalDirectiveResult (Just (MkSrcRange (MkSrcPos startLine colNo) (MkSrcPos endLine _) _ _)) res _mtrace _led _notes _ _ _) =
   Just DirectiveUpdateItem
     { directiveId = Text.pack (show startLine) <> ":" <> Text.pack (show colNo)
     , prettyText  = EL.prettyEvalDirectiveResultWithFields fields evalRes
@@ -315,6 +314,50 @@ evalDirectiveToUpdateItem fields getLines evalRes@(EL.MkEvalDirectiveResult (Jus
     , body        = getLines startLine endLine
     }
 evalDirectiveToUpdateItem _ _ _ = Nothing
+
+------------------------------------------------------
+-- l4/fileChecked notification
+------------------------------------------------------
+
+type FileCheckedMethodName :: Symbol
+type FileCheckedMethodName = "l4/fileChecked"
+
+-- | Sent after every @didOpen@, @didChange@ and @didSave@ of a document, and
+-- for each open document that imports it, once checking and evaluation have
+-- finished, whatever they found. @textDocument/publishDiagnostics@ cannot say
+-- this: it is debounced, and it is not sent when the diagnostics did not change.
+--
+-- If a @l4/directiveResultsUpdated@ belongs to the same check, it is sent first.
+--
+-- @version@ is the version the check covered, read together with the
+-- diagnostics. It can be newer than the version of the edit that scheduled this
+-- notification, because an edit cancels the check before it, and then every
+-- pending notification reports the newer version. So a version that was
+-- superseded may never be reported, and a burst of edits may report its last
+-- version several times: to wait for an edit, wait for @version >= sent@. It is
+-- 'Nothing' only if the store has no version for the file.
+--
+-- @diagnostics@ is the full list for the file, from every source, in the shape
+-- and order of a publish, so a client need not wait for that publish.
+data FileCheckedParams = FileCheckedParams
+  { uri         :: Text
+  , version     :: Maybe Int32
+  , diagnostics :: [LSP.Diagnostic]
+  } deriving stock (Eq, Show, Generic)
+
+instance ToJSON FileCheckedParams where
+  toJSON p = object
+    [ "uri"         .= p.uri
+    , "version"     .= p.version
+    , "diagnostics" .= p.diagnostics
+    ]
+
+instance FromJSON FileCheckedParams where
+  parseJSON = withObject "FileCheckedParams" $ \obj ->
+    FileCheckedParams
+      <$> obj .: "uri"
+      <*> obj .: "version"
+      <*> obj .: "diagnostics"
 
 ------------------------------------------------------
 -- l4/getExportedFunctions method name
@@ -350,15 +393,19 @@ data ExportedFunctionSummary = ExportedFunctionSummary
   , description :: !Text
   , isDefault :: !Bool
   , returnType :: !Text
-  , isDeontic :: !Bool
   , parameters :: !FSchema.Parameters
   , returnSchema :: !(Maybe FSchema.Parameter)
   -- ^ Structured JSON Schema of the return type (same shape jl4-service
   -- serves from its per-function endpoint), so the deploy sidebar can
   -- recursively diff the return value for backwards compatibility.
-  -- 'Nothing' for DEONTIC functions (the surface return shape is the
-  -- simulation envelope, not the user's record type).
   , srcLine :: !(Maybe Int)
+  , unpublishedDefaults :: ![Text]
+  -- ^ Inputs whose declared @TYPICALLY@ the schema does not publish: today an
+  -- @ASSUME@'s ('Export.honouredDefault' drops it). Such an input has no
+  -- @default@ key in 'parameters', which reads the same as an input with no
+  -- default at all, so the deploy sidebar needs the names to say that the file
+  -- gives it one that callers do not see. Empty for nearly every function, and
+  -- then left out of the JSON.
   }
   deriving stock (Eq, Show, Generic)
 
@@ -368,17 +415,36 @@ instance ToJSON ExportedFunctionSummary where
     , "description" .= f.description
     , "isDefault" .= f.isDefault
     , "returnType" .= f.returnType
-    , "isDeontic" .= f.isDeontic
     , "parameters" .= f.parameters
     ]
     ++ maybe [] (\rs -> ["returnSchema" .= rs]) f.returnSchema
     ++ case f.srcLine of
       Nothing -> []
       Just l -> ["srcLine" .= l]
+    ++ [ "unpublishedDefaults" .= f.unpublishedDefaults | not (null f.unpublishedDefaults) ]
+
+-- | An error that stops the file from being deployed, in the file itself or in
+-- a module it imports (see "LSP.L4.BlockingErrors").
+data BlockingError = BlockingError
+  { uri :: !Text
+  , line :: !Int
+  -- ^ 1-based
+  , message :: !Text
+  }
+  deriving stock (Eq, Show, Generic)
+
+instance ToJSON BlockingError where
+  toJSON e = object
+    [ "uri" .= e.uri
+    , "line" .= e.line
+    , "message" .= e.message
+    ]
 
 data GetExportedFunctionsResponse = GetExportedFunctionsResponse
   { functions :: [ExportedFunctionSummary]
   , importedFiles :: [Text]
+  , blockingErrors :: [BlockingError]
+  -- ^ Non-empty when the file must not be deployed.
   }
   deriving stock (Eq, Show, Generic)
 
@@ -386,6 +452,7 @@ instance ToJSON GetExportedFunctionsResponse where
   toJSON r = object
     [ "functions" .= r.functions
     , "importedFiles" .= r.importedFiles
+    , "blockingErrors" .= r.blockingErrors
     ]
 
 ------------------------------------------------------
@@ -395,10 +462,10 @@ instance ToJSON GetExportedFunctionsResponse where
 -- | Convert an 'Export.ExportedFunction' to an 'ExportedFunctionSummary'
 -- using the shared FunctionSchema logic from jl4-core.
 exportedFunctionToSummary
-  :: Map.Map Text (Declare Resolved)
+  :: Shape.ShapeEnv
   -> Export.ExportedFunction
   -> ExportedFunctionSummary
-exportedFunctionToSummary declares ef =
+exportedFunctionToSummary env ef =
   let
     mkParam :: Export.ExportedParam -> (Text, FSchema.Parameter)
     mkParam ep =
@@ -415,8 +482,11 @@ exportedFunctionToSummary declares ef =
               , parameterRequired = Nothing
               , parameterL4Type = Nothing
               , parameterDefault = Nothing
+              , parameterOneOf = Nothing
               }
-            Just ty -> FSchema.typeToParameter declares Set.empty ty
+            -- The caller leaves out what the export check refuses, so every
+            -- input here has a shape.
+            Just ty -> either (const FSchema.uncheckedParameter) id (FSchema.typeToParameter env ty)
           desc = case ep.paramDescription of
             Just d  -> d
             Nothing -> base.parameterDescription
@@ -446,31 +516,30 @@ exportedFunctionToSummary declares ef =
       Nothing -> "unknown"
       Just ty -> prettyTypeForDisplay ty
 
-    -- Deontic detection reads the type, as jl4-service does when it exports the
-    -- function: a rule that returns @PROVISION OF P, A@, the deprecated alias of
-    -- @DEONTIC P A@, has the same type and is deontic, but its display name does
-    -- not contain "DEONTIC", and this used to be a search for that word in it.
-    -- The deploy sidebar reads this to strip the simulation envelope before it
-    -- diffs the local interface against the deployed one.
-    isDeontic' = maybe False isContractType ef.exportReturnType
-
-    -- Structured return schema, mirroring jl4-service's Compiler: only for
-    -- non-DEONTIC functions (DEONTIC surfaces the simulation envelope).
+    -- Structured return schema, mirroring jl4-service's Compiler.
     mReturnSchema = case ef.exportReturnType of
-      Just retTy | not isDeontic' -> Just (FSchema.typeToParameter declares Set.empty retTy)
-      _ -> Nothing
+      Just retTy -> either (const Nothing) Just (FSchema.typeToParameter env retTy)
+      Nothing -> Nothing
 
     -- Extract line number from the function name's AppForm annotation
     MkDecide _ _ (MkAppForm (Anno _ appRange _) _ _ _) _ = ef.exportDecide
     fnLine = fmap (\r -> r.start.line) appRange
+
+    -- A default the file declares but 'mkParam' leaves out of the schema.
+    unpublished =
+      [ ep.paramName
+      | ep <- ef.exportParams
+      , isJust ep.paramDefault
+      , isNothing (FSchema.typicallyToJson =<< Export.honouredDefault ep)
+      ]
   in
     ExportedFunctionSummary
       { name = ef.exportName
       , description = ef.exportDescription
       , isDefault = ef.exportIsDefault
       , returnType = retType
-      , isDeontic = isDeontic'
       , parameters = params
       , returnSchema = mReturnSchema
       , srcLine = fnLine
+      , unpublishedDefaults = unpublished
       }

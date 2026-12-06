@@ -39,11 +39,15 @@ import qualified Data.Vector as Vector
 import L4.Lexer (execLexer, PosToken(..), TokenType(..), TLiterals(..), TSpaces(..), TIdentifiers(..))
 
 import L4.Annotation (HasSrcRange(..), rangeOfNode)
-import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
+import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..), SrcSpan(..))
+import L4.Parser.AnnotationWarning (annotationWarningMessage, annotationWarningSpan)
+import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.TypeCheck (severity, prettyCheckErrorWithContext, applyFinalSubstitution)
 import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext(..), Severity(..), Substitution)
-import L4.Print (prettyLayout, prettyLayoutNF, ConstructorFieldNames, extractConstructorFieldNames)
-import L4.Syntax (Info(..), Type'(..), Resolved, OptionallyNamedType(..), TopDecl(..), Directive(..), Module(..), Section(..))
+import L4.Print (prettyLayout, prettyLayoutNF, prettyTypeForDisplay, ConstructorFieldNames, extractConstructorFieldNames)
+import L4.Syntax (Info(..), Type'(..), Resolved, OptionallyNamedType(..), TopDecl(..), Module(..), Section(..), directiveLabel)
+import L4.Diagnostic (evalResultSeverity)
+import qualified L4.Diagnostic as Diagnostic
 import L4.Annotation (emptyAnno)
 import qualified L4.Utils.IntervalMap as IV
 import qualified L4.EvaluateLazy as EL
@@ -57,7 +61,9 @@ import L4.FindDefinition (findDefinition)
 import L4.FindReferences (findReferences)
 
 -- Import resolution (VFS + embedded libs)
-import L4.API.VirtualFS (checkWithImports, emptyVFS, TypeCheckWithDepsResult(..), ResolvedImport(..))
+import L4.API.VirtualFS (checkWithImports, checkWithImportsLocated, emptyVFS, TypeCheckWithDepsResult(..), ResolvedImport(..))
+import qualified L4.Export as Export
+import qualified L4.Export.Shape as Shape
 import qualified L4.Evaluate.ValueLazy as ValLazy
 
 
@@ -92,13 +98,19 @@ import GHC.Wasm.Prim (JSString(..), fromJSString, toJSString)
 l4Check :: Text -> Text
 l4Check source =
   -- Use checkWithImports for full import resolution support
-  case checkWithImports emptyVFS source of
-    Left errors ->
+  case checkWithImportsLocated emptyVFS source of
+    Left (mRange, errors) ->
       -- Import/parse errors
-      encodeJson $ Vector.fromList $ map importErrorToDiagnostic errors
+      encodeJson $ Vector.fromList $ map (importErrorToDiagnostic mRange) errors
     Right result ->
-      -- Type check errors (if any)
-      let diagnostics = map checkErrorToDiagnostic result.tcdErrors
+      -- Type check errors (if any), the parser's annotation warnings, and the
+      -- export check, which the language server reports too: without them a
+      -- wording that L4 reads differently from how it was written changes with
+      -- no message here, and an @export that l4 check refuses looks clean.
+      let diagnostics =
+            map checkErrorToDiagnostic result.tcdErrors
+              <> map annotationWarningToDiagnostic result.tcdAnnotationWarnings
+              <> map exportErrorToDiagnostic (exportErrorsOf result)
       in encodeJson $ Vector.fromList diagnostics
 
 -- | Get hover information at a position.
@@ -132,6 +144,7 @@ l4Hover source line col =
             , descMap = result.tcdDescMap
             , sectionPaths = result.tcdSectionPaths
             , implicitReaders = result.tcdImplicitReaders
+            , inputDefaults = result.tcdInputDefaults
             }
       -- Use the URI from type checking result to ensure infoMap lookup works
       in case lookupInfoAtPos result.tcdUri pos checkResult of
@@ -216,20 +229,26 @@ l4SemanticTokens source =
 --   {
 --     "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 10 } },
 --     "result": "42",
---     "success": true
+--     "success": true,
+--     "severity": 3
 --   }
 -- ]
 -- @
 --
+-- A result's @success@ is @true@ for an answer and a satisfied assertion,
+-- @false@ for a failed assertion and an evaluation that raised, and @null@
+-- for a refusal, which is neither. Its @severity@ is the one the editor shows
+-- it with ('evalResultSeverity'): 1=Error, 2=Warning, 3=Info.
+--
 -- If there are parse or type errors, returns diagnostics instead.
 l4Eval :: Text -> IO Text
 l4Eval source =
-  case checkWithImports emptyVFS source of
-    Left errors ->
+  case checkWithImportsLocated emptyVFS source of
+    Left (mRange, errors) ->
       -- Return import/parse errors as diagnostics
       pure $ encodeJson $ Aeson.object
         [ "success" .= False
-        , "diagnostics" .= Vector.fromList (map importErrorToDiagnostic errors)
+        , "diagnostics" .= Vector.fromList (map (importErrorToDiagnostic mRange) errors)
         ]
     Right result ->
       -- Only fail on actual errors: SInfo items (e.g. #CHECK type annotations)
@@ -247,7 +266,12 @@ l4Eval source =
             ]
         else do
           -- First, evaluate all imported modules to build up the evaluation environment
-          evalConfig <- EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True  -- safe mode = True
+          -- safe mode = True; the counted budgets, as in every editor
+          -- (smucclaw/l4-ide#1075, ruling L2)
+          evalConfig0 <- EL.withCountedBudgets <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+          -- This surface prints no ledger row (see 'evalResultToJson'), so it
+          -- does not force the rows for display. Assumed, not ruled.
+          let evalConfig = evalConfig0 { EL.ledgerDisplay = EL.LedgerNotShown }
           
           -- Evaluate each import and collect their environments
           -- We evaluate in order (dependencies first)
@@ -263,12 +287,13 @@ l4Eval source =
 
 -- | Evaluate a specific directive at a given source position.
 --
--- Returns JSON-encoded DirectiveResult:
+-- Returns JSON-encoded DirectiveResult, whose @success@ is the one 'l4Eval'
+-- gives the directive:
 -- @
 -- {
 --   "directiveType": "#EVAL",
 --   "prettyText": "\"String\"",
---   "success": null,
+--   "success": true,
 --   "structuredValue": "String"
 -- }
 -- @
@@ -284,18 +309,20 @@ l4EvalDirective source line col directiveType =
       pure $ encodeJson $ Aeson.object
         [ "error" .= ("Parse/import errors prevent evaluation" :: Text) ]
     Right result -> do
-      evalConfig <- EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+      evalConfig0 <- EL.withCountedBudgets <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+      -- Likewise no ledger row is printed here; see 'l4Eval'.
+      let evalConfig = evalConfig0 { EL.ledgerDisplay = EL.LedgerNotShown }
       importEnv <- evaluateImports evalConfig result.tcdResolvedImports
       (_env, results) <- EL.execEvalModuleWithEnv evalConfig result.tcdEntityInfo importEnv result.tcdModule
       let conFields = extractConstructorFieldNames result.tcdEntityInfo
           targetPos = MkSrcPos line col
-          matchesPos (EL.MkEvalDirectiveResult rng _ _ _ _ _) = fmap (.start) rng == Just targetPos
+          matchesPos (EL.MkEvalDirectiveResult rng _ _ _ _ _ _ _) = fmap (.start) rng == Just targetPos
           matchingResult = List.find matchesPos results
       case matchingResult of
         Nothing ->
           pure $ encodeJson $ Aeson.object
             [ "error" .= ("No directive result found at the given position" :: Text) ]
-        Just (EL.MkEvalDirectiveResult mRange res _mtrace _ledger _notes _) ->
+        Just (EL.MkEvalDirectiveResult mRange res _mtrace _ledger _notes _ _ dated) ->
           -- `range` mirrors the LSP-server shape: 1-indexed SrcPos
           -- objects {line, column}. The WASM eval path never lacks
           -- a range in practice (we matched on it above), but we
@@ -313,7 +340,8 @@ l4EvalDirective source line col directiveType =
                     ]
           in pure $ encodeJson $ Aeson.object $
             [ "directiveType" .= directiveType
-            , "prettyText" .= prettyEvalResult conFields res
+            -- a dated trace's residual with its deadlines as dates (Time Units U4)
+            , "prettyText" .= EL.datedOr (prettyEvalResult conFields) dated res
             , "success" .= case res of
                 EL.Assertion EL.Holds            -> Aeson.toJSON True
                 EL.Assertion EL.Fails            -> Aeson.toJSON False
@@ -459,20 +487,23 @@ js_l4_references source line col = pure $ toJSString $ Text.unpack $
 encodeJson :: Aeson.ToJSON a => a -> Text
 encodeJson = LazyText.toStrict . LazyText.decodeUtf8 . Aeson.encode
 
--- | Convert an import/resolution error to an LSP diagnostic.
-importErrorToDiagnostic :: Text -> Aeson.Value
-importErrorToDiagnostic errMsg =
+-- | Convert an import/resolution error to an LSP diagnostic, on the @IMPORT@ it
+-- belongs to when that is known, else at the start of the file.
+importErrorToDiagnostic :: Maybe SrcRange -> Text -> Aeson.Value
+importErrorToDiagnostic mRange errMsg =
   Aeson.object
-    [ "range" .= defaultRangeJson
+    [ "range" .= maybe defaultRangeJson rangeToJson mRange
     , "severity" .= (1 :: Int)  -- Error
     , "message" .= errMsg
     , "source" .= ("l4" :: Text)
     ]
-  where
-    defaultRangeJson = Aeson.object
-      [ "start" .= Aeson.object ["line" .= (0 :: Int), "character" .= (0 :: Int)]
-      , "end" .= Aeson.object ["line" .= (0 :: Int), "character" .= (0 :: Int)]
-      ]
+
+-- | The start of the file, for a diagnostic with no range of its own.
+defaultRangeJson :: Aeson.Value
+defaultRangeJson = Aeson.object
+  [ "start" .= Aeson.object ["line" .= (0 :: Int), "character" .= (0 :: Int)]
+  , "end" .= Aeson.object ["line" .= (0 :: Int), "character" .= (0 :: Int)]
+  ]
 
 -- | Convert a type check error to an LSP diagnostic.
 checkErrorToDiagnostic :: CheckErrorWithContext -> Aeson.Value
@@ -483,6 +514,42 @@ checkErrorToDiagnostic err =
     , "message" .= Text.intercalate "\n" (prettyCheckErrorWithContext err)
     , "source" .= ("l4" :: Text)
     ]
+
+-- | What the export check says of a file. As in the language server's
+-- @ExportCheck@ and the service's deploy gate, a file that does not type-check
+-- is not asked what its exports take and give back.
+exportErrorsOf :: TypeCheckWithDepsResult -> [Export.ExportError]
+exportErrorsOf result
+  | result.tcdSuccess = Export.checkExports (Shape.shapeEnvFromDeclares declares result.tcdEntityInfo) result.tcdModule
+  | otherwise = []
+ where
+  declares = foldMap Shape.moduleDeclares (result.tcdModule : map (.riTypeChecked.program) result.tcdResolvedImports)
+
+-- | Convert a problem with an @\@export@ to an LSP diagnostic, with the source
+-- the language server gives it.
+exportErrorToDiagnostic :: Export.ExportError -> Aeson.Value
+exportErrorToDiagnostic err =
+  Aeson.object
+    [ "range" .= maybe defaultRangeJson rangeToJson (Export.exportErrorRange err)
+    , "severity" .= severityToInt (Export.exportErrorSeverity err)
+    , "message" .= Text.intercalate "\n" (Export.prettyExportError err)
+    , "source" .= ("export" :: Text)
+    ]
+
+-- | Convert a parser annotation warning to an LSP diagnostic, in the words
+-- the language server uses ('annotationWarningMessage').
+annotationWarningToDiagnostic :: Resolve.Warning -> Aeson.Value
+annotationWarningToDiagnostic warn =
+  Aeson.object
+    [ "range" .= spanToJson (annotationWarningSpan warn)
+    , "severity" .= (2 :: Int)  -- Warning
+    , "message" .= annotationWarningMessage warn
+    , "source" .= ("parser" :: Text)
+    ]
+  where
+    spanToJson = \ case
+      Just sp -> Aeson.object [ "start" .= posToJson sp.start, "end" .= posToJson sp.end ]
+      Nothing -> Aeson.object [ "start" .= posToJson (MkSrcPos 1 1), "end" .= posToJson (MkSrcPos 1 1) ]
 
 -- | Get the source range for an error, with a default fallback.
 errorRange :: CheckErrorWithContext -> SrcRange
@@ -534,11 +601,13 @@ infoToHover nuri subst srcRange info = Aeson.object
   , "range" .= rangeToJson srcRange
   ]
 
--- | Convert Info to display text.
+-- | Convert Info to display text. A type is rendered with
+-- 'prettyTypeForDisplay', as the VS Code hover and @#CHECK@ render it, so a
+-- residual inference variable prints as @a@, not as the checker's @x4@.
 infoToText :: NormalizedUri -> Substitution -> Info -> Text
 infoToText nuri subst = \case
   TypeInfo ty _mTermKind ->
-    prettyLayout (applyFinalSubstitution subst nuri ty)
+    prettyTypeForDisplay (applyFinalSubstitution subst nuri ty)
   KindInfo kind ->
     prettyLayout (typeFunction kind)
   TypeVariable ->
@@ -561,15 +630,17 @@ typeFunction _ = error "Internal error: negative arity of type constructor"
 -- | Convert an evaluation result to JSON.
 evalResultToJson :: ConstructorFieldNames -> EL.EvalDirectiveResult -> Aeson.Value
 evalResultToJson fields edr = Aeson.object $
-  [ "result" .= prettyEvalResult fields edr.result
+  [ "result" .= EL.datedOr (prettyEvalResult fields) edr.dated edr.result
   , "success" .= isSuccess edr.result
+  , "severity" .= Diagnostic.severityToInt (evalResultSeverity edr.result)
   ] ++
   case edr.range of
     Nothing -> []
     Just r -> ["range" .= rangeToJson r]
-  -- the run's notes (an early act, R-X6; an empty window), only when there
-  -- are any, so a directive with none is unchanged
-  ++ [ "notes" .= edr.notes | not (null edr.notes) ]
+  -- the run's notes (an early act, R-X6; an empty window) and the TYPICALLY
+  -- defaults it took (W11), only when there are any, so a directive with none is
+  -- unchanged; the same lines @l4 run --json@ carries under the same key
+  ++ [ "notes" .= notes | let notes = edr.notes <> EL.defaultNotes edr.trace edr.presumed, not (null notes) ]
   -- what an undetermined result waits on, only for one
   ++ [ "undetermined" .= u | Just u <- [EL.undeterminedJson edr.result] ]
   where
@@ -762,15 +833,6 @@ l4CodeLenses source uriText version =
               ]
           ]
       ]
-
-    directiveLabel :: Directive Resolved -> Text
-    directiveLabel = \case
-      LazyEval{}      -> "#EVAL"
-      LazyEvalTrace{} -> "#EVALTRACE"
-      Check{}         -> "#CHECK"
-      Contract{}      -> "#CHECK"
-      Assert{}        -> "#ASSERT"
-      AssertRefused{} -> "#ASSERT REFUSED"
 
     directiveToCodeLens :: Text -> Int -> TopDecl Resolved -> [Aeson.Value]
     directiveToCodeLens uriTxt ver = \case

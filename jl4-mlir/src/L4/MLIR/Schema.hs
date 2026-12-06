@@ -18,6 +18,7 @@
 module L4.MLIR.Schema
   ( -- * Schema bundle
     WasmBundle (..)
+  , isDeonticType
   , FunctionExport (..)
   , StateGraphExport (..)
   , TraceMeta (..)
@@ -48,7 +49,7 @@ import Data.Char (isAlphaNum)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.List (sortOn)
-import Data.Maybe (fromMaybe, isNothing, maybeToList)
+import Data.Maybe (fromMaybe, isJust, isNothing, mapMaybe, maybeToList)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -70,8 +71,10 @@ import L4.Syntax
 import L4.Annotation (HasSrcRange, rangeOf)
 import L4.Parser.SrcSpan (SrcRange(..))
 import L4.TypeCheck.Types (InfoMap, EntityInfo)
+import L4.TypeCheck.Environment (eitherUnique)
 import qualified L4.Utils.IntervalMap as IV
-import L4.Export (ExportedFunction(..), ExportedParam(..), getExportedFunctions, enrichReturnTypes, enrichParamTypes)
+import L4.Export (ExportedFunction(..), ExportedParam(..), checkExports, getExportedFunctions, enrichReturnTypes, enrichParamTypes, isContractResult, withoutRefused)
+import L4.Refusal (refusalReasons)
 import qualified L4.Print as Print
 import L4.StateGraph
   ( extractStateGraphs
@@ -79,9 +82,10 @@ import L4.StateGraph
   )
 import L4.StateGraph.Dot (stateGraphToDot, defaultStateGraphOptions)
 import L4.FunctionSchema
-  ( Parameters(..), Parameter(..), declaresFromModule, typeToParameter
+  ( Parameters(..), Parameter(..), declaresFromModule, typeToParameter, uncheckedParameter
   )
-import L4.TypeCheck.Environment (andUnique, falseUnique, impliesUnique, isContractType, notUnique, orUnique, trueUnique)
+import L4.TypeCheck.Environment (andUnique, falseUnique, impliesUnique, notUnique, orUnique, trueUnique)
+import L4.Export.Shape (moduleDeclares, recordLikeConstructor, shapeEnvFromDeclares)
 
 -- ---------------------------------------------------------------------------
 -- Bundle types
@@ -414,8 +418,15 @@ bundleExports wasmPath version infoMap entInfo resolvedModule depModules =
       -- JSON number into a struct pointer of 0.0, and 0.0 as a rational-pool
       -- handle aliases the interned literal 0 — so factorial returned 1 for
       -- EVERY input, silently.
-      exports  = enrichParamTypes entInfo
-                   (enrichReturnTypes entInfo (getExportedFunctions resolvedModule))
+      -- A rule the export check refuses is left out, as jl4-service leaves it
+      -- out of a deployment ('withoutRefused').
+      shapeEnv = shapeEnvFromDeclares (foldMap moduleDeclares (resolvedModule : depModules)) entInfo
+      exports  = withoutRefused (checkExports shapeEnv resolvedModule)
+                   (enrichParamTypes entInfo
+                     (enrichReturnTypes entInfo (getExportedFunctions resolvedModule)))
+      -- Whether evaluating a definition may reach a REFUSE, following the
+      -- names it calls through this module and every module it imports.
+      mayRefuse = not . Set.null . refusalReasons (resolvedModule : depModules)
       stateGraphs =
         [ StateGraphExport sg.sgName (stateGraphToDot defaultStateGraphOptions sg)
         | sg <- extractStateGraphs resolvedModule
@@ -515,7 +526,7 @@ bundleExports wasmPath version infoMap entInfo resolvedModule depModules =
   in WasmBundle
        { bundleWasmFile = wasmPath
        , bundleVersion  = version
-       , bundleExports  = map (buildExport infoMap declares fnReturnTypes unannotatedFnNames) exports
+       , bundleExports  = map (buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFnNames) exports
        , bundleStateGraphs = stateGraphs
        , bundleHelpers     = helperMetas
        }
@@ -739,8 +750,8 @@ decideWasmSymbol :: Decide Resolved -> Text
 decideWasmSymbol (MkDecide _ _ (MkAppForm _ headRes _ _) _) =
   sanitizeWasmSymbol (rawNameToText (rawName (getActual headRes)))
 
-buildExport :: InfoMap -> Map Text (Declare Resolved) -> Map Text (Type' Resolved) -> Set.Set Text -> ExportedFunction -> FunctionExport
-buildExport infoMap declares fnReturnTypes unannotatedFns ef =
+buildExport :: (Decide Resolved -> Bool) -> InfoMap -> Map Text (Declare Resolved) -> Map Text (Type' Resolved) -> Set.Set Text -> ExportedFunction -> FunctionExport
+buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns ef =
   let name        = ef.exportName
       isDeonticFn = case ef.exportReturnType of
         Just ty -> isDeonticType ty
@@ -842,13 +853,25 @@ buildExport infoMap declares fnReturnTypes unannotatedFns ef =
           -> Just (unmarshallableReturnReason (returnTypeDisplay (Just ty)))
         _ -> Nothing
 
-      -- The two schema-build refusal guards compose disjointly: the
-      -- deontic-extraction guard fires only when 'isDeonticFn', the
-      -- unmarshallable-return guard only when not.
-      (supported_, unsupportedReason_)
+      -- A REFUSE has no WASM image: the compiled module cannot stop with a
+      -- reason. So an export from which evaluation may reach a REFUSE is
+      -- marked unsupported here, and the WASM backend does not run it: the
+      -- runtime's 'invokeFunction' declines it, and so does @jl4-mlir run@,
+      -- each naming this reason and sending the caller to jl4-service,
+      -- which raises the refusal. The REFUSE may be written in the export's
+      -- body, in any clause of a regulative rule, or in a definition the body
+      -- names, in this module or in one it imports ('refusalReasons'). The
+      -- lowering marks only a REFUSE in the body it lowers, so a REFUSE
+      -- reached through a called definition needs this mark.
+      refuseInBody = mayRefuse ef.exportDecide
+
+      -- The schema-build refusal guards: a REFUSE first; the other two
+      -- compose disjointly: the deontic-extraction guard fires only when
+      -- 'isDeonticFn', the unmarshallable-return guard only when not.
+      ownReason
+        | refuseInBody = Just refuseUnsupportedReason
         | deonticExtractionFailed =
-            ( False
-            , Just "DEONTIC contract could not be extracted to a schema tree the \
+            Just "DEONTIC contract could not be extracted to a schema tree the \
                    \runtime interpreter can walk: the regulative body uses a \
                    \construct the extractor does not represent (e.g. an IF guard \
                    \that is a helper-call application, an action carrying a \
@@ -856,9 +879,34 @@ buildExport infoMap declares fnReturnTypes unannotatedFns ef =
                    \NaN in the runtime, or an unextractable HENCE/LEST branch). \
                    \Interpreting it would risk a wrong answer, so the WASM backend \
                    \refuses and routes to the jl4-service fallback."
-            )
-        | Just reason <- unmarshallableReturn = (False, Just reason)
-        | otherwise = (True, Nothing)
+        | Just reason <- unmarshallableReturn = Just reason
+        | otherwise = Nothing
+      -- The lowering has no image of an EITHER: it lowers neither LEFT nor
+      -- RIGHT, and a pattern on one matches every value, and the runtime
+      -- reads no {"LEFT": [v]} or {"RIGHT": [v]} input. So an export with an
+      -- EITHER in an input or its result, at any depth, is marked
+      -- unsupported, as a REFUSE is, and is evaluated by jl4-service, which
+      -- reads and writes that form.
+      eitherInSignature = signatureHasEither declares ef
+      -- Nor does its runtime read or write a constructor that carries data in
+      -- the tagged form, {"Card": {its fields}} (wire-form card J1, option A;
+      -- HATBOX), nor the oneOf of a type that has both kinds of constructor
+      -- (MULLET): such an export is marked unsupported too (assumed, not
+      -- ruled).
+      taggedInSignature = signatureHas (\n d -> isTaggedDecl d && not (isRecordLikeDecl n d)) declares ef
+      -- A type whose only constructor is named like it and carries fields is a
+      -- record on every other surface, its fields alone, and its own reason
+      -- says so. The lowering does not take it for one: measured on
+      -- 2026-11-20, with the mark removed, the runtime stopped on such an
+      -- input ("Cannot read properties of undefined") and answered 0 for such
+      -- a result, where a record declared HAS answers both. So it stays
+      -- unsupported (assumed, not ruled; review of #779, 2026-11-20).
+      recordLikeInSignature = signatureHas isRecordLikeDecl declares ef
+      unsupportedReasons =
+        maybeToList ownReason
+          <> [ eitherUnsupportedReason | eitherInSignature ]
+          <> [ taggedUnsupportedReason | taggedInSignature ]
+          <> [ recordLikeUnsupportedReason | recordLikeInSignature ]
   in FunctionExport
        { apiName     = sanitizeFunctionName name
        , wasmSymbol  = sanitizeWasmSymbol name
@@ -869,15 +917,83 @@ buildExport infoMap declares fnReturnTypes unannotatedFns ef =
        , isDeontic   = isDeonticFn
        , paramOrder  = paramOrder_
        -- Assume compilable unless a schema-build guard above already
-       -- refused (DEONTIC extraction failure, or an unmarshallable ABI
-       -- return); 'applyDiagnostics' additionally downgrades functions
-       -- the lowering flagged as unsupported (that pass only ever
-       -- downgrades, never re-upgrades).
-       , supported   = supported_
-       , unsupportedReason = unsupportedReason_
+       -- refused (evaluation may reach a REFUSE, DEONTIC extraction failure,
+       -- an unmarshallable ABI return, or an EITHER or a constructor that
+       -- carries data in the signature); 'applyDiagnostics' additionally
+       -- downgrades functions the lowering flagged as unsupported (that pass
+       -- only ever downgrades, never re-upgrades).
+       , supported   = null unsupportedReasons
+       , unsupportedReason =
+           if null unsupportedReasons then Nothing else Just (Text.intercalate "; " unsupportedReasons)
        , traceMeta   = Just traceMeta_
        , deonticContract = deonticContract_
        }
+
+-- | Why an export from which evaluation may reach a REFUSE is unsupported.
+refuseUnsupportedReason :: Text
+refuseUnsupportedReason = "REFUSE is not supported by the WASM backend"
+
+-- | Why an export with an EITHER in an input or its result is unsupported.
+eitherUnsupportedReason :: Text
+eitherUnsupportedReason = "EITHER in an input or the result is not supported by the WASM backend"
+
+-- | Why an export with a constructor that carries data in an input or the
+-- result is unsupported.
+taggedUnsupportedReason :: Text
+taggedUnsupportedReason = "a constructor that carries data, in an input or the result, is not supported by the WASM backend"
+
+-- | Why an export with a type whose only constructor is named like it and
+-- carries fields, in an input or the result, is unsupported.
+recordLikeUnsupportedReason :: Text
+recordLikeUnsupportedReason = "a type whose only constructor is named like it and carries fields, read as a record, in an input or the result, is not supported by the WASM backend"
+
+-- | A type whose only constructor is named like it and carries fields
+-- ('recordLikeConstructor'), given the type's name as the declarations are
+-- keyed by it.
+isRecordLikeDecl :: Text -> TypeDecl Resolved -> Bool
+isRecordLikeDecl typeName decl = isJust (recordLikeConstructor typeName decl)
+
+-- | A type declared with a constructor that carries fields.
+isTaggedDecl :: TypeDecl Resolved -> Bool
+isTaggedDecl = \case
+  EnumDecl _ cons -> any (\(MkConDecl _ _ fs) -> not (null fs)) cons
+  _ -> False
+
+-- | Does an input or the result of this export hold an EITHER, at any depth:
+-- in a LIST, a MAYBE, a type's argument, a record's field, a constructor's
+-- field, or behind a synonym? A declared type is looked at once, so a record
+-- that contains itself ends the walk.
+signatureHasEither :: Map Text (Declare Resolved) -> ExportedFunction -> Bool
+signatureHasEither = signatureHasType (\name -> getUnique name == eitherUnique) (\_ _ -> False)
+
+-- | Does an input or the result of this export reach a declared type of which
+-- this is true, at any depth, as 'signatureHasEither' walks?
+signatureHas :: (Text -> TypeDecl Resolved -> Bool) -> Map Text (Declare Resolved) -> ExportedFunction -> Bool
+signatureHas = signatureHasType (const False)
+
+-- | The walk of 'signatureHasEither' and 'signatureHas': a built-in type by
+-- its name, a declared type by its name and its declaration.
+signatureHasType :: (Resolved -> Bool) -> (Text -> TypeDecl Resolved -> Bool) -> Map Text (Declare Resolved) -> ExportedFunction -> Bool
+signatureHasType builtin declared declares ef =
+  any (go Set.empty) (mapMaybe (.paramType) ef.exportParams <> maybeToList ef.exportReturnType)
+  where
+    go :: Set.Set Text -> Type' Resolved -> Bool
+    go seen = \case
+      TyApp _ name args
+        | builtin name -> True
+        | any (go seen) args -> True
+        | otherwise ->
+            let nameText = rawNameToText (rawName (getActual name))
+            in not (Set.member nameText seen) && case Map.lookup nameText declares of
+                 Just (MkDeclare _ _ _ decl) -> declared nameText decl || inDecl (Set.insert nameText seen) decl
+                 Nothing -> False
+      Forall _ _ inner -> go seen inner
+      _ -> False
+    inDecl seen = \case
+      RecordDecl _ _ fields -> or [ go seen t | MkTypedName _ _ t _ _ <- fields ]
+      EnumDecl _ cons -> or [ go seen t | MkConDecl _ _ fs <- cons, MkTypedName _ _ t _ _ <- fs ]
+      SynonymDecl _ body -> go seen body
+      OpaqueDecl _ -> False
 
 -- | M6: walk a 'Decide' body to extract a 'DeonticContract' tree.
 -- The body is a 'Regulative' wrapping a 'Deonton' record; the
@@ -1875,7 +1991,8 @@ kindFromL4Type t = case t of
 -- still sees it exists and can serve its read-only metadata — but
 -- @supported = False@ tells the proxy to route evaluation to a fallback
 -- engine rather than the WASM module, which cannot evaluate it
--- correctly. Functions absent from the map are left untouched.
+-- correctly. Functions absent from the map are left untouched. A reason
+-- 'buildExport' already gave (a REFUSE) is kept, ahead of the lowering's.
 applyDiagnostics :: Map Text [Text] -> WasmBundle -> WasmBundle
 applyDiagnostics diags wb =
   wb { bundleExports = map mark wb.bundleExports }
@@ -1916,7 +2033,10 @@ paramToParameter :: Map Text (Declare Resolved) -> ExportedParam -> Parameter
 paramToParameter declares p =
   let base = case p.paramType of
         Nothing -> emptyParam "object"
-        Just ty -> typeToParameter declares Set.empty (unfoldSynonymType declares ty)
+        -- 'bundleExports' leaves out a rule the export check refuses, so every
+        -- input here has a shape.
+        Just ty -> either (const uncheckedParameter) id
+          (typeToParameter (shapeEnvFromDeclares (Map.elems declares) Map.empty) (unfoldSynonymType declares ty))
   in base
        { parameterAlias       = Nothing
        , parameterDescription = maybe "" Text.strip p.paramDescription
@@ -1969,6 +2089,7 @@ emptyParam t = Parameter
   , parameterRequired      = Nothing
   , parameterL4Type        = Nothing
   , parameterDefault       = Nothing
+  , parameterOneOf         = Nothing
   }
 
 
@@ -1976,9 +2097,10 @@ emptyParam t = Parameter
 -- DEONTIC parameter injection — mirrors jl4-service/src/Compiler.hs
 -- ---------------------------------------------------------------------------
 
--- | Is this a DEONTIC (contract) return type?
+-- | Is this a DEONTIC (contract) return type ('isContractResult')? The export
+-- check refuses such a rule, so 'bundleExports' never sees one.
 isDeonticType :: Type' Resolved -> Bool
-isDeonticType = isContractType
+isDeonticType = isContractResult
 
 -- | For DEONTIC-returning functions, the HTTP API injects two extra
 -- parameters: @startTime@ (number) and @events@ (array of

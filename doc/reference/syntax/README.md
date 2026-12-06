@@ -121,329 +121,44 @@ A mark at the end of the line that names a definition, or inside its body, is a 
 A `@desc` whose text begins with the word `nonassertable` is a description, not the mark.
 Not yet: the mark on a definition inside a `WHERE` or `LET` block, and the request-side assertion the mark closes; both are designed in `specs/todo/presumption-assertion/CONTRACT.md` and not built.
 
+### @ends-because
+
+The author of a rule that uses itself again writes `@ends-because` above it to vouch that it comes to an end, and to say why.
+What it changes is described with the warnings about rules that start themselves again, in [Rules that start themselves again](../regulative/rules-that-start-themselves-again.md).
+In short: it silences the warning L4 gives when it cannot check that a rule whose `HENCE` or `LEST` leads back to itself comes to an end, written on the rule that warning is shown on, and L4 then shows the reason in an information message instead.
+On a rule like `countdown` below, which uses itself only directly, with no `HENCE` or `LEST` that leads back to it, L4 gives no such warning, so the mark changes nothing and records why the rule ends.
+Either way, L4 shows the reason of every `@ends-because` in an information message that says what the mark did; above a rule L4 finds no way back to itself from, the mark also draws a warning that L4 sees nothing for it to explain.
+Write it on a line of its own above a `MEANS` or `DECIDE` definition, followed by the reason: above the definition's `GIVEN`, or directly above the line that names it.
+It goes on a definition at the top level of a file, inside a section, or inside a `WHERE` or `LET` block.
+
+```l4
+@ends-because each step moves one day nearer the end date, and the end date is fixed
+GIVEN d IS A NUMBER
+GIVETH A NUMBER
+`countdown` d MEANS
+  IF d EQUALS 0 THEN 0 ELSE `countdown` (d MINUS 1)
+```
+
+The reason is free text, it is required, and it is the rest of the line, so a `--` comment after the mark is part of the reason.
+A mark with no reason, or only spaces after it, is an error that says a reason is needed: the reason is what a reader checks.
+On anything that is not a definition, above it or among its lines, it is an error that names what it sits on: a `DECLARE`, an `ASSUME`, a section heading or the `GIVEN` under it, a directive, an `IMPORT`, a `TIMEZONE`.
+On one of a definition's own `GIVEN` lines it is an error too, one per mark, naming the input on that line (or the next one, for a mark on a line of its own among them); a mark above the same definition still counts.
+A mark at the end of the line that names a definition, or inside its body but not above a definition in a `WHERE` or `LET` block, is a warning and carries nothing; one at the end of the `GIVETH` line is above the name line and counts; two marks above one definition are one mark and a warning.
+The mark survives a re-print: `l4 batch` and the REPL, which re-print a module before running it, keep it, and its reason.
+A `@desc` whose text begins with the words `ends-because` is a description, not the mark.
+
 ### @nlg
 
-`@nlg` gives the natural-language wording of a definition, with `%name%` slots for its inputs. Write it at the end of the definition's line, or on a line of its own above it ([Where to put it](#where-to-put-it)). `l4 render` and the editor use it when they put the rule into words.
+`@nlg` gives a definition its wording in natural language, with `%name%` slots for its inputs.
 
 ```l4
 GIVEN x IS A NUMBER, y IS A NUMBER
 GIVETH A NUMBER
-`the greater of` x y @nlg the greater of %x% and %y%
-  MEANS IF x >= y THEN x ELSE y
+@nlg the greater of %x% and %y%
+`the greater of` x y MEANS IF x >= y THEN x ELSE y
 ```
 
-Text in square brackets after a name, as in ``DECIDE `the limit` [the statutory limit] IS 5``, is a short inline wording for that name.
-How to use `@nlg` well: [Make rules read like law](../../tutorials/natural-language-functions/optimising-natural-language-generation.md).
-
-#### Writing a literal `%` or `]`
-
-Inside `@nlg`, `%` marks a parameter to fill in — `%age%` is replaced by the
-value of `age` — and `]` ends a bracketed annotation. To write either
-character as itself, put a backslash in front of it.
-
-| you write               | you get             | without the backslash             |
-| ----------------------- | ------------------- | --------------------------------- |
-| `10\%and\%20`           | `10%and%20`         | `and` is read as a parameter name |
-| `[rate \] per unit]`    | `rate ] per unit`   | the annotation ends early         |
-| `[see note \[3\] here]` | `see note [3] here` | —                                 |
-| `\\`                    | `\`                 | —                                 |
-
-**Most of the time you do not need this.** A percent sign with a space after it
-is already ordinary text, so `a 5% levy on %amount%` works as written and fills
-in `amount`. The backslash is for the case with no space — `10%and%20`, where
-L4 cannot tell a written-out range from a parameter.
-
-**The two mistakes fail very differently, and the quiet one is the one to
-watch.** A stray `]` ends the annotation early and you get a parse error
-pointing at the leftover text — annoying, but it tells you. A stray `%` pair
-tells you nothing: if the word between the two percent signs happens to name
-one of your parameters, L4 quietly substitutes that value, and your sentence
-comes out with a number where you wrote a word. Nothing is reported, and the
-rule still runs.
-
-**An opening `[` never needs escaping, and you may escape it anyway.** Only
-the closing bracket ends an annotation, so `[see note [3] here]` is already
-correct as written. But nobody writes half a pair: reach for the backslash on
-the `]` and your hand puts one on the `[` too. `\[` therefore means a literal
-`[`, exactly as the bare character does, and the two spellings come out the
-same. Before that, only half the pair decoded and the leftover backslash
-turned up in the finished sentence with nothing reported.
-
-**What this costs.** A backslash immediately before the closing `]` no longer
-ends the annotation, because `\]` now means a literal `]`. Write `\\` if you
-want the annotation to end with a backslash. Any other character after a
-backslash is left completely alone: `\q` is still a backslash followed by a
-`q`.
-
-#### Labelling the language: `@nlg:he`
-
-A heralded `@nlg` can say which language its prose is in, by putting a language
-subtag straight after the herald:
-
-```l4
-GIVEN amount IS A NUMBER
-GIVETH A BOOLEAN
-DECIDE `is large` @nlg:en the amount %amount% is large
-  IF amount GREATER THAN 100
-```
-
-**L4 has no idea what language you are writing in.** The renderer prints
-whatever the annotation says, so an annotation written in Hebrew has always
-produced Hebrew output, with or without a tag. The tag does not translate
-anything. What it does is let you attach _more than one_ rendering to the same
-rule and say which is which.
-
-#### Writing the same rule in two languages
-
-Put the second rendering on the continuation line, under the first:
-
-```l4
-GIVEN amount IS A NUMBER
-GIVETH A BOOLEAN
-DECIDE `is large` @nlg:en the amount %amount% is large
-                  @nlg:he %amount% עולה על הסף
-  IF amount GREATER THAN 100
-```
-
-Then ask for one:
-
-```console
-$ l4 nlg --lang he mymodule.l4
-$ l4 render --format html --lang he mymodule.l4 -o mymodule.he.html
-```
-
-`l4 nlg` gives the linearized prose; `l4 render` gives the formatted document,
-in any of its formats. Both take `--lang`.
-
-In both, a call to a rule that carries a herald reads as that herald with the call's arguments in its `%slots%`: `#EVAL `is large` 150` linearizes as `the amount 150 is large`.
-An argument the herald does not mention is not dropped; it follows the sentence as `with …`, so a herald written without slots still shows every value the call supplied.
-
-`l4 nlg` writes a date given as literals as a date: `YMD 2025 7 16` and `Date 16 7 2025` both read `16 July 2025`.
-That covers only daydate's own `YMD` and `Date`, only when all three arguments are whole numbers, and only when they name a real day.
-Anything else stays a call, so `Date 31 2 2025`, which rolls forward to March, reads as `` `Date` with 31, 2 and 2025 `` and not as a day that is not in the text.
-A percentage reads `50%`.
-
-The words L4 itself puts around your sentences — "is equal to", "not", "with", a month's name — follow `--lang` in `l4 nlg`.
-For ``#EVAL `is large` 150 EQUALS TRUE`` over the rule above, `l4 nlg --lang he` prints ``150 עולה על הסף שווה ל־`TRUE` `` where `l4 nlg` prints ``the amount 150 is large is equal to `TRUE` ``.
-They come from a table of phrases, not a grammar, so the English word order stays: a Hebrew line is Hebrew words in the order English would put them.
-A word the table has no entry for stays English, and `l4 nlg` names it on stderr, so you can see what was not translated.
-The Hebrew table has not yet been reviewed by a Hebrew-speaking lawyer, and `l4 render` does not use it yet.
-Without `--lang`, nothing changes.
-
-In the `html` format the document says which language it is in: `<html lang="he" dir="rtl">`.
-`lang` is the `--lang` you asked for, or the module's `@lang` if you asked for nothing, or `en`.
-`dir="rtl"` is added for a right-to-left language — decided from the script subtag when the tag carries one, so `he-Latn` is left-to-right and `az-Arab` is not — and omitted for every other, left-to-right being HTML's own default.
-Asking for a language **nothing** in the module renders does not relabel the document: it keeps the language it declares, and `render` says so on stderr.
-The `akn` format reports the same choice as the language component of its FRBR URIs (`/akn/doc/main/heb@`).
-
-Two runs of the same command over the same source produce the two documents.
-Nothing about the rule is duplicated — only its wording.
-
-**A rule you have not translated yet still appears.** `--lang he` falls back to
-a rule's default rendering when it has no Hebrew one, so a half-finished
-translation produces a whole document with some of it still in the original
-language, rather than a document with holes in it.
-
-**Which rendering is the default** — the one you get with no `--lang` at all —
-is the untagged annotation if there is one, and otherwise the first in the
-file. So a rule with exactly one annotation behaves exactly as it did before
-tags existed, tagged or not.
-
-**Two renderings in the SAME language is still an error.** Two `@nlg:he` on one
-rule, or two untagged ones, is a genuine ambiguity: L4 warns and attaches
-neither, because picking one would silently throw away a sentence you wrote.
-A clash in one language does not affect the others — two `@nlg:he` and one
-`@nlg:en` leaves the English rendering working.
-
-#### Declaring the module's language: `@lang he`
-
-Tagging every herald gets repetitive the moment a whole module is in one
-language. Say it once instead, at the top of the file:
-
-```l4
-@lang he
-
-GIVEN amount IS A NUMBER
-GIVETH A BOOLEAN
-DECIDE `is large` @nlg %amount% עולה על הסף
-                  @nlg:en the claim of %amount% exceeds the threshold
-  IF amount GREATER THAN 100
-```
-
-**`@lang he` means "every untagged `@nlg` in this module is Hebrew".** It is
-not a separate mechanism with its own precedence — it is exactly equivalent to
-writing `:he` on each of those heralds, and you can mix the two freely. A
-herald that names its own language keeps it, which is how the English
-rendering above survives in a Hebrew module.
-
-**A module that declares nothing is `en`.** That is a default, not a
-detection: L4 cannot tell what language you are writing in, so a Hebrew module
-with no `@lang` is _labelled_ English while still _rendering_ Hebrew. **That
-label has a visible cost today**: `l4 render --format html` puts it in
-`<html lang="en">` and then emits no `dir`, so the Hebrew renders left-to-right
-with its punctuation at the wrong end of the line, and `--format akn` identifies
-the document as an English expression. Screen readers read it in the wrong voice.
-So declare it if your module is not English — it is one line, and it is the only
-thing that tells a reader of the output which language it is in.
-
-**Do not write `@lang en`: it says what a module that declares nothing already is.**
-`l4 check` and your editor put a hint on the line: "A module that declares nothing is English; this line can go."
-It is only a hint, so a check that passed still passes.
-A module that also declares another language gets no hint, and neither does a tag other than `en`.
-
-**It applies to the whole file, wherever you write it**, including annotations
-above the declaration. Convention is the top; nothing breaks if it is not.
-
-**Two renderings in the module's own language still collide.** `@lang he`
-together with an explicit `@nlg:he` on the same rule is two Hebrew renderings,
-and is reported as such.
-
-#### Where to put it
-
-An annotation describes the thing it sits with, and there are two places to
-sit:
-
-```l4
--- trailing: describes `amount`
-GIVEN amount IS A NUMBER @nlg the claim amount
-
-GIVETH A BOOLEAN
--- own line: describes the rule
-@nlg the claim of %amount% is large
-DECIDE `is large` IF amount GREATER THAN 100
-```
-
-**Trailing a line, it describes what is on that line.**
-**Starting a line of its own, it describes what follows.**
-That holds whether the thing is a rule, a parameter, a field or a type declaration, with two exceptions, for a list of fields and a list of inputs, below.
-
-**One case the rule above does not settle on its own: a head that names its own inputs.**
-A rule may name its inputs twice, once in the `GIVEN` and again in the head, and an annotation written after an input's name in the head lands on that INPUT rather than on the rule.
-It is read as the rule's sentence anyway: whichever of the four places an annotation lands in — above the head, trailing the head, inside the head, under the input — the rule gets it.
-
-```l4
-GIVEN amount IS A NUMBER
-GIVETH A BOOLEAN
--- above the head
-@nlg the claim of %amount% is large
-`is large` amount MEANS amount GREATER THAN 100
-
-GIVEN amount IS A NUMBER
-GIVETH A BOOLEAN
-`is large` amount
-    -- under the input: the same
-    @nlg the claim of %amount% is large
-    MEANS amount GREATER THAN 100
-```
-
-Both render as ``the claim of `amount` is large``, at every call site and in every projection.
-
-The editor shows the same reading.
-Hover over the rule's name in its head and you see the sentence, even when it was written after an input.
-Hover over that input and you see only its type, with no gloss.
-Hover over a call to the rule and you see its type alone, as you do for a rule annotated in any other place: the editor shows an annotation where it is defined, not where it is used.
-
-**Until 2026-09-21, only one projection agreed with that.**
-`l4 render` read such an annotation as the rule's sentence; `l4 nlg` read it as the input's gloss, so a positional call printed the rule's bare name and a `WITH` call printed the sentence in the `where` clause instead of as the heading.
-Measured over the nine modules of the Ofek Hadash encoding in the regression corpus: 65 annotations written in that shape, 65 read by `l4 render`, none by `l4 nlg`.
-If you are reading a document produced before that date and its headings are bare names, this is why.
-
-The measured table, in case you are reading this because output surprised you.
-Each row is one rule; the two `l4 nlg` columns are a positional call and a `WITH` call of that same rule.
-
-| #   | head shape                        | annotation placement                              | `l4 nlg` positional | `l4 nlg` `WITH` | `l4 render`       |
-| --- | --------------------------------- | ------------------------------------------------- | ------------------- | --------------- | ----------------- |
-| 1   | `DECIDE` name                     | trailing the head                                 | sentence            | sentence        | sentence          |
-| 2   | `DECIDE` name                     | own line above                                    | sentence            | sentence        | sentence          |
-| 3   | name, then `MEANS`                | trailing the head                                 | sentence            | sentence        | sentence          |
-| 4   | name, then `MEANS`                | own line above                                    | sentence            | sentence        | sentence          |
-| 5   | name and input, then `MEANS`      | trailing the head                                 | sentence            | sentence        | sentence          |
-| 6   | name and input, then `MEANS`      | own line above                                    | sentence            | sentence        | sentence          |
-| 7   | name and input, then `MEANS`      | own line under input                              | sentence            | sentence        | sentence          |
-| 8   | `DECIDE` name and input           | trailing the head                                 | sentence            | sentence        | sentence          |
-| 9   | name, then input, then `MEANS`    | own line BEFORE input                             | sentence            | sentence        | sentence          |
-| 10  | name and input with `AKA`         | own line after the AKA                            | sentence            | sentence        | sentence          |
-| 11  | name and input with `AKA`         | own line above                                    | sentence            | sentence        | sentence          |
-| 12  | name and two inputs, then `MEANS` | own line under the last input                     | sentence            | sentence        | sentence          |
-| 13  | name and input, then `MEANS`      | own line above, and under the input               | outer sentence      | outer sentence  | outer sentence    |
-| 14  | `DECIDE` name                     | trailing the `GIVEN` input                        | bare name           | input's gloss   | rule's body       |
-| 15  | `DECIDE` name after `GIVETH`      | under the last `GIVEN` input, indented            | bare name           | input's gloss   | rule's body       |
-| 16  | `DECIDE` name, no `GIVETH`        | under the last `GIVEN` input, indented            | bare name           | input's gloss   | rule's body       |
-| 17  | `DECIDE` name, no `GIVETH`        | under the last `GIVEN` input, at `GIVEN`'s column | sentence            | sentence        | sentence          |
-| 18  | inputs with `TYPICALLY`           | under each `GIVEN` input, indented                | bare name           | inputs' glosses | rule's body       |
-| 19  | section `GIVEN`, then a rule      | under the section's input, indented               | no positional call  | input's gloss   | gloss in the body |
-
-Rows 5, 7, 8, 10, 11 and 12 are the ones that changed; rows 1 to 4, 6 and 9 always read the sentence and still do.
-Row 13 heralds the rule twice, above the head and under its input, and the outer sentence wins; row 14 is an input gloss written in the `GIVEN`, which stays one.
-Rows 15 to 19 are the `GIVEN`-list rule described below.
-In rows 15, 16, 18 and 19 the annotation is indented past `GIVEN`, so it is the input's gloss, and a `WITH` call labels the input with it.
-A positional call shows the rule's bare name in rows 15, 16 and 18; row 19 has none, because a section's input can only be supplied by name.
-These rows use heads that do not repeat their inputs: when the head does repeat them, the gloss in rows 15 and 16 is rendered nowhere, as the `GIVEN`-list paragraph below explains.
-Row 17 is the control, at `GIVEN`'s column, where it is still the rule's sentence.
-The row numbers are the rule names in [`jl4/examples/ok/nlg-head-placement.l4`](../../../jl4/examples/ok/nlg-head-placement.l4), whose committed golden pins both `l4 nlg` columns, and a CLI test pins the `l4 render` one — so a change to any cell is a test failure rather than stale prose here.
-
-**A head carrying an `AKA` reads the same way**, rows 10 and 11.
-Under the `AKA` the annotation lands on the alias name, and an alias is another name for the rule, so the annotation is the rule's sentence; a call through the alias reads it too.
-
-**Where the sentence goes when you write it in the `GIVEN` instead.**
-That is an input gloss and stays one — it labels the input in a `WITH` call's `where` clause, and it is not the rule's sentence.
-Which occurrence BINDS is what decides this, not which line you wrote on: when the head names the input, the head is the binding occurrence and the `GIVEN` is a reference back to it, so a gloss written in the `GIVEN` there reaches nothing at all.
-Put a sentence for the rule on the rule and a gloss for an input in the `GIVEN` of a head that does not repeat it.
-
-**Two annotations in the same language on one input collide**, neither attaches, and both projections fall back to their own paraphrase.
-L4 reports that separately, as an ambiguity naming the input.
-
-**An empty `@nlg` is ignored, and says so.** A rendering replaces what it
-annotates, so `@nlg` with nothing after it would erase the name from the
-output rather than leave it alone. L4 drops it and warns instead.
-
-**A record field can carry two.** `head [the first item] IS AN a [an element]`
-glosses the field and its type separately, because each annotation sits with
-the token it follows.
-
-**And a field list is an exception to "own line describes what follows".**
-Underneath a field, an annotation describes _that_ field — the one above it — not the next one:
-
-```l4
-DECLARE Employee
-  HAS `full name`  IS A STRING
-      -- describes `full name`
-      @nlg the employee's full name
-      `start date` IS A DATE
-```
-
-A field list is a column of things rather than a sequence of declarations, and writing the gloss under the field it belongs to is what authors do.
-
-**A `GIVEN` list is the other exception, last input included.**
-Underneath an input, an annotation describes that input.
-Under the LAST input, with no `GIVETH` before the rule, the same line is also the line above the rule, so the column decides: indented further than the `GIVEN` keyword, the annotation describes the input; at the keyword's column or left of it, it describes the rule.
-
-```l4
-GIVEN floor  IS A NUMBER
-      amount IS A NUMBER
-      @nlg the sum of money
-@nlg the claim of %amount% is over %floor%
-DECIDE `is large` IF amount GREATER THAN floor
-```
-
-Here `the sum of money` is `amount`'s gloss and the second annotation is the rule's sentence.
-It is the `GIVEN` keyword's column that counts, not the left margin, so a `GIVEN` indented under a section heading or inside a `WHERE` reads the same way.
-The column is all it reads: a rule's sentence indented under the last input, by even one space, becomes that input's gloss, and nothing warns.
-When the head repeats the inputs, a gloss in the `GIVEN` reaches nothing, as explained above, so an annotation indented under the last input is lost without a warning.
-There, write the rule's sentence at `GIVEN`'s column, or between `GIVETH` and the head at any indentation; above the head but indented past `GIVEN`, with no `GIVETH`, it is still the last input's.
-The exceptions are confined to those two lists: between `GIVETH` and `DECIDE`, an annotation on its own line describes the rule below it at any indentation.
-
-**The bare inline form cannot be tagged.** `[…]` has nowhere to put a subtag —
-the annotation is just brackets around prose — so a language is available only
-on the heralded form. Two consequences worth knowing: an inline gloss can only
-ever be the default rendering, and `l4 batch`, which re-renders a module
-through the pretty-printer rather than re-emitting its bytes, keeps only that
-default. Use `l4 format` when you need every rendering preserved verbatim.
-
-**A colon that is not a subtag is ordinary text.** A subtag is letters, digits
-and hyphens, so `@nlg:he` and `@nlg:zh-Hant` are tags, while `@nlg: see below`
-has no tag and the colon is simply the first character of the prose. Text you
-wrote before tags existed still means what it meant.
+See [@nlg](nlg.md).
 
 ### @ref
 
@@ -513,27 +228,24 @@ A `@ref` after the last construct of the file has nothing to attach to:
 
 #### Writing a literal `>>`
 
-The inline form ends at `>>`, so a citation that contains those two characters
-would otherwise stop halfway. Put a backslash before the angle bracket:
+The inline form ends at `>>`, so a citation that contains those two characters would otherwise stop halfway.
+Put a backslash before the angle bracket:
 
 | you write                | you get             |
 | ------------------------ | ------------------- |
 | `<<see s.5 \>> onward>>` | `see s.5 >> onward` |
 | `<<\\>>`                 | `\`                 |
 
-**A single `>` needs nothing.** `<<s.5 > s.3>>` has always worked and still
-does — only the doubled `>>` closes a citation, so a lone one is ordinary
-text.
+**A single `>` needs nothing.**
+`<<s.5 > s.3>>` is one citation: only the doubled `>>` closes it, so a lone `>` is ordinary text.
 
-**What this costs.** A citation can no longer end with a backslash, because
-`\>` now means a literal `>`; write `\\` instead. Any other character after a
-backslash is left alone, so `\q` is still a backslash followed by a `q`.
+**To end a citation with a backslash, write `\\`.**
+A backslash immediately before `>>` is an escape, so `\>` is a literal `>` and the citation goes on.
+Any other character after a backslash is left alone, so `\q` is a backslash followed by a `q`.
 
-This is the same idea as the `\%`, `\]` and `\[` escapes in `@nlg` above, but
-the character set is deliberately different: `%`, `]` and `[` are ordinary
-text in a citation, and `>` is ordinary text in an `@nlg` annotation. Each
-annotation escapes only what would otherwise be read as punctuation in that
-annotation.
+This is the same idea as the `\%`, `\]` and `\[` escapes in `@nlg` above, but the set of characters is deliberately different.
+`%`, `]` and `[` are ordinary text in a citation, and `>` is ordinary text in an `@nlg` annotation.
+Each annotation escapes only what would otherwise be read as punctuation in that annotation.
 
 ### @export
 
@@ -547,7 +259,7 @@ DECIDE `is old enough` IF age >= 18
 ```
 
 `@export default` marks the file's main entry point among its exports.
-A function written as [several clauses](../functions/DECIDE.md#several-clauses) needs a `GIVEN` to be exported, and a function-typed input cannot be exported ([ASSUME](../types/ASSUME.md#function-typed-inputs-are-not-supported-for-export)).
+A function written as [several clauses](../functions/DECIDE.md#several-clauses) needs a `GIVEN` to be exported, and a function-typed input cannot be exported ([ASSUME](../types/ASSUME.md#function-typed-inputs-are-not-supported-yet-for-export)).
 How to deploy: [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md).
 
 **Example:** [annotation-example.l4](annotation-example.l4)
@@ -615,7 +327,7 @@ The other is a file written for a newer version of L4 that has an annotation thi
 That file still opens, checks and is highlighted in the older version, which reads past what it does not know.
 An annotation that changes what a rule means is not applied by a version that does not know it, so the warning is the only sign that it was left out.
 
-The annotations this version knows are `@desc`, `@export`, `@infix`, `@infixl`, `@infixr`, `@lang`, `@nlg`, `@nonassertable`, `@nonexhaustive`, `@ref`, `@ref-map` and `@ref-src`.
+The annotations this version knows are `@desc`, `@ends-because`, `@export`, `@infix`, `@infixl`, `@infixr`, `@lang`, `@nlg`, `@nonassertable`, `@nonexhaustive`, `@ref`, `@ref-map` and `@ref-src`.
 
 - **What counts as a name.** A letter, then letters, digits and underscores, with hyphens between them, as in `@ref-src`. An `@` followed by anything else, a space or a digit or a symbol, is still an error.
 - **A name that begins with a known annotation's is that annotation.** `@exports default x` is `@export` followed by the text `s default x`, and `@descr` is `@desc` followed by `r`, as they always have been. They are not unknown, so they are not warned about, and the stray text is the annotation's own: `@exports` publishes nothing, because the first word of an export's text must be `export`. The lexer ignores only a name it used to refuse.
@@ -629,19 +341,21 @@ The annotations this version knows are `@desc`, `@export`, `@infix`, `@infixl`, 
 
 Directives are instructions to the tools, written at the top level of a file. `l4 run` and the editor carry them out; `l4 check` only type-checks them.
 
-| Directive    | What it does                                                                                                     |
-| ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `#EVAL`      | evaluates an expression and shows the result                                                                     |
-| `#EVALTRACE` | evaluates an expression and also shows the steps that led to the result (`l4 trace` draws them)                  |
-| `#CHECK`     | type-checks an expression and shows its type, without evaluating it                                              |
-| `#ASSERT`    | evaluates an expression and reports "assertion failed" when it is not TRUE (`#ASSERT REFUSED` expects a refusal) |
-| `#TRACE`     | runs a regulative rule against a list of events (see [Regulative rules](../regulative/README.md))                |
+| Directive         | What it does                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#EVAL`           | evaluates an expression and shows the result                                                                                                                              |
+| `#EVALTRACE`      | evaluates an expression and also shows the steps that led to the result (`l4 trace` draws them)                                                                           |
+| `#CHECK`          | type-checks an expression and shows its type, without evaluating it                                                                                                       |
+| `#ASSERT`         | evaluates an expression and reports whether it is TRUE ([what it reports](#what-assert-reports))                                                                          |
+| `#ASSERT REFUSED` | evaluates an expression and reports whether it refuses to answer, with the reason after `BECAUSE` if there is one ([REFUSE](../control-flow/REFUSE.md#testing-a-refusal)) |
+| `#TRACE`          | runs a regulative rule against a list of events (see [Regulative rules](../regulative/README.md))                                                                         |
 
 ```text
 #EVAL expression
 #EVALTRACE expression
 #CHECK expression
 #ASSERT expression
+#ASSERT REFUSED expression BECAUSE "reason"
 #TRACE rule AT start-time WITH
   PARTY party DOES action AT time
 ```
@@ -658,6 +372,8 @@ DECIDE `is an adult` IF age >= 18
 #CHECK `is an adult`
 #ASSERT NOT `is an adult` 12
 ```
+
+A plain `#EVAL` or `#ASSERT` that read a name which took its [`TYPICALLY`](../types/TYPICALLY.md#beside-an-answer) default names it in a `NOTE:` line after its answer, with the value it took.
 
 **Example:** [directive-example.l4](directive-example.l4)
 
@@ -681,6 +397,7 @@ For `both p q MEANS p AND q`, `#EVALTRACE both TRUE FALSE` shows:
 
 A first operand written as plain `TRUE` or `FALSE` is not shown, since its value is already in the source: `#EVALTRACE TRUE AND FALSE` is `┌ TRUE AND FALSE`, `├ FALSE`, `└ FALSE`.
 `UNLESS` appears as what it means, so `p UNLESS q` shows as `p AND (NOT q)`.
+A name that took its [`TYPICALLY`](../types/TYPICALLY.md#in-a-trace) default is shown, where it was read, with the line the default was written on.
 
 **Syntax:**
 
@@ -763,57 +480,25 @@ One line in it is one you did not write.
 
 **See also:** [evaltrace-example.l4](evaltrace-example.l4)
 
-### #ASSERT
+### What `#ASSERT` reports
 
-`#ASSERT expression` and `#ASSERT NOT expression` check that an expression is TRUE, or not.
+An `#ASSERT` has one of four outcomes:
 
-**Outcomes.** An assertion reports one of four things: `assertion satisfied`; `assertion failed`;
-`assertion could not be evaluated`, when working the expression out stopped part-way — most often because it
-needed the value of a name nobody supplied; and _refused_, when the expression is one the model declines to answer (see
-[REFUSE](../control-flow/REFUSE.md)). A refusal is neither satisfied nor failed, and a plain
-`#ASSERT` is not the way to test for one:
+| When the expression…                                                                                         | It prints                                          | The editor shows           | `l4 run` exit code | In `l4 run --json`                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | -------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| is TRUE                                                                                                      | `assertion satisfied`                              | information                | not affected       | `"value": true`                                                                                                           |
+| is FALSE                                                                                                     | `assertion failed`                                 | an error                   | non-zero           | `"value": false`                                                                                                          |
+| cannot be evaluated: a division by zero, a `CONSIDER` with no matching branch, a term that is only `ASSUME`d | `assertion could not be evaluated:` and the reason | an error, with the reason  | non-zero           | `"value": null`, with the reason under `"error"`, or under `"undetermined"` beside `"needs"` when a fact was not supplied |
+| reaches a `REFUSE`: the rules decline to answer                                                              | `assertion refused:` and the reason                | a warning, with the reason | not affected       | `"value": null`, with the reason under `"refused"`                                                                        |
 
-```
-Result:
-  assertion refused:
-  The model refuses to answer:
-    no Regulation Crowdfunding figure exists before commencement in 2016
-```
+In `--json` the result's `"kind"` is `"assertion"` in all four.
 
-### #ASSERT REFUSED
+An assertion that cannot be evaluated is not a verdict, so `#ASSERT P` and `#ASSERT NOT P` then report the same thing. Asserting an `ASSUME`d `BOOLEAN` directly, as in `#ASSERT b`, is one such case: `b` has no value to check.
+[Testing your rules](../../tutorials/getting-started/testing-your-rules.md#what-an-error-looks-like) shows an example.
 
-Assert that an expression _refuses_ — that the case is one the model declines to answer, and that
-declining is the expected outcome.
+A refused assertion is not a verdict either, and `l4 run` still exits `0`, so a CI job that looks for failures looks for `assertion refused` as well as `assertion failed`.
 
-**Syntax:**
-
-```l4
-#ASSERT REFUSED expression
-#ASSERT REFUSED expression BECAUSE "message"
-```
-
-`#ASSERT REFUSED e` passes when `e` refuses, whatever the message it carries. Adding
-`BECAUSE "message"` also requires the refusal to carry exactly that message, which pins down _which_
-refusal was reached when a rule has more than one.
-
-**Example:**
-
-```l4
-#ASSERT REFUSED `funding limit for` 2015
-#ASSERT REFUSED `funding limit for` 2015 BECAUSE "no Regulation Crowdfunding figure exists before commencement in 2016"
-```
-
-**Outcomes:**
-
-```
-assertion satisfied
-assertion failed: expected a refusal, but the expression produced a value
-assertion failed: expected the refusal "x", got "y"
-```
-
-The first is what a `#ASSERT REFUSED` reports when the expression refused and any `BECAUSE` message
-matched; the second when the expression produced an ordinary value instead; the third when it
-refused, but carrying a different message.
+To assert that an expression refuses, use `#ASSERT REFUSED`; [Testing a refusal](../control-flow/REFUSE.md#testing-a-refusal) lists what it reports.
 
 ## Sections
 
@@ -875,6 +560,7 @@ It also appears in types (`LIST OF NUMBER`, `Box OF NUMBER`), in enumerations (`
 
 ## Related pages
 
+- [@nlg](nlg.md): a definition's wording, in one language or several
 - [Glossary](../GLOSSARY.md): every keyword, with links
 - [Functions](../functions/README.md)
 - [Operators](../operators/README.md)

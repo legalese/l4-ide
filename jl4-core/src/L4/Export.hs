@@ -10,6 +10,7 @@ module L4.Export (
   TypeDescMap,
   parseDescText,
   getExportedFunctions,
+  expandRequired,
   getDefaultFunction,
   enrichReturnTypes,
   enrichParamTypes,
@@ -30,6 +31,18 @@ module L4.Export (
   validateExportInputs,
   validateExportImplicitImports,
   collectExportedDecides,
+  checkExports,
+  isContractResult,
+  ExportError (..),
+  ExportSite (..),
+  exportErrorRange,
+  exportErrorFunction,
+  exportErrorSeverity,
+  isRefusal,
+  exportErrorCode,
+  withoutRefused,
+  refusalsOf,
+  prettyExportError,
   isExportedDecide,
   isNonexhaustiveDecide,
   isNonassertableDecide,
@@ -46,11 +59,14 @@ import Data.Char (isSpace)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
-import L4.Annotation (getAnno)
+import L4.Annotation (getAnno, rangeOf)
+import L4.Parser.SrcSpan (SrcRange)
 import L4.Syntax
 import L4.Names (filterGivenSigTo, getName, isSectionBinderElaboration, sectionGivenNames)
-import L4.TypeCheck.Environment (maybeUnique)
-import L4.TypeCheck.Types (CheckErrorWithContext(..), CheckError(..), CheckEntity(..), CheckErrorContext(..), EntityInfo)
+import L4.TypeSynonym (declaresFromModule, expandSynonyms)
+import L4.TypeCheck.Environment (contractUnique, maybeUnique)
+import L4.Export.Shape (ShapeEnv (..), Unsendable (..), isUnresolved, jsonShape, unsendableHint, unsendableWhat)
+import L4.TypeCheck.Types (CheckErrorWithContext(..), CheckError(..), CheckEntity(..), CheckErrorContext(..), EntityInfo, Severity (..))
 import Optics
 
 type TypeDescMap = Map.Map Unique Text
@@ -171,7 +187,12 @@ getExportedFunctions :: Module Resolved -> [ExportedFunction]
 getExportedFunctions mod'@(MkModule _ _ section) =
   let typeDescMap = buildTypeDescMap mod'
       assumes = assumesFromModule mod'
-      explicitExports = collectSection typeDescMap assumes section
+      declares = declaresFromModule mod'
+      -- An input typed with a synonym for MAYBE may be left out, as the
+      -- service's wrapper and the decoder treat it ('maybeSynonymHeads' in
+      -- jl4-service), so it is not required.
+      expanded ef = ef { exportParams = map (expandRequired declares) ef.exportParams }
+      explicitExports = map expanded (collectSection typeDescMap assumes section)
   in case explicitExports of
     -- No explicit exports: return nothing (only explicit @export annotations count)
     [] -> []
@@ -207,16 +228,22 @@ enrichReturnTypes entInfo = map enrich
     | Just _ <- ef.exportReturnType = ef  -- already has a return type
     | otherwise =
         let MkDecide _ _ (MkAppForm _ name _ _) _ = ef.exportDecide
-        in ef { exportReturnType = inferReturnType name }
+        in ef { exportReturnType = inferredReturnType entInfo name }
 
-  inferReturnType :: Resolved -> Maybe (Type' Resolved)
-  inferReturnType name =
-    case Map.lookup (getUnique name) entInfo of
-      Just (_, KnownTerm ty _) ->
-        Just $ case ty of
-          Fun _ _ ret -> ret
-          other       -> other
-      _ -> Nothing
+-- | The return type the type checker inferred for a definition.
+inferredReturnType :: EntityInfo -> Resolved -> Maybe (Type' Resolved)
+inferredReturnType entInfo name =
+  case Map.lookup (getUnique name) entInfo of
+    Just (_, KnownTerm ty _) ->
+      Just (resultOf ty)
+    _ -> Nothing
+ where
+  -- A generic definition's type is quantified over its type variables, and they
+  -- stay in scope for its result.
+  resultOf = \case
+    Forall ann vars inner -> Forall ann vars (resultOf inner)
+    Fun _ _ ret -> ret
+    other -> other
 
 -- | Fill in missing parameter types using type-checker entity info — the
 -- parameter-side sibling of 'enrichReturnTypes'. A bare-head DECIDE
@@ -493,6 +520,14 @@ data AssumeRewrite
   = KeepAssume
   | DropAssume
   | ReplaceAssume (TopDecl Resolved)
+    -- ^ the ASSUME is gone, and so is its section's @GIVEN@ for it, so
+    -- 'L4.Print.prettyLayout' does not re-introduce it
+  | BindAssume (TopDecl Resolved)
+    -- ^ a section @GIVEN@'s elaboration given a value, still a section
+    -- @GIVEN@: its section's heading keeps it, so 'L4.Discharge.dischargeModule'
+    -- still makes every rule that reads it a function of it, and an inner
+    -- @WITH@ that overrides it for one call still has something to override
+    -- (smucclaw/l4-ide#1000). For a module that is evaluated and not printed.
 
 -- | Rewrite every module-level ASSUME (in any section). Used to bind
 -- supplied values for ASSUMEs at evaluation time: the evaluator keeps an
@@ -514,20 +549,39 @@ rewriteModuleAssumes rewrite (MkModule ann uri section) =
   -- has just bound -- which is exactly what @l4 batch@ does, so the wrapper's
   -- definition would then collide with it.
   goSection (MkSection sann name aka mgiven decls) =
-    let binders = sectionGivenNames mgiven
-        decls'  = mapMaybe goDecl decls
-        kept    = [ rawName (getName r)
-                  | d@(Assume _ (MkAssume _ _ (MkAppForm _ r [] _) _ _)) <- decls'
-                  , isSectionBinderElaboration binders d
-                  ]
-    in MkSection sann name aka (filterGivenSigTo kept mgiven) decls'
+    let binders   = sectionGivenNames mgiven
+        rewritten = [ (d, goDecl d) | d <- decls ]
+        decls'    = [ d' | (_, Just (d', _)) <- rewritten ]
+        named fate = [ rawName (getName r)
+                     | (d@(Assume _ (MkAssume _ _ (MkAppForm _ r [] _) _ _)), Just (_, f)) <- rewritten
+                     , f == fate
+                     , isSectionBinderElaboration binders d
+                     ]
+        kept      = named StillBinder
+        valued    = named ValuedBinder
+    in MkSection sann name aka (withoutDefaults valued (filterGivenSigTo (kept <> valued) mgiven)) decls'
+  -- the declaration that results, and what became of the ASSUME
   goDecl = \case
     decl@(Assume _ assume) -> case rewrite assume of
-      KeepAssume          -> Just decl
+      KeepAssume          -> Just (decl, StillBinder)
       DropAssume          -> Nothing
-      ReplaceAssume decl' -> Just decl'
-    Section sann sub -> Just (Section sann (goSection sub))
-    other -> Just other
+      ReplaceAssume decl' -> Just (decl', NotABinder)
+      BindAssume decl'    -> Just (decl', ValuedBinder)
+    Section sann sub -> Just (Section sann (goSection sub), NotABinder)
+    other -> Just (other, NotABinder)
+  -- A binder that was given a value no longer has a default: the section's
+  -- @TYPICALLY@ is what discharge reports as presumed when the binder is read.
+  withoutDefaults names = fmap (\(MkGivenSig gann otns) ->
+    MkGivenSig gann
+      [ if rawName (getName otn) `elem` names then dropDefault otn else otn | otn <- otns ])
+  dropDefault (MkOptionallyTypedName tann r mty _) = MkOptionallyTypedName tann r mty Nothing
+
+-- | What 'rewriteModuleAssumes' made of one declaration.
+data Fate
+  = NotABinder   -- ^ not an ASSUME, or one that is no longer a section @GIVEN@
+  | StillBinder  -- ^ an ASSUME kept as it was
+  | ValuedBinder -- ^ given a value ('BindAssume'), and its heading's default dropped
+  deriving stock (Eq)
 
 -- | Extract ASSUME declarations that are referenced by a DECIDE body, or by
 -- anything it reaches ('assumesReadBy').
@@ -558,6 +612,16 @@ assumeToParam typeDescMap binders (MkAssume ann _ (MkAppForm _ name _ _) mType m
       , paramSource =
           if getUnique name `Set.member` binders then SectionGivenInput else AssumeInput
       }
+
+-- | Decide whether an input is required from its type with synonyms expanded
+-- from these declarations. 'getExportedFunctions' has the module's own; a
+-- caller that has the imported modules' too, as jl4-service does, applies it
+-- again with all of them, so that an input and a record field typed with the
+-- same imported synonym are decided alike.
+expandRequired :: Map.Map Text (Declare Resolved) -> ExportedParam -> ExportedParam
+expandRequired declares p = case p.paramType of
+  Just ty -> p { paramRequired = not (isMaybeType (Just (expandSynonyms declares ty))) }
+  Nothing -> p
 
 -- | Check if a type annotation is MAYBE (i.e., the parameter is optional).
 isMaybeType :: Maybe (Type' Resolved) -> Bool
@@ -653,16 +717,149 @@ extractImplicitAssumeParams errors =
     isFunctionType Fun{} = True
     isFunctionType _ = False
 
--- | Validate that no @export-decorated DECIDE has a function-typed input —
--- either a GIVEN parameter, or a module-level ASSUME the body calls.
--- Function-typed inputs can't be evaluated end-to-end: GIVENs can't be
--- passed over JSON, and function-typed ASSUMEs stay 'ValAssumed' at
--- runtime, causing a stuck "assumed term" error when the body invokes them.
+-- | Where in an exported rule a type that cannot cross the boundary was found.
+data ExportSite
+  = -- | An input: a GIVEN, or an ASSUME the body reads.
+    ExportInput Resolved
+  | ExportResult
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+-- | A problem with an @\@export@, found by 'checkExports'. These are not type
+-- errors: the file still type-checks, so its @#EVAL@s still run.
+data ExportError
+  = -- | The range of the @\@export@, the exported rule, where, and why that type
+    -- has no JSON form (see "L4.Export.Shape").
+    ExportUnsendable (Maybe SrcRange) Resolved ExportSite Unsendable
+  | -- | A GIVEN of an exported rule with no written type: the range of the
+    -- @\@export@, the rule, and the input.
+    ExportUntypedGiven (Maybe SrcRange) Resolved Resolved
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+exportErrorRange :: ExportError -> Maybe SrcRange
+exportErrorRange = \case
+  ExportUnsendable r _ _ _ -> r
+  ExportUntypedGiven r _ _ -> r
+
+-- | The exported rule the error is about.
+exportErrorFunction :: ExportError -> Resolved
+exportErrorFunction = \case
+  ExportUnsendable _ f _ _ -> f
+  ExportUntypedGiven _ f _ -> f
+
+-- | Every finding of the export check is a warning. A refused @\@export@
+-- ('isRefusal') is left out of a deployment; the file still checks, runs and
+-- deploys its other rules.
+exportErrorSeverity :: ExportError -> Severity
+exportErrorSeverity _ = SWarn
+
+-- | Does this finding keep its rule from being deployed? A GIVEN with no written
+-- type does not: the rule is deployed, and its schema says less.
+isRefusal :: ExportError -> Bool
+isRefusal = \case
+  ExportUnsendable{} -> True
+  ExportUntypedGiven{} -> False
+
+-- | The stable code of the diagnostic (see @jl4-lsp/DIAGNOSTIC-CODES.md@). A
+-- type that has an EVENT or a function inside a record has the code of the
+-- EVENT or the function.
+exportErrorCode :: ExportError -> Text
+exportErrorCode = \case
+  ExportUnsendable _ _ site why -> unsendableCode site why
+  ExportUntypedGiven{} -> "lint/export-untyped-given"
+ where
+  unsendableCode site = \case
+    UInField _ _ why -> unsendableCode site why
+    UInConstructor _ _ _ why -> unsendableCode site why
+    UInArgument _ why -> unsendableCode site why
+    UInBuiltin _ why -> unsendableCode site why
+    UNotWorkedOut -> "check/export-unsupported-type"
+    UUnresolved _ -> "check/export-unsupported-type"
+    UEvent -> "check/export-event-type"
+    UFunction -> case site of
+      ExportInput _ -> "check/export-function-input"
+      ExportResult -> "check/export-function-result"
+    UDeontic -> "check/export-deontic-type"
+    UPolymorphic _ -> "check/export-unsupported-type"
+    UTypeAsInput -> "check/export-unsupported-type"
+    UUnknownType _ -> "check/export-unsupported-type"
+
+prettyExportError :: ExportError -> [Text]
+prettyExportError = \case
+  ExportUnsendable _ fn site why ->
+    [ quoted fn <> " cannot be deployed, because its " <> siteText site <> " is " <> unsendableWhat why <> "."
+    , unsendableHint why
+    ]
+  ExportUntypedGiven _ fn input ->
+    [ quoted fn <> " is published with @export, but its input " <> quoted input <> " has no written type."
+    , "Write one in the GIVEN, so that the schema says what to send."
+    ]
+ where
+  quoted r = "`" <> resolvedToText r <> "`"
+  siteText = \case
+    ExportInput n -> "input " <> quoted n
+    ExportResult -> "result"
+
+-- | Is this the type of a contract rule's result: a DEONTIC itself (or
+-- PROVISION, which is the same type)? The export check refuses such a rule, as
+-- jl4-service cannot run a contract yet, so no deployed function has one.
+isContractResult :: Type' Resolved -> Bool
+isContractResult = \case
+  TyApp _ name [_, _] -> getUnique name == contractUnique
+  _ -> False
+
+-- | Check every @\@export@ of a module against what can cross the boundary:
+-- each of its inputs (a GIVEN, or an ASSUME of the module that the rule reads,
+-- itself or through the definitions it calls: 'assumesReadBy') and its result
+-- must have a JSON form ('jsonShape'). A function, an EVENT, a
+-- DEONTIC (a contract rule), a type variable and a type with no shape yet do
+-- not, so an @\@export@ of a rule with one is refused, with a warning at the
+-- @\@export@, and is not deployed. A GIVEN with no written type is a warning
+-- that refuses nothing.
+--
+-- This is its own pass, not a part of type checking: the errors of a type check
+-- stop the file from evaluating, and a refused @\@export@ is no reason to stop
+-- evaluating the contract rules in the same file. The result of a definition
+-- with no GIVETH comes from the entity info of the 'ShapeEnv', which must have
+-- the final substitution applied.
+checkExports :: ShapeEnv -> Module Resolved -> [ExportError]
+checkExports env mod' =
+  concatMap (checkOneExport env mod' assumes) (collectExportedDecides mod')
+ where
+  assumes = allAssumesFromModule mod'
+
+-- | The exported rules that 'checkExports' does not refuse: the ones that are
+-- deployed. Every tool that lists or deploys exports asks this.
+withoutRefused :: [ExportError] -> [ExportedFunction] -> [ExportedFunction]
+withoutRefused errs = filter \ef ->
+  let MkDecide _ _ (MkAppForm _ name _ _) _ = ef.exportDecide
+  in getUnique name `Set.notMember` refused
+ where
+  refused = Set.fromList [getUnique (exportErrorFunction e) | e <- errs, isRefusal e]
+
+-- | Why 'checkExports' refuses this exported rule, if it does.
+refusalsOf :: [ExportError] -> ExportedFunction -> [ExportError]
+refusalsOf errs ef =
+  [ e
+  | e <- errs
+  , isRefusal e
+  , getUnique (exportErrorFunction e) == getUnique name
+  ]
+ where
+  MkDecide _ _ (MkAppForm _ name _ _) _ = ef.exportDecide
+
+-- | The checks on an @\@export@ that stay in the type checker, as errors: an
+-- assumed rule with inputs of its own on its head ('ExportAssumeArityInput',
+-- R-X4), and a GIVEN spelled the same as an ASSUME the export reads
+-- ('ExportAssumeNameClash'). A function-typed or EVENT input or result, which
+-- were refused here too, are refused since legalese/l4-ide#779 by
+-- 'checkExports', a pass of its own.
 validateExportInputs :: Module Resolved -> [CheckErrorWithContext]
 validateExportInputs mod' =
   let synonyms = collectTypeSynonyms mod'
       assumes  = allAssumesFromModule mod'
-  in concatMap (checkOneExport mod' synonyms assumes) (collectExportedDecides mod')
+  in concatMap (checkOneExportInputs mod' synonyms assumes) (collectExportedDecides mod')
 
 -- | Refuse an @\@export@ whose read-set crosses an @IMPORT@.
 --
@@ -678,10 +875,13 @@ validateExportInputs mod' =
 --   row that provably cannot evaluate;
 -- * a value supplied under that name is accepted into the row and silently
 --   dropped, because nothing binds it; and
--- * @l4 batch@ could not deliver it even if the schema demanded it, since it
---   supplies a binder by rewriting the module's own source and 'L4.Print'
---   re-emits the @IMPORT@ verbatim, so the imported module is re-resolved from
---   disk untouched.
+-- * @l4 batch@ could not deliver it even if the schema demanded it. The call
+--   it generates names only the section @GIVEN@s that THIS module's read-set
+--   ('L4.Discharge.readSets', which does not cross @IMPORT@) says the export
+--   reads, so no @WITH@ it writes reaches a reader in the imported module.
+--   (Until smucclaw/l4-ide#1000 it supplied a binder by rewriting the module's
+--   own source, and 'L4.Print' re-emits the @IMPORT@ verbatim, so the imported
+--   module was re-resolved from disk untouched.)
 --
 -- __Why this refusal comes BEFORE closing the collector over imports.__ Ruled
 -- in @IMPLICIT-PROPS-DESIGN.md@ §11.19: closing the collector on its own turns
@@ -752,8 +952,8 @@ isNonexhaustiveDecide decide =
 isNonassertableDecide :: Decide n -> Bool
 isNonassertableDecide decide = isJust (getAnno decide ^. annNonassertable)
 
--- | Like 'assumesFromModule' but WITHOUT the function-type filter —
--- so the validator sees every ASSUME and can flag function-typed ones.
+-- | Like 'assumesFromModule' but WITHOUT the function-type filter, so that
+-- 'checkExports' and 'validateExportInputs' see every ASSUME.
 allAssumesFromModule :: Module Resolved -> Map.Map Unique (Assume Resolved)
 allAssumesFromModule (MkModule _ _ section) =
   Map.fromList (collectSection section)
@@ -766,28 +966,52 @@ allAssumesFromModule (MkModule _ _ section) =
     _ -> []
 
 checkOneExport
+  :: ShapeEnv
+  -> Module Resolved
+  -> Map.Map Unique (Assume Resolved)
+  -> Decide Resolved
+  -> [ExportError]
+checkOneExport env mod' assumes decide@(MkDecide _ tySig@(MkTypeSig _ (MkGivenSig _ names) _) (MkAppForm _ fnName _ _) _) =
+  concat
+    [ case mty of
+        Nothing -> [ExportUntypedGiven exportAt fnName paramName]
+        Just ty -> unsendable (ExportInput paramName) ty
+    | MkOptionallyTypedName _ paramName mty _ <- names
+    ]
+  ++ concat
+    [ unsendable (ExportInput paramName) ty
+    -- The ASSUMEs are the export's read-set ('assumesReadBy'), so one that a
+    -- helper reads is looked at too, and an assumed name's type is read from
+    -- either spelling (@IS A …@ or a @GIVETH@), as the type checker's gate
+    -- ('validateExportInputs') reads it. An assumed name with inputs on its
+    -- head is a rule, which that gate refuses as an error (R-X4), so it is
+    -- not looked at again here.
+    | MkAssume _ aSig (MkAppForm _ paramName args _) mty _ <- assumesReadBy mod' assumes decide
+    , null args
+    , Just ty <- [mty <|> extractReturnType aSig]
+    ]
+  ++ concat
+    [ unsendable ExportResult ty
+    | Just ty <- [extractReturnType tySig <|> inferredReturnType env.entities fnName]
+    ]
+ where
+  exportAt = getAnno decide ^. annDesc >>= rangeOf
+  unsendable site ty = case jsonShape envOfRule ty of
+    Left why | not (isUnresolved why) -> [ExportUnsendable exportAt fnName site why]
+    _ -> []
+  envOfRule = env{typeVariables = Set.fromList [getUnique n | MkOptionallyTypedName _ n (Just Type{}) _ <- names]}
+
+checkOneExportInputs
   :: Module Resolved
   -> Map.Map Unique (Type' Resolved)
   -> Map.Map Unique (Assume Resolved)
   -> Decide Resolved
   -> [CheckErrorWithContext]
-checkOneExport mod' synonyms assumes decide@(MkDecide _ tySig (MkAppForm _ fnName _ _) _) =
-  checkGivenFunctionInputs synonyms fnName tySig
-  ++ checkAssumeFunctionInputs synonyms readAssumes fnName
+checkOneExportInputs mod' synonyms assumes decide@(MkDecide _ tySig (MkAppForm _ fnName _ _) _) =
+  checkAssumeArityInputs synonyms readAssumes fnName
   ++ checkAssumeNameClash readAssumes fnName tySig
  where
   readAssumes = assumesReadBy mod' assumes decide
-
-checkGivenFunctionInputs
-  :: Map.Map Unique (Type' Resolved)
-  -> Resolved
-  -> TypeSig Resolved
-  -> [CheckErrorWithContext]
-checkGivenFunctionInputs synonyms fnName (MkTypeSig _ (MkGivenSig _ names) _) =
-  [ mkExportFunErr fnName paramName
-  | MkOptionallyTypedName _ paramName (Just ty) _ <- names
-  , isFunctionTypeExpanded synonyms ty
-  ]
 
 -- | The gate on an @\@export@ed rule's assumed inputs, keyed on the assumed
 -- name's ARITY rather than on how its type happens to be spelled.
@@ -806,7 +1030,13 @@ checkGivenFunctionInputs synonyms fnName (MkTypeSig _ (MkGivenSig _ names) _) =
 -- form's declared type is @BOOLEAN@ — the inputs are on the head, where the
 -- type test could not see them — so it passed @l4 check@ and then failed every
 -- @l4 batch@ row on a stuck assumed term, which is worse than the refusal it
--- dodged: the module looks deployable and is not. Both are refused here.
+-- dodged: the module looks deployable and is not. Both are refused.
+--
+-- Since legalese/l4-ide#779 the arrow form is refused by 'checkExports', with
+-- every other input that has no JSON form: a warning at the @\@export@, and the
+-- rule is not deployed. The app form is refused here, as an error, because
+-- 'checkExports' reads only an input's type (assumed, not ruled, in the sync
+-- of #779 into this branch: the two spellings are refused in two channels).
 --
 -- Ruled R-X4, 2026-09-07 (@specs\/todo\/IMPLICIT-PROPS-DESIGN.md@ §11.20).
 -- Teaching the export path to /accept/ an assumed predicate, as an enumerated
@@ -818,17 +1048,12 @@ checkGivenFunctionInputs synonyms fnName (MkTypeSig _ (MkGivenSig _ names) _) =
 -- alone, so an app-form @ASSUME@ still contributes a (wrongly typed) field to
 -- a schema. That collector is exactly what backlog B rewrites, and a module
 -- that reaches it now has to pass this gate first.
-checkAssumeFunctionInputs
+checkAssumeArityInputs
   :: Map.Map Unique (Type' Resolved)
   -> [Assume Resolved]
   -> Resolved
   -> [CheckErrorWithContext]
-checkAssumeFunctionInputs synonyms readAssumes fnName =
-  [ err
-  | MkAssume _ tySig (MkAppForm _ paramName args _) mty _mTypically <- readAssumes
-  , Just err <- [refusal paramName args (mty <|> extractReturnType tySig)]
-  ]
- where
+checkAssumeArityInputs synonyms readAssumes fnName =
   -- An assumed name's result type has TWO spellings and the gate must read
   -- both. @ASSUME f x IS A BOOLEAN@ puts it after @IS A@; @GIVETH A FUNCTION
   -- FROM NUMBER TO NUMBER@ above a bare @ASSUME f@ puts it in the signature and
@@ -837,17 +1062,13 @@ checkAssumeFunctionInputs synonyms readAssumes fnName =
   -- reach the runtime as assumed terms exactly like every other assumed rule,
   -- and an @\@export@ over one used to check clean. Found by an adversarial
   -- refuter on the first build of this gate; see §11.21's "found by review".
-  refusal paramName args mty
-    -- Inputs on the head: the app form is authoritative and the declared type
-    -- is only the result, so this is the case the type test misses.
-    | not (null args) =
-        Just (mkExportArityErr fnName paramName (assumedArity synonyms args mty))
-    -- Inputs in the type. 'isFunctionTypeExpanded' and not an arrow-spine
-    -- count, because @MAYBE OF FUNCTION FROM A TO B@ has no spine and is just
-    -- as unsendable.
-    | Just ty <- mty, isFunctionTypeExpanded synonyms ty =
-        Just (mkExportFunErr fnName paramName)
-    | otherwise = Nothing
+  --
+  -- Inputs on the head: the app form is authoritative and the declared type
+  -- is only the result, so this is the case the type test misses.
+  [ mkExportArityErr fnName paramName (assumedArity synonyms args (mty <|> extractReturnType tySig))
+  | MkAssume _ tySig (MkAppForm _ paramName args _) mty _mTypically <- readAssumes
+  , not (null args)
+  ]
 
 -- | How many inputs an assumed name really takes: the arguments written on its
 -- app form, plus the arrow spine of its result type.
@@ -856,9 +1077,10 @@ checkAssumeFunctionInputs synonyms readAssumes fnName =
 -- BOOLEAN@ is a rule of two inputs — and 'L4.Relational.Lower.assumeDef'
 -- flattens them in this same order. The caller resolves the result type from
 -- either spelling (@IS A …@ or a @GIVETH@) before handing it here. Only the
--- count is computed here; whether to refuse is 'checkAssumeFunctionInputs''
--- decision, which is why a wrapped function (@MAYBE OF FUNCTION …@) contributes
--- nothing to the spine and is nevertheless refused there.
+-- count is computed here. It is asked only of a name with inputs on its head;
+-- a name whose inputs are all in its type (the arrow form, or a wrapped
+-- function such as @MAYBE OF FUNCTION …@, which contributes nothing to the
+-- spine) is refused by 'checkExports'.
 assumedArity :: Map.Map Unique (Type' Resolved) -> [a] -> Maybe (Type' Resolved) -> Int
 assumedArity synonyms args mty = length args + maybe 0 (spine Set.empty) mty
  where
@@ -893,17 +1115,10 @@ checkAssumeNameClash readAssumes fnName (MkTypeSig _ (MkGivenSig _ names) _) =
   assumeNames = Set.fromList
     [ resolvedToText name | MkAssume _ _ (MkAppForm _ name _ _) _ _ <- readAssumes ]
 
-mkExportFunErr :: Resolved -> Resolved -> CheckErrorWithContext
-mkExportFunErr fnName paramName =
-  MkCheckErrorWithContext
-    { kind    = ExportFunctionTypeInput fnName paramName
-    , context = WhileCheckingDecide (getActual fnName) None
-    }
-
--- | Anchored on the @\@export@ed decision, not on the @ASSUME@, matching
--- 'mkExportFunErr': one assumed rule may be read by several exports, and the
--- edit the message asks for (define it, take its subject as an input, or drop
--- the @\@export@) is made at each export in turn.
+-- | Anchored on the @\@export@ed decision, not on the @ASSUME@: one assumed
+-- rule may be read by several exports, and the edit the message asks for
+-- (define it, take its subject as an input, or drop the @\@export@) is made at
+-- each export in turn.
 mkExportArityErr :: Resolved -> Resolved -> Int -> CheckErrorWithContext
 mkExportArityErr fnName paramName arity =
   MkCheckErrorWithContext

@@ -1,0 +1,33 @@
+IMPORT prelude
+IMPORT daydate
+-- A #TRACE that starts at a DATE is a dated trace (Time Units U4): each time
+-- written in its events, and each WAITUNTIL, must be a DATE too. A number
+-- as an event's time is refused with its own wording; a number in a WAITUNTIL
+-- is refused as any input of the wrong type is, naming DATE. A trace that
+-- starts at a NUMBER is checked exactly as before, so a DATE stamp on it is
+-- the error it always was.
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Person Action
+`pay` MEANS
+  PARTY Buyer MUST pay 100 WITHIN 14
+
+-- a number stamp on a dated trace
+#TRACE `pay` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES pay 100 AT 740140
+
+-- a number WAITUNTIL on a dated trace
+#TRACE `pay` AT (YMD 2026 6 1) WITH
+  WAITUNTIL 740140
+
+-- a date stamp on a number trace: today's error, unchanged
+#TRACE `pay` AT 0 WITH
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 8)
+
+-- a typo inside a DATE start, with DATE stamps: the one error is the typo,
+-- not one more for each stamp
+#TRACE `pay` AT (YMD 2026 6 junee) WITH
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 3)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 4)

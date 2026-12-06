@@ -22,11 +22,20 @@
 -- the value the evaluator actually produces, with no lossy wrapper. This
 -- does not create an import cycle: 'L4.Evaluate.ValueLazy' does not depend
 -- on this module (and 'Data.Time' is an external package).
+--
+-- The event, ledger and store types are parametrised over the value they
+-- hold ('LedgerEvent'', 'Ledger'', 'LedgerStore''), with the machine's own
+-- 'WHNF' instantiation under the plain names. The machine only ever uses the
+-- plain names; the parameter exists so that a directive can hand its event
+-- store to a printer with every value forced to normal form ('traverse'),
+-- since a 'WHNF' constructor's fields are heap references and print as such.
 module L4.Evaluate.Ledger
   ( Path
   , Provenance (..)
   , effectiveVt
-  , LedgerEvent (..)
+  , LedgerEvent' (..)
+  , LedgerEvent
+  , Ledger'
   , Ledger
   , emptyLedger
   , snapshot
@@ -36,12 +45,14 @@ module L4.Evaluate.Ledger
   , readCellBitemporal
   , readCellAllBitemporal
     -- * Per-party store (M4)
-  , LedgerStore (..)
+  , LedgerStore' (..)
+  , LedgerStore
   , emptyStore
   , anonymousParty
   , EventRoute (..)
   , storeAppendOwn
   , storeAppendOfficial
+  , storeAppendNorm
   , storeOwnLedger
   ) where
 
@@ -51,7 +62,9 @@ import qualified Base.Map as Map
 
 import Data.Time (Day, UTCTime, utctDay)
 
+import L4.Evaluate.NormLog (NormEntry)
 import L4.Evaluate.ValueLazy (WHNF)
+import L4.TemporalContext (TemporalContext)
 
 -- | The address of a cell in the ledger. A list of path segments, e.g.
 -- @["account", "balance"]@. Kept structural (rather than a single 'Text')
@@ -79,6 +92,14 @@ data Provenance =
       -- @EVAL UNDER VALID TIME@) — a backdated\/dated assertion; 'Nothing'
       -- for a contemporaneous write, whose effective valid-from defaults to
       -- the 'txTime' day (see 'effectiveVt').
+    , writeCtx :: !TemporalContext
+      -- ^ the whole temporal context in force at the write: every axis an
+      -- enclosing @EVAL UNDER \/ AS OF@ clause had pinned, 'vtFrom' among
+      -- them. A stored value is a 'WHNF' whose parts are still unevaluated
+      -- at the write, and a part that reads the context (a @RECALL@, a
+      -- @TODAY@) must be forced under the context the write was made in to
+      -- mean what the writer's @#EVAL@ meant; the display pass in
+      -- 'L4.EvaluateLazy.nfDirectiveWith' forces each row under this.
     }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
@@ -91,12 +112,21 @@ effectiveVt prov = fromMaybe (utctDay prov.txTime) prov.vtFrom
 
 -- | A single entry in the event log.
 --
--- Only 'Assign' exists at M0. The type is intentionally a sum so that later
--- milestones can add @Obliged@, @Breach@, etc. without disturbing callers.
-data LedgerEvent =
-    Assign !Path !WHNF !Provenance
-  deriving stock (Show, Generic)
-  deriving anyclass NFData
+-- 'Assign' is the drafter's: a @RECORD@, @COMMIT@, @ATTEST@ or @NOTIFY@. The
+-- type is intentionally a sum so that later milestones can add @Obliged@,
+-- @Breach@, etc. without disturbing callers; 'Fate' is the first (NORM-LOG-SPEC
+-- N5): a fate the MACHINE decided, kept apart from what a party asserted. A
+-- 'Fate' lives only in 'normLedger', which no read of a cell ever consults.
+-- A 'Fate' holds no recorded value, so it is the same at every @v@.
+data LedgerEvent' v =
+    Assign !Path !v !Provenance
+  | Fate !NormEntry
+  deriving stock (Show, Generic, Functor, Foldable, Traversable)
+
+deriving anyclass instance NFData v => NFData (LedgerEvent' v)
+
+-- | The event log's own entries: the value as the machine stored it.
+type LedgerEvent = LedgerEvent' WHNF
 
 -- | The event log itself.
 --
@@ -104,7 +134,9 @@ data LedgerEvent =
 -- 'DList' appended to with 'snoc' so that the log is /newest-last/. 'DList'
 -- gives O(1) append, which matters because every ledger write happens on the
 -- hot evaluation path; reconstructing a snapshot is comparatively rare.
-type Ledger = DList LedgerEvent
+type Ledger' v = DList (LedgerEvent' v)
+
+type Ledger = Ledger' WHNF
 
 -- | The empty ledger.
 emptyLedger :: Ledger
@@ -119,7 +151,7 @@ emptyLedger = mempty
 -- folding the other way would give first-write-wins.
 snapshot :: Ledger -> Map Path WHNF
 snapshot =
-  foldl' (\acc ev -> case ev of Assign p v _ -> Map.insert p v acc) Map.empty . toList
+  foldl' (\acc ev -> case ev of { Assign p v _ -> Map.insert p v acc; Fate _ -> acc }) Map.empty . toList
 
 -- | Read the current (latest) value of a single cell, or 'Nothing' if the
 -- cell has never been assigned.
@@ -143,7 +175,7 @@ readCell = readCellBitemporal Nothing Nothing
 -- Order: append/evaluation order ('toList' on a 'DList' yields oldest-first).
 -- This equals @AT@ order ONLY for literal-AT @#TRACE@ events (those are stably
 -- sorted by 'sortByStablePinned'/'eventAtKey' at build time); runtime-AT events
--- such as @WAIT UNTIL@ stay pinned in authored order.
+-- such as @WAITUNTIL@ stay pinned in authored order.
 readCellAll :: Path -> Ledger -> [WHNF]
 readCellAll = readCellAllBitemporal Nothing
 
@@ -231,20 +263,29 @@ readCellAllBitemporal txBound p l =
 --
 -- A @RECORD@ fired with no enclosing party (a top-level @#EVAL RECORD@) routes
 -- to the own ledger keyed by 'anonymousParty' (the empty string).
-data LedgerStore =
+data LedgerStore' v =
   MkLedgerStore
-    { ownLedgers     :: !(Map Text Ledger)
+    { ownLedgers     :: !(Map Text (Ledger' v))
       -- ^ per-party private ledgers, keyed by the rendered acting party
-    , officialLedger :: !Ledger
+    , officialLedger :: !(Ledger' v)
       -- ^ the single shared record (COMMIT/ATTEST target)
+    , normLedger     :: !(Ledger' v)
+      -- ^ the machine's own record of each norm's fates (NORM-LOG-SPEC N5):
+      -- neither a party's nor the official record. 'Fate' entries only, and
+      -- empty unless the norm log writer is on. @RECALL@ reads the two
+      -- ledgers above and never this one.
     }
-  deriving stock (Show, Generic)
-  deriving anyclass NFData
+  deriving stock (Show, Generic, Functor, Foldable, Traversable)
+
+deriving anyclass instance NFData v => NFData (LedgerStore' v)
+
+-- | The store as the machine keeps it: every value a 'WHNF'.
+type LedgerStore = LedgerStore' WHNF
 
 -- | The empty store: no party has recorded anything, and the official record
 -- is empty.
 emptyStore :: LedgerStore
-emptyStore = MkLedgerStore Map.empty emptyLedger
+emptyStore = MkLedgerStore Map.empty emptyLedger emptyLedger
 
 -- | The key used for an own write that has no enclosing acting party (a
 -- top-level @#EVAL RECORD@). Kept as the empty string so it is visually
@@ -273,6 +314,11 @@ storeAppendOwn party ev store =
 storeAppendOfficial :: LedgerEvent -> LedgerStore -> LedgerStore
 storeAppendOfficial ev store =
   store { officialLedger = store.officialLedger `DList.snoc` ev }
+
+-- | Append a norm entry to the norm ledger.
+storeAppendNorm :: NormEntry -> LedgerStore -> LedgerStore
+storeAppendNorm e store =
+  store { normLedger = store.normLedger `DList.snoc` Fate e }
 
 -- | Read one party's own ledger (empty if that party has recorded nothing).
 storeOwnLedger :: Text -> LedgerStore -> Ledger

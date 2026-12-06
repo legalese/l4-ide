@@ -52,7 +52,7 @@ so write `IMPORT prelude` whenever you use a prelude name and no other library h
 
 **It is doing** nothing at all — which is the difficulty. "A reader who finds s 33 and then s 35
 cannot otherwise tell whether s 34 was overlooked or is not there to be encoded"
-(`jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2242-2246`).
+(`jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2243-2247`).
 
 **Write** a labelled stub carrying the repeal note as inert prose, with **no operative outcome** —
 nothing calls it.
@@ -132,7 +132,7 @@ and I do not have sufficient information to make a choice between them.
 The options are:
 
   `__MINUS__` (predefined) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER
-  `__MINUS__` (defined at prelude.l4:1289:1-12) of type FOR ALL a FUNCTION FROM SET OF a AND SET OF a TO SET OF a
+  `__MINUS__` (defined at prelude.l4:1364:1-12) of type FOR ALL a FUNCTION FROM SET OF a AND SET OF a TO SET OF a
 ```
 
 Note the asymmetry with the neighbouring rule you have probably already read:
@@ -321,7 +321,7 @@ that limb rather than becoming a limb of its own.
 @ref Charitable Fundraising Act s 7(2) and note
 GIVEN ap IS AN Appeal
 GIVETH A BOOLEAN
-DECIDE `the appeal is a regional appeal` ap IF
+DECIDE `the appeal is a regional appeal` IF
         ap's `conducted wholly within one Region`
     AND "(2)" ... "Note: approval is given by the Regional Office." ... ap's `the Region has given approval`
 ```
@@ -362,13 +362,13 @@ as its own rule; the two coexist, which is exactly what the phrase asserts.
 @ref Charitable Fundraising Act s 18(1)
 GIVEN r IS A Registration
 GIVETH A BOOLEAN
-DECIDE `the Registrar may cancel under section 18` r IF
+DECIDE `the Registrar may cancel under section 18` IF
         "Without prejudice to section 12," ... r's `the appeal has ceased`
 
 @ref Charitable Fundraising Act s 12(1)
 GIVEN r IS A Registration
 GIVETH A BOOLEAN
-DECIDE `the Registrar may cancel under section 12` r IF
+DECIDE `the Registrar may cancel under section 12` IF
     r's `the registration was obtained by deception`
 
 #ASSERT NOT `the Registrar may cancel under section 18` `the deceptive registration`

@@ -8,6 +8,10 @@ import qualified Data.Text as Text
 import L4.API.VirtualFS
 import L4.TypeCheck.Types (CheckResult(errors))
 import qualified Data.Map.Strict as Map
+import qualified Data.ByteString as BS
+import Data.Text.Encoding (decodeUtf8)
+import System.Directory (doesFileExist, listDirectory)
+import System.FilePath (takeBaseName, takeExtension, (</>))
 
 spec :: Spec
 spec = describe "Import Resolution" $ do
@@ -24,6 +28,37 @@ spec = describe "Import Resolution" $ do
       lookupEmbeddedLibrary "math" `shouldSatisfy` \case
         Just _ -> True
         Nothing -> False
+
+    -- L4.API.EmbeddedLibraries embeds the libraries it names, not whatever
+    -- the folder holds, because a build that reuses an earlier dist-newstyle
+    -- (CI restores one from a cache, judging by its cache keys) does not
+    -- notice a new file in the folder (its header says why). So a library
+    -- file added without its name would be
+    -- missing from the binary, and every suite that pins JL4_LIBRARY_PATH
+    -- would still pass; this is the test that fails. A name with no file
+    -- fails the build instead.
+    it "embeds exactly the library files in jl4-core/libraries (add a new file's name in L4.API.EmbeddedLibraries)" $ do
+      (_, files) <- libraryFiles
+      files `shouldSatisfy` elem "prelude.l4"
+      let onDisk = map (Text.pack . takeBaseName) files
+      [n | n <- onDisk, Map.notMember n embeddedLibraries] `shouldBe` []
+      [n | n <- Map.keys embeddedLibraries, n `notElem` onDisk] `shouldBe` []
+
+    -- An edited library is embedded again by the next cabal build only because
+    -- jl4-core.cabal lists the files under extra-source-files (without it,
+    -- cabal says "Up to date" after an edit; measured 2026-12-04, Cabal 3.16).
+    -- Every other suite pins JL4_LIBRARY_PATH and would pass on a stale
+    -- embed, so this one compares the text, line endings aside.
+    it "embeds each library's current text (jl4-core.cabal lists them under extra-source-files)" $ do
+      (dir, files) <- libraryFiles
+      let norm = Text.replace "\r\n" "\n"
+      stale <- concat <$> traverse
+        (\f -> do
+          onDisk <- decodeUtf8 <$> BS.readFile (dir </> f)
+          let n = Text.pack (takeBaseName f)
+          pure [n | Just embedded <- [Map.lookup n embeddedLibraries], norm embedded /= norm onDisk])
+        files
+      stale `shouldBe` []
 
   describe "Type checking without imports" $ do
     it "type-checks a simple declaration" $ do
@@ -140,3 +175,50 @@ spec = describe "Import Resolution" $ do
       case result of
         Left errs -> errs `shouldSatisfy` \es -> any (Text.isInfixOf "not found") es
         Right _ -> fail "Expected an error for missing module"
+
+    -- smucclaw/l4-ide#1080. This resolver always compared names exactly; what
+    -- it lacked was the hint. Pure (no disk), so the same on every OS.
+    it "names the stdlib spelling when only the capitals differ" $
+      importErrors emptyVFS "IMPORT dayDate\nDECLARE x IS A NUMBER" `shouldBe`
+        [ "Module not found: dayDate (searched: embedded libraries, project VFS)\n\
+          \Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?" ]
+
+    it "names a project file's spelling when only the capitals differ" $ do
+      let vfs = vfsFromList [("helper", "DECLARE y IS A NUMBER")]
+      importErrors vfs "IMPORT Helper\nDECLARE x IS A NUMBER" `shouldSatisfy` any ("Did you mean `helper`?" `Text.isInfixOf`)
+
+    it "reads a project file's name without its .l4" $ do
+      let vfs = vfsFromList [("helper.l4", "DECLARE y IS A NUMBER")]
+      importErrors vfs "IMPORT HELPER\nDECLARE x IS A NUMBER" `shouldSatisfy` any ("Did you mean `helper`?" `Text.isInfixOf`)
+
+    it "adds nothing when no module is that close" $
+      importErrors emptyVFS "IMPORT nonexistent\nDECLARE x IS A NUMBER" `shouldBe`
+        ["Module not found: nonexistent (searched: embedded libraries, project VFS)"]
+
+    -- Review finding A, as revised by GM (2026-11-21): a module is never
+    -- offered as a spelling of its own IMPORT, which would make it import
+    -- itself; it is told what is true instead.
+    it "tells the module being checked that it cannot import itself" $ do
+      let vfs = vfsFromList [("Foo", "DECLARE y IS A NUMBER")]
+      either id (const ["(no import error)"]) (checkWithImportsAndUri vfs "Foo" "IMPORT foo\nDECLARE x IS A NUMBER")
+        `shouldBe` ["Module not found: foo (searched: embedded libraries, project VFS)\n\
+          \`foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT."]
+
+    -- The same shape one IMPORT down gets no line: the error does not say
+    -- which module wrote the IMPORT, so "this file" would be wrong.
+    it "does not offer a project file as a spelling of its own IMPORT" $ do
+      let vfs = vfsFromList [("Bar", "IMPORT bar\nDECLARE y IS A NUMBER")]
+      importErrors vfs "IMPORT Bar\nDECLARE x IS A NUMBER" `shouldBe`
+        ["Module not found: bar (searched: embedded libraries, project VFS)"]
+  where
+    -- The resolver's errors, or one marker line when it checked the file.
+    importErrors vfs src = either id (const ["(no import error)"]) (checkWithImports vfs src)
+
+-- | The library folder, from the package directory (cabal test) or the
+-- repository root, and the .l4 files in it.
+libraryFiles :: IO (FilePath, [FilePath])
+libraryFiles = do
+  inPackage <- doesFileExist ("libraries" </> "prelude.l4")
+  let dir = if inPackage then "libraries" else "jl4-core" </> "libraries"
+  files <- filter ((== ".l4") . takeExtension) <$> listDirectory dir
+  pure (dir, files)

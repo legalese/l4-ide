@@ -11,7 +11,15 @@
 -- @--fair@ that names nothing.
 module CliTest.Explore (spec, fixtures) where
 
-import Data.List (isInfixOf, isPrefixOf, sort)
+import Control.Monad (forM_)
+import Data.Char (isDigit)
+import Data.Aeson (Value (..), eitherDecodeStrict)
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Foldable (toList)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort, tails)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import System.Directory (copyFile, listDirectory)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -23,8 +31,70 @@ import CliTest.Common
 brief :: FilePath
 brief = "examples" </> "explore" </> "brief"
 
+-- | The fixtures of smucclaw/l4-ide#1081, the instants an act is tried at.
+instants :: FilePath
+instants = "tests-cli" </> "fixtures" </> "explore-instants"
+
+-- | The fixtures of smucclaw/l4-ide#1087, a breached position that still has a
+-- part waiting.
+breached :: FilePath
+breached = "tests-cli" </> "fixtures" </> "explore-breached"
+
+startFixtures :: FilePath
+startFixtures = "tests-cli" </> "fixtures" </> "explore-start"
+
+-- | The fixtures of smucclaw/l4-ide#1106, a rule under a § heading.
+sections :: FilePath
+sections = "tests-cli" </> "fixtures" </> "lts-sections"
+
+-- | The fixtures of smucclaw/l4-ide#1107, a deadline written as a name or an
+-- expression.
+deadlines :: FilePath
+deadlines = "tests-cli" </> "fixtures" </> "explore-deadlines"
+
+-- | Review of smucclaw/l4-ide#1107: the kept answer of a constant that reads
+-- a ledger, called four ways.
+keptAnswers :: FilePath
+keptAnswers = "tests-cli" </> "fixtures" </> "explore-kept-answers"
+
+-- | Review of smucclaw/l4-ide#1107: rules that read the run, in an imported
+-- file.
+imported :: FilePath
+imported = "tests-cli" </> "fixtures" </> "explore-imported"
+
+-- | Review of smucclaw/l4-ide#1107: properties that read a ledger through a
+-- rule, called three ways.
+propertyReaders :: FilePath
+propertyReaders = "tests-cli" </> "fixtures" </> "explore-property-readers"
+
+-- | Review of smucclaw/l4-ide#1107: acts the what-if cannot replay.
+actions :: FilePath
+actions = "tests-cli" </> "fixtures" </> "explore-actions"
+
+-- | What `l4 run` printed for each directive, in order: @FULFILLED@, @BREACHED@,
+-- @OPEN@ (an obligation still standing: a result that starts with a party), or
+-- @OTHER: ...@ for anything else, an evaluation error included, so that a
+-- failed run cannot pass as an act the contract passed over.
+runResults :: String -> [String]
+runResults out = [ classify (dropWhile (== ' ') next) | "Result:" : next : _ <- tails (map (filter (/= '\r')) (lines out)) ]
+  where
+    classify l
+      | "FULFILLED" `isPrefixOf` l = "FULFILLED"
+      | "DEONTIC BREACHED" `isPrefixOf` l = "BREACHED"
+      | "PARTY " `isPrefixOf` l || "(PARTY " `isPrefixOf` l = "OPEN"
+      | otherwise = "OTHER: " <> take 60 l
+
 fixtures :: [FilePath]
-fixtures = [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
+fixtures =
+  [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
+  <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4"] ]
+  <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
+  <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
+  <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
+  <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4"] ]
+  <> [ propertyReaders </> f | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
+  <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "local-function.l4", "section-default.l4", "section-siblings.l4"] ]
 
 -- | The acceptance run of the fixtures' README: the clock bounded at
 -- closing, the cells the properties read kept.
@@ -73,6 +143,53 @@ traceAfter property out =
     comment : rest -> comment : takeWhile (\ l -> "#TRACE" `isPrefixOf` l || "    " `isPrefixOf` l) rest
     [] -> []
 
+-- | The residual `l4 run` reaches by these events from the outset of this
+-- fixture's contract, as one line.
+reachedBy :: FilePath -> FilePath -> String -> [String] -> IO String
+reachedBy bin fixture name events = withSystemTempDirectory "l4-explore-reach" \ dir -> do
+  original <- readFile fixture
+  let own = takeWhile (not . ("#TRACE" `isPrefixOf`)) (lines original)
+  writeFile (dir </> "t.l4") (unlines (own <> ["#TRACE " <> name <> " AT 0 WITH"] <> map ("  " <>) events))
+  Output rcode rout _ <- runL4 bin ["run", dir </> "t.l4"]
+  rcode `shouldBe` ExitSuccess
+  pure (unwords (words (filter (/= '\r') (unlines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout))))))))
+
+-- | The states of @explore@'s text, each as its id, its residual's id, whether
+-- it is marked terminal, and the events by which it is first reached. A state
+-- reads @sN  depth D, residual rK[, terminal]@, then @first reached by:@ and the
+-- events, then @ledgers:@.
+statesOf :: String -> [(String, String, Bool, [String])]
+statesOf out = go (lines out)
+  where
+    go (l : rest)
+      | "s" `isPrefixOf` l, "  depth " `isInfixOf` l =
+          let ws = words (map (\ c -> if c == ',' then ' ' else c) l)
+              sid = case ws of { (w : _) -> w; [] -> "" }
+              rid = case dropWhile (/= "residual") ws of { (_ : r : _) -> r; _ -> "" }
+              events = map (drop 6) (takeWhile (not . ("    ledgers:" `isPrefixOf`)) (drop 1 rest))
+          in (sid, rid, "terminal" `elem` ws, events) : go rest
+      | otherwise = go rest
+    go [] = []
+
+-- | The residuals of @explore@'s text by id, each on one line: a residual that
+-- is printed over several lines continues on lines indented past its id.
+residualTexts :: String -> [(String, String)]
+residualTexts out = collect (takeWhile (not . null) (drop 1 (dropWhile (not . ("Residuals (" `isPrefixOf`)) (lines out))))
+  where
+    collect [] = []
+    collect (l : rest) =
+      let (more, rest') = span (isPrefixOf "      ") rest
+      in case words l of
+           (rid : ws) -> (rid, unwords (ws <> concatMap words more)) : collect rest'
+           [] -> collect rest'
+
+-- | The transitions of @explore@'s text: from, to, label.
+edgesOf :: String -> [(String, String, String)]
+edgesOf out =
+  [ (a, b, unwords label)
+  | l <- takeWhile (not . null) (drop 1 (dropWhile (not . ("Transitions (" `isPrefixOf`)) (lines out)))
+  , (a : "->" : b : label) <- [words l] ]
+
 lastLine :: String -> String
 lastLine = \ s -> case lines s of
   [] -> ""
@@ -86,8 +203,95 @@ replaceAll from to = go
       | from `isPrefixOf` s = to <> go (drop (length from) s)
       | otherwise = c : go cs
 
+-- | A number with a fractional part, anywhere in the text.
+hasFraction :: String -> Bool
+hasFraction s = or [ isDig a && b == '.' && isDig c | (a, b, c) <- zip3 s (drop 1 s) (drop 2 s) ]
+  where isDig ch = ch >= '0' && ch <= '9'
+
+-- | The events by which the graph first reaches the state whose residual
+-- holds all of these phrases, as the @#TRACE@ lines that replay them, and
+-- the residual itself on one line. @explore@'s text shows each state as
+-- @sN  depth D, residual rK@ then @first reached by:@ and the events, and
+-- each residual as @rK  text@.
+statePath :: [String] -> String -> Maybe ([String], String)
+statePath phrases out = do
+  (k, residual) <- case [ (takeWhile (/= ' ') (drop 3 l), unwords (words (drop 2 (dropWhile (/= ' ') (drop 2 l)))))
+                        | l <- residualBlock, all (`isInfixOf` l) phrases ] of
+    (hit : _) -> Just hit
+    []        -> Nothing
+  header <- case [ i | (i, l) <- zip [0 :: Int ..] ls, "  depth " `isInfixOf` l, residualId l == Just ("r" <> k) ] of
+    (i : _) -> Just i
+    []      -> Nothing
+  let events = takeWhile (not . ("    ledgers:" `isPrefixOf`)) (drop (header + 2) ls)
+  pure (map (drop 6) events, residual)
+  where
+    ls = lines out
+    -- "s7  depth 2, residual r7, terminal" names residual r7
+    residualId l = case dropWhile (/= "residual") (words (map (\ c -> if c == ',' then ' ' else c) l)) of
+      (_ : r : _) -> Just r
+      _           -> Nothing
+    residualBlock = takeWhile (not . null) (drop 1 (dropWhile (not . ("Residuals (" `isPrefixOf`)) ls))
+
 spec :: FilePath -> Spec
 spec bin = describe "l4 explore" $ do
+  -- a time stamp that is not a whole number is used as written; the note says
+  -- what `l4 explore` will not do with it
+  describe "a time stamp in a #TRACE that is not a whole number" $ do
+    it "breach-clocks.l4: `l4 run` and `l4 check` print a note, once for each such stamp, and the exit status is the same" $
+      forM_ ["run", "check"] \ verb -> do
+        Output code _ serr <- runL4 bin [verb, "examples" </> "ok" </> "breach-clocks.l4"]
+        code `shouldBe` ExitSuccess
+        length (filter ("lint/fractional-trace-stamp" `isInfixOf`) (lines serr)) `shouldBe` 2
+        serr `shouldSatisfy` ("`l4 explore` does not read it" `isInfixOf`)
+        serr `shouldSatisfy` ("`--grid 0.2`, a step that divides this stamp, also tries the multiples of 0.2." `isInfixOf`)
+        serr `shouldSatisfy` (not . ("tries whole instants only" `isInfixOf`))
+        serr `shouldSatisfy` ("DiagnosticSeverity_Information" `isInfixOf`)
+
+    it "frac-start.l4: a start that is not a whole number gets no note, because `l4 explore` reads it as its clock and names what that leaves untried" $ do
+      forM_ ["run", "check"] \ verb -> do
+        Output code _ serr <- runL4 bin [verb, instants </> "frac-start.l4"]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` (not . ("fractional-trace-stamp" `isInfixOf`))
+      Output code' sout _ <- runL4 bin ["explore", instants </> "frac-start.l4"]
+      sout `shouldSatisfy` ("explored from its outset at 0.5" `isInfixOf`)
+      sout `shouldSatisfy` ("PARTY P DOES a AT 0.5" `isInfixOf`)
+      code' `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("an instant it needs (3.5) is not a whole number" `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("the clock where it stands, are tried; --grid N tries the multiples of N" `isInfixOf`)
+
+    it "frac-wait.l4: after time passes a deadline that is a fraction, the act that follows is tried at the clock there, a fraction, and the deadline it then needs is named" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "frac-wait.l4"]
+      map (filter (/= '\r')) (lines sout) `shouldSatisfy` elem "      PARTY Q DOES b AT 3.5"
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("not a whole number" `isInfixOf`)
+
+    it "frac-stamp.l4: the --grid step the note names is one under which the explorer tries the stamp, and a step that does not divide it never does" $ do
+      Output code _ serr <- runL4 bin ["check", instants </> "frac-stamp.l4"]
+      code `shouldBe` ExitSuccess
+      let marker = "`--grid "
+          steps = [ takeWhile (/= '`') (drop (length marker) t) | t <- tails serr, marker `isPrefixOf` t ]
+          triedAt38 sout = elem "      PARTY P DOES a AT 3.8" (map (filter (/= '\r')) (lines sout))
+      steps `shouldBe` ["0.2"]
+      forM_ steps \ step -> do
+        Output _ sout _ <- runL4 bin ["explore", instants </> "frac-stamp.l4", "--grid", step]
+        sout `shouldSatisfy` triedAt38
+      -- a step of 0.5 is not one the stamp is a multiple of: green, and no act at 3.8
+      Output code' sout' _ <- runL4 bin ["explore", instants </> "frac-stamp.l4", "--grid", "0.5"]
+      code' `shouldBe` ExitSuccess
+      sout' `shouldSatisfy` (not . triedAt38)
+
+    it "half.l4 under --grid 0.5: acts are tried at the halves between whole instants (the explorer's side of what the note says)" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "half.l4", "--grid", "0.5"]
+      code `shouldBe` ExitSuccess
+      forM_ ["0", "0.5", "1", "1.5", "2", "2.5"] \ t ->
+        map (filter (/= '\r')) (lines sout) `shouldSatisfy` elem ("      PARTY P DOES a AT " <> t)
+      lastLine sout `shouldSatisfy` ("time on a grid of 0.5" `isInfixOf`)
+
+    it "must-example.l4: whole stamps get no note" $ do
+      Output code _ serr <- runL4 bin ["run", ".." </> "doc" </> "reference" </> "regulative" </> "must-example.l4"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy` (not . ("fractional-trace-stamp" `isInfixOf`))
+
   it "explores D1 to the probes' 12 states and 21 transitions, ends with the coverage line, and exits 0" $ do
     Output code sout _ <- runL4 bin (["explore", brief </> "d1-naive.l4"] <> acceptance)
     code `shouldBe` ExitSuccess
@@ -323,8 +527,1066 @@ spec bin = describe "l4 explore" $ do
         Output code' _ serr' <- runL4 bin ["explore", brief </> "d3-atomic.l4", "--fair", "Alice"]
         code' `shouldBe` ExitFailure 1
         serr' `shouldSatisfy` ("needs --emit" `isInfixOf`)
+
+  -- smucclaw/l4-ide#1087: a breached position that still has a part waiting.
+  describe "a breached position that still has a part waiting (#1087)" $ do
+    it "sale.l4: after the buyer's breach the state waits on the seller, is not terminal, offers the seller's act and the seller's deadline, and the position `l4 run` reaches by the tick is in the graph" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "sale.l4"]
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+      case [ (sid, rid, term) | (sid, rid, term, ["WAITUNTIL OF 3"]) <- statesOf sout ] of
+        [(sid, rid, term)] -> do
+          term `shouldBe` False
+          lookup rid (residualTexts sout) `shouldSatisfy` maybe False ("[still waiting on: Seller MUST deliver WITHIN 2]" `isInfixOf`)
+          [ l | (a, _, l) <- edgesOf sout, a == sid ] `shouldBe`
+            ["PARTY Seller DOES deliver", "time passes the deadline 5 (WAITUNTIL 6)"]
+          let towards = [ b | (a, b, l) <- edgesOf sout, a == sid, "WAITUNTIL 6" `isInfixOf` l ]
+              residualOf b = lookup b [ (sid', rid') | (sid', rid', _, _) <- statesOf sout ] >>= \ r -> lookup r (residualTexts sout)
+          got <- reachedBy bin (breached </> "sale.l4") "sale" ["(WAITUNTIL 3)", "(WAITUNTIL 6)"]
+          map residualOf towards `shouldBe` [Just got]
+        other -> expectationFailure ("expected one state first reached by WAITUNTIL OF 3, got " <> show (length other))
+
+    it "sale.l4 with --json: every act names its party, act and modals, a tick lapses every duty it passes (earliest first), and the states that blame someone say whom" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "sale.l4", "--json"]
+      code `shouldBe` ExitSuccess
+      let key = Key.fromString
+          text k o = case KeyMap.lookup (key k) o of Just (String t) -> Just (T.unpack t); _ -> Nothing
+          texts k o = case KeyMap.lookup (key k) o of Just (Array xs) -> Just [ T.unpack t | String t <- toList xs ]; _ -> Nothing
+          objects k o = case KeyMap.lookup (key k) o of Just (Array xs) -> [ e | Object e <- toList xs ]; _ -> []
+          number k o = KeyMap.lookup (key k) o
+      case eitherDecodeStrict (TE.encodeUtf8 (T.pack sout)) of
+        Right [graph] -> do
+          let edges = objects "transitions" graph
+              acts = [ e | e <- edges, text "kind" e == Just "act" ]
+              ticks = [ e | e <- edges, text "kind" e == Just "tick" ]
+              whoseOf e = [ (text "party" w, text "modal" w, number "rank" w) | w <- objects "whose" e ]
+          acts `shouldSatisfy` (not . null)
+          forM_ acts $ \ e -> do
+            text "party" e `shouldSatisfy` (/= Nothing)
+            texts "modals" e `shouldBe` Just ["MUST"]
+          -- the tick named for the seller's 5 passes the buyer's 2 as well, from the outset
+          [ whoseOf e | e <- ticks, number "deadline" e == Just (Number 5), number "from" e == Just (Number 0) ]
+            `shouldBe` [[(Just "Buyer", Just "MUST", Just (Number 0)), (Just "Seller", Just "MUST", Just (Number 1))]]
+          sort [ texts "breach" s | s <- objects "states" graph, number "breached" s == Just (Bool True) ]
+            `shouldBe` [Just ["Buyer"], Just ["Buyer"], Just ["Buyer", "Seller"], Just ["Seller"]]
+        other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
+
+    it "barrier.l4 with --json: before any member has acted, the tick that lapses them names each as `Tenant OF …` and not known" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "barrier.l4", "--json"]
+      code `shouldBe` ExitSuccess
+      let key = Key.fromString
+          text k o = case KeyMap.lookup (key k) o of Just (String t) -> Just (T.unpack t); _ -> Nothing
+          objects k o = case KeyMap.lookup (key k) o of Just (Array xs) -> [ e | Object e <- toList xs ]; _ -> []
+      case eitherDecodeStrict (TE.encodeUtf8 (T.pack sout)) of
+        Right [graph] ->
+          [ [ (text "party" w, KeyMap.lookup (key "known") w) | w <- objects "whose" e ]
+          | e <- objects "transitions" graph, text "kind" e == Just "tick", KeyMap.lookup (key "from") e == Just (Number 0) ]
+            `shouldBe` [[(Just "Tenant OF \8230", Just (Bool False)), (Just "Tenant OF \8230", Just (Bool False))]]
+        other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
+
+    it "group.l4 with --json: a group's own deadline missed breaches with nobody named, and the act edge into it has no whose" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "group.l4", "--json"]
+      code `shouldBe` ExitSuccess
+      let key = Key.fromString
+          text k o = case KeyMap.lookup (key k) o of Just (String t) -> Just (T.unpack t); _ -> Nothing
+          objects k o = case KeyMap.lookup (key k) o of Just (Array xs) -> [ e | Object e <- toList xs ]; _ -> []
+      case eitherDecodeStrict (TE.encodeUtf8 (T.pack sout)) of
+        Right [graph] -> do
+          let bare = [ s | s <- objects "states" graph, KeyMap.lookup (key "breached") s == Just (Bool True), KeyMap.lookup (key "breach") s == Just (Array mempty) ]
+              into = [ e | s <- bare, e <- objects "transitions" graph, text "kind" e == Just "act", KeyMap.lookup (key "to") e == KeyMap.lookup (key "id") s ]
+          into `shouldSatisfy` (not . null)
+          [ e | e <- into, KeyMap.member (key "whose") e ] `shouldBe` []
+        other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
+
+    it "sale.l4: the breach with the seller still waiting and the breach with nothing waiting are two states, and the second is terminal" $ do
+      Output _ sout _ <- runL4 bin ["explore", breached </> "sale.l4"]
+      let blamedBuyer = [ (term, r) | (_, rid, term, _) <- statesOf sout, Just r <- [lookup rid (residualTexts sout)]
+                        , "DEONTIC BREACHED" `isPrefixOf` r, "BY Buyer" `isInfixOf` r, not ("BY Seller" `isInfixOf` r) ]
+      sort [ term | (term, r) <- blamedBuyer, "still waiting" `isInfixOf` r ] `shouldBe` [False]
+      sort [ term | (term, r) <- blamedBuyer, not ("still waiting" `isInfixOf` r) ] `shouldBe` [True]
+
+    it "resell.l4: the issue's contract: the buyer's breach does not lift the seller's prohibition, and resell after it adds the seller's blame" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "resell.l4"]
+      -- exit 2 for what it always was: a SHANT with no WITHIN offers no tick, and says so
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("UNTRIED 1: time runs out on resell (no WITHIN" `isInfixOf`)
+      lastLine sout `shouldSatisfy` (not . ("(unread)" `isInfixOf`))
+      case [ (sid, rid, term) | (sid, rid, term, ["WAITUNTIL OF 3"]) <- statesOf sout ] of
+        [(sid, rid, term)] -> do
+          term `shouldBe` False
+          lookup rid (residualTexts sout) `shouldSatisfy` maybe False ("[still waiting on: Seller SHANT resell]" `isInfixOf`)
+          let towards = [ b | (a, b, l) <- edgesOf sout, a == sid, "resell" `isInfixOf` l ]
+              residualOf b = lookup b [ (sid', rid') | (sid', rid', _, _) <- statesOf sout ] >>= \ r -> lookup r (residualTexts sout)
+          -- the same position the evaluator reaches by the tick and the act, and by the act alone at 3
+          later <- reachedBy bin (breached </> "resell.l4") "`the sale`" ["(WAITUNTIL 3)", "PARTY Seller DOES resell AT 3"]
+          alone <- reachedBy bin (breached </> "resell.l4") "`the sale`" ["PARTY Seller DOES resell AT 3"]
+          map residualOf towards `shouldBe` [Just later]
+          alone `shouldBe` later
+        other -> expectationFailure ("expected one state first reached by WAITUNTIL OF 3, got " <> show (length other))
+
+    it "continuation.l4: an obligation armed after the breach is named as untried (exit 2), and its state is not called terminal" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "continuation.l4"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("UNTRIED 1: (unread) Seller" `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("armed after the breach" `isInfixOf`)
+      case [ term | (_, rid, term, _) <- statesOf sout, Just r <- [lookup rid (residualTexts sout)], "(unread)" `isInfixOf` r ] of
+        [term] -> term `shouldBe` False
+        other -> expectationFailure ("expected one state that waits on an unread norm, got " <> show (length other))
+
+  -- smucclaw/l4-ide#1081: which instants an act is tried at.
+  describe "the instants an act is tried at (#1081)" $ do
+    it "clocks.l4: the position in which both deadlines fall together is in the graph, nothing is untried, and l4 run reaches the same position by the printed path" $
+      withSystemTempDirectory "l4-explore-instants" \ dir -> do
+        Output code sout _ <- runL4 bin ["explore", instants </> "clocks.l4"]
+        code `shouldBe` ExitSuccess
+        lastLine sout `shouldSatisfy` ("frontier exhausted; nothing refused; nothing untried" `isInfixOf`)
+        case statePath ["MUST b WITHIN 5 HENCE", "MUST c WITHIN 5 HENCE"] sout of
+          Nothing -> expectationFailure ("no state holds both deadlines at 5 days out:\n" <> sout)
+          Just (events, residual) -> do
+            original <- readFile (instants </> "clocks.l4")
+            let own = takeWhile (not . ("#TRACE" `isPrefixOf`)) (lines original)
+            writeFile (dir </> "clocks.l4") (unlines (own <> ["#TRACE clocks AT 0 WITH"] <> map ("  " <>) events))
+            Output rcode rout _ <- runL4 bin ["run", dir </> "clocks.l4"]
+            rcode `shouldBe` ExitSuccess
+            let got = unwords (words (unlines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout))))))
+            got `shouldBe` residual
+
+    it "clocks.l4 has no fractional instant, on a grid of 1 either, and says how many instants it tried" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "clocks.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` (not . hasFraction)
+      lastLine sout `shouldSatisfy` ("instants: " `isInfixOf`)
+      Output gcode gout _ <- runL4 bin ["explore", instants </> "clocks.l4", "--grid", "1"]
+      gcode `shouldBe` ExitSuccess
+      gout `shouldSatisfy` (not . hasFraction)
+      statePath ["MUST b WITHIN 5 HENCE", "MUST c WITHIN 5 HENCE"] gout `shouldSatisfy` (/= Nothing)
+
+    it "window.l4: --grid 1 tries ship inside the window that opens at 3 and reaches FULFILLED" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "window.l4", "--grid", "1"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("PARTY Ben DOES ship" `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+
+    it "open.l4: --grid 1 with no deadline and no --until says it stopped, and exits 2; with --until 10 it reaches FULFILLED, and the only thing untried is what was untried before" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "open.l4", "--grid", "1"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("no deadline and no --until" `isInfixOf`)
+      lastLine sout `shouldSatisfy` (not . ("nothing untried" `isInfixOf`))
+      Output code' sout' _ <- runL4 bin ["explore", instants </> "open.l4", "--grid", "1", "--until", "10"]
+      sout' `shouldSatisfy` ("PARTY Ben DOES ship" `isInfixOf`)
+      -- a MAY with no WITHIN has no deadline to tick past, which the explorer has always listed as untried
+      code' `shouldBe` ExitFailure 2
+      lastLine sout' `shouldSatisfy` ("UNTRIED 1: time runs out on ship (no WITHIN" `isInfixOf`)
+
+    it "half.l4: a deadline that is not a whole number leaves instants untried, says so, and exits 2" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "half.l4"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("not a whole number" `isInfixOf`)
+      -- what is tried by default and under --grid, not "only whole instants"
+      lastLine sout `shouldSatisfy` ("by default only whole instants, and the clock where it stands, are tried; --grid N tries the multiples of N" `isInfixOf`)
+      lastLine sout `shouldSatisfy` (not . ("and only whole instants are tried" `isInfixOf`))
+      lastLine sout `shouldSatisfy` (not . ("nothing untried" `isInfixOf`))
+
+    it "--max-instants 2 cuts a grid of 1 on clocks.l4, says how, and exits 2" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "clocks.l4", "--grid", "1", "--max-instants", "2"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("instant cap of 2" `isInfixOf`)
+
+    it "--grid 2 on deadlines at 3 and 7 says they are off the grid, and exits 2" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "clocks.l4", "--grid", "2"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("off the grid of 2" `isInfixOf`)
+
+    it "flip3.l4: the state where Q's deadline passed alone (an anchored deadline) is reachable, and the explorer finds it" $ do
+      Output _ sout _ <- runL4 bin ["explore", instants </> "flip3.l4", "--reachable", "Q missed first"]
+      sout `shouldSatisfy` ("reachable `Q missed first`: holds" `isInfixOf`)
+
+    it "room.l4: a tie that needs a chain of acts is named and not searched by default (exit 2), and --chains searches it" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "room.l4"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("ties through chains of acts, for " `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("--chains tries them" `isInfixOf`)
+      -- and what --chains does not reach, with the way that does
+      lastLine sout `shouldSatisfy` ("--grid 1 tries every whole instant up to a deadline or --until" `isInfixOf`)
+      lastLine sout `shouldSatisfy` (not . ("nothing untried" `isInfixOf`))
+      Output ccode csout _ <- runL4 bin ["explore", instants </> "room.l4", "--chains"]
+      -- exit 2 still: the norms armed after a breach (#1087) are named and cannot be read; the chain is not
+      ccode `shouldBe` ExitFailure 2
+      lastLine csout `shouldSatisfy` ("(unread)" `isInfixOf`)
+      lastLine csout `shouldSatisfy` (not . ("ties through chains" `isInfixOf`))
+      -- the chain made the graph larger, not smaller
+      let states l = read (takeWhile (/= ' ') (drop (length ("Coverage: " :: String)) l)) :: Int
+      states (lastLine csout) `shouldSatisfy` (> states (lastLine sout))
+
+    it "lapse-fixed.l4: a lapse of a deadline that no act started is tied with the acts of its state, and the position it reaches is in the graph" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "lapse-fixed.l4"]
+      -- exit 2 for the norms armed after a breach (#1087), which are named and cannot be read; not for a tie
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("(unread)" `isInfixOf`)
+      lastLine sout `shouldSatisfy` (not . ("ties through chains" `isInfixOf`))
+      got <- reachedBy bin (instants </> "lapse-fixed.l4") "lapsef" ["PARTY P DOES a AT 5", "(WAITUNTIL 7)"]
+      unwords (words (filter (/= '\r') sout)) `shouldSatisfy` (got `isInfixOf`)
+
+    it "cap-re.l4: a cut that only a second visit to a state makes is named (exit 2), and is not made with room for one more instant" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "cap-re.l4", "--max-instants", "3"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("past the instant cap" `isInfixOf`)
+      -- with room for one more instant the cap names nothing (exit 2 stays, for the norms armed after a breach)
+      Output _ wout _ <- runL4 bin ["explore", instants </> "cap-re.l4", "--max-instants", "4"]
+      lastLine wout `shouldSatisfy` (not . ("past the instant cap" `isInfixOf`))
+
+    it "own-lapse.l4: the act whose own lapse arms a cure is tied with it in the chain note, a loud false alarm that --chains clears (exit 2, then exit 0)" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "own-lapse.l4"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("ties through chains of acts, for PARTY T DOES t" `isInfixOf`)
+      Output ccode csout _ <- runL4 bin ["explore", instants </> "own-lapse.l4", "--chains"]
+      ccode `shouldBe` ExitSuccess
+      lastLine csout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+
+    it "succ4.l4: a chain tie with the cure of an act's own lapse, which the act's continuation re-arms, is named by default (exit 2) and --chains reaches it" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "succ4.l4"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("ties through chains of acts, for PARTY T DOES t" `isInfixOf`)
+      Output ccode csout _ <- runL4 bin ["explore", instants </> "succ4.l4", "--chains"]
+      -- exit 2 for the cure armed behind a breach (#1087), named and not readable: not for a chain
+      ccode `shouldBe` ExitFailure 2
+      lastLine csout `shouldSatisfy` ("(unread)" `isInfixOf`)
+      lastLine csout `shouldSatisfy` (not . ("ties through chains" `isInfixOf`))
+      let tAtTwo = [ l | l <- lines (filter (/= '\r') csout), "PARTY T DOES t AT 2" `isInfixOf` l ]
+      tAtTwo `shouldSatisfy` (not . null)
+
+    it "cap-shift.l4: a state reached again at a LATER window says the shortfall of the larger visit, whichever came first" $ do
+      let need k = do
+            Output code sout _ <- runL4 bin ["explore", instants </> "cap-shift.l4", "--max-instants", show (k :: Int)]
+            pure (code, lastLine sout)
+      (c2, l2) <- need 2
+      c2 `shouldBe` ExitFailure 2
+      l2 `shouldSatisfy` ("PARTY B DOES b at the instants past the instant cap (it needs 3 more instants than the instant cap of 2 allows" `isInfixOf`)
+      (c3, l3) <- need 3
+      c3 `shouldBe` ExitFailure 2
+      l3 `shouldSatisfy` ("it needs 2 more instants than the instant cap of 3 allows" `isInfixOf`)
+      (c5, l5) <- need 5
+      -- exit 2 for what is armed behind a breach (#1087), and no cap note any more
+      c5 `shouldBe` ExitFailure 2
+      l5 `shouldSatisfy` ("(unread)" `isInfixOf`)
+      l5 `shouldSatisfy` (not . ("instant cap" `isInfixOf`))
+
+    it "frac-re.l4: a state reached again names its fraction once, not once for each fraction its visits find" $ do
+      Output _ sout _ <- runL4 bin ["explore", instants </> "frac-re.l4"]
+      let occurrences needle hay = length [ () | i <- [0 .. length hay - length needle], needle `isPrefixOf` drop i hay ]
+      occurrences "PARTY B DOES b at instants that are not whole numbers" (lastLine sout) `shouldBe` 1
+
+    it "succ2.l4: an act that re-arms its own lapse is tried at the tie with the cure the lapse arms: t at 3 is in the graph" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "succ2.l4"]
+      -- exit 2 for the cure armed behind a breach (#1087), named and not readable; not for a missing tie
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("(unread)" `isInfixOf`)
+      lastLine sout `shouldSatisfy` (not . ("ties through chains" `isInfixOf`))
+      let tAtThree = [ l | l <- lines (filter (/= '\r') sout), "PARTY T DOES t AT 3" `isInfixOf` l ]
+      tAtThree `shouldSatisfy` (not . null)
+
+    it "hidden.l4: two reasons under one label in one state are both named" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "hidden.l4"]
+      code `shouldBe` ExitFailure 2
+      let occurrences needle hay = length [ () | i <- [0 .. length hay - length needle], needle `isPrefixOf` drop i hay ]
+      occurrences "no WITHIN: the obligation has no deadline to tick past" (lastLine sout) `shouldBe` 1
+      occurrences "the BEFORE date was never evaluated" (lastLine sout) `shouldBe` 1
+
+    it "cap-re.l4 --max-instants 2: a state reached again at an earlier clock says the shortfall it has there, the larger" $ do
+      Output _ sout _ <- runL4 bin ["explore", instants </> "cap-re.l4", "--max-instants", "2"]
+      lastLine sout `shouldSatisfy` ("PARTY B DOES b at the instants past the instant cap" `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("it needs 2 more instants than the instant cap of 2 allows" `isInfixOf`)
+
+    it "fx-fork.l4, fx-barrier.l4: a lapse of a deadline fixed at the outset, inside an EVERY, ties the act of its state with the cure: pia's act at 5 is in the graph" $
+      forM_ ["fx-fork.l4", "fx-barrier.l4"] \ f -> do
+        Output code sout _ <- runL4 bin ["explore", instants </> f]
+        -- exit 2 for the refund armed after a breach (#1087), named and not readable; not for a missing tie
+        code `shouldBe` ExitFailure 2
+        lastLine sout `shouldSatisfy` ("(unread)" `isInfixOf`)
+        lastLine sout `shouldSatisfy` (not . ("ties through chains" `isInfixOf`))
+        let piaAtFive = [ l | l <- lines (filter (/= '\r') sout), "pia" `isInfixOf` l || "Pia" `isInfixOf` l, " AT 5" `isSuffixOf` l ]
+        piaAtFive `shouldSatisfy` (not . null)
+
+    it "merged.l4 --chains --max-states 20: the states the bound keeps out are counted as states, no more than the graph has past the bound" $ do
+      Output _ full _ <- runL4 bin ["explore", instants </> "merged.l4", "--chains"]
+      Output code cut _ <- runL4 bin ["explore", instants </> "merged.l4", "--chains", "--max-states", "20"]
+      -- the state bound is named whatever the exit status (2 outranks 3 when something is also untried)
+      code `shouldSatisfy` (/= ExitSuccess)
+      lastLine cut `shouldSatisfy` ("frontier NOT exhausted" `isInfixOf`)
+      let states l = read (takeWhile (/= ' ') (drop (length ("Coverage: " :: String)) l)) :: Int
+          notAdded l = case words (snd (breakOn "frontier NOT exhausted:" l)) of
+            (_ : _ : _ : n : _) -> read n :: Int
+            _                   -> -1
+          breakOn needle hay = case [ i | i <- [0 .. length hay - length needle], needle `isPrefixOf` drop i hay ] of
+            (i : _) -> splitAt i hay
+            []      -> (hay, "")
+      notAdded (lastLine cut) `shouldSatisfy` (<= states (lastLine full) - 20)
+      notAdded (lastLine cut) `shouldSatisfy` (> 0)
+
+    it "clocks.l4: no chain, so nothing is said about chains" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "clocks.l4"]
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` (not . ("chains" `isInfixOf`))
+
+    it "lapse.l4: a deadline started by a lapse is named by default (exit 2), and --chains holds the positions the evaluator reaches by it" $ do
+      Output code sout _ <- runL4 bin ["explore", instants </> "lapse.l4"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("ties through chains of acts, for PARTY P DOES a" `isInfixOf`)
+      Output ccode csout _ <- runL4 bin ["explore", instants </> "lapse.l4", "--chains"]
+      -- exit 2 still, for the norms armed after a breach (#1087), which are named and cannot be read; the chain is not
+      ccode `shouldBe` ExitFailure 2
+      lastLine csout `shouldSatisfy` ("(unread)" `isInfixOf`)
+      lastLine csout `shouldSatisfy` (not . ("ties through chains" `isInfixOf`))
+      forM_ [ ["PARTY P DOES a AT 2", "(WAITUNTIL 6)"], ["PARTY P DOES a AT 3", "(WAITUNTIL 7)"] ] \ events -> do
+        got <- reachedBy bin (instants </> "lapse.l4") "lapse" events
+        unwords (words (filter (/= '\r') csout)) `shouldSatisfy` (got `isInfixOf`)
+
+    it "merged.l4: a state reached again at an earlier clock is explored again, so the positions the evaluator reaches by 4 and 5 events are in the graph" $
+      forM_ [[], ["--chains"]] \ flags -> do
+        Output _ sout _ <- runL4 bin (["explore", instants </> "merged.l4"] <> flags)
+        forM_ [ [ "PARTY T DOES t AT 0", "PARTY T DOES confirm AT 0", "PARTY Q DOES q AT 0", "PARTY B DOES b AT 0" ]
+              , [ "PARTY T DOES t AT 0", "PARTY T DOES confirm AT 0", "PARTY Q DOES q AT 0", "PARTY B DOES b AT 0", "(WAITUNTIL 3)" ]
+              , [ "PARTY T DOES t AT 0", "PARTY T DOES confirm AT 0", "PARTY Q DOES q AT 0", "PARTY B DOES b AT 3", "(WAITUNTIL 7)" ] ] \ events -> do
+          got <- reachedBy bin (instants </> "merged.l4") "m" events
+          unwords (words (filter (/= '\r') sout)) `shouldSatisfy` (got `isInfixOf`)
+
+    it "l4 lts on adjacent.l4: the tick past the deadline at 3 is the clock reaching 4, not 3.5, and does not reach the deadline at 4" $ do
+      Output code sout _ <- runL4 bin ["lts", instants </> "adjacent.l4", "--contract", "adjacent"]
+      code `shouldBe` ExitSuccess
+      let ls = map (filter (/= '\r')) (lines sout)
+      ls `shouldSatisfy` any ("nothing happens by 3 (the clock reaches 4) \8594 P is in breach" `isInfixOf`)
+      ls `shouldSatisfy` all (not . ("3.5" `isInfixOf`))
+
+  -- the explorer's X2: the clock an exploration starts at
+  describe "the clock an exploration starts at (X2)" $ do
+    it "negstart.l4: a start of -5 is the clock, so an act at -5 is in time and the tick past the deadline is at -1" $ do
+      Output code sout _ <- runL4 bin ["explore", startFixtures </> "negstart.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("explored from its outset at -5" `isInfixOf`)
+      sout `shouldSatisfy` ("PARTY P DOES a AT -5" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("AT 0" `isInfixOf`))
+      sout `shouldSatisfy` ("WAITUNTIL OF -1" `isInfixOf`)
+
+    it "nonliteral.l4: a start that is not a literal is read: AT (10 + 5) is 15, and the tick is at 19" $ do
+      Output code sout _ <- runL4 bin ["explore", startFixtures </> "nonliteral.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("PARTY P DOES a AT 15" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("AT 0" `isInfixOf`))
+      sout `shouldSatisfy` ("WAITUNTIL OF 19" `isInfixOf`)
+
+    it "unreadable.l4: a start that has no value is refused (exit 1), not taken for 0" $ do
+      Output code sout serr <- runL4 bin ["explore", startFixtures </> "unreadable.l4"]
+      code `shouldBe` ExitFailure 1
+      (sout <> serr) `shouldSatisfy` ("is neither a number nor a date the explorer can read" `isInfixOf`)
+
+    it "frac-neg.l4: below 0 a state reached again still names its fraction once, whatever its sign" $ do
+      Output code sout _ <- runL4 bin ["explore", startFixtures </> "frac-neg.l4"]
+      code `shouldBe` ExitFailure 2
+      let occurrences needle hay = length [ () | i <- [0 .. length hay - length needle], needle `isPrefixOf` drop i hay ]
+      occurrences "PARTY B DOES b at instants that are not whole numbers" (lastLine sout) `shouldBe` 1
+
+  -- smucclaw/l4-ide#1106: `l4 lts --contract` looked only at the top level
+  describe "a rule under a § heading (#1106)" $ do
+    it "sectioned.l4: l4 lts --contract finds the rule, as l4 explore --contract does" $ do
+      Output code sout serr <- runL4 bin ["lts", sections </> "sectioned.l4", "--contract", "pay on time"]
+      code `shouldBe` ExitSuccess
+      serr `shouldNotSatisfy` ("no top-level rule" `isInfixOf`)
+      sout `shouldSatisfy` ("`pay on time` \8212 before anything has happened" `isInfixOf`)
+      sout `shouldSatisfy` ("Next deadline: 10 (Alice: pay)" `isInfixOf`)
+      Output ecode esout _ <- runL4 bin ["explore", sections </> "sectioned.l4", "--contract", "pay on time"]
+      ecode `shouldBe` ExitSuccess
+      esout `shouldSatisfy` ("3 states, 4 transitions" `isInfixOf`)
+
+    -- ruled by Meng 2026-11-29 (card S2, Explore Deadline Rulings): a bare name that two sections
+    -- define is refused, as the language refuses a mention of it outside both,
+    -- and a top-level rule is taken over a section's of its own type. What else
+    -- the lookup does is decided by Claude 2026-11-30, pending Meng's review,
+    -- and was checked shape by shape against the language (a `#TRACE `the
+    -- duty` AT 0 WITH` before the first section); each fixture's header says
+    -- what the language does with it, and which of the two a test pins. Every
+    -- pick is asserted by the deadline of the rule taken, which differs
+    -- between the rules of a file, so a swapped pick fails.
+    let refusalOf fixture = do
+          Output code sout serr <- runL4 bin ["lts", sections </> fixture, "--contract", "the duty"]
+          Output ecode esout eserr <- runL4 bin ["explore", sections </> fixture, "--contract", "the duty"]
+          (code, ecode) `shouldBe` (ExitFailure 1, ExitFailure 1)
+          -- nothing listed, nothing explored
+          (sout, esout) `shouldBe` ("", "")
+          -- both commands say the same thing, whatever the line ends are
+          filter (/= '\r') serr `shouldBe` filter (/= '\r') eserr
+          pure (filter (/= '\r') serr)
+        opening = "--contract: `the duty` names more than one rule that takes no inputs, so I cannot tell which you mean:\n"
+        pickHint sample = "To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE " <> sample <> " AT 0 WITH) and run the command without --contract, or give one of the rules another name.\n"
+        renameHint = "To be sure of picking one, give one of the rules another name.\n"
+        topNotes ls = "The rules at lines " <> ls <> " have no qualified name: to be sure of picking one of them, give it another name.\n"
+        topNote n = "The rule at line " <> n <> " has no qualified name: to be sure of picking it, give it another name.\n"
+        refusedAs fixture candidates hint = do
+          serr <- refusalOf fixture
+          filter (/= '\r') serr `shouldBe` opening <> concatMap (\ c -> "  " <> c <> "\n") candidates <> hint
+        -- `l4 lts FILE` lists the #TRACE the refusal suggested, and its owed
+        -- act, in one block: the heading and the first line under it together.
+        -- The fixtures carry that #TRACE where the refusal says to put it,
+        -- before the first section heading.
+        hintWorks fixture heading owed = do
+          Output code sout _ <- runL4 bin ["lts", sections </> fixture]
+          code `shouldBe` ExitSuccess
+          filter (/= '\r') sout `shouldSatisfy` ((heading <> "\n  Standing: in progress.\n\n  Owed now:\n    - " <> owed) `isInfixOf`)
+        pickedWith fixture d = forM_ ["lts", "explore"] \ cmd -> do
+          Output code sout serr <- runL4 bin [cmd, sections </> fixture, "--contract", "the duty"]
+          code `shouldBe` ExitSuccess
+          serr `shouldNotSatisfy` ("--contract" `isInfixOf`)
+          sout `shouldSatisfy` if cmd == "lts"
+            then (("due by " <> show d <> " (" <> show d <> " from now)") `isInfixOf`)
+            else (("time passes the deadline " <> show d <> " (WAITUNTIL " <> show (d + 1 :: Int) <> ")") `isInfixOf`)
+
+    it "two-sections.l4: two rules called `the duty` are refused by both commands, each candidate listed by its qualified name and line, with the way to pick one" $
+      refusedAs "two-sections.l4" ["First.`the duty` (line 17)", "Second.`the duty` (line 23)"] (pickHint "First.`the duty`")
+
+    it "two-sections.l4: the refusal's way works, a #TRACE with the qualified name before the first section lists, and explores, the rule it names" $ do
+      hintWorks "two-sections.l4" "Second.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 11)" "Alice MUST ship \8212 due by 20 (20 from now)"
+      hintWorks "two-sections.l4" "First.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 12)" "Alice MUST pay \8212 due by 10 (10 from now)"
+      Output ecode esout _ <- runL4 bin ["explore", sections </> "two-sections.l4"]
+      ecode `shouldBe` ExitSuccess
+      let fromMarker marker out = case [ t | t <- tails out, marker `isPrefixOf` t ] of { (t : _) -> t; [] -> "" }
+          firstDeadline out = case [ takeWhile (`elem` ['0' .. '9']) (drop (length key) t) | t <- tails out, key `isPrefixOf` t ] of { (d : _) -> d; [] -> "" }
+          key = "time passes the deadline "
+      firstDeadline (fromMarker "Second.`the duty`, explored from its outset at 0" esout) `shouldBe` "20"
+      firstDeadline (fromMarker "First.`the duty`, explored from its outset at 0" esout) `shouldBe` "10"
+
+    it "two-sections.l4: a rule only one section defines is still found, two headings down" $ do
+      Output ncode nsout _ <- runL4 bin ["lts", sections </> "two-sections.l4", "--contract", "the nested duty"]
+      ncode `shouldBe` ExitSuccess
+      nsout `shouldSatisfy` ("Alice MUST ship \8212 due by 30 (30 from now)" `isInfixOf`)
+      Output necode nesout _ <- runL4 bin ["explore", sections </> "two-sections.l4", "--contract", "the nested duty"]
+      necode `shouldBe` ExitSuccess
+      nesout `shouldSatisfy` ("time passes the deadline 30 (WAITUNTIL 31)" `isInfixOf`)
+
+    it "nested-ambiguous.l4: a rule in a section and one in a section inside it are two candidates, the inner one by its whole path" $
+      refusedAs "nested-ambiguous.l4" ["First.`the duty` (line 12)", "First.Inner.`the duty` (line 18)"] (pickHint "First.`the duty`")
+
+    it "same-heading.l4: two sections of one heading share a qualified name, so the refusal lists them by line and says to rename, not to write a #TRACE" $
+      refusedAs "same-heading.l4" ["Terms.`the duty` (line 12)", "Terms.`the duty` (line 18)"] renameHint
+
+    -- the suggested #TRACE is one that only the rule it is for can be written
+    -- by: a spelling that an AKA name of another section also gives is not
+    -- offered (before the first section heading a #TRACE of it is refused as
+    -- ambiguous, and from the end of the file it silently lists the other rule)
+    it "aka-heading.l4: a section whose AKA name is another section's heading: the suggested #TRACE names the spelling only one rule has, and the other rule is to be renamed" $ do
+      refusedAs "aka-heading.l4" ["Terms.`the duty` (line 18)", "Other.`the duty` (line 24)"]
+        (pickHint "Other.`the duty`" <> "Terms.`the duty` names more than one of these rules (lines 18 and 24): to be sure of picking one of those, give it another name.\n")
+      hintWorks "aka-heading.l4" "Other.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 13)" "Alice MUST ship \8212 due by 20 (20 from now)"
+
+    -- the top-level rule is taken over a section's, as the language reads a mention of it
+    it "root-and-section.l4: a rule at the top level and one under a heading are not ambiguous, the top-level one is taken" $ do
+      -- the file's own #TRACE, a mention of `the duty` at the top level
+      Output ncode nsout _ <- runL4 bin ["lts", sections </> "root-and-section.l4"]
+      ncode `shouldBe` ExitSuccess
+      nsout `shouldSatisfy` ("Alice MUST pay \8212 due by 5 (5 from now)" `isInfixOf`)
+      pickedWith "root-and-section.l4" 5
+      Output _ nsout' _ <- runL4 bin ["lts", sections </> "root-and-section.l4", "--contract", "the duty"]
+      nsout' `shouldNotSatisfy` ("ship" `isInfixOf`)
+
+    it "root-and-two.l4: a rule at the top level and two sections of its name: the top-level one is taken, with several candidates under headings" $
+      pickedWith "root-and-two.l4" 10
+
+    -- ruled by Meng 2026-11-29 (card S2): rules in two sections are refused, the suggested #TRACE works
+    it "two-unnamed.l4: two sections with no heading share the empty qualified name, so the refusal lists them by line and says to rename (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings)" $
+      refusedAs "two-unnamed.l4" ["`the duty` (line 12)", "`the duty` (line 18)"] renameHint
+
+    -- ruled by Meng 2026-11-29 (card S2): root and section resolve as the language does, and the language calls a
+    -- top-level rule beside one in a section with no heading ambiguous
+    it "root-and-unnamed.l4: a top-level rule and one in a section with no heading are as near as each other, which the language calls ambiguous: refused, listing both, to rename (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings)" $
+      refusedAs "root-and-unnamed.l4" ["`the duty` (line 10)", "`the duty` (line 16)"] renameHint
+
+    -- ruled by Meng 2026-11-29 (card S2): root and section resolve as the language does; the wording of the
+    -- hint is decided by Claude 2026-11-30, pending Meng's review: the example names the named rule, and a line says that
+    -- to be sure of picking one of the two near rules, it is to be given another name
+    it "root-unnamed-and-named.l4: a top-level rule, one in a section with no heading and one in a named section: refused, the example #TRACE names the named one, and either near rule is to be given another name to be picked surely (refusal ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings; hint decided by Claude 2026-11-30, pending Meng's review)" $ do
+      refusedAs "root-unnamed-and-named.l4" ["`the duty` (line 10)", "`the duty` (line 16)", "Named.`the duty` (line 22)"] (pickHint "Named.`the duty`" <> topNotes "10 and 16")
+      hintWorks "root-unnamed-and-named.l4" "Named.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 7)" "Alice MUST pay \8212 due by 30 (30 from now)"
+
+    -- decided by Claude 2026-11-30, pending Meng's review: a top-level contract and a number in a section with no
+    -- heading are as near as each other. The language takes the contract here (a `#TRACE `the duty` AT 0 WITH`
+    -- before the first section runs the one with deadline 10); this lookup refuses, since both count as at the
+    -- top level and it takes a top-level rule only when it is the only one there
+    it "root-unnamed-number.l4: a top-level contract and a number in a section with no heading: refused, listing both, to rename, since both count as at the top level and only one may, where the language takes the contract (decided by Claude 2026-11-30, pending Meng's review)" $
+      refusedAs "root-unnamed-number.l4" ["`the duty` (line 8)", "`the duty` (line 14)"] renameHint
+
+    it "two-sections-deontic-types.l4: two sections with contracts of different DEONTIC types are refused, and the suggested #TRACE works (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings)" $ do
+      refusedAs "two-sections-deontic-types.l4" ["First.`the duty` (line 15)", "Second.`the duty` (line 21)"] (pickHint "First.`the duty`")
+      hintWorks "two-sections-deontic-types.l4" "First.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 10)" "Alice MUST pay \8212 due by 10 (10 from now)"
+
+    it "inner-inner.l4: First.Inner and Second.Inner are two candidates by their whole paths, and the suggested #TRACE works (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings)" $ do
+      refusedAs "inner-inner.l4" ["First.Inner.`the duty` (line 18)", "Second.Inner.`the duty` (line 27)"] (pickHint "First.Inner.`the duty`")
+      hintWorks "inner-inner.l4" "First.Inner.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 10)" "Alice MUST pay \8212 due by 10 (10 from now)"
+
+    it "mixed-spellings.l4: two sections of one heading and a third: the suggested #TRACE names the third (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings), and the pair is told to rename (decided by Claude 2026-11-30, pending Meng's review)" $ do
+      refusedAs "mixed-spellings.l4" ["Terms.`the duty` (line 16)", "Terms.`the duty` (line 22)", "Other.`the duty` (line 28)"]
+        (pickHint "Other.`the duty`" <> "Terms.`the duty` names more than one of these rules (lines 16 and 22): to be sure of picking one of those, give it another name.\n")
+      hintWorks "mixed-spellings.l4" "Other.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 11)" "Alice MUST pay \8212 due by 40 (40 from now)"
+
+    -- decided by Claude 2026-11-30, pending Meng's review: taken, as on unstable
+    forM_ [ ("unnamed-and-named.l4", "a rule in a section with no heading, which counts as the top level, and one in a named section: the top-level one is taken")
+          , ("synonym-single.l4", "a single contract typed through a synonym of DEONTIC is a contract, and is taken")
+          ] \ (f, what) ->
+      it (f <> ": " <> what <> " (decided by Claude 2026-11-30, pending Meng's review)") $
+        pickedWith f 10
+
+    -- ruled by Meng 2026-11-29 (card S2 as printed): a bare name that two sections define is refused.
+    -- The language takes the contract in the first two and calls the name ambiguous in the third (a rule written
+    -- with no GIVETH after the #TRACE matches any type); the lookup does not guess by type. What is pinned here beyond the
+    -- refusal is the example #TRACE, which skips a rule that is no contract, decided by Claude 2026-11-30,
+    -- pending Meng's review.
+    forM_ [ ("different-types.l4", "a contract and a number in two sections (contract first)", "the language takes the contract", ["First.`the duty` (line 12)", "Second.`the duty` (line 18)"], pickHint "First.`the duty`")
+          , ("number-first-sections.l4", "a number and a contract in two sections (number first): the suggested #TRACE names the contract", "the language takes the contract", ["First.`the duty` (line 12)", "Second.`the duty` (line 17)"], pickHint "Second.`the duty`")
+          , ("number-no-giveth-section.l4", "a number written with no GIVETH in a section beside a contract in another", "the language calls the name ambiguous", ["One.`the duty` (line 10)", "Two.`the duty` (line 15)"], pickHint "Two.`the duty`")
+          ] \ (f, what, lang, candidates, hint) ->
+      it (f <> ": " <> what <> ": refused, listing every rule of the name (refusal ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings; " <> lang <> "; the example #TRACE skips the rule that is no contract, decided by Claude 2026-11-30, pending Meng's review)") $
+        refusedAs f candidates hint
+
+    -- decided by Claude 2026-11-30, pending Meng's review: more than one rule of the name, where the
+    -- top-level rule would be taken, and the lookup will not guess which: a top-level rule beside a number, a
+    -- contract with no declared type or typed through a synonym, a section's contract of another type, or two
+    -- rules at the top level
+    forM_ [ ("two-at-top.l4", "a contract and a number at the top level", ["`the duty` (line 10)", "`the duty` (line 14)"], renameHint)
+          , ("number-first-top.l4", "a number and a contract at the top level", ["`the duty` (line 10)", "`the duty` (line 13)"], renameHint)
+          , ("top-number-section-contract.l4", "a number at the top level and a contract in a section: the top-level number is offered no rename, since a rename would not make --contract take it", ["`the duty` (line 10)", "First.`the duty` (line 15)"], pickHint "First.`the duty`")
+          , ("top-contract-section-number.l4", "a contract at the top level and a number in a section: no #TRACE is suggested, since the section's rule is no contract", ["`the duty` (line 10)", "First.`the duty` (line 16)"], renameHint)
+          , ("two-top-same-type.l4", "two rules of one type at the top level", ["`the duty` (line 10)", "`the duty` (line 14)"], renameHint)
+          , ("two-top-deontic-types.l4", "two top-level contracts of different DEONTIC types", ["`the duty` (line 10)", "`the duty` (line 14)"], renameHint)
+          , ("synonym-root-and-section.l4", "a top-level contract typed through a synonym of DEONTIC beside a section's typed DEONTIC", ["`the duty` (line 10)", "First.`the duty` (line 16)"], pickHint "First.`the duty`" <> topNote "10")
+          , ("no-giveth-top-and-section.l4", "a top-level contract with no GIVETH beside a section's with one", ["`the duty` (line 8)", "First.`the duty` (line 14)"], pickHint "First.`the duty`" <> topNote "8")
+          ] \ (f, what, candidates, hint) ->
+      it (f <> ": " <> what <> ": refused, listing every rule of the name (decided by Claude 2026-11-30, pending Meng's review)") $
+        refusedAs f candidates hint
+
+    it "top-and-section-deontic-types.l4: a top-level contract and a section's of another DEONTIC type are refused, as the language ranks by nearness only among rules of one type; the suggested #TRACE works, and the top-level one is told to be given another name to be sure of picking it (decided by Claude 2026-11-30, pending Meng's review)" $ do
+      refusedAs "top-and-section-deontic-types.l4" ["`the duty` (line 11)", "First.`the duty` (line 19)"] (pickHint "First.`the duty`" <> topNote "11")
+      hintWorks "top-and-section-deontic-types.l4" "First.`the duty` \8212 before anything has happened, the clock stands at 0 (the #TRACE on line 14)" "Carol MUST deliver \8212 due by 30 (30 from now)"
+
+    -- decided by Claude 2026-11-30, pending Meng's review: a name only
+    -- rules of no contract type have is refused with each type and line
+    forM_ [ ("single-number-top.l4", "a name that only a NUMBER has", "`the duty` is not a contract: its type is NUMBER (line 10).\n")
+          , ("single-number-section.l4", "a name that only a NUMBER has, in a section", "`the duty` is not a contract: its type is NUMBER (line 12).\n")
+          ] \ (f, what, expected) ->
+      it (f <> ": " <> what <> " is refused with its type and line, not handed to the evaluator (decided by Claude 2026-11-30, pending Meng's review)") $ do
+        serr <- refusalOf f
+        filter (/= '\r') serr `shouldBe` "--contract: " <> expected
+
+    -- that a bare name in two sections is refused, exit 1, is ruled (card S2); the form of the refusal is not: this test
+    -- pins the words "is not a contract" and the type and line of each rule, which replace S2's printed form (each
+    -- candidate's spelling, and how to pick one), decided by Claude 2026-11-30, pending Meng's review
+    it "two-non-contracts.l4: a name two sections give a NUMBER and a STRING is refused, exit 1, as card S2 rules for a bare name in two sections (ruled by Meng 2026-11-29), but in place of S2's printed form it says neither is a contract and gives each type and line, not handed to the evaluator (decided by Claude 2026-11-30, pending Meng's review)" $ do
+      serr <- refusalOf "two-non-contracts.l4"
+      filter (/= '\r') serr `shouldBe` "--contract: `the duty` is not a contract: its rules have the types NUMBER (line 11), STRING (line 16).\n"
+
+    -- a known limit, as on unstable: a local rule and an imported one of one
+    -- name, which the language calls ambiguous, the local one is taken
+    it "local-imported.l4: a rule of this file and one of a file it imports: the local one is taken, a known limit (decided by Claude 2026-11-30, pending Meng's review)" $
+      pickedWith "local-imported.l4" 20
+
+    it "a name no section defines: both refuse it in the same words, and exit 1" $ do
+      Output code _ serr <- runL4 bin ["lts", sections </> "two-sections.l4", "--contract", "no such duty"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("--contract: no rule named `no such duty` that takes no inputs" `isInfixOf`)
+      Output ecode _ eserr <- runL4 bin ["explore", sections </> "two-sections.l4", "--contract", "no such duty"]
+      ecode `shouldBe` ExitFailure 1
+      eserr `shouldSatisfy` ("--contract: no rule named `no such duty` that takes no inputs" `isInfixOf`)
+
+  -- smucclaw/l4-ide#1107: a WITHIN written as a name or an expression was
+  -- never worked out, so its breach was never explored and the list could not
+  -- name its deadline. Each spelling is held to its literal twin: the same
+  -- text, but for the contract's name and the WITHIN as written.
+  describe "a deadline written as a name or an expression (#1107)" $ do
+    let explored c f = runL4 bin ["explore", deadlines </> f, "--contract", c]
+        listed c f = runL4 bin ["lts", deadlines </> f, "--contract", c]
+        twins f lit c = do
+          Output lcode lout _ <- explored lit f
+          Output code out _ <- explored c f
+          lcode `shouldBe` ExitSuccess
+          code `shouldBe` ExitSuccess
+          exploreTwin out `shouldBe` exploreTwin lout
+          Output llcode llout _ <- listed lit f
+          Output lscode lsout _ <- listed c f
+          llcode `shouldBe` ExitSuccess
+          lscode `shouldBe` ExitSuccess
+          ltsTwin lsout `shouldBe` ltsTwin llout
+          pure (out, lsout)
+    it "shapes.l4: a named constant, arithmetic on literals, and a name for arithmetic explore and list as the literal does" $
+      forM_ ["named", "sum", "named sum"] \ c -> do
+        (out, lsout) <- twins "shapes.l4" "literal" c
+        out `shouldSatisfy` ("3 states, 4 transitions" `isInfixOf`)
+        out `shouldSatisfy` ("time passes the deadline 10 (WAITUNTIL 11)" `isInfixOf`)
+        lsout `shouldSatisfy` ("Alice MUST pay \8212 due by 10 (" `isInfixOf`)
+        lsout `shouldSatisfy` ("Next deadline: 10 (Alice: pay)" `isInfixOf`)
+
+    it "shapes.l4: a deadline whose working out divides by zero is not known, and neither tool crashes" $ do
+      let why = "working out the WITHIN failed (Division by zero in the operation: DIVIDED BY), so its deadline is not known here"
+      Output code out _ <- explored "raises" "shapes.l4"
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` (("time runs out on pay, in 1 state: " <> why) `isInfixOf`)
+      Output lcode lout _ <- listed "raises" "shapes.l4"
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` (("time runs out on Alice MUST pay \8212 " <> why) `isInfixOf`)
+      lout `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
+
+    it "given.l4: a WITHIN that reads the rule's own input is not worked out" $ do
+      let why = "the WITHIN reads `period`, an input of the rule, which the contract has not worked out yet, so its deadline is not known here"
+      Output code out _ <- runL4 bin ["explore", deadlines </> "given.l4"]
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` (why `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", deadlines </> "given.l4"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` (why `isInfixOf`)
+
+    it "carried.l4: a named deadline carried past a breach explores as the literal does" $ do
+      Output lcode lout _ <- explored "sale literal" "carried.l4"
+      Output code out _ <- explored "sale named" "carried.l4"
+      lcode `shouldBe` ExitSuccess
+      code `shouldBe` ExitSuccess
+      exploreTwin out `shouldBe` exploreTwin lout
+      out `shouldSatisfy` ("12 states, 26 transitions" `isInfixOf`)
+      out `shouldSatisfy` ("[still waiting on: Seller MUST deliver WITHIN 2]" `isInfixOf`)
+
+    it "armed.l4: armed by HENCE, beside an AFTER, and counted OF a named instant, each as its literal twin" $ do
+      _ <- twins "armed.l4" "then literal" "then named"
+      (_, opened) <- twins "armed.l4" "after literal" "after named"
+      opened `shouldSatisfy` ("Next deadline: 15 (Alice: ship)" `isInfixOf`)
+      (_, anchored) <- twins "armed.l4" "of literal" "of named"
+      anchored `shouldSatisfy` ("Next deadline: 8 (Alice: ship)" `isInfixOf`)
+      Output code out _ <- runL4 bin ["lts", deadlines </> "armed.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("Bob MUST ship \8212 due by 12 (`ten days` from now)" `isInfixOf`)
+      out `shouldSatisfy` ("Next deadline: 12 (Bob: ship)" `isInfixOf`)
+
+    it "armed.l4 and ledger.l4: a named AFTER, and a name that reads a ledger, are not worked out" $ do
+      Output code out _ <- explored "named after" "armed.l4"
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` ("time runs out on ship, in 1 state: the AFTER was never evaluated and is not a literal" `isInfixOf`)
+      Output lcode lout _ <- explored "ledger read" "ledger.l4"
+      lcode `shouldBe` ExitFailure 2
+      lout `shouldSatisfy` ("the WITHIN reads `recorded period`, which reads a ledger, so it is worked out only in a run and its deadline is not known here" `isInfixOf`)
+
+    it "ledger.l4: a RECALL written in the WITHIN, or in its OF anchor, is not worked out either" $ do
+      forM_ [("direct read", "the WITHIN"), ("direct anchor", "the anchor of the WITHIN")] \ (c, what) -> do
+        let why = what <> " reads a ledger with RECALL, so it is worked out only in a run and its deadline is not known here"
+        Output code out _ <- explored c "ledger.l4"
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (why `isInfixOf`)
+        Output lcode lout _ <- listed c "ledger.l4"
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` (why `isInfixOf`)
+        lout `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
+
+    -- review of #1107: a name the check met only as a variable or the head
+    -- of a positional application missed a ledger read reached any other way
+    it "called.l4: a rule that reads a ledger, named with WITH, through a wrapper, or as a genitive, is not worked out" $
+      forM_ [("named call", "recorded period"), ("wrapped", "wrapper"), ("genitive", "period for")] \ (c, rule) -> do
+        let why = "the WITHIN reads `" <> rule <> "`, which reads a ledger, so it is worked out only in a run and its deadline is not known here"
+        Output code out _ <- explored c "called.l4"
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("time runs out on pay, in 1 state: " <> why) `isInfixOf`)
+        out `shouldNotSatisfy` ("time passes the deadline 50" `isInfixOf`)
+        Output lcode lout _ <- listed c "called.l4"
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` (why `isInfixOf`)
+        lout `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
+
+    -- review of #1107: a section GIVEN supplied by a WITH was read at its
+    -- TYPICALLY default (30, and 35 through the OF anchor, where the run's
+    -- deadline is 20 for both)
+    it "section-given.l4: a WITH elsewhere in the module keeps every read of the GIVEN untried, the plain deal's too (the scan is module-wide)" $
+      forM_ [ ("the deal", "the WITHIN", "the period", "30")
+            , ("the plain deal", "the WITHIN", "the period", "30")
+            , ("anchored deal", "the anchor of the WITHIN", "the start", "35") ] \ (c, what, given, wrong) -> do
+        let why = what <> " reads `" <> given <> "`, a section GIVEN, which a WITH can supply, so it is worked out only in a run and its deadline is not known here"
+        Output code out _ <- explored c "section-given.l4"
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("time runs out on pay, in 1 state: " <> why) `isInfixOf`)
+        out `shouldNotSatisfy` (("time passes the deadline " <> wrong) `isInfixOf`)
+        Output lcode lout _ <- listed c "section-given.l4"
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` (why `isInfixOf`)
+        lout `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
+
+    -- card S1 of Explore Deadline Rulings, option B (ruled by Meng 2026-11-29): nothing in the file
+    -- names the GIVEN with a WITH, so a run reads it at its default and so do
+    -- the tools; a GIVEN with no default is still not worked out, and neither
+    -- is a deadline that reaches the GIVEN through a rule, a known limit of
+    -- this build that the ruling does not name (its fifth condition names
+    -- acts only): decided by Claude 2026-11-30, pending Meng's review
+    it "section-default.l4: a WITHIN or an OF anchor that reads a section GIVEN no WITH names is worked out at its default, as the run counts it" $ do
+      forM_ [("the plain deal", "30", "31"), ("anchored plain", "35", "36")] \ (c, d, next) -> do
+        Output code out _ <- explored c "section-default.l4"
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldSatisfy` (("time passes the deadline " <> d <> " (WAITUNTIL " <> next <> ")") `isInfixOf`)
+        out `shouldNotSatisfy` ("UNTRIED" `isInfixOf`)
+        Output lcode lout _ <- listed c "section-default.l4"
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` (("Next deadline: " <> d <> " (Alice: pay)") `isInfixOf`)
+        lout `shouldNotSatisfy` ("not known here" `isInfixOf`)
+      -- the run: a pay at the deadline is FULFILLED, one a tick later is BREACHED,
+      -- for the plain deal (30), the anchored one (35) and the one through a rule (30)
+      Output rcode rout _ <- runL4 bin ["run", deadlines </> "section-default.l4"]
+      rcode `shouldBe` ExitSuccess
+      runResults rout `shouldBe` concat (replicate 3 ["FULFILLED", "BREACHED"])
+
+    it "section-default.l4: a deadline that reaches a section GIVEN through a rule (decided by Claude 2026-11-30, pending Meng's review), or a GIVEN with no default, is still untried, with a reason" $
+      forM_ [ ("through a rule", "the WITHIN reads `the window`, which reads `rate`, a section GIVEN, which a WITH can supply, so it is worked out only in a run and its deadline is not known here")
+            , ("unset", "the WITHIN reads `the open period`, a section GIVEN, which a WITH can supply, so it is worked out only in a run and its deadline is not known here") ] \ (c, why) -> do
+        Output code out _ <- explored c "section-default.l4"
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("time runs out on pay, in 1 state: " <> why) `isInfixOf`)
+        Output lcode lout _ <- listed c "section-default.l4"
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` (why `isInfixOf`)
+        lout `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
+
+    -- review of #1107: worked out in the module, a rule that reads a section
+    -- GIVEN stopped with the evaluator's internal error
+    it "section-reader.l4: a WITHIN naming a rule that reads a section GIVEN is untried with a reason, not an internal error" $
+      forM_ ["supplied", "plain"] \ c -> do
+        let why = "the WITHIN reads `the window`, which reads `rate`, a section GIVEN, which a WITH can supply, so it is worked out only in a run and its deadline is not known here"
+        Output code out err <- explored c "section-reader.l4"
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("time runs out on pay, in 1 state: " <> why) `isInfixOf`)
+        (out <> err) `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+        Output lcode lout lerr <- listed c "section-reader.l4"
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` (why `isInfixOf`)
+        (lout <> lerr) `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+    -- review of #1107: worked out outside a run, a deadline that reads the
+    -- clock comes out 8 under one --fixed-now and 5 under another
+    it "clock.l4: a WITHIN that reads the clock or the environment, itself or through a rule, is not worked out, under any --fixed-now" $
+      forM_ [ ("clock duty", "the WITHIN reads `clocky`, which reads the clock (TODAY)")
+            , ("today duty", "the WITHIN reads the clock (TODAY)")
+            , ("env duty", "the WITHIN reads `env period`, which reads the world outside the file (ENV)") ] \ (c, reads') ->
+        forM_ ["2025-01-31T15:45:30Z", "2025-02-04T15:45:30Z"] \ now -> do
+          let why = reads' <> ", so it is worked out only in a run and its deadline is not known here"
+          Output code out _ <- runL4 bin ["explore", deadlines </> "clock.l4", "--contract", c, "--fixed-now", now]
+          code `shouldBe` ExitFailure 2
+          out `shouldSatisfy` (("time runs out on pay, in 1 state: " <> why) `isInfixOf`)
+          out `shouldNotSatisfy` ("time passes the deadline" `isInfixOf`)
+          Output lcode lout _ <- runL4 bin ["lts", deadlines </> "clock.l4", "--contract", c, "--fixed-now", now]
+          lcode `shouldBe` ExitSuccess
+          lout `shouldSatisfy` (why `isInfixOf`)
+          lout `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
+
+    -- review of #1107: the reason called every such name "an input of the
+    -- rule, or a name local to it"; it now says which it is
+    it "locals.l4: a WITHIN that reads a WHERE name, or a value an event carried, is not worked out, and the reason names which" $ do
+      let whereWhy = "the WITHIN reads `period`, a name the rule defines with WHERE or LET, which the contract has not worked out yet, so its deadline is not known here"
+          eventWhy = "the WITHIN reads `n`, a value an event carried, which the contract has not worked out yet, so its deadline is not known here"
+      Output code out _ <- explored "where local" "locals.l4"
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` (("time runs out on ship, in 1 state: " <> whereWhy) `isInfixOf`)
+      Output lcode lout _ <- listed "where local" "locals.l4"
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` (whereWhy `isInfixOf`)
+      Output tcode tout _ <- runL4 bin ["lts", deadlines </> "locals.l4"]
+      tcode `shouldBe` ExitSuccess
+      tout `shouldSatisfy` (("time runs out on Bob MUST ship \8212 " <> eventWhy) `isInfixOf`)
+      tout `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
+
+    it "ledger.l4: a rule that reads a ledger through another rule is not worked out" $ do
+      let why = "the WITHIN reads `via another`, which reads a ledger, so it is worked out only in a run and its deadline is not known here"
+      Output code out _ <- explored "through another" "ledger.l4"
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` (("time runs out on pay, in 1 state: " <> why) `isInfixOf`)
+      Output lcode lout _ <- listed "through another" "ledger.l4"
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` (why `isInfixOf`)
+
+    it "slow.l4: working out a deadline stopped at a limit refuses the exploration (exit 1), and l4 lts lists it (exit 0)" $ do
+      let stopped = "I stopped evaluating: it took more than 500 steps"
+      Output code out err <- runL4 bin ["explore", deadlines </> "slow.l4", "--contract", "slow", "--max-steps", "500"]
+      code `shouldBe` ExitFailure 1
+      (out <> err) `shouldSatisfy` (("the evaluator stopped at a limit working out a deadline: " <> stopped) `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", deadlines </> "slow.l4", "--contract", "slow", "--max-steps", "500"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` (("time runs out on Alice MUST pay \8212 working out the WITHIN failed (" <> stopped) `isInfixOf`)
+      lout `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
+
+    it "dated.l4: a WITHIN counted OF a named date is worked out as its literal twin is" $ do
+      Output code out _ <- runL4 bin ["explore", deadlines </> "dated.l4"]
+      code `shouldBe` ExitSuccess
+      length (filter ("time passes the deadline 740176 (WAITUNTIL 740177)" `isInfixOf`) (lines out)) `shouldBe` 2
+      Output lcode lout _ <- runL4 bin ["lts", deadlines </> "dated.l4"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("Alice MUST pay \8212 due by 740176 (WITHIN 14 OF `the kickoff`)" `isInfixOf`)
+      lout `shouldSatisfy` ("Alice MUST pay \8212 due by 740176 (WITHIN 14 OF (YMD OF 2026, 7, 1))" `isInfixOf`)
+      length (filter ("Next deadline: 740176 (Alice: pay)" `isInfixOf`) (lines lout)) `shouldBe` 2
+
+  describe "a silent wrong graph that unstable has too (review of #1107)" $ do
+    forM_ ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] \ f ->
+      it (f <> ": a constant that reads a ledger is keyed by its kept answer however it calls the reader") $ do
+        Output code out _ <- runL4 bin ["explore", keptAnswers </> f, "--contract", "start"]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 8 transitions" `isInfixOf`)
+        out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
+        out `shouldSatisfy` ("1 act passed over" `isInfixOf`)
+
+    let readsItself = "--always never taken: `never taken` reads a ledger itself (a RECALL in it, or in a rule it names); a property is evaluated outside any run"
+    forM_ ([ (propertyReaders </> f, "explore-property-readers/" <> f) | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
+           <> [ (imported </> "property.l4", "explore-imported/property.l4") ]) \ (path, f) ->
+      it (f <> ": a property that reads a ledger through a rule is refused however it calls the rule") $ do
+        Output code out err <- runL4 bin ["explore", path, "--contract", "start", "--always", "never taken"]
+        code `shouldBe` ExitFailure 1
+        (out <> err) `shouldSatisfy` (readsItself `isInfixOf`)
+        (out <> err) `shouldNotSatisfy` ("holds in every one" `isInfixOf`)
+
+    it "explore-imported/kept.l4: a constant that calls an imported ledger reader is keyed too" $ do
+      Output code out _ <- runL4 bin ["explore", imported </> "kept.l4", "--contract", "start"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 8 transitions" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
+
+    -- the expected graph is the one each path gives run alone: the file's one
+    -- #TRACE is the skip path, whose buy l4 run passes over (WITHIN 9 left)
+    forM_ [("hop1.l4", "one import away"), ("hop2.l4", "two imports away")] \ (f, away) ->
+      it ("explore-imported/" <> f <> ": a constant that reads a ledger, " <> away <> ", is keyed, and each path forces its own") $
+        forM_ [[], ["--fixed-now", "2025-01-31T15:45:30Z"]] \ now -> do
+          Output code out _ <- runL4 bin (["explore", imported </> f, "--contract", "start"] <> now)
+          code `shouldBe` ExitSuccess
+          out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 8 transitions" `isInfixOf`)
+          out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
+          out `shouldSatisfy` ("1 act passed over" `isInfixOf`)
+          Output rcode rout _ <- runL4 bin (["run", imported </> f] <> now)
+          rcode `shouldBe` ExitSuccess
+          rout `shouldSatisfy` ("PARTY Bob MAY buy PROVIDED (NOT `taken now`) WITHIN 9 HENCE" `isInfixOf`)
+
+    -- the counterexample replay ("L4.Lts.Explore.Check") has its own copy of
+    -- the imported constant too: on one shared copy the second property's
+    -- replay reads the first one's answer, whichever is checked first
+    it "explore-imported/replay.l4: each counterexample replays with its own copy of an imported constant that reads a ledger" $
+      forM_ [("nothing seen", "never seen false"), ("never seen false", "nothing seen")] \ (p1, p2) -> do
+        Output code out _ <- runL4 bin ["explore", imported </> "replay.l4", "--contract", "start", "--always", p1, "--always", p2, "--fixed-now", "2025-01-31T15:45:30Z"]
+        code `shouldBe` ExitFailure 4
+        out `shouldSatisfy` ("Checks (2): 2 violated" `isInfixOf`)
+        out `shouldSatisfy` ("always `nothing seen`: violated after 2 events (state s6)" `isInfixOf`)
+        out `shouldSatisfy` ("always `never seen false`: violated after 2 events (state s4)" `isInfixOf`)
+        out `shouldNotSatisfy` ("did not replay" `isInfixOf`)
+
+    forM_
+      [ ("ledger duty","the WITHIN reads `recorded period`, which reads a ledger, so it is worked out only in a run and its deadline is not known here")
+      , ("clock duty", "the WITHIN reads `clocky`, which reads the clock (TODAY), so it is worked out only in a run and its deadline is not known here")
+      , ("library clock duty", "the WITHIN reads `Today serial`, which reads the clock (TODAY), so it is worked out only in a run and its deadline is not known here")
+      , ("env duty", "the WITHIN reads `env period`, which reads the world outside the file (ENV), so it is worked out only in a run and its deadline is not known here")
+      , ("window duty", "the WITHIN reads `the window`, which reads `rate`, a section GIVEN of readers.l4, which a WITH can supply only inside that file, so it is worked out only in a run and its deadline is not known here")
+      ] \ (contract, why) ->
+        it ("explore-imported/deadlines.l4: " <> contract <> ", a WITHIN naming an imported rule that reads the run, is not worked out") $
+          forM_ ["2025-01-31T15:45:30Z", "2025-02-04T15:45:30Z"] \ now -> do
+            Output code out _ <- runL4 bin ["explore", imported </> "deadlines.l4", "--contract", contract, "--fixed-now", now]
+            code `shouldBe` ExitFailure 2
+            out `shouldSatisfy` (("time runs out on pay, in 1 state: " <> why) `isInfixOf`)
+            Output lcode lout _ <- runL4 bin ["lts", imported </> "deadlines.l4", "--contract", contract, "--fixed-now", now]
+            lcode `shouldBe` ExitSuccess
+            lout `shouldSatisfy` (("time runs out on Alice MUST pay \8212 " <> why) `isInfixOf`)
+
+    let sectionWhy = "the action reads `the price`, a section GIVEN, which a WITH can supply, so the act is known only in a run and the what-if cannot try it"
+        ruleWhy = "the action reads `the total`, which reads `the price`, a section GIVEN, which a WITH can supply, so the act is known only in a run and the what-if cannot try it"
+    forM_
+      [ ("the deal", "PARTY Alice MUST pay `the price`", "pay OF `the price`", sectionWhy)
+      , ("the deal through a rule", "PARTY Alice MUST pay (`the total` OF `the price`)", "pay OF (`the total` OF `the price`)", ruleWhy)
+      , ("the plain deal", "PARTY Alice MUST pay `the price`", "pay OF `the price`", sectionWhy)
+      ] \ (contract, residual, act, why) ->
+        it ("explore-actions/section-given.l4: " <> contract <> ", an act reading a section GIVEN that a WITH elsewhere in the module names, is untried and not replayed at its default") $ do
+          Output code out _ <- runL4 bin ["explore", actions </> "section-given.l4", "--contract", contract]
+          code `shouldBe` ExitFailure 2
+          out `shouldSatisfy` (("UNTRIED 1: " <> residual <> " (" <> why <> ")") `isInfixOf`)
+          out `shouldSatisfy` ("0 acts passed over" `isInfixOf`)
+          out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+          Output lcode lout _ <- runL4 bin ["lts", actions </> "section-given.l4", "--contract", contract]
+          lcode `shouldBe` ExitSuccess
+          lout `shouldSatisfy` (("Alice does " <> act <> " \8212 " <> why) `isInfixOf`)
+          lout `shouldNotSatisfy` ("it is not the act awaited" `isInfixOf`)
+          lout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+    -- card S1 of Explore Deadline Rulings, option B (ruled by Meng 2026-11-29): nothing in the file
+    -- names the GIVEN with a WITH, so the act is tried at its default, as the
+    -- run takes it; through a rule it is still untried
+    it "explore-actions/section-default.l4: an act that reads a section GIVEN no WITH names is tried at its default, and the pay edge is drawn" $ do
+      Output code out _ <- runL4 bin ["explore", actions </> "section-default.l4", "--contract", "the plain deal"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s1  PARTY Alice DOES pay OF `the price`" `isInfixOf`)
+      out `shouldNotSatisfy` ("UNTRIED" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "section-default.l4", "--contract", "the plain deal"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("Alice does pay OF `the price` now (at 0) \8594 fulfilled" `isInfixOf`)
+      -- the run: pay 30, the default, is FULFILLED; pay 20 is passed over
+      Output rcode rout _ <- runL4 bin ["run", actions </> "section-default.l4"]
+      rcode `shouldBe` ExitSuccess
+      runResults rout `shouldBe` ["FULFILLED", "OPEN"]
+
+    it "explore-actions/section-default.l4: an act that reaches a section GIVEN through a rule is still untried, with its reason" $ do
+      let why = "the action reads `the total`, which reads `the price`, a section GIVEN, which a WITH can supply, so the act is known only in a run and the what-if cannot try it"
+      Output code out _ <- runL4 bin ["explore", actions </> "section-default.l4", "--contract", "the plain deal through a rule"]
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` (("UNTRIED 1: PARTY Alice MUST pay (`the total` OF `the price`) (" <> why <> ")") `isInfixOf`)
+      out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "section-default.l4", "--contract", "the plain deal through a rule"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` (("Alice does pay OF (`the total` OF `the price`) \8212 " <> why) `isInfixOf`)
+
+    -- decided by Claude 2026-11-30, pending Meng's review: two sections that
+    -- declare a GIVEN of one spelling, and a WITH that names it, keep both
+    -- reads untried; a match by suppliesBinder alone read one at its default
+    it "explore-actions/section-siblings.l4: a WITH naming a spelling two sections declare keeps the act untried, where the run is fulfilled by the supplied amount" $ do
+      let why = "the action reads `foo`, a section GIVEN, which a WITH can supply, so the act is known only in a run and the what-if cannot try it"
+      Output code out _ <- runL4 bin ["explore", actions </> "section-siblings.l4", "--contract", "the deal"]
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` (("UNTRIED 1: PARTY Alice MUST pay foo (" <> why <> ")") `isInfixOf`)
+      out `shouldSatisfy` ("0 acts passed over" `isInfixOf`)
+      out `shouldNotSatisfy` ("DOES pay" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "section-siblings.l4", "--contract", "the deal"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` (("Alice does pay OF foo \8212 " <> why) `isInfixOf`)
+      lout `shouldNotSatisfy` ("it is not the act awaited" `isInfixOf`)
+      -- the run: pay 40, the second section's foo, is FULFILLED; pay 30 is passed over
+      Output rcode rout _ <- runL4 bin ["run", actions </> "section-siblings.l4"]
+      rcode `shouldBe` ExitSuccess
+      runResults rout `shouldBe` ["FULFILLED", "OPEN"]
+
+    -- the importing file cannot supply an imported section GIVEN, so the
+    -- reason says whose it is. Nothing in readers.l4 or in this file names
+    -- `rate` with a WITH, so (card S1, Explore Deadline Rulings, option B, ruled by Meng
+    -- 2026-11-29) a direct read is of its default and is tried, as the run
+    -- takes it; through a rule the act is still untried
+    it "explore-imported/section-act.l4: an act reading an imported section GIVEN that no WITH names is tried at its default, as the run takes it" $ do
+      Output code out _ <- runL4 bin ["explore", imported </> "section-act.l4", "--contract", "direct"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s1  PARTY Alice DOES pay OF rate" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", imported </> "section-act.l4", "--contract", "direct"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("Alice does pay OF rate now (at 0) \8594 fulfilled" `isInfixOf`)
+      -- the run: pay 3, the default, is FULFILLED, pay 4 is passed over
+      Output rcode rout _ <- runL4 bin ["run", imported </> "section-act.l4"]
+      rcode `shouldBe` ExitSuccess
+      runResults rout `shouldBe` ["FULFILLED", "OPEN"]
+
+    it "explore-imported/section-act.l4: an act reaching an imported section GIVEN through a rule is untried, and the reason names its file" $ do
+      let why = "the action reads `the window`, which reads `rate`, a section GIVEN of readers.l4, which a WITH can supply only inside that file, so the act is known only in a run and the what-if cannot try it"
+      Output code out _ <- runL4 bin ["explore", imported </> "section-act.l4", "--contract", "via rule"]
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` (("UNTRIED 1: PARTY Alice MUST pay `the window` (" <> why <> ")") `isInfixOf`)
+      out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+    -- card S1 of Explore Deadline Rulings, option B: the scan for a WITH that names the GIVEN is of
+    -- every module the file imports. The run of section-supplied.l4 is
+    -- FULFILLED by pay 20, which supplier.l4 supplies; without the scan of
+    -- the imports the act is tried as pay 30 and passed over, exit 0
+    forM_
+      [ ("section-supplied.l4", "imported deal", ["FULFILLED", "OPEN"], "pay `the price`")
+      , ("hop-a.l4", "far deal", ["FULFILLED", "OPEN"], "pay `the price`") ] \ (f, contract, results, act) ->
+        it ("explore-imported/" <> f <> ": a WITH in a module the file imports, " <> (if f == "hop-a.l4" then "two imports away and in a rule nothing reaches" else "in the rule the contract names") <> ", keeps the act untried") $ do
+          let why = "the action reads `the price`, a section GIVEN of " <> (if f == "hop-a.l4" then "hop-c.l4" else "supplier.l4") <> ", which a WITH can supply only inside that file, so the act is known only in a run and the what-if cannot try it"
+          Output code out _ <- runL4 bin ["explore", imported </> f, "--contract", contract]
+          code `shouldBe` ExitFailure 2
+          out `shouldSatisfy` (("UNTRIED 1: PARTY Alice MUST " <> act <> " (" <> why <> ")") `isInfixOf`)
+          out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+          out `shouldNotSatisfy` ("DOES pay" `isInfixOf`)
+          Output lcode lout _ <- runL4 bin ["lts", imported </> f, "--contract", contract]
+          lcode `shouldBe` ExitSuccess
+          lout `shouldSatisfy` (("Alice does pay OF `the price` \8212 " <> why) `isInfixOf`)
+          lout `shouldNotSatisfy` ("it is not the act awaited" `isInfixOf`)
+          -- the run: FULFILLED by the one amount, not by the other
+          Output rcode rout _ <- runL4 bin ["run", imported </> f]
+          rcode `shouldBe` ExitSuccess
+          runResults rout `shouldBe` results
+
+    -- review of legalese/l4-ide#881: the uri of a file whose name has a space
+    -- or a letter outside ASCII is percent-encoded, and the name an IMPORT is
+    -- written with is compared with the file decoded, or the default is off
+    -- for the whole file, its own GIVENs included
+    forM_ [ ("odd-space.l4", "a space"), ("odd-accent.l4", "a letter outside ASCII") ] \ (f, what) ->
+      it ("explore-imported/" <> f <> ": an import whose name has " <> what <> " leaves the defaults on: the file's own deadline is dated, and the imported act is tried at its default") $ do
+        Output code out _ <- runL4 bin ["explore", imported </> f, "--contract", "own deal"]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("time passes the deadline 12 (WAITUNTIL 13)" `isInfixOf`)
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        Output dcode dout _ <- runL4 bin ["explore", imported </> f, "--contract", "direct"]
+        dcode `shouldBe` ExitSuccess
+        dout `shouldSatisfy` ("  s0 -> s1  PARTY Alice DOES pay OF rate" `isInfixOf`)
+        dout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        Output lcode lout _ <- runL4 bin ["lts", imported </> f, "--contract", "own deal"]
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` ("Next deadline: 12 (Alice: pay OF 1)" `isInfixOf`)
+        -- the run: 12 and 3 are the defaults, FULFILLED at them, BREACHED a tick late, and 4 is passed over
+        Output rcode rout _ <- runL4 bin ["run", imported </> f]
+        rcode `shouldBe` ExitSuccess
+        runResults rout `shouldBe` ["FULFILLED", "BREACHED", "FULFILLED", "OPEN"]
+
+    -- and the other direction: a WITH inside such an import keeps the act
+    -- untried, and the reason names the file as it is written, not encoded
+    forM_ [ ("odd-space-supplied.l4", "my lib supplied.l4"), ("odd-accent-supplied.l4", "caf\233 supplied.l4") ] \ (f, file) ->
+      it ("explore-imported/" <> f <> ": a WITH in an import whose name is not plain ASCII keeps the act untried, and the reason names the file as written") $ do
+        let why = "the action reads `the price`, a section GIVEN of " <> file <> ", which a WITH can supply only inside that file, so the act is known only in a run and the what-if cannot try it"
+        Output code out _ <- runL4 bin ["explore", imported </> f, "--contract", "imported deal"]
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("UNTRIED 1: PARTY Alice MUST pay `the price` (" <> why <> ")") `isInfixOf`)
+        out `shouldNotSatisfy` ("DOES pay" `isInfixOf`)
+        Output lcode lout _ <- runL4 bin ["lts", imported </> f, "--contract", "imported deal"]
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` (("Alice does pay OF `the price` \8212 " <> why) `isInfixOf`)
+        -- the run: FULFILLED by the one amount, not by the other
+        Output rcode rout _ <- runL4 bin ["run", imported </> f]
+        rcode `shouldBe` ExitSuccess
+        runResults rout `shouldBe` ["FULFILLED", "OPEN"]
+
+    forM_
+      [ ("applied", "PARTY Alice MUST pay (f OF 3)", "pay OF (f OF 3)", "the action applies `f`, a function local to the rule, which the what-if cannot supply")
+      , ("where positional", "PARTY Alice MUST pay (twice OF 3)", "pay OF (twice OF 3)", "the action applies `twice`, a function local to the rule, which the what-if cannot supply")
+      , ("where named", "PARTY Alice MUST pay (twice WITH y IS 3)", "pay OF (twice WITH y IS 3)", "the action applies `twice`, a function local to the rule, which the what-if cannot supply")
+      , ("plain", "PARTY Alice MUST pay n", "pay OF n", "the action binds `n`, which the what-if cannot choose")
+      , ("where plain", "PARTY Alice MUST pay six", "pay OF six", "the action binds `six`, which the what-if cannot choose")
+      ] \ (contract, residual, act, why) ->
+        it ("explore-actions/local-function.l4: " <> contract <> ", an act naming a local, is untried with the what-if's own reason") $ do
+          Output code out _ <- runL4 bin ["explore", actions </> "local-function.l4", "--contract", contract]
+          code `shouldBe` ExitFailure 2
+          out `shouldSatisfy` (("UNTRIED 1: " <> residual <> " (" <> why <> ")") `isInfixOf`)
+          out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+          Output lcode lout _ <- runL4 bin ["lts", actions </> "local-function.l4", "--contract", contract]
+          lcode `shouldBe` ExitSuccess
+          lout `shouldSatisfy` (("Alice does " <> act <> " \8212 " <> why) `isInfixOf`)
+          lout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+    it "explore-actions/section-party.l4: a party a section GIVEN names, supplied by a WITH, still explores to the act the run takes" $ do
+      Output code out _ <- runL4 bin ["explore", actions </> "section-party.l4", "--contract", "the deal"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("the deal, explored from its outset at 0: 3 states, 4 transitions" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s1  PARTY Bob DOES pay" `isInfixOf`)
   where
     liveness =
       [ "--eventually", "Alice has bought or stopped"
       , "--eventually", "one dinner is bought", "--if-always", "the ledger is open"
       , "--eventually", "Bob has bought" ]
+
+-- | An exploration's text with what spells the deadline left out: the
+-- contract's name on the first line, and the residuals, which print the
+-- WITHIN as written.
+exploreTwin :: String -> [String]
+exploreTwin out = case lines out of
+  (h : rest) -> dropWhile (/= ',') h : filter (not . residualLine) rest
+  []         -> []
+  where
+    residualLine = \ case
+      ' ' : ' ' : 'r' : d : _ -> isDigit d
+      _                       -> False
+
+-- | A list's text with what spells the deadline left out: the header, which
+-- names the contract, and what follows the due date on an owed line.
+ltsTwin :: String -> [String]
+ltsTwin out = map dueLine (drop 1 (lines out))
+  where
+    dueLine l = case breakOn "\8212 due by " l of
+      Just (pre, post) -> pre <> "\8212 due by " <> takeWhile (/= ' ') post
+      Nothing -> case breakOn "\8212 due " l of
+        Just (pre, _) -> pre <> "\8212 due"
+        Nothing       -> l
+    breakOn pat s = case [ (take i s, drop (i + length pat) s) | (i, t) <- zip [0 :: Int ..] (tails s), pat `isPrefixOf` t ] of
+      (x : _) -> Just x
+      []      -> Nothing

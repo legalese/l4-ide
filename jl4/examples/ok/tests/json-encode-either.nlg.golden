@@ -1,0 +1,19 @@
+`JSONENCODE` with `LEFT` with 1
+`JSONENCODE` with `RIGHT` with approved
+`JSONENCODE` with `LEFT` with list of 1 and 2
+`JSONENCODE` with `RIGHT` with `JUST` with 3
+`JSONENCODE` with list of `LEFT` with missing document and `RIGHT` with 250
+`JSONENCODE` with `Decision` where `applicant` is Kim and `outcome` is `RIGHT` with 250
+`read back` with `RIGHT` with 250 is equal to `RIGHT` with `RIGHT` with 250
+`read back` with `LEFT` with missing document is equal to `RIGHT` with `LEFT` with missing document
+`read back a list` with `LEFT` with list of 1 and 2 is equal to `RIGHT` with `LEFT` with list of 1 and 2
+`JSONENCODE` with `RIGHT` with `LEFT` with a
+`read back nested` with `LEFT` with 1 is equal to `RIGHT` with `LEFT` with 1
+`read back nested` with `RIGHT` with `LEFT` with a is equal to `RIGHT` with `RIGHT` with `LEFT` with a
+`JSONENCODE` with `RIGHT` with `NOTHING`
+`read back maybe` with `RIGHT` with `NOTHING` is equal to `RIGHT` with `RIGHT` with `NOTHING`
+`read back maybe` with `RIGHT` with `JUST` with 3 is equal to `RIGHT` with `RIGHT` with `JUST` with 3
+`read back a decision` with `Decision` where `applicant` is Kim and `outcome` is `RIGHT` with 250 is equal to `RIGHT` with `Decision` where `applicant` is Kim and `outcome` is `RIGHT` with 250
+`read back a list` with list of `LEFT` with missing document and `RIGHT` with 250 is equal to `RIGHT` with list of `LEFT` with missing document and `RIGHT` with 250
+`read an EITHER` with {"RIGHT":[5]}
+`read an EITHER` with {"RIGHT":5}

@@ -15,6 +15,7 @@ module L4.TypeCheck
   , isQuantifier
   , prettyCheckError
   , prettyCheckErrorWithContext
+  , qualifiedOwner
   -- what the merge of 'checkExpr' tells values apart by; exported to be tested
   , headKey
   -- 'severity' is re-exported via @module X@ (it lives in
@@ -25,6 +26,11 @@ module L4.TypeCheck
   , quietly
   , settleOneClause
   , speculatively
+  -- The passes over JSONDECODE, run on every module checked; exported to be
+  -- tested for what they cost a module that has none.
+  , decodesAtTypeParameters
+  , moduleTypeParameters
+  , zonkDecodeTargets
   )
   where
 
@@ -98,9 +104,10 @@ import qualified Base.Text as Text
 import L4.Annotation
 import L4.Names
 import L4.Parser.ResolveAnnotation (pickDesc)
-import L4.Parser.SrcSpan (prettySrcRange, prettySrcRangeM, SrcPos (..), SrcRange (..), zeroSrcPos)
+import L4.Parser.SrcSpan (inRange, prettySrcRange, prettySrcRangeM, SrcPos (..), SrcRange (..), zeroSrcPos)
 import L4.Print (clauseBodies, hasInferenceVariable, prettyLayout, prettyTypeForDisplay, quotedName)
-import L4.Utils.Ratio (prettyRatio)
+import Data.Ratio (denominator)
+import L4.Utils.Ratio (prettyRatio, prettyRatioExact)
 import L4.Syntax
 import L4.TypeCheck.Annotation
 import L4.TypeCheck.Environment as X
@@ -125,14 +132,18 @@ import qualified Data.List as List
 import qualified Data.List.NonEmpty as NE
 import Data.Tuple.Extra (firstM)
 import Data.List.Split (splitWhen)
-import Optics ((%~), (^.), gplate)
+import Optics ((%~), (^.), (?~), gplate, toListOf)
+import qualified Optics
 import qualified Base.Set as Set
 import Data.Function (on)
 import Control.Exception (assert)
-import Data.Char (isPrint)
+import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
-import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, recordFieldTable, shadowCandidates)
+import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, recordFieldTable, shadowCandidates)
 import L4.Lint.NotReach (NotReachSite (..), detectSameLineNotReach)
+import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..), siblingReads)
+import L4.Cycles (cycleNotices, libraryFile)
+import L4.Cycles.Warning (cycleNoteText, cycleWarningText)
 
 mkInitialCheckState :: Substitution -> CheckState
 mkInitialCheckState substitution =
@@ -149,6 +160,7 @@ mkInitialCheckState substitution =
     , plural       = False
     , bindLog      = []
     , bindLogLen   = 0
+    , overloadedCallees = Map.empty
     }
 
 mkInitialCheckEnv :: NormalizedUri -> Environment -> EntityInfo -> CheckEnv
@@ -165,15 +177,19 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , computedFields = Map.empty
     , sectionBinderNames = Set.empty
     , sectionBinderDecls = Map.empty
+    , visibleInputDefaults = Map.empty
     , importedImplicitReaders = Set.empty
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , onJoinLine = False
+    , datedTraceList = False
+    , inGuard = False
     , inOwnSlots = False
     , moduleUri
     , sectionStack = []
     , localBindings = Set.empty
     , actionPatternPos = NotInActionPattern
+    , unlessOperand = Nothing
     }
 
 -- | Main entry point for scope- and type-checking.
@@ -200,6 +216,21 @@ doCheckProgramWithDependencies checkState checkEnv program =
   let cycleErrors =
         [ MkCheckErrorWithContext (CyclicComputedFields recName cycleFlds) (WhileCheckingDeclare recName None)
         | (recName, cycleFlds) <- detectComputedFieldCycles program
+        ]
+        ++
+        -- T1 (TYPICALLY-ONE-BEHAVIOUR-SPEC.md): a field with a MEANS clause is
+        -- derived, so a TYPICALLY on it is never used. It used to be accepted
+        -- as inert metadata; now that every other TYPICALLY is a default a
+        -- construction takes, the one that cannot be is an error.
+        [ MkCheckErrorWithContext (TypicallyOnComputedField fld) None
+        | fld <- detectTypicallyOnComputedFields program
+        ]
+        ++
+        -- L7 (Lane C, ruled 2026-10-12): a payload field of an enum
+        -- constructor takes a TYPICALLY as a record field does, and cannot be
+        -- computed, so a MEANS there is an error and not an ignored clause.
+        [ MkCheckErrorWithContext (MeansOnAlternativeField con fld) None
+        | (con, fld) <- detectMeansOnAlternativeFields program
         ]
         ++
         -- The dedent hazard of R4: a section binder pushed back to column 1
@@ -285,6 +316,10 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 -- Combine mixfix registry from imports with this module's local definitions
                 -- so importing modules can use mixfix functions defined here
                 combinedMixfixRegistry = unionMixfixRegistry localMixfixRegistry env.mixfixRegistry
+                -- The checks on an @export that stay here (R-X4's assumed
+                -- rule, and a GIVEN that clashes with an ASSUME). What an
+                -- @export may take and give back is checked by
+                -- 'Export.checkExports', a pass of its own (#779).
                 exportErrs =
                   Export.validateExportInputs rprog
                   ++
@@ -332,11 +367,41 @@ doCheckProgramWithDependencies checkState checkEnv program =
                       None
                   | (root, bs@(b0 : _)) <- Discharge.ambiguousRootBinders rprog
                   ]
+                -- smucclaw/l4-ide#1069: compound operands that can reach a
+                -- read and a write of one ledger cell. Over the resolved
+                -- module, because it follows the names an operand uses.
+                siblingWarns =
+                  [ MkCheckErrorWithContext (CheckWarning (SiblingLedgerRead sr)) None
+                  | sr <- siblingReads rprog
+                  ]
+                -- smucclaw/l4-ide#1078. Read by both: a decode is either typed
+                -- (its type is concrete), refused (it mentions one of these),
+                -- or left as it was (its type is unsolved).
+                typeParams = moduleTypeParameters s'.substitution rprog
+                decodeErrs = decodesAtTypeParameters s'.substitution typeParams rprog
+                others = substErrs ++ moreErrs ++ exportErrs ++ implicitErrs ++ siblingWarns ++ decodeErrs
+                -- smucclaw/l4-ide#1075: the rules that start themselves again
+                -- ('L4.Cycles.cycleNotices'). Only on a module with no error:
+                -- the cycles of one that does not check are not worth a
+                -- warning, and its types, which the walk reads, are not
+                -- settled. 'libraryFile', not 'L4.Cycles.apiLibraryFile':
+                -- in the editor @project:/prelude.l4@ may be the author's own
+                -- file (decided by Claude 2026-11-22, pending Meng's review).
+                cycleWarns
+                  | any ((== SError) . severity) others = []
+                  | otherwise =
+                      let (ws, notes) = cycleNotices libraryFile
+                            (applyFinalSubstitution s'.substitution (case rprog of MkModule _ u _ -> u))
+                            env.entityInfo rprog
+                      in [ MkCheckErrorWithContext (CheckWarning (CycleAlarm cw)) None | cw <- ws ]
+                           ++ [ MkCheckErrorWithContext (EndsBecauseNoted n) None | n <- notes ]
             in MkCheckResult
-              { program = rprog
+              { program = zonkDecodeTargets s'.substitution typeParams rprog
               , implicitReaders =
                   Discharge.implicitReaders checkEnv.importedImplicitReaders rprog
-              , errors = suppressResolutionCascade (substErrs ++ moreErrs ++ exportErrs ++ implicitErrs)
+              , inputDefaults =
+                  Map.union (moduleInputDefaults rprog) checkEnv.visibleInputDefaults
+              , errors = others ++ cycleWarns
               , substitution = s'.substitution
               , environment = env.environment
               , entityInfo = env.entityInfo
@@ -348,61 +413,240 @@ doCheckProgramWithDependencies checkState checkEnv program =
               , sectionPaths = s'.sectionPaths
               }
 
--- | Drop diagnostics that are pure fallout from a name-resolution failure that
--- has already been reported (issue #920).
+-- | Resolve the type each JSONDECODE node decodes into, with this module's
+-- final substitution, wherever that type comes out concrete
+-- (smucclaw/l4-ide#1078).
 --
--- When 'resolveType' \/ 'resolveTerm'' cannot pick a binding, they report the
--- real error ('OutOfScopeError', 'AmbiguousTermError', 'AmbiguousTypeError')
--- and hand back an 'OutOfScope' sentinel so that checking can continue. Any
--- type built on such a sentinel is poisoned: it unifies with nothing, so every
--- 'expect' against it fails and emits a 'TypeMismatch' that tells the user
--- nothing they were not already told — classically rendered as the useless
--- "must match ... namely Verdict but is here of type Verdict".
+-- The evaluator decodes at the type on the annotation of the node that
+-- applies JSONDECODE ('L4.EvaluateLazy.Machine', the 'App' case), and a bare
+-- @JSONDECODE@ passed as a function carries its own. That annotation is
+-- written while the node is checked. In an inferred position (a CONSIDER's
+-- scrutinee, an argument to a polymorphic function, a definition with no
+-- signature) the rest of the definition has not fixed the type yet, so it
+-- holds an inference variable; nothing else applies the substitution to the
+-- module the evaluator runs, and the decoder, handed an inference variable,
+-- decoded untyped, which turns a JSON object into NOTHING inside a RIGHT.
 --
--- Why filter here, at the boundary, instead of not raising the error in
--- 'expect'? Because @addError@ is what makes a candidate of the backtracking
--- 'Check' monad a failure. Silencing 'expect' would turn failing overload
--- candidates into successes, and a set of poisoned candidates that all succeed
--- is reported as 'InternalAmbiguityError' — trading one internal-error-grade
--- message for another. Filtering the finished list leaves resolution, pruning
--- and overload selection bit-for-bit unchanged and only removes the message.
+-- Only JSONDECODE nodes are touched: every other reader of a node's type
+-- applies the substitution itself, when it reads it. A module with no
+-- JSONDECODE is returned as it is, not rebuilt ('mentionsJsonDecode').
 --
--- Two properties keep this from hiding genuine errors:
+-- The substitution is this module's own. Inference variables are numbered
+-- per module, so an importer's substitution would resolve this module's
+-- variables to unrelated types of its own, with no error.
 --
--- * We only drop a 'TypeMismatch' that a sentinel /accounts for/: one whose two
---   sides agree everywhere except at or under a sentinel
---   ('sameModuloOutOfScope'). Merely /mentioning/ a sentinel is not enough, and
---   deliberately so. @GIVEN xs IS A LIST OF Typo@ \/ @GIVETH A NUMBER@ \/
---   @h MEANS xs@ mismatches NUMBER against @LIST OF ⊥@; both heads are
---   resolved, they genuinely differ, and that error survives verbatim once
---   @Typo@ is declared — so it is news, and it stays. Likewise
---   @FUNCTION FROM ⊥ TO BOOLEAN@ against @FUNCTION FROM ⊥ TO NUMBER@: the
---   poisoned argument matches, the BOOLEAN\/NUMBER return does not, and the
---   mismatch is reported. What we drop is only the contentless kind: @⊥@
---   against anything, @LIST OF ⊥@ against @LIST OF NUMBER@.
---
--- * We only filter at all when a resolution failure is present in the same
---   list, and resolution failures are themselves never dropped. So the error
---   list can never be emptied by this function: a file that failed to check
---   still fails to check, and still says why.
-suppressResolutionCascade :: [CheckErrorWithContext] -> [CheckErrorWithContext]
-suppressResolutionCascade errs
-  | any (isResolutionFailure . (.kind)) errs = filter (not . isCascade . (.kind)) errs
-  | otherwise                                = errs
+-- A type that is not concrete keeps the annotation it had, exactly, and with
+-- it the behaviour it had. Concrete means no inference variable is left, and
+-- no type parameter: a name some @GIVEN a IS A TYPE@ in this module binds
+-- ('moduleTypeParameters'). A decode at a type parameter is refused instead
+-- ('decodesAtTypeParameters'); one at a type nothing fixes is left as it was.
+zonkDecodeTargets :: Substitution -> Set Unique -> Module Resolved -> Module Resolved
+zonkDecodeTargets subst typeParams m
+  | mentionsJsonDecode m =
+      overJsonDecodeExprs (Optics.transformOf (gplate @(Expr Resolved)) zonkNode) m
+  | otherwise = m
   where
-    isResolutionFailure :: CheckError -> Bool
-    isResolutionFailure = \ case
-      OutOfScopeError    {} -> True
-      AmbiguousTermError {} -> True
-      AmbiguousTypeError {} -> True
-      _                     -> False
+    zonkNode e = case e of
+      App ann r es
+        | getUnique r == jsonDecodeUnique
+        , Just (TypeInfo ty k) <- ann ^. annInfo
+        , let ty' = substituteInfVars subst ty
+        , concrete ty' ->
+            App (Optics.set annInfo (Just (TypeInfo ty' k)) ann) r es
+      _ -> e
+    concrete = \ case
+      Type _ -> False
+      TyApp _ n ts -> not (Set.member (getUnique n) typeParams) && all concrete ts
+      Fun _ onts t -> all (concrete . optionallyNamedTypeType) onts && concrete t
+      Forall {} -> False
+      InfVar {} -> False
 
-    isCascade :: CheckError -> Bool
-    isCascade = \ case
-      TypeMismatch _ec expected given ->
-        (mentionsOutOfScope expected || mentionsOutOfScope given)
-          && sameModuloOutOfScope expected given
-      _ -> False
+-- | Refuse each JSONDECODE applied to its text whose type to decode into,
+-- resolved with this module's final substitution, mentions a type parameter
+-- (smucclaw/l4-ide#1078, option C; decided by Claude 2026-11-21, pending Meng's
+-- review).
+--
+-- A type parameter has no value when the rules run ('matchGivens' in
+-- 'L4.EvaluateLazy.Machine' keeps only the other inputs), so the decoder has
+-- nothing to decode into. Before this check such a decode ran untyped, and
+-- gave a value of the wrong type with no error: a JSON object became NOTHING,
+-- an enumeration's name stayed a STRING. That was right only when the JSON's
+-- own type happened to be the one the rule was used at, as for a number used
+-- as a NUMBER.
+--
+-- The type parameters are 'moduleTypeParameters', the same set that keeps
+-- 'zonkDecodeTargets' from treating a type as concrete, so a decode it leaves
+-- alone because of a type parameter is refused here. One whose type is only
+-- unsolved (nothing in the module says what it is, as for a signature-less
+-- library wrapper that its importers use) is not: refusing that would refuse
+-- every importer of it.
+--
+-- A bare @JSONDECODE@, handed on as a function at a type that mentions a
+-- type parameter, is refused too, with its own message (decided by Claude
+-- 2026-11-21, pending Meng's review). It decodes at the type of whatever finally
+-- applies it ('L4.EvaluateLazy.Machine', the 'App' case): right where that is
+-- written down, as in @decode s@ under @GIVETH AN EITHER STRING Tree@, and
+-- untyped where it is a type parameter again, as inside the prelude's @map@.
+-- Nothing here can tell which of the two a use will be.
+decodesAtTypeParameters :: Substitution -> Set Unique -> Module Resolved -> [CheckErrorWithContext]
+decodesAtTypeParameters subst typeParams m =
+  [ MkCheckErrorWithContext err None
+  | mentionsJsonDecode m
+  , App ann r es <- jsonDecodeNodes m
+  , Just (TypeInfo ty _) <- [ann ^. annInfo]
+  , let ty' = substituteInfVars subst ty
+  , let target = if null es then ty' else decodedInto ty'
+  , let params = nubOrdOn getUnique (filter (\ n -> Set.member (getUnique n) typeParams) (typeHeads target))
+  , not (null params)
+  , let err
+          | null es = JsonDecodePassedAtTypeParameter r target params (givethToRewrite r params)
+          | otherwise = JsonDecodeAtTypeParameter r target params
+  ]
+  where
+    -- The @T@ of the @EITHER STRING T@ an applied JSONDECODE gives.
+    decodedInto = \ case
+      TyApp _ e [_, t] | getUnique e == eitherUnique -> t
+      t -> t
+    -- For a bare JSONDECODE refused here, the innermost definition around it
+    -- whose GIVETH mentions one of the type parameters: writing the type
+    -- there is the fix its message shows. Read only for such a JSONDECODE,
+    -- so no other module walks its definitions for it.
+    givethToRewrite r params =
+      case [ ((d, rangeOf gann, gty), dr.start)
+           | Just here <- [rangeOf r]
+           , MkDecide dann (MkTypeSig _ _ (Just (MkGivethSig gann gty))) (MkAppForm _ d _ _) _ <- everyDecide
+           , Just dr <- [rangeOf dann]
+           , inRange here.start dr
+           , any (\ n -> getUnique n `elem` map getUnique params) (typeHeads gty)
+           ] of
+        [] -> Nothing
+        found -> case List.sortOn (\ (_, st) -> (negate st.line, negate st.column)) found of
+          (innermost, _) : _ -> Just innermost
+          [] -> Nothing
+    everyDecide = Optics.toListOf (gplate @(Decide Resolved) Optics.% Optics.cosmosOf (gplate @(Decide Resolved))) m
+
+-- | Does the module use JSONDECODE anywhere? The two passes
+-- above ask this first and do nothing more when the answer is no, as it is
+-- for nearly every module, the prelude included, because they run on every
+-- module checked.
+-- The ledger service checks a module per request under a memory limit
+-- (@--ledger-max-eval-memory-mb@, 8192 MB by default) that some of
+-- @jl4-service-test@'s requests come close to, and three of them went over
+-- it while JSONDECODE's passes walked every expression of every module
+-- (smucclaw/l4-ide#1078).
+--
+-- Read from the names alone, as 'warnRenamedBuiltins' reads them. Measured
+-- 2026-11-22 with @l4 check +RTS -s@ on @jl4-core/libraries/prelude.l4@,
+-- over the 1,377 MB that check allocates without them: asking this adds
+-- about 1 MB each time. A walk over every expression added 787 MB through
+-- @Optics.cosmosOf@, and 561 MB through 'cosmosExpr' with the optic bound
+-- once at the top level. Written where it is used, the same 'cosmosExpr'
+-- walk added 41 MB in two builds and 561 MB in a third, so it cannot be
+-- relied on to be cheap: keep this question in front of it.
+mentionsJsonDecode :: Module Resolved -> Bool
+mentionsJsonDecode = Optics.anyOf (gplate @Resolved) (\ r -> getUnique r == jsonDecodeUnique)
+
+-- | Each JSONDECODE node of a module, applied or bare. Only the declarations
+-- that name JSONDECODE are walked ('overJsonDecodeExprs' says why).
+jsonDecodeNodes :: Module Resolved -> [Expr Resolved]
+jsonDecodeNodes m =
+  [ e
+  | piece <- modulePieces m
+  , any (\ r -> getUnique r == jsonDecodeUnique) (pieceNames piece)
+  , top <- either exprs exprs piece
+  , e <- Optics.toListOf cosmosExpr top
+  , isJsonDecode e
+  ]
+  where
+    exprs :: Optics.GPlate (Expr Resolved) x => x -> [Expr Resolved]
+    exprs = Optics.toListOf (gplate @(Expr Resolved))
+
+-- | A module in the pieces the passes over JSONDECODE look into one at a time:
+-- each section's GIVEN, and each declaration, sections opened up. Every
+-- expression and every binder of the module is in exactly one piece.
+modulePieces :: Module Resolved -> [Either (GivenSig Resolved) (TopDecl Resolved)]
+modulePieces (MkModule _ _ s) = section s
+  where
+    section (MkSection _ _ _ given decls) = map Left (maybeToList given) <> concatMap decl decls
+    decl = \ case
+      Section _ sub -> section sub
+      d -> [Right d]
+
+-- | Every name in a piece, read through its derived 'Foldable'.
+pieceNames :: Either (GivenSig Resolved) (TopDecl Resolved) -> [Resolved]
+pieceNames = either toList toList
+
+-- | Apply a function to every outermost expression of each declaration of a
+-- module that names JSONDECODE, sections opened up, and of each section's
+-- GIVEN that does (its TYPICALLY defaults are expressions); everything else is
+-- kept as it is.
+--
+-- Which declarations name it is asked of each one's names ('namesJsonDecode',
+-- through its derived 'Foldable'), and only those are walked by 'gplate'. A walk
+-- of the whole module costs more than the question, and how much more depends
+-- on how GHC compiles the walk: on 400 rules with one JSONDECODE, the same
+-- 'cosmosExpr' walk allocated 46 MB in one place and 408 MB in another
+-- (jl4-core-test JsonDecodeCostSpec, 2026-11-22).
+overJsonDecodeExprs :: (Expr Resolved -> Expr Resolved) -> Module Resolved -> Module Resolved
+overJsonDecodeExprs f (MkModule ann uri s) = MkModule ann uri (section s)
+  where
+    section (MkSection sann n aka given decls) =
+      MkSection sann n aka (fmap givenSig given) (map decl decls)
+    givenSig g
+      | namesJsonDecode g = Optics.over (gplate @(Expr Resolved)) f g
+      | otherwise = g
+    decl = \ case
+      Section dann sub -> Section dann (section sub)
+      d | namesJsonDecode d -> Optics.over (gplate @(Expr Resolved)) f d
+        | otherwise -> d
+
+-- | Does this name JSONDECODE anywhere, read from its names alone?
+namesJsonDecode :: Foldable t => t Resolved -> Bool
+namesJsonDecode = any (\ r -> getUnique r == jsonDecodeUnique)
+
+isJsonDecode :: Expr Resolved -> Bool
+isJsonDecode = \ case
+  App _ r _ -> getUnique r == jsonDecodeUnique
+  _ -> False
+
+-- | Every type parameter of a module: each name a @GIVEN a IS A TYPE@ binds
+-- ('isQuantifier'), wherever it is, in a top-level or local definition, a
+-- lambda or a section's GIVEN. Found from the binders themselves, not from the
+-- absence of a declaration, because a type declared under a @§@ can be absent
+-- from a table too.
+--
+-- All of the module's, not only those in scope at a node: a definition with
+-- no signature can be given a type parameter of the definition that uses it,
+-- as @DECIDE d IS JSONDECODE …@ is by a CONSIDER on @d@ under
+-- @GIVETH AN EITHER STRING a@ in another definition (measured 2026-11-21).
+--
+-- Only those that the type of one of its JSONDECODEs mentions are collected,
+-- because they are all that the two passes ask about. Such a name is made in
+-- this module, so a name made elsewhere (a builtin or an import) is not one,
+-- and only the parts of the module that name one of the others are walked
+-- ('modulePieces'). On 400 rules with one JSONDECODE, at a type made of
+-- builtins, walking every binder of the module allocated 84 MB, 3.6% of
+-- checking it (jl4-core-test JsonDecodeCostSpec, 2026-11-22).
+moduleTypeParameters :: Substitution -> Module Resolved -> Set Unique
+moduleTypeParameters subst m@(MkModule _ uri _) = Set.fromList
+  [ getUnique n
+  | not (Set.null candidates)
+  , piece <- modulePieces m
+  , any (\ r -> Set.member (getUnique r) candidates) (pieceNames piece)
+  , otn <- either binders binders piece
+  , Left n <- [isQuantifier otn]
+  , Set.member (getUnique n) candidates
+  ]
+  where
+    candidates = Set.fromList
+      [ getUnique h
+      | App ann _ _ <- jsonDecodeNodes m
+      , Just (TypeInfo ty _) <- [ann ^. annInfo]
+      , h <- typeHeads (substituteInfVars subst ty)
+      , (getUnique h).moduleUri == uri
+      ]
+    binders :: Optics.GPlate (OptionallyTypedName Resolved) x => x -> [OptionallyTypedName Resolved]
+    binders = toListOf (gplate @(OptionallyTypedName Resolved) Optics.% Optics.cosmosOf (gplate @(OptionallyTypedName Resolved)))
 
 -- | Returns: (resolved module, top-level CheckInfo, mixfix registry from this module)
 checkProgram :: Module Name -> Check (Module Resolved, [CheckInfo], MixfixRegistry)
@@ -419,8 +663,10 @@ checkProgram written = do
     module' <- separateOverloads written
     warnClauseArityChange module'
     rdecides <- scanFunSigModule module'
-    withDecides rdecides do
-      (rprog, topEnv) <- inferProgram module'
+    paths <- use #sectionPaths
+    withDecides paths rdecides do
+      (rprog, topEnv) <- withCheckedFieldDefaults module' (inferProgram module')
+      warnRenamedBuiltins rprog
       -- Build the mixfix registry from THIS module's function signatures
       -- so it can be propagated to importing modules
       let localMixfixRegistry = buildMixfixRegistry rdecides
@@ -455,6 +701,29 @@ warnClauseArityChange (MkModule _ _ sec) = goSection sec
       for_ decls \ case
         Section _ sub -> goSection sub
         _ -> pure ()
+
+-- | One 'RenamedBuiltin' warning for each place a renamed built-in is written
+-- with its old spelling (Note [Renamed built-ins] in
+-- "L4.TypeCheck.Environment").
+--
+-- It runs once, over the checked module, rather than where a name is
+-- resolved: overload resolution may check an expression more than once and
+-- keep only one attempt's diagnostics, which would repeat or drop a warning
+-- raised there. A place is counted once even if the tree holds two copies of
+-- its reference, because the warnings are keyed by the range written.
+warnRenamedBuiltins :: Module Resolved -> Check ()
+warnRenamedBuiltins rprog =
+  for_ (Map.toList sites) \ (r, (old, new)) -> addWarning (RenamedBuiltin r old new)
+  where
+    sites =
+      Map.fromList
+        [ (r, (old, nameToText new))
+        | Ref written u _ <- toListOf (gplate @Resolved) rprog
+        , (u', old, new) <- renamedBuiltins
+        , u == u'
+        , rawName written == NormalName old
+        , Just r <- [rangeOf written]
+        ]
 
 -- | Turn each run of clauses that the parser grouped only because their bare
 -- names differ ('L4.Parser.decidePatternMatch') back into the separate
@@ -536,14 +805,76 @@ separateOverloads (MkModule mann uri sec) = MkModule mann uri <$> goSection sec
     -- head, with any @\@nlg@ above it, and its @AKA@ come with the clause.
     clauseAnno cl b = maybe id setDesc (pickDesc cl.clauseDescs) (rangedAnno (clauseSpan cl b))
 
-withDecides :: [FunTypeSig] -> Check a -> Check a
-withDecides rdecides =
+-- | @paths@ is the 'SectionPaths' the rules' defaults are named with
+-- ('functionInputDefaults'): the module's own for its top-level rules, and
+-- none for the rules of a @WHERE@ or @LET@.
+withDecides :: SectionPaths -> [FunTypeSig] -> Check a -> Check a
+withDecides paths rdecides =
   extendKnownGlobalMany topDecides . local \s -> s
     { functionTypeSigs = Map.fromList $ mapMaybe (\d -> (,d) <$> rangeOf d.anno) rdecides
     , mixfixRegistry = unionMixfixRegistry (buildMixfixRegistry rdecides) s.mixfixRegistry
+    , visibleInputDefaults = Map.union (functionInputDefaults paths rdecides) s.visibleInputDefaults
     }
   where
     topDecides = fmap (.name) rdecides
+
+-- | A rule's or record's own name behind the headings it is declared under, as
+-- the owner of a default is named in the evaluator's @presumed@ report:
+-- @Pricing.scaled@ for a @scaled@ in @§ Pricing@, and @A.B.scaled@ two sections
+-- down. It is the spelling an ambiguity error gives the same declaration
+-- ('sectionQualifiedWith'), so two declarations of one name under different
+-- headings are told apart. Declared outside any heading, or already
+-- qualified, the name is left as it is (card O6 of the overnight bench).
+qualifiedOwner :: [Text] -> Name -> Name
+qualifiedOwner heads n = case (rawName n, nonEmpty heads) of
+  (NormalName t, Just qual) -> MkName (getAnno n) (QualifiedName qual t)
+  _                         -> n
+
+-- | The headings a declaration was registered under, innermost last, by its
+-- 'Unique'. The same text 'sectionQualifiedWith' reads.
+headingsOf :: SectionPaths -> Resolved -> [Text]
+headingsOf paths r = NE.head <$> Map.findWithDefault [] (getUnique r) paths
+
+-- | The heading a section is pushed onto the 'sectionStack' under
+-- ('withSectionStack'): its own name, not its @AKA@ aliases.
+headingText :: Name -> Text
+headingText = rawNameToText . rawName
+
+-- | The @TYPICALLY@ defaults of the rule inputs these signatures declare, for
+-- the named applications that leave one out (W4). The default is the checked
+-- one the signature already carries: 'checkTypicallyOpt' ran on it when the
+-- signature was scanned, so it is a literal or a nullary constructor of the
+-- declared type, and one rule's default cannot depend on another's.
+--
+-- Keyed by every name the rule is known by, because they share one 'Unique'
+-- ('withQualified', the mixfix canonical alias).
+--
+-- Each default carries its rule's name behind the headings the rule is
+-- declared under, read from @paths@ ('qualifiedOwner').
+functionInputDefaults :: SectionPaths -> [FunTypeSig] -> InputDefaults
+functionInputDefaults paths sigs = Map.fromList
+  [ (getUnique r, defaults)
+  | sig <- sigs
+  , let MkTypeSig _ (MkGivenSig _ otns) _ = sig.rtysig
+        MkAppForm _ ownerRef _ _ = sig.rappForm
+        defaults = Map.fromList
+          [ (getUnique n, MkInputDefault { owner = qualifiedOwner (headingsOf paths ownerRef) (getOriginal ownerRef), binder = getOriginal n, declaredAt = rangeOf d, value = d })
+          | MkOptionallyTypedName _ n _ (Just d) <- otns
+          ]
+  , not (Map.null defaults)
+  , not (isAssumed sig)
+  , r <- sig.name.names
+  ]
+ where
+  -- A written ASSUME is not a rule with a body: its inputs' TYPICALLY stays
+  -- metadata until W6 (deferred, TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4), and
+  -- 'moduleInputDefaults', which carries a module's defaults to its importers,
+  -- reads Decides only. Reading them here made the same named site check in
+  -- the file that declares the ASSUME and fail across an IMPORT of it (review
+  -- silent M3, 2026-10-03). Both now leave it as it was before W4.
+  isAssumed sig = case sig.anno ^. annInfo of
+    Just (TypeInfo _ (Just Assumed)) -> True
+    _                                -> False
 
 withExtraMixfix :: MixfixRegistry -> Check a -> Check a
 withExtraMixfix mixfixAdds =
@@ -552,8 +883,15 @@ withExtraMixfix mixfixAdds =
     -- positional match: 'mixfixRegistry' is a duplicated field name, so a
     -- record update here would be ambiguous under DuplicateRecordFields
     updateMixfix :: MixfixRegistry -> CheckEnv -> CheckEnv
-    updateMixfix adds (MkCheckEnv a b c d e f g reg cf sb sd ir ne eo jl os h i lb apos) =
-      MkCheckEnv a b c d e f g (unionMixfixRegistry adds reg) cf sb sd ir ne eo jl os h i lb apos
+    updateMixfix adds (MkCheckEnv a b c d e f g reg cf sb sd idf ir ne eo jl dt ig os h i lb apos uo) =
+      MkCheckEnv a b c d e f g (unionMixfixRegistry adds reg) cf sb sd idf ir ne eo jl dt ig os h i lb apos uo
+
+-- | Make the input defaults of a @WHERE@ or @LET@'s own rules visible to the
+-- expression the bindings scope over, which is checked after the bindings'
+-- own scope has closed ('withDecides' only holds for the bindings themselves).
+withExtraInputDefaults :: InputDefaults -> Check a -> Check a
+withExtraInputDefaults adds =
+  local \ s -> s { visibleInputDefaults = Map.union adds s.visibleInputDefaults }
 
 dedupCheckInfos :: [CheckInfo] -> [CheckInfo]
 dedupCheckInfos = go Set.empty []
@@ -679,7 +1017,7 @@ applyFinalSubstitution subst moduleUri t =
 -- forking consumers are all pruned: the scan phases prune per declaration
 -- ('scanTyDeclDeclare', 'inferTyDeclDeclare', 'scanFunSigDecide'),
 -- 'inferTopDecl' prunes Declare/Decide/Assume/Timezone, and 'inferDirective'
--- prunes LazyEval/LazyEvalTrace/Check/Contract/Assert; Import/Section name
+-- prunes LazyEval/LazyEvalTrace/Check/Contract/Assert/AssertRefused; Import/Section name
 -- handling is deterministic ('def'/'ref'). The other two callers of this
 -- function only run 'applySubst', which never forks.
 --
@@ -796,13 +1134,126 @@ checkRegulativeBinOp ec opname op ctx ann e1 e2 t = do
   expect ec t contractT
   fst <$> regulativeBinOpAt contractT opname op ctx ann e1 e2
 
--- Phase 4.
+-- Phase 4. The fields' @TYPICALLY@ defaults were checked, with the rest of the
+-- module's, before the first body ('withCheckedFieldDefaults').
 inferDeclare :: Declare Name -> Check (Declare Resolved, [CheckInfo])
-inferDeclare (MkDeclare ann _tysig appForm t) =
+inferDeclare (MkDeclare ann _tysig appForm _t) =
   errorContext (WhileCheckingDeclare (getName appForm)) do
     d <- lookupDeclareCheckedByAnno ann
-    payload <- checkFieldDefaults t d.payload
-    pure (payload, d.publicNames)
+    pure (d.payload, d.publicNames)
+
+-- | Check the @TYPICALLY@ default of every record field in the module, once,
+-- before any body is checked, and keep the results where a construction can
+-- read them (W5).
+--
+-- A construction that leaves a defaulted field out takes the field's checked
+-- default ('supplyAppNamed'), so the default has to be there when a body BEFORE
+-- the @DECLARE@ in the file is checked, which in-order checking at the
+-- declaration would not give. That is the same reason a field's default is
+-- checked in phase 4 and not phase 1 ('checkFieldDefaults'): here every
+-- constructor is in scope.
+--
+-- Errors are reported here, under the record's own context, exactly as
+-- 'inferDeclare' did; 'inferDeclare' now only reads the result.
+withCheckedFieldDefaults :: Module Name -> Check a -> Check a
+withCheckedFieldDefaults m act = do
+  checked <- for (declaresOf m) \ (heads, MkDeclare ann _ appForm t) -> do
+    dc <- lookupDeclareCheckedByAnno ann
+    payload <-
+      prune $ errorContext (WhileCheckingDeclare (getName appForm)) $
+        checkFieldDefaults t dc.payload
+    pure (heads, ann, MkDeclChecked payload dc.publicNames)
+  local
+    (\ s -> s
+      { declareDeclarations =
+          Map.union
+            (Map.fromList [ (r, dc) | (_, ann, dc) <- checked, Just r <- [rangeOf ann] ])
+            s.declareDeclarations
+      , visibleInputDefaults =
+          Map.union (foldMap (\ (heads, _, dc) -> recordInputDefaults heads dc.payload) checked) s.visibleInputDefaults
+      })
+    act
+ where
+  -- Each record with the headings it is declared under. A record constructor
+  -- is deliberately not recorded in 'sectionPaths' ('addQualifiedAliases'), so
+  -- the headings are carried down the sections here.
+  declaresOf (MkModule _ _ sect) = fromSection [] sect
+  fromSection heads (MkSection _ mname _ _ decls) =
+    concatMap (fromDecl (heads <> foldMap (pure . headingText) mname)) decls
+  fromDecl heads = \ case
+    Declare _ d -> [(heads, d)]
+    Section _ s -> fromSection heads s
+    _           -> []
+
+-- | The @TYPICALLY@ defaults a checked module declares, for the modules that
+-- import it ('CheckResult.inputDefaults'): those of its rules' inputs, found on
+-- each rule's own signature, and those of its records' fields.
+--
+-- The recorded type of each default is dropped. It was inferred in THIS
+-- module's substitution, and an importer would otherwise be handed inference
+-- variables it has no substitution for (see 'unionImportedCheckEnv', which
+-- takes only zonked input). Nothing reads a default's type: it is the declared
+-- type of the input, and the application that takes it is checked against that.
+moduleInputDefaults :: Module Resolved -> InputDefaults
+moduleInputDefaults (MkModule _ _ sect) = Map.map (Map.map untyped) (fromSection [] sect)
+ where
+  -- The headings are carried down the sections, as in 'withCheckedFieldDefaults'.
+  fromSection heads (MkSection _ mname _ _ decls) =
+    Map.unions (map (fromDecl (heads <> foldMap (pure . headingText . getOriginal) mname)) decls)
+  fromDecl heads = \ case
+    Decide _ (MkDecide _ (MkTypeSig _ (MkGivenSig _ otns) _) (MkAppForm _ n _ _) _)
+      | not (Map.null ds) -> Map.singleton (getUnique n) ds
+      where
+        ds = Map.fromList
+          [ (getUnique bn, MkInputDefault { owner = qualifiedOwner heads (getOriginal n), binder = getOriginal bn, declaredAt = rangeOf d, value = d })
+          | MkOptionallyTypedName _ bn _ (Just d) <- otns
+          ]
+    Declare _ d -> recordInputDefaults heads d
+    Section _ s -> fromSection heads s
+    _           -> Map.empty
+  untyped d =
+    MkInputDefault
+      { owner = d.owner
+      , binder = d.binder
+      , declaredAt = d.declaredAt
+      , value = d.value & annoOf %~ \ a -> a { extra = a.extra { resolvedInfo = Nothing } }
+      }
+
+-- | The defaults of a record's fields, and of the payload fields of an enum
+-- constructor that carries data, keyed by the constructor.
+--
+-- The payload of an enum constructor takes a @TYPICALLY@ exactly as a record
+-- field does, so a construction that leaves one out takes its default (Lane C
+-- L7, ruled 2026-10-12, option B: our treatment of plain records, the products,
+-- carries across to the records inside enums, the sums of products). Until then
+-- only a record was offered and omitting a payload field stayed an error.
+--
+-- Every record constructor has an entry, and so has every enum constructor that
+-- carries data, EMPTY when no field declares a default. That is how @T WITHAL@
+-- ('inferWithal') tells a constructor with fields from a nullary one and from a
+-- rule with no defaulted input; 'supplyAppNamed' reads a missing entry and an
+-- empty one the same way. A nullary constructor has no entry: it has no fields
+-- to take defaults for.
+recordInputDefaults :: [Text] -> Declare Resolved -> InputDefaults
+recordInputDefaults heads = \ case
+  MkDeclare _ _ _ (RecordDecl _ (Just con) tns) ->
+    Map.singleton (getUnique con) ds
+    where
+      ds = Map.fromList
+        [ (getUnique fn, MkInputDefault { owner = qualifiedOwner heads (getOriginal con), binder = getOriginal fn, declaredAt = rangeOf d, value = d })
+        | MkTypedName _ fn _ (Just d) _ <- tns
+        ]
+  MkDeclare _ _ _ (EnumDecl _ cds) ->
+    Map.fromList
+      [ (getUnique con, ds)
+      | MkConDecl _ con tns <- cds
+      , not (null tns)
+      , let ds = Map.fromList
+              [ (getUnique fn, MkInputDefault { owner = qualifiedOwner heads (getOriginal con), binder = getOriginal fn, declaredAt = rangeOf d, value = d })
+              | MkTypedName _ fn _ (Just d) _ <- tns
+              ]
+      ]
+  _ -> Map.empty
 
 -- | Check each field's @TYPICALLY@ default, now that every constructor is in
 -- scope.
@@ -826,7 +1277,7 @@ checkFieldDefaults t (MkDeclare dann dsig daf rt) =
  where
   conFields (MkConDecl _ _ tns) (MkConDecl cann cn rtns) = MkConDecl cann cn <$> fields tns rtns
   fields = zipWithM \ (MkTypedName _ n _ mTypically _) (MkTypedName fann fn fty _ fmeans) -> do
-    rTypically <- checkTypically n fty mTypically
+    rTypically <- checkTypicallyIn True n fty mTypically
     pure (MkTypedName fann fn fty rTypically fmeans)
 
 -- | Where an 'Assume' node came from. Only an author-written @ASSUME@ is the
@@ -867,7 +1318,7 @@ inferAssume origin (MkAssume ann _tysig appForm (Just (Type _tann)) _mTypically)
     d <- lookupAssumeCheckedByAnno ann
     let MkAssume _ _ rappForm _ _ = d.payload
     warnDeprecatedAssume origin ann (getName appForm) AssumeTypeRole
-      (Just ("DECLARE " <> prettyLayout rappForm)) []
+      (Just ("DECLARE " <> prettyLayout rappForm)) [] Nothing
     pure (d.payload, d.publicNames)
 inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
   -- declaration of a term
@@ -899,9 +1350,12 @@ inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
           -- the suggested line: a section @GIVEN@ carries one the same way.
           let declaredType = fromMaybe dHead.resultType rmt
               role = assumeRoleOf dHead declaredType
+          let replacementLine = assumeReplacementLine dHead declaredType rTypically role
+          carried <- assumeCarriedDefault replacementLine rTypically
           warnDeprecatedAssume origin ann headName role
-            (assumeReplacementLine dHead declaredType rTypically role)
+            replacementLine
             (assumeAliases dHead.rappForm)
+            carried
 
           -- See Note [Adding type information to all binders]
           assume <-
@@ -915,9 +1369,9 @@ inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
 
 -- | The deprecation warning for an author-written @ASSUME@ ('DeprecatedAssume');
 -- nothing for the checker's own section-@GIVEN@ elaborations.
-warnDeprecatedAssume :: AssumeOrigin -> Anno -> Name -> AssumeRole -> Maybe Text -> [Name] -> Check ()
-warnDeprecatedAssume SectionGivenElaboration _ _ _ _ _ = pure ()
-warnDeprecatedAssume origin ann n role mReplacement aliases =
+warnDeprecatedAssume :: AssumeOrigin -> Anno -> Name -> AssumeRole -> Maybe Text -> [Name] -> Maybe Text -> Check ()
+warnDeprecatedAssume SectionGivenElaboration _ _ _ _ _ _ = pure ()
+warnDeprecatedAssume origin ann n role mReplacement aliases carried =
   addWarning $ DeprecatedAssume MkDeprecatedAssumeInfo
     { name = n
     , role
@@ -927,6 +1381,7 @@ warnDeprecatedAssume origin ann n role mReplacement aliases =
     , replacement = mReplacement
     , aliases
     , annotated = isJust ann.extra.desc || isJust (view annRef ann)
+    , carriesDefault = carried
     }
 
 -- | R3: the deprecation warning for an @EXACTLY@ written in a regulative
@@ -1020,7 +1475,8 @@ termInputTypesOf dHead = [ ty | MkCheckInfo _ (KnownTerm ty _) <- dHead.argument
 -- the parser and is the spelling every page teaches; a @FOR ALL@ type takes
 -- none, because @IS A FOR ALL …@ does not parse); a head with inputs
 -- (@ASSUME f x IS A BOOLEAN@ under @GIVEN x IS A BOOLEAN@) becomes a @GIVEN@ of
--- the corresponding function type; a @TYPICALLY@ default is carried across.
+-- the corresponding function type; a @TYPICALLY@ default is carried across,
+-- except by a head with inputs (see @typically@ below).
 -- The type is replaced by a @<type>@ hole when it cannot be written down at
 -- the destination: it mentions one of the declaration's own type variables
 -- (a section @GIVEN@ has no @GIVEN a IS A TYPE@ of its own), it still holds
@@ -1049,7 +1505,14 @@ assumeReplacementLine dHead declaredType mTypically = \ case
     spellType t = case t of
       Forall {} -> prettyLayout t
       _         -> "A " <> prettyLayout t
-    typically = maybe "" (\ e -> " TYPICALLY " <> prettyLayout e) mTypically
+    -- A head with inputs becomes a @GIVEN@ of function type, and its default is
+    -- for the result, which that @GIVEN@ cannot take: @GIVEN f IS A FUNCTION
+    -- FROM NUMBER TO NUMBER TYPICALLY 5@ is a type mismatch. So the line leaves
+    -- it off; a run never takes an @ASSUME@'s default as the fact's value, so nothing
+    -- the file does is lost.
+    typically
+      | null (termInputTypesOf dHead) = maybe "" (\ e -> " TYPICALLY " <> prettyLayout e) mTypically
+      | otherwise = ""
     fullType = case termInputTypesOf dHead of
       [] -> declaredType
       tys -> Fun emptyAnno [ MkOptionallyNamedType emptyAnno Nothing ty | ty <- tys ] declaredType
@@ -1060,6 +1523,43 @@ assumeReplacementLine dHead declaredType mTypically = \ case
       Fun _ opts t'  -> any (\ (MkOptionallyNamedType _ _ ty) -> mentionsOwnTypeVariable ty) opts || mentionsOwnTypeVariable t'
       Forall _ _ t'  -> mentionsOwnTypeVariable t'
       InfVar {}      -> False
+
+-- | The @TYPICALLY@ default, as printed, that the suggested line of a
+-- @DeprecatedAssume@ carries across, if it does. The line carries it exactly
+-- when it ends with it ('assumeReplacementLine' leaves it off when the type is a
+-- hole), so that is what this reads, and the advice never claims a default the
+-- line it shows does not have. Only a literal is reported: any other default is
+-- an error already.
+assumeCarriedDefault :: Maybe Text -> Maybe (Expr Resolved) -> Check (Maybe Text)
+assumeCarriedDefault (Just line) (Just e)
+  | (" TYPICALLY " <> d) `Text.isSuffixOf` line = do
+      -- A default that is no literal is already an error of its own, and the
+      -- line prints it without the brackets it needs; say nothing about it.
+      literal <- isTypicallyLiteral e
+      pure (if literal then Just d else Nothing)
+  where d = prettyLayout e
+assumeCarriedDefault _ _ = pure Nothing
+
+-- | The literal time stamp one of a @#TRACE@'s events carries, when it is not
+-- a whole number: the @AT@ of @PARTY p DOES a AT t@, or the argument of
+-- @WAITUNTIL t@. A percentage of a literal counts as the literal it stands
+-- for, as the evaluator reads it (@50%@ is a half). Anything that is not a
+-- literal is left alone: it has no value to read until it is evaluated.
+--
+-- The trace's own start is not looked at: @l4 explore@ reads it as its clock
+-- and says itself what that leaves untried, whereas it reads no event stamp.
+fractionalTraceStamp :: Expr Resolved -> Maybe (Rational, Maybe SrcRange)
+fractionalTraceStamp = \ case
+  Event _ (MkEvent _ _ _ at _) -> fractionalTraceStamp at
+  App _ f [at] | getUnique f == waitUntilUnique -> fractionalTraceStamp at
+  e | Just r <- literalStamp e, denominator r /= 1 -> Just (r, rangeOf e)
+  _ -> Nothing
+ where
+  literalStamp :: Expr Resolved -> Maybe Rational
+  literalStamp = \ case
+    Lit _ (NumericLit _ r) -> Just r
+    Percent _ e            -> (/ 100) <$> literalStamp e
+    _                      -> Nothing
 
 inferDirective :: Directive Name -> Check (Directive Resolved)
 inferDirective (LazyEval ann e) = errorContext (WhileCheckingExpression e) do
@@ -1078,8 +1578,42 @@ inferDirective (Contract ann e t evs) = errorContext (WhileCheckingExpression e)
   let contractT = contract partyT actionT
       eventT = event partyT actionT
   re <- prune $ checkExpr ExpectRegulativeContractContext e contractT
-  rt <- prune $ checkExpr ExpectRegulativeTimestampContext t number
-  revs <- traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
+  -- A trace is DATED when its start is a DATE (Time Units card U4, accepted
+  -- by Meng 2026-12-02, condition 1). A start that checks as a NUMBER is a
+  -- number trace, exactly as before, even if it would also check as a DATE.
+  -- A start that checks as neither is broken. Its trace is read as dated
+  -- when it has events and every one of them checks as dated, so that the
+  -- one error is the start's own; otherwise it is checked as a NUMBER, so its
+  -- error is the one it always was. (Review of U4: a typo inside a DATE
+  -- start was also reported once for each stamp, as a NUMBER expected, and
+  -- named NUMBER for the start; decided by Claude 2026-12-03, pending Meng's
+  -- review.)
+  startIsNumber <- speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t number))
+  startIsDate <- if startIsNumber
+    then pure False
+    else speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t date))
+  dated <- if
+    | startIsNumber -> pure False
+    | startIsDate   -> pure True
+    | null evs      -> pure False
+    | otherwise     -> speculate $ local (\ env -> env {datedTraceList = True}) $
+        True <$ traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
+  rt <- if dated
+    -- the start's own node records that the trace is dated: the evaluator,
+    -- `l4 lts` and `l4 explore` read it there ('L4.Instant.isDatedStart')
+    then setAnnResolvedType date Nothing =<< prune (checkExpr ExpectRegulativeTimestampContext t date)
+    else prune $ checkExpr ExpectRegulativeTimestampContext t number
+  -- On a dated trace each event written here, and each WAITUNTIL, is stamped
+  -- with a DATE ('datedTraceList'); an event value built elsewhere keeps its
+  -- NUMBER stamp and is not checked against the start: that hole stays open
+  -- until EVENT is re-typed (T1).
+  revs <- local (\ env -> env {datedTraceList = dated}) $
+    traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
+  -- a stamp that is not a whole number is used as written; what is worth
+  -- saying is what @l4 explore@ does not do with it. The start, @rt@, is
+  -- left out on purpose: the explorer reads it (see 'fractionalTraceStamp')
+  for_ (mapMaybe fractionalTraceStamp revs) \ (stamp, range) ->
+    addError (FractionalTraceStamp stamp range)
   pure (Contract ann re rt revs)
 inferDirective (AssertRefused ann e mmsg) = errorContext (WhileCheckingExpression e) do
   -- NOT checked against BOOLEAN: the asserted expression is expected to refuse,
@@ -1193,9 +1727,11 @@ resolveSectionGiven rdecls (MkGivenSig gann otns) =
 -- names it, which need not be the one this local was written under.
 inferLocalDecl :: LocalDecl Name -> Check (LocalDecl Resolved, [CheckInfo])
 inferLocalDecl (LocalDecide ann decide) = asValue do
+  checkEndsBecauseOnDecide decide
   (rdecide, extends) <- softprune $ inferDecide decide
   pure (LocalDecide ann rdecide, extends)
-inferLocalDecl (LocalAssume ann assume) = asValue do
+inferLocalDecl (LocalAssume ann assume@(MkAssume _ _ (MkAppForm _ an _ _) _ _)) = asValue do
+  rejectEndsBecause "an assumption" (Just (rawNameToText (rawName an))) ann
   (rassume, extends) <- softprune $ inferAssume WrittenLocalAssume assume
   pure (LocalAssume ann rassume, extends)
 
@@ -1226,31 +1762,38 @@ ownSlots = local \ env -> env { inOwnSlots = True }
 inferTopDecl :: AssumeOrigin -> TopDecl Name -> Check (TopDecl Resolved, [CheckInfo])
 inferTopDecl _ (Declare ann declare@(MkDeclare _ _ (MkAppForm _ dn _ _) _)) = do
   rejectNonassertable "a declaration" (Just (rawNameToText (rawName dn))) ann
+  rejectEndsBecause "a declaration" (Just (rawNameToText (rawName dn))) ann
   (rdeclare, extends) <- prune $ inferDeclare declare
   pure (Declare ann rdeclare, extends)
 inferTopDecl _ (Decide ann decide) = do
   rejectNonassertableOnInput decide
+  checkEndsBecauseOnDecide decide
   refuseExportedClausesWithoutGiven decide
   (rdecide, extends) <- prune $ inferDecide decide
   pure (Decide ann rdecide, extends)
 inferTopDecl origin (Assume ann assume@(MkAssume _ _ (MkAppForm _ an _ _) _ _)) = do
   rejectNonassertable "an input" (Just (rawNameToText (rawName an))) ann
+  rejectEndsBecause "an assumption" (Just (rawNameToText (rawName an))) ann
   (rassume, extends) <- prune $ inferAssume origin assume
   pure (Assume ann rassume, extends)
 inferTopDecl _ (Directive ann directive) = do
   rejectNonassertable "a directive" Nothing ann
+  rejectEndsBecause "a directive" Nothing ann
   rdirective <- inferDirective directive
   pure (Directive ann rdirective, [])
 inferTopDecl _ (Import ann import_) = do
   rejectNonassertable "an import" Nothing ann
+  rejectEndsBecause "an import" Nothing ann
   rimport_ <- inferImport import_
   pure (Import ann rimport_, [])
 inferTopDecl _ (Section ann sec) = do
   rejectNonassertable "a section heading or its inputs" Nothing (getAnno sec)
+  rejectEndsBecause "a section heading or its inputs" Nothing (getAnno sec)
   (sec', extends) <- inferSection sec
   pure (Section ann sec', extends)
 inferTopDecl _ (Timezone ann tzExpr) = errorContext (WhileCheckingExpression tzExpr) do
   rejectNonassertable "a timezone" Nothing ann
+  rejectEndsBecause "a timezone" Nothing ann
   -- Both the 'errorContext' and the 'prune' are load-bearing (mirrors LazyEval):
   -- 'prune' collapses ambiguous candidates into an 'AmbiguousTermError' diagnostic
   -- (instead of crashing in 'runCheckUnique'), and the context supplies the
@@ -1286,6 +1829,39 @@ rejectNonassertableOnInput decide@(MkDecide _ (MkTypeSig _ (MkGivenSig _ inputs)
           ([], lastInput : _) -> Just (inputName lastInput)
           ([], []) -> Nothing
     addError (NonassertableOnNonDefinition "an input" mname (rangeOf na))
+
+-- | @\@ends-because@ vouches for a definition; on anything else, above it or
+-- among its lines, it is an error named for what it sits on, at the
+-- annotation's own range ('L4.Parser.ResolveAnnotation' gives every mark on
+-- such a construct to it). Unlike @\@nonassertable@ it is also refused for an
+-- assumption written in a WHERE or LET.
+rejectEndsBecause :: Text -> Maybe Text -> Anno -> Check ()
+rejectEndsBecause what mname ann =
+  for_ (ann ^. annEndsBecause) \ eb ->
+    addError (EndsBecauseOnNonDefinition what mname (rangeOf eb))
+
+-- | What is wrong with the @\@ends-because@ marks of a definition, top-level
+-- or local: one on one of its GIVEN lines is an error each, naming the input
+-- on the mark's line, or the next one when the mark has a line of its own
+-- among them; and a mark above it with no reason is an error. Neither stops
+-- the definition being checked.
+checkEndsBecauseOnDecide :: Decide Name -> Check ()
+checkEndsBecauseOnDecide decide@(MkDecide _ (MkTypeSig _ (MkGivenSig _ inputs) _) appForm _) = do
+  for_ (getAnno decide ^. annEndsBecauseOnInputs) \ eb -> do
+    let lineOf :: Maybe SrcRange -> Maybe Int
+        lineOf = fmap (\ r -> r.start.line)
+        markLine = lineOf (rangeOf eb)
+        inputName (MkOptionallyTypedName _ n _ _) = rawNameToText (rawName n)
+        atOrAfter :: OptionallyTypedName Name -> Bool
+        atOrAfter (MkOptionallyTypedName _ n _ _) = lineOf (rangeOf n) >= markLine
+        mname = case (filter atOrAfter inputs, reverse inputs) of
+          (next : _, _) -> Just (inputName next)
+          ([], lastInput : _) -> Just (inputName lastInput)
+          ([], []) -> Nothing
+    addError (EndsBecauseOnNonDefinition "an input" mname (rangeOf eb))
+  for_ (getAnno decide ^. annEndsBecause) \ eb ->
+    when (Text.null (Text.strip (getEndsBecauseReason eb))) $
+      addError (EndsBecauseNeedsReason (Just (rawNameToText (rawName (getName appForm)))) (rangeOf eb))
 
 -- TODO: Somewhere near the top we should do dependency analysis. Note that
 -- there is a potential problem. If we use type-directed name resolution but
@@ -2302,14 +2878,35 @@ typedNameOptionallyNamedType :: TypedName n -> OptionallyNamedType n
 typedNameOptionallyNamedType (MkTypedName _ n t _ _) = MkOptionallyNamedType emptyAnno (Just n) t
 
 -- | Type-check a TYPICALLY default value against the declared type of its binder.
--- TYPICALLY is metadata only: we resolve and type-check the stored default,
--- but nothing consumes it at runtime.
+--
+-- The checked default is kept where a site that leaves the binder out reads it
+-- ('functionInputDefaults', 'recordInputDefaults') and where discharge and the
+-- JSON decoders do (TYPICALLY-ONE-BEHAVIOUR-SPEC.md).
+--
+-- A default naming something that is not in scope is reported once, as that,
+-- where every name of the module is in scope ('checkTypicallyIn', for a record's
+-- fields): 'OutOfScope' is no literal, and saying so as well was a second,
+-- misleading error about a name the first one had already explained (p10 of the
+-- spec). A rule's input is checked when its signature is scanned, before the
+-- definitions after it are in scope, so there a name that does not resolve may
+-- be a definition of this very file, and the default gets "must be a literal"
+-- (HAIRCUT, 2026-10-12) with its hint as well.
 checkTypically :: Name -> Type' Resolved -> Maybe (Expr Name) -> Check (Maybe (Expr Resolved))
-checkTypically n ty = traverse $ \ e -> do
+checkTypically = checkTypicallyIn False
+
+-- | 'checkTypically', told whether every name of the module is in scope where
+-- the default is checked: only then is a name that does not resolve known to be
+-- defined nowhere, and reported as that alone.
+checkTypicallyIn :: Bool -> Name -> Type' Resolved -> Maybe (Expr Name) -> Check (Maybe (Expr Resolved))
+checkTypicallyIn scopeIsComplete n ty = traverse $ \ e -> do
   re <- checkExprExact (ExpectTypicallyValueContext n) e ty
   literal <- isTypicallyLiteral re
-  unless literal $ addError (TypicallyValueNotALiteral n)
+  unless (literal || (scopeIsComplete && unresolved re)) $ addError (TypicallyValueNotALiteral n)
   pure re
+ where
+  unresolved = \ case
+    App _ OutOfScope {} _ -> True
+    _                     -> False
 
 -- | TYPICALLY values must be literals (compile-time constants): number or
 -- string literals, or nullary constructors (TRUE, FALSE, NOTHING, enum
@@ -2373,7 +2970,11 @@ inferType g = softprune $ do
     Type ann -> pure (Type ann)
     TyApp ann n ts -> do
       (rn, kind) <- resolveType n
-      checkKind kind ts
+      -- A name that failed to resolve has no kind to count the arguments
+      -- against: 'resolveType' hands back kind 0 for it so that checking can
+      -- go on, and comparing the arguments with that would report "expected 0
+      -- arguments" for a type that takes two. The failure has been reported.
+      unless (isOutOfScope rn) $ checkKind kind ts
       rts <- traverse inferType ts
       pure (TyApp ann rn rts)
     Fun ann onts t -> do
@@ -2591,7 +3192,13 @@ data BodyRead
 bodyRead :: Expr Resolved -> BodyRead
 bodyRead = \ case
   App _ _ args@(_ : _) -> ReadsArgs args                           -- applied / positional record
-  AppNamed _ _ nes _   -> ReadsArgs [ a | MkNamedExpr _ _ a <- nes ]
+  -- The declared order only where the checker FILLED a default: a field left out
+  -- is added after the written ones, so the written order would skip it. A
+  -- named application with nothing filled keeps the order it was written in,
+  -- which is what it has always been read in (see 'declaredOrderArgs').
+  AppNamed _ _ nes mo
+    | any isDefaultFill nes -> ReadsArgs (declaredOrderArgs nes mo)
+    | otherwise             -> ReadsArgs [ a | MkNamedExpr _ _ a <- nes ]
   App _ f []           -> ReadsName f                              -- a bare name: resolve its body
   _                    -> ReadsNothing
 
@@ -2642,10 +3249,10 @@ checkExprWith pr ec (Where ann e ds) t = pr $ do
     scanDecl = mapMaybeM inferTyDeclLocalDecl
     scanFuns = mapMaybeM scanFunSigLocalDecl
 
-  (rds, extends, mixfixAdds) <- withScanTypeAndSigEnvironment preScanDecl scanDecl scanFuns ds \rdecides -> do
+  (rds, extends, mixfixAdds, defaultsAdds) <- withScanTypeAndSigEnvironment preScanDecl scanDecl scanFuns ds \rdecides -> do
     (rds, extends) <- unzip <$> traverse (firstM nlgLocalDecl <=< inferLocalDecl) ds
-    pure (rds, extends, buildMixfixRegistry rdecides)
-  re <- withExtraMixfix mixfixAdds do
+    pure (rds, extends, buildMixfixRegistry rdecides, functionInputDefaults Map.empty rdecides)
+  re <- withExtraInputDefaults defaultsAdds $ withExtraMixfix mixfixAdds do
     let knownExtends = dedupCheckInfos (concat extends)
     re <- extendKnownMany knownExtends do
       re <- checkExpr ec e t
@@ -2662,10 +3269,10 @@ checkExprWith pr ec (LetIn ann ds e) t = pr $ do
     scanDecl = mapMaybeM inferTyDeclLocalDecl
     scanFuns = mapMaybeM scanFunSigLocalDecl
 
-  (rds, extends, mixfixAdds) <- withScanTypeAndSigEnvironment preScanDecl scanDecl scanFuns ds \rdecides -> do
+  (rds, extends, mixfixAdds, defaultsAdds) <- withScanTypeAndSigEnvironment preScanDecl scanDecl scanFuns ds \rdecides -> do
     (rds, extends) <- unzip <$> traverse (firstM nlgLocalDecl <=< inferLocalDecl) ds
-    pure (rds, extends, buildMixfixRegistry rdecides)
-  re <- withExtraMixfix mixfixAdds $
+    pure (rds, extends, buildMixfixRegistry rdecides, functionInputDefaults Map.empty rdecides)
+  re <- withExtraInputDefaults defaultsAdds $ withExtraMixfix mixfixAdds $
     extendKnownMany (dedupCheckInfos (concat extends)) do
       re <- checkExpr ec e t
       nlgExpr re
@@ -2809,7 +3416,8 @@ checkDeonton
   :: Anno -> Subject Name -> RAction Name
   -> Maybe (Opening Name) -> Maybe (Deadline Name) -> Maybe (Join Name) -> Maybe (Expr Name) -> Maybe (Expr Name)
   -> Type' Resolved -> Type' Resolved -> Check (Deonton Resolved)
-checkDeonton ann subject action opens due mjoin hence lest partyT actionT =
+checkDeonton ann subject action opens due mjoin hence lest partyT actionT = do
+  warnLestWithoutDeadline ann subject action.modal opens due mjoin lest
   case subject of
     Party sann party -> do
       partyR <- ownSlots $ checkExprExact ExpectRegulativePartyContext party partyT
@@ -2898,6 +3506,77 @@ checkDeonton ann subject action opens due mjoin hence lest partyT actionT =
           checkDeontonBody Nothing partyT actionT action opens due (hasJoinDeadline mjoin) hence lest
         pure (MkDeonton ann (Every sann mCastR rv' mRollR filterR) actionR opensR dueR joinR henceR lestR)
 
+-- | smucclaw/l4-ide#1097: a @LEST@ that nothing can reach. For @MUST@, @DO@
+-- and @MAY@ the only way into the @LEST@ is the deadline passing, so with no
+-- deadline the @LEST@ is dead text, most often a forgotten @WITHIN@.
+--
+-- The condition is the evaluator's, read in "L4.EvaluateLazy.Machine":
+--
+--   * A single obligation with no closing edge skips the timing step
+--     altogether ('scrutinizeDue', its @Left Nothing@ arm), so 'Contract5',
+--     the only frame that sends a @MUST@, @DO@ or @MAY@ to its @LEST@, never
+--     runs. An @AFTER@ alone opens a window and never closes it, so it does
+--     not count: the early act is passed over, not failed.
+--   * A member of an @EVERY@ expires by the act's @WITHIN@ or @BEFORE@, else
+--     by the @WITHIN@ on EITHER join line ('memberDue', 'joinDue'), so a
+--     deadline on the @ONCE@ or @UPON EACH@ line counts. A barrier's state
+--     deadline ('barrierStateMissed') and an empty roll's join both need the
+--     @ONCE@ line's @WITHIN@, which already counts.
+--   * A @MUST NOT@ reaches its @LEST@ when the forbidden act is performed
+--     ('Contract10'), deadline or not, so it never draws this.
+--   * An @EVERY@ with a @LEST@ and no join line does not draw it either: it is
+--     already an error ('ContinuationWithoutJoin', R-Q1), which asks for the
+--     line a deadline could go on, and the rule cannot run until it is
+--     written. Once it is, a rule still without a deadline draws this
+--     (decided by Claude 2026-11-25, pending Meng's review).
+--
+-- This is the same rule as 'hasDeadline' in 'checkDeontonBody', and as the
+-- state graph's "unreachable: no WITHIN" caption
+-- ('L4.StateGraph.lestArmWording' over 'L4.StateGraph.memberDeadline'), which
+-- reads a @BEFORE@ as a deadline too.
+--
+-- The warning covers @DO@ and @MAY@ as well as the @MUST@ the issue names,
+-- because their @LEST@ is reached the same way (decided by Claude 2026-11-25,
+-- pending Meng's review).
+warnLestWithoutDeadline
+  :: Anno -> Subject Name -> DeonticModal -> Maybe (Opening Name) -> Maybe (Deadline Name) -> Maybe (Join Name)
+  -> Maybe (Expr Name) -> Check ()
+warnLestWithoutDeadline ann subject modal opens due mjoin = \ case
+  Just lestExpr
+    | reachedOnlyByDeadline modal
+    , isNothing due
+    , not (hasJoinDeadline mjoin)
+    , not (quantified && isNothing mjoin)
+    -> addWarning $ LestWithoutDeadline MkLestWithoutDeadlineInfo
+         { range = lestKeywordRange ann <|> rangeOf lestExpr
+         , modal
+         , quantified
+         , opens = isJust opens
+         }
+  _ -> pure ()
+  where
+    quantified = case subject of
+      Every {} -> True
+      Party {} -> False
+    -- no wildcard, so a new modal has to say how its LEST is reached
+    reachedOnlyByDeadline = \ case
+      DMust    -> True
+      DDo      -> True
+      DMay     -> True
+      DMustNot -> False
+
+-- | The @LEST@ keyword of a deonton, read off the deonton's own concrete
+-- syntax: a nested rule's @LEST@ is in that rule's own annotation, so this
+-- finds only this rule's.
+lestKeywordRange :: Anno -> Maybe SrcRange
+lestKeywordRange ann =
+  listToMaybe
+    [ t.range
+    | AnnoCsn _ cluster <- ann.payload
+    , t <- allClusterTokens cluster
+    , t.payload == Lexer.TKeywords Lexer.TKLest
+    ]
+
 -- | The @ONCE@ line: its threshold carries no expression in phase 1; its
 -- @WITHIN@ bounds the joined state and is a NUMBER like the act's (R-T2).
 checkJoin :: Join Name -> Check (Join Resolved)
@@ -2936,10 +3615,24 @@ data DeadlinePosition = ActDeadline | JoinLineDeadline
 --     there is the mismatch whose wording names @WITHIN@. Act position only:
 --     on a join line it is refused by name ('BeforeOnJoinLine') — the barrier
 --     does not lower a DATE there, and saying so beats an internal error.
+--
+-- Time Units U1 (option B): on the act, the duration may also be a
+-- @PERIOD@, a calendar period a library defines. The NUMBER reading is tried
+-- first, so a duration whose type is not yet known is still taken as a
+-- NUMBER; then the PERIOD reading; and when neither holds, the NUMBER reading
+-- once more, so that the mismatch reported is the one reported before
+-- periods existed, word for word ('orElse' backtracks the whole state). A
+-- join line's @WITHIN@ takes a NUMBER only: the barrier's lowering has no
+-- period case.
 checkDeadline :: DeadlinePosition -> Deadline Name -> Check (Deadline Resolved)
 checkDeadline pos = onLine . \ case
   MkDeadline dann d ma -> do
-    dR <- checkExpr (durationCtx ma) d number
+    dR <- case pos of
+      ActDeadline ->
+        checkExpr (durationCtx ma) d number
+          `orElse` checkExpr (durationCtx ma) d period
+          `orElse` checkExpr (durationCtx ma) d number
+      JoinLineDeadline -> checkExpr (durationCtx ma) d number
     maR <- traverse (checkAnchor EdgeWithin pos) ma
     pure (MkDeadline dann dR maR)
   edge@(MkBefore dann e) -> do
@@ -2972,12 +3665,14 @@ checkDeadline pos = onLine . \ case
 -- else is refused naming both ('OpeningNotAnInstant'). The choice is biased
 -- the same way: an offset of a not-yet-known type is taken as a NUMBER.
 -- Act position only — the join line takes no @AFTER@ — so the anchor is
--- checked in the act position.
+-- checked in the act position. Time Units U1: a @PERIOD@ is a duration too,
+-- tried after a NUMBER, so the bias holds; the refusal's wording, which
+-- names a NUMBER and a DATE, is unchanged.
 checkOpening :: Opening Name -> Check (Opening Resolved)
 checkOpening (MkOpening oann d ma) = do
   (dR, dT) <- softprune $ errorContext (WhileCheckingExpression d) do
     (re, rt) <- inferExpr d
-    t <- accept number rt `orElse` accept date rt `orElse` (number <$ addError (OpeningNotAnInstant d rt))
+    t <- accept number rt `orElse` accept period rt `orElse` accept date rt `orElse` (number <$ addError (OpeningNotAnInstant d rt))
     re' <- setAnnResolvedType t Nothing re
     pure (re', t)
   maR <- traverse (checkAnchor EdgeAfter ActDeadline) ma
@@ -3051,6 +3746,7 @@ checkWindowNotEmpty mopen mdue = case (mopen, mdue) of
         Just LifecycleArming   -> True
         Just LifecycleJoin     -> direct && (slotIs InHence || (slotIs InLest && enclosingIs DMustNot))
         Just LifecycleDeadline -> direct && slotIs InLest && not (enclosingIs DMustNot)
+        Just LifecycleInstant  -> False
         Nothing                -> False
       where
         direct = maybe False (.direct) menc
@@ -3174,10 +3870,15 @@ checkLifecycle p e = do
   menc <- asks (.enclosingObligation)
   owned <- asks (.inOwnSlots)
   let refuse = addError . LifecycleUnavailable p e
+  guarded <- asks (.inGuard)
   case p of
     LifecycleArming
       | owned || isJust menc -> pure ()
       | otherwise -> addError (ArmingUnavailable e)
+    -- the stamp of the event a PROVIDED guard is matched against (N4, P2)
+    LifecycleInstant
+      | guarded -> pure ()
+      | otherwise -> refuse InstantOutsideGuard
     _ | onLine -> refuse OnJoinLine
     LifecycleJoin -> case menc of
       Nothing -> refuse NoEnclosingObligation
@@ -3367,10 +4068,34 @@ checkAction :: RAction Name -> Type' Resolved -> Check (RAction Resolved, [Check
 checkAction MkAction {anno, modal, action, provided = mprovided} actionT = do
   (pat, bounds) <- checkActionPattern action actionT
   -- NOTE: the provided clauses must evaluate to booleans
-  provided <- forM mprovided \provided ->
-    extendKnownMany bounds do
+  provided <- forM mprovided \provided -> do
+    providedR <- extendKnownMany bounds $ local (\ env -> env {inGuard = True}) do
       checkExpr ExpectRegulativeProvidedContext provided boolean
+    -- N4 (P2): NOW here is the wall clock; the time of the event is THE INSTANT.
+    -- Only this guard is walked, never the module.
+    for_ (wallClockReads providedR) \ (word, e) -> addWarning (NowInGuard word (rangeOf e))
+    pure providedR
   pure (MkAction {anno, modal, action = pat, provided}, bounds)
+
+-- | The reads of the wall clock (@NOW@, @TODAY@, @CURRENTTIME@) in an
+-- expression, applied or bare, with the word each was written as.
+wallClockReads :: Expr Resolved -> [(Text, Expr Resolved)]
+wallClockReads e =
+  [ (w, x)
+  | x <- Optics.toListOf (Optics.cosmosOf (gplate @(Expr Resolved))) e
+  , Just w <- [wordOf x]
+  ]
+  where
+    wordOf = \ case
+      Var _ r   -> clock r
+      App _ r _ -> clock r
+      _         -> Nothing
+    clock r
+      | u == nowSerialUnique     = Just "NOW"
+      | u == todaySerialUnique   = Just "TODAY"
+      | u == currentTimeUnique   = Just "CURRENTTIME"
+      | otherwise                = Nothing
+      where u = getUnique r
 
 -- | Rung 2 of actor-indexed actions: a PARTY may only be obligated to perform
 -- its /own/ actions. When the action's type is a single-index, actor-typed
@@ -3447,6 +4172,29 @@ subjectOfActionExpr partyT = go (0 :: Int)
             use #constBodies >>= \ bodies ->
               maybe (pure Nothing) (go (depth + 1)) (Map.lookup (getUnique f) bodies)
           ReadsNothing   -> pure Nothing
+
+-- | The arguments of a named application, in the order of the callee's declared
+-- parameters (the type checker's @order@ list), not in the order they were
+-- written or filled in.
+--
+-- Used only for an application in which the checker filled a default
+-- ('bodyRead'). "Positional" in 'subjectField' means the declared order, and a
+-- default the checker adds ('supplyAppNamed') comes last in the list, so
+-- reading the list as it stands made the performer the next party-typed field
+-- after the one left out: an action that left its subject field out to a
+-- @TYPICALLY@ was performed by the recipient (review silent N1, 2026-10-03).
+-- An application that fills nothing keeps the order it was written in: reading
+-- THAT in the declared order as well would change an older verdict, with no
+-- default involved, and is kept out of this change.
+--
+-- An entry for a section binder the site overrides (a negative index, see
+-- 'implicitSupplyIndex') is not a field of the callee and is left out. With no
+-- order recorded, the written order stands.
+declaredOrderArgs :: [NamedExpr Resolved] -> Maybe [Int] -> [Expr Resolved]
+declaredOrderArgs nes = \ case
+  Just order | length order == length nes ->
+    map snd (sortOn fst [ (i, a) | (i, MkNamedExpr _ _ a) <- zip order nes, i >= 0 ])
+  _ -> [ a | MkNamedExpr _ _ a <- nes ]
 
 -- | Recover an action /expression/ from a regulative action pattern: a bare
 -- pinned action name (already turned into a value reference by the pattern
@@ -3758,7 +4506,7 @@ constructorsInScopeFromEntityInfo ei =
 -- was shadowed by its own term constructor in 'initialEnvironment', making
 -- event-typed annotations unwritable. Now that the shadowing is fixed (both
 -- uniques share the one key), @EVENT@ is checked like any other sum type: its
--- scanned set is the sole @event@ constructor (@WAIT UNTIL@ is 'Computable' and
+-- scanned set is the sole @event@ constructor (@WAITUNTIL@ is 'Computable' and
 -- delegates to it), which is COMPLETE, so the check is sound. See issue #905.
 --
 -- @MAYBE@ and @EITHER@ have COMPLETE, all-'Constructor' sets
@@ -3909,8 +4657,28 @@ checkConsider ec ann e branches t = do
 -- fall-through). Together with a partial mixfix match diagnosed below
 -- ('MixfixMatchErrorCheck'), it forces the ambiguity fallback in overload
 -- resolution — see the CAVEAT on 'forkWithLazyFallback'.
-inferFlatApp :: Bool -> Anno -> Name -> [Expr Name] -> Check (Expr Resolved, Type' Resolved)
-inferFlatApp preambleErr ann n es = do
+-- | Infer an application. A type error in an argument names the argument by
+-- the given context ('inferOperatorApp'), or else as an input of the function
+-- applied.
+--
+-- If this is a flat chain of fixity-declared binary operators, first
+-- re-associate it into nested binary applications and infer the result; see
+-- 'tryReassociateFixityChain' (a no-op for anything else). Otherwise fall
+-- through to the ordinary application logic (including the route-α
+-- variadic-construction rescue), which lives in 'inferFlatApp'. The 'Bool'
+-- reports whether the pre-pass emitted an Error-severity diagnostic
+-- ('FixityConflict') on the fall-through route; it must reach overload
+-- resolution so that the ambiguity fallback is not skipped (see
+-- 'forkWithLazyFallback').
+inferApp :: Maybe (Int -> ExpectationContext) -> Anno -> Name -> [Expr Name] -> Check (Expr Resolved, Type' Resolved)
+inferApp argContext ann n es = asValue do
+  (fixityErrEmitted, mReassociated) <- tryReassociateFixityChain ann n es
+  case mReassociated of
+    Just reassociated -> inferExpr reassociated
+    Nothing -> inferFlatApp argContext fixityErrEmitted ann n es
+
+inferFlatApp :: Maybe (Int -> ExpectationContext) -> Bool -> Anno -> Name -> [Expr Name] -> Check (Expr Resolved, Type' Resolved)
+inferFlatApp argContext preambleErr ann n es = do
       (initialFuncName, initialArgs, rewrotePostfix) <- reinterpretPostfixAppIfNeeded n es
       -- We want good type error messages. Therefore, we pursue the
       -- following strategy:
@@ -3978,8 +4746,8 @@ inferFlatApp preambleErr ann n es = do
             -- one-success fallback skip unsound; force the fallback then.
             let preambleDiag = preambleErr || isJust mMixfixError
             resolveTermFiltered preambleDiag (const True) viab actualFuncName \ (rn, pt) -> do
-              t <- instantiate pt
-              (res, rt) <- matchFunTy False rn t actualArgs
+              t <- datedWaitUntil rn =<< instantiate pt
+              (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t actualArgs
               let finalAnn = if needsAnnoRebuild
                              then rebuildMixfixAppAnno ann actualFuncName actualArgs
                              else ann
@@ -4001,10 +4769,10 @@ inferFlatApp preambleErr ann n es = do
                   -- the typechecked AST (highlighting-only; exactprint reads
                   -- the parsed AST and is unaffected).
                   let collected = [collectIntoListLiteral actualArgs]
-                  (res, rt) <- matchFunTy False rn t collected
+                  (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t collected
                   pure (App (rebuildMixfixAppAnno ann actualFuncName collected) rn res, rt)
               _ -> do
-                  (res, rt) <- matchFunTy False rn t actualArgs
+                  (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t actualArgs
                   pure (App ann rn res, rt)
 
       -- The rescue is asked for only when the head could be such a
@@ -4774,13 +5542,18 @@ inferExpr' g =
       let e1' = setInertContext InertCtxAnd e1
           e2' = setInertContext InertCtxAnd e2
       dsFun <- desugarBinOpToFunction (rawName andName) (And ann e1' e2') ann e1' e2'
-      inferExpr' dsFun
+      -- @l UNLESS r@ is parsed as @l AND (NOT r)@ ('L4.Parser.infixUnless'),
+      -- and that NOT has no keyword of its own: tell it which operand is @r@.
+      let withUnlessOperand = case e2 of
+            Not _ r | operatorAsWritten ann == Just "UNLESS" -> local (set #unlessOperand (rangeOf r))
+            _ -> id
+      withUnlessOperand $ inferOperatorApp (binaryOperands ann) dsFun
     Or ann e1 e2 -> do
       -- Set inert context to OR for subexpressions before desugaring
       let e1' = setInertContext InertCtxOr e1
           e2' = setInertContext InertCtxOr e2
       dsFun <- desugarBinOpToFunction (rawName orName) (Or ann e1' e2') ann e1' e2'
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     RAnd ann e1 e2 -> do
       -- nothing says the compound's type: a fresh DEONTIC, which the LEFT
       -- operand then fixes for the right (see 'checkRegulativeBinOp')
@@ -4793,43 +5566,50 @@ inferExpr' g =
       regulativeBinOpAt (contract partyT actT) "OR" ROr InertCtxOr ann e1 e2
     Implies ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName impliesName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Equals ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName equalsName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Leq ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName leqName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Geq ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName geqName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Lt ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName ltName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Gt ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName gtName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Not ann e -> do
       dsFun <- desugarUnaryOpToFunction (rawName notName) g ann e
-      inferExpr' dsFun
+      -- The NOT of @l UNLESS r@ (see the 'And' case) names @r@ as the second
+      -- operand of UNLESS.
+      unlessOperand <- asks (.unlessOperand)
+      let operand
+            | isJust unlessOperand, rangeOf e == unlessOperand =
+                Just (const (ExpectOperatorArgContext "UNLESS" (Just 2)))
+            | otherwise = prefixOperand ann
+      inferOperatorApp operand dsFun
     Plus ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName plusName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Minus ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName minusName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Times ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName timesName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     DividedBy ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName divideName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Modulo ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName moduloName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Cons ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName consName) g ann e1 e2
-      inferExpr' dsFun
+      inferOperatorApp (binaryOperands ann) dsFun
     Proj ann e l -> do
       -- Try to resolve as a qualified name (for section dereferencing), but only
       -- if the base is not a local binding. This ensures `r's f` prefers record
@@ -4920,7 +5700,7 @@ inferExpr' g =
           t <- instantiate pt
 
           -- 2. - 5.
-          (res, rt) <- matchFunTy True rl t [projE]
+          (res, rt) <- matchFunTy (ExpectAppArgContext True rl) rl t [projE]
 
           re <-
             case res of
@@ -4957,24 +5737,34 @@ inferExpr' g =
     -- The arguments of an application are VALUES ('asValue'): a deonton
     -- among them is handed to the function, which may attach it anywhere.
     -- The function itself is a name, so the whole node is checked that way.
-    App ann n es -> asValue do
-      -- If this is a flat chain of fixity-declared binary operators, first
-      -- re-associate it into nested binary applications and infer the result;
-      -- see 'tryReassociateFixityChain' (a no-op for anything else). Otherwise
-      -- fall through to the ordinary application logic (including the route-α
-      -- variadic-construction rescue), which lives in 'inferFlatApp'. The
-      -- 'Bool' reports whether the pre-pass emitted an Error-severity
-      -- diagnostic ('FixityConflict') on the fall-through route; it must
-      -- reach overload resolution so that the ambiguity fallback is not
-      -- skipped (see 'forkWithLazyFallback').
-      (fixityErrEmitted, mReassociated) <- tryReassociateFixityChain ann n es
-      case mReassociated of
-        Just reassociated -> inferExpr reassociated
-        Nothing -> inferFlatApp fixityErrEmitted ann n es
+    App ann n es -> inferApp Nothing ann n es
     AppNamed ann n nes _morder -> asValue do
+      -- Whether the callee is an overload is a fact about THIS site: it is read
+      -- straight after the name resolves, from a mark cleared just before, so
+      -- that a choice made at an earlier site cannot reach this one (review
+      -- silent N3: the mark used to persist, and a later, unambiguous site of
+      -- the chosen rule then lost its default). 'resolveTermFilteredIn' sets it,
+      -- with the types of the candidates the callee was chosen over; which of
+      -- them are rivals depends on the inputs this site names.
+      binderSupplies <- traverse (\ (MkNamedExpr _ nm _) -> isSectionBinderSupply nm) nes
+      assign #overloadedCallees Map.empty
       (rn, pt) <- resolveTerm n
+      rivals <- Map.findWithDefault [] (getUnique rn) <$> use #overloadedCallees
+      let binderOnly = not (null nes) && and binderSupplies
+          nameRivals = filter (couldTakeNamedSite binderOnly) rivals
       t <- instantiate pt
-      (ornes, rt) <- inferAppNamed rn t nes
+      -- A named application with nothing written after the keyword is @T
+      -- WITHAL@: the parser reads @WITH@ with one or more arguments, so this
+      -- is the only way a parsed one comes out empty ('inferWithal'). It takes
+      -- the name-level overload test, not 'siteTakesNoDefault': it writes no
+      -- value for a rival to fit or not fit, so any rival that could take a
+      -- named site by its name is reason enough to refuse.
+      (ornes, rt) <-
+        if null nes
+          then inferWithal (not (null nameRivals)) rn t
+          else do
+            noDefault <- siteTakesNoDefault rn t nes nameRivals
+            inferAppNamed noDefault rn t nes
       let (order, rnes) = unzip ornes
       pure (AppNamed ann rn rnes (Just order), rt)
     IfThenElse ann e1 e2 e3 -> do
@@ -5036,10 +5826,10 @@ inferExpr' g =
       pure (Percent ann e', number)
     Fetch ann e -> do
       dsFun <- desugarUnaryOpToFunction (rawName fetchName) g ann e
-      inferExpr' dsFun
+      inferOperatorApp (prefixOperand ann) dsFun
     Env ann e -> do
       dsFun <- desugarUnaryOpToFunction (rawName envName) g ann e
-      inferExpr' dsFun
+      inferOperatorApp (prefixOperand ann) dsFun
     Post ann e1 e2 e3 -> do
       e1' <- checkExpr ExpectPostUrlContext e1 string
       e2' <- checkExpr ExpectPostHeadersContext e2 string
@@ -5167,6 +5957,17 @@ isPrimitiveType ty = case ty of
     getUnique tyRef `elem` [numberUnique, stringUnique, dateUnique]
   _ -> False
 
+-- | @WAITUNTIL@ takes a DATE where it is written in the events of a dated
+-- trace ('datedTraceList', Time Units U4), and a NUMBER everywhere else, as
+-- its declared type says ('L4.TypeCheck.Environment.waitUntilInfo').
+datedWaitUntil :: Resolved -> Type' Resolved -> Check (Type' Resolved)
+datedWaitUntil rn t = do
+  dated <- asks (.datedTraceList)
+  pure case t of
+    Fun a [MkOptionallyNamedType oa argName _] res
+      | dated, getUnique rn == waitUntilUnique -> Fun a [MkOptionallyNamedType oa argName date] res
+    _ -> t
+
 inferEvent :: Event Name -> Check (Event Resolved, Type' Resolved)
 inferEvent (MkEvent ann party action timestamp atFirst) = do
   partyT <- fresh (NormalName "party")
@@ -5177,7 +5978,11 @@ inferEvent (MkEvent ann party action timestamp atFirst) = do
   -- @PARTY Drinker DOES eat@ event is rejected even though the union contract
   -- type accepts it. This is what makes cross-actor /driving/ actor-correct.
   checkRegulativeActorAgreement partyT party' (Just action')
-  timestamp' <- checkExpr ExpectRegulativeTimestampContext timestamp number
+  -- on a dated trace's own event list, the stamp is a DATE (Time Units U4)
+  dated <- asks (.datedTraceList)
+  timestamp' <- if dated
+    then checkExpr ExpectDatedTraceStampContext timestamp date
+    else checkExpr ExpectRegulativeTimestampContext timestamp number
   pure (MkEvent ann party' action' timestamp' atFirst, event partyT actionT)
 
 -- | The goal here is to not just infer the type of the named application,
@@ -5185,11 +5990,14 @@ inferEvent (MkEvent ann party action timestamp atFirst) = do
 -- supplied. This ordering is returned as well (and then stored in the
 -- AST after type-checking, to be used by the evaluator).
 --
-inferAppNamed :: Resolved -> Type' Resolved -> [NamedExpr Name] -> Check ([(Int, NamedExpr Resolved)], Type' Resolved)
-inferAppNamed r (Fun _ onts t) nes = do
-  ornes <- supplyAppNamed r (zip [0 ..] onts) nes
+-- The 'Bool' says the site takes no @TYPICALLY@ default ('siteTakesNoDefault'),
+-- because the callee was chosen over another rule of its name that could also
+-- take what the site writes.
+inferAppNamed :: Bool -> Resolved -> Type' Resolved -> [NamedExpr Name] -> Check ([(Int, NamedExpr Resolved)], Type' Resolved)
+inferAppNamed noDefault r (Fun _ onts t) nes = do
+  ornes <- supplyAppNamed noDefault r (zip [0 ..] onts) nes
   pure (ornes, t)
-inferAppNamed r t nes = do
+inferAppNamed _noDefault r t nes = do
   -- A definition with no parameters of its own can still be applied to named
   -- arguments, provided every one of them supplies a SECTION BINDER (R1). It
   -- has no function type yet because the parameters discharge gives it are a
@@ -5205,6 +6013,264 @@ inferAppNamed r t nes = do
       addError (IllegalAppNamed r t)
       v <- fresh (NormalName "v")
       pure ([], v) -- TODO: This is unnecessarily lossy. We could still check the expressions and treat all names as out of scope.
+
+-- | @T WITHAL@ (TYPICALLY-ONE-BEHAVIOUR-SPEC.md T1, ARCHAISM): the record @T@
+-- built with EVERY field's @TYPICALLY@ default, and nothing written.
+--
+-- It is checked as @T WITH@ followed by every field's default and comes out as
+-- exactly that: the arguments are the same 'DefaultFill'ed ones a @WITH@ that
+-- omits the fields gets ('fillDefaults'), so the evaluator, the exporters, the
+-- ladder and the NLG already do with it what they do with those, and
+-- both presumption modes list each as @WITH T: field@ with no second path.
+--
+-- A field with no default is an error that names it ('IncompleteWithal'): the
+-- spelling asks for every default, so a field that has none is the author
+-- being told the record is not defaulted all the way down.
+--
+-- Constructors with fields only, and a refusal for anything else, because what
+-- is not ruled stays loud: @WITHAL@ on a rule is not offered ('WithalOnRule'),
+-- and neither is it on an alternative that carries nothing
+-- ('WithalOnPlainAlternative'). An alternative that carries data is built as a
+-- record is, because its payload fields take their @TYPICALLY@ defaults as a
+-- record's fields do (Lane C L7, ruled 2026-10-12): @Rect WITHAL@ gives
+-- every payload field its default, and a field with none is the same
+-- 'IncompleteWithal' error.
+--
+-- __How a constructor with fields is told from those: by its declaration.__ One
+-- declared in this module is found among 'declareDeclarations' as a
+-- @RecordDecl@ whose constructor this is, or an @EnumDecl@ with a constructor
+-- of this name that carries fields; one from an @IMPORT@ is found in the table
+-- that 'recordInputDefaults' builds from the same declaration, which has an
+-- entry for every record constructor and every enum constructor that carries
+-- data, empty or not. Presence in the table alone would not do for this
+-- module's own: 'withCheckedFieldDefaults' installs their entries AFTER the
+-- field defaults are checked, and 'scanFunSigModule' checks a rule's @GIVEN@
+-- defaults before it, so in @inner IS AN Inner TYPICALLY (Inner WITHAL)@ the
+-- table has no entry for @Inner@ yet and a record was reported as "one of the
+-- alternatives of a type declared with ONE OF" (review, not-ok/tc/
+-- withal-in-a-default.l4).
+--
+-- That early state, a constructor of this module whose defaults are not
+-- installed yet, says nothing and gives the constructor's result type. It is reachable only while a
+-- @TYPICALLY@ default is being checked, and 'checkTypically' rejects every named
+-- application there as no literal ('TypicallyValueNotALiteral'), so the author
+-- is told, once, and in words that are true; a second error here about fields
+-- with "no default" would be false.
+--
+-- At an overload it refuses too ('WithalOverloaded'): @WITH@ names fields,
+-- which is what lets a site choose between two definitions of one name, and
+-- @WITHAL@ names none, so a default must not be what decides. Every candidate
+-- then fails and what the author reads is the ambiguity error that follows
+-- ("there are multiple definitions", not-ok/tc/withal-overloaded.l4); the text
+-- of 'WithalOverloaded' itself never reaches the author. The guard is NOT dead
+-- code. For a record with at least one field, 'fillDefaults' already withholds
+-- the defaults at an overload, so the record's own branch fails too and the
+-- guard changes nothing visible (measured with it switched off, before the O3
+-- rule below was spliced in). For a record with NO field there is nothing to
+-- withhold: the record's branch succeeds with @([], t)@, the rule's branch
+-- fails with 'WithalOnRule', and the site would resolve to the record by
+-- elimination, which is what the guard prevents (@DECLARE Marker HAS@ beside a
+-- rule @Marker@ with one input).
+--
+-- The flag @overloaded@ is the name-level test, not O3's: the call site in
+-- 'inferExpr'' hands this function @not (null nameRivals)@ and does not ask
+-- 'siteTakesNoDefault'. O3 withholds a default only when a rival FITS the
+-- values a site writes, and @WITHAL@ writes none, so there is nothing for the
+-- narrower rule to narrow with; and 'siteTakesNoDefault' is silent for a record
+-- that has no defaulted field, which is the case the guard exists for. So an
+-- overload is refused here exactly as it was before O3. That was checked on
+-- the combined tree by the goldens of not-ok/tc/withal-overloaded.l4 and a
+-- record with no field beside a rule of one input, not by switching the guard
+-- off again.
+-- | Could a @TYPICALLY@ default be written for a field of this type? A default
+-- is a literal ('isTypicallyLiteral'): a number or a string, or a nullary
+-- constructor (TRUE, FALSE, NOTHING, a constructor of an enumeration). So a field
+-- of a type that has no such value, a record that has fields, or a date, can
+-- never take one, and an error that tells the author to give it a default sends
+-- them somewhere that cannot work. The test is the checker's own: is there a
+-- nullary constructor whose result is the field's type. Every doubt answers
+-- 'True', so the message still offers a default where it might work.
+fieldTakesLiteralDefault :: Type' Resolved -> Check Bool
+fieldTakesLiteralDefault ty = case resultTypeHeadUnique ty of
+  Nothing -> pure True
+  Just u
+    | u `elem` [numberUnique, stringUnique] -> pure True
+    | otherwise -> do
+        info <- asks (.entityInfo)
+        pure (any (nullaryConstructorOf u) (Map.elems info))
+ where
+  nullaryConstructorOf u (_, entity) = case entity of
+    KnownTerm cty Constructor -> isNullary cty && resultTypeHeadUnique cty == Just u
+    _                         -> False
+  isNullary = \ case
+    Forall _ _ t -> isNullary t
+    Fun {}       -> False
+    _            -> True
+
+inferWithal :: Bool -> Resolved -> Type' Resolved -> Check ([(Int, NamedExpr Resolved)], Type' Resolved)
+inferWithal overloaded r t = do
+  mFields <- asks (Map.lookup (getUnique r) . (.visibleInputDefaults))
+  declared <- asks (.declareDeclarations)
+  let ownConstructor = any (declaresConstructorWithFields . (.payload)) (Map.elems declared)
+  case (resolvedTermKind r, mFields) of
+    -- A name that is not in scope has been reported as that, and what it would
+    -- have been is not known: a second error here would only be noise (the name
+    -- of a type that is not a record lands here, since only terms resolve).
+    _ | OutOfScope {} <- r                -> pure ([], t)
+    _ | overloaded                        -> refuse WithalOverloaded
+    (Just Constructor, Just _) -> case t of
+      Fun _ onts res -> do
+        (missing, fills) <- fillDefaults overloaded r (zip [0 ..] onts)
+        unless (null missing) $ do
+          canDefault <- traverse (\ (MkOptionallyNamedType _ _ fty) -> fieldTakesLiteralDefault fty) missing
+          addError (IncompleteWithal r (zip missing canDefault))
+        pure (fills, res)
+      -- A record with no fields has nothing to default.
+      _ -> pure ([], t)
+    -- This module's own constructor, its defaults not installed yet: see above.
+    (Just Constructor, Nothing)
+      | ownConstructor                    -> pure ([], resultOf t)
+      -- Not in the table and not declared here: an alternative that carries
+      -- nothing, which has no entry. One that carries fields would have one.
+      | otherwise                         -> refuse WithalOnPlainAlternative
+    _                                     -> refuse (WithalOnRule (everyInputHasDefault t mFields))
+ where
+  refuse why = do
+    addError (IllegalWithal r why)
+    v <- fresh (NormalName "v")
+    pure ([], v)
+  resultOf = \ case
+    Fun _ _ res -> res
+    other       -> other
+  -- a rule all of whose inputs carry a default: no call can leave them all to it
+  everyInputHasDefault ty mFields = case (ty, mFields) of
+    (Fun _ onts _, Just ds) | not (null onts) ->
+      all (\ (MkOptionallyNamedType _ mn _) -> maybe False (\ i -> Map.member (getUnique i) ds) mn) onts
+    _ -> False
+  declaresConstructorWithFields = \ case
+    MkDeclare _ _ _ (RecordDecl _ (Just con) _) -> getUnique con == getUnique r
+    MkDeclare _ _ _ (EnumDecl _ cds)            -> or [ getUnique con == getUnique r | MkConDecl _ con (_ : _) <- cds ]
+    _                                           -> False
+
+-- | What the checker stamped on a resolved name when it looked it up: whether
+-- it is a constructor, a rule, a field selector, and so on.
+resolvedTermKind :: Resolved -> Maybe TermKind
+resolvedTermKind r = case getActual r of
+  MkName cAnn _ -> case cAnn.extra.resolvedInfo of
+    Just (TypeInfo _ mk) -> mk
+    _                    -> Nothing
+
+-- | Could a candidate of this type be what a named application means, going by
+-- the names alone? It is the first test a callee's rivals have to pass for the
+-- callee to count as an overload ('overloadedCallees'); 'rivalFitsSite' then
+-- asks whether the values the site writes fit the types. It only has to be wide
+-- enough never to let a default decide between two readings of a site; it never
+-- says a candidate WILL take it. A function takes named inputs if any of its
+-- parameters is named, so a record field selector, @FUNCTION FROM Order TO
+-- NUMBER@ with nothing to name, is no rival to a rule that shares its name
+-- (review silent N2, rulings R2-1). A candidate that is not a function takes a
+-- named site only when every name the site gives is a section binder
+-- ('inferAppNamed'), so a bare definition beside a rule is a rival only to such
+-- a site. A type still being inferred is a rival, to stay on the loud side.
+couldTakeNamedSite :: Bool -> Type' Resolved -> Bool
+couldTakeNamedSite binderOnly = \ case
+  Forall _ _ t -> couldTakeNamedSite binderOnly t
+  Fun _ onts _ -> any (\ (MkOptionallyNamedType _ mn _) -> isJust mn) onts
+  InfVar {}    -> True
+  _            -> binderOnly
+
+-- | Does this named site take no @TYPICALLY@ default, because another rule of
+-- the callee's name could take what the site writes? (Decision O3.)
+--
+-- R8 does not rule on overloads, and a default must never decide which of two
+-- rules an under-specified site means: with @scaled(rate TYPICALLY 3, base)@ and
+-- @scaled(base, factor)@ in scope, @scaled WITH base IS 10@ was ambiguous
+-- before W4, and must not quietly become the first @scaled@, run on a presumed
+-- rate, when the author meant the second and forgot @factor@. But it IS
+-- decided when the written values settle the choice. So, for the callee this
+-- branch of the search is on, the default is withheld exactly when some rival
+-- (the other rules in the running, 'overloadedCallees', already filtered by
+-- 'couldTakeNamedSite' to those that could take the site by name) FITS the
+-- site: no value the site writes for one of the rival's inputs fails to check
+-- against that input's type ('rivalFitsSite'). A name the rival does not have
+-- does NOT rule it out: a misspelt input would otherwise make the rule that has
+-- the right spelling look like the only reading, and run it on a presumed value.
+-- A rival that fits need not be complete, and needs no default of its own: that
+-- is what keeps the first example ambiguous, and what keeps @f WITH a IS 5@
+-- answering with the @f@ that takes @a@ alone, when another @f@ would take it by
+-- a default for @b@. Where no rival fits, this branch is the only reading and
+-- takes its defaults like a rule that has no namesake.
+--
+-- Nothing is decided, and nothing is checked, unless the site leaves out an
+-- input that has a default; any other site is unchanged. Every doubt answers
+-- 'True' ('rivalFitsSite'), which is the answer that withholds the default.
+siteTakesNoDefault :: Resolved -> Type' Resolved -> [NamedExpr Name] -> [Type' Resolved] -> Check Bool
+siteTakesNoDefault _      _ _   [] = pure False
+siteTakesNoDefault callee t nes rivals = do
+  defaults <- asks (Map.findWithDefault Map.empty (getUnique callee) . (.visibleInputDefaults))
+  let written = [ n | MkNamedExpr _ n _ <- nes ]
+      leavesOutDefault = case t of
+        Fun _ onts _ ->
+          or [ Map.member (getUnique n') defaults
+             | MkOptionallyNamedType _ (Just n') _ <- onts
+             , not (any (\ w -> rawName w == rawName (getOriginal n')) written)
+             ]
+        _ -> False
+  if leavesOutDefault then anyFits rivals else pure False
+  where
+    anyFits []       = pure False
+    anyFits (r : rs) = do
+      fits <- rivalFitsSite callee nes r
+      if fits then pure True else anyFits rs
+
+-- | Could this rival take what the site writes? Each written value whose name is
+-- an input of the rival is checked against the type of that input,
+-- speculatively ('speculate'): the rival is not chosen, and nothing the check
+-- does survives. Only a value that fails its check rules the rival out. A name
+-- the rival does not have rules nothing out, and nor does a rival that is
+-- missing inputs: the rival need not be complete.
+--
+-- Anything this cannot tell answers 'True': a rival whose type is not a function
+-- (a type still being inferred, or a bare definition at a binder-only site), and
+-- a written value that itself contains a named call ('containsNamedCall'), which
+-- is not checked. That last bound is what keeps the work linear: each such value
+-- would otherwise be checked again, here, at every rival and on every branch of
+-- the search, and a value with a named call in it checks its own again, so a
+-- call nested d deep cost about 3^d checks (measured 2026-10-11, ok/typically-
+-- overload-nested.l4: depth 14 took 53s, against 0.35s with the value left
+-- alone; depth 16 was killed at 130s). Left alone, such a value is checked once
+-- per branch, as it was before this rule.
+rivalFitsSite :: Resolved -> [NamedExpr Name] -> Type' Resolved -> Check Bool
+rivalFitsSite _ nes _
+  | all (\ (MkNamedExpr _ _ e) -> containsNamedCall e) nes = pure True
+rivalFitsSite callee nes rival = speculate do
+  rt <- instantiate rival >>= applySubst
+  case rt of
+    Fun _ onts _ -> go (zip [0 :: Int ..] onts) nes
+    _            -> pure True
+  where
+    go _    []                             = pure True
+    go onts (MkNamedExpr _ n e : rest) =
+      case lookupOptionallyNamedType n onts of
+        Just (_, n', t, onts')
+          | containsNamedCall e -> go onts' rest
+          | otherwise -> do
+              _ <- checkExpr (ExpectNamedArgContext callee n') e t
+              go onts' rest
+        Nothing -> go onts rest
+
+-- | Is a call that names its inputs anywhere in this expression, itself
+-- included? A record construction (@Order WITH total IS 50@) is one, since the
+-- parser does not tell it from a rule's call, so a value that builds a record
+-- is left unchecked too (on the loud side).
+containsNamedCall :: Expr Name -> Bool
+containsNamedCall = \ case
+  AppNamed {} -> True
+  e           -> Optics.anyOf (Optics.cosmosOf (gplate @(Expr Name))) isAppNamed e
+ where
+  isAppNamed = \ case
+    AppNamed {} -> True
+    _           -> False
 
 -- | Is this name one the module's section-level @GIVEN@s bind?
 --
@@ -5312,17 +6378,53 @@ sectionBinderFor n = do
             pure (Just (Ref n' u o, rt))
           _ -> pure Nothing
 
-supplyAppNamed :: Resolved -> [(Int, OptionallyNamedType Resolved)] -> [NamedExpr Name] -> Check [(Int, NamedExpr Resolved)]
-supplyAppNamed _r []   [] = pure []
-supplyAppNamed  r onts [] = do
-  addError (IncompleteAppNamed r (snd <$> onts))
-  pure []
-supplyAppNamed  r onts (ne@(MkNamedExpr ann n e) : nes) =
+-- | What a named site left out, split into the inputs or fields that take
+-- their @TYPICALLY@ default (with the argument that supplies it) and those that
+-- do not, which are missing. Shared by a @WITH@ that runs out of written
+-- arguments ('supplyAppNamed') and by @T WITHAL@ ('inferWithal'), which writes
+-- none: the two differ only in how they report a missing one, so the default a
+-- field takes cannot differ between them.
+fillDefaults
+  :: Bool
+  -> Resolved
+  -> [(Int, OptionallyNamedType Resolved)]
+  -> Check ([OptionallyNamedType Resolved], [(Int, NamedExpr Resolved)])
+fillDefaults noDefault r onts = do
+  -- What the site left out. An input or field that declares a TYPICALLY is not
+  -- missing: it takes its default (TYPICALLY-ONE-BEHAVIOUR-SPEC.md W4 for a
+  -- rule's inputs, W5 for a record's fields). Only a NAMED site gets here, so
+  -- R8 rule 1 holds without being checked: a positional site never reaches
+  -- this function and keeps its arity error.
+  --
+  -- Except at an overload that the inputs the site writes do not settle. R8
+  -- does not rule on them, and taking a default there would turn a site that
+  -- was ambiguous (another rule of the name could also take what is written)
+  -- into one that quietly chooses the candidate whose default fills the gap and
+  -- runs it on a presumed value, with nothing said. Such a site stays as it was
+  -- before W4: it needs every input written out ('siteTakesNoDefault').
+  defaults <-
+    if noDefault
+      then pure Map.empty
+      else asks (Map.findWithDefault Map.empty (getUnique r) . (.visibleInputDefaults))
+  let
+    fillFor (i, MkOptionallyNamedType _ (Just n') _)
+      | Just d <- Map.lookup (getUnique n') defaults = Right (i, defaultNamedExpr n' d)
+    fillFor (_, ont) = Left ont
+  pure (partitionEithers (map fillFor onts))
+
+supplyAppNamed :: Bool -> Resolved -> [(Int, OptionallyNamedType Resolved)] -> [NamedExpr Name] -> Check [(Int, NamedExpr Resolved)]
+supplyAppNamed _noDefault _r []   [] = pure []
+supplyAppNamed  noDefault  r onts [] = do
+  (missing, fills) <- fillDefaults noDefault r onts
+  unless (null missing) $
+    addError (IncompleteAppNamed r missing)
+  pure fills
+supplyAppNamed  noDefault r onts (ne@(MkNamedExpr ann n e) : nes) =
   case lookupOptionallyNamedType n onts of
     Just (i, n', t, onts') -> do
       rn <- ref n n'
       re <- checkExpr (ExpectNamedArgContext r rn) e t
-      rnes <- supplyAppNamed r onts' nes
+      rnes <- supplyAppNamed noDefault r onts' nes
       pure ((i, MkNamedExpr ann rn re) : rnes)
     Nothing -> do
       -- Not one of the callee's own parameters. Under R1 it may still be a
@@ -5334,12 +6436,12 @@ supplyAppNamed  r onts (ne@(MkNamedExpr ann n e) : nes) =
       if isBinder
         then do
           orne <- implicitSupply r ne
-          rnes <- supplyAppNamed r onts nes
+          rnes <- supplyAppNamed noDefault r onts nes
           pure (orne : rnes)
         else do
           (i, rn, t, onts') <- findOptionallyNamedType n onts
           re <- checkExpr (ExpectNamedArgContext r rn) e t
-          rnes <- supplyAppNamed r onts' nes
+          rnes <- supplyAppNamed noDefault r onts' nes
           pure ((i, MkNamedExpr ann rn re) : rnes)
 
 -- | The declared parameter this name supplies, if it is one of them, together
@@ -5374,6 +6476,63 @@ findOptionallyNamedType n ((i, MkOptionallyNamedType _ (Just n') t) : onts)
 findOptionallyNamedType n (ont : onts) = do
     (i, rn, t, onts') <- findOptionallyNamedType n onts
     pure (i, rn, t, ont : onts')
+
+-- | The argument a named application is given for an input or field it left
+-- out, from that input's @TYPICALLY@ default.
+--
+-- It is built from nothing the author wrote: every annotation is empty, so no
+-- token of the declaration the default was written in is re-read at the call
+-- site, and the node has the shape the generic exactprint and semantic-token
+-- traversals expect (a 'NamedExpr' holds two holes, one for the name and one
+-- for the value). 'DefaultFill', on the value, is what says it was added.
+defaultNamedExpr :: Resolved -> InputDefault -> NamedExpr Resolved
+defaultNamedExpr binderRef d =
+  MkNamedExpr
+    (mkAnno [mkHoleWithSrcRangeHint Nothing, mkHoleWithSrcRangeHint Nothing])
+    (Ref (MkName emptyAnno (rawName binderName)) (getUnique binderRef) binderName)
+    (defaultValueAt fill d.value)
+ where
+  binderName = getOriginal binderRef
+  fill = MkDefaultFill
+    { owner      = rawName d.owner
+    , binder     = rawName binderName
+    , declaredAt = d.declaredAt
+    }
+
+-- | A checked default re-made as a value of its own, marked with the 'DefaultFill'
+-- that says where it came from. A default is a literal or a nullary constructor
+-- ('isTypicallyLiteral'), so those are the two shapes handled; anything else
+-- would be a default the checker should already have refused, and is returned
+-- as it is.
+--
+-- The resolved type the checker recorded on the node is kept: a consumer that
+-- asks a field's value for its type should get one.
+defaultValueAt :: DefaultFill -> Expr Resolved -> Expr Resolved
+defaultValueAt fill = \ case
+  Lit ann lit ->
+    Lit (marked 1 ann) case lit of
+      NumericLit _ r -> NumericLit emptyAnno r
+      StringLit  _ t -> StringLit  emptyAnno t
+  App ann n [] ->
+    App (marked 2 ann) (bare n) []
+  other -> other
+ where
+  marked :: Int -> Anno -> Anno
+  marked holes ann =
+    ann { range = Nothing, payload = replicate holes (mkHoleWithSrcRangeHint Nothing) }
+      & annDefaultFill ?~ fill
+
+  bare = \ case
+    Def u n        -> Def u (blank n)
+    Ref n u o      -> Ref (blank n) u o
+    OutOfScope u n -> OutOfScope u (blank n)
+  -- No source range and no tokens, but the name's RESOLVED INFO stays: it is
+  -- what says the name is a constructor ('L4.Dmn.Lower.isConstructorKind'), and
+  -- a consumer that renders a name by that fact (DMN's rule rows quote a string
+  -- and leave a constructor bare) read an enum default as a variable that does
+  -- not exist, so Camunda evaluated the field to null and reported success
+  -- (review R-M1, 2026-10-03).
+  blank (MkName a raw) = MkName (emptyAnno & annInfo %~ const (a ^. annInfo)) raw
 
 -- | The second 'ExpectationContext' is the one a WHEN pattern is checked in
 -- against the scrutinee's type (see 'checkConsider').
@@ -6025,10 +7184,28 @@ inferLit (StringLit _ _) =
 -- NOTE that if there are *no* arguments, we are not expecting a function,
 -- and are trivially done.
 --
-matchFunTy :: Bool -> Resolved -> Type' Resolved -> [Expr Name] -> Check ([Expr Resolved], Type' Resolved)
-matchFunTy _isProjection _r t []   =
+-- | For the arity error of a call by position: the names of the callee's inputs
+-- that carry a @TYPICALLY@ default, and of those that do not, when the call
+-- gives fewer inputs than the callee takes, every input is named and at least
+-- one has a default; otherwise both are empty and the error says nothing more.
+defaultedInputNames :: Resolved -> [OptionallyNamedType Resolved] -> Int -> Check ([Text], [Text])
+defaultedInputNames callee onts nargs
+  | nargs >= length onts = pure ([], [])
+  | length named /= length onts = pure ([], [])
+  | otherwise = do
+      defaults <- asks (Map.findWithDefault Map.empty (getUnique callee) . (.visibleInputDefaults))
+      let (hasOne, hasNone) = List.partition (\ n -> Map.member (getUnique n) defaults) named
+      pure $ if null hasOne then ([], []) else (map prettyLayout hasOne, map prettyLayout hasNone)
+  where
+    named = [ n | MkOptionallyNamedType _ (Just n) _ <- onts ]
+
+-- The first argument gives the context each argument is checked in, by its
+-- 1-based position.
+--
+matchFunTy :: (Int -> ExpectationContext) -> Resolved -> Type' Resolved -> [Expr Name] -> Check ([Expr Resolved], Type' Resolved)
+matchFunTy _argContext _r t []   =
   pure ([], t)
-matchFunTy  isProjection r t0 args =
+matchFunTy  argContext r t0 args =
   -- The fuel bounds the synonym-expansion chain so that a cyclic type
   -- synonym (which evades declaration-time detection when it arrives via
   -- imports) cannot make us loop; when it runs out, we report the current
@@ -6057,7 +7234,7 @@ matchFunTy  isProjection r t0 args =
                 let tf = fun_ argts rt
                 bindInfVar i tf
 
-                rargs <- traverse (\ (j, e, t') -> checkExpr (ExpectAppArgContext isProjection r j) e t') (zip3 [1 ..] args argts)
+                rargs <- traverse (\ (j, e, t') -> checkExpr (argContext j) e t') (zip3 [1 ..] args argts)
                 pure (rargs, rt)
 
               Just t' -> go fuel t'
@@ -6067,11 +7244,12 @@ matchFunTy  isProjection r t0 args =
             -- and then check the arguments against their expected result
             -- types.
             | nonts == nargs -> do
-              rargs <- traverse (\ (j, e, t') -> checkExpr (ExpectAppArgContext isProjection r j) e t') (zip3 [1 ..] args (optionallyNamedTypeType <$> onts))
+              rargs <- traverse (\ (j, e, t') -> checkExpr (argContext j) e t') (zip3 [1 ..] args (optionallyNamedTypeType <$> onts))
               pure (rargs, rt)
 
             | otherwise -> do
-              addError (IncorrectArgsNumberApp r nonts nargs)
+              (withDefault, others) <- defaultedInputNames r onts nargs
+              addError (IncorrectArgsNumberApp r nonts nargs withDefault others)
               rargs <- fst . unzip <$> traverse inferExpr args
               pure (rargs, rt)
             where
@@ -6124,7 +7302,7 @@ matchPatFunTy  r t args =
         pure (rargs, rt, concat extends)
 
       | otherwise -> do
-        addError (IncorrectArgsNumberApp r nonts nargs)
+        addError (IncorrectArgsNumberApp r nonts nargs [] [])
         (rargs, _, extends) <- unzip3 <$> traverse (descendActionPattern . inferPattern) args
         pure (rargs, rt, concat extends)
       where
@@ -6227,7 +7405,9 @@ withScanTypeAndSigEnvironment preScanDecls scanDecl scanTySig a act = do
   rdeclares <- scanDeclares preScanDecls scanDecl a
   withDeclares rdeclares do
     rdecides <- scanTySig a
-    withDecides rdecides $ do
+    -- A rule declared in a WHERE or a LET is local, and named bare in
+    -- @presumed@: it has no section of its own to name it by.
+    withDecides Map.empty rdecides $ do
       act rdecides
 
 -- | @'withQualified' rs ce@ takes a list of 'Resolved' names and creates
@@ -7474,6 +8654,40 @@ desugarUnaryOpToFunction name g ann e  = do
         , payload = [mkHoleWithSrcRangeHint Nothing, mkHoleWithSrcRange as]
         }
 
+-- | Infer the call that 'desugarBinOpToFunction' or 'desugarUnaryOpToFunction'
+-- made of an operator expression. The given contexts ('binaryOperands',
+-- 'prefixOperand') name its operands in a type error after the operator the
+-- author wrote, not after the function it is checked as, such as @__PLUS__@
+-- for @+@ (predefined, or an overload the source defines).
+inferOperatorApp :: Maybe (Int -> ExpectationContext) -> Expr Name -> Check (Expr Resolved, Type' Resolved)
+inferOperatorApp argContext = \ case
+  App ann n es -> inferApp argContext ann n es
+  e            -> inferExpr' e
+
+-- | The operands of a binary operator expression with this annotation, by
+-- position. 'Nothing' if the operator is not written in the source.
+binaryOperands :: Anno -> Maybe (Int -> ExpectationContext)
+binaryOperands ann = (\ op i -> ExpectOperatorArgContext op (Just i)) <$> operatorAsWritten ann
+
+-- | The operand of a prefix operator expression, such as NOT, with this
+-- annotation. 'Nothing' if the operator is not written in the source.
+prefixOperand :: Anno -> Maybe (Int -> ExpectationContext)
+prefixOperand ann = (\ op _ -> ExpectOperatorArgContext op Nothing) <$> operatorAsWritten ann
+
+-- | An operator as its author wrote it, such as @+@, @PLUS@ or @AT LEAST@: the
+-- tokens in the annotation of the operator expression, without parentheses
+-- written around the expression. 'Nothing' if there are none, as for the NOT
+-- of @l UNLESS r@.
+operatorAsWritten :: Anno -> Maybe Text
+operatorAsWritten ann =
+  case [ Lexer.displayPosToken t
+       | AnnoCsn _ cluster <- ann.payload
+       , t <- cluster.payload.tokens
+       , t.payload `notElem` [Lexer.TSymbols Lexer.TPOpen, Lexer.TSymbols Lexer.TPClose]
+       ] of
+    []  -> Nothing
+    ops -> Just (Text.unwords ops)
+
 -- | Set the inert context for Inert nodes and convert string literals to Inert.
 -- String literals are only converted when they appear as direct operands of
 -- boolean operators (AND/OR/RAnd/ROr), not inside other expressions.
@@ -7703,6 +8917,43 @@ forkWordsText = Text.strip (prettyLayout (MkUponEach emptyAnno))
 anchorWords :: Anchor n -> Text
 anchorWords = maybe "…" lifecyclePointWords . lifecyclePointOfAnchor
 
+-- | One line per type parameter a JSONDECODE's type mentions, each with the
+-- line it is given on, as in @GIVEN a IS A TYPE, on line 3@: the GIVEN can be
+-- in another definition than the decode (smucclaw/l4-ide#1078).
+typeParameterLines :: [Resolved] -> [Text]
+typeParameterLines params =
+  [ "  GIVEN " <> prettyLayout (getName p) <> " IS A TYPE"
+      <> maybe "" (\ rng -> ", on line " <> Text.pack (show rng.start.line)) (rangeOf (getOriginal p))
+  | p <- params
+  ]
+
+-- | The type parameters a JSONDECODE's message names, as a reader would list
+-- them: @a@, @a and b@, @a, b and c@.
+parameterList :: [Resolved] -> Text
+parameterList params = case reverse (map (prettyLayout . getName) params) of
+  [] -> ""
+  [one] -> one
+  lastOne : rest -> Text.intercalate ", " (reverse rest) <> " and " <> lastOne
+
+-- | A type as it would be written after GIVETH, article included, with each
+-- of the type parameters replaced by a stand-in for the type the reader
+-- expects there: @A FUNCTION FROM STRING TO EITHER OF STRING, <the type you
+-- expect>@. Printed as source ('prettyLayout'), so the line can be copied.
+withTypesYouExpect :: [Resolved] -> Type' Resolved -> Text
+withTypesYouExpect params ty = article <> printed
+  where
+    stands = [ (getUnique p, "jsondecodeStandIn" <> Text.pack (show i), standIn p) | (i, p) <- zip [(1 :: Int) ..] params ]
+    standIn p = case params of
+      [_] -> "<the type you expect>"
+      _ -> "<the type you expect for " <> prettyLayout (getName p) <> ">"
+    rename r = case [ mark | (u, mark, _) <- stands, u == getUnique r ] of
+      mark : _ -> Def (getUnique r) (MkName emptyAnno (NormalName mark))
+      [] -> r
+    printed = List.foldl' (\ t (_, mark, text) -> Text.replace mark text t) (prettyLayout (Optics.over (gplate @Resolved) rename ty)) stands
+    article = case Text.uncons printed of
+      Just (c, _) | c `elem` ("AEIOU" :: String) -> "AN "
+      _ -> "A "
+
 prettyCheckError :: CheckError -> [Text]
 prettyCheckError (SuspiciousClausePattern headName hasGiven binder ctor) =
   [ "The pattern " <> quotedName (getName binder) <> " in this clause of " <> quotedName headName
@@ -7819,6 +9070,66 @@ prettyCheckError (RestatedSectionBinder n)                 =
   , ""
   , "  <callee> WITH " <> prettyLayout n <> " IS <value>"
   ]
+prettyCheckError (JsonDecodeAtTypeParameter _ target params) =
+  [ "JSONDECODE turns JSON text into a value of the type its result is used as."
+  , "Here that type is"
+  , ""
+  , "  " <> prettyTypeForDisplay target
+  , ""
+  , case (target, params) of
+      (TyApp _ n [], [p]) | getUnique n == getUnique p -> "which is a type given with"
+      (_, [_]) -> "which mentions a type given with"
+      _ -> "which mentions types given with"
+  , ""
+  ]
+  <> typeParameterLines params <>
+  [ ""
+  , "A type given that way can be a different type each time the rule it belongs"
+  , "to is used, and when the rules run nothing says which type it is. So this"
+  , "JSONDECODE has nothing to go by: a JSON object would not become a record,"
+  , "and a string would not become one of the choices of an IS ONE OF type."
+  , ""
+  , "Decode the JSON where its type is written down instead, for example in a"
+  , "rule with"
+  , ""
+  , "  GIVETH AN EITHER STRING <the type you expect>"
+  , ""
+  , "and hand the decoded value on as an input."
+  ]
+prettyCheckError (JsonDecodePassedAtTypeParameter _ fnType params rewrite) =
+  [ "This hands JSONDECODE on, to be used on a text later, at the type"
+  , ""
+  , "  " <> prettyTypeForDisplay fnType
+  , ""
+  , case params of
+      [_] -> "which mentions a type given with"
+      _ -> "which mentions types given with"
+  , ""
+  ]
+  <> typeParameterLines params <>
+  [ ""
+  , "Used on a text where the type to decode into is written down, it works."
+  , ""
+  , "Handed on again to a rule that works for any type, such as map, it does"
+  , "not: nothing there says which type is meant, so a JSON object would not"
+  , "become a record, and a string would not become one of the choices of an"
+  , "IS ONE OF type."
+  , ""
+  , "L4 cannot tell here which of the two will happen, so it refuses this."
+  ]
+  <> case rewrite of
+    Just (d, grng, gty) ->
+      [ "Write the type you expect in place of " <> parameterList params <> ", in the GIVETH of"
+      , prettyLayout (getName d) <> maybe "" (\ rng -> ", on line " <> Text.pack (show rng.start.line)) grng <> ":"
+      , ""
+      , "  GIVETH " <> withTypesYouExpect params gty
+      ]
+    Nothing ->
+      [ "Write the type you expect in place of " <> parameterList params <> " where JSONDECODE"
+      , "is handed on, for example in a rule with"
+      , ""
+      , "  GIVETH " <> withTypesYouExpect params fnType
+      ]
 prettyCheckError (MisattachedSectionGiven n mSection)       =
   [ "This GIVEN starts at column 1, so it is the signature of the declaration"
   , "below it -- and that declaration never uses"
@@ -7987,14 +9298,34 @@ prettyCheckError (NonDistinctError ndc nns)                  =
   , "But the following names have multiple occurrences:"
   , ""
   ] ++ map prettyNameWithRange (concat nns)
-prettyCheckError (IncorrectArgsNumberApp r expected given)   =
+prettyCheckError (IncorrectArgsNumberApp r expected given withDefault others) =
   [ "The function"
   , ""
   , "  " <> prettyResolvedWithRange r
   , ""
   , "expects " <> prettyCount expected "input" <> ","
   , "but here it is given " <> prettyCount given "input" <> "."
-  ]
+  ] ++ withFormHint
+  where
+    -- An input with a TYPICALLY default can be left out only of a call that
+    -- names its inputs; a call by position gives all of them. Said only when
+    -- the callee declares such a default, and shown with the callee's own
+    -- input names.
+    withFormHint = case withDefault of
+      [] -> []
+      _  ->
+        [ ""
+        , "An input that has a TYPICALLY default can be left out of a call that names its inputs,"
+        , "but not of a call that gives its inputs by position. "
+            <> ( if null others
+                   then "To give only some of the inputs, name them, as in"
+                   else "To leave " <> oxford withDefault
+                          <> (if length withDefault == 1 then " to its default" else " to their defaults")
+                          <> ", write" )
+        , ""
+        , "  " <> prettyLayout r <> " WITH " <> Text.intercalate ", " [ n <> " IS <value>" | n <- shown ]
+        ]
+    shown = if null others then take 1 withDefault else others
 prettyCheckError (IllegalApp r t n)                          =
   [ "You are giving " <> prettyCount n "input" <> " to"
   , ""
@@ -8017,6 +9348,59 @@ prettyCheckError (IncompleteAppNamed r onts)               =
   , "you have not supplied these inputs:"
   , ""
   ] ++ map (\ ont -> "  " <> prettyOptionallyNamedType ont) onts
+prettyCheckError (IncompleteWithal r ofts)                 =
+  [ "WITHAL takes the default of every field, but these fields of"
+  , ""
+  , "  " <> prettyResolvedWithRange r
+  , ""
+  , "have none:"
+  , ""
+  ] ++ map (\ (ont, _) -> "  " <> prettyOptionallyNamedType ont) ofts
+  ++ case [ ont | (ont, False) <- ofts ] of
+    -- every one of them can be given a default: say so, and the way around it
+    [] ->
+      [ ""
+      , "Give each of them a TYPICALLY default where the record is declared,"
+      , "or build the record with WITH and name them."
+      ]
+    -- some cannot: a default is a fixed value, so offering one would send the
+    -- author somewhere that cannot work
+    cannot ->
+      [ ""
+      , "A default has to be a fixed value written out: a number, a string, TRUE,"
+      , "FALSE, NOTHING or a constructor of an enumeration. These fields hold"
+      , "something else, so they cannot have one:"
+      , ""
+      ] ++ map (\ ont -> "  " <> prettyOptionallyNamedType ont) cannot
+      ++
+      [ ""
+      , "So build the record with WITH and name the fields that have none."
+      ]
+prettyCheckError (IllegalWithal r why)                     =
+  [ "WITHAL builds a record with the default of every field, but"
+  , ""
+  , "  " <> prettyResolvedWithRange r
+  , ""
+  ] ++ case why of
+    WithalOnRule False ->
+      [ "is not a record: it is a rule, or a field of one. To use a rule and leave"
+      , "some of its inputs to their defaults, name the other inputs with WITH."
+      ]
+    WithalOnRule True ->
+      [ "is not a record: it is a rule, and every one of its inputs has a TYPICALLY"
+      , "default. A call that names its inputs has to name at least one of them, so"
+      , "there is no way to leave all of them to their defaults: name one input, and"
+      , "give it the value its default already is."
+      ]
+    WithalOnPlainAlternative ->
+      [ "is one of the alternatives of a type declared with ONE OF, not a record."
+      , "It has no fields to take defaults for, so write just its name."
+      ]
+    WithalOverloaded ->
+      [ "has more than one definition here, and WITHAL names no field that could"
+      , "tell them apart. Rename one of them, or build the record with WITH and"
+      , "name its fields."
+      ]
 -- A '#CHECK' over a polymorphic term carries residual inference variables,
 -- and the raw layout prints them as the checker's gensyms (@a24@) — not a name
 -- in any scope, and different after every edit. Render for display instead:
@@ -8062,6 +9446,23 @@ prettyCheckError (NonassertableOnNonDefinition what mname _) =
   why
     | what == "an input" = "which the request supplies. A mark closes a whole definition: to close the one that reads this input, put the mark on a line of its own above that definition's GIVEN; otherwise remove it."
     | otherwise = "which cannot be asserted in any case; move it above the definition it is meant for, or remove it."
+prettyCheckError (EndsBecauseOnNonDefinition what mname _) =
+  [ "@ends-because goes on a definition, a rule written with MEANS or DECIDE, whose author vouches that the rule's uses of itself come to an end."
+  , "Here it is on " <> maybe what (\ n -> "`" <> n <> "`, " <> what) mname <> ", " <> why
+  ]
+ where
+  -- An input is what a caller supplies, so say that the mark speaks for a
+  -- whole definition, and where it would have to go to speak for the one that
+  -- reads this input.
+  why
+    | what == "an input" = "which is not a definition. A mark speaks for a whole definition, not for one of its inputs: to speak for the definition that reads this input, put the mark on a line of its own above that definition's GIVEN; otherwise remove it."
+    | otherwise = "which is not a definition; move it above the definition it is meant for, or remove it."
+prettyCheckError (EndsBecauseNoted n) = cycleNoteText n
+prettyCheckError (EndsBecauseNeedsReason mname _) =
+  [ "@ends-because needs a reason after it, on the same line." <> maybe "" (\ n -> " Here it has none, above `" <> n <> "`.") mname
+  , "The reason is what a reader checks: a mark that says the calls end without saying why gives the reader nothing to check, so it is not accepted."
+  , "Write the reason after the mark, for example: @ends-because each step moves one day nearer the end date, and the end date is fixed"
+  ]
 prettyCheckError (FixityAnnotationMalformed _ raw) =
   [ "I could not parse this fixity annotation:"
   , ""
@@ -8126,20 +9527,30 @@ prettyCheckError (SuppliedComputedField fieldName) =
 prettyCheckError (TypicallyValueNotALiteral n) =
   [ "The TYPICALLY value for " <> quotedName n <> " must be a literal:"
   , "a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING."
+  , "If the usual value needs an expression, consider locating this sort of logic"
+  , "inside a decision function's OTHERWISE branch:"
+  , "declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with"
+  , "CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>."
   ]
 prettyCheckError (TypicallyRequiresType n) =
   [ quotedName n <> " has a TYPICALLY default but no explicit type."
   , "Add a type annotation (for example IS A NUMBER) so the default can be type-checked."
   ]
+prettyCheckError (TypicallyOnComputedField n) =
+  [ quotedName n <> " is a computed field (it has a MEANS clause), so its value always comes"
+  , "from the MEANS expression and a TYPICALLY default would never be used."
+  , "Remove the TYPICALLY, or make the field a stored one by removing the MEANS."
+  ]
+prettyCheckError (MeansOnAlternativeField con fld) =
+  [ quotedName fld <> " is a field of the alternative " <> quotedName con <> " and has a MEANS clause,"
+  , "but only the fields of a record can be computed. An alternative's fields are"
+  , "given when the alternative is built, so the MEANS would never be used."
+  , "Remove the MEANS, or give the alternative a field whose type is a record"
+  , "that computes it."
+  ]
 prettyCheckError (TypicallyOnTypeVariable n) =
   [ quotedName n <> " is a type, which cannot carry a TYPICALLY default value."
   , "TYPICALLY can give a default to a DECLARE field, a GIVEN input, or an ASSUME."
-  ]
-prettyCheckError (ExportFunctionTypeInput _fnName paramName) =
-  [ "Function type inputs are not supported for @export."
-  , "The input "
-      <> quotedName (getActual paramName)
-      <> " has a function type."
   ]
 prettyCheckError (ExportAssumeArityInput fnName paramName arity) =
   [ "The @export rule " <> quotedName (getActual fnName)
@@ -8164,6 +9575,21 @@ prettyCheckError (ExportAssumeNameClash fnName paramName) =
   , "Both would be one input field, so a request could not supply them separately."
   , "Rename the input or the ASSUME."
   ]
+prettyCheckError (FractionalTraceStamp stamp _) =
+  -- 'prettyRatioExact', not 'prettyRatio': the latter goes through Double, and a
+  -- stamp such as 2.0000000000000000001 would be printed as "2.0"
+  [ "This #TRACE has a time stamp of " <> prettyRatioExact stamp <> ", which is not a whole number."
+  , "`l4 run` uses it as written."
+  , "`l4 explore` does not read it: from a #TRACE it takes only the contract and where it starts."
+  , "By default it tries whole instants; `--grid " <> gridStep <> "`, a step that divides this stamp, also tries the multiples of " <> gridStep <> "."
+  ]
+ where
+  -- one over the stamp's denominator, in lowest terms: the coarsest step that
+  -- reaches both the stamp and every whole instant, since n/d and every whole
+  -- number are multiples of 1/d. A step such as 0.5 does not reach 3.8. A
+  -- stamp is a decimal literal, or a percentage of one, so its denominator is
+  -- made of 2s and 5s and the step prints exactly.
+  gridStep = prettyRatioExact (1 / fromIntegral (denominator stamp))
 prettyCheckError (ActionPatternReference n referent) =
   -- Wording ruled by Meng 2026-09-16 (PATTERN-REFERENCE-RULE-SPEC §4 R5): the fact,
   -- the referent, and the one thing to do if a placeholder was meant. Nothing else.
@@ -8295,6 +9721,14 @@ prettyCheckError (AnchorUnavailable edge a reason) =
       , "the EVERY's arming), as WITHIN d OF THE ARMING, or as WITHIN d OF an"
       , "instant, a NUMBER or DATE expression."
       ]
+    InstantOutsideGuard ->
+      [ "THE INSTANT cannot anchor " <> article <> " " <> kw <> "."
+      , ""
+      , "THE INSTANT is the contract clock inside a PROVIDED guard, not a"
+      , "position in the life of an obligation, so nothing can be counted from it"
+      , "with OF. Anchor to THE JOIN, THE DEADLINE or THE ARMING, or to an instant"
+      , "you compute."
+      ]
     JoinUnderLest ->
       [ "OF THE JOIN cannot anchor " <> article <> " " <> kw <> " under LEST."
       , ""
@@ -8344,6 +9778,18 @@ prettyCheckError (LifecycleUnavailable p _ reason) =
       , "read. Only THE ARMING (the EVERY's own arming) and other instants can be"
       , "used there."
       ]
+    InstantOutsideGuard ->
+      [ "THE INSTANT can only be read inside a PROVIDED guard."
+      , ""
+      , "It is the contract clock at the point the guard is evaluated: the stamp"
+      , "of the event the guard is matched against. Elsewhere there is no such"
+      , "event: at the top level, in a WHERE, in a HENCE or LEST, and in the body"
+      , "of a function."
+      , ""
+      , "Write it in the PROVIDED of the action it is about. To use it in a"
+      , "function or a rule defined elsewhere, pass it as an argument from there:"
+      , "PROVIDED f THE INSTANT."
+      ]
     JoinUnderLest ->
       [ "THE JOIN cannot be read under LEST."
       , ""
@@ -8367,6 +9813,7 @@ prettyCheckError (LifecycleUnavailable p _ reason) =
       LifecycleJoin     -> "join"
       LifecycleDeadline -> "deadline"
       LifecycleArming   -> "arming"
+      LifecycleInstant  -> "instant"
 prettyCheckError (ArmingUnavailable _) =
   [ "THE ARMING cannot be read here: no obligation has been entered where this"
   , "is written."
@@ -8540,6 +9987,14 @@ prettyCheckWarning = \ case
       whichClause = case drop (k - 1) ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"] of
         w : _ | k >= 1 -> "the " <> w <> " clause"
         _ -> "clause " <> Text.textShow k
+  NowInGuard word _ ->
+    [ word <> " in a PROVIDED is the computer's own clock at the moment the program"
+    , "runs, not the time of the event the condition is checked against."
+    , ""
+    , "So the same trace can give different answers on different days. To test"
+    , "the time of the event, in the contract's own timeline, write THE INSTANT."
+    , "If the wall clock is what you mean, this warning can be ignored."
+    ]
   LifecycleNounHidesName p _ defined imported ->
     [ lifecyclePointWords p <> " here is the lifecycle position, not "
         <> Text.intercalate ", " (map quotedName (defined <> imported)) <> "."
@@ -8607,6 +10062,93 @@ prettyCheckWarning = \ case
       , "Rename one of the two, so the name means only one thing where you"
       , "write it, and then the keyword can go."
       ]
+  RenamedBuiltin _ old new ->
+    [ "`" <> old <> "` has been renamed to " <> new <> "."
+    , "Nothing is broken: the old spelling still means the same thing, so this"
+    , "file checks and runs as before."
+    , ""
+    , "Write " <> new <> ", in one word and without backquotes, as every other"
+    , "built-in is written. Some versions of L4 no longer accept the old spelling."
+    ]
+  CycleAlarm w -> cycleWarningText w
+  LestWithoutDeadline info ->
+    [ "This LEST can never be reached, because the rule has no deadline."
+    , ""
+    , meaning
+    , "This rule has " <> missing <> afterNote <> ", so " <> never
+    , ""
+    , remedy <> " Otherwise, remove the LEST."
+    ]
+    where
+      modalWord = case info.modal of
+        DMust    -> "MUST"
+        DDo      -> "DO"
+        DMay     -> "MAY"
+        DMustNot -> "MUST NOT"
+      meaning = case info.modal of
+        DMay -> "After MAY, the LEST is what follows when the permission goes unused until its deadline passes."
+        _    -> "After " <> modalWord <> ", the LEST is what follows when the deadline passes without the action."
+      missing
+        | info.quantified = "no WITHIN or BEFORE on its action and no WITHIN on its ONCE or UPON EACH line"
+        | otherwise       = "no WITHIN and no BEFORE"
+      afterNote
+        | info.opens = " (its AFTER says when the action may begin, not when it is due)"
+        | otherwise  = ""
+      never = case info.modal of
+        DMay -> "the permission never runs out, and this LEST never follows."
+        _    -> "it waits for its action however long it takes, and time alone never takes it to this LEST."
+      addWhat
+        | info.quantified = "a WITHIN (or a BEFORE) to the action, or a WITHIN to the ONCE or UPON EACH line"
+        | otherwise       = "a WITHIN (or a BEFORE)"
+      remedy = case info.modal of
+        DMay -> "To say when the permission ends, add " <> addWhat <> "."
+        _    -> "To say by when the action is due, add " <> addWhat <> "."
+  SiblingLedgerRead w
+    | Just rorSite <- w.unrunRor ->
+    [ opening
+    , ""
+    , "  " <> side w.readerSide <> " reads " <> ledger <> " `" <> w.cell <> "`" <> at w.readVerb w.readSite <> ","
+    , "  and " <> side w.writerSide <> " makes that record" <> at w.writeVerb w.writeSite
+        <> " in a later alternative of the ROR" <> maybe "" (\ rng -> " on line " <> Text.pack (show rng.start.line)) rorSite <> "."
+    , ""
+    , "L4 runs no more of an ROR once an earlier alternative is fulfilled,"
+    , "so a record a later alternative would have made can be missing, whichever side runs first."
+    , "If a read could have seen such a record when the rule runs, evaluation stops with an error."
+    , safe
+    ]
+    | otherwise ->
+    [ opening
+    , ""
+    , "  " <> side w.readerSide <> " reads " <> ledger <> " `" <> w.cell <> "`" <> at w.readVerb w.readSite <> ","
+    , "  and " <> side w.writerSide <> " makes that record" <> at w.writeVerb w.writeSite <> "."
+    , ""
+    , runs
+    , "so such a read can see a record from its future, or miss one from its past."
+    , "If that happens when the rule runs, evaluation stops with an error."
+    , safe
+    ]
+    where
+      isEvery = w.op == "EVERY"
+      opening
+        | isEvery   = "The members of this EVERY may read each other's records:"
+        | otherwise = "The two sides of this " <> w.op <> " may read each other's records:"
+      runs
+        | isEvery   = "L4 runs the members of an EVERY one after another, each over the whole trace,"
+        | otherwise = "L4 runs one side of " <> article <> " " <> w.op <> " over the whole trace before it starts the other,"
+      article = if w.op == "ROR" then "an" else "a"
+      safe
+        | isEvery   = "A record made before the EVERY starts, or kept in each member's own ledger, is safe."
+        | otherwise = "A record made before the " <> w.op <> " starts, or read only on the side that makes it, is safe."
+      ledger = if w.official then "OFFICIAL's" else "a party's own"
+      side o
+        | isEvery = "each member"
+        | otherwise = case (o.rule, o.range) of
+            (Just r, _)    -> let t = prettyLayout r in if "`" `Text.isPrefixOf` t then t else "`" <> t <> "`"
+            (_, Just rng)  -> "the side on line " <> Text.pack (show rng.start.line)
+            _              -> "one side"
+      at verb = \ case
+        Just rng -> " (" <> verb <> ", line " <> Text.pack (show rng.start.line) <> ")"
+        Nothing  -> " (" <> verb <> ")"
   OpenedFieldShadowsDefinition s ->
     [ "This name is read as a field of " <> prettyLayout s.binder.binderName
         <> ", not as the " <> what <> " of the same name:"
@@ -8670,11 +10212,26 @@ prettyCheckWarning = \ case
         , "REFUSE \"<the reason>\" -- see doc/reference/control-flow/REFUSE.md.)"
         ]
       manual page = ["", "The manual explains the move: " <> page]
+      -- An ASSUME's TYPICALLY is checked and kept but a run never takes it as the
+      -- fact's value; the GIVEN
+      -- the advice offers carries it across, and on a GIVEN it counts. Say so,
+      -- so that the move is not taken for a respelling (S2).
+      defaultNote = case info.carriesDefault of
+        Nothing -> []
+        Just d ->
+          [ ""
+          , "This one carries TYPICALLY " <> d <> ". As an ASSUME the default is checked"
+          , "and kept, but a run never takes it as the fact's value. The GIVEN above"
+          , "carries it across, and on a GIVEN it counts, so a case that leaves the"
+          , "fact out takes " <> d <> ", where today the file supplies no value for it."
+          , "That can change an answer, so this is more than a respelling. To keep"
+          , "what the file does now, write the GIVEN without the TYPICALLY."
+          ]
       body = case info.role of
         AssumeTermRole ->
           [ "This one leaves", "", shown, ""
           , "open for somebody outside the file to supply. Say that"
-          ] <> givenAdvice <> annotationsNote <> aliasNote <> refuseAside
+          ] <> givenAdvice <> defaultNote <> annotationsNote <> aliasNote <> refuseAside
             <> manual "doc/reference/types/ASSUME.md."
         AssumeUntypedRole ->
           [ "This one leaves", "", shown, ""
@@ -8757,10 +10314,15 @@ prettyMissingPattern = go
 -- ('litKeyToLit').
 --
 -- A piece of text prints as L4 writes it: every printable character as it
--- is, @"@ and @\\@ escaped. A text with a character that does not print (a
--- tab, a newline) is written with Haskell-style escapes instead
--- ('L4.Lexer.showStringLit'), which L4 reads back, so that the suggested
--- clause stays on one line.
+-- is, @"@ and @\\@ escaped ('L4.Print.escapeStringLiteral'). It is not read
+-- off the token: the token's text is the source slice, quotes and escapes
+-- as written, which for a text spelled across lines, or with a tab or a
+-- zero-width space typed in, holds that character raw and would break the
+-- suggested clause over two lines or hide the character. (Before the
+-- token kept the slice its display was 'L4.Lexer.showStringLit' of the
+-- decoded text, which would write @"São Paulo"@ as @"S\227o Paulo"@.) A text
+-- with a character that does not print is written with Haskell-style
+-- escapes instead ('L4.Lexer.showStringLit'), which L4 reads back.
 literalAsWritten :: Lit -> Text
 literalAsWritten lit = case lit of
   StringLit _ t
@@ -8807,8 +10369,16 @@ prettyNonDistinctContext NonDistinctTermAppForm =
 prettyTypeMismatch :: ExpectationContext -> Type' Resolved -> Type' Resolved -> [Text]
 prettyTypeMismatch ExpectIfConditionContext expected given =
   standardTypeMismatch [ "The condition in IF-THEN-ELSE and BRANCH-IF-THEN-OTHERWISE constructs is expected to be of type" ] expected given
-prettyTypeMismatch ExpectNotArgumentContext expected given =
-  standardTypeMismatch [ "The input to NOT is expected to be of type" ] expected given
+prettyTypeMismatch (ExpectOperatorArgContext op i) expected given =
+  standardTypeMismatch
+    [ maybe "The input" (\ n -> "The " <> prettyOrdinal n <> " input") i
+        <> " of " <> operator <> " is expected to be of type"
+    ] expected given
+  where
+    -- A keyword as it is, a symbol quoted, as in "The input of '%'".
+    operator
+      | Text.any isAlpha op = op
+      | otherwise           = "'" <> op <> "'"
 prettyTypeMismatch ExpectPercentArgumentContext expected given =
   standardTypeMismatch [ "The input to '%' is expected to be of type" ] expected given
 prettyTypeMismatch ExpectPostUrlContext expected given =
@@ -8953,6 +10523,10 @@ prettyTypeMismatch ExpectRegulativeContractContext expected given =
   standardTypeMismatch [ "The contract passed to a TRACE directive is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeTimestampContext expected given =
   standardTypeMismatch [ "The timestamp passed to an event in a TRACE directive is expected to be of type" ] expected given
+prettyTypeMismatch ExpectDatedTraceStampContext expected given =
+  standardTypeMismatch
+    [ "This #TRACE starts at a DATE, so each time written in its events, and each WAITUNTIL, is a DATE too."
+    , "The time here is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeEventContext expected given =
   standardTypeMismatch [ "The event expr passed to a TRACE directive is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeProvidedContext expected given =
@@ -9060,10 +10634,9 @@ standardTypeMismatch prefix expected given =
 -- user-defined names it is built from were declared. Predefined names carry no
 -- range and are skipped, so @LIST OF Verdict@ is annotated with @Verdict@ only;
 -- if nothing can be said we fall back to the plain rendering rather than emit
--- an empty parenthesis. Sentinels from failed resolution are skipped too: their
--- 'getOriginal' is the *reference* site, so labelling it "defined at" would lie
--- (those mismatches are normally suppressed by 'suppressResolutionCascade'
--- anyway).
+-- an empty parenthesis. Placeholders from failed resolution are skipped too:
+-- their 'getOriginal' is the *reference* site, so labelling it "defined at"
+-- would lie.
 prettyMismatchedTypes :: Type' Resolved -> Type' Resolved -> (Text, Text)
 prettyMismatchedTypes expected given
   | e /= g    = (e, g)

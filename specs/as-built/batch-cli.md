@@ -19,14 +19,14 @@ Each row yields a result envelope; by default the envelopes stream out as NDJSON
 
 ## Where it lives
 
-- `jl4/app/L4/Cli/Batch.hs` (977 lines); wired as the `batch` command at `jl4/app/Main.hs:91-97` and dispatched at `:159`.
-- Options: `BatchOptions` and `batchOptionsParser` (`Batch.hs:101-169`); `OutputFormat` = `FmtNdjson | FmtJson | FmtCsv | FmtYaml` (`:93-99`).
-- Driver: `batchCmd` (`:175-246`); row loops `streamRows` (`:261-281`) and `bufferRows` (`:283-301`); per-row `processRow` (`:303-374`), whose first clause answers a refused CSV record (`:317`).
-- Input: `BatchRow` and `RowSource` (`:463-476`), `parseBatchInput` (`:478-515`), `declareInputs` with `declaredInputs`, `expandSynonyms`, `throughMaybe`, `typeSynonyms`, `moduleDeclares`, `allDependencies`, `jsonNumber` and `jsonBool` (`:517-628`), the CSV reader `CsvRow` and `csvRows` (`:630-721`) with `unclosedQuote` (`:723-760`), and `inferCsvCell` (`:762-785`).
-- `jl4-core/src/L4/EvaluateLazy/Machine.hs:1548-1577`: `expandTypeSynonyms` and `substituteTypeParams`, which `jsonValueToWHNFTyped` (`:1384-1546`) calls for a type and for each record field, so that a synonym decodes as what it stands for (#646).
-- Validation: `validateRow`, `primKind`, `unwrapMaybe` (`:387-442`).
-- Output: `writeBuffered`, `encodeJsonArray`, `encodeCsv`, `orderedEnvCols`, `flattenEnvelope` (`:791-852`).
-- Wrapper generation: `generateBatchWrapper` and helpers (`:868-958`); the row's JSON is quoted into the wrapper by `escapeAsL4String` (`:916-935`), which `cli-quoting.md` describes; entrypoint choice `findExportFunction` (`:964-977`).
+- `jl4/app/L4/Cli/Batch.hs`; wired as the `batch` command at `jl4/app/Main.hs:91-97` and dispatched at `:159`.
+- Options: `BatchOptions` and `batchOptionsParser`; `OutputFormat` = `FmtNdjson | FmtJson | FmtCsv | FmtYaml`.
+- Driver: `batchCmd`; row loops `streamRows` and `bufferRows`; per-row `processRow`, whose first clause answers a refused CSV record.
+- Input: `BatchRow` and `RowSource`, `parseBatchInput`, `declareInputs` with `declaredInputs`, `expandSynonyms`, `throughMaybe`, `typeSynonyms`, `moduleDeclares`, `allDependencies`, `jsonNumber` and `jsonBool`, the CSV reader `CsvRow` and `csvRows` with `unclosedQuote`, and `inferCsvCell`.
+- `jl4-core/src/L4/EvaluateLazy/Machine.hs:1564-1593`: `expandTypeSynonyms` and `substituteTypeParams`, which `jsonValueToWHNFTyped` (`:1384-1546`) calls for a type and for each record field, so that a synonym decodes as what it stands for (#646).
+- Validation: `validateRow`, `primKind`, `unwrapMaybe`.
+- Output: `writeBuffered`, `encodeJsonArray`, `encodeCsv`, `orderedEnvCols`, `flattenEnvelope`.
+- Wrapper generation: `generateBatchWrapper` and helpers; the row's JSON is quoted into the wrapper by `escapeAsL4String`, which `cli-quoting.md` describes; entrypoint choice `findExportFunction`.
 
 ## Behaviour and rules
 
@@ -58,12 +58,12 @@ Parameters: the export's GIVENs become call arguments.
 Evaluation pipeline, read in code: the checked module goes through `filterIdeDirectives` (dropping every `#EVAL`/`#ASSERT`) and is re-emitted as source by `prettyLayout` (`:218-219`).
 A string literal in that printed source has its line breaks, tabs and carriage returns written as escapes (`escapeSourceStringLiteral`, `jl4-core/src/L4/Print.hs:1017-1022`, used at `:701`), because a raw newline would become a layout line break that takes the body's indentation (smucclaw/l4-ide#1028, from #595).
 Per row, a generated wrapper is appended to that text: `DECLARE InputArgs HAS …`, a `decodeArgs` function using `JSONDECODE`, `DECIDE inputJson IS "<row JSON>"`, and one `#EVAL` of `CONSIDER decodeArgs inputJson` applying the export.
-The combined text is registered as the virtual file `<FILE>.batch<N>.l4`, next to FILE, and evaluated with `Rules.EvaluateLazy` in a fresh one-shot build (`:345-351`).
+The combined text is registered as the virtual file `<FILE>.batch<N>.l4`, next to FILE, and evaluated with `Rules.EvaluateLazy` in a fresh one-shot build (`processRow`).
 Envelope (evaluate mode): `{input, output, status, diagnostics}`; `output` is the array of directive results, e.g. `[{"result":20,"trace":null}]`.
-The status is `error` if the wrapper failed to check (then `output` is `null`) or any directive raised an evaluation exception, else `success` (`:352-370`).
+The status is `error` if the wrapper failed to check (then `output` is `null`) or any directive raised an evaluation exception other than a refusal, else `refused` if a directive refused (the reason under the result's `refused` and in `diagnostics`; `specs/as-built/refuse.md`), else `success` (`processRow`).
 Envelope (`--validate-only`, no evaluation): `{input, status: valid|invalid, errors}`.
 Validation checks, on the typed case, that each required (non-`MAYBE`) parameter is present and non-null, and that NUMBER, BOOLEAN and STRING values (after unwrapping `MAYBE`) have the right JSON kind; compound types are not judged.
-Failure and exit: a row with status `error` or `invalid` is a failure, and so is a refused CSV record (below); without `-c` the run stops after emitting that row; with `-c` every row is processed; the exit code is 1 if any row failed, else 0.
+Failure and exit: a row with status `error` or `invalid` is a failure, and so is a refused CSV record (below); a row with status `refused` is not; without `-c` the run stops after emitting a failing row; with `-c` every row is processed; the exit code is 1 if any row failed, else 0.
 Output: NDJSON is written and flushed row by row without keeping the list of envelopes; `json` is an array with one compact envelope per line; `yaml` is a YAML sequence; `csv` has sorted `input_<field>` columns, then `output`, `status`, `errors`, `diagnostics` where present, with compound cells encoded as compact JSON.
 
 ## Diagnostics
@@ -111,6 +111,16 @@ Validation messages (`:387-415`): `Missing required field: '<p>'`, `Field '<p>' 
   Pinned in `describe "the CSV reader"`.
 - `--validate-only` judges NUMBER, BOOLEAN and STRING inputs (and a `MAYBE` of one) only.
   For any other type, such as a DATE, a list or a record, whatever is given passes: with an `@export` taking a DATE, the cases `2024-01-15` and `not a date` are both `valid`, and the second fails when run (`Could not parse date string 'not a date'`).
+- An `@export` whose input is an enum, a record or a list of one may fail to batch when the file declares another type of the same name in a different section, depending on where the sections fall.
+  The wrapper is appended after the printed module (`filteredSource <> wrapperCode`, `processRow`), so it is written inside the file's last section, and the input type's name is looked up from there (the same placement as L6 in `TYPICALLY-ONE-BEHAVIOUR-SPEC.md`).
+  The failure is loud: the exit status is 1, and without `--continue-on-error` the run stops at the first row, so two cases give one line.
+  The cause is read in code and not traced, only the arrangements below were measured, and nobody has ruled whether it should be fixed or documented, so this is a recorded limit (2026-12-04), not a decision.
+  The measurements are on an unstable-line binary and not on `main`; `main`'s `Batch.hs` builds the wrapper the same way (`combinedProgram = filteredSource <> wrapperCode`, read and not run).
+  Measured 2026-12-04 on an `l4` built that day (`dev`), with two cases per run and the same file under `l4 run` answering each time:
+  - `Colour` declared above the first `§` heading, and a later `§` section that declares `Colour` again and is the file's last section: every row `error` with `check/type-mismatch`; the same with a `Person` record, and with `LIST OF Colour`.
+  - The same file with one more section after the redeclaring one, declaring another type name: both rows succeed.
+  - `Colour` declared in an early section and again in the section that holds the export, with nothing after it: both rows succeed; with one more section after it, declaring another type name: every row `error` with `check/ambiguous-type`.
+  - Any of the failing files with one of the two types renamed: both rows succeed.
 - A module that contains an inert string (a bare quoted string in a boolean expression, such as `a AND "and also" AND TRUE`) cannot be batched: the printed module does not re-parse, and every row has status `error` with the parser's message (loud, exit 1).
   `main` does the same, so this PR neither adds nor fixes it.
 - An `@export` whose `MAYBE` input is followed by another input cannot be batched: the generated wrapper has an indentation error, and every row has status `error` (loud, exit 1; `main` too).
@@ -176,7 +186,7 @@ With `batch-declared-text.l4`: the cells `True` and `False` for a choice input a
        `l4 state-graph` labels (probed) are byte for byte the same on both, because the DOT writer already wrote a line break as `\n`.
      - `jl4-service` `reasoning.exampleCode` (probed, with `?trace=full`).
      - `jl4-service` `/query-plan` (probed): an atom's `label` is rule source, so a literal in it is escaped, and the atom's `atomId` (a UUID over the function name, the label and the input references, `jl4-core/src/L4/Viz/Ladder.hs:476-495`) changes when the label holds a line break, tab or carriage return inside a string literal; the `impactByAtomId` keys move with it. On `check s b MEANS s EQUALS "a\nb" AND b` the atom `s EQUALS "a\nb"` goes from `f4b0a98a-f1a8-5cf0-8abf-c9a3906139b8` on `main` to `7809d60b-0147-5d08-8d8b-3b934e5da3c4`, and the atom `b` keeps `07f78b9c-53af-58ac-947b-022366f8ee04` on both. No atom without such a literal changes its id.
-     - `jl4-service` for a function that returns a `DEONTIC` contract (probed): the contract in `explanation` (its `Result:` line prints the rule as source), each obligation's `action`, and the party, operands and deadline of an obligation that has not been evaluated (`Backend/Jl4.hs:1295`, `:1300`, `:1306`, read in code).
+     - `jl4-service` for a function that returns a `DEONTIC` contract (probed): the contract in `explanation` (its `Result:` line prints the rule as source), each obligation's `action`, and the party, operands and deadline of an obligation that has not been evaluated (`Backend/Jl4.hs:1311`, `:1300`, `:1306`, read in code).
      - Error text that prints an expression: type-check diagnostics such as "The expression being matched here is" (probed), and the evaluation error for an infinite loop (`L4/EvaluateLazy/Exceptions.hs:94`, read in code); the division-by-zero and non-integer errors print only the operator (`Print.hs:856-878`) and are unchanged.
      - Editor only (read in code): the ladder diagram's node labels (`jl4-lsp/src/LSP/L4/Viz/Ladder.hs:392`, `:450`) and the outline entry for a directive (`jl4-lsp/app/LSP/L4/Handlers.hs:559`).
    - Raw, as values:
@@ -193,7 +203,7 @@ With `batch-declared-text.l4`: the cells `True` and `False` for a choice input a
     A quote that opens a cell and is never closed is refused at the line where it opens, `line 2 of the CSV file is not valid CSV: a quote that opens a cell there is never closed`, and no row is run.
     `main` has a bug here: it reads `"abc` at the end of a file as the text `ab` with status `success`, and takes every row after an unclosed quote in the middle of a file into one cell with a `null` result, also `success`.
 12. **An input declared through a synonym without a type parameter is read, and validated, as the type it stands for (#646).**
-    With `DECLARE Year IS A NUMBER`, text that is no number for a `Year` is refused as for a NUMBER (`Expected JSON number but got: String "abc"`); `main` answered `Internal error: I encountered …` under `success`, and `--validate-only` called it `valid`.
+    With `DECLARE Year IS A NUMBER`, text that is no number for a `Year` is refused as for a NUMBER (`Expected JSON number but got: "abc"`, which the message wrote `String "abc"` until legalese/l4-ide#779); `main` answered `Internal error: I encountered …` under `success`, and `--validate-only` called it `valid`.
     A synonym for a `MAYBE NUMBER` given 25 is accepted; `main` refused it (`The value 25 reached a CONSIDER that has no branch for it`).
     This changes the JSON decoder in `jl4-core` (`Machine.hs`), which `main` shares with the service and with a program's own `JSONDECODE`: a type is expanded at its head, and so is a record field's before it is judged a `MAYBE`.
     A synonym that takes a type parameter is read by this decoder, but not by the CSV cell reader or `--validate-only`: see Limits.
@@ -211,5 +221,4 @@ The command, the options it had, the output keys and `main`'s backtick-quoting o
 - #595: its change to the `Inert` arm of the printer is not here; `main` prints an inert string as `"..." <+> dquotes (pretty txt)` (`Print.hs:561-562`), which needs its own change first.
 - #328: read ASSUMEs are bound by name via `rewriteModuleAssumes`, not passed as positional arguments.
 - #330: an `#ASSERT` that raises counts as a row exception.
-- #334: the `refused` status, which neither fails nor stops the batch.
 - #440: `restoreMixfixPatterns` runs before printing, so operators sharing a head keyword survive the re-print.

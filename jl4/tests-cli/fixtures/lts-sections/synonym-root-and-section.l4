@@ -1,0 +1,17 @@
+-- A top-level contract typed through a synonym of DEONTIC, and a contract of the same name in a section, typed DEONTIC.
+-- A `#TRACE `the duty` AT 0 WITH` before the first section: the language calls the name ambiguous (check/ambiguous-identifier).
+-- `--contract "the duty"` refuses, listing both, since the two are not declared with one type (decided by Claude 2026-11-30, pending Meng's review).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+DECLARE Agreement IS DEONTIC Actor Act
+
+GIVETH AN Agreement
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late"
+
+§ `First`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST ship WITHIN 20 LEST BREACH BY Alice BECAUSE "late"

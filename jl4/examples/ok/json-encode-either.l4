@@ -1,0 +1,71 @@
+-- JSONENCODE writes LEFT x as {"LEFT": [x]} and RIGHT x as {"RIGHT": [x]}:
+-- the side is the one key, and the value is in an array of one, so that a
+-- payload that is itself a list stays apart from the wrapper. This is the
+-- form Meng ruled for the wire (card J3, option B, 2026-10-15; card E1b,
+-- option (a), 2026-12-04), and the form JSONDECODE reads at an EITHER type.
+
+DECLARE Decision HAS
+  applicant IS A STRING
+  outcome   IS AN EITHER STRING NUMBER
+
+#EVAL JSONENCODE (LEFT 1)
+#EVAL JSONENCODE (RIGHT "approved")
+#EVAL JSONENCODE (LEFT (LIST 1, 2))
+#EVAL JSONENCODE (RIGHT (JUST 3))
+#EVAL JSONENCODE (LIST (LEFT "missing document"), (RIGHT 250))
+#EVAL JSONENCODE (Decision WITH applicant IS "Kim", outcome IS RIGHT 250)
+
+-- what JSONENCODE writes, JSONDECODE reads back as the same value
+GIVEN x IS AN EITHER STRING NUMBER
+GIVETH AN EITHER STRING (EITHER STRING NUMBER)
+`read back` x MEANS JSONDECODE (JSONENCODE x)
+
+#ASSERT `read back` (RIGHT 250) EQUALS RIGHT (RIGHT 250)
+#ASSERT `read back` (LEFT "missing document") EQUALS RIGHT (LEFT "missing document")
+
+GIVEN y IS AN EITHER (LIST OF NUMBER) NUMBER
+GIVETH AN EITHER STRING (EITHER (LIST OF NUMBER) NUMBER)
+`read back a list` y MEANS JSONDECODE (JSONENCODE y)
+
+#ASSERT `read back a list` (LEFT (LIST 1, 2)) EQUALS RIGHT (LEFT (LIST 1, 2))
+
+-- an EITHER inside an EITHER
+#EVAL JSONENCODE (RIGHT (LEFT "a"))
+
+GIVEN n IS AN EITHER NUMBER (EITHER STRING NUMBER)
+GIVETH AN EITHER STRING (EITHER NUMBER (EITHER STRING NUMBER))
+`read back nested` n MEANS JSONDECODE (JSONENCODE n)
+
+#ASSERT `read back nested` (LEFT 1) EQUALS RIGHT (LEFT 1)
+#ASSERT `read back nested` (RIGHT (LEFT "a")) EQUALS RIGHT (RIGHT (LEFT "a"))
+
+-- a MAYBE in an EITHER: NOTHING is null inside the array
+#EVAL JSONENCODE (RIGHT NOTHING)
+
+GIVEN m IS AN EITHER STRING (MAYBE NUMBER)
+GIVETH AN EITHER STRING (EITHER STRING (MAYBE NUMBER))
+`read back maybe` m MEANS JSONDECODE (JSONENCODE m)
+
+#ASSERT `read back maybe` (RIGHT NOTHING) EQUALS RIGHT (RIGHT NOTHING)
+#ASSERT `read back maybe` (RIGHT (JUST 3)) EQUALS RIGHT (RIGHT (JUST 3))
+
+-- an EITHER in a record, and a list of EITHERs
+GIVEN d IS A Decision
+GIVETH AN EITHER STRING Decision
+`read back a decision` d MEANS JSONDECODE (JSONENCODE d)
+
+#ASSERT `read back a decision` (Decision WITH applicant IS "Kim", outcome IS RIGHT 250) EQUALS RIGHT (Decision WITH applicant IS "Kim", outcome IS RIGHT 250)
+
+GIVEN l IS A LIST OF (EITHER STRING NUMBER)
+GIVETH AN EITHER STRING (LIST OF (EITHER STRING NUMBER))
+`read back a list` l MEANS JSONDECODE (JSONENCODE l)
+
+#ASSERT `read back a list` (LIST (LEFT "missing document"), (RIGHT 250)) EQUALS RIGHT (LIST (LEFT "missing document"), (RIGHT 250))
+
+-- the old form, the value without its array, is refused, naming the form
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING (EITHER STRING NUMBER)
+`read an EITHER` s MEANS JSONDECODE s
+
+#EVAL `read an EITHER` "{\"RIGHT\":[5]}"
+#EVAL `read an EITHER` "{\"RIGHT\":5}"

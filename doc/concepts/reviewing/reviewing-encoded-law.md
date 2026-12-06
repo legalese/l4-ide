@@ -88,13 +88,43 @@ The pipeline’s output lands in [**legalese/canon**](https://github.com/legales
 
 ### Three commands you will use directly
 
-`l4 verify FILE` compiles each boolean rule through the ladder into a decision diagram and reports four families of defect: an **unsatisfiable** conjunction, a **dead branch** that can never be taken where it sits, a **vacuous guard** that its siblings already entail, and an **unreachable outcome** — a verdict the rule can never deliver. If OPA’s rule-completeness warnings are your reference point, this is the same instinct with a stricter engine behind it.
+`l4 verify FILE` compiles each boolean rule through the ladder into a decision diagram and reports four families of defect: an **unsatisfiable** conjunction, a **dead branch** that can never be taken where it sits, a **vacuous guard** (a condition its siblings already entail, or an alternative the others already cover), and an **unreachable outcome** — a verdict the rule can never deliver.
+If OPA’s rule-completeness warnings are your reference point, this is the same instinct with a stricter engine behind it.
+
+To check a rule, the tool first rewrites it as one long list of “all of these must hold” clauses, and that rewriting creates clauses the drafter never wrote.
+So a vacuous guard is looked for only among the conditions the rule actually writes: `(a AND b) OR ((NOT a) AND e)` gets no finding, however the rewriting splits it up, while `x AND (x OR y)` is reported once, with the line and column of the first word of `(x OR y)`, its `x` (in the JSON report, the finding's `writtenAt`, with its `line` and `column`).
+The same holds for an alternative the others already cover: `(a AND b) OR b` is reported at `a AND b`, which lets nothing through that `b` does not.
+Both are looked for under a `NOT` as well; there, a condition the rewritten rule has, negated, as a dead branch is reported as that dead branch alone, if the dead branch is in the same part of the rule (its scope or its requirement, when the rule is an `IMPLIES`; otherwise the whole rule) and names no atom outside the `NOT`.
+Within those bounds the match is by meaning, not by place.
+Two conditions that entail each other, such as the two `x` of `x AND x`, are both reported, and so are two alternatives that cover each other, although deleting either one alone leaves the rule as it was.
+A condition written in a local definition (`WHERE` or `LET`) is placed where the definition writes it, at its opening bracket if its first word is one of the definition's parameters, which stands for whatever each use passes in.
+A condition that is a parameter and nothing else is placed at the argument the use passes in.
+A bracketed group whose first word is a use of a local definition is placed at its bracket, not at that word.
+When a local definition is used more than once, a condition inside it can be reported because another use repeats it, and `l4 verify` cannot tell such a finding from a real one: `qualifies a AND qualifies b`, where `qualifies x` means `x AND c`, reports `c` twice, although nothing in the rule is redundant.
+This is a known limit of this check and is not fixed here.
+Each row of a `BRANCH`, and the `ELSE` of an `IF`, also carries “none of the rows above applied”, which nobody wrote, so the tests themselves are not checked for this, only what each `THEN`, `ELSE` and `OTHERWISE` says: a redundant condition inside a test goes unreported.
+Nothing inside an alternative is judged against the negations of the alternatives beside it, so what only those make redundant goes unreported too: the `a`, or the `NOT a`, of `(a AND b) OR ((NOT a) AND b)`, which means just `b`, and the `c AND d` of `d OR (a AND (b OR (c AND d)))`, which can hold only where `d` has already let the case through.
+An alternative that can never hold is reported only where the rewritten rule keeps a part of it that is a dead branch there, so in `b OR (a AND c AND (NOT a))` the second alternative, which can never hold, goes unreported, and the rule gets no finding.
+The other findings name a place in the rewritten rule, such as `body.and[1].or[0]`, which need not appear in the source as written, and so does a vacuous guard that is a scope nobody can be in; these carry no line and column.
+For anyone reading the JSON report, that is a change: a finding's `site` is now a place in one of two drawings of the rule, and only the presence of `writtenAt` tells which.
+A finding with a `writtenAt` has its `site` in the rule as written; one without has it in the rewritten rule, which is where every `site` was until vacuous guards were looked for in the rule as written.
+The same `site` can name different conditions in the two: for `p AND (p OR c)`, where `p` means `a AND b`, `body.and[2]` is `(p OR c)` as written, and the clause `a OR c` in the rewritten rule.
 
 A rule that calls another rule is read through to what that rule means, in the same file or an imported one. So if an encoding writes an exception as its own rule and the offence calls it as a defeater, asking for both at once is reported as a contradiction, not passed over. Findings are still reported at the sites of the rule you are looking at; the called rule has its own entry. A call whose meaning is too large to draw stays opaque, and the report names it.
 
-What it is _not_, stated plainly because the tool says so itself: the analysis is propositional. Every other leaf is opaque, so `x > 5 AND x < 3` is invisible to it — no numeric, date or string contradiction is in range. **Findings are sound; silence is not a consistency proof.** On the Reg CF corpus it reports zero findings, and three numbers bound what that is worth (measured 2026-09-29): 25 of 43 analysed rules have exactly one condition (for 11 of them that condition is a call, now read through), 66 of 109 are outside the analysis entirely for not returning a boolean, and 5 more are nested where the analysis does not reach. Those are counted and named on the receipt rather than folded into the word “clean”. You will meet this style everywhere here — a green result that tells you what it did not look at.
+A rule whose whole body is `FALSE` or `TRUE` is often deliberate: an encoding records “the text says no” this way, or switches a provision off.
+`l4 verify` lists such a rule as a **constant** and checks nothing in it, so `DECIDE x IF FALSE` is not reported as a requirement nobody can meet.
+In the JSON report such a rule's entry has a `constant` key, `"TRUE"` or `"FALSE"`, and `summary.constants` counts them.
+Only the bare word counts: a rule that is false for some other reason, such as one that asks for a constant `FALSE` rule and something else, is still reported.
+So is a bare word with a `WHERE` or a `LET`, even one it does not use: `DECIDE x IF FALSE WHERE z MEANS TRUE` is reported as a requirement nobody can meet.
+A finding on a rule that reads through a constant names the constant when it is inside the reported condition and has the finding’s sign: a `FALSE` one for a finding that something can never hold, a `TRUE` one for a finding that something always holds, each the other way round under a `NOT` or in the scope of an `IMPLIES`.
+It says “which is the constant `FALSE`” when the rule called is itself listed as a constant, and “whose meaning is `FALSE`” when that rule comes out `FALSE` only once it is read through.
+
+What it is _not_, stated plainly because the tool says so itself: the analysis is propositional. Every other leaf is opaque, so `x > 5 AND x < 3` is invisible to it — no numeric, date or string contradiction is in range. **Findings are sound, with one exception; silence is not a consistency proof.** The exception is the limit stated above for a local definition used more than once: a condition inside it can be reported because another use repeats it, although deleting it would change the rule. On the Reg CF corpus it reports zero findings, and three numbers bound what that is worth (measured 2026-09-29): 25 of 43 analysed rules have exactly one condition (for 11 of them that condition is a call, now read through), 66 of 109 are outside the analysis entirely for not returning a boolean, and 5 more are nested where the analysis does not reach. Those are counted and named on the receipt rather than folded into the word “clean”. You will meet this style everywhere here — a green result that tells you what it did not look at.
 
 Where `l4 verify` stops at the boolean skeleton, [`l4 prove FILE`](proving-assertions.md) goes into the arithmetic: it takes each `#ASSERT` that reads a section `GIVEN`, which `l4 run` cannot decide, and asks an SMT solver whether any input makes it false. It answers `proved`, `refuted` with a counterexample the evaluator has confirmed, or `unknown` with the reason, and it ends with a coverage line of the same kind.
+
+To see every combination of a rule's conditions, with an input that produces it and the answer L4 gives there, and the combinations that cannot happen, run [`l4 coverage FILE`](coverage.md).
 
 `l4 nlg FILE` regenerates legislative prose from the encoding. Useful in review: read the generated prose beside the source section and the difference in emphasis often shows you where the encoding has quietly changed the subject. Where an encoding carries renderings in more than one language, `l4 nlg --lang he FILE` asks for one of them; a rule with no rendering in that language falls back to its default, so a partial translation still reviews as a whole document.
 
@@ -182,6 +212,33 @@ A detail worth having in mind when you review figures: until this weekend each r
 ![OR-ladder of the four Rule 501(a) exceptions — regenerated tool output](ladder-501a-exceptions.svg)
 
 **Reading it:** current enters at the left rail; any one conducting path to the right rail makes the exception apply — four parallel rungs, a four-way OR. Conditions in _series_ along one rung would all have to hold (AND). The italic line above is the regulation's own chapeau; the italic `(1)`–`(4)` are the CFR's enumeration, and each box is the corpus's field name in current house style. This is verbatim tool output, regenerated 2026-08-03 — the figure is generated from the L4, so it cannot drift from the law.
+
+**In the interactive ladders of the web apps (the Reg CF wizard and the charge generator), a box shows its answer by how it is outlined.**
+A thick line along the upper half of a box means the answer is yes, so the box lets current through.
+The line takes the colour of the wire into the box, so a box the current has not reached shows paler; where the wire into the box is a thin, unlit one, the line is drawn in a grey that stays visible, and not in that wire's own faint grey.
+A small circle directly on the right of a box is a NOT, which turns that box's answer round: a box with such a circle and the answer no has its thick line along the lower half, because the NOT lets the current pass, and the short line from that box to the circle is drawn in the same colour as that thick line.
+The circle takes its colours from the wires on either side of it: its fill is the colour of the wire coming into the NOT, and its ring is the colour of the wire going out.
+A box with such a circle and the answer yes has no thick line, because the NOT stops the current.
+A wire that carries no current is thin all the way to the next box, even when that next box is itself yes: after a box that says no, a box nobody has answered (unless the reader has chosen to assume an answer for it) or a NOT that stops the current, no current flows out, and the next box's own thick line is the only sign that it would conduct if current reached it.
+This holds for single boxes and NOTs; a wire that comes out of a group, drawn together or folded, or runs into one, keeps the medium weight.
+In a diagram with call panels, the thin wire is the pale grey those diagrams use for every thin wire.
+A box with no such circle and the answer no has no thick line either, because the current stops there, and a box nobody has answered yet has a thin outline all round.
+A box inside a larger group that has a NOT round it is drawn like any other box.
+The halves are for single boxes: a folded group, which stands for several boxes, keeps the thick line all round when its answer is yes.
+A faint tint behind the box says the same thing a second time, and an answer that is only presumed is drawn with a dotted line.
+The thick line is as heavy as the wire that carries current, so a path that conducts reads at a glance.
+A figure printed in black and white, like the one above, keeps a thin outline on every box.
+
+**A box is as wide as the words in it, so a condition that quotes a statute at length draws a very wide box, and a chain of six of them runs off the screen.**
+The ladder library has an option, `leafWrap`, that sets the words of a box on several lines: `maxTextWidth` is how wide a line may be, and `maxLines` is how many lines a box may take.
+It is for programs that draw figures with the library; the web apps and the IDE do not offer it yet, so the figures you meet there are drawn without it.
+The option is off unless a program asks for it, so a figure drawn without it does not change.
+Lines break only between words and no word is ever left out; a long label takes the fewest lines that fit the limit, and the words are shared out evenly among them.
+If the words will not fit in the lines allowed, the box takes that many lines and is wider than the limit asked for, and a single word longer than the limit is kept whole.
+A taller box stays level with its neighbours: the wire still enters and leaves at the middle of its side, and boxes of different heights in an OR are stacked with a clear gap.
+Only the boxes of conditions are set this way; the heading of a group, a folded group's box and the connective words are drawn as before.
+This makes a figure narrower and taller, not small: one chain of six statute-worded conditions went from 6,038 to between 2,079 and 2,542 pixels wide with a line limit of 160 to 280 pixels and three or four lines, and a long chain of conditions still runs wide.
+Two more limits: a figure drawn as text, in the character grid, ignores the option, and text selected and copied out of a wrapped figure joins the last word of one line to the first word of the next, although the whole label is also attached to the box as its title.
 
 ## 7 · DMN, and our two engines
 

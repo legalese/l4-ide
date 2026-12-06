@@ -6,20 +6,28 @@
     "comparedByNameOnly": [],
     "complete": true,
     "frontierExhausted": true,
+    "instants": {
+      "acts": 72,
+      "gaps": 72,
+      "instants": 216,
+      "ties": 0
+    },
     "ledgerValuesComparedByPrintedForm": 0,
-    "line": "Coverage: 12 states, 21 transitions; frontier exhausted; nothing refused; nothing untried; 51 acts passed over; 12 ticks past the clock bound not taken; no write-only cell dropped; time by regions (the instant of the last event, one between it and the next deadline, the deadline; the clock is not in the state), clock bounded at 75600",
+    "line": "Coverage: 12 states, 21 transitions; frontier exhausted; nothing refused; nothing untried; 51 acts passed over; 12 ticks past the clock bound not taken; no write-only cell dropped; time by regions (whole instants: the last event, the deadline, window openings, the ties between a deadline an act starts and one already live, and one between each; the clock is not in the state), clock bounded at 75600; instants: 72 acts tried at 216 instants (0 ties, 72 gaps)",
     "passedOver": 51,
     "refused": [],
     "states": 12,
     "stops": [],
     "ticksPastClockBound": 12,
-    "time": "time by regions (the instant of the last event, one between it and the next deadline, the deadline; the clock is not in the state), clock bounded at 75600",
+    "time": "time by regions (whole instants: the last event, the deadline, window openings, the ties between a deadline an act starts and one already live, and one between each; the clock is not in the state), clock bounded at 75600",
     "transitions": 21,
     "untried": [],
     "writeOnlyCellsDropped": []
   },
   "states": [
     {
+      "breach": [],
+      "breached": false,
       "depth": 0,
       "id": 0,
       "ledger": [
@@ -37,6 +45,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 1,
       "id": 1,
       "ledger": [
@@ -65,6 +75,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 1,
       "id": 2,
       "ledger": [
@@ -100,6 +112,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 2,
       "id": 3,
       "ledger": [
@@ -145,6 +159,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 2,
       "id": 4,
       "ledger": [
@@ -190,6 +206,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 2,
       "id": 5,
       "ledger": [
@@ -235,6 +253,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 2,
       "id": 6,
       "ledger": [
@@ -287,6 +307,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 3,
       "id": 7,
       "ledger": [
@@ -333,6 +355,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 3,
       "id": 8,
       "ledger": [
@@ -395,6 +419,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 3,
       "id": 9,
       "ledger": [
@@ -457,6 +483,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 4,
       "id": 10,
       "ledger": [
@@ -520,6 +548,8 @@
       "terminal": false
     },
     {
+      "breach": [],
+      "breached": false,
       "depth": 4,
       "id": 11,
       "ledger": [
@@ -585,129 +615,234 @@
   ],
   "transitions": [
     {
+      "act": "`ledger records Bob's purchase`",
       "from": 0,
       "kind": "act",
       "label": "PARTY World DOES `ledger records Bob's purchase`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 1
     },
     {
+      "act": "`Alice checks whether dinner is bought`",
       "from": 0,
       "kind": "act",
       "label": "PARTY World DOES `Alice checks whether dinner is bought`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 2
     },
     {
+      "act": "`Messages delivers the message`",
       "from": 1,
       "kind": "act",
       "label": "PARTY World DOES `Messages delivers the message`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 3
     },
     {
+      "act": "`Alice checks whether dinner is bought`",
       "from": 1,
       "kind": "act",
       "label": "PARTY World DOES `Alice checks whether dinner is bought`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 4
     },
     {
+      "act": "`ledger records Bob's purchase`",
       "from": 2,
       "kind": "act",
       "label": "PARTY World DOES `ledger records Bob's purchase`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 5
     },
     {
+      "act": "`Alice buys dinner`",
       "from": 2,
       "kind": "act",
       "label": "PARTY World DOES `Alice buys dinner`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 6
     },
     {
+      "act": "`Alice is done`",
       "from": 3,
       "kind": "act",
       "label": "PARTY World DOES `Alice is done`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 3
     },
     {
+      "act": "`Messages delivers the message`",
       "from": 4,
       "kind": "act",
       "label": "PARTY World DOES `Messages delivers the message`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 3
     },
     {
+      "act": "`Alice gives up`",
       "from": 4,
       "kind": "act",
       "label": "PARTY World DOES `Alice gives up`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 7
     },
     {
+      "act": "`Messages delivers the message`",
       "from": 5,
       "kind": "act",
       "label": "PARTY World DOES `Messages delivers the message`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 3
     },
     {
+      "act": "`Alice buys dinner`",
       "from": 5,
       "kind": "act",
       "label": "PARTY World DOES `Alice buys dinner`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 8
     },
     {
+      "act": "`ledger records Bob's purchase`",
       "from": 6,
       "kind": "act",
       "label": "PARTY World DOES `ledger records Bob's purchase`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 9
     },
     {
+      "act": "`Alice is done`",
       "from": 6,
       "kind": "act",
       "label": "PARTY World DOES `Alice is done`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 6
     },
     {
+      "act": "`Messages delivers the message`",
       "from": 7,
       "kind": "act",
       "label": "PARTY World DOES `Messages delivers the message`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 3
     },
     {
+      "act": "`Alice is done`",
       "from": 7,
       "kind": "act",
       "label": "PARTY World DOES `Alice is done`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 7
     },
     {
+      "act": "`Messages delivers the message`",
       "from": 8,
       "kind": "act",
       "label": "PARTY World DOES `Messages delivers the message`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 10
     },
     {
+      "act": "`Alice is done`",
       "from": 8,
       "kind": "act",
       "label": "PARTY World DOES `Alice is done`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 8
     },
     {
+      "act": "`Messages delivers the message`",
       "from": 9,
       "kind": "act",
       "label": "PARTY World DOES `Messages delivers the message`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 11
     },
     {
+      "act": "`Alice is done`",
       "from": 9,
       "kind": "act",
       "label": "PARTY World DOES `Alice is done`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 9
     },
     {
+      "act": "`Alice is done`",
       "from": 10,
       "kind": "act",
       "label": "PARTY World DOES `Alice is done`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 10
     },
     {
+      "act": "`Alice is done`",
       "from": 11,
       "kind": "act",
       "label": "PARTY World DOES `Alice is done`",
+      "modals": [
+        "MAY"
+      ],
+      "party": "World",
       "to": 11
     }
   ]

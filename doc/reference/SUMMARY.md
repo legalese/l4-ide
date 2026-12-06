@@ -41,6 +41,7 @@
   - [What is owed now: `l4 lts`](regulative/lts-list.md)
   - [The state graph](regulative/STATE-GRAPH.md)
 - [Syntax and directives](syntax/README.md)
+  - [@nlg](syntax/nlg.md)
   - [Sections](syntax/sections.md)
   - [The section GIVEN](syntax/section-given.md)
   - [Field opening](syntax/field-opening.md)
@@ -48,7 +49,6 @@
 ## Query planning
 
 - [Query Planning](query-planning/README.md)
-  - [Binary Decision Diagrams (ROBDD)](query-planning/robdd.md)
 
 ## Library
 

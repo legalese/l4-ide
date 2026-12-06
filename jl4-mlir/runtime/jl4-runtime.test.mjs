@@ -9,13 +9,14 @@
 
 import {
   createRuntime,
+  runDeontic,
   makeTracePool,
   MemoryLimitError,
   DEFAULT_MAX_HEAP_BYTES,
   DeonticInputError,
   MissingInputError,
   evaluationErrorResponse,
-  runDeontic,
+  UnsupportedFunctionError,
 } from "./jl4-runtime.mjs";
 
 const rt = createRuntime();
@@ -1252,6 +1253,156 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
     '{"contents":{"contents":"Parameter \'y\': missing required parameter","tag":"InterpreterError"},"report":"default","tag":"Error"}',
   );
   eq("inputs: which does not respawn the worker", refused.fatal, false);
+}
+
+// --- A function the schema marks "supported": false is not run ------------
+// The schema marks a function unsupported when this backend would compute a
+// wrong answer for it (a REFUSE it lowers to a number, a lambda it cannot
+// compile). Both entry points decline it before touching the instance, and
+// the error names the function and the schema's reason and sends the caller
+// to jl4-service, so that a caller can tell a decline from a crash.
+{
+  const rtU = createRuntime();
+  rtU.attachMemory(new WebAssembly.Memory({ initial: 1 }));
+  const calls = [];
+  // Any export the runtime looks up records the call and answers 1.
+  const instance = {
+    exports: new Proxy(
+      {},
+      {
+        get: (_target, sym) => () => {
+          calls.push(String(sym));
+          return 1;
+        },
+      },
+    ),
+  };
+  const reason = "REFUSE is not supported by the WASM backend";
+  const plain = {
+    name: "eligible",
+    wasmSymbol: "eligible",
+    supported: false,
+    unsupportedReason: reason,
+    parameters: { properties: { age: { type: "number" } }, required: ["age"] },
+    paramOrder: ["age"],
+    returnType: "BOOLEAN",
+  };
+  const deontic = {
+    ...plain,
+    name: "the-sale-contract",
+    isDeontic: true,
+    parameters: { properties: {} },
+    paramOrder: [],
+    deonticContract: { kind: "FULFILLED" },
+  };
+  const declined = (label, meta, call) => {
+    let err = null;
+    try {
+      call();
+    } catch (e) {
+      err = e;
+    }
+    eq(
+      `unsupported (${label}): declined`,
+      err && err.name,
+      "UnsupportedFunctionError",
+    );
+    eq(
+      `unsupported (${label}): the error names the schema's reason`,
+      !!(err && String(err.message).includes(reason)),
+      true,
+    );
+    eq(
+      `unsupported (${label}): the message`,
+      err && err.message,
+      meta.name +
+        " is not evaluated by the WASM backend: " +
+        reason +
+        ". Evaluate it with jl4-service.",
+    );
+  };
+  declined("invokeFunction", plain, () =>
+    rtU.invokeFunction(instance, plain, { age: 30 }),
+  );
+  declined("invokeFunctionWithReasoning", plain, () =>
+    rtU.invokeFunctionWithReasoning(instance, plain, { age: 30 }),
+  );
+  declined("deontic, invokeFunction", deontic, () =>
+    rtU.invokeFunction(instance, deontic, { startTime: 0, events: [] }),
+  );
+  declined("deontic, invokeFunctionWithReasoning", deontic, () =>
+    rtU.invokeFunctionWithReasoning(instance, deontic, {
+      startTime: 0,
+      events: [],
+    }),
+  );
+  eq("unsupported: nothing reached the instance", calls.join(","), "");
+
+  // Positive control: the same function marked supported does reach it.
+  calls.length = 0;
+  rtU.invokeFunction(instance, { ...plain, supported: true }, { age: 30 });
+  eq("supported: the call reaches the instance", calls.join(","), "eligible");
+  // The HTTP wrapper answers the decline 501, and the worker's state is
+  // untouched, so it does not respawn ('evaluationErrorResponse').
+  const notRun = evaluationErrorResponse(new UnsupportedFunctionError(plain));
+  eq("unsupported: answered 501", notRun.status, 501);
+  eq("unsupported: which does not respawn the worker", notRun.fatal, false);
+}
+
+// A DATETIME answer is RFC 3339 in UTC, the text jl4-service answers with
+// (card W1, option B): 18:30 in Singapore is 10:30Z. As jl4-service's
+// iso8601Show does, it keeps a fraction of a second, without trailing zeros,
+// and writes a year of at least four digits, with a sign below 0.
+{
+  const sgDt = env.__l4_datetime_from_dtz(
+    env.__l4_date_from_dmy(num("31"), num("1"), num("2026")),
+    env.__l4_time_from_hms(num("18"), num("30"), num("0")),
+    box("Asia/Singapore"),
+  );
+  eq(
+    "DATETIME answer is RFC 3339 in UTC",
+    rt.unmarshalScalar(sgDt, "DATETIME"),
+    "2026-01-31T10:30:00Z",
+  );
+  const utcDt = (day, month, year, seconds, hour = "10", minute = "30") =>
+    env.__l4_datetime_from_dtz(
+      env.__l4_date_from_dmy(num(day), num(month), num(year)),
+      env.__l4_time_from_hms(num(hour), num(minute), num(seconds)),
+      box("UTC"),
+    );
+  // Far from 1970 a fraction, and from about the year 20240 a whole second,
+  // came out a microsecond or more off when the whole instant was rounded.
+  for (const [day, month, year, hour, minute, seconds, want] of [
+    ["15", "3", "2106", "10", "30", "30.1", "2106-03-15T10:30:30.1Z"],
+    ["15", "3", "20240", "10", "30", "1", "20240-03-15T10:30:01Z"],
+    ["15", "3", "-16300", "10", "30", "1", "-16300-03-15T10:30:01Z"],
+    ["31", "12", "2026", "23", "59", "59.9999996", "2027-01-01T00:00:00Z"],
+  ]) {
+    eq(
+      `DATETIME answer, ${year}-${month}-${day} ${hour}:${minute}:${seconds}`,
+      rt.unmarshalScalar(
+        utcDt(day, month, year, seconds, hour, minute),
+        "DATETIME",
+      ),
+      want,
+    );
+  }
+  for (const [year, seconds, want] of [
+    ["2026", "30.5", "2026-01-31T10:30:30.5Z"],
+    ["2026", "30.1", "2026-01-31T10:30:30.1Z"],
+    ["2026", "59.999999", "2026-01-31T10:30:59.999999Z"],
+    ["2026", "0.000001", "2026-01-31T10:30:00.000001Z"],
+    ["99", "0", "0099-01-31T10:30:00Z"],
+    ["0", "0", "0000-01-31T10:30:00Z"],
+    ["-1", "0", "-0001-01-31T10:30:00Z"],
+    ["10000", "0", "10000-01-31T10:30:00Z"],
+  ]) {
+    eq(
+      `DATETIME answer, year ${year}, ${seconds} s`,
+      rt.unmarshalScalar(utcDt("31", "1", year, seconds), "DATETIME"),
+      want,
+    );
+  }
 }
 
 console.log(

@@ -12,6 +12,7 @@ module L4.Presumption
   ( Supplied (..)
   , FillDecision (..)
   , Withheld (..)
+  , NullDefault (..)
   , fillDecision
   , withheldText
   , nullRefusalText
@@ -19,6 +20,9 @@ module L4.Presumption
   , nearestName
   , editDistance
   , requestRecordName
+  , couldNotDecodeText
+  , choiceExpectation
+  , choiceNameMiss
   ) where
 
 import Data.List (sortOn)
@@ -47,9 +51,22 @@ data FillDecision d
     -- ^ @null@ on a MAYBE: a value, not an omission
   | RefuseMissing Withheld
     -- ^ absent, and nothing fills it
-  | RefuseNull Text Bool
-    -- ^ not known (spelled as the 'Text') on a non-MAYBE; the 'Bool' says
-    -- whether it has a default it may not take (T3)
+  | RefuseNull Text NullDefault
+    -- ^ not known (spelled as the 'Text') on a non-MAYBE; the 'NullDefault'
+    -- says whether it has a default it may not take, and whether leaving the
+    -- input out would take it (T3)
+
+-- | What a refusal of a not-known value says about the input's @TYPICALLY@
+-- default. The refusal may point at leaving the input out only where that would
+-- take the default, which is only so while presumption is soft: under hard an
+-- input left out is refused too (documentation review, round 1, C10).
+data NullDefault
+  = NoDefaultToTake
+    -- ^ the input has no default
+  | LeavingOutTakesIt
+    -- ^ it has one, and presumption is soft: leaving the input out takes it
+  | LeavingOutRefusedToo
+    -- ^ it has one, and presumption is hard: leaving the input out is refused
 
 -- | Why an absent input is refused, beyond "nothing supplies it".
 data Withheld
@@ -67,7 +84,10 @@ fillDecision presume isMaybe mDefault = \ case
   Supplied _ -> UseValue
   SuppliedNull spelling
     | isMaybe   -> NullIsNothing
-    | otherwise -> RefuseNull spelling (isJust mDefault)
+    | otherwise -> RefuseNull spelling $ case mDefault of
+        Nothing -> NoDefaultToTake
+        Just _ | presume   -> LeavingOutTakesIt
+               | otherwise -> LeavingOutRefusedToo
   Absent
     | presume, Just d <- mDefault -> UseDefault d
     | presume, isMaybe            -> UseNothing
@@ -84,12 +104,13 @@ withheldText = \ case
 
 -- | The refusal of a not-known value on a non-MAYBE, after the thing's name
 -- (@Field 'x' …@, @Parameter 'x': …@).
-nullRefusalText :: Text -> Bool -> Text
+nullRefusalText :: Text -> NullDefault -> Text
 nullRefusalText spelling hasDefault =
   "is " <> spelling <> ", which means the value is not known"
-    <> (if hasDefault
-          then ", and that never takes the TYPICALLY default: supply a value, or leave it out to use the default"
-          else ": supply a value")
+    <> case hasDefault of
+         NoDefaultToTake      -> ": supply a value"
+         LeavingOutTakesIt    -> ", and that never takes the TYPICALLY default: supply a value, or leave it out to use the default"
+         LeavingOutRefusedToo -> ", and that never takes the TYPICALLY default: supply a value (leaving it out is refused too, because presumption is hard)"
 
 -- | The refusal of names that match nothing a request may supply, in an
 -- object where something left out took its default (review M1, decided
@@ -134,3 +155,38 @@ editDistance a b = last (foldl' step [0 .. length bs] (Text.unpack a))
 -- ('L4.EvaluateLazy.EvalConfig'.@requestRecord@).
 requestRecordName :: Text
 requestRecordName = "InputArgs"
+
+-- | The message of a JSON value that a decode cannot make into a type, as the
+-- evaluator's decoder says it and as @l4 batch --validate-only@ says it of a
+-- row the run would refuse (smucclaw/l4-ide#1086): the JSON as written, the
+-- type, where it sits (@ for field 'l.payer'@, or nothing at the root), and
+-- why.
+couldNotDecodeText :: Text -> Text -> Text -> Text -> Text
+couldNotDecodeText json typeName atField why =
+  "Could not decode " <> json <> " as " <> typeName <> atField <> ": " <> why
+
+-- | What a value of a choice type is given as in JSON, for 'couldNotDecodeText':
+-- the constructors without fields, by name, and those with fields, which
+-- cannot be given at all.
+choiceExpectation :: Text -> [Text] -> [Text] -> Text
+choiceExpectation typeName withoutFields withFields = case (withoutFields, withFields) of
+  ([], [])  -> typeName <> " has no constructor that JSON input can name."
+  ([], _)   -> "every constructor of " <> typeName <> " has fields (" <> commas withFields
+                 <> "), and a constructor with fields cannot be given as JSON input."
+  (_, [])   -> "expected a string naming one of: " <> commas withoutFields <> "."
+  (_, _)    -> "expected a string naming one of: " <> commas withoutFields
+                 <> ". A constructor with fields (" <> commas withFields
+                 <> ") cannot be given as JSON input."
+  where commas = Text.intercalate ", "
+
+-- | Why a JSON string is not a value of a choice type, for 'couldNotDecodeText'.
+choiceNameMiss :: Text -> Text -> [Text] -> [Text] -> Text
+choiceNameMiss typeName name withoutFields withFields
+  | name `elem` withFields =
+      name <> " has fields, and a constructor with fields cannot be given as JSON input"
+        <> if null withoutFields
+             then "."
+             else "; expected a string naming one of: " <> Text.intercalate ", " withoutFields <> "."
+  | otherwise =
+      "it names no constructor of " <> typeName <> "; "
+        <> choiceExpectation typeName withoutFields withFields

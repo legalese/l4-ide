@@ -213,10 +213,12 @@ export function fromVizExpr(
  * arrives in prefix form (`` `is older than` OF a, b ``) and is shown as
  * `is older than a b`.
  *
- * A call written with named arguments arrives as the printer lays it out, one argument
- * to a line (`` whichever WITH y IS r⏎               cond IS p ``); the panel says
- * `whichever WITH y IS r, cond IS p`. Only a line break at the top level separates two
- * arguments.
+ * A call written with named arguments arrives as the printer lays it out: on one line,
+ * comma-separated (`` whichever WITH y IS r, cond IS p ``), or, from a server whose
+ * printer predates that layout (smucclaw/l4-ide#1091), one argument to a line
+ * (`` whichever WITH y IS r⏎               cond IS p ``). The panel says
+ * `whichever WITH y IS r, cond IS p` for both. In the second layout only a line break at
+ * the top level separates two arguments.
  */
 export function callLabel(wire: string): string {
   const parts: string[] = [];

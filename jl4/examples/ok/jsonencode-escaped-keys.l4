@@ -1,0 +1,30 @@
+-- JSONENCODE escapes an object's keys as it escapes a string: a field or a
+-- constructor whose name holds a quote or a backslash is written as valid
+-- JSON, and JSONDECODE reads it back as the same value. Before, a key was
+-- written as it stood, so such a name gave text that no JSON reader takes.
+
+DECLARE Odd HAS
+  `say "hi"` IS A NUMBER
+  `back\slash` IS A STRING
+
+DECLARE Claim IS ONE OF
+  `Inj"ury` HAS days IS A NUMBER
+  Withdrawn
+
+#EVAL JSONENCODE (Odd 1 "x")
+#EVAL JSONENCODE (`Inj"ury` 3)
+
+#ASSERT JSONENCODE (Odd 1 "x") EQUALS "{\"say \\\"hi\\\"\":1,\"back\\\\slash\":\"x\"}"
+#ASSERT JSONENCODE (`Inj"ury` 3) EQUALS "{\"Inj\\\"ury\":{\"days\":3}}"
+
+GIVEN o IS AN Odd
+GIVETH AN EITHER STRING Odd
+`read back` o MEANS JSONDECODE (JSONENCODE o)
+
+#ASSERT `read back` (Odd 1 "x") EQUALS RIGHT (Odd 1 "x")
+
+GIVEN c IS A Claim
+GIVETH AN EITHER STRING Claim
+`read back a claim` c MEANS JSONDECODE (JSONENCODE c)
+
+#ASSERT `read back a claim` (`Inj"ury` 3) EQUALS RIGHT (`Inj"ury` 3)

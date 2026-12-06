@@ -129,6 +129,17 @@ This works because:
    are consumed within the expression, invisible to `recordDecl'`.
 3. The only commas visible to `recordDecl'` are genuine field separators.
 
+> Note, 2026-12-05 (smucclaw/l4-ide#1045): the first bullet above and point 3 describe a record.
+> A constructor's field list now has its own comma, `conFieldComma` in `jl4-core/src/L4/Parser.hs`, which leaves a comma that no field follows to the list of constructors.
+>
+> Note, 2026-12-05 (smucclaw/l4-ide#1045, decided by Claude 2026-12-05, pending Meng's review): `conFieldComma` has one layout rule on top of the look-ahead.
+> A comma followed by a name on a later line, in the column of the constructor's first field, separates two fields whether or not `IS` follows it.
+> So a missing `IS` there is still a parse error at the next token, as it was before the look-ahead; `jl4/examples/not-ok/tc/constructor-field-missing-is.l4` pins it.
+> The same rule makes a constructor lined up under the first field of the one above it an error, as it was before the look-ahead, though the first form of legalese/l4-ide#959 accepted it.
+> The rule is off unless the first field starts to the right of the constructor's name, so it is off when the first field is in the constructor's own column or to the left of it, where a name in that column is as likely the next constructor as a field.
+> There `Post HAS` / `height IS A NUMBER,` / `Rail`, all in one column, declares the constructor `Rail`, and the same lines without the comma are an error; `jl4/examples/ok/one-line-payload-comma.l4` and `jl4/examples/not-ok/tc/constructor-own-column-no-comma.l4` pin both.
+> The cost that remains: on one line, on a later line not in the column of the first field, and wherever the rule is off, `Rect HAS w IS A NUMBER, h` declares a constructor `h` with no message, where the code before the look-ahead reported a parse error.
+
 ### Contrast with WHERE blocks
 
 WHERE blocks use `many (indented localdecl p)` — layout only, no commas.

@@ -86,7 +86,7 @@ building the comparison (and the `Date` month-subtraction footgun, which `YMD` d
 
 > `s 18(5) — "Nothing in this section shall affect any law by which special provision is made regarding the estates of persons of a particular religion or race."`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:1600`
+> — `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:1601`
 
 **It is doing** leaving some other law, or some accrued right, untouched. It is the mechanism by
 which the law itself reaches a period or a class that the rule in front of you does not cover.
@@ -98,20 +98,20 @@ ontology actually puts in evidence, and consult it in the rule it saves.
 @ref Probate and Administration Act 1934 s 18(5)
 GIVEN d IS A `Deceased person`
 GIVETH A BOOLEAN
-`s 18(5) — a law making special provision regarding the estates of persons of a particular religion or race is in evidence` d MEANS
+`s 18(5) — a law making special provision regarding the estates of persons of a particular religion or race is in evidence` MEANS
         "Nothing in this section shall affect any law by which special provision is made regarding the estates of persons of a particular religion or race."
     AND d's `a Muslim`
 
 GIVEN d IS A `Deceased person`
 GIVETH A BOOLEAN
-`s 18 governs the distribution of the estate of` d MEANS
+`s 18 governs the distribution of the estate of` MEANS
     NOT `s 18(5) — a law making special provision regarding the estates of persons of a particular religion or race is in evidence` d
 ```
 
 Name the decision for the **saving**, not for the outcome. A validating provision ("a grant is not
 invalid where …") encoded under a name about validity invites exactly the opposite reading of its
 own `FALSE`; the corpus renamed one for that reason
-(`probate-administration-act.l4:2251-2270`).
+(`probate-administration-act.l4:2252-2271`).
 
 **And state the width you did not encode.** s 18(5) does not say which law makes the special
 provision, and the class is not enumerable — so what is encoded is the narrow case in evidence and
@@ -134,13 +134,29 @@ for `UNLESS` and named defeaters, which is the same move at limb scale.
 > `s 28(1) — "Upon the grant of any probate or letters of administration, the grantee shall take an oath in the prescribed form …"`, encoded with `WITHIN 14`
 >
 > — the shape at [entry 2.1](02-conditions-and-logic.md#e2-1), from
-> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2715`
+> `jl4/examples/canon/sg/succession/cleanroom/probate-administration-act.l4:2716`
 
 **It is doing** fixing a period, in a unit — days, months, business days — that the statute states
-and L4 does not record. `WITHIN` takes a bare `NUMBER` on the same nameless timeline as the `AT`
+and a bare number does not record. Without `IMPORT periods` (below), `WITHIN` takes a bare `NUMBER` on the same nameless timeline as the `AT`
 timestamps in a `#TRACE`. Nothing in the language, the type-checker or the output says that your
 `14` means days; if a later section says "within 3 months" and you write `WITHIN 3`, the two rules
 are silently on different scales and nothing will tell you.
+A `#TRACE` that starts at a date, `AT (YMD 2026 6 1)` with each event stamped by a date, does fix
+the trace's scale: it counts calendar days, so `WITHIN 14` traced there runs fourteen days, and
+every instant it prints in text output is a date (`doc/reference/regulative/dated-traces.md`; the
+JSON outputs and `l4 explore` print day numbers). The rule itself
+still records no unit, and the same rule traced from `AT 0` counts nameless units again, so the
+comment below is still owed.
+
+**Or write the unit, with `IMPORT periods`.** That library's words, `days`, `weeks`, `months` and
+`years`, or their singulars with any count, or `` `calendar days` `` (in backticks; the same as
+`days`), make the deadline a calendar period: `WITHIN 14 days`
+traced from `AT (YMD 2026 6 1)` is in time on 15 June and late on 16 June, and the rule now records
+its unit. A period runs only on a trace that starts at a date. Traced from `AT 0`, the rule is
+refused when it reaches the period ("WITHIN takes a calendar period here, which counts calendar
+days, but this trace does not start at a date"), and so is every run over `jl4-service`, which
+starts at a number (`doc/reference/regulative/periods.md`). Both measured 2026-12-04. For a rule
+that must run there, keep the bare number below.
 
 **Write** the number, and put the unit where a reader will meet it: in the comment carrying the
 verbatim words, and in the `BECAUSE` string, which is the one part of the deontic that reaches an
@@ -206,8 +222,9 @@ standing un-discharged: with no event and no clock movement the deadline has not
 the result is the **residual obligation**, not a breach. **Not** a `#TRACE` with the `WITH` dropped
 altogether — that is a parse error, `unexpected end of input / expecting %, WITH, or space token`.
 
-**Not** a unit written into the deadline. There is no unit keyword to append: `WITHIN 14 days` does
-**not** parse as "fourteen days" — `days` is an ordinary identifier. In a file with no imports and no
+**Not** a unit word without `IMPORT periods`. The language has no unit keyword: `days` is an
+ordinary identifier, which only the `periods` library defines, so without that import
+`WITHIN 14 days` does **not** read as "fourteen days". In a file with no imports and no
 other mixfix definition, the line is read as applying a function to `14`, and the file fails to
 check with
 
@@ -223,14 +240,15 @@ which I have inferred to be of type:
 
 Measured on the section-`GIVEN` binary, exit 1, on a file that imported nothing. With any mixfix
 operator in scope — `IMPORT prelude` is enough — the parser accepts only operator words it knows,
-and the same line stops earlier, in the parser, with `unexpected days` (re-measured 2026-09-15).
+and the same line stops earlier, in the parser, with `unexpected days` (re-measured 2026-09-15, and again 2026-12-04, exit 1).
 Either way the fix is the same. The anchored form
 [regulative.md](../regulative.md) shows under "`WITHIN` — deadlines" —
 `` WITHIN 5 days OF `order confirmation` `` — was a parse error (`unexpected OF`, exit 1) on that
 binary; since 2026-09-15 the `OF` parses as the deadline's anchor, and the line fails the same
-way `WITHIN 14 days` does, on `days`, until `days` is defined. **Write the bare number.** A
-`currency` library ships, but no unit library does. The discipline is: one unit per file, stated
-once at the top, and every `WITHIN` and every `AT` on it.
+way `WITHIN 14 days` does, on `days`, until `days` is defined; with `IMPORT periods`,
+`WITHIN 5 days OF (YMD 2026 6 10)` is in time on 15 June and late on 16 June (measured
+2026-12-04). **Without `IMPORT periods`, write the bare number.** The discipline is: one unit per
+file, stated once at the top, and every `WITHIN` and every `AT` on it.
 
 **See** [regulative.md](../regulative.md), "`WITHIN` — deadlines", and
 [entry 3.2](03-quantities-and-calculation.md#e3-2) for the same problem in money.
@@ -268,7 +286,7 @@ DECLARE `Hearing notice` HAS
 @ref 6 NYCRR 617.9(a)(4)
 GIVEN notice IS A `Hearing notice`
 GIVETH A BOOLEAN
-`the hearing is scheduled in the permitted window` notice MEANS
+`the hearing is scheduled in the permitted window` MEANS
         notice's `Scheduled date` AT LEAST notice's `Publish date` PLUS 14
     AND notice's `Scheduled date` AT MOST  notice's `Publish date` PLUS 60
 ```
@@ -304,7 +322,7 @@ The options are:
   `__LEQ__` (predefined) of type FUNCTION FROM NUMBER AND NUMBER TO BOOLEAN
   `__LEQ__` (predefined) of type FUNCTION FROM STRING AND STRING TO BOOLEAN
   `__LEQ__` (predefined) of type FUNCTION FROM BOOLEAN AND BOOLEAN TO BOOLEAN
-  `__LEQ__` (defined at prelude.l4:785:1-10) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO BOOLEAN
+  `__LEQ__` (defined at prelude.l4:796:1-10) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO BOOLEAN
   `__LEQ__` (defined at daydate.l4:704:1-10) of type FUNCTION FROM DATE AND DATE TO BOOLEAN
 ```
 
@@ -433,7 +451,7 @@ DECLARE PersonProfile HAS
 @ref British Nationality Act 1981 s 1(1)
 GIVEN person IS A PersonProfile
 GIVETH A BOOLEAN
-`section 1(1) is satisfied for` person MEANS
+`section 1(1) is satisfied for` MEANS
         person's `born in the United Kingdom`
     AND person's `date of birth` AT LEAST `commencement`
     AND person's `father or mother a British citizen at the time of the birth`
@@ -452,7 +470,7 @@ present-tense source:
 ```l4
 GIVEN person IS A PersonProfile
 GIVETH A BOOLEAN
-`the parent was a citizen at the birth (wrong)` person MEANS
+`the parent was a citizen at the birth (wrong)` MEANS
         person's `father or mother a British citizen`
     AND person's `date of birth` AT MOST TODAY
 ```
@@ -482,7 +500,7 @@ corpus reads that off a built-in rather than off a parameter:
 ```text
 GIVEN amendment IS A DATE
 GIVETH A BOOLEAN
-`the rules in force include` amendment MEANS
+`the rules in force include` MEANS
     `RULES EFFECTIVE DATE` AT LEAST amendment
 ```
 
@@ -514,7 +532,7 @@ GIVETH A NUMBER
 
 GIVEN value IS A NUMBER
 GIVETH A NUMBER
-`the tax payable on` value MEANS value TIMES `the rate of tax`
+`the tax payable on` MEANS value TIMES `the rate of tax`
 
 #ASSERT `EVAL UNDER RULES EFFECTIVE AT` (YMD 2023 6 1) (`the tax payable on` 1000) EQUALS 70
 #ASSERT `EVAL UNDER RULES EFFECTIVE AT` (YMD 2024 7 1) (`the tax payable on` 1000) EQUALS 90
@@ -535,7 +553,7 @@ GIVETH A NUMBER
 
 GIVEN value IS A NUMBER
 GIVETH A NUMBER
-`the tax payable on (wrong)` value MEANS value TIMES `the rate of tax (wrong)`
+`the tax payable on (wrong)` MEANS value TIMES `the rate of tax (wrong)`
 
 #EVAL `EVAL UNDER RULES EFFECTIVE AT` (YMD 2023 6 1) (`the tax payable on (wrong)` 1000)
 ```
@@ -584,7 +602,7 @@ citation on each arm and the pre-commencement case last.
 @ref 17 CFR 227.100(a)(2)(i)-(ii) — "greater of" since 2021-03-15; "lesser of" before
 GIVEN investor IS AN InvestorProfile
 GIVETH A NUMBER
-`the applicable measure of annual income or net worth` investor MEANS
+`the applicable measure of annual income or net worth` MEANS
     BRANCH IF `the rules in force include` `the 2021 amendments` THEN max (investor's `annual income`) (investor's `net worth`)
            IF `the rules in force include` `Reg CF commenced`    THEN min (investor's `annual income`) (investor's `net worth`)
            OTHERWISE `no Regulation Crowdfunding figure exists before commencement on 2016-05-16`
@@ -616,7 +634,7 @@ GIVETH A NUMBER
 
 GIVEN investor IS AN InvestorProfile
 GIVETH A NUMBER
-`the applicable measure (wrong)` investor MEANS
+`the applicable measure (wrong)` MEANS
     max (investor's `annual income`) (investor's `net worth`)
 
 #EVAL `EVAL UNDER RULES EFFECTIVE AT` (YMD 2018 1 1) (`the applicable measure (wrong)` `the investor`)
@@ -677,6 +695,11 @@ GIVETH A DATE
 
 _(Probe `q15-months.l4`, exit 0, no errors.)_
 
+**As a deadline**, with `IMPORT periods`, the period can go after `WITHIN` itself: `WITHIN 6 months`
+counts with `add months` too, so traced from `AT (YMD 2025 8 31)` it is in time on 28 February 2026
+and late on 1 March (measured 2026-12-04). It runs only on a trace that starts at a date; see
+[entry 4.3](#e4-3).
+
 **Not** the anniversary rebuilt from components with `Date`. `Date day month year` is the **lenient**
 constructor and it **rolls forward**, so it turns the day that does not exist into the first day of
 the next month:
@@ -684,7 +707,7 @@ the next month:
 ```l4
 GIVEN d IS A DATE
 GIVETH A DATE
-`the first anniversary of (wrong)` d MEANS
+`the first anniversary of (wrong)` MEANS
     Date (DATE_DAY d) (DATE_MONTH d) (DATE_YEAR d PLUS 1)
 
 #EVAL `the first anniversary of (wrong)` (YMD 2024 2 29)
@@ -708,10 +731,14 @@ and `YMD`, the bounds-checked constructor, refuses it outright:
 
 ```text
 DATE OF 1, 1, 2025
-`YMD refused an out-of-range month or day`
+The model refuses to answer:
+  YMD refused an out-of-range month or day
 ```
 
-_(Probe `q15c-months-back.l4`, exit 0. January 2025, not September 2024.)_ Go backwards by adding to
+_(Probe `q15c-months-back.l4`, exit 0. January 2025, not September 2024.)_
+The refusal text above is the `dev` build's, measured 2026-11-28.
+`main` builds 109 and 112 refuse too, with `YMD: the month is not a whole number from 1 to 12` for this case, and build 98 has no `YMD`.
+Go backwards by adding to
 the **earlier** date and comparing, or by decrementing the year, which can never produce a month of
 zero.
 
@@ -740,47 +767,56 @@ almost always means "not a Saturday, not a Sunday, and not a public holiday **in
 and the named place is somewhere else in the instrument — a definitions section, a governing-law
 clause, or an assumption nobody wrote down.
 
-**Write** it with the weekend test `daydate` gives you and a holiday list you supply and date
-yourself. There is no holiday calendar in the library, and no import will produce one.
+**Write** it with the `calendar` library, which has the calendar functions over `DATE`
+(`weekdays only`, `weekdays except`, `is a business day`, `next business day on or after`,
+`previous business day on or before`, `modified following business day`, `add business days`,
+`business days between`; page: `doc/reference/libraries/calendar.md`).
+A calendar is a function from a `DATE` to `BOOLEAN`, `TRUE` meaning a business day, and
+`weekdays except` takes a `LIST OF DATE` of holidays.
+The library ships no jurisdiction's holidays: those are data with their own source, which your
+encoding supplies and dates.
+Shared holiday tables live in `legalese/commons`, one module per jurisdiction at `subjects/<jurisdiction>/_jurisdiction/library/`: on 6 December 2026, `uk-holidays.l4` and `sg-holidays.l4`, each marked as a draft that a lawyer has not read.
+An encoding copies the module beside itself and records the original's path and `sha256`; a deployment ships its copy in the bundle.
+`calendar` is a draft library: an `l4` built before it landed has no `IMPORT calendar`.
+The `periods` library does not help here: its words count calendar days, and none of them is a
+business day.
 
 ```l4
--- "within five business days". `daydate` knows Saturdays and Sundays; it knows
--- no public holidays, so the holiday calendar is data you supply and date.
+IMPORT prelude
+IMPORT daydate
+IMPORT calendar
+
+-- "within five business days". `calendar` knows Saturdays and Sundays and takes
+-- the public holidays as a list of dates. It ships no jurisdiction's holidays:
+-- that list is data you supply, and date.
 @ref 17 CFR 227.203(b)(3) — "within five business days from the date on which the issuer becomes eligible"
 `the public holidays for 2026` MEANS
     LIST (YMD 2026 1 1), (YMD 2026 4 3), (YMD 2026 12 25)
 
-GIVEN d IS A DATE
-GIVETH A BOOLEAN
-`is a business day` d MEANS
-        `is weekday` d
-    AND NOT (elem d `the public holidays for 2026`)
-
-GIVEN n IS A NUMBER
-      d IS A DATE
-GIVETH A DATE
-`the day` n `business days after` d MEANS
-    IF   n AT MOST 0
-    THEN d
-    ELSE IF   `is a business day` next
-         THEN `the day` (n MINUS 1) `business days after` next
-         ELSE `the day` n           `business days after` next
-    WHERE
-        next MEANS Date (Day d PLUS 1)
+`the business days for 2026` MEANS
+    `weekdays except` `the public holidays for 2026`
 
 -- Thursday 2026-12-24; Friday the 25th is a holiday, the 26th and 27th a weekend.
-#EVAL `the day` 3 `business days after` (YMD 2026 12 24)
-#ASSERT NOT `is a business day` (YMD 2026 12 25)
-#ASSERT     `is a business day` (YMD 2026 12 24)
+#EVAL `add business days` `the business days for 2026` 3 (YMD 2026 12 24)
+#ASSERT NOT `is a business day` `the business days for 2026` (YMD 2026 12 25)
+#ASSERT     `is a business day` `the business days for 2026` (YMD 2026 12 24)
 ```
 
 ```text
 DATE OF 30, 12, 2026
 ```
 
-_(Probe `q16-business-day.l4`, exit 0, no errors. `is weekday` and `is weekend` come from
-`daydate`; the parameters of a mixfix definition must appear in the order of its `GIVEN`, which is
-why `n` is declared before `d`.)_
+_(Checked with `l4 run` on a copy of this block: on 2 December 2026 against the draft of the
+`calendar` library of that day, on 5 December 2026 with l4-ide's `jl4-core/libraries` folder of
+that day as `JL4_LIBRARY_PATH`, and on 6 December 2026 with the `l4` of prerelease
+`unstable-20261206-2dfaca0` and the libraries embedded in it. All three times exit 0, the `#EVAL` gives `DATE OF 30, 12, 2026`, and both
+assertions are satisfied.)_
+
+To anchor a `WITHIN … OF` on a rolled day, give it the date: a date anchor is lowered to its
+serial on a trace stamped in date serials, and is refused with an error on a trace that starts
+`AT 0`. Where the day is already a number on the trace's clock, such as `THE JOIN`, the library's
+day-number forms take a number and give a number back: see "Day numbers" in
+`doc/reference/libraries/calendar.md`.
 
 **Say which jurisdiction's holidays the list is, and which years it covers.** A holiday list is a
 dated fact like any other, and a list that runs out is a rule that starts answering as though every
@@ -797,7 +833,7 @@ nobody can file:
 ```l4
 GIVEN d IS A DATE
 GIVETH A DATE
-`the day three business days after (wrong)` d MEANS Date (Day d PLUS 3)
+`the day three business days after (wrong)` MEANS Date (Day d PLUS 3)
 
 #EVAL `the day three business days after (wrong)` (YMD 2026 12 24)
 ```
@@ -809,8 +845,8 @@ DATE OF 27, 12, 2026
 _(Probe `q16b-calendar-days.l4`, exit 0, one error: 27 December, a Sunday, where the answer is
 30 December.)_
 
-**See** entry 4.3 for why a `WITHIN` inside a duty cannot record its own unit at all, and entry 4.9
-for months and years.
+**See** entry 4.3 for why a bare number after `WITHIN` records no unit, and how `IMPORT periods`
+writes one, and entry 4.9 for months and years.
 
 ---
 
@@ -969,5 +1005,5 @@ raises no diagnostic at all: it rolls 2027 days into month 4 of year 1 and answe
 (probe `r4c-transposed-date.l4`, exit 0, no errors). Prefer `YMD` for every literal.
 
 **See** [4.9](#e4-9) for the clamping and rolling difference the table only names,
-[4.10](#e4-10) for the holiday calendar no library ships, and [gotchas.md](../gotchas.md),
+[4.10](#e4-10) for business days and holiday lists with the `calendar` library, and [gotchas.md](../gotchas.md),
 "The `daydate` month-subtraction footgun".

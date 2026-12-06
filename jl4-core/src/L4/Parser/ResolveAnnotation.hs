@@ -19,6 +19,12 @@ module L4.Parser.ResolveAnnotation (
   NonassertableS(..),
   NonassertableWarning(..),
   NonassertableWithSpan,
+  HasEndsBecause(..),
+  addEndsBecauseCommentsToAst,
+  renderEndsBecauseWarning,
+  EndsBecauseS(..),
+  EndsBecauseWarning(..),
+  EndsBecauseWithSpan,
   HasRef(..),
   addRefCommentsToAst,
   TrailingRefs,
@@ -55,18 +61,20 @@ module L4.Parser.ResolveAnnotation (
   locRangeTo,
   LowerBound(..),
   locRangeFrom,
+  splitNlgsInRange,
 )
 where
 
 import Base
 
-import Data.Char (isSpace)
+import Data.Char (isAsciiLower, isAsciiUpper, isDigit, isSpace)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Generics.SOP as SOP
 import L4.Annotation
-import L4.Lexer (AnnoType (..), LangTag, PosToken (..), TAnnotations (..), TokenType (..), displayTokenType)
+import L4.Lexer (AnnoType (..), LangTag (..), PosToken (..), langPrimary, TAnnotations (..), TokenType (..), displayTokenType)
 import L4.Syntax
 import L4.Parser.SrcSpan
 
@@ -87,6 +95,31 @@ data Warning
     -- ^ Two or more annotations on one name IN THE SAME LANGUAGE (the tag, or
     -- 'Nothing' for untagged). Must be at least two. Annotations in other
     -- languages on the same name are unaffected and still attach.
+  | LangOverridden (WithSpan LangTag) (WithSpan LangTag)
+    -- ^ A @\@lang@ line that names a different language from the LAST @\@lang@
+    -- line in the module, which is the one in force. The first is the
+    -- overridden line and the second is the line that wins. One per
+    -- overridden line; a line that repeats the winning tag contradicts
+    -- nothing and is not reported.
+  | LoneLangTag Name (Maybe Name) NlgWithSpan (Maybe LangTag)
+    -- ^ A wording tagged with a language that nothing in the module backs
+    -- ('isBackedLangTag'): it is the name's only wording, and the tag is not
+    -- one a @\@lang@ line declares, not English or Hebrew, not one of those
+    -- with a region or script added, and not carried by any name that also
+    -- has a wording in another language. A tag exists to tell renderings of
+    -- one name apart, so this is the shape of a sentence whose first word was
+    -- joined to the colon (@\@nlg:the employee pays@, @\@nlg:en-route for
+    -- …@). The wording is attached all the same.
+    --
+    -- The second field is the rule whose sentence the wording is, when it is
+    -- written after an input in the rule's head ('addNlgRuleHead'). The last
+    -- is the module's language, when it differs from this tag only in case:
+    -- tags are compared exactly, so @FR@ is not @fr@.
+  | SpacedSlot (WithSpan Text) Text
+    -- ^ A percent pair with spaces inside it around one name, such as
+    -- @% amount %@, in an annotation. It prints as plain text, because a slot
+    -- is @%amount%@ with no spaces. The first is the pair as written, with the
+    -- range of the whole annotation; the second is the name between the signs.
   | RefUnattached RefWithSpan
     -- ^ A @ref has no AST node after it to attach to: it comes after the last
     -- one, at the end of the file.
@@ -115,6 +148,18 @@ data Warning
     -- earlier ones, and the closest attaches.
   | NonassertableAnnotationNoLocation Nonassertable
     -- ^ An @\@nonassertable@ had no source location. That's a bug.
+  | EndsBecauseAnnotationMisplaced EndsBecauseWithSpan
+    -- ^ An @\@ends-because@ sits inside a definition's body but not above one
+    -- of its WHERE\/LET locals, or after the last construct, so no definition
+    -- claims it.
+  | EndsBecauseAnnotationSameLine EndsBecauseWithSpan
+    -- ^ An @\@ends-because@ is on the same line as the construct before it
+    -- (at the end of a definition's line), so nothing carries it.
+  | EndsBecauseAnnotationSuperseded EndsBecauseWithSpan
+    -- ^ Two or more marks sit above one construct; this is one of the
+    -- earlier ones, and the closest attaches.
+  | EndsBecauseAnnotationNoLocation EndsBecause
+    -- ^ An @\@ends-because@ had no source location. That's a bug.
   deriving stock (Show, Eq, Generic)
   deriving anyclass (SOP.Generic)
 
@@ -171,13 +216,20 @@ data WithSpan a = WithSpan
 --
 -- Note, the 'Program Name's exactprint annotations are not modified,
 -- we merely add structured data to the ast node's respective 'Anno'.
-addNlgCommentsToAst :: HasNlg a => LangTag -> [Nlg] -> a -> (a, NlgS)
-addNlgCommentsToAst moduleLang nlgs p = do
+--
+-- The declared languages are the module's @\@lang@ lines, newest first, so the
+-- head is the module's language.
+addNlgCommentsToAst :: HasNlg a => LangTag -> [LangTag] -> [Nlg] -> a -> (a, NlgS)
+addNlgCommentsToAst moduleLang declared nlgs p = do
   let
     (nlgWithSpan, unfindable) = preprocessNlgs nlgs
 
     initialNlgS = NlgS
       { moduleLang = moduleLang
+      , declaredLangs = declared
+      , multilingualTags = Set.empty
+      , loneCandidates = []
+      , sentenceOf = Nothing
       , nlgs = nlgWithSpan
       , warnings = fmap UnknownLocation unfindable
       }
@@ -185,6 +237,7 @@ addNlgCommentsToAst moduleLang nlgs p = do
   runNlg initialNlgS $ do
     a <- addNlg p
     leftoversToWarnings
+    loneTagsToWarnings
     pure a
  where
   locRange = MkLocRange StartOfFile EndOfFile
@@ -199,6 +252,58 @@ leftoversToWarnings = do
   liftNlgA $ do
     ns <- use #nlgs
     traverse_ addWarning $ fmap NotAttached ns
+
+-- | Report the lone wordings whose tag nothing in the module backs. Only now,
+-- with every name visited, is it known which tags some name carries beside a
+-- wording in another language.
+loneTagsToWarnings :: NlgA ()
+loneTagsToWarnings = liftNlgA $ do
+  declared <- use #declaredLangs
+  multi <- use #multilingualTags
+  candidates <- use #loneCandidates
+  for_ (reverse candidates) $ \ (name, rule, one) ->
+    for_ (nlgLangTag one.payload) $ \ tag ->
+      unless (isBackedLangTag declared multi tag) $
+        addWarning $ LoneLangTag name rule one (caseTwinOf declared tag)
+
+-- | Does something in the module back this tag as a language, rather than it
+-- being the first word of a sentence joined to the colon?
+--
+-- * a @\@lang@ line declares it;
+--
+-- * some name carries it beside a wording in another language, which is what
+--   a tag is for; or
+--
+-- * it is a language the module declares, or English (the default) or Hebrew
+--   (which has a phrasebook, 'L4.Nlg.Phrasebook.phrasebookFor'), with nothing
+--   after it but a script or a region: @en-GB@, @he-IL@, @pt-BR@ in a module
+--   that declares @pt@, @zh-Hant@. English and Hebrew are matched in any case.
+--   A word after the hyphen that is neither a script nor a region is not a
+--   language, so @en-route@ is reported.
+isBackedLangTag :: [LangTag] -> Set.Set LangTag -> LangTag -> Bool
+isBackedLangTag declared multi tag@(MkLangTag t) =
+  tag `elem` declared
+    || tag `Set.member` multi
+    || (all isScriptOrRegion subtags && knownLanguage)
+ where
+  (primary, afterPrimary) = Text.breakOn "-" t
+  subtags = if Text.null afterPrimary then [] else Text.splitOn "-" (Text.drop 1 afterPrimary)
+  knownLanguage =
+    Text.toLower primary `elem` ["en", "he"]
+      || primary `elem` map langPrimary declared
+  isScriptOrRegion st =
+       (Text.length st == 4 && Text.all isAsciiLetter st)
+    || (Text.length st == 2 && Text.all isAsciiLetter st)
+    || (Text.length st == 3 && Text.all isDigit st)
+  isAsciiLetter c = isAsciiLower c || isAsciiUpper c
+
+-- | The module's language, when a tag differs from it only in case. Only the
+-- module's language, the newest declaration, is offered: an earlier @\@lang@
+-- line that the last one overrides is not the language the author is writing
+-- in.
+caseTwinOf :: [LangTag] -> LangTag -> Maybe LangTag
+caseTwinOf declared (MkLangTag t) =
+  List.find (\ (MkLangTag d) -> Text.toLower d == Text.toLower t) (take 1 declared)
 
 addWarning :: Warning -> NlgM ()
 addWarning warn = do
@@ -231,12 +336,16 @@ class HasNlg a where
 
   -- | The ordinary claim, narrowed to the annotations that satisfy a
   -- predicate; the rest stay for a later node. This is how a name claims a
-  -- region that is not one contiguous range — see 'addNlgFieldName' and
+  -- region that is not one contiguous range — see 'addNlgTypedName' and
   -- 'addNlgInput'.
   --
   -- Defaults to the ordinary claim, so only the 'Name' instance has to care.
   addNlgWhere :: (NlgWithSpan -> Bool) -> a -> NlgA a
   addNlgWhere _ = addNlg
+
+  -- | The name this node is, for a warning to name. Only 'Name' is one.
+  nlgNameOf :: a -> Maybe Name
+  nlgNameOf _ = Nothing
 
 instance (HasSrcRange n, HasNlg n) => HasNlg (Module n) where
   addNlg a = extendNlgA a $ case a of
@@ -245,11 +354,22 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Module n) where
 instance (HasSrcRange n, HasNlg n) => HasNlg (Section n) where
   addNlg a = extendNlgA a $ case a of
     MkSection ann lbl maka mgiven topDecls -> do
-      lbl' <- traverse addNlg lbl
+      -- An annotation on its own line describes what follows, so with a
+      -- declaration below it, the line under a heading is that declaration's.
+      -- A section with nothing in it has only its heading to describe.
+      lbl' <- case (topDecls, lbl) of
+        (_ : _, Just l) -> Just <$> confineToEndOfLine l (addNlg l)
+        _               -> traverse addNlg lbl
       maka' <- traverse addNlg maka
       -- The section's own GIVEN is traversed BEFORE the declarations: these
       -- passes consume a range-sorted annotation list in source order, and the
       -- section binder is written above the first declaration.
+      --
+      -- A rule under a section GIVEN has no GIVEN of its own, so an @\@nlg@ on
+      -- its own line above it is its sentence, as for any rule with no GIVEN;
+      -- one indented under the section GIVEN is a binder's (assumed, not
+      -- ruled, 2026-11-01, porting legalese/l4-ide#802; witnessed by
+      -- @jl4/tests-cli/fixtures/nlg-own-line-section-given.l4@).
       mgiven' <- traverse addNlg mgiven
       topDecls' <- traverse addNlg topDecls
       pure (MkSection ann lbl' maka' mgiven' topDecls')
@@ -282,7 +402,8 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Declare n) where
     MkDeclare ann tySig appFormAka tyDecl -> do
       tySig' <- signatureBeforeKeyword ann (addNlg tySig)
       appFormAka' <- addNlg appFormAka
-      tyDecl' <- addNlgTypeDecl (maybe (const True) indentedPast (fromSrcRange <$> rangeOf a)) tyDecl
+      tyDecl' <- hoistNlgA (leavingTheNextRuleItsNlg a tyDecl)
+        (addNlgTypeDecl (maybe (const True) indentedPast (fromSrcRange <$> rangeOf a)) tyDecl)
       pure $ MkDeclare ann tySig' appFormAka' tyDecl'
 
 instance (HasSrcRange n, HasNlg n) => HasNlg (Decide n) where
@@ -290,17 +411,43 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Decide n) where
     MkDecide ann tySig appFormAka expr -> do
       tySig' <- signatureBeforeKeyword ann (addNlg tySig)
       appFormAka' <- case view annPmMatrix ann of
+        -- A group's head form claims its head and its AKA only
+        -- ('addNlgGroupHead'); a plain definition's head keeps track of whose
+        -- sentence a wording on an input is ('addNlgRuleHead').
         Just _ -> addNlgGroupHead appFormAka
-        Nothing -> addNlg appFormAka
+        Nothing -> addNlgRuleHead appFormAka
       -- Inside the body's region, which runs from the first clause's body to
       -- the last's, so that an annotation between two clauses is in reach.
       -- The ones between two clauses are claimed first, before a name of the
       -- clause below (a pattern, say) can take the one written above it.
       (expr', ann') <- hoistNlgA (\ m -> do
         ann'' <- claimLaterClauseNlgs ann
-        e <- m
+        e <- leavingTheNextRuleItsNlg a expr m
         pure (e, ann'')) (addNlg expr)
       pure $ MkDecide ann' tySig' appFormAka' expr'
+
+-- | Keep a rule's body from taking what is written below it at the rule's own
+-- column. The last name in a body has no node after it to bound its region, so
+-- it reached as far as the next rule's head, and an @\@nlg@ on its own line above
+-- that head, the placement the reference recommends, landed on a name in the rule
+-- before it. That rule then read the sentence and the next rule had none.
+--
+-- An annotation indented under the body is still the body's.
+leavingTheNextRuleItsNlg :: (HasSrcRange rule, HasSrcRange body) => rule -> body -> NlgM a -> NlgM a
+leavingTheNextRuleItsNlg rule body m =
+  case (fromSrcRange <$> rangeOf rule, fromSrcRange <$> rangeOf body) of
+    (Just ruleSpan, Just bodySpan) -> do
+      pending <- use #nlgs
+      let nextRules =
+            [ w.range.start
+            | w <- pending
+            , w.range.start.line > bodySpan.end.line
+            , w.range.start.column <= ruleSpan.start.column
+            ]
+      case nextRules of
+        [] -> m
+        _  -> inLocRange (locRangeTo (Just (minimum nextRules))) m
+    _ -> m
 
 -- | The head form of a group of clauses: its head and its @AKA@. Its inputs
 -- are the @GIVEN@'s, copied into it with the @GIVEN@'s own location
@@ -317,6 +464,25 @@ addNlgGroupHead a = extendNlgA a $ case a of
     n' <- addNlg n
     maka' <- traverse addNlg maka
     pure $ MkAppForm ann n' ns maka'
+
+-- | A rule's head, visited as any 'AppForm' is, keeping track of whose
+-- sentence a wording on an input is.
+--
+-- A wording written after an input in the head is read as the rule's sentence
+-- when the rule's name has none and no input before it has one
+-- ('L4.Nlg.promoteHeadInputNlg'). While the inputs are visited, 'sentenceOf'
+-- names the rule for as long as that holds, so that a warning about such a
+-- wording ('LoneLangTag') names the rule the author wrote it for, and not the
+-- input it sits after.
+addNlgRuleHead :: (HasSrcRange n, HasNlg n) => AppForm n -> NlgA (AppForm n)
+addNlgRuleHead a = extendNlgA a $ case a of
+  MkAppForm ann n ns maka -> do
+    n' <- hoistNlgA (>>= \ r -> r <$ assign' #sentenceOf (mfilter (not . hasWording) (nlgNameOf r))) (addNlg n)
+    ns' <- traverse (hoistNlgA (>>= \ r -> r <$ when (any hasWording (nlgNameOf r)) (assign' #sentenceOf Nothing)) . addNlg) ns
+    maka' <- hoistNlgA (assign' #sentenceOf Nothing *>) (traverse addNlg maka)
+    pure $ MkAppForm ann n' ns' maka'
+ where
+  hasWording nm = isJust (view annNlg (getAnno nm))
 
 -- | Is this the @LET@ that a group of clauses is lowered to, binding the clauses
 -- after the first ('L4.Parser.bindFallthrough')? Its declaration holds the
@@ -345,6 +511,7 @@ claimLaterClauseNlgs ann = case view annPmMatrix ann of
       case betweenClauses prev cl of
         Just between -> do
           nlgs <- takeNlgCommentsWhere between
+          -- As 'HasNlg Name' attaches them: per language.
           hdAnn <- attachNlgsByLanguage cl.clauseHead (getAnno cl.clauseHead) nlgs
           pure (MkPmMatrixClause cl.headRange cl.patterns (setAnno hdAnn cl.clauseHead) cl.clauseAka cl.clauseDescs (map (.payload) nlgs) cl.bodyRange)
         Nothing -> pure cl
@@ -425,7 +592,13 @@ signatureBeforeKeyword ann =
   keywords = [ r.start | AnnoCsn (Just r) _ <- drop 1 ann.payload ]
 
 instance (HasSrcRange n, HasNlg n) => HasNlg (Directive n) where
-  addNlg a = extendNlgA a $ case a of
+  -- A directive, like a rule's body, stops short of an annotation written
+  -- below it at its own column: its last name has no node after it to bound
+  -- its region either, so an @\@nlg@ on its own line above the next rule
+  -- landed on the directive's expression (porting legalese/l4-ide#802, where
+  -- main bounds bodies and type declarations the same way; the libraries'
+  -- worked examples put an #EVAL before a rule).
+  addNlg a = extendNlgA a $ hoistNlgA (leavingTheNextRuleItsNlg a a) $ case a of
     LazyEval ann e -> do
       e' <- addNlg e
       pure $ LazyEval ann e'
@@ -522,16 +695,6 @@ addNlgFields claimsBelow typedNames = case List.unsnoc typedNames of
     pure (fields' <> [lastField'])
   Nothing -> pure []
 
--- | Run a computation but advertise NO span for it, so a sibling's range is
--- not cut short by it.
---
--- 'extendNlgA' inside each instance advertises the node's own span, which is
--- what delimits its neighbours. A record field's NAME has to be able to reach
--- PAST its type to the line below, so the type must stop advertising — while
--- still claiming, which is why this is not 'unclaimedSignatureType'.
-unspanned :: NlgA a -> NlgA a
-unspanned a = liftNlgA a.computation
-
 -- | A type mentioned in a SIGNATURE claims no @\@nlg@ annotation and registers
 -- no span, so the name it belongs to claims the whole binder instead.
 --
@@ -609,6 +772,42 @@ addNlgTypedName claimsBelow a = extendNlgA a $ case a of
       -- the NEXT field, or to nothing (smucclaw/l4-ide#997).
       pure $ MkTypedName ann n' ty' mTypically mExpr
 
+-- | The claim a RECORD FIELD's name makes, given the span of its type.
+--
+-- Two disjoint regions, which is why it needs the type's span rather than
+-- just a range: everything BEFORE the type (the field's own trailing
+-- gloss, as always), plus everything on a LATER LINE than the field
+-- (ruled 2026-09-19 — an annotation written underneath a field describes
+-- that field), as far as @claimsBelow@ accepts: everything, for a field with
+-- another after it, and for the last field only what 'addNlgFields' lets it
+-- have. What falls between — trailing the type on the field's own line — is
+-- left for the type, which runs next.
+addNlgFieldName ::
+  (HasSrcRange a, HasNlg a) =>
+  (NlgWithSpan -> Bool) -> Maybe SrcSpan -> a -> NlgA a
+addNlgFieldName claimsBelow mTySpan a =
+  addNlgWhere (\ w -> startsBefore mTySpan w || (startsBelow a w && claimsBelow w)) a
+
+-- | Does this annotation begin before the given span starts? A missing span
+-- means "no type to be before", so nothing qualifies on that ground.
+startsBefore :: Maybe SrcSpan -> NlgWithSpan -> Bool
+startsBefore Nothing      _ = False
+startsBefore (Just span') w = w.range.start < span'.start
+
+-- | Run a computation but advertise NO span for it, so a sibling's range is
+-- not cut short by it.
+--
+-- 'extendNlgA' inside each instance advertises the node's own span, which is
+-- what delimits its neighbours. A record field's NAME has to be able to reach
+-- PAST its type to the line below, so the type must stop advertising — while
+-- still claiming, which is why this is not 'unclaimedSignatureType'.
+unspanned :: NlgA a -> NlgA a
+unspanned a = liftNlgA a.computation
+
+-- | The lookup range that stops at the end of the line a node ends on.
+upToEndOfLineOf :: SrcRange -> LocRange
+upToEndOfLineOf r = locRangeTo (Just (endOfLine (fromSrcRange r).end))
+
 instance (HasSrcRange n, HasNlg n) => HasNlg (ConDecl n) where
   addNlg = addNlgConDecl (const True)
 
@@ -635,7 +834,7 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (TypeSig n) where
 -- annotation TRAILING a construct on the same line describes that construct;
 -- an annotation starting a line of its own describes what FOLLOWS it, except
 -- inside a field list or a GIVEN list, where it describes the item above
--- ('addNlgFieldName', 'addNlgInput'). Those are the two shapes authors
+-- ('addNlgTypedName', 'addNlgInput'). Those are the two shapes authors
 -- actually write:
 --
 -- @
@@ -667,10 +866,6 @@ confineToEndOfLine e = hoistNlgA (inLocRange r)
     Just span' ->
       locRangeFrom (Just span'.start)
         <> locRangeTo (Just (endOfLine span'.end))
-
--- | The lookup range that stops at the end of the line a node ends on.
-upToEndOfLineOf :: SrcRange -> LocRange
-upToEndOfLineOf r = locRangeTo (Just (endOfLine (fromSrcRange r).end))
 
 -- | The last column of a line, expressed as the first column of the next.
 -- Cheaper and more robust than asking how long the line actually is, and
@@ -812,22 +1007,7 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Aka n) where
 instance HasNlg Name where
   addNlg = addNlgNameWhere (const True)
   addNlgWhere = addNlgNameWhere
-
--- | The claim a RECORD FIELD's name makes, given the span of its type.
---
--- Two disjoint regions, which is why it needs the type's span rather than
--- just a range: everything BEFORE the type (the field's own trailing
--- gloss, as always), plus everything on a LATER LINE than the field
--- (ruled 2026-09-19 — an annotation written underneath a field describes
--- that field), as far as @claimsBelow@ accepts: everything, for a field with
--- another after it, and for the last field only what 'addNlgFields' lets it
--- have. What falls between — trailing the type on the field's own line — is
--- left for the type, which runs next.
-addNlgFieldName ::
-  (HasSrcRange a, HasNlg a) =>
-  (NlgWithSpan -> Bool) -> Maybe SrcSpan -> a -> NlgA a
-addNlgFieldName claimsBelow mTySpan a =
-  addNlgWhere (\ w -> startsBefore mTySpan w || (startsBelow a w && claimsBelow w)) a
+  nlgNameOf = Just
 
 -- | The shared body of both of 'Name'\'s claims.
 addNlgNameWhere :: (NlgWithSpan -> Bool) -> Name -> NlgA Name
@@ -847,12 +1027,6 @@ startsBelow :: HasSrcRange e => e -> NlgWithSpan -> Bool
 startsBelow e w = case fromSrcRange <$> rangeOf e of
   Nothing    -> False
   Just span' -> w.range.start.line > span'.end.line
-
--- | Does this annotation begin before the given span starts? A missing span
--- means "no type to be before", so nothing qualifies on that ground.
-startsBefore :: Maybe SrcSpan -> NlgWithSpan -> Bool
-startsBefore Nothing      _ = False
-startsBefore (Just span') w = w.range.start < span'.start
 
 -- | Attach the annotations in scope for one name, partitioned by the language
 -- each one declares.
@@ -902,6 +1076,20 @@ attachNlgsByLanguage a ann nlgs0 = do
     case grp of
       (_ : _ : _) -> addWarning $ Ambiguous a tag grp
       _           -> pure ()
+  -- A name with wordings in two or more languages is what backs a tag
+  -- ('isBackedLangTag'); a name with one tagged wording is a candidate for a
+  -- 'LoneLangTag', decided once every name has been seen
+  -- ('loneTagsToWarnings').
+  case grouped of
+    _ : _ : _ -> modifying' #multilingualTags (Set.union (Set.fromList (mapMaybe fst grouped)))
+    _         -> pure ()
+  case nlgs0 of
+    [one]
+      | isJust (nlgLangTag one.payload)
+      , not (nlgIsBlank one.payload) -> do
+          rule <- use #sentenceOf
+          modifying' #loneCandidates ((a, rule, one) :)
+    _ -> pure ()
   lang <- use #moduleLang
   pure $ case pickDefault lang unique of
     Nothing         -> ann
@@ -2491,7 +2679,7 @@ registerNlgA a = registerSrcSpanNlgA (fromSrcRange <$> rangeOf a)
 -- ----------------------------------------------------------------------------
 
 -- | The state of 'NlgM' contains a list of pending 'Nlg' comments. We go
--- over the AST, looking up these comments using 'takeNlgComments' and removing
+-- over the AST, looking up these comments using 'takeNlgCommentsWhere' and removing
 -- them from the state. Also, using a state means we never use the same
 -- 'Nlg' twice.
 --
@@ -2504,6 +2692,18 @@ data NlgS = NlgS
     -- ^ The module's declared @\@lang@, or 'defaultModuleLang'. Read by
     -- 'pickDefault' to decide which of several renderings is the one a caller
     -- who named no language should get.
+  , declaredLangs :: ![LangTag]
+    -- ^ The module's @\@lang@ lines, newest first. Read by 'isBackedLangTag'.
+  , multilingualTags :: !(Set.Set LangTag)
+    -- ^ The tags carried by a name that also has a wording in another
+    -- language. Each is backed as a language ('isBackedLangTag').
+  , loneCandidates :: ![(Name, Maybe Name, NlgWithSpan)]
+    -- ^ The names whose only wording is tagged, newest first, each with the
+    -- rule whose sentence it is ('sentenceOf'). Reported as a 'LoneLangTag'
+    -- after the traversal, when the tag turns out to be backed by nothing.
+  , sentenceOf :: !(Maybe Name)
+    -- ^ While the inputs of a rule's head are visited, the rule whose sentence
+    -- a wording on one of them would be ('addNlgRuleHead').
   , nlgs :: ![NlgWithSpan]
     -- ^ Nlg annotations that haven't been assigned to a specific 'Name' or
     -- other abstract syntax node.
@@ -2617,7 +2817,7 @@ prettyLocRange locRange =
 --
 --   inLocRange r1 $
 --   inLocRange r2 $
---     takeNlgComments ...  -- Only takes comments in the (r1 <> r2) location range.
+--     takeNlgCommentsWhere ...  -- Only takes comments in the (r1 <> r2) location range.
 --
 -- Note that it does not blindly override the range but tightens it using (<>).
 -- At many use sites, you will see something along the lines of:
@@ -2639,39 +2839,53 @@ prettyLocRange locRange =
 inLocRange :: LocRange -> NlgM a -> NlgM a
 inLocRange r (MkNlgM m) = MkNlgM $ \r' -> m (r <> r')
 
--- | Get all the 'Nlg' comments that are within
--- the range of 'LocRange'.
+-- | Split the 'Nlg' comments for one node.
 --
 -- @
---   'takeNlgsInRange' locRange nlgs
+--   'splitNlgsInRange' locRange p nlgs
 -- @
 --
--- The first component of the result are the 'nlgs' within the 'LocRange',
--- and the second component are the nlgs that aren't within the 'LocRange'.
-takeNlgsInRange :: LocRange -> [NlgWithSpan] -> ([NlgWithSpan], [NlgWithSpan])
-takeNlgsInRange locRange nlgs =
-  partition
-    (\nlg -> nlg.range `subRangeOf` desiredRange)
-    nlgs
+-- The first component of the result are the 'nlgs' that are within the
+-- 'LocRange' and satisfy @p@, in the order they came. The second component is
+-- what stays for a later node to claim: first the ones within the 'LocRange'
+-- that @p@ declined, then the ones outside it, each group in the order it came.
+--
+-- One strict pass, and the tail of the list after the last annotation in range
+-- is shared with the input rather than copied. A module with thousands of
+-- annotations asks this once per name, so what a call allocates is what sets
+-- how much the garbage collector has to copy.
+splitNlgsInRange ::
+  LocRange -> (NlgWithSpan -> Bool) -> [NlgWithSpan] -> ([NlgWithSpan], [NlgWithSpan])
+splitNlgsInRange locRange p nlgs0 = go [] [] [] 0 nlgs0 nlgs0
  where
   desiredRange = MkSrcSpan start end
   end = upperBoundToSrcSpan locRange.rangeTo
   start = lowerBoundToSrcSpan locRange.rangeFrom
+  within nlg = nlg.range `subRangeOf` desiredRange
 
--- | Monadic version of 'takeNlgsInRange'.
--- Takes the 'Nlg's that are currently in scope and removes
--- them from the internal state.
---
--- | 'takeNlgComments', but only those in range that also satisfy @p@. The rest
--- stay in the state for a later node to claim.
+  -- @taken@ and @declined@ are the ones in range so far, newest first.
+  -- @before@ is the ones out of range that precede the last one in range,
+  -- newest first, and @skipped@ counts the out-of-range ones after it, which
+  -- are the front of @shared@: the input from just after the last one in range.
+  go !taken !declined !before !skipped shared = \ case
+    [] -> (reverse taken, reverse declined <> (reverse before <> shared))
+    n : ns
+      | within n ->
+          let before' = reverse (List.take skipped shared) <> before
+          in if p n
+               then go (n : taken) declined before' 0 ns ns
+               else go taken (n : declined) before' 0 ns ns
+      | otherwise -> go taken declined before (skipped + 1) shared ns
+
+-- | Take the 'Nlg' comments that are within the range of the current
+-- 'LocRange' and satisfy @p@, and remove them from the internal state. The
+-- rest stay in the state for a later node to claim.
 takeNlgCommentsWhere :: (NlgWithSpan -> Bool) -> NlgM [NlgWithSpan]
 takeNlgCommentsWhere p = do
   s <- get
   locRange <- ask
-  let
-    (here, elsewhere) = takeNlgsInRange locRange s.nlgs
-    (taken, declined) = List.partition p here
-  put (s{nlgs = declined <> elsewhere})
+  let (taken, rest) = splitNlgsInRange locRange p s.nlgs
+  put (s{nlgs = rest})
   pure taken
 
 {- Note [Adding Haddock comments to the syntax tree]
@@ -2946,3 +3160,373 @@ claimNonassertableUpTo he ann = do
 
 warnNa :: [NonassertableWarning] -> State NonassertableS ()
 warnNa ws = modify' (\ st -> st { nonassertableWarnings = ws <> st.nonassertableWarnings })
+
+-- ----------------------------------------------------------------------------
+-- @ends-because attachment
+-- ----------------------------------------------------------------------------
+
+-- Modelled on the @nonassertable pass above, and differing from it in one way:
+-- it reaches the definitions in a WHERE or LET.
+--
+-- A mark is attached to the nearest following top-level, section-level or
+-- local construct, whatever it is: a definition honours it, and the
+-- typechecker reports it on anything else ('L4.TypeCheck', EndsBecauseOnNonDefinition),
+-- so a misplaced one is loud rather than a warning CI never sees.
+--
+-- Where "above a definition" ends: at the definition's NAME line, as for
+-- @nonassertable. A mark among the GIVEN lines is kept apart
+-- ('annEndsBecauseOnInputs') for the typechecker to refuse, on every surface.
+--
+-- A top-level definition claims the marks above its name line, and then its
+-- body is searched for WHERE and LET layers, in the order of the concrete
+-- syntax. A local claims the marks written after whatever precedes it in its
+-- layer (the body, for the first local of a WHERE; the LET keyword, for the
+-- first of a LET; the previous local, for the rest) and before its own name
+-- line, so a mark inside a body that is not above a local is never taken by a
+-- local that happens to follow it. What no local claims is a parser warning
+-- when the definition ends, as is a mark on the same line as the construct
+-- before it, one after the last construct, and all but the closest of several
+-- stacked above one construct.
+--
+-- The bindings a clause group was compiled to are not definitions the drafter
+-- wrote, and claim nothing; a mark above a later clause is inside the group.
+
+type EndsBecauseWithSpan = WithSpan EndsBecause
+
+data EndsBecauseWarning
+  = EndsBecauseMissingLocation EndsBecause
+  | EndsBecauseMisplaced EndsBecauseWithSpan
+  | EndsBecauseSameLine EndsBecauseWithSpan
+  | EndsBecauseSuperseded EndsBecauseWithSpan
+  deriving stock (Generic, Eq, Show)
+  deriving anyclass (SOP.Generic)
+
+data EndsBecauseS = EndsBecauseS
+  { endsBecauses :: ![EndsBecauseWithSpan]
+  , endsBecauseWarnings :: ![EndsBecauseWarning]
+  , endsBecauseLastEnd :: !(Maybe SrcPos)
+    -- ^ Where the previous top-level construct ended, for the same-line check.
+  }
+  deriving stock (Generic, Eq, Show)
+  deriving anyclass (SOP.Generic)
+
+addEndsBecauseCommentsToAst :: HasEndsBecause a => [EndsBecause] -> a -> (a, EndsBecauseS)
+-- No mark, no work: nearly every file, and the descent would rebuild every body.
+addEndsBecauseCommentsToAst [] ast = (ast, EndsBecauseS [] [] Nothing)
+addEndsBecauseCommentsToAst ebs ast =
+  let
+    (withSpan, missing) = foldl' go ([], []) ebs
+    go (located, miss) eb = case rangeOf eb of
+      Nothing -> (located, eb : miss)
+      Just r  -> (WithSpan (fromSrcRange r) eb : located, miss)
+    initialS =
+      EndsBecauseS
+        { endsBecauses = List.sortOn (.range.start) withSpan
+        , endsBecauseWarnings = fmap EndsBecauseMissingLocation missing
+        , endsBecauseLastEnd = Nothing
+        }
+    (ast', s) = runState (addEndsBecause ast) initialS
+  in
+    ( ast'
+    , s { endsBecauses = []
+        , endsBecauseWarnings = fmap EndsBecauseMisplaced s.endsBecauses <> s.endsBecauseWarnings
+        }
+    )
+
+renderEndsBecauseWarning :: EndsBecauseWarning -> Warning
+renderEndsBecauseWarning = \ case
+  EndsBecauseMissingLocation eb -> EndsBecauseAnnotationNoLocation eb
+  EndsBecauseMisplaced eb       -> EndsBecauseAnnotationMisplaced eb
+  EndsBecauseSameLine eb        -> EndsBecauseAnnotationSameLine eb
+  EndsBecauseSuperseded eb      -> EndsBecauseAnnotationSuperseded eb
+
+class HasEndsBecause a where
+  addEndsBecause :: a -> State EndsBecauseS a
+
+instance HasSrcRange n => HasEndsBecause (Module n) where
+  addEndsBecause (MkModule uri ann sect) =
+    MkModule uri ann <$> addEndsBecause sect
+
+instance HasSrcRange n => HasEndsBecause (Section n) where
+  addEndsBecause (MkSection ann lbl maka mgiven decls) = do
+    -- As for @nonassertable: a headed section claims everything up to the end
+    -- of its heading, or of its GIVEN when it has one, on its own Anno, which
+    -- the typechecker rejects. The module's root section has neither.
+    let headerEnd = latestPos (mapMaybe (fmap (.end) . nodeSpan) [SomeSpan lbl, SomeSpan maka, SomeSpan mgiven])
+    ann' <- case headerEnd of
+      Nothing -> pure ann
+      Just he -> claimEndsBecauseUpTo he ann
+    decls' <- traverse addEndsBecause decls
+    pure $ MkSection ann' lbl maka mgiven decls'
+
+-- | The latest of some positions.
+latestPos :: [SrcPos] -> Maybe SrcPos
+latestPos = \ case
+  [] -> Nothing
+  p : ps -> Just (foldl' (\ a b -> if posLt a b then b else a) p ps)
+
+instance HasSrcRange n => HasEndsBecause (TopDecl n) where
+  -- Every construct claims the marks before it, so that none leaks past to a
+  -- later definition; which constructs may carry one is the typechecker's
+  -- question. A definition carries the mark on its OWN Anno; the others carry
+  -- it on the wrapper's, which the typechecker inspects.
+  addEndsBecause = \ case
+    Declare ann decl  -> (\ a -> Declare a decl) <$> claimAll (nodeSpan decl) ann
+    Decide ann decide -> Decide ann <$> claimTopDecide decide
+    Assume ann asm    -> (\ a -> Assume a asm) <$> claimAll (nodeSpan asm) ann
+    Directive ann dir -> (\ a -> Directive a dir) <$> claimAll (nodeSpan dir) ann
+    Import ann imp    -> (\ a -> Import a imp) <$> claimAll (nodeSpan imp) ann
+    Section ann sect  -> Section ann <$> addEndsBecause sect
+    Timezone ann e    -> (\ a -> Timezone a e) <$> claimAll (nodeSpan e) ann
+   where
+    claimAll mspan ann = case mspan of
+      Nothing -> pure ann
+      Just r -> do
+        s <- get
+        ann' <- claimEndsBecause Nothing s.endsBecauseLastEnd r.end Nothing ann
+        modify' (\ st -> st { endsBecauseLastEnd = Just r.end })
+        pure ann'
+
+-- | A top-level definition: the marks above its name line, then its body, for
+-- the locals in it, then a warning for each mark inside it that no local took.
+claimTopDecide :: HasSrcRange n => Decide n -> State EndsBecauseS (Decide n)
+claimTopDecide decide@(MkDecide dann tySig@(MkTypeSig _ givenSig _) appForm expr) =
+  case nodeSpan decide of
+    Nothing -> pure decide
+    Just r -> do
+      s <- get
+      dann' <- claimEndsBecause Nothing s.endsBecauseLastEnd (nameLinePos r appForm) (nodeSpan givenSig) dann
+      expr' <- addEndsBecause expr
+      modify' \ st ->
+        let (inside, rest) = List.partition (\ eb -> posLt eb.range.start r.end) st.endsBecauses
+        in st { endsBecauses = rest
+              , endsBecauseLastEnd = Just r.end
+              , endsBecauseWarnings = fmap EndsBecauseMisplaced inside <> st.endsBecauseWarnings
+              }
+      pure (MkDecide dann' tySig appForm expr')
+
+-- | Where a definition's name line begins: the lead of its application form.
+nameLinePos :: HasSrcRange n => SrcSpan -> AppForm n -> SrcPos
+nameLinePos r appForm = maybe r.start (.start) (nodeSpan appForm)
+
+-- | Claim the marks that end at or before @headPos@ and start at or after
+-- @mlower@ (when there is one). Of these, any on the line where the previous
+-- construct ended (@msameLine@) is not on a line of its own and is reported
+-- as such; any among a definition's GIVEN lines is kept apart
+-- ('annEndsBecauseOnInputs'); the closest of the rest attaches and the
+-- earlier ones are superseded.
+claimEndsBecause :: Maybe SrcPos -> Maybe SrcPos -> SrcPos -> Maybe SrcSpan -> Anno -> State EndsBecauseS Anno
+claimEndsBecause mlower msameLine headPos mgiven ann = do
+  s <- get
+  let above :: EndsBecauseWithSpan -> Bool
+      above eb = posLe eb.range.end headPos && maybe True (\ l -> posLe l eb.range.start) mlower
+      (leading, rest) = List.partition above s.endsBecauses
+      notOwnLine :: EndsBecauseWithSpan -> Bool
+      notOwnLine eb = maybe False (\ e -> eb.range.start.line == e.line) msameLine
+      -- On one of the GIVEN's lines: from its first token to the end of its
+      -- last line. A mark on its own line after the GIVEN, or between GIVETH
+      -- and the name line, is above the definition.
+      inSignature :: EndsBecauseWithSpan -> Bool
+      inSignature eb = case mgiven of
+        Just g -> posLe g.start eb.range.start && eb.range.start.line <= g.end.line
+        Nothing -> False
+      (sameLine, leading0) = List.partition notOwnLine leading
+      (onInput, leading') = List.partition inSignature leading0
+  put s { endsBecauses = rest }
+  warnEb (fmap EndsBecauseSameLine sameLine)
+  let ann' = addEndsBecauseOnInputs (fmap (.payload) onInput) ann
+  case reverse leading' of
+    closest : superseded -> do
+      warnEb (fmap EndsBecauseSuperseded superseded)
+      pure (setEndsBecause closest.payload ann')
+    [] -> pure ann'
+
+-- | A section's claim: every mark before the end of its header.
+claimEndsBecauseUpTo :: SrcPos -> Anno -> State EndsBecauseS Anno
+claimEndsBecauseUpTo he ann = do
+  s <- get
+  -- A mark at the end of the header's last line is on the header too.
+  let (claimed, rest) = List.partition (\ eb -> posLt eb.range.start he || eb.range.start.line == he.line) s.endsBecauses
+  put s { endsBecauses = rest, endsBecauseLastEnd = Just he }
+  case reverse claimed of
+    closest : superseded -> do
+      warnEb (fmap EndsBecauseSuperseded superseded)
+      pure (setEndsBecause closest.payload ann)
+    [] -> pure ann
+
+warnEb :: [EndsBecauseWarning] -> State EndsBecauseS ()
+warnEb ws = modify' (\ st -> st { endsBecauseWarnings = ws <> st.endsBecauseWarnings })
+
+-- | The locals of one WHERE or LET layer, each given the marks written above
+-- it. @mbase@ is where the layer's first local can begin to be claimed from:
+-- the end of the body for a WHERE, the start of the LET for a LET. Each local
+-- also starts after every local before it, whatever order they are listed in.
+claimLocals :: HasSrcRange n => Maybe SrcPos -> [LocalDecl n] -> State EndsBecauseS [LocalDecl n]
+claimLocals mbase ds =
+  for (zip ds spans) \ (ld, mspan) -> case mspan of
+    Nothing -> pure ld
+    Just r ->
+      let earlierEnds = [ e.end | Just e <- spans, posLt e.start r.start ]
+      in case latestPos (maybeToList mbase <> earlierEnds) of
+           Nothing -> pure ld
+           Just lower -> claimLocal lower ld
+ where
+  spans = fmap nodeSpan ds
+
+claimLocal :: HasSrcRange n => SrcPos -> LocalDecl n -> State EndsBecauseS (LocalDecl n)
+claimLocal lower = \ case
+  LocalDecide ann decide@(MkDecide dann tySig@(MkTypeSig _ givenSig _) appForm expr)
+    | isJust (view annPmSynthetic dann) -> pure (LocalDecide ann decide)
+    | Just r <- nodeSpan decide -> do
+        dann' <- claimEndsBecause (Just lower) (Just lower) (nameLinePos r appForm) (nodeSpan givenSig) dann
+        pure (LocalDecide ann (MkDecide dann' tySig appForm expr))
+  LocalAssume ann asm
+    | Just r <- nodeSpan asm -> do
+        ann' <- claimEndsBecause (Just lower) (Just lower) r.end Nothing ann
+        pure (LocalAssume ann' asm)
+  ld -> pure ld
+
+-- | Below a local's own marks: its body, which may hold layers of its own.
+descendLocal :: HasSrcRange n => LocalDecl n -> State EndsBecauseS (LocalDecl n)
+descendLocal = \ case
+  LocalDecide ann (MkDecide dann tySig appForm expr) ->
+    LocalDecide ann . MkDecide dann tySig appForm <$> addEndsBecause expr
+  LocalAssume ann asm -> pure (LocalAssume ann asm)
+
+-- | The descent is /structural and exhaustive/, mirroring 'HasDesc' @(Expr n)@
+-- (see the note there on why a wildcard is not allowed): a WHERE or LET can
+-- sit anywhere an expression can, and one nested inside an @IF@ arm must not
+-- drop its locals' marks without a word.
+instance HasSrcRange n => HasEndsBecause (Expr n) where
+  addEndsBecause = \ case
+    And        ann e1 e2 -> And        ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Or         ann e1 e2 -> Or         ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    RAnd       ann e1 e2 -> RAnd       ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    ROr        ann e1 e2 -> ROr        ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Implies    ann e1 e2 -> Implies    ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Equals     ann e1 e2 -> Equals     ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Plus       ann e1 e2 -> Plus       ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Minus      ann e1 e2 -> Minus      ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Times      ann e1 e2 -> Times      ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    DividedBy  ann e1 e2 -> DividedBy  ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Modulo     ann e1 e2 -> Modulo     ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Cons       ann e1 e2 -> Cons       ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Leq        ann e1 e2 -> Leq        ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Geq        ann e1 e2 -> Geq        ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Lt         ann e1 e2 -> Lt         ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Gt         ann e1 e2 -> Gt         ann <$> addEndsBecause e1 <*> addEndsBecause e2
+    Not        ann e     -> Not        ann <$> addEndsBecause e
+    Proj       ann e n   -> (\ e' -> Proj ann e' n) <$> addEndsBecause e
+    Lam        ann sig b -> Lam        ann sig <$> addEndsBecause b
+    App        ann n es  -> App        ann n <$> traverse addEndsBecause es
+    AppNamed   ann n es o -> (\ es' -> AppNamed ann n es' o) <$> traverse addEndsBecause es
+    IfThenElse ann c t e -> IfThenElse ann <$> addEndsBecause c <*> addEndsBecause t <*> addEndsBecause e
+    MultiWayIf ann gs e  -> MultiWayIf ann <$> traverse addEndsBecause gs <*> addEndsBecause e
+    Regulative ann d     -> Regulative ann <$> addEndsBecause d
+    Consider   ann e bs  -> Consider   ann <$> addEndsBecause e <*> traverse addEndsBecause bs
+    Lit        ann lit   -> pure (Lit ann lit)
+    Percent    ann e     -> Percent    ann <$> addEndsBecause e
+    List       ann es    -> List       ann <$> traverse addEndsBecause es
+    Where ann b ds -> do
+      b' <- addEndsBecause b
+      ds' <- claimLocals (fmap (.end) (nodeSpan b)) ds
+      ds'' <- traverse descendLocal ds'
+      pure (Where ann b' ds'')
+    expr@(LetIn ann ds b)
+      -- A group of clauses lowered to a LET has no definition the drafter
+      -- wrote among its bindings ('bindsLaterClauses'), so none claims a mark.
+      | bindsLaterClauses ds -> do
+          ds' <- traverse descendLocal ds
+          b' <- addEndsBecause b
+          pure (LetIn ann ds' b')
+      | otherwise -> do
+          ds' <- claimLocals (fmap (.start) (nodeSpan expr)) ds
+          ds'' <- traverse descendLocal ds'
+          b' <- addEndsBecause b
+          pure (LetIn ann ds'' b')
+    Event      ann e     -> Event      ann <$> addEndsBecause e
+    Fetch      ann e     -> Fetch      ann <$> addEndsBecause e
+    Env        ann e     -> Env        ann <$> addEndsBecause e
+    Post       ann u h b -> Post       ann <$> addEndsBecause u <*> addEndsBecause h <*> addEndsBecause b
+    Record     ann mp c v off mh ->
+      Record ann <$> traverse addEndsBecause mp <*> addEndsBecause c <*> addEndsBecause v
+             <*> pure off <*> traverse addEndsBecause mh
+    ReadCell   ann mp off mode c ->
+      (\ mp' c' -> ReadCell ann mp' off mode c')
+        <$> traverse addEndsBecause mp <*> addEndsBecause c
+    Concat     ann es    -> Concat     ann <$> traverse addEndsBecause es
+    AsString   ann e     -> AsString   ann <$> addEndsBecause e
+    Breach     ann mp mr -> Breach     ann <$> traverse addEndsBecause mp <*> traverse addEndsBecause mr
+    Refuse     ann msg   -> Refuse     ann <$> addEndsBecause msg
+    Inert      ann t c   -> pure (Inert ann t c)
+    Lifecycle  ann p     -> pure (Lifecycle ann p)
+
+instance HasSrcRange n => HasEndsBecause (GuardedExpr n) where
+  addEndsBecause (MkGuardedExpr ann g r) = MkGuardedExpr ann <$> addEndsBecause g <*> addEndsBecause r
+
+instance HasSrcRange n => HasEndsBecause (Branch n) where
+  addEndsBecause (MkBranch ann lhs e) = MkBranch ann <$> addEndsBecause lhs <*> addEndsBecause e
+
+instance HasSrcRange n => HasEndsBecause (BranchLhs n) where
+  addEndsBecause = \ case
+    When      ann p -> When ann <$> addEndsBecause p
+    Otherwise ann   -> pure (Otherwise ann)
+
+instance HasSrcRange n => HasEndsBecause (Pattern n) where
+  addEndsBecause = \ case
+    PatVar  ann n     -> pure (PatVar ann n)
+    PatApp  ann n ps  -> PatApp ann n <$> traverse addEndsBecause ps
+    PatCons ann h t   -> PatCons ann <$> addEndsBecause h <*> addEndsBecause t
+    PatExpr ann e     -> PatExpr ann <$> addEndsBecause e
+    PatLit  ann lit   -> pure (PatLit ann lit)
+
+instance HasSrcRange n => HasEndsBecause (NamedExpr n) where
+  addEndsBecause (MkNamedExpr ann n e) = MkNamedExpr ann n <$> addEndsBecause e
+
+instance HasSrcRange n => HasEndsBecause (Deonton n) where
+  addEndsBecause (MkDeonton ann subj act opens due mjoin hence lest) =
+    MkDeonton ann
+      <$> addEndsBecause subj
+      <*> addEndsBecause act
+      <*> traverse addEndsBecause opens
+      <*> traverse addEndsBecause due
+      <*> traverse addEndsBecause mjoin
+      <*> traverse addEndsBecause hence
+      <*> traverse addEndsBecause lest
+
+instance HasSrcRange n => HasEndsBecause (Join n) where
+  addEndsBecause = \ case
+    JoinOnce ann th due -> JoinOnce ann th <$> traverse addEndsBecause due
+    JoinUpon ann ue due -> JoinUpon ann ue <$> traverse addEndsBecause due
+
+instance HasSrcRange n => HasEndsBecause (Deadline n) where
+  addEndsBecause = \ case
+    MkDeadline ann d ma -> MkDeadline ann <$> addEndsBecause d <*> traverse addEndsBecause ma
+    MkBefore ann e      -> MkBefore ann <$> addEndsBecause e
+
+instance HasSrcRange n => HasEndsBecause (Opening n) where
+  addEndsBecause (MkOpening ann d ma) = MkOpening ann <$> addEndsBecause d <*> traverse addEndsBecause ma
+
+instance HasSrcRange n => HasEndsBecause (Filter n) where
+  addEndsBecause (Who ann e)   = Who ann <$> addEndsBecause e
+  addEndsBecause (Whose ann e) = Whose ann <$> addEndsBecause e
+
+instance HasSrcRange n => HasEndsBecause (Anchor n) where
+  addEndsBecause = \ case
+    AnchorAt ann e -> AnchorAt ann <$> addEndsBecause e
+    a              -> pure a
+
+instance HasSrcRange n => HasEndsBecause (Subject n) where
+  addEndsBecause = \ case
+    Party ann party -> Party ann <$> addEndsBecause party
+    Every ann mCast v mRoll mFilter ->
+      Every ann mCast v <$> traverse addEndsBecause mRoll <*> traverse addEndsBecause mFilter
+
+instance HasSrcRange n => HasEndsBecause (RAction n) where
+  addEndsBecause (MkAction ann modal act provided) =
+    MkAction ann modal <$> addEndsBecause act <*> traverse addEndsBecause provided
+
+instance HasSrcRange n => HasEndsBecause (Event n) where
+  addEndsBecause (MkEvent ann party act timestamp atFirst) =
+    (\ party' act' timestamp' -> MkEvent ann party' act' timestamp' atFirst)
+      <$> addEndsBecause party <*> addEndsBecause act <*> addEndsBecause timestamp

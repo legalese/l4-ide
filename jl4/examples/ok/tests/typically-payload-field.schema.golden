@@ -1,0 +1,83 @@
+{
+    "$defs": {
+        "Shape": {
+            "oneOf": [
+                {
+                    "enum": [
+                        "Dot"
+                    ],
+                    "type": "string"
+                },
+                {
+                    "properties": {
+                        "Circle": {
+                            "properties": {
+                                "radius": {
+                                    "default": 1,
+                                    "type": "number"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    },
+                    "required": [
+                        "Circle"
+                    ],
+                    "type": "object"
+                },
+                {
+                    "properties": {
+                        "Rect": {
+                            "properties": {
+                                "height": {
+                                    "type": "number"
+                                },
+                                "width": {
+                                    "default": 2,
+                                    "type": "number"
+                                }
+                            },
+                            "required": [
+                                "height"
+                            ],
+                            "type": "object"
+                        }
+                    },
+                    "required": [
+                        "Rect"
+                    ],
+                    "type": "object"
+                },
+                {
+                    "properties": {
+                        "Square": {
+                            "properties": {
+                                "side": {
+                                    "default": 3,
+                                    "type": "number"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    },
+                    "required": [
+                        "Square"
+                    ],
+                    "type": "object"
+                }
+            ]
+        }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "the area of a shape",
+    "properties": {
+        "s": {
+            "$ref": "#/$defs/Shape"
+        }
+    },
+    "required": [
+        "s"
+    ],
+    "title": "area of",
+    "type": "object"
+}

@@ -12,13 +12,16 @@ import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified L4.Annotation as JL4
+import qualified L4.Cycles as Cycles
 import qualified L4.EvaluateLazy as JL4Lazy
 import qualified L4.ExactPrint as ExactPrint
 import L4.TracePolicy (lspDefaultPolicy)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import L4.Export (ExportedFunction (..))
 import qualified L4.Export as Export
-import L4.JsonSchema (SchemaContext (..))
+import qualified L4.Export.Document as Doc
+import qualified L4.Export.Render as Render
+import qualified L4.Export.Shape as Shape
 import qualified L4.JsonSchema as JsonSchema
 import qualified L4.Nlg as Nlg
 import L4.DirectiveFilter (filterIdeDirectives)
@@ -56,6 +59,7 @@ import qualified BpmnExport
 import qualified LtsExplore
 import qualified LtsList
 import qualified Hover
+import qualified KeywordList
 import qualified SemanticTokens
 import qualified VizAutoRefresh
 import qualified VizImplies
@@ -84,7 +88,19 @@ main = do
                   (JL4Lazy.parseFixedNow "2025-01-31T15:45:30Z")
   let chosenNow = maybe (Just fallbackNow) Just envFixed
   let tracePolicy = lspDefaultPolicy defaultGraphVizOptions
-  evalConfig <- JL4Lazy.resolveEvalConfig chosenNow tracePolicy
+  -- NORM-LOG-SPEC N6: with JL4_TEST_NORM_LOG set, every golden runs with the
+  -- norm log writer on and must still match its golden once the norm block is
+  -- removed from the output (see 'stripNormLogBlock'). That is the proof that
+  -- the writer is an observer; it is also the measurement of its overhead.
+  normLogForced <- lookupEnv "JL4_TEST_NORM_LOG"
+  -- JL4_TEST_NORM_LOG=mutant turns on a deliberately wrong writer, to see the
+  -- differential fail (see 'L4.EvaluateLazy.EvalConfig' normLogMutant)
+  evalConfig <- (\cfg -> case normLogForced of
+      Nothing       -> cfg
+      Just "mutant" -> cfg {JL4Lazy.normLog = True, JL4Lazy.normLogMutant = JL4Lazy.MutantOfficial}
+      Just "mutant-force" -> cfg {JL4Lazy.normLog = True, JL4Lazy.normLogMutant = JL4Lazy.MutantForce}
+      Just _        -> cfg {JL4Lazy.normLog = True})
+    <$> JL4Lazy.resolveEvalConfig chosenNow tracePolicy
   let examplesRoot = dataDir </> "examples"
   okFiles <- sort <$> globDir1 (compile "ok/**/*.l4") examplesRoot
   librariesFiles <- sort <$> globDir1 (compile "*.l4") (dataDirCore </> "libraries")
@@ -93,19 +109,15 @@ main = do
   -- semantics as legal/**: four goldens per file, failFirstTime. It is a copy
   -- of blessed directories in legalese/canon at a pinned SHA -- do not edit it
   -- here and do not re-bless it here; edit in canon, re-bless there, and bump
-  -- the pin. The `Canon Mirror` CI job fails when this tree and canon@pin
-  -- disagree.
+  -- the pin. The `Canon Mirror` CI job fails when a source here differs from
+  -- canon@pin or any file is missing or extra; a differing golden is printed,
+  -- not fatal (`report` in etc/sync-canon.mjs), so read `--check`'s output,
+  -- not its exit code.
   canonFiles <- sort <$> globDir1 (compile "canon/**/*.l4") examplesRoot
   tcFailsFiles <- sort <$> globDir1 (compile "not-ok/tc/**/*.l4") examplesRoot
   nlgFailsFiles <- sort <$> globDir1 (compile "not-ok/nlg/**/*.l4") examplesRoot
   semanticTokenFiles <- sort <$> globDir1 (compile "lsp/semantic-tokens/**/*.l4") examplesRoot
   hoverFiles <- sort <$> globDir1 (compile "lsp/hover/**/*.l4") examplesRoot
-  -- Top-level not-ok/ fixtures, missed by the not-ok/tc and not-ok/nlg globs.
-  -- The export-*.l4 files typecheck fine but assert (via their schema golden)
-  -- that an @export in an unsupported position yields no default export.
-  -- (empty.l4 used to live here while warnings still failed typecheck; now
-  -- that only SError blocks 'SuccessfulTypeCheck', it lives in ok/.)
-  exportPlacementFiles <- sort <$> globDir1 (compile "not-ok/export-*.l4") examplesRoot
   -- A cross-IMPORT refusal takes two files: the module that declares the
   -- section binder, and the importer whose @export reaches it. Imports resolve
   -- importer-relative, so the two have to share a directory -- and only the
@@ -131,7 +143,9 @@ main = do
   -- @JL4_EVALDIFF@ needs the module itself, which is not what is held, so that
   -- mode takes the unshared path.
   evalDiff <- lookupEnv "JL4_EVALDIFF"
-  let keep = if isJust evalDiff then Set.empty else Set.fromList goldenCorpus
+  -- @JL4_CYCLE_REPORT@ needs the module too, for the same reason.
+  cycleReport <- lookupEnv "JL4_CYCLE_REPORT"
+  let keep = if isJust evalDiff || isJust cycleReport then Set.empty else Set.fromList goldenCorpus
   checkMemo <- newCheckMemo keep
   hspec do
     describe "corpus sanity (every glob matched something)" $ do
@@ -144,10 +158,15 @@ main = do
       corpusNonEmpty "nlg-fails"       nlgFailsFiles
       corpusNonEmpty "semantic-tokens" semanticTokenFiles
       corpusNonEmpty "hover"           hoverFiles
-      corpusNonEmpty "export-placement" exportPlacementFiles
       corpusNonEmpty "import-refusal"   importRefusalFiles
       corpusNonEmpty "import-unresolved" importUnresolvedFiles
     describe "ok files" $ tests checkMemo evalConfig (True, True) goldenCorpus examplesRoot
+    -- The legal examples are what a reader of a rendered document sees. A change
+    -- to the wording shows here as a diff, line by line, across all of them.
+    describe "rendered documents" $
+      forM_ legalFiles $ \inputFile ->
+        it (makeRelative examplesRoot inputFile) $
+          jl4RenderGolden checkMemo evalConfig (takeDirectory inputFile </> "tests") inputFile
     -- The built-in connectives used to be closures over two parameters named
     -- @a@ and @b@, whose @IF a THEN b ELSE FALSE@ bodies showed in every trace
     -- that reached one. They are frames now, with no parameters to name
@@ -196,7 +215,7 @@ main = do
     -- token. jl4-core-test's NestedParenParserSpec does the same on deeper
     -- and broken nests, which the corpus has few of.
     describe "parser memo changes nothing (memo on = memo off; #1017)" $
-      forM_ (goldenCorpus <> tcFailsFiles <> nlgFailsFiles <> semanticTokenFiles <> hoverFiles <> exportPlacementFiles <> importRefusalFiles <> importUnresolvedFiles) $ \inputFile ->
+      forM_ (goldenCorpus <> tcFailsFiles <> nlgFailsFiles <> semanticTokenFiles <> hoverFiles <> importRefusalFiles <> importUnresolvedFiles) $ \inputFile ->
         it (makeRelative examplesRoot inputFile) $
           jl4ParserMemoChangesNothing inputFile
     describe "tc fails" $ tests checkMemo evalConfig (False, True) tcFailsFiles examplesRoot
@@ -205,8 +224,6 @@ main = do
     describe "unresolvable IMPORT (#971)" $
       tests checkMemo evalConfig (False, True) importUnresolvedFiles examplesRoot
     describe "nlg fails" $ tests checkMemo evalConfig (True, False) nlgFailsFiles examplesRoot
-    describe "export placement (typechecks; no default export)" $
-      tests checkMemo evalConfig (True, True) exportPlacementFiles examplesRoot
     describe "lsp" $ SemanticTokens.semanticTokenTests evalConfig semanticTokenFiles examplesRoot
     describe "lsp hover" $ Hover.hoverTests evalConfig hoverFiles examplesRoot
     describe "viz" VizAutoRefresh.spec
@@ -218,6 +235,7 @@ main = do
     describe "bpmn export" BpmnExport.spec
     describe "lts list" LtsList.spec
     describe "lts explore" LtsExplore.spec
+    KeywordList.keywordListTests dataDir
   where
     tests memo evalConfig (tcOk, nlgOk) files root =
       forM_ files $ \inputFile -> do
@@ -238,6 +256,7 @@ l4Golden memo evalConfig isOk examplesRoot dir inputFile = do
   (output, _) <- capture (checkFile memo evalConfig isOk inputFile)
   scrubPaths <- mkPathScrubber examplesRoot
   let normalize = scrubPaths . normalizeWhitespaceString . stripAnsiCodesString
+        . (if evalConfig.normLog then stripNormLogBlock else id)
   pure
     Golden
       { output = normalize output
@@ -248,6 +267,21 @@ l4Golden memo evalConfig isOk examplesRoot dir inputFile = do
       , actualFile = Just (dir </> (takeFileName inputFile -<.> "actual"))
       , failFirstTime = True
       }
+
+-- | Remove the norm log's block from a directive's printed ledger
+-- (NORM-LOG-SPEC N5): the header line, its rows, and the blank line before
+-- it. Used only when the norm log writer is forced on, so a golden recorded
+-- with the writer off still matches.
+stripNormLogBlock :: String -> String
+stripNormLogBlock = unlines . go . lines
+  where
+    -- the listing is indented when it prints inside a directive's output
+    isHeader l = dropWhile (== ' ') l == "Norm log:"
+    isRow l = "FATE " `List.isPrefixOf` dropWhile (== ' ') l
+    go (blank : h : rest) | all (== ' ') blank, isHeader h = go (dropWhile isRow rest)
+    go (h : rest) | isHeader h = go (dropWhile isRow rest)
+    go (l : rest) = l : go rest
+    go [] = []
 
 -- | Build a scrubber that replaces the absolute, machine-specific path
 -- prefixes that reach golden output with stable tokens, so goldens capturing
@@ -466,6 +500,15 @@ jl4PrettyLayoutRoundTrip memo evalConfig inputFile = do
       mEvalDiff <- lookupEnv "JL4_EVALDIFF"
       for_ (mEvalDiff *> mtc) $ \tc ->
         Text.writeFile (inputFile <> ".evaldiff.l4") (prettyLayout (restoreMixfixPatterns tc.mixfixRegistry tc.module'))
+      -- Third affordance: the cycle report (#1075, layer 2), which is not a
+      -- check yet. `JL4_CYCLE_REPORT=<dir>` writes, for each module, the
+      -- definitions that call themselves and what could be shown about each
+      -- ('L4.Cycles'), as one JSON file in <dir> named from the module's path
+      -- with `/` spelled `%`. Nothing is asserted, so no golden moves.
+      mCycleReport <- lookupEnv "JL4_CYCLE_REPORT"
+      for_ ((,) <$> mCycleReport <*> mtc) $ \(dir, tc) ->
+        BL.writeFile (dir </> concatMap (\c -> if c == '/' then "%" else [c]) inputFile <> ".json")
+          (AP.encodePretty (map Cycles.findingJSON (Cycles.cycleFindings (JL4.applyFinalSubstitution tc.substitution (case tc.module' of MkModule _ u _ -> u)) tc.entityInfo tc.module')))
       unless (null leaked) $
         expectationFailure $
           "prettyLayout leaked an inference variable (gensym) for " <> inputFile
@@ -589,34 +632,99 @@ jl4NlgAnnotationsGolden memo evalConfig isOk dir inputFile = do
       , failFirstTime = True
       }
 
+-- | What @l4 render --format text@ prints for a file, then what it left out: every
+-- definition appears exactly once, or is named here.
+jl4RenderGolden :: CheckMemo -> JL4Lazy.EvalConfig -> String -> FilePath -> IO (Golden Text)
+jl4RenderGolden memo evalConfig dir inputFile = do
+  (_, moutput) <- typeCheckedShared memo "render-golden" evalConfig inputFile LogNotNeeded Remember
+  let output = normalizeWhitespace $ case moutput of
+        Nothing -> "Cannot render a module that doesn't typecheck\n"
+        Just checkResult ->
+          let rawDeps = map (.module') (Rules.transitiveDependencies checkResult)
+              -- The configuration @l4 render@ builds (jl4/app/L4/Cli/Render.hs).
+              cfg = Doc.defaultExportConfig
+                { Doc.moduleDispositions = Doc.hiddenImports (const False) rawDeps
+                , Doc.mixfixHeadings = Doc.mixfixHeadingsFromRegistry checkResult.mixfixRegistry
+                , Doc.mixfixPatterns = Doc.mixfixPatternsFromRegistry checkResult.mixfixRegistry
+                }
+              (mainModule, deps) = Nlg.prepareModules Nothing checkResult.module' rawDeps
+              doc = Doc.buildDocument cfg mainModule deps
+          in Render.renderText Render.defaultRenderConfig doc
+               <> coverageNote (Doc.buildPlan cfg mainModule deps) doc
+  pure
+    Golden
+      { output
+      , encodePretty = Text.unpack
+      , writeToFile = Text.writeFile
+      , readFromFile = fmap normalizeWhitespace . Text.readFile
+      , goldenFile = dir </> takeFileName inputFile -<.> "render.golden"
+      , actualFile = Just (dir </> takeFileName inputFile -<.> "render.actual")
+      , failFirstTime = True
+      }
+
+-- | Which of a module's definitions a document does not show once.
+coverageNote :: Doc.ExportPlan -> Doc.Document -> Text
+coverageNote plan doc =
+  "\n\nCoverage\n" <> Text.unlines
+    ( [ "left out: " <> u.planHeading | u <- units, u.planId `notElem` shown ]
+   <> [ "shown twice: " <> u.planHeading | u <- units, length (filter (== u.planId) shown) > 1 ]
+    )
+ where
+  units = [ u | m <- plan.planModules, m.planModuleIsMain, u <- m.planUnits ]
+  shown = concatMap sectionIds doc.docSections
+  sectionIds s = [ b.blockId | g <- s.sectionGroups, b <- g.groupBlocks ] <> concatMap sectionIds s.sectionSubs
+
 jl4JsonSchemaGolden :: CheckMemo -> JL4Lazy.EvalConfig -> String -> FilePath -> IO (Golden String)
 jl4JsonSchemaGolden memo evalConfig dir inputFile = do
   (_, moutput) <- typeCheckedShared memo "schema-golden" evalConfig inputFile LogNotNeeded Remember
-  let output = case moutput of
-        Nothing -> "Cannot generate schema for module that doesn't typecheck\n"
-        Just checkResult ->
-          let exports = Export.getExportedFunctions checkResult.module'
-              defaultExport = selectDefaultExport exports
-          in case defaultExport of
-               Nothing -> "No @export annotations found in file\n"
-               Just export ->
-                 let ctx = buildSchemaContext checkResult.module'
-                     schema = JsonSchema.generateJsonSchema ctx export
-                 -- NOT 'BL.unpack'. 'Data.ByteString.Lazy.Char8.unpack' maps
-                 -- each BYTE to a 'Char', and 'AP.encodePretty' returns UTF-8
-                 -- bytes — so every non-ASCII character arrived here as its
-                 -- individual bytes, and 'writeFile' then re-encoded each of
-                 -- those as UTF-8. Double encoding: source @ä@ (@c3 a4@) was
-                 -- stored as @c3 83 c2 a4@, i.e. @Ã¤@.
-                 --
-                 -- It survived because it ROUND-TRIPS. 'readFromFile' was
-                 -- 'readFile', which decodes UTF-8 and so undid the damage
-                 -- symmetrically; golden and actual agreed and the suite stayed
-                 -- green while the file on disk held mojibake. The @.ep.golden@
-                 -- beside it, written from 'Text', held the same source text
-                 -- correctly — which is the control that makes this visible.
-                 -- smucclaw/l4-ide#962.
-                 in Text.unpack (TE.decodeUtf8 (BL.toStrict (AP.encodePretty schema))) ++ "\n"
+  output <- case moutput of
+    Nothing -> pure "Cannot generate schema for module that doesn't typecheck\n"
+    Just checkResult ->
+      let exports = Export.getExportedFunctions checkResult.module'
+          defaultExport = selectDefaultExport exports
+       in case defaultExport of
+            Nothing -> pure "No @export annotations found in file\n"
+            Just export ->
+              case JsonSchema.generateJsonSchema (schemaContextFrom checkResult) (schemaShapeEnv checkResult) export of
+                -- A refusal is a result like any other, and is blessed as one.
+                -- It names no command, so that the command that reaches the
+                -- generator can change without re-blessing.
+                Left refusal -> case refusal.kind of
+                  JsonSchema.Refused -> pure ("schema refused: " ++ Text.unpack refusal.message ++ "\n")
+                  -- A bug in the generator is not a result: it is never blessed.
+                  JsonSchema.Internal -> do
+                    expectationFailure $
+                      "the generator reached a state it is built not to reach for "
+                        ++ inputFile
+                        ++ ": "
+                        ++ Text.unpack refusal.message
+                    pure ""
+                Right schema -> do
+                  -- A reference with no definition behind it can never be
+                  -- blessed again: it fails here, whatever the golden holds.
+                  case JsonSchema.danglingRefs schema of
+                    [] -> pure ()
+                    dangling ->
+                      expectationFailure $
+                        "the schema for "
+                          ++ inputFile
+                          ++ " has references with no definition: "
+                          ++ List.intercalate ", " (map Text.unpack dangling)
+                  -- NOT 'BL.unpack'. 'Data.ByteString.Lazy.Char8.unpack' maps
+                  -- each BYTE to a 'Char', and 'AP.encodePretty' returns UTF-8
+                  -- bytes — so every non-ASCII character arrived here as its
+                  -- individual bytes, and 'writeFile' then re-encoded each of
+                  -- those as UTF-8. Double encoding: source @ä@ (@c3 a4@) was
+                  -- stored as @c3 83 c2 a4@, i.e. @Ã¤@.
+                  --
+                  -- It survived because it ROUND-TRIPS. 'readFromFile' was
+                  -- 'readFile', which decodes UTF-8 and so undid the damage
+                  -- symmetrically; golden and actual agreed and the suite stayed
+                  -- green while the file on disk held mojibake. The @.ep.golden@
+                  -- beside it, written from 'Text', held the same source text
+                  -- correctly — which is the control that makes this visible.
+                  -- smucclaw/l4-ide#962.
+                  pure (Text.unpack (TE.decodeUtf8 (BL.toStrict (AP.encodePretty schema))) ++ "\n")
   pure
     Golden
       { output
@@ -634,22 +742,22 @@ selectDefaultExport exports =
     Just e -> Just e
     Nothing -> listToMaybe exports
 
-buildSchemaContext :: Module Resolved -> SchemaContext
-buildSchemaContext (MkModule _ _ section) =
-  JsonSchema.emptyContext{ctxDeclares = collectDeclares section}
- where
-  collectDeclares :: Section Resolved -> Map.Map Text (Declare Resolved)
-  collectDeclares (MkSection _ _ _ _ decls) =
-    Map.fromList $ concatMap collectDecl decls
+-- | Every declaration of the module and of everything it imports, keyed by the
+-- unique of its name: the one builder of the generator's context
+-- ('JsonSchema.schemaContextFor'), as @jl4-schema@ builds it.
+schemaContextFrom :: TypeCheckResult -> JsonSchema.SchemaContext
+schemaContextFrom checkResult =
+  JsonSchema.schemaContextFor
+    checkResult.module'
+    (map (.module') (Rules.transitiveDependencies checkResult))
 
-  collectDecl :: TopDecl Resolved -> [(Text, Declare Resolved)]
-  collectDecl = \case
-    Declare _ decl@(MkDeclare _ _ appForm _) ->
-      [(getDeclName appForm, decl)]
-    Section _ sub -> Map.toList $ collectDeclares sub
-    _ -> []
-
-  getDeclName (MkAppForm _ name _ _) = rawNameToText (rawName (getActual name))
+-- | What the export check reads types from, as jl4-schema builds it: the
+-- declarations of the module and of every module it imports.
+schemaShapeEnv :: Rules.TypeCheckResult -> Shape.ShapeEnv
+schemaShapeEnv tc =
+  Shape.shapeEnvFromDeclares
+    (foldMap (Shape.moduleDeclares . (.module')) (tc : Rules.transitiveDependencies tc))
+    tc.entityInfo
 
 -- ----------------------------------------------------------------------------
 -- Test helpers
@@ -740,9 +848,13 @@ checkFile memo evalConfig isOk file = do
       liftIO $ writeIORef parsedRef (Just parsed)
       checked  <- MaybeT $ Shake.use SuccessfulTypeCheck uri <* liftIO (Text.putStrLn "Typechecking successful")
       liftIO $ writeIORef checkedRef (Just checked)
+      -- The export check is a rule of its own, not part of the typecheck, so a
+      -- refused @export does not fail the typecheck above (see L4.Export).
+      exports  <- MaybeT $ Shake.use ExportCheck uri
       results' <- MaybeT $ Shake.use EvaluateLazy uri
       when (not (null results')) $ liftIO $ Text.putStrLn "Evaluation successful"
       let msgs  =    map typeErrorToMessage checked.infos
+                  <> map exportErrorToMessage exports
                   <> map evalLazyDirectiveResultToMessage results'
           formatted = foldMap (sanitizeFilePaths . renderMessage) $ sortOn fst msgs
       liftIO $ Text.putStr formatted
@@ -788,7 +900,15 @@ checkFile memo evalConfig isOk file = do
     _severity == Just DiagnosticSeverity_Error && _source /= Just "eval"
 
   typeErrorToMessage err = (JL4.rangeOf err, JL4.prettyCheckErrorWithContext err)
-  evalLazyDirectiveResultToMessage res@(JL4Lazy.MkEvalDirectiveResult r _ _ _ _ _) =
+  -- The first line says which kind of problem it is, as the editor's
+  -- diagnostic source ("export") does.
+  exportErrorToMessage err =
+    ( Export.exportErrorRange err
+    , case Export.prettyExportError err of
+        l : ls -> ("[export warning] " <> l) : ls
+        [] -> []
+    )
+  evalLazyDirectiveResultToMessage res@(JL4Lazy.MkEvalDirectiveResult r _ _ _ _ _ _ _) =
     (r, Text.lines (JL4Lazy.prettyEvalDirectiveResult res))
   renderMessage (r, txt) = cliErrorMessage r txt
 

@@ -1,0 +1,18 @@
+-- A type that contains itself with no other form, held in a field of a type that
+-- has other values: Wrap is Empty or a Full with a Loop, and a Loop is a record
+-- that holds a Loop. z3 rejects the whole script ("datatype is not well-founded"),
+-- which used to be an ENCODING DEFECT for a file L4 accepts; l4 prove does not try.
+-- The second input is there so that unstable's evaluator cannot decide it itself.
+DECLARE Loop HAS
+    next IS A Loop
+    n    IS A NUMBER
+
+DECLARE Wrap IS ONE OF
+    Empty
+    Full HAS l IS A Loop
+
+§ `novalue field`
+    GIVEN w IS A Wrap
+          x IS A NUMBER
+
+#ASSERT w EQUALS w AND (x AT LEAST 0 OR x LESS THAN 0)

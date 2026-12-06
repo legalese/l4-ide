@@ -1,0 +1,11 @@
+-- A single contract whose type is a synonym of DEONTIC (DECLARE Agreement IS DEONTIC Actor Act).
+-- A `#TRACE `the duty` AT 0 WITH` before the first section: the language takes it, the one with deadline 10.
+-- `--contract "the duty"` takes it too, as unstable does: a synonym is looked through, as the type checker looks through one (decided by Claude 2026-11-30, pending Meng's review).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+DECLARE Agreement IS DEONTIC Actor Act
+
+GIVETH AN Agreement
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late"

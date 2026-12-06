@@ -38,6 +38,63 @@ https://mcp.legalese.cloud/{orgSlug}/{deploymentId}
 
 This server registers **one tool per exported rule**, plus the same four source-browsing tools. Tool names and input fields are the L4 names with spaces turned into hyphens, because tool names may only contain letters, digits, `_` and `-`: `` `calculate premium` `` becomes the tool `calculate-premium`, and the field `` `risk score` `` becomes `risk-score`. The server maps them back when it runs the rule. Each tool's description is your `@export` text, and its input schema comes from the `GIVEN` inputs and their `@desc` texts.
 
+### Telling a rule not to assume anything
+
+Some rules give an input a default (see [TYPICALLY](../../reference/types/TYPICALLY.md)): a value the rule uses when a caller leaves that input out.
+By default an agent that leaves such an input out gets an answer computed from the default, and the result lists it under `presumed` so that the agent can tell the user what was assumed.
+
+An agent that must not assume anything the user did not say can send the argument `presumption` with the value `"hard"`.
+Then no default is used: if the call leaves out an input that has a default, the tool refuses the call and names the input, instead of answering.
+That holds whether or not the rule would have read the input.
+The value `"soft"` is the same as leaving the argument out.
+Both values are accepted in any capitalisation, as in a service request; any other value is refused.
+A default that the rule itself takes inside its own text is still used under `"hard"`, because it is part of the rule, not something a caller left out.
+
+`presumption` goes with the rule's own inputs, at the top level of the tool's input: `{"applicant": {...}, "presumption": "hard"}`.
+Here is a whole call, with the right place for `presumption`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "calculate-premium",
+    "arguments": {
+      "applicant": { "age": 43 },
+      "presumption": "hard"
+    }
+  }
+}
+```
+
+The `arguments` member of `params` is the tool's input, and `presumption` sits in it beside the rule's own inputs.
+Two other places are refused, each with a message that says where the argument goes:
+
+- **Beside `arguments`**, as a member of `params`, which is the shape of an HTTP request body.
+- **Inside an `arguments` object that wraps the rule's inputs**: the inputs and `presumption` go at the top level of the tool's input.
+
+Anywhere else, such as in `_meta`, the argument is not read and is ignored: the call is answered `soft`, with no error, so a caller who meant `hard` gets the defaults.
+
+On this service, every rule's tool advertises `presumption` in its input schema, so an agent finds it without being told.
+The [WebMCP embed script](webmcp-embed.md) takes it too and passes it on to the service, but the refusals of a key in the wrong place described here are the MCP endpoint's: the script does not check where the key was put.
+It is the same argument, with the same two values, as `l4 batch --presumption` and the `presumption` field of a service request (see [Call rules over REST](openapi-spec.md#turn-the-defaults-off)).
+
+What this covers, and what it does not:
+
+- A `jl4-service` that you run yourself advertises `presumption` in its MCP tools and reads it, and so do the WebMCP script's tools.
+  The hosted servers on Legalese Cloud, at the `https://mcp.legalese.cloud/...` addresses above, work from their own copy of each rule's schema, so one may not list `presumption` until that server is updated.
+  Look at the tool list (`tools/list`, or `get_schema` on the all-deployments server) before relying on it.
+  A server that does not know the argument reads it as it reads any name that matches none of a rule's inputs: where the call leaves out an input that has a default, it refuses the call, naming `presumption`, and where the call leaves out no such input, it ignores the argument.
+  Where it is not listed, the REST API's `presumption` field does the same thing.
+- A rule with an input called `presumption` cannot be offered as a tool, because the argument would be taken for the input or the input for the argument.
+  The server leaves that rule's tool out of its list, and a call to it is refused and names the input.
+  Rename the input in the rule, or call the rule through the [REST API](openapi-spec.md), where the inputs are nested inside `arguments`.
+
+A rule's inputs go at the top level of a call, as its tool's schema lists them.
+If a call to a rule's MCP tool wraps its inputs in an `arguments` object, the tool refuses it and says where the inputs go, instead of answering from the defaults.
+The WebMCP script does not do this: it sends such a wrapper on to the service, which does not read the inputs inside it, so they count as left out, and refuses the call, naming `arguments`, only when another input the call left out has a default; an agent using the script should put the inputs at the top level of the call too.
+
 ### Tool names in WebMCP
 
 The [WebMCP embed script](webmcp-embed.md) offers the same search, schema and run steps under different names: `search_rules`, `get_rule_schema` and `evaluate_rule`. An agent that uses both sees both sets.

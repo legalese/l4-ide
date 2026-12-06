@@ -5,9 +5,11 @@ module Types (
   DeploymentState (..),
   UpdateJob (..),
   UpdateJobStatus (..),
+  DefaultChange (..),
   DeploymentMetadata (..),
   FunctionSummary (..),
   FileEntry (..),
+  RefusedExport (..),
   Visibility (..),
   ValidatedFunction (..),
   Function (..),
@@ -95,10 +97,45 @@ data UpdateJob = UpdateJob
 data UpdateJobStatus
   = JobCompiling
   -- ^ Bundle is compiling / being compatibility-checked.
-  | JobApplied
-  -- ^ The new bundle is compiled, compatible, and now the live version.
-  | JobRejected !Text
-  -- ^ Rejected: breaking change, compile failure, or timeout (reason).
+  | JobApplied ![RefusedExport] ![DefaultChange]
+  -- ^ The new bundle is compiled, compatible, and now the live version. Carries
+  -- the @\@export@s the deploy left out, and why (usually none), and the
+  -- notices: each published default this upload changed (U2 option B,
+  -- 2026-11-17: a changed default is reported, never blocked).
+  | JobRejected !Text ![DefaultChange]
+  -- ^ Rejected: breaking change, compile failure, or timeout (reason). A
+  -- rejection for a breaking change lists the notices too, so that a caller
+  -- fixing the break sees every change in the upload at once; compile failure
+  -- and timeout have no new interface to compare, so carry none.
+
+-- | A published default an upload changes, reported beside the deploy result
+-- and never blocking it (U2 option B, bench 2026-11-17). On the wire:
+-- @{"kind":"default-changed","function":...,"input":...,"old":...,"new":...}@,
+-- the shape the deploy sidebar reads. @input@ is the dotted path of the input
+-- (a record field is @cfg.retries@).
+data DefaultChange = DefaultChange
+  { dcFunction :: !Text
+  , dcInput    :: !Text
+  , dcOld      :: !Aeson.Value
+  , dcNew      :: !Aeson.Value
+  }
+  deriving stock (Eq, Show)
+
+instance ToJSON DefaultChange where
+  toJSON c = Aeson.object
+    [ "kind"     .= ("default-changed" :: Text)
+    , "function" .= c.dcFunction
+    , "input"    .= c.dcInput
+    , "old"      .= c.dcOld
+    , "new"      .= c.dcNew
+    ]
+
+instance FromJSON DefaultChange where
+  parseJSON = Aeson.withObject "DefaultChange" $ \o -> do
+    kind <- o .: "kind"
+    if kind == ("default-changed" :: Text)
+      then DefaultChange <$> o .: "function" <*> o .: "input" <*> o .: "old" <*> o .: "new"
+      else fail ("unknown notice kind " <> show kind)
 
 -- | Metadata persisted alongside a deployment bundle.
 data DeploymentMetadata = DeploymentMetadata
@@ -124,6 +161,11 @@ data DeploymentMetadata = DeploymentMetadata
   -- single string — the BREAKING/RUNNING counters are parsed back out of it at
   -- the next deploy and bumped (string-edited), so there are no separate
   -- counter fields to keep in sync. Empty when unknown.
+  , metaRefusedExports :: ![RefusedExport]
+  -- ^ The @\@export@s that the export check refuses, which the deployment
+  -- serves without. One refused export no longer refuses its file: the rest
+  -- of the file deploys (Meng, DEADWOOD, 2026-11-24). Empty for most
+  -- deployments, and for metadata written before the field existed.
   }
   deriving stock (Show, Generic)
 
@@ -138,6 +180,8 @@ instance ToJSON DeploymentMetadata where
             else ["serviceVersion" .= dm.metaServiceVersion])
       <> (if Text.null dm.metaDeploymentVersion then []
             else ["deploymentVersion" .= dm.metaDeploymentVersion])
+      <> (if null dm.metaRefusedExports then []
+            else ["refusedExports" .= dm.metaRefusedExports])
 
 instance FromJSON DeploymentMetadata where
   parseJSON = Aeson.withObject "DeploymentMetadata" $ \o ->
@@ -149,6 +193,42 @@ instance FromJSON DeploymentMetadata where
       <*> (o .:? "description" <|> o .:? "metaDescription")
       <*> o .:? "serviceVersion" .!= ""
       <*> o .:? "deploymentVersion" .!= ""
+      <*> o .:? "refusedExports" .!= []
+
+-- | An @\@export@ that the deploy left out, because the export check refuses
+-- it ('L4.Export.checkExports'): its input or result cannot be sent as JSON.
+-- Its reasons are the words the editor and @l4 check@ show for it.
+data RefusedExport = RefusedExport
+  { reName    :: !Text
+  -- ^ The name the export would have been published under.
+  , reFile    :: !Text
+  -- ^ Relative path of the file it is written in.
+  , reReasons :: ![Text]
+  -- ^ One line per refusal (an export can be refused for several inputs).
+  , reNameServed :: !Bool
+  -- ^ The deployment also serves an @export whose name matches this one (the
+  -- same name, or one that sanitizes the same, in this file or another), so
+  -- a call by this name is answered, by that one. A client must not
+  -- read the entry as "this name cannot be called".
+  }
+  deriving stock (Show, Eq, Generic)
+
+instance ToJSON RefusedExport where
+  -- @file@ is left out when it is empty, which is how a response hides it
+  -- from a caller that may not see files; @nameServed@ only when it is true.
+  toJSON r = Aeson.object $
+    [ "name"    .= r.reName ]
+    <> [ "file" .= r.reFile | not (Text.null r.reFile) ]
+    <> [ "reasons" .= r.reReasons ]
+    <> [ "nameServed" .= True | r.reNameServed ]
+
+instance FromJSON RefusedExport where
+  parseJSON = Aeson.withObject "RefusedExport" $ \o ->
+    RefusedExport
+      <$> o .: "name"
+      <*> o .:? "file" .!= ""
+      <*> o .:? "reasons" .!= []
+      <*> o .:? "nameServed" .!= False
 
 -- | Summary of a single exported function within a deployment.
 data FunctionSummary = FunctionSummary
@@ -156,17 +236,14 @@ data FunctionSummary = FunctionSummary
   , fsDescription :: !Text
   , fsParameters  :: !Parameters
   , fsReturnType  :: !Text
-  -- ^ Display name of the return type (e.g. "BOOLEAN", "NUMBER", "DEONTIC").
+  -- ^ Display name of the return type (e.g. "BOOLEAN", "NUMBER").
   , fsReturnSchema :: !(Maybe Parameter)
   -- ^ Structured JSON Schema of the return type, with x-l4-type annotations
   -- on each record/enum node. Computed at compile time and persisted in the
-  -- metadata cache so read endpoints (incl. the per-function schema and
-  -- proxy-side EFS rendering) can be served without recompiling. 'Nothing'
+  -- metadata cache so read endpoints (incl. the per-function schema) can be served without recompiling. 'Nothing'
   -- only when the return type has no structured schema.
   , fsSection     :: !(Maybe Text)
   -- ^ L4 section header (§§) this function belongs to.
-  , fsIsDeontic   :: !Bool
-  -- ^ Whether this function returns a DEONTIC (needs startTime + events params).
   , fsSourceFile  :: !(Maybe Text)
   -- ^ Relative path of the source file this function was exported from.
   -- 'Maybe' for backward compatibility with cached metadata.
@@ -180,7 +257,6 @@ instance ToJSON FunctionSummary where
     , "parameters"  .= fs.fsParameters
     , "returnType"  .= fs.fsReturnType
     , "section"     .= fs.fsSection
-    , "isDeontic"   .= fs.fsIsDeontic
     ] <> maybe [] (\rs -> ["returnSchema" .= rs]) fs.fsReturnSchema
 
 instance FromJSON FunctionSummary where
@@ -191,14 +267,8 @@ instance FromJSON FunctionSummary where
     returnType   <- o .: "returnType"  <|> o .: "fsReturnType"
     returnSchema <- o .:? "returnSchema"
     section      <- o .:? "section"    <|> o .:? "fsSection"
-    -- isDeontic is persisted in the metadata cache, from the function's type.
-    -- For caches written before this field existed, fall back to reading it
-    -- from the display name of the return type, so older deployments are
-    -- still right without waiting for a recompile: DEONTIC, or its deprecated
-    -- alias PROVISION OF, which is the same type. A recompile replaces the
-    -- guess with the type's own answer.
-    isDeontic    <- o .:? "isDeontic" .!=
-      (any (`Text.isPrefixOf` returnType) ["DEONTIC", "PROVISION OF"])
+    -- A cache written before contract rules were refused may hold an
+    -- "isDeontic" key; it is ignored.
     sourceFile   <- o .:? "sourceFile" <|> o .:? "fsSourceFile"
     pure FunctionSummary
       { fsName         = name
@@ -207,7 +277,6 @@ instance FromJSON FunctionSummary where
       , fsReturnType   = returnType
       , fsReturnSchema = returnSchema
       , fsSection      = section
-      , fsIsDeontic    = isDeontic
       , fsSourceFile   = sourceFile
       }
 
@@ -231,7 +300,7 @@ instance FromJSON FileEntry where
       <*> o .:? "exports" .!= []
 
 -- | Visibility flags controlling what information to include in responses.
--- Driven by proxy headers X-Include-Functions / X-Include-Files.
+-- Driven by request headers X-Include-Functions / X-Include-Files.
 -- Both default to True when headers are absent (backward compat, local dev).
 data Visibility = Visibility
   { showFunctions :: !Bool
@@ -298,18 +367,12 @@ data Function = Function
   , description           :: !Text
   , parameters            :: !Parameters
   , supportedEvalBackend  :: [EvalBackend]
-  , deonticPartyType      :: !(Maybe Text)
-  -- ^ Type name for the party parameter of a DEONTIC function (e.g. "Party", "Driver")
-  , deonticActionType     :: !(Maybe Text)
-  -- ^ Type name for the action parameter of a DEONTIC function (e.g. "Contract Action")
   , returnType            :: !Text
-  -- ^ Display name of the return type (e.g. "BOOLEAN", "NUMBER", "DEONTIC").
+  -- ^ Display name of the return type (e.g. "BOOLEAN", "NUMBER").
   , returnSchema          :: !(Maybe Parameter)
   -- ^ Structured JSON Schema of the return type, with x-l4-type annotations
   -- on each record/enum node. In-memory only — used by the function-schema
   -- endpoint so chat clients can render results back into L4 syntax.
-  , isDeontic             :: !Bool
-  -- ^ Whether this function returns a DEONTIC (needs startTime + events params).
   }
   deriving stock (Show, Read, Ord, Eq, Generic)
 
@@ -325,8 +388,6 @@ instance ToJSON Function where
             , "supportedBackends" .= fn.supportedEvalBackend
             , "returnType" .= fn.returnType
             ] <>
-            maybe [] (\pt -> ["deonticPartyType" .= pt]) fn.deonticPartyType <>
-            maybe [] (\at -> ["deonticActionType" .= at]) fn.deonticActionType <>
             maybe [] (\rs -> ["returnSchema" .= rs]) fn.returnSchema)
       ]
 
@@ -345,11 +406,8 @@ instance FromJSON Function where
             <*> p .: "description"
             <*> p .: "parameters"
             <*> p .: "supportedBackends"
-            <*> p .:? "deonticPartyType"
-            <*> p .:? "deonticActionType"
             <*> p .:? "returnType" .!= "unknown"
             <*> p .:? "returnSchema"
-            <*> p .:? "isDeontic" .!= False
       )
       props
 
@@ -676,10 +734,7 @@ data AppEnv = MkAppEnv
   , options            :: Options.Options
   , mcpTasks           :: TVar (Map TaskId TaskState)
   -- ^ MCP @tools/call@ tasks (2026-07-28 Tasks extension). Keyed by an
-  -- opaque task id. Lifetime is per-process; tasks tied to a deployment
-  -- naturally pin to whichever instance has that deployment loaded
-  -- because the auth proxy already routes deployment-scoped MCP traffic
-  -- with affinity.
+  -- opaque task id. Lifetime is per-process.
   , batchSlots         :: BatchSlots
   -- ^ How many batch cases may run at once, across every batch in flight.
   , ledger             :: Maybe LedgerService
@@ -722,10 +777,10 @@ data HealthResponse = HealthResponse
   { hrStatus        :: !Text
   , hrDeployments   :: !HealthDeploymentCounts
   , hrInstanceToken :: !(Maybe Text)
-  -- ^ Opaque token for process identity verification by the auth proxy.
+  -- ^ Opaque token for process identity verification by the caller.
   , hrVersion       :: !Text
   -- ^ The jl4-service build version (e.g. "1.5.79"), baked in at compile time.
-  -- Lets the auth proxy report the running service version directly rather
+  -- Lets a caller report the running service version directly rather
   -- than inferring it from the configured binary release URL.
   }
   deriving stock (Show, Generic)

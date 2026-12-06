@@ -49,7 +49,8 @@ import System.Timeout (timeout)
 import Control.Exception (evaluate)
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
-import L4.Evaluate.Ledger (LedgerEvent (..), LedgerStore (..), Path)
+import L4.Evaluate.Ledger (LedgerEvent, LedgerEvent' (..), LedgerStore, LedgerStore' (..), Path)
+import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), execEvalModuleWithEnv)
 import L4.EvaluateLazy.DeonticStep (DeonticStep)
@@ -237,7 +238,7 @@ positionAt cfg bound dep rows =
 -- | The rows' events as the type checker resolved them: the @#TRACE@'s
 -- event expressions, in order (the opening is the directive itself, not an
 -- event). Pure. This is the round trip from a row to what "L4.Lts.WhatIf"
--- replays: a tick row lifts to the @WAIT UNTIL@ application
+-- replays: a tick row lifts to the @WAITUNTIL@ application
 -- 'hypotheticalExpr' builds for a 'Tick'.
 liftEvents :: Deployment -> [(RowEvent, Rational)] -> Either Failure [Expr Resolved]
 liftEvents dep evs = do
@@ -399,11 +400,16 @@ officialWrites before after =
 officialEntries :: LedgerStore -> [Commit]
 officialEntries store = [ commitOf e | e <- DList.toList store.officialLedger ]
 
+-- | A 'Fate' is the machine's own record and lives in the norm ledger, which
+-- neither a party's ledger nor the official record holds, so these two never
+-- see one; the arm exists so the match is total, and prints what it is.
 commitOf :: LedgerEvent -> Commit
 commitOf (Assign path val _) = MkCommit {cell = Text.intercalate "'s " path, value = prettyLayout val}
+commitOf (Fate e) = MkCommit {cell = "FATE", value = Text.strip (prettyNormEntry e)}
 
 entry :: LedgerEvent -> Text
 entry (Assign path val _) = pathText path <> " IS " <> prettyLayout val
+entry (Fate e) = Text.strip (prettyNormEntry e)
 
 pathText :: Path -> Text
 pathText segs = Text.intercalate "'s " (map (\ s -> "`" <> s <> "`") segs)

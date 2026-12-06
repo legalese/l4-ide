@@ -74,6 +74,7 @@ export const ASCII_GEOMETRY: Geometry = {
   FONT: 14, // monoMetrics ignores size; kept for the interface
   CARET_PAD: CELL_W,
   TAG_RISE: CELL_H, //   the `typically` tag sits exactly one row above
+  TAG_BAND: 2 * CELL_H, // the otiose tag's room: even rows, so a stack's centre stays on a row
   HEAD_PAD: CELL_H, //   OR band = 2 cells
   HEAD_DROP: 0,
   NOT_PAD_X: 2 * CELL_W,
@@ -81,7 +82,6 @@ export const ASCII_GEOMETRY: Geometry = {
   NOT_LABEL: CELL_H,
   NOT_BUBBLE: 2 * CELL_W,
   NOT_R: CELL_W,
-  NOT_BREAK_ROOM: 0, // the ASCII break is a character on the wire, not bars about a centre
   CONNECTIVE_GAP: 0,
   STRADDLE_MIN_WIDTH: Infinity, // a code cell has no sub-line room: use 'on-wire'
   SEAM_W: 10 * CELL_W, //  ══MUST══▶
@@ -93,6 +93,7 @@ export const ASCII_GEOMETRY: Geometry = {
   PANEL_PAD_Y: CELL_H, //     with the name band, 2 cells top and 2 bottom, so heights stay even
   PANEL_LABEL: CELL_H, //     the name sits one row inside the panel's top border
   PANEL_FONT: 14, //          monoMetrics ignores size; kept for the interface
+  LEAF_WRAP: false, //        a box is three rows: no room for a second line of label
 };
 
 /* -------------------------------------------------------------------- edges */
@@ -452,8 +453,6 @@ export function sceneToAscii(scene: Scene, opts: AsciiOpts = {}): string {
     if (p.role === "power-terminal") g.text(col(p.at.x), row(p.at.y), "●");
     else if (p.role === "changeover") g.text(col(p.at.x), row(p.at.y), "┿");
     else if (p.role === "inverter") g.text(col(p.at.x), row(p.at.y), "○");
-    // 'open-contact' is left to the dotted flow + the ✗ marker: a single cell
-    // cannot draw -| |- , and the rung already reads as broken.
   }
 
   /* NOT scope frames (§21) */

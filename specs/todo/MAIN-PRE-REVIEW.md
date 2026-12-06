@@ -69,7 +69,7 @@ Wait on the PID, never `pgrep` by name: the waiting shell matches itself. Run on
 
 **Main is not unstable.** They differ by thousands of commits. Main has no `CLAUDE.md`, no `etc/verify-branch.sh`, no `etc/*.mjs` checkers, no `prettyLayout` round-trip test, no golden path scrubber and no `jl4-lsp` test suite, and `jl4-wasm` is not in its `cabal.project`. Do not run `verify-branch.sh` on `$H`. Main's gate is its CI: `cabal test all` with `JL4_LIBRARY_PATH` pinned; `./doc/test-docs.sh` with `$H`'s `l4` first on `PATH` (the script uses whatever `l4` is on `PATH`); `npx prettier@3.4.2 --check` over changed files. Main's CI runs the Haskell job only when `*.hs`, `*.cabal`, `cabal.project`, `jl4-core/libraries/**` or `doc/**` change, so a PR that touches only `jl4/examples/**` gets no Haskell CI and your run is the only one.
 
-The repo's rulebook is `git show {UNSTABLE}:CLAUDE.md`.
+Read the guide at the revision under review with `git show {UNSTABLE}:AGENTS.md`. For revisions before the guides were combined, the numbered rules are in `git show {UNSTABLE}:CLAUDE.md`.
 
 ## Lenses
 
@@ -115,7 +115,7 @@ A user-facing change (syntax, verb, flag, diagnostic, output field) needs a page
 
 ### 7. Repo rules main does not carry
 
-From unstable's `CLAUDE.md`:
+From the numbered sections of unstable's contributor guide:
 
 - **Unstable first** (§1; D9.1 in `specs/todo/RELEASE-MODEL-SPEC.md`): main takes topic PRs carved from unstable. Mark each hunk carried, adapted or main-only against `{UNSTABLE}`; a main-only hunk needs a stated reason. Test every defect you find on `{UNSTABLE}` too, because the prerelease shelf ships from unstable.
 - **Goldens** (§3.1): a new `.l4` under main's globs (`jl4/tests/Main.hs`) ships its goldens; read them. `grep -l /Users/` over added goldens: main has no path scrubber, so an absolute path passes locally and fails in CI forever (§3.1.1).
@@ -129,6 +129,7 @@ Main has none of these scripts, so take each from `{UNSTABLE}` (`git -C $R show 
 
 - `jl4-core/src/L4/Parser*`: `node $S/probe-parse-scaling.mjs <copy of $H's l4>`. It FAILs above a ratio of 8 between 4,000 and 1,000 lines.
 - `jl4-service/`: `node $S/probe-service-restart.mjs <copy of $H's jl4-service>`, and again with `$B`'s. A difference `$B` shows too is not introduced by the PR; report it as pre-existing.
+  A `$B` binary built before `--host` existed is started without it, so it listens on every interface while the probe runs, and the probe prints a `WARN:` line saying so; the answers are still compared.
 - `jl4/tests-cli/`: `node $S/probe-cli-crlf.mjs --base $MB $H`, and read every line it names: it is a heuristic.
 
 ### 9. Earlier review points
@@ -221,9 +222,11 @@ A build from the round-3 fix branch, `fix/clause-group-round3`, passes on both s
 ### (b) A restart from the store, when `jl4-service/` changes
 
 `node etc/probe-service-restart.mjs <jl4-service>` starts the service on a fresh store and a free port, deploys an ordinary boolean rule and a rule written as clauses, and makes five calls: the boolean rule twice, its query plan, a matching clause, and an input no clause matches.
-It stops the service by PID, checks that `bundle.cbor` was written, restarts it on the same store, waits for both deployments, and makes the same calls; any difference FAILs.
+It stops the service by PID, restarts it on the same store, waits for both deployments, and makes the same calls; any difference FAILs.
 On a build without clause groups it says so and probes the ordinary rule alone.
 `--perturb` asks for a different colour after the restart, so a working probe FAILs.
+It starts the service with `--host 127.0.0.1`, and FAILs if the service answers `/health` on the machine's own non-loopback IPv4 address; `--perturb-host` starts it on `*` instead, so a working probe FAILs.
+A machine with no such address, or a binary without `--host`, prints a `WARN:` line that the listener was not checked, and the probe still exits 0 or 1 by the answers alone.
 On `6d0146f27`, two of the five answers changed after a restart: the no-match error lost its clause wording, and the query plan of the ordinary rule turned into a 400 ("Can only visualize, as a ladder diagram, a DECIDE that returns a boolean").
 Unstable re-checks sources on a restart since `d2dd71f94`, which is not on `main`.
 
