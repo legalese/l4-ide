@@ -1,6 +1,6 @@
 -- A tab inside a comment or an annotation is legal: each is one token whose text
--- is free, so a tab there is not layout. Statute text pasted into a comment can
--- carry a tab after a clause number, as jl4/experiments/macma3.l4 shows.
+-- is free, and L4 counts the tab as one column, like any character. Statute text
+-- pasted into a comment can carry one after a clause number: see macma3.l4.
 --
 -- See doc/reference/errors/README.md, "A tab character".
 

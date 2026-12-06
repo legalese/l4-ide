@@ -4446,7 +4446,7 @@ spec bin = do
         results [batchClausesFixity, "--inputs", batchClausesColours]
           >>= (`shouldBe` map ok [Number 7, Number 7, Number 0])
       -- Clauses indented with tabs are refused now, not read: the lexer gives a
-      -- tab outside a string or a comment its own error ("parse/tab-character"),
+      -- tab outside a string, a comment and an annotation its own error ("parse/tab-character"),
       -- one for each run of tabs, so four here, and batch answers no row.
       it "refuses clauses indented with tabs, naming each run of tabs" $ do
         Output code sout serr <- runL4 bin ["batch", batchClausesTabs, "--inputs", batchClausesColours]

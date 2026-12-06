@@ -14,13 +14,20 @@ import Base
 import qualified Base.Text as Text
 
 import L4.Lexer
-  ( PError (..)
+  ( LexFix (..)
+  , PError (..)
+  , PosToken (..)
+  , TIdentifiers (..)
+  , TSpaces (..)
+  , TokenType (..)
   , computedPayload
   , displayTokenType
   , execLexer
+  , execLexerTabsAllowed
+  , tabSpaces
   )
 import L4.Parser (execProgramParserWithHintPass)
-import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), SrcSpan (..))
 import Test.Hspec
 
 specUri :: NormalizedUri
@@ -37,6 +44,30 @@ rangesOf src =
   | e <- errorsOf src
   ]
 
+-- | What the fix of the first error of a source puts in place of its tabs.
+fixTextOf :: Text -> Maybe Text
+fixTextOf src = case errorsOf src of
+  e : _ | [fix] <- e.fixes, [(_, new)] <- fix.edits -> Just new
+  _ -> Nothing
+
+-- | The line and the column at which a source has an identifier, or a name in
+-- backticks, of that spelling.
+nameAt :: Text -> Text -> Maybe (Int, Int)
+nameAt src name = case execLexer specUri src of
+  Left _ -> Nothing
+  Right toks -> case
+    [ (t.range.start.line, t.range.start.column)
+    | t <- toks
+    , named (computedPayload t)
+    ] of
+      p : _ -> Just p
+      []    -> Nothing
+  where
+    named = \case
+      TIdentifiers (TIdentifier n) -> n == name
+      TIdentifiers (TQuoted n)     -> n == name
+      _                            -> False
+
 -- | Lexes, and the tokens print back to the source.
 lexesAsItStands :: Text -> Expectation
 lexesAsItStands src = case execLexer specUri src of
@@ -52,7 +83,12 @@ spec = describe "a tab character" $ do
         [e] -> do
           e.code `shouldBe` "parse/tab-character"
           e.origin `shouldBe` "lexer"
-          e.fixes `shouldBe` []
+          e.fixes `shouldBe`
+            [ MkLexFix
+                { title = "Replace the tab with spaces, up to the next multiple of 8 columns"
+                , edits = [(e.range, Text.replicate 8 " ")]
+                }
+            ]
           e.range `shouldBe` MkSrcSpan (MkSrcPos 2 1) (MkSrcPos 2 2)
           e.message `shouldSatisfy` Text.isInfixOf "line 2, column 1"
           e.message `shouldSatisfy` Text.isInfixOf "Replace it with spaces."
@@ -96,6 +132,25 @@ spec = describe "a tab character" $ do
       rangesOf "DECIDE x IS \"a\tb\"\t+ 1\n" `shouldBe` [(1, 18, 1, 19)]
       rangesOf "DECIDE x IS {- a\tb -}\t1\n" `shouldBe` [(1, 22, 1, 23)]
 
+    it "has a fix that puts spaces up to the next multiple of 8 columns in each tab's place" $ do
+      -- the tab is the ninth character, the seventh, and the fourteenth after a
+      -- two-byte one, which a count of bytes would get wrong
+      fixTextOf "DECIDE x\tIS 1\n" `shouldBe` Just (Text.replicate 8 " ")
+      fixTextOf "DECIDE\tx IS 1\n" `shouldBe` Just (Text.replicate 2 " ")
+      fixTextOf "DECIDE `\233` IS\t1\n" `shouldBe` Just (Text.replicate 3 " ")
+      -- a run: the first tab goes to column 8, and the second adds eight
+      fixTextOf "DECIDE\t\tx IS 1\n" `shouldBe` Just (Text.replicate 10 " ")
+      fixTextOf "DECIDE x IS\n\t\tIF 1\n" `shouldBe` Just (Text.replicate 16 " ")
+      tabSpaces 0 1 `shouldBe` Text.replicate 8 " "
+      tabSpaces 7 1 `shouldBe` " "
+      tabSpaces 8 1 `shouldBe` Text.replicate 8 " "
+      tabSpaces 4 2 `shouldBe` Text.replicate 12 " "
+
+    it "names its fix for a run of tabs in the plural" $
+      case errorsOf "DECIDE\t\tx IS 1\n" of
+        [e] -> map (.title) e.fixes `shouldBe` ["Replace the tabs with spaces, each up to the next multiple of 8 columns"]
+        other -> expectationFailure ("expected one error, got " <> show other)
+
     it "reaches the parser, which gives the same error, and the other consumers of the lexer" $
       case execProgramParserWithHintPass specUri "DECIDE x IS\n\t1\n" of
         Left (e :| []) -> do
@@ -132,6 +187,29 @@ spec = describe "a tab character" $ do
 
     it "is legal in an inline annotation" $
       lexesAsItStands "DECIDE x IS 1 [a\tb] <<c\td>>\n"
+
+    it "counts as one column, and moves nothing that follows it on its line" $ do
+      -- a block comment, a string and an inline annotation, each with a tab in
+      -- it and a name after it; every name stands where it stands in the same
+      -- text with a space for the tab
+      nameAt "GIVEN a IS A NUMBER\n{-c\t-}b IS A NUMBER\n" "b" `shouldBe` Just (2, 7)
+      nameAt "DECIDE x IS \"a\tb\" + `nope`\n" "nope" `shouldBe` Just (1, 21)
+      nameAt "DECIDE x IS 1 [a\tb] y\n" "y" `shouldBe` Just (1, 21)
+      nameAt "-- a\tb\nDECIDE x IS 1 {- c\t-} y\n" "y" `shouldBe` Just (2, 23)
+      forM_ [ "GIVEN a IS A NUMBER\n{-c -}b IS A NUMBER\n"
+            , "DECIDE x IS \"a b\" + `nope`\n"
+            ] $ \space ->
+        execLexer specUri space `shouldSatisfy` either (const False) (const True)
+
+    it "ends the range of an annotation that holds one where a space would end it" $
+      case execLexer specUri "@lang\ten\n" of
+        Right (t : _) | TSpaces (TIgnoredAnnotation _ _) <- computedPayload t ->
+          t.range.end `shouldBe` MkSrcPos 1 9
+        other -> expectationFailure ("expected one ignored annotation first, got " <> show other)
+
+    it "is let through by execLexerTabsAllowed, the lexer of a repair that makes no change to tabs" $ do
+      either (const False) (const True) (execLexerTabsAllowed specUri "DECIDE x\tIS 1\n") `shouldBe` True
+      either (const False) (const True) (execLexer specUri "DECIDE x\tIS 1\n") `shouldBe` False
 
     it "gives no error for a source of no tabs" $
       errorsOf "DECIDE x IS 1\n" `shouldBe` []

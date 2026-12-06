@@ -1055,15 +1055,46 @@ rawTokens = many (MkRawToken <$> getOffset <*> tokenPayload <*> getOffset)
 rawNlgTokens :: Lexer [RawToken]
 rawNlgTokens = many (MkRawToken <$> getOffset <*> nlgTokenPayload <*> getOffset)
 
+-- | Run a lexer over a text with a TAB WIDTH OF ONE, so that a tab is one
+-- column, as every other character is, and every column is a character
+-- column. Megaparsec's default is a tab stop of eight, which would move each
+-- token after a tab, on the same line, by up to seven columns: and a tab can
+-- stand before a token on its line, inside a string, a block comment or an
+-- inline annotation, which stay legal ('tabErrors'). The position state of
+-- 'mkPosTokens' has the same width ('lexerPosState').
+runLexer :: Lexer a -> FilePath -> Text -> Either (ParseErrorBundle Text Void) a
+runLexer p name input =
+  snd $ runParser' p State
+    { stateInput       = input
+    , stateOffset      = 0
+    , statePosState    = lexerPosState name input
+    , stateParseErrors = []
+    }
+
+-- | The initial position state of every lexer: megaparsec's own, but a tab is
+-- one column ('runLexer').
+lexerPosState :: FilePath -> Text -> PosState Text
+lexerPosState name input = (initialPosState name input) { pstateTabWidth = pos1 }
+
 execLexer :: NormalizedUri -> Text -> Either (NonEmpty PError) [PosToken]
-execLexer uri input =
-  case parse (rawTokens <* eof) (showNormalizedUri uri) input of
+execLexer = lexWith True
+
+-- | 'execLexer' without the refusal of a tab outside a string, a comment and an
+-- annotation ('tabErrors'): the tokens of a text that is otherwise lexable,
+-- tabs and all. For a repair that has to see the text as it would lex once its
+-- tabs were replaced ('straightenDocument').
+execLexerTabsAllowed :: NormalizedUri -> Text -> Either (NonEmpty PError) [PosToken]
+execLexerTabsAllowed = lexWith False
+
+lexWith :: Bool -> NormalizedUri -> Text -> Either (NonEmpty PError) [PosToken]
+lexWith refuseTabs uri input =
+  case runLexer (rawTokens <* eof) (showNormalizedUri uri) input of
     -- The input lexed, so every tab left in it sits in whitespace: a tab inside
     -- a string, a comment or an annotation is part of that token, and is not
     -- looked at. See 'tabErrors'.
-    Right rtoks -> case tabErrors input rtoks of
-      []       -> Right (mkPosTokens Nothing uri input rtoks)
-      e : more -> Left (e :| more)
+    Right rtoks
+      | refuseTabs, e : more <- tabErrors input rtoks -> Left (e :| more)
+      | otherwise -> Right (mkPosTokens Nothing uri input rtoks)
     Left errs   ->
       Left $ case confusableLexError input errs <|> tabLexError input errs of
         -- A confusable character gets the word-processor-aware message and
@@ -1083,9 +1114,9 @@ tabCharacterCode = "parse/tab-character"
 
 -- | One error for each run of adjacent tab characters that stands outside every
 -- string literal, comment and annotation. A tab is not part of L4's
--- whitespace, because a tab and spaces can look aligned and not be: the
--- layout rule read a tab as the next multiple of eight columns, and an editor
--- set to another width shows something else.
+-- whitespace, because a tab and spaces can look aligned and not be: an editor
+-- draws a tab as many cells as it is set to, and L4 counts it as one column
+-- ('runLexer'), as it counts every character.
 --
 -- __Where a tab is still legal.__ Inside a string literal, a line or block
 -- comment, an annotation line (@\@desc@, @\@nlg@, @\@ref@ and the rest, and
@@ -1098,6 +1129,12 @@ tabCharacterCode = "parse/tab-character"
 -- A tab inside a backtick name never gets here: that name stops at it, and the
 -- lexer fails there ('tabLexError').
 --
+-- __A legal tab can still make a line look misaligned.__ One that stays legal
+-- and is followed by code on its line (inside a block comment, a string or an
+-- inline annotation) is one column to L4 and several cells in an editor, so
+-- the code after it can look out of line with the line above. Refusing that
+-- case too is the stricter rule, and not this one.
+--
 -- One error for each RUN of tabs, not for each tab and not for each line: a
 -- line indented by three tabs is one error, a line with a tab after a keyword
 -- and another after an identifier is two. Every run is reported, so a file is
@@ -1106,7 +1143,7 @@ tabCharacterCode = "parse/tab-character"
 --
 -- The columns are character columns, so the range is on the tab itself
 -- whatever width an editor gives it and however many tabs, in strings and
--- comments, came before on the line.
+-- comments, came before on the line. Each error carries a fix, 'tabFix'.
 tabErrors :: Text -> [RawToken] -> [PError]
 tabErrors input rtoks
   | not (Text.any (== '\t') input) = []
@@ -1126,9 +1163,30 @@ tabError start n =
     { message = tabMessage start n
     , range = MkSrcSpan start (start { column = start.column + n })
     , origin = "lexer"
-    , fixes = []
+    , fixes = [tabFix start n]
     , code = tabCharacterCode
     }
+
+-- | The fix for a run of @n@ tabs that starts at a position: spaces in their
+-- place, each tab replaced by the spaces that reach the next multiple of
+-- eight characters from the start of the line. That is the layout a tab had
+-- under the rule L4 used to have, so the file means what it meant. The title
+-- says so.
+tabFix :: SrcPos -> Int -> LexFix
+tabFix start n =
+  MkLexFix
+    { title =
+        if n == 1
+          then "Replace the tab with spaces, up to the next multiple of 8 columns"
+          else "Replace the tabs with spaces, each up to the next multiple of 8 columns"
+    , edits = [(MkSrcSpan start (start { column = start.column + n }), tabSpaces (start.column - 1) n)]
+    }
+
+-- | The spaces that stand for a run of @n@ tabs that starts after @col@
+-- characters of its line: the first reaches the next multiple of eight, and
+-- every one after it adds eight.
+tabSpaces :: Int -> Int -> Text
+tabSpaces col n = Text.replicate (8 * n - col `mod` 8) " "
 
 -- | Names the line and the column, and says what to do. A run of several tabs
 -- names the columns it covers.
@@ -1138,8 +1196,8 @@ tabMessage start n =
     [ what
     , ""
     , "L4 does not accept " <> (if n == 1 then "a tab" else "tabs")
-        <> " outside a string or a comment, because a tab and spaces can look"
-        <> " aligned and not be."
+        <> " outside a string, a comment or an annotation, because a tab and"
+        <> " spaces can look aligned and not be."
     , ""
     , "Replace " <> (if n == 1 then "it" else "them") <> " with spaces."
     ]
@@ -1295,11 +1353,15 @@ straightenDocument uri input = (n + m, final)
     (n, straightened) = SP.straightenWith SP.defaultStraightenIterationCap firstErrorPos input
     (m, final)         = replaceNbsp straightened
 
-    firstErrorPos t = case execLexer uri t of
+    -- A tab outside a string and a comment is an error too ('tabErrors'), but
+    -- not one this repair makes any worse, or can make better: it repairs the
+    -- text that would lex once its tabs were replaced, so a file with curly
+    -- quotes and a tab still has its curly quotes straightened.
+    firstErrorPos t = case execLexerTabsAllowed uri t of
       Right _         -> Nothing
       Left (e :| _)   -> Just e.range.start
 
-    replaceNbsp t = case execLexer uri t of
+    replaceNbsp t = case execLexerTabsAllowed uri t of
       -- Still fails after the fixed point (a non-confusable error, or the
       -- iteration cap was hit): leave whitespace alone rather than guess.
       Left _     -> (0, t)
@@ -1318,7 +1380,7 @@ straightenDocument uri input = (n + m, final)
 
 execNlgLexer :: SourcePos -> NormalizedUri -> Text -> Either (ParseErrorBundle Text Void) [PosToken]
 execNlgLexer offset uri input = do
-  rtoks <- parse (rawNlgTokens <* eof) (showNormalizedUri uri) input
+  rtoks <- runLexer (rawNlgTokens <* eof) (showNormalizedUri uri) input
   pure (mkPosTokens (Just offset) uri input rtoks)
 
 data TokenState =
@@ -1333,7 +1395,7 @@ data TokenState =
 initialTokenState :: NormalizedUri -> Text -> TokenState
 initialTokenState uri txt =
   MkTokenState
-    (initialPosState (showNormalizedUri uri) txt)
+    (lexerPosState (showNormalizedUri uri) txt)
     0
     []
     []

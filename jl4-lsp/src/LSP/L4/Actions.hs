@@ -1009,10 +1009,13 @@ wholeDocumentRange contents =
 -- worse than not offering the action at all — the per-diagnostic quick fix
 -- on whatever error remains is still available either way. So this checks
 -- the real lexer on the candidate final text before ever promising success.
+-- A tab outside a string and a comment is not counted against it: that is its
+-- own error with its own fix ('L4.Lexer.tabFix'), which this repair neither
+-- causes nor can make worse.
 straightenDocumentQuickFix :: NormalizedUri -> Text -> Maybe QuickFix
 straightenDocumentQuickFix uri contents
   | n < 2                                       = Nothing
-  | Left _ <- Lexer.execLexer uri final          = Nothing
+  | Left _ <- Lexer.execLexerTabsAllowed uri final = Nothing
   | otherwise = Just MkQuickFix
       { title = "Straighten all smart punctuation in this file (" <> Text.pack (show n) <> " replacements)"
       , edits = [ TextEdit (wholeDocumentRange contents) final ]

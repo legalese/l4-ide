@@ -1,7 +1,7 @@
--- A tab in indentation is refused, whatever the spaces around it would have made of it:
--- the layout rule used to read a tab as the next multiple of eight columns, and an editor
--- set to another width shows something else. One error for each run of tabs: the
--- first body line has one tab, the second has two.
+-- A tab in indentation is refused: an editor draws a tab as many cells as it is
+-- set to, so a tab and spaces can look aligned and not be. One error for each
+-- run of tabs: the first body line has one tab, the second has two, side by
+-- side.
 --
 -- See doc/reference/errors/README.md, "A tab character".
 

@@ -8,7 +8,7 @@ File: tab-two-on-a-line.l4
   Message:
     A tab character at line 9, column 14.
 
-    L4 does not accept a tab outside a string or a comment, because a tab and spaces can look aligned and not be.
+    L4 does not accept a tab outside a string, a comment or an annotation, because a tab and spaces can look aligned and not be.
 
     Replace it with spaces.
 
@@ -21,6 +21,6 @@ File: tab-two-on-a-line.l4
   Message:
     A tab character at line 9, column 19.
 
-    L4 does not accept a tab outside a string or a comment, because a tab and spaces can look aligned and not be.
+    L4 does not accept a tab outside a string, a comment or an annotation, because a tab and spaces can look aligned and not be.
 
     Replace it with spaces.

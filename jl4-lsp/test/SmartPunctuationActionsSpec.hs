@@ -106,6 +106,24 @@ spec = do
         , edits = [ TextEdit (Range (Position 0 0) (Position 1 0)) final ]
         }
 
+    it "still offers the repair for a file that also has a tab, which is its own error with its own fix" $ do
+      let src = "DECIDE\t`is adult` IF p\x2019s age >= 18   \x2013 plain comment\n"
+          (n, final) = straightenDocument specUri src
+      n `shouldBe` 2
+      final `shouldBe` "DECIDE\t`is adult` IF p's age >= 18   -- plain comment\n"
+      straightenDocumentQuickFix specUri src `shouldBe` Just MkQuickFix
+        { title = "Straighten all smart punctuation in this file (2 replacements)"
+        , edits = [ TextEdit (Range (Position 0 0) (Position 1 0)) final ]
+        }
+
+    it "replaces the no-break space it means after a tab that stays legal on the same line" $ do
+      -- the offsets of the repair are character offsets, so the tab inside the
+      -- string moves nothing
+      straightenDocument specUri "DECIDE x IS \"a\tb\"\x00A0+ 1\n"
+        `shouldBe` (1, "DECIDE x IS \"a\tb\" + 1\n")
+      straightenDocument specUri "{- a\tb -}\x00A0\&DECIDE x IS 1\n"
+        `shouldBe` (1, "{- a\tb -} DECIDE x IS 1\n")
+
     it "offers NOTHING when the repaired text would still fail to lex, even though n >= 2" $ do
       -- An en-dash comment on line 1 (fixed cleanly) plus an OPENING curly
       -- quote on line 2 whose closer is on neither the same line nor
@@ -122,6 +140,38 @@ spec = do
         Left _ -> True
         Right _ -> False
       straightenDocumentQuickFix specUri src `shouldBe` Nothing
+
+  describe "lexErrorQuickFixes (pure, from a real tab lexer error)" $ do
+    it "puts spaces up to the next multiple of 8 columns in the place of the run of tabs" $
+      case execLexer specUri "DECIDE x IS\n\t\t1\n" of
+        Right _ -> expectationFailure "expected this to fail lexing"
+        Left (pErr :| _) ->
+          lexErrorQuickFixes pErr `shouldBe`
+            [ MkQuickFix
+                { title = "Replace the tabs with spaces, each up to the next multiple of 8 columns"
+                , edits = [ TextEdit (Range (Position 1 0) (Position 1 2)) (T.replicate 16 " ") ]
+                }
+            ]
+
+    it "counts characters, not bytes, from the start of the line" $
+      case execLexer specUri "DECIDE `\233` IS\t1\n" of
+        Right _ -> expectationFailure "expected this to fail lexing"
+        Left (pErr :| _) ->
+          map (.edits) (lexErrorQuickFixes pErr) `shouldBe`
+            [ [ TextEdit (Range (Position 0 13) (Position 0 14)) "   " ] ]
+
+    it "leaves a file that lexes, with each tab in the layout it had under the old rule" $ do
+      let src = "GIVEN x IS A NUMBER\nGIVETH A NUMBER\nDECIDE f x IS\n\tx PLUS 1\n"
+      case execLexer specUri src of
+        Right _ -> expectationFailure "expected this to fail lexing"
+        Left (pErr :| _) -> case lexErrorQuickFixes pErr of
+          [fix] -> do
+            let fixed = T.replace "\t" (T.concat [ e._newText | e <- fix.edits ]) src
+            fixed `shouldBe` "GIVEN x IS A NUMBER\nGIVETH A NUMBER\nDECIDE f x IS\n        x PLUS 1\n"
+            execLexer specUri fixed `shouldSatisfy` \case
+              Right _ -> True
+              Left _ -> False
+          other -> expectationFailure ("expected one fix, got " <> show (length other))
 
   describe "lexErrorQuickFixes (pure, from a real confusable-character lexer error)" $ do
     it "offers a single replacement fix for an unpaired confusable (a genitive apostrophe)" $ do
