@@ -115,6 +115,24 @@ l4 run --fixed-now=2025-01-01T00:00:00Z my-rules.l4
 JL4_FIXED_NOW=2025-01-01T00:00:00Z l4 run my-rules.l4
 ```
 
+**A DATETIME on another zone's clock.**
+`DATETIME_IN_TZ dt zone` (`DATETIME STRING → DATETIME`, no `IMPORT` required) gives the same instant as `dt` on the clock of `zone`, an `Area/City` name such as `"America/Phoenix"`.
+`DATETIME_TZ`, `DATETIME_DATE` and `DATETIME_TIME` of the result give that zone's name, date and time of day, and the result `EQUALS` `dt`.
+It stops the evaluation with a message for a name the time zone database does not list, such as an offset (`"+08:00"`) or a name in the wrong case (`"asia/tokyo"`), and for an instant from 2038-01-01Z on in a zone that still changes its clocks, such as `"America/Chicago"`.
+It does not stop for a short name the database also lists, such as `"EST"`, which is not New York's clock: in July it gives 22:00 `-05:00` where `"America/New_York"` gives 23:00 `-04:00`.
+It needs an `l4` at least as new as prerelease `unstable-20261206-d9bbb37`; the earlier `unstable-20261206-2dfaca0` reports it as an unknown identifier, and `main` did not have it on 2026-12-06.
+
+```l4
+GIVETH A DATETIME
+`sale` MEANS DATETIME_FROM_DTZ (DATE_FROM_DMY 1 7 2026) (TIME_FROM_HMS 23 0 0) "America/New_York"
+
+#EVAL DATETIME_IN_TZ `sale` "America/Phoenix"            -- 2026-07-01T20:00:00-0700
+#EVAL DATETIME_DATE (DATETIME_IN_TZ `sale` "Asia/Tokyo") -- DATE OF 2, 7, 2026
+#ASSERT DATETIME_IN_TZ `sale` "Asia/Tokyo" EQUALS `sale`
+```
+
+Reference: <https://legalese.com/l4/reference/libraries/datetime.md>
+
 ---
 
 ## Library index
