@@ -1146,11 +1146,10 @@ assertRefusedSubject = do
 -- A BECAUSE on the directive's own line is always to the right of it. One
 -- that starts a line of its own continues the directive only when it starts
 -- at a column further right than the directive's. Columns are counted as
--- everywhere in L4's layout, a tab bringing the indentation to the next
--- multiple of eight and any other whitespace character adding one, and the
--- service's text filter counts them the same way when it keeps a directive's
--- lines together, so the two agree on whether a line is indented further
--- than the directive. A BECAUSE further left is an error, at the BECAUSE,
+-- everywhere in L4's layout, one for each character, and the service's text
+-- filter counts them the same way when it keeps a directive's lines
+-- together, so the two agree on whether a line is indented further than the
+-- directive. A BECAUSE further left is an error, at the BECAUSE,
 -- registered so that it is the directive's one error.
 assertRefusedReason :: Pos -> AnnoParser (Expr Name)
 assertRefusedReason current = wrapAnnoParser $ do

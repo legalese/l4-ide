@@ -2416,11 +2416,12 @@ spec = describe "integration" do
         wrapped <- call baseUrl mgr (Aeson.object [])
         wrapped `shouldCarry` Answers (Aeson.Number 100)
 
-    -- A line the filter keeps must not be read as a directive's continuation
-    -- either. Here the section's items stand at column 9, eight spaces in, and
-    -- the function after the #ASSERT REFUSED stands in the same column as the
-    -- #ASSERT, so the filter keeps it, and the wrapper path finds the function.
-    it "answers on both paths in a section whose items are indented by eight spaces" do
+    -- A line at the directive's own column is not a continuation of it, so the
+    -- filter keeps a function that follows an #ASSERT REFUSED, and the wrapper
+    -- path finds the function. No other case here has anything the filter
+    -- keeps after the directive: the lines after it are another directive, or
+    -- blank.
+    it "answers on both paths in a section, for a function that follows the #ASSERT REFUSED in its own column" do
       let src = Text.unlines
             [ "§ `Fees`"
             , "        GIVETH A NUMBER"
@@ -2437,9 +2438,9 @@ spec = describe "integration" do
             , ""
             , "        #ASSERT fee 2001 NOTHING EQUALS 100"
             ]
-          call baseUrl mgr pad = evalFunction baseUrl mgr "items-eight-spaces" "fee"
+          call baseUrl mgr pad = evalFunction baseUrl mgr "function-after-directive" "fee"
             (Aeson.object ["arguments" Aeson..= Aeson.object ["y" Aeson..= (2001 :: Int), "pad" Aeson..= pad]])
-      withServiceFromSources "items-eight-spaces" [("fee.l4", src)] \baseUrl mgr -> do
+      withServiceFromSources "function-after-directive" [("fee.l4", src)] \baseUrl mgr -> do
         direct <- call baseUrl mgr Aeson.Null
         direct `shouldCarry` Answers (Aeson.Number 100)
         wrapped <- call baseUrl mgr (Aeson.object [])
