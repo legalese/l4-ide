@@ -400,14 +400,34 @@ Every input is checked before the request is evaluated, on both paths, and a val
 A `BOOLEAN` is `true` or `false`, a `NUMBER` a number, and a `STRING` a string: `Parameter 'b': a BOOLEAN is true or false`, `Parameter 'n': a NUMBER is a number, such as 5 or 2.5`, `Parameter 's': a STRING is a string, in quotes`.
 A `DATE`, a `TIME` or a `DATETIME` is a string that reads as one: a value that is not a string is rejected with `Parameter 'd': a DATE is a string such as "2026-01-31"`, and a string that does not read with a message that quotes it, `Parameter 'end date': could not read "garbage" as a DATE, a string such as "2026-01-31"`.
 Each is read as `JSONDECODE` reads one (see [JSON](../doc/reference/builtins/http-json.md)): a `DATE` such as `"2026-01-31"`, `"2026-1-5"` or `"31/01/2026"`; a `TIME` such as `"14:30"` or `"14:30:15.5"`; a `DATETIME` such as `"2026-01-31T14:30:00Z"`, `"2026-01-31T14:30:00+08:00"`, `"2026-01-31 14:30"` or `"2026-01-31 14:30:00 Asia/Singapore"`.
-The last two, a time with no zone and one followed by a zone's name, are read on both paths since card Z1b (option B, 2026-12-04): `JSONDECODE`, and `TODATETIME`, which the wrapper path reads a `DATETIME` with, read a time with no zone as a clock time in the document's timezone, and a time with seconds and a zone's name after a space as that local time in that zone.
-The direct path does not yet read the document's timezone: it reads a time with no zone as UTC, so in a document in `Asia/Singapore` `"2026-01-31 10:30"` is 10:30 UTC on the direct path and 02:30 UTC on the wrapper path (proposed, not landed: the direct path reads the document's timezone).
+The last two, a time with no zone and one followed by a zone's name, are read on both paths since card Z1b (option B, 2026-12-04).
+Both paths read a `DATETIME` with the built-in `DATETIME_FROM_TEXT`, which reads what `TODATETIME` and `JSONDECODE` read, and stops with the reader's own message where `TODATETIME` gives `NOTHING`.
+So they give the same instant, the same zone and the same refusal.
+A time with `Z`, an offset or `UTC` after it is the instant it names, in the document's timezone (`Etc/UTC` when it declares none); a time with no zone is that clock time in the document's timezone; a time with seconds and a zone's name after a space, or the name in brackets with no offset, is that local time in that zone, with that zone.
+A refusal that depends on the document's timezone is made when the rule reads the input, on both paths, and not before the request is routed: a time with no zone that the document's zone skips or has twice, one after 2037 in a zone that still changes its clocks, and any time with no zone in a document whose timezone this program does not list.
+It is answered with status 422 in the reader's own words, which quote the text and do not name the input, so a request with two `DATETIME` inputs says which one was refused only by the text it quotes.
+In a document in `America/Chicago`, `"2026-03-08T02:30:00"` is refused with `Could not parse datetime string '2026-03-08T02:30:00': that local time does not exist in America/Chicago, the time zone of the document: the clocks go forward over it. ...`.
+An input the rule never reads is not refused, since the reading is made when the input is used.
+The check before routing refuses a text that no row of the reader's table reads, and a second 60 as a local time (a time with no zone, a zone's name after a space, or a name in brackets with no offset), since no zone's clock has a leap second; both are refused whatever the document's timezone, with the input's name.
+These are decided by Claude 2026-12-05, pending Meng's review.
 A `DATE` with a time after it, such as `"2026-01-31T14:30:00Z"` or `"2026-01-31 14:30"`, is read on the direct path only, as the date written: `JSONDECODE` and `TODATE` refuse it, so the wrapper path does too.
 A date followed by anything that is not a time, such as `"2026-01-31xyz"`, is refused on both paths.
 A `TIME` followed by `Z`, an offset or the name of a zone, such as `"14:30:00Z"`, `"14:30:00-05:00"` or `"14:30:00 Asia/Singapore"`, is read on the direct path only, as the clock written, the zone left out: `JSONDECODE` and `TOTIME` refuse it, so the wrapper path does too.
 A `TIME` with a field of one digit, such as `"1:5"`, is read on the direct path, and so in a batch case that takes it, and in a record's field on the wrapper path, which reads a field with `JSONDECODE`; at the top level of a request the wrapper path reads a `TIME` with `TOTIME`, which refuses it: `Parameter 't': could not read "1:5" as a TIME`.
 An answer can be sent back as it is: a `DATETIME` is answered as `"2026-01-31T14:30:00Z"`, which is read as that instant.
-A `DATETIME` that names no zone by name is given `UTC` as its zone on the direct path and the document's timezone on the wrapper path: for text with `Z`, an offset or `UTC` the instant is the same, and `DATETIME_TZ` and `DATETIME_TIME` of it differ in a document that declares another timezone; for text with no zone the instant differs too (above).
+A `DATETIME` takes the zone its text names by name, and otherwise the document's timezone, on both paths.
+This narrows and changes what the direct path read, decided by Claude 2026-12-05, pending Meng's review:
+
+- It gave `UTC` as the zone of a text that names none, and read a time with no zone as UTC.
+  In a document in `Asia/Singapore`, `"2026-01-31 10:30"` was 10:30 UTC on the direct path and is now 02:30 UTC on both, and `DATETIME_TZ` and `DATETIME_TIME` of a `"2026-01-31T10:30:00Z"` input are now `Asia/Singapore` and 18:30, where they were `UTC` and 10:30.
+  The instant of a text with `Z`, an offset or `UTC` is unchanged.
+- A zone's name with no `/` in it is read where the list has it, as the direct path read it: `"2026-01-31 10:30:00 EST"` and `"2026-01-31 10:30:00 Singapore"` are the local time in that zone, and `"2026-01-31 10:30:00 GMT"` is the local time in the zone `GMT`.
+  A name in brackets after an offset, such as `"2026-07-01T23:00:00+02:00[CET]"`, keeps the instant the offset names.
+- It rebuilt a time that names a zone through `DATETIME_FROM_DTZ`, so at the hour the clocks go back it took the later of the two instants, and `"2026-11-01T01:30:00-05:00[America/Chicago]"` was 07:30 UTC, where the offset in the text says 06:30 UTC.
+  It now gives 06:30 UTC.
+- A time with `Z` or an offset after 2037, in a document whose zone still changes its clocks, is read as the instant it names in the document's zone, as `TODATETIME` reads it.
+  The time zone data this program carries stops at 2037, so the local hour in that zone after 2037 is wrong ([smucclaw/l4-ide#1134](https://github.com/smucclaw/l4-ide/issues/1134), open), and the direct path shares that now, where it read `UTC`.
+
 A `DATETIME` refused for a reason the reader names is rejected with that reason, on both paths: `Parameter 'w': could not read "2026-01-31 10:30:00 CST" as a DATETIME: the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time.`
 A `LIST` is an array, a record an object of its fields, an enumeration the name of one of its constructors, and an `EITHER` `{"LEFT": [value]}` or `{"RIGHT": [value]}`.
 These are checked inside a record, a list and a `MAYBE` too, and the message names the input that holds the value; a `null` inside a record is passed to the generated wrapper, which rejects it in its own words, without the input's name.

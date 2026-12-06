@@ -51,8 +51,8 @@ data TemporalContext = TemporalContext
     -- ^ LATENT axis: no reader exists yet (see READER CONTRACT).
   , tcDocumentTimezone :: !(Maybe Text.Text)
     -- ^ IANA timezone name (e.g. "Asia/Singapore"). Read by
-    -- TODAY\/NOW\/CURRENTTIME\/TIMEZONE\/TODATETIME and JSON DATETIME
-    -- decoding. Value-affecting access must go through
+    -- TODAY\/NOW\/CURRENTTIME\/TIMEZONE\/TODATETIME\/DATETIME_FROM_TEXT and JSON
+    -- DATETIME decoding. Value-affecting access must go through
     -- @readTcDocumentTimezone@ (see READER CONTRACT).
   }
   deriving stock (Eq, Show, Generic)

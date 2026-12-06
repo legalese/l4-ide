@@ -43,6 +43,18 @@ stringConversionFn ty = coreConversion (unwrapMaybe ty)
     unwrapMaybe (TyApp _ _ [inner]) = unwrapMaybe inner
     unwrapMaybe t = t
 
+-- | The expression that converts a string input, given the conversion
+-- function's name: @TODATE x@ and @TOTIME x@ give a MAYBE, and the wrapper
+-- declines when the string does not parse. A DATETIME is read by
+-- @DATETIME_FROM_TEXT@, which gives the DATETIME and, where the reader refuses
+-- the text (a time its document's zone skips, say), stops the evaluation with
+-- the reader's own words, as JSONDECODE does for a field; so it is wrapped in
+-- @JUST@ for the nested @CONSIDER@ and never makes the wrapper decline without
+-- a reason (decided by Claude 2026-12-05, pending Meng's review).
+conversionOf :: Text -> Text -> Text
+conversionOf "TODATETIME" var = "JUST (DATETIME_FROM_TEXT " <> var <> ")"
+conversionOf fn var = fn <> " " <> var
+
 -- | Check if a type is MAYBE X (one level)
 isMaybeType :: Type' Resolved -> Bool
 isMaybeType (TyApp _ name [_]) = getUnique name == maybeUnique
@@ -122,7 +134,7 @@ inputLetBindings = mapMaybe binding
       | isM, Just fn <- convFn =
           Just ( maybeConvertedVar name
                , [ "CONSIDER args's " <> quoteInputField name
-                 , "  WHEN JUST " <> unwrappedVar name <> " THEN " <> fn <> " " <> unwrappedVar name
+                 , "  WHEN JUST " <> unwrappedVar name <> " THEN " <> conversionOf fn (unwrappedVar name)
                  , "  WHEN NOTHING THEN NOTHING"
                  ] )
       | otherwise = Nothing
@@ -170,9 +182,11 @@ data GeneratedCode = GeneratedCode
     -- ^ How the wrapper's #EVAL delivers the function's answer
   , requiredInputs :: [RequiredInput]
     -- ^ The inputs the wrapper cannot go on without, in the order it unwraps
-    -- them: see 'isRequiredInput'. When one of them is absent, or is a DATE,
-    -- TIME or DATETIME string that does not parse, the wrapper answers NOTHING
-    -- without calling the function.
+    -- them: see 'isRequiredInput'. When one of them is absent, or is a DATE or
+    -- TIME string that does not parse, the wrapper answers NOTHING without
+    -- calling the function. A DATETIME string is read by DATETIME_FROM_TEXT,
+    -- which never answers NOTHING: where the reader refuses the text it stops
+    -- the evaluation with the reader's own message ('conversionOf').
   }
   deriving (Show, Eq)
 
@@ -459,7 +473,7 @@ generateNestedConsiderWithAssumes (((name, _), _, _, convFn, _):rest) functionCa
        -- Type needs string->value conversion: unwrap MAYBE STRING, then convert
        [ indentStr <> "CONSIDER args's " <> quotedFieldName
        , indentStr <> "  WHEN JUST " <> unwrappedVar name <> " THEN"
-       , indentStr <> "    CONSIDER " <> fn <> " " <> unwrappedVar name
+       , indentStr <> "    CONSIDER " <> conversionOf fn (unwrappedVar name)
        , indentStr <> "      WHEN JUST " <> convertedVar name <> " THEN"
        ] ++
        generateNestedConsiderWithAssumes rest functionCall assumeParamInfo (indent + 4) ++

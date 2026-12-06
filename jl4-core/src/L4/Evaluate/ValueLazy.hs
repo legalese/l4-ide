@@ -515,7 +515,8 @@ data UnaryBuiltinFun
   | UnaryDatetimeTime     -- DATETIME → TIME (local time via stored tz)
   | UnaryDatetimeSerial   -- DATETIME → NUMBER (UTC-based serial)
   | UnaryDatetimeTzName   -- DATETIME → STRING (IANA timezone name)
-  | UnaryToDatetime       -- STRING → DATETIME (parse ISO-8601)
+  | UnaryToDatetime       -- STRING → MAYBE DATETIME (parse ISO-8601)
+  | UnaryDatetimeFromText -- STRING → DATETIME (TODATETIME's reading; stops with the reason where TODATETIME gives NOTHING)
   deriving stock (Show)
 
 data TernaryBuiltinFun
@@ -619,6 +620,7 @@ instance NFData UnaryBuiltinFun where
   rnf UnaryDatetimeSerial = ()
   rnf UnaryDatetimeTzName = ()
   rnf UnaryToDatetime = ()
+  rnf UnaryDatetimeFromText = ()
 
 instance NFData TernaryBuiltinFun where
   rnf :: TernaryBuiltinFun -> ()

@@ -41,7 +41,13 @@ The number forms take the day before the month, as in `Datetime 15 6 2024 10 30 
 
 `Datetime` text, `TODATETIME` and `JSONDECODE` of a DATETIME all read the same text, and so does `l4 batch`: a date, then `T` or a space, then the time, then the zone, which may be left out.
 The text fixes the instant, and the DATETIME gets a zone: the one the text names by name, and otherwise the document's `TIMEZONE IS` zone, or `Etc/UTC` when the document has none (the spelling `NOW` has always used).
-[A request to a deployed function](#a-request-to-a-deployed-function), below, says where such a request reads a DATETIME differently for now.
+[A request to a deployed function](#a-request-to-a-deployed-function), below, says how the service reads one.
+
+`TODATETIME` gives NOTHING for text it does not read.
+`DATETIME_FROM_TEXT` reads the same text and gives the DATETIME, and where the text is refused it stops the evaluation with the refusal's message, as `JSONDECODE` of a DATETIME does.
+Use `TODATETIME` when the rule has an answer for text that does not read, and `DATETIME_FROM_TEXT` when it has none and the caller should be told why.
+`jl4-service` converts a DATETIME input with it (decided by Claude 2026-12-05, pending Meng's review).
+It is read when the rule uses the value, as any value is.
 
 | The text ends in                                                                                  | The instant                            | The zone of the DATETIME       |
 | ------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------ |
@@ -53,7 +59,7 @@ The text fixes the instant, and the DATETIME gets a zone: the one the text names
 
 This is the rule of card Z1b (accepted by Meng, 2026-12-04, option B).
 The forms it leaves to the builder are labelled below "decided by Claude 2026-12-05, pending Meng's review".
-Where an earlier reader refused a form that another reader read, the form is read now, so no way of writing a DATETIME that was read before is refused, except a second 60 as a local time, which no local clock has (with no zone, or with a zone's name after a space, which the direct path read) (decided by Claude 2026-12-05, pending Meng's review).
+Where an earlier reader refused a form that another reader read, the form is read now, so no way of writing a DATETIME that was read before is refused, except a second 60 as a local time, which no local clock has (with no zone, or with a zone's name after a space, which the direct path read), and, in a request to a deployed function, a time with no zone that the document's zone skips, has twice or has after 2037 in a zone that still changes its clocks, which the service's direct way read as UTC (decided by Claude 2026-12-05, pending Meng's review).
 
 ### Z, an offset, UTC and GMT
 
@@ -155,12 +161,12 @@ A rule that needs the zone has to take it from the DATETIME while it is still in
 
 ### A request to a deployed function
 
-A request to a deployed function reads a DATETIME in its body by this rule when it goes the wrapper's way: a request that holds `{}` anywhere or `null` inside a record or list, and a function whose module did not precompile, convert a DATETIME input with `TODATETIME`, so they read everything on this page.
-Any other request goes the direct way, with a reader of the service's own, which reads the same forms.
-It does not yet give the document's zone to what the text leaves to the document: the zone of a DATETIME read from `Z`, an offset or `UTC` there is `UTC`, and a time with no zone is read as UTC.
-So in a document with `TIMEZONE IS "Asia/Singapore"`, `"2026-01-31 10:30"` is 10:30 UTC on the direct way and 02:30 UTC everywhere else on this page.
-The service is to be changed to read the document's zone, as the rest of this page does (proposed, not landed).
-Every request's inputs are checked with the service's reader before the request goes either way, so text it does not read is refused on both.
+A request to a deployed function reads a DATETIME in its body by this rule, on both of the service's paths: the wrapper's way (a request that holds `{}` anywhere or `null` inside a record or list, and a function whose module did not precompile) and the direct way (any other request).
+Both ways convert a DATETIME input with `DATETIME_FROM_TEXT`, which reads it with the reader `TODATETIME` uses, so both read everything on this page, and give the same instant, the same zone and the same refusal.
+A refusal that depends on the document's zone (a time with no zone that its zone skips or has twice, one after 2037 in a zone that still changes its clocks, a document zone this program does not list) is made when the rule reads the input, with the message of this page, as `JSONDECODE`'s is.
+An input the rule never reads is not refused.
+Before the request goes either way, its inputs are checked with the reader's forms alone, without the document's zone, so a text that no row of the table reads, and a second 60 as a local time (a time with no zone, a zone's name after a space, or a name in brackets with no offset), are refused on both before the request is routed.
+The direct way used to read a time with no zone as UTC, and gave `UTC` as the zone of a text that names none; it now reads the document's zone, as the rest of this page does (decided by Claude 2026-12-05, pending Meng's review).
 
 ## Reading another place's clock
 

@@ -45,11 +45,13 @@ module L4.EvaluateLazy.Machine
 , getSafeMode
 , formatUTCTimeIso
 , getAnswerInJust
--- * The string parsers TODATE, TOTIME and TODATETIME use, for callers that must
--- agree with them (jl4-service names the input one of them refused).
+-- * The string parsers TODATE and TOTIME use, and the reader of a DATETIME from
+-- text that TODATETIME, JSONDECODE and DATETIME_FROM_TEXT use, for callers that
+-- must agree with them (jl4-service names the input one of them refused, and
+-- refuses at once the text that no document's zone would read).
 , parseDateText
 , parseTimeText
-, parseDatetimeText
+, readDatetimeText
 , readDatetime
 -- * STATE-AS-LEDGER substrate. Exposed for the test suite and the high-level
 -- driver in 'L4.EvaluateLazy'; not part of the stable public API.
@@ -93,16 +95,13 @@ module L4.EvaluateLazy.Machine
 , peekNF
 , renderPresumedPath
 -- * The string readers JSONDECODE reads a DATE and a TIME with, and those
--- jl4-service's direct path reads a DATE, a TIME and a DATETIME with. The
--- direct path's DATE and TIME readers read forms JSONDECODE refuses; its
--- DATETIME reader is the one reader 'readDatetimeText', which JSONDECODE and
--- TODATETIME read with, with a text that has no zone read as UTC.
+-- jl4-service's direct path reads a DATE and a TIME with, which read forms
+-- JSONDECODE refuses. A DATETIME is read by the one reader 'readDatetimeText'
+-- everywhere, and the direct path reads one through DATETIME_FROM_TEXT.
 , jsonDateText
 , directDateText
 , jsonTimeText
 , directTimeText
-, jsonDatetimeText
-, directDatetimeRead
 -- * A JSON value in an error message, as JSONDECODE's errors write it.
 , jsonForMessage
 , Config (..)
@@ -6734,8 +6733,9 @@ encodeValueToJson = \case
   -- prints them in (@2026-01-31@, @10:30:00@), and a DATETIME as RFC 3339 in
   -- UTC, whatever its own zone (@2026-01-31T10:30:00Z@), the one text every
   -- writer of a DATETIME uses (W1, option B: smucclaw/l4-ide#1083).
-  -- 'parseDateText', 'parseTimeText' and 'parseDatetimeText' read each back at
-  -- the same type.
+  -- 'parseDateText' and 'parseTimeText' read the first two back at the same
+  -- type, and 'readDatetime' the third (the text ends in @Z@, so the instant
+  -- is the one written).
   ValDate day -> pure $ quoted (formatDateIso day)
   ValTime tod -> pure $ quoted (formatTimeOfDayExact tod)
   ValDateTime utc _tz -> pure $ quoted (formatUTCTimeIsoExact utc)
@@ -7821,6 +7821,17 @@ runBuiltin es op mTy = do
           continueBackward $ ValConstructor TypeCheck.justRef [dtRef]
         Left _ ->
           continueBackward $ ValConstructor TypeCheck.nothingRef []
+    -- DATETIME_FROM_TEXT: the reading TODATETIME gives ('evalReadDatetime'), as
+    -- a DATETIME, and a refusal is an evaluation error carrying the reader's own
+    -- words, as JSONDECODE's is. jl4-service's direct path and its wrapper read a
+    -- DATETIME input with it, so that both paths read the document's zone as
+    -- TODATETIME does and refuse for the same reasons (decided by Claude
+    -- 2026-12-05, pending Meng's review).
+    UnaryDatetimeFromText -> do
+      str <- expectString es
+      evalReadDatetime str >>= \case
+        Right (utc, tzName) -> continueBackward $ ValDateTime utc tzName
+        Left refusal -> userException $ UserError refusal
     -- Numeric unary operations (catch-all)
     _ -> do
       val :: Rational <- expectNumber es
@@ -9395,6 +9406,7 @@ initialEnvironment = do
   datetimeTzNameRef <- allocateValue (ValUnaryBuiltinFun UnaryDatetimeTzName)
   datetimeFromDTZRef <- allocateValue (ValTernaryBuiltinFun TernaryDatetimeFromDTZ)
   toDatetimeRef <- allocateValue (ValUnaryBuiltinFun UnaryToDatetime)
+  datetimeFromTextRef <- allocateValue (ValUnaryBuiltinFun UnaryDatetimeFromText)
   -- TIMEZONE nullary builtin
   timezoneRef <- allocateValue (ValNullaryBuiltinFun NullaryTimezone)
   -- Ternary string builtins
@@ -9517,6 +9529,7 @@ initialEnvironment = do
       , (TypeCheck.datetimeTzNameUnique, datetimeTzNameRef)
       , (TypeCheck.datetimeFromDTZUnique, datetimeFromDTZRef)
       , (TypeCheck.toDatetimeUnique, toDatetimeRef)
+      , (TypeCheck.datetimeFromTextUnique, datetimeFromTextRef)
       -- TIMEZONE
       , (TypeCheck.timezoneUnique, timezoneRef)
       -- Ternary string functions
@@ -10145,9 +10158,10 @@ parseTimeText raw =
 -- | What a DATETIME written as text says, before the document's time zone is
 -- read: the result of 'readDatetimeText', the one reader of a DATETIME from
 -- text. @TODATETIME@, @JSONDECODE@ (so @l4 batch@ and the wrapper path of
--- jl4-service) and the text of @Datetime@ read a DATETIME with it, and
--- 'directDatetimeRead', which jl4-service's direct path and its check before
--- routing read one with, is built on it.
+-- jl4-service) and the text of @Datetime@ read a DATETIME with it, and so does
+-- @DATETIME_FROM_TEXT@, which jl4-service's direct path and its wrapper
+-- convert a DATETIME input with. jl4-service's check before routing reads with
+-- it too, for the forms alone, as the document's zone is not at hand there.
 --
 -- The text is one of
 --
@@ -10170,7 +10184,10 @@ parseTimeText raw =
 --   read before; only the zone, and the instant of a text with no zone,
 --   change. D2 refuses some times written in those forms that a surface read
 --   before: a second 60 as a local time, which the direct path read (as UTC
---   with no zone, and as that local time after a zone's name and a space).
+--   with no zone, and as that local time after a zone's name and a space), and
+--   a time with no zone that the document's zone skips, has twice or has after
+--   2037 in a zone that still changes its clocks, which the direct path read
+--   as UTC.
 -- * D2: a clock reading in the document's zone that the zone skips or has
 --   twice, or that falls after 2037 in a zone that still changes its clocks,
 --   is refused, as the same text with that zone's name after it is. So is a
@@ -10189,15 +10206,6 @@ data DatetimeText
   | DatetimeNamed UTCTime Text
   | DatetimeClock LocalTime
   deriving stock (Eq, Show)
-
--- | The instant a text names, in a document that declares no time zone:
--- @TODATETIME@'s answer there ('readDatetime'), without its zone. Where the
--- document's zone is not at hand this answers whether a text is one that
--- @TODATETIME@ reads, since what the document's zone can still refuse (a
--- clock reading it skips or has twice) is a text the document, not the form,
--- fails.
-parseDatetimeText :: Text -> Maybe UTCTime
-parseDatetimeText = either (const Nothing) (Just . fst) . readDatetime Nothing
 
 -- | A DATETIME read from text, in a document whose time zone is the first
 -- argument (@Nothing@ when it declares none, which is spelt @Etc/UTC@, as
@@ -10711,31 +10719,6 @@ directTimeText s = parseTimeText s <|> do
     Just (' ', name) -> isJust (knownTZ name)
     _ -> False
 
--- | A DATETIME as jl4-service's direct path reads it: what 'readDatetimeText'
--- reads, with a text that has no zone and no offset read as UTC, which is the
--- direct path's reading until it is changed to read the document's zone
--- (proposed, not landed; card Z1b). The instant, and the zone the text names
--- by name with the local time written there, or @Nothing@ when it names none.
---
--- The forms are those of 'readDatetimeText', so a text the direct path read
--- with parsers of its own before it read inputs as JSONDECODE does (see
--- 'jsonDateText') is read here and by TODATETIME and JSONDECODE alike (D1).
-directDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
-directDatetimeRead s = readDatetimeText s >>= \case
-  DatetimeInstant utc -> Right (utc, Nothing)
-  DatetimeNamed utc name -> Right (utc, Just (name, localIn name utc))
-  DatetimeClock clock -> Right (Time.localTimeToUTC Time.utc clock, Nothing)
- where
-  localIn name utc = case knownTZ name of
-    Just tz -> TZ.utcToLocalTimeTZ tz utc
-    Nothing -> Time.utcToLocalTime Time.utc utc
-
--- | 'directDatetimeRead', without the reason for a refusal: what jl4-service's
--- direct path reads a DATETIME input with, and checks one by. A DATE with a
--- time after it is read by a reader of its own ('directDateText').
-jsonDatetimeText :: Text -> Maybe (UTCTime, Maybe (Text, LocalTime))
-jsonDatetimeText = either (const Nothing) Just . directDatetimeRead
-
 -- | A year of four digits, and a month and a day of one or two, separated by
 -- hyphens, that make a date.
 looseYmd :: Text -> Maybe Time.Day
@@ -10797,7 +10780,7 @@ formatDateTimeIso = formatDateTimeIsoWith "%S"
 
 -- | An instant as RFC 3339 in UTC (@2026-01-31T10:30:00Z@), with the fraction
 -- of a second after the seconds when there is one (@2026-01-31T10:30:00.5Z@),
--- so that 'parseDatetimeText' reads back the same instant. 'iso8601Show' keeps
+-- so that 'readDatetime' reads back the same instant. 'iso8601Show' keeps
 -- four digits for a year before 1000 (@0099-01-31T10:30:00Z@), which
 -- @formatTime@'s @%Y@ does not.
 formatUTCTimeIsoExact :: UTCTime -> Text

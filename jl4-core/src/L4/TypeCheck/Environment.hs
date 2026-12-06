@@ -150,6 +150,9 @@ mkBuiltins
   -- DATETIME_IN_TZ: the same instant on another zone's clock. At the END, for
   -- the reason above.
   , "datetimeInTz" `rename` "DATETIME_IN_TZ"
+  -- DATETIME_FROM_TEXT: TODATETIME's reading, stopping with the reason. At the
+  -- END, for the reason above.
+  , "datetimeFromText" `rename` "DATETIME_FROM_TEXT"
   ]
 
 boolean :: Type' Resolved
@@ -531,6 +534,9 @@ datetimeFromDtzBuiltin = fun_ [date, time, string] datetime
 datetimeInTzBuiltin :: Type' Resolved
 datetimeInTzBuiltin = fun_ [datetime, string] datetime
 
+datetimeFromTextBuiltin :: Type' Resolved
+datetimeFromTextBuiltin = fun_ [string] datetime
+
 toDatetimeBuiltin :: Type' Resolved
 toDatetimeBuiltin = fun_ [string] (maybeType datetime)
 
@@ -888,6 +894,9 @@ datetimeFromDtzInfo = KnownTerm datetimeFromDtzBuiltin Computable
 datetimeInTzInfo :: CheckEntity
 datetimeInTzInfo = KnownTerm datetimeInTzBuiltin Computable
 
+datetimeFromTextInfo :: CheckEntity
+datetimeFromTextInfo = KnownTerm datetimeFromTextBuiltin Computable
+
 toDatetimeInfo :: CheckEntity
 toDatetimeInfo = KnownTerm toDatetimeBuiltin Computable
 
@@ -1126,6 +1135,8 @@ initialEnvironment =
     , (rawName periodCountedByName, [periodCountedByUnique])
     -- DATETIME_IN_TZ
     , (rawName datetimeInTzName, [datetimeInTzUnique])
+    -- DATETIME_FROM_TEXT
+    , (rawName datetimeFromTextName, [datetimeFromTextUnique])
     ]
       -- NOTE: we currently do not include the Cons constructor because it has special syntax
 
@@ -1244,6 +1255,8 @@ initialEntityInfo =
     , (periodCountedByUnique, (periodCountedByName, periodCountedByInfo))
     -- DATETIME_IN_TZ
     , (datetimeInTzUnique, (datetimeInTzName, datetimeInTzInfo))
+    -- DATETIME_FROM_TEXT
+    , (datetimeFromTextUnique, (datetimeFromTextName, datetimeFromTextInfo))
     ]
     <>
       [ (uniq, (name, info))

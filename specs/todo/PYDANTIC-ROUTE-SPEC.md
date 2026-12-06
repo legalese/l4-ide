@@ -115,7 +115,7 @@ For `DECLARE Cover IS ONE OF Basic, Comprehensive HAS level IS A NUMBER`:
   `format: "date"` accepts only the first (measured in Python `jsonschema` and both `ajv-formats` versions).
   So the schema is narrower than the decoder on `DATE`, and slice 1 keeps it narrower (D8).
 - **Measured:** `l4 batch` refuses `2026-02-31`, `2026-1-31` and `2026-01-31T00:00:00Z` as a `DATE`; `format: "date"` with checking on refuses the same three.
-- **Read, not run, with the red team's measurements:** a `DATETIME` needs `Z`, a numeric offset, or the word `UTC` or `GMT` written directly after the time, and may use a space for the `T` (`parseDatetimeText`, `Machine.hs:9592-9613`).
+- **Read, not run, with the red team's measurements:** a `DATETIME` needs `Z`, a numeric offset, or the word `UTC` or `GMT` written directly after the time, and may use a space for the `T` (`parseDatetimeText`, `Machine.hs:9592-9613`; card Z1b removed it, and a DATETIME is read by `readDatetimeText`).
   The red team measured `T10:30:00UTC` and `T10:30:00GMT` accepted and `T10:30:00 UTC` (with a space) refused (`Machine.hs:9599-9603`), and `T10:30Z` (no seconds) refused.
   Since legalese/l4-ide#860, on `unstable`, the text `2026-01-31 10:30:00 UTC` (a space for the `T`, and a space before `UTC`, the text `jl4-service` answered with until legalese/l4-ide#864) is read as well; `T10:30:00 UTC` was still refused then, and since card Z1b (option B, 2026-12-04) is read too (`jl4/examples/ok/datetime-text-zones.l4`).
   Since then: #860 reached `unstable` on 2026-12-04, and the sync of `main` into `unstable` brought #779's `JSONDECODE` readers, with which `l4 batch` reads a case.
