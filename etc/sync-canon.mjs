@@ -867,7 +867,15 @@ function selftest() {
     const g = (cwd, args) =>
       execFileSync(
         "git",
-        ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
+        [
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@t",
+          "-c",
+          "commit.gpgsign=false",
+          ...args,
+        ],
         { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
       );
     const sub = "subjects/x/encodings/legalese";
@@ -902,13 +910,15 @@ function selftest() {
     // goes to real GitHub.
     env.GIT_CONFIG_GLOBAL = "/dev/null";
     env.GIT_CONFIG_NOSYSTEM = "1";
+    env.GIT_TERMINAL_PROMPT = "0";
     env.GIT_CONFIG_COUNT = "1";
     env.GIT_CONFIG_KEY_0 = `url.file://${join(cli, "gh")}/.insteadOf`;
     env.GIT_CONFIG_VALUE_0 = "https://github.com/";
-    const runCli = (mode) =>
-      spawnSync(process.execPath, [script, mode], { env, encoding: "utf8" });
-    const leftovers = () =>
-      readdirSync(scratchTmp).filter((n) => n.startsWith("canon-pin-"));
+    const runCli = (...args) =>
+      spawnSync(process.execPath, [script, ...args], { env, encoding: "utf8" });
+    // Everything, not just canon-pin-*: pinIsOnMain's canon-main-* is also made
+    // and removed by a --check, and the directory starts empty.
+    const leftovers = () => readdirSync(scratchTmp);
 
     const pull = runCli("--pull");
     ok(
@@ -939,6 +949,32 @@ function selftest() {
     );
     ok(
       "--check (finding) leaves no canon checkout in the temp directory",
+      leftovers().length === 0,
+    );
+    const bump = runCli("--bump", sha, "--ref", "main");
+    ok(
+      "the CLI test ran --bump to completion",
+      bump.status === EXIT.CLEAN && /mirror rewritten/.test(bump.stderr),
+    );
+    ok(
+      "--bump leaves no canon checkout in the temp directory",
+      leftovers().length === 0,
+    );
+    // The catch: canon at the pin has no such blessed directory, so plan() throws.
+    const pinFile = join(cli, "etc", "canon-pin.json");
+    const doc = JSON.parse(readFileSync(pinFile, "utf8"));
+    doc.blessed = [{ from: "no/such/dir", to: "x" }];
+    writeFileSync(pinFile, JSON.stringify(doc));
+    const thrown = runCli("--check");
+    ok(
+      "the CLI test ran --check into the catch (a blessed directory canon does not have)",
+      thrown.status === EXIT.FINDING &&
+        /^sync-canon: blessed directory is not present at the pin: no\/such\/dir/m.test(
+          thrown.stderr,
+        ),
+    );
+    ok(
+      "the catch leaves no canon checkout in the temp directory",
       leftovers().length === 0,
     );
   }
@@ -1010,7 +1046,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // path (--check, --pull, --bump, and the catch), so it ran on none of them:
   // each run left its depth-1 checkout of canon behind in the temp directory.
   // Nothing failed and the exit code was right, which is why it went unseen
-  // until the disk filled (512 clones found on one machine on 2026-12-06).
+  // until a disk filled.
   const code = (() => {
     try {
       if (mode === "--check") {
@@ -1045,7 +1081,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       process.stderr.write(`sync-canon: ${e.message}\n`);
       return EXIT.FINDING;
     } finally {
-      rmSync(canonRoot, { recursive: true, force: true });
+      // Best effort. This runs after the work succeeded or failed, and a
+      // removal that throws (a read-only file inside the clone, say) must not
+      // replace that result with a stack trace and exit 1.
+      try {
+        rmSync(canonRoot, { recursive: true, force: true });
+      } catch (e) {
+        process.stderr.write(
+          `sync-canon: NOTE - could not remove ${canonRoot}: ${e.message}\n`,
+        );
+      }
     }
   })();
   process.exit(code);
