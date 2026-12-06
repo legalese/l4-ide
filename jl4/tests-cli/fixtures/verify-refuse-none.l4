@@ -1,0 +1,14 @@
+§ `VerifyRefuseNone`
+
+-- The control: no refusal anywhere in the file, so nothing is declined, every
+-- rule is analysed as before, and `summary.declined` is 0. The contradiction is
+-- still reported (and the run still exits 1) because the check that finds it
+-- is untouched by declining rules that may refuse.
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a rule with nothing wrong` y IF y
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a requirement nobody can meet` y IF y AND NOT y
