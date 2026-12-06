@@ -1,0 +1,11 @@
+§ `S`
+    GIVEN limit IS A NUMBER TYPICALLY 18
+
+DECLARE Person HAS
+  age IS A NUMBER
+  adult IS A BOOLEAN MEANS age AT LEAST limit
+
+@export default mk
+GIVEN n IS A NUMBER
+GIVETH A Person
+mk n MEANS Person WITH age IS n

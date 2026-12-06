@@ -1,0 +1,7 @@
+§ `S`
+    GIVEN rate IS A NUMBER TYPICALLY 3, twice IS A NUMBER TYPICALLY (rate TIMES 2)
+
+GIVETH A NUMBER
+base MEANS twice
+#EVAL base
+#EVAL base WITH rate IS 10

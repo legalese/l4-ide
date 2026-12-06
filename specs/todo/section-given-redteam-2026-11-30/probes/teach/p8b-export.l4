@@ -1,0 +1,14 @@
+§ `Contract`
+
+§§ `1. The buyer's duties`
+    GIVEN p IS A NUMBER TYPICALLY 7
+
+GIVETH A NUMBER
+`buyer's share` MEANS p TIMES 10
+
+§§ `2. The seller's duties`
+    GIVEN p IS A NUMBER TYPICALLY 99
+
+@export
+GIVETH A NUMBER
+`seller's total` MEANS p PLUS `buyer's share`
