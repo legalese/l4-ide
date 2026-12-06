@@ -698,12 +698,13 @@ the delegating rule's `GIVEN`-parameterised twin and not on the section `GIVEN`;
 
 **Not, yet, in a module whose deliverable is a Catala export.** `l4 export catala` refuses a section
 `GIVEN` read by anything other than the exported decision itself, so the delegating twin does not
-rescue you there unless every delegating rule is `@export`. The parser elaborates a section `GIVEN`
-into a 0-ary `ASSUME` at the head of its section (`jl4-core/src/L4/Names.hs:61-65`), and the
-backends lower the module the author wrote rather than the discharged one — so the Catala lowerer
+rescue you there unless every delegating rule is `@export`. Desugaring elaborates a section `GIVEN`
+into a 0-ary `ASSUME` at the head of its section (`jl4-core/src/L4/Desugar.hs:958-964`), and the
+backends lower the checked module rather than the discharged one — so the Catala lowerer
 meets an `ASSUME` and refuses it wherever `cxAssumeOK` is false, which is everywhere but the
-exported decision's own lowering (`jl4-core/src/L4/Catala/Lower.hs:1677-1683`, set true only at
-`:1088`; `:1689-1691` refuses a call into such a scope). Line references on `unstable` `30bbc026`.
+exported decision's own lowering (`jl4-core/src/L4/Catala/Lower.hs:2118-2121`, set true only at
+`:1505`; `:2130-2133` refuses a call into such a scope from anywhere but another exported
+decision's scope). Line references on `unstable` `2dfaca0`.
 The refusal reads:
 
 ```

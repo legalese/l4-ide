@@ -807,8 +807,9 @@ DATE OF 30, 12, 2026
 ```
 
 _(Checked with `l4 run` on a copy of this block: on 2 December 2026 against the draft of the
-`calendar` library of that day, and on 5 December 2026 with this tree's `jl4-core/libraries` folder as
-`JL4_LIBRARY_PATH`. Both times exit 0, the `#EVAL` gives `DATE OF 30, 12, 2026`, and both
+`calendar` library of that day, on 5 December 2026 with l4-ide's `jl4-core/libraries` folder of
+that day as `JL4_LIBRARY_PATH`, and on 6 December 2026 with the `l4` of prerelease
+`unstable-20261206-2dfaca0` and the libraries embedded in it. All three times exit 0, the `#EVAL` gives `DATE OF 30, 12, 2026`, and both
 assertions are satisfied.)_
 
 To anchor a `WITHIN … OF` on a rolled day, give it the date: a date anchor is lowered to its

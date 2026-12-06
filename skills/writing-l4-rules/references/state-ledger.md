@@ -77,7 +77,7 @@ Both need an `unstable` build, like the rest of this page (main 1.6.109 does not
 
 **`RECALL ALL` ignores a valid-time pin.**
 Under `EVAL UNDER VALID TIME t`, plain `RECALL` returns the write in force at `t`, but `RECALL ALL` still returns every write to the cell, including writes in force only after `t`.
-This is deliberate: `RECALL ALL` is a whole-history read (`jl4-core/src/L4/EvaluateLazy/Machine.hs:4500-4503`).
+This is deliberate: `RECALL ALL` is a whole-history read (`jl4-core/src/L4/EvaluateLazy/Machine.hs:6230-6236` on `unstable` `2dfaca0`).
 The system-time bound does apply to it: under `EVAL AS OF SYSTEM TIME t`, a write made after `t` is left out of both reads.
 To get the value in force on a date, use plain `RECALL` under the pin.
 

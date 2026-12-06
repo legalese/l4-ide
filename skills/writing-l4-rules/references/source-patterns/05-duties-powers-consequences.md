@@ -413,6 +413,17 @@ without it and the file does not check: `I could not find a definition for the i
 reason `WITHIN 5 days` — and, since the `OF` anchor was built on 2026-09-15, `WITHIN 5 days OF …`
 too — checks only once `days` is defined. `IMPORT periods` defines it, as a calendar period, which
 runs only on a trace that starts at a date; a business day is none of its words.
+On a trace that starts at a date, that `5` counts calendar days, which is the mistake entry
+[4.10](04-dates-and-periods.md#e4-10) names under **Not**: with 25 December 2026 and 1 January
+2027 holidays, a reconfirmation on Wednesday 30 December 2026, three business days after a notice
+on Thursday the 24th, is six calendar days after it, so the `5` counts it late and the chain moves
+on to the refund duty. To count business days, compute each rung's last day with the `calendar`
+library and anchor its `WITHIN 0 OF` on it, as entry 4.10 describes, counting from `THE ARMING` on
+the notice, `THE JOIN` on the reconfirmation and `THE DEADLINE` on the refund. Under `LEST`, `THE JOIN` is refused with an error that also
+offers `THE ARMING`; on the refund rung that is the day of the notice, so a refund on Monday 11
+January 2027, the fifth business day after a reconfirmation deadline of 4 January, is reported as
+breached, with no error. (Measured 2026-12-06 with the `l4` of prerelease
+`unstable-20261206-2dfaca0`.)
 
 The snippet is the corpus chain with one rung dropped for length — the corpus interposes a duty to
 notify the investor of the cancellation before the refund duty, and guards the reconfirmation with
