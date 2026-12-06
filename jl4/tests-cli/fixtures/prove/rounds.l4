@@ -1,0 +1,31 @@
+-- ROUND is written into the solver's question with its argument bound once,
+-- not copied five times: twelve ROUNDs inside one another, and twelve local
+-- definitions that are each a ROUND of the one before, are each small.
+-- (Before, either of them came to more than a gigabyte of text.)
+ASSUME income IS A NUMBER
+
+GIVEN i IS A NUMBER
+GIVETH A NUMBER
+`tax inline` i MEANS ROUND (ROUND (ROUND (ROUND (ROUND (ROUND (ROUND (ROUND (ROUND (ROUND (ROUND (ROUND (i TIMES 0.9) TIMES 0.9) TIMES 0.9) TIMES 0.9) TIMES 0.9) TIMES 0.9) TIMES 0.9) TIMES 0.9) TIMES 0.9) TIMES 0.9) TIMES 0.9) TIMES 0.9)
+
+GIVEN i IS A NUMBER
+GIVETH A NUMBER
+`tax by steps` i MEANS s12
+  WHERE
+    s1 MEANS ROUND (i TIMES 0.9)
+    s2 MEANS ROUND (s1 TIMES 0.9)
+    s3 MEANS ROUND (s2 TIMES 0.9)
+    s4 MEANS ROUND (s3 TIMES 0.9)
+    s5 MEANS ROUND (s4 TIMES 0.9)
+    s6 MEANS ROUND (s5 TIMES 0.9)
+    s7 MEANS ROUND (s6 TIMES 0.9)
+    s8 MEANS ROUND (s7 TIMES 0.9)
+    s9 MEANS ROUND (s8 TIMES 0.9)
+    s10 MEANS ROUND (s9 TIMES 0.9)
+    s11 MEANS ROUND (s10 TIMES 0.9)
+    s12 MEANS ROUND (s11 TIMES 0.9)
+
+#ASSERT income AT LEAST 0 IMPLIES `tax inline` income AT LEAST 0
+#ASSERT income AT LEAST 0 IMPLIES `tax by steps` income AT LEAST 0
+-- refuted: a negative income gets a refund
+#ASSERT `tax by steps` income AT LEAST 0

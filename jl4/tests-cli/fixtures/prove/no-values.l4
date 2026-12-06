@@ -1,0 +1,10 @@
+-- A record that contains itself and has no other form: z3 rejects such a type
+-- as not well-founded, so the solver cannot represent it, and l4 prove does not
+-- try. The report says so (unknown), and gives neither a proof nor an ENCODING
+-- DEFECT for a type L4 accepts. (L4 itself can build a value of the type, lazily,
+-- as a value that holds itself.)
+DECLARE Forever HAS next IS A Forever
+
+ASSUME f IS A Forever
+
+#ASSERT f's next EQUALS f's next

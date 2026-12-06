@@ -138,6 +138,7 @@ jobs:
           pkg-config
           zlib1g-dev
           liblzma-dev
+          z3
           xz-utils
       - name: Update git config
         run: git config --global --add safe.directory $GITHUB_WORKSPACE
@@ -241,6 +242,9 @@ jobs:
         run: cabal test all
         env:
           JL4_LIBRARY_PATH: ${{ github.workspace }}/jl4-core/libraries
+          # z3 is installed above for `l4 prove`; without this, a missing solver
+          # would leave its CLI tests PENDING rather than red.
+          Z3_CHECK_REQUIRED: "1"
 
       - name: Run documentation tests
         run: ./doc/test-docs.sh

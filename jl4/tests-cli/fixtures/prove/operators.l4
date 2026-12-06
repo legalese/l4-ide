@@ -1,0 +1,31 @@
+-- The arithmetic operators the lowering encodes by hand, each checked against
+-- what the evaluator does: MODULO (the sign follows the divisor; a non-integer
+-- or a zero divisor raises), CEILING, FLOOR, a percentage, and ROUND, which
+-- goes to the nearest whole number and, at a half, to the even one (2.5 is 2,
+-- 3.5 is 4, -2.5 is -2, -3.5 is -4). A wrong encoding of any of them would
+-- turn a proved line refuted, or the reverse.
+ASSUME x IS A NUMBER
+
+-- MODULO by a positive divisor is never negative
+#ASSERT ISINTEGER x IMPLIES x MODULO 3 AT LEAST 0
+-- ... and that is false, by a raise, when x is not a whole number
+#ASSERT x MODULO 3 AT LEAST 0
+-- MODULO by a negative divisor is never positive
+#ASSERT ISINTEGER x IMPLIES x MODULO -3 AT MOST 0
+-- MODULO by zero raises, so this is refuted, not proved
+#ASSERT ISINTEGER x IMPLIES x MODULO 0 EQUALS 0
+-- ROUND at a half goes to the even whole number
+#ASSERT x EQUALS 2.5 IMPLIES ROUND x EQUALS 2
+#ASSERT x EQUALS -2.5 IMPLIES ROUND x EQUALS -2
+#ASSERT x EQUALS -3.5 IMPLIES ROUND x EQUALS -4
+#ASSERT x EQUALS 3.5 IMPLIES ROUND x EQUALS 4
+-- ... which is not the whole number above a half: these are refuted
+#ASSERT x EQUALS 2.5 IMPLIES ROUND x EQUALS 3
+#ASSERT x EQUALS -2.5 IMPLIES ROUND x EQUALS -3
+-- CEILING and FLOOR are within one of the number, on the side they name
+#ASSERT CEILING x AT LEAST x AND CEILING x MINUS x LESS THAN 1
+#ASSERT FLOOR x AT MOST x AND x MINUS FLOOR x LESS THAN 1
+-- a percentage is a hundredth
+#ASSERT x% TIMES 100 EQUALS x
+-- ROUND is within a half of the number
+#ASSERT ROUND x MINUS x AT MOST 0.5 AND x MINUS ROUND x AT MOST 0.5

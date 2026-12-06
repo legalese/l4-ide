@@ -14,6 +14,7 @@ import Options.Applicative
   , command
   , customExecParser
   , footer
+  , footerDoc
   , fullDesc
   , header
   , helper
@@ -25,6 +26,7 @@ import Options.Applicative
   )
 import qualified Data.Text as Text
 import qualified Options.Applicative as Options
+import qualified Options.Applicative.Help.Pretty as Pretty
 import System.IO (hSetEncoding, stdin, stdout, stderr)
 
 import LSP.L4.BuildInfo (buildInfoLine)
@@ -48,6 +50,7 @@ import L4.Cli.Deploy
 import L4.Cli.Format (FormatOptions, formatCmd, formatOptionsParser)
 import L4.Cli.Install (InstallOptions, installCmd, installOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
+import L4.Cli.Prove (ProveOptions, proveBound, proveCmd, proveOptionsParser)
 import L4.Cli.Render (RenderOptions, renderCmd, renderOptionsParser)
 import L4.Cli.Run (RunOptions, runCmd, runOptionsParser)
 import L4.Cli.StateGraph (StateGraphOptions, stateGraphCmd, stateGraphOptionsParser)
@@ -72,6 +75,7 @@ data Command
   | CmdDeployments DeploymentsOptions
   | CmdInstall    InstallOptions
   | CmdNlg        NlgOptions
+  | CmdProve      ProveOptions
 
 commandParser :: Parser Command
 commandParser =
@@ -127,6 +131,9 @@ commandParser =
       <> command "nlg"
            (info (helper <*> (CmdNlg <$> nlgOptionsParser))
              (progDesc "Linearize a module's directives to natural-language prose (the .nlg golden payload)"))
+      <> command "prove"
+           (info (helper <*> (CmdProve <$> proveOptionsParser))
+             (progDesc "Prove or refute the #ASSERTs that read an ASSUME, with an SMT solver" <> footerDoc (Just (verbatim proveBound))))
 
 commandInfo :: ParserInfo Command
 commandInfo = info (helper <*> versionOption <*> commandParser)
@@ -183,6 +190,12 @@ main = do
     CmdDeployments opts -> deploymentsCmd opts
     CmdInstall    opts -> installCmd    opts
     CmdNlg        opts -> nlgCmd        opts
+    CmdProve      opts -> proveCmd      opts
+
+-- | Help text with its line breaks kept: a plain @footer@ is re-flowed into one
+-- paragraph, which turns a list of exit statuses into a run of words.
+verbatim :: String -> Pretty.Doc
+verbatim = Pretty.vsep . fmap Pretty.pretty . lines
 
 -- Silence unused-imports warning when we only import Options for types
 -- indirectly via re-exports.

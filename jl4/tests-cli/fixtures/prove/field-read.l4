@@ -1,0 +1,12 @@
+-- `l4 prove` over a field read on a type with several constructors. The read
+-- is defined only on a circle, so the script asks whether `s` is a circle
+-- (a constructor tester) in the obligation that the read is defined.
+DECLARE Shape IS ONE OF
+  circle HAS radius IS A NUMBER
+  square HAS side IS A NUMBER
+
+§ `Shapes`
+ASSUME s IS A Shape
+
+-- the radius of a square cannot be read
+#ASSERT s's radius GREATER THAN 0 OR NOT s's radius GREATER THAN 0

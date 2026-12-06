@@ -1,0 +1,40 @@
+-- A record carries several inputs, and a rule often reads the fields of one
+-- together. Each assertion below is false only where two fields of one record
+-- take particular values, and the points must find it:
+-- two choices held by one record, false only where both are Alpha;
+-- false only where both are Beta;
+-- the same as the first, with no number written (every value of a choice is a
+-- number then, and the options are the whole of what differs);
+-- a choice and a number held by one record, false only at Alpha and 0;
+-- false only at Beta and a half (written as 1 / 2, so that 1 and 2 are written);
+-- two numbers held by one record, false only where they are equal, three numbers
+-- written (the padding never changes the truth).
+DECLARE Pick IS ONE OF
+    Alpha HAS n IS A NUMBER
+    Beta HAS m IS A NUMBER
+
+DECLARE Pair HAS
+    p IS A Pick
+    q IS A Pick
+
+DECLARE Rec HAS
+    p IS A Pick
+    k IS A NUMBER
+
+DECLARE Two HAS
+    a IS A NUMBER
+    b IS A NUMBER
+
+ASSUME r IS A Pair
+ASSUME s IS A Rec
+ASSUME t IS A Two
+
+GIVEN pk IS A Pick
+GIVETH A NUMBER
+`num` pk MEANS CONSIDER pk WHEN Alpha n THEN n, WHEN Beta m THEN m
+
+#ASSERT (CONSIDER r's p WHEN Alpha a THEN (CONSIDER r's q WHEN Alpha b THEN FALSE, WHEN Beta c THEN TRUE), WHEN Beta d THEN TRUE) OR ((`num` (r's p)) EQUALS 18 AND FALSE)
+#ASSERT (CONSIDER r's p WHEN Beta a THEN (CONSIDER r's q WHEN Beta b THEN FALSE, WHEN Alpha c THEN TRUE), WHEN Alpha d THEN TRUE) OR ((`num` (r's p)) EQUALS 18 AND FALSE)
+#ASSERT (CONSIDER s's p WHEN Alpha a THEN NOT s's k EQUALS 0, WHEN Beta d THEN TRUE) OR (s's k EQUALS 18 AND FALSE)
+#ASSERT (CONSIDER s's p WHEN Beta a THEN NOT s's k EQUALS 1 / 2, WHEN Alpha d THEN TRUE) OR (s's k EQUALS 18 AND FALSE)
+#ASSERT (t's a AT LEAST t's b) EQUALS (t's a GREATER THAN t's b) OR (t's a EQUALS 18 AND FALSE) OR (t's a EQUALS 30 AND FALSE) OR (t's a EQUALS 40 AND FALSE)
