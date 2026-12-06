@@ -1712,7 +1712,7 @@ that up like any other (`jl4-core/src/L4/Catala/Lower.hs:2116-2126`); and `assum
 wherever `cxAssumeOK` is `False` (`:1677-1683`), which is everywhere except inside an exported
 decision's scope — `True` at `:1088`, `False` at `:387` for the toplevel and `:1208` for a helper.
 `scopeCall` refuses the same thing one call deeper (`:1689-1691`).
-Corrected 2026-12-06: desugaring does the elaboration, not the parser (`desugarSectionGivens`, `jl4-core/src/L4/Desugar.hs:594-600` on `30bbc026`); `Names.hs:61-65` is `isSectionBinderElaboration`, which recognises the elaborated `ASSUME` and does not build it.
+Corrected 2026-12-06: desugaring does the elaboration, not the parser (`desugarSectionGivens`, `jl4-core/src/L4/Desugar.hs:594-600` on `30bbc026`, `:958-964` on `2dfaca0`); `Names.hs:61-65` on `30bbc026` (`:156-160` on `2dfaca0`) is `isSectionBinderElaboration`, which recognises the elaborated `ASSUME` and does not build it.
 
 Reproduced here on a three-declaration probe — a section `GIVEN`, a plain helper that reads it, an
 `@export` decision that calls the helper — run on the `l4` built at `9d6536a9` with its embedded
