@@ -77,6 +77,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  chmodSync,
   copyFileSync,
   cpSync,
   existsSync,
@@ -530,6 +531,15 @@ function selftest() {
   };
 
   const root = mkdtempSync(join(tmpdir(), "sync-canon-st-"));
+  // Removed on EVERY way out, a crash included: this file's own lesson is that a
+  // cleanup after the work is skipped by anything that leaves early.
+  process.on("exit", () => {
+    try {
+      rmSync(root, { recursive: true, force: true });
+    } catch {
+      // best effort; the temp directory is cleaned eventually
+    }
+  });
   const canon = join(root, "canon");
   const mk = (p, body) => {
     mkdirSync(dirname(p), { recursive: true });
@@ -785,7 +795,15 @@ function selftest() {
     const g = (args) =>
       execFileSync(
         "git",
-        ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
+        [
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@t",
+          "-c",
+          "commit.gpgsign=false",
+          ...args,
+        ],
         { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
       );
     g(["init", "--quiet", "-b", "main"]);
@@ -917,8 +935,18 @@ function selftest() {
     const runCli = (...args) =>
       spawnSync(process.execPath, [script, ...args], { env, encoding: "utf8" });
     // Everything, not just canon-pin-*: pinIsOnMain's canon-main-* is also made
-    // and removed by a --check, and the directory starts empty.
-    const leftovers = () => readdirSync(scratchTmp);
+    // and removed by a --check, and the directory starts empty. It is CLEARED as
+    // it is read, so a path that leaks fails its own assertion and not every one
+    // after it (a read-only entry needs its mode restored before it can go).
+    const leftovers = () => {
+      const found = readdirSync(scratchTmp);
+      for (const n of found) {
+        const d = join(scratchTmp, n);
+        spawnSync("chmod", ["-R", "u+w", d]);
+        rmSync(d, { recursive: true, force: true });
+      }
+      return found;
+    };
 
     const pull = runCli("--pull");
     ok(
@@ -960,6 +988,36 @@ function selftest() {
       "--bump leaves no canon checkout in the temp directory",
       leftovers().length === 0,
     );
+    // A removal that FAILS must not turn a good run into a crash. A `git` shim
+    // plants a read-only directory in the clone after `checkout`, so removing the
+    // clone throws. Skipped where it cannot fail: root ignores the mode bits, and
+    // there is no chmod on Windows.
+    if (process.platform !== "win32" && process.getuid?.() !== 0) {
+      const shimDir = join(cli, "shim");
+      mkdirSync(shimDir, { recursive: true });
+      const realGit = execFileSync("sh", ["-c", "command -v git"], {
+        encoding: "utf8",
+      }).trim();
+      const shim = join(shimDir, "git");
+      writeFileSync(
+        shim,
+        `#!/bin/sh\n"${realGit}" "$@"\nrc=$?\n` +
+          `if [ "$rc" = 0 ] && [ "$1" = checkout ]; then mkdir -p ro && : > ro/f && chmod 555 ro; fi\n` +
+          `exit $rc\n`,
+      );
+      chmodSync(shim, 0o755);
+      const shimmed = spawnSync(process.execPath, [script, "--check"], {
+        env: { ...env, PATH: `${shimDir}:${env.PATH}` },
+        encoding: "utf8",
+      });
+      ok(
+        "a removal that fails keeps the run's own result and exit code, and says so",
+        shimmed.status === EXIT.CLEAN &&
+          /mirror matches/.test(shimmed.stderr) &&
+          /NOTE - could not remove/.test(shimmed.stderr),
+      );
+      leftovers(); // the clone it could not remove: expected here, cleared for the next case
+    }
     // The catch: canon at the pin has no such blessed directory, so plan() throws.
     const pinFile = join(cli, "etc", "canon-pin.json");
     const doc = JSON.parse(readFileSync(pinFile, "utf8"));
