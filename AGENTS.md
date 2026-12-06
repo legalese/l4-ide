@@ -78,6 +78,10 @@ export JL4_LIBRARY_PATH="$PWD/jl4-core/libraries"
 cabal test jl4-test --test-options='--match "pattern"'
 ```
 
+Set `JL4_LIBRARY_PATH` to this checkout's `jl4-core/libraries` when you run the golden suites by hand, as CI and `etc/verify-branch.sh` do.
+The golden harness sets it to the bundled core libraries when you have not (`jl4/tests/Main.hs`, the `lookupEnv "JL4_LIBRARY_PATH"` block near the top of `main`), so the golden suites always run with it set.
+With it set, the import resolver skips its detailed candidate accounting, which depends on the machine, so no golden captures it (`jl4-lsp/src/LSP/L4/Rules.hs`, the comment above `unless res.hasExplicitPath`).
+
 Use this pin with the compiler built from the same checkout. Under `jl4/examples/`, use `ok/` for files that `l4 check` passes, `not-ok/tc/` and `not-ok/nlg/` for failures at the named stage, `legal/` for legal fixtures and `lsp/` for editor fixtures. Keep exploratory work in `experiments/`. The goldened globs are `ok/**`, `legal/**`, `canon/**`, `not-ok/tc/**`, `not-ok/nlg/**`, `not-ok/import/*-refused.l4`, `not-ok/import/unresolved-*.l4`, `lsp/semantic-tokens/**` and `lsp/hover/**` under `jl4/examples/`, plus `jl4-core/libraries/*.l4`. A `.l4` file elsewhere under `jl4/examples/`, including `docassemble/` and `openfisca/`, is in none of them and needs no `tests/` goldens. When you add or change a glob in the harness, make the same change to the corpus checker in that commit. The two `lsp/` globs are the exception, because they use their own mechanism. [Harness](jl4/tests/Main.hs) · [Corpus checker](etc/check-corpus-goldens.mjs)
 
 A change confined to `.l4` files or goldens under `jl4/examples/`, other than `openfisca/`, does not start CI’s Haskell job. Run `jl4-test` yourself: a stale golden passes that pull request and fails a later one. `etc/check-corpus-goldens.mjs` runs on every pull request, but it only checks that the goldens exist.
@@ -99,6 +103,11 @@ Exact printing preserves concrete tokens and is guarded by identity tests and `*
 #### 3.2.1 Evaluation differential for printer changes
 
 When changing `L4.Print`, compare evaluation results for each original module and its unfiltered printed version. Snapshot the built `l4` outside `dist-newstyle` so relinking cannot invalidate both runs. With `JL4_EVALDIFF=1`, run the `jl4-test` binary filtered to `prettyLayout round-trip`, setting `jl4_datadir`, `jl4_core_datadir` and `JL4_LIBRARY_PATH` to this worktree’s directories. It writes `*.evaldiff.l4` beside each source for importer-relative resolution. Run both through the snapshot with the same `JL4_FIXED_NOW`. Check both runs produced their expected output before comparing `Result:` blocks. Some inputs deliberately exit nonzero. Remove generated `*.evaldiff.l4` files before and after the probe so they cannot enter the corpus globs.
+
+`etc/verify-branch.sh` does not run this differential.
+When `L4/Print.hs` is in the committed diff against `--base`, its summary says the differential is owed by hand, because the round-trip property alone will not catch a re-association bug.
+The check looks only for `L4/Print.hs`: a change to `L4/Print/Layout.hs` or `L4/Print/Columnar.hs` raises no note.
+A passing gate therefore does not cover the differential.
 
 #### 3.2.2 Mixfix names
 
