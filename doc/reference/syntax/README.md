@@ -7,7 +7,7 @@ For how to write rules that read well, see [Writing in the L4 style](../../conce
 
 L4 is layout-sensitive: indentation, not braces or semicolons, shows what belongs to what.
 The lines of a block are indented further than the line that opens it, and the items of a block (fields, inputs, branches) start in the same column.
-Spaces only: a tab outside a string or a comment is an error, `parse/tab-character` ([A tab character](../errors/README.md#a-tab-character)).
+Spaces only: a tab outside a string, a comment or an annotation is an error, `parse/tab-character` ([A tab character](../errors/README.md#a-tab-character)).
 
 **Example:** [layout-example.l4](layout-example.l4)
 

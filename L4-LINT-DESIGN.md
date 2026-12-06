@@ -508,13 +508,15 @@ resolved AST (never surface whitespace):
 ### 4.8 Tabs
 
 The lexer refuses a tab outside a string, a comment and an annotation (`parse/tab-character`), so a
-tab-indented file does not lex. A tab inside one of those tokens is still accepted, and megaparsec
-expands it to width-8 tab stops in the columns of what follows it on the line. A space-only kernel
-cannot reproduce the caret columns of a line that holds one. **Ruling: state a tab policy explicitly** — on the
-_touched_ path, expand tabs to spaces and re-run the verifier; for _untouched_ (byte-copied)
-groups, either replicate the tab-stop math when modeling caret alignment or exclude tab-containing
-groups from caret analysis. Tabs are code points that are not column-units; "code points" in §4.1
-means "code points **with tab expansion**."
+tab-indented file does not lex. A tab inside one of those tokens is still accepted, and the lexer
+counts it as one column, like any other narrow character: its position state has a tab width of one.
+So the kernel needs no tab-stop arithmetic to reproduce a caret column, and a space-only kernel
+reproduces it by counting the tab as one column. An editor draws that tab wider, so a line that
+holds one, with code after it, can look misaligned on screen. **Ruling: state a tab policy
+explicitly** — on the _touched_ path, replace tabs with spaces and re-run the verifier; for
+_untouched_ (byte-copied) groups, count a tab as one column when modeling caret alignment, or
+exclude tab-containing groups from caret analysis. §4.1, §5 and the summary of rulings say "tab
+expansion" and "tab stops": the lexer's tab stop is now one column, and they read that way.
 
 ---
 
