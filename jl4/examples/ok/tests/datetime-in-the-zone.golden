@@ -1,0 +1,57 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+datetime-in-the-zone.l4:46:1-83:
+  assertion satisfied
+datetime-in-the-zone.l4:47:1-82:
+  assertion satisfied
+datetime-in-the-zone.l4:48:1-98:
+  assertion satisfied
+datetime-in-the-zone.l4:50:1-48:
+  assertion satisfied
+datetime-in-the-zone.l4:51:1-84:
+  assertion satisfied
+datetime-in-the-zone.l4:52:1-83:
+  assertion satisfied
+datetime-in-the-zone.l4:53:1-82:
+  assertion satisfied
+datetime-in-the-zone.l4:54:1-83:
+  assertion satisfied
+datetime-in-the-zone.l4:55:1-87:
+  assertion satisfied
+datetime-in-the-zone.l4:58:1-65:
+  assertion satisfied
+datetime-in-the-zone.l4:59:1-70:
+  assertion satisfied
+datetime-in-the-zone.l4:60:1-62:
+  assertion satisfied
+datetime-in-the-zone.l4:61:1-66:
+  assertion satisfied
+datetime-in-the-zone.l4:62:1-67:
+  assertion satisfied
+datetime-in-the-zone.l4:63:1-62:
+  assertion satisfied
+datetime-in-the-zone.l4:64:1-61:
+  assertion satisfied
+datetime-in-the-zone.l4:65:1-72:
+  assertion satisfied
+datetime-in-the-zone.l4:69:1-98:
+  assertion satisfied
+datetime-in-the-zone.l4:70:1-95:
+  assertion satisfied
+datetime-in-the-zone.l4:73:1-85:
+  assertion satisfied
+datetime-in-the-zone.l4:74:1-94:
+  assertion satisfied
+datetime-in-the-zone.l4:75:1-62:
+  DATETIME_IN_TZ does not give the local time in America/Chicago after 2037: the time zone data this program carries cannot be relied on then for a zone that still changes its clocks. The program cannot work out local time in this zone after 2037 however the zone is given.
+datetime-in-the-zone.l4:76:1-60:
+  DATETIME_IN_TZ does not give the local time in Europe/London after 2037: the time zone data this program carries cannot be relied on then for a zone that still changes its clocks. The program cannot work out local time in this zone after 2037 however the zone is given.
+datetime-in-the-zone.l4:79:1-52:
+  Unknown timezone: 'Nowhere/Land'. Use an IANA timezone name like "Asia/Singapore" or "America/New_York".
+datetime-in-the-zone.l4:80:1-56:
+  Unknown timezone: 'america/new_york'. Use an IANA timezone name like "Asia/Singapore" or "America/New_York".
+datetime-in-the-zone.l4:81:1-55:
+  Unknown timezone: '../../etc/hosts'. Use an IANA timezone name like "Asia/Singapore" or "America/New_York".
+datetime-in-the-zone.l4:82:1-87:
+  Unknown timezone: 'Nowhere/Land'. Use an IANA timezone name like "Asia/Singapore" or "America/New_York".

@@ -6297,18 +6297,24 @@ spec = describe "integration" do
           call baseUrl mgr "day of" (given extra "d" (str d)) >>= (`shouldCarry` Refuses (notRead "d" d))
           call baseUrl mgr "dated day" (given extra "e" (dated d)) >>= (`shouldCarry` Refuses (notRead "e" d))
       -- A DATETIME with no zone, or with the name of a zone after a space, is
-      -- read by the direct path, as main reads it; JSONDECODE, which
-      -- the wrapper path reads a field with, refuses it, as it did on unstable,
-      -- until card Z1b (option B, 2026-12-04) is built: the interim the card
-      -- sets for the sync of main into unstable.
-      it "reads a DATETIME with no zone, or a zone's name after a space, on the direct path only, until card Z1b" \(baseUrl, mgr) -> do
+      -- read on both paths since card Z1b (option B, 2026-12-04): the direct
+      -- path read it, as main reads it, and JSONDECODE, which the wrapper path
+      -- reads a field with, refused it on unstable until card Z1b was built. This
+      -- module declares no TIMEZONE, so a time with no zone is UTC on both.
+      -- A zone's name in brackets with no offset is the local time in that zone
+      -- (D5, decided by Claude 2026-12-05, pending Meng's review): 23:00 in
+      -- Singapore is 15:00 UTC. The direct path and its check before routing
+      -- read it too, where they refused it before.
+      it "reads a DATETIME with no zone, a zone's name after a space, or a name in brackets with no offset, on both paths" \(baseUrl, mgr) -> do
         let held w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30", "w" Aeson..= str w]
-            forms = ["2026-01-31 10:30", "2026-01-31T10:30:00", "2026-01-31 18:30:00 Asia/Singapore"]
-        forM_ forms \w ->
-          call baseUrl mgr "held when" (given [] "h" (held w)) >>= (`shouldCarry` Answers (str "2026-01-31T10:30:00Z"))
-        forM_ forms \w ->
-          call baseUrl mgr "held when" (given wrapped "h" (held w))
-            >>= (`shouldCarry` Refuses ("Could not parse datetime string '" <> w <> "'"))
+            forms =
+              [ ("2026-01-31 10:30", "2026-01-31T10:30:00Z")
+              , ("2026-01-31T10:30:00", "2026-01-31T10:30:00Z")
+              , ("2026-01-31 18:30:00 Asia/Singapore", "2026-01-31T10:30:00Z")
+              , ("2026-07-01T23:00:00[Asia/Singapore]", "2026-07-01T15:00:00Z")
+              ]
+        forM_ paths \extra -> forM_ forms \(w, answer) ->
+          call baseUrl mgr "held when" (given extra "h" (held w)) >>= (`shouldCarry` Answers (str answer))
       -- The direct path reads a DATETIME followed by a space and a zone's name
       -- that has no "/", EST, CET or Singapore, as the local time there, as
       -- main and unstable both read it; the sync had refused them (decided by
@@ -6376,9 +6382,11 @@ spec = describe "integration" do
             reasons =
               [ ("2026-01-31 10:30:00 CST", "the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset")
               , ("2026-01-31T10:30:00CST", "the time zone abbreviation 'CST' is not read")
-              , ("2026-01-31T10:30:00[Asia/Singapore]", "a zone name needs the offset before it")
+              , ("2026-03-08T02:30:00[America/New_York]", "that local time does not exist in America/New_York")
+              , ("2026-11-01T01:30:00[America/Chicago]", "that local time occurs twice in America/Chicago, at -05:00 and -06:00")
               , ("2026-01-31T10:30:00+09:00[Asia/Singapore]", "the offset +09:00 is not the offset of Asia/Singapore at that time, which is +08:00")
               , ("2026-03-08 02:30:00 America/New_York", "that local time does not exist in America/New_York")
+              , ("2026-01-31T23:59:60", "the second 60 is not read as a local time, which has no leap second")
               ]
         forM_ paths \extra -> do
           forM_ reasons \(w, why) -> do

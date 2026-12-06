@@ -1,0 +1,71 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+datetime-read-zone-chicago.l4:60:1-92:
+  assertion satisfied
+datetime-read-zone-chicago.l4:61:1-94:
+  assertion satisfied
+datetime-read-zone-chicago.l4:62:1-92:
+  assertion satisfied
+datetime-read-zone-chicago.l4:63:1-94:
+  assertion satisfied
+datetime-read-zone-chicago.l4:65:1-93:
+  assertion satisfied
+datetime-read-zone-chicago.l4:66:1-95:
+  assertion satisfied
+datetime-read-zone-chicago.l4:69:1-93:
+  assertion satisfied
+datetime-read-zone-chicago.l4:70:1-95:
+  assertion satisfied
+datetime-read-zone-chicago.l4:71:1-91:
+  assertion satisfied
+datetime-read-zone-chicago.l4:72:1-93:
+  assertion satisfied
+datetime-read-zone-chicago.l4:73:1-94:
+  assertion satisfied
+datetime-read-zone-chicago.l4:74:1-96:
+  assertion satisfied
+datetime-read-zone-chicago.l4:75:1-92:
+  assertion satisfied
+datetime-read-zone-chicago.l4:76:1-94:
+  assertion satisfied
+datetime-read-zone-chicago.l4:79:1-45:
+  assertion satisfied
+datetime-read-zone-chicago.l4:80:1-37:
+  Could not parse datetime string '2026-03-08T02:00:00': that local time does not exist in America/Chicago, the time zone of the document: the clocks go forward over it. Write a local time the zone has, or write the time with an offset or Z.
+datetime-read-zone-chicago.l4:81:1-45:
+  assertion satisfied
+datetime-read-zone-chicago.l4:82:1-37:
+  Could not parse datetime string '2026-03-08T02:30:00': that local time does not exist in America/Chicago, the time zone of the document: the clocks go forward over it. Write a local time the zone has, or write the time with an offset or Z.
+datetime-read-zone-chicago.l4:83:1-45:
+  assertion satisfied
+datetime-read-zone-chicago.l4:84:1-37:
+  Could not parse datetime string '2026-11-01T01:00:00': that local time occurs twice in America/Chicago, the time zone of the document, at -05:00 and -06:00, because the clocks go back over it, so a time with no zone does not fix an instant. Write the time with the offset meant, -05:00 or -06:00, or with Z.
+datetime-read-zone-chicago.l4:85:1-45:
+  assertion satisfied
+datetime-read-zone-chicago.l4:86:1-37:
+  Could not parse datetime string '2026-11-01T01:30:00': that local time occurs twice in America/Chicago, the time zone of the document, at -05:00 and -06:00, because the clocks go back over it, so a time with no zone does not fix an instant. Write the time with the offset meant, -05:00 or -06:00, or with Z.
+datetime-read-zone-chicago.l4:87:1-45:
+  assertion satisfied
+datetime-read-zone-chicago.l4:88:1-37:
+  Could not parse datetime string '2026-11-01T01:59:59': that local time occurs twice in America/Chicago, the time zone of the document, at -05:00 and -06:00, because the clocks go back over it, so a time with no zone does not fix an instant. Write the time with the offset meant, -05:00 or -06:00, or with Z.
+datetime-read-zone-chicago.l4:90:1-97:
+  assertion satisfied
+datetime-read-zone-chicago.l4:91:1-99:
+  assertion satisfied
+datetime-read-zone-chicago.l4:92:1-45:
+  assertion satisfied
+datetime-read-zone-chicago.l4:93:1-37:
+  Could not parse datetime string '2037-12-31T18:00:00': the time zone data this program carries cannot be relied on after 2037 for America/Chicago, the time zone of the document, so a time with no zone then is not read in it. Write the time with its offset, or with Z. The program cannot work out local time in this zone after 2037 however the zone is given.
+datetime-read-zone-chicago.l4:94:1-45:
+  assertion satisfied
+datetime-read-zone-chicago.l4:95:1-37:
+  Could not parse datetime string '2040-07-01T23:00:00': the time zone data this program carries cannot be relied on after 2037 for America/Chicago, the time zone of the document, so a time with no zone then is not read in it. Write the time with its offset, or with Z. The program cannot work out local time in this zone after 2037 however the zone is given.
+datetime-read-zone-chicago.l4:98:1-108:
+  assertion satisfied
+datetime-read-zone-chicago.l4:99:1-110:
+  assertion satisfied
+datetime-read-zone-chicago.l4:101:1-94:
+  assertion satisfied
+datetime-read-zone-chicago.l4:102:1-96:
+  assertion satisfied

@@ -1,0 +1,165 @@
+-- The zone of a DATETIME read from text, in a document whose TIMEZONE is Asia/Singapore.
+-- TODATETIME and JSONDECODE (and so l4 batch, and the wrapper path of jl4-service)
+-- read the same text and give the same DATETIME: the instant the text names, and
+-- the zone the text names by name, otherwise the document's. A date and a time with no
+-- zone and no offset is a clock reading in the document's zone.
+-- Card Z1b (option B, accepted by Meng 2026-12-04); where the card leaves a choice,
+-- decided by Claude 2026-12-05, pending Meng's review: D1 the forms are the union of
+-- what TODATETIME and jl4-service's direct path read before; D2 a clock reading the
+-- document's zone skips or has twice, or has after 2037, is refused; D5 a name in
+-- brackets with no offset is a local time in that zone.
+IMPORT prelude
+
+TIMEZONE IS "Asia/Singapore"
+
+GIVEN s IS A STRING
+GIVETH A MAYBE DATETIME
+`read` s MEANS TODATETIME s
+
+-- JSONDECODE reads the JSON text of a string, so the text is first written as one
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING DATETIME
+`decode` s MEANS JSONDECODE (JSONENCODE s)
+
+GIVEN d IS A NUMBER
+      m IS A NUMBER
+      y IS A NUMBER
+      h IS A NUMBER
+      mi IS A NUMBER
+      sec IS A NUMBER
+GIVETH A DATETIME
+`UTC at` d m y h mi sec MEANS
+  DATETIME_FROM_DTZ (DATE_FROM_DMY d m y) (TIME_FROM_HMS h mi sec) "Etc/UTC"
+
+-- TODATETIME gave this instant, this zone and this local hour
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+      hour IS A NUMBER
+GIVETH A BOOLEAN
+`read matches` s instant zone hour MEANS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN d EQUALS instant AND DATETIME_TZ d EQUALS zone AND TIME_HOUR (DATETIME_TIME d) EQUALS hour
+  WHEN NOTHING THEN FALSE
+
+-- JSONDECODE gave the same
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+      hour IS A NUMBER
+GIVETH A BOOLEAN
+`decode matches` s instant zone hour MEANS
+  CONSIDER `decode` s
+  WHEN RIGHT d THEN d EQUALS instant AND DATETIME_TZ d EQUALS zone AND TIME_HOUR (DATETIME_TIME d) EQUALS hour
+  WHEN LEFT e THEN FALSE
+
+GIVEN s IS A STRING
+GIVETH A BOOLEAN
+`read refuses` s MEANS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN FALSE
+  WHEN NOTHING THEN TRUE
+
+-- An instant with no zone name: Z, an offset, UTC or GMT after the time, or a space and UTC. The instant is the one the text names; the zone is the document's, so the same 10:30 UTC is hour 18 here.
+#ASSERT `read matches` "2026-01-31T10:30:00Z" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `decode matches` "2026-01-31T10:30:00Z" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `read matches` "2026-01-31T10:30:00+08:00" (`UTC at` 31 1 2026 2 30 0) "Asia/Singapore" 10
+#ASSERT `decode matches` "2026-01-31T10:30:00+08:00" (`UTC at` 31 1 2026 2 30 0) "Asia/Singapore" 10
+#ASSERT `read matches` "2026-01-31 10:30:00+0800" (`UTC at` 31 1 2026 2 30 0) "Asia/Singapore" 10
+#ASSERT `decode matches` "2026-01-31 10:30:00+0800" (`UTC at` 31 1 2026 2 30 0) "Asia/Singapore" 10
+#ASSERT `read matches` "2026-01-31T10:30:00-0500" (`UTC at` 31 1 2026 15 30 0) "Asia/Singapore" 23
+#ASSERT `decode matches` "2026-01-31T10:30:00-0500" (`UTC at` 31 1 2026 15 30 0) "Asia/Singapore" 23
+#ASSERT `read matches` "2026-01-31T10:30:00UTC" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `decode matches` "2026-01-31T10:30:00UTC" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `read matches` "2026-01-31T10:30:00GMT" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `decode matches` "2026-01-31T10:30:00GMT" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+-- the text jl4-service answered with before card W1 still reads
+#ASSERT `read matches` "2026-01-31 10:30:00 UTC" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `decode matches` "2026-01-31 10:30:00 UTC" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `read matches` "2026-01-31 10:30:00.5 UTC" (`UTC at` 31 1 2026 10 30 0.5) "Asia/Singapore" 18
+#ASSERT `decode matches` "2026-01-31 10:30:00.5 UTC" (`UTC at` 31 1 2026 10 30 0.5) "Asia/Singapore" 18
+-- read since card Z1b: jl4-service's direct path read it, so no surface refuses what it read (D1)
+#ASSERT `read matches` "2026-01-31T10:30:00 UTC" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `decode matches` "2026-01-31T10:30:00 UTC" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+-- a time with no seconds (D1)
+#ASSERT `read matches` "2026-01-31 10:30Z" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+#ASSERT `decode matches` "2026-01-31 10:30Z" (`UTC at` 31 1 2026 10 30 0) "Asia/Singapore" 18
+
+-- An IANA name in brackets after an offset or Z: the instant is the text's, the zone is the name.
+#ASSERT `read matches` "2026-07-01T23:00:00+08:00[Asia/Singapore]" (`UTC at` 1 7 2026 15 0 0) "Asia/Singapore" 23
+#ASSERT `decode matches` "2026-07-01T23:00:00+08:00[Asia/Singapore]" (`UTC at` 1 7 2026 15 0 0) "Asia/Singapore" 23
+#ASSERT `read matches` "2026-07-01T04:00:00Z[America/Chicago]" (`UTC at` 1 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `decode matches` "2026-07-01T04:00:00Z[America/Chicago]" (`UTC at` 1 7 2026 4 0 0) "America/Chicago" 23
+
+-- A time with seconds, a space and an IANA name: that local time in that zone.
+#ASSERT `read matches` "2026-01-31 10:30:00 Asia/Tokyo" (`UTC at` 31 1 2026 1 30 0) "Asia/Tokyo" 10
+#ASSERT `decode matches` "2026-01-31 10:30:00 Asia/Tokyo" (`UTC at` 31 1 2026 1 30 0) "Asia/Tokyo" 10
+#ASSERT `read matches` "2026-07-01 23:00:00 America/Chicago" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `decode matches` "2026-07-01 23:00:00 America/Chicago" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
+-- a name with no slash that the list has is a zone; one it does not have (CST) is not
+#ASSERT `read matches` "2026-01-31 10:30:00 EST" (`UTC at` 31 1 2026 15 30 0) "EST" 10
+#ASSERT `decode matches` "2026-01-31 10:30:00 EST" (`UTC at` 31 1 2026 15 30 0) "EST" 10
+
+-- A date and a time with no zone and no offset: that clock time in the document's zone (here 10:30 in Singapore is 02:30 UTC).
+#ASSERT `read matches` "2026-01-31T10:30:00" (`UTC at` 31 1 2026 2 30 0) "Asia/Singapore" 10
+#ASSERT `decode matches` "2026-01-31T10:30:00" (`UTC at` 31 1 2026 2 30 0) "Asia/Singapore" 10
+-- no seconds
+#ASSERT `read matches` "2026-01-31 10:30" (`UTC at` 31 1 2026 2 30 0) "Asia/Singapore" 10
+#ASSERT `decode matches` "2026-01-31 10:30" (`UTC at` 31 1 2026 2 30 0) "Asia/Singapore" 10
+#ASSERT `read matches` "2026-01-31T10:30:00.5" (`UTC at` 31 1 2026 2 30 0.5) "Asia/Singapore" 10
+#ASSERT `decode matches` "2026-01-31T10:30:00.5" (`UTC at` 31 1 2026 2 30 0.5) "Asia/Singapore" 10
+-- Singapore does not change its clocks, so a time after 2037 is read
+#ASSERT `read matches` "2040-07-01T23:00:00" (`UTC at` 1 7 2040 15 0 0) "Asia/Singapore" 23
+#ASSERT `decode matches` "2040-07-01T23:00:00" (`UTC at` 1 7 2040 15 0 0) "Asia/Singapore" 23
+
+-- A name in brackets with no offset (D5): the local time in that zone.
+#ASSERT `read matches` "2026-07-01T23:00:00[Asia/Singapore]" (`UTC at` 1 7 2026 15 0 0) "Asia/Singapore" 23
+#ASSERT `decode matches` "2026-07-01T23:00:00[Asia/Singapore]" (`UTC at` 1 7 2026 15 0 0) "Asia/Singapore" 23
+#ASSERT `read matches` "2026-07-01 23:00:00[!Asia/Singapore]" (`UTC at` 1 7 2026 15 0 0) "Asia/Singapore" 23
+#ASSERT `decode matches` "2026-07-01 23:00:00[!Asia/Singapore]" (`UTC at` 1 7 2026 15 0 0) "Asia/Singapore" 23
+#ASSERT `read matches` "2026-07-01T23:00:00[America/Chicago]" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `decode matches` "2026-07-01T23:00:00[America/Chicago]" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `read matches` "2040-07-01T23:00:00[Asia/Singapore]" (`UTC at` 1 7 2040 15 0 0) "Asia/Singapore" 23
+#ASSERT `decode matches` "2040-07-01T23:00:00[Asia/Singapore]" (`UTC at` 1 7 2040 15 0 0) "Asia/Singapore" 23
+
+-- Refused: a local time its zone skips, has twice, or has after 2037 in a zone that still changes its clocks, with the name in brackets or after a space
+#ASSERT `read refuses` "2026-03-08T02:30:00[America/Chicago]"
+#EVAL `decode` "2026-03-08T02:30:00[America/Chicago]"
+#ASSERT `read refuses` "2026-11-01T01:30:00[America/Chicago]"
+#EVAL `decode` "2026-11-01T01:30:00[America/Chicago]"
+#ASSERT `read refuses` "2040-07-01T23:00:00[America/Chicago]"
+#EVAL `decode` "2040-07-01T23:00:00[America/Chicago]"
+#ASSERT `read refuses` "2026-03-08 02:30:00 America/Chicago"
+#EVAL `decode` "2026-03-08 02:30:00 America/Chicago"
+#ASSERT `read refuses` "2026-11-01 01:30:00 America/Chicago"
+#EVAL `decode` "2026-11-01 01:30:00 America/Chicago"
+#ASSERT `read refuses` "2040-07-01 23:00:00 America/Chicago"
+#EVAL `decode` "2040-07-01 23:00:00 America/Chicago"
+
+-- Refused: a name the database does not list, an abbreviation, a name after a time with no seconds, a space before the bracket
+#ASSERT `read refuses` "2026-07-01T23:00:00[Nowhere/Land]"
+#EVAL `decode` "2026-07-01T23:00:00[Nowhere/Land]"
+#ASSERT `read refuses` "2026-01-31T10:30:00CST"
+#EVAL `decode` "2026-01-31T10:30:00CST"
+#ASSERT `read refuses` "2026-01-31 10:30:00 CST"
+#EVAL `decode` "2026-01-31 10:30:00 CST"
+#ASSERT `read refuses` "2026-01-31 10:30 Asia/Tokyo"
+#EVAL `decode` "2026-01-31 10:30 Asia/Tokyo"
+#ASSERT `read refuses` "2026-07-01T23:00:00 [Asia/Singapore]"
+#EVAL `decode` "2026-07-01T23:00:00 [Asia/Singapore]"
+
+-- Refused: the second 60 as a local time, with no zone, with a name after a space, or in brackets
+-- (a local time has no leap second, and the library would roll it into the next minute)
+#ASSERT `read refuses` "2026-01-31T23:59:60"
+#EVAL `decode` "2026-01-31T23:59:60"
+#ASSERT `read refuses` "2026-01-31 23:59:60 Asia/Tokyo"
+#EVAL `decode` "2026-01-31 23:59:60 Asia/Tokyo"
+#ASSERT `read refuses` "2026-07-01T23:59:60[Asia/Singapore]"
+#EVAL `decode` "2026-07-01T23:59:60[Asia/Singapore]"
+#ASSERT `read refuses` "2026-01-31T10:30:60"
+#EVAL `decode` "2026-01-31T10:30:60"
+#ASSERT `read refuses` "2026-01-31 10:30:60 Asia/Tokyo"
+#EVAL `decode` "2026-01-31 10:30:60 Asia/Tokyo"
+#ASSERT `read refuses` "2026-01-31T10:30:60[Asia/Singapore]"
+#EVAL `decode` "2026-01-31T10:30:60[Asia/Singapore]"
+#ASSERT `read matches` "2026-01-31T23:59:59" (`UTC at` 31 1 2026 15 59 59) "Asia/Singapore" 23

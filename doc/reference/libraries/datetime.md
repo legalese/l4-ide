@@ -39,22 +39,72 @@ The number forms take the day before the month, as in `Datetime 15 6 2024 10 30 
 
 ## The text a DATETIME is read from
 
-`Datetime` text, `TODATETIME` and `JSONDECODE` of a DATETIME all read the same text: a date, then `T` or a space, then the time, then the zone.
-The zone is one of these:
+`Datetime` text, `TODATETIME` and `JSONDECODE` of a DATETIME all read the same text, and so does `l4 batch`: a date, then `T` or a space, then the time, then the zone, which may be left out.
+The text fixes the instant, and the DATETIME gets a zone: the one the text names by name, and otherwise the document's `TIMEZONE IS` zone, or `Etc/UTC` when the document has none (the spelling `NOW` has always used).
+[A request to a deployed function](#a-request-to-a-deployed-function), below, says where such a request reads a DATETIME differently for now.
+
+| The text ends in                                                                                  | The instant                            | The zone of the DATETIME       |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------ |
+| `Z`, an offset (`+08:00`), `UTC` or `GMT` straight after the time, or a space and `UTC`           | the one the text names                 | the document's, else `Etc/UTC` |
+| an offset or `Z`, then a zone name in brackets, as in `2026-07-01T23:00:00+08:00[Asia/Singapore]` | the one the text names                 | that name                      |
+| a time with seconds, a space and a zone name, as in `2026-01-31 10:30:00 Asia/Tokyo`              | that local time in that zone           | that name                      |
+| nothing, as in `2026-01-31T10:30:00`                                                              | that clock time in the document's zone | the document's, else `Etc/UTC` |
+| a zone name in brackets and no offset, as in `2026-07-01T23:00:00[Asia/Singapore]`                | that local time in that zone           | that name                      |
+
+This is the rule of card Z1b (accepted by Meng, 2026-12-04, option B).
+The forms it leaves to the builder are labelled below "decided by Claude 2026-12-05, pending Meng's review".
+Where an earlier reader refused a form that another reader read, the form is read now, so no way of writing a DATETIME that was read before is refused, except a second 60 as a local time, which no local clock has (with no zone, or with a zone's name after a space, which the direct path read) (decided by Claude 2026-12-05, pending Meng's review).
+
+### Z, an offset, UTC and GMT
 
 - `Z`, as in `"2026-01-31T10:30:00Z"`.
 - An offset from UTC, `+0800` or `+08:00`, or `-0500`.
 - The word `UTC` or `GMT` straight after the time, as in `"2026-01-31T10:30:00UTC"`.
 - A space and then `UTC`, as in `"2026-01-31 10:30:00 UTC"`, the text `jl4-service` answered a DATETIME with until it wrote RFC 3339 (`"2026-01-31T10:30:00Z"`), with a fraction of a second after the seconds when there is one (`"2026-01-31 10:30:00.5 UTC"`).
-  It is read as the same instant as `"2026-01-31T10:30:00Z"`.
-  It is read only when a space, and not a `T`, stands between the date and the time: `"2026-01-31T10:30:00 UTC"` is refused, as is a space before `GMT` or before an offset.
+  It is read as the same instant as `"2026-01-31T10:30:00Z"`, with a `T` or a space before the time.
+- The seconds may be left out before `Z`, `UTC` or a space and `UTC`, as in `"2026-01-31 10:30Z"`.
+
+The instant is the one the text names, and the zone is the document's.
+So in a document with `TIMEZONE IS "Asia/Singapore"`, `"2026-01-31T10:30:00Z"` is 10:30 UTC, and `the hour of` gives 18; `"2026-01-31T10:30:00+08:00"` is 02:30 UTC, and `the hour of` gives 10.
+In a document with no `TIMEZONE IS` line the zone is `Etc/UTC`, and they give 10 and 2.
 
 Any other letters after the time are refused.
 `"2026-01-31T10:30:00CST"` gives NOTHING from `Datetime`, and `JSONDECODE` of a DATETIME is refused with a message that says to write Z or an offset such as `+08:00`.
 A time zone abbreviation does not fix an instant: `CST` is US Central Standard Time to one reader and China Standard Time to another.
 An offset does fix the instant, but it is not a rule about local time.
 "11pm local" is a different offset in summer than in winter wherever daylight saving applies, and Arizona keeps one offset all year.
-A rule about local time needs an IANA zone name such as `"America/Phoenix"`, which the document's `TIMEZONE IS` line and the last input of `Datetime` both take, and which the text can carry itself, as the next section shows.
+A rule about local time needs an IANA zone name such as `"America/Phoenix"`, which the document's `TIMEZONE IS` line and the last input of `Datetime` both take, which the text can carry itself, as the next sections show, and which `In the zone` reads a place's clock by (see "Reading another place's clock" below).
+
+### A time with no zone
+
+A date and a time with nothing after them, such as `"2026-01-31T10:30:00"` or `"2026-01-31 10:30"`, is a clock reading in the document's zone.
+In a document with `TIMEZONE IS "Asia/Singapore"` it is 10:30 in Singapore, which is 02:30 UTC, and `the hour of` gives 10.
+In a document with no `TIMEZONE IS` line it is 10:30 UTC.
+The seconds may be left out, and may have a fraction (`"2026-01-31T10:30:00.5"`).
+
+Such a reading is refused, with NOTHING from `Datetime` and `TODATETIME` and a message from `JSONDECODE`, when the zone does not give it one instant (decided by Claude 2026-12-05, pending Meng's review):
+
+- when the zone skips it: in `America/Chicago`, `"2026-03-08T02:30:00"` does not exist, because the clocks go from 02:00 to 03:00;
+- when the zone has it twice: `"2026-11-01T01:30:00"` is 01:30 before the clocks go back and again after, so the text fixes no instant.
+  Write the offset meant, `"2026-11-01T01:30:00-05:00"` or `"2026-11-01T01:30:00-06:00"`, or `Z`;
+- when it is from 2038-01-01Z on and the zone still changes its clocks (see below);
+- when the second is 60: a local time has no leap second, and the program would roll `"2026-01-31T23:59:60"` into the next minute, a wrong time.
+  This holds for a time with a zone's name after a space or in brackets as well (decided by Claude 2026-12-05, pending Meng's review).
+
+A refusal is never a wrong time.
+Text with a zone's name after it is refused for the same reasons.
+
+If the document's zone is a name the program's time zone list does not have, such as `TIMEZONE IS "Nowhere/Land"`, a time with no zone is refused, and the message names the document's zone (decided by Claude 2026-12-05, pending Meng's review).
+It is not read as UTC: that would give an hour the document's author never meant, with no error.
+Text that names its own instant, or its own zone, is read as it always was.
+
+### A time and a zone name after a space
+
+A time with seconds, a space and the name of a zone the time zone database lists is that local time in that zone: `"2026-01-31 10:30:00 Asia/Tokyo"` is 10:30 in Tokyo, which is 01:30 UTC, and the DATETIME's zone is `Asia/Tokyo`.
+The date and the time may be separated by `T` or by a space.
+A name with no `/` in it is read when the database lists it, `EST`, `CET` and `Singapore` among them; one it does not list, such as `CST`, is refused (decided by Claude 2026-12-05, pending Meng's review).
+A time with no seconds and a name, `"2026-01-31 10:30 Asia/Tokyo"`, is refused.
+The name is looked up in the database compiled into the program, so a path such as `../../etc/hosts` is just an unknown name.
 
 ### A zone name in brackets
 
@@ -64,12 +114,15 @@ This is RFC 9557, the extension of RFC 3339 made for this purpose.
 - The offset before the bracket fixes the instant, as always.
 - The name becomes the zone of the DATETIME, so `Timezone of` gives `"America/Chicago"`, and `Time of` and `the hour of` give local time by that zone's rules.
   `"2026-07-01T23:00:00-05:00[America/Chicago]"` and `"2026-01-01T23:00:00-06:00[America/Chicago]"` are both 23:00 local, one in summer and one in winter.
-  Without the name, `"2026-07-01T23:00:00-05:00"` is the instant 04:00 UTC on 2 July, and its zone is the document's `TIMEZONE IS` zone, or UTC when the document has none, so `the hour of` gives 4 in a document with no `TIMEZONE IS` line.
+  Without the name, `"2026-07-01T23:00:00-05:00"` is the instant 04:00 UTC on 2 July, and its zone is the document's `TIMEZONE IS` zone, or `Etc/UTC` when the document has none, so `the hour of` gives 4 in a document with no `TIMEZONE IS` line.
 - A `Z` before the name fixes the instant and leaves the zone to the name: `"2026-07-01T04:00:00Z[America/Chicago]"` is 23:00 local.
   `UTC` or `GMT` straight before the bracket is read as `Z`.
 - On the night the clocks go back, a local time such as 01:30 occurs twice, and the offset says which one is meant: `-05:00` is the first, `-06:00` the second.
 - On the night the clocks go forward, a local time such as 02:30 does not occur, and no offset makes it so: `"2026-03-08T02:30:00-06:00[America/Chicago]"` and `"2026-03-08T02:30:00-05:00[America/Chicago]"` are both refused, with a message that says the local time does not exist.
 - A `!` straight after the opening bracket, `[!America/Chicago]`, is read as the name without it.
+- With no offset before the name, as in `"2026-07-01T23:00:00[Asia/Singapore]"`, the text is that local time in that zone, as a name after a space is, and the DATETIME's zone is that name (decided by Claude 2026-12-05, pending Meng's review).
+  It is refused where the local time occurs twice, where it does not exist, and from 2038-01-01Z on in a zone that still changes its clocks, because then it fixes no instant: `"2026-11-01T01:30:00[America/Chicago]"` and `"2026-03-08T02:30:00[America/Chicago]"` are refused, and the message says which.
+  Until card Z1b this form was refused for every zone.
 
 These are refused, with NOTHING from `Datetime` and `TODATETIME` and a message from `JSONDECODE`:
 
@@ -77,17 +130,18 @@ These are refused, with NOTHING from `Datetime` and `TODATETIME` and a message f
   The message says which of three things is true of the local time the text writes: the zone has one offset then, and the message gives it; the clocks go back over it, so it occurs twice, and the message gives both offsets; or the clocks go forward over it, so it does not exist.
   A zone can have had an offset with seconds in it, as Singapore did before 1901 (`+06:55:25`), which the text cannot write, so such a time is refused, and the message says to write it without the name.
 - A name the time zone database does not list, or lists spelt another way: `[Nowhere/Land]`, `[asia/singapore]`, `[]`. A name is looked up in the database only, so a path such as `[../../etc/hosts]` is just an unknown name.
-- A name with no offset, as in `"2026-07-01T23:00:00[Asia/Singapore]"`. On the night the clocks go back such a time occurs twice, and on the night they go forward not at all, so the text does not fix an instant.
 - An offset inside the brackets, such as `[+08:00]`, a space before the bracket, and anything after the first bracket, such as RFC 9557's `[u-ca=gregory]` tag.
 - A time from 2038-01-01Z on (the test is on the UTC instant, whatever local date the text writes), for a zone that still changes its clocks, such as `"2038-07-01T23:00:00-05:00[America/Chicago]"`: see the next paragraph.
 
 The time zone data in the program cannot be relied on after 2037.
-For 593 of its 597 zones it lists no clock change after 2037, and keeps the offset the zone has at the end of 2037 for every later time.
-The other four (`Africa/Casablanca`, `Africa/El_Aaiun`, `Asia/Gaza` and `Asia/Hebron`) list some later changes, which cannot be relied on either.
+For 596 of its 598 zones it keeps the offset the zone has at the end of 2037 for every day to 2100 (measured on 2026-12-06 with tzdata 0.2.20260911.0, whose numbers move with the database).
+The other two (`Asia/Gaza` and `Asia/Hebron`) list some later changes, which cannot be relied on either.
+Of the 598, 193 change their clocks during 2037; those are the zones that still change their clocks, and the ones the rule below refuses after 2037.
 For a zone that still changes its clocks, such as `America/Chicago`, `Europe/London` or `Australia/Sydney`, the offset of the end of 2037 is the wrong offset for part of every year.
-So local time after 2037 is wrong in such a zone wherever the zone comes from: a name in the text, the document's `TIMEZONE IS` line, or the zone given to `DATETIME_FROM_DTZ`.
+So local time after 2037 is wrong in such a zone wherever the zone comes from: a name in the text, the document's `TIMEZONE IS` line, the zone given to `DATETIME_FROM_DTZ` or the zone given to `DATETIME_IN_TZ`.
 In a document with `TIMEZONE IS "America/Chicago"`, `"2040-07-01T23:00:00-05:00"` is read as 22:00 local, and `DATETIME_FROM_DTZ` for 23:00 on 1 July 2040 in `America/Chicago` comes out as `-0600`.
 A name in the text can do one thing about it, and does: from 2038-01-01Z it refuses the name of such a zone, so that the reader does not check the offset you wrote against the wrong data, accept a wrong offset, or tell you to write one.
+A time with no zone, read in the document's zone, is refused in the same way when the document's zone is one of them, and so is `DATETIME_IN_TZ`.
 The message says what to write: the time with its offset and no name, or with `Z`.
 That gives the right instant, and it does not make local time after 2037 right in any zone the program applies, however the zone is given.
 A zone that does not change its clocks, such as `Asia/Singapore`, `Asia/Tokyo` or `Etc/UTC`, is read after 2037 as before, and its offset is still checked.
@@ -99,13 +153,48 @@ A rule that needs the zone has to take it from the DATETIME while it is still in
 `Datetime` text `tz` keeps the clock reading the text has in its own zone, the zone it names or else the document's, and puts that reading in `tz`.
 `Datetime "2026-07-01T23:00:00-05:00[America/Chicago]" "Asia/Tokyo"` is 23:00 in Tokyo, and `Datetime "2026-07-02T04:00:00Z" "Asia/Tokyo"` in a document with no `TIMEZONE IS` line is 04:00 in Tokyo.
 
-A request to a deployed function does not always read a DATETIME in its body by the rule on this page.
-A request that holds `{}` anywhere or `null` inside a record or list, and a function whose module did not precompile, convert a DATETIME input with `TODATETIME`, so they read everything on this page, a bracketed zone name included.
-Any other request reads it with a reader of the service's own, which reads everything on this page and more.
-It reads a date and a time followed by nothing, `Z` or `UTC`, with or without seconds, as UTC, so a time with no zone at all, which this page refuses, is read as UTC.
-It reads a time with seconds followed by a space and the name of a zone, such as `"2026-07-01 23:00:00 America/Chicago"`, a bare local time that this page refuses, as that local time in that zone.
-Every request's inputs are checked with that reader before the request goes either way, so text it does not read is refused on both.
-Everything above this paragraph is the rule of `Datetime`, `TODATETIME` and `JSONDECODE`.
+### A request to a deployed function
+
+A request to a deployed function reads a DATETIME in its body by this rule when it goes the wrapper's way: a request that holds `{}` anywhere or `null` inside a record or list, and a function whose module did not precompile, convert a DATETIME input with `TODATETIME`, so they read everything on this page.
+Any other request goes the direct way, with a reader of the service's own, which reads the same forms.
+It does not yet give the document's zone to what the text leaves to the document: the zone of a DATETIME read from `Z`, an offset or `UTC` there is `UTC`, and a time with no zone is read as UTC.
+So in a document with `TIMEZONE IS "Asia/Singapore"`, `"2026-01-31 10:30"` is 10:30 UTC on the direct way and 02:30 UTC everywhere else on this page.
+The service is to be changed to read the document's zone, as the rest of this page does (proposed, not landed).
+Every request's inputs are checked with the service's reader before the request goes either way, so text it does not read is refused on both.
+
+## Reading another place's clock
+
+A DATETIME is one instant with one zone, and the functions that read it give the clock of that zone.
+A rule about "23:00 local" at a place that is not the document's zone needs the clock of the place, and `In the zone` gives it.
+The name and the shape of `In the zone` and of `DATETIME_IN_TZ` are decided by Claude 2026-12-05, pending Meng's review.
+
+| Function               | Gives    | What it does                                                     |
+| ---------------------- | -------- | ---------------------------------------------------------------- |
+| `In the zone` dt tz    | DATETIME | The same instant, with the clock of the IANA time zone `tz`      |
+| `DATETIME_IN_TZ` dt tz | DATETIME | The same, as a built-in (see [built-ins](../builtins/README.md)) |
+
+Take a law that bars alcohol sales from 23:00 until midnight local time in every US state (the rule below tests the hour 23 and nothing after midnight; a rule that bars until morning adds a test for the small hours).
+A sale is one instant, and 23:00 is a different instant in New York and in Phoenix, so the rule reads each sale on the clock of the place it happened in:
+
+```l4
+GIVEN sale  IS A DATETIME
+      place IS A STRING
+GIVETH A BOOLEAN
+`the sale is barred` sale place MEANS
+  `the hour of` (`In the zone` sale place) AT LEAST 23
+```
+
+Arizona is why the zone has to be the place's and not an offset: Phoenix keeps Mountain Standard Time all year, so its clock matches Denver's in winter and Los Angeles's in summer.
+03:30 UTC on 2 July 2026 is 23:30 in New York (barred), 22:30 in Chicago, 21:30 in Denver and 20:30 in Phoenix.
+06:30 UTC on 2 July is 23:30 in Phoenix (barred), the same as in Los Angeles, and 00:30 in Denver (not barred by this rule: it is after midnight).
+The zone is a text input, so a request can carry it: it is looked up in the database compiled into the program, which opens no file, and a name the database does not list, such as `Nowhere/Land`, `america/new_york` or `../../etc/hosts`, is refused with a message that names it.
+
+`In the zone` keeps the instant and changes the clock.
+`Datetime` text `tz` does the other thing: it keeps the clock reading and changes the instant.
+`Datetime "2026-07-02T03:30:00Z" "America/Chicago"` in a document with `TIMEZONE IS "Asia/Singapore"` reads the text as 11:30 in Singapore and puts 11:30 in Chicago, which is 16:30 UTC, thirteen hours after the instant the text names.
+Use `Datetime` text `tz` to say "the same wall-clock time, in another place", and `In the zone` to say "the same moment, as that place reads it".
+
+An instant from 2038-01-01Z on in a zone that still changes its clocks is refused, as a name in the text is: the program's time zone data cannot give its clock then (decided by Claude 2026-12-05, pending Meng's review).
 
 ## Reading a DATETIME
 

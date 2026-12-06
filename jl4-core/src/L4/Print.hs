@@ -2024,6 +2024,7 @@ instance LayoutPrinter BinOp where
     BinOpWhenLast -> "WHEN LAST"
     BinOpWhenNext -> "WHEN NEXT"
     BinOpValueAt -> "VALUE AT"
+    BinOpDatetimeInTz -> "DATETIME_IN_TZ"
 
 -- | A breach names every obligation that failed (R-T3, spec §6.1; per-entry
 -- detail and no dedup RULED 2026-09-15). ONE failure prints exactly as it

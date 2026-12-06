@@ -84,6 +84,7 @@ The [daydate](../libraries/daydate.md) library builds on these with `Date`, week
 | Function            | Inputs             | Gives    | What it does                                                  |
 | ------------------- | ------------------ | -------- | ------------------------------------------------------------- |
 | `DATETIME_FROM_DTZ` | DATE, TIME, STRING | DATETIME | A DATETIME from a date, a time and an IANA time zone name     |
+| `DATETIME_IN_TZ`    | DATETIME, STRING   | DATETIME | The same instant, on the clock of an IANA time zone name      |
 | `DATETIME_DATE`     | DATETIME           | DATE     | The local date                                                |
 | `DATETIME_TIME`     | DATETIME           | TIME     | The local time of day                                         |
 | `DATETIME_TZ`       | DATETIME           | STRING   | The IANA time zone name                                       |

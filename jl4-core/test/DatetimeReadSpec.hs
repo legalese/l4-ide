@@ -1,0 +1,117 @@
+{-# LANGUAGE OverloadedStrings #-}
+-- | The one reader of a DATETIME from text (card Z1b, option B, accepted by
+-- Meng 2026-12-04): the instant the text names and the zone the DATETIME
+-- carries, in a document that declares a time zone and in one that does not.
+-- The forms the card leaves to the builder are decided by Claude 2026-12-05,
+-- pending Meng's review; the corpus files @datetime-read-zone-*.l4@ read the
+-- same rows through @TODATETIME@ and @JSONDECODE@.
+module DatetimeReadSpec (spec) where
+
+import Data.Text (Text)
+import qualified Data.Text as Text
+import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
+import Test.Hspec
+
+import L4.EvaluateLazy.Machine (readDatetime)
+
+-- | The instant, in UTC.
+at :: Integer -> Int -> Int -> Int -> Int -> Int -> UTCTime
+at y m d h mi s = UTCTime (fromGregorian y m d) (secondsToDiffTime (fromIntegral (h * 3600 + mi * 60 + s)))
+
+-- | Whether the text is refused with a reason that contains the words.
+refusedWith :: Either Text a -> Text -> Bool
+refusedWith (Left reason) words' = words' `Text.isInfixOf` reason
+refusedWith (Right _) _ = False
+
+spec :: Spec
+spec = describe "readDatetime (card Z1b)" do
+  let singapore = readDatetime (Just "Asia/Singapore")
+      chicago = readDatetime (Just "America/Chicago")
+      none = readDatetime Nothing
+      unknown = readDatetime (Just "Nowhere/Land")
+
+  describe "an instant with no zone name takes the document's zone" do
+    it "Z, in Singapore" do
+      singapore "2026-01-31T10:30:00Z" `shouldBe` Right (at 2026 1 31 10 30 0, "Asia/Singapore")
+    it "an offset, in Singapore" do
+      singapore "2026-01-31T10:30:00+08:00" `shouldBe` Right (at 2026 1 31 2 30 0, "Asia/Singapore")
+    it "UTC, GMT and a space and UTC" do
+      mapM_ (\ t -> singapore t `shouldBe` Right (at 2026 1 31 10 30 0, "Asia/Singapore"))
+        ["2026-01-31T10:30:00UTC", "2026-01-31T10:30:00GMT", "2026-01-31 10:30:00 UTC", "2026-01-31T10:30:00 UTC", "2026-01-31 10:30Z"]
+    it "in a document with no zone, Etc/UTC" do
+      none "2026-01-31T10:30:00Z" `shouldBe` Right (at 2026 1 31 10 30 0, "Etc/UTC")
+      none "2026-01-31T10:30:00+08:00" `shouldBe` Right (at 2026 1 31 2 30 0, "Etc/UTC")
+    it "even in a document whose zone the list does not have" do
+      unknown "2026-01-31T10:30:00Z" `shouldBe` Right (at 2026 1 31 10 30 0, "Nowhere/Land")
+
+  describe "a name keeps its zone, whatever the document's" do
+    it "after an offset or Z, in brackets" do
+      singapore "2026-07-01T04:00:00Z[America/Chicago]" `shouldBe` Right (at 2026 7 1 4 0 0, "America/Chicago")
+      none "2026-07-01T23:00:00+08:00[Asia/Singapore]" `shouldBe` Right (at 2026 7 1 15 0 0, "Asia/Singapore")
+    it "after a space, on a time with seconds" do
+      singapore "2026-01-31 10:30:00 Asia/Tokyo" `shouldBe` Right (at 2026 1 31 1 30 0, "Asia/Tokyo")
+      unknown "2026-01-31 10:30:00 Asia/Tokyo" `shouldBe` Right (at 2026 1 31 1 30 0, "Asia/Tokyo")
+    it "in brackets with no offset (D5)" do
+      singapore "2026-07-01T23:00:00[Asia/Singapore]" `shouldBe` Right (at 2026 7 1 15 0 0, "Asia/Singapore")
+      none "2026-07-01T23:00:00[America/Chicago]" `shouldBe` Right (at 2026 7 2 4 0 0, "America/Chicago")
+
+  describe "no zone and no offset is a clock reading in the document's zone" do
+    it "Singapore: 10:30 is 02:30 UTC" do
+      singapore "2026-01-31T10:30:00" `shouldBe` Right (at 2026 1 31 2 30 0, "Asia/Singapore")
+      singapore "2026-01-31 10:30" `shouldBe` Right (at 2026 1 31 2 30 0, "Asia/Singapore")
+    it "no zone: UTC, spelt Etc/UTC" do
+      none "2026-01-31T10:30:00" `shouldBe` Right (at 2026 1 31 10 30 0, "Etc/UTC")
+    it "Chicago, in summer and in winter" do
+      chicago "2026-07-01T23:00:00" `shouldBe` Right (at 2026 7 2 4 0 0, "America/Chicago")
+      chicago "2026-01-01T23:00:00" `shouldBe` Right (at 2026 1 2 5 0 0, "America/Chicago")
+    it "a time after 2037 in a zone that does not change its clocks" do
+      singapore "2040-07-01T23:00:00" `shouldBe` Right (at 2040 7 1 15 0 0, "Asia/Singapore")
+      none "2040-07-01T23:00:00" `shouldBe` Right (at 2040 7 1 23 0 0, "Etc/UTC")
+
+  describe "a refusal is never a wrong time (D2)" do
+    it "a local time the document's zone skips" do
+      chicago "2026-03-08T02:30:00" `shouldSatisfy` (`refusedWith` "does not exist in America/Chicago, the time zone of the document")
+    it "a local time the document's zone has twice, which names both offsets" do
+      chicago "2026-11-01T01:30:00" `shouldSatisfy` (`refusedWith` "occurs twice in America/Chicago, the time zone of the document, at -05:00 and -06:00")
+    it "the last second of 2037 is read; the first of 2038 is not" do
+      chicago "2037-12-31T17:59:59" `shouldBe` Right (at 2037 12 31 23 59 59, "America/Chicago")
+      chicago "2037-12-31T18:00:00" `shouldSatisfy` (`refusedWith` "cannot be relied on after 2037 for America/Chicago, the time zone of the document")
+    it "the same local times with the zone's name after them, and in brackets" do
+      none "2026-03-08 02:30:00 America/Chicago" `shouldSatisfy` (`refusedWith` "does not exist in America/Chicago")
+      none "2026-11-01 01:30:00 America/Chicago" `shouldSatisfy` (`refusedWith` "occurs twice in America/Chicago")
+      none "2026-03-08T02:30:00[America/Chicago]" `shouldSatisfy` (`refusedWith` "does not exist in America/Chicago")
+      none "2026-11-01T01:30:00[America/Chicago]" `shouldSatisfy` (`refusedWith` "occurs twice in America/Chicago")
+      none "2040-07-01T23:00:00[America/Chicago]" `shouldSatisfy` (`refusedWith` "cannot be relied on after 2037 for America/Chicago")
+    it "an instant is never skipped: Z and an offset are read in Chicago" do
+      chicago "2026-03-08T02:30:00Z" `shouldBe` Right (at 2026 3 8 2 30 0, "America/Chicago")
+      chicago "2040-07-01T23:00:00Z" `shouldBe` Right (at 2040 7 1 23 0 0, "America/Chicago")
+
+  describe "the second 60 is not read as a local time" do
+    it "refuses it with no zone, after a space, and in brackets; the second 59 is read" do
+      singapore "2026-01-31T23:59:60" `shouldSatisfy` (`refusedWith` "the second 60 is not read as a local time")
+      singapore "2026-01-31 23:59:60 Asia/Tokyo" `shouldSatisfy` (`refusedWith` "the second 60 is not read as a local time")
+      singapore "2026-07-01T23:59:60[Asia/Singapore]" `shouldSatisfy` (`refusedWith` "the second 60 is not read as a local time")
+      none "2026-01-31T23:59:60" `shouldSatisfy` (`refusedWith` "the second 60 is not read as a local time")
+    it "refuses it at an ordinary minute too, in every spelling of a local time (the time library rolls it into the next minute)" do
+      mapM_ (\ t -> do
+          singapore t `shouldSatisfy` (`refusedWith` "the second 60 is not read as a local time")
+          none t `shouldSatisfy` (`refusedWith` "the second 60 is not read as a local time"))
+        [ "2026-01-31T10:30:60", "2026-01-31T10:30:60.5", "2026-01-31 10:30:60 Asia/Tokyo", "2026-01-31T10:30:60[Asia/Singapore]", "2026-01-31T10:30:60.5[Asia/Singapore]"
+        , "2026-01-31T23:59:60[America/Chicago]", "2026-12-31T23:59:60[Asia/Singapore]" ]
+      singapore "2026-01-31T23:59:59" `shouldBe` Right (at 2026 1 31 15 59 59, "Asia/Singapore")
+
+  describe "a document zone the list does not have (D6)" do
+    it "refuses a time with no zone, naming the zone, and does not read it as UTC" do
+      unknown "2026-01-31T10:30:00" `shouldSatisfy` (`refusedWith` "'Nowhere/Land', which is not an IANA time zone name this program knows")
+      unknown "2026-01-31 10:30" `shouldSatisfy` (`refusedWith` "Nowhere/Land")
+
+  describe "what is refused in every document" do
+    it "an abbreviation, a name after a time with no seconds, an unknown name" do
+      none "2026-01-31T10:30:00CST" `shouldSatisfy` (`refusedWith` "the time zone abbreviation 'CST' is not read")
+      none "2026-01-31 10:30:00 CST" `shouldSatisfy` (`refusedWith` "the time zone abbreviation 'CST' is not read")
+      none "2026-01-31 10:30 Asia/Tokyo" `shouldSatisfy` (`refusedWith` "Could not parse datetime string")
+      none "2026-07-01T23:00:00[Nowhere/Land]" `shouldSatisfy` (`refusedWith` "'Nowhere/Land' is not an IANA time zone name")
+    it "an offset that is not the zone's, a space before the bracket, an offset in the brackets" do
+      none "2026-07-01T23:00:00+09:00[Asia/Singapore]" `shouldSatisfy` (`refusedWith` "is not the offset of Asia/Singapore")
+      none "2026-07-01T23:00:00 [Asia/Singapore]" `shouldSatisfy` (`refusedWith` "Could not parse datetime string")
+      none "2026-07-01T23:00:00+08:00[+08:00]" `shouldSatisfy` (`refusedWith` "is not an IANA time zone name")

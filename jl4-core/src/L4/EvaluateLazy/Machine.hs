@@ -50,6 +50,7 @@ module L4.EvaluateLazy.Machine
 , parseDateText
 , parseTimeText
 , parseDatetimeText
+, readDatetime
 -- * STATE-AS-LEDGER substrate. Exposed for the test suite and the high-level
 -- driver in 'L4.EvaluateLazy'; not part of the stable public API.
 , tellEventRouted
@@ -92,8 +93,10 @@ module L4.EvaluateLazy.Machine
 , peekNF
 , renderPresumedPath
 -- * The string readers JSONDECODE reads a DATE and a TIME with, and those
--- jl4-service's direct path reads a DATE, a TIME and a DATETIME with, which
--- read forms JSONDECODE refuses.
+-- jl4-service's direct path reads a DATE, a TIME and a DATETIME with. The
+-- direct path's DATE and TIME readers read forms JSONDECODE refuses; its
+-- DATETIME reader is the one reader 'readDatetimeText', which JSONDECODE and
+-- TODATETIME read with, with a text that has no zone read as UTC.
 , jsonDateText
 , directDateText
 , jsonTimeText
@@ -6958,18 +6961,15 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
             _ -> userException $ UserError $
                   "Expected JSON string for TIME" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "DATETIME" -> do
-          -- DATETIME fields in JSON should be ISO-8601 strings with timezone
+          -- DATETIME fields in JSON should be ISO-8601 strings: the one reader
+          -- of a DATETIME from text ('readDatetimeText'). A zone the text names
+          -- is the DATETIME's zone; otherwise the document's is, and that read
+          -- is instrumented ('evalReadDatetime': the tz affects the result
+          -- value, T6)
           case jsonValue of
             Aeson.String s -> do
-              case jsonDatetimeRead s of
-                Right (utc, named) -> do
-                  -- A zone the text names is the DATETIME's zone. Otherwise the
-                  -- document's is, and that read is instrumented: the tz affects
-                  -- the result value (T6)
-                  tzName <- case named of
-                    Just (name, _) -> pure name
-                    Nothing        -> fromMaybe "Etc/UTC" <$> readTcDocumentTimezone
-                  pure $ ValDateTime utc tzName
+              evalReadDatetime s >>= \case
+                Right (utc, tzName) -> pure $ ValDateTime utc tzName
                 Left refusal -> userException $ UserError refusal
             _ -> userException $ UserError $
                   "Expected JSON string for DATETIME" <> atField at <> " but got: " <> jsonForMessage jsonValue
@@ -7811,14 +7811,12 @@ runBuiltin es op mTy = do
       continueBackward $ ValString tzName
     UnaryToDatetime -> do
       str <- expectString es
-      case parseDatetimeZoned str of
-        Right (utc, named) -> do
-          -- A zone the text names is the DATETIME's zone. Otherwise the
-          -- document timezone is the default for the stored tz name
-          -- (instrumented read: the tz affects the result value, T6)
-          tzName <- case named of
-            Just name -> pure name
-            Nothing   -> fromMaybe "Etc/UTC" <$> readTcDocumentTimezone
+      -- The one reader of a DATETIME from text ('readDatetimeText'). A zone
+      -- the text names is the DATETIME's zone. Otherwise the document timezone
+      -- is, and a text with no zone and no offset is a clock reading in it
+      -- (instrumented read: the tz affects the result value, T6)
+      evalReadDatetime str >>= \case
+        Right (utc, tzName) -> do
           dtRef <- allocateValue (ValDateTime utc tzName)
           continueBackward $ ValConstructor TypeCheck.justRef [dtRef]
         Left _ ->
@@ -8040,6 +8038,23 @@ runBinOp BinOpCharAt     (ValString text) (ValNumber idx) =
 runBinOp BinOpWhenLast startVal predicateVal = startWhenLast startVal predicateVal
 runBinOp BinOpWhenNext startVal predicateVal = startWhenNext startVal predicateVal
 runBinOp BinOpValueAt dateVal attrVal = startValueAt dateVal attrVal
+-- DATETIME_IN_TZ: DATETIME → STRING → DATETIME. The same instant on another
+-- zone's clock. The zone is looked up in the list compiled into the binary
+-- ('knownTZ'), which opens no file, because the name may be input text, and
+-- not with 'tryLoadTZPure', which DATETIME_FROM_DTZ uses and which opens a file
+-- named after the zone. After 2037 a zone that still changes its clocks is
+-- refused, as a name in brackets in the text of a DATETIME is
+-- ('readDatetimeText'; decided by Claude 2026-12-05, pending Meng's review).
+runBinOp BinOpDatetimeInTz (ValDateTime utc _) (ValString tzName) =
+  case knownTZ tzName of
+    Nothing ->
+      userException $ UserError $ "Unknown timezone: '" <> tzName <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
+    Just tz
+      | floor (utcTimeToPOSIXSeconds utc) >= endOf2037 && zoneDataEndsEarly tz ->
+          userException $ UserError $
+            "DATETIME_IN_TZ does not give the local time in " <> tzName <> " after 2037: the time zone data this program carries cannot be relied on then for a zone that still changes its clocks."
+              <> " The program cannot work out local time in this zone after 2037 however the zone is given."
+      | otherwise -> continueBackward $ ValDateTime utc tzName
 runBinOp op          v1 v2
   | isJust (unknownTerm v1) || isJust (unknownTerm v2)           = binOpOnUnknown op v1 v2
 runBinOp _           _                _                          = internalException (RuntimeTypeError "running bin op with invalid operation / value combination")
@@ -9539,6 +9554,8 @@ builtinBinOps =
       , (BinOpWhenLast,   [TypeCheck.whenLastUnique])
       , (BinOpWhenNext,   [TypeCheck.whenNextUnique])
       , (BinOpValueAt,    [TypeCheck.valueAtUnique])
+      -- DATETIME_IN_TZ
+      , (BinOpDatetimeInTz, [TypeCheck.datetimeInTzUnique])
       ]
   , unique <- uniques
   ]
@@ -10125,62 +10142,302 @@ parseTimeText raw =
        , Just tod <- [TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt (Text.unpack trimmed)]
        ]
 
--- | Parse an ISO-8601 datetime string to UTCTime. The time ends in @Z@, in a
--- numeric offset (@+0800@ or @+08:00@), or in the word @UTC@ or @GMT@, which
--- stand for the offset 0. No other zone name is read: @CST@ is US Central to
--- one reader and China Standard Time to another, so the text does not fix an
--- instant. 'datetimeRefusal' says so when a text is refused.
+-- | What a DATETIME written as text says, before the document's time zone is
+-- read: the result of 'readDatetimeText', the one reader of a DATETIME from
+-- text. @TODATETIME@, @JSONDECODE@ (so @l4 batch@ and the wrapper path of
+-- jl4-service) and the text of @Datetime@ read a DATETIME with it, and
+-- 'directDatetimeRead', which jl4-service's direct path and its check before
+-- routing read one with, is built on it.
 --
--- After an offset or @Z@ the text may carry an IANA zone name in square
--- brackets, @2026-07-01T23:00:00-05:00[America/Chicago]@ (RFC 9557). The
--- offset still fixes the instant; 'parseDatetimeZoned' also returns the name.
-parseDatetimeText :: Text -> Maybe UTCTime
-parseDatetimeText = either (const Nothing) (Just . fst) . parseDatetimeZoned
+-- The text is one of
+--
+-- * an instant with no zone name: @Z@, an offset (@+0800@, @+08:00@), the word
+--   @UTC@ or @GMT@ straight after the time, or a space and @UTC@
+--   ('DatetimeInstant'). The DATETIME's zone is the document's;
+-- * an instant or a local time and the IANA name of a zone: an offset or @Z@
+--   and then the name in brackets, or the name in brackets after a time with
+--   no offset, or a time with seconds, a space and a name the list in the
+--   binary has ('DatetimeNamed'). The DATETIME's zone is that name;
+-- * a date and a time with no zone and no offset ('DatetimeClock'): a clock
+--   reading, in the document's zone.
+--
+-- Card Z1b (option B, accepted 2026-12-04) rules the zone, and what follows
+-- fills in what the card leaves to the builder (decided by Claude 2026-12-05,
+-- pending Meng's review):
+--
+-- * D1: the forms read are the union of what TODATETIME read on unstable and
+--   what jl4-service's direct path read, so that no surface refuses a form it
+--   read before; only the zone, and the instant of a text with no zone,
+--   change. D2 refuses some times written in those forms that a surface read
+--   before: a second 60 as a local time, which the direct path read (as UTC
+--   with no zone, and as that local time after a zone's name and a space).
+-- * D2: a clock reading in the document's zone that the zone skips or has
+--   twice, or that falls after 2037 in a zone that still changes its clocks,
+--   is refused, as the same text with that zone's name after it is. So is a
+--   second 60 as a local time, which no local clock has. A refusal is never a
+--   wrong time.
+-- * D3: a document with no TIMEZONE has the zone @Etc/UTC@, which is how
+--   @NOW@ and TODATETIME have always spelt it.
+-- * D5: a zone's name in brackets with no offset before it is the local time
+--   in that zone, refused only where that local time occurs twice, does not
+--   exist, or falls after 2037 in a zone that still changes its clocks.
+-- * D6: a clock reading with no zone, in a document whose zone the list in the
+--   binary ('knownTZ') does not have, is refused, naming the zone, and is never
+--   read as UTC.
+data DatetimeText
+  = DatetimeInstant UTCTime
+  | DatetimeNamed UTCTime Text
+  | DatetimeClock LocalTime
+  deriving stock (Eq, Show)
 
--- | 'parseDatetimeText', and the IANA zone the text named, when it named one,
--- or the reason it was refused. A name is taken only when
+-- | The instant a text names, in a document that declares no time zone:
+-- @TODATETIME@'s answer there ('readDatetime'), without its zone. Where the
+-- document's zone is not at hand this answers whether a text is one that
+-- @TODATETIME@ reads, since what the document's zone can still refuse (a
+-- clock reading it skips or has twice) is a text the document, not the form,
+-- fails.
+parseDatetimeText :: Text -> Maybe UTCTime
+parseDatetimeText = either (const Nothing) (Just . fst) . readDatetime Nothing
+
+-- | A DATETIME read from text, in a document whose time zone is the first
+-- argument (@Nothing@ when it declares none, which is spelt @Etc/UTC@, as
+-- @NOW@ spells it): the instant, the name of the zone the DATETIME carries,
+-- or the reason the text is refused.
 --
--- * the time zone database lists it, spelt as the database spells it ('knownTZ',
---   which opens no file, because the name is input text);
+-- The zone of the DATETIME is the one the text names by name, and otherwise
+-- the document's. The instant is the one the text names, and for a date and a
+-- time with no zone and no offset it is that clock reading in the document's
+-- zone (D6, decided by Claude 2026-12-05, pending Meng's review): a document
+-- whose zone the list in the binary ('knownTZ') does not have has no clock to
+-- read it by, so that text is refused, naming the zone, and is never read as
+-- UTC.
+readDatetime :: Maybe Text -> Text -> Either Text (UTCTime, Text)
+readDatetime documentZone raw = readDatetimeText raw >>= \case
+  DatetimeInstant utc -> Right (utc, fromMaybe "Etc/UTC" documentZone)
+  DatetimeNamed utc name -> Right (utc, name)
+  DatetimeClock clock -> clockInDocumentZone raw documentZone clock
+
+-- | 'readDatetime' for the evaluator. The document's zone is read, through the
+-- instrumented reader (T6), only when the text leaves something to it: the
+-- zone of an instant, or the zone and the instant of a clock reading.
+evalReadDatetime :: Text -> Machine (Either Text (UTCTime, Text))
+evalReadDatetime raw = case readDatetimeText raw of
+  Left refusal -> pure (Left refusal)
+  Right (DatetimeNamed utc name) -> pure (Right (utc, name))
+  Right (DatetimeInstant utc) -> do
+    documentZone <- readTcDocumentTimezone
+    pure (Right (utc, fromMaybe "Etc/UTC" documentZone))
+  Right (DatetimeClock clock) -> do
+    documentZone <- readTcDocumentTimezone
+    pure (clockInDocumentZone raw documentZone clock)
+
+-- | The text of a DATETIME, read as far as the text alone takes it: an ISO-8601
+-- date and time, then
+--
+-- * @Z@, an offset, or the word @UTC@ or @GMT@, which stand for the offset 0,
+--   straight after the time; or a space and @UTC@. No other letters are read:
+--   @CST@ is US Central to one reader and China Standard Time to another, so
+--   the text does not fix an instant. 'datetimeRefusal' says so when a text is
+--   refused;
+-- * nothing: a clock reading, in the document's zone;
+-- * a space and an IANA zone name, after a time with seconds: that local time
+--   in that zone, the name being looked up in the list compiled into the
+--   binary ('knownTZ'), which opens no file, because the name is input text;
+-- * after an offset or @Z@, an IANA zone name in square brackets,
+--   @2026-07-01T23:00:00-05:00[America/Chicago]@ (RFC 9557). The offset still
+--   fixes the instant; the name is the DATETIME's zone;
+-- * after a time with no offset, a name in square brackets,
+--   @2026-07-01T23:00:00[Asia/Singapore]@: that local time in that zone (D5).
+--
+-- A name in brackets after an offset is taken only when
+--
+-- * the time zone database lists it, spelt as the database spells it;
 -- * an offset before it is that zone's offset at that instant, to the second,
 --   or the offset is @Z@, which says the UTC time and leaves the zone to the
 --   name;
 -- * the zone's data reaches the instant: see 'zoneDataEndsEarly'.
 --
--- A name with no offset before it is refused: on the day the clocks go back a
--- local time occurs twice, and on the day they go forward not at all, so the
--- text would not fix an instant. A second bracket, such as RFC 9557's
--- @[u-ca=gregory]@ tag, and a space before the bracket are refused as well.
-parseDatetimeZoned :: Text -> Either Text (UTCTime, Maybe Text)
-parseDatetimeZoned raw = case splitZoneName (Text.strip raw) of
+-- A local time (a time with a name and no offset) is taken only where it
+-- occurs once, where the zone's data reaches it ('clockInZone'). A second
+-- bracket, such as RFC 9557's @[u-ca=gregory]@ tag, and a space before the
+-- bracket are refused.
+readDatetimeText :: Text -> Either Text DatetimeText
+readDatetimeText raw = case splitZoneName (Text.strip raw) of
   Nothing -> case parseDatetimeInstant raw of
-    Just (utc, _) -> Right (utc, Nothing)
-    Nothing       -> Left (datetimeRefusal raw)
+    Just (utc, _) -> Right (DatetimeInstant utc)
+    Nothing -> fromMaybe (Left (datetimeRefusal raw)) (unbracketedClock raw)
   Just (core, bracket)
     | Just (_, c) <- Text.unsnoc core, Char.isSpace c -> Left bracketFormat
     | otherwise -> case parseDatetimeInstant core of
-        Nothing
-          | isJust (parseDatetimeInstant (core <> "Z")) ->
-              Left $ refused "a zone name needs the offset before it, as in 2026-07-01T23:00:00+08:00[Asia/Singapore]: on the day the clocks change a local time occurs twice, or not at all, so the name alone does not fix an instant."
-          | otherwise -> Left bracketFormat
-        Just (utc, written) ->
-          let name = fromMaybe bracket (Text.stripPrefix "!" bracket)
-              seconds = floor (utcTimeToPOSIXSeconds utc) :: Int64
-          in case knownTZ name of
-               Nothing ->
-                 Left $ refused $ "'" <> name <> "' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it."
-               Just tz
-                 | seconds >= endOf2037, zoneDataEndsEarly tz ->
-                     Left $ refused $ "the time zone data this program carries cannot be relied on after 2037 for " <> name
-                       <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
-                       <> " The program cannot work out local time in this zone after 2037 however the zone is given."
-                 | Just given <- written
-                 , given * 60 /= TZ.diffForPOSIX tz seconds ->
-                     Left $ refused $ offsetRefusal tz name utc (given * 60) (writtenOffset core)
-                 | otherwise -> Right (utc, Just name)
+        Just (utc, written) -> instantNamed core (bracketName bracket) utc written
+        Nothing -> case parseDatetimeInstant (core <> "Z") of
+          -- no offset before the name: the text reads as a local time. The time
+          -- library rolls a second 60 into the next minute before 'clockInZone'
+          -- sees it, so the text's own seconds field is read here
+          Just (clockAsUtc, _)
+            | secondIs60 core -> Left (leapSecondRefusal raw)
+            | otherwise -> clockNamed (bracketName bracket) (Time.utcToLocalTime Time.utc clockAsUtc)
+          Nothing -> Left bracketFormat
   where
     refused why = "Could not parse datetime string '" <> raw <> "': " <> why
     bracketFormat = "Could not parse datetime string '" <> raw <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00, then optionally an IANA zone name in brackets such as [Asia/Singapore]"
+    -- RFC 9557's critical flag, @[!Asia/Singapore]@, is read as the name
+    bracketName b = fromMaybe b (Text.stripPrefix "!" b)
+    notAZone name = refused $ "'" <> name <> "' is not an IANA time zone name. Write a name such as Asia/Singapore or America/Chicago in the brackets, spelt as the time zone database spells it."
+    instantNamed core name utc written =
+      let seconds = floor (utcTimeToPOSIXSeconds utc) :: Int64
+      in case knownTZ name of
+           Nothing -> Left (notAZone name)
+           Just tz
+             | seconds >= endOf2037, zoneDataEndsEarly tz -> Left (refused (after2037Named name))
+             | Just given <- written
+             , given * 60 /= TZ.diffForPOSIX tz seconds ->
+                 Left $ refused $ offsetRefusal tz name utc (given * 60) (writtenOffset core)
+             | otherwise -> Right (DatetimeNamed utc name)
+    clockNamed name clock = case knownTZ name of
+      Nothing -> Left (notAZone name)
+      Just tz -> (\utc -> DatetimeNamed utc name) <$> clockInZone raw ZoneInText name tz clock
+
+-- | The forms that have no offset before them, which 'readDatetimeText' reads
+-- after those it reads with the time library: a date and a time (a month, a
+-- day, an hour and a minute of one or two digits, seconds optional, with a
+-- fraction of a second), with a @T@ or a space between them, followed by
+--
+-- * nothing: a clock reading in the document's zone ('DatetimeClock');
+-- * @Z@, @UTC@ or a space and @UTC@: the clock reading as UTC, at the
+--   document's zone ('DatetimeInstant');
+-- * when the time has seconds, a space and the name of a zone the binary's
+--   list has: that local time in that zone ('DatetimeNamed').
+--
+-- These are what jl4-service's direct path read with parsers of its own before
+-- it read inputs as JSONDECODE does (see 'jsonDateText'), and TODATETIME read
+-- none of them (D1, decided by Claude 2026-12-05, pending Meng's review).
+-- Where the first reading of such a text is refused, that refusal is the
+-- reason given: @Nothing@ is for a text that is none of these forms.
+--
+-- A name with no @/@ in it is read when the list has it, @EST@, @CET@ and
+-- @Singapore@ among them; one the list does not have, such as @CST@, is not
+-- (decided by Claude 2026-12-05, pending Meng's review; review of the sync of
+-- main, which found those three refused on the direct path, where both main
+-- and unstable read them). A name the list has fixes the zone whose rules give
+-- the offset.
+unbracketedClock :: Text -> Maybe (Either Text DatetimeText)
+unbracketedClock s = do
+  day <- strictYmd (Text.take 10 s)
+  (sep, afterDate) <- Text.uncons (Text.drop 10 s)
+  if sep == 'T' || sep == ' ' then Just () else Nothing
+  (tod, hasSeconds, zone) <- looseClock afterDate
+  let clock = LocalTime day tod
+  case zone of
+    "" | todSec tod >= 60 -> Just (Left (leapSecondRefusal s))
+       | otherwise -> Just (Right (DatetimeClock clock))
+    _ | zone `elem` ["Z", " UTC", "UTC"] -> Just (Right (DatetimeInstant (Time.UTCTime day (timeOfDayToTime tod))))
+    _ | Just (' ', name) <- Text.uncons zone
+      , hasSeconds
+      , Just tz <- knownTZ name ->
+          Just ((\utc -> DatetimeNamed utc name) <$> clockInZone s ZoneInText name tz clock)
+    _ -> Nothing
+
+-- | The refusal of a clock reading whose second is 60. A leap second is a second
+-- of UTC, not of a zone's clock: the library rolls 23:59:60 over into the next
+-- minute, a wrong time, so a local time with it is refused, whatever the zone
+-- (decided by Claude 2026-12-05, pending Meng's review; a time with Z, an
+-- offset or UTC is an instant and is read as it always was). It is refused by
+-- 'readDatetimeText' itself, so jl4-service's check before routing refuses it,
+-- naming the input, where it does not need the document's zone to say so.
+leapSecondRefusal :: Text -> Text
+leapSecondRefusal raw =
+  "Could not parse datetime string '" <> raw <> "': the second 60 is not read as a local time, which has no leap second. Write a second from 00 to 59."
+
+-- | Whether the seconds field of a time the time library has parsed, as the
+-- text writes it, is 60: the library reads it as the next minute's 00, so the
+-- value it hands back cannot say.
+secondIs60 :: Text -> Bool
+secondIs60 t = case Text.splitOn ":" (Text.strip t) of
+  [_, _, secs] -> Text.take 2 secs == "60"
+  _ -> False
+
+-- | A year of four digits, and a month and a day of two, separated by hyphens,
+-- that make a date.
+strictYmd :: Text -> Maybe Time.Day
+strictYmd t = case Text.splitOn "-" t of
+  [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
+  _ -> Nothing
+
+-- | A clock reading read in the zone of the document, with the document's
+-- zone, which is spelt @Etc/UTC@ when it declares none. A zone the list in the
+-- binary does not have gives no clock to read the text by, so the text is
+-- refused, naming the zone, whatever it is (D6, decided by Claude 2026-12-05,
+-- pending Meng's review).
+clockInDocumentZone :: Text -> Maybe Text -> LocalTime -> Either Text (UTCTime, Text)
+clockInDocumentZone raw documentZone clock = case knownTZ name of
+  Nothing ->
+    Left $ "Could not parse datetime string '" <> raw <> "': it has no zone and no offset, so it is read in the time zone of the document, '"
+      <> name <> "', which is not an IANA time zone name this program knows. Write Z or an offset after the time, or give the document a zone"
+      <> " the time zone database lists, such as TIMEZONE IS \"Asia/Singapore\"."
+  Just tz -> (\utc -> (utc, name)) <$> clockInZone raw ZoneOfDocument name tz clock
+  where
+    name = fromMaybe "Etc/UTC" documentZone
+
+-- | Where the zone that a clock reading is read in came from, which changes
+-- the advice a refusal gives.
+data ClockZone
+  = ZoneInText      -- ^ the text names it
+  | ZoneOfDocument  -- ^ the text names none, and the document's is used
+
+-- | A clock reading in a zone, as an instant, when the reading fixes one: it
+-- must occur once (on the day the clocks go back a local time occurs twice,
+-- and on the day they go forward not at all, so the text would not fix an
+-- instant), and the zone's data must reach it ('zoneDataEndsEarly').
+--
+-- The refusal is of the reading the text writes. @TZ.localTimeToUTCTZ@ gives
+-- no sign: in tz 0.1.3.6 it takes the later of the two instants of a time the
+-- zone has twice, and reads a time the zone skips at the offset in force
+-- before the skip (decided by Claude 2026-12-04, pending Meng's review, when
+-- the two readers were joined).
+clockInZone :: Text -> ClockZone -> Text -> TZ.TZ -> LocalTime -> Either Text UTCTime
+clockInZone raw source name tz clock
+  -- see 'leapSecondRefusal'
+  | todSec (localTimeOfDay clock) >= 60 = Left (leapSecondRefusal raw)
+  | otherwise = case TZ.localTimeToUTCFull tz clock of
+    TZ.LTUNone _ _ ->
+      Left $ refused $ case source of
+        ZoneInText -> "that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has."
+        ZoneOfDocument -> "that local time does not exist in " <> name <> ", the time zone of the document: the clocks go forward over it. Write a local time the zone has, or write the time with an offset or Z."
+    TZ.LTUAmbiguous u1 u2 _ _ ->
+      Left $ refused $ case source of
+        ZoneInText ->
+          "that local time occurs twice in " <> name <> ", at " <> offsetText (offsetAt u1) <> " and " <> offsetText (offsetAt u2)
+            <> ", because the clocks go back over it, so the name alone does not fix an instant."
+            <> " Write the offset meant before the name, in brackets, as in 2026-07-01T23:00:00+08:00[Asia/Singapore]."
+        ZoneOfDocument ->
+          "that local time occurs twice in " <> name <> ", the time zone of the document, at " <> offsetText (offsetAt u1) <> " and " <> offsetText (offsetAt u2)
+            <> ", because the clocks go back over it, so a time with no zone does not fix an instant."
+            <> " Write the time with the offset meant, " <> offsetText (offsetAt u1) <> " or " <> offsetText (offsetAt u2) <> ", or with Z."
+    TZ.LTUUnique utc _
+      | floor (utcTimeToPOSIXSeconds utc) >= endOf2037 && zoneDataEndsEarly tz ->
+          Left $ refused $ case source of
+            ZoneInText -> after2037Named name
+            ZoneOfDocument -> after2037Document name
+      | otherwise -> Right utc
+  where
+    refused why = "Could not parse datetime string '" <> raw <> "': " <> why
+    offsetAt u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
+
+-- | The refusal of a time after 2037 in a zone that still changes its clocks
+-- (see 'zoneDataEndsEarly'), when the text names the zone.
+after2037Named :: Text -> Text
+after2037Named name =
+  "the time zone data this program carries cannot be relied on after 2037 for " <> name
+    <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
+    <> " The program cannot work out local time in this zone after 2037 however the zone is given."
+
+-- | The same, when the zone is the document's.
+after2037Document :: Text -> Text
+after2037Document name =
+  "the time zone data this program carries cannot be relied on after 2037 for " <> name
+    <> ", the time zone of the document, so a time with no zone then is not read in it. Write the time with its offset, or with Z."
+    <> " The program cannot work out local time in this zone after 2037 however the zone is given."
 
 -- | Why the offset a text wrote (@written@ as it wrote it, @given@ seconds) is
 -- not the zone's at the instant @utc@. The diagnosis is of the local time the
@@ -10244,12 +10501,15 @@ endOf2037 = 2145916800
 -- 2040 in Chicago comes out as @-06:00@. A zone with no change in 2037
 -- (Singapore, Tokyo, UTC) is right after 2037 as it is before.
 --
--- Measured over all 597 zones of the library's list, every day from 2038-01-01
--- to 2100-01-01: 201 zones change during 2037; of the rest, none changes after
--- it; and 593 of the 597 keep the end-2037 offset on every one of those days.
--- The four that do not (Africa/Casablanca, Africa/El_Aaiun, Asia/Gaza,
--- Asia/Hebron) list some later changes, which cannot be relied on either, and
--- all four change during 2037, so this answers True for them too.
+-- Measured on 2026-12-06 over all 598 zones of this program's list (tzdata
+-- 0.2.20260911.0), every day from 2038-01-01 to 2100-01-01: 193 zones change
+-- during 2037, and 596 keep the end-2037 offset on every one of those days.
+-- The two that do not (Asia/Gaza, Asia/Hebron) list some later changes, which
+-- cannot be relied on either, and both change during 2037, so this answers
+-- True for them too. The numbers move with the time zone database the program
+-- is built with (an earlier measurement, 201 changing and four that did not,
+-- counted Africa/Casablanca and Africa/El_Aaiun, which do not change in 2037
+-- in this database).
 zoneDataEndsEarly :: TZ.TZ -> Bool
 zoneDataEndsEarly tz = or (zipWith (/=) offsets (drop 1 offsets))
   where
@@ -10315,13 +10575,13 @@ parseDatetimeInstant raw =
       , ("%Y-%m-%d %H:%M:%S%Q UTC", False)
       ]
 
--- | What is said of a text that 'parseDatetimeText' refused. It names the fix:
+-- | What is said of a text that 'readDatetimeText' refused. It names the fix:
 -- the time is followed by Z or by an offset such as @+08:00@. A text that
 -- would be read if its time zone abbreviation were a Z says that it is the
 -- abbreviation that is not read.
 datetimeRefusal :: Text -> Text
 datetimeRefusal s
-  | Text.length letters >= 2, isJust (parseDatetimeText (body <> "Z")) =
+  | Text.length letters >= 2, isJust (parseDatetimeInstant (body <> "Z")) =
       "Could not parse datetime string '" <> s <> "': the time zone abbreviation '" <> letters
         <> "' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time."
   | otherwise =
@@ -10400,9 +10660,6 @@ mainDatetimeForm s = any parses formats || isJust loose
     if zone `elem` ["", "Z", " UTC", "UTC"] || (hasSeconds && maybe False (isJust . knownTZ) (Text.stripPrefix " " zone))
       then Just ()
       else Nothing
-  strictYmd t = case Text.splitOn "-" t of
-    [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
-    _ -> Nothing
 
 -- | A TIME as JSONDECODE reads it: what TOTIME reads ('parseTimeText'), or
 -- hours, minutes and optionally seconds, each of one or two digits, with a
@@ -10454,103 +10711,28 @@ directTimeText s = parseTimeText s <|> do
     Just (' ', name) -> isJust (knownTZ name)
     _ -> False
 
--- | A DATETIME as JSONDECODE reads it: the instant, and the zone the text
--- names by name, with the time as written there; or why the text is refused.
--- It reads what TODATETIME reads ('parseDatetimeZoned'), which may name a zone
--- in brackets after the offset, and nothing else: a text with no zone
--- (@"2026-01-31T10:30:00"@), or with a zone's name after the time
--- (@"2026-01-31 10:30:00 Asia/Singapore"@, @"2026-01-31T10:30:00 UTC"@), is
--- refused, as JSONDECODE refused it on unstable before main was merged in.
--- Main reads such text, a time with no zone in UTC. Card Z1b (option B,
--- 2026-12-04) fixes where this ends, a named zone kept and a time with no zone
--- read in the document's TIMEZONE, and is to be built in its own pull request;
--- until then JSONDECODE, and so @l4 batch@, read as unstable did (the interim
--- the card sets).
-jsonDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
-jsonDatetimeRead s = case parseDatetimeZoned s of
-  Right (utc, Nothing) -> Right (utc, Nothing)
-  Right (utc, Just name) -> Right (utc, Just (name, localIn name utc))
-  Left refusal -> Left refusal
+-- | A DATETIME as jl4-service's direct path reads it: what 'readDatetimeText'
+-- reads, with a text that has no zone and no offset read as UTC, which is the
+-- direct path's reading until it is changed to read the document's zone
+-- (proposed, not landed; card Z1b). The instant, and the zone the text names
+-- by name with the local time written there, or @Nothing@ when it names none.
+--
+-- The forms are those of 'readDatetimeText', so a text the direct path read
+-- with parsers of its own before it read inputs as JSONDECODE does (see
+-- 'jsonDateText') is read here and by TODATETIME and JSONDECODE alike (D1).
+directDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
+directDatetimeRead s = readDatetimeText s >>= \case
+  DatetimeInstant utc -> Right (utc, Nothing)
+  DatetimeNamed utc name -> Right (utc, Just (name, localIn name utc))
+  DatetimeClock clock -> Right (Time.localTimeToUTC Time.utc clock, Nothing)
  where
   localIn name utc = case knownTZ name of
     Just tz -> TZ.utcToLocalTimeTZ tz utc
     Nothing -> Time.utcToLocalTime Time.utc utc
 
--- | A DATETIME as jl4-service's direct path reads it: what 'jsonDatetimeRead'
--- reads, and, for a text it refuses, the forms that path read with parsers of
--- its own before it read inputs as JSONDECODE does (see 'jsonDateText'): a
--- date and a time (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) followed by
--- nothing, @Z@ or @UTC@, which is read in UTC, and one whose time has seconds
--- and is followed by a space and the name of a zone
--- (@"2026-01-31 10:30:00 Asia/Singapore"@, @"2026-01-31 10:30:00 EST"@),
--- which is read as the local time in that zone. Main's JSONDECODE reads them
--- too; until card Z1b is built, JSONDECODE here does not (see
--- 'jsonDatetimeRead').
---
--- The name after a space is held to what a name in the text is held to
--- (decided by Claude 2026-12-04, pending Meng's review, when the two readers
--- were joined): it is looked up in the list compiled into the binary
--- ('knownTZ'), which opens no file, because the name is input text; a
--- time after 2037 in a zone that still changes its clocks is refused, as in
--- 'parseDatetimeZoned'; and so is a local time the zone has twice, on the day
--- its clocks go back, or not at all, on the day they go forward, since the
--- text then fixes no one instant (decided by Claude 2026-12-04, pending Meng's
--- review). #779 read such a time with @TZ.localTimeToUTCTZ@, which gives no
--- sign: in tz 0.1.3.6 it takes the later of the two instants of a time the
--- zone has twice, and reads a time the zone skips at the offset in force
--- before the skip.
---
--- A name with no @/@ in it is read when the list has it, @EST@, @CET@ and
--- @Singapore@ among them, as the local time there, as main and unstable both
--- read it on this path; one the list does not have, such as @CST@, is not
--- (decided by Claude 2026-12-05, pending Meng's review; review of the sync of
--- main, which found those three refused here, where both read them). The
--- sync had refused every such name but GMT, as TODATETIME refuses an
--- abbreviation after the time ('datetimeRefusal'), because one such as CST
--- does not fix one offset; a name the list has fixes the zone whose rules
--- give the offset.
-directDatetimeRead :: Text -> Either Text (UTCTime, Maybe (Text, LocalTime))
-directDatetimeRead s = case jsonDatetimeRead s of
-  Right read' -> Right read'
-  Left refusal -> fromMaybe (Left refusal) loose
- where
-  loose = do
-    day <- strictYmd (Text.take 10 s)
-    (sep, afterDate) <- Text.uncons (Text.drop 10 s)
-    if sep == 'T' || sep == ' ' then Just () else Nothing
-    (tod, hasSeconds, zone) <- looseClock afterDate
-    let written = LocalTime day tod
-    if zone `elem` ["", "Z", " UTC", "UTC"]
-      then Just (Right (Time.UTCTime day (timeOfDayToTime tod), Nothing))
-      else case Text.uncons zone of
-        Just (' ', name)
-          | hasSeconds
-          , Just tz <- knownTZ name ->
-              case TZ.localTimeToUTCFull tz written of
-                TZ.LTUNone _ _ ->
-                  Just (Left (refusedHere ("that local time does not exist in " <> name <> ": the clocks go forward over it. Write a local time the zone has.")))
-                TZ.LTUAmbiguous u1 u2 _ _ ->
-                  Just (Left (refusedHere ("that local time occurs twice in " <> name <> ", at " <> offsetText (offsetAt tz u1) <> " and "
-                                            <> offsetText (offsetAt tz u2) <> ", because the clocks go back over it, so the name alone does not fix an instant."
-                                            <> " Write the offset meant before the name, in brackets, as in 2026-07-01T23:00:00+08:00[Asia/Singapore].")))
-                TZ.LTUUnique utc _
-                  | floor (utcTimeToPOSIXSeconds utc) >= endOf2037 && zoneDataEndsEarly tz ->
-                      Just (Left (refusedHere ("the time zone data this program carries cannot be relied on after 2037 for " <> name
-                                                <> ", so a time then is not read with this name. Write the time with its offset and no zone name, or with Z."
-                                                <> " The program cannot work out local time in this zone after 2037 however the zone is given.")))
-                  | otherwise -> Just (Right (utc, Just (name, written)))
-        _ -> Nothing
-  strictYmd t = case Text.splitOn "-" t of
-    [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
-    _ -> Nothing
-  refusedHere why = "Could not parse datetime string '" <> s <> "': " <> why
-  offsetAt tz u = TZ.diffForPOSIX tz (floor (utcTimeToPOSIXSeconds u))
-
 -- | 'directDatetimeRead', without the reason for a refusal: what jl4-service's
--- direct path reads a DATETIME input with, and checks one by. It reads more
--- than JSONDECODE reads a DATETIME with ('jsonDatetimeRead') until card Z1b
--- is built. A DATE with a time after it is read by a reader of its own
--- ('directDateText').
+-- direct path reads a DATETIME input with, and checks one by. A DATE with a
+-- time after it is read by a reader of its own ('directDateText').
 jsonDatetimeText :: Text -> Maybe (UTCTime, Maybe (Text, LocalTime))
 jsonDatetimeText = either (const Nothing) Just . directDatetimeRead
 

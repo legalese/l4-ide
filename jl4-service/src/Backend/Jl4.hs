@@ -748,9 +748,10 @@ wireFormError mi ty0 val = case val of
 -- number (assumed, not ruled; review of #779, 2026-11-21). Anything
 -- JSONDECODE reads is let through, so the two paths read the same values,
 -- and so are the forms only the direct path reads, which the wrapper then
--- refuses: a DATE with a time after it, a TIME followed by Z, an offset or a
--- zone's name, and, until card Z1b is built, a DATETIME with no zone or with
--- a zone's name after a space.
+-- refuses: a DATE with a time after it, and a TIME followed by Z, an offset
+-- or a zone's name. A DATETIME is read the same way on both paths since card
+-- Z1b: with no zone, or with a zone's name after a space, the wrapper path
+-- reads it too.
 scalarFormError :: Type' Resolved -> FnLiteral -> Maybe Text
 scalarFormError ty val
   | isTypeUnique TypeCheck.booleanUnique ty = case val of
@@ -780,9 +781,9 @@ scalarFormError ty val
       _ -> Just ("a " <> name <> " is a string such as " <> example)
 
 -- | A DATETIME the check before routing refuses ('scalarFormError'). One the
--- reader refuses for a reason it names, an abbreviation such as CST, a zone's
--- name in brackets with no offset before it, an offset that is not the zone's,
--- a local time the zone skips, is refused with that reason, as JSONDECODE gave
+-- reader refuses for a reason it names, an abbreviation such as CST, an offset
+-- that is not the zone's, a local time the zone skips (after a space, or in
+-- brackets with no offset), is refused with that reason, as JSONDECODE gave
 -- it on unstable for a record's field (review of the sync of main,
 -- 2026-12-05); one of which no part reads, such as "garbage", with an example.
 datetimeFormError :: FnLiteral -> Maybe Text

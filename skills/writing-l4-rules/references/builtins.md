@@ -33,7 +33,7 @@ L4 does **no implicit coercion** between types. Use these explicit conversions. 
 | `TONUMBER`        | `STRING → MAYBE NUMBER`                                            | Accepts optional sign, decimals, `1.2E3` scientific                                                                             |
 | `TODATE`          | `STRING → MAYBE DATE`                                              | Accepts `YYYY-MM-DD`, `YYYY/MM/DD`, `DD-MMM-YYYY`, `DD/MM/YYYY`, `MMM DD, YYYY`                                                 |
 | `TOTIME`          | `STRING → MAYBE TIME`                                              | Accepts `HH:MM:SS`, `HH:MM`, `h:MM AM/PM`                                                                                       |
-| `TODATETIME`      | `STRING → MAYBE DATETIME`                                          | ISO 8601 with timezone or `Z`                                                                                                   |
+| `TODATETIME`      | `STRING → MAYBE DATETIME`                                          | ISO 8601 with `Z`, an offset or a zone name; with none of them, a clock time in the document's `TIMEZONE`                       |
 | `TRUNC`           | `NUMBER NUMBER → NUMBER`                                           | `TRUNC value digits` — truncates toward zero                                                                                    |
 | `value AS STRING` | inline                                                             | Equivalent to `TOSTRING value`                                                                                                  |
 

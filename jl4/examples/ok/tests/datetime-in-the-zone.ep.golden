@@ -1,0 +1,82 @@
+-- DATETIME_IN_TZ, and `In the zone` in the datetime library: the same instant, read on
+-- the clock of another zone. A law that stops alcohol sales at 23:00 local time in every
+-- US state has to read each sale on the clock of the place it happens in, which is not the
+-- document's zone: 23:00 is a different instant in New York and in Phoenix, and Arizona
+-- keeps one offset all year while its neighbours change theirs.
+-- `Datetime` text tz does something else: it keeps the clock reading and so CHANGES the instant.
+-- The zone is looked up in the list compiled into the program, so it may be request text;
+-- a name the list does not have is refused, and so is an instant after 2037 in a zone that
+-- still changes its clocks, as a name in brackets in the text of a DATETIME is.
+-- (decided by Claude 2026-12-05, pending Meng's review)
+IMPORT prelude
+IMPORT datetime
+
+TIMEZONE IS "Asia/Singapore"
+
+GIVEN d IS A NUMBER
+      m IS A NUMBER
+      y IS A NUMBER
+      h IS A NUMBER
+      mi IS A NUMBER
+GIVETH A DATETIME
+`UTC at` d m y h mi MEANS
+  DATETIME_FROM_DTZ (DATE_FROM_DMY d m y) (TIME_FROM_HMS h mi 0) "Etc/UTC"
+
+-- The rule: a sale from 23:00 until midnight, by the clock of the place of the sale, is barred;
+-- it tests the hour 23, so a sale after midnight is not barred by it
+GIVEN sale IS A DATETIME
+      place IS A STRING
+GIVETH A BOOLEAN
+`the sale is barred` sale place MEANS
+  `the hour of` (`In the zone` sale place) AT LEAST 23
+
+-- 03:30 UTC on 2 July 2026: 23:30 on the evening of 1 July in New York
+GIVETH A DATETIME
+`summer evening` MEANS `UTC at` 2 7 2026 3 30
+
+-- 06:30 UTC on 2 July 2026: 23:30 in Phoenix and in Los Angeles, 00:30 in Denver
+GIVETH A DATETIME
+`summer night` MEANS `UTC at` 2 7 2026 6 30
+
+-- 06:30 UTC on 2 January 2026: 23:30 in Phoenix and in Denver, 22:30 in Los Angeles
+GIVETH A DATETIME
+`winter night` MEANS `UTC at` 2 1 2026 6 30
+
+-- The builtin and the library function agree, and the instant is kept
+#ASSERT DATETIME_IN_TZ `summer evening` "America/New_York" EQUALS `summer evening`
+#ASSERT `In the zone` `summer evening` "America/New_York" EQUALS `summer evening`
+#ASSERT `Timezone of` (`In the zone` `summer evening` "America/Phoenix") EQUALS "America/Phoenix"
+-- the instant read on its own clock, UTC, for comparison
+#ASSERT `the hour of` `summer evening` EQUALS 3
+#ASSERT `the hour of` (`In the zone` `summer evening` "America/New_York") EQUALS 23
+#ASSERT `the hour of` (`In the zone` `summer evening` "America/Chicago") EQUALS 22
+#ASSERT `the hour of` (`In the zone` `summer evening` "America/Denver") EQUALS 21
+#ASSERT `the hour of` (`In the zone` `summer evening` "America/Phoenix") EQUALS 20
+#ASSERT `the hour of` (`In the zone` `summer evening` "America/Los_Angeles") EQUALS 20
+
+-- Arizona: in summer Phoenix keeps Pacific time, in winter Mountain time
+#ASSERT `the sale is barred` `summer evening` "America/New_York"
+#ASSERT NOT (`the sale is barred` `summer evening` "America/Chicago")
+#ASSERT `the sale is barred` `summer night` "America/Phoenix"
+#ASSERT `the sale is barred` `summer night` "America/Los_Angeles"
+#ASSERT NOT (`the sale is barred` `summer night` "America/Denver")
+#ASSERT `the sale is barred` `winter night` "America/Phoenix"
+#ASSERT `the sale is barred` `winter night` "America/Denver"
+#ASSERT NOT (`the sale is barred` `winter night` "America/Los_Angeles")
+
+-- `Datetime` text tz keeps the clock reading, so it is another instant: 03:30 UTC is 11:30
+-- in the document's zone, and 11:30 in Chicago is 16:30 UTC
+#ASSERT `Datetime` "2026-07-02T03:30:00Z" "America/Chicago" EQUALS JUST (`UTC at` 2 7 2026 16 30)
+#ASSERT NOT (`Datetime` "2026-07-02T03:30:00Z" "America/Chicago" EQUALS JUST `summer evening`)
+
+-- After 2037 a zone that does not change its clocks is read, and one that does is refused
+#ASSERT `the hour of` (`In the zone` (`UTC at` 1 7 2040 15 0) "Asia/Tokyo") EQUALS 0
+#ASSERT `the hour of` (`In the zone` (`UTC at` 31 12 2037 23 59) "America/Chicago") EQUALS 17
+#EVAL `In the zone` (`UTC at` 1 1 2038 0 0) "America/Chicago"
+#EVAL `In the zone` (`UTC at` 1 7 2040 4 0) "Europe/London"
+
+-- Refused: a name the list does not have, however it is spelt, and a path
+#EVAL `In the zone` `summer evening` "Nowhere/Land"
+#EVAL `In the zone` `summer evening` "america/new_york"
+#EVAL `In the zone` `summer evening` "../../etc/hosts"
+#EVAL DATETIME_FROM_DTZ (DATE_FROM_DMY 2 7 2026) (TIME_FROM_HMS 3 30 0) "Nowhere/Land"
