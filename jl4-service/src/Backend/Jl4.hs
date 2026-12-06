@@ -11,10 +11,10 @@ import L4.Annotation
 -- import qualified L4.Evaluate.Value as Eval
 import qualified L4.Evaluate.ValueLazy as Eval
 import qualified L4.EvaluateLazy as Eval
-import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, directDateText, directTimeText, jsonDatetimeText)
+import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, jsonDateText, directDateText, directTimeText)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import L4.EvaluateLazy.Trace
-import L4.EvaluateLazy.Machine (directDatetimeRead)
+import L4.EvaluateLazy.Machine (readDatetimeText)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
 import L4.TracePolicy (apiDefaultPolicy, TracePolicy(..))
 import qualified L4.TracePolicy as TracePolicy
@@ -741,16 +741,18 @@ wireFormError mi ty0 val = case val of
 -- | A value of a basic type in a form JSONDECODE refuses, which the wrapper
 -- path reads its inputs with: a BOOLEAN is true or false, a NUMBER a number,
 -- a STRING a string, and a DATE, a TIME or a DATETIME a string that the
--- direct path's readers read ('directDateText', 'directTimeText',
--- 'jsonDatetimeText'). The direct path passed anything else to the rule as
+-- direct path's readers read ('directDateText', 'directTimeText', and for a
+-- DATETIME the reader TODATETIME reads with, 'readDatetimeText', so far as the
+-- document's zone does not decide it). The direct path passed anything else to the rule as
 -- it stood, so "TRUE" for a BOOLEAN stopped on an internal type error, 5 for
 -- a STRING was answered 5, and a number for a DATE was answered as that
 -- number (assumed, not ruled; review of #779, 2026-11-21). Anything
 -- JSONDECODE reads is let through, so the two paths read the same values,
 -- and so are the forms only the direct path reads, which the wrapper then
--- refuses: a DATE with a time after it, a TIME followed by Z, an offset or a
--- zone's name, and, until card Z1b is built, a DATETIME with no zone or with
--- a zone's name after a space.
+-- refuses: a DATE with a time after it, and a TIME followed by Z, an offset
+-- or a zone's name. A DATETIME is read the same way on both paths since card
+-- Z1b: with no zone, or with a zone's name after a space, the wrapper path
+-- reads it too.
 scalarFormError :: Type' Resolved -> FnLiteral -> Maybe Text
 scalarFormError ty val
   | isTypeUnique TypeCheck.booleanUnique ty = case val of
@@ -779,15 +781,21 @@ scalarFormError ty val
         | otherwise -> Just ("could not read " <> Text.textShow s <> " as a " <> name <> ", a string such as " <> example)
       _ -> Just ("a " <> name <> " is a string such as " <> example)
 
--- | A DATETIME the check before routing refuses ('scalarFormError'). One the
--- reader refuses for a reason it names, an abbreviation such as CST, a zone's
--- name in brackets with no offset before it, an offset that is not the zone's,
--- a local time the zone skips, is refused with that reason, as JSONDECODE gave
--- it on unstable for a record's field (review of the sync of main,
--- 2026-12-05); one of which no part reads, such as "garbage", with an example.
+-- | A DATETIME the check before routing refuses ('scalarFormError'): a text
+-- that no document's zone would read, a form no row of the table reads. One
+-- the reader refuses for a reason it names, an abbreviation such as CST, an
+-- offset that is not the zone's, a local time a named zone skips (after a
+-- space, or in brackets with no offset), is refused with that reason, as
+-- JSONDECODE gave it on unstable for a record's field (review of the sync of
+-- main, 2026-12-05); one of which no part reads, such as "garbage", with an
+-- example. A refusal that depends on the document's zone (a time with no zone
+-- that its zone skips or has twice or has after 2037, a document zone the
+-- program does not list) is not made here, which cannot see the document's
+-- zone: the evaluator makes it, when the input is read, in the reader's own
+-- words (decided by Claude 2026-12-05, pending Meng's review).
 datetimeFormError :: FnLiteral -> Maybe Text
 datetimeFormError = \case
-  FnLitString s -> case directDatetimeRead s of
+  FnLitString s -> case readDatetimeText s of
     Right _ -> Nothing
     Left refusal -> Just $ "could not read " <> Text.textShow s <> " as a DATETIME" <>
       case Text.stripPrefix ("Could not parse datetime string '" <> s <> "': ") refusal of
@@ -880,10 +888,10 @@ nonEitherValue mi ctx path ty = \case
     -- STRING literal.
     --
     -- A DATE, a TIME and a DATETIME are read as the check before routing
-    -- reads them ('scalarFormError'), by readers that read what JSONDECODE
-    -- reads and more ('directDateText', 'directTimeText',
-    -- 'jsonDatetimeText'), so the direct path reads the same values as the
-    -- wrapper wherever both read a string:
+    -- reads them ('scalarFormError'), a DATE and a TIME by readers that read
+    -- what JSONDECODE reads and more ('directDateText', 'directTimeText') and
+    -- a DATETIME by the evaluator's reader (DATETIME_FROM_TEXT), so the direct
+    -- path reads the same values as the wrapper wherever both read a string:
     -- "31/01/2026" was a STRING here and a DATE there, and "10:30:15.5" lost
     -- its half second (assumed, not ruled; review of #779, 2026-11-21). This
     -- path's parsers of its own are gone.
@@ -895,24 +903,18 @@ nonEitherValue mi ctx path ty = \case
         pure (App emptyAnno TypeCheck.timeFromHMSRef
                  [ numLit (Time.todHour tod), numLit (Time.todMin tod)
                  , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ])
-    -- A DATETIME is the instant JSONDECODE reads: in the zone the string names
-    -- by name, as written there, and otherwise in UTC. An offset ("+08:00")
-    -- used to stop as an unknown timezone, and a fraction of a second was
-    -- dropped.
-    | isTypeUnique TypeCheck.datetimeUnique ty, Just (utc, named) <- jsonDatetimeText s ->
-        let (zone, written) = case named of
-              Just (z, lt) -> (z, lt)
-              Nothing -> ("UTC", Time.utcToLocalTime Time.utc utc)
-            (y, m, d) = Time.toGregorian (Time.localDay written)
-            tod = Time.localTimeOfDay written
-        in pure (App emptyAnno TypeCheck.datetimeFromDTZRef
-                    [ App emptyAnno TypeCheck.dateFromDMYRef
-                        [numLit d, numLit m, Lit emptyAnno (NumericLit emptyAnno (fromInteger y))]
-                    , App emptyAnno TypeCheck.timeFromHMSRef
-                        [ numLit (Time.todHour tod), numLit (Time.todMin tod)
-                        , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ]
-                    , Lit emptyAnno (StringLit emptyAnno zone)
-                    ])
+    -- A DATETIME is read by the evaluator, as TODATETIME and JSONDECODE read
+    -- it: DATETIME_FROM_TEXT is handed the text itself, so it is the instant
+    -- the text names, and the zone the text names or the document's, which
+    -- this path cannot know when it builds the expression. It used to rebuild
+    -- the local time through DATETIME_FROM_DTZ in UTC, which read a time with
+    -- no zone, and a "Z" or an offset, on the UTC clock, and read the later of
+    -- the two instants of a local time the zone has twice (decided by Claude
+    -- 2026-12-05, pending Meng's review; the smallest way to give the
+    -- evaluator the text, since TODATETIME gives NOTHING and no reason, and
+    -- JSONDECODE needs the type the type checker puts on its node).
+    | isTypeUnique TypeCheck.datetimeUnique ty, Right _ <- readDatetimeText s ->
+        pure (App emptyAnno TypeCheck.datetimeFromTextRef [Lit emptyAnno (StringLit emptyAnno s)])
     -- Otherwise treat as a plain STRING literal.
     | otherwise -> pure (Lit emptyAnno (StringLit emptyAnno s))
   FnArray xs ->
@@ -1759,8 +1761,10 @@ handleEvalResult ei result trace fnName genCode params traceLevel includeGraphVi
 
 -- | Why a wrapper answered NOTHING. It does so without calling the function
 -- for one of the two reasons given at 'requiredInputs': a required input is
--- absent, which here means left out, @null@ or @{}@; or a required DATE, TIME
--- or DATETIME string does not parse. A value of the wrong JSON type is not
+-- absent, which here means left out, @null@ or @{}@; or a required DATE or TIME
+-- string does not parse. A DATETIME string that does not read is not one of
+-- them: DATETIME_FROM_TEXT stops the evaluation with the reader's own message
+-- ('Backend.CodeGen.conversionOf'). A value of the wrong JSON type is not
 -- one of them: it stops JSONDECODE with an error of its own. An absent input
 -- is reported with the message the direct path gives for it. When both happen,
 -- the absent input is named, though the wrapper may have stopped earlier, at
@@ -1789,7 +1793,7 @@ wrapperDeclined fnName genCode params = InterpreterError $
     unparsed =
       [ (input, ty, s)
       | input <- required, Just ty <- [input.parsedAs], Just (FnLitString s) <- [valueOf input] ]
-    -- The wrapper's own parsers, those of TODATE, TOTIME and TODATETIME, pick
+    -- The wrapper's own parsers, those of TODATE and TOTIME, pick
     -- out the string that failed, so that with two such inputs this does not
     -- blame one the wrapper had read. The check before routing now refuses such
     -- a string first ('scalarFormError'), in words that start the same, so
@@ -1798,7 +1802,9 @@ wrapperDeclined fnName genCode params = InterpreterError $
     parses = \case
       "DATE"     -> isJust . parseDateText
       "TIME"     -> isJust . parseTimeText
-      "DATETIME" -> isJust . parseDatetimeText
+      -- a DATETIME is read by DATETIME_FROM_TEXT, which stops with the reader's
+      -- own words and never leaves the wrapper to decline for it
+      "DATETIME" -> const True
       _          -> const False
     -- the direct path's labels: only an ASSUME the author wrote is called one
     label input

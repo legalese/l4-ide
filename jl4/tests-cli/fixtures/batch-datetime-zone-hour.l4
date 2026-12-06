@@ -1,0 +1,14 @@
+-- A DATETIME as an input, read in the document's zone (card Z1b, option B, Meng 2026-12-04):
+-- the instant is the one the text names, the zone is the one the text names by name, or else
+-- the document's, and a date and a time with no zone and no offset is a clock time in the
+-- document's zone. The result is the local hour of what was read, so the zone shows.
+-- (decided by Claude 2026-12-05, pending Meng's review, where the card leaves the form open)
+
+TIMEZONE IS "Asia/Singapore"
+
+@export default The local hour of the moment
+GIVEN w IS A DATETIME
+GIVETH A NUMBER
+`hour of` MEANS TIME_HOUR (DATETIME_TIME w)
+
+#EVAL `hour of` (DATETIME_FROM_DTZ (DATE_FROM_DMY 31 1 2026) (TIME_FROM_HMS 10 30 0) "Asia/Singapore")

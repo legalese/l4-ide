@@ -38,6 +38,12 @@ import qualified Data.Set as Set
 import qualified L4.Lexer as Lexer
 import qualified L4.Print as Print
 
+import qualified Data.ByteString.Char8 as B8
+import qualified Data.Time.Zones as TZ
+import Data.Time.Format.ISO8601 (iso8601Show)
+import L4.EvaluateLazy.Machine (readDatetime)
+import Data.Time.Zones.All (TZLabel, toTZName, tzByLabel)
+
 import L4.API.VirtualFS (checkWithImports, checkWithImportsAndUri, emptyVFS, vfsFromList)
 import L4.Import.Resolution (TypeCheckWithDepsResult(..), ResolvedImport(..))
 import L4.TypeCheck (applyFinalSubstitution)
@@ -88,6 +94,110 @@ testReservedWordsInSync = do
           putStrLn $ "    in the runtime, not the lexer: " <> show (Set.toList (inRuntime `Set.difference` inLexer))
           pure False
 
+-- | The WASM runtime reads a DATETIME from text with its own copy of the time
+-- zone list the interpreter reads one with (@knownTZ@, jl4-core/src/L4/Print.hs)
+-- and of which of those zones change their clocks during 2037
+-- (@zoneDataEndsEarly@, jl4-core/src/L4/EvaluateLazy/Machine.hs), between the
+-- BEGIN GENERATED and END GENERATED markers of runtime/jl4-runtime.mjs. Read
+-- the copy out of the runtime and compare it with the list the program is built
+-- with, so a tzdata update that adds or moves a zone fails here until the block
+-- is regenerated (jl4-mlir/scripts/known-zones.hs).
+testZoneListInSync :: IO Bool
+testZoneListInSync = do
+  let paths = ["runtime/jl4-runtime.mjs", "jl4-mlir/runtime/jl4-runtime.mjs"]
+      firstReadable [] = pure Nothing
+      firstReadable (p : ps) = do
+        r <- E.try (TIO.readFile p) :: IO (Either E.IOException T.Text)
+        either (const (firstReadable ps)) (pure . Just) r
+  mJs <- firstReadable paths
+  case mJs of
+    Nothing -> do
+      putStrLn $ "\n    cannot read the runtime from " <> show paths
+      pure False
+    Just js -> do
+      let between a b t = fst (T.breakOn b (snd (T.breakOn a t)))
+          section = between "BEGIN GENERATED" "END GENERATED" js
+          (knownPart, changingPart) = T.breakOn "const ZONE_NAMES_CHANGING_IN_2037" section
+          -- the names are the words of the odd-numbered pieces between double quotes
+          quotedWords t = Set.fromList (concatMap T.words [w | (i, w) <- zip [0 :: Int ..] (T.splitOn "\"" t), odd i])
+          labels = [minBound .. maxBound] :: [TZLabel]
+          nameOf = T.pack . B8.unpack . toTZName
+          startOf2037 = 2114380800 :: Int
+          endOf2037 = 2145916800 :: Int
+          changes l =
+            let offsets = [TZ.diffForPOSIX (tzByLabel l) (fromIntegral t) | t <- [startOf2037, startOf2037 + 86400 .. endOf2037 - 1] ++ [endOf2037 - 1]]
+             in or (zipWith (/=) offsets (drop 1 offsets))
+          knownHere = Set.fromList (map nameOf labels)
+          changingHere = Set.fromList [nameOf l | l <- labels, changes l]
+          knownRuntime = quotedWords knownPart
+          changingRuntime = quotedWords changingPart
+          report what here runtime = do
+            putStrLn $ "\n    " <> what <> ": in the program's list, not the runtime: " <> show (take 10 (Set.toList (here `Set.difference` runtime)))
+            putStrLn $ "    " <> what <> ": in the runtime, not the program's list: " <> show (take 10 (Set.toList (runtime `Set.difference` here)))
+      if not (Set.null knownRuntime) && knownRuntime == knownHere && changingRuntime == changingHere
+        then pure True
+        else do
+          if knownRuntime == knownHere then pure () else report "zone names" knownHere knownRuntime
+          if changingRuntime == changingHere then pure () else report "zones that change their clocks in 2037" changingHere changingRuntime
+          putStrLn "    regenerate the block: cabal exec -v0 -- runghc jl4-mlir/scripts/known-zones.hs"
+          pure False
+
+-- | The interpreter's answers that the compiled backend's reader test is run
+-- against, @test/fixtures/datetime-reader.expected.json@, are written by hand
+-- from a built @l4@ (scripts/gen-datetime-expected.mjs). This fails when the
+-- file disagrees with 'readDatetime', the interpreter's reader, so that
+-- @cabal test all@ catches a file gone stale when that reader changes (a pull
+-- request that changes only jl4-core runs no node test).
+testExpectedAnswersInSync :: IO Bool
+testExpectedAnswersInSync = do
+  let paths = ["test/fixtures/datetime-reader.expected.json", "jl4-mlir/test/fixtures/datetime-reader.expected.json"]
+      firstReadable [] = pure Nothing
+      firstReadable (p : ps) = do
+        r <- E.try (LBS.readFile p) :: IO (Either E.IOException LBS.ByteString)
+        either (const (firstReadable ps)) (pure . Just) r
+  mBytes <- firstReadable paths
+  case mBytes >>= Aeson.decode of
+    Just (Aeson.Object top) | Just (Aeson.Object docs) <- Aeson.KeyMap.lookup "documents" top
+                            , Just (Aeson.Array days) <- Aeson.KeyMap.lookup "zoneClockDays" top
+                            , Just (Aeson.Object clocks) <- Aeson.KeyMap.lookup "zoneClocks" top -> do
+      let answerOf documentZone text = case readDatetime documentZone text of
+            Left _ -> "refused"
+            Right (utc, zone) -> T.pack (iso8601Show utc) <> " " <> zone
+          str (Aeson.String t) = Just t
+          str _ = Nothing
+          zoneOf z = if T.null z then Nothing else Just z
+          documentRows =
+            [ (z, text, want)
+            | (zk, Aeson.Object doc) <- Aeson.KeyMap.toList docs
+            , let z = Aeson.Key.toText zk
+            , section <- ["read", "readByTheInterpreterOnly"]
+            , Just (Aeson.Object rows) <- [Aeson.KeyMap.lookup (Aeson.Key.fromText section) doc]
+            , (tk, v) <- Aeson.KeyMap.toList rows
+            , Just want <- [str v]
+            , let text = Aeson.Key.toText tk
+            ]
+          dayList = [d | Just d <- map str (foldr (:) [] days)]
+          clockRows =
+            [ (text, want)
+            | (zk, Aeson.Array wants) <- Aeson.KeyMap.toList clocks
+            , let z = Aeson.Key.toText zk
+            , (d, Just want) <- zip dayList (map str (foldr (:) [] wants))
+            , let text = d <> "T12:00:00[" <> z <> "]"
+            ]
+          wrongDocs = [(z, text, want, got) | (z, text, want) <- documentRows, let got = answerOf (zoneOf z) text, got /= want]
+          wrongClocks = [(text, want, got) | (text, want) <- clockRows, let got = T.takeWhile (/= ' ') (answerOf Nothing text), got /= want]
+      if not (null documentRows) && not (null clockRows) && null wrongDocs && null wrongClocks
+        then pure True
+        else do
+          putStrLn $ "\n    rows read: " <> show (length documentRows) <> " document rows, " <> show (length clockRows) <> " zone clock rows"
+          mapM_ (\(z, text, want, got) -> putStrLn $ "    document " <> show z <> ": " <> show text <> " is " <> show got <> ", the file says " <> show want) (take 5 wrongDocs)
+          mapM_ (\(text, want, got) -> putStrLn $ "    zone clock " <> show text <> " is " <> show got <> ", the file says " <> show want) (take 5 wrongClocks)
+          putStrLn "    regenerate the file: node jl4-mlir/scripts/gen-datetime-expected.mjs --l4 <l4>"
+          pure False
+    _ -> do
+      putStrLn $ "\n    cannot read or decode the expected answers from " <> show paths
+      pure False
+
 main :: IO ()
 main = do
   results <- sequence
@@ -101,6 +211,8 @@ main = do
     , test "helper-read ASSUME threads through" testHelperReadAssumeThreaded
     , test "schema picks up imported DECLAREs" testSchemaUsesImportedDeclares
     , test "WASM trace reserved words match the lexer" testReservedWordsInSync
+    , test "WASM runtime time zone list matches the interpreter's" testZoneListInSync
+    , test "the compiled reader's expected answers are the interpreter's" testExpectedAnswersInSync
     , test "plain fn stays supported"          testPlainFunctionSupported
     , test "REFUSE marks the export unsupported" testRefuseUnsupported
     , test "jl4-mlir run declines an unsupported export" testRunDeclinesUnsupported

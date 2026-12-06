@@ -3,8 +3,9 @@
 -- (RFC 9557, the extension of RFC 3339 for exactly this).
 -- The offset fixes the instant. The name says which rules the zone follows, so
 -- that "23:00 local" is still 23:00 local in January, when the offset is -06:00.
--- A bare local time with a name and no offset is refused: a clock change makes
--- such a time occur twice, or not at all.
+-- A name with no offset, 2026-07-01T23:00:00[Asia/Singapore], is that local time in that
+-- zone (card Z1b, D5, decided by Claude 2026-12-05, pending Meng's review). It is refused
+-- where a clock change makes that local time occur twice, or not at all.
 -- The time zone library cannot be relied on after 2037: for most zones it lists
 -- no clock change after 2037 and keeps the offset of the end of 2037, which is
 -- wrong for a zone that still changes its clocks. A name of such a zone is
@@ -116,8 +117,16 @@ GIVETH A DATETIME
 #ASSERT `read` "2026-07-01T23:00:00+08:00[../../etc/hosts]" EQUALS NOTHING
 #ASSERT `read` "2026-07-01T23:00:00+08:00[Asia/../Asia/Singapore]" EQUALS NOTHING
 
--- Refused: a name with no offset, an offset in the brackets, a second bracket, a space before the bracket
-#ASSERT `read` "2026-07-01T23:00:00[Asia/Singapore]" EQUALS NOTHING
+-- Read (D5): a name with no offset is that local time in that zone, and the zone's name is the zone
+#ASSERT `read` "2026-07-01T23:00:00[Asia/Singapore]" EQUALS JUST `eleven pm in Singapore`
+#ASSERT `zone of` "2026-07-01T23:00:00[Asia/Singapore]" EQUALS "Asia/Singapore"
+#ASSERT `local hour of` "2026-07-01T23:00:00[America/Chicago]" EQUALS 23
+-- Refused: a local time the zone skips, or has twice, or has after 2037 in a zone that changes its clocks
+#ASSERT `read` "2026-03-08T02:30:00[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2026-11-01T01:30:00[America/Chicago]" EQUALS NOTHING
+#ASSERT `read` "2040-07-01T23:00:00[America/Chicago]" EQUALS NOTHING
+
+-- Refused: an offset in the brackets, a second bracket, a space before the bracket
 #ASSERT `read` "2026-07-01T23:00:00+08:00[+08:00]" EQUALS NOTHING
 #ASSERT `read` "2026-07-01T23:00:00+08:00[Asia/Singapore][u-ca=gregory]" EQUALS NOTHING
 #ASSERT `read` "2026-07-01T23:00:00+08:00 [Asia/Singapore]" EQUALS NOTHING
@@ -152,8 +161,12 @@ GIVETH A DATETIME
 #EVAL `decode` "\"2026-07-01T23:00:00+08:00[Nowhere/Land]\""
 #EVAL `decode` "\"2026-07-01T23:00:00+08:00[asia/singapore]\""
 #EVAL `decode` "\"2026-07-01T23:00:00+08:00[../../etc/hosts]\""
--- a name with no offset, an offset in the brackets, a second bracket, a space before the bracket
+-- a name with no offset: read as that local time, unless the zone skips it, has it twice or is past 2037
 #EVAL `decode` "\"2026-07-01T23:00:00[Asia/Singapore]\""
+#EVAL `decode` "\"2026-03-08T02:30:00[America/Chicago]\""
+#EVAL `decode` "\"2026-11-01T01:30:00[America/Chicago]\""
+#EVAL `decode` "\"2040-07-01T23:00:00[America/Chicago]\""
+-- an offset in the brackets, a second bracket, a space before the bracket
 #EVAL `decode` "\"2026-07-01T23:00:00+08:00[+08:00]\""
 #EVAL `decode` "\"2026-07-01T23:00:00+08:00[Asia/Singapore][u-ca=gregory]\""
 #EVAL `decode` "\"2026-07-01T23:00:00+08:00 [Asia/Singapore]\""

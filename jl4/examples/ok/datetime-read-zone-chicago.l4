@@ -1,0 +1,102 @@
+-- The zone of a DATETIME read from text, in a document whose TIMEZONE is America/Chicago,
+-- a zone that changes its clocks. A date and a time with no zone and no offset is a clock
+-- reading in it, so it is refused where the zone skips that reading or has it twice, as the
+-- same text with the zone's name after it is, and at or after 2038-01-01Z, where the time
+-- zone data this program carries is wrong for such a zone (D2). A refusal is never a wrong
+-- time. (decided by Claude 2026-12-05, pending Meng's review)
+IMPORT prelude
+
+TIMEZONE IS "America/Chicago"
+
+GIVEN s IS A STRING
+GIVETH A MAYBE DATETIME
+`read` s MEANS TODATETIME s
+
+-- JSONDECODE reads the JSON text of a string, so the text is first written as one
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING DATETIME
+`decode` s MEANS JSONDECODE (JSONENCODE s)
+
+GIVEN d IS A NUMBER
+      m IS A NUMBER
+      y IS A NUMBER
+      h IS A NUMBER
+      mi IS A NUMBER
+      sec IS A NUMBER
+GIVETH A DATETIME
+`UTC at` d m y h mi sec MEANS
+  DATETIME_FROM_DTZ (DATE_FROM_DMY d m y) (TIME_FROM_HMS h mi sec) "Etc/UTC"
+
+-- TODATETIME gave this instant, this zone and this local hour
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+      hour IS A NUMBER
+GIVETH A BOOLEAN
+`read matches` s instant zone hour MEANS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN d EQUALS instant AND DATETIME_TZ d EQUALS zone AND TIME_HOUR (DATETIME_TIME d) EQUALS hour
+  WHEN NOTHING THEN FALSE
+
+-- JSONDECODE gave the same
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+      hour IS A NUMBER
+GIVETH A BOOLEAN
+`decode matches` s instant zone hour MEANS
+  CONSIDER `decode` s
+  WHEN RIGHT d THEN d EQUALS instant AND DATETIME_TZ d EQUALS zone AND TIME_HOUR (DATETIME_TIME d) EQUALS hour
+  WHEN LEFT e THEN FALSE
+
+GIVEN s IS A STRING
+GIVETH A BOOLEAN
+`read refuses` s MEANS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN FALSE
+  WHEN NOTHING THEN TRUE
+
+-- A clock reading in a zone that changes its clocks: summer and winter
+#ASSERT `read matches` "2026-07-01T23:00:00" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `decode matches` "2026-07-01T23:00:00" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `read matches` "2026-01-01T23:00:00" (`UTC at` 2 1 2026 5 0 0) "America/Chicago" 23
+#ASSERT `decode matches` "2026-01-01T23:00:00" (`UTC at` 2 1 2026 5 0 0) "America/Chicago" 23
+-- an instant keeps the document zone: 04:00 UTC is 23:00 the evening before
+#ASSERT `read matches` "2026-07-01T04:00:00Z" (`UTC at` 1 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `decode matches` "2026-07-01T04:00:00Z" (`UTC at` 1 7 2026 4 0 0) "America/Chicago" 23
+
+-- Either side of the hour the clocks skip (2026-03-08 02:00 to 03:00) and of the hour they repeat (2026-11-01 01:00 to 02:00)
+#ASSERT `read matches` "2026-03-08T01:59:59" (`UTC at` 8 3 2026 7 59 59) "America/Chicago" 1
+#ASSERT `decode matches` "2026-03-08T01:59:59" (`UTC at` 8 3 2026 7 59 59) "America/Chicago" 1
+#ASSERT `read matches` "2026-03-08T03:00:00" (`UTC at` 8 3 2026 8 0 0) "America/Chicago" 3
+#ASSERT `decode matches` "2026-03-08T03:00:00" (`UTC at` 8 3 2026 8 0 0) "America/Chicago" 3
+#ASSERT `read matches` "2026-11-01T00:59:59" (`UTC at` 1 11 2026 5 59 59) "America/Chicago" 0
+#ASSERT `decode matches` "2026-11-01T00:59:59" (`UTC at` 1 11 2026 5 59 59) "America/Chicago" 0
+#ASSERT `read matches` "2026-11-01T02:00:00" (`UTC at` 1 11 2026 8 0 0) "America/Chicago" 2
+#ASSERT `decode matches` "2026-11-01T02:00:00" (`UTC at` 1 11 2026 8 0 0) "America/Chicago" 2
+
+-- Refused (D2): a clock reading the zone skips or has twice, and one at or after 2038-01-01Z
+#ASSERT `read refuses` "2026-03-08T02:00:00"
+#EVAL `decode` "2026-03-08T02:00:00"
+#ASSERT `read refuses` "2026-03-08T02:30:00"
+#EVAL `decode` "2026-03-08T02:30:00"
+#ASSERT `read refuses` "2026-11-01T01:00:00"
+#EVAL `decode` "2026-11-01T01:00:00"
+#ASSERT `read refuses` "2026-11-01T01:30:00"
+#EVAL `decode` "2026-11-01T01:30:00"
+#ASSERT `read refuses` "2026-11-01T01:59:59"
+#EVAL `decode` "2026-11-01T01:59:59"
+-- the last second of 2037 is read
+#ASSERT `read matches` "2037-12-31T17:59:59" (`UTC at` 31 12 2037 23 59 59) "America/Chicago" 17
+#ASSERT `decode matches` "2037-12-31T17:59:59" (`UTC at` 31 12 2037 23 59 59) "America/Chicago" 17
+#ASSERT `read refuses` "2037-12-31T18:00:00"
+#EVAL `decode` "2037-12-31T18:00:00"
+#ASSERT `read refuses` "2040-07-01T23:00:00"
+#EVAL `decode` "2040-07-01T23:00:00"
+
+-- A name in the text, or an offset, is not refused for the document's zone
+#ASSERT `read matches` "2026-07-01T23:00:00[Asia/Singapore]" (`UTC at` 1 7 2026 15 0 0) "Asia/Singapore" 23
+#ASSERT `decode matches` "2026-07-01T23:00:00[Asia/Singapore]" (`UTC at` 1 7 2026 15 0 0) "Asia/Singapore" 23
+-- an instant is never skipped: 02:30 UTC on 8 March is 20:30 the evening before
+#ASSERT `read matches` "2026-03-08T02:30:00Z" (`UTC at` 8 3 2026 2 30 0) "America/Chicago" 20
+#ASSERT `decode matches` "2026-03-08T02:30:00Z" (`UTC at` 8 3 2026 2 30 0) "America/Chicago" 20

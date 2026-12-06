@@ -1,0 +1,10 @@
+`read refuses` with 2026-01-31T10:30:00
+`decode` with 2026-01-31T10:30:00
+`read refuses` with 2026-01-31 10:30
+`decode` with 2026-01-31 10:30
+`read names` with 2026-01-31T10:30:00Z, `UTC at` with 31, 1, 2026, 10, 30 and 0 and Nowhere/Land
+`decode names` with 2026-01-31T10:30:00Z, `UTC at` with 31, 1, 2026, 10, 30 and 0 and Nowhere/Land
+`read matches` with 2026-01-31 10:30:00 Asia/Tokyo, `UTC at` with 31, 1, 2026, 1, 30 and 0, Asia/Tokyo and 10
+`decode matches` with 2026-01-31 10:30:00 Asia/Tokyo, `UTC at` with 31, 1, 2026, 1, 30 and 0, Asia/Tokyo and 10
+`read matches` with 2026-07-01T23:00:00[Asia/Singapore], `UTC at` with 1, 7, 2026, 15, 0 and 0, Asia/Singapore and 23
+`decode matches` with 2026-07-01T23:00:00[Asia/Singapore], `UTC at` with 1, 7, 2026, 15, 0 and 0, Asia/Singapore and 23

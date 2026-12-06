@@ -1,12 +1,17 @@
 -- The text that TODATETIME and JSONDECODE read as a DATETIME ends in Z, in an
 -- offset (+0800 or +08:00), or in the word UTC or GMT; or, with a space and not
--- a T between the date and the time, in a space and the word UTC, which is how
+-- a T between the date and the time, in a space and the word UTC or GMT, UTC being how
 -- jl4-service wrote one before card W1. It does not end in a time zone abbreviation: CST is US Central to one reader and China Standard
 -- Time to another, so the same text could fix two different instants.
 -- An offset fixes an instant, but it is not a zone: "11pm local" carries a
 -- different offset in summer than in winter, and Arizona keeps one all year.
 -- A rule about local time takes an IANA zone name, as TIMEZONE IS does.
--- (decided by Claude 2026-11-23, pending Meng's review)
+-- Card Z1b (option B, Meng 2026-12-04) adds: a date and a time with no zone and no
+-- offset is a clock time in the document's zone (see the end of the file); and, decided by
+-- Claude 2026-12-05, pending Meng's review (D1), a space and an IANA zone name after a time
+-- with seconds is that local time in that zone, unless the name has no slash in it (a
+-- name such as EST or CET is refused: see the end of the file).
+-- (decided by Claude 2026-11-23, pending Meng's review; the end of the file: decided by Claude 2026-12-05, pending Meng's review)
 IMPORT prelude
 
 GIVEN s IS A STRING
@@ -44,16 +49,22 @@ GIVETH A DATETIME
 #ASSERT `read` "2026-01-31T10:30:00UT" EQUALS NOTHING
 #ASSERT `read` "2026-01-31T10:30:00SGT" EQUALS NOTHING
 
--- Refused as before: no zone, and a space before the zone word after a T
-#ASSERT `read` "2026-01-31T10:30:00" EQUALS NOTHING
-#ASSERT `read` "2026-01-31T10:30:00 UTC" EQUALS NOTHING
+-- Read since card Z1b: no zone and no offset is a clock time in the document's zone (UTC here,
+-- since this file has no TIMEZONE), and a space before UTC after a T is read too, as
+-- jl4-service's direct path read it
+#ASSERT `read` "2026-01-31T10:30:00" EQUALS JUST `ten thirty in UTC`
+#ASSERT `read` "2026-01-31T10:30:00 UTC" EQUALS JUST `ten thirty in UTC`
 
--- Refused after a space and no T as well: only the word UTC is read there, so
--- an abbreviation, GMT and a word with an offset after it are not
+-- Still refused: a zone abbreviation after a space, the word UTC with an offset after it.
+-- A space and GMT is read as a space and UTC is: the instant the text names, in the
+-- document's zone. CST is not read, and nor is a name with no slash that the list has, such
+-- as EST or CET
 #ASSERT `read` "2026-01-31 10:30:00 CST" EQUALS NOTHING
-#ASSERT `read` "2026-01-31 10:30:00 GMT" EQUALS NOTHING
+#ASSERT `read` "2026-01-31 10:30:00 EST" EQUALS NOTHING
+#ASSERT `read` "2026-07-01 10:30:00 CET" EQUALS NOTHING
 #ASSERT `read` "2026-01-31 10:30:00 UTC+8" EQUALS NOTHING
-#ASSERT `read` "2026-01-31 10:30:00" EQUALS NOTHING
+#ASSERT `read` "2026-01-31 10:30:00 GMT" EQUALS JUST `ten thirty in UTC`
+#ASSERT `read` "2026-01-31 10:30:00" EQUALS JUST `ten thirty in UTC`
 
 -- The refusal names the fix
 #EVAL `decode` "\"2026-01-31T10:30:00CST\""

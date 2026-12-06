@@ -100,12 +100,16 @@ Parses a string to a datetime.
 - ISO-8601 with an offset: `"2024-06-15T10:30:00+08:00"`
 - ISO-8601 with Z (UTC): `"2024-06-15T10:30:00Z"`
 - A space in place of the `T`: `"2024-06-15 10:30:00Z"`
-- A space in place of the `T` and a space and `UTC` after the time, the text `jl4-service` answered a DATETIME with until it wrote RFC 3339: `"2024-06-15 10:30:00 UTC"`
+- A space in place of the `T` and a space and `UTC` or `GMT` after the time (`UTC` is the text `jl4-service` answered a DATETIME with until it wrote RFC 3339): `"2024-06-15 10:30:00 UTC"`
+- No zone and no offset: `"2024-06-15T10:30:00"`, a clock time in the document's `TIMEZONE IS` zone (UTC when the document has none)
+- A space and an IANA zone name after a time with seconds: `"2024-06-15 10:30:00 Asia/Tokyo"`, that local time in that zone; a name with no `/` in it, such as `EST`, is refused, as an abbreviation is
+- An IANA zone name in brackets, after an offset or after the time: `"2024-06-15T10:30:00+08:00[Asia/Singapore]"`; after the time with no offset, a name with no `/` in it is refused
 
 **Behavior:**
 
-- Returns `NOTHING` for invalid datetime strings
-- The value is stored in UTC: `"2024-06-15T10:30:00+08:00"` becomes `2024-06-15T02:30:00+0000`
+- Returns `NOTHING` for invalid datetime strings, for a clock time its zone skips or has twice or has after 2037 in a zone that still changes its clocks, and for a time with no zone in a document whose `TIMEZONE IS` zone the program does not list
+- The instant is the one the text names, and the zone is the one the text names by name, or else the document's: in a document with no `TIMEZONE IS` line, `"2024-06-15T10:30:00+08:00"` is the instant `2024-06-15T02:30:00+0000`, and `TOSTRING` writes it so
+- [The text a DATETIME is read from](../libraries/datetime.md#the-text-a-datetime-is-read-from) says each form, and what is refused
 
 ---
 

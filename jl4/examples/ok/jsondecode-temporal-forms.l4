@@ -1,8 +1,10 @@
 -- JSONDECODE reads a DATE and a TIME as TODATE and TOTIME read them, or with a
 -- month, day or time field of one digit, as jl4-service's direct path read them
--- (assumed, not ruled; review of #779, 2026-11-21). A DATE with a time after it,
--- a TIME with a zone after it and, until card Z1b (2026-12-04) is built, a
--- DATETIME are read only as TODATE, TOTIME and TODATETIME read them, as on unstable.
+-- (decided by Claude 2026-11-21, pending Meng's review; review of #779). A DATE with a time after it and
+-- a TIME with a zone after it are read only as TODATE and TOTIME read them, as on unstable.
+-- A DATETIME is read as TODATETIME reads it, which since card Z1b (Meng, 2026-12-04,
+-- option B) includes a time with no zone and one with a zone's name after a space, which
+-- jl4-service's direct path read before (decided by Claude 2026-12-05, pending Meng's review).
 
 GIVEN s IS A STRING
 GIVETH AN EITHER STRING DATE

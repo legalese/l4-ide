@@ -6297,41 +6297,48 @@ spec = describe "integration" do
           call baseUrl mgr "day of" (given extra "d" (str d)) >>= (`shouldCarry` Refuses (notRead "d" d))
           call baseUrl mgr "dated day" (given extra "e" (dated d)) >>= (`shouldCarry` Refuses (notRead "e" d))
       -- A DATETIME with no zone, or with the name of a zone after a space, is
-      -- read by the direct path, as main reads it; JSONDECODE, which
-      -- the wrapper path reads a field with, refuses it, as it did on unstable,
-      -- until card Z1b (option B, 2026-12-04) is built: the interim the card
-      -- sets for the sync of main into unstable.
-      it "reads a DATETIME with no zone, or a zone's name after a space, on the direct path only, until card Z1b" \(baseUrl, mgr) -> do
+      -- read on both paths since card Z1b (option B, 2026-12-04): the direct
+      -- path read it, as main reads it, and JSONDECODE, which the wrapper path
+      -- reads a field with, refused it on unstable until card Z1b was built. This
+      -- module declares no TIMEZONE, so a time with no zone is UTC on both.
+      -- A zone's name in brackets with no offset is the local time in that zone
+      -- (D5, decided by Claude 2026-12-05, pending Meng's review): 23:00 in
+      -- Singapore is 15:00 UTC. The direct path and its check before routing
+      -- read it too, where they refused it before.
+      it "reads a DATETIME with no zone, a zone's name after a space, or a name in brackets with no offset, on both paths" \(baseUrl, mgr) -> do
         let held w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30", "w" Aeson..= str w]
-            forms = ["2026-01-31 10:30", "2026-01-31T10:30:00", "2026-01-31 18:30:00 Asia/Singapore"]
-        forM_ forms \w ->
-          call baseUrl mgr "held when" (given [] "h" (held w)) >>= (`shouldCarry` Answers (str "2026-01-31T10:30:00Z"))
-        forM_ forms \w ->
-          call baseUrl mgr "held when" (given wrapped "h" (held w))
-            >>= (`shouldCarry` Refuses ("Could not parse datetime string '" <> w <> "'"))
-      -- The direct path reads a DATETIME followed by a space and a zone's name
-      -- that has no "/", EST, CET or Singapore, as the local time there, as
-      -- main and unstable both read it; the sync had refused them (decided by
-      -- Claude 2026-12-05, pending Meng's review; review of the sync of main).
-      -- It keeps what the sync repaired, where unstable stopped on an internal
-      -- error or read a wrong instant: an offset, a zone's name in brackets
-      -- after an offset or Z, and " UTC" after a T are read; an abbreviation
-      -- the tz list does not have, after a space or straight after the time,
-      -- and a zone's name after a time with no seconds, which unstable read as
-      -- that clock in UTC, are refused.
-      it "reads a DATETIME with a zone's name after a space as the local time there, on the direct path" \(baseUrl, mgr) -> do
+            forms =
+              [ ("2026-01-31 10:30", "2026-01-31T10:30:00Z")
+              , ("2026-01-31T10:30:00", "2026-01-31T10:30:00Z")
+              , ("2026-01-31 18:30:00 Asia/Singapore", "2026-01-31T10:30:00Z")
+              , ("2026-07-01T23:00:00[Asia/Singapore]", "2026-07-01T15:00:00Z")
+              ]
+        forM_ paths \extra -> forM_ forms \(w, answer) ->
+          call baseUrl mgr "held when" (given extra "h" (held w)) >>= (`shouldCarry` Answers (str answer))
+      -- The direct path reads a DATETIME followed by a space and an Area/City
+      -- zone's name as the local time there. A name with no "/", other than UTC
+      -- and GMT, EST, CET and Singapore among them, which main and unstable
+      -- read there as the local time in that zone, is refused as an abbreviation
+      -- is: it narrows what this path read (decided by Claude 2026-12-05,
+      -- pending Meng's review). It keeps what the sync repaired, where unstable
+      -- stopped on an internal error or read a wrong instant: an offset, a
+      -- zone's name in brackets after an offset or Z, and " UTC" after a T are
+      -- read; an abbreviation the tz list does not have, after a space or
+      -- straight after the time, and a zone's name after a time with no
+      -- seconds, which unstable read as that clock in UTC, are refused.
+      it "reads a DATETIME with an Area/City zone's name after a space as the local time there, on the direct path" \(baseUrl, mgr) -> do
         let reads' =
-              [ ("2026-01-31 10:30:00 EST", "2026-01-31T15:30:00Z")
-              , ("2026-01-31 10:30:00 CET", "2026-01-31T09:30:00Z")
-              , ("2026-01-31 10:30:00 Singapore", "2026-01-31T02:30:00Z")
-              , ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31T02:30:00Z")
+              [ ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00+08:00", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00+0800", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00+08:00[Asia/Singapore]", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00Z[Asia/Singapore]", "2026-01-31T10:30:00Z")
               , ("2026-01-31T10:30:00 UTC", "2026-01-31T10:30:00Z")
               ]
-            refused = ["2026-01-31 10:30:00 CST", "2026-01-31T10:30:00CST", "2026-01-31 10:30 Asia/Singapore", "2026-01-31 10:30 EST"]
+            refused =
+              [ "2026-01-31 10:30:00 CST", "2026-01-31T10:30:00CST", "2026-01-31 10:30 Asia/Singapore", "2026-01-31 10:30 EST"
+              , "2026-01-31 10:30:00 EST", "2026-01-31 10:30:00 CET", "2026-01-31 10:30:00 Singapore", "2026-07-01T23:00:00[CET]"
+              ]
         forM_ reads' \(w, answer) ->
           call baseUrl mgr "when" (Aeson.object ["w" Aeson..= str w]) >>= (`shouldCarry` Answers (str answer))
         forM_ refused \w ->
@@ -6376,9 +6383,12 @@ spec = describe "integration" do
             reasons =
               [ ("2026-01-31 10:30:00 CST", "the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset")
               , ("2026-01-31T10:30:00CST", "the time zone abbreviation 'CST' is not read")
-              , ("2026-01-31T10:30:00[Asia/Singapore]", "a zone name needs the offset before it")
+              , ("2026-03-08T02:30:00[America/New_York]", "that local time does not exist in America/New_York")
+              , ("2026-11-01T01:30:00[America/Chicago]", "that local time occurs twice in America/Chicago, at -05:00 and -06:00")
+              , ("2026-07-01 10:30:00 CET", "the time zone name 'CET' is not read, because a name with no Area/City form")
               , ("2026-01-31T10:30:00+09:00[Asia/Singapore]", "the offset +09:00 is not the offset of Asia/Singapore at that time, which is +08:00")
               , ("2026-03-08 02:30:00 America/New_York", "that local time does not exist in America/New_York")
+              , ("2026-01-31T23:59:60", "the second 60 is not read as a local time, which has no leap second")
               ]
         forM_ paths \extra -> do
           forM_ reasons \(w, why) -> do
@@ -6387,6 +6397,87 @@ spec = describe "integration" do
             call baseUrl mgr "held when" (given extra "h" (held w)) >>= (`shouldCarry` Refuses (quoted "h"))
           call baseUrl mgr "when" (given extra "w" (str "garbage"))
             >>= (`shouldCarry` Refuses "Parameter 'w': could not read \"garbage\" as a DATETIME, a string such as \"2026-01-31T14:30:00Z\"")
+
+  -- A DATETIME input is read in the document's zone on both paths (card Z1b,
+  -- option B, accepted by Meng 2026-12-04). The direct path read a "Z", an
+  -- offset or a time with no zone on the UTC clock until then, so 10:30Z in a
+  -- document in Asia/Singapore was hour 10 on the direct path and hour 18 on
+  -- the wrapper path. Both read through the evaluator's reader, so they give
+  -- the same instant, the same zone and the same refusals, in the reader's own
+  -- words (decided by Claude 2026-12-05, pending Meng's review).
+  describe "reads a DATETIME in the document's zone, the same on both paths" do
+    let call baseUrl mgr deployment fn extra v =
+          evalFunction baseUrl mgr deployment fn (Aeson.object ["arguments" Aeson..= Aeson.object (("w" Aeson..= (v :: Text)) : extra)])
+        wrapped = ["pad" Aeson..= Aeson.object []]
+        paths = [[], wrapped]
+        -- what a text reads as: its hour, its zone and its instant
+        reads' deployment baseUrl mgr (text, hour, zone, instant) = forM_ paths \extra -> do
+          call baseUrl mgr deployment "hour read" extra text >>= (`shouldCarry` Answers (Aeson.Number hour))
+          call baseUrl mgr deployment "zone read" extra text >>= (`shouldCarry` Answers (Aeson.String zone))
+          call baseUrl mgr deployment "when read" extra text >>= (`shouldCarry` Answers (Aeson.String instant))
+    aroundAll (\k -> withServiceFromSources "zone-sg" [("zone.l4", zoneReadJL4 (Just "Asia/Singapore"))] (curry k)) do
+      it "in a document in Asia/Singapore: Z and an offset on its clock, a time with no zone in it, a name its own" \(baseUrl, mgr) ->
+        mapM_ (reads' "zone-sg" baseUrl mgr)
+          [ ("2026-01-31T10:30:00Z", 18, "Asia/Singapore", "2026-01-31T10:30:00Z")
+          , ("2026-01-31T10:30:00+08:00", 10, "Asia/Singapore", "2026-01-31T02:30:00Z")
+          , ("2026-01-31 10:30:00 UTC", 18, "Asia/Singapore", "2026-01-31T10:30:00Z")
+          , ("2026-01-31 10:30:00 GMT", 18, "Asia/Singapore", "2026-01-31T10:30:00Z")
+          , ("2026-01-31T10:30:00", 10, "Asia/Singapore", "2026-01-31T02:30:00Z")
+          , ("2026-01-31 10:30", 10, "Asia/Singapore", "2026-01-31T02:30:00Z")
+          , ("2026-01-31 10:30:00 Asia/Tokyo", 10, "Asia/Tokyo", "2026-01-31T01:30:00Z")
+          , ("2026-07-01T23:00:00[Asia/Singapore]", 23, "Asia/Singapore", "2026-07-01T15:00:00Z")
+          ]
+    aroundAll (\k -> withServiceFromSources "zone-none" [("zone.l4", zoneReadJL4 Nothing)] (curry k)) do
+      it "in a document with no TIMEZONE: the zone is Etc/UTC, and a time with no zone is UTC" \(baseUrl, mgr) ->
+        mapM_ (reads' "zone-none" baseUrl mgr)
+          [ ("2026-01-31T10:30:00Z", 10, "Etc/UTC", "2026-01-31T10:30:00Z")
+          , ("2026-01-31T10:30:00+08:00", 2, "Etc/UTC", "2026-01-31T02:30:00Z")
+          , ("2026-01-31T10:30:00", 10, "Etc/UTC", "2026-01-31T10:30:00Z")
+          , ("2026-01-31 10:30:00 Asia/Tokyo", 10, "Asia/Tokyo", "2026-01-31T01:30:00Z")
+          ]
+    aroundAll (\k -> withServiceFromSources "zone-chicago" [("zone.l4", zoneReadJL4 (Just "America/Chicago"))] (curry k)) do
+      it "in a document in America/Chicago: a time the zone skips, has twice or has after 2037 is refused in the reader's words, on both paths" \(baseUrl, mgr) -> do
+        mapM_ (reads' "zone-chicago" baseUrl mgr)
+          [ ("2026-07-01T23:00:00", 23, "America/Chicago", "2026-07-02T04:00:00Z")
+          , ("2026-07-02T04:00:00Z", 23, "America/Chicago", "2026-07-02T04:00:00Z")
+          ]
+        forM_ paths \extra -> do
+          call baseUrl mgr "zone-chicago" "when read" extra "2026-03-08T02:30:00"
+            >>= (`shouldCarry` Refuses "that local time does not exist in America/Chicago, the time zone of the document")
+          call baseUrl mgr "zone-chicago" "when read" extra "2026-11-01T01:30:00"
+            >>= (`shouldCarry` Refuses "that local time occurs twice in America/Chicago, the time zone of the document")
+          call baseUrl mgr "zone-chicago" "hour read" extra "2040-07-01T23:00:00"
+            >>= (`shouldCarry` Refuses "cannot be relied on after 2037 for America/Chicago, the time zone of the document")
+      -- a refusal that needs the document's zone is made after routing, in the
+      -- reader's words, which quote the text and do not name the input
+      it "a refusal that depends on the document's zone has status 422 and the reader's words, with no input named" \(baseUrl, mgr) ->
+        forM_ paths \extra -> do
+          resp <- call baseUrl mgr "zone-chicago" "when read" extra "2026-03-08T02:30:00"
+          statusCode' resp `shouldBe` 422
+          wireAt resp ["contents", "contents"] `shouldSatisfy` \case
+            Right (Aeson.String msg) ->
+              "Could not parse datetime string '2026-03-08T02:30:00': that local time does not exist in America/Chicago, the time zone of the document: " `Text.isPrefixOf` msg
+                && not ("Parameter" `Text.isInfixOf` msg)
+            _ -> False
+      -- the reading is made when the rule reads the input
+      it "an input the rule never reads is not refused" \(baseUrl, mgr) ->
+        forM_ paths \extra ->
+          call baseUrl mgr "zone-chicago" "ignores" extra "2026-03-08T02:30:00" >>= (`shouldCarry` Answers (Aeson.Number 7))
+      -- a MAYBE DATETIME is converted by the wrapper in its own LET
+      it "a MAYBE DATETIME is read the same way" \(baseUrl, mgr) ->
+        forM_ paths \extra -> do
+          call baseUrl mgr "zone-chicago" "maybe hour" extra "2026-07-01T23:00:00" >>= (`shouldCarry` Answers (Aeson.Number 23))
+          call baseUrl mgr "zone-chicago" "maybe hour" extra "2026-03-08T02:30:00"
+            >>= (`shouldCarry` Refuses "that local time does not exist in America/Chicago, the time zone of the document")
+      -- the direct path rebuilt the local time through DATETIME_FROM_DTZ, which
+      -- takes the later of the two instants of a repeated hour, so it answered
+      -- 07:30 UTC where the offset in the text says 06:30
+      it "a name in brackets after an offset keeps the instant the offset names, on the night the clocks go back, on both paths" \(baseUrl, mgr) ->
+        forM_ paths \extra -> do
+          call baseUrl mgr "zone-chicago" "when read" extra "2026-11-01T01:30:00-05:00[America/Chicago]"
+            >>= (`shouldCarry` Answers (Aeson.String "2026-11-01T06:30:00Z"))
+          call baseUrl mgr "zone-chicago" "when read" extra "2026-11-01T01:30:00-06:00[America/Chicago]"
+            >>= (`shouldCarry` Answers (Aeson.String "2026-11-01T07:30:00Z"))
 
   -- A type whose only constructor is named like it and carries fields is what
   -- DECLARE T HAS declares, to the evaluator, so JSONDECODE reads it as a
@@ -8434,6 +8525,50 @@ recordFormJL4 = Text.unlines
   , "GIVEN h IS A Holder"
   , "GIVETH A NUMBER"
   , "`held sum` MEANS h's q's left + h's q's right"
+  ]
+
+-- | A document, with or without a TIMEZONE, with one function per thing read
+-- of a DATETIME input: its hour, its zone and the instant it names; one that
+-- never reads it; and one that takes it as a MAYBE. A pad of @{}@ sends a
+-- request through the wrapper path, and a request with no pad takes the
+-- direct path.
+zoneReadJL4 :: Maybe Text -> Text
+zoneReadJL4 mZone = Text.unlines $
+  [ "IMPORT prelude", "" ]
+  <> maybe [] (\z -> ["TIMEZONE IS \"" <> z <> "\"", ""]) mZone
+  <>
+  [ "@export Hour read"
+  , "GIVEN w IS A DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`hour read` MEANS TIME_HOUR (DATETIME_TIME w)"
+  , ""
+  , "@export Zone read"
+  , "GIVEN w IS A DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A STRING"
+  , "`zone read` MEANS DATETIME_TZ w"
+  , ""
+  , "@export When read"
+  , "GIVEN w IS A DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A DATETIME"
+  , "`when read` MEANS w"
+  , ""
+  , "@export Ignores"
+  , "GIVEN w IS A DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`ignores` MEANS 7"
+  , ""
+  , "@export Maybe hour"
+  , "GIVEN w IS A MAYBE DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`maybe hour` MEANS"
+  , "  CONSIDER w"
+  , "    WHEN JUST d THEN TIME_HOUR (DATETIME_TIME d)"
+  , "    WHEN NOTHING THEN 99"
   ]
 
 scalarFormJL4 :: Text

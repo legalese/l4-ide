@@ -607,6 +607,16 @@ batchDatetimeMore    = fixtureDir </> "batch-datetime-more.json"
 batchDatetimeService = fixtureDir </> "batch-datetime-service.json"
 batchDatetimeYear99  = fixtureDir </> "batch-datetime-year99.json"
 
+-- A DATETIME read in the document's zone (card Z1b, option B): the same rows in a
+-- document with TIMEZONE IS "Asia/Singapore", in one with none, and in one in
+-- America/Chicago, where a clock time can be skipped or occur twice.
+batchZoneSingapore, batchZoneNone, batchZoneChicago, batchZoneRows, batchZoneChicagoRows :: FilePath
+batchZoneSingapore   = fixtureDir </> "batch-datetime-zone-hour.l4"
+batchZoneNone        = fixtureDir </> "batch-datetime-zone-hour-none.l4"
+batchZoneChicago     = fixtureDir </> "batch-datetime-zone-hour-chicago.l4"
+batchZoneRows        = fixtureDir </> "batch-datetime-zone-rows.json"
+batchZoneChicagoRows = fixtureDir </> "batch-datetime-zone-chicago.json"
+
 batchDateWithTimeFixture, batchDateWithTimeJson :: FilePath
 batchDateWithTimeFixture = fixtureDir </> "batch-date-with-time.l4"
 batchDateWithTimeJson    = fixtureDir </> "batch-date-with-time.json"
@@ -5016,11 +5026,13 @@ spec bin = do
       fromOld <- resultOf batchDatetimeYear99
       fromOld `shouldSatisfy` ("\"result\":\"0099-01-31T10:30:00Z\"" `isInfixOf`)
 
-    it "reads a fraction of a second after \"... UTC\" and a time with an offset, and refuses an abbreviation after a space and a space before UTC after a T" $ do
+    it "reads a fraction of a second after \"... UTC\" and a time with an offset, and refuses an abbreviation after a space and a UTC with an offset after it" $ do
       -- Rows: "2026-01-31 10:30:00.5 UTC" and "2026-01-31T18:30:00+08:00",
       -- which are read, then "2026-01-31 10:30:00 CST" and
-      -- "2026-01-31T10:30:00 UTC", which are not: only the word UTC after a
-      -- space, in the text that has a space and no T, is read (#1085).
+      -- "2026-01-31T10:30:00 UTC+8", which are not (#1085). Until card Z1b
+      -- the last row was "2026-01-31T10:30:00 UTC", which was refused
+      -- because only a space and no T before the time was read with a space and
+      -- UTC after it; jl4-service's direct path read it, so it is read now.
       Output code sout _ <-
         runL4 bin ["batch", batchDatetimeFixture, "--inputs", batchDatetimeMore, "--continue-on-error"]
       code `shouldSatisfy` (/= ExitSuccess)
@@ -5035,6 +5047,45 @@ spec bin = do
             r `shouldSatisfy` ("Could not parse datetime string" `isInfixOf`)
             r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
         _ -> expectationFailure "l4 batch did not print the four rows"
+
+    it "reads a DATETIME on the document's clock: Z and an offset, a zone's name, and a time with no zone" $ do
+      -- Card Z1b, option B: the instant is the one the text names; the zone is
+      -- the one the text names by name, or else the document's (Etc/UTC when it
+      -- declares none); a time with no zone and no offset is a clock time in the
+      -- document's zone. The result is the local hour, so the zone shows:
+      -- 10:30 UTC is hour 18 in Singapore and hour 10 in UTC.
+      let hoursOf fixture = do
+            Output code sout _ <- runL4 bin ["batch", fixture, "--inputs", batchZoneRows]
+            code `shouldBe` ExitSuccess
+            let rows = filter (not . all isSpace) (lines sout)
+            length rows `shouldBe` 6
+            pure rows
+          hoursShown rows hs =
+            flip mapM_ (zip rows hs) $ \(r, h) -> r `shouldSatisfy` (("\"result\":" <> show (h :: Int) <> ",") `isInfixOf`)
+      -- Z, +08:00, no zone, Tokyo's clock, a name in brackets, the older answer text
+      singapore <- hoursOf batchZoneSingapore
+      hoursShown singapore [18, 10, 10, 10, 23, 18]
+      none <- hoursOf batchZoneNone
+      hoursShown none [10, 2, 10, 10, 23, 10]
+
+    it "refuses a time with no zone that the document's zone skips or has twice, and reads one it has once" $ do
+      -- America/Chicago: 2026-03-08 02:30 does not exist (the clocks go from
+      -- 02:00 to 03:00), and 2026-11-01 01:30 occurs twice (they go from 02:00
+      -- back to 01:00). A refusal is never a wrong time (D2, decided by Claude
+      -- 2026-12-05, pending Meng's review).
+      Output code sout _ <-
+        runL4 bin ["batch", batchZoneChicago, "--inputs", batchZoneChicagoRows, "--continue-on-error"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      let rows = filter (not . all isSpace) (lines sout)
+      length rows `shouldBe` 3
+      case rows of
+        [summer, skipped, twice] -> do
+          summer  `shouldSatisfy` ("\"result\":23," `isInfixOf`)
+          skipped `shouldSatisfy` ("does not exist in America/Chicago" `isInfixOf`)
+          twice   `shouldSatisfy` ("occurs twice in America/Chicago" `isInfixOf`)
+          flip mapM_ [skipped, twice] $ \r ->
+            r `shouldSatisfy` (not . ("\"result\":\"" `isInfixOf`))
+        _ -> expectationFailure "l4 batch did not print the three rows"
 
     it "reads a DATE and refuses a DATE with a time after it, as TODATE does" $ do
       -- Rows: "2026-01-31", which is read, then "2026-01-31T10:30:00Z",

@@ -205,6 +205,18 @@ GIVETH A MAYBE DATETIME
     WHEN JUST dt THEN JUST (DATETIME_FROM_DTZ (DATETIME_DATE dt) (DATETIME_TIME dt) tz)
     WHEN NOTHING THEN NOTHING
 
+-- In the zone dt tz  -> the same instant, read on the clock of the zone tz
+-- (decided by Claude 2026-12-05, pending Meng's review). Unlike Datetime str tz,
+-- which keeps the clock reading and so changes the instant, this keeps the
+-- instant and changes the clock. tz is looked up in the list of zones compiled
+-- into the program, so it may come from request text.
+GIVEN dt IS A DATETIME
+      tz IS A STRING
+GIVETH A DATETIME
+@nlg %dt%, as the clock reads in %tz%
+`In the zone` MEANS
+    DATETIME_IN_TZ dt tz
+
 
 §§ `DateTime Extractors`
 

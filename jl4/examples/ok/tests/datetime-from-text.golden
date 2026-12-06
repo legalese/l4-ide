@@ -1,0 +1,41 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+datetime-from-text.l4:42:1-88:
+  assertion satisfied
+datetime-from-text.l4:43:1-55:
+  assertion satisfied
+datetime-from-text.l4:46:1-90:
+  assertion satisfied
+datetime-from-text.l4:47:1-95:
+  assertion satisfied
+datetime-from-text.l4:48:1-93:
+  assertion satisfied
+datetime-from-text.l4:49:1-56:
+  assertion satisfied
+datetime-from-text.l4:50:1-61:
+  assertion satisfied
+datetime-from-text.l4:53:1-95:
+  assertion satisfied
+datetime-from-text.l4:54:1-96:
+  assertion satisfied
+datetime-from-text.l4:55:1-66:
+  assertion satisfied
+datetime-from-text.l4:58:1-112:
+  assertion satisfied
+datetime-from-text.l4:59:1-112:
+  assertion satisfied
+datetime-from-text.l4:62:1-35:
+  Could not parse datetime string 'garbage'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SS followed by Z or an offset such as +08:00
+datetime-from-text.l4:63:1-47:
+  Could not parse datetime string '2026-03-08T02:30:00': that local time does not exist in America/Chicago, the time zone of the document: the clocks go forward over it. Write a local time the zone has, or write the time with an offset or Z.
+datetime-from-text.l4:64:1-47:
+  Could not parse datetime string '2026-11-01T01:30:00': that local time occurs twice in America/Chicago, the time zone of the document, at -05:00 and -06:00, because the clocks go back over it, so a time with no zone does not fix an instant. Write the time with the offset meant, -05:00 or -06:00, or with Z.
+datetime-from-text.l4:65:1-47:
+  Could not parse datetime string '2040-07-01T23:00:00': the time zone data this program carries cannot be relied on after 2037 for America/Chicago, the time zone of the document, so a time with no zone then is not read in it. Write the time with its offset, or with Z. The program cannot work out local time in this zone after 2037 however the zone is given.
+datetime-from-text.l4:66:1-51:
+  Could not parse datetime string '2026-01-31 10:30:00 CST': the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset. Write Z or an offset such as +08:00 after the time.
+datetime-from-text.l4:67:1-56:
+  assertion satisfied
+datetime-from-text.l4:70:1-66:
+  assertion satisfied

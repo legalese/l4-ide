@@ -1,0 +1,19 @@
+`reads as` with 2026-07-01T23:00:00, `UTC at` with 2, 7, 2026, 4, 0 and 0, America/Chicago and 23
+`agrees with TODATETIME` with 2026-07-01T23:00:00
+`reads as` with 2026-07-01T23:00:00Z, `UTC at` with 1, 7, 2026, 23, 0 and 0, America/Chicago and 18
+`reads as` with 2026-07-01T23:00:00+08:00, `UTC at` with 1, 7, 2026, 15, 0 and 0, America/Chicago and 10
+`reads as` with 2026-07-01 23:00:00 UTC, `UTC at` with 1, 7, 2026, 23, 0 and 0, America/Chicago and 18
+`agrees with TODATETIME` with 2026-07-01T23:00:00Z
+`agrees with TODATETIME` with 2026-07-01T23:00:00+08:00
+`reads as` with 2026-07-01 23:00:00 Asia/Tokyo, `UTC at` with 1, 7, 2026, 14, 0 and 0, Asia/Tokyo and 23
+`reads as` with 2026-07-01T23:00:00[Asia/Tokyo], `UTC at` with 1, 7, 2026, 14, 0 and 0, Asia/Tokyo and 23
+`agrees with TODATETIME` with 2026-07-01 23:00:00 Asia/Tokyo
+`reads as` with 2026-11-01T01:30:00-05:00[America/Chicago], `UTC at` with 1, 11, 2026, 6, 30 and 0, America/Chicago and 1
+`reads as` with 2026-11-01T01:30:00-06:00[America/Chicago], `UTC at` with 1, 11, 2026, 7, 30 and 0, America/Chicago and 1
+`DATETIME_FROM_TEXT` with garbage
+`DATETIME_FROM_TEXT` with 2026-03-08T02:30:00
+`DATETIME_FROM_TEXT` with 2026-11-01T01:30:00
+`DATETIME_FROM_TEXT` with 2040-07-01T23:00:00
+`DATETIME_FROM_TEXT` with 2026-01-31 10:30:00 CST
+`TODATETIME` with 2026-03-08T02:30:00 is equal to `NOTHING`
+let  in 7 is equal to 7

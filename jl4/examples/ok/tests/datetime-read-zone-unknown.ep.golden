@@ -1,0 +1,92 @@
+-- The zone of a DATETIME read from text, in a document whose TIMEZONE is a name the time
+-- zone list in the program does not have. A date and a time with no zone and no offset has no
+-- clock to be read by, so it is refused and the refusal names the document's zone; it is not
+-- read as UTC (D6). Text that fixes its own instant, or names its own zone, is read.
+-- (decided by Claude 2026-12-05, pending Meng's review)
+IMPORT prelude
+
+TIMEZONE IS "Nowhere/Land"
+
+GIVEN s IS A STRING
+GIVETH A MAYBE DATETIME
+`read` s MEANS TODATETIME s
+
+-- JSONDECODE reads the JSON text of a string, so the text is first written as one
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING DATETIME
+`decode` s MEANS JSONDECODE (JSONENCODE s)
+
+GIVEN d IS A NUMBER
+      m IS A NUMBER
+      y IS A NUMBER
+      h IS A NUMBER
+      mi IS A NUMBER
+      sec IS A NUMBER
+GIVETH A DATETIME
+`UTC at` d m y h mi sec MEANS
+  DATETIME_FROM_DTZ (DATE_FROM_DMY d m y) (TIME_FROM_HMS h mi sec) "Etc/UTC"
+
+-- TODATETIME gave this instant, this zone and this local hour
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+      hour IS A NUMBER
+GIVETH A BOOLEAN
+`read matches` s instant zone hour MEANS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN d EQUALS instant AND DATETIME_TZ d EQUALS zone AND TIME_HOUR (DATETIME_TIME d) EQUALS hour
+  WHEN NOTHING THEN FALSE
+
+-- JSONDECODE gave the same
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+      hour IS A NUMBER
+GIVETH A BOOLEAN
+`decode matches` s instant zone hour MEANS
+  CONSIDER `decode` s
+  WHEN RIGHT d THEN d EQUALS instant AND DATETIME_TZ d EQUALS zone AND TIME_HOUR (DATETIME_TIME d) EQUALS hour
+  WHEN LEFT e THEN FALSE
+
+GIVEN s IS A STRING
+GIVETH A BOOLEAN
+`read refuses` s MEANS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN FALSE
+  WHEN NOTHING THEN TRUE
+
+-- The DATETIME is read, with this instant and this zone name; its local clock cannot be asked,
+-- because the zone is not one the program has
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+GIVETH A BOOLEAN
+`read names` s instant zone MEANS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN d EQUALS instant AND DATETIME_TZ d EQUALS zone
+  WHEN NOTHING THEN FALSE
+
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+GIVETH A BOOLEAN
+`decode names` s instant zone MEANS
+  CONSIDER `decode` s
+  WHEN RIGHT d THEN d EQUALS instant AND DATETIME_TZ d EQUALS zone
+  WHEN LEFT e THEN FALSE
+
+-- Zone-less text in a document whose TIMEZONE the time zone list does not have is refused, naming the zone (D6); it is never read as UTC
+#ASSERT `read refuses` "2026-01-31T10:30:00"
+#EVAL `decode` "2026-01-31T10:30:00"
+#ASSERT `read refuses` "2026-01-31 10:30"
+#EVAL `decode` "2026-01-31 10:30"
+
+-- Text that names its instant needs no clock, and is read; the DATETIME carries the document's zone name as written, as before
+#ASSERT `read names` "2026-01-31T10:30:00Z" (`UTC at` 31 1 2026 10 30 0) "Nowhere/Land"
+#ASSERT `decode names` "2026-01-31T10:30:00Z" (`UTC at` 31 1 2026 10 30 0) "Nowhere/Land"
+
+-- Text that names its zone does not use the document's
+#ASSERT `read matches` "2026-01-31 10:30:00 Asia/Tokyo" (`UTC at` 31 1 2026 1 30 0) "Asia/Tokyo" 10
+#ASSERT `decode matches` "2026-01-31 10:30:00 Asia/Tokyo" (`UTC at` 31 1 2026 1 30 0) "Asia/Tokyo" 10
+#ASSERT `read matches` "2026-07-01T23:00:00[Asia/Singapore]" (`UTC at` 1 7 2026 15 0 0) "Asia/Singapore" 23
+#ASSERT `decode matches` "2026-07-01T23:00:00[Asia/Singapore]" (`UTC at` 1 7 2026 15 0 0) "Asia/Singapore" 23

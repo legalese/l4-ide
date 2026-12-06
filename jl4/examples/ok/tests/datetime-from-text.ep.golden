@@ -1,0 +1,70 @@
+-- DATETIME_FROM_TEXT reads a STRING as a DATETIME with the reader that TODATETIME and
+-- JSONDECODE read with, so it gives the same instant and the same zone, in the document's
+-- zone where the text leaves it to the document. Where TODATETIME gives NOTHING it stops
+-- with the reader's own message, as JSONDECODE does, so a caller learns why.
+-- jl4-service's two paths convert a DATETIME input with it.
+-- Card Z1b (option B, accepted by Meng 2026-12-04); the built-in itself, and that it
+-- stops where TODATETIME gives NOTHING, are decided by Claude 2026-12-05, pending Meng's review.
+IMPORT prelude
+
+TIMEZONE IS "America/Chicago"
+
+GIVEN d IS A NUMBER
+      m IS A NUMBER
+      y IS A NUMBER
+      h IS A NUMBER
+      mi IS A NUMBER
+      sec IS A NUMBER
+GIVETH A DATETIME
+`UTC at` d m y h mi sec MEANS
+  DATETIME_FROM_DTZ (DATE_FROM_DMY d m y) (TIME_FROM_HMS h mi sec) "Etc/UTC"
+
+-- TODATETIME gives the DATETIME DATETIME_FROM_TEXT gives, with its zone
+GIVEN s IS A STRING
+GIVETH A BOOLEAN
+`agrees with TODATETIME` s MEANS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN d EQUALS DATETIME_FROM_TEXT s AND DATETIME_TZ d EQUALS DATETIME_TZ (DATETIME_FROM_TEXT s)
+  WHEN NOTHING THEN FALSE
+
+-- the instant, the zone and the local hour of what DATETIME_FROM_TEXT gives
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+      hour IS A NUMBER
+GIVETH A BOOLEAN
+`reads as` s instant zone hour MEANS
+  DATETIME_FROM_TEXT s EQUALS instant
+  AND DATETIME_TZ (DATETIME_FROM_TEXT s) EQUALS zone
+  AND TIME_HOUR (DATETIME_TIME (DATETIME_FROM_TEXT s)) EQUALS hour
+
+-- a time with no zone is a clock reading in the document's zone: 23:00 in Chicago in July is 04:00 UTC the next day
+#ASSERT `reads as` "2026-07-01T23:00:00" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `agrees with TODATETIME` "2026-07-01T23:00:00"
+
+-- Z, an offset and UTC name the instant; the zone is the document's
+#ASSERT `reads as` "2026-07-01T23:00:00Z" (`UTC at` 1 7 2026 23 0 0) "America/Chicago" 18
+#ASSERT `reads as` "2026-07-01T23:00:00+08:00" (`UTC at` 1 7 2026 15 0 0) "America/Chicago" 10
+#ASSERT `reads as` "2026-07-01 23:00:00 UTC" (`UTC at` 1 7 2026 23 0 0) "America/Chicago" 18
+#ASSERT `agrees with TODATETIME` "2026-07-01T23:00:00Z"
+#ASSERT `agrees with TODATETIME` "2026-07-01T23:00:00+08:00"
+
+-- a name after a space, or in brackets, is the DATETIME's zone
+#ASSERT `reads as` "2026-07-01 23:00:00 Asia/Tokyo" (`UTC at` 1 7 2026 14 0 0) "Asia/Tokyo" 23
+#ASSERT `reads as` "2026-07-01T23:00:00[Asia/Tokyo]" (`UTC at` 1 7 2026 14 0 0) "Asia/Tokyo" 23
+#ASSERT `agrees with TODATETIME` "2026-07-01 23:00:00 Asia/Tokyo"
+
+-- an offset before a name in brackets fixes the instant, on the night the clocks go back too
+#ASSERT `reads as` "2026-11-01T01:30:00-05:00[America/Chicago]" (`UTC at` 1 11 2026 6 30 0) "America/Chicago" 1
+#ASSERT `reads as` "2026-11-01T01:30:00-06:00[America/Chicago]" (`UTC at` 1 11 2026 7 30 0) "America/Chicago" 1
+
+-- it stops, with the reader's message, where TODATETIME gives NOTHING
+#EVAL DATETIME_FROM_TEXT "garbage"
+#EVAL DATETIME_FROM_TEXT "2026-03-08T02:30:00"
+#EVAL DATETIME_FROM_TEXT "2026-11-01T01:30:00"
+#EVAL DATETIME_FROM_TEXT "2040-07-01T23:00:00"
+#EVAL DATETIME_FROM_TEXT "2026-01-31 10:30:00 CST"
+#ASSERT TODATETIME "2026-03-08T02:30:00" EQUALS NOTHING
+
+-- it is read when the rule uses it, as any value is
+#ASSERT (LET unused = DATETIME_FROM_TEXT "garbage" IN 7) EQUALS 7
