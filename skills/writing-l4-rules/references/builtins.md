@@ -27,18 +27,20 @@ The functions and values Claude is most likely to need but least likely to know 
 
 L4 does **no implicit coercion** between types. Use these explicit conversions. They are in the compiler core — no `IMPORT` required.
 
-| Function             | Signature                                                          | Notes                                                                                                                           |
-| -------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `TOSTRING`           | `NUMBER \| BOOLEAN \| DATE \| TIME \| DATETIME \| STRING → STRING` | Numbers render canonically; dates `YYYY-MM-DD`; datetimes in the International Organization for Standardization (ISO) 8601 form |
-| `TONUMBER`           | `STRING → MAYBE NUMBER`                                            | Accepts optional sign, decimals, `1.2E3` scientific                                                                             |
-| `TODATE`             | `STRING → MAYBE DATE`                                              | Accepts `YYYY-MM-DD`, `YYYY/MM/DD`, `DD-MMM-YYYY`, `DD/MM/YYYY`, `MMM DD, YYYY`                                                 |
-| `TOTIME`             | `STRING → MAYBE TIME`                                              | Accepts `HH:MM:SS`, `HH:MM`, `h:MM AM/PM`                                                                                       |
-| `TODATETIME`         | `STRING → MAYBE DATETIME`                                          | ISO 8601 with `Z`, an offset or a zone name; with none of them, a clock time in the document's `TIMEZONE`                       |
-| `DATETIME_FROM_TEXT` | `STRING → DATETIME`                                                | `TODATETIME`'s reading, stopping with its message where `TODATETIME` gives `NOTHING`                                            |
-| `TRUNC`              | `NUMBER NUMBER → NUMBER`                                           | `TRUNC value digits` — truncates toward zero                                                                                    |
-| `value AS STRING`    | inline                                                             | Equivalent to `TOSTRING value`                                                                                                  |
+| Function             | Signature                                                          | Notes                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TOSTRING`           | `NUMBER \| BOOLEAN \| DATE \| TIME \| DATETIME \| STRING → STRING` | Numbers render canonically; dates `YYYY-MM-DD`; datetimes in the International Organization for Standardization (ISO) 8601 form                          |
+| `TONUMBER`           | `STRING → MAYBE NUMBER`                                            | Accepts optional sign, decimals, `1.2E3` scientific                                                                                                      |
+| `TODATE`             | `STRING → MAYBE DATE`                                              | Accepts `YYYY-MM-DD`, `YYYY/MM/DD`, `DD-MMM-YYYY`, `DD/MM/YYYY`, `MMM DD, YYYY`                                                                          |
+| `TOTIME`             | `STRING → MAYBE TIME`                                              | Accepts `HH:MM:SS`, `HH:MM`, `h:MM AM/PM`                                                                                                                |
+| `TODATETIME`         | `STRING → MAYBE DATETIME`                                          | ISO 8601 with `Z`, or with seconds and an offset or a zone name; with none of them, a clock time in the document's `TIMEZONE` (`Etc/UTC` if it has none) |
+| `DATETIME_FROM_TEXT` | `STRING → DATETIME`                                                | `TODATETIME`'s reading, stopping with its message where `TODATETIME` gives `NOTHING`                                                                     |
+| `TRUNC`              | `NUMBER NUMBER → NUMBER`                                           | `TRUNC value digits` — truncates toward zero                                                                                                             |
+| `value AS STRING`    | inline                                                             | Equivalent to `TOSTRING value`                                                                                                                           |
 
-All parse functions return `MAYBE` and yield `NOTHING` on failure — there are no exceptions. Coercions are deterministic and locale-independent.
+`TONUMBER`, `TODATE`, `TOTIME` and `TODATETIME` return `MAYBE` and yield `NOTHING` on failure.
+`DATETIME_FROM_TEXT` is the exception, and stops the evaluation: where `TODATETIME` gives `NOTHING`, `l4 run` reports the reader's message as an error (`eval/user-error`), so use it only where the rule has no answer for text that does not read.
+Coercions are deterministic and locale-independent.
 
 ```l4
 #EVAL TOSTRING 42                 -- "42"
@@ -112,6 +114,24 @@ l4 run --fixed-now=2025-01-01T00:00:00Z my-rules.l4
 # or
 JL4_FIXED_NOW=2025-01-01T00:00:00Z l4 run my-rules.l4
 ```
+
+**A DATETIME on another zone's clock.**
+`DATETIME_IN_TZ dt zone` (`DATETIME STRING → DATETIME`, no `IMPORT` required) gives the same instant as `dt` on the clock of `zone`, an `Area/City` name such as `"America/Phoenix"`.
+`DATETIME_TZ`, `DATETIME_DATE` and `DATETIME_TIME` of the result give that zone's name, date and time of day, and the result `EQUALS` `dt`.
+It stops the evaluation with a message for a name the time zone database does not list, such as an offset (`"+08:00"`) or a name in the wrong case (`"asia/tokyo"`), and for an instant from 2038-01-01Z on in a zone that still changes its clocks, such as `"America/Chicago"`.
+It does not stop for a short name the database also lists, such as `"EST"`, which is not New York's clock: in July it gives 22:00 `-05:00` where `"America/New_York"` gives 23:00 `-04:00`.
+It needs an `l4` at least as new as prerelease `unstable-20261206-d9bbb37`; the earlier `unstable-20261206-2dfaca0` reports it as an unknown identifier, and `main` did not have it on 2026-12-06.
+
+```l4
+GIVETH A DATETIME
+`sale` MEANS DATETIME_FROM_DTZ (DATE_FROM_DMY 1 7 2026) (TIME_FROM_HMS 23 0 0) "America/New_York"
+
+#EVAL DATETIME_IN_TZ `sale` "America/Phoenix"            -- 2026-07-01T20:00:00-0700
+#EVAL DATETIME_DATE (DATETIME_IN_TZ `sale` "Asia/Tokyo") -- DATE OF 2, 7, 2026
+#ASSERT DATETIME_IN_TZ `sale` "Asia/Tokyo" EQUALS `sale`
+```
+
+Reference: <https://legalese.com/l4/reference/libraries/datetime.md>
 
 ---
 

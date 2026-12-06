@@ -421,10 +421,10 @@ on to the refund duty. To count business days, compute each rung's last day with
 library and anchor its `WITHIN 0 OF` on it, as entry 4.10 describes, counting from `THE ARMING` on
 the notice, `THE JOIN` on the reconfirmation and `THE DEADLINE` on the refund.
 Under a `MUST`'s `LEST`, `THE JOIN` is refused, and the refusal offers `THE DEADLINE` or `THE ARMING` instead.
-Passed to `add business days`, or to `PLUS` as in `THE JOIN PLUS 5`, it also makes `l4 run` report that name as ambiguous (`check/ambiguous-identifier`); with `add business days` that error comes before the refusal (`check/lifecycle-unavailable`), so fix the anchor, not the call.
+Passed to `add business days`, or to `PLUS` as in `THE JOIN PLUS 5`, it also makes `l4 run` report the function it is passed to as ambiguous (`check/ambiguous-identifier`, naming `add business days`, or `__PLUS__` for `PLUS`); with `add business days` that error comes before the refusal (`check/lifecycle-unavailable`), so fix the anchor, not the call.
 Anchoring the refund rung on `THE DEADLINE` clears both.
 So does `THE ARMING`, but on the refund rung that is the day of the notice, so a refund on Monday 11 January 2027, the fifth business day after a reconfirmation deadline of 4 January, is reported as breached, with no error.
-(Measured 2026-12-06 with the `l4` of prerelease `unstable-20261206-2dfaca0`.)
+(Measured 2026-12-06 with the `l4` of prerelease `unstable-20261206-2dfaca0`, and again with that of `unstable-20261206-d9bbb37`, which gives the same output.)
 
 The snippet is the corpus chain with one rung dropped for length — the corpus interposes a duty to
 notify the investor of the cancellation before the refund duty, and guards the reconfirmation with
