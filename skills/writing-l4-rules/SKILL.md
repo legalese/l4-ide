@@ -240,6 +240,21 @@ iterate until the check passes.
   `#EVALTRACE` evaluation traces as GraphViz (PNG/SVG needs `-o`).
 - `l4 state-graph FILE` — extract regulative-rule state transition
   graphs as GraphViz DOT.
+- `l4 render FILE [--format html|text|json|plan|akn] [-o FILE]` — render
+  the rules as a readable document (HTML by default).
+- `l4 nlg FILE` — write each directive out as natural-language prose.
+- `l4 verify FILE` — find contradictions, dead branches and redundant
+  conditions in each yes-or-no `DECIDE`; exits 2 when it finds any.
+- `l4 coverage FILE` — list every combination of the conditions a
+  `DECIDE` branches on, with an input that reaches it and the rule's
+  answer there, or a proof (with z3) that none does.
+- `l4 prove FILE` — prove or refute each `#ASSERT` that reads an
+  `ASSUME`, for every value the `ASSUME` could take, with the z3 solver
+  (`Z3_EXE`, or `z3` on `PATH`; cvc5 is asked where z3 has no answer, if
+  installed). A refutation comes with a counterexample. Exits 0 when
+  nothing is refuted or unknown, 1 when the file (or an import) does not
+  check or no z3 is found, 2 for a refutation, 3 for an unknown, 4 for a
+  defect in the prover itself.
 - `l4 deploy FILE [--name NAME] [--description TEXT]` — typecheck, then
   deploy the file and everything it imports as a new API (see
   [8. Deploy](#8-deploy)). `l4 redeploy FILE` updates it, `l4 deployments`

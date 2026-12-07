@@ -249,6 +249,7 @@ executableTable =
   , ("jl4-wasm", Listed "the functions the browser's WASM module exports")
   , ("jl4-mlir", NotRunHere "compiles a module to WASM and runs it; `jl4-mlir run` declines a function that may refuse, which jl4-mlir-test's \"jl4-mlir run declines an unsupported export\" pins")
   , ("jl4-schema", NotResult "writes the JSON schema of a module's exports")
+  , ("l4-solver-stub", NotResult "stands in for a solver in l4-cli-test, answering what a test tells it to; it is not shipped and evaluates nothing")
   ]
 
 -- The doors there are -------------------------------------------------------

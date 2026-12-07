@@ -11,6 +11,8 @@ module CliTest.Common
   , runL4In
   , readOutputs
   , readUtf8
+  , unixNewlines
+  , unixOutput
   , fixtureDir
   , withZ3
   ) where
@@ -121,6 +123,19 @@ runL4WithEnvExtra :: [(String, String)] -> FilePath -> [String] -> IO Output
 runL4WithEnvExtra extra bin args = do
   parent <- getEnvironment
   runL4WithEnv (Just (extra <> filter ((`notElem` map fst extra) . fst) parent)) bin args
+
+-- | Text with each CR LF made a LF. On Windows, @l4.exe@ writes a newline as
+-- CR LF, so a test that reads whole lines reads them through this to read the
+-- same lines there as on Linux and macOS.
+unixNewlines :: String -> String
+unixNewlines = \case
+  '\r' : '\n' : rest -> '\n' : unixNewlines rest
+  c : rest -> c : unixNewlines rest
+  [] -> []
+
+-- | A run's standard output and standard error through 'unixNewlines'.
+unixOutput :: Output -> Output
+unixOutput o = o { outStdout = unixNewlines o.outStdout, outStderr = unixNewlines o.outStderr }
 
 -- | Read a file as UTF-8 regardless of the ambient locale, for the same reason
 -- as 'runL4': a report is full of typographic quotes and dashes, which a

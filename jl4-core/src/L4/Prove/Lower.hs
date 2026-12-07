@@ -322,11 +322,8 @@ emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing 
 -- longer do, and nested calls, ROUNDs inside ROUNDs and twenty-six levels of
 -- records do not. The limits stay, instead of a run that fills the memory or
 -- outlasts any timeout (the timeout bounds the solver, not the writing of its
--- question).
--- Decided by Claude 2026-12-04, pending Meng's review: the two limits, 2,000,000
--- units of work and 2,000,000 atoms.
--- 'maxSampleNodes', the most parts a sample value may have, is decided by
--- Claude 2026-12-04, pending Meng's review: half a million.
+-- question). Each limit is 2,000,000: units of work, and atoms.
+-- 'maxSampleNodes' is the most parts a sample value may have: half a million.
 maxSteps, maxAtoms, maxSampleNodes :: Int
 maxSteps = 2000000
 maxAtoms = 2000000
@@ -884,9 +881,9 @@ equalsDefined seen a b = case a.srt of
   -- 'shareLocal' all make it so), and 'fieldOf' of such a term is defined when
   -- the whole is and again has no known fields; so every field pair below is
   -- defined exactly when both sides are, and the whole is @a.def AND b.def@.
-  -- (Decided by Claude 2026-12-04, pending Meng's review: the guard. Without
-  -- it, two records seventeen levels deep that a rule returned were written out
-  -- to the backstop and the question was reported as too large.)
+  -- Without this guard, two records seventeen levels deep that a rule returned
+  -- were written out to the backstop and the question was reported as too
+  -- large.
   SData _ | isNothing a.fdefs, isNothing b.fdefs -> pure (sAnd [a.def, b.def])
   SData u | not (Set.member u seen) -> do
     -- a pair of records costs a pair of fields: charged as it is written out.
@@ -1140,10 +1137,8 @@ data SampleValue = SampleValue
 -- inputs of an assertion (to depth 2, at most 256 of them; below that, see
 -- 'samplesOver').
 -- The guarantees of the combination, and what is not guaranteed, are written
--- at "L4.Prove.Sample".
--- (Decided by Claude 2026-12-04, pending Meng's review: the order of values and
--- the combination are the ones of that module, and the three variants of a deep
--- value below.)
+-- at "L4.Prove.Sample", whose order of values and combination these are; a
+-- deep value comes in the three variants described below.
 -- | A number for each constructor of each datatype of the obligation, which is
 -- how 'svCtors' names them.
 constructorNumbers :: Obligation -> Map Unique Int
@@ -1261,7 +1256,6 @@ samplesOver ob numbers = toList . goS (2 :: Int)
   -- alternates, so that a number held three records deep is checked at three
   -- values and not one: three for a constructor that reaches a number, two for
   -- one that reaches only a truth value, one for one that reaches neither.
-  -- (Decided by Claude 2026-12-04, pending Meng's review: three variants.)
   smallestOf j u = [ v | (cd, v) <- smallestCtors j Set.empty u, j < variants cd ]
   variants cd
     | any (reaches (== SReal)) cd.cdFields = 3 :: Int

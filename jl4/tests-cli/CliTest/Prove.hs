@@ -11,32 +11,48 @@
 -- emitted text can be checked with none installed.
 --
 -- The second solver (smucclaw/l4-ide#1098) is tested twice over. Stub solvers,
--- shell scripts this suite writes, decide what each solver answers, so the
--- order of asking, the timeout, the reading of a cvc5 model and the report
--- are pinned on every POSIX machine whatever is installed ('withStubSolvers').
+-- copies of @l4-solver-stub@ that this suite tells what to answer, decide what
+-- each solver says, so the order of asking, the timeout, the reading of a cvc5
+-- model and the report are pinned on every machine, Windows too, whatever is
+-- installed ('withStubSolvers').
 -- The tests that need the real cvc5 go through 'withCvc5', which reports them
 -- PENDING when it is absent, as 'withZ3' does for z3.
 module CliTest.Prove (spec, fixtures) where
 
+import Control.Exception (IOException, try)
 import Control.Monad (forM_)
 import Data.Aeson (Value (..))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.List (isInfixOf, isPrefixOf, sort)
 import Data.Maybe (listToMaybe)
-import System.Directory
-  ( createDirectory, doesFileExist, findExecutable, getPermissions, listDirectory
-  , setOwnerExecutable, setPermissions )
-import System.Environment (getEnvironment, lookupEnv)
+import System.Directory (copyFile, createDirectory, doesFileExist, exeExtension, findExecutable, listDirectory)
+import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
-import System.FilePath ((</>))
-import qualified System.Info as Info
+import System.FilePath ((<.>), (</>))
 import System.IO.Temp (withSystemTempDirectory)
+import System.Process (proc, readCreateProcessWithExitCode)
 import System.Timeout (timeout)
 import Test.Hspec
 
-import CliTest.Common
-import CliTest.Report (arrayAt, decodeOrFail, field, intAt, jsonRun, reportSpec, runner, stringAt)
+import CliTest.Common hiding (runL4, runL4In, runL4WithEnv, runL4WithEnvExtra)
+import qualified CliTest.Common as Common
+import CliTest.Report (arrayAt, decodeOrFail, envWithPath, field, intAt, jsonRun, reportSpec, runner, stringAt)
+import CliTest.StubReply (StubReply (..))
+
+-- | The runners of "CliTest.Common", with LF newlines on every platform
+-- ('unixNewlines'): these tests read the report line by line.
+runL4 :: FilePath -> [String] -> IO Output
+runL4 bin args = unixOutput <$> Common.runL4 bin args
+
+runL4WithEnv :: Maybe [(String, String)] -> FilePath -> [String] -> IO Output
+runL4WithEnv menv bin args = unixOutput <$> Common.runL4WithEnv menv bin args
+
+runL4WithEnvExtra :: [(String, String)] -> FilePath -> [String] -> IO Output
+runL4WithEnvExtra extra bin args = unixOutput <$> Common.runL4WithEnvExtra extra bin args
+
+runL4In :: Maybe FilePath -> Maybe [(String, String)] -> FilePath -> [String] -> IO Output
+runL4In mcwd menv bin args = unixOutput <$> Common.runL4In mcwd menv bin args
 
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
@@ -172,17 +188,6 @@ verdictOf n sout = case rowFor n sout of
 -- Stub solvers, and the real cvc5
 ----------------------------------------------------------------------------
 
--- | What a stub solver does with a script.
-data StubReply
-  = Says String Int  -- ^ print this, then exit with this status
-  | SaysOnStderr String Int -- ^ print this on standard error and nothing on standard output
-  | SaysBoth String String Int -- ^ print the first on standard output, the second on standard error, and exit with this status
-  | Hangs            -- ^ never answer, so that the driver's --timeout fires
-  | ByPosition [(String, StubReply)] StubReply
-    -- ^ the reply paired with the first text the script contains, else the
-    -- last; a script's first line names its #ASSERT's position, so
-    -- @"f.l4:7:"@ picks the obligation on line 7
-
 -- | What cvc5 and z3 print for `unsat`: the answer, and then the error a solver
 -- gives for the script's closing get-value (on standard output, exit status 0).
 stubUnsat :: StubReply
@@ -190,57 +195,51 @@ stubUnsat = Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN
 
 -- | Run the body with stub solvers on a @PATH@ of their own.
 --
--- Each stub is a POSIX shell script named for the solver it stands in for. It
--- answers @--version@ with @stub-NAME version 0@, adding a line to
--- @DIR/NAME.version@ each time; asked anything else, it keeps the script it
--- was given in @DIR/NAME.in@ (its standard input, or the file its last
--- argument names), adds it to @DIR/NAME.all@, and keeps its arguments in
--- @DIR/NAME.args@, then replies. So @DIR/NAME.in@ exists exactly when that
--- solver was asked about an obligation, and @DIR/NAME.version@ exactly when
--- it was started at all.
+-- Each stub is a copy of @l4-solver-stub@, named for the solver it stands in
+-- for, in @DIR/bin@, and answers as its reply here says (see the stub's own
+-- module, @tests-cli/solver-stub/SolverStub.hs@). It answers @--version@ with
+-- @stub-NAME version 0@, adding a line to @DIR/NAME.version@ each time; asked
+-- anything else, it keeps the script it was given in @DIR/NAME.in@, adds it
+-- to @DIR/NAME.all@, and keeps its arguments in @DIR/NAME.args@, then replies.
+-- So @DIR/NAME.in@ exists exactly when that solver was asked about an
+-- obligation, and @DIR/NAME.version@ exactly when it was started at all.
 --
 -- The body gets DIR and the child's environment, in which @PATH@ is the stubs'
 -- directory ALONE and @Z3_EXE@ and @CVC5_EXE@ are unset: no solver installed
--- on this machine can answer in a stub's place. A stub runs only @/bin/cat@
--- and @/bin/sleep@, by absolute path, for the same reason.
+-- on this machine can answer in a stub's place.
 withStubSolvers :: [(String, StubReply)] -> (FilePath -> [(String, String)] -> IO ()) -> IO ()
-withStubSolvers stubs body
-  | Info.os == "mingw32" = pendingWith "the stub solvers are POSIX shell scripts"
-  | otherwise = withSystemTempDirectory "l4-prove-stubs" \dir -> do
-      let stubBin = dir </> "bin"
-      createDirectory stubBin
-      forM_ stubs \(name, reply) -> writeStub dir (stubBin </> name) name reply
-      parent <- getEnvironment
-      body dir (("PATH", stubBin) : [ kv | kv@(k, _) <- parent, k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE"] ])
+withStubSolvers stubs body = withSystemTempDirectory "l4-prove-stubs" \dir -> do
+  let stubBin = dir </> "bin"
+  createDirectory stubBin
+  forM_ stubs \(name, reply) -> installStub dir (stubBin </> name) name reply
+  env <- envWithPath stubBin
+  body dir env
 
-writeStub :: FilePath -> FilePath -> String -> StubReply -> IO ()
-writeStub dir path name reply = do
-  let record ext = "'" <> (dir </> name) <> ext <> "'"
-  writeFile path $ unlines $
-    [ "#!/bin/sh"
-    , "if [ \"$1\" = \"--version\" ]; then echo started >> " <> record ".version"
-        <> "; echo 'stub-" <> name <> " version 0'; exit 0; fi"
-    , "printf '%s\\n' \"$*\" > " <> record ".args"
-    , "last=; for a in \"$@\"; do last=$a; done"
-    , "if [ -n \"$last\" ] && [ -f \"$last\" ]; then /bin/cat \"$last\" > " <> record ".in"
-        <> "; else /bin/cat > " <> record ".in" <> "; fi"
-    , "/bin/cat " <> record ".in" <> " >> " <> record ".all"
-    , "script=$(/bin/cat " <> record ".in" <> ")"
-    ]
-    <> replyLines reply
-  p <- getPermissions path
-  setPermissions path (setOwnerExecutable True p)
- where
-  replyLines = \case
-    Says out code -> ["/bin/cat <<'L4_STUB_END'", out, "L4_STUB_END", "exit " <> show code]
-    SaysOnStderr err code -> ["/bin/cat >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
-    SaysBoth out err code ->
-      ["/bin/cat <<'L4_STUB_END'", out, "L4_STUB_END", "/bin/cat >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
-    Hangs -> ["exec /bin/sleep 60"]
-    ByPosition cases fallback ->
-      ["case \"$script\" in"]
-      <> concat [ ("  *'" <> pat <> "'*)") : replyLines r <> ["  ;;"] | (pat, r) <- cases ]
-      <> ["  *)"] <> replyLines fallback <> ["  ;;", "esac"]
+-- | Put a stub at this path (with @.exe@ added on Windows), answering this.
+installStub :: FilePath -> FilePath -> String -> StubReply -> IO ()
+installStub dir path name reply = do
+  stub <- solverStub
+  copyFile stub (path <.> exeExtension)
+  writeFile (dir </> name <> ".reply") (show reply)
+
+-- | The stand-in solver built with this suite: @L4_SOLVER_STUB_BIN@, else
+-- @l4-solver-stub@ on @PATH@, where @cabal test@ puts it, else what
+-- @cabal list-bin@ names.
+solverStub :: IO FilePath
+solverStub = do
+  fromEnv <- lookupEnv "L4_SOLVER_STUB_BIN"
+  onPath <- maybe (findExecutable "l4-solver-stub") (pure . Just) fromEnv
+  found <- case onPath of
+    Just p -> pure (Just p)
+    Nothing -> do
+      listed <- try (readCreateProcessWithExitCode (proc "cabal" ["list-bin", "exe:l4-solver-stub"]) "")
+      case listed :: Either IOException (ExitCode, String, String) of
+        Right (ExitSuccess, out, _) -> do
+          let p = takeWhile (`notElem` ("\r\n" :: String)) out
+          ok <- doesFileExist p
+          pure (if ok then Just p else Nothing)
+        _ -> pure Nothing
+  maybe (fail "l4-solver-stub not found: run this with cabal test, or set L4_SOLVER_STUB_BIN") pure found
 
 -- | Was this stub asked about an obligation?
 wasAsked :: FilePath -> String -> IO Bool
@@ -381,6 +380,28 @@ spec bin = describe "l4 prove" $ do
     code `shouldBe` ExitFailure 1
     serr `shouldSatisfy` ("Z3_EXE is set to /nonexistent/z3, which does not exist" `isInfixOf`)
 
+  -- On Windows, a program's own search for an executable tries the current
+  -- directory, and the one that holds the program, before PATH: a z3.exe left
+  -- in a folder of rules would be run by whoever runs `l4 prove` there.
+  it "looks for z3 on PATH only, never in the current directory" $
+    withSystemTempDirectory "l4-prove-cwd" \dir -> do
+      let rules = dir </> "rules"
+          noSolvers = dir </> "empty"
+      createDirectory rules
+      createDirectory noSolvers
+      installStub dir (rules </> "z3") "z3" stubUnsat
+      copyFile assumedFixture (rules </> "rules.l4")
+      env <- envWithPath noSolvers
+      Output code _ serr <- runL4In (Just rules) (Just env) bin ["prove", "rules.l4"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("no SMT solver found" `isInfixOf`)
+      timesStarted dir "z3" `shouldReturn` 0
+      -- the same z3, on PATH, is found and asked
+      onPath <- envWithPath rules
+      Output code' _ _ <- runL4In (Just rules) (Just onPath) bin ["prove", "rules.l4"]
+      code' `shouldNotBe` ExitFailure 1
+      timesStarted dir "z3" `shouldReturn` 1
+
   it "writes portable SMT-LIB2 with every user name prefixed, and needs no solver to do it" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
       Output code sout _ <- runL4 bin ["prove", numbersFixture, "--emit-smt", dir]
@@ -447,12 +468,18 @@ spec bin = describe "l4 prove" $ do
 
   -- An unwritable --emit-smt directory is
   -- a one-line refusal, not a raw exception.
-  it "refuses an --emit-smt directory it cannot create in one line, exit 1" $ do
-    Output code _ serr <- runL4 bin ["prove", numbersFixture, "--emit-smt", "/dev/null/x"]
-    code `shouldBe` ExitFailure 1
-    serr `shouldSatisfy` ("l4 prove: cannot write the scripts to /dev/null/x" `isInfixOf`)
-    serr `shouldNotSatisfy` ("CallStack" `isInfixOf`)
-    length (lines serr) `shouldBe` 1
+  it "refuses an --emit-smt directory it cannot create in one line, exit 1" $
+    withSystemTempDirectory "l4-prove-emit" \tmp -> do
+      -- a directory inside a file cannot be made, on any platform
+      let file = tmp </> "a-file"
+          target = file </> "x"
+      writeFile file ""
+      Output code _ serr <- runL4 bin ["prove", numbersFixture, "--emit-smt", target]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` (("l4 prove: cannot write the scripts to " <> target) `isInfixOf`)
+      serr `shouldNotSatisfy` ("CallStack" `isInfixOf`)
+      length (lines serr) `shouldBe` 1
+      listDirectory tmp `shouldReturn` ["a-file"]
 
   -- The numbering suffix for a second definition of one spelling (`inner#2`)
   -- must not meet a name whose own spelling is `inner#2`: '#' is escaped inside
@@ -1128,7 +1155,8 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       verdictOf 6 sout `shouldBe` "proved"
       unwords (rowFor 6 sout) `shouldSatisfy` ("proved by cvc5 after z3 gave no answer: the solver said unknown" `isInfixOf`)
       sout `shouldSatisfy` ("second solver: stub-cvc5 version 0, asked where z3 gave no answer: 1 obligation" `isInfixOf`)
-      -- the same bytes, and the same as --emit-smt writes
+      -- the same bytes, and the same text as --emit-smt writes (each with the
+      -- platform's newline)
       z3In <- readUtf8 (dir </> "z3.in")
       cvc5In <- readUtf8 (dir </> "cvc5.in")
       cvc5In `shouldBe` z3In
@@ -1136,7 +1164,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
         Output emitCode _ _ <- run env [secondHoldsFixture, "--emit-smt", out]
         emitCode `shouldBe` ExitSuccess
         emitted <- readUtf8 (out </> "second-holds-6-1.smt2")
-        cvc5In `shouldBe` emitted
+        unixNewlines cvc5In `shouldBe` unixNewlines emitted
       -- cvc5 reads the script on standard input, told its language (z3's
       -- `-smt2 -in` would be refused), and told to print each model value
       -- in full: otherwise it abbreviates a repeated part with `let`, which

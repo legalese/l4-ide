@@ -10,6 +10,7 @@ module CliTest.Report
   , parseErrorFixture
   , stripEscapes
   , envWith
+  , envWithPath
   , within
   , jsonRun
   , jsonRunWith
@@ -33,6 +34,7 @@ import qualified Data.ByteString.Lazy as BSL
 import Data.Aeson (Value (..), eitherDecode)
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Char (toUpper)
 import Data.Foldable (toList)
 import Data.List (isInfixOf)
 import qualified Data.Text as T
@@ -52,20 +54,25 @@ import CliTest.Common
 
 -- | Run the @l4@ binary with these arguments: 'Nothing' inherits this
 -- process's environment, @'Just' env@ replaces it. Gives the exit status,
--- standard output and standard error.
+-- standard output and standard error, with LF newlines on every platform
+-- ('unixNewlines').
 type Runner = Maybe [(String, String)] -> [String] -> IO (ExitCode, String, String)
 
 runner :: FilePath -> Runner
 runner bin menv args = do
-  Output code sout serr <- runL4WithEnv menv bin args
+  Output code sout serr <- unixOutput <$> runL4WithEnv menv bin args
   pure (code, sout, serr)
 
-typeErrorFixture, parseErrorFixture :: FilePath
+typeErrorFixture, parseErrorFixture, unparsedImportFixture, missingImportFixture :: FilePath
 typeErrorFixture = fixtureDir </> "typecheck-error.l4"
 parseErrorFixture = fixtureDir </> "garbage.l4"
+unparsedImportFixture = fixtureDir </> "analysis-imports" </> "unparsed" </> "main.l4"
+missingImportFixture = fixtureDir </> "analysis-imports" </> "missing" </> "main.l4"
 
 fixtures :: [FilePath]
-fixtures = [typeErrorFixture, parseErrorFixture]
+fixtures =
+  [ typeErrorFixture, parseErrorFixture, unparsedImportFixture, missingImportFixture
+  , fixtureDir </> "analysis-imports" </> "unparsed" </> "helper.l4" ]
 
 ----------------------------------------------------------------------------
 -- What the three commands share: colour, and a file that cannot be checked
@@ -126,6 +133,15 @@ reportSpec bin cmd fixture heading = do
 
     it "exits 1 on a file that does not parse, showing why" $
       cannotCheck parseErrorFixture "syntax-error"
+
+    -- The file itself checks, but what it imports does not: `l4 check` and
+    -- `l4 run` refuse it, and so must each analysis, rather than report on
+    -- the file as if the import were not there.
+    it "exits 1 on a file that imports a file that does not parse, showing why" $
+      cannotCheck unparsedImportFixture "import/module-has-errors"
+
+    it "exits 1 on a file that imports a module that does not exist, showing why" $
+      cannotCheck missingImportFixture "import/module-not-found"
  where
   run = runner bin
   cannotCheck file diagnostic = do
@@ -134,6 +150,8 @@ reportSpec bin cmd fixture heading = do
     serr `shouldSatisfy` ("could not be checked" `isInfixOf`)
     (sout <> serr) `shouldSatisfy` (diagnostic `isInfixOf`)
     serr `shouldNotSatisfy` ("BadDependency" `isInfixOf`)
+    -- only why the file could not be checked: nothing was evaluated
+    (sout <> serr) `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
     (jcode, jout, jerr) <- run Nothing [cmd, "--json", file]
     jcode `shouldBe` ExitFailure 1
     jout `shouldNotSatisfy` ("\"ok\":true" `isInfixOf`)
@@ -184,6 +202,15 @@ envWith :: [(String, String)] -> IO [(String, String)]
 envWith extra = do
   parent <- getEnvironment
   pure (extra <> [ kv | kv@(k, _) <- parent, k `notElem` map fst extra ])
+
+-- | This process's environment, with @PATH@ only this directory and neither
+-- solver variable set, so that no solver installed on this machine is found.
+-- Names are compared without case, as Windows compares them (its @Path@ is
+-- @PATH@).
+envWithPath :: FilePath -> IO [(String, String)]
+envWithPath path = do
+  parent <- getEnvironment
+  pure (("PATH", path) : [ kv | kv@(k, _) <- parent, map toUpper k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE"] ])
 
 -- | Run, and give up after so many seconds, failing the test: for a command
 -- that, when it regresses, never answers at all.

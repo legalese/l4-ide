@@ -8,7 +8,6 @@ import Control.Monad (forM_)
 import Data.Aeson (Value (..))
 import Data.List (isInfixOf, nub, sort)
 import Data.Maybe (fromMaybe)
-import System.Environment (getEnvironment)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
@@ -266,6 +265,4 @@ bucketsOf d =
 -- | Run the body with an environment in which no solver can be found: @PATH@
 -- is an empty directory of its own, and @Z3_EXE@ and @CVC5_EXE@ are unset.
 withoutSolvers :: ([(String, String)] -> IO ()) -> IO ()
-withoutSolvers body = withSystemTempDirectory "l4-no-solver" \dir -> do
-  parent <- getEnvironment
-  body (("PATH", dir) : [ kv | kv@(k, _) <- parent, k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE"] ])
+withoutSolvers body = withSystemTempDirectory "l4-no-solver" \dir -> body =<< envWithPath dir

@@ -65,10 +65,10 @@ import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Options.Applicative hiding (style)
-import System.Directory (createDirectoryIfMissing, doesFileExist, findExecutable)
+import System.Directory (createDirectoryIfMissing, doesFileExist, findExecutablesInDirectories)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..), exitWith)
-import System.FilePath (takeBaseName, (</>))
+import System.FilePath (getSearchPath, takeBaseName, (</>))
 import System.Process (readProcessWithExitCode)
 import System.Timeout (timeout)
 
@@ -179,7 +179,7 @@ proveOptionsParser = ProveOptions
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give each solver, and each evaluator check, this long per obligation"
+       <> help "Give each solver, and each evaluator check, this many seconds per obligation (1 to 86400)"
         )
   <*> optional
         ( strOption
@@ -249,8 +249,7 @@ kindArgs = \case
 -- z3 4.16.0: with `-memory:8` on a three-line script, and with `-memory:2048`
 -- on the question that took z3 past 4 GB in under seven seconds, where it
 -- stopped after 2.9 s at a footprint of 2,041 MB).
--- cvc5 is given no limit: no flag for one is known here (decided by Claude
--- 2026-12-04, pending Meng's review: the number, and answering unknown).
+-- cvc5 is given no limit: no flag for one is known here.
 z3MemoryMB :: Int
 z3MemoryMB = 2048
 
@@ -306,7 +305,17 @@ locateSolver k = do
     Just p | not (null p) -> do
       ok <- doesFileExist p
       pure (if ok then Right (Just p) else Left (kindEnv k <> " is set to " <> Text.pack p <> ", which does not exist"))
-    _ -> Right <$> findExecutable (Text.unpack (kindName k))
+    _ -> Right <$> onPath (Text.unpack (kindName k))
+
+-- | The first executable of this name in a directory on @PATH@, and nowhere
+-- else (with @.exe@ added on Windows). Not 'System.Directory.findExecutable':
+-- on Windows that looks in the current directory, and in the one that holds
+-- @l4.exe@, before @PATH@, so a @z3.exe@ left in a folder of rules would be
+-- run by whoever runs @l4 prove@ there.
+onPath :: String -> IO (Maybe FilePath)
+onPath name = do
+  dirs <- getSearchPath
+  listToMaybe <$> findExecutablesInDirectories dirs name
 
 -- | Ask the solver at this path for its version, and wrap it.
 openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
@@ -330,11 +339,9 @@ openSolver k exe = do
               -- that died has not answered, whatever it got as far as printing:
               -- `sat` and then a crash is not a `sat`, `unsat` and then a crash
               -- is not an `unsat`, and part of a model is no model.
-              -- (Decided by Claude 2026-12-04, pending Meng's review: for z3, a
-              -- crash, a status other than 0 and 1, and an exit with status 0
-              -- that prints nothing are each no answer, and the next solver is
-              -- asked.)
-              -- This is z3's rule, measured on z3 4.16.0 (it exits 1 after
+              -- For z3, a crash, a status other than 0 and 1, and an exit with
+              -- status 0 that prints nothing are each no answer, and the next
+              -- solver is asked. This is z3's rule, measured on z3 4.16.0 (it exits 1 after
               -- `unsat`). cvc5's exit statuses are UNMEASURED here, so cvc5 is
               -- read as it was before the rule: a failure status with nothing
               -- printed is no answer, and what is printed is read as it is,
@@ -383,8 +390,7 @@ data Second = Second
 -- | The solvers for @--solver@'s list. Each named solver must be found. With
 -- no @--solver@, z3 must be found and cvc5 is optional: it is looked for only
 -- once an obligation needs it, so a run z3 answers starts no cvc5, but a
--- @CVC5_EXE@ that names nothing is a hard failure at once, as @Z3_EXE@'s is
--- (decided by Claude 2026-11-25, pending Meng's review).
+-- @CVC5_EXE@ that names nothing is a hard failure at once, as @Z3_EXE@'s is.
 resolveChain :: [SolverKind] -> IO (Either Text Chain)
 resolveChain = \case
   [] -> do
@@ -475,9 +481,11 @@ proveCmd opts = do
     _ <- Shake.addVirtualFileFromFS nfp
     mtc <- Shake.use Rules.SuccessfulTypeCheck uri
     -- the imports of a file that did not check cannot be asked for: the rule
-    -- behind them fails, and takes the run with it
+    -- behind them fails, and takes the run with it. A file whose imports did
+    -- not all check is not evaluated either, so that what the run prints is
+    -- their errors, not "could not be evaluated" for every #ASSERT.
     case mtc of
-      Just tc | tc.success -> do
+      Just tc | tc.success && tc.importsOk -> do
         meval <- Shake.use Rules.EvaluateLazy uri
         imports <- Rules.dependencyImports uri
         deps <- catMaybes <$> Shake.uses Rules.GetLazyEvaluationDependenciesFile (map (.moduleUri) imports)
@@ -702,8 +710,7 @@ data Reply
 -- be read is no answer either, and never turns an unknown into a defect; only
 -- its first expressions need parse, since what follows an @unsat@ is the
 -- error a solver prints for the script's @get-value@. An answer from it that
--- the evaluator disagrees with is still a defect (decided by Claude
--- 2026-11-25, pending Meng's review).
+-- the evaluator disagrees with is still a defect.
 readReply :: Bool -> Obligation -> Either Text Text -> Reply
 readReply strict ob = \case
   Left why -> NoAnswer why
@@ -792,8 +799,6 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
           -- which cannot hide a failure, so it is a counterexample with a note.
           -- The reverse, the solver counting it defined where L4 raises, is
           -- an encoding too lenient, which could prove too much: a defect.
-          -- (Decided by Claude 2026-12-04, pending Meng's review: this split of
-          -- a disagreement into a refutation with a note and a defect.)
           EvFalse | Just SaysHolds <- says -> mismatch "says it is FALSE there"
                   | Just SaysRaises <- says ->
                       Refuted shown "the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: this command reads a record more strictly than L4 does, see the limits)"
@@ -833,8 +838,7 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
         Unknown ("the smallest value of the type of "
                  <> eachOf [ "`" <> fv.fvName <> "`" | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
                  <> " is too large for the evaluator to check a proof against, so the proof was not checked")
-      -- Decided by Claude 2026-12-04, pending Meng's review: a proof the budget
-      -- cut short stays proved, with the row saying so and naming what no point
+      -- A proof the budget cut short stays proved, with the row saying so and naming what no point
       -- used, as for a constructor too large to build; the solver's proof
       -- stands, and the check is the spot check it is for every proof.
       Nothing -> Proved (length points) skipped (if stoppedEarly then Just unused else Nothing)
@@ -948,8 +952,6 @@ pointLimit = 64
 -- each a record of four hundred thousand parts, is checked at three points, not
 -- sixteen. The points are never printed or walked: their sizes and constructors
 -- come with the values.
--- (Decided by Claude 2026-12-04, pending Meng's review: the budget, the small
--- extra for a point that first uses a constructor, and its size.)
 withinBudget :: [[(FreeVar, SampleValue)]] -> ([[(FreeVar, SampleValue)]], Bool)
 withinBudget pts = (kept, length kept < length pts)
  where

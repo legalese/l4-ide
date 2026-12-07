@@ -20,8 +20,6 @@ The mistakes that matter are the ones at an input nobody wrote down: a boundary,
 
 So write the assertion about _any_ price, by making the price an `ASSUME`.
 An `ASSUME` gives a name and a type to a fact whose value is not given: here, the price paid, whatever it is.
-`ASSUME` is how L4 writes an input that a file leaves open today, and it is being replaced, so the way you write that input will change.
-`l4 prove` works with what exists now, and the examples on this page will change with it.
 Take the file `refund-example.l4`:
 
 ```l4
@@ -64,7 +62,7 @@ Install z3 (`brew install z3`, `apt install z3`, or a release from the z3 reposi
 l4 prove refund-example.l4
 ```
 
-`l4 prove` looks for the solver in `Z3_EXE` if you set that variable, and otherwise for `z3` on your `PATH`.
+`l4 prove` looks for the solver in `Z3_EXE` if you set that variable, and otherwise for `z3` on your `PATH` only, never in the current folder.
 If it finds none, it stops and says so (`l4 prove: no SMT solver found: set Z3_EXE or put z3 on PATH`), and exits with status 1: it never reports success without having asked.
 
 cvc5 is optional.
@@ -111,10 +109,10 @@ Each `#ASSERT` gets one line, with its line and column and the assertion as you 
   It is still counted in the exit status: if the evaluator found the assertion FALSE, or it raised an error, the file fails as a refutation does.
 - **`DEFECT`**: `l4 prove`'s own translation of your rules and L4's evaluator disagree, so it will not give a verdict it cannot stand behind.
   The disagreement shows up in a few ways: the evaluator says the assertion holds at a counterexample the solver found; the solver counts the assertion as defined at its counterexample where the evaluator says it raises an error; a proof fails one of the evaluator's spot checks (below); or something is wrong before any solver is asked, such as the text written for the solver declaring a name twice, or a solver answer that cannot be read.
-  It is a bug in `l4 prove`, with one exception that is known and not fixed (a record read whole, under Limits), and not a fact about your rules; it exits with status 4 so that nobody reads it as a verdict.
+  It means a fault in `l4 prove`, not in your rules, except in the one case under Limits where the solver reads a record whole; it exits with status 4 so that nobody reads it as a verdict.
   What to do: do not rely on that assertion's line, either way.
   The line says where the two disagree, and running `l4 run` at those values in a copy of your rule shows which side is right.
-  Then report it, with the file, at [legalese/l4-ide](https://github.com/legalese/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
+  Then report it, with the file, at [legalese/l4-ide](https://github.com/legalese/l4-ide/issues), unless it is that case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
   The other assertions in the file keep the verdicts they were given.
 
 The last lines count the assertions and each verdict, name any rules from imported files that a proof relied on, and give the version of each solver that was asked.
@@ -123,15 +121,8 @@ The last lines count the assertions and each verdict, name any rules from import
 ### Every assertion that reads an ASSUME is sent to the solver
 
 An `#ASSERT` that reads an `ASSUME` says something about every value the `ASSUME` could take.
-`l4 run`, with no value to go on, usually stops with "assertion could not be evaluated".
-It does not always stop, though.
-A `CONSIDER` that has an `OTHERWISE` arm takes that arm when the thing it looks at is an `ASSUME`, as if the value were a choice that none of the `WHEN` arms names, and the assertion comes out `TRUE` or `FALSE` from a value nobody gave.
-`ROUND` of an `ASSUME` stops with an internal error instead.
-Both are described in [smucclaw/l4-ide#1135](https://github.com/smucclaw/l4-ide/issues/1135), a fault in L4's evaluator.
-(A third case, not in that issue: an equality with the `ASSUME` on its right, as in `5 EQUALS x`, is reported by `l4 run` as an equality on types that do not support it.)
-The editor shows the same evaluator answers as `l4 run`, so the answer it shows beside such an `#ASSERT` is no better than `l4 run`'s here.
-So `l4 prove` does not take `l4 run`'s word for any assertion that reads an `ASSUME`, even when it has an answer: it sends it to the solver, and checks what the solver says against the evaluator at real values.
-It also sends an assertion such as `TRUE OR x EQUALS 1`, whose answer does not depend on `x`, and proves it.
+`l4 prove` sends every such assertion to the solver, and checks what the solver says against the evaluator at real values (below).
+That includes one that `l4 run` can already answer because its answer does not depend on the `ASSUME`, such as `TRUE OR x EQUALS 1`: `l4 prove` proves it.
 
 ### Every answer is checked twice
 
@@ -142,62 +133,22 @@ So it does not take the solver's word for anything:
   It is reported as `refuted` only if the evaluator agrees the assertion fails there.
 - A **proof** is spot-checked: the evaluator is run at up to 64 sample points, and must say TRUE at each.
   This catches a translation that proves too much.
-  What the points hold is under "What the spot check tries" below.
-  It is a spot check: a rule that is wrong only at a value that is none of those can pass it, and the solver's answer is what proves.
 
 ### What the spot check tries
 
-Each input, and each field of a record, has a list of the values it can take, and the sample points are made from those lists.
-For a number the list is, in this order:
+The sample points are chosen where mistakes are most likely:
 
-1. zero and a half;
-2. the smallest and the largest number your rule writes, then the rest of the numbers written, in an order that spreads across their whole range, so that however few are tried, the ones tried are spread over it;
-3. a third and a seventh either side of zero, and the other half;
-4. the whole number either side of each number written, and a half either side of each;
-5. the midpoint between each two neighbouring numbers written.
+- **Numbers:** zero, a half, and the numbers your rule writes, with the whole numbers and halves either side of each and the points between them.
+- **True-or-false values:** both.
+- **Choices:** every option, as far as the points allow.
+- **Two inputs of the same type:** equal at some point and different at another.
+- **Records:** combinations of their fields' values, chosen the same way.
 
-A number is tried as it is written: `5%` is tried at 5, and `0 MINUS 5` at 0 and 5, not at -5.
-For a true-or-false value the list is both values.
-For a choice, its options take turns, so every option has had a value before any has a second.
-A record's fields are combined into the record's own values the way inputs are combined into points, with up to 256 combinations of fields.
-A number held in a record that is itself three or more records down is tried at three values.
-A constructor whose every value is too large for the evaluator to check against (more than half a million parts) is left out, and the line says which.
+The points are the same on every run.
 
-The points are made from the lists by one rule, whether they combine inputs or fields.
-When the lists give at most 64 combinations, every combination is a point.
-Otherwise there are 64 points, and these are promised, for up to seven inputs unless it says otherwise:
-
-- **Each input's first values.**
-  Every input takes each of its first values: the first 64 for one input, the first 58 for two or three, the first 44 for four or five, the first 22 for six or seven, and the first 64 for eight or more.
-- **Equal and different.**
-  Any two inputs with the same list (two numbers, two choices) take the same value at some point and different values at another.
-- **Pairs of first values.**
-  Any two inputs meet every pair of their first values, the first three for two or three inputs, the first five for four or five, the first seven for six or seven.
-- **Choices.**
-  Every option of a choice has a value among the first values of its list.
-  Two choices take the same option at some point and different options at another.
-  A choice beside a number meets each of its options, when it has no more than the three, five or seven that go with the pairs above, with each of the first three, five or seven numbers.
-- **Numbers.**
-  Zero, a half, and the smallest and the largest number written are always among the first four values of a number.
-  The numbers written are taken in spread order: of N numbers written, the first p taken have no gap of more than 2(N-1)/(p-1), rounded up, places between neighbours in the sorted list.
-- **The same every time.**
-  The points are the same on every run.
-
-It also stops adding points once the values it has handed to the evaluator add up to a million parts, so two very large records are checked at a few points.
-The line says so, and names any constructor that no point used.
-A point past that limit is kept only if it is the first to use a constructor and is small (the parts of all such points together stay under 100,000), so that a huge option of a choice does not cost the choice a cheap one.
-
-What is not promised, because 64 points cannot:
-
-- a number past an input's first values, so a rule that writes more numbers than that is checked at those spread over their range;
-- an option of a choice past an input's first values, so a choice of more options than that (58 for two or three inputs, 44 for four or five, 22 for six or seven, 64 for one input or for eight or more) is never tried at the later ones;
-- a choice held in a record can miss an option even when it has fewer options than that, whether or not other inputs are beside it, because the record's own values put other rows among those of the choice, so its options spread over about twice as many places: a record of a choice of up to 128 options and one true-or-false value, as the only input, is tried at only the choice's first 32;
-- two choices held in one record can miss a pair of their options;
-- a pair of values past the first three, five or seven, and a combination of three inputs;
-- any pair of different values when there are eight or more inputs, or eight or more fields of one record, which may be equal at every point;
-- inside a choice, each option has a share of the first values, so a choice of many options holds fewer of each option's numbers, and a choice or a record held by an option holds fewer still: a choice held by an option can be tried at only its first few options.
-
-(These limits of the design are decided by Claude 2026-12-04, pending Meng's review.)
+64 points cannot try everything.
+With many inputs, a choice of many options, or records nested deep, some values and combinations are not tried, and a very large record is checked at fewer points; the report says when the check stopped early, and names any option that no point used.
+A rule that is wrong only at a value the check did not try can still pass it: the spot check catches a wrong translation, and it is the solver's answer that proves.
 
 Both checks apply to every answer, whichever solver gave it.
 
@@ -207,11 +158,11 @@ z3 is asked about every assertion that goes to a solver.
 cvc5, if you have it, is asked only about an assertion z3 gave no answer to: z3 ran out of time, crashed, ran out of memory, or said itself that it does not know.
 When cvc5 settles one, its line says so and gives z3's reason; when neither does, the verdict is `unknown`, with both reasons.
 A z3 that crashes, is killed, stops with a status other than 0 and 1, prints nothing, or runs out of memory has given no answer either, whatever it printed first: `sat` and then a crash is not a `sat`, and its row says what the exit status was.
-cvc5's exit statuses have not been measured, so cvc5's output is read whatever its status; it has given no answer when it prints nothing, prints what cannot be read, says unknown, or runs out of memory.
+cvc5's answer is read whatever its exit status: it has given no answer when it prints nothing, prints what cannot be read, says unknown, or runs out of memory.
 z3 is started with a limit of 2048 MB of memory, and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason, unless cvc5 is installed and answers it.
 cvc5 is given the same script, and cvc5's memory is not limited by `l4 prove`: the question that used up z3's memory is the very one it gets.
 The two checks above apply to every answer, whichever solver gave it.
-`--timeout` is the time each solver gets for each assertion, and `--solver z3`, `--solver cvc5`, or both in the order you want, choose which are asked (`l4 prove --help` lists the options).
+`--timeout` is the time each solver gets for each assertion, in whole seconds from 1 to 86400 (10 if you leave it out), and `--solver z3`, `--solver cvc5`, or both in the order you want, choose which are asked (`l4 prove --help` lists the options).
 Without cvc5, an assertion z3 gave no answer to is `unknown`, and a last line of the report says how many were not retried, so you know that installing cvc5 might help.
 
 ### Exit status
@@ -219,7 +170,7 @@ Without cvc5, an assertion z3 gave no answer to is `unknown`, and a last line of
 | status | meaning                                                                                                                                                                                                              |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0 |
-| 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, or `Z3_EXE` or `CVC5_EXE` names a file that does not exist                                              |
+| 1      | the file, or a file it imports, did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, or `Z3_EXE` or `CVC5_EXE` names a file that does not exist                       |
 | 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                          |
 | 3      | at least one assertion is unknown, and none of the above                                                                                                                                                             |
 | 4      | a defect (outranks the others)                                                                                                                                                                                       |
@@ -261,7 +212,7 @@ These are stated here because you would otherwise find them out from a wrong con
   Every counterexample is run through the evaluator, and the difference shows there.
   If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.
   If the evaluator says the assertion holds, the line is a `DEFECT`.
-  Where the solver counted the assertion as undefined, the line says so, and this is the known case that the `DEFECT` entry above means, if a record is read whole there.
+  Where the solver counted the assertion as undefined, the line says so; if a record is read whole there, this is the case the `DEFECT` entry above means.
   Either way it can cost you a verdict but cannot give you a wrong one.
 - **A type that contains itself with no other form** (a record whose only way to be built is from another of itself, even as a field of another type) gives `unknown`, and the solver is not asked: the solver cannot represent such a type, so `l4 prove` does not try.
   L4 can build a value of such a type, lazily, so it is not a type without values, and a choice that has one in an arm is refused as a whole, though its other options could have been proved over.

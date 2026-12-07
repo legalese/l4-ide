@@ -27,7 +27,7 @@ DECIDE `the applicant qualifies` IF
 An assumed name can be used anywhere its type fits, and the file type-checks.
 Evaluating an expression that needs its value stops with "I could not continue evaluating, because I needed to know the value of … but it is an assumed term."
 To try such a rule with values, give the facts as `GIVEN` inputs instead, or publish it with `@export` as below.
-`ASSUME` is being replaced. What `l4 prove` does with one today is on [Prove an assertion for every input](../../tutorials/getting-started/proving-assertions.md).
+To check an `#ASSERT` about an assumed name for every value it could take, use `l4 prove`: see [Prove an assertion for every input](../../tutorials/getting-started/proving-assertions.md).
 
 For a polymorphic assumed function, see [FOR ALL](for-all.md).
 

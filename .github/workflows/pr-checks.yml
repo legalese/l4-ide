@@ -140,6 +140,17 @@ jobs:
           liblzma-dev
           xz-utils
           z3
+          unzip
+      # cvc5, the solver `l4 prove` asks where z3 gives no answer. Its own
+      # release, pinned by checksum: the stub solvers' replies in l4-cli-test
+      # were taken from what cvc5 1.4.2 printed.
+      - name: Install cvc5
+        run: |
+          curl -fsSL -o /tmp/cvc5.zip https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.2/cvc5-Linux-x86_64-static.zip
+          echo "7eb18f8c814c36a46c5a7d003983e9cfbc4b0a9828d6dd596239291bd4cc61d8  /tmp/cvc5.zip" | sha256sum -c -
+          unzip -q /tmp/cvc5.zip -d /tmp/cvc5
+          install -m 755 "$(find /tmp/cvc5 -type f -name cvc5 | head -n 1)" /usr/local/bin/cvc5
+          cvc5 --version | head -n 1
       - name: Update git config
         run: git config --global --add safe.directory $GITHUB_WORKSPACE
       - uses: actions/checkout@v5
@@ -242,10 +253,11 @@ jobs:
         run: cabal test all
         env:
           JL4_LIBRARY_PATH: ${{ github.workspace }}/jl4-core/libraries
-          # z3 is installed above for `l4 prove` and `l4 coverage`; without
-          # this, a test that needs it would be pending, not failing, if it
-          # went missing
+          # z3 is installed above for `l4 prove` and `l4 coverage`, and cvc5
+          # for `l4 prove`; without these, a test that needs one would be
+          # pending, not failing, if it went missing
           Z3_CHECK_REQUIRED: "1"
+          CVC5_CHECK_REQUIRED: "1"
 
       - name: Run documentation tests
         run: ./doc/test-docs.sh

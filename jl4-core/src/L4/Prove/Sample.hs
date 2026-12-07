@@ -80,10 +80,10 @@
 -- then be equal at every row; and inside a choice the share of each option is
 -- @k / c@ values, so a choice held by an option can miss its later options.
 --
--- Decided by Claude 2026-12-04, pending Meng's review: this design, and each
--- number in it (the @q@ for each count of factors, which is the smallest prime
--- that is at least 3 and at least the number of factors, the 4096 hashed
--- candidates, the order of the values of a number).
+-- The numbers in this design: the @q@ for each count of factors is the
+-- smallest prime that is at least 3 and at least the number of factors, there
+-- are 4096 hashed candidates, and the values of a number come in the order of
+-- 'numberOrder'.
 module L4.Prove.Sample
   ( numberOrder
   , spreadOrder

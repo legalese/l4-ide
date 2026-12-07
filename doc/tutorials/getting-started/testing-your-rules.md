@@ -148,8 +148,6 @@ This is a crash, not a verdict: `l4 run` exits non-zero, and in `--json` the res
 The same holds when you assert an `ASSUME`d `BOOLEAN` directly: `#ASSERT b` and `#ASSERT NOT b` both report `assertion could not be evaluated`, because `b` has no value to check.
 
 To check such an assertion for every value the `ASSUME` could take, instead of for none, use `l4 prove`: see [Prove an assertion for every input](proving-assertions.md).
-`ASSUME` is being replaced, and that page says what works today.
-That page also says why `l4 run` is not to be trusted on every assertion about an `ASSUME`: it does not always stop at the `ASSUME`, and can answer from a value nobody gave ([details](proving-assertions.md#every-assertion-that-reads-an-assume-is-sent-to-the-solver)).
 
 `l4 run` exits with a non-zero code when the file has a type error, when an `#ASSERT` fails, and when a directive can't be evaluated, so a CI job can rely on the exit code.
 An `#ASSERT` that the rules decline to answer with `REFUSE` prints `assertion refused` and leaves the exit code at `0`: a refusal is an answer, not a failure.
