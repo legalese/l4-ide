@@ -1,0 +1,7 @@
+-- A countdown that stops only at zero, so from a negative number it never
+-- stops. Coverage tries -1, one below the 0 its condition compares with: that
+-- one evaluation must be given up, and named, and the run must still finish.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`countdown` n MEANS
+  IF n EQUALS 0 THEN 0 ELSE `countdown` (n MINUS 1)

@@ -78,7 +78,10 @@ import qualified Language.LSP.Protocol.Types as LSP
 
 import qualified RunConfigSpec
 import CliTest.Common
+import qualified CliTest.Coverage as Coverage
 import qualified CliTest.Prove as Prove
+import qualified CliTest.Report as Report
+import qualified CliTest.Verify as Verify
 
 ----------------------------------------------------------------------------
 -- Locating the l4 binary
@@ -735,7 +738,7 @@ main = do
        , slotScope, slotScopeSentence, nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
        , nlgPositionalMain, nlgPositionalLib
        , buildIdentityScript, buildIdentityPackageJson ]
-       <> Prove.fixtures) \fp -> do
+       <> Prove.fixtures <> Verify.fixtures <> Coverage.fixtures <> Report.fixtures) \fp -> do
     ok <- doesFileExist fp
     unless ok $ do
       putStrLn ("Missing fixture: " ++ fp)
@@ -5294,6 +5297,8 @@ spec bin = do
       removePathForcibly work
 
   Prove.spec bin
+  Verify.spec bin
+  Coverage.spec bin
   buildVersionSpec bin
   buildIdentitySpec
 

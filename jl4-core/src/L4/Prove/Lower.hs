@@ -43,6 +43,8 @@ module L4.Prove.Lower
   , CtorDef (..)
   , Obligation (..)
   , lowerObligation
+  , AtomSpace (..)
+  , lowerAtoms
   , assumesReadBy
   , liftModelValue
   , exactValue
@@ -50,6 +52,7 @@ module L4.Prove.Lower
   , constructorNumbers
   , proofSamples
   , proofSampleValues
+  , sampleValues
   , tooLargeConstructors
   , usableConstructors
   , goalSymbol
@@ -234,6 +237,10 @@ data LState = LState
   , lsBound     :: !(Map Int [[(Text, SExpr)]])
     -- ^ what each group's locals were bound to, newest local first: the
     -- let-bindings that its WHERE / LET puts around its result
+  , lsCautious  :: !Bool
+    -- ^ a constructor was given a field that may raise, so some 'def' may
+    -- say a record raises where L4, which reads only the fields it needs,
+    -- gives a value ('Term'); read by 'lowerAtoms'
   }
 
 type L = StateT LState (Either Text)
@@ -298,7 +305,7 @@ uninhabitedTypes ts = [ u | u <- Map.keys ts, not (Set.member u (grow Set.empty)
     _ -> True
 
 emptyState :: LState
-emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False
 
 -- | A backstop, not the way a large rule is handled: the most work one
 -- obligation may take to write down (counted in expressions lowered, and, for
@@ -370,6 +377,66 @@ preamble st =
   ctorDecl cd = case cd.cdFields of
     [] -> SList [Atom cd.cdSymbol]
     _  -> SList (Atom cd.cdSymbol : [ SList [Atom s, sortExpr st srt'] | (s, srt') <- zip cd.cdSelectors cd.cdFields ])
+
+-- | A decision's conditions over its parameters, for @l4 coverage@'s search
+-- for an input that reaches each combination of them. The parameters are the
+-- free constants; everything else is 'lowerObligation''s lowering.
+data AtomSpace = AtomSpace
+  { asSpace  :: !Obligation
+    -- ^ 'obFree' holds the parameters, in order; the datatypes and literals
+    -- are what 'sampleValues' draws candidates from. Its commands are unused.
+  , asScript :: [Bool] -> Text
+    -- ^ the script whose models realise this combination of the conditions'
+    -- truth values, every condition defined: @unsat@ means no input does,
+    -- unless 'asCautious'
+  , asCautious :: !Bool
+    -- ^ some condition's definedness is read cautiously (a record built with
+    -- a field that may raise, read as raising whole), so an @unsat@ of
+    -- 'asScript' may rule out an input L4 gives a value at; 'asUnguarded'
+    -- does not
+  , asUnguarded :: [Bool] -> Text
+    -- ^ 'asScript' without its definedness: @unsat@ means no input realises
+    -- the combination, whatever raises, and a model may be an input at which
+    -- a condition raises
+  }
+
+-- | Each parameter is given by its binding occurrences (a GIVEN name and an
+-- app-form argument can be two 'Unique's for one parameter) and its type.
+lowerAtoms :: ProveEnv -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> Either Text AtomSpace
+lowerAtoms env params atoms = do
+  (ts, st) <- runStateT go emptyState
+  case uninhabitedTypes st.lsTypes of
+    [] -> pure ()
+    _ : _ -> Left "out of fragment: a type that contains itself and has no other form"
+  case duplicateDeclarations (preamble st) of
+    [] -> pure ()
+    ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
+  let free = reverse st.lsFree
+      commands defined bs =
+        preamble st
+        <> [ SList [Atom "assert", sAnd (map (.def) ts)] | defined ]
+        <> [ SList [Atom "assert", if b then t.val else SList [Atom "not", t.val]] | (t, b) <- zip ts bs ]
+        <> [ SList [Atom "check-sat"]
+           , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
+  when (exceedsAtoms (commands True (map (const True) ts))) $ Left tooLarge
+  pure AtomSpace
+    { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Map.keysSet st.lsFunsDone)
+    , asScript = renderScript . commands True
+    , asCautious = st.lsCautious
+    , asUnguarded = renderScript . commands False
+    }
+ where
+  go = do
+    bound <- for params \case
+      ([], _) -> refuse "out of fragment: a parameter with no name"
+      (rs@(r : _), ty) -> do
+        srt' <- sortOf env ty
+        sym <- symbolFor "l4_" r
+        modify \st -> st { lsFree = FreeVar (getUnique r) (nameOf r) srt' sym : st.lsFree }
+        pure [ (getUnique r', LTerm (term (Atom sym) tru srt')) | r' <- rs ]
+    ts <- for atoms (lowerExpr env (Ctx (Map.fromList (concat bound)) Set.empty))
+    unless (all ((== SBool) . (.srt)) ts) $ refuse "out of fragment: a condition that is not BOOLEAN"
+    pure ts
 
 sortExpr :: LState -> Sort -> SExpr
 sortExpr st = \case
@@ -614,7 +681,10 @@ lowerNode env cx = \case
   Fetch {}      -> refuse "out of fragment: FETCH performs I/O"
   Env {}        -> refuse "out of fragment: ENV reads the environment"
   Post {}       -> refuse "out of fragment: POST performs I/O"
-  _             -> refuse "out of fragment: this kind of expression"
+  Refuse {}     -> refuse "out of fragment: REFUSE"
+  Concat {}     -> refuse "out of fragment: STRING"
+  AsString {}   -> refuse "out of fragment: STRING"
+  Breach {}     -> refuse "out of fragment: a regulative expression"
  where
   go = lowerExpr env cx
   bool e = do
@@ -886,6 +956,7 @@ lowerApp env cx r args
           refuse ("out of fragment: `" <> nameOf c <> "` applied to fields of the wrong type")
         -- building a record never raises; reading a field raises only if that
         -- field's own expression does
+        when (any ((/= tru) . (.def)) ts) $ modify \st -> st { lsCautious = True }
         pure (TermF (sApp cd.cdSymbol (map (.val) ts)) (sAnd (map (.def) ts)) srt'
                     tru (Just (cd.cdSymbol, map (.def) ts)))
       _ -> refuse ("out of fragment: the constructor `" <> nameOf c <> "`")
@@ -1084,6 +1155,14 @@ proofSamples ob = samplesOver ob (numberOrder ob.obLiterals)
 
 proofSampleValues :: Obligation -> Sort -> [Expr Resolved]
 proofSampleValues ob = map (.svExpr) . proofSamples ob
+
+-- | The values @l4 coverage@ tries an input at before it asks a solver: both
+-- Booleans; for a number, 0 and each number the rule writes, with one either
+-- side of it; for a datatype, its constructors over their fields' values, as
+-- for a proof's check. Whole numbers only: a rule's thresholds are usually
+-- whole, and an input that reaches a combination is found the faster.
+sampleValues :: Obligation -> Sort -> [Expr Resolved]
+sampleValues ob = map (.svExpr) . samplesOver ob (nubOrd (0 : concat [ [r, r - 1, r + 1] | r <- ob.obLiterals ]))
 
 -- | The constructors a sort reaches that no sample value can use, because
 -- every value built with one has more than 'maxSampleNodes' parts. Only the

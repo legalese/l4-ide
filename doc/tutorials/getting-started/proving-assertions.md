@@ -80,17 +80,18 @@ Here is the report for `refund-example.l4` with the assertion above added and th
 ```
 
 ```
-l4 prove: refund-example.l4
-  refuted  refund-example.l4:10:1-63  #ASSERT (`refund for` OF `the price paid`) AT MOST `the price paid`
-      counterexample: the price paid = -1
-      the evaluator agrees: the assertion is FALSE there
-  proved   refund-example.l4:12:1-99  #ASSERT (`the price paid` AT LEAST 0) IMPLIES ((`refund for` OF `the price paid`) AT MOST `the price paid`)  (the evaluator agreed at 15 sample points)
-coverage: 2 #ASSERT: 0 decided by evaluation, not re-proved; 2 obligations: 1 proved, 1 refuted, 0 unknown
-not attempted: well-definedness obligations that no #ASSERT asks for; #ASSERTs in imported files
-solver: Z3 version 4.16.0 - 64 bit
+l4 prove  refund-example.l4
+
+  refuted   10:1  #ASSERT `refund for` `the price paid` AT MOST `the price paid`
+                  counterexample: `the price paid` = -1
+                  the evaluator agrees: the assertion is FALSE there
+  proved    12:1  #ASSERT `the price paid` AT LEAST 0 IMPLIES `refund for` `the price paid` AT MOST `the price...
+
+  2 #ASSERTs: 1 proved, 1 refuted
+  solver: Z3 version 4.16.0
 ```
 
-The first assertion is refuted, at `the price paid = -1`: a negative price gets a refund larger than itself.
+The first assertion is refuted, at `` `the price paid` = -1 ``: a negative price gets a refund larger than itself.
 Whether that matters is a question about the rule, and that is what the counterexample is for.
 The second assertion, which rules out negative prices, is proved.
 
@@ -98,25 +99,26 @@ The second assertion, which rules out negative prices, is proved.
 
 ## Reading the verdicts
 
-Each `#ASSERT` gets one line.
+Each `#ASSERT` gets one line, with its line and column and the assertion as you wrote it, and any detail indented below it.
 
 - **`proved`**: no value of what the assertion reads makes it false, or makes it raise an error.
-  The line also says at how many sample points the ordinary evaluator was asked and agreed (see below).
+  `--json` also gives the number of sample points at which the ordinary evaluator was asked and agreed (see below).
 - **`refuted`**: here are values at which it is false, or at which evaluating it raises an error (a division by zero, say).
   A point where the assertion _raises_ counts against it: an assertion that crashes for some input does not hold for that input.
 - **`unknown`**: no verdict, with the reason.
   Usually `out of fragment: …`, which means the assertion uses something `l4 prove` cannot reason about (see the limits below); sometimes a timeout, or the solver itself saying it does not know.
-- **`decided`**: not sent to the solver at all, because the assertion reads no `ASSUME`, so `l4 run` already decides it.
+- **`holds`**, **`fails`**, **`error`** or **`refused`**: not sent to the solver at all, because the assertion reads no `ASSUME`, so `l4 run` already decides it, and this is its answer.
   It is still counted in the exit status: if the evaluator found the assertion FALSE, or it raised an error, the file fails as a refutation does.
-- **`ENCODING DEFECT`**: `l4 prove`'s own translation of your rules and L4's evaluator disagree, so it will not give a verdict it cannot stand behind.
+- **`DEFECT`**: `l4 prove`'s own translation of your rules and L4's evaluator disagree, so it will not give a verdict it cannot stand behind.
   The disagreement shows up in a few ways: the evaluator says the assertion holds at a counterexample the solver found; the solver counts the assertion as defined at its counterexample where the evaluator says it raises an error; a proof fails one of the evaluator's spot checks (below); or something is wrong before any solver is asked, such as the text written for the solver declaring a name twice, or a solver answer that cannot be read.
   It is a bug in `l4 prove`, with one exception that is known and not fixed (a record read whole, under Limits), and not a fact about your rules; it exits with status 4 so that nobody reads it as a verdict.
   What to do: do not rely on that assertion's line, either way.
   The line says where the two disagree, and running `l4 run` at those values in a copy of your rule shows which side is right.
-  Then report it, with the file, at [smucclaw/l4-ide](https://github.com/smucclaw/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
+  Then report it, with the file, at [legalese/l4-ide](https://github.com/legalese/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
   The other assertions in the file keep the verdicts they were given.
 
-The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (an assertion that reads an `ASSUME` and so is not decided by the evaluator is called an _obligation_ there, whether or not it could be sent to the solver: one that is out of fragment is counted as an unknown obligation); what was not attempted; and the version of each solver that was asked.
+The last lines count the assertions and each verdict, name any rules from imported files that a proof relied on, and give the version of each solver that was asked.
+`--json` gives the same report as JSON, and `--color always|never|auto` sets its colour.
 
 ### Every assertion that reads an ASSUME is sent to the solver
 
@@ -220,7 +222,7 @@ Without cvc5, an assertion z3 gave no answer to is `unknown`, and a last line of
 | 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, or `Z3_EXE` or `CVC5_EXE` names a file that does not exist                                              |
 | 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                          |
 | 3      | at least one assertion is unknown, and none of the above                                                                                                                                                             |
-| 4      | an encoding defect (outranks the others)                                                                                                                                                                             |
+| 4      | a defect (outranks the others)                                                                                                                                                                                       |
 
 So `l4 prove rules.l4 && l4 deploy rules.l4` stops at an assertion that is refuted, unknown or in defect.
 
@@ -245,8 +247,8 @@ These are stated here because you would otherwise find them out from a wrong con
 - **Only this file's `ASSUME`s.** An assertion that reads an `ASSUME` declared in an imported file is `unknown`, because its counterexample could not be checked against the evaluator.
 - **Only this file's assertions.** The `#ASSERT`s of imported files are not attempted, and neither are `#ASSERT REFUSED` lines.
 - **Rules from other files are followed but not pre-checked.** A safety check that runs before the solver (for side effects, refusals, recursion and the like) sees only the file you named; when a proof relies on rules from an imported file, the report names them.
-- **No time limit on the evaluator.** `--timeout` limits the solvers, not the evaluator, which is run at up to 64 values to check a proof and once at each counterexample.
-  A rule that never finishes at one of those values, a rule that loops, makes `l4 prove` not finish either, and the report, which is printed once every assertion has been checked, is then not printed at all: there is no row for any assertion in that file.
+- **A time limit on the evaluator too.** `--timeout` limits each solver, and also each run of the evaluator, which is run at up to 64 values to check a proof and once at each counterexample.
+  A rule that does not finish at one of those values in that time leaves its assertion `unknown`, with the value it did not finish at.
 - **A counterexample that needs an irrational number** (for `x TIMES x EQUALS 2`, say) cannot be given as an L4 value, so the verdict is `unknown (model value not a rational: …)`, even though the assertion is refutable.
 - **Arithmetic that multiplies two unknowns together** is harder for any solver; z3 often still decides it, cvc5 sometimes decides what z3 cannot, and when neither does the verdict is `unknown` with that reason.
 - **cvc5 is a second chance, not a second opinion.** It is not asked to confirm what z3 proved or refuted; the evaluator's checks above are what stand behind every answer.
@@ -258,8 +260,8 @@ These are stated here because you would otherwise find them out from a wrong con
   That is so for a record passed to another rule, returned by one, or held in a field of another record, and also for a record built inside the assertion by an `IF`, `BRANCH` or `CONSIDER` and read only in part.
   Every counterexample is run through the evaluator, and the difference shows there.
   If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.
-  If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`.
-  Where the solver counted the assertion as undefined, the line says so, and this is the known case that the `ENCODING DEFECT` entry above means, if a record is read whole there.
+  If the evaluator says the assertion holds, the line is a `DEFECT`.
+  Where the solver counted the assertion as undefined, the line says so, and this is the known case that the `DEFECT` entry above means, if a record is read whole there.
   Either way it can cost you a verdict but cannot give you a wrong one.
 - **A type that contains itself with no other form** (a record whose only way to be built is from another of itself, even as a field of another type) gives `unknown`, and the solver is not asked: the solver cannot represent such a type, so `l4 prove` does not try.
   L4 can build a value of such a type, lazily, so it is not a type without values, and a choice that has one in an arm is refused as a whole, though its other options could have been proved over.

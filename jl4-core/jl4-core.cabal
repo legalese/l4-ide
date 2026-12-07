@@ -112,8 +112,10 @@ library
     Base.Pretty
     Base.Text
     Paths_jl4_core
+    L4.Analysis.Skeleton
     L4.Annotation
     L4.Citations
+    L4.Coverage.Rungs
     L4.Desugar
     L4.Diagnostic
     L4.DirectiveFilter
@@ -173,6 +175,7 @@ library
     L4.Utils.Ratio
     L4.Crypto.SHA1
     L4.Crypto.UUID5
+    L4.Viz.GuardedRows
     L4.Viz.Ladder
     L4.Viz.VizExpr
     L4.Import.Resolution

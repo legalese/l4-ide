@@ -10,7 +10,7 @@ Step-by-step guides for getting a task done with L4: from installing it and writ
 ## Write and check rules
 
 - [Test your rules](getting-started/testing-your-rules.md): check outcomes with `#EVAL` and `#ASSERT`, and simulate obligations with `#TRACE`.
-- [Prove an assertion for every input](getting-started/proving-assertions.md): check a rule at every value of an `ASSUME`, not only at the ones you try, with `l4 prove` (`ASSUME` is being replaced; the page says what works today).
+- [Find gaps and contradictions](getting-started/checking-rules.md): `l4 verify`, `l4 coverage` and `l4 prove` check every case, not just your examples. [Prove an assertion for every input](getting-started/proving-assertions.md) covers `l4 prove` in depth.
 - [Fix errors](getting-started/debugging-type-errors.md): read a diagnostic, and fix the errors that come up most.
 - [Encode legislation](getting-started/encoding-legislation.md): turn a statutory provision into a tested rule, alone or with an AI assistant.
 - [Make rules read like law](natural-language-functions/optimising-natural-language-generation.md): infix and mixfix names, and rules that render as readable documents.

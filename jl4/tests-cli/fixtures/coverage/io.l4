@@ -1,0 +1,13 @@
+-- A decision that performs I/O is not covered: coverage evaluates a rule at
+-- many inputs, and a FETCH would make a request at each one.
+GIVEN `the rate is current` IS A BOOLEAN
+GIVETH A STRING
+DECIDE `the rate source` IS
+  IF `the rate is current`
+  THEN FETCH "https://example.com/rates"
+  ELSE "the published table"
+
+-- The decision beside it is covered as usual.
+GIVEN `the income` IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `the income is taxable` IF `the income` GREATER THAN 1000
