@@ -1455,17 +1455,19 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       code `shouldBe` ExitFailure 1
       serr `shouldSatisfy` ("CVC5_EXE is set to /nonexistent/cvc5, which does not exist" `isInfixOf`)
 
+  -- CVC5_EXE names the stub's file as installed, `.exe` and all on Windows:
+  -- l4 prove takes the variable's path as written.
   it "finds cvc5 through CVC5_EXE" $
     -- named so that a PATH lookup for `cvc5` cannot find it
     withStubSolvers [("z3", unknownReply), ("my-cvc5", unsatReply)] \dir env -> do
-      Output code sout _ <- run (("CVC5_EXE", dir </> "bin" </> "my-cvc5") : env) [secondHoldsFixture]
+      Output code sout _ <- run (("CVC5_EXE", dir </> "bin" </> "my-cvc5" <.> exeExtension) : env) [secondHoldsFixture]
       code `shouldBe` ExitSuccess
       verdictOf 6 sout `shouldBe` "proved"
       sout `shouldSatisfy` ("second solver: stub-my-cvc5 version 0" `isInfixOf`)
 
   it "prefers CVC5_EXE to a cvc5 on PATH" $
     withStubSolvers [("z3", unknownReply), ("cvc5", unknownReply), ("my-cvc5", unsatReply)] \dir env -> do
-      Output code sout _ <- run (("CVC5_EXE", dir </> "bin" </> "my-cvc5") : env) [secondHoldsFixture]
+      Output code sout _ <- run (("CVC5_EXE", dir </> "bin" </> "my-cvc5" <.> exeExtension) : env) [secondHoldsFixture]
       code `shouldBe` ExitSuccess
       verdictOf 6 sout `shouldBe` "proved"
       sout `shouldSatisfy` ("second solver: stub-my-cvc5 version 0" `isInfixOf`)
