@@ -1,0 +1,6 @@
+-- An ASSUME on either side of EQUALS, and as a literal pattern's value, is
+-- waiting for an input, not of a type EQUALS cannot compare.
+ASSUME x IS A NUMBER
+
+#ASSERT x EQUALS 5 OR NOT x EQUALS 5
+#ASSERT 5 EQUALS x OR NOT 5 EQUALS x

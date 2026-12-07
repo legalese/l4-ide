@@ -1,0 +1,12 @@
+-- Eight CONSIDERs, each the subject of the next, written inline over a choice of
+-- two options: each arm reads its subject again, so written out in full the
+-- question is far bigger than this command will send to a solver, and the
+-- assertion is unknown, "too large to send to a solver". Six such CONSIDERs
+-- are small enough and are proved. The solver is never asked.
+DECLARE Pick IS ONE OF
+    Aa HAS n IS A NUMBER
+    Bb HAS m IS A NUMBER
+
+ASSUME p IS A Pick
+
+#ASSERT CONSIDER (CONSIDER (CONSIDER (CONSIDER (CONSIDER (CONSIDER (CONSIDER (CONSIDER (CONSIDER p WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN TRUE, WHEN Bb m THEN TRUE

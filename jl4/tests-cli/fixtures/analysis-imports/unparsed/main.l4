@@ -1,0 +1,12 @@
+-- Fine on its own, but it imports a file that does not parse, so l4 prove,
+-- l4 verify and l4 coverage must each refuse it, as l4 check does.
+IMPORT helper
+
+ASSUME `the amount` IS A NUMBER
+
+#ASSERT `the amount` PLUS 0 EQUALS `the amount`
+
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `both` IF a AND b

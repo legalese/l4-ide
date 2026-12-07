@@ -67,6 +67,16 @@ Available commands:
   deployments              List deployments
   install                  Install a companion tool: `l4 install legalese` (the
                            Legalese Cloud CLI)
+  nlg                      Linearize a module's directives to natural-language
+                           prose (the .nlg golden payload)
+  prove                    Prove or refute the #ASSERTs that read an ASSUME,
+                           with an SMT solver
+  verify                   Find contradictions, dead branches and redundant
+                           conditions in the AND/OR structure of each BOOLEAN
+                           DECIDE
+  coverage                 List every combination of the conditions each DECIDE
+                           branches on, with an input that reaches it or a proof
+                           that none does
 ```
 
 Run `l4 <command> --help` for the options of any subcommand.
@@ -528,6 +538,14 @@ If `l4 batch` cannot read the cases or the rules, it prints no line for any case
 
 A cases file or a rules file that does not exist ends the command with the operating system's message on standard error instead.
 
+### `l4 verify`, `l4 coverage` and `l4 prove` — check every case
+
+- `l4 verify myfile.l4` finds conditions that can never matter in a yes-or-no rule.
+- `l4 coverage myfile.l4` lists every combination of a rule's conditions, with an input that reaches it and the rule's answer there.
+- `l4 prove myfile.l4` proves or refutes each `#ASSERT` that reads an `ASSUME`, with the z3 solver (and cvc5 where z3 gives no answer, if you have it).
+
+See [Find gaps and contradictions](checking-rules.md). [Prove an assertion for every input](proving-assertions.md) covers `l4 prove` in depth.
+
 ### `l4 trace` and `l4 state-graph` — visualization
 
 - `l4 trace myfile.l4` draws every `#EVALTRACE` in the file as a diagram, where `l4 run` prints it as text.
@@ -620,6 +638,7 @@ Useful REPL commands: `:help`, `:load <file>` / `:reload`, `:type <expr>`, `:inf
 - `--json` gives machine-readable output; `--fixed-now` pins the clock
 - `JL4_LIBRARY_PATH` controls where `IMPORT`ed libraries come from
 - `format`, `render`, `batch`, `trace`, `state-graph`, and `ast` round out the toolset
+- `verify`, `coverage`, and `prove` check every case, not just your examples
 - `l4 deploy`, `redeploy`, `deployments`, and `undeploy` manage live APIs on Legalese Cloud or your own jl4-service
 - `cabal run jl4-repl` starts an interactive session
 

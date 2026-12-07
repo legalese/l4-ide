@@ -318,13 +318,20 @@ echo ""
 # Function to run the l4 CLI - handles both direct invocation and cabal run
 run_l4_cli() {
     local file="$1"
+    # A *.prove.l4 example holds #ASSERTs over an ASSUME, which hold or fail
+    # for every value at once: `l4 run` cannot decide them (`l4 prove` does),
+    # so such a file is type-checked only.
+    local cmd="run"
+    if [[ "$file" == *.prove.l4 ]]; then
+        cmd="check"
+    fi
     if [[ -n "$L4_CLI_DIRECT" ]]; then
-        "$L4_CLI_DIRECT" run "$file" 2>&1
+        "$L4_CLI_DIRECT" "$cmd" "$file" 2>&1
     else
         # Run from repo root for proper library resolution.
         # cabal run sets up data-files paths correctly; JL4_LIBRARY_PATH
         # prefers local libraries over any installed copy.
-        (cd "$REPO_ROOT" && JL4_LIBRARY_PATH="${JL4_LIBRARY_PATH:-jl4-core/libraries}" cabal run jl4:l4 -v0 -- run "$file" 2>&1)
+        (cd "$REPO_ROOT" && JL4_LIBRARY_PATH="${JL4_LIBRARY_PATH:-jl4-core/libraries}" cabal run jl4:l4 -v0 -- "$cmd" "$file" 2>&1)
     fi
 }
 

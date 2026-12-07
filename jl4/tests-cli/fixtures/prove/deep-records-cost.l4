@@ -1,0 +1,122 @@
+-- The cost of the evaluator's check of a proof does not grow with the parts of a
+-- value. A record 28 levels deep, two fields at each level, has more parts than
+-- anything could hold, so its smallest value is too large to check a proof
+-- against, and the assertion is unknown at once. Finding that out takes one step
+-- for each level and not for each part: a version that made the value of each
+-- field once for every occurrence of it did twice the work at every level, and
+-- took minutes here. The test gives this file seconds, and a solver that says
+-- unsat to everything, so that what is timed is this command's own work.
+DECLARE T1 HAS
+    l IS A T2
+    r IS A T2
+
+DECLARE T2 HAS
+    l IS A T3
+    r IS A T3
+
+DECLARE T3 HAS
+    l IS A T4
+    r IS A T4
+
+DECLARE T4 HAS
+    l IS A T5
+    r IS A T5
+
+DECLARE T5 HAS
+    l IS A T6
+    r IS A T6
+
+DECLARE T6 HAS
+    l IS A T7
+    r IS A T7
+
+DECLARE T7 HAS
+    l IS A T8
+    r IS A T8
+
+DECLARE T8 HAS
+    l IS A T9
+    r IS A T9
+
+DECLARE T9 HAS
+    l IS A T10
+    r IS A T10
+
+DECLARE T10 HAS
+    l IS A T11
+    r IS A T11
+
+DECLARE T11 HAS
+    l IS A T12
+    r IS A T12
+
+DECLARE T12 HAS
+    l IS A T13
+    r IS A T13
+
+DECLARE T13 HAS
+    l IS A T14
+    r IS A T14
+
+DECLARE T14 HAS
+    l IS A T15
+    r IS A T15
+
+DECLARE T15 HAS
+    l IS A T16
+    r IS A T16
+
+DECLARE T16 HAS
+    l IS A T17
+    r IS A T17
+
+DECLARE T17 HAS
+    l IS A T18
+    r IS A T18
+
+DECLARE T18 HAS
+    l IS A T19
+    r IS A T19
+
+DECLARE T19 HAS
+    l IS A T20
+    r IS A T20
+
+DECLARE T20 HAS
+    l IS A T21
+    r IS A T21
+
+DECLARE T21 HAS
+    l IS A T22
+    r IS A T22
+
+DECLARE T22 HAS
+    l IS A T23
+    r IS A T23
+
+DECLARE T23 HAS
+    l IS A T24
+    r IS A T24
+
+DECLARE T24 HAS
+    l IS A T25
+    r IS A T25
+
+DECLARE T25 HAS
+    l IS A T26
+    r IS A T26
+
+DECLARE T26 HAS
+    l IS A T27
+    r IS A T27
+
+DECLARE T27 HAS
+    l IS A T28
+    r IS A T28
+
+DECLARE T28 HAS
+    v IS A NUMBER
+
+ASSUME x IS A T1
+
+#ASSERT CONSIDER x WHEN T1 a b THEN TRUE

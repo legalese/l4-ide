@@ -82,6 +82,7 @@ l4VerbTable =
   [ ("run", Door [Eval RunText, Eval RunJson])
   , ("batch", Door [Eval Batch])
   , ("trace", Door [Eval Trace])
+  , ("prove", NotRunHere "prints core's verdict on each #ASSERT that reads no ASSUME, a refusal among them as \"refused\" with its reason, with exit status 0, which l4-cli-test's \"says that a REFUSE the evaluator decided keeps exit status 0, and it does\" pins, all but the reason's text; asks an SMT solver about each other #ASSERT it can lower and the safety check accepts, and never reports one that reaches a REFUSE as proved: the lowering stops at a REFUSE it reaches, and the safety check refuses a rule of the file with one in a local that nothing uses, the second of which its \"says each clause it can refuse a rule by in a rule author's words, with no code, exception name or export\" pins")
   , ("check", NotResult "type-checks a file, and evaluates nothing")
   , ("format", NotResult "prints a file as written")
   , ("ast", NotResult "prints a file's syntax tree")
@@ -93,6 +94,8 @@ l4VerbTable =
   , ("deployments", NotResult "lists a service's deployments")
   , ("install", NotResult "installs a companion tool")
   , ("nlg", NotResult "writes a module's directives as prose, from its type check")
+  , ("verify", NotResult "reads the AND/OR shape of each BOOLEAN decision, and evaluates nothing")
+  , ("coverage", NotRunHere "evaluates each decision at the inputs it finds, and shows the answer there; l4-cli-test's \"shows where a decision REFUSEs, with its reason, as an answer and not an error\" pins its refusal")
   ]
 
 replTable :: [(T.Text, Entry)]
@@ -246,6 +249,7 @@ executableTable =
   , ("jl4-wasm", Listed "the functions the browser's WASM module exports")
   , ("jl4-mlir", NotRunHere "compiles a module to WASM and runs it; `jl4-mlir run` declines a function that may refuse, which jl4-mlir-test's \"jl4-mlir run declines an unsupported export\" pins")
   , ("jl4-schema", NotResult "writes the JSON schema of a module's exports")
+  , ("l4-solver-stub", NotResult "stands in for a solver in l4-cli-test, answering what a test tells it to; it is not shipped and evaluates nothing")
   ]
 
 -- The doors there are -------------------------------------------------------

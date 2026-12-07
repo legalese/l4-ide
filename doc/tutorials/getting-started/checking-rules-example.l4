@@ -1,0 +1,17 @@
+-- A small tax rule, with the kinds of mistake the three checks find.
+
+GIVEN `the income` IS A NUMBER
+GIVETH A NUMBER
+DECIDE `the tax on` `the income` IS
+  BRANCH
+    IF `the income` GREATER THAN 50000 THEN `the income` TIMES 0.3
+    IF `the income` GREATER THAN 10000 THEN `the income` TIMES 0.2
+    OTHERWISE                              0
+
+GIVEN `is a resident` IS A BOOLEAN
+      `is a student` IS A BOOLEAN
+      `is under 25` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `is exempt` IF
+      `is a resident`
+  AND (`is a student` OR (`is a student` AND `is under 25`))

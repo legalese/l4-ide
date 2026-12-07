@@ -1,0 +1,1311 @@
+-- | Lower one @#ASSERT@ to an SMT-LIB2 proof obligation for @l4 prove@.
+--
+-- == The fragment
+--
+-- @BOOLEAN@ is @Bool@ and @NUMBER@ is @Real@, which is faithful rather than
+-- approximate because an L4 number is an exact rational. A @DECLARE@d record or
+-- enumeration (not parametric) is an SMT datatype. A @DECIDE@ the
+-- assertion reaches, in this module or an imported one, is a @define-fun@, so
+-- the solver unfolds the call graph. @MODULO@ is floor-modulo and
+-- @ROUND@ is banker's rounding, both exact through @to_int@, because those are
+-- the evaluator's conventions and SMT-LIB's own @mod@ and @to_int@ are neither.
+-- Everything else is refused BY NAME ('refuse'), and the refusal is the
+-- @unknown (out of fragment: …)@ verdict: strings, dates, lists
+-- and other parametric types, transcendental functions, recursion, lambdas,
+-- local definitions with parameters, and anything regulative.
+--
+-- == Definedness
+--
+-- L4 raises where SMT-LIB is total (@x / 0@ is just some real to a solver), so
+-- every lowered term carries a second, Boolean term saying whether evaluation
+-- of it would raise. @AND@, @OR@ and @IMPLIES@ short-circuit left to right, and
+-- the definedness of each follows that order. A call is call-by-name, which is
+-- what L4's laziness amounts to for pure code: every @define-fun@ has a
+-- companion over the same parameters plus one @Bool@ per parameter (that
+-- argument's definedness), consulted only where the body reads the parameter.
+-- The goal sent to the solver is @not (defined and holds)@, so a point at which
+-- the assertion RAISES is a counterexample too, and the evaluator's replay of
+-- it is expected to raise.
+--
+-- A field read straight out of a constructor needs only that field defined,
+-- as in L4. A record that reaches a projection any other way (passed to
+-- another rule, say) is treated as if every field were read: a record built
+-- from an argument that raises is undefined there even when nothing reads that
+-- field. That can only make the encoding report a counterexample the
+-- evaluator rejects, which the replay of the counterexample reports loudly as an
+-- encoding defect;
+-- it cannot hide one.
+module L4.Prove.Lower
+  ( ProveEnv
+  , mkProveEnv
+  , Sort (..)
+  , FreeVar (..)
+  , CtorDef (..)
+  , Obligation (..)
+  , lowerObligation
+  , AtomSpace (..)
+  , lowerAtoms
+  , assumesReadBy
+  , liftModelValue
+  , exactValue
+  , SampleValue (..)
+  , constructorNumbers
+  , proofSamples
+  , proofSampleValues
+  , sampleValues
+  , tooLargeConstructors
+  , usableConstructors
+  , goalSymbol
+  , definedSymbol
+  , sameSymbol
+  ) where
+
+import Base
+import Control.Applicative ((<|>))
+import qualified Data.IntSet as IntSet
+import qualified Data.Map.Lazy as MapLazy
+import qualified Data.Map.Strict as Map
+import qualified Data.Sequence as Seq
+import qualified Data.Set as Set
+import Data.Ord (comparing)
+import Data.Ratio (denominator, numerator)
+import qualified Data.Text as Text
+
+import L4.Prove.Sample
+import L4.Prove.Smt
+import L4.Syntax
+import L4.TypeCheck.Types (CheckEntity (..), EntityInfo)
+import qualified L4.TypeCheck.Environment as TC
+import L4.Annotation (emptyAnno)
+
+----------------------------------------------------------------------------
+-- What the lowering can see
+----------------------------------------------------------------------------
+
+-- | The definitions an obligation may reach: the module's own and every
+-- imported module's, keyed by 'Unique'.
+data ProveEnv = ProveEnv
+  { peDecides  :: !(Map Unique (Decide Resolved))
+  , peAssumes  :: !(Map Unique (Assume Resolved))
+  , peTypes    :: !(Map Unique (Declare Resolved))
+  , peCtors    :: !(Map Unique (Unique, Resolved, [Type' Resolved]))
+    -- ^ constructor → its type, itself, and its fields' types
+  , peSels     :: !(Map Unique (Unique, Unique, Int))
+    -- ^ field selector → its type, its constructor, and its position
+  , peEntities :: !EntityInfo
+  }
+
+mkProveEnv :: [Module Resolved] -> EntityInfo -> ProveEnv
+mkProveEnv mods entities = ProveEnv
+  { peDecides = Map.fromList
+      [ (getUnique r, d)
+      | m <- mods
+      , d@(MkDecide _ _ (MkAppForm _ r _ _) _) <- foldTopLevelDecides (: []) m
+      ]
+  , peAssumes = Map.fromList
+      [ (getUnique r, a)
+      | m <- mods
+      , a@(MkAssume _ _ (MkAppForm _ r _ _) _) <- _foldNodeType (: []) m
+      ]
+  , peTypes = Map.fromList [ (getUnique r, d) | (r, d) <- declares ]
+  , peCtors = Map.fromList
+      [ (getUnique c, (getUnique t, c, [ ty | MkTypedName _ _ ty _ <- fs ]))
+      | (t, c, fs) <- ctors
+      ]
+  , peSels = Map.fromList
+      [ (getUnique f, (getUnique t, getUnique c, i))
+      | (t, c, fs) <- ctors
+      , (i, MkTypedName _ f _ Nothing) <- zip [0 ..] fs
+      ]
+  , peEntities = entities
+  }
+ where
+  declares =
+    [ (r, d)
+    | m <- mods
+    , d@(MkDeclare _ _ (MkAppForm _ r _ _) _) <- _foldNodeType (: []) m
+    ]
+  ctors =
+    [ (t, c, fs)
+    | (t, MkDeclare _ _ _ td) <- declares
+    , (c, fs) <- case td of
+        RecordDecl _ mc fs -> [(fromMaybe t mc, fs)]
+        EnumDecl _ cds     -> [ (c, fs) | MkConDecl _ c fs <- cds ]
+        _                  -> []
+    ]
+
+-- | The @ASSUME@s that an expression reads, through every definition it
+-- reaches. This is the syntactic handle on what an @#ASSERT@ is about: an
+-- @#ASSERT@ is a proof obligation because of what it reads, not because
+-- evaluating it happened to get stuck.
+assumesReadBy :: ProveEnv -> Expr Resolved -> [Unique]
+assumesReadBy env e0 = go Set.empty Set.empty [e0] []
+ where
+  go _ _ [] acc = reverse acc
+  go seenD seenA (e : es) acc =
+    let refs = [ getUnique r | r <- toList e ]
+        newA = [ u | u <- refs, Map.member u env.peAssumes, not (Set.member u seenA) ]
+        newD = nubOrd [ u | u <- refs, Map.member u env.peDecides, not (Set.member u seenD) ]
+        bodies = [ b | u <- newD, Just (MkDecide _ _ _ b) <- [Map.lookup u env.peDecides] ]
+    in go (seenD <> Set.fromList newD) (seenA <> Set.fromList newA) (es <> bodies) (reverse (nubOrd newA) <> acc)
+
+----------------------------------------------------------------------------
+-- What an obligation is
+----------------------------------------------------------------------------
+
+data Sort = SBool | SReal | SData !Unique
+  deriving stock (Eq, Ord, Show)
+
+-- | A free variable of the obligation: one @ASSUME@ the assertion reads.
+data FreeVar = FreeVar
+  { fvUnique :: !Unique
+  , fvName   :: !Text
+  , fvSort   :: !Sort
+  , fvSymbol :: !Text
+  }
+  deriving stock (Eq, Show)
+
+data CtorDef = CtorDef
+  { cdResolved  :: !Resolved
+  , cdSymbol    :: !Text
+  , cdFields    :: ![Sort]
+  , cdSelectors :: ![Text]
+  }
+  deriving stock (Eq, Show)
+
+data Obligation = Obligation
+  { obCommands  :: ![SExpr]
+    -- ^ the whole script, from @set-option@ to @get-value@
+  , obFree      :: ![FreeVar]
+  , obDatatypes :: !(Map Unique [CtorDef])
+  , obNonLinear :: !(Maybe Text)
+    -- ^ the first product of two non-constant terms, if any, so that a
+    -- solver's @unknown@ can be reported with its likely reason
+  , obLiterals  :: ![Rational]
+    -- ^ every numeric literal reached, for the sample points of the proof check
+  , obReached   :: !(Set Unique)
+    -- ^ every DECIDE the obligation unfolds
+  }
+
+-- | The symbols the script defines for the goal and its definedness, so the
+-- caller can read them back from @get-value@. They start @l4.@, which no
+-- user symbol does ('userSymbol' always puts @l4_@ or a longer prefix first).
+goalSymbol, definedSymbol :: Text
+goalSymbol    = "|l4.goal|"
+definedSymbol = "|l4.defined|"
+
+----------------------------------------------------------------------------
+-- The lowering monad
+----------------------------------------------------------------------------
+
+-- | A lowered term: its value, whether evaluating it raises ('def', which
+-- for a record means every field is defined, as a strict reading would have
+-- it), and, for a term known to be built by one constructor, whether its head
+-- is reached ('hdef') and each field's own definedness ('fdefs'). L4 evaluates
+-- only the fields it reads, so a projection out of a known constructor needs
+-- only its own field defined (`(R x (1 DIVIDED BY
+-- 0))'s a` was undefined here, and a true assertion could not be proved).
+-- Where the constructor is not known, 'fdefs' is 'Nothing' and a projection
+-- falls back to 'def', which can only make the encoding more cautious.
+data Term = TermF
+  { val   :: !SExpr
+  , def   :: !SExpr
+  , srt   :: !Sort
+  , hdef  :: !SExpr
+  , fdefs :: !(Maybe (Text, [SExpr]))
+  }
+
+-- | A term with nothing known about its fields.
+term :: SExpr -> SExpr -> Sort -> Term
+term v d s = TermF v d s d Nothing
+
+data LState = LState
+  { lsSymbols   :: !(Map Unique Text)
+  , lsSpellings :: !(Map Text Int)
+  , lsTypeOrder :: ![Unique]                 -- registration order, newest first
+  , lsTypes     :: !(Map Unique [CtorDef])
+  , lsFuns      :: ![SExpr]                  -- define-funs, newest first
+  , lsFunsDone  :: !(Map Unique (Text, Text, Int, Sort))  -- symbol, def symbol, arity, result
+  , lsActive    :: ![Unique]                 -- the call path being lowered
+  , lsFree      :: ![FreeVar]                -- newest first
+  , lsNonLinear :: !(Maybe Text)
+  , lsLiterals  :: !(Set Rational)
+  , lsSteps     :: !Int                      -- work done so far (see 'maxSteps')
+  , lsFresh     :: !Int                      -- the last number given to a let-bound name
+  , lsGroups    :: !Int                      -- the last number given to a WHERE / LET group
+  , lsShared    :: !(Map (Int, Unique) Term) -- the locals of a group already lowered, by group
+  , lsBound     :: !(Map Int [[(Text, SExpr)]])
+    -- ^ what each group's locals were bound to, newest local first: the
+    -- let-bindings that its WHERE / LET puts around its result
+  , lsCautious  :: !Bool
+    -- ^ a constructor was given a field that may raise, so some 'def' may
+    -- say a record raises where L4, which reads only the fields it needs,
+    -- gives a value ('Term'); read by 'lowerAtoms'
+  }
+
+type L = StateT LState (Either Text)
+
+refuse :: Text -> L a
+refuse = lift . Left
+
+-- | What a name means inside the term being lowered.
+data Local
+  = LTerm !Term
+  | LPending Int (Map Unique Local) !(Expr Resolved)   -- a 0-ary WHERE / LET binding, of this group
+    -- The map is LAZY on purpose: it is the binding group itself, tied in a
+    -- knot ('withLocals'), and a strict field forced the knot and looped
+    -- (a zero-parameter WHERE or LET local used to loop here).
+
+data Ctx = Ctx
+  { cxLocals    :: !(Map Unique Local)
+  , cxExpanding :: !(Set Unique)
+  }
+
+lowerObligation :: ProveEnv -> Expr Resolved -> Either Text Obligation
+lowerObligation env goal = do
+  (t, st) <- runStateT (lowerExpr env (Ctx Map.empty Set.empty) goal) emptyState
+  when (t.srt /= SBool) $ Left "the assertion is not BOOLEAN"
+  let free = reverse st.lsFree
+      commands =
+        preamble st
+        <> [ SList [Atom "define-fun", Atom goalSymbol, SList [], Atom "Bool", t.val]
+           , SList [Atom "define-fun", Atom definedSymbol, SList [], Atom "Bool", t.def]
+           , SList [Atom "assert", SList [Atom "not", SList [Atom "and", Atom definedSymbol, Atom goalSymbol]]]
+           , SList [Atom "check-sat"]
+           , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free <> [Atom definedSymbol, Atom goalSymbol])]
+           ]
+  let typeName u = case [ nameOf r | Just (MkDeclare _ _ (MkAppForm _ r _ _) _) <- [Map.lookup u env.peTypes] ] of
+        n : _ -> n
+        [] -> "?"
+  case uninhabitedTypes st.lsTypes of
+    [] -> pure ()
+    (u : _) -> Left ("the type `" <> typeName u <> "` contains itself and has no other form, which the solver cannot represent, so l4 prove does not try")
+  when (exceedsAtoms commands) $ Left tooLarge
+  pure Obligation
+    { obCommands  = commands
+    , obFree      = free
+    , obDatatypes = st.lsTypes
+    , obNonLinear = st.lsNonLinear
+    , obLiterals  = Set.toList st.lsLiterals
+    , obReached   = Map.keysSet st.lsFunsDone
+    }
+
+-- | The types, among those the script declares, that have no value: one is
+-- inhabited when some constructor of it has fields that are all inhabited. z3
+-- rejects a script that declares one ("datatype is not well-founded"), even
+-- when it is only a field of a type that does have values.
+uninhabitedTypes :: Map Unique [CtorDef] -> [Unique]
+uninhabitedTypes ts = [ u | u <- Map.keys ts, not (Set.member u (grow Set.empty)) ]
+ where
+  grow acc =
+    let acc' = Set.fromList [ u | (u, cds) <- Map.toList ts, any (all (inhabited acc) . (.cdFields)) cds ]
+    in if acc' == acc then acc else grow acc'
+  inhabited acc = \case
+    SData v -> Set.member v acc
+    _ -> True
+
+emptyState :: LState
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False
+
+-- | A backstop, not the way a large rule is handled: the most work one
+-- obligation may take to write down (counted in expressions lowered, and, for
+-- the comparison of two records, in the pairs of fields compared), and the
+-- most atoms its script may hold. A local definition (WHERE or LET) is bound
+-- once in the script and used by name, and so is the argument of a ROUND, so
+-- a chain of them stays small however long it is, and the comparison of two
+-- records with EQUALS goes no deeper than the first constructor it knows
+-- ('equalsDefined'). What reaches a limit is a CONSIDER whose subject is itself
+-- a CONSIDER, written inline: each arm reads its subject again, so the subject
+-- is written out once for each, and eight deep is over a limit where six is not
+-- (the backstop test in the CLI tests). The two constructs that once did,
+-- locals and the comparison of two deeply nested records returned by rules, no
+-- longer do, and nested calls, ROUNDs inside ROUNDs and twenty-six levels of
+-- records do not. The limits stay, instead of a run that fills the memory or
+-- outlasts any timeout (the timeout bounds the solver, not the writing of its
+-- question). Each limit is 2,000,000: units of work, and atoms.
+-- 'maxSampleNodes' is the most parts a sample value may have: half a million.
+maxSteps, maxAtoms, maxSampleNodes :: Int
+maxSteps = 2000000
+maxAtoms = 2000000
+maxSampleNodes = 500000
+
+tooLarge :: Text
+tooLarge = "too large to send to a solver: written out in full, the question would be far bigger than this command will handle"
+
+-- | Spend @n@ units of the work allowance, or refuse.
+charge :: Int -> L ()
+charge n = do
+  used <- gets (.lsSteps)
+  when (used + n > maxSteps) $ refuse tooLarge
+  modify \st -> st { lsSteps = used + n }
+
+-- | Is the script bigger than the limit? It stops counting at the limit, so a
+-- script far past it is not walked to its end.
+exceedsAtoms :: [SExpr] -> Bool
+exceedsAtoms cmds = spendAll maxAtoms cmds < 0
+ where
+  spendAll b [] = b
+  spendAll b (x : xs) | b < 0 = b
+                      | otherwise = spendAll (spend b x) xs
+  spend b _ | b < 0 = b
+  spend b (Atom _) = b - 1
+  spend b (SList ys) = spendAll (b - 1) ys
+
+-- | Everything a script declares before its own assertions: options, logic,
+-- datatypes, the free constants, and the unfolded definitions.
+preamble :: LState -> [SExpr]
+preamble st =
+  [ SList [Atom "set-option", Atom ":produce-models", Atom "true"]
+  , SList [Atom "set-logic", Atom "ALL"]
+  ]
+  <> datatypes
+  <> [ SList [Atom "declare-const", Atom fv.fvSymbol, sortExpr st fv.fvSort] | fv <- reverse st.lsFree ]
+  <> reverse st.lsFuns
+ where
+  datatypes = case reverse st.lsTypeOrder of
+    [] -> []
+    us ->
+      [ SList
+          [ Atom "declare-datatypes"
+          , SList [ SList [Atom (st.lsSymbols Map.! u), Atom "0"] | u <- us ]
+          , SList [ SList (map ctorDecl (Map.findWithDefault [] u st.lsTypes)) | u <- us ]
+          ]
+      ]
+  ctorDecl cd = case cd.cdFields of
+    [] -> SList [Atom cd.cdSymbol]
+    _  -> SList (Atom cd.cdSymbol : [ SList [Atom s, sortExpr st srt'] | (s, srt') <- zip cd.cdSelectors cd.cdFields ])
+
+-- | A decision's conditions over its parameters, for @l4 coverage@'s search
+-- for an input that reaches each combination of them. The parameters are the
+-- free constants; everything else is 'lowerObligation''s lowering.
+data AtomSpace = AtomSpace
+  { asSpace  :: !Obligation
+    -- ^ 'obFree' holds the parameters, in order; the datatypes and literals
+    -- are what 'sampleValues' draws candidates from. Its commands are unused.
+  , asScript :: [Bool] -> Text
+    -- ^ the script whose models realise this combination of the conditions'
+    -- truth values, every condition defined: @unsat@ means no input does,
+    -- unless 'asCautious'
+  , asCautious :: !Bool
+    -- ^ some condition's definedness is read cautiously (a record built with
+    -- a field that may raise, read as raising whole), so an @unsat@ of
+    -- 'asScript' may rule out an input L4 gives a value at; 'asUnguarded'
+    -- does not
+  , asUnguarded :: [Bool] -> Text
+    -- ^ 'asScript' without its definedness: @unsat@ means no input realises
+    -- the combination, whatever raises, and a model may be an input at which
+    -- a condition raises
+  }
+
+-- | Each parameter is given by its binding occurrences (a GIVEN name and an
+-- app-form argument can be two 'Unique's for one parameter) and its type.
+lowerAtoms :: ProveEnv -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> Either Text AtomSpace
+lowerAtoms env params atoms = do
+  (ts, st) <- runStateT go emptyState
+  case uninhabitedTypes st.lsTypes of
+    [] -> pure ()
+    _ : _ -> Left "out of fragment: a type that contains itself and has no other form"
+  case duplicateDeclarations (preamble st) of
+    [] -> pure ()
+    ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
+  let free = reverse st.lsFree
+      commands defined bs =
+        preamble st
+        <> [ SList [Atom "assert", sAnd (map (.def) ts)] | defined ]
+        <> [ SList [Atom "assert", if b then t.val else SList [Atom "not", t.val]] | (t, b) <- zip ts bs ]
+        <> [ SList [Atom "check-sat"]
+           , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
+  when (exceedsAtoms (commands True (map (const True) ts))) $ Left tooLarge
+  pure AtomSpace
+    { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Map.keysSet st.lsFunsDone)
+    , asScript = renderScript . commands True
+    , asCautious = st.lsCautious
+    , asUnguarded = renderScript . commands False
+    }
+ where
+  go = do
+    bound <- for params \case
+      ([], _) -> refuse "out of fragment: a parameter with no name"
+      (rs@(r : _), ty) -> do
+        srt' <- sortOf env ty
+        sym <- symbolFor "l4_" r
+        modify \st -> st { lsFree = FreeVar (getUnique r) (nameOf r) srt' sym : st.lsFree }
+        pure [ (getUnique r', LTerm (term (Atom sym) tru srt')) | r' <- rs ]
+    ts <- for atoms (lowerExpr env (Ctx (Map.fromList (concat bound)) Set.empty))
+    unless (all ((== SBool) . (.srt)) ts) $ refuse "out of fragment: a condition that is not BOOLEAN"
+    pure ts
+
+sortExpr :: LState -> Sort -> SExpr
+sortExpr st = \case
+  SBool   -> Atom "Bool"
+  SReal   -> Atom "Real"
+  SData u -> Atom (st.lsSymbols Map.! u)
+
+----------------------------------------------------------------------------
+-- Symbols
+----------------------------------------------------------------------------
+
+nameOf :: Resolved -> Text
+nameOf = nameToText . getOriginal
+
+-- | The one symbol a 'Unique' has in this script. Two different uniques with
+-- one spelling (a shadowed name, the same name in two modules) get @#2@, @#3@
+-- … after the second, so the script never conflates them.
+symbolFor :: Text -> Resolved -> L Text
+symbolFor = symbolWith escapeName "#"
+
+-- | A constructor's symbol, which is always a simple symbol inside its bars,
+-- so that its tester can name it bare ('constructorTester'): the name is
+-- spelled by 'simpleName', and a second constructor of one spelling (the same
+-- choice name in two types) gets @_2@, @_3@ … instead of @#2@. Where a
+-- character's spelling begins in 'simpleName''s output, @_@ is followed by
+-- @_@ or @u@, never by a digit, so the suffix cannot be read as part of a
+-- name and cannot collide with one.
+constructorSymbolFor :: Resolved -> L Text
+constructorSymbolFor = symbolWith simpleName "_" "l4C_"
+
+symbolWith :: (Text -> Text) -> Text -> Text -> Resolved -> L Text
+symbolWith spell sep prefix r = do
+  st <- get
+  let u = getUnique r
+  case Map.lookup u st.lsSymbols of
+    Just s -> pure s
+    Nothing -> do
+      let spelling = prefix <> nameOf r
+          n = Map.findWithDefault 0 spelling st.lsSpellings + 1
+          -- the suffix cannot be read as part of a spelled name: '#' never
+          -- occurs in 'escapeName''s output, and in 'simpleName''s an '_'
+          -- where a character's spelling begins is never followed by a digit
+          s = "|" <> prefix <> spell (nameOf r) <> (if n == 1 then "" else sep <> Text.pack (show n)) <> "|"
+      put st { lsSymbols = Map.insert u s st.lsSymbols
+             , lsSpellings = Map.insert spelling n st.lsSpellings }
+      pure s
+
+----------------------------------------------------------------------------
+-- Sorts
+----------------------------------------------------------------------------
+
+sortOf :: ProveEnv -> Type' Resolved -> L Sort
+sortOf env = \case
+  TyApp _ r []
+    | u == TC.booleanUnique -> pure SBool
+    | u == TC.numberUnique  -> pure SReal
+    | u == TC.stringUnique  -> refuse "out of fragment: STRING"
+    | u == TC.dateUnique    -> refuse "out of fragment: DATE"
+    | Just d <- Map.lookup u env.peTypes -> datatypeSort env r d
+    | otherwise -> refuse ("out of fragment: the type `" <> nameOf r <> "`")
+    where u = getUnique r
+  TyApp _ r _ -> refuse ("out of fragment: the parametric type `" <> nameOf r <> "`")
+  Fun {}      -> refuse "out of fragment: a function-typed value"
+  Forall {}   -> refuse "out of fragment: a polymorphic definition"
+  InfVar {}   -> refuse "out of fragment: a type the checker left undetermined"
+  Type {}     -> refuse "out of fragment: a type used as a value"
+
+datatypeSort :: ProveEnv -> Resolved -> Declare Resolved -> L Sort
+datatypeSort env r (MkDeclare _ (MkTypeSig _ (MkGivenSig _ tparams) _) _ td) = do
+  let u = getUnique r
+  done <- gets (Map.member u . (.lsTypes))
+  if done then pure (SData u) else case td of
+    _ | not (null tparams) -> refuse ("out of fragment: the parametric type `" <> nameOf r <> "`")
+    SynonymDecl _ ty -> sortOf env ty
+    RecordDecl _ mc fs -> register u [(fromMaybe r mc, fs)]
+    EnumDecl _ cds -> register u [ (c, fs) | MkConDecl _ c fs <- cds ]
+ where
+  register u cs = do
+    _ <- symbolFor "l4T_" r
+    -- registered before the fields are sorted, so a recursive type terminates
+    modify \st -> st { lsTypes = Map.insert u [] st.lsTypes, lsTypeOrder = u : st.lsTypeOrder }
+    defs <- for cs \(c, fs) -> do
+      csym <- constructorSymbolFor c
+      fsorts <- for fs \(MkTypedName _ f ty computed) -> do
+        when (isJust computed) $
+          refuse ("out of fragment: the computed field `" <> nameOf f <> "` of `" <> nameOf r <> "`")
+        s <- sortOf env ty
+        -- one symbol for each field definition: two constructors of one type
+        -- may share a field's name, and so may two types of one name that come
+        -- from two modules, and the solver would take them for one selector
+        sym <- symbolWith escapeName "#" ("l4F_" <> escapeName (nameOf r) <> "#") f
+        pure (sym, s)
+      pure (CtorDef c csym (map snd fsorts) (map fst fsorts))
+    modify \st -> st { lsTypes = Map.insert u defs st.lsTypes }
+    pure (SData u)
+
+----------------------------------------------------------------------------
+-- Terms
+----------------------------------------------------------------------------
+
+tru, fls :: SExpr
+tru = Atom "true"
+fls = Atom "false"
+
+-- | Smart constructors that keep the definedness terms readable: most of them
+-- are @true@, and an @and@ of @true@s is noise in a golden.
+sAnd :: [SExpr] -> SExpr
+sAnd xs = case nubOrd (filter (/= tru) xs) of
+  []  -> tru
+  [x] -> x
+  ys | fls `elem` ys -> fls
+     | otherwise -> SList (Atom "and" : ys)
+
+sImplies :: SExpr -> SExpr -> SExpr
+sImplies a b
+  | b == tru  = tru
+  | a == tru  = b
+  | otherwise = SList [Atom "=>", a, b]
+
+sOr :: SExpr -> SExpr -> SExpr
+sOr a b
+  | a == tru || b == tru = tru
+  | otherwise = SList [Atom "or", a, b]
+
+sIte :: SExpr -> SExpr -> SExpr -> SExpr
+sIte c t e
+  | t == e    = t
+  | otherwise = SList [Atom "ite", c, t, e]
+
+sApp :: Text -> [SExpr] -> SExpr
+sApp f [] = Atom f
+sApp f xs = SList (Atom f : xs)
+
+lowerExpr :: ProveEnv -> Ctx -> Expr Resolved -> L Term
+lowerExpr env cx e = do
+  charge 1
+  lowerNode env cx e
+
+lowerNode :: ProveEnv -> Ctx -> Expr Resolved -> L Term
+lowerNode env cx = \case
+  And _ a b -> do
+    ta <- bool a; tb <- bool b
+    pure (term (SList [Atom "and", ta.val, tb.val]) (sAnd [ta.def, sImplies ta.val tb.def]) SBool)
+  Or _ a b -> do
+    ta <- bool a; tb <- bool b
+    pure (term (SList [Atom "or", ta.val, tb.val]) (sAnd [ta.def, sOr ta.val tb.def]) SBool)
+  Implies _ a b -> do
+    ta <- bool a; tb <- bool b
+    pure (term (SList [Atom "=>", ta.val, tb.val]) (sAnd [ta.def, sImplies ta.val tb.def]) SBool)
+  Not _ a -> do
+    ta <- bool a
+    pure (term (SList [Atom "not", ta.val]) ta.def SBool)
+  Equals _ a b -> do
+    ta <- go a; tb <- go b
+    when (ta.srt /= tb.srt) $ refuse "out of fragment: EQUALS between two different types"
+    d <- equalsDefined Set.empty ta tb
+    pure (term (SList [Atom "=", ta.val, tb.val]) d SBool)
+  Leq _ a b -> compareOp "<=" a b
+  Geq _ a b -> compareOp ">=" a b
+  Lt  _ a b -> compareOp "<" a b
+  Gt  _ a b -> compareOp ">" a b
+  Plus  _ a b -> arith "+" a b
+  Minus _ a b -> arith "-" a b
+  Times _ a b -> do
+    ta <- real a; tb <- real b
+    unless (isConstant ta.val || isConstant tb.val) $
+      modify \st -> st { lsNonLinear = st.lsNonLinear <|> Just "a product of two non-constant terms" }
+    pure (term (SList [Atom "*", ta.val, tb.val]) (sAnd [ta.def, tb.def]) SReal)
+  DividedBy _ a b -> do
+    ta <- real a; tb <- real b
+    unless (isConstant tb.val) $
+      modify \st -> st { lsNonLinear = st.lsNonLinear <|> nonConstantDivisor ta }
+    pure (term (SList [Atom "/", ta.val, tb.val])
+                (sAnd [ta.def, tb.def, nonZero tb.val]) SReal)
+  Modulo _ a b -> do
+    ta <- real a; tb <- real b
+    -- floor-modulo, sign follows the divisor, as Haskell's 'mod'
+    let q = SList [Atom "to_real", SList [Atom "to_int", SList [Atom "/", ta.val, tb.val]]]
+    pure (term (SList [Atom "-", ta.val, SList [Atom "*", tb.val, q]])
+                (sAnd [ta.def, tb.def, isInt ta.val, isInt tb.val, nonZero tb.val]) SReal)
+  Percent _ a -> do
+    ta <- real a
+    pure (term (SList [Atom "/", ta.val, realLit 100]) ta.def SReal)
+  Lit _ (NumericLit _ r) -> do
+    modify \st -> st { lsLiterals = Set.insert r st.lsLiterals }
+    pure (term (realLit r) tru SReal)
+  Lit _ (StringLit _ _) -> refuse "out of fragment: a STRING literal"
+  -- statute text kept beside the logic: the identity of the connective it sits
+  -- in, as the evaluator reads it
+  Inert _ _ ctx -> pure (term (case ctx of InertCtxOr -> fls; _ -> tru) tru SBool)
+  IfThenElse _ c t e -> do
+    tc <- bool c; tt <- go t; te <- go e
+    when (tt.srt /= te.srt) $ refuse "out of fragment: IF arms of different types"
+    let whole = sAnd [tc.def, sIte tc.val tt.def te.def]
+    pure case (tt.fdefs, te.fdefs) of
+      -- both arms build the same constructor: keep each field's definedness
+      (Just (c1, f1), Just (c2, f2)) | c1 == c2, length f1 == length f2 ->
+        TermF (sIte tc.val tt.val te.val) whole tt.srt
+              (sAnd [tc.def, sIte tc.val tt.hdef te.hdef])
+              (Just (c1, zipWith (sIte tc.val) f1 f2))
+      _ -> term (sIte tc.val tt.val te.val) whole tt.srt
+  MultiWayIf _ guards dflt -> do
+    td <- go dflt
+    foldrM (\(MkGuardedExpr _ c e) acc -> do
+              tc <- bool c; te <- go e
+              when (te.srt /= acc.srt) $ refuse "out of fragment: BRANCH arms of different types"
+              pure (term (sIte tc.val te.val acc.val) (sAnd [tc.def, sIte tc.val te.def acc.def]) te.srt))
+           td guards
+  Consider _ scrut branches -> lowerConsider env cx scrut branches
+  Where _ body locals -> withLocals locals body
+  LetIn _ locals body -> withLocals locals body
+  Proj _ e f -> do
+    te <- go e
+    case Map.lookup (getUnique f) env.peSels of
+      Just (tyU, ctorU, i) | te.srt == SData tyU -> do
+        ctors <- gets (Map.findWithDefault [] tyU . (.lsTypes))
+        case [ cd | cd <- ctors, getUnique cd.cdResolved == ctorU ] of
+          [cd] | i < length cd.cdFields -> do
+            -- a field read on the wrong constructor of a multi-constructor type raises
+            let tester = case ctors of
+                  [_] -> tru
+                  _   -> constructorTester cd.cdSymbol te.val
+                fieldDef = case te.fdefs of
+                  Just (c, fds) | c == cd.cdSymbol, i < length fds -> sAnd [te.hdef, fds !! i]
+                  Just _ -> fls
+                  Nothing -> sAnd [te.def, tester]
+            pure (term (SList [Atom (cd.cdSelectors !! i), te.val]) fieldDef (cd.cdFields !! i))
+          _ -> refuse ("out of fragment: the field `" <> nameOf f <> "`")
+      _ -> refuse ("out of fragment: the field `" <> nameOf f <> "`")
+  App _ r args -> lowerApp env cx r args
+  AppNamed _ r nargs (Just order)
+    | all (>= 0) order, sort order == [0 .. length nargs - 1] ->
+        lowerApp env cx r [ e | (_, MkNamedExpr _ _ e) <- sortOn fst (zip order nargs) ]
+  AppNamed _ r _ _ -> refuse ("out of fragment: a named application of `" <> nameOf r <> "` whose arguments the checker did not place in order")
+  Lam {}        -> refuse "out of fragment: a lambda (higher-order code)"
+  List {}       -> refuse "out of fragment: LIST"
+  Cons {}       -> refuse "out of fragment: LIST"
+  RAnd {}       -> refuse "out of fragment: a regulative expression"
+  ROr {}        -> refuse "out of fragment: a regulative expression"
+  Regulative {} -> refuse "out of fragment: a regulative expression"
+  Event {}      -> refuse "out of fragment: a regulative expression"
+  Fetch {}      -> refuse "out of fragment: FETCH performs I/O"
+  Env {}        -> refuse "out of fragment: ENV reads the environment"
+  Post {}       -> refuse "out of fragment: POST performs I/O"
+  Refuse {}     -> refuse "out of fragment: REFUSE"
+  Concat {}     -> refuse "out of fragment: STRING"
+  AsString {}   -> refuse "out of fragment: STRING"
+  Breach {}     -> refuse "out of fragment: a regulative expression"
+ where
+  go = lowerExpr env cx
+  bool e = do
+    t <- go e
+    if t.srt == SBool then pure t else refuse "out of fragment: a non-BOOLEAN condition"
+  real e = do
+    t <- go e
+    if t.srt == SReal then pure t else refuse "out of fragment: arithmetic on a non-NUMBER"
+  compareOp op a b = do
+    ta <- real a; tb <- real b
+    pure (term (SList [Atom op, ta.val, tb.val]) (sAnd [ta.def, tb.def]) SBool)
+  arith op a b = do
+    ta <- real a; tb <- real b
+    pure (term (SList [Atom op, ta.val, tb.val]) (sAnd [ta.def, tb.def]) SReal)
+  nonZero x = SList [Atom "not", SList [Atom "=", x, realLit 0]]
+  isInt x = SList [Atom "is_int", x]
+  nonConstantDivisor _ = Just "a division by a non-constant term"
+
+  -- A local is lowered where it is first used, once, and bound in the script
+  -- by a let around the whole WHERE / LET: every use is then a name, not a copy
+  -- of the local's expression, which would double the script at each local that
+  -- is built from the one before and used twice (see 'shareLocal'). Its
+  -- definedness is charged where it is USED, as before: a use is the name of
+  -- the local's definedness, and a local nothing uses is never lowered, so it
+  -- cannot make the assertion raise.
+  withLocals locals body = do
+    gid <- gets ((+ 1) . (.lsGroups))
+    modify \st -> st { lsGroups = gid }
+    let pending = Map.fromList
+          [ (getUnique r, LPending gid locals' e)
+          | LocalDecide _ (MkDecide _ _ (MkAppForm _ r [] _) e) <- locals
+          ]
+        locals' = pending <> cx.cxLocals
+    for_ locals \case
+      LocalDecide _ (MkDecide _ _ (MkAppForm _ r (_ : _) _) _) ->
+        refuse ("out of fragment: the local definition `" <> nameOf r <> "` takes parameters")
+      LocalAssume _ (MkAssume _ _ (MkAppForm _ r _ _) _) ->
+        refuse ("out of fragment: the local ASSUME `" <> nameOf r <> "`")
+      _ -> pure ()
+    t <- lowerExpr env cx { cxLocals = locals' } body
+    bound <- gets (reverse . Map.findWithDefault [] gid . (.lsBound))
+    modify \st -> st { lsBound = Map.delete gid st.lsBound
+                     , lsShared = Map.filterWithKey (\(g, _) _ -> g /= gid) st.lsShared }
+    pure (if null bound then t else mapTermExprs (wrapShared bound) t)
+
+
+isConstant :: SExpr -> Bool
+isConstant = isJust . readRational
+
+-- | Every expression a term holds, so that a let can be put round all of them.
+mapTermExprs :: (SExpr -> SExpr) -> Term -> Term
+mapTermExprs f t = case t.fdefs of
+  Nothing -> let d = f t.def in TermF (f t.val) d t.srt d Nothing
+  Just (c, fds) -> TermF (f t.val) (f t.def) t.srt (f t.hdef) (Just (c, map f fds))
+
+-- | Bind a local that has just been lowered, and give back the term that stands
+-- for it at each use: its value, its definedness, and for a record built by one
+-- constructor its head's and each field's definedness, as names. A part that is
+-- already a name or a number is not bound, so that a constant stays a constant
+-- for the checks that look for one. The bindings are kept, oldest last, for the
+-- WHERE / LET that owns the local ('wrapShared').
+shareLocal :: Int -> Unique -> Term -> L Term
+shareLocal gid u t = do
+  k <- gets ((+ 1) . (.lsFresh))
+  modify \st -> st { lsFresh = k }
+  let name c i = "|l4." <> c <> Text.pack (show k) <> maybe "" (\n -> "." <> Text.pack (show n)) (i :: Maybe Int) <> "|"
+      share c sym | isSmall c = ([], c)
+                  | otherwise = ([(sym, c)], Atom sym)
+      (bv, v') = share t.val (name "v" Nothing)
+      (bd, d') = share t.def (name "d" Nothing)
+      (bh, h', fdefs') = case t.fdefs of
+        Nothing -> ([], d', Nothing)
+        Just (c, fds) ->
+          let (bh0, h0) = share t.hdef (name "h" Nothing)
+              fs = [ share fd (name "f" (Just i)) | (i, fd) <- zip [0 ..] fds ]
+          in (bh0 <> concatMap fst fs, h0, Just (c, map snd fs))
+      shared = TermF v' d' t.srt h' fdefs'
+      binds = bv <> bd <> bh
+  modify \st -> st { lsShared = Map.insert (gid, u) shared st.lsShared
+                   , lsBound = if null binds then st.lsBound else Map.insertWith (<>) gid [binds] st.lsBound }
+  pure shared
+ where
+  isSmall = \case
+    Atom _ -> True
+    c -> isConstant c
+
+-- | Put the let-bindings of a WHERE / LET round one expression of its result,
+-- keeping only those the expression needs, directly or through another binding
+-- it needs, in the order they were made (each binding refers only to earlier
+-- ones, or to names bound further out).
+wrapShared :: [[(Text, SExpr)]] -> SExpr -> SExpr
+wrapShared groups c = foldr wrap c (needed (symbolsIn c) (reverse groups) [])
+ where
+  wrap bs acc = SList [Atom "let", SList [ SList [Atom sym, e] | (sym, e) <- bs ], acc]
+  needed _ [] acc = acc
+  needed want (g : gs) acc =
+    case [ b | b@(sym, _) <- g, Set.member sym want ] of
+      [] -> needed want gs acc
+      bs -> needed (want <> foldMap (symbolsIn . snd) bs) gs (bs : acc)
+
+symbolsIn :: SExpr -> Set Text
+symbolsIn = go Set.empty
+ where
+  go acc = \case
+    Atom a -> Set.insert a acc
+    SList xs -> foldl' go acc xs
+
+lowerConsider :: ProveEnv -> Ctx -> Expr Resolved -> [Branch Resolved] -> L Term
+lowerConsider env cx scrut branches = do
+  ts <- lowerExpr env cx scrut
+  arms <- for branches \(MkBranch _ lhs body) -> case lhs of
+    Otherwise _ -> do
+      tb <- lowerExpr env cx body
+      pure (tru, tru, tb)
+    When _ pat -> do
+      m <- lowerPattern env ts pat
+      tb <- lowerExpr env cx { cxLocals = Map.fromList [ (u, LTerm t) | (u, t) <- m.pmBinds ] <> cx.cxLocals } body
+      pure (m.pmTest, m.pmDef, tb)
+  case arms of
+    [] -> refuse "out of fragment: a CONSIDER with no branches"
+    ((_, _, t0) : _) -> do
+      unless (all (\(_, _, tb) -> tb.srt == t0.srt) arms) $ refuse "out of fragment: CONSIDER branches of different types"
+      -- no branch matched: the value is immaterial, and evaluation raises
+      let unmatched = term t0.val fls t0.srt
+          -- an arm is tried only when the ones before it did not match, and
+          -- trying it raises if it needs a part of the subject that raises:
+          -- the subject itself is evaluated only by a pattern that looks at
+          -- it (a plain variable, or OTHERWISE, binds it unevaluated), and a
+          -- body that uses the variable evaluates it then
+          step (test, pdef, tb) acc =
+            term (sIte test tb.val acc.val) (sAnd [pdef, sIte test tb.def acc.def]) tb.srt
+      pure (foldr step unmatched arms)
+
+-- | What a pattern says about a scrutinee: whether it matches, whether trying
+-- it raises (the evaluator looks only at what the pattern asks for), and what
+-- it binds.
+data PatternMatch = PatternMatch
+  { pmTest  :: !SExpr
+  , pmDef   :: !SExpr
+  , pmBinds :: ![(Unique, Term)]
+  }
+
+lowerPattern :: ProveEnv -> Term -> Pattern Resolved -> L PatternMatch
+lowerPattern env t = \case
+  PatVar _ r -> pure (PatternMatch tru tru [(getUnique r, t)])
+  PatApp _ c []
+    | getUnique c == TC.trueUnique, t.srt == SBool -> pure (PatternMatch t.val t.def [])
+    | getUnique c == TC.falseUnique, t.srt == SBool -> pure (PatternMatch (SList [Atom "not", t.val]) t.def [])
+  PatApp _ c subs -> case Map.lookup (getUnique c) env.peCtors of
+    Just (tyU, _, _) | t.srt == SData tyU -> do
+      ctors <- gets (Map.findWithDefault [] tyU . (.lsTypes))
+      case [ cd | cd <- ctors, getUnique cd.cdResolved == getUnique c ] of
+        [cd] -> do
+          when (length subs /= length cd.cdFields) $ refuse "out of fragment: a constructor pattern of the wrong arity"
+          let test = case ctors of
+                [_] -> tru
+                _   -> constructorTester cd.cdSymbol t.val
+          inner <- for (zip3 [0 ..] subs cd.cdFields) \(i, p, _) ->
+            lowerPattern env (fieldOf cd i t) p
+          -- the constructor is looked at first, then each sub-pattern in turn,
+          -- and the first one that does not match ends the matching
+          let rest = foldr (\m acc -> sAnd [m.pmDef, sImplies m.pmTest acc]) tru inner
+          pure (PatternMatch (sAnd (test : map (.pmTest) inner))
+                             (sAnd [t.hdef, sImplies test rest])
+                             (concatMap (.pmBinds) inner))
+        _ -> refuse ("out of fragment: the pattern `" <> nameOf c <> "`")
+    _ -> refuse ("out of fragment: the pattern `" <> nameOf c <> "`")
+  PatCons {} -> refuse "out of fragment: a LIST pattern"
+  PatExpr {} -> refuse "out of fragment: an expression pattern"
+  PatLit {}  -> refuse "out of fragment: a literal pattern"
+
+-- | Field @i@ of a term that is built by the constructor @cd@, where that is
+-- what it is (the caller's test says so): its value, and when evaluating it
+-- raises. Where the term's own fields are known, only that field counts;
+-- otherwise the whole term must be defined, which can only be more cautious.
+fieldOf :: CtorDef -> Int -> Term -> Term
+fieldOf cd i t = term (SList [Atom (cd.cdSelectors !! i), t.val]) fieldDef (cd.cdFields !! i)
+ where
+  fieldDef = case t.fdefs of
+    Just (c, fds) | c == cd.cdSymbol, i < length fds -> fds !! i
+    Just _ -> fls
+    Nothing -> t.def
+
+-- | When @a EQUALS b@ raises. The evaluator looks at both sides to their first
+-- constructor, and when the two are the same constructor compares the fields
+-- one pair at a time, left to right, stopping at the first pair that differs,
+-- so a field after that is never looked at. The types in @seen@ are being
+-- compared already, further out, and are read strictly.
+equalsDefined :: Set Unique -> Term -> Term -> L SExpr
+equalsDefined seen a b = case a.srt of
+  -- two terms that are defined all the way down have nothing that can raise
+  _ | a.def == tru, b.def == tru -> pure tru
+  -- Where nothing is known about the fields of either side, the walk below can
+  -- say no more than that both sides are defined, and spends a charge for each
+  -- pair of fields to say it. A term with no known fields has its head
+  -- reached when it is defined ('hdef' is 'def': 'term', 'mapTermExprs' and
+  -- 'shareLocal' all make it so), and 'fieldOf' of such a term is defined when
+  -- the whole is and again has no known fields; so every field pair below is
+  -- defined exactly when both sides are, and the whole is @a.def AND b.def@.
+  -- Without this guard, two records seventeen levels deep that a rule returned
+  -- were written out to the backstop and the question was reported as too
+  -- large.
+  SData _ | isNothing a.fdefs, isNothing b.fdefs -> pure (sAnd [a.def, b.def])
+  SData u | not (Set.member u seen) -> do
+    -- a pair of records costs a pair of fields: charged as it is written out.
+    -- Only a record built by a constructor right here has known fields, and
+    -- what is below it has none, so the walk goes one level (the guard above).
+    charge 16
+    ctors <- gets (Map.findWithDefault [] u . (.lsTypes))
+    let same cd = case ctors of
+          [_] -> tru
+          _   -> sAnd [constructorTester cd.cdSymbol a.val, constructorTester cd.cdSymbol b.val]
+    perCtor <- for [ cd | cd <- ctors, not (null cd.cdFields) ] \cd -> do
+      pairs <- for (zip [0 ..] cd.cdFields) \(i, _) -> do
+        let fa = fieldOf cd i a
+            fb = fieldOf cd i b
+        d <- equalsDefined (Set.insert u seen) fa fb
+        pure (d, SList [Atom "=", fa.val, fb.val])
+      pure (sImplies (same cd) (foldr (\(d, eq) acc -> sAnd [d, sImplies eq acc]) tru pairs))
+    pure (sAnd (a.hdef : b.hdef : perCtor))
+  _ -> pure (sAnd [a.def, b.def])
+
+lowerApp :: ProveEnv -> Ctx -> Resolved -> [Expr Resolved] -> L Term
+lowerApp env cx r args
+  | Just bound <- Map.lookup u cx.cxLocals, null args = case bound of
+      LTerm t -> pure t
+      LPending gid env' e -> do
+        done <- gets (Map.lookup (gid, u) . (.lsShared))
+        case done of
+          Just shared -> pure shared
+          Nothing
+            | Set.member u cx.cxExpanding ->
+                refuse ("out of fragment: the local definition `" <> nameOf r <> "` refers to itself, directly or through other local definitions")
+            | otherwise -> do
+                t <- lowerExpr env Ctx { cxLocals = env', cxExpanding = Set.insert u cx.cxExpanding } e
+                shareLocal gid u t
+  | u == TC.trueUnique, null args = pure (term tru tru SBool)
+  | u == TC.falseUnique, null args = pure (term fls tru SBool)
+  | Just a <- Map.lookup u env.peAssumes = freeVar a
+  | Just (tyU, c, _) <- Map.lookup u env.peCtors = construct tyU c
+  | Just _ <- Map.lookup u env.peSels, [e] <- args = lowerExpr env cx (Proj emptyAnno e r)
+  | Just d <- Map.lookup u env.peDecides = callDecide d
+  | otherwise = builtin
+ where
+  u = getUnique r
+
+  freeVar (MkAssume _ _ (MkAppForm _ ar ps _) mty) = do
+    unless (null ps && null args) $
+      refuse ("out of fragment: the ASSUME `" <> nameOf ar <> "` takes parameters")
+    ty <- maybe (refuse ("out of fragment: the ASSUME `" <> nameOf ar <> "` has no declared type")) pure mty
+    s <- sortOf env ty
+    sym <- symbolFor "l4_" ar
+    known <- gets (any ((== u) . (.fvUnique)) . (.lsFree))
+    unless known $
+      modify \st -> st { lsFree = FreeVar u (nameOf ar) s sym : st.lsFree }
+    pure (term (Atom sym) tru s)
+
+  construct tyU c = do
+    srt' <- case Map.lookup tyU env.peTypes of
+      Just d@(MkDeclare _ _ (MkAppForm _ tr _ _) _) -> datatypeSort env tr d
+      Nothing -> refuse ("out of fragment: the constructor `" <> nameOf c <> "`")
+    ctors <- gets (Map.findWithDefault [] tyU . (.lsTypes))
+    case [ cd | cd <- ctors, getUnique cd.cdResolved == u ] of
+      [cd] -> do
+        when (length args /= length cd.cdFields) $
+          refuse ("out of fragment: `" <> nameOf c <> "` applied to the wrong number of fields")
+        ts <- traverse (lowerExpr env cx) args
+        unless (map (.srt) ts == cd.cdFields) $
+          refuse ("out of fragment: `" <> nameOf c <> "` applied to fields of the wrong type")
+        -- building a record never raises; reading a field raises only if that
+        -- field's own expression does
+        when (any ((/= tru) . (.def)) ts) $ modify \st -> st { lsCautious = True }
+        pure (TermF (sApp cd.cdSymbol (map (.val) ts)) (sAnd (map (.def) ts)) srt'
+                    tru (Just (cd.cdSymbol, map (.def) ts)))
+      _ -> refuse ("out of fragment: the constructor `" <> nameOf c <> "`")
+
+  callDecide d@(MkDecide _ _ (MkAppForm _ dr params _) _) = do
+    when (length params /= length args) $
+      refuse ("out of fragment: `" <> nameOf dr <> "` applied to " <> Text.pack (show (length args))
+              <> " of its " <> Text.pack (show (length params)) <> " parameters")
+    (sym, dsym, _, resSort) <- defineDecide env d
+    ts <- traverse (lowerExpr env cx) args
+    pure (term (sApp sym (map (.val) ts)) (sApp dsym (map (.val) ts <> map (.def) ts)) resSort)
+
+  -- The checker resolves an infix operator to a call of its built-in; read it
+  -- back as the operator, so there is one lowering of each.
+  builtin
+    | [a, b] <- args, Just op <- lookup u binaryOps = lowerExpr env cx (op emptyAnno a b)
+    | [a] <- args, u == TC.notUnique = lowerExpr env cx (Not emptyAnno a)
+    | u `elem` [TC.ltStringUnique, TC.leqStringUnique, TC.gtStringUnique, TC.geqStringUnique] =
+        refuse "out of fragment: comparison of STRINGs"
+    | u `elem` [TC.ltBoolUnique, TC.leqBoolUnique, TC.gtBoolUnique, TC.geqBoolUnique] =
+        refuse "out of fragment: an ordering comparison of BOOLEANs"
+    | [x] <- args, u == TC.floorUnique = unary x \v -> SList [Atom "to_real", SList [Atom "to_int", v]]
+    | [x] <- args, u == TC.ceilingUnique = unary x \v ->
+        SList [Atom "-", SList [Atom "to_real", SList [Atom "to_int", SList [Atom "-", v]]]]
+    | [x] <- args, u == TC.roundUnique = do
+        t <- lowerExpr env cx x
+        unless (t.srt == SReal) $ refuse ("out of fragment: `" <> nameOf r <> "` of a non-NUMBER")
+        -- bankers writes its argument out five times: bind it once
+        v <- if isSmallVal t.val then pure (bankers t.val) else do
+          k <- gets ((+ 1) . (.lsFresh))
+          modify \st -> st { lsFresh = k }
+          let sym = "|l4.r" <> Text.pack (show k) <> "|"
+          pure (SList [Atom "let", SList [SList [Atom sym, t.val]], bankers (Atom sym)])
+        pure (term v t.def SReal)
+    | [x] <- args, u == TC.isIntegerUnique = do
+        t <- lowerExpr env cx x
+        unless (t.srt == SReal) $ refuse "out of fragment: ISINTEGER of a non-NUMBER"
+        pure (term (SList [Atom "is_int", t.val]) t.def SBool)
+    | u `elem` transcendental =
+        refuse ("out of fragment: the transcendental function `" <> nameOf r <> "`, whose results are not in general rational")
+    | otherwise = refuse ("out of fragment: a call to `" <> nameOf r <> "`")
+
+  isSmallVal = \case
+    Atom _ -> True
+    c -> isConstant c
+
+  unary x f = do
+    t <- lowerExpr env cx x
+    unless (t.srt == SReal) $ refuse ("out of fragment: `" <> nameOf r <> "` of a non-NUMBER")
+    pure (term (f t.val) t.def SReal)
+
+  -- Haskell 'round': half to even. f = floor (x + 1/2) is right except at an
+  -- exact half whose upper neighbour is odd, where the even one is f - 1.
+  bankers v =
+    let h  = SList [Atom "+", v, realLit (1 / 2)]
+        f  = SList [Atom "to_int", h]
+        isHalf = SList [Atom "=", SList [Atom "to_real", f], h]
+        odd' = SList [Atom "not", SList [Atom "=", SList [Atom "mod", f, Atom "2"], Atom "0"]]
+    in SList [Atom "to_real", SList [Atom "ite", SList [Atom "and", isHalf, odd'], SList [Atom "-", f, Atom "1"], f]]
+
+  binaryOps =
+    [ (TC.andUnique, And), (TC.orUnique, Or), (TC.impliesUnique, Implies)
+    , (TC.equalsUnique, Equals)
+    , (TC.plusUnique, Plus), (TC.minusUnique, Minus), (TC.timesUnique, Times)
+    , (TC.divideUnique, DividedBy), (TC.moduloUnique, Modulo)
+    , (TC.ltNumberUnique, Lt), (TC.leqNumberUnique, Leq)
+    , (TC.gtNumberUnique, Gt), (TC.geqNumberUnique, Geq)
+    ]
+
+  transcendental =
+    [ TC.sqrtUnique, TC.lnUnique, TC.log10Unique, TC.sinUnique, TC.cosUnique, TC.tanUnique
+    , TC.asinUnique, TC.acosUnique, TC.atanUnique, TC.exponentUnique ]
+
+-- | Emit a DECIDE as a @define-fun@ and its definedness companion, once.
+defineDecide :: ProveEnv -> Decide Resolved -> L (Text, Text, Int, Sort)
+defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
+  let u = getUnique dr
+  st0 <- get
+  case Map.lookup u st0.lsFunsDone of
+    Just done -> pure done
+    Nothing -> do
+      when (u `elem` st0.lsActive) $
+        refuse ("out of fragment: recursion in `" <> nameOf dr <> "` ("
+                <> Text.intercalate " → " (map nameAt (reverse (u : takeWhile (/= u) st0.lsActive) <> [u])) <> ")")
+      paramTys <- case Map.lookup u env.peEntities of
+        Just (_, KnownTerm (Fun _ ps _) _) | length ps == length params ->
+          pure [ ty | MkOptionallyNamedType _ _ ty <- ps ]
+        Just (_, KnownTerm Forall {} _) -> refuse ("out of fragment: the polymorphic definition `" <> nameOf dr <> "`")
+        Just (_, KnownTerm _ _) | null params -> pure []
+        _ -> refuse ("out of fragment: the definition `" <> nameOf dr <> "` has no known type")
+      sym <- symbolFor "l4_" dr
+      -- the companion's name is the definition's own, under its own prefix
+      let dsym = "|l4def_" <> fromMaybe sym (Text.stripPrefix "|l4_" sym)
+      sorts <- traverse (sortOf env) paramTys
+      let psyms = [ userSymbol "l4p_" (nameOf p) | p <- params ]
+          pdsyms = [ userSymbol "l4pd_" (nameOf p) | p <- params ]
+          locals = Map.fromList
+            [ (getUnique p, LTerm (term (Atom ps) (Atom pd) s))
+            | (p, ps, pd, s) <- zip4 params psyms pdsyms sorts ]
+      modify \st -> st { lsActive = u : st.lsActive }
+      t <- lowerExpr env (Ctx locals Set.empty) body
+      st1 <- get
+      let decl = [ SList [Atom ps, sortExpr st1 s] | (ps, s) <- zip psyms sorts ]
+          ddecl = decl <> [ SList [Atom pd, Atom "Bool"] | pd <- pdsyms ]
+          funs = [ SList [Atom "define-fun", Atom dsym, SList ddecl, Atom "Bool", t.def]
+                 , SList [Atom "define-fun", Atom sym, SList decl, sortExpr st1 t.srt, t.val] ]
+          done = (sym, dsym, length params, t.srt)
+      put st1 { lsActive = drop 1 st1.lsActive
+              , lsFuns = funs <> st1.lsFuns
+              , lsFunsDone = Map.insert u done st1.lsFunsDone }
+      pure done
+ where
+  nameAt v = maybe "?" (\(MkDecide _ _ (MkAppForm _ r _ _) _) -> nameOf r) (Map.lookup v env.peDecides)
+
+----------------------------------------------------------------------------
+-- From solver values back to L4, and sample points
+----------------------------------------------------------------------------
+
+-- | Turn a @get-value@ value into an L4 expression the evaluator can be given.
+liftModelValue :: Obligation -> Sort -> SExpr -> Either Text (Expr Resolved)
+liftModelValue ob = goV
+ where
+  goV srt' v = case (srt', v) of
+    (SBool, Atom "true")  -> Right (App emptyAnno TC.trueRef [])
+    (SBool, Atom "false") -> Right (App emptyAnno TC.falseRef [])
+    (SReal, _) -> case readRational v of
+      Just r  -> Right (Lit emptyAnno (NumericLit emptyAnno r))
+      Nothing -> Left ("model value not a rational: " <> renderSExpr v)
+    (SData tyU, Atom c) -> ctor tyU c []
+    (SData tyU, SList (Atom c : xs)) -> ctor tyU c xs
+    _ -> Left ("cannot read the model value " <> renderSExpr v)
+  -- A solver may print a symbol without the bars it was declared with; in
+  -- SMT-LIB @|s|@ and @s@ are one symbol when @s@ needs no quoting.
+  ctor tyU c xs = case [ cd | cd <- Map.findWithDefault [] tyU ob.obDatatypes, sameSymbol cd.cdSymbol c ] of
+    [cd] | length xs == length cd.cdFields -> do
+      args <- zipWithM goV cd.cdFields xs
+      Right (App emptyAnno cd.cdResolved args)
+    _ -> Left ("cannot read the model value " <> c)
+
+sameSymbol :: Text -> Text -> Bool
+sameSymbol a b = Text.dropAround (== '|') a == Text.dropAround (== '|') b
+
+-- | A value with every number that has no short decimal form written as a
+-- division, so that printing it with 'L4.Print.prettyLayout' gives L4 source
+-- that means exactly this value (@4 DIVIDED BY 3@, not @1.3333333333333333@)
+-- and a printed counterexample reproduces under @l4 run@. A number with at
+-- most six decimal places prints exactly as it is.
+exactValue :: Expr Resolved -> Expr Resolved
+exactValue = \case
+  Lit a (NumericLit b r)
+    | not (shortDecimal r) ->
+        DividedBy a (Lit a (NumericLit b (fromInteger (numerator r))))
+                    (Lit a (NumericLit b (fromInteger (denominator r))))
+  App a c args -> App a c (map exactValue args)
+  e -> e
+ where
+  shortDecimal r = any (\k -> denominator (r * 10 ^ k) == 1) [0 .. 6 :: Int]
+
+-- | One value of a sort for @l4 prove@'s check of a proof, with what the check
+-- needs to know of it without looking inside: its size in parts, and the
+-- constructors it is built with, as numbers ('constructorNumbers'), both worked
+-- out as it is built, from those of its fields, so a value of a million parts
+-- costs nothing to measure.
+-- The expression itself is not looked at until the evaluator is asked.
+-- (The constructors are numbers and not 'Unique's because a set of the latter,
+-- made at every part of a value of two hundred thousand, cost six seconds: a
+-- comparison of two names is not cheap.)
+data SampleValue = SampleValue
+  { svSize  :: !Int
+  , svCtors :: !IntSet.IntSet
+  , svExpr  :: Expr Resolved
+  }
+
+-- | A small, deterministic set of values of a sort, for @l4 prove@'s check of
+-- an @unsat@ answer: the evaluator is asked at these values, and must say
+-- TRUE at each.
+-- Both Booleans; for a number, 'numberOrder' of the numbers the rule writes;
+-- for a datatype, the values of its constructors taken in turn ('roundRobin'),
+-- so that every constructor has had one before any has a second, each the
+-- constructor over its fields' values, combined as 'combineRows' combines the
+-- inputs of an assertion (to depth 2, at most 256 of them; below that, see
+-- 'samplesOver').
+-- The guarantees of the combination, and what is not guaranteed, are written
+-- at "L4.Prove.Sample", whose order of values and combination these are; a
+-- deep value comes in the three variants described below.
+-- | A number for each constructor of each datatype of the obligation, which is
+-- how 'svCtors' names them.
+constructorNumbers :: Obligation -> Map Unique Int
+constructorNumbers ob =
+  Map.fromList (zip [ getUnique cd.cdResolved | cds <- Map.elems ob.obDatatypes, cd <- cds ] [0 ..])
+
+proofSamples :: Obligation -> Sort -> [SampleValue]
+proofSamples ob = samplesOver ob (numberOrder ob.obLiterals)
+
+proofSampleValues :: Obligation -> Sort -> [Expr Resolved]
+proofSampleValues ob = map (.svExpr) . proofSamples ob
+
+-- | The values @l4 coverage@ tries an input at before it asks a solver: both
+-- Booleans; for a number, 0 and each number the rule writes, with one either
+-- side of it; for a datatype, its constructors over their fields' values, as
+-- for a proof's check. Whole numbers only: a rule's thresholds are usually
+-- whole, and an input that reaches a combination is found the faster.
+sampleValues :: Obligation -> Sort -> [Expr Resolved]
+sampleValues ob = map (.svExpr) . samplesOver ob (nubOrd (0 : concat [ [r, r - 1, r + 1] | r <- ob.obLiterals ]))
+
+-- | The constructors a sort reaches that no sample value can use, because
+-- every value built with one has more than 'maxSampleNodes' parts. Only the
+-- outermost are named: a constructor that can be built only inside one of
+-- these is not listed again. A proof over such a sort was checked without
+-- them, and the report says so.
+tooLargeConstructors :: Obligation -> Sort -> [Resolved]
+tooLargeConstructors ob srt = nubOrdOn getUnique [ cd.cdResolved | (True, cd) <- reachedConstructors ob srt ]
+
+-- | Every constructor a sort reaches, through its fields, that is not too large
+-- for a sample value ('tooLargeConstructors' names those, and what can be built
+-- only inside them is not reached here either). The report names those of
+-- them that no point of a check that stopped early used.
+usableConstructors :: Obligation -> Sort -> [Resolved]
+usableConstructors ob srt = nubOrdOn getUnique [ cd.cdResolved | (False, cd) <- reachedConstructors ob srt ]
+
+-- | The constructors a sort reaches, depth first, each type visited once (a
+-- record whose two fields have one type is not walked twice, which for a record
+-- eighteen levels deep is 262,144 times, and took seconds), each with whether
+-- every value built with it is too large. A constructor that is too large is
+-- listed and not entered.
+reachedConstructors :: Obligation -> Sort -> [(Bool, CtorDef)]
+reachedConstructors ob = reverse . snd . go (Set.empty, [])
+ where
+  go acc@(seen, out) = \case
+    SData u
+      | Set.member u seen -> acc
+      | otherwise -> foldl' step (Set.insert u seen, out) (Map.findWithDefault [] u ob.obDatatypes)
+    _ -> acc
+  step (seen, out) cd
+    | everyValueTooLarge cd = (seen, (True, cd) : out)
+    | otherwise = foldl' go (seen, (False, cd) : out) cd.cdFields
+  everyValueTooLarge cd = ctorSize sizes cd > maxSampleNodes
+  ctors u = Map.findWithDefault [] u ob.obDatatypes
+  -- the fewest parts of any value of each type, found by relaxing from
+  -- "more than the limit" (which also stands for a type with no value, and
+  -- the lowering has refused those before a sample is asked for)
+  sizes = iterate relax (Map.map (const (maxSampleNodes + 1)) ob.obDatatypes) !! (Map.size ob.obDatatypes + 1)
+  relax m = Map.mapWithKey (\u _ -> minimum (maxSampleNodes + 1 : map (ctorSize m) (ctors u))) m
+  ctorSize m c = min (maxSampleNodes + 1) (1 + sum [ sizeOf m f | f <- c.cdFields ])
+  sizeOf m = \case
+    SData v -> Map.findWithDefault (maxSampleNodes + 1) v m
+    _ -> 1
+
+samplesOver :: Obligation -> [Rational] -> Sort -> [SampleValue]
+samplesOver ob numbers = toList . goS (2 :: Int)
+ where
+  -- Each value comes with its size, in parts, and one of more than
+  -- 'maxSampleNodes' is left out: a record of twenty levels with two fields at
+  -- each has a smallest value of 1,572,863 parts, which the evaluator took four
+  -- seconds and a gigabyte and a half to compare with itself (measured before
+  -- the limit existed). A type left with no value at all makes the proof
+  -- unknown (see "L4.Cli.Prove"), never proved.
+  --
+  -- The values of a sort come as a sequence, made once for each sort and depth
+  -- however many records hold it: the inner choice of a choice of choices is the
+  -- same for every option of the outer one, and a list of it made again for each
+  -- of them took time and memory in proportion to the square of the options.
+  goS :: Int -> Sort -> Seq.Seq SampleValue
+  goS depth = \case
+    SBool -> boolValues
+    SReal -> numberValues
+    SData u -> memoS MapLazy.! (max 0 (min 2 depth), u)
+  boolValues = Seq.fromList [leaf TC.trueRef, leaf TC.falseRef]
+  numberValues = Seq.fromList [ SampleValue 1 IntSet.empty (Lit emptyAnno (NumericLit emptyAnno r)) | r <- numbers ]
+  -- lazy: a value is made only when something asks for its sort. Every sort
+  -- 'goS' is asked for is a key: a datatype is registered in 'obDatatypes' before
+  -- its fields are sorted, and what 'sortOf' returns for one is that registered
+  -- type (a synonym is already the sort of what it names).
+  memoS = MapLazy.fromList [ ((d, u), build d u) | d <- [0 .. 2], u <- Map.keys ob.obDatatypes ]
+  build depth u
+    | depth <= 0 = Seq.fromList (concat [ smallestOf j u | j <- [0 .. 2] ])
+    -- The constructors take turns, so that every one has had a value before
+    -- any has a second: a check that keeps the first few values of a list
+    -- (the 64 points) still reaches every option of a choice, and so does a
+    -- budget that leaves out only what is too large to try ('withinBudget').
+    | otherwise =
+        Seq.fromList $ roundRobin
+          [ [ v | v <- map (ctorValue no cd) (combineSeqs 256 (map (goS (depth - 1)) cd.cdFields))
+                , v.svSize <= maxSampleNodes ]
+          | (no, cd) <- numberedCtors u ]
+  leaf ref = SampleValue 1 IntSet.empty (App emptyAnno ref [])
+  ctorValue no cd fs =
+    SampleValue
+      (1 + sum (map (.svSize) fs))
+      (IntSet.insert no (IntSet.unions (map (.svCtors) fs)))
+      (App emptyAnno cd.cdResolved (map (.svExpr) fs))
+  -- Below the depth that gets every combination, a few values per
+  -- constructor: each field is the smallest value of its own type (a type with
+  -- no value of its own, such as a record that contains itself, leaves its
+  -- constructor out).
+  -- Without these, a record nested three deep had no sample values at all,
+  -- and neither had anything that contained it.
+  -- The smallest value comes in up to three variants, the j-th of which puts
+  -- the j-th number of the list in every number, and a truth value that
+  -- alternates, so that a number held three records deep is checked at three
+  -- values and not one: three for a constructor that reaches a number, two for
+  -- one that reaches only a truth value, one for one that reaches neither.
+  smallestOf j u = [ v | (cd, v) <- smallestCtors j Set.empty u, j < variants cd ]
+  variants cd
+    | any (reaches (== SReal)) cd.cdFields = 3 :: Int
+    | any (reaches (== SBool)) cd.cdFields = 2
+    | otherwise = 1
+  -- does the sort reach a sort of this kind, through fields? Each type is
+  -- visited once: a record whose two fields have one type is not walked twice.
+  reaches :: (Sort -> Bool) -> Sort -> Bool
+  reaches p = fst . walk Set.empty
+   where
+    walk seen = \case
+      SData v
+        | Set.member v seen -> (False, seen)
+        | otherwise ->
+            foldl' (\(found, sn) f -> if found then (True, sn) else walk sn f)
+                   (False, Set.insert v seen) (concatMap (.cdFields) (ctors v))
+      srt -> (p srt, seen)
+  smallest j seen = \case
+    SBool -> [leaf (if even j then TC.trueRef else TC.falseRef)]
+    SReal -> [ SampleValue 1 IntSet.empty (Lit emptyAnno (NumericLit emptyAnno r)) | r <- take 1 (drop j numbers) ]
+    SData u
+      | Set.member u seen -> []
+      | otherwise -> map snd (smallestCtors j seen u)
+  smallestCtors j seen u =
+    [ (cd, v)
+    | (no, cd) <- numberedCtors u
+    , let fields = perField (smallest j (Set.insert u seen)) cd.cdFields
+    , all (not . null) fields
+    , let v = ctorValue no cd [ minimumBy (comparing (.svSize)) f | f <- fields ]
+    , v.svSize <= maxSampleNodes ]
+  -- The values of each distinct sort among a record's fields are made once, so
+  -- that a record whose two fields have one type holds one value in both, and a
+  -- record eighteen levels deep, two fields at each, is eighteen values and not
+  -- a quarter of a million: a value is its size and its constructors, worked
+  -- out as it is built, and the evaluator is the only one to walk it in full.
+  -- Without this, every candidate point of a type of forty large options was
+  -- built part by part, and held, before the budget chose three.
+  -- (The sorts are made distinct before their values are: a thunk for each field
+  -- would be made twice, and the walk doubled at every level. And the table is
+  -- lazy: a strict one makes the values of every field before the first is
+  -- looked at, which defeats the stop at the first field that has none, and a
+  -- type built from two others, each from two more, is built as often as its
+  -- parts, though everything above a size is left out as soon as the first of
+  -- its fields is.)
+  perField :: (Sort -> [a]) -> [Sort] -> [[a]]
+  perField f srts = map (table MapLazy.!) srts
+   where table = MapLazy.fromList [ (srt, f srt) | srt <- nubOrd srts ]
+  ctors u = map snd (numberedCtors u)
+  numberedCtors u = Map.findWithDefault [] u numbered
+  -- each constructor with its number, found once for the whole obligation
+  numbered = Map.map (\cds -> [ (numberOf cd, cd) | cd <- cds ]) ob.obDatatypes
+  numberOf cd = Map.findWithDefault 0 (getUnique cd.cdResolved) numberMap
+  numberMap = constructorNumbers ob

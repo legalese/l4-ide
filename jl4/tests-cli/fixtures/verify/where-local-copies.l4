@@ -1,0 +1,62 @@
+-- A helper put in at two calls keeps the one name of a local it cannot put
+-- in (a recursive local, or one passed by name), although one copy reads `a`
+-- and the other `b`. Those are two conditions, so there is no finding. The
+-- same call twice is one condition, and the rule is unsat.
+IMPORT prelude
+
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `different arguments, through a recursive local` a b IF f a AND NOT f b
+  WHERE
+    GIVEN x IS A BOOLEAN
+    GIVETH A BOOLEAN
+    f x MEANS loop 3
+      WHERE
+        GIVEN n IS A NUMBER
+        GIVETH A BOOLEAN
+        loop n MEANS IF n EQUALS 0 THEN x ELSE loop (n - 1)
+
+GIVEN a IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `the same argument, through a recursive local` a IF f a AND NOT f a
+  WHERE
+    GIVEN x IS A BOOLEAN
+    GIVETH A BOOLEAN
+    f x MEANS loop 3
+      WHERE
+        GIVEN n IS A NUMBER
+        GIVETH A BOOLEAN
+        loop n MEANS IF n EQUALS 0 THEN x ELSE loop (n - 1)
+
+GIVEN xs IS A LIST OF NUMBER
+      a IS A NUMBER
+      b IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `different arguments, through a local passed by name` xs a b IF
+    `all above` a AND NOT `all above` b
+  WHERE
+    GIVEN t IS A NUMBER
+    GIVETH A BOOLEAN
+    `all above` t MEANS all `is above` xs
+      WHERE
+        GIVEN y IS A NUMBER
+        GIVETH A BOOLEAN
+        `is above` y MEANS y > t
+
+GIVEN xs IS A LIST OF NUMBER
+      a IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `the same argument, through a local passed by name` xs a IF
+    `all above` a AND NOT `all above` a
+  WHERE
+    GIVEN t IS A NUMBER
+    GIVETH A BOOLEAN
+    `all above` t MEANS all `is above` xs
+      WHERE
+        GIVEN y IS A NUMBER
+        GIVETH A BOOLEAN
+        `is above` y MEANS y > t
+
+#EVAL `different arguments, through a recursive local` TRUE FALSE
+#EVAL `different arguments, through a local passed by name` (LIST 5, 6) 1 10
