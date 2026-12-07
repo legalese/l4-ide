@@ -96,7 +96,7 @@ The likelier cause is ordinary, a copy that was not fetched again, and we did no
 What makes it a problem is that nothing on the vendor's page tells a reader that the copy may be behind.
 
 **We are in the layer too.**
-Commons, our public repository, holds among much else 503 records of Singapore Acts whose texts we retrieved from SSO between 9 September and 9 October 2026.
+Commons, our public repository, holds among much else 503 records of Singapore Acts whose texts were retrieved from SSO between 9 September and 9 October 2026.
 Each states a retrieval date and a hash of the source file and of the extracted text, and only one of the 503 says how its page was fetched.
 We counted the records, and opened three of them (the Currency Act, the Penal Code and the Revised Edition of the Laws Act) to see what else they say; we checked that the Currency Act's copy runs to its last section, and we have not run a completeness check on the other 502.
 That makes ours a snapshot that says it is one, which is the thing we are asking of others, though a record that does not say how its page was fetched cannot be rebuilt from its own description.
