@@ -79,14 +79,14 @@ Each line is: file, what it is, command, result.
 
 ### Core
 
-- Numbers are exact rationals. Check: `jl4-core/src/L4/Evaluate/ValueLazy.hs:53` (`ValNumber Rational`). Outcome: verified.
+- Arithmetic on numbers is exact rational arithmetic, except roots, logarithms, trigonometric functions and fractional powers. Check: `jl4-core/src/L4/Evaluate/ValueLazy.hs:53` (`ValNumber Rational`); `#EVAL (SQRT 2) TIMES (SQRT 2) EQUALS 2` gives `FALSE`. Outcome: verified; pass 1 said "exact rationals" without the exception.
 - Default budget of ten million steps; limits on time and memory. Check: `Exceptions.hs:457`; `l4 --help` (`--max-steps`, `--eval-timeout`, `--max-eval-memory-mb`). Outcome: verified.
 - Two definitions may share a name at different types. Check: `jl4/examples/ok/tdnr.l4` exists; a helper's probe. Outcome: verified by the corpus file, not re-run.
 - A line with `NOT` followed by a connective is refused with both bracketings printed. Check: the `check/not-reaches-connective` error met while writing `listings/sale-ledger.l4`. Outcome: verified.
 
 ### Non-answers and defaults
 
-- Connectives follow left-to-right strong Kleene with residual terms. Check: `specs/todo/UNKNOWNS-BACKEND-CONTRACT.md:147`; `listings/unknowns.l4`. Outcome: verified.
+- Over unknowns the connectives are Kleene's strong ones with residual terms; over refusals and errors they are sequential. Check: `listings/unknowns.l4` (`x AND FALSE` and `FALSE AND x` are both `FALSE`; `FALSE AND r` is `FALSE` and `r AND FALSE` refuses). Outcome: verified. The specification's own phrase is "left-sequential strong Kleene with residual values" (`specs/todo/UNKNOWNS-BACKEND-CONTRACT.md:147`), which pass 1 copied and the probe shows to be imprecise for unknowns.
 - Three steps built, four parked. Check: `specs/todo/UNKNOWN-EVALUATION-SPEC.md:3-5`. Outcome: verified.
 - A refusal cannot be caught; `FALSE AND r` is `FALSE`, `r AND FALSE` refuses. Check: `specs/as-built/refuse.md`; `listings/unknowns.l4`. Outcome: verified.
 - A JSON `null` on a `MAYBE` input is read as "there is none". Check: `UNKNOWNS-BACKEND-CONTRACT.md:254`. Outcome: verified as documented; the service was not run.
@@ -140,6 +140,7 @@ Each line is: file, what it is, command, result.
 - One agent against a pipeline; the encoding with the most assertions departed from the source. Check: `skills/encoding-a-subject/SKILL.md:19-21, 129`. Outcome: verified as documented; the dollar figures in that file have no source in the tree and are not used.
 - Some 230 templates of which twelve were dead. Check: `skills/writing-l4-rules/references/gotchas.md:508`. Outcome: verified as documented.
 - The public corpus on 5 December 2026: 1,378 encodings, 10,888 `.l4` files, sixteen jurisdictions, 1,376 `draft` and 2 `experimental`, no signed review. Check: a shallow clone of `legalese/commons` at `c04ba022`; `find subjects -name encoding.json | wc -l`; `find subjects -name '*.l4' | wc -l`; `grep -h -o '"status"[^,]*'` over the `encoding.json` files; `find subjects -name HG1.payload.sig | wc -l` gives 0. Outcome: verified. "Sixteen" counts `au br ca ch de eu ie il je jp kr nz sg uk us vn`.
+- At least 86 corpus encodings are named for the model that drafted them. Check: in the same clone, the names of the `encodings/<row>` directories that hold an `encoding.json`: 83 are `legalese-sonnet-5.5` and 3 are `legalese-opus-5.5`. Outcome: verified; other rows may also be model-drafted, and the paper says "at least".
 - The Housing Act questionnaire. Check: `ts-apps/housing-wizard/README.md:1-8`. Outcome: verified as documented.
 - The Jersey Charities case study: 43 Articles, twelve files, 754 assertions, about twenty questions, two that might merit amendment. Check: `paper/case-studies/charities-jersey-2014/README.md:9-22, 816-822`. Outcome: verified as documented; the assertions were not re-run.
 - Three of four draft test scenarios fail against the Israeli fee regulations as made. Check: `subjects/il/hvac-work-licensing-2025/README.md` in `legalese/commons`. Outcome: verified as documented; the Hebrew article the README cites was not read.
@@ -149,7 +150,7 @@ Each line is: file, what it is, command, result.
 
 ## Bibliography
 
-- 44 entries were added in pass 1 and 11 in pass 2, each confirmed against a DOI, publisher, library, anthology or official record, by a checking agent, before it entered `l4-icail.bib`.
+- 45 entries were added in pass 1 and 11 in pass 2 (63 before, 119 now), each confirmed against a DOI, publisher, library, anthology or official record, by a checking agent, before it entered `l4-icail.bib`.
 - `andersen2006compositional`: the author list was wrong in the June file (Elsman, Larsen) and is corrected to Andersen, Elsborg, Henglein, Simonsen, Stefansen (Crossref, DOI 10.1007/s10009-006-0010-1).
 - `kowalski2021logicalenglish`: the authors were wrong in the June file (Kowalski and Datoo) and are corrected to Kowalski, Dávila, Sartor, Calejo (Crossref, DOI 10.1007/978-3-031-35254-6_24); the chapter is dated 2023 and the key was kept.
 - `satoh2022proleg` is a slide deck; its year comes from the event page, not the slides.
@@ -164,13 +165,16 @@ Each line is: file, what it is, command, result.
 ## Kept with a marker, or carried over unverified
 
 - The pilots of the "Experience" section are carried over from the June text in general terms, with the disclosure TODO left in place.
+- The sentence that tied the 2022 model-checking finding to the government-agency pilot was removed from "Experience", because the cited workshop paper names the statute and the two together would identify the counterparty; the citation stays in Section 7 as prior published work.
 - "Non-technical stakeholders were able to read and sign off" is reported as an observation, not a measurement.
 - The name and citation of the "Legal Data Hunter" project keep their TODO.
 - Statements about neighbouring systems in the table of neighbours describe those systems from their own papers and were not checked against their current releases.
 
 ## Pass 2: what three cold readers found, and what was done
 
-Three reviewer agents (programming languages, AI and law, formal methods) read the built PDF's text and probed the tree; their findings were checked before being applied.
+Three reviewer agents (programming languages, AI and law, formal methods) read the built PDF's text and probed the tree.
+The author re-ran or re-read the following before applying them: fractional instants; `AFTER 5 WITHIN 3` (an act at 8 fulfils, an act at 3 is passed over); the order of same-instant events changing the outcome; a `RAND` breach naming both failures ("and the breach names, in order"); `SQRT`; `l4 coverage` reporting `NOT COVERED: out of fragment` for a `DATE` and for a `LIST` input; `l4 explore --max-states 3 --always ...` printing `unknown (the exploration was not complete ...)`; the emitted `.tla` of that run beginning `INCOMPLETE`; `doc/reference/regulative/explore.md:151` (the order of deadlines is in the state), `:269`, `:658`, `:709`; `jl4-core/src/L4/Lts/Explore/Emit/Model.hs:221` (a tick is never fair); `jl4/examples/explore/harness/fixtures.tsv` (three designs and two mutants, all with one `until`) and `README.md:5-10, 48, 133`; the thesis, "the time of breach is determined by the deadline itself"; `.github/workflows/pr-checks.yml:1601` ("Every engine-checked DMN golden -- both engines").
+Not re-run by the author, and resting on a reviewer's probe or reading: the performer check on a flat action type; the scope-dependent reading of a pattern name beyond the documentation page cited; that a dead alternative nested in a disjunction goes unreported by `l4 verify` (also stated in its `--help`); the prover's encoding of numbers as reals; the web checks listed under Bibliography.
 The corrections below changed a factual statement of pass 1.
 
 - "Time is discrete". Refuted by a probe (above). Outcome: corrected throughout.

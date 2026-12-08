@@ -110,7 +110,7 @@ L4 separates two readings of legal text that the literature has long distinguish
 \emph{Constitutive} rules---what counts as what---are typed functions over algebraic data types, in the lineage of Haskell-style functional programming, and every evaluation of such a rule can be returned with its trace.
 \emph{Regulative} rules---who must do what, by when, and what happens otherwise---are written in a deontic and temporal layer whose operational meaning is a transition system over timed events, defined by the reference evaluator; the layer borrows heavily from Hvitved's Contract Specification Language (CSL) and, through it, from the trace models of process algebra.
 Around these two layers the language has grown several smaller logics, each added to repair a specific failure of the one before: a way for a rule to say that an answer is unknown or refused rather than false; default values for inputs; quantified obligations; and an append-only record that rules can write and read.
-We state each of these precisely enough to be checked, and we say for each whether it is implemented, designed only, or known not to compose with another.
+We state each of these as exactly as the implementation allows, with a runnable example, and we say for each whether it is implemented, designed only, or known not to compose with another.
 The paper's largest new part is an account of verification: what the type checker, a propositional analyser, an SMT-backed prover, a coverage tool and an explicit-state explorer each report, on which layer, what each trusts, and where the toolchain only translates a rule into another tool's input (TLA+, NuSMV, mCRL2, DMN, BPMN, OpenFisca, Catala, s(CASP), docassemble).
 We also say what none of these tools establishes: that an encoding is faithful to its source text.
 The evidence base is stated with its limits: there is no semantics independent of the implementation and no soundness result, the claim that domain experts can read the notation has not been tested with users, and the public corpus of encodings consists of unreviewed drafts.
@@ -248,7 +248,7 @@ deterministic ``left brain'' handles the rule. L4 is the left brain.
 
 \paragraph{What the division of labour does and does not claim.}
 The argument is about checkability, and it should not be read as a claim about accuracy.
-We have not shown that a model given an L4 encoding answers legal questions more accurately than the same model given the text; on easy questions a current model reading the text is usually right.
+We have not shown that a model given an L4 encoding answers legal questions more accurately than the same model given the text; in the replication reported in Section~\ref{sec:ingestion}, a model answering directly from the text got every mechanically decidable item right.
 What an encoding changes is what can be done with the answer: the same facts give the same answer every time, the answer comes with the steps that produced it, a second encoding of the same text can be compared with the first mechanically, and a rule can be tested on cases nobody has asked about yet.
 Where models help and where they fail when they \emph{write} L4 is a separate, empirical question, and Section~\ref{sec:ingestion} reports what we have measured and what is only experience.
 
@@ -1062,7 +1062,7 @@ The target of every transition is an evaluator replay; which events are tried, a
 Positions with the same residual contract, the same contents of the record cells that something reads, and the same order of pending deadlines are one state.
 The clock is not part of the state: the explorer tries each act at a sample of instants between the ones that matter.
 Its documentation says that this is exact while no condition reads the clock arithmetically or compares it with a recorded value, that the explorer does not check that none does, and that there are further cases in which positions are missed with no warning; it does not promise that the graph holds every position the evaluator can reach.
-For a small contract an option that tries every whole instant gives the exact graph.
+The documentation names an option that tries every whole instant as the exact abstraction, for a contract small enough.
 The explorer also inherits the evaluator's present treatment of \code{ROR} (Section~\ref{sec:lts}), so a verdict about a contract with alternatives is a verdict about that treatment.
 
 There is no property language.
@@ -1091,7 +1091,7 @@ Coverage: 5 states, 7 transitions; frontier exhausted;
   nothing refused; nothing untried; ... time by regions
   (...; the clock is not in the state)
 \end{lstlisting}
-\caption{The sale of Figure~\ref{fig:sale} with two record cells, and two properties stated as ordinary rules over those cells. The first holds for a plain reason, which the explorer confirms on its five states: the cell \code{paid} is written only after \code{delivered}. The third is left to a model checker; in this contract it is in fact false, since the seller may never deliver. The transcript is abridged.}
+\caption{The sale of Figure~\ref{fig:sale} with two record cells, and two properties stated as ordinary rules over those cells. The first holds for a plain reason, which the explorer confirms on its five states: the cell \code{paid} is written only after \code{delivered}. The third is left to a model checker; by inspection of the graph it is false of this contract, since the seller may never deliver. The transcript is abridged.}
 \label{fig:explore}
 \end{figure}
 
@@ -1186,7 +1186,7 @@ The exporters to DMN, BPMN and docassemble also write a \emph{fidelity report}, 
 \toprule
 \textbf{Format} & \textbf{What is exported} & \textbf{Report} & \textbf{Run against the target} \\
 \midrule
-DMN 1.3 & Decision rules, as tables or boxed expressions & Fidelity report & Executed on two engines (KIE and Camunda) in continuous integration, for a fixed set of examples \\
+DMN 1.3 & Decision rules, as tables or boxed expressions & Fidelity report & Executed on two engines (KIE and Camunda) in continuous integration, for the examples marked as engine-checked \\
 dmnmd & Decision tables as Markdown & Fidelity report & No engine \\
 BPMN 2.0 & One regulative rule, as a process & Fidelity report & Validated against the schema and compiled by a process engine in continuous integration; not executed \\
 Catala & The constitutive subset, with generated test scopes & Refusal & In continuous integration when the exporter changes (type check, proof mode, tests) \\
@@ -1320,7 +1320,7 @@ Its layout puts beside each encoding the source text it was made from, a note of
 The corpus has three uses.
 A pinned selection of it is vendored into the compiler's repository as a regression suite, so that a change to the language is tested against real encodings; it is the material on which the methods below are run; and it is published text in a language that otherwise has very little, which matters for the models that will be asked to write it.
 Its limit is stated on every row: the status of 1,376 of the 1,378 encodings is \emph{draft}, defined as ``no claim of fidelity is made'', the other two are marked experimental, and none has the signed review by a domain expert that the corpus's own process requires before an encoding may be called reviewed.
-Many were drafted by language models under the loop of Section~\ref{sec:ingestion}, and say so in their metadata.
+At least 86 are named for the language model that drafted them, under the loop of Section~\ref{sec:ingestion}.
 
 \paragraph{Decisions as a service, for people and for agents.}
 A rule marked \code{@export} becomes an endpoint and an agent tool (Section~\ref{sec:impl}).
@@ -1344,7 +1344,7 @@ The reading can be made systematic.
 Two encodings of the same text made without sight of each other can be run on the same facts and their disagreements listed mechanically; each disagreement is an error in one encoding or a place where the text supports two readings.
 Readers given only the official text, and no encoding, serve as a control.
 The methods are complementary in principle, and the caveats belong with them: a difference between two encodings may be an error in either one or a real ambiguity, and only reading the text tells which; and where the encoders and the readers are models from the same family, their agreement is weaker evidence than it looks.
-We have no published measurement of how much each method adds to the others.
+We report no measurement of how much each method adds to the others.
 The repository's public examples are small.
 The comparison \companion{Closing the loop}{closing-the-loop} is one: it encodes a published four-sentence description of how to compute a deadline under the German Civil Code \cite{heydari2026} beside our encoding of the Code's own rules, and finds that for a one-month period the two encodings differ on 12 of the 365 possible starting days of 2026, 10 of which survive the Code's weekend rule.
 The model, its 71 assertions (which pass on the build described here) and the script that reproduces the comparison are in the public repository.
@@ -1368,7 +1368,7 @@ From an encoding, \code{l4 render} and \code{l4 nlg} produce a numbered document
 Regenerating the text from the rule keeps it from going stale; it does not check that a template says what the rule says, or that it is attached at all (Section~\ref{sec:ingestion}).
 The rules-as-code agenda has long sought this inversion, in which the formal artefact is the source and the prose a rendering \cite{mohun2020rulesascode}.
 What we can claim for it today is modest.
-The generated prose is as good as its templates; a rule set that has passed the checks of Section~\ref{sec:verify} has passed those checks, which is not the same as being consistent; and how much of a real contract's wording can be generated from structure, as opposed to written by hand into templates, is something of which we have no published measurement.
+The generated prose is as good as its templates; a rule set that has passed the checks of Section~\ref{sec:verify} has passed those checks, which is not the same as being consistent; and how much of a real contract's wording can be generated from structure, as opposed to written by hand into templates, is something of which we report no measurement.
 
 \paragraph{Contracts as running instances.}
 A contract deployed as an instance (Section~\ref{sec:impl}) answers the operational question---what is owed now, by whom, by when, and what would discharge it---at any point in its life, from the residual.
@@ -1398,9 +1398,7 @@ The derivation explains the encoding; whether the encoding is the law is the que
 L4 and its predecessors have been exercised in pilots across the public and private sectors. With
 a government agency we encoded a piece of secondary legislation for
 regulatory compliance and generated a web questionnaire that lets members of the
-public enter their circumstances and see their obligations; the analysis that
-uncovered the conflict described at the end of
-Section~\ref{sec:regulative} was done on that instrument, by hand in a model checker. In the private sector, formalising a major
+public enter their circumstances and see their obligations. In the private sector, formalising a major
 insurer's policy revealed an ambiguity in a payout formula with material
 financial exposure. A legislative drafting office has explored L4 for
 future drafting as a rules-as-code exercise of the kind the OECD has urged
@@ -1433,7 +1431,7 @@ The limits stated along the way are collected here, because a reader deciding wh
 \item \emph{Little defeasibility.} Exceptions are classical; defaults are default facts; ``subject to'' and ``notwithstanding'' are checked by a linter and are not constructs; there is no priority among rules, no burden of proof in the language, and no argumentation.
 \item \emph{Open texture stays open.} An open-textured term is an input or a refusal. Two independent encodings that differ on a case show that one of them is wrong or that the text supports two readings; reading the text decides which, and nothing in L4 chooses between readings. The companion \companion{The determinacy frontier}{cls-determinacy-frontier} proposes to measure, over a body of judgments, where deduction from rules stops; it is a design note with no data yet.
 \item \emph{The regulative layer is partial.} An obligation has no obligee; powers have no construct; \code{ROR} is not stepped on every event; the transition rules are stated here for the core constructs only; the unit of a deployed contract's clock is unsettled.
-\item \emph{Verification is bounded at every level.} The propositional analyser cannot see arithmetic; the prover covers a fragment and trusts its solver; the explorer is exact only for what it reached, narrows the event space in ways it does not always report, and does not decide liveness; the cross-check of emitted models against other model checkers is not run automatically and has not been repeated on the current build.
+\item \emph{Verification is bounded at every level.} The propositional analyser cannot see arithmetic; the prover covers a fragment and trusts its solver; the explorer checks a sampled and merged graph of positions, narrows the event space in ways it does not always report, and does not decide liveness; the cross-check of emitted models against other model checkers is not run automatically and has not been repeated on the current build.
 \item \emph{Exports weaken guarantees.} Each target has its own treatment of missing inputs, and two of them answer where L4 would not.
 \item \emph{Authorability is untested.} That domain experts can read L4 is an observation from pilots; that they can write it has not been studied.
 \item \emph{Two branches.} Much of what this paper describes is on the development branch and not yet in the stable release.
