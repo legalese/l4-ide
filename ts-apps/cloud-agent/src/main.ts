@@ -44,9 +44,10 @@ export function defaultPlugins(env: NodeJS.ProcessEnv): RunnerPlugin[] {
 /** The child's whole environment: nothing from the harness's own. */
 export function childEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { LANG: 'C.UTF-8' }
-  // Z3_EXE and CVC5_EXE name the solvers l4/prove and l4/coverage use, when
-  // they are not the z3 and cvc5 on PATH.
-  for (const k of ['PATH', 'HOME', 'TMPDIR', 'Z3_EXE', 'CVC5_EXE']) {
+  // Z3_EXE and CVC5_EXE name the solvers the analyses use, when they are not
+  // the z3 and cvc5 on PATH, and Z3_MEMORY_MB gives z3 another memory limit.
+  const kept = ['PATH', 'HOME', 'TMPDIR', 'Z3_EXE', 'CVC5_EXE', 'Z3_MEMORY_MB']
+  for (const k of kept) {
     const v = env[k]
     if (v) out[k] = v
   }

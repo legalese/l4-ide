@@ -313,12 +313,13 @@ describe('child processes', () => {
     })
   })
 
-  test('childEnv keeps Z3_EXE and CVC5_EXE, which name the solvers', () => {
+  test('childEnv keeps the solver variables', () => {
     assert.deepEqual(
       childEnv({
         ...parent,
         Z3_EXE: '/opt/z3/bin/z3',
         CVC5_EXE: '/opt/cvc5/bin/cvc5',
+        Z3_MEMORY_MB: '1024',
       }),
       {
         LANG: 'C.UTF-8',
@@ -327,6 +328,7 @@ describe('child processes', () => {
         TMPDIR: '/tmp/agent',
         Z3_EXE: '/opt/z3/bin/z3',
         CVC5_EXE: '/opt/cvc5/bin/cvc5',
+        Z3_MEMORY_MB: '1024',
       }
     )
   })
