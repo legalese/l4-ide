@@ -20,6 +20,7 @@ import LSP.L4.BuildInfo (buildInfoLine)
 import LSP.L4.Config
 import LSP.L4.Handlers hiding (Log (..))
 import qualified LSP.L4.Handlers as Handlers
+import qualified LSP.L4.Analysis.Prove as Prove
 import qualified L4.Lexer as Lexer
 import LSP.L4.LanguageServer (runLanguageServer, Communication (..))
 import qualified LSP.L4.LanguageServer as LanguageServer
@@ -258,6 +259,7 @@ defaultMain recorder args = do
   -- the rest to checking the files being edited.
   let analyses = maybe (max 1 (numCapabilities `div` 2)) fromIntegral args.maxAnalyses
   slots <- newAnalysisSlots analyses
+  proofs <- Prove.newProofCache
 
   withNumCapabilities numCapabilities $ do
     ioT <- offsetTime
@@ -306,7 +308,7 @@ defaultMain recorder args = do
       setup = LanguageServer.setupLSP
           (cmapWithPrio LogLanguageServer recorder)
           args.projectRoot
-          (handlers args.evalConfig slots (cmapWithPrio LogHandlers recorder))
+          (handlers args.evalConfig slots proofs (cmapWithPrio LogHandlers recorder))
 
       -- See Note [Client configuration in Rules]
       -- Only restart build session if the config actually changed

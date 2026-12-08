@@ -215,6 +215,7 @@ lspCustomTable =
   , ("l4/verify", NotResult "runs l4 verify's analysis, which evaluates nothing; this test's \"each analysis of jl4-lsp reports what its l4 command reports\" holds its report to the command's")
   , ("l4/coverage", NotRunHere "runs l4 coverage's analysis, whose answer at a refusal l4-cli-test pins for the command; this test's \"each analysis of jl4-lsp reports what its l4 command reports\" holds its report to the command's")
   , ("l4/prove", NotRunHere "runs l4 prove's analysis, whose verdict on an #ASSERT the evaluator decides l4-cli-test pins for the command; this test's \"each analysis of jl4-lsp reports what its l4 command reports\" holds its report to the command's")
+  , ("l4/proveAssertion", NotRunHere "proves, for the Inspector, the one #ASSERT that starts at a position, as l4/prove proves it, and answers null for an #ASSERT the evaluator decides, so it gives no verdict of the evaluator's; jl4-lsp-test drives it")
   ]
 
 wasmTable :: [(T.Text, Entry)]

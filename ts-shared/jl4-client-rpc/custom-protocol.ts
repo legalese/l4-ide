@@ -178,6 +178,28 @@ export const EvalDirectiveResultRequestType = makeL4RpcRequestType<
   DirectiveResult
 >('l4/evalDirectiveResult')
 
+/** `l4/proveAssertion`: the `#ASSERT` that starts at `srcPos`, for a result
+ *  the Inspector tracks. */
+export interface ProveAssertionParams {
+  textDocument: { uri: string }
+  srcPos: SrcPos
+}
+
+/** `l4 prove`'s verdict on that `#ASSERT`. The server answers null when no
+ *  `#ASSERT` that reads an ASSUME starts there, or the file has errors. */
+export interface ProveAssertionResult {
+  /** `proved`, `refuted`, `unknown` or `DEFECT`. */
+  verdict: string
+  /** The verdict and what it rests on, as plain text. */
+  text: string
+  range: { start: SrcPos; end: SrcPos }
+}
+
+export const ProveAssertionRequestType = makeL4RpcRequestType<
+  ProveAssertionParams,
+  ProveAssertionResult | null
+>('l4/proveAssertion')
+
 /****************************************
     Deploy sidebar protocol extensions
 *****************************************/

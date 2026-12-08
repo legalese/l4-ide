@@ -302,8 +302,8 @@ pushDirectiveResults env doc = do
 -- Handlers
 -- ----------------------------------------------------------------------------
 
-handlers :: EvalConfig -> AnalysisSlots -> Recorder (WithPriority Log) -> Handlers (ServerM Config)
-handlers evalConfig slots recorder =
+handlers :: EvalConfig -> AnalysisSlots -> Prove.ProofCache -> Recorder (WithPriority Log) -> Handlers (ServerM Config)
+handlers evalConfig slots proofs recorder =
   mconcat
     [ -- We need these notifications handlers to declare that we handle these requests
       notificationHandler SMethod_Initialized $ \ide _ _ -> do
@@ -383,7 +383,7 @@ handlers evalConfig slots recorder =
           pos = params ^. J.position
           nuri = LSP.toNormalizedUri doc
         mh <- findHover ide nuri pos
-        proof <- liftIO $ proveHover slots evalConfig ide nuri pos
+        proof <- liftIO $ proveHover slots proofs evalConfig ide nuri pos
         pure $ Right $ case withProof proof mh of
           Nothing  -> InR Null
           Just h ->   InL h
@@ -1136,6 +1136,23 @@ handlers evalConfig slots recorder =
                 Left why -> Left (Failed why)
                 Right rep -> Right (Analysis.AnalysisResult (Prove.proveJson file rep) (Prove.proveText plainStyle file rep))
             _ -> pure (Left (NotChecked "proved"))
+      -- The editor's: the Inspector re-proves an #ASSERT it tracks after an
+      -- edit, while it is on screen, and cancels a proof an edit has made
+      -- out of date.
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ProveAssertionMethodName)) $ \ide params ->
+        case Aeson.fromJSON params of
+          Aeson.Error why -> pure (Left (TResponseError (InR ErrorCodes_InvalidParams) (Text.pack why) Nothing))
+          Aeson.Success (p :: Analysis.ProveAssertionParams) -> do
+            let nuri = toNormalizedUri p.textDocument._uri
+                cfg = Prove.trackedProveConfig
+            found <- liftIO $ proveAssertionWith slots proofs evalConfig ide nuri cfg (\r -> r.start == p.srcPos)
+            pure $ Right case found of
+              Nothing -> Aeson.Null
+              Just (r, v, asked) -> Aeson.toJSON Analysis.ProveAssertionResult
+                { verdict = Prove.verdictWord v
+                , text = Prove.proofNote Prove.PlainText "The Inspector" cfg v asked
+                , range = r
+                }
     ]
 
 -- | Why an analysis request has no report.
@@ -1245,24 +1262,38 @@ findHover ide fileUri pos = runMaybeT $ refHover <|> tyHover
 -- Only a hover asks; nothing is proved on an edit. Moving the pointer away
 -- cancels the hover, and with it the solver. 'Nothing' anywhere else, and
 -- for a file that does not check, whose errors are what it shows.
-proveHover :: AnalysisSlots -> EvalConfig -> IdeState -> NormalizedUri -> Position -> IO (Maybe (Text, Range))
-proveHover slots evalConfig ide nuri pos = do
+proveHover :: AnalysisSlots -> Prove.ProofCache -> EvalConfig -> IdeState -> NormalizedUri -> Position -> IO (Maybe (Text, Range))
+proveHover slots proofs evalConfig ide nuri pos = do
   let at = lspPositionToSrcPos pos
-  mtc <- runAction "hover.assert" ide $ use SuccessfulTypeCheck nuri
+      cfg = Prove.hoverProveConfig
+  found <- proveAssertionWith slots proofs evalConfig ide nuri cfg (inRange at)
+  pure $ flip fmap found \(r, v, asked) ->
+    (Prove.proofNote Prove.Markdown "A hover" cfg v asked, srcRangeToLspRange (Just r))
+
+-- | The verdict on the first @#ASSERT@ in the file whose range passes the
+-- test, as 'Prove.proveOne' gives it, proved in an analysis slot. 'Nothing'
+-- when there is none, when the evaluator decides it, or when the file, or a
+-- file it imports, does not check. It looks for the @#ASSERT@ in the checked
+-- module before loading anything more.
+proveAssertionWith
+  :: AnalysisSlots -> Prove.ProofCache -> EvalConfig -> IdeState -> NormalizedUri
+  -> Prove.ProveConfig -> (SrcRange -> Bool)
+  -> IO (Maybe (SrcRange, Prove.Verdict, Maybe Prove.Asked))
+proveAssertionWith slots proofs evalConfig ide nuri cfg at = do
+  mtc <- runAction "prove.assert" ide $ use SuccessfulTypeCheck nuri
   case mtc of
-    Just tc | tc.success, Prove.hasAssertionAt tc at -> do
-      ((mTc, mEvals, importEnv), mToks) <- runAction "hover.prove" ide $
+    Just tc | tc.success, Prove.hasAssertion tc at -> do
+      ((mTc, mEvals, importEnv), mToks) <- runAction "prove.one" ide $
         (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
       case (mTc, mEvals) of
-        (Just checked, Just evals) | checked.success && checked.importsOk -> do
-          found <- withAnalysisSlot slots $ Prove.proveAt Prove.hoverProveConfig Prove.ProveInputs
+        (Just checked, Just evals) | checked.success && checked.importsOk ->
+          withAnalysisSlot slots $ Prove.proveOne proofs cfg Prove.ProveInputs
             { evalConfig = evalConfig { EL.safeMode = True }
             , checked = checked
             , evaluations = evals
             , importEnv = importEnv
             , source = snd <$> mToks
             } at
-          pure (fmap (\(r, t) -> (t, srcRangeToLspRange (Just r))) found)
         _ -> pure Nothing
     _ -> pure Nothing
 

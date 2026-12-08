@@ -77,6 +77,8 @@
     | 'render'
     | 'preview'
     | 'deployments' = $state('docs')
+  /** Whether VS Code shows the sidebar; the extension says when it changes. */
+  let sidebarVisible: boolean = $state(true)
   let menuOpen: boolean = $state(false)
 
   // Render tab state
@@ -1469,6 +1471,10 @@
         activeTab = msg.tab as typeof activeTab
       }
 
+      if (msg?.type === 'l4-sidebar-visibility') {
+        sidebarVisible = msg.visible === true
+      }
+
       if (msg?.type === 'l4-sidebar-clear-file') {
         activeFileUri = ''
         activeFileName = ''
@@ -1638,7 +1644,11 @@
         <DocsPanel {messenger} navTarget={docNav} />
       </div>
       <div class="tab-pane" hidden={activeTab !== 'inspector'}>
-        <InspectorPanel {messenger} {onLearnMore} />
+        <InspectorPanel
+          {messenger}
+          {onLearnMore}
+          active={activeTab === 'inspector' && sidebarVisible}
+        />
       </div>
       <div class="tab-pane render-pane" hidden={activeTab !== 'render'}>
         <div class="render-stage">

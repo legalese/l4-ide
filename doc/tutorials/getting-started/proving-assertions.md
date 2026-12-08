@@ -98,6 +98,10 @@ The second assertion, which rules out negative prices, is proved.
 In VS Code, hover an `#ASSERT` that reads an ASSUME to see its verdict.
 The hover runs the same check on that one assertion, giving each solver two seconds, and runs nothing until you hover.
 
+Click **Track result** above the `#ASSERT` to keep its verdict in the Inspector.
+After an edit, the Inspector checks it again once you stop typing, while the Inspector is open.
+It runs a solver only if the edit changed the assertion or what it reads.
+
 ---
 
 ## Reading the verdicts

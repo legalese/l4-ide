@@ -14,6 +14,9 @@ module FileCheckedSpec
   , notify
   , await
   , open
+  , change
+  , awaitChecked
+  , ofVersion
   , docUri
   ) where
 

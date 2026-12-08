@@ -58,10 +58,18 @@ module LSP.L4.Analysis.Prove
   , proveStatus
   , proveJson
   , proveText
-    -- * One assertion, for a hover
+    -- * One assertion, for the editor
   , hoverProveConfig
-  , hasAssertionAt
-  , proveAt
+  , trackedProveConfig
+  , hasAssertion
+  , ProofCache
+  , newProofCache
+  , proveOne
+  , Verdict
+  , Asked
+  , verdictWord
+  , Markup (..)
+  , proofNote
   ) where
 
 import Base
@@ -93,7 +101,7 @@ import L4.EvaluateLazy
   , prettyAssertionOutcome
   )
 import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), prettyEvalException, prettyRefusal)
-import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), inRange, prettySrcRange)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Lower
 import L4.Prove.Sample (combineValues)
@@ -235,7 +243,7 @@ proveText :: Style -> Text -> ProveReport -> Text
 proveText style file r = render style file r.config.surface r.rows r.refusedCount r.crossNames r.solverInfo
 
 ----------------------------------------------------------------------------
--- One assertion, for a hover
+-- One assertion, for the editor
 ----------------------------------------------------------------------------
 
 -- | What a hover asks with: each solver, and each evaluator check, gets two
@@ -248,38 +256,72 @@ hoverProveConfig = ProveConfig
   , surface = serverSurface
   }
 
--- | Is there an @#ASSERT@ whose source holds this position? Cheap: it reads
--- the checked module only, so a hover anywhere else starts nothing.
-hasAssertionAt :: Rules.TypeCheckResult -> SrcPos -> Bool
-hasAssertionAt tc pos = any (\(mr, _) -> maybe False (inRange pos) mr) (assertsOf tc)
+-- | What the Inspector asks with, for an @#ASSERT@ it tracks: five seconds,
+-- as it asks after an edit, while the author reads on.
+trackedProveConfig :: ProveConfig
+trackedProveConfig = hoverProveConfig { timeout = 5 }
 
--- | The verdict on the @#ASSERT@ whose source holds this position, decided as
--- 'proveModule' decides it, as markdown for a hover, with that assertion's
--- range. 'Nothing' when no @#ASSERT@ is there, or when the evaluator decides
--- it: it reads no ASSUME, and the evaluator's own result is shown for it. Only
--- that assertion is lowered and sent to a solver.
-proveAt :: ProveConfig -> ProveInputs -> SrcPos -> IO (Maybe (SrcRange, Text))
-proveAt cfg inp pos =
-  case [ (r, e, c) | (Just r, e, c) <- lowerAssertions inp, inRange pos r, not (byEvaluator c) ] of
+-- | Is there an @#ASSERT@ whose range passes the test? Cheap: it reads the
+-- checked module only, so that a hover anywhere else starts nothing.
+hasAssertion :: Rules.TypeCheckResult -> (SrcRange -> Bool) -> Bool
+hasAssertion tc at = any (\(mr, _) -> maybe False at mr) (assertsOf tc)
+
+-- | Definite verdicts the editor was given, by the script the solver was
+-- sent, without the position the script names. An edit that leaves an
+-- @#ASSERT@'s script as it was cannot change its meaning, so its verdict is
+-- given again without asking a solver: the Inspector re-proves what it tracks
+-- after each edit, and most edits are elsewhere. Only proved and refuted are
+-- kept, as a timeout or a defect may not happen again. It holds 'cacheSize'
+-- verdicts, and starts again empty when full.
+newtype ProofCache = ProofCache (IORef (Map Text (Verdict, Asked)))
+
+newProofCache :: IO ProofCache
+newProofCache = ProofCache <$> newIORef Map.empty
+
+cacheSize :: Int
+cacheSize = 256
+
+-- | The verdict on the first @#ASSERT@ whose range passes the test, decided as
+-- 'proveModule' decides it, with its range. 'Nothing' when no @#ASSERT@
+-- passes, or the one that does is decided by the evaluator: it reads no
+-- ASSUME, and the evaluator's own result is shown for it. Only that assertion
+-- is sent to a solver. The 'Asked' is 'Nothing' when no solver was.
+proveOne :: ProofCache -> ProveConfig -> ProveInputs -> (SrcRange -> Bool) -> IO (Maybe (SrcRange, Verdict, Maybe Asked))
+proveOne (ProofCache cache) cfg inp at =
+  case [ (r, e, c) | (Just r, e, c) <- lowerAssertions inp, at r, not (byEvaluator c) ] of
     [] -> pure Nothing
-    (r, e, c) : _ -> (\t -> Just (r, t)) <$> case c of
-      Left v -> pure (hoverVerdict cfg v Nothing)
-      Right ob -> resolveChain cfg.surface cfg.solvers >>= \case
-        Left why -> pure ("**l4 prove:** no solver was asked: " <> why)
-        Right chain -> do
-          (v, asked) <- solve cfg inp.evalConfig inp.checked inp.importEnv chain (Just r) e ob
-          pure (hoverVerdict cfg v (Just asked))
+    (r, e, c) : _ -> (\(v, asked) -> Just (r, v, asked)) <$> case c of
+      Left v -> pure (v, Nothing)
+      Right ob -> do
+        let key = renderScript ob.obCommands
+        Map.lookup key <$> readIORef cache >>= \case
+          Just (v, asked) -> pure (v, Just asked)
+          Nothing -> resolveChain cfg.surface cfg.solvers >>= \case
+            Left why -> pure (Unknown ("no solver was asked: " <> why), Nothing)
+            Right chain -> do
+              (v, asked) <- solve cfg inp.evalConfig inp.checked inp.importEnv chain (Just r) e ob
+              when (definite v) $ atomicModifyIORef' cache \m ->
+                (Map.insert key (v, asked) (if Map.size m >= cacheSize then Map.empty else m), ())
+              pure (v, Just asked)
  where
   byEvaluator = \case
     Left (Evaluated _ _) -> True
     _ -> False
+  definite = \case
+    Proved {} -> True
+    Refuted _ _ -> True
+    _ -> False
 
--- | A verdict in a few markdown paragraphs: the word the report gives it, what
--- it rests on, and which solver gave it when the first gave no answer.
-hoverVerdict :: ProveConfig -> Verdict -> Maybe Asked -> Text
-hoverVerdict cfg v masked =
+-- | How a verdict is written for the editor.
+data Markup = Markdown | PlainText
+
+-- | A verdict in a few paragraphs: the word the report gives it, what it rests
+-- on, and which solver gave it when the first gave no answer. @asker@ names
+-- what gave each solver its time, for an unknown that is a solver's.
+proofNote :: Markup -> Text -> ProveConfig -> Verdict -> Maybe Asked -> Text
+proofNote markup asker cfg v masked =
   Text.intercalate "\n\n" $
-    ("**l4 prove: " <> verdictWord v <> ".** " <> lead)
+    (strong ("l4 prove: " <> verdictWord v <> ".") <> " " <> lead)
       : rest <> maybe [] (attributionLines v) masked
  where
   (lead, rest) = case v of
@@ -287,15 +329,22 @@ hoverVerdict cfg v masked =
       ( "No value of what it reads makes it FALSE or makes it RAISE; the evaluator agreed at "
           <> countWord n "point" <> "."
       , proofCheckNotes skipped stopped )
-    Refuted cex said -> ("Counterexample: " <> codeSpan (showBinding cex), [sentence said])
-    Unknown why -> (why, ["A hover gives each solver " <> tshow cfg.timeout <> " s."])
+    Refuted cex said -> ("Counterexample: " <> code (showBinding cex), [sentence said])
+    Unknown why ->
+      ( sentence why
+      , [ asker <> " gives each solver " <> tshow cfg.timeout <> " s." | isJust masked ] )
     Defect why -> ("A bug in l4 prove, please report it: " <> why, [])
     Evaluated _ what -> (what, [])
   countWord n w = tshow n <> " " <> w <> (if n == 1 then "" else "s")
+  strong t = case markup of
+    Markdown -> "**" <> t <> "**"
+    PlainText -> t
   -- L4's quoted names hold backticks, which end a one-backtick code span
-  codeSpan t
-    | Text.isInfixOf "`" t = "`` " <> t <> " ``"
-    | otherwise = "`" <> t <> "`"
+  code t = case markup of
+    PlainText -> t
+    Markdown
+      | Text.isInfixOf "`" t -> "`` " <> t <> " ``"
+      | otherwise -> "`" <> t <> "`"
   sentence t = case Text.uncons t of
     Just (c, more) -> Text.cons (toUpper c) more
     Nothing -> t

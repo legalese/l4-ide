@@ -4,7 +4,8 @@
 -- that never answers keeps an analysis running for as long as an example needs.
 -- That the reports agree with the @l4@ commands' is l4-agreement-test's.
 -- A hover on an @#ASSERT@ over an ASSUME is proved the same way, and stops the
--- same way.
+-- same way, and so is the Inspector's @l4/proveAssertion@, which gives a
+-- verdict again without a solver when an edit leaves the assertion as it was.
 module AnalysisRequestsSpec (spec) where
 
 import Control.Concurrent (threadDelay)
@@ -15,14 +16,14 @@ import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (Parser, parseMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
-import System.Directory (doesFileExist, getPermissions, setOwnerExecutable, setPermissions)
+import System.Directory (doesFileExist, getPermissions, removeFile, setOwnerExecutable, setPermissions)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import System.Info (os)
 import System.Process (readProcessWithExitCode)
 import System.Timeout (timeout)
 
-import FileCheckedSpec (Server (..), docUri, notify, open, send, withClientUsing)
+import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing)
 
 import Test.Hspec
 
@@ -106,6 +107,33 @@ hoverShows = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "
 -- | Whether the answering solver was given a script.
 wasAsked :: Server -> IO Bool
 wasAsked server = doesFileExist (server.root </> "asked")
+
+-- | Ask for the verdict on the @#ASSERT@ that starts at a line and column,
+-- counted from 1.
+proveAssertion :: Server -> Int -> Int -> Int -> IO ()
+proveAssertion server n line column =
+  request server n "l4/proveAssertion" ["srcPos" .= object ["line" .= line, "column" .= column]]
+
+-- | A @l4/proveAssertion@ answer's verdict, the line its range starts on, and
+-- its text; 'Nothing' for a null result.
+proofOf :: Value -> Maybe (Text, Int, Text)
+proofOf = parseMaybe $ Aeson.withObject "answer" \o -> do
+  r <- o .: "result"
+  (,,) <$> r .: "verdict" <*> (r .: "range" >>= (.: "start") >>= (.: "line")) <*> r .: "text"
+
+-- | Whether an answer is a null result.
+isNull :: Value -> Bool
+isNull = (== Just Null) . parseMaybe (Aeson.withObject "answer" (.: "result"))
+
+-- | The answer to a request, with nothing else asked meanwhile.
+answerTo :: Server -> Int -> IO Value
+answerTo server n = nextAnswer server 30 >>= \case
+  Just (m, a) | m == n -> pure a
+  other -> fail ("expected the answer to " <> show n <> ", not " <> show other)
+
+-- | Forget that the answering solver was asked.
+forgetAsked :: Server -> IO ()
+forgetAsked server = removeFile (server.root </> "asked")
 
 cancel :: Server -> Int -> IO ()
 cancel server n = notify server "$/cancelRequest" (object ["id" .= n])
@@ -192,3 +220,41 @@ spec = describe "the analysis requests" do
         cancel server 2
         fmap (fmap errorCode) <$> nextAnswer server 30 `shouldReturn` Just (2, Just requestCancelled)
         ends pid `shouldReturn` True
+
+  describe "l4/proveAssertion, for the Inspector" do
+    it "answers null where no #ASSERT over an ASSUME starts, asking no solver" do
+      when (os == "mingw32") (pendingWith "the stand-in solver is a shell script")
+      withAnsweringSolver \server -> do
+        open server "rules" 1 hoverRules
+        -- the ASSUME, inside the #ASSERT but not where it starts, and the
+        -- #ASSERT the evaluator decides
+        proveAssertion server 2 1 1
+        proveAssertion server 3 3 2
+        proveAssertion server 4 5 1
+        answers <- traverse (const (nextAnswer server 30)) [2, 3, 4 :: Int]
+        [ n | Just (n, a) <- answers, isNull a ] `shouldMatchList` [2, 3, 4]
+        wasAsked server `shouldReturn` False
+
+    it "proves the #ASSERT that starts there, and proves it again only when an edit changes it" do
+      when (os == "mingw32") (pendingWith "the stand-in solver is a shell script")
+      withAnsweringSolver \server -> do
+        open server "rules" 1 hoverRules
+        proveAssertion server 2 3 1
+        first <- answerTo server 2
+        proofOf first `shouldSatisfy` \case
+          Just ("proved", 3, t) -> "l4 prove: proved. " `Text.isPrefixOf` t
+          _ -> False
+        wasAsked server `shouldReturn` True
+        forgetAsked server
+        -- a line above it moves it, but leaves it as it was
+        change server "rules" 2 ("-- a note\n" <> hoverRules)
+        _ <- awaitChecked server "rules" (ofVersion 2)
+        proveAssertion server 3 4 1
+        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 3) `shouldReturn` Just ("proved", 4)
+        wasAsked server `shouldReturn` False
+        -- and an edit to it is proved anew
+        change server "rules" 3 (Text.replace "PLUS 1" "PLUS 2" hoverRules)
+        _ <- awaitChecked server "rules" (ofVersion 3)
+        proveAssertion server 4 3 1
+        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 4) `shouldReturn` Just ("proved", 3)
+        wasAsked server `shouldReturn` True

@@ -7,11 +7,15 @@
 -- The parameters are the command's options, named as JSON names them, and are
 -- held to the same bounds: a value the command would refuse is refused here,
 -- with the same reason.
+--
+-- @l4/proveAssertion@ is the editor's: it proves the one @#ASSERT@ the
+-- Inspector tracks, as @l4/prove@ would.
 module LSP.L4.Analysis.Protocol
   ( -- * Methods
     VerifyMethodName
   , CoverageMethodName
   , ProveMethodName
+  , ProveAssertionMethodName
     -- * Parameters
   , VerifyParams (..)
   , CoverageParams (..)
@@ -19,8 +23,10 @@ module LSP.L4.Analysis.Protocol
   , verifyConfigFrom
   , coverageConfigFrom
   , proveConfigFrom
+  , ProveAssertionParams (..)
     -- * Result
   , AnalysisResult (..)
+  , ProveAssertionResult (..)
   ) where
 
 import Base
@@ -28,6 +34,9 @@ import qualified Base.Text as Text
 import Data.Aeson ((.:), (.:?), (.=))
 import qualified Data.Aeson as Aeson
 import Language.LSP.Protocol.Types (TextDocumentIdentifier)
+import L4.Parser.SrcSpan (SrcPos, SrcRange)
+
+import LSP.L4.Inspector (parseSrcPos, srcRangeToJson)
 
 import LSP.L4.Analysis.Coverage (CoverageConfig (..), defaultCoverageConfig)
 import LSP.L4.Analysis.Prove (ProveConfig (..), defaultProveConfig)
@@ -38,6 +47,7 @@ import LSP.L4.Analysis.Verify (VerifyConfig (..), defaultVerifyConfig)
 type VerifyMethodName = "l4/verify"
 type CoverageMethodName = "l4/coverage"
 type ProveMethodName = "l4/prove"
+type ProveAssertionMethodName = "l4/proveAssertion"
 
 -- | @l4/verify@: as @l4 verify@.
 data VerifyParams = VerifyParams
@@ -81,6 +91,17 @@ data ProveParams = ProveParams
 instance Aeson.FromJSON ProveParams where
   parseJSON = Aeson.withObject "ProveParams" \o ->
     ProveParams <$> o .: "textDocument" <*> o .:? "timeout" <*> o .:? "solvers"
+
+-- | @l4/proveAssertion@: the @#ASSERT@ that starts at @srcPos@ (1-based, as
+-- @l4/evalDirectiveResult@ takes it).
+data ProveAssertionParams = ProveAssertionParams
+  { textDocument :: TextDocumentIdentifier
+  , srcPos       :: SrcPos
+  }
+
+instance Aeson.FromJSON ProveAssertionParams where
+  parseJSON = Aeson.withObject "ProveAssertionParams" \o ->
+    ProveAssertionParams <$> o .: "textDocument" <*> (parseSrcPos =<< o .: "srcPos")
 
 -- | The configuration a request asks for, or why it cannot be used. Each is
 -- built whole rather than updated from its default: four records here have a
@@ -138,6 +159,19 @@ data AnalysisResult = AnalysisResult
 
 instance Aeson.ToJSON AnalysisResult where
   toJSON r = Aeson.object ["report" .= r.report, "text" .= r.text]
+
+-- | What @l4/proveAssertion@ answers: the verdict's word (proved, refuted,
+-- unknown or DEFECT), the verdict as plain text, and the assertion's range.
+-- It answers null when no @#ASSERT@ starts there, when the evaluator decides
+-- the one that does, or when the file does not check.
+data ProveAssertionResult = ProveAssertionResult
+  { verdict :: Text
+  , text    :: Text
+  , range   :: SrcRange
+  }
+
+instance Aeson.ToJSON ProveAssertionResult where
+  toJSON r = Aeson.object ["verdict" .= r.verdict, "text" .= r.text, "range" .= srcRangeToJson r.range]
 
 tshow :: Show a => a -> Text
 tshow = Text.pack . show
