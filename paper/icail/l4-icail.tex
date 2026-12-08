@@ -859,7 +859,7 @@ That instance is a design.
 \paragraph{Why the process view matters.}
 Because the regulative layer is a transition system, some questions a lawyer asks about a contract become questions a tool can answer: is there a reachable state in which one clause obliges an act that another forbids?
 The observation predates the tooling described here.
-In 2022, members of our group modelled a statutory notification duty by hand as interacting timed automata and found, by model checking, an interleaving of their model in which a party was both obliged to notify and forbidden to \cite{mahajan2022waicom}.
+In earlier work, members of our group modelled a statutory duty by hand as interacting timed automata and found, by model checking, an interleaving of their model in which a party was both obliged to do an act and forbidden to do it.
 That finding was made with a general-purpose model checker and a hand-built model, not with L4, and it is a property of the model; whether the statute admits that ordering of events is a question for a lawyer.
 Section~\ref{sec:explore} describes what the present toolchain does with a contract written in L4, which is narrower than that sentence might suggest and is stated there with its limits.
 
@@ -1108,11 +1108,17 @@ In the TLA+ and NuSMV models each property is carried as the set of states that 
 The models' fidelity rests on the explorer: they have no clock variable, and an incomplete graph is emitted marked as incomplete.
 Weak fairness is assumed only for the acts of the parties the user names and never for the passage of time, so a liveness property that needs a deadline to lapse can fail on a run in which time does not pass.
 \code{l4} does not run any of these tools.
-A harness in the repository does.
+A harness in the repository does, and what follows is its authors' record in the repository, not a run made for this paper.
 On 26~October 2026, on the build of the explorer of that date, it took three designs of one small contract and two mutants; checked the three emitted graphs for strong and branching bisimilarity with hand-built mCRL2 models; compared the verdicts of the in-process checker, TLC and NuSMV with each other and with expectations; and passed all 287 checks.
 Its contracts have a single deadline and no condition that reads the clock, so it does not exercise the time abstraction, which is where the explorer's silent risks are.
 It has not been re-run on the build described here and is not part of continuous integration, which pins only the text of the emitted files.
-There are no emitters for SPIN \cite{holzmann1997spin}, UPPAAL \cite{behrmann2004uppaal}, Alloy or Maude, and no export to a proof assistant, in the repository; an earlier draft of this paper named the first two as targets, and that was a plan.
+The explorer and its emitters are on the development branch and not yet in a stable release.
+
+\paragraph{Outside the open distribution.}
+The open repository has no emitter for SPIN \cite{holzmann1997spin} or UPPAAL \cite{behrmann2004uppaal}, which an earlier draft of this paper named as targets, and no export to a proof assistant.
+Further assurance tools exist outside the open distribution, in an enterprise edition of the toolchain: a Lean export, which writes an L4 file out as a Lean file so that a file's tests can be checked for every input and not only the inputs someone tried; a symbolic TLA+ export for TLC and Apalache; and further targets for the explorer's output, namely Promela for Spin, Maude, Alloy and Lean.
+They are at differing stages of maturity, are not released as part of the open toolchain, have had no external use that we can report, and are not evaluated in this paper; we claim nothing here about the soundness or coverage of those translations.
+UPPAAL is not among them: it appears only in design documents.
 
 \subsection{Shape without running: \texttt{l4 state-graph}}
 \code{l4 state-graph} draws a regulative rule as a graph from its \code{HENCE} and \code{LEST} structure without running it.
@@ -1431,7 +1437,7 @@ The limits stated along the way are collected here, because a reader deciding wh
 \item \emph{Little defeasibility.} Exceptions are classical; defaults are default facts; ``subject to'' and ``notwithstanding'' are checked by a linter and are not constructs; there is no priority among rules, no burden of proof in the language, and no argumentation.
 \item \emph{Open texture stays open.} An open-textured term is an input or a refusal. Two independent encodings that differ on a case show that one of them is wrong or that the text supports two readings; reading the text decides which, and nothing in L4 chooses between readings. The companion \companion{The determinacy frontier}{cls-determinacy-frontier} proposes to measure, over a body of judgments, where deduction from rules stops; it is a design note with no data yet.
 \item \emph{The regulative layer is partial.} An obligation has no obligee; powers have no construct; \code{ROR} is not stepped on every event; the transition rules are stated here for the core constructs only; the unit of a deployed contract's clock is unsettled.
-\item \emph{Verification is bounded at every level.} The propositional analyser cannot see arithmetic; the prover covers a fragment and trusts its solver; the explorer checks a sampled and merged graph of positions, narrows the event space in ways it does not always report, and does not decide liveness; the cross-check of emitted models against other model checkers is not run automatically and has not been repeated on the current build.
+\item \emph{Verification is bounded at every level.} The propositional analyser cannot see arithmetic; the prover covers a fragment and trusts its solver; the explorer checks a sampled and merged graph of positions, narrows the event space in ways it does not always report, and does not decide liveness; the cross-check of emitted models against other model checkers is not run automatically and has not been repeated on the current build; the further assurance tools that exist outside the open distribution (Section~\ref{sec:explore}) are not evaluated here.
 \item \emph{Exports weaken guarantees.} Each target has its own treatment of missing inputs, and two of them answer where L4 would not.
 \item \emph{Authorability is untested.} That domain experts can read L4 is an observation from pilots; that they can write it has not been studied.
 \item \emph{Two branches.} Much of what this paper describes is on the development branch and not yet in the stable release.
