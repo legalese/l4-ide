@@ -159,7 +159,7 @@ cvc5, if you have it, is asked only about an assertion z3 gave no answer to: z3 
 When cvc5 settles one, its line says so and gives z3's reason; when neither does, the verdict is `unknown`, with both reasons.
 A z3 that crashes, is killed, stops with a status other than 0 and 1, prints nothing, or runs out of memory has given no answer either, whatever it printed first: `sat` and then a crash is not a `sat`, and its row says what the exit status was.
 cvc5's answer is read whatever its exit status: it has given no answer when it prints nothing, prints what cannot be read, says unknown, or runs out of memory.
-z3 is started with a limit of 2048 MB of memory, and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason, unless cvc5 is installed and answers it.
+z3 is started with a limit of 2048 MB of memory (set `Z3_MEMORY_MB` to another number of MB to change it), and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason, unless cvc5 is installed and answers it.
 cvc5 is given the same script, and cvc5's memory is not limited by `l4 prove`: the question that used up z3's memory is the very one it gets.
 The two checks above apply to every answer, whichever solver gave it.
 `--timeout` is the time each solver gets for each assertion, in whole seconds from 1 to 86400 (10 if you leave it out), and `--solver z3`, `--solver cvc5`, or both in the order you want, choose which are asked (`l4 prove --help` lists the options).
@@ -167,13 +167,13 @@ Without cvc5, an assertion z3 gave no answer to is `unknown`, and a last line of
 
 ### Exit status
 
-| status | meaning                                                                                                                                                                                                              |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0 |
-| 1      | the file, or a file it imports, did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, or `Z3_EXE` or `CVC5_EXE` names a file that does not exist                       |
-| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                          |
-| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                             |
-| 4      | a defect (outranks the others)                                                                                                                                                                                       |
+| status | meaning                                                                                                                                                                                                                                    |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0                       |
+| 1      | the file, or a file it imports, did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, `Z3_EXE` or `CVC5_EXE` names a file that does not exist, or `Z3_MEMORY_MB` is not a whole number of MB |
+| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                                                |
+| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                   |
+| 4      | a defect (outranks the others)                                                                                                                                                                                                             |
 
 So `l4 prove rules.l4 && l4 deploy rules.l4` stops at an assertion that is refuted, unknown or in defect.
 

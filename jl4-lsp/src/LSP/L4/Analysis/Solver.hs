@@ -4,6 +4,7 @@
 -- A solver is a subprocess reading SMT-LIB2 text, never a library: z3
 -- (@Z3_EXE@ if set, else @z3@ on @PATH@) and cvc5 (@CVC5_EXE@, else @cvc5@ on
 -- @PATH@). It is looked for on @PATH@ only, never in the current directory.
+-- z3 is given a memory limit, 'z3MemoryMB' unless @Z3_MEMORY_MB@ sets another.
 module LSP.L4.Analysis.Solver
   ( Solver (..)
   , SolverKind (..)
@@ -21,6 +22,8 @@ module LSP.L4.Analysis.Solver
 import Base
 import qualified Base.Text as Text
 import Control.Exception (IOException, try)
+import Data.Char (isDigit)
+import Data.Functor ((<&>))
 import System.Directory (doesFileExist, findExecutablesInDirectories)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
@@ -61,9 +64,9 @@ kindEnv = \case
 -- so a counterexample whose two fields hold equal records was unknown. On
 -- the 26 scripts of the l4 prove fixtures, the flag changes that one model
 -- and no other byte of output (measured 2026-11-25).
-kindArgs :: SolverKind -> [String]
-kindArgs = \case
-  Z3 -> ["-smt2", "-in", "-memory:" <> show z3MemoryMB]
+kindArgs :: SolverKind -> Maybe Int -> [String]
+kindArgs k limit = case k of
+  Z3 -> ["-smt2", "-in"] <> [ "-memory:" <> show mb | Just mb <- [limit] ]
   Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
 
 -- | The memory z3 may use, in megabytes: a question large enough to need more
@@ -76,6 +79,29 @@ kindArgs = \case
 z3MemoryMB :: Int
 z3MemoryMB = 2048
 
+-- | The variable that gives z3 another memory limit, in megabytes: for a
+-- machine with less memory than 'z3MemoryMB' to spare.
+z3MemoryEnv :: Text
+z3MemoryEnv = "Z3_MEMORY_MB"
+
+-- | The memory limit a solver is given, in megabytes: z3's is 'z3MemoryMB',
+-- or what @Z3_MEMORY_MB@ says; cvc5 is given none. A @Z3_MEMORY_MB@ that is
+-- not a whole number from 1 to 'maxMemoryMB' is a hard failure, as a @Z3_EXE@
+-- that names nothing is: the limit was asked for, and is not guessed at.
+memoryLimit :: SolverKind -> IO (Either Text (Maybe Int))
+memoryLimit = \case
+  Cvc5 -> pure (Right Nothing)
+  Z3 -> lookupEnv (Text.unpack z3MemoryEnv) <&> \case
+    Nothing -> Right (Just z3MemoryMB)
+    Just "" -> Right (Just z3MemoryMB)
+    Just s
+      | all isDigit s, length s <= 7, let n = read s :: Int, n >= 1, n <= maxMemoryMB -> Right (Just n)
+      | otherwise -> Left (z3MemoryEnv <> " is set to " <> Text.pack s <> ", which is not a whole number of megabytes from 1 to " <> tshow maxMemoryMB)
+
+-- | The largest memory limit @Z3_MEMORY_MB@ may set: 1 TB.
+maxMemoryMB :: Int
+maxMemoryMB = 1048576
+
 -- | z3 at its memory limit prints @(error "out of memory")@, on standard error
 -- (and the row reads it there); on standard output is read too. cvc5, when it
 -- cannot allocate, dies of @std::bad_alloc@ (status 134, on standard error);
@@ -83,9 +109,10 @@ z3MemoryMB = 2048
 outOfMemory :: Text -> Bool
 outOfMemory t = Text.isInfixOf "(error \"out of memory\")" t || Text.isInfixOf "std::bad_alloc" t
 
-memoryText :: SolverKind -> Text
-memoryText Z3 = "the solver ran out of memory (limit " <> tshow z3MemoryMB <> " MB)"
-memoryText Cvc5 = "the solver ran out of memory (l4 prove gives it no limit)"
+memoryText :: Maybe Int -> Text
+memoryText = \case
+  Just mb -> "the solver ran out of memory (limit " <> tshow mb <> " MB)"
+  Nothing -> "the solver ran out of memory (l4 prove gives it no limit)"
 
 -- | What to say of a solver that has given no answer, though it ran: it
 -- crashed, was killed, stopped at a limit it enforces on itself, or printed
@@ -140,43 +167,46 @@ onPath name = do
   dirs <- getSearchPath
   listToMaybe <$> findExecutablesInDirectories dirs name
 
--- | Ask the solver at this path for its version, and wrap it.
+-- | Ask the solver at this path for its version, and wrap it, with its
+-- memory limit read now (a bad @Z3_MEMORY_MB@ fails here, before z3 is run).
 openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
-openSolver k exe = do
-  r <- try (readProcessWithExitCode exe ["--version"] "")
-  case r of
-    Left (e :: IOException) -> pure (Left ("could not run " <> Text.pack exe <> ": " <> Text.pack (show e)))
-    Right (_, out, _) -> pure $ Right Solver
-      { solverName = kindName k
-      -- z3 says "Z3 version 4.15.4 - 64 bit"; the word size says nothing here
-      , solverVersion = Text.strip (Text.replace " - 64 bit" "" (Text.pack (takeWhile (/= '\n') out)))
-      , solverRun = \secs script -> do
-          -- the time limit is the driver's, not a solver option: the script
-          -- stays portable, and killing the process is solver-agnostic
-          res <- timeout (secs * 1000000) (try (readProcessWithExitCode exe (kindArgs k) (Text.unpack script)))
-          pure case res of
-            Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
-            Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))
-            Just (Right (code, out', err'))
-              -- How z3 stopped is read before what it printed, since a solver
-              -- that died has not answered, whatever it got as far as printing:
-              -- `sat` and then a crash is not a `sat`, `unsat` and then a crash
-              -- is not an `unsat`, and part of a model is no model.
-              -- For z3, a crash, a status other than 0 and 1, and an exit with
-              -- status 0 that prints nothing are each no answer, and the next
-              -- solver is asked. This is z3's rule, measured on z3 4.16.0 (it exits 1 after
-              -- `unsat`). cvc5's exit statuses are UNMEASURED here, so cvc5 is
-              -- read as it was before the rule: a failure status with nothing
-              -- printed is no answer, and what is printed is read as it is,
-              -- whatever the status (what cannot be read, or says unknown, or
-              -- is nothing at status 0, is no answer by 'readReply'). If a real
-              -- cvc5 exits with some other status after `unsat`, that is how it
-              -- would be answered.
-              | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left (memoryText k)
-              | k == Z3, stoppedAbnormally code -> Left (describeExit code err' out')
-              | Text.null (Text.strip (Text.pack out')), k == Z3 || code /= ExitSuccess -> Left (describeExit code err' out')
-              | otherwise -> Right (Text.pack out')
-      }
+openSolver k exe = memoryLimit k >>= \case
+  Left why -> pure (Left why)
+  Right limit -> do
+    r <- try (readProcessWithExitCode exe ["--version"] "")
+    case r of
+      Left (e :: IOException) -> pure (Left ("could not run " <> Text.pack exe <> ": " <> Text.pack (show e)))
+      Right (_, out, _) -> pure $ Right Solver
+        { solverName = kindName k
+        -- z3 says "Z3 version 4.15.4 - 64 bit"; the word size says nothing here
+        , solverVersion = Text.strip (Text.replace " - 64 bit" "" (Text.pack (takeWhile (/= '\n') out)))
+        , solverRun = \secs script -> do
+            -- the time limit is the driver's, not a solver option: the script
+            -- stays portable, and killing the process is solver-agnostic
+            res <- timeout (secs * 1000000) (try (readProcessWithExitCode exe (kindArgs k limit) (Text.unpack script)))
+            pure case res of
+              Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
+              Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))
+              Just (Right (code, out', err'))
+                -- How z3 stopped is read before what it printed, since a solver
+                -- that died has not answered, whatever it got as far as printing:
+                -- `sat` and then a crash is not a `sat`, `unsat` and then a crash
+                -- is not an `unsat`, and part of a model is no model.
+                -- For z3, a crash, a status other than 0 and 1, and an exit with
+                -- status 0 that prints nothing are each no answer, and the next
+                -- solver is asked. This is z3's rule, measured on z3 4.16.0 (it exits 1 after
+                -- `unsat`). cvc5's exit statuses are UNMEASURED here, so cvc5 is
+                -- read as it was before the rule: a failure status with nothing
+                -- printed is no answer, and what is printed is read as it is,
+                -- whatever the status (what cannot be read, or says unknown, or
+                -- is nothing at status 0, is no answer by 'readReply'). If a real
+                -- cvc5 exits with some other status after `unsat`, that is how it
+                -- would be answered.
+                | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left (memoryText limit)
+                | k == Z3, stoppedAbnormally code -> Left (describeExit code err' out')
+                | Text.null (Text.strip (Text.pack out')), k == Z3 || code /= ExitSuccess -> Left (describeExit code err' out')
+                | otherwise -> Right (Text.pack out')
+        }
 
 -- | @Z3_EXE@ first (a path that does not exist is a hard failure), then @z3@
 -- on @PATH@.

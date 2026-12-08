@@ -727,6 +727,7 @@ spec bin = describe "l4 prove" $ do
       ls `shouldContain` ["  Where it gives no answer (a timeout, a crash, running out of memory,"]
       ls `shouldContain` ["  or its own unknown), cvc5 (CVC5_EXE, else cvc5 on PATH) is asked the"]
       ls `shouldContain` ["  z3 (Z3_EXE, else z3 on PATH) is asked first, with 2048 MB of memory."]
+      ls `shouldContain` ["  Z3_MEMORY_MB, if set, gives it another limit, in MB."]
 
     it "says what it does not attempt" $ do
       Output _ help _ <- runL4 bin ["prove", "--help"]
@@ -1367,6 +1368,26 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
       readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048\n"
+
+  -- Z3_MEMORY_MB sets another limit, for a machine with less memory to spare,
+  -- and the row names the limit z3 was given.
+  it "gives z3 the memory limit Z3_MEMORY_MB sets, and names it when z3 stops at it" $
+    withStubSolvers [("z3", SaysOnStderr "(error \"out of memory\")" 101)] \dir env -> do
+      Output code sout _ <- run (("Z3_MEMORY_MB", "1024") : env) [secondHoldsFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 6 sout `shouldBe` "unknown"
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 1024 MB)" `isInfixOf`)
+      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:1024\n"
+
+  -- A limit that was asked for is not guessed at: a value that is not a whole
+  -- number of megabytes is refused, as a Z3_EXE that names nothing is.
+  it "refuses a Z3_MEMORY_MB that is not a whole number of megabytes from 1 to 1048576, before z3 is run" $
+    forM_ ["0", "lots", "1.5", "-1", " 1024", "1048577", "99999999999999999999"] \v ->
+      withStubSolvers [("z3", unsatReply)] \dir env -> do
+        Output code _ serr <- run (("Z3_MEMORY_MB", v) : env) [secondHoldsFixture]
+        code `shouldBe` ExitFailure 1
+        serr `shouldSatisfy` (("Z3_MEMORY_MB is set to " <> v <> ", which is not a whole number of megabytes from 1 to 1048576") `isInfixOf`)
+        timesStarted dir "z3" `shouldReturn` 0
 
   -- ... and cvc5, which `l4 prove` gives no limit, is then given the script z3
   -- stopped on, as the help and the page say.

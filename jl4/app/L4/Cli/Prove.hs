@@ -114,6 +114,7 @@ proveBound =
     , "SOLVERS"
     , ""
     , "  z3 (Z3_EXE, else z3 on PATH) is asked first, with 2048 MB of memory."
+    , "  Z3_MEMORY_MB, if set, gives it another limit, in MB."
     , "  Where it gives no answer (a timeout, a crash, running out of memory,"
     , "  or its own unknown), cvc5 (CVC5_EXE, else cvc5 on PATH) is asked the"
     , "  same question, if it is installed. --solver chooses the solvers and"
