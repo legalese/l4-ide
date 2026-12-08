@@ -1150,7 +1150,7 @@ handlers evalConfig slots proofs recorder =
               Nothing -> Aeson.Null
               Just (r, v, asked) -> Aeson.toJSON Analysis.ProveAssertionResult
                 { verdict = Prove.verdictWord v
-                , text = Prove.proofNote Prove.PlainText "The Inspector" cfg v asked
+                , text = Prove.proofNote "The Inspector" cfg v asked
                 , range = r
                 }
     ]
@@ -1268,7 +1268,7 @@ proveHover slots proofs evalConfig ide nuri pos = do
       cfg = Prove.hoverProveConfig
   found <- proveAssertionWith slots proofs evalConfig ide nuri cfg (inRange at)
   pure $ flip fmap found \(r, v, asked) ->
-    (Prove.proofNote Prove.Markdown "A hover" cfg v asked, srcRangeToLspRange (Just r))
+    (Prove.hoverText cfg v asked, srcRangeToLspRange (Just r))
 
 -- | The verdict on the first @#ASSERT@ in the file whose range passes the
 -- test, as 'Prove.proveOne' gives it, proved in an analysis slot. 'Nothing'

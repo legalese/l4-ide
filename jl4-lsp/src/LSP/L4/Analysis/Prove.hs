@@ -68,8 +68,8 @@ module LSP.L4.Analysis.Prove
   , Verdict
   , Asked
   , verdictWord
-  , Markup (..)
   , proofNote
+  , hoverText
   ) where
 
 import Base
@@ -312,42 +312,56 @@ proveOne (ProofCache cache) cfg inp at =
     Refuted _ _ -> True
     _ -> False
 
--- | How a verdict is written for the editor.
-data Markup = Markdown | PlainText
+-- | A verdict as a hover shows it: 'proofNote' in a code block of plain text.
+-- VS Code shows the evaluator's result on an @#ASSERT@ above it, as a
+-- problem, with an icon and in the editor's font; markdown has the editor's
+-- font only in a code block, so the verdict, its icon in front, is one.
+hoverText :: ProveConfig -> Verdict -> Maybe Asked -> Text
+hoverText cfg v masked = plainBlock (proofNote "A hover" cfg v masked)
 
--- | A verdict in a few paragraphs: the word the report gives it, what it rests
--- on, and which solver gave it when the first gave no answer. @asker@ names
--- what gave each solver its time, for an unknown that is a solver's.
-proofNote :: Markup -> Text -> ProveConfig -> Verdict -> Maybe Asked -> Text
-proofNote markup asker cfg v masked =
-  Text.intercalate "\n\n" $
-    (strong ("l4 prove: " <> verdictWord v <> ".") <> " " <> lead)
-      : rest <> maybe [] (attributionLines v) masked
+-- | A verdict in a few paragraphs of plain text, the first written as the
+-- evaluator writes its own result ("assertion satisfied"), after an icon:
+-- what the assertion is, then what that rests on, and which solver gave it
+-- when the first gave no answer. @asker@ names what gave each solver its
+-- time, for an unknown that is a solver's.
+proofNote :: Text -> ProveConfig -> Verdict -> Maybe Asked -> Text
+proofNote asker cfg v masked =
+  Text.intercalate "\n\n" $ filter (not . Text.null) $
+    headline : lead : map sentence (rest <> maybe [] (attributionLines v) masked)
  where
+  headline = case v of
+    Proved {} -> "\x2705 assertion is proved"
+    Refuted _ _ -> "\x274C assertion is refuted"
+    Unknown _ -> "\x2754 assertion is undecided"
+    Defect _ -> "\x26A0\xFE0F assertion is undecided"
+    Evaluated o _ -> case o of
+      OHolds -> "\x2705 assertion satisfied"
+      OFails -> "\x274C assertion failed"
+      OError -> "\x26A0\xFE0F assertion could not be evaluated"
+      ORefused -> "\x2754 assertion refused"
   (lead, rest) = case v of
     Proved n skipped stopped ->
       ( "No value of what it reads makes it FALSE or makes it RAISE; the evaluator agreed at "
           <> countWord n "point" <> "."
       , proofCheckNotes skipped stopped )
-    Refuted cex said -> ("Counterexample: " <> code (showBinding cex), [sentence said])
+    Refuted cex said -> ("Counterexample: " <> showBinding cex, [said])
     Unknown why ->
       ( sentence why
       , [ asker <> " gives each solver " <> tshow cfg.timeout <> " s." | isJust masked ] )
     Defect why -> ("A bug in l4 prove, please report it: " <> why, [])
-    Evaluated _ what -> (what, [])
+    Evaluated _ what -> (sentence what, [])
   countWord n w = tshow n <> " " <> w <> (if n == 1 then "" else "s")
-  strong t = case markup of
-    Markdown -> "**" <> t <> "**"
-    PlainText -> t
-  -- L4's quoted names hold backticks, which end a one-backtick code span
-  code t = case markup of
-    PlainText -> t
-    Markdown
-      | Text.isInfixOf "`" t -> "`` " <> t <> " ``"
-      | otherwise -> "`" <> t <> "`"
   sentence t = case Text.uncons t of
     Just (c, more) -> Text.cons (toUpper c) more
     Nothing -> t
+
+-- | Text in a fenced code block of plain text, whose fence is longer than any
+-- run of backticks in it: L4's quoted names hold backticks.
+plainBlock :: Text -> Text
+plainBlock t = fence <> "text\n" <> t <> "\n" <> fence
+ where
+  fence = Text.replicate (max 3 (longest + 1)) "`"
+  longest = maximum (0 : [ Text.length g | g <- Text.group t, "`" `Text.isPrefixOf` g ])
 
 ----------------------------------------------------------------------------
 -- Results
