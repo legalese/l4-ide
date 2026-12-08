@@ -387,6 +387,8 @@ async function runBuiltin(
       return tools.copyFile(args as Parameters<BuiltinTools['copyFile']>[0])
     case 'l4__evaluate':
       return tools.evaluate(args as Parameters<BuiltinTools['evaluate']>[0])
+    case 'l4__refactor':
+      return tools.refactor(args as Parameters<BuiltinTools['refactor']>[0])
     case 'l4__analyse': {
       // Cancelling the chat request stops the analysis on the server.
       const stop = new AbortController()

@@ -55,7 +55,19 @@ describe('l4__analyse', () => {
     ])
     assert.equal(
       await tools.analyse({ path: 'rules.l4', analysis: 'prove' }),
-      '--- L4 diagnostics: 1 issue (1 error) ---\nerror 1 → bad'
+      '[rules.l4 prove] not run: the file has errors, so fix them first\n--- L4 diagnostics: 1 issue (1 error) ---\nerror 1 → bad'
+    )
+    assert.deepEqual(l4.analysesAsked, [])
+  })
+
+  test('says it did not run while the file is still being checked', async () => {
+    const { l4, tools } = session()
+    l4.analysis = async () => ({ text: 'report' })
+    l4.pending.add(uriOf('/ws/rules.l4'))
+    const out = await tools.analyse({ path: 'rules.l4', analysis: 'verify' })
+    assert.match(
+      out,
+      /^\[rules\.l4 verify\] not run: the file is still being checked, so call again\n--- L4 diagnostics: pending/
     )
     assert.deepEqual(l4.analysesAsked, [])
   })

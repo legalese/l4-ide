@@ -14,17 +14,17 @@ fake ports in `test/fakes.ts`).
 
 Everything platform-specific goes through the interfaces in `src/ports.ts`:
 
-| Port                | Used for                                                                                       | VS Code adapter (`ts-apps/vscode/src/ai/`)                      |
-| ------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `AuthProvider`      | AI service auth headers; the deployment URL in `<session-context>`                             | `AuthManager` (`../auth.ts`)                                    |
-| `Workspace`         | path resolution and confinement, reads, creates, multi-file edits, deletes                     | `VsCodeWorkspace` (`vscode-workspace.ts`)                       |
-| `L4Language`        | open document, diagnostics, directive results, references, semantic tokens, exported functions | `VsCodeL4Language` (`vscode-l4-language.ts`)                    |
-| `UserInteraction`   | chat events, tool approvals, `meta__ask_user`, tool status — all with a `ToolCallContext`      | `WebviewUserInteraction` (`vscode-user-interaction.ts`)         |
-| `PermissionPolicy`  | `never` / `ask` / `always` per category                                                        | `SettingsPermissionPolicy` (`vscode-permissions.ts`)            |
-| `ConversationStore` | local transcript mirror                                                                        | `FileConversationStore` (this package) under `globalStorageUri` |
-| `Logger`            | logging                                                                                        | `AiLogger` (`logger.ts`)                                        |
-| `EditorContext`     | `<editor-context>` and the active L4 document                                                  | `VsCodeEditorContext` (`editor-context.ts`)                     |
-| `ToolProvider`      | prefixed tool sources: l4-rules MCP (`McpToolClient`, this package), the user's MCP servers    | `VsCodeMcpTools` (`vscode-mcp.ts`)                              |
+| Port                | Used for                                                                                                            | VS Code adapter (`ts-apps/vscode/src/ai/`)                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `AuthProvider`      | AI service auth headers; the deployment URL in `<session-context>`                                                  | `AuthManager` (`../auth.ts`)                                    |
+| `Workspace`         | path resolution and confinement, reads, creates, multi-file edits, deletes                                          | `VsCodeWorkspace` (`vscode-workspace.ts`)                       |
+| `L4Language`        | open document, diagnostics, directive results, references, semantic tokens, exported functions, analyses (optional) | `VsCodeL4Language` (`vscode-l4-language.ts`)                    |
+| `UserInteraction`   | chat events, tool approvals, `meta__ask_user`, tool status — all with a `ToolCallContext`                           | `WebviewUserInteraction` (`vscode-user-interaction.ts`)         |
+| `PermissionPolicy`  | `never` / `ask` / `always` per category                                                                             | `SettingsPermissionPolicy` (`vscode-permissions.ts`)            |
+| `ConversationStore` | local transcript mirror                                                                                             | `FileConversationStore` (this package) under `globalStorageUri` |
+| `Logger`            | logging                                                                                                             | `AiLogger` (`logger.ts`)                                        |
+| `EditorContext`     | `<editor-context>` and the active L4 document                                                                       | `VsCodeEditorContext` (`editor-context.ts`)                     |
+| `ToolProvider`      | prefixed tool sources: l4-rules MCP (`McpToolClient`, this package), the user's MCP servers                         | `VsCodeMcpTools` (`vscode-mcp.ts`)                              |
 
 Headless hosts pass no `EditorContext` (or `NO_EDITOR_CONTEXT`) and can use
 `fixedPermissionPolicy()`, `PendingInteractions` (approval / question
@@ -78,6 +78,10 @@ here.
   would end with compile errors of its own making, and writes the status line
   added to the reply. Failed checks only ever go in that status line: pushing a
   model to turn them green invites it to weaken them.
+- **Analyses.** `l4__analyse` runs verify, coverage or prove only on a file
+  that parses and type-checks; failed checks don't stop it. It is cancelled
+  after 2 minutes, or when the turn stops (`ToolCallContext.signal`). On a host
+  whose `L4Language` has no `analyse`, a call says analyses are unavailable.
 - **Permissions.** `content` on `fs__create_file` needs `fs.edit` as well as
   `fs.create`. `Workspace.requiresWriteApproval` makes writes to configuration
   files (`isSensitivePath`) ask, whatever the category settings say.

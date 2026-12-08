@@ -89,17 +89,17 @@ export async function l4Analyse(
       `l4__analyse: cannot resolve path ${args.path}. Only files inside a loaded workspace folder are supported.`
     )
   }
+  const header = `[${ctx.workspace.relativePath(uri)} ${args.analysis}]`
   await ctx.l4.openDocument(uri)
   const checked = await ctx.l4.getCheckedDiagnostics(uri).catch(() => null)
-  if (
-    checked &&
-    (checked.pending || l4FileState(checked).level < FILE_LEVEL.failedChecks)
-  ) {
-    return formatChecked(checked)
+  if (checked?.pending) {
+    return `${header} not run: the file is still being checked, so call again\n${formatChecked(checked)}`
+  }
+  if (checked && l4FileState(checked).level < FILE_LEVEL.failedChecks) {
+    return `${header} not run: the file has errors, so fix them first\n${formatChecked(checked)}`
   }
 
   const { options, unused } = optionsFor(args)
-  const header = `[${ctx.workspace.relativePath(uri)} ${args.analysis}]`
   const note =
     unused.length > 0
       ? `\n(${args.analysis} does not take ${unused.map((u) => `\`${u}\``).join(', ')}; ignored)`
