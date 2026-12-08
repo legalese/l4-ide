@@ -6,6 +6,8 @@
 module LSP.L4.Handlers where
 
 import Control.Concurrent (forkIO)
+import Control.Concurrent.QSem (QSem, newQSem, signalQSem, waitQSem)
+import Control.Exception (bracket_)
 import Control.Concurrent.Strict (Chan, writeChan)
 import Control.Exception.Safe (MonadCatch, MonadMask, MonadThrow, SomeException, displayException, handleAny)
 import Control.Lens ((^.))
@@ -91,6 +93,10 @@ type ReactorChan = Chan ReactorMessage
 data ServerState =
   ServerState
     { reactor :: ReactorChan
+    , requestReceived :: SomeLspId -> IO ()
+      -- ^ note a request as received, before the reactor has it, so that a
+      -- @$/cancelRequest@ for it, which can come before the reactor starts it,
+      -- is not lost
     , ideState :: IdeState
     }
 
@@ -157,6 +163,7 @@ requestHandler m k = LSP.requestHandler m $ \TRequestMessage{_method,_id,_params
   let resp' :: Either (TResponseError m) (MessageResult m) -> LspM c ()
       resp' = flip (\s -> ReaderT.runReaderT s.runServerT) st . resp
 
+  liftIO $ st.requestReceived (SomeLspId _id)
   liftIO $ writeChan st.reactor $ ReactorRequest _id (LSP.runLspT env $ resp' =<< runServerM st (k st.ideState _params)) (LSP.runLspT env . resp' . Left)
 
 notificationHandler
@@ -295,8 +302,8 @@ pushDirectiveResults env doc = do
 -- Handlers
 -- ----------------------------------------------------------------------------
 
-handlers :: EvalConfig -> Recorder (WithPriority Log) -> Handlers (ServerM Config)
-handlers evalConfig recorder =
+handlers :: EvalConfig -> AnalysisSlots -> Recorder (WithPriority Log) -> Handlers (ServerM Config)
+handlers evalConfig slots recorder =
   mconcat
     [ -- We need these notifications handlers to declare that we handle these requests
       notificationHandler SMethod_Initialized $ \ide _ _ -> do
@@ -1075,7 +1082,7 @@ handlers evalConfig recorder =
       -- what it finds is a question about the rules, often about the text they
       -- formalize, for the reader to weigh (see "LSP.L4.Analysis.Protocol").
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.VerifyMethodName)) $ \ide params ->
-        analysisRequest Analysis.verifyConfigFrom params \(p :: Analysis.VerifyParams) cfg -> do
+        analysisRequest slots Analysis.verifyConfigFrom params \(p :: Analysis.VerifyParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
           (mTc, mToks) <- runAction "l4/verify" ide $
             (,) <$> use SuccessfulTypeCheck nuri <*> use GetLexTokens nuri
@@ -1088,7 +1095,7 @@ handlers evalConfig recorder =
               unknown -> Left (BadParams (noDecisionNamed unknown))
             _ -> Left (NotChecked "verified")
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.CoverageMethodName)) $ \ide params ->
-        analysisRequest Analysis.coverageConfigFrom params \(p :: Analysis.CoverageParams) cfg -> do
+        analysisRequest slots Analysis.coverageConfigFrom params \(p :: Analysis.CoverageParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
           ((mTc, importEnv), mToks) <- runAction "l4/coverage" ide $
             (,) <$> Coverage.loadCoverageInputs nuri <*> use GetLexTokens nuri
@@ -1109,7 +1116,7 @@ handlers evalConfig recorder =
               unknown -> pure (Left (BadParams (noDecisionNamed unknown)))
             _ -> pure (Left (NotChecked "covered"))
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ProveMethodName)) $ \ide params ->
-        analysisRequest Analysis.proveConfigFrom params \(p :: Analysis.ProveParams) cfg -> do
+        analysisRequest slots Analysis.proveConfigFrom params \(p :: Analysis.ProveParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
           ((mTc, mEvals, importEnv), mToks) <- runAction "l4/prove" ide $
             (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
@@ -1139,22 +1146,37 @@ data AnalysisFailure
   | Failed Text
     -- ^ the analysis could not run, such as a solver that cannot be used
 
+-- | How many analyses may run at once (@jl4-lsp --max-analyses@). Each holds
+-- a slot from loading its file to its report; a request that finds none free
+-- waits for one, in the order the requests came, and can be cancelled while it
+-- waits. A slot is given back however its analysis ends, cancelled included.
+newtype AnalysisSlots = AnalysisSlots QSem
+
+newAnalysisSlots :: Int -> IO AnalysisSlots
+newAnalysisSlots n = AnalysisSlots <$> newQSem (max 1 n)
+
+withAnalysisSlot :: AnalysisSlots -> IO a -> IO a
+withAnalysisSlot (AnalysisSlots q) = bracket_ (waitQSem q) (signalQSem q)
+
 -- | One analysis request: its parameters read and held to the command's
--- bounds, then the analysis. The analysis loads what it reads in the build
--- graph and runs on this request's own thread (each request has one), so a
--- long run holds up no other request, and cancelling the request stops it,
--- solver and all.
+-- bounds, then, in one of the 'AnalysisSlots', the analysis. Parameters it
+-- cannot use are refused at once, without waiting for a slot. The analysis
+-- loads what it reads in the build graph only once it has its slot, so that it
+-- reads the file as it is then, and runs on this request's own thread (each
+-- request has one): a long run holds up no other request, and cancelling the
+-- request stops it, solver and all.
 analysisRequest
   :: forall p cfg (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, MessageResult m ~ Aeson.Value)
-  => (p -> Either Text cfg)
+  => AnalysisSlots
+  -> (p -> Either Text cfg)
   -> Aeson.Value
   -> (p -> cfg -> IO (Either AnalysisFailure Analysis.AnalysisResult))
   -> ServerM c (Either (TResponseError m) Aeson.Value)
-analysisRequest toConfig params run = case Aeson.fromJSON params of
+analysisRequest slots toConfig params run = case Aeson.fromJSON params of
   Aeson.Error why -> pure (Left (failure (BadParams (Text.pack why))))
   Aeson.Success p -> case toConfig p of
     Left why -> pure (Left (failure (BadParams why)))
-    Right cfg -> liftIO (run p cfg) >>= \case
+    Right cfg -> liftIO (withAnalysisSlot slots (run p cfg)) >>= \case
       Left why -> pure (Left (failure why))
       Right result -> pure (Right (Aeson.toJSON result))
  where

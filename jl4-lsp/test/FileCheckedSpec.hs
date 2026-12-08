@@ -5,7 +5,17 @@
 -- says after an edit, so these examples start the real @jl4-lsp@ and speak the
 -- protocol to it over its stdio. This repository has no LSP test library, and a
 -- few lines of JSON-RPC are all that is needed.
-module FileCheckedSpec (spec) where
+module FileCheckedSpec
+  ( spec
+    -- * A client, for other examples that speak to a running server
+  , Server (..)
+  , withClientUsing
+  , send
+  , notify
+  , await
+  , open
+  , docUri
+  ) where
 
 import Control.Concurrent (forkIO, threadDelay)
 import Control.Concurrent.Chan (Chan, newChan, readChan, writeChan)
@@ -21,6 +31,7 @@ import Data.Maybe (isJust, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 import System.Directory (findExecutable)
+import System.Environment (getEnvironment)
 import System.FilePath ((<.>), (</>))
 import System.IO (Handle, hFlush, hGetContents')
 import System.Process (CreateProcess (..), StdStream (..), proc, withCreateProcess)
@@ -52,9 +63,17 @@ watchingFiles = object
 -- | Start a server in a fresh directory and take it through the handshake, as a
 -- client with these capabilities.
 withClient :: Value -> (Server -> IO a) -> IO a
-withClient capabilities act = withTree "file-checked" [] \dir -> do
+withClient = withClientUsing (\_ -> pure ([], []))
+
+-- | 'withClient', with arguments for @jl4-lsp@ and variables to set in its
+-- environment, which may depend on, or put files in, the server's directory.
+withClientUsing :: (FilePath -> IO ([String], [(String, String)])) -> Value -> (Server -> IO a) -> IO a
+withClientUsing prepare capabilities act = withTree "file-checked" [] \dir -> do
   exe <- findExecutable "jl4-lsp" >>= maybe (fail "jl4-lsp is not on the PATH: run this with cabal test") pure
-  let process = (proc exe []) {cwd = Just dir, std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
+  (args, vars) <- prepare dir
+  inherited <- getEnvironment
+  let environment = vars <> [v | v@(name, _) <- inherited, name `notElem` map fst vars]
+      process = (proc exe args) {cwd = Just dir, env = Just environment, std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
   withCreateProcess process \mIn mOut mErr _ -> case (mIn, mOut, mErr) of
     (Just input, Just output, Just errors) -> do
       inbox <- newChan
