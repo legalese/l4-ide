@@ -93,6 +93,11 @@ The first assertion is refuted, at `` `the price paid` = -1 ``: a negative price
 Whether that matters is a question about the rule, and that is what the counterexample is for.
 The second assertion, which rules out negative prices, is proved.
 
+### In the editor
+
+In VS Code, hover an `#ASSERT` that reads an ASSUME to see its verdict.
+The hover runs the same check on that one assertion, giving each solver two seconds, and runs nothing until you hover.
+
 ---
 
 ## Reading the verdicts

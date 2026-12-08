@@ -381,8 +381,10 @@ handlers evalConfig slots recorder =
           doc = params ^. J.textDocument . J.uri
           pos :: Position
           pos = params ^. J.position
-        mh <- findHover ide (LSP.toNormalizedUri doc) pos
-        pure $ Right $ case mh of
+          nuri = LSP.toNormalizedUri doc
+        mh <- findHover ide nuri pos
+        proof <- liftIO $ proveHover slots evalConfig ide nuri pos
+        pure $ Right $ case withProof proof mh of
           Nothing  -> InR Null
           Just h ->   InL h
     , requestHandler SMethod_WorkspaceExecuteCommand $ \ide params -> do
@@ -1236,6 +1238,40 @@ findHover ide fileUri pos = runMaybeT $ refHover <|> tyHover
       useWithStale TypeCheck fileUri
 
     hoistMaybe $ typeHover pos fileUri m positionMapping
+
+-- | On an @#ASSERT@ that reads an ASSUME, the verdict of @l4 prove@ on it,
+-- asked with 'Prove.hoverProveConfig' (two seconds a solver) in an analysis
+-- slot, so that hovers start no more solvers at once than the analyses may.
+-- Only a hover asks; nothing is proved on an edit. Moving the pointer away
+-- cancels the hover, and with it the solver. 'Nothing' anywhere else, and
+-- for a file that does not check, whose errors are what it shows.
+proveHover :: AnalysisSlots -> EvalConfig -> IdeState -> NormalizedUri -> Position -> IO (Maybe (Text, Range))
+proveHover slots evalConfig ide nuri pos = do
+  let at = lspPositionToSrcPos pos
+  mtc <- runAction "hover.assert" ide $ use SuccessfulTypeCheck nuri
+  case mtc of
+    Just tc | tc.success, Prove.hasAssertionAt tc at -> do
+      ((mTc, mEvals, importEnv), mToks) <- runAction "hover.prove" ide $
+        (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
+      case (mTc, mEvals) of
+        (Just checked, Just evals) | checked.success && checked.importsOk -> do
+          found <- withAnalysisSlot slots $ Prove.proveAt Prove.hoverProveConfig Prove.ProveInputs
+            { evalConfig = evalConfig { EL.safeMode = True }
+            , checked = checked
+            , evaluations = evals
+            , importEnv = importEnv
+            , source = snd <$> mToks
+            } at
+          pure (fmap (\(r, t) -> (t, srcRangeToLspRange (Just r))) found)
+        _ -> pure Nothing
+    _ -> pure Nothing
+
+-- | A hover with the proof's verdict on top, over what the hover said already.
+withProof :: Maybe (Text, Range) -> Maybe Hover -> Maybe Hover
+withProof Nothing mh = mh
+withProof (Just (t, r)) mh = Just case mh of
+  Just (Hover (InL (MarkupContent kind said)) hr) -> Hover (InL (MarkupContent kind (t <> "\n\n---\n\n" <> said))) hr
+  _ -> Hover (InL (MarkupContent MarkupKind_Markdown t)) (Just r)
 
 -- ----------------------------------------------------------------------------
 -- LSP Code Actions

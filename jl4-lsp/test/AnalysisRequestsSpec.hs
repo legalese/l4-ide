@@ -3,6 +3,8 @@
 -- than @--max-analyses@ allows, the rest waiting their turn. A stand-in solver
 -- that never answers keeps an analysis running for as long as an example needs.
 -- That the reports agree with the @l4@ commands' is l4-agreement-test's.
+-- A hover on an @#ASSERT@ over an ASSUME is proved the same way, and stops the
+-- same way.
 module AnalysisRequestsSpec (spec) where
 
 import Control.Concurrent (threadDelay)
@@ -12,6 +14,7 @@ import Data.Aeson (Value (..), object, (.:), (.:?), (.=))
 import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (Parser, parseMaybe)
 import Data.Text (Text)
+import qualified Data.Text as Text
 import System.Directory (doesFileExist, getPermissions, setOwnerExecutable, setPermissions)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -27,19 +30,39 @@ import Test.Hspec
 rules :: Text
 rules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` EQUALS FLOOR `the amount`\n"
 
+-- | For a hover: an assertion over an ASSUME that holds (line 2, from 0), and
+-- one the evaluator decides (line 4).
+hoverRules :: Text
+hoverRules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` PLUS 1 ABOVE `the amount`\n\n#ASSERT 1 PLUS 1 EQUALS 2\n"
+
 -- | A server whose z3 answers @--version@ and then never answers a script; it
 -- writes its process id to @solver.pid@ in the server's directory first.
 withStandInSolver :: [String] -> (Server -> IO a) -> IO a
-withStandInSolver args = withClientUsing prepare (object [])
+withStandInSolver args = withSolverScript args \dir ->
+  [ "echo $$ > " <> show (dir </> "solver.pid")
+  , "exec sleep 300"
+  ]
+
+-- | A server whose z3 answers every script @unsat@, and leaves @asked@ in the
+-- server's directory when it is given one.
+withAnsweringSolver :: (Server -> IO a) -> IO a
+withAnsweringSolver = withSolverScript [] \dir ->
+  [ "cat > /dev/null"
+  , "touch " <> show (dir </> "asked")
+  , "echo unsat"
+  ]
+
+-- | A server whose z3 (@Z3_EXE@) is a shell script: it answers @--version@,
+-- and runs these lines for a script.
+withSolverScript :: [String] -> (FilePath -> [String]) -> (Server -> IO a) -> IO a
+withSolverScript args body = withClientUsing prepare (object [])
  where
   prepare dir = do
     let exe = dir </> "z3"
-    writeFile exe $ unlines
+    writeFile exe $ unlines $
       [ "#!/bin/sh"
       , "if [ \"$1\" = \"--version\" ]; then echo \"Z3 version 4.15.4 - 64 bit\"; exit 0; fi"
-      , "echo $$ > " <> show (dir </> "solver.pid")
-      , "exec sleep 300"
-      ]
+      ] <> body dir
     setPermissions exe . setOwnerExecutable True =<< getPermissions exe
     pure (args, [("Z3_EXE", exe)])
 
@@ -70,6 +93,19 @@ request server n method params = send server $ object
   , "method" .= method
   , "params" .= object (("textDocument" .= object ["uri" .= docUri server "rules"]) : params)
   ]
+
+-- | Hover at a line and character, counted from 0.
+hover :: Server -> Int -> Int -> Int -> IO ()
+hover server n line character =
+  request server n "textDocument/hover" ["position" .= object ["line" .= line, "character" .= character]]
+
+-- | What a hover answer shows, if it shows anything.
+hoverShows :: Value -> Maybe Text
+hoverShows = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "contents") >>= (.: "value"))
+
+-- | Whether the answering solver was given a script.
+wasAsked :: Server -> IO Bool
+wasAsked server = doesFileExist (server.root </> "asked")
 
 cancel :: Server -> Int -> IO ()
 cancel server n = notify server "$/cancelRequest" (object ["id" .= n])
@@ -124,3 +160,35 @@ spec = describe "the analysis requests" do
       let byId = [(n, errorCode a) | Just (n, a) <- [first, second]]
       lookup 2 byId `shouldBe` Just (Just requestCancelled)
       lookup 4 byId `shouldBe` Just Nothing
+
+  describe "a hover" do
+    it "shows l4 prove's verdict on an #ASSERT that reads an ASSUME" do
+      when (os == "mingw32") (pendingWith "the stand-in solver is a shell script")
+      withAnsweringSolver \server -> do
+        open server "rules" 1 hoverRules
+        hover server 2 2 10
+        answer <- nextAnswer server 30
+        (hoverShows . snd =<< answer) `shouldSatisfy` maybe False ("**l4 prove: proved.**" `Text.isPrefixOf`)
+        wasAsked server `shouldReturn` True
+
+    it "asks no solver about anything but such an #ASSERT, and adds nothing there" do
+      when (os == "mingw32") (pendingWith "the stand-in solver is a shell script")
+      withAnsweringSolver \server -> do
+        open server "rules" 1 hoverRules
+        -- the ASSUME, and the #ASSERT the evaluator decides
+        hover server 2 0 10
+        hover server 3 4 10
+        answers <- traverse (const (nextAnswer server 30)) [2, 3 :: Int]
+        length [ () | Just _ <- answers ] `shouldBe` 2
+        [ t | Just (_, a) <- answers, Just t <- [hoverShows a], "l4 prove" `Text.isInfixOf` t ] `shouldBe` []
+        wasAsked server `shouldReturn` False
+
+    it "is answered as cancelled when the pointer moves away, and stops its solver" do
+      when (os == "mingw32") (pendingWith "the stand-in solver is a shell script")
+      withStandInSolver [] \server -> do
+        open server "rules" 1 hoverRules
+        hover server 2 2 10
+        pid <- solverStarted server
+        cancel server 2
+        fmap (fmap errorCode) <$> nextAnswer server 30 `shouldReturn` Just (2, Just requestCancelled)
+        ends pid `shouldReturn` True

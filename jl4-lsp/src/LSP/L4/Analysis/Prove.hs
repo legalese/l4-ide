@@ -58,13 +58,17 @@ module LSP.L4.Analysis.Prove
   , proveStatus
   , proveJson
   , proveText
+    -- * One assertion, for a hover
+  , hoverProveConfig
+  , hasAssertionAt
+  , proveAt
   ) where
 
 import Base
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
-import Data.Char (isAlphaNum)
+import Data.Char (isAlphaNum, toUpper)
 import Data.Either (isRight)
 import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
@@ -89,7 +93,7 @@ import L4.EvaluateLazy
   , prettyAssertionOutcome
   )
 import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), prettyEvalException, prettyRefusal)
-import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), inRange, prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Lower
 import L4.Prove.Sample (combineValues)
@@ -229,6 +233,72 @@ proveJson file r = reportJson file r.rows r.refusedCount r.crossNames r.solverIn
 
 proveText :: Style -> Text -> ProveReport -> Text
 proveText style file r = render style file r.config.surface r.rows r.refusedCount r.crossNames r.solverInfo
+
+----------------------------------------------------------------------------
+-- One assertion, for a hover
+----------------------------------------------------------------------------
+
+-- | What a hover asks with: each solver, and each evaluator check, gets two
+-- seconds, so that a hover answers while it is still wanted. z3 is asked
+-- first, and cvc5, if installed, where z3 gives no answer, as in a run.
+hoverProveConfig :: ProveConfig
+hoverProveConfig = ProveConfig
+  { timeout = 2
+  , solvers = []
+  , surface = serverSurface
+  }
+
+-- | Is there an @#ASSERT@ whose source holds this position? Cheap: it reads
+-- the checked module only, so a hover anywhere else starts nothing.
+hasAssertionAt :: Rules.TypeCheckResult -> SrcPos -> Bool
+hasAssertionAt tc pos = any (\(mr, _) -> maybe False (inRange pos) mr) (assertsOf tc)
+
+-- | The verdict on the @#ASSERT@ whose source holds this position, decided as
+-- 'proveModule' decides it, as markdown for a hover, with that assertion's
+-- range. 'Nothing' when no @#ASSERT@ is there, or when the evaluator decides
+-- it: it reads no ASSUME, and the evaluator's own result is shown for it. Only
+-- that assertion is lowered and sent to a solver.
+proveAt :: ProveConfig -> ProveInputs -> SrcPos -> IO (Maybe (SrcRange, Text))
+proveAt cfg inp pos =
+  case [ (r, e, c) | (Just r, e, c) <- lowerAssertions inp, inRange pos r, not (byEvaluator c) ] of
+    [] -> pure Nothing
+    (r, e, c) : _ -> (\t -> Just (r, t)) <$> case c of
+      Left v -> pure (hoverVerdict cfg v Nothing)
+      Right ob -> resolveChain cfg.surface cfg.solvers >>= \case
+        Left why -> pure ("**l4 prove:** no solver was asked: " <> why)
+        Right chain -> do
+          (v, asked) <- solve cfg inp.evalConfig inp.checked inp.importEnv chain (Just r) e ob
+          pure (hoverVerdict cfg v (Just asked))
+ where
+  byEvaluator = \case
+    Left (Evaluated _ _) -> True
+    _ -> False
+
+-- | A verdict in a few markdown paragraphs: the word the report gives it, what
+-- it rests on, and which solver gave it when the first gave no answer.
+hoverVerdict :: ProveConfig -> Verdict -> Maybe Asked -> Text
+hoverVerdict cfg v masked =
+  Text.intercalate "\n\n" $
+    ("**l4 prove: " <> verdictWord v <> ".** " <> lead)
+      : rest <> maybe [] (attributionLines v) masked
+ where
+  (lead, rest) = case v of
+    Proved n skipped stopped ->
+      ( "No value of what it reads makes it FALSE or makes it RAISE; the evaluator agreed at "
+          <> countWord n "point" <> "."
+      , proofCheckNotes skipped stopped )
+    Refuted cex said -> ("Counterexample: " <> codeSpan (showBinding cex), [sentence said])
+    Unknown why -> (why, ["A hover gives each solver " <> tshow cfg.timeout <> " s."])
+    Defect why -> ("A bug in l4 prove, please report it: " <> why, [])
+    Evaluated _ what -> (what, [])
+  countWord n w = tshow n <> " " <> w <> (if n == 1 then "" else "s")
+  -- L4's quoted names hold backticks, which end a one-backtick code span
+  codeSpan t
+    | Text.isInfixOf "`" t = "`` " <> t <> " ``"
+    | otherwise = "`" <> t <> "`"
+  sentence t = case Text.uncons t of
+    Just (c, more) -> Text.cons (toUpper c) more
+    Nothing -> t
 
 ----------------------------------------------------------------------------
 -- Results
@@ -740,6 +810,24 @@ proofCheckNotes skipped stopped =
  where
   quotedList ns = Text.intercalate ", " [ "`" <> n <> "`" | n <- ns ]
 
+-- | Which solver answered, when it was not the first asked; or, when none
+-- did, the reasons of all but the first, whose reason is the verdict's.
+attributionLines :: Verdict -> Asked -> [Text]
+attributionLines v a = case (a.askedNoAnswer, a.askedBy) of
+  ([], _) -> []
+  (gaveUp, Just (by, said)) ->
+    [ lead by said <> " after " <> Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- gaveUp ] ]
+  (_ : later, Nothing) -> [ n <> ", asked next, gave no answer either: " <> why | (n, why) <- later ]
+ where
+  -- An answer that leaves the verdict unknown (a model the evaluator cannot
+  -- be given) settled nothing, so the row says what the solver said, and the
+  -- line above it why that is no verdict.
+  lead by said = case v of
+    Proved {} -> "proved by " <> by
+    Refuted _ _ -> "refuted by " <> by
+    Unknown _ -> by <> " said " <> said
+    _ -> "answered by " <> by
+
 render :: Style -> Text -> Surface -> [Row] -> Int -> [Text] -> Maybe SolverReport -> Text
 render style file surface rows refusedCount crossNames solvers =
   Text.unlines $
@@ -757,7 +845,7 @@ render style file surface rows refusedCount crossNames solvers =
     ( "  " <> padRight 8 (paintVerdict r.rowResult (verdictWord r.rowResult))
         <> "  " <> dim style (padRight locWidth (showRange r.rowRange))
         <> "  " <> clipText textWidth ("#ASSERT " <> r.rowText) )
-    : map (indent <>) (details r.rowResult <> maybe [] (map (dim style) . attribution r.rowResult) r.rowAsked)
+    : map (indent <>) (details r.rowResult <> maybe [] (map (dim style) . attributionLines r.rowResult) r.rowAsked)
 
   paintVerdict = \case
     Proved {} -> bold style . green style
@@ -779,21 +867,6 @@ render style file surface rows refusedCount crossNames solvers =
     Evaluated OHolds _ -> []
     Evaluated _ what -> [ dim style what ]
 
-  -- Which solver answered, when it was not the first asked; or, when none
-  -- did, the reasons of all but the first, whose reason is the verdict's.
-  attribution v a = case (a.askedNoAnswer, a.askedBy) of
-    ([], _) -> []
-    (gaveUp, Just (by, said)) ->
-      [ lead v by said <> " after " <> Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- gaveUp ] ]
-    (_ : later, Nothing) -> [ n <> ", asked next, gave no answer either: " <> why | (n, why) <- later ]
-  -- An answer that leaves the verdict unknown (a model the evaluator cannot
-  -- be given) settled nothing, so the row says what the solver said, and the
-  -- line above it why that is no verdict.
-  lead v by said = case v of
-    Proved {} -> "proved by " <> by
-    Refuted _ _ -> "refuted by " <> by
-    Unknown _ -> by <> " said " <> said
-    _ -> "answered by " <> by
 
   summary =
     bold style (countOf (length rows) "#ASSERT") <> ": " <> Text.intercalate ", " parts
