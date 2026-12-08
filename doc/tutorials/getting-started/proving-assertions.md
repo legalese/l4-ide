@@ -56,13 +56,20 @@ No solver settles every question, and these two are good at different ones: each
 
 ## Running it
 
-Install z3 (`brew install z3`, `apt install z3`, or a release from the z3 repository), then:
+The `l4` that the VS Code extension installs comes with z3.
+Otherwise, install z3 (`brew install z3`, `apt install z3`, or a release from the z3 repository).
+Then:
 
 ```bash
 l4 prove refund-example.l4
 ```
 
-`l4 prove` looks for the solver in `Z3_EXE` if you set that variable, and otherwise for `z3` on your `PATH` only, never in the current folder.
+`l4 prove` looks for z3 in three places, in this order, and never in the current folder:
+
+1. `Z3_EXE`, if you set that variable.
+2. The z3 that comes with `l4`, in the same folder.
+3. `z3` on your `PATH`.
+
 If it finds none, it stops and says so (`l4 prove: no SMT solver found: set Z3_EXE or put z3 on PATH`), and exits with status 1: it never reports success without having asked.
 
 cvc5 is optional.

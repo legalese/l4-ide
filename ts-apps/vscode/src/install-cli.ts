@@ -14,8 +14,9 @@
 //    export to their shell rc file (e.g. `~/.zshrc`). If no rc file
 //    exists we fall back to a copy-pasteable snippet.
 //
-//  - Windows: copy the exe into `%LOCALAPPDATA%\Programs\l4\l4.exe` and
-//    append that directory to the user-level PATH via `setx PATH`.
+//  - Windows: copy the exe, and the z3 shipped beside it, into
+//    `%LOCALAPPDATA%\Programs\l4\` and append that directory to the
+//    user-level PATH via `setx PATH`.
 //    setx requires the user to restart terminals for the change to
 //    take effect; we warn them explicitly.
 //
@@ -294,6 +295,16 @@ async function installWindows(
   fs.mkdirSync(installDir, { recursive: true })
   fs.copyFileSync(src, target)
   outputChannel.appendLine(`[install-cli] Copied exe to ${target}`)
+
+  // The z3 the extension ships beside l4.exe goes with it: `l4 prove` and
+  // `l4 coverage` look for z3 in the folder that holds l4 before PATH.
+  for (const name of ['z3.exe', 'libz3.dll', 'z3-LICENSE.txt']) {
+    const from = path.join(path.dirname(src), name)
+    if (fs.existsSync(from)) {
+      fs.copyFileSync(from, path.join(installDir, name))
+      outputChannel.appendLine(`[install-cli] Copied ${name} to ${installDir}`)
+    }
+  }
 
   // Add the install directory to user PATH if it's not already there.
   // We read the current user PATH from the registry via `reg query`, not

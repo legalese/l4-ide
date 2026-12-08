@@ -2,8 +2,9 @@
 -- the @l4@ commands and the language server.
 --
 -- A solver is a subprocess reading SMT-LIB2 text, never a library: z3
--- (@Z3_EXE@ if set, else @z3@ on @PATH@) and cvc5 (@CVC5_EXE@, else @cvc5@ on
--- @PATH@). It is looked for on @PATH@ only, never in the current directory.
+-- (@Z3_EXE@ if set, else the z3 shipped beside this program, else @z3@ on
+-- @PATH@) and cvc5 (@CVC5_EXE@, else @cvc5@ on @PATH@). It is never looked
+-- for in the current directory.
 -- z3 is given a memory limit, 'z3MemoryMB' unless @Z3_MEMORY_MB@ sets another.
 module LSP.L4.Analysis.Solver
   ( Solver (..)
@@ -24,10 +25,10 @@ import qualified Base.Text as Text
 import Control.Exception (IOException, try)
 import Data.Char (isDigit)
 import Data.Functor ((<&>))
-import System.Directory (doesFileExist, findExecutablesInDirectories)
-import System.Environment (lookupEnv)
+import System.Directory (canonicalizePath, doesFileExist, findExecutablesInDirectories)
+import System.Environment (getExecutablePath, lookupEnv)
 import System.Exit (ExitCode (..))
-import System.FilePath (getSearchPath)
+import System.FilePath (getSearchPath, takeDirectory)
 import System.Process (readProcessWithExitCode)
 import System.Timeout (timeout)
 
@@ -146,8 +147,8 @@ readSolverKind = \case
   other -> Left ("unknown solver " <> other <> ": the solvers are z3 and cvc5")
 
 -- | Where a solver is: its variable first (a path that does not exist is a
--- hard failure, 'Left'), then its name on @PATH@ ('Right' 'Nothing' when it
--- is not there).
+-- hard failure, 'Left'), then, for z3, the one shipped beside this program,
+-- then its name on @PATH@ ('Right' 'Nothing' when it is in neither place).
 locateSolver :: SolverKind -> IO (Either Text (Maybe FilePath))
 locateSolver k = do
   configured <- lookupEnv (Text.unpack (kindEnv k))
@@ -155,13 +156,29 @@ locateSolver k = do
     Just p | not (null p) -> do
       ok <- doesFileExist p
       pure (if ok then Right (Just p) else Left (kindEnv k <> " is set to " <> Text.pack p <> ", which does not exist"))
-    _ -> Right <$> onPath (Text.unpack (kindName k))
+    _ -> do
+      let name = Text.unpack (kindName k)
+      shipped <- case k of
+        Z3 -> besideProgram name
+        Cvc5 -> pure Nothing
+      Right <$> maybe (onPath name) (pure . Just) shipped
+
+-- | The executable of this name in the folder that holds this program, with
+-- links followed: the VS Code extension ships the z3 that l4-ide pins
+-- (@etc/z3.pin@) beside @l4@ and @jl4-lsp@, so that the l4 a link on @PATH@
+-- points to finds it too. That folder is the installer's, not the user's,
+-- unlike the current directory.
+besideProgram :: String -> IO (Maybe FilePath)
+besideProgram name =
+  try (getExecutablePath >>= canonicalizePath) >>= \case
+    Left (_ :: IOException) -> pure Nothing
+    Right exe -> listToMaybe <$> findExecutablesInDirectories [takeDirectory exe] name
 
 -- | The first executable of this name in a directory on @PATH@, and nowhere
 -- else (with @.exe@ added on Windows). Not 'System.Directory.findExecutable':
--- on Windows that looks in the current directory, and in the one that holds
--- @l4.exe@, before @PATH@, so a @z3.exe@ left in a folder of rules would be
--- run by whoever runs @l4 prove@ there.
+-- on Windows that looks in the current directory before @PATH@, so a
+-- @z3.exe@ left in a folder of rules would be run by whoever runs @l4 prove@
+-- there.
 onPath :: String -> IO (Maybe FilePath)
 onPath name = do
   dirs <- getSearchPath

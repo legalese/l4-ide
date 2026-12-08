@@ -25,8 +25,9 @@
 -- not hold.
 --
 -- The solver is a subprocess reading SMT-LIB2 text, never a library:
--- @Z3_EXE@ if set, else @z3@ on @PATH@. A missing solver is a named failure,
--- because the verdicts were the thing asked for.
+-- @Z3_EXE@ if set, else the z3 shipped beside @l4@, else @z3@ on @PATH@. A
+-- missing solver is a named failure, because the verdicts were the thing
+-- asked for.
 --
 -- Where z3 gives no answer (a timeout, a crash, running out of memory, or its
 -- own @unknown@), cvc5 is given the same script, if it is installed:
@@ -113,8 +114,9 @@ proveBound =
     , ""
     , "SOLVERS"
     , ""
-    , "  z3 (Z3_EXE, else z3 on PATH) is asked first, with 2048 MB of memory."
-    , "  Z3_MEMORY_MB, if set, gives it another limit, in MB."
+    , "  z3 (Z3_EXE, else the z3 shipped beside l4, else z3 on PATH) is asked"
+    , "  first, with 2048 MB of memory. Z3_MEMORY_MB, if set, gives it another"
+    , "  limit, in MB."
     , "  Where it gives no answer (a timeout, a crash, running out of memory,"
     , "  or its own unknown), cvc5 (CVC5_EXE, else cvc5 on PATH) is asked the"
     , "  same question, if it is installed. --solver chooses the solvers and"

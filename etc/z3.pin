@@ -1,0 +1,12 @@
+# The z3 that l4 ships and is tested with: one version, and for each target
+# the z3 release's zip and its SHA-256. etc/fetch-z3.sh reads this file. To
+# move to another z3, change it here and nowhere else.
+#
+# 4.15.4 is the newest z3 whose zips run on macOS 13.7 and, on arm64 Linux,
+# glibc 2.34; 4.16.0's need macOS 15.7 and glibc 2.38. etc/check-glibc.sh
+# holds each Linux z3 to the same floor as the l4 binaries it ships with.
+version 4.15.4
+darwin-arm64 z3-4.15.4-arm64-osx-13.7.6.zip 8bb3439772cafd75240d61abf255e89122850bab93563d1283b048359ab4e88f
+win32-x64 z3-4.15.4-x64-win.zip 842ddadfd5a0612da8834da559502257895af88f103cd2c18ff76f3a4743e661
+linux-x64 z3-4.15.4-x64-glibc-2.39.zip a41b690e89c343931471506cdc6d957b6044a200fd2d240cc017432afdff7d3e
+linux-arm64 z3-4.15.4-arm64-glibc-2.34.zip 9e832578e28d9ed51a79b97948728a874854a3c38ee49e7aae05e7d6e0e93508

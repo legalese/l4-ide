@@ -89,10 +89,16 @@ jobs:
       - name: Build jl4-lsp and l4
         run: cabal build exe:jl4-lsp exe:l4
 
+      # The z3 the extension ships beside jl4-lsp and l4 (etc/z3.pin), which
+      # the tests below run against.
+      - name: Fetch the pinned z3
+        run: bash etc/fetch-z3.sh darwin-arm64 bin/darwin-arm64
+
       - name: Run l4 CLI test suite
         timeout-minutes: 20
         run: |
           test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          export Z3_EXE="$PWD/bin/darwin-arm64/z3" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy and process binaries
@@ -173,11 +179,18 @@ jobs:
         shell: bash
         run: cabal build exe:jl4-lsp exe:l4
 
+      # The z3 the extension ships beside jl4-lsp and l4 (etc/z3.pin), which
+      # the tests below run against.
+      - name: Fetch the pinned z3
+        shell: bash
+        run: bash etc/fetch-z3.sh win32-x64 bin/win32-x64
+
       - name: Run l4 CLI test suite
         timeout-minutes: 20
         shell: bash
         run: |
           test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          export Z3_EXE="$(cygpath -w "$PWD/bin/win32-x64/z3.exe")" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy binaries
@@ -287,10 +300,16 @@ jobs:
       - name: Build jl4-lsp, l4, and jl4-service
         run: cabal build exe:jl4-lsp exe:l4 exe:jl4-service
 
+      # The z3 the extension ships beside jl4-lsp and l4 (etc/z3.pin), which
+      # the tests below run against.
+      - name: Fetch the pinned z3
+        run: bash etc/fetch-z3.sh linux-x64 bin/linux-x64
+
       - name: Run l4 CLI test suite
         timeout-minutes: 20
         run: |
           test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          export Z3_EXE="$PWD/bin/linux-x64/z3" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy and process binaries
@@ -313,7 +332,7 @@ jobs:
           ls -lh bin/linux-x64/
 
       - name: Check the glibc the binaries need
-        run: bash etc/check-glibc.sh bin/linux-x64/jl4-lsp bin/linux-x64/l4 bin/linux-x64/jl4-service
+        run: bash etc/check-glibc.sh bin/linux-x64/jl4-lsp bin/linux-x64/l4 bin/linux-x64/jl4-service bin/linux-x64/z3 $(ls bin/linux-x64/libz3.so 2>/dev/null)
 
       # The binary that is released must say the version it is released as:
       # production reads it from /health, and new deployments take their major
@@ -350,6 +369,7 @@ jobs:
           path: |
             bin/linux-x64/jl4-lsp
             bin/linux-x64/l4
+            bin/linux-x64/*z3*
           retention-days: 90
 
       - name: Upload jl4-service artifact
@@ -428,10 +448,22 @@ jobs:
       - name: Build jl4-lsp and l4
         run: cabal build exe:jl4-lsp exe:l4
 
+      # The z3 the extension ships beside jl4-lsp and l4 (etc/z3.pin), which
+      # the tests below run against. The cloud agent image takes it too, as
+      # the release asset z3-linux-arm64: alone, so it must need no libz3.so.
+      - name: Fetch the pinned z3
+        run: |
+          bash etc/fetch-z3.sh linux-arm64 bin/linux-arm64
+          if [ -e bin/linux-arm64/libz3.so ]; then
+            echo "::error::the pinned linux-arm64 z3 needs libz3.so to start, so the release asset z3-linux-arm64 alone would not run"
+            exit 1
+          fi
+
       - name: Run l4 CLI test suite
         timeout-minutes: 20
         run: |
           test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          export Z3_EXE="$PWD/bin/linux-arm64/z3" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy and process binaries
@@ -445,7 +477,7 @@ jobs:
           ls -lh bin/linux-arm64/
 
       - name: Check the glibc the binaries need
-        run: bash etc/check-glibc.sh bin/linux-arm64/jl4-lsp bin/linux-arm64/l4
+        run: bash etc/check-glibc.sh bin/linux-arm64/jl4-lsp bin/linux-arm64/l4 bin/linux-arm64/z3
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v6
@@ -643,6 +675,7 @@ jobs:
         run: |
           chmod +x ts-apps/vscode/bin/${{ matrix.target }}/jl4-lsp
           chmod +x ts-apps/vscode/bin/${{ matrix.target }}/l4
+          chmod +x ts-apps/vscode/bin/${{ matrix.target }}/z3
 
       - name: Copy L4 libraries
         run: |
@@ -707,7 +740,7 @@ jobs:
           cd ts-apps/vscode/bin
           mv jl4-lsp-darwin-arm64 darwin-arm64
           mv jl4-lsp-win32-x64 win32-x64
-          chmod +x darwin-arm64/jl4-lsp darwin-arm64/l4
+          chmod +x darwin-arm64/jl4-lsp darwin-arm64/l4 darwin-arm64/z3
 
       - name: Copy L4 libraries
         run: |
@@ -896,6 +929,13 @@ jobs:
           echo "cloud-agent.cjs SHA256: $(cat release-artifacts/cloud-agent.cjs.sha256)"
           echo "jl4-lsp-linux-arm64 SHA256: $(cat release-artifacts/jl4-lsp-linux-arm64.sha256)"
 
+          # The pinned z3 (etc/z3.pin) the harness image runs beside jl4-lsp:
+          # the one this release's linux-arm64 tests ran against.
+          cp artifacts/jl4-lsp-linux-arm64/z3 release-artifacts/z3-linux-arm64
+          sha256sum release-artifacts/z3-linux-arm64 | awk '{print $1}' > release-artifacts/z3-linux-arm64.sha256
+          cp artifacts/jl4-lsp-linux-arm64/z3-LICENSE.txt release-artifacts/z3-LICENSE.txt
+          echo "z3-linux-arm64 SHA256: $(cat release-artifacts/z3-linux-arm64.sha256)"
+
           echo "Release artifacts:"
           ls -la release-artifacts/
 
@@ -931,7 +971,7 @@ jobs:
           - WASM binaries (jl4-core.wasm, jl4-core.mjs)
           - jl4-service binary (linux-x64) with SHA256
           - Claude Code plugin (l4-plugin.zip) and skill (writing-l4-rules.skill)
-          - Cloud agent bundle and jl4-lsp (linux-arm64) with SHA256"
+          - Cloud agent bundle, jl4-lsp and z3 (linux-arm64) with SHA256"
           git push origin "${{ steps.tag-name.outputs.tag }}"
 
       - name: Upload artifacts to tag
@@ -956,6 +996,8 @@ jobs:
             | `cross-platform` | Single VSIX with macOS + Windows binaries |
             | `universal` | No bundled binary (requires jl4-lsp on PATH) |
 
+            Each VSIX with binaries ships z3 (the version in `etc/z3.pin`) beside `jl4-lsp` and `l4`, for `l4 prove` and `l4 coverage`.
+
             ### jl4-service (Decision Service)
 
             | File | Description |
@@ -971,6 +1013,9 @@ jobs:
             | `cloud-agent.cjs.sha256` | SHA256 hash for bundle verification |
             | `jl4-lsp-linux-arm64` | Language server for Linux ARM64, used by the harness image |
             | `jl4-lsp-linux-arm64.sha256` | SHA256 hash for binary verification |
+            | `z3-linux-arm64` | The z3 the extension ships (`etc/z3.pin`), for Linux ARM64, used by the harness image |
+            | `z3-linux-arm64.sha256` | SHA256 hash for binary verification |
+            | `z3-LICENSE.txt` | z3's licence (MIT) |
 
             ### WASM Binaries
 
@@ -997,7 +1042,7 @@ jobs:
 
             **macOS Security Note:**
             ```bash
-            xattr -dr com.apple.quarantine ~/.vscode/extensions/legalese.l4-vscode-*/bin/darwin-*/jl4-lsp
+            xattr -dr com.apple.quarantine ~/.vscode/extensions/legalese.l4-vscode-*/bin/darwin-*
             ```
           files: |
             release-artifacts/*
