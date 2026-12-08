@@ -57,7 +57,7 @@ Each line is: file, what it is, command, result.
 - "Each answer carrying a citation to the deciding rule". Check: `grep -rn -i citation jl4-service/src` finds only the word "elicitation". Outcome: removed; the paper says a response carries the defaults and, on request, the trace, not citations.
 - Table of CSL and CSP analogues, including `ROR` as CSP external choice and `WITHIN` as a Timed CSP clock guard. Check: Hvitved's thesis, Fig. 2.2 (grammar), Defs. 2.2.1, 2.2.6, 2.2.10, Ex. 2.3.10, read from the PDF at `https://di.ku.dk/english/research/phd/phd-theses/2011/hvitved12phd.pdf`; `jl4/README.md:1-30`. Outcome: the table was rebuilt against the thesis; the header TODO "re-verify Hvitved/CSL operator correspondence" is done and removed.
 - "We borrow from CSL its catalogue of obligations, permissions, and prohibitions". Check: thesis Ex. 2.3.10 ("Prohibitions are not built-in to CSL"); the grammar has one obligation clause. Outcome: corrected; permission, prohibition and explicit breach are stated as L4 departures.
-- "Timed CSP and timed automata underlie the regulative layer". Check: `specs/todo/BOUNDED-DEONTICS-SPEC.md:5` ("contract time is discrete"). Outcome: corrected to discrete time.
+- "Timed CSP and timed automata underlie the regulative layer". Check: a trace with `AT 2.5` and `AT 3.0001` against `WITHIN 3` runs (fulfilled, then breached), so instants are rationals; `specs/todo/BOUNDED-DEONTICS-SPEC.md:5` rules "contract time is discrete" for the explorer's sampling. Outcome: corrected to "a number or a date that advances only at events; no clock variables". Pass 1 wrote "discrete time", which the probe refutes; pass 2 removed it.
 - "A deontic-temporal double bind was discovered automatically in live regulation" by the toolchain. Check: `blog/posts/01-race-condition-in-a-law.md` says the model was built by hand in UPPAAL in 2022; the workshop paper is Mahajan, Strecker, Watt and Wong, "Compliance through Model Checking", WAICOM 2022. Outcome: corrected; the paper says the finding was made by hand with a general-purpose model checker, not with L4.
 - "The transition relation can be handed to NuSMV, SPIN, TLA+, UPPAAL". Check: `l4 explore --help` and the emitted files (above); no SPIN or UPPAAL emitter in `jl4-core/src/L4/Lts/Explore/Emit/`. Outcome: corrected to TLA+, NuSMV, mCRL2 (Aldebaran), PNML and DOT; SPIN and UPPAAL are stated as not built.
 - "Model checking follows from the relational reading". Check: `jl4-core/src/L4/Lts/Explore.hs` builds the graph by replaying the evaluator; `specs/proposals/LOGIC-PROGRAMMING-BACKENDS-SPEC.md:302` ("The regulative layer's relational image is the event calculus ... it is not v1"). Outcome: corrected.
@@ -149,7 +149,11 @@ Each line is: file, what it is, command, result.
 
 ## Bibliography
 
-- 44 entries were added on 2026-12-08, each confirmed against a DOI, publisher, library or project record before it entered `l4-icail.bib`.
+- 44 entries were added in pass 1 and 11 in pass 2, each confirmed against a DOI, publisher, library, anthology or official record, by a checking agent, before it entered `l4-icail.bib`.
+- `andersen2006compositional`: the author list was wrong in the June file (Elsman, Larsen) and is corrected to Andersen, Elsborg, Henglein, Simonsen, Stefansen (Crossref, DOI 10.1007/s10009-006-0010-1).
+- `kowalski2021logicalenglish`: the authors were wrong in the June file (Kowalski and Datoo) and are corrected to Kowalski, Dávila, Sartor, Calejo (Crossref, DOI 10.1007/978-3-031-35254-6_24); the chapter is dated 2023 and the key was kept.
+- `satoh2022proleg` is a slide deck; its year comes from the event page, not the slides.
+- `cjeu2025dunbradstreet`, `gdpr2016` and `aiact2024`: the passages relied on (Art. 15(1)(h) GDPR; the operative part of C-203/22; Art. 86 and Recital 12 of Regulation (EU) 2024/1689) were read from the Publications Office copies by the checking agent, not by the author.
 - `hvitved2011thesis`: the year was corrected from 2011 to 2012 (the preface is dated March 2012); the key was kept.
 - `schwartz2025`: the article exists (Mishpat, Hevra ve-Tarbut 8, 2025, in Hebrew); its Figure 4 was not read, and the paper attributes the description of it to the encoding's notes.
 - `mahajan2022waicom`: title, authors and venue confirmed from the institutional repository record; the full text was not read here.
@@ -163,3 +167,33 @@ Each line is: file, what it is, command, result.
 - "Non-technical stakeholders were able to read and sign off" is reported as an observation, not a measurement.
 - The name and citation of the "Legal Data Hunter" project keep their TODO.
 - Statements about neighbouring systems in the table of neighbours describe those systems from their own papers and were not checked against their current releases.
+
+## Pass 2: what three cold readers found, and what was done
+
+Three reviewer agents (programming languages, AI and law, formal methods) read the built PDF's text and probed the tree; their findings were checked before being applied.
+The corrections below changed a factual statement of pass 1.
+
+- "Time is discrete". Refuted by a probe (above). Outcome: corrected throughout.
+- "Strong Kleene in McCarthy's left-to-right order". Check: `listings/unknowns.l4` (`x AND FALSE` is `FALSE`, which a sequential conditional could not give). Outcome: corrected; unknowns are treated symmetrically, refusals and errors sequentially.
+- The step rules were stated for every obligation but hold only without `AFTER` or `BEFORE`. Check: a reviewer's probe of `AFTER 5 WITHIN 3`; `doc/reference/regulative/consequences.md`. Outcome: restricted, with a sentence on `AFTER` and `BEFORE`.
+- A name in an act pattern is a variable only if nothing of that name is in scope. Check: `doc/reference/regulative/consequences.md:528-545`. Outcome: added as a silent hazard, in the text and in the table of logics.
+- "Numbers are exact rationals". Check: a reviewer's probe (`(SQRT 2) TIMES (SQRT 2)` is not 2); `specs/as-built/eval-robustness.md`. Outcome: qualified.
+- "Only two commands consult an outside reasoner". Check: `jl4/app/L4/Cli/Catala.hs:58, 112` (`findZ3`). Outcome: corrected to three.
+- "Both re-run what the solver says". Outcome: corrected; models are replayed, claims of validity or impossibility are not.
+- The type checker "lets one party perform an act declared as another's" was claimed for all contracts. Check: a reviewer's probe on a flat action type. Outcome: removed.
+- The explorer "builds every state", is "exact for the states reached", and "decides" safety. Check: `doc/reference/regulative/explore.md:269` ("It does not promise that the graph holds every position the evaluator can reach"). Outcome: corrected to a finite quotient, with the tool's own disclaimers; "holds" is stated as a claim about the explored graph.
+- The harness: "three contracts through mCRL2, TLC and NuSMV ... the three checkers' verdicts". Check: `jl4/examples/explore/harness/README.md:5-10, 48`. Outcome: corrected; mCRL2 gives bisimulation only, the verdicts compared are the in-process checker's, TLC's and NuSMV's, and the run was on the build of that date.
+- An "encoding defect" is "never a fact about the rules". Outcome: corrected; it may be a real counterexample.
+- BPMN "run against the target". Check: `etc/bpmn-kie-baseline.txt:41` ("execution is a NON-GOAL"). Outcome: corrected to validated and compiled, not executed.
+- "typed, moded Horn clauses" and "takes Mercury's modes". Check: `specs/proposals/LOGIC-PROGRAMMING-BACKENDS-SPEC.md:256` ("v1 fixes a single mode"). Outcome: corrected to one fixed forward mode.
+- "It cannot drift from the rule" (generated prose). Outcome: corrected; contradicted by the paper's own report of dead templates.
+- `l4 verify` is silent on the deadline model "because the defect is arithmetic". Check: `l4 verify` on `jl4/examples/ok/closing-the-loop/fristberechnung.l4` (15 analysed, 72 skipped). Outcome: corrected to the measured reason.
+- The British Nationality Act figure named its rule `is a British citizen`. Outcome: renamed for the route, with three stated simplifications; Kowalski 1989 cited for the closed-definition problem.
+- The ditto figure named its rule `is a qualifying territory`, which is a statutory term with a different definition. Outcome: renamed and captioned as illustrative.
+- Logical English "shares the ambition". Check: Kowalski, Dávila and Calejo 2021 (the PDF, read by the checking agent) uses section 1(1) with indentation for precedence and a loan agreement with cure. Outcome: credited as a direct predecessor on the surface.
+- Appendix: three positions "by Hohfeld", including liability for the burden of proof. Outcome: corrected; only the duty is Hohfeld's.
+- Appendix: the misspelt predicate in the slide deck is "a defeater that can never fire". Check: the slides, read by the checking agent, misspell it consistently in both places. Outcome: corrected, and the scale of PROLEG's rulebase restored with its source (`satoh2022proleg`); pass 1 had removed it as unverifiable.
+- Appendix: "sound exactly when stratified"; "the answer-set default negation" cited to Dung. Outcome: "sound when"; the citation removed.
+- The GDPR and AI Act sentence asserted an entitlement to a reason. Outcome: rewritten against the texts and the Court of Justice's 2025 judgment.
+
+Reviewer findings recorded and not acted on, for the authors: the monad claims of Appendix A.5 to A.7 (that `MaybeT (Writer [Obligation])` accumulates, that the L4 record has monad operations, that the unit law is exhibited) are challenged and were left as the June text has them apart from the changes above; the pilots and the 2019 experiment remain unpublished and uncheckable; several statutory fragments carry no "as at" date.

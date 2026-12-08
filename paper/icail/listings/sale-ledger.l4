@@ -7,7 +7,7 @@ saleContract MEANS
                     MUST   payment 100
                     WITHIN 7
                     HENCE  ( COMMIT `paid` IS TRUE HENCE FULFILLED )
-                    LEST   BREACH BY Buyer BECAUSE "payment late" ) )
+                    LEST   BREACH BY Buyer BECAUSE "unpaid" ) )
     LEST   BREACH BY Seller BECAUSE "delivery late"
 
 GIVEN delivered IS A LIST OF BOOLEAN

@@ -1,12 +1,12 @@
 GIVEN territory IS A STRING
 GIVETH A BOOLEAN
-`is a qualifying territory` territory MEANS
+`is on the list` territory MEANS
        territory EQUALS "Anguilla"
     OR ^         ^      "Bermuda"
     OR ^         ^      "Gibraltar"
     OR ^         ^      "Montserrat"
 
 -- SCAFFOLD (not printed in the paper)
-#ASSERT `is a qualifying territory` "Gibraltar"
-#ASSERT `is a qualifying territory` "Montserrat"
-#ASSERT NOT `is a qualifying territory` "Jersey"
+#ASSERT `is on the list` "Gibraltar"
+#ASSERT `is on the list` "Montserrat"
+#ASSERT NOT `is on the list` "Jersey"
