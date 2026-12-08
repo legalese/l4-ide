@@ -1,0 +1,22 @@
+DECLARE Person HAS
+    `born in the United Kingdom after commencement`                IS A BOOLEAN
+    `born in a qualifying territory on or after the appointed day` IS A BOOLEAN
+    `father or mother a British citizen at the time of the birth`  IS A BOOLEAN
+    `father or mother settled in the United Kingdom or that territory`
+                                                                   IS A BOOLEAN
+
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE `is a British citizen` p IF
+           p's `born in the United Kingdom after commencement`
+        OR p's `born in a qualifying territory on or after the appointed day`
+    AND    p's `father or mother a British citizen at the time of the birth`
+        OR p's `father or mother settled in the United Kingdom or that territory`
+
+-- SCAFFOLD (not printed in the paper)
+-- Layout carries precedence: (born UK OR born territory) AND (citizen parent OR settled parent).
+-- Under the flat reading (A OR (B AND C) OR D) the first assertion would fail.
+#ASSERT NOT `is a British citizen` (Person OF TRUE, FALSE, FALSE, FALSE)
+#ASSERT NOT `is a British citizen` (Person OF FALSE, FALSE, FALSE, TRUE)
+#ASSERT `is a British citizen` (Person OF TRUE, FALSE, FALSE, TRUE)
+#ASSERT `is a British citizen` (Person OF FALSE, TRUE, TRUE, FALSE)

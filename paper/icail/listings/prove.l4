@@ -1,0 +1,16 @@
+§ `Refunds`
+    GIVEN price IS A NUMBER
+
+GIVEN p IS A NUMBER
+GIVETH A NUMBER
+`refund for` p MEANS p TIMES 0.9
+
+#ASSERT `refund for` price AT MOST price
+#ASSERT price AT LEAST 0 IMPLIES `refund for` price AT MOST price
+
+-- SCAFFOLD (not printed in the paper)
+-- `l4 run` cannot decide either assertion (each reads the section GIVEN), so it exits 1;
+-- `l4 prove` refutes the first (price = -1) and proves the second.
+-- EXPECT-EXIT: 1
+-- EXPECT-ERRORS: 2
+-- EXPECT-PASSED: 0

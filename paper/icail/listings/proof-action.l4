@@ -1,0 +1,20 @@
+`the plaintiff's proof` MEANS
+    PARTY  Plaintiff
+    MAY    `prove abuse of confidence`
+    WITHIN evidenceDeadline
+    HENCE  RECORD `abuse of confidence is established` IS TRUE
+           HENCE FULFILLED
+
+GIVETH A BOOLEAN
+`abuse of confidence` MEANS
+    fromMaybe FALSE (RECALL Plaintiff's `abuse of confidence is established`)
+
+-- SCAFFOLD (not printed in the paper)
+IMPORT prelude
+DECLARE Subject IS ONE OF Plaintiff, Defendant
+DECLARE Step IS ONE OF `prove abuse of confidence`
+evidenceDeadline MEANS 30
+#TRACE `the plaintiff's proof` AT 0 WITH
+    PARTY Plaintiff DOES `prove abuse of confidence` AT 10
+#TRACE `the plaintiff's proof` AT 0 WITH
+    WAITUNTIL 31

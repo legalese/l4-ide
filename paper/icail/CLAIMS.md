@@ -1,0 +1,165 @@
+# Claims audit for `l4-icail.tex`
+
+This file is the audit trail for the revision of 8 December 2026.
+It lists each new or changed factual claim about L4, its tooling, its results or its history, the check that was run where the claim was written, and the outcome.
+Paths are relative to the repository root unless they start with `listings/`, which is relative to this directory.
+`l4` below is the installed development build described under "The build that was used".
+Outcomes are one of: `verified`; `planned, labelled so`; `could not verify, removed`; `could not verify, kept with a marker`.
+
+## The build that was used
+
+- The tree is `unstable` at `4cb60caa2e` (2026-12-07T03:09:49Z), the commit this branch was taken from.
+- The `l4` binary is a cabal install dated 2026-12-07 05:13 +0800; `l4 --version` prints `dev`, so the binary does not name its commit.
+- `git log --first-parent -- jl4-core jl4 jl4-lsp jl4-service jl4-query-plan` gives `a3ef4ff584` (2026-12-06T19:52:50Z) as the last change to a compiler path, which is before the binary's date; the only later commit, `4cb60caa2e`, merges a blog post.
+- So the binary is at least as new as every compiler source the paper describes, but it was not rebuilt from the worktree for this audit.
+- Solvers: `z3` 4.16.0 is installed; `cvc5` is not, so nothing here exercised the second solver.
+- No model checker (TLC, NuSMV, mCRL2) was run; what the paper says about them is quoted from the repository's own record.
+
+## How to re-run the checks
+
+- `paper/icail/listings/check.sh [path-to-l4]` runs every listing and probe through `l4 run`, compares exit code, assertion count, error count and the `Result:` blocks with `listings/expected/*.txt`, and checks that every `\lstinputlisting[lastline=N]` in the paper stops two lines above the file's `SCAFFOLD` marker.
+- Result on 2026-12-08: 19 files, all `ok`, exit 0.
+- The listings in the paper are printed with `\lstinputlisting` from those files, so the printed text is the checked text.
+- The appendix prints line ranges of `jl4-proleg/examples/lease.pl`, `jl4-proleg/examples/minor-duress.pl`, `jl4-proleg/src/L4/Proleg/Burden.hs` and `jl4-proleg/l4/burden.l4` directly; if those files change, the ranges must be re-read.
+
+## Listings and probes
+
+Each line is: file, what it is, command, result.
+
+- `listings/risk.l4`: types and `assess risk` (Section 4); `l4 run`; 3 of 3 assertions satisfied.
+- `listings/bna.l4`: Figure "British Nationality Act"; `l4 run`; 4 of 4 assertions satisfied, including two that fail under the other bracketing of `AND`/`OR`.
+- `listings/asyndeton.l4`: Figure "Asyndeton"; `l4 run`; 6 of 6 satisfied, including that the inert string changes no answer.
+- `listings/ditto.l4`: Figure "Ditto"; `l4 run`; 3 of 3 satisfied. The June figure (a `Deal WITH` record with carets) did not parse (`parse/unexpected-WITH`) and was replaced.
+- `listings/mixfix.l4`: Figure "Mixfix"; `l4 run`; 2 of 2 satisfied.
+- `listings/nonanswers.l4`: Figure "One rule, three kinds of outcome"; `l4 run`; results `500` with the note that `is a pensioner` took its default, `The model refuses to answer`, and `I could not continue evaluating, because I needed to know the value of income`; exit 1 because of the third.
+- `listings/unknowns.l4`: Table "Evaluation with unknown inputs"; `l4 run`; 7 of 7 assertions satisfied and 8 evaluations undetermined, each naming the inputs in the table.
+- `listings/sale.l4`: Figure "A two-party sale"; `l4 run`; `FULFILLED`, then the residual `PARTY Buyer MUST payment 100 WITHIN 7 ...`, then a breach by the buyer.
+- `listings/lease.l4`: Figure "A lease clause"; `l4 run`; `FULFILLED`, `FULFILLED`, `FULFILLED`, breach by the tenant, and a residual, in the order of the file's five traces.
+- `listings/modal.l4`: Table "Continuations by modality"; `l4 run`; results in `listings/expected/modal.txt` match every cell, the `DO` row, the act at the deadline instant, and the residual.
+- `listings/every.l4`, `listings/every-noroll.l4`: Section "Quantified obligations"; `l4 run`; `FULFILLED` and `BREACH` with a list; without a list `l4 check` prints `Check succeeded.` and `l4 run` stops with `EVERY has nothing to draw its cast from`.
+- `listings/time.l4`: Section "Time over rules"; `l4 run`; 2 of 2 satisfied (`EVAL UNDER RULES EFFECTIVE AT` gives 7 before 2024 and 9 after).
+- `listings/verify.l4`: Figure "Two defective rules"; `l4 verify` prints `[unsat] at body` for `is eligible` and `no propositional findings` for `is in the band`, exit 1; `l4 coverage --decision 'is in the band'` prints `T T proved impossible` and three witnessed buckets. The transcript in the figure is abridged from that output.
+- `listings/prove.l4`: Figure "An assertion over every value"; `l4 prove` prints `refuted ... counterexample: price = -1 ... the evaluator agrees` and `proved ... (the evaluator agreed at 15 sample points)`, exit 2, solver `Z3 version 4.16.0`.
+- `listings/sale-ledger.l4`: Figure "The sale with two record cells"; `l4 explore --always 'nothing is paid before delivery' --reachable 'the buyer has paid' --eventually 'the buyer has paid'` prints `5 states, 7 transitions`, `holds in every one of the 5 states explored`, `holds: reached after 2 events (state s3)`, `unknown (liveness: run the emitted model)`, exit 5. The property as first written (`NOT (elem TRUE paid) OR elem TRUE delivered` on one line) was refused with `check/not-reaches-connective`.
+- `l4 explore listings/sale-ledger.l4 ... --emit DIR` wrote `.aut`, `.tla`, `.cfg`, one `.cfg` per property, `.smv`, `.dot` and `.pnml`.
+- `l4 state-graph --dominators listings/sale.l4` prints delivery and payment under "Every path to FULFILLED passes through" and "nothing in particular" for BREACH.
+- `listings/proleg-modeb.l4`: Figure "Mode-B L4"; `l4 run`; 4 of 4 satisfied.
+- `listings/minor-duress.l4`: Figure "First-order PROLEG", L4 part; `l4 run`; 3 of 3 satisfied. The June figure contained `...` and undefined names and did not check; it was rewritten by hand.
+- `listings/proof-action.l4`: Appendix A.9; `l4 run`; `FULFILLED` twice, with `Ledger (Plaintiff): RECORD ...` after the first trace only.
+- `jl4-proleg/l4/burden.l4`: Figures "burden.l4" and "lease judgement"; `l4 run`; 4 of 4 assertions satisfied, 0 errors.
+
+## Claims in the June text that were wrong or overtaken, and what replaced them
+
+- "Constitutive rules as total functions" (subtitle, abstract, Section 4, conclusion). Check: `doc/concepts/type-system/exhaustiveness.md:168` ("reports incomplete matches as **warnings**"); `jl4-core/src/L4/EvaluateLazy/Exceptions.hs:457` (`maximumClosureApplications = 10_000_000`); a non-exhaustive `CONSIDER` checks with a warning and fails at run time only when the missing case is reached. Outcome: removed; the paper now says the core is not total and that totality is a certificate for particular rules (`jl4-core/src/L4/Safety.hs`).
+- "A Hindley-Milner-style type checker". Check: `doc/concepts/type-system/type-theory.md:13-14` says "Hindley-Milner-style" and "Bidirectional type checking"; polymorphism is declared with `IS A TYPE` (`type-theory.md:147`). Outcome: the paper says bidirectional with unification and declared type parameters; "no implicit generalisation" rests on a helper's probe, not re-run here, and is kept with that marker.
+- "The type checker is a sound ... oracle". Check: `specs/as-built/tc-soundness.md` records fixed defects and states no theorem; a search of the tree for "progress and preservation", "subject reduction" and "type soundness" finds no proof for L4. Outcome: "sound" removed; the paper says no soundness theorem exists.
+- "Every result carries a trace". Check: `jl4-service/README.md:442` (`?trace=full`). Outcome: changed to "can be returned with its trace".
+- "Each answer carrying a citation to the deciding rule". Check: `grep -rn -i citation jl4-service/src` finds only the word "elicitation". Outcome: removed; the paper says a response carries the defaults and, on request, the trace, not citations.
+- Table of CSL and CSP analogues, including `ROR` as CSP external choice and `WITHIN` as a Timed CSP clock guard. Check: Hvitved's thesis, Fig. 2.2 (grammar), Defs. 2.2.1, 2.2.6, 2.2.10, Ex. 2.3.10, read from the PDF at `https://di.ku.dk/english/research/phd/phd-theses/2011/hvitved12phd.pdf`; `jl4/README.md:1-30`. Outcome: the table was rebuilt against the thesis; the header TODO "re-verify Hvitved/CSL operator correspondence" is done and removed.
+- "We borrow from CSL its catalogue of obligations, permissions, and prohibitions". Check: thesis Ex. 2.3.10 ("Prohibitions are not built-in to CSL"); the grammar has one obligation clause. Outcome: corrected; permission, prohibition and explicit breach are stated as L4 departures.
+- "Timed CSP and timed automata underlie the regulative layer". Check: `specs/todo/BOUNDED-DEONTICS-SPEC.md:5` ("contract time is discrete"). Outcome: corrected to discrete time.
+- "A deontic-temporal double bind was discovered automatically in live regulation" by the toolchain. Check: `blog/posts/01-race-condition-in-a-law.md` says the model was built by hand in UPPAAL in 2022; the workshop paper is Mahajan, Strecker, Watt and Wong, "Compliance through Model Checking", WAICOM 2022. Outcome: corrected; the paper says the finding was made by hand with a general-purpose model checker, not with L4.
+- "The transition relation can be handed to NuSMV, SPIN, TLA+, UPPAAL". Check: `l4 explore --help` and the emitted files (above); no SPIN or UPPAAL emitter in `jl4-core/src/L4/Lts/Explore/Emit/`. Outcome: corrected to TLA+, NuSMV, mCRL2 (Aldebaran), PNML and DOT; SPIN and UPPAAL are stated as not built.
+- "Model checking follows from the relational reading". Check: `jl4-core/src/L4/Lts/Explore.hs` builds the graph by replaying the evaluator; `specs/proposals/LOGIC-PROGRAMMING-BACKENDS-SPEC.md:302` ("The regulative layer's relational image is the event calculus ... it is not v1"). Outcome: corrected.
+- "A query planner reorders relational goals". Check: `doc/reference/query-planning/README.md:1-3`. Outcome: corrected to what it is, an ordering of interview questions over a binary decision diagram.
+- "A static analyzer classifies financial contracts against the ACTUS and FIBO standards". Check: `ls jl4-actus-analyzer` fails; `jl4-core/libraries/actus*.l4` exist. Outcome: removed; the paper says a library encodes part of ACTUS and that nothing for FIBO is in the repository.
+- "The web editor at jl4.legalese.com". Check: `README.md:30` names `https://play.legalese.com/`. Outcome: corrected.
+- "Once a rule set ... has been proven consistent". Check: `l4 verify --help` ("Silence is not a consistency proof"). Outcome: removed.
+- "The LSP and the type checker reject non-exhaustive formalisations outright". Outcome: corrected to "reports missing cases".
+- Appendix: "validated by `jl4-cli`"; "the Mode-B emitter is in progress"; "the monad lives in the evaluator"; "L4's multi-axis `TemporalContext` already supplies exactly these stamps". Check: `jl4-proleg/jl4-proleg.cabal:45-49` exposes `Syntax`, `Print`, `Parser`, `Burden` and no translator; the command is `l4`. Outcome: corrected; the appendix says there is no translator and that the L4 was written by hand.
+- Appendix: PROLEG has "some 2,500 rules, validated against decades of bar examinations". Outcome: could not verify, removed.
+- Appendix: the answer-set column of the correspondence table. Check: no clingo or ASP emitter under `jl4-core/src` or `jl4/app`. Outcome: planned, labelled so.
+- The 2019 benefits experiment "surfaced miscalculations that the sparse hand-written suite had missed". Check: `blog/posts/01-race-condition-in-a-law.md` (thirteen test cases; the maintainers' fix predates ours by days). Outcome: reworded to say so.
+
+## New claims
+
+### Version and branches
+
+- The stable branch lacks the record, quantified obligations, `lts`, `explore`, `lint` and the exporters, and has `verify`, `prove`, `coverage`. Check: `git cat-file -e origin/main:<path>` for `jl4/app/L4/Cli/{Explore,Lts,Lint,Verify,Prove,Coverage}.hs`, `jl4-core/src/L4/{Relational/IR.hs,Blawx,Catala,Dmn,OpenFisca}`; `origin/main` at `692bb438fb` (2026-12-07). Outcome: verified for those paths; "the record" and "quantified obligations" on `main` rest on a helper's lexer comparison (`TKRecord`, `TKEvery` absent on `main`) and were not re-run.
+
+### Core
+
+- Numbers are exact rationals. Check: `jl4-core/src/L4/Evaluate/ValueLazy.hs:53` (`ValNumber Rational`). Outcome: verified.
+- Default budget of ten million steps; limits on time and memory. Check: `Exceptions.hs:457`; `l4 --help` (`--max-steps`, `--eval-timeout`, `--max-eval-memory-mb`). Outcome: verified.
+- Two definitions may share a name at different types. Check: `jl4/examples/ok/tdnr.l4` exists; a helper's probe. Outcome: verified by the corpus file, not re-run.
+- A line with `NOT` followed by a connective is refused with both bracketings printed. Check: the `check/not-reaches-connective` error met while writing `listings/sale-ledger.l4`. Outcome: verified.
+
+### Non-answers and defaults
+
+- Connectives follow left-to-right strong Kleene with residual terms. Check: `specs/todo/UNKNOWNS-BACKEND-CONTRACT.md:147`; `listings/unknowns.l4`. Outcome: verified.
+- Three steps built, four parked. Check: `specs/todo/UNKNOWN-EVALUATION-SPEC.md:3-5`. Outcome: verified.
+- A refusal cannot be caught; `FALSE AND r` is `FALSE`, `r AND FALSE` refuses. Check: `specs/as-built/refuse.md`; `listings/unknowns.l4`. Outcome: verified.
+- A JSON `null` on a `MAYBE` input is read as "there is none". Check: `UNKNOWNS-BACKEND-CONTRACT.md:254`. Outcome: verified as documented; the service was not run.
+- `UNLESS` is `AND NOT` and classical. Check: `jl4-core/src/L4/Parser.hs:2753`; `doc/concepts/legal-modeling/default-reasoning.md:120`. Outcome: verified.
+- `TYPICALLY` status. Check: `specs/todo/TYPICALLY-DEFAULTS-SPEC.md:3-7`; `listings/nonanswers.l4`. Outcome: verified.
+- `SUBJECT TO` and `NOTWITHSTANDING` are not keywords. Check: `grep -c -i 'subject\|notwithstanding' jl4-core/src/L4/Lexer.hs` gives 0; `specs/todo/SUBJECT-TO-NOTWITHSTANDING-SPEC.md:1`. Outcome: planned, labelled so.
+- Presumption and assertion is a proposal. Check: `specs/todo/presumption-assertion/CONTRACT.md:3` ("nothing in this document is built"). Outcome: planned, labelled so.
+
+### Regulative layer
+
+- The step rules, the strict deadline comparison and the defaults. Check: `jl4-core/src/L4/EvaluateLazy/Machine.hs:4142-4156, 4313-4327, 3250`; `listings/modal.l4`. Outcome: verified.
+- A numeric trace is sorted by time before it is processed. Check: `Machine.hs:9145`. Outcome: verified by the source line; the paper does not state it.
+- `ROR` runs its left operand over the whole trace, then the right. Check: `jl4-core/src/L4/EvaluateLazy/SiblingReads.hs:16`. Outcome: verified by the source comment; not probed.
+- No obligee. Check: `doc/concepts/legal-modeling/regulative-layer-whole.md:306`. Outcome: verified.
+- The record: `RECORD`, `COMMIT`, `RECALL`. Check: `listings/sale-ledger.l4` (official record), `listings/proof-action.l4` (party ledger). Outcome: verified.
+- A sibling read that stepping cannot order is refused. Check: `SiblingReads.hs:20-32`. Outcome: verified by the source comment; not probed.
+- The temporal context and the rule-effective date. Check: `jl4-core/src/L4/TypeCheck/Environment.hs:80, 144`; `listings/time.l4`. Outcome: verified. "Three axes are in use" rests on a helper's reading of `Machine.hs` and was not re-run.
+- Versioned provisions are designed, not built. Check: `doc/tutorials/multi-temporal-modeling/multi-temporal-rule-modeling.md:313`. Outcome: planned, labelled so.
+- No construct for powers. Check: a helper's `grep -rli hohfeld` over the code directories found only `jl4-proleg/docs/burden-of-proof.md`. Outcome: planned, labelled so.
+
+### Relational reading
+
+- The relational representation and its one emitter. Check: `jl4-core/src/L4/Relational/IR.hs:1-6`; `l4 export --help`. Outcome: verified.
+- The exporter negates inputs classically. Check: `jl4/examples/blawx/expected/alcohol.pl` ("epistemics (R5): an input that is neither asserted, denied, nor abducible yields NO MODEL (loud), never a silent false"). Outcome: verified.
+- An export of a contract rule is refused. Check: a helper's probe of `l4 export blawx --scasp` on a `DEONTIC` rule. Outcome: kept; not re-run here.
+
+### Verification
+
+- What `verify`, `coverage`, `prove`, `explore`, `lts`, `state-graph` and `lint` do and say of themselves. Check: each command's `--help`; `doc/reference/regulative/explore.md:18, 210, 658, 709, 737, 739`; `doc/concepts/reviewing/proving-assertions.md:103, 258`; the listings above. Outcome: verified.
+- On one corpus `verify` found nothing and 66 of 109 decisions were outside the analysis. Check: `doc/concepts/reviewing/reviewing-encoded-law.md:123` (measured 2026-09-29). Outcome: verified as documented.
+- The harness of 26 October 2026: 287 checks, mCRL2, TLC, NuSMV, not in CI. Check: `jl4/examples/explore/harness/README.md:48, 144`. Outcome: verified as documented; not re-run.
+- z3 is required in CI; cvc5 is not installed there. Check: `.github/workflows/pr-checks.yml:1294`; `jl4/tests-cli/CliTest/Prove.hs:237-251` (per a helper). Outcome: verified for z3; the cvc5 lines were not re-read.
+- No emitters for SPIN, UPPAAL, Alloy or Maude, and no proof-assistant export, in the repository. Check: a helper's greps over `jl4*`, `etc`, `.github`. Outcome: verified by those greps; not re-run.
+
+### Implementation and exports
+
+- A contract rule cannot be published as a service function; a contract runs as an instance. Check: `jl4-service/README.md:471, 225-226`. Outcome: verified.
+- The compiled backend does not cover contracts or rules that may refuse. Check: `jl4-mlir/README.md:157`; `specs/as-built/refuse.md:74`. Outcome: verified.
+- Eight export formats, one import. Check: `l4 export --help`, `l4 import --help`. Outcome: verified.
+- "Would rather refuse than lie"; fidelity reports. Check: `doc/exports/README.md:54, 76`. Outcome: verified.
+- 441 of 764 DMN files and all 49 BPMN files carried a blocking note on 2026-11-26. Check: `doc/exports/README.md:74`. Outcome: verified as documented.
+- 15 Catala examples, 529 tests, Catala 1.3.0, 2026-12-02. Check: `jl4/examples/catala/README.md:12`. Outcome: verified as documented.
+- DMN on one engine answers from the catch-all row when an input is missing. Check: `doc/exports/dmn-bpmn.md:444`. Outcome: verified as documented.
+- CI jobs for DMN engines, BPMN and Catala. Check: `.github/workflows/pr-checks.yml:320, 722, 1441`. Outcome: verified.
+- OpenFisca round trip is opt-in. Check: `jl4/tests-cli/CliTest/OpenFisca.hs:214`. Outcome: verified.
+- The service's clock counts seconds and the unit of contract time is undecided. Check: `jl4-service/README.md:243`. Outcome: verified.
+
+### Ingestion and applications
+
+- The replication of Kant et al.: 350 of 350 mechanical items; 0.967 and 0.945; 5 of 20 to 14 of 20. Check: `paper/kant-replication/README.md:133-153, 171-175, 340-344`. Outcome: verified as documented. The same file's parenthesis "49 of the 50 trials' misses" does not reconcile with its table and is not used.
+- One agent against a pipeline; the encoding with the most assertions departed from the source. Check: `skills/encoding-a-subject/SKILL.md:19-21, 129`. Outcome: verified as documented; the dollar figures in that file have no source in the tree and are not used.
+- Some 230 templates of which twelve were dead. Check: `skills/writing-l4-rules/references/gotchas.md:508`. Outcome: verified as documented.
+- The public corpus on 5 December 2026: 1,378 encodings, 10,888 `.l4` files, sixteen jurisdictions, 1,376 `draft` and 2 `experimental`, no signed review. Check: a shallow clone of `legalese/commons` at `c04ba022`; `find subjects -name encoding.json | wc -l`; `find subjects -name '*.l4' | wc -l`; `grep -h -o '"status"[^,]*'` over the `encoding.json` files; `find subjects -name HG1.payload.sig | wc -l` gives 0. Outcome: verified. "Sixteen" counts `au br ca ch de eu ie il je jp kr nz sg uk us vn`.
+- The Housing Act questionnaire. Check: `ts-apps/housing-wizard/README.md:1-8`. Outcome: verified as documented.
+- The Jersey Charities case study: 43 Articles, twelve files, 754 assertions, about twenty questions, two that might merit amendment. Check: `paper/case-studies/charities-jersey-2014/README.md:9-22, 816-822`. Outcome: verified as documented; the assertions were not re-run.
+- Three of four draft test scenarios fail against the Israeli fee regulations as made. Check: `subjects/il/hvac-work-licensing-2025/README.md` in `legalese/commons`. Outcome: verified as documented; the Hebrew article the README cites was not read.
+- The deadline comparison: 12 of 365 days, 10 after the weekend rule, 71 assertions, `verify` silent. Check: `paper/closing-the-loop/README.md:43, 48`; `l4 run jl4/examples/ok/closing-the-loop/fristberechnung.l4` (71 of 71 satisfied); `l4 verify` on the same file ("15 decision(s) analysed, 72 skipped, 0 finding(s)"). Outcome: verified.
+- The labelling census: twelve scenarios, three laws, agreement in two. Check: `subjects/comparative/ai-content-labelling/encodings/legalese/CENSUS.md` in `legalese/commons`. Outcome: verified.
+- The loan-covenant analysis is design only. Check: `specs/todo/DEONTIC-LOAN-COVENANT-MODEL.md:3` ("DESIGN / ANALYSIS only. No source or test changes."). Outcome: planned, labelled so.
+
+## Bibliography
+
+- 44 entries were added on 2026-12-08, each confirmed against a DOI, publisher, library or project record before it entered `l4-icail.bib`.
+- `hvitved2011thesis`: the year was corrected from 2011 to 2012 (the preface is dated March 2012); the key was kept.
+- `schwartz2025`: the article exists (Mishpat, Hevra ve-Tarbut 8, 2025, in Hebrew); its Figure 4 was not read, and the paper attributes the description of it to the encoding's notes.
+- `mahajan2022waicom`: title, authors and venue confirmed from the institutional repository record; the full text was not read here.
+- `kant2025` and `heydari2026` are arXiv preprints with no venue.
+- `doesburg2016flint`: the paper is the CALCULEMUS paper; the string "FLINT" was not seen in its listing.
+- Details not confirmed and left out of the entries: the article number of `dunfield2021bidirectional`; last pages of `mccarty1977taxman` and `lawsky2017logic` (kept as supplied, unconfirmed); the editors of `nute1994defeasible`.
+
+## Kept with a marker, or carried over unverified
+
+- The pilots of the "Experience" section are carried over from the June text in general terms, with the disclosure TODO left in place.
+- "Non-technical stakeholders were able to read and sign off" is reported as an observation, not a measurement.
+- The name and citation of the "Legal Data Hunter" project keep their TODO.
+- Statements about neighbouring systems in the table of neighbours describe those systems from their own papers and were not checked against their current releases.

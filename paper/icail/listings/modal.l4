@@ -1,0 +1,24 @@
+-- Probe behind the table of continuations by modality in the paper.
+-- Every rule has WITHIN 5 and no HENCE or LEST, so the defaults show.
+DECLARE Party IS ONE OF P, Q
+DECLARE Act IS ONE OF a, b
+
+must  MEANS PARTY P MUST  a WITHIN 5
+may   MEANS PARTY P MAY   a WITHIN 5
+shant MEANS PARTY P SHANT a WITHIN 5
+do    MEANS PARTY P DO    a WITHIN 5
+
+-- act in time (the deadline instant itself is in time)
+#TRACE must  AT 0 WITH PARTY P DOES a AT 5
+#TRACE may   AT 0 WITH PARTY P DOES a AT 3
+#TRACE shant AT 0 WITH PARTY P DOES a AT 3
+#TRACE do    AT 0 WITH PARTY P DOES a AT 3
+-- deadline passes
+#TRACE must  AT 0 WITH WAITUNTIL 6
+#TRACE may   AT 0 WITH WAITUNTIL 6
+#TRACE shant AT 0 WITH WAITUNTIL 6
+#TRACE do    AT 0 WITH WAITUNTIL 6
+-- an act after the deadline is a lapse, not an act
+#TRACE must  AT 0 WITH PARTY P DOES a AT 6
+-- the events run out: the residual stands
+#TRACE must  AT 0 WITH PARTY Q DOES b AT 3

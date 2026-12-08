@@ -1,0 +1,28 @@
+GIVEN `the form was filed on time` IS A BOOLEAN
+      `the fee was paid`           IS A BOOLEAN
+      `the applicant is eligible`  IS A BOOLEAN
+GIVETH A BOOLEAN
+`the grant is allowed` MEANS
+        "the grant is allowed where all of the following hold---"
+    ... `the form was filed on time`
+    ... `the fee was paid`
+    AND `the applicant is eligible`
+
+GIVEN `a citizen`                      IS A BOOLEAN
+      `a permanent resident`           IS A BOOLEAN
+      `the holder of a valid pass`     IS A BOOLEAN
+GIVETH A BOOLEAN
+`the applicant is eligible` MEANS
+       "the applicant is eligible if any of---"
+    .. `a citizen`
+    .. `a permanent resident`
+    OR `the holder of a valid pass`
+
+-- SCAFFOLD (not printed in the paper)
+-- The inert chapeau is TRUE under AND and FALSE under OR: it never changes the answer.
+#ASSERT `the grant is allowed` TRUE TRUE TRUE
+#ASSERT NOT `the grant is allowed` TRUE FALSE TRUE
+#ASSERT NOT `the grant is allowed` TRUE TRUE FALSE
+#ASSERT NOT `the applicant is eligible` FALSE FALSE FALSE
+#ASSERT `the applicant is eligible` FALSE TRUE FALSE
+#ASSERT `the applicant is eligible` FALSE FALSE TRUE
