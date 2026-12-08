@@ -585,7 +585,11 @@ export class ChatService {
               name: call.name,
               argsJson: call.argsJson,
             },
-            { conversationId: serverConversationId ?? turnId, turnId }
+            {
+              conversationId: serverConversationId ?? turnId,
+              turnId,
+              signal: abortController.signal,
+            }
           )
           const content = result.ok
             ? result.output

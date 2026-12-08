@@ -217,6 +217,47 @@ export const BUILTIN_TOOLS: AiTool[] = [
   {
     type: 'function',
     function: {
+      name: 'l4__analyse',
+      description:
+        'Look for weaknesses in the rules a file formalizes. `verify`: conditions of a BOOLEAN decision that can never hold together, alternatives that can never apply, conditions that add nothing; propositional, so silence proves nothing. `coverage`: every combination of the conditions a decision branches on, with an input that reaches it or a proof that none can. `prove`: proves each #ASSERT that reads an ASSUME for every value, or refutes it with a counterexample. The file must type-check. A finding is about the rules as written: check it against the source text first. If the encoding is faithful, the finding is a weakness of the text: report it, and do not change the rule to make it go away. Can take up to 2 minutes.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          path: { type: 'string', description: 'Workspace path.' },
+          analysis: {
+            type: 'string',
+            enum: ['verify', 'coverage', 'prove'],
+          },
+          decisions: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              'verify, coverage: only these decisions, by name. Default: all.',
+          },
+          all: {
+            type: 'boolean',
+            description:
+              'coverage: list every witness and every impossible combination.',
+          },
+          maxNodes: {
+            type: 'number',
+            description:
+              'verify: skip a decision whose normal form has more nodes (default 4096).',
+          },
+          timeout: {
+            type: 'number',
+            description:
+              'coverage, prove: seconds for each solver call and evaluation (default 10).',
+          },
+        },
+        required: ['path', 'analysis'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'meta__ask_user',
       description:
         'Ask the user a clarifying question and wait for their reply. Use sparingly — only when the task is genuinely ambiguous and you cannot proceed without a decision.',

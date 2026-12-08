@@ -139,6 +139,15 @@
         target: path,
         click: 'open',
       }
+    if (name === 'l4__analyse') {
+      const analysis = typeof a.analysis === 'string' ? a.analysis : null
+      return {
+        running: 'Analysing…',
+        settled: 'Analysed',
+        target: path && analysis ? `${path} · ${analysis}` : path,
+        click: 'open',
+      }
+    }
     if (name === 'meta__ask_user')
       return {
         running: 'Asking…',

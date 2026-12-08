@@ -313,6 +313,24 @@ describe('child processes', () => {
     })
   })
 
+  test('childEnv keeps Z3_EXE and CVC5_EXE, which name the solvers', () => {
+    assert.deepEqual(
+      childEnv({
+        ...parent,
+        Z3_EXE: '/opt/z3/bin/z3',
+        CVC5_EXE: '/opt/cvc5/bin/cvc5',
+      }),
+      {
+        LANG: 'C.UTF-8',
+        PATH: '/usr/bin',
+        HOME: '/home/agent',
+        TMPDIR: '/tmp/agent',
+        Z3_EXE: '/opt/z3/bin/z3',
+        CVC5_EXE: '/opt/cvc5/bin/cvc5',
+      }
+    )
+  })
+
   test('the language server gets exactly that environment', async () => {
     const { dir, cleanup } = await tempDir()
     try {

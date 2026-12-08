@@ -44,7 +44,9 @@ export function defaultPlugins(env: NodeJS.ProcessEnv): RunnerPlugin[] {
 /** The child's whole environment: nothing from the harness's own. */
 export function childEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { LANG: 'C.UTF-8' }
-  for (const k of ['PATH', 'HOME', 'TMPDIR']) {
+  // Z3_EXE and CVC5_EXE name the solvers l4/prove and l4/coverage use, when
+  // they are not the z3 and cvc5 on PATH.
+  for (const k of ['PATH', 'HOME', 'TMPDIR', 'Z3_EXE', 'CVC5_EXE']) {
     const v = env[k]
     if (v) out[k] = v
   }
