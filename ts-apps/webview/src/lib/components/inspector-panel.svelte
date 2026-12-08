@@ -43,8 +43,8 @@
     body: string
     collapsed: boolean
     stale: boolean
-    /** l4 prove's verdict, for an #ASSERT that reads an ASSUME. Shown in
-     *  place of the evaluator's result, which cannot decide it. */
+    /** l4 prove's verdict, for an #ASSERT that reads an ASSUME. Shown
+     *  below the evaluator's result, which cannot decide it. */
     proof: { verdict: string; text: string } | null
     proving: boolean
     /** Counts the checks of the file that updated this section, so that a
@@ -428,11 +428,6 @@
     sections = sections.map((s) => (s.renderKey === renderKey ? change(s) : s))
   }
 
-  /** What a section shows: l4 prove's verdict where it has one. */
-  function shownText(s: ResultSection): string {
-    return s.proof?.text ?? s.prettyText
-  }
-
   function shownSuccess(s: ResultSection): boolean | null {
     if (s.stale || !s.proof) return s.success
     return verdictSuccess(s.proof.verdict)
@@ -450,7 +445,7 @@
     return ''
   }
 
-  type ColorizedEntry = { header: string; body: string }
+  type ColorizedEntry = { header: string; body: string; proof: string | null }
   /**
    * Re-lay-out an L4 value string for the inspector. The string comes
    * from the LSP already in named-field (`Type WITH name IS …`) form;
@@ -577,9 +572,8 @@
         s.directiveId,
         {
           header: colorize(firstLineOf(s.body)),
-          body: s.proof
-            ? colorize(s.proof.text)
-            : colorize(formatResultValue(s.prettyText)),
+          body: colorize(formatResultValue(s.prettyText)),
+          proof: s.proof ? colorize(s.proof.text) : null,
         },
       ])
     )
@@ -686,7 +680,12 @@
               {#if !section.collapsed}
                 <div class="section-body">
                   <pre class="result-code">{@html colorized[section.directiveId]
-                      ?.body ?? escapeHtml(shownText(section))}</pre>
+                      ?.body ?? escapeHtml(section.prettyText)}</pre>
+                  {#if section.proof}
+                    <pre class="result-code proof">{@html colorized[
+                        section.directiveId
+                      ]?.proof ?? escapeHtml(section.proof.text)}</pre>
+                  {/if}
                 </div>
               {/if}
             </div>
@@ -914,6 +913,14 @@
     overflow-y: auto;
     padding: 8px 12px;
     background: var(--vscode-editor-background);
+  }
+
+  /* l4 prove's verdict, below what the evaluator said. */
+  .result-code.proof {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid
+      var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.35));
   }
 
   .result-code {
