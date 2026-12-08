@@ -93,7 +93,7 @@ l4 prove  refund-example.l4
   proved    12:1  #ASSERT `the price paid` AT LEAST 0 IMPLIES `refund for` `the price paid` AT MOST `the price...
 
   2 #ASSERTs: 1 proved, 1 refuted
-  solver: Z3 version 4.16.0
+  solver: Z3 version 4.15.4
 ```
 
 The first assertion is refuted, at `` `the price paid` = -1 ``: a negative price gets a refund larger than itself.

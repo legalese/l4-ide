@@ -297,13 +297,22 @@ async function installWindows(
   outputChannel.appendLine(`[install-cli] Copied exe to ${target}`)
 
   // The z3 the extension ships beside l4.exe goes with it: `l4 prove` and
-  // `l4 coverage` look for z3 in the folder that holds l4 before PATH.
-  for (const name of ['z3.exe', 'libz3.dll', 'z3-LICENSE.txt']) {
-    const from = path.join(path.dirname(src), name)
-    if (fs.existsSync(from)) {
-      fs.copyFileSync(from, path.join(installDir, name))
-      outputChannel.appendLine(`[install-cli] Copied ${name} to ${installDir}`)
-    }
+  // `l4 coverage` look for z3 in the folder that holds l4 before PATH. So do
+  // the DLLs beside it (etc/z3.pin): the Visual C++ runtime z3.exe needs.
+  const shipped = fs
+    .readdirSync(path.dirname(src))
+    .filter(
+      (name) =>
+        name === 'z3.exe' ||
+        name === 'z3-LICENSE.txt' ||
+        name.toLowerCase().endsWith('.dll')
+    )
+  for (const name of shipped) {
+    fs.copyFileSync(
+      path.join(path.dirname(src), name),
+      path.join(installDir, name)
+    )
+    outputChannel.appendLine(`[install-cli] Copied ${name} to ${installDir}`)
   }
 
   // Add the install directory to user PATH if it's not already there.

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # fetch-z3.sh TARGET DIR — put the pinned z3 (etc/z3.pin) for one target into
-# a directory: the z3 executable, the z3 library beside it only if the
+# a directory: the z3 executable, the files the pin names for it (the Visual
+# C++ runtime's DLLs on Windows), the z3 library beside it only if the
 # executable needs it to start, and z3's licence as z3-LICENSE.txt.
 #
-# The download is checked against the pinned SHA-256 before it is unpacked,
-# and the z3 it leaves must say the pinned version. Run it on the target
-# itself, so that the check can run z3.
+# Each download is checked against its pinned SHA-256 before it is used, and
+# the z3 it leaves must say the pinned version. Run it on the target itself,
+# so that the check can run z3.
 #
 # Usage: etc/fetch-z3.sh darwin-arm64|win32-x64|linux-x64|linux-arm64 DIR
 set -euo pipefail
@@ -14,42 +15,57 @@ here=$(cd "$(dirname "$0")" && pwd)
 target=${1:?usage: fetch-z3.sh TARGET DIR}
 dest=${2:?usage: fetch-z3.sh TARGET DIR}
 
-version=$(awk '$1 == "version" { print $2 }' "$here/z3.pin")
-zip=$(awk -v t="$target" '$1 == t { print $2 }' "$here/z3.pin")
-sha=$(awk -v t="$target" '$1 == t { print $3 }' "$here/z3.pin")
-[ -n "$zip" ] || { echo "fetch-z3: no z3 is pinned for $target" >&2; exit 1; }
+pinned() { awk -v k="$1" -v f="$2" '$1 == k { print $f }' "$here/z3.pin"; }
+version=$(pinned version 2)
+url=$(pinned "$target" 2)
+sha=$(pinned "$target" 3)
+path=$(pinned "$target" 4)
+[ -n "$url" ] && [ -n "$sha" ] && [ -n "$path" ] || { echo "fetch-z3: no z3 is pinned for $target" >&2; exit 1; }
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-curl -fsSL --retry 3 -o "$work/$zip" "https://github.com/Z3Prover/z3/releases/download/z3-$version/$zip"
-if command -v sha256sum >/dev/null; then
-  got=$(sha256sum "$work/$zip" | awk '{ print $1 }')
-else
-  got=$(shasum -a 256 "$work/$zip" | awk '{ print $1 }')
-fi
-[ "$got" = "$sha" ] || { echo "fetch-z3: $zip has SHA-256 $got, not the pinned $sha" >&2; exit 1; }
+
+# fetch URL SHA FILE: download URL to FILE, and fail unless it has SHA-256 SHA.
+fetch() {
+  curl -fsSL --retry 3 -o "$3" "$1"
+  local got
+  if command -v sha256sum >/dev/null; then
+    got=$(sha256sum "$3" | awk '{ print $1 }')
+  else
+    got=$(shasum -a 256 "$3" | awk '{ print $1 }')
+  fi
+  [ "$got" = "$2" ] || { echo "fetch-z3: $1 has SHA-256 $got, not the pinned $2" >&2; exit 1; }
+}
+
+# A release zip or a Python wheel: both are zip archives.
+fetch "$url" "$sha" "$work/archive.zip"
 if command -v unzip >/dev/null; then
-  unzip -q "$work/$zip" -d "$work/unpacked"
+  unzip -q "$work/archive.zip" -d "$work/unpacked"
 else
-  7z x -y -o"$work/unpacked" "$work/$zip" >/dev/null
+  7z x -y -o"$work/unpacked" "$work/archive.zip" >/dev/null
 fi
-root="$work/unpacked/${zip%.zip}"
 
 case "$target" in
-  win32-*) exe=z3.exe; lib=libz3.dll ;;
-  darwin-*) exe=z3; lib=libz3.dylib ;;
-  *) exe=z3; lib=libz3.so ;;
+  win32-*) lib=libz3.dll ;;
+  darwin-*) lib=libz3.dylib ;;
+  *) lib=libz3.so ;;
 esac
+exe=$(basename "$path")
 mkdir -p "$dest"
-cp "$root/bin/$exe" "$dest/$exe"
+cp "$work/unpacked/$path" "$dest/$exe"
 chmod +x "$dest/$exe"
-cp "$root/LICENSE.txt" "$dest/z3-LICENSE.txt"
+# the files the pin names after the path, which z3 needs beside it
+for f in $(awk -v t="$target" '$1 == t { for (i = 5; i <= NF; i++) print $i }' "$here/z3.pin"); do
+  cp "$work/unpacked/$(dirname "$path")/$f" "$dest/$f"
+done
+fetch "$(pinned licence 2)" "$(pinned licence 3)" "$dest/z3-LICENSE.txt"
 
 says_pinned() { "$dest/$exe" --version 2>/dev/null | grep -qF "Z3 version $version"; }
 if ! says_pinned; then
   # an executable linked against the library: ship the two together
-  cp "$root/bin/$lib" "$dest/$lib"
-  says_pinned || { echo "fetch-z3: $dest/$exe does not start as z3 $version" >&2; exit 1; }
+  beside="$work/unpacked/$(dirname "$path")/$lib"
+  [ -e "$beside" ] && cp "$beside" "$dest/$lib" && says_pinned ||
+    { echo "fetch-z3: $dest/$exe does not start as z3 $version" >&2; exit 1; }
 fi
 echo "fetch-z3: z3 $version for $target in $dest:"
 ls -l "$dest"
