@@ -254,51 +254,76 @@ hasAssertionAt :: Rules.TypeCheckResult -> SrcPos -> Bool
 hasAssertionAt tc pos = any (\(mr, _) -> maybe False (inRange pos) mr) (assertsOf tc)
 
 -- | The verdict on the @#ASSERT@ whose source holds this position, decided as
--- 'proveModule' decides it, as markdown for a hover, with that assertion's
--- range. 'Nothing' when no @#ASSERT@ is there, or when the evaluator decides
--- it: it reads no ASSUME, and the evaluator's own result is shown for it. Only
--- that assertion is lowered and sent to a solver.
+-- 'proveModule' decides it, as a hover shows it ('hoverText'), with that
+-- assertion's range. 'Nothing' when no @#ASSERT@ is there, or when the
+-- evaluator decides it: it reads no ASSUME, and the evaluator's own result is
+-- shown for it. Only that assertion is lowered and sent to a solver.
 proveAt :: ProveConfig -> ProveInputs -> SrcPos -> IO (Maybe (SrcRange, Text))
 proveAt cfg inp pos =
   case [ (r, e, c) | (Just r, e, c) <- lowerAssertions inp, inRange pos r, not (byEvaluator c) ] of
     [] -> pure Nothing
-    (r, e, c) : _ -> (\t -> Just (r, t)) <$> case c of
-      Left v -> pure (hoverVerdict cfg v Nothing)
+    (r, e, c) : _ -> (\(v, asked) -> Just (r, hoverText cfg v asked)) <$> case c of
+      Left v -> pure (v, Nothing)
       Right ob -> resolveChain cfg.surface cfg.solvers >>= \case
-        Left why -> pure ("**l4 prove:** no solver was asked: " <> why)
+        Left why -> pure (Unknown ("no solver was asked: " <> why), Nothing)
         Right chain -> do
           (v, asked) <- solve cfg inp.evalConfig inp.checked inp.importEnv chain (Just r) e ob
-          pure (hoverVerdict cfg v (Just asked))
+          pure (v, Just asked)
  where
   byEvaluator = \case
     Left (Evaluated _ _) -> True
     _ -> False
 
--- | A verdict in a few markdown paragraphs: the word the report gives it, what
--- it rests on, and which solver gave it when the first gave no answer.
-hoverVerdict :: ProveConfig -> Verdict -> Maybe Asked -> Text
-hoverVerdict cfg v masked =
-  Text.intercalate "\n\n" $
-    ("**l4 prove: " <> verdictWord v <> ".** " <> lead)
-      : rest <> maybe [] (attributionLines v) masked
+-- | A verdict as a hover shows it: 'proofNote' in a code block of plain text.
+-- VS Code shows the evaluator's result on an @#ASSERT@ above it, as a
+-- problem, with an icon and in the editor's font; markdown has the editor's
+-- font only in a code block, so the verdict, its icon in front, is one.
+hoverText :: ProveConfig -> Verdict -> Maybe Asked -> Text
+hoverText cfg v masked = plainBlock (proofNote "A hover" cfg v masked)
+
+-- | A verdict in a few paragraphs of plain text, the first written as the
+-- evaluator writes its own result ("assertion satisfied"), after an icon:
+-- what the assertion is, then what that rests on, and which solver gave it
+-- when the first gave no answer. @asker@ names what gave each solver its
+-- time, for an unknown that is a solver's.
+proofNote :: Text -> ProveConfig -> Verdict -> Maybe Asked -> Text
+proofNote asker cfg v masked =
+  Text.intercalate "\n\n" $ filter (not . Text.null) $
+    headline : lead : map sentence (rest <> maybe [] (attributionLines v) masked)
  where
+  headline = case v of
+    Proved {} -> "\x2705 assertion is proved"
+    Refuted _ _ -> "\x274C assertion is refuted"
+    Unknown _ -> "\x2754 assertion is undecided"
+    Defect _ -> "\x26A0\xFE0F assertion is undecided"
+    Evaluated o _ -> case o of
+      OHolds -> "\x2705 assertion satisfied"
+      OFails -> "\x274C assertion failed"
+      OError -> "\x26A0\xFE0F assertion could not be evaluated"
+      ORefused -> "\x2754 assertion refused"
   (lead, rest) = case v of
     Proved n skipped stopped ->
       ( "No value of what it reads makes it FALSE or makes it RAISE; the evaluator agreed at "
           <> countWord n "point" <> "."
       , proofCheckNotes skipped stopped )
-    Refuted cex said -> ("Counterexample: " <> codeSpan (showBinding cex), [sentence said])
-    Unknown why -> (why, ["A hover gives each solver " <> tshow cfg.timeout <> " s."])
+    Refuted cex said -> ("Counterexample: " <> showBinding cex, [said])
+    Unknown why ->
+      ( sentence why
+      , [ asker <> " gives each solver " <> tshow cfg.timeout <> " s." | isJust masked ] )
     Defect why -> ("A bug in l4 prove, please report it: " <> why, [])
-    Evaluated _ what -> (what, [])
+    Evaluated _ what -> (sentence what, [])
   countWord n w = tshow n <> " " <> w <> (if n == 1 then "" else "s")
-  -- L4's quoted names hold backticks, which end a one-backtick code span
-  codeSpan t
-    | Text.isInfixOf "`" t = "`` " <> t <> " ``"
-    | otherwise = "`" <> t <> "`"
   sentence t = case Text.uncons t of
     Just (c, more) -> Text.cons (toUpper c) more
     Nothing -> t
+
+-- | Text in a fenced code block of plain text, whose fence is longer than any
+-- run of backticks in it: L4's quoted names hold backticks.
+plainBlock :: Text -> Text
+plainBlock t = fence <> "text\n" <> t <> "\n" <> fence
+ where
+  fence = Text.replicate (max 3 (longest + 1)) "`"
+  longest = maximum (0 : [ Text.length g | g <- Text.group t, "`" `Text.isPrefixOf` g ])
 
 ----------------------------------------------------------------------------
 -- Results

@@ -168,7 +168,7 @@ spec = describe "the analysis requests" do
         open server "rules" 1 hoverRules
         hover server 2 2 10
         answer <- nextAnswer server 30
-        (hoverShows . snd =<< answer) `shouldSatisfy` maybe False ("**l4 prove: proved.**" `Text.isPrefixOf`)
+        (hoverShows . snd =<< answer) `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved\n\nNo value" `Text.isPrefixOf`)
         wasAsked server `shouldReturn` True
 
     it "asks no solver about anything but such an #ASSERT, and adds nothing there" do
@@ -180,7 +180,7 @@ spec = describe "the analysis requests" do
         hover server 3 4 10
         answers <- traverse (const (nextAnswer server 30)) [2, 3 :: Int]
         length [ () | Just _ <- answers ] `shouldBe` 2
-        [ t | Just (_, a) <- answers, Just t <- [hoverShows a], "l4 prove" `Text.isInfixOf` t ] `shouldBe` []
+        [ t | Just (_, a) <- answers, Just t <- [hoverShows a], "assertion is" `Text.isInfixOf` t ] `shouldBe` []
         wasAsked server `shouldReturn` False
 
     it "is answered as cancelled when the pointer moves away, and stops its solver" do
