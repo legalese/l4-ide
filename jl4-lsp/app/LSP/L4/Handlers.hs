@@ -68,6 +68,12 @@ import LSP.L4.Actions
 import LSP.L4.EmbeddedLibrary
 import qualified LSP.L4.BlockingErrors as BlockingErrors
 import qualified LSP.L4.Inspector as Inspector
+import qualified LSP.L4.Analysis.Coverage as Coverage
+import qualified LSP.L4.Analysis.Protocol as Analysis
+import qualified LSP.L4.Analysis.Prove as Prove
+import LSP.L4.Analysis.Report (plainStyle)
+import qualified LSP.L4.Analysis.Solver as Solver
+import qualified LSP.L4.Analysis.Verify as Verify
 import L4.EvaluateLazy (EvalConfig)
 import qualified L4.EvaluateLazy as EL
 import qualified L4.Export as Export
@@ -1064,7 +1070,107 @@ handlers evalConfig recorder =
                     (planModule, planDeps) = Nlg.prepareModules Nothing tcResult.module' deps
                     plan = ExportDoc.buildPlan ExportDoc.defaultExportConfig planModule planDeps
                 pure $ Right $ Aeson.toJSON plan
+      -- The analyses of `l4 verify`, `l4 coverage` and `l4 prove`, on the file
+      -- as this server has it. Each is called on purpose, never on an edit:
+      -- what it finds is a question about the rules, often about the text they
+      -- formalize, for the reader to weigh (see "LSP.L4.Analysis.Protocol").
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.VerifyMethodName)) $ \ide params ->
+        analysisRequest Analysis.verifyConfigFrom params \(p :: Analysis.VerifyParams) cfg -> do
+          let nuri = toNormalizedUri p.textDocument._uri
+          (mTc, mToks) <- runAction "l4/verify" ide $
+            (,) <$> use SuccessfulTypeCheck nuri <*> use GetLexTokens nuri
+          pure case mTc of
+            Just tc | tc.success && tc.importsOk -> case Verify.unknownDecisions cfg tc of
+              [] ->
+                let r = Verify.verifyModule cfg (snd <$> mToks) tc
+                    file = uriLabel nuri
+                 in Right (Analysis.AnalysisResult (Verify.verifyJson file r) (Verify.verifyText plainStyle file r))
+              unknown -> Left (BadParams (noDecisionNamed unknown))
+            _ -> Left (NotChecked "verified")
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.CoverageMethodName)) $ \ide params ->
+        analysisRequest Analysis.coverageConfigFrom params \(p :: Analysis.CoverageParams) cfg -> do
+          let nuri = toNormalizedUri p.textDocument._uri
+          ((mTc, importEnv), mToks) <- runAction "l4/coverage" ide $
+            (,) <$> Coverage.loadCoverageInputs nuri <*> use GetLexTokens nuri
+          case mTc of
+            Just tc | tc.success && tc.importsOk -> case Coverage.unknownCoverDecisions cfg tc of
+              [] -> Solver.lookForZ3 >>= \case
+                Left why -> pure (Left (Failed why))
+                Right msolver -> do
+                  r <- Coverage.coverModule cfg Coverage.CoverageInputs
+                    { evalConfig = evalConfig { EL.safeMode = True }
+                    , checked = tc
+                    , importEnv = importEnv
+                    , solver = msolver
+                    , source = snd <$> mToks
+                    }
+                  let file = uriLabel nuri
+                  pure (Right (Analysis.AnalysisResult (Coverage.coverageJson file r) (Coverage.coverageText plainStyle file r)))
+              unknown -> pure (Left (BadParams (noDecisionNamed unknown)))
+            _ -> pure (Left (NotChecked "covered"))
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ProveMethodName)) $ \ide params ->
+        analysisRequest Analysis.proveConfigFrom params \(p :: Analysis.ProveParams) cfg -> do
+          let nuri = toNormalizedUri p.textDocument._uri
+          ((mTc, mEvals, importEnv), mToks) <- runAction "l4/prove" ide $
+            (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
+          case (mTc, mEvals) of
+            (Just tc, Just evals) | tc.success && tc.importsOk -> do
+              r <- Prove.proveModule cfg Prove.ProveInputs
+                { evalConfig = evalConfig { EL.safeMode = True }
+                , checked = tc
+                , evaluations = evals
+                , importEnv = importEnv
+                , source = snd <$> mToks
+                }
+              let file = uriLabel nuri
+              pure case r of
+                Left why -> Left (Failed why)
+                Right rep -> Right (Analysis.AnalysisResult (Prove.proveJson file rep) (Prove.proveText plainStyle file rep))
+            _ -> pure (Left (NotChecked "proved"))
     ]
+
+-- | Why an analysis request has no report.
+data AnalysisFailure
+  = BadParams Text
+    -- ^ a parameter the command would refuse as an option, or a decision the
+    -- file does not have
+  | NotChecked Text
+    -- ^ the file, or a file it imports, does not check; what was not done
+  | Failed Text
+    -- ^ the analysis could not run, such as a solver that cannot be used
+
+-- | One analysis request: its parameters read and held to the command's
+-- bounds, then the analysis. The analysis loads what it reads in the build
+-- graph and runs on this request's own thread (each request has one), so a
+-- long run holds up no other request, and cancelling the request stops it,
+-- solver and all.
+analysisRequest
+  :: forall p cfg (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, MessageResult m ~ Aeson.Value)
+  => (p -> Either Text cfg)
+  -> Aeson.Value
+  -> (p -> cfg -> IO (Either AnalysisFailure Analysis.AnalysisResult))
+  -> ServerM c (Either (TResponseError m) Aeson.Value)
+analysisRequest toConfig params run = case Aeson.fromJSON params of
+  Aeson.Error why -> pure (Left (failure (BadParams (Text.pack why))))
+  Aeson.Success p -> case toConfig p of
+    Left why -> pure (Left (failure (BadParams why)))
+    Right cfg -> liftIO (run p cfg) >>= \case
+      Left why -> pure (Left (failure why))
+      Right result -> pure (Right (Aeson.toJSON result))
+ where
+  failure = \case
+    BadParams why -> TResponseError (InR ErrorCodes_InvalidParams) why Nothing
+    NotChecked what ->
+      TResponseError (InL LSPErrorCodes_RequestFailed)
+        ("the file, or a file it imports, has errors, so nothing was " <> what <> ": fix them first") Nothing
+    Failed why -> TResponseError (InL LSPErrorCodes_RequestFailed) why Nothing
+
+noDecisionNamed :: [Text] -> Text
+noDecisionNamed names = "no decision named " <> Text.intercalate ", " names
+
+-- | A file as an analysis report names it.
+uriLabel :: NormalizedUri -> Text
+uriLabel = getUri . fromNormalizedUri
 
 -- | Flatten the transitive-import tree to each module exactly once (root
 -- first), deduping by module URI — the shape 'L4.Export.Document.buildDocument'

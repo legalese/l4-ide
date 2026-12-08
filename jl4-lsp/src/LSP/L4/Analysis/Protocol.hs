@@ -1,0 +1,143 @@
+{-# LANGUAGE DataKinds #-}
+-- | The language server's analysis requests: @l4/verify@, @l4/coverage@ and
+-- @l4/prove@. Each runs the analysis the @l4@ command of the same name runs,
+-- on the file as the server has it (unsaved edits included), and answers with
+-- the command's JSON report and its text report, uncoloured.
+--
+-- The parameters are the command's options, named as JSON names them, and are
+-- held to the same bounds: a value the command would refuse is refused here,
+-- with the same reason.
+module LSP.L4.Analysis.Protocol
+  ( -- * Methods
+    VerifyMethodName
+  , CoverageMethodName
+  , ProveMethodName
+    -- * Parameters
+  , VerifyParams (..)
+  , CoverageParams (..)
+  , ProveParams (..)
+  , verifyConfigFrom
+  , coverageConfigFrom
+  , proveConfigFrom
+    -- * Result
+  , AnalysisResult (..)
+  ) where
+
+import Base
+import qualified Base.Text as Text
+import Data.Aeson ((.:), (.:?), (.=))
+import qualified Data.Aeson as Aeson
+import Language.LSP.Protocol.Types (TextDocumentIdentifier)
+
+import LSP.L4.Analysis.Coverage (CoverageConfig (..), defaultCoverageConfig)
+import LSP.L4.Analysis.Prove (ProveConfig (..), defaultProveConfig)
+import LSP.L4.Analysis.Report (serverSurface)
+import LSP.L4.Analysis.Solver (kindName, readSolverKind, twiceNamed)
+import LSP.L4.Analysis.Verify (VerifyConfig (..), defaultVerifyConfig)
+
+type VerifyMethodName = "l4/verify"
+type CoverageMethodName = "l4/coverage"
+type ProveMethodName = "l4/prove"
+
+-- | @l4/verify@: as @l4 verify@.
+data VerifyParams = VerifyParams
+  { textDocument  :: TextDocumentIdentifier
+  , decisions     :: Maybe [Text]
+    -- ^ the @--decision@ names; none means every decision
+  , maxNodes      :: Maybe Int
+    -- ^ @--max-nodes@
+  , coalesceAtoms :: Maybe Bool
+    -- ^ 'False' for @--no-coalesce-atoms@
+  }
+
+instance Aeson.FromJSON VerifyParams where
+  parseJSON = Aeson.withObject "VerifyParams" \o ->
+    VerifyParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "maxNodes" <*> o .:? "coalesceAtoms"
+
+-- | @l4/coverage@: as @l4 coverage@.
+data CoverageParams = CoverageParams
+  { textDocument :: TextDocumentIdentifier
+  , decisions    :: Maybe [Text]
+    -- ^ the @--decision@ names; none means every decision
+  , showAll      :: Maybe Bool
+    -- ^ @--all@, named @all@ in JSON
+  , timeout      :: Maybe Int
+    -- ^ @--timeout@, in seconds
+  }
+
+instance Aeson.FromJSON CoverageParams where
+  parseJSON = Aeson.withObject "CoverageParams" \o ->
+    CoverageParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "all" <*> o .:? "timeout"
+
+-- | @l4/prove@: as @l4 prove@, without @--emit-smt@, which writes files.
+data ProveParams = ProveParams
+  { textDocument :: TextDocumentIdentifier
+  , timeout      :: Maybe Int
+    -- ^ @--timeout@, in seconds
+  , solvers      :: Maybe [Text]
+    -- ^ @--solver@, in order: @z3@ and @cvc5@
+  }
+
+instance Aeson.FromJSON ProveParams where
+  parseJSON = Aeson.withObject "ProveParams" \o ->
+    ProveParams <$> o .: "textDocument" <*> o .:? "timeout" <*> o .:? "solvers"
+
+-- | The configuration a request asks for, or why it cannot be used. Each is
+-- built whole rather than updated from its default: four records here have a
+-- @timeout@ or @decisions@ field, so an update would be ambiguous.
+verifyConfigFrom :: VerifyParams -> Either Text VerifyConfig
+verifyConfigFrom p = do
+  let def = defaultVerifyConfig serverSurface
+  nodes <- case p.maxNodes of
+    Nothing -> Right def.maxNodes
+    Just n | n > 0 -> Right n
+    Just n -> Left ("maxNodes must be a positive whole number, not " <> tshow n)
+  pure VerifyConfig
+    { decisions = fromMaybe [] p.decisions
+    , coalesceAtoms = fromMaybe def.coalesceAtoms p.coalesceAtoms
+    , maxNodes = nodes
+    , surface = def.surface
+    }
+
+coverageConfigFrom :: CoverageParams -> Either Text CoverageConfig
+coverageConfigFrom p = do
+  let def = defaultCoverageConfig serverSurface
+  secs <- timeoutFrom def.timeout p.timeout
+  pure CoverageConfig
+    { decisions = fromMaybe [] p.decisions
+    , showAll = fromMaybe def.showAll p.showAll
+    , timeout = secs
+    , surface = def.surface
+    }
+
+proveConfigFrom :: ProveParams -> Either Text ProveConfig
+proveConfigFrom p = do
+  let def = defaultProveConfig serverSurface
+  secs <- timeoutFrom def.timeout p.timeout
+  kinds <- traverse (first Text.pack . readSolverKind . Text.unpack) (fromMaybe [] p.solvers)
+  for_ (twiceNamed kinds) \k -> Left ("solvers names " <> kindName k <> " twice")
+  pure ProveConfig
+    { timeout = secs
+    , solvers = kinds
+    , surface = def.surface
+    }
+
+-- | A timeout as @--timeout@ takes it: whole seconds from 1 to 86400.
+timeoutFrom :: Int -> Maybe Int -> Either Text Int
+timeoutFrom def = \case
+  Nothing -> Right def
+  Just n | n > 0 && n <= 86400 -> Right n
+  Just n -> Left ("timeout must be a whole number of seconds between 1 and 86400, not " <> tshow n)
+
+-- | What every analysis request answers: the report, as the command's
+-- @--json@ gives it, and the same report as text.
+data AnalysisResult = AnalysisResult
+  { report :: Aeson.Value
+  , text   :: Text
+  }
+
+instance Aeson.ToJSON AnalysisResult where
+  toJSON r = Aeson.object ["report" .= r.report, "text" .= r.text]
+
+tshow :: Show a => a -> Text
+tshow = Text.pack . show

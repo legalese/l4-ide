@@ -1,0 +1,257 @@
+-- | The SMT solvers the analyses ask: found, started and read the same way by
+-- the @l4@ commands and the language server.
+--
+-- A solver is a subprocess reading SMT-LIB2 text, never a library: z3
+-- (@Z3_EXE@ if set, else @z3@ on @PATH@) and cvc5 (@CVC5_EXE@, else @cvc5@ on
+-- @PATH@). It is looked for on @PATH@ only, never in the current directory.
+module LSP.L4.Analysis.Solver
+  ( Solver (..)
+  , SolverKind (..)
+  , kindName
+  , kindEnv
+  , readSolverKind
+  , findZ3
+  , lookForZ3
+  , Chain (..)
+  , Second (..)
+  , resolveChain
+  , twiceNamed
+  ) where
+
+import Base
+import qualified Base.Text as Text
+import Control.Exception (IOException, try)
+import System.Directory (doesFileExist, findExecutablesInDirectories)
+import System.Environment (lookupEnv)
+import System.Exit (ExitCode (..))
+import System.FilePath (getSearchPath)
+import System.Process (readProcessWithExitCode)
+import System.Timeout (timeout)
+
+import LSP.L4.Analysis.Report (Surface (..), oneLine)
+
+data Solver = Solver
+  { solverName    :: Text
+    -- ^ @z3@ or @cvc5@, as the report names it
+  , solverVersion :: Text
+  , solverRun     :: Int -> Text -> IO (Either Text Text)
+    -- ^ seconds, script; 'Left' names a timeout or a crash
+  }
+
+-- | The solvers the analyses can ask (smucclaw/l4-ide#1098).
+data SolverKind = Z3 | Cvc5
+  deriving stock (Eq, Show)
+
+kindName :: SolverKind -> Text
+kindName = \case
+  Z3 -> "z3"
+  Cvc5 -> "cvc5"
+
+-- | The variable that names a solver's executable.
+kindEnv :: SolverKind -> Text
+kindEnv = \case
+  Z3 -> "Z3_EXE"
+  Cvc5 -> "CVC5_EXE"
+
+-- | How each solver is told to read SMT-LIB2 on standard input. cvc5 1.4.2
+-- reads it so, and answers as it does given the script as a file (measured
+-- 2026-11-25 on every script of the l4 prove fixtures). @--dag-thresh=0@
+-- makes cvc5 print each model value in full: by default it abbreviates a
+-- part that occurs twice with @let@, which 'liftModelValue' does not read,
+-- so a counterexample whose two fields hold equal records was unknown. On
+-- the 26 scripts of the l4 prove fixtures, the flag changes that one model
+-- and no other byte of output (measured 2026-11-25).
+kindArgs :: SolverKind -> [String]
+kindArgs = \case
+  Z3 -> ["-smt2", "-in", "-memory:" <> show z3MemoryMB]
+  Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
+
+-- | The memory z3 may use, in megabytes: a question large enough to need more
+-- is unknown, "the solver ran out of memory". z3 stops itself at the limit,
+-- prints @(error "out of memory")@ and exits with status 101 (measured on
+-- z3 4.16.0: with `-memory:8` on a three-line script, and with `-memory:2048`
+-- on the question that took z3 past 4 GB in under seven seconds, where it
+-- stopped after 2.9 s at a footprint of 2,041 MB).
+-- cvc5 is given no limit: no flag for one is known here.
+z3MemoryMB :: Int
+z3MemoryMB = 2048
+
+-- | z3 at its memory limit prints @(error "out of memory")@, on standard error
+-- (and the row reads it there); on standard output is read too. cvc5, when it
+-- cannot allocate, dies of @std::bad_alloc@ (status 134, on standard error);
+-- that is read as running out of memory too.
+outOfMemory :: Text -> Bool
+outOfMemory t = Text.isInfixOf "(error \"out of memory\")" t || Text.isInfixOf "std::bad_alloc" t
+
+memoryText :: SolverKind -> Text
+memoryText Z3 = "the solver ran out of memory (limit " <> tshow z3MemoryMB <> " MB)"
+memoryText Cvc5 = "the solver ran out of memory (l4 prove gives it no limit)"
+
+-- | What to say of a solver that has given no answer, though it ran: it
+-- crashed, was killed, stopped at a limit it enforces on itself, or printed
+-- nothing. @out@ is what it printed on standard output, @err@ on standard error.
+describeExit :: ExitCode -> String -> String -> Text
+describeExit code err out =
+  "the solver " <> what <> printed <> (if Text.null why then "" else ": " <> why)
+ where
+  what = case code of
+    ExitFailure n | n < 0 -> "was killed by signal " <> tshow (negate n)
+                  | otherwise -> "exited with status " <> tshow n
+    ExitSuccess -> "exited normally"
+  printed | Text.null (Text.strip (Text.pack out)) = " and printed nothing"
+          | otherwise = " after printing part of an answer"
+  why = Text.take 200 (oneLine (Text.pack err))
+
+-- | Did the solver stop on a signal, or with a status that is neither 0 nor 1?
+-- z3 exits 1 after the @(error ...)@ it prints beside an @unsat@ (the script's
+-- closing get-value has no model to read, measured on z3 4.16.0), so 0 and 1
+-- are statuses of a solver that answered; 101 is its out-of-memory status, and
+-- 134 and 139 are an abort and a segmentation fault.
+stoppedAbnormally :: ExitCode -> Bool
+stoppedAbnormally = \case
+  ExitSuccess -> False
+  ExitFailure n -> n < 0 || n >= 2
+
+readSolverKind :: String -> Either String SolverKind
+readSolverKind = \case
+  "z3" -> Right Z3
+  "cvc5" -> Right Cvc5
+  other -> Left ("unknown solver " <> other <> ": the solvers are z3 and cvc5")
+
+-- | Where a solver is: its variable first (a path that does not exist is a
+-- hard failure, 'Left'), then its name on @PATH@ ('Right' 'Nothing' when it
+-- is not there).
+locateSolver :: SolverKind -> IO (Either Text (Maybe FilePath))
+locateSolver k = do
+  configured <- lookupEnv (Text.unpack (kindEnv k))
+  case configured of
+    Just p | not (null p) -> do
+      ok <- doesFileExist p
+      pure (if ok then Right (Just p) else Left (kindEnv k <> " is set to " <> Text.pack p <> ", which does not exist"))
+    _ -> Right <$> onPath (Text.unpack (kindName k))
+
+-- | The first executable of this name in a directory on @PATH@, and nowhere
+-- else (with @.exe@ added on Windows). Not 'System.Directory.findExecutable':
+-- on Windows that looks in the current directory, and in the one that holds
+-- @l4.exe@, before @PATH@, so a @z3.exe@ left in a folder of rules would be
+-- run by whoever runs @l4 prove@ there.
+onPath :: String -> IO (Maybe FilePath)
+onPath name = do
+  dirs <- getSearchPath
+  listToMaybe <$> findExecutablesInDirectories dirs name
+
+-- | Ask the solver at this path for its version, and wrap it.
+openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
+openSolver k exe = do
+  r <- try (readProcessWithExitCode exe ["--version"] "")
+  case r of
+    Left (e :: IOException) -> pure (Left ("could not run " <> Text.pack exe <> ": " <> Text.pack (show e)))
+    Right (_, out, _) -> pure $ Right Solver
+      { solverName = kindName k
+      -- z3 says "Z3 version 4.15.4 - 64 bit"; the word size says nothing here
+      , solverVersion = Text.strip (Text.replace " - 64 bit" "" (Text.pack (takeWhile (/= '\n') out)))
+      , solverRun = \secs script -> do
+          -- the time limit is the driver's, not a solver option: the script
+          -- stays portable, and killing the process is solver-agnostic
+          res <- timeout (secs * 1000000) (try (readProcessWithExitCode exe (kindArgs k) (Text.unpack script)))
+          pure case res of
+            Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
+            Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))
+            Just (Right (code, out', err'))
+              -- How z3 stopped is read before what it printed, since a solver
+              -- that died has not answered, whatever it got as far as printing:
+              -- `sat` and then a crash is not a `sat`, `unsat` and then a crash
+              -- is not an `unsat`, and part of a model is no model.
+              -- For z3, a crash, a status other than 0 and 1, and an exit with
+              -- status 0 that prints nothing are each no answer, and the next
+              -- solver is asked. This is z3's rule, measured on z3 4.16.0 (it exits 1 after
+              -- `unsat`). cvc5's exit statuses are UNMEASURED here, so cvc5 is
+              -- read as it was before the rule: a failure status with nothing
+              -- printed is no answer, and what is printed is read as it is,
+              -- whatever the status (what cannot be read, or says unknown, or
+              -- is nothing at status 0, is no answer by 'readReply'). If a real
+              -- cvc5 exits with some other status after `unsat`, that is how it
+              -- would be answered.
+              | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left (memoryText k)
+              | k == Z3, stoppedAbnormally code -> Left (describeExit code err' out')
+              | Text.null (Text.strip (Text.pack out')), k == Z3 || code /= ExitSuccess -> Left (describeExit code err' out')
+              | otherwise -> Right (Text.pack out')
+      }
+
+-- | @Z3_EXE@ first (a path that does not exist is a hard failure), then @z3@
+-- on @PATH@.
+findZ3 :: IO (Either Text Solver)
+findZ3 = locateSolver Z3 >>= \case
+  Left why -> pure (Left why)
+  Right Nothing -> pure (Left "no SMT solver found: set Z3_EXE or put z3 on PATH")
+  Right (Just exe) -> openSolver Z3 exe
+
+-- | 'findZ3' for a command that runs without a solver: 'Right Nothing' when
+-- none is found, but a @Z3_EXE@ that names nothing, or a z3 that cannot be
+-- run, is still a failure.
+lookForZ3 :: IO (Either Text (Maybe Solver))
+lookForZ3 = locateSolver Z3 >>= \case
+  Left why -> pure (Left why)
+  Right Nothing -> pure (Right Nothing)
+  Right (Just exe) -> fmap Just <$> openSolver Z3 exe
+
+-- | The solvers a run asks, in order: the first about every obligation, the
+-- second only about those the first gave no answer to.
+data Chain = Chain
+  { chFirst  :: Solver
+  , chSecond :: Maybe Second
+  }
+
+data Second = Second
+  { scGet  :: IO (Either Text Solver)
+    -- ^ the solver, found the first time it is needed; 'Left' says why it
+    -- cannot be asked, in the words of the report's last line
+  , scPeek :: IO (Maybe (Either Text Solver))
+    -- ^ what 'scGet' found, without looking
+  }
+
+-- | The solvers for @--solver@'s list. Each named solver must be found. With
+-- no @--solver@, z3 must be found and cvc5 is optional: it is looked for only
+-- once an obligation needs it, so a run z3 answers starts no cvc5, but a
+-- @CVC5_EXE@ that names nothing is a hard failure at once, as @Z3_EXE@'s is.
+resolveChain :: Surface -> [SolverKind] -> IO (Either Text Chain)
+resolveChain surface = \case
+  [] -> do
+    mz3 <- findZ3
+    mcvc5 <- locateSolver Cvc5
+    case (mz3, mcvc5) of
+      (Left why, _) -> pure (Left why)
+      (_, Left why) -> pure (Left why)
+      (Right z3, Right mexe) -> do
+        ref <- newIORef Nothing
+        let find' = case mexe of
+              Nothing -> pure (Left ("none found (set " <> kindEnv Cvc5 <> " or put cvc5 on PATH)"))
+              Just exe -> first (\why -> "none (" <> why <> ")") <$> openSolver Cvc5 exe
+            get' = readIORef ref >>= \case
+              Just found -> pure found
+              Nothing -> do
+                found <- find'
+                writeIORef ref (Just found)
+                pure found
+        pure (Right (Chain z3 (Just (Second get' (readIORef ref)))))
+  kinds -> do
+    found <- traverse named kinds
+    pure case sequence found of
+      Left why -> Left why
+      Right (s : more) -> Right (Chain s (case more of
+        (s2 : _) -> Just (Second (pure (Right s2)) (pure (Just (Right s2))))
+        [] -> Nothing))
+      Right [] -> Left "no solver was named"
+ where
+  named k = locateSolver k >>= \case
+    Left why -> pure (Left why)
+    Right Nothing -> pure (Left (surface.option "solver" <> " " <> kindName k <> " was asked for, but no " <> kindName k
+                                 <> " was found: set " <> kindEnv k <> " or put " <> kindName k <> " on PATH"))
+    Right (Just exe) -> openSolver k exe
+
+-- | A solver named twice in @--solver@'s list.
+twiceNamed :: [SolverKind] -> Maybe SolverKind
+twiceNamed ks = listToMaybe [ k | (k, n) <- [ (k, length (filter (== k) ks)) | k <- nub ks ], n > 1 ]
+
+tshow :: Show a => a -> Text
+tshow = Text.pack . show
