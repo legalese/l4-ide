@@ -106,6 +106,82 @@ exploreTraced src opts = do
     other -> fail ("expected one start, got " <> show (length other))
   explore opts sites rig start >>= either (fail . Text.unpack) pure
 
+-- | Explore every @#TRACE@ of the source from the position its events leave
+-- ('startsFromTraces'), each start changed by the function before it is
+-- explored; refused starts are 'Left'.
+historiesWith :: Text.Text -> Maybe Int -> Maybe Rational -> ExploreOptions -> (Start -> Start) -> IO [Either Text.Text Graph]
+historiesWith src events now opts f = do
+  cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+  r <- case checkWithImports (vfsFromList []) src of
+    Left errs -> fail ("typecheck failed: " <> show errs)
+    Right r -> pure r
+  let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
+      sites = keepCells [] (readSitesOf r.tcdModule [])
+  starts <- either (fail . Text.unpack) pure (startsFromTraces events now r.tcdModule)
+  forM starts \ s -> explore opts sites rig (f s)
+
+historiesEither :: Text.Text -> Maybe Int -> Maybe Rational -> ExploreOptions -> IO [Either Text.Text Graph]
+historiesEither src events now opts = historiesWith src events now opts id
+
+histories :: Text.Text -> Maybe Int -> Maybe Rational -> ExploreOptions -> IO [Graph]
+histories src events now opts = historiesEither src events now opts >>= traverse (either (fail . Text.unpack) pure)
+
+exploreFrom' :: Text.Text -> Maybe Int -> Maybe Rational -> ExploreOptions -> (Start -> Start) -> IO [Graph]
+exploreFrom' src events now opts f = historiesWith src events now opts f >>= traverse (either (fail . Text.unpack) pure)
+
+-- | The RAND sale of #869: after @(WAITUNTIL 3)@ the buyer is in breach and the
+-- seller still owes delivery by 5.
+carrySrc :: Text.Text
+carrySrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Buyer, Seller"
+  , "DECLARE Action IS ONE OF pay, deliver"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "sale MEANS"
+  , "        (PARTY Buyer MUST pay WITHIN 2 HENCE FULFILLED LEST BREACH BY Buyer)"
+  , "  RAND  (PARTY Seller MUST deliver WITHIN 5 HENCE FULFILLED LEST BREACH BY Seller)"
+  , ""
+  , "#TRACE sale AT 0 WITH"
+  , "  WAITUNTIL 3"
+  ]
+
+-- | The sale of the page on @l4 lts@, with two histories: the delivery on
+-- day 2, and that delivery with a payment of 50, which no obligation takes.
+saleHistoriesSrc :: Text.Text
+saleHistoriesSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Seller, Buyer"
+  , "DECLARE Action IS ONE OF"
+  , "  delivery"
+  , "  payment HAS amount IS A NUMBER"
+  , ""
+  , "saleContract MEANS"
+  , "  PARTY Seller MUST delivery WITHIN 3"
+  , "  HENCE (PARTY Buyer MUST payment EXACTLY 100 WITHIN 7"
+  , "         LEST (PARTY Buyer MUST payment EXACTLY 120 WITHIN 14))"
+  , "  LEST BREACH BY Seller"
+  , ""
+  , "#TRACE saleContract AT 0 WITH"
+  , "  PARTY Seller DOES delivery AT 2"
+  , ""
+  , "#TRACE saleContract AT 0 WITH"
+  , "  PARTY Seller DOES delivery AT 2"
+  , "  PARTY Buyer DOES payment 50 AT 4"
+  ]
+
+-- | The buyer pays at 5, after the seller's deadline of 3: no obligation takes
+-- the payment, but the clock it carries reveals the seller's lapse.
+lateActSrc :: Text.Text
+lateActSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Seller, Buyer"
+  , "DECLARE Action IS ONE OF delivery, payment"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "late MEANS PARTY Seller MUST delivery WITHIN 3 HENCE (PARTY Buyer MUST payment WITHIN 7) LEST BREACH BY Seller"
+  , ""
+  , "#TRACE late AT 0 WITH"
+  , "  PARTY Buyer DOES payment AT 5"
+  ]
+
 -- | The deadline is 3 after the start, whatever the start is.
 startedSrc :: Text.Text -> Text.Text
 startedSrc at = Text.unlines
@@ -1769,6 +1845,62 @@ spec = describe "l4 explore" do
       [ (bool "breached" s, strs "breach" s) | s <- arrayOf "states" g, bool "breached" s /= Just True, "BREACHED" `Text.isInfixOf` maybe "" id (str "residual" s) ]
         `shouldBe` []
       [ strs "breach" s | s <- stateOf g 0 ] `shouldBe` [Just []]
+  describe "11. from the position a #TRACE's events leave (--from-trace)" do
+    let json = defaultExploreOptions
+    it "every state of the outset graph, its path given as a history, is the state the history starts from: residual, what it waits on and ledger alike" do
+      -- the RAND sale: a breach of one side with the other still waiting is a
+      -- state only a carried breach keeps (#869)
+      g0 <- exploreTraced carrySrc json
+      length g0.gStates `shouldSatisfy` (> 5)
+      forM_ g0.gStates \ st -> do
+        [g1] <- exploreFrom' carrySrc (Just 0) Nothing json (\ s0 -> s0 {stHistory = st.snPath})
+        case g1.gStates of
+          s1 : _ -> (s1.snResidual, s1.snLedger) `shouldBe` (st.snResidual, st.snLedger)
+          [] -> expectationFailure "no state"
+    it "--events 0 explores the graph of the outset, and says it is as at the start" do
+      g0 <- exploreTraced carrySrc json
+      [g1] <- histories carrySrc (Just 0) Nothing json
+      map (\ st -> (st.snResidual, st.snEvents)) g1.gStates `shouldBe` map (\ st -> (st.snResidual, st.snEvents)) g0.gStates
+      g1.gTransitions `shouldBe` g0.gTransitions
+      fmap (.fnClock) g1.gCoverage.cvFrom `shouldBe` Just 0
+    it "a history behind a breach keeps the part still waiting, so the later lapse is explored" do
+      [g] <- histories carrySrc Nothing Nothing json
+      case g.gStates of
+        s0 : _ -> s0.snResidual `shouldSatisfy` ("deliver" `Text.isInfixOf`)
+        [] -> expectationFailure "no state"
+      [ () | st <- g.gStates, "BY Seller" `Text.isInfixOf` st.snResidual ] `shouldSatisfy` (not . null)
+    it "one exploration per #TRACE, two traces of one contract included, each with its own history" do
+      gs <- histories saleHistoriesSrc Nothing Nothing json
+      map (\ g -> fmap (\ o -> (o.toEvents, o.toOf)) g.gStart.stFrom) gs `shouldBe` [Just (1, 1), Just (2, 2)]
+    it "an act no obligation takes is named with its place in the history; an act taken is not; a WAITUNTIL never is" do
+      [g1, g2] <- histories saleHistoriesSrc Nothing (Just 5) json
+      fmap (map (.peIndex) . (.fnPassed)) g1.gCoverage.cvFrom `shouldBe` Just []
+      fmap (map (\ p -> (p.peIndex, p.peWhy)) . (.fnPassed)) g2.gCoverage.cvFrom `shouldBe` Just [(2, "no obligation took it")]
+    it "an act whose only effect was to move the clock past a deadline is named, and says so" do
+      [g] <- histories lateActSrc Nothing Nothing json
+      fmap (map (\ p -> (p.peIndex, p.peWhy)) . (.fnPassed)) g.gCoverage.cvFrom
+        `shouldBe` Just [(1, "no obligation took it; it only moved the clock past a deadline")]
+    it "--now at a deadline does not reveal its lapse, and names it as due and not lapsed; one instant later reveals it" do
+      [at9, _] <- histories saleHistoriesSrc Nothing (Just 9) json
+      fmap (.fnDue) at9.gCoverage.cvFrom `shouldBe` Just [(9, "Buyer MUST payment (EXACTLY 100)")]
+      [at10, _] <- histories saleHistoriesSrc Nothing (Just 10) json
+      fmap (.fnDue) at10.gCoverage.cvFrom `shouldBe` Just []
+      case (at9.gStates, at10.gStates) of
+        (a : _, b : _) -> do
+          a.snResidual `shouldSatisfy` ("EXACTLY 100" `Text.isInfixOf`)
+          b.snResidual `shouldSatisfy` (not . ("EXACTLY 100" `Text.isInfixOf`))
+        _ -> expectationFailure "no state"
+    it "--now before the history's last instant is refused, naming both instants" do
+      rs <- historiesEither saleHistoriesSrc Nothing (Just 1) json
+      map (either Just (const Nothing)) rs `shouldBe` map Just [ "--now 1 is before the history's last instant, 2, and time does not run backwards", "--now 1 is before the history's last instant, 4, and time does not run backwards"]
+    it "--events past a trace's events is refused, naming the trace" do
+      r <- either (fail . show) pure (checkWithImports (vfsFromList []) saleHistoriesSrc)
+      either id (const "accepted") (startsFromTraces (Just 2) Nothing r.tcdModule) `shouldBe` "--events 2: the #TRACE on line 12 has 1 event"
+    it "a counterexample's #TRACE is the history, a comment, and then the path" do
+      [g] <- histories carrySrc Nothing Nothing json
+      let path = [ e | st <- g.gStates, not (null st.snPath), e <- take 1 st.snPath ]
+      take 1 (drop 2 (Text.lines (traceText g.gStart "c" (take 1 path)))) `shouldBe` ["    (WAITUNTIL OF 3)"]
+      take 1 (drop 3 (Text.lines (traceText g.gStart "c" (take 1 path)))) `shouldBe` ["    -- l4 explore's own moves from here"]
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))

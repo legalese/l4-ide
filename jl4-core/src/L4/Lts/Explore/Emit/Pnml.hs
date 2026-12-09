@@ -16,7 +16,6 @@ import Base.Text (textShow)
 
 import L4.Lts.Explore
 import L4.Lts.Explore.Emit.Model (oneLine)
-import L4.Print (prettyLayout)
 
 emitPnml :: Text -> [Text] -> Graph -> Text
 emitPnml base header g = Text.unlines $
@@ -24,7 +23,7 @@ emitPnml base header g = Text.unlines $
   <> [ "<!-- " <> commentSafe l <> " -->" | l <- header ]
   <> [ "<pnml xmlns=\"http://www.pnml.org/version-2009/grammar/pnml\">"
      , "  <net id=\"" <> base <> "\" type=\"http://www.pnml.org/version-2009/grammar/ptnet\">"
-     , "    <name><text>" <> escape (oneLine (g.gStart.stName <> " at " <> prettyLayout g.gStart.stAt)) <> "</text></name>"
+     , "    <name><text>" <> escape (oneLine (g.gStart.stName <> " " <> startText g.gStart)) <> "</text></name>"
      , "    <page id=\"page0\">" ]
   <> concat
      [ [ "      <place id=\"s" <> textShow s.snId <> "\">"

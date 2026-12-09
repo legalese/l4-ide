@@ -43,6 +43,10 @@ breached = "tests-cli" </> "fixtures" </> "explore-breached"
 startFixtures :: FilePath
 startFixtures = "tests-cli" </> "fixtures" </> "explore-start"
 
+-- | @--from-trace@: exploring from the position a @#TRACE@'s events leave.
+fromTrace :: FilePath
+fromTrace = "tests-cli" </> "fixtures" </> "explore-from-trace"
+
 -- | The fixtures of smucclaw/l4-ide#1106, a rule under a § heading.
 sections :: FilePath
 sections = "tests-cli" </> "fixtures" </> "lts-sections"
@@ -89,6 +93,7 @@ fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
   <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4"] ]
+  <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
@@ -1318,6 +1323,93 @@ spec bin = describe "l4 explore" $ do
       lout `shouldSatisfy` ("Alice MUST pay \8212 due by 740176 (WITHIN 14 OF `the kickoff`)" `isInfixOf`)
       lout `shouldSatisfy` ("Alice MUST pay \8212 due by 740176 (WITHIN 14 OF (YMD OF 2026, 7, 1))" `isInfixOf`)
       length (filter ("Next deadline: 740176 (Alice: pay)" `isInfixOf`) (lines lout)) `shouldBe` 2
+
+  describe "--from-trace: from the position a #TRACE's events leave" $ do
+    it "explores once per #TRACE, two of one contract included, each as at its history's last instant, and names a history event no obligation took" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace"]
+      code `shouldBe` ExitSuccess
+      [ l | l <- lines sout, ", explored from the position" `isInfixOf` l ] `shouldBe`
+        [ "saleContract, explored from the position at 0, after the 1 event of the #TRACE on line 27: 4 states, 6 transitions"
+        , "saleContract, explored from the position at 0, after the 2 events of the #TRACE on line 30: 4 states, 6 transitions" ]
+      let coverage = [ l | l <- lines sout, "Coverage: " `isPrefixOf` l ]
+      length coverage `shouldBe` 2
+      coverage `shouldSatisfy` all ("; as at " `isInfixOf`)
+      take 1 coverage `shouldSatisfy` all ("as at 2, after the history; no history event passed over" `isInfixOf`)
+      drop 1 coverage `shouldSatisfy` all ("as at 4, after the history; HISTORY EVENTS PASSED OVER 1: event 2, `PARTY Buyer DOES payment OF 50 AT 4` (no obligation took it)" `isInfixOf`)
+
+    it "refuses, with exit 1, --contract beside it, --events or --now without it, --events past a trace's events, and --now before the history's last instant" $ do
+      Output c1 _ e1 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--contract", "saleContract"]
+      (c1, e1) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "a --contract has no events" `isInfixOf` e)
+      Output c2 _ e2 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--events", "1"]
+      (c2, e2) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "need --from-trace" `isInfixOf` e)
+      Output c3 _ e3 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--now", "5"]
+      (c3, e3) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "need --from-trace" `isInfixOf` e)
+      Output c4 _ e4 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "2"]
+      (c4, e4) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "--events 2: the #TRACE on line 27 has 1 event" `isInfixOf` e)
+      Output c5 _ e5 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--now", "1"]
+      (c5, e5) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "--now 1 is before the history's last instant, 2" `isInfixOf` e)
+
+    it "--now at a deadline names it as due and not lapsed, and one instant later explores the lapse" $ do
+      Output c9 s9 _ <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "1", "--now", "9"]
+      c9 `shouldBe` ExitSuccess
+      take 1 [ l | l <- lines s9, "Coverage: " `isPrefixOf` l ] `shouldSatisfy`
+        all ("as at 9, after the history; due at or before 9 and not yet lapsed, because a lapse needs a later instant (--now past the deadline): Buyer MUST payment (EXACTLY 100) (deadline 9)" `isInfixOf`)
+      Output c10 s10 _ <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "1", "--now", "10"]
+      c10 `shouldBe` ExitSuccess
+      take 1 [ l | l <- lines s10, "Coverage: " `isPrefixOf` l ] `shouldSatisfy`
+        all (\ l -> "Coverage: 3 states, 4 transitions" `isPrefixOf` l && not ("not yet lapsed" `isInfixOf` l))
+
+    it "a history behind a breach keeps the part still waiting: the seller's lapse is explored after it" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "carry.l4", "--from-trace"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("time passes the deadline 5" `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("Coverage: 3 states, 4 transitions; frontier exhausted; as at 3, after the history" `isPrefixOf`)
+
+    it "a dated trace's history is read on the day numbers its start is" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "dated.l4", "--from-trace"]
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("as at 740141, after the history" `isInfixOf`)
+
+    it "with --json, the graph says what the history was and where it left the clock" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--json"]
+      code `shouldBe` ExitSuccess
+      let compact = filter (`notElem` (" \n" :: String)) sout
+      compact `shouldSatisfy` ("\"events\":[\"PARTYSellerDOESdeliveryAT2\",\"PARTYBuyerDOESpaymentOF50AT4\"]" `isInfixOf`)
+      compact `shouldSatisfy` ("\"asAt\":4," `isInfixOf`)
+      compact `shouldSatisfy` ("\"passedOver\":[{\"event\":2,\"text\":\"PARTYBuyerDOESpaymentOF50AT4\",\"why\":\"noobligationtookit\"}]" `isInfixOf`)
+      compact `shouldSatisfy` ("\"traceLine\":30" `isInfixOf`)
+
+    it "a counterexample after a history prints the history first, and pasted into D1 it is reproduced by l4 run" $ do
+      Output code sout _ <- runL4 bin (["explore", brief </> "d1-naive.l4", "--from-trace", "--events", "1"] <> safety)
+      code `shouldBe` ExitFailure 4
+      sout `shouldSatisfy` ("always `every dinner was accepted while open`: violated after the history and 2 events" `isInfixOf`)
+      let printed = traceAfter "every dinner was accepted while open" sout
+      drop 1 printed `shouldBe`
+        [ "#TRACE `the arrangement` AT 64800 WITH"
+        , "    PARTY World DOES `Alice checks whether dinner is bought` AT 65100"
+        , "    -- l4 explore's own moves from here"
+        , "    PARTY World DOES `ledger records Bob's purchase` AT 65100"
+        , "    PARTY World DOES `Alice buys dinner` AT 65100"
+        ]
+      withSystemTempDirectory "l4-explore-history" \ dir -> do
+        original <- readFile (brief </> "d1-naive.l4")
+        copyFile (brief </> "properties.l4") (dir </> "properties.l4")
+        let own = takeWhile (not . ("§ `D1: the traces`" `isPrefixOf`)) (lines original)
+        writeFile (dir </> "d1-naive.l4") (unlines (own <> [""] <> printed))
+        Output rcode out _ <- runL4 bin ["run", dir </> "d1-naive.l4"]
+        rcode `shouldBe` ExitSuccess
+        let official = takeWhile (not . null) (drop 1 (dropWhile (/= "Official record:") (lines out)))
+        map (takeWhile (/= '[')) official `shouldBe`
+          [ "  COMMIT `dinner status record` IS opened   "
+          , "  COMMIT `dinner status record` IS taken   "
+          , "  COMMIT `dinners bought` IS `dinner for two`   "
+          , "  COMMIT `open at acceptance` IS FALSE   "
+          ]
+
+    it "without the flag, a file of two traces of one contract is still explored once, from its outset" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "sale.l4"]
+      code `shouldBe` ExitSuccess
+      [ l | l <- lines sout, ", explored from " `isInfixOf` l ] `shouldBe` ["saleContract, explored from its outset at 0: 6 states, 9 transitions"]
 
   describe "a silent wrong graph that unstable has too (review of #1107)" $ do
     forM_ ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] \ f ->

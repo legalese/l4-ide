@@ -32,6 +32,7 @@ l4 explore lts-list-example.l4
 The file has a `#TRACE` in which the seller delivers on day 2.
 `l4 explore` does not replay that trace.
 It takes from each `#TRACE` only the contract and the day it starts, and explores from the outset, so the delivery on day 2 is one path among the paths it tries.
+To explore from where the trace leaves off instead, give `--from-trace` ([Starting from a history](#starting-from-a-history---from-trace), below).
 The day it starts is read as the clock, whatever it is: negative (`AT -5`), a sum (`AT (10 + 5)`), or a date (`AT (DATE_SERIAL (YMD 2026 6 1))`), each evaluated once.
 A start that is neither a number nor a date is refused with exit 1 and says so.
 (Before 2026-11-23 the explorer read only a literal number, and took any other start for 0, and a start below 0 for 0 too: its clock began later than the contract's and every deadline was measured from the wrong place; one file among the 78 in the repository's examples and docs that carry a `#TRACE` explores a different graph for it, `every/run-anchors.l4` at `AT DATE_SERIAL (YMD 2026 7 1)`, from 2 states to 3.)
@@ -193,6 +194,90 @@ The state is listed, is not marked terminal, and has no moves, because none can 
 So for a contract whose seller's side has a continuation, the graph is not complete after a breach on the other side, and the line says it is not.
 Completing it needs the evaluator to hand over the other side's residual, which is a change to the evaluator's value type and is not made here.
 Of the 78 files measured, 7 name such a norm, and all 7 already exited 2 for another reason; no file changed its exit status for this (2026-11-23).
+
+## Starting from a history: `--from-trace`
+
+A `#TRACE` records what has happened so far: the seller delivered on day 2.
+With `--from-trace`, `l4 explore` replays each trace's events first, as `l4 run` replays them, and explores what can happen after them.
+The graph is then the map of the contract from where it stands now, not from its outset.
+
+```bash
+l4 explore lts-list-example.l4 --from-trace
+```
+
+```
+saleContract, explored from the position at 0, after the 1 event of the #TRACE on line 27: 4 states, 6 transitions
+
+s0  depth 0, residual r0
+    after the history
+    ledgers: nothing kept
+...
+Transitions (6):
+  s0 -> s1  PARTY Buyer DOES payment OF 100
+  s0 -> s2  time passes the deadline 9 (WAITUNTIL 10)
+  s1 -> s1  terminal
+  s2 -> s1  PARTY Buyer DOES payment OF 120
+  s2 -> s3  time passes the deadline 23 (WAITUNTIL 24)
+  s3 -> s3  terminal
+...
+Coverage: 4 states, 6 transitions; frontier exhausted; as at 2, after the history; no history event passed over; nothing refused; ...
+```
+
+From the outset the same file gives 6 states and 9 transitions, because the seller has not delivered yet.
+After the delivery, state `s0` is the buyer owing 100 by day 9, and everything the seller could have done is behind it.
+The coverage line says where the history left the clock: `as at 2`.
+
+**One exploration per `#TRACE`.**
+Without the flag, two traces of one contract that start on the same day are one exploration, since their events are not replayed.
+With it, each trace is its own exploration, because each leaves the contract somewhere different.
+`--from-trace` cannot be given with `--contract`, which names a rule with no events, and the run exits 1 if both are.
+
+**Part of a history: `--events N`.**
+Only the first N events of each trace are replayed.
+`--events 0` is the outset, and gives the graph the run without the flag gives.
+A trace with fewer than N events is refused, naming its line, and the run exits 1.
+
+**Time passing: `--now T`.**
+After the events, time passes to T, as `(WAITUNTIL T)` at the end of the trace would make it.
+A T earlier than the history's last instant is refused (exit 1), since time does not run backwards.
+A deadline lapses only at an instant after it: an obligation due by day 9 is still owed on day 9 and is in breach on day 10.
+So `--now 9` does not show the buyer's lapse, and the coverage line says so:
+
+```
+Coverage: 4 states, 6 transitions; frontier exhausted; as at 9, after the history; due at or before 9 and not yet lapsed, because a lapse needs a later instant (--now past the deadline): Buyer MUST payment (EXACTLY 100) (deadline 9); ...
+```
+
+`--now 10` shows it: the buyer now owes 120, the graph has 3 states and 4 transitions, and nothing is listed as due and not yet lapsed.
+The same holds for a history whose last event falls on a deadline: the deadline is listed on the coverage line as not yet lapsed.
+
+**An event no obligation took.**
+An act in the history that no obligation takes changes nothing but the clock: a payment of 50 where exactly 100 is owed, an act by another party while one party's obligation is pending, or an act before its window opens.
+The coverage line names each one with its place in the history, for example ``HISTORY EVENTS PASSED OVER 1: event 2, `PARTY Buyer DOES payment OF 50 AT 4` (no obligation took it)`` (`jl4/tests-cli/fixtures/explore-from-trace/sale.l4`).
+An act whose only effect was to move the clock past a deadline is named too, and says so.
+A `WAITUNTIL` is never named: moving the clock is all it is for.
+This does not change the exit status.
+
+**What is printed.**
+Each state's `first reached by` is the explorer's own moves after the history, and `--max-depth` counts only those.
+A counterexample or witness of a property is printed as the whole trace, the history first, then a comment, then the explorer's moves, so that pasted into the file it runs under `l4 run` as it stands:
+
+```
+#TRACE `the arrangement` AT 64800 WITH
+    PARTY World DOES `Alice checks whether dinner is bought` AT 65100
+    -- l4 explore's own moves from here
+    PARTY World DOES `ledger records Bob's purchase` AT 65100
+    PARTY World DOES `Alice buys dinner` AT 65100
+```
+
+That is the dinner example's first trace after its first event, checked against `every dinner was accepted while open` (`jl4/examples/explore/brief/d1-naive.l4 --from-trace --events 1`, with the brief's safety flags; `violated after the history and 2 events`, exit 4).
+The history's instants are written as numbers, as the explorer writes its own; a dated trace's are written back as dates where every instant is a whole day.
+The explorer runs a dated trace on day numbers, so a contract that counts a calendar period (`WITHIN 1 months`) cannot be run that way: from the outset the act is untried (exit 2), and after a history in which the period is counted the contract cannot be run at all, so the run says so and exits 1 (`jl4/examples/ok/period-deadline-dated.l4`, measured 2026-12-09).
+With `--json`, each graph gains a `from` object: the history's `events`, the `traceLine`, `eventsOfTrace` and `traceEvents`, `now`, `asAt`, `passedOver` and `dueNotLapsed`.
+The `from` events followed by a state's `path` are what replays to that state.
+
+A history that ends in a breach with a part still waiting keeps that part ([A breach with a part still waiting](#a-breach-with-a-part-still-waiting), above): on `jl4/tests-cli/fixtures/explore-from-trace/carry.l4`, after `WAITUNTIL 3` the buyer is in breach and the graph still explores the seller's deadline passing at 5.
+
+The three flag names, the naming of an event no obligation took and the refusals above were decided by Claude 2026-12-09, pending Meng's review.
 
 ## What the explorer tries
 
@@ -359,14 +444,14 @@ It is true with ticks cut by `--until`, and true when write-only cells merged st
 
 The exit status is for scripts, so that a CI job cannot read a partial run as a green one.
 
-| status | means                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | the frontier was exhausted with nothing refused and nothing untried, and every property named holds                                                                                                                                                                                                                                                                                     |
-| 1      | the file does not type-check; an option names nothing (a property, a `--contract`, a `--fair`); a property input named for a cell nothing writes; an `--until` before the outset; a property, `--emit` or `--fair` asked of a file with nothing to explore; a contract cannot be run at its outset; working out a deadline was stopped at a limit; an emitted file could not be written |
-| 2      | an act was refused, or a move could not be tried, or an act could not be tried at an instant the scheme chose (including a tie through a chain of acts, below)                                                                                                                                                                                                                          |
-| 3      | nothing refused or untried, but `--max-depth` or `--max-states` stopped the exploration                                                                                                                                                                                                                                                                                                 |
-| 4      | a property is violated (its counterexample is printed, and is real whatever else the run did)                                                                                                                                                                                                                                                                                           |
-| 5      | the exploration was complete but a property's verdict is unknown (every liveness property)                                                                                                                                                                                                                                                                                              |
+| status | means                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | the frontier was exhausted with nothing refused and nothing untried, and every property named holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 1      | the file does not type-check; an option names nothing (a property, a `--contract`, a `--fair`); a property input named for a cell nothing writes; an `--until` before the outset; a property, `--emit`, `--fair` or `--from-trace` asked of a file with nothing to explore; a contract cannot be run at its outset; working out a deadline was stopped at a limit; an emitted file could not be written; `--from-trace` with `--contract`, `--events` or `--now` without `--from-trace`, `--events` past a trace's events, `--now` before the history's last instant, or a history event whose instant cannot be read |
+| 2      | an act was refused, or a move could not be tried, or an act could not be tried at an instant the scheme chose (including a tie through a chain of acts, below)                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 3      | nothing refused or untried, but `--max-depth` or `--max-states` stopped the exploration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 4      | a property is violated (its counterexample is printed, and is real whatever else the run did)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 5      | the exploration was complete but a property's verdict is unknown (every liveness property)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 When a run has more than one of these, the order of the table is not the order of precedence: 1 wins, then 4, then 2, then 3, then 5.
 A tick past `--until` is the exploration you asked for, not a failure of it, and does not change the status.
@@ -612,6 +697,11 @@ These are sorted by which signal carries them.
 ### Silent unless you read the output: the exit status can be 0, and the JSON says `complete`
 
 These are all in the output, on the coverage line or the property's own line, and a script keyed on the exit status alone misses every one of them.
+
+- **A history event no obligation took (`--from-trace`).** The coverage line has `HISTORY EVENTS PASSED OVER n` and names each event, and the JSON's `from.passedOver` lists them, but the exit status is 0.
+  The graph is of the contract after a history in which that event did nothing, which may not be the history you meant ([An event no obligation took](#starting-from-a-history---from-trace), above).
+- **A deadline at the history's last instant (`--from-trace`).** It has not lapsed, because a lapse needs a later instant, so the graph explores the obligation as still owed.
+  The coverage line names it after `due at or before`, and the JSON's `from.dueNotLapsed` lists it; give `--now` past the deadline to see the lapse.
 
 - **Write-only cells dropped.** A ledger cell that is written and never read is not in the state.
   Run the dinner example without naming the property:
