@@ -277,10 +277,12 @@ Hoare's Communicating Sequential Processes describes a system by the traces of e
 Peyton Jones and Eber showed that financial contracts can be built from a few combinators \cite{pjeber2000composing}, and Andersen, Elsborg, Henglein and their co-authors gave commercial contracts a compositional calculus whose denotation is a set of traces, a semantics that Hvitved describes as CSP-inspired \cite{andersen2006compositional,hvitved2011thesis}.
 Hvitved's Contract Specification Language (CSL) \cite{hvitved2011thesis,hvitved2012trace} is the direct ancestor of L4's regulative layer.
 In CSL a contract is a function from a trace of timed events to a verdict, which is either conformance or a breach at a stated time by stated parties; the language has a reduction semantics in which each event turns a contract into the \emph{residual} contract that remains, and that reduction is what makes run-time monitoring possible.
+Hvitved remarks that deadlines and deontic modalities, concepts on which other contract models rely, are all definable within the trace model beneath CSL \cite[p.~58]{hvitved2011thesis}.
 The residual is the contract-level analogue of Brzozowski's derivative of a regular expression \cite{brzozowski1964}.
 L4 takes all of this: the verdict with blame, the residual, deadlines that are relative to the point at which a clause is entered, and conjunction and disjunction of contracts.
 It departs where CSL is deliberately minimal.
-CSL has one deontic primitive, the obligation, and encodes permissions and prohibitions with external choice; L4 has \code{MUST}, \code{MAY} and \code{SHANT} natively and an explicit \code{BREACH}.
+In CSL the only deontic clause is the obligation; permissions and prohibitions are not constructs of the language but are modelled with external choices, and a breach is a verdict and not a clause \cite[pp.~41--42, 54]{hvitved2011thesis}.
+L4 has \code{MUST}, \code{MAY} and \code{SHANT} natively and an explicit \code{BREACH}.
 CSL has its own small expression language and its own templates; L4 uses its functional core for both.
 Section~\ref{sec:csl} gives the correspondence construct by construct.
 Two remarks guard against over-reading the lineage.
@@ -793,7 +795,7 @@ a function that returns a contract & template and its instantiation \\
 \code{\#TRACE c AT t WITH es} & running specification $c$, started at $t$, on trace $es$ \\
 (none) & \textsf{remaining} $z$, binding the unused time \\
 \midrule
-\code{MAY}, \code{SHANT}, \code{BREACH BY p BECAUSE r} & no primitive; encoded \\
+\code{MAY}, \code{SHANT}, \code{BREACH BY p BECAUSE r} & no clause; \code{MAY} and \code{SHANT} are modelled with external choices, and a breach is a verdict \\
 \code{EVERY \ldots{} IN}, \code{RECORD}, \code{RECALL} & none \\
 \bottomrule
 \end{tabular}
@@ -807,7 +809,10 @@ L4's \code{RAND}, \code{ROR}, residuals and breach with blame correspond to thes
 
 L4 departs in these ways.
 \begin{enumerate}
-\item \emph{More primitives.} CSL has only the obligation, and expresses a permission as an external choice and a prohibition as an external choice whose taking leads to an obligation that cannot be fulfilled \cite[Ex.~2.3.10]{hvitved2011thesis}. L4 has permission, prohibition and breach as constructs, because a lawyer reading the encoding should see ``shall not'' where the text says it.
+\item \emph{More deontic constructs.} The only deontic clause of CSL is the obligation \cite[Fig.~2.2]{hvitved2011thesis}.
+  Permission and prohibition are not constructs of the language but are modelled with external choices, which name no responsible party: a permission as an external choice whose consequence is a new obligation on a counter-party \cite[pp.~42--43]{hvitved2011thesis}, and a prohibition as an external choice whose consequence is an obligation that cannot be fulfilled, on the party who did the forbidden act \cite[p.~42; Ex.~2.3.10, p.~54]{hvitved2011thesis}.
+  A breach is not a clause either: it is a verdict, and it arises only when an obligation's deadline passes unmet \cite[pp.~41, 47--48]{hvitved2011thesis}.
+  L4 has permission, prohibition and breach as constructs, because a lawyer reading the encoding should see ``shall not'' where the text says it.
 \item \emph{One expression language.} CSL's conditions are in its own small arithmetic; L4's are rules of the functional core, so a deadline or a condition can call the statute's own definitions.
 \item \emph{Party and act always explicit.} In L4 every rule names both, and an event names the party who acted; in CSL the responsible party is named only on an obligation, an event is a time and an action, and the responsible party need not be the one who acts.
 \item \emph{How a breach is reported.} CSL's conjunction blames the parties who breach at the earliest instant, at the deadline. L4 reports every failure that the trace reveals, and dates a missed deadline by the event that revealed it, carrying the deadline beside it.
