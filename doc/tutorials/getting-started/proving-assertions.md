@@ -1,6 +1,6 @@
 # Prove an assertion for every input
 
-A test checks a rule at the inputs someone thought to try.
+A test checks a rule only against set inputs.
 A proof checks it at every input there is.
 L4 can turn some of your `#ASSERT` lines from tests into proofs, and when one is false, it shows you an input where it fails.
 
@@ -10,7 +10,7 @@ L4 can turn some of your `#ASSERT` lines from tests into proofs, and when one is
 
 ---
 
-## An assertion about any input
+## Finding the right solution
 
 Suppose a rule says a refund is never more than the price paid, and you write that down as an `#ASSERT`.
 If the assertion names a particular price, it checks that price, and tells you nothing about the others.
@@ -146,7 +146,7 @@ cvc5 is a second chance, not a second opinion: it is not asked to confirm what z
 
 To use cvc5, install it from [its releases page](https://github.com/cvc5/cvc5/releases), which publishes ready-built programs for Linux, macOS and Windows, and put it on your `PATH` or set `CVC5_EXE` to it.
 
-z3 may use up to 2048 MB of memory (set `Z3_MEMORY_MB` to another number of MB to change it).
+z3 may use up a lot of memory (set `Z3_MEMORY_MB` to another number of MB to change it).
 An assertion that needs more is undecided, with "the solver ran out of memory" as the reason, unless cvc5 answers it.
 
 ### Time limits
