@@ -2,11 +2,9 @@ import { AGENT_KEY_RE, RUN_RE, ULID_RE } from '@repo/legalese-agent/protocol'
 import { LOCAL_AI_ENDPOINT } from '@repo/legalese-agent'
 import { parseLogLevel, type LogLevel } from './logger.js'
 
-/**
- * Where the image puts the language server.
- */
+/** The language server the harness starts outside `--dev`. */
 export const DEFAULT_LSP_COMMAND = '/app/bin/jl4-lsp'
-/** The session task's mount. */
+/** The user folder outside `--dev`. */
 export const WORKSPACE_ROOT = '/workspace'
 
 export interface HarnessConfig {
@@ -17,7 +15,7 @@ export interface HarnessConfig {
   run?: number
   /** `AGENT_KEY`; absent in `--dev`. */
   agentKey?: string
-  /** The user folder: `/workspace` in the cloud, `--root` in dev. */
+  /** The user folder: {@link WORKSPACE_ROOT}, or `--root` in dev. */
   root: string
   aiUrl: string
   /** The AI service is a developer's local one (`Bearer dev-local`). */
@@ -28,7 +26,7 @@ export interface HarnessConfig {
   authUrl?: string
   logLevel: LogLevel
   lspCommand: string
-  /** The task running this session, for its lease. */
+  /** `TASK_ID`, recorded in the lease. */
   taskId?: string
 }
 
@@ -57,14 +55,13 @@ export function checkHttpsUrl(name: string, raw: string | undefined): string {
   return url.href.replace(/\/+$/, '')
 }
 
-/** A task id that's safe in a lease and a log line. */
+/** A `TASK_ID` that's safe in a lease and a log line. */
 const TASK_ID_RE = /^[A-Za-z0-9_.-]{1,128}$/
 
 /**
  * The environment the harness accepts: `AI_URL`, `MCP_URL`, `AUTH_URL` and
  * `LOG_LEVEL`, `SESSION_ID`, `SESSION_RUN` and `AGENT_KEY` for this run, and an
- * optional `TASK_ID`. Everything is validated by pattern; the image's entry
- * point already dropped everything else, and this re-checks so the harness
+ * optional `TASK_ID`. Everything is validated by pattern, so the harness
  * never trusts its caller.
  */
 export function parseCloudEnv(env: NodeJS.ProcessEnv): HarnessConfig {

@@ -55,7 +55,7 @@ type DeltaPayload = Extract<
  *   A field over its limit (a huge tool result) is cut down until the
  *   event fits; an event invalid for another reason is logged and
  *   dropped rather than breaking readers.
- * - A failed write (an I/O error on the mount) publishes nothing: the
+ * - A failed write (an I/O error) publishes nothing: the
  *   batch stays queued, in order, and is written again after a delay;
  *   `seq` only moves once a batch is published, so it stays contiguous.
  *   Bytes the failed write may have appended are truncated first.

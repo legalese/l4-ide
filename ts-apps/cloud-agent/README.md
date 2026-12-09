@@ -1,7 +1,7 @@
 # cloud-agent
 
 The Legalese AI harness, headless, for one cloud session. It runs the same
-agent core as the VS Code extension (`@repo/legalese-agent`) against a mounted
+agent core as the VS Code extension (`@repo/legalese-agent`) against a
 session folder, with `jl4-lsp` over stdio as the language server.
 
 Built with esbuild into one file, `dist/cloud-agent.cjs` (`npm run build`).
@@ -69,15 +69,6 @@ The Sessions API decides who runs a session, and starts it with
 
 `--dev` plays the API: it claims the next run the same way and runs as it.
 
-## Environment (cloud)
-
-`SESSION_ID` (ULID), `SESSION_RUN` (the run, `^[1-9][0-9]{0,8}$`) and
-`AGENT_KEY` (`sk_…`) for this run; `AI_URL`, `MCP_URL`, `AUTH_URL` (https) and
-`LOG_LEVEL` for every run; and an optional `TASK_ID`, which names the task in
-its lease. The user's folder is mounted at `/workspace`; the language server
-is `/app/bin/jl4-lsp`. `AGENT_KEY` is removed from the environment before any
-child process starts.
-
 ## Dev mode
 
 Run a session folder against a local AI server (default
@@ -99,17 +90,12 @@ tail -f /tmp/cs/sessions/$SID/state/events/1.jsonl
 `abort`, `stop`, …). Files the agent writes land in
 `/tmp/cs/sessions/$SID/repo/` (`data/`, `tmp/`).
 
-## Release and image
+## Release
 
 This repository only publishes the harness. The release build
 (`.github/workflows/main-tag.yml`) bundles and tests it and attaches
 `cloud-agent.cjs` and `jl4-lsp-linux-arm64`, each with a `.sha256`, to the
 `l4-ide-build-<n>` release.
-
-What the harness expects from its image: the language server at
-`/app/bin/jl4-lsp`, the session mount at `/workspace`, and an environment
-reduced to `SESSION_ID`, `SESSION_RUN`, `AGENT_KEY`, `AI_URL`, `MCP_URL`, `AUTH_URL`,
-`LOG_LEVEL` and optionally `TASK_ID`.
 
 ## Tests
 
