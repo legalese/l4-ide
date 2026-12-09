@@ -297,7 +297,7 @@ The second reason is audit: the application in which a decision can be replayed 
 
 Both point to an \emph{event-sourced}, \emph{bitemporal} factbase.
 Nothing is mutated: a proof action appends an event stamped with both \emph{valid time} (when the fact holds in the world) and \emph{transaction time} (when we recorded believing it) \cite{snodgrass2000temporal}, and a correction is a later, superseding event rather than an overwrite.
-The facts a decision reads are then a pure projection, \code{established(F) AS OF (validTime, knownAt)}, non-monotone in either axis yet computed without mutation---and the evaluator's temporal context (\hubsec{The Regulative Layer}) already distinguishes the two kinds of time.
+The facts a decision reads are then a pure projection, \code{established(F) AS OF (validTime, knownAt)}, non-monotone in either axis yet computed without mutation---and the evaluator already carries a valid-time axis, while each \code{RECORD} entry is stamped with the wall-clock time of the write (the subsection ``Time over rules'' of \hubsec{The Regulative Layer}).
 The burden ledger of Figure~\ref{fig:provable} is already append-only; all that changes is that \code{resolve} graduates from a fold into a temporal, supersession-aware projection.
 
 This is \emph{event sourcing}, and for this paper's audience it has a familiar logical name: the \emph{event calculus} \cite{kowalski1986events}, whose \code{HoldsAt(f,t)} would be \code{established(f) AS OF t}, and which the hub paper gives as the logical reading of the regulative layer, a reading designed and not built (\hubsec{Intellectual Ancestry}).
