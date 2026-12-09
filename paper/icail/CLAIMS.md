@@ -5,6 +5,7 @@ It lists each new or changed factual claim about L4, its tooling, its results or
 Paths are relative to the repository root unless they start with `listings/`, which is relative to this directory.
 `l4` below is the installed development build described under "The build that was used".
 Outcomes are one of: `verified`; `planned, labelled so`; `could not verify, removed`; `could not verify, kept with a marker`.
+Rows of 9 December 2026 also use these: `CHECKED` (a claim re-read against its primary source, with the page or line); `done` (a change made, not a claim about L4); `assumed, not ruled` (a choice the author made that Meng did not rule on, and that can be reverted alone); and `resolved by GM's ruling` (an open question closed by a ruling, with the ruling's reason).
 
 ## The build that was used
 
