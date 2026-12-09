@@ -182,7 +182,7 @@ exploreOptionsParser targets = ExploreCliOptions
         <> metavar "T"
         <> help "With --from-trace: let time pass to T after the events, as (WAITUNTIL T) would; on a dated trace, T is a day number. A deadline passes only at an instant after it, so T equal to a deadline does not reveal its lapse"
         ))
-  <*> optional (option rationalReader
+  <*> optional (option signedRationalReader
         ( long "until"
         <> metavar "T"
         <> help "Bound the clock: no event later than T. A tick past T is not taken, and is counted on the coverage line"
@@ -307,15 +307,15 @@ rationalReader = eitherReader \ s -> case break (== '.') s of
 -- | 'rationalReader', and below 0 with a minus sign: an instant on a clock
 -- that can start before 0 (@AT -5@).
 signedRationalReader :: ReadM Rational
-signedRationalReader = eitherReader \ case
-  '-' : s -> negate <$> readRational s
-  s -> readRational s
+signedRationalReader = eitherReader \ input -> case input of
+  '-' : s -> negate <$> readRational input s
+  s -> readRational input s
   where
-    readRational s = case break (== '.') s of
+    readRational input s = case break (== '.') s of
       (whole, "") | ok whole -> Right (fromInteger (read whole))
       (whole, '.' : frac) | ok whole, ok frac ->
         Right (fromInteger (read whole) + fromInteger (read frac) / (10 ^ length frac))
-      _ -> Left ("not a number: " <> s)
+      _ -> Left ("not a number: " <> input)
     ok t = not (null t) && all isDigit t
 
 ----------------------------------------------------------------------------

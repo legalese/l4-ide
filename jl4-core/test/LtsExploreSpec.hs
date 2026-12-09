@@ -198,6 +198,25 @@ endedSrc = Text.unlines
   , "  PARTY Buyer DOES pay AT 3"
   ]
 
+-- | The buyer's breach at 3, then the seller's delivery at 4 arms the right
+-- side's HENCE, which the buyer's payment at 5 performs, though the position
+-- is a breach (#869's unread part).
+unreadSrc :: Text.Text
+unreadSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Buyer, Seller"
+  , "DECLARE Action IS ONE OF pay, deliver"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "sale MEANS"
+  , "        (PARTY Buyer MUST pay WITHIN 2 HENCE FULFILLED LEST BREACH BY Buyer)"
+  , "  RAND  (PARTY Seller MUST deliver WITHIN 5 HENCE (PARTY Buyer MUST pay WITHIN 3) LEST BREACH BY Seller)"
+  , ""
+  , "#TRACE sale AT 0 WITH"
+  , "  WAITUNTIL 3"
+  , "  PARTY Seller DOES deliver AT 4"
+  , "  PARTY Buyer DOES pay AT 5"
+  ]
+
 -- | A history whose event is a rule that names it.
 expressionSrc :: Text.Text
 expressionSrc = Text.unlines
@@ -1930,6 +1949,9 @@ spec = describe "l4 explore" do
     it "an act after the contract has ended is named, though an ROR's alternative decided against still logs a match" do
       [g] <- histories endedSrc Nothing Nothing json
       fmap (map (\ p -> (p.peIndex, p.peWhy)) . (.fnPassed)) g.gCoverage.cvFrom `shouldBe` Just [(2, "the contract was already fulfilled")]
+    it "an act taken by a part armed after a breach is not named: the contract has not ended while a part is still owed" do
+      [g] <- histories unreadSrc Nothing Nothing json
+      fmap (map (.peIndex) . (.fnPassed)) g.gCoverage.cvFrom `shouldBe` Just []
     it "a history event written as an expression is refused, naming it" do
       rs <- historiesEither expressionSrc Nothing Nothing json
       map (either (Text.takeWhile (/= ',')) (const "explored")) rs `shouldBe`

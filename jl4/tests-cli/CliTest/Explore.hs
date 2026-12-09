@@ -1419,12 +1419,15 @@ spec bin = describe "l4 explore" $ do
       code `shouldBe` ExitSuccess
       lastLine sout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 2, `PARTY Buyer DOES pay AT 3` (the contract was already fulfilled)" `isInfixOf`)
 
-    it "an --until before the end of the history says so, and --now takes an instant below 0" $ do
+    it "an --until before the end of the history says so, and --now and --until take an instant below 0" $ do
       Output c1 _ e1 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "1", "--until", "1"]
       (c1, e1) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "--until 1 is before the end of the history at 2" `isInfixOf` e)
       Output c2 sout2 _ <- runL4 bin ["explore", startFixtures </> "negstart.l4", "--from-trace", "--now", "-3"]
       c2 `shouldBe` ExitSuccess
       lastLine sout2 `shouldSatisfy` ("as at -3, after the history" `isInfixOf`)
+      Output c3 sout3 _ <- runL4 bin ["explore", startFixtures </> "negstart.l4", "--until", "-1"]
+      c3 `shouldBe` ExitSuccess
+      lastLine sout3 `shouldSatisfy` ("clock bounded at -1" `isInfixOf`)
 
     it "without the flag, a file of two traces of one contract is still explored once, from its outset" $ do
       Output code sout _ <- runL4 bin ["explore", fromTrace </> "sale.l4"]

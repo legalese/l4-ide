@@ -620,8 +620,8 @@ data Coverage = MkCoverage
     -- ^ how many acts were tried at how many instants, and why those
   , cvFrom         :: !(Maybe FromNote)
     -- ^ with a history ('stHistory'): where it left the clock, which of its
-    -- events the contract passed over, and the deadlines it leaves due at
-    -- that clock and not yet lapsed
+    -- events the contract passed over, and the deadlines at that clock,
+    -- which have not yet passed
   }
 
 -- | What replaying a start's history showed, for the coverage line.
@@ -1889,11 +1889,11 @@ historyPosition ex = do
           go (done <> [e]) (MkHistoryStep i e parent.posClock carried.posClock taken (endedAt parent) : steps) carried es
     -- a contract that has ended before the event takes nothing more, whatever
     -- the steps say: the evaluator can still log a match by the alternative an
-    -- ROR has already decided against (a breach with a part still waiting
-    -- has not ended: 'carryBreach')
+    -- ROR has already decided against (a breach with a part still waiting,
+    -- carried or unread, has not ended: 'carryBreach')
     endedAt pos = case pos.posResidual of
       Just ValFulfilled -> Just "the contract was already fulfilled"
-      Just (ValBreached _) | null pos.posPending -> Just "the contract was already in breach, with nothing still owed"
+      Just (ValBreached _) | null pos.posPending, null pos.posUnread -> Just "the contract was already in breach, with nothing still owed"
       _ -> Nothing
 
 -- | One event of a history, replayed: its place, the event, the clock before
