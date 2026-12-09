@@ -1108,9 +1108,12 @@ spec bin = describe "l4 prove" $ do
         unwords (rowFor 12 sout) `shouldSatisfy` ("too large to send to a solver" `isInfixOf`)
         wasAsked dir "z3" `shouldReturn` False
 
+    -- The question is about 3 MB, far more than a pipe holds, and the stub reads
+    -- all of it before it answers: the input must keep flowing while l4 waits
+    -- for the answer, and a wait that blocks the writer fails here, not hangs.
     it "sends six CONSIDERs nested as subjects to the solver" $
       withStubSolvers [("z3", stubUnsat)] \dir env -> do
-        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", backstopSixFixture]
+        Output code sout _ <- inSeconds 120 (runL4WithEnv (Just env) bin ["prove", backstopSixFixture])
         code `shouldBe` ExitSuccess
         verdictOf 9 sout `shouldBe` "proved"
         wasAsked dir "z3" `shouldReturn` True

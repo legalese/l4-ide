@@ -246,6 +246,13 @@ versionSeconds = 10
 -- threads of their own, and the caller waits only on 'MVar's, which a timeout
 -- or a cancel interrupts at once on every platform. The program is stopped
 -- first, and that ends the reads; nothing waits for them.
+--
+-- The exit is awaited only once the program has closed its output.
+-- 'waitForProcess' is a blocking foreign call: in a program built without
+-- @-threaded@, such as @l4@, it stops every thread until the program exits.
+-- Called any earlier, it could stop the thread that writes the input before
+-- the write is done: the solver would wait for its input, @l4@ for the
+-- solver, and the timeout could not fire.
 runBounded :: Int -> FilePath -> [String] -> String -> IO (Maybe (ExitCode, String, String))
 runBounded secs exe args input = mask \restore -> do
   started <- createProcess (proc exe args) { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe }
@@ -254,7 +261,7 @@ runBounded secs exe args input = mask \restore -> do
       out <- onItsOwn (hGetContents' hout)
       err <- onItsOwn (hGetContents' herr)
       _ <- onItsOwn (try @IOException (hPutStr hin input) *> try @IOException (hClose hin))
-      exit <- onItsOwn (waitForProcess ph)
+      exit <- onItsOwn (readMVar out *> readMVar err *> waitForProcess ph)
       let stop = terminateProcess ph
       r <- restore (timeout (secs * 1000000) ((,,) <$> result exit <*> result out <*> result err)) `onException` stop
       when (isNothing r) stop
