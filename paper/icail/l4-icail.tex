@@ -841,7 +841,7 @@ The regulative layer therefore has an append-only record.
 \code{RECORD} appends a value to a named cell of the acting party's own ledger; \code{COMMIT} appends to a shared official record; \code{RECALL} reads the latest entry, or every entry, of a cell.
 Nothing is overwritten: a correction is a later entry.
 Each entry carries the evaluation's clock as its transaction stamp, one stamp for every entry of a run, and a valid-from date, which is the valid time in scope when it was written and otherwise the day of the write.
-\code{RECALL} reads through the temporal context (Section~\ref{sec:timeoverrules}): within one evaluation \code{EVAL AS OF SYSTEM TIME} hides all the entries or none of them, and under \code{EVAL UNDER VALID TIME} the latest entry is the one in force on that day, so a fact recorded as true from one date and as false from a later one reads differently on either side of the later date.
+\code{RECALL} reads through the temporal context (Section~\ref{sec:timeoverrules}): within one evaluation \code{EVAL AS OF SYSTEM TIME} hides all the entries or none of them, and under \code{EVAL UNDER VALID TIME} the latest entry is the one in force on that day.
 A correction made within a run is ordered by its position in the log, not by time.
 A write is a step in a chain (\code{RECORD \ldots{} HENCE \ldots}), so a later obligation, or a constitutive rule, can depend on what an earlier step established; Figure~\ref{fig:explore} uses two cells to state properties of the sale.
 This is event sourcing, and it is how the constitutive layer is allowed to ask a question of the regulative trace without destructive update.
@@ -938,7 +938,7 @@ Exceptions & \code{UNLESS} as \code{AND NOT}; first-match clauses & \code{SUBJEC
 Defaults & \code{TYPICALLY} on inputs and record fields, with reliance reported & Presumption and assertion as modes of evaluation & Calls that give inputs by position; DMN on an engine that reads a missing input as null (silent) \\
 Deontic and temporal & \code{MUST}, \code{MAY}, \code{SHANT}, deadlines, reparations, \code{RAND}, \code{ROR}, residuals & \code{ROR} stepped on every event; an obligee; rules triggered by external events & \code{l4 prove}; publication as a stateless service function; the compiled WebAssembly backend; a name in an act pattern that is also defined elsewhere, which is then read as that value (silent) \\
 Quantified obligations & \code{EVERY \ldots{} IN} a finite list; all-have and each joins & Counting and measuring joins & The compiled WebAssembly backend \\
-Record & \code{RECORD}, \code{COMMIT}, \code{RECALL}; append-only, per party and official, read as of a valid time, with one transaction stamp per evaluation & A typed schema of cells & Operands of one \code{RAND} that read each other's writes (refused when a run reaches them) \\
+Record & \code{RECORD}, \code{COMMIT}, \code{RECALL}; append-only, per party and official, read by valid time; one transaction stamp per evaluation & A typed schema of cells & Operands of one \code{RAND} that read each other's writes (refused when a run reaches them) \\
 Time over rules & System time, valid time, rule-effective date & Versioned provisions selected automatically & --- \\
 Powers & None & Higher-order deontics (companion paper) & --- \\
 Relational reading & Horn clauses in one forward mode for decision rules; s(CASP) through Blawx & Prolog, ASP, Logical English, PROLEG; the event calculus for contracts & The regulative layer \\
