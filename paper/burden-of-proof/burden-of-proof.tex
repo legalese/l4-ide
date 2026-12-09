@@ -109,7 +109,7 @@ This note formalises it for \emph{L4}, a typed functional language for legal rul
 A proposition's evidential state has a truth dimension and a burden dimension.
 Once the burdens carry a monoid, the pair is a \code{Writer} monad stacked over negation as failure, and the ledger it emits is a responsibility map.
 The construct exists as a Haskell library with tests and, separately, written in L4 itself, where it reproduces the reference judgement.
-The choice of the monoid's identity is the choice of a presumption, and a proof action is a deontic act whose consequence is an entry in an append-only record.
+The presumption is the identity of the Boolean monoid by which a rule body's conjunction and disjunction fold truth values, and a proof action is a deontic act whose consequence is an entry in an append-only record.
 We say for each part whether it is implemented or designed only: the answer-set correspondence has no emitter, and the bitemporal projection of the record is the work still to do.
 This is a companion to the hub paper on L4, which gives the language and the collection's map.
 \end{abstract}
@@ -131,6 +131,7 @@ In the repository, package \code{jl4-proleg} holds a parser and a printer for ca
 There is no translator from PROLEG to L4, so the L4 below was written by hand.
 The answer-set correspondence of Section~\ref{sec:asp} is a design, and no answer-set emitter is built.
 The bitemporal projection of Section~\ref{sec:proofaction} is the work still to do.
+The algebra of Sections~\ref{sec:burden} to~\ref{sec:presumption} is stated and not verified: the L4 file defines the combinators but no unit and no bind, the monad laws are neither proved nor tested, and the Haskell tests check the lease judgement, its ledger and that \code{flipBurden} is an involution.
 What follows is therefore a design-and-theory note with a worked case, not a report on a finished system.
 
 % ===================================================================
@@ -204,7 +205,7 @@ The genitive accessor \code{p's truth} reads the record field; it is the same \c
 \lstinputlisting[basicstyle=\ttfamily\scriptsize,linerange={13-23,41-50,108-114,130-141}]{../../jl4-proleg/l4/burden.l4}
 \caption{Excerpt of \code{burden.l4}: the burden construct written in L4. The
 record \code{Provable} is the L4 image of \code{MaybeT (Writer
-[Obligation])}; the combinators are the source-level monad operations.}
+[Obligation])}; the combinators are the source-level counterparts of those of Figure~\ref{fig:provable}, written out as plain functions.}
 \label{fig:burdenl4}
 \end{figure}
 
@@ -223,13 +224,14 @@ responsibility ledger that the \code{Writer} dimension accumulates.}
 % ===================================================================
 \section{The Presumption Is the Monoidal Identity}\label{sec:presumption}
 % ===================================================================
-Promoting the structure from a semigroup to a monoid forces a choice a semigroup never makes: the identity element---the value of a proposition \emph{before any evidence is combined in}.
+The fold by which a rule body combines truth values is a monoid on \code{Bool}, and a monoid, unlike a semigroup, has an identity element: the value of a proposition \emph{before any evidence is combined in}.
 Legally, this unit is the \emph{presumption}, and fixing it is a constitutional act.
 The carrier \code{Bool} admits two monoids, De~Morgan duals (Table~\ref{tab:presumption}): under $(\vee, \textit{False})$ a charge is not established until a sufficient ground flips it true---the presumption of innocence; under $(\wedge, \textit{True})$ a claim stands until disproof.
 Same elements, same operation, \emph{different unit---different morality}; exchanging the parties with \code{flipBurden}, an involution, exchanges which of the two presumptions each enjoys.
 A \emph{rebuttable} presumption is the identity (evidence can move off it); a \emph{conclusive} presumption or a \emph{jus cogens} norm is the absorbing element (no evidence moves it).
 A legal regime is thus a pair $(\textit{identity}, \textit{threshold})$---who gets the benefit of the doubt, and how much doubt is tolerated; criminal law fixes $(\textit{innocent}, \textit{beyond-reasonable-doubt})$, encoding Blackstone's ratio \cite{blackstone1769} as, in effect, a decision-theoretic loss function over the asymmetric cost of error \cite{hayspier1997burdens}.
-The monad unit law reads jurisprudentially: the presumption on its own moves nothing; only evidence ($\mathbin{>\!\!>\!\!=}$) does.
+In the library the presumption is the identity of the fold: a conjunction of no conditions holds and a disjunction of no conditions does not (\code{conj} and \code{disj} of \code{L4.Proleg.Burden}, and \code{allTrue} and \code{anyTrue} in \code{burden.l4}).
+Read jurisprudentially, the presumption on its own moves nothing; only evidence does.
 
 \begin{table}[t]
 \caption{Burden of proof as the per-proposition choice of monoidal identity.}
