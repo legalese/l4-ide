@@ -222,7 +222,7 @@ The \code{\#ASSERT}s encode the reported outcome; the \code{\#EVAL}s print the r
 The fold by which a rule body combines truth values is a monoid on \code{Bool}, and a monoid, unlike a semigroup, has an identity element: the value of a proposition \emph{before any evidence is combined in}.
 Legally, this unit is the \emph{presumption}, and fixing it is a constitutional act.
 The carrier \code{Bool} admits two monoids, De~Morgan duals (Table~\ref{tab:presumption}): under $(\vee, \textit{False})$ a charge is not established until a sufficient ground flips it true---the presumption of innocence; under $(\wedge, \textit{True})$ a claim stands until disproof.
-Same elements, same operation, \emph{different unit---different morality}; exchanging the parties with \code{flipBurden}, an involution, exchanges which of the two presumptions each enjoys.
+Same elements, dual operations, \emph{different unit---different morality}.
 A \emph{rebuttable} presumption is the identity (evidence can move off it); a \emph{conclusive} presumption or a \emph{jus cogens} norm is the absorbing element (no evidence moves it).
 A legal regime is thus a pair $(\textit{identity}, \textit{threshold})$---who gets the benefit of the doubt, and how much doubt is tolerated; criminal law fixes $(\textit{innocent}, \textit{beyond-reasonable-doubt})$, encoding Blackstone's ratio \cite{blackstone1769} as, in effect, a decision-theoretic loss function over the asymmetric cost of error \cite{hayspier1997burdens}.
 In the library the presumption is the identity of the fold: a conjunction of no conditions holds and a disjunction of no conditions does not (\code{conj} and \code{disj} of \code{L4.Proleg.Burden}, and \code{allTrue} and \code{anyTrue} in \code{burden.l4}).
