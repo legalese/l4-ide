@@ -257,6 +257,7 @@ Fix the draft and explain the change.
 - Cross-references point to the right provisions.
 - There are tests for each paragraph and for the edges (thresholds, empty lists, exemptions).
 - `l4 check` passes and every `#ASSERT` is satisfied.
+- Every condition can matter, and every case can be reached: [Run the checks](running-checks.md).
 
 **Example:** a reviewed draft of a governor-disqualification article, with its tests: [governor-disqualification-example.l4](governor-disqualification-example.l4)
 

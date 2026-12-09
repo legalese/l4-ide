@@ -87,7 +87,7 @@ Treat a pull request on a rules repo as an amendment bill:
 
 ## Check every change in CI
 
-This GitHub Actions workflow type-checks every rule file and fails when an assertion fails. It takes the `l4` binary from the Linux build of the VS Code extension, which is attached to each `l4-ide-build-…` release of [legalese/l4-ide](https://github.com/legalese/l4-ide/releases):
+This GitHub Actions workflow type-checks every rule file and fails when an assertion fails. It takes `l4`, and the z3 solver that `l4 prove` uses, from the Linux build of the VS Code extension, which is attached to each `l4-ide-build-…` release of [legalese/l4-ide](https://github.com/legalese/l4-ide/releases):
 
 ```yaml
 name: check-rules
@@ -108,8 +108,8 @@ jobs:
           gh release download "$tag" --repo legalese/l4-ide \
             --pattern 'l4-vscode-linux-x64-*.vsix' --output l4.vsix
           mkdir -p "$HOME/.local/bin"
-          unzip -j l4.vsix 'extension/bin/linux-x64/l4' -d "$HOME/.local/bin"
-          chmod +x "$HOME/.local/bin/l4"
+          unzip -j l4.vsix 'extension/bin/linux-x64/l4' 'extension/bin/linux-x64/z3' -d "$HOME/.local/bin"
+          chmod +x "$HOME/.local/bin/l4" "$HOME/.local/bin/z3"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Typecheck all rule files
@@ -121,7 +121,7 @@ jobs:
       - name: Run tests (fail on failed, refused and unevaluable assertions)
         run: |
           status=0
-          for f in $(git ls-files '*.l4'); do
+          for f in $(git grep -L -E '^[[:space:]]*ASSUME' -- '*.l4'); do
             if ! out=$(l4 run "$f" 2>&1); then
               echo "::error file=$f::l4 run failed for $f (a type error, a failed assertion, or a directive that could not be evaluated)"
               echo "$out"
@@ -133,14 +133,23 @@ jobs:
             fi
           done
           exit $status
+
+      - name: Prove the assertions in files with an ASSUME
+        run: |
+          status=0
+          for f in $(git grep -l -E '^[[:space:]]*ASSUME' -- '*.l4'); do
+            l4 prove "$f" || status=1
+          done
+          exit $status
 ```
 
 To pin a version, replace the `tag=$(...)` line with `tag=` and a tag from the [releases page](https://github.com/legalese/l4-ide/releases). To build `l4` from source instead, see [Using the l4 CLI](l4-cli.md).
 
-Two details worth knowing:
+Three details worth knowing:
 
 - `l4 check` exits non-zero on any parse or type error, so the typecheck step needs no extra logic.
 - `l4 run` exits non-zero on a type error, on a failed `#ASSERT`, and on a directive that can't be evaluated. An `#ASSERT` the rules decline to answer prints `assertion refused` and leaves the exit code at `0`, so the test step also searches the output for `assertion refused`. Instead of searching the text, you can run `l4 run --json` and check that every result with `"kind": "assertion"` has `"value": true`.
+- A file with an `ASSUME` is checked with `l4 prove` instead, because `l4 run` cannot evaluate what reads an `ASSUME`. `l4 prove` decides every `#ASSERT` in the file: one that reads an `ASSUME` for every value, the others by evaluating them. It exits non-zero when an assertion is refuted or fails, or is still undecided when the solver's time runs out: see [Prove an assertion for every input](proving-assertions.md#exit-status).
 
 If rules use `NOW` or `TODAY`, add `--fixed-now <ISO8601>` to the `l4 run` calls so CI results do not depend on the day the job runs.
 

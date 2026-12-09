@@ -171,6 +171,7 @@ DECIDE `is eligible` IF
 
 - [ ] `l4 check` passes with no errors
 - [ ] Every `#ASSERT` is satisfied and every `#TRACE` gives the expected result
+- [ ] `verify`, `coverage` and `prove` find nothing you didn't expect ([Run the checks](../../tutorials/getting-started/running-checks.md))
 - [ ] No missing-case warnings left, or each one is deliberate
 - [ ] Sections follow the source, and rules cite the provisions they encode
 
