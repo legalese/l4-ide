@@ -17,7 +17,7 @@ cabal run jl4-repl -- file.l4         # Interactive REPL
 npm run lint && npm run check && npm test
 ```
 
-Before every commit, run `cabal test all && npm ci && npm run format` with the local library path set as in §3.1. Before pushing, run the [branch check](#30-branch-verification). CI checks formatting across the repository. [PR checks](.github/workflows/pr-checks.yml)
+Before every commit, run `npx prettier@3.4.2 --write --ignore-unknown <changed files>`, after `npm ci` if any of them is under `ts-apps/` or `ts-shared/`. Before pushing, run the [branch check](#30-branch-verification). CI checks formatting across the repository. [PR checks](.github/workflows/pr-checks.yml)
 
 Older source comments and specs cite these numbered sections under the name `CLAUDE.md`. Use `git log -p -- AGENTS.md CLAUDE.md` to find the wording at an earlier revision.
 
