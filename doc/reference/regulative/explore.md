@@ -507,11 +507,11 @@ None of this is an error; the cases below return an answer that reads more firml
 
   The same state is also reached by the tick named for day 2 and then the tick named for day 5, and along that path the buyer's edge comes first as well.
 
-- **A bare `LEST BREACH` names nobody, and a breach that names some parties lists only those.**
-  The state is `breached` with an empty `breach`, and one such state can be entered by two different parties' lapses (measured 2026-11-30 on a chain of two duties, each `WITHIN 10`, with a bare `LEST BREACH` on both: the one breached state was entered by the first party's lapse and by the second's).
+- **A `BREACH` with no `BY` names nobody, and a breach that names some parties lists only those.**
+  The exception is a plain `LEST BREACH`, with no `BY` and no `BECAUSE`, on one party's `MUST`, `SHANT` or `DO`: it means what leaving the `LEST` off means, so, like a breach with no `LEST`, it names the party whose deadline was missed or who broke the `SHANT` (measured 2026-12-09 on a chain of two duties, each `WITHIN 10`, with a plain `LEST BREACH` on both: two breached states, one naming each party).
+  Any other breach with no `BY` gives a state that is `breached` with an empty `breach`, and one such state can be entered by two different parties' lapses (measured 2026-12-09 on the same chain with `LEST BREACH BECAUSE "late"` on both: the one breached state was entered by the first party's lapse and by the second's).
   Where it was a lapse, the blame is the `whose` of the edge that led into it, not a field of the state.
   Where an act broke a `SHANT`, it is the `party` of that act edge, which has `SHANT` in its `modals`, and where the state was already breached and the act completed a part still waiting, it is on the edge that first breached it.
-  A breach with no `LEST` does name the party whose deadline was missed.
   When one breach names a party and another names nobody, `breach` holds only the named one, so a non-empty `breach` can leave an unnamed failure out.
 - **A group's own deadline is not listed.**
   The `ONCE ALL HAVE ... WITHIN` of an `EVERY` is a deadline of the group, not a duty of one party, so `whose` does not list it, and the breach it causes names nobody.

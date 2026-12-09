@@ -155,7 +155,7 @@ Each row gives one of three words for what `main` does with the construct.
 3. Know what the check cannot see.
    It does not see a different `#TRACE` outcome.
    Only an error, or an `#ASSERT` that comes out differently, moves a count.
-   Three rows differ in what they do, and the check passes all three: an input named in an action, a `MAY` with a `LEST`, and, of the builds run, only on build 98, a language tag on `@nlg`.
+   Four rows differ in what they do, and the check passes all four: an input named in an action, a `MAY` with a `LEST`, a plain `LEST BREACH`, and, of the builds run, only on build 98, a language tag on `@nlg`.
    Use the spelling the table gives, and compare the two builds' output for every trace yourself: run each file with both builds and read the outcomes.
 4. A few constructs have no spelling both compilers read: anything the table says to leave out, and `WAITUNTIL` or `ISINTEGER` where no portable idiom fits (the table gives one for each common use).
    A module that needs one cannot be written with the shelf build.
@@ -167,7 +167,7 @@ Each row gives one of three words for what `main` does with the construct.
 ## Silent: `main` raises no error
 
 These rows matter most, because nothing tells you.
-In the first, fourth and sixth, `main` answers differently; in the second, third, fifth and seventh, `unstable` refuses what `main` accepts.
+In the first, fourth, sixth and eighth, `main` answers differently; in the second, third, fifth and seventh, `unstable` refuses what `main` accepts.
 
 <!-- prettier-ignore -->
 | Spelling | `unstable` | `main` build 98 | On `main`, write instead |
@@ -179,6 +179,7 @@ In the first, fourth and sixth, `main` answers differently; in the second, third
 | A constructor named like a field of a record input: `b's kind EQUALS Alpha`, where `b` has a field `Alpha` too (`unstable-reads-field-for-constructor`) | The field wins, because the fields of an input are in scope by name (field opening): a warning says so, and the comparison then fails to type-check. | **reads**: the constructor, as written. | Give the constructor and the field different names. `check.sh` goes red on this, and it is `unstable` that misreads it. |
 | A `MAY` with an explicit `LEST`: `MAY Pay Borrower Lender 10 WITHIN 5 HENCE FULFILLED LEST BREACH`, when nothing is done in time (`run-may-lest-lapse`) | The permission lapses into the `LEST`: `DEONTIC BREACHED`. | **degrades**: `main` ignores a `LEST` after `MAY`, as its own skill says, and the lapse is `FULFILLED`. | If inaction should be a breach, make it a `MUST`: a lapsed `MUST` is a breach on both. If it should have no consequence, leave the `LEST` off: a lapsed `MAY` without one is `FULFILLED` on both. |
 | An infix `EXPONENT` in a module with any `IMPORT`: `IMPORT prelude` then `#EVAL 2 EXPONENT 10` (`main-infix-exponent`) | An error: `unexpected EXPONENT`, after `IMPORT prelude`, `IMPORT daydate`, `IMPORT math` or `IMPORT currency` alike. The same line in a module with no `IMPORT` is accepted. | **reads**: `1024`, with or without an import. | The prefix form, `EXPONENT 2 10`, which both read the same (`alt-exponent-prefix`). |
+| A plain `LEST BREACH`, with no `BY` and no `BECAUSE`, on one party's `MUST`, `SHANT` or `DO`: `PARTY Seller MUST deliver WITHIN 14 LEST BREACH`, when the deadline passes or the forbidden act is done (`run-lest-breach-written`) | The same as leaving the `LEST` off: the breach names the party, the action it owed and the deadline it missed (since 2026-12-09). | **degrades**: a bare `BREACH` that names nobody. With no `LEST`, the breach names the party, as on `unstable` (measured on build 98 and build 113). | Leave the `LEST` off, which names the party on both. To blame nobody on both, give a reason and no party: `LEST BREACH BECAUSE "…"`. |
 
 The first row has a loud half: read `creditor` again in `HENCE` and `main` stops with `There are multiple definitions for the identifier creditor` (probe 43), which names the wrong thing, since the fault is in the action.
 The `PROVIDED` spelling removes both (`alt-must-guard-then-hence`).

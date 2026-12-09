@@ -1,0 +1,45 @@
+DECLARE Party IS ONE OF Seller, Buyer
+DECLARE Act IS ONE OF deliver
+
+GIVETH A DEONTIC Party Act
+`must, lest breach` MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 14
+  LEST BREACH
+
+GIVETH A DEONTIC Party Act
+`must, no lest` MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 14
+
+GIVETH A DEONTIC Party Act
+`shant, lest breach` MEANS
+  PARTY Seller
+  SHANT deliver
+  WITHIN 14
+  LEST BREACH
+
+GIVETH A DEONTIC Party Act
+`must, lest breach because` MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 14
+  LEST BREACH BECAUSE "not delivered"
+
+-- 1: must, lest breach, nothing done in time
+#TRACE `must, lest breach` AT 0 WITH
+  PARTY Buyer DOES deliver AT 20
+
+-- 2: must, no lest, nothing done in time
+#TRACE `must, no lest` AT 0 WITH
+  PARTY Buyer DOES deliver AT 20
+
+-- 3: shant, lest breach, the act done
+#TRACE `shant, lest breach` AT 0 WITH
+  PARTY Seller DOES deliver AT 4
+
+-- 4: must, lest breach because, nothing done in time
+#TRACE `must, lest breach because` AT 0 WITH
+  PARTY Buyer DOES deliver AT 20

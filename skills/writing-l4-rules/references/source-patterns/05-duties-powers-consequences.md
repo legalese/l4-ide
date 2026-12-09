@@ -610,8 +610,10 @@ rather than in a separate rule nobody consults.
 
 — both clocks start at the trace's own `AT 0`, so the second party's window closes on day 5 whatever
 the notice does. On events the nested form fulfils (notice at 20, reconfirmation at 24), the
-flattened form returns `DEONTIC BREACHED: BREACH` and the nested one `FULFILLED` — the two
-directives are in one file, probe `d07b-notice-flat.l4`, exit 0. `RAND` is for duties that genuinely
+flattened form returns `DEONTIC BREACHED`, naming `the investor`'s deadline of 5, missed and seen
+at the notice on day 20, and the nested one `FULFILLED` — the two directives are in one file,
+probe `d07b-notice-flat.l4`, exit 0; the flattened form re-measured on 2026-12-09, after a plain
+`LEST BREACH` came to name the party as a missing `LEST` does. `RAND` is for duties that genuinely
 run in parallel; a period measured from an event is not one of them.
 
 **See** [regulative.md](../regulative.md), "PROVIDED and action patterns — reference and wildcard matching", and
