@@ -3,6 +3,7 @@
 > - DONE: `DO` primitive + `MUST`/`MAY`/`SHANT` sugar, `HENCE`/`LEST`, `FULFILLED`/`BREACH` terminals — `DeonticModal` incl. `DDo` in `jl4-core/src/L4/Syntax.hs:283-287`, parsed `jl4-core/src/L4/Parser.hs:1769-1794`, terminals in `StateGraph.hs`.
 > - OPEN: Phase 1b prepositional action args (`TO`/`WITH`/`BEFORE` still not action markers; `BEFORE` isn't even a keyword); Phase 2 backends (no UPPAAL/SPIN/NuSMV/Maude); Phase 3 LTL/CTL assertion language.
 > - RULED 2026-09-09 (T2): **contract time is discrete.** Phase 2's four backends are no longer four equals — see the block in Phase 2 below before choosing one.
+> - RULED for `MUST` and BUILT 2026-12-09 (smucclaw/l4-ide#1141): **a written `LEST BREACH` is the default written out**; its extension to `SHANT`, `DO` and the members of an `EVERY` fork was decided by Claude, pending Meng's review — see "Deontic Sugar" below.
 > - Note: related work is live in the `mengwong/bounded-deontics-paper` and `mengwong/verification-backend-lowering-spec` worktrees.
 
 # Bounded Deontics Specification
@@ -101,6 +102,22 @@ The familiar deontic operators are syntactic sugar over `DO` with conventional d
 | `MUST`   | action is taken        | `FULFILLED`   | deadline passes       | `BREACH`     |
 | `MAY`    | action is taken        | `FULFILLED`   | deadline passes       | `FULFILLED`  |
 | `SHANT`  | deadline passes        | `FULFILLED`   | action is taken       | `BREACH`     |
+
+**RULED 2026-12-09 (smucclaw/l4-ide#1141): a written `LEST BREACH` is the default written out.**
+Meng, typed 2026-12-09T10:53:11Z: _"LEST BREACH is kind of the default for LEST when LEST is omitted on a MUST deontic, so can we just follow the convention and have an explicit LEST BREACH do whatever it would have done if it weren't written?"_
+Built: a `LEST` that is exactly `BREACH`, with no `BY` and no `BECAUSE`, on one party's `MUST` runs as if it were not written (`singlePartyLest` in `jl4-core/src/L4/Syntax.hs`).
+The evaluator applies it where it builds each obligation, so the run, its JSON, `l4 explore`, the step log and the norm log agree.
+The WASM export's contract extraction applies it too (`jl4-mlir/src/L4/MLIR/Schema.hs`), so that the two would agree; that export leaves a `DEONTIC` result out of its schema today (`jl4-mlir/test/Main.hs`, "a DEONTIC result is left out of the schema"), so no exported contract reaches the WASM runtime yet.
+Its breach names the party, the action it owed and the deadline it missed, as with no `LEST`; until then it gave a `BREACH` that named nobody, so the more explicit spelling said less.
+An armed obligation still open when the events run out prints without the `LEST BREACH`, which means the same thing; one not yet reached is still source, and prints as written.
+The scope beyond the ruling's words was decided by Claude 2026-12-09, pending Meng's review, in the next five sentences.
+A `SHANT` reads its plain `LEST BREACH` the same way, so the breach names the party and the act that broke it.
+A `DO` does too: the machine gives a `DO` with no `LEST` the same breach as a `MUST` (the `DMust, DDo` arm), whatever the "(required)" in the table above says.
+Each member's obligation under a distributive `EVERY` or an `UPON EACH` fork is one party's, and reads it the same way; a barrier's (`ONCE ALL HAVE`) `LEST BREACH` belongs to the join and still names nobody, leaving EVERY-EACH-QUANTIFIER-SPEC §6.1.1's R-T3 standing.
+A `MAY` keeps its written `LEST BREACH`, because its default `LEST` is `FULFILLED` and "as if not written" would turn a breach into a fulfilment.
+`BREACH BY`, `BREACH BECAUSE`, and a `BREACH` reached through a name (`LEST b` with `b MEANS BREACH`), an `IF`, `RAND` or `ROR` run as written.
+So on one party's `MUST`, `SHANT` or `DO`, a breach that blames nobody is written `LEST BREACH BECAUSE "…"`.
+NORM-LOG-SPEC N7 rule 2 ("the printed breach and the wire do not change") no longer covers this form; see the dated line there.
 
 The key insight: **"breach" in an inner contract isn't inherently bad** — it just means "this path wasn't taken." The valence (good/bad) comes from the enclosing context.
 

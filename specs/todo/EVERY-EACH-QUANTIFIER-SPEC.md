@@ -3532,6 +3532,16 @@ only insofar as both operands were always run; it is new for the barrier.
   failing members from inside a barrier's `LEST` (`BY EVERY t`, §2.2.7.5 point 4) is not ruled, and
   the brief put it out of scope. Injecting the set into a bare `BREACH` was considered and not done:
   it is a language decision, not an implementation detail.
+  Since 2026-12-09 a plain `LEST BREACH` on one `PARTY`'s `MUST` is read as no `LEST`, and so
+  names that party (ruled by Meng, smucclaw/l4-ide#1141; recorded in BOUNDED-DEONTICS-SPEC.md,
+  "Deontic Sugar"). Decided by Claude 2026-12-09, pending Meng's review: a `SHANT` or `DO` reads
+  it the same way, and so does each member's obligation under a distributive `EVERY` or an
+  `UPON EACH` fork, which is one party's (the fork carries the drafter's `LEST` on each member,
+  §5.2.1), so a fork member that lapses is named as it is with no `LEST`. A barrier's `LEST BREACH`
+  is left as this bullet says, naming nobody, also decided by Claude, pending review: a barrier's
+  `LEST` belongs to the join and decides whether the group has a failure sentinel at all, and
+  reading it as no `LEST` would overturn R-T3, which the ruling, speaking of "a MUST deontic",
+  does not mention.
 - The two REFUSALS of §11.0.1 and the same-instant tie imprecision are unchanged.
 
 **`BREACH BY <list>`.** The checker (`checkBreachParty`, `TypeCheck.hs:1975`) infers the `BY`

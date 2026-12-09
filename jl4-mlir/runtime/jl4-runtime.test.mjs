@@ -484,7 +484,8 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
 //      stream must not invert FULFILLED/BREACH.
 //   2. every breach serializes as a STRUCTURED object (never bare "BREACH"):
 //      explicit LEST BREACH → {reason:"explicit",…}; a MUST lapse with no LEST
-//      → {reason:"deadline_missed",…}.
+//      → {reason:"deadline_missed",…}. (A plain LEST BREACH on a MUST or DO
+//      now exports as no LEST: see the note on `sale` below.)
 //   3. an unexercised MAY surfaces a residual OBLIGATION, not FULFILLED.
 // ---------------------------------------------------------------------------
 {
@@ -493,6 +494,17 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
 
   // Sale cascade: seller MUST deliver WITHIN 14 (LEST BREACH), then buyer MUST
   // pay WITHIN 30 (LEST BREACH).
+  //
+  // This contract is written by hand, with an explicit `lest` that names
+  // nobody and gives no reason. Since 2026-12-09 the export's contract
+  // extraction no longer emits one for a plain LEST BREACH on a MUST or DO
+  // (smucclaw/l4-ide#1141, `singlePartyLest` in L4.Syntax): it reads
+  // `deontic-sale.l4` as having no `lest`, so its lapse would be a
+  // deadline_missed breach naming the party, as jl4-service's is. (The schema
+  // leaves a DEONTIC result out today, so no exported contract reaches this
+  // runtime yet.) The runtime must still handle a nameless explicit
+  // breach, which the export emits for a BREACH written anywhere else (after
+  // a HENCE, say), so these tests keep it.
   const sale = {
     kind: "OBLIGATION",
     modal: "MUST",

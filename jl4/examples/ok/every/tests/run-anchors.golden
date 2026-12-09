@@ -861,7 +861,7 @@ run-anchors.l4:659:1-660:51:
     before their deadline, which was at
       13
 run-anchors.l4:670:1-20:
-  PARTY alice MUST Sign alice WITHIN 30 HENCE (PARTY theLandlord MUST Deliver theLandlord WITHIN 5 OF THE JOIN) LEST BREACH
+  PARTY alice MUST Sign alice WITHIN 30 HENCE (PARTY theLandlord MUST Deliver theLandlord WITHIN 5 OF THE JOIN)
 run-anchors.l4:672:1-673:35:
   PARTY theLandlord MUST Deliver theLandlord WITHIN 5 OF THE DEADLINE HENCE FULFILLED
 run-anchors.l4:675:1-677:36:

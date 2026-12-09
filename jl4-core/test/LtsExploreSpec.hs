@@ -835,8 +835,9 @@ revisitSrc = Text.unlines
   , "    LEST qk"
   ]
 
--- | A breach that names nobody: a bare @LEST BREACH@ on both duties, so the one
--- breached state is entered by either party's lapse.
+-- | A breach that names nobody: @LEST BREACH BECAUSE@ with no @BY@ on both
+-- duties, so the one breached state is entered by either party's lapse. (A
+-- plain @LEST BREACH@ no longer names nobody: 'plainSrc'.)
 bareSrc :: Text.Text
 bareSrc = Text.unlines
   [ "DECLARE Person IS ONE OF Ann, Ben"
@@ -844,6 +845,20 @@ bareSrc = Text.unlines
   , ""
   , "GIVETH A DEONTIC Person Action"
   , "`bare` MEANS"
+  , "  PARTY Ann MUST pay WITHIN 10"
+  , "    HENCE (PARTY Ben MUST ship WITHIN 10 HENCE FULFILLED LEST BREACH BECAUSE \"late\")"
+  , "    LEST BREACH BECAUSE \"late\""
+  ]
+
+-- | The same two duties with a plain @LEST BREACH@ on both, which on one
+-- party's @MUST@ means what no @LEST@ means (smucclaw/l4-ide#1141).
+plainSrc :: Text.Text
+plainSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ann, Ben"
+  , "DECLARE Action IS ONE OF pay, ship"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`plain` MEANS"
   , "  PARTY Ann MUST pay WITHIN 10"
   , "    HENCE (PARTY Ben MUST ship WITHIN 10 HENCE FULFILLED LEST BREACH)"
   , "    LEST BREACH"
@@ -862,9 +877,27 @@ defaultBreachSrc = Text.unlines
   , "    HENCE (PARTY Ben MUST ship WITHIN 10 HENCE FULFILLED)"
   ]
 
--- | One act that is a MUST's and a SHANT's at once.
+-- | One act that is a MUST's and a SHANT's at once. Each @LEST@ gives a
+-- reason and no party, so its breach names nobody, as a plain @LEST BREACH@'s
+-- did before smucclaw/l4-ide#1141, and the graph is the one this test was
+-- written against; with a plain @LEST BREACH@ the breach names Ben and the
+-- time of the act, so each act instant the explorer tries is an edge to a
+-- state of its own. The test is of the modals on the act edges, not of blame.
 twoNormSrc :: Text.Text
 twoNormSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Ben"
+  , "DECLARE Action IS ONE OF ship"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`two` MEANS"
+  , "  (PARTY Ben MUST ship WITHIN 10 HENCE FULFILLED LEST BREACH BECAUSE \"not shipped\")"
+  , "  RAND (PARTY Ben SHANT ship WITHIN 20 HENCE FULFILLED LEST BREACH BECAUSE \"shipped\")"
+  ]
+
+-- | The same act with a plain @LEST BREACH@ on both, which on one party's
+-- @MUST@ or @SHANT@ means what no @LEST@ means (smucclaw/l4-ide#1141).
+twoNormPlainSrc :: Text.Text
+twoNormPlainSrc = Text.unlines
   [ "DECLARE Person IS ONE OF Ben"
   , "DECLARE Action IS ONE OF ship"
   , ""
@@ -1694,7 +1727,16 @@ spec = describe "l4 explore" do
       g <- exploreSrc defaultBreachSrc "dflt" json []
       sort [ (bool "breached" s, strs "breach" s) | s <- arrayOf "states" g, bool "breached" s == Just True ]
         `shouldBe` [(Just True, Just ["Ann"]), (Just True, Just ["Ben"])]
-    it "a bare LEST BREACH names nobody: the state is breached with no one blamed, and the blame is the lapse edge's whose" do
+    it "a plain LEST BREACH on one party's MUST names the party, as no LEST does (smucclaw/l4-ide#1141)" do
+      g <- exploreSrc plainSrc "plain" json []
+      sort [ (bool "breached" s, strs "breach" s) | s <- arrayOf "states" g, bool "breached" s == Just True ]
+        `shouldBe` [(Just True, Just ["Ann"]), (Just True, Just ["Ben"])]
+    it "a plain LEST BREACH on a SHANT names the party too: every breached state blames Ben" do
+      g <- exploreSrc twoNormPlainSrc "two" json []
+      let breached = [ s | s <- arrayOf "states" g, bool "breached" s == Just True ]
+      breached `shouldSatisfy` (not . null)
+      [ strs "breach" s | s <- breached, maybe True (notElem "Ben") (strs "breach" s) ] `shouldBe` []
+    it "a LEST BREACH with a reason and no party names nobody: the state is breached with no one blamed, and the blame is the lapse edge's whose" do
       g <- exploreSrc bareSrc "bare" json []
       let breached = [ s | s <- arrayOf "states" g, bool "breached" s == Just True ]
       map (strs "breach") breached `shouldBe` [Just []]

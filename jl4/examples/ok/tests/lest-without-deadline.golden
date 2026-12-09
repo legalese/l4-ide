@@ -20,7 +20,7 @@ lest-without-deadline.l4:40:5-9:
     
     To say by when the action is due, add a WITHIN (or a BEFORE). Otherwise, remove the LEST.
 lest-without-deadline.l4:42:1-43:22:
-  PARTY Tenant OF "Alice" DO payRent HENCE FULFILLED LEST BREACH
+  PARTY Tenant OF "Alice" DO payRent HENCE FULFILLED
 lest-without-deadline.l4:50:5-9:
   I found a problem while checking the definition of `MAY, no deadline`:
     This LEST can never be reached, because the rule has no deadline.
@@ -40,7 +40,7 @@ lest-without-deadline.l4:61:5-9:
     
     To say by when the action is due, add a WITHIN (or a BEFORE). Otherwise, remove the LEST.
 lest-without-deadline.l4:63:1-64:22:
-  PARTY Tenant OF "Alice" MUST payRent HENCE FULFILLED LEST BREACH
+  PARTY Tenant OF "Alice" MUST payRent HENCE FULFILLED
 lest-without-deadline.l4:71:9-13:
   I found a problem while checking the definition of `everyone, no deadline`:
     This LEST can never be reached, because the rule has no deadline.
@@ -60,7 +60,7 @@ lest-without-deadline.l4:85:9-13:
     
     To say by when the action is due, add a WITHIN (or a BEFORE). Otherwise, remove the LEST.
 lest-without-deadline.l4:87:1-88:22:
-  PARTY Tenant OF "Alice" MUST refund HENCE FULFILLED LEST BREACH
+  PARTY Tenant OF "Alice" MUST refund HENCE FULFILLED
 lest-without-deadline.l4:99:1-100:22:
   DEONTIC BREACHED:
     party
@@ -77,7 +77,18 @@ lest-without-deadline.l4:99:1-100:22:
       40
 lest-without-deadline.l4:109:1-110:43:
   DEONTIC BREACHED:
-    BREACH
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740346
+    surpassed the deadline of party
+      Tenant OF "Alice"
+    who had to do obligatory action
+      MUST payRent
+    before their deadline, which was at
+      740161
 lest-without-deadline.l4:120:1-121:22:
   DEONTIC BREACHED:
     BREACH

@@ -351,7 +351,10 @@ A _bare_ `BREACH` reached on a `LEST` path of a single obligation gets, on its l
 Under an `EVERY` barrier the entry names nobody and its parent link points to the join's failure, whose own entries name each failed member.
 A bare `BREACH` on a `HENCE` path, or after a lapsed `MAY`, names nobody.
 A `BREACH BY` keeps whom the drafter named.
-The printed breach and the wire do not change.
+The printed breach and the wire do not change (since 2026-12-09, except for a plain `LEST BREACH`: next line).
+_Since 2026-12-09 (smucclaw/l4-ide#1141; ruled by Meng for a `MUST`, and extended by Claude to `SHANT`, `DO` and each member of an `EVERY` fork, pending Meng's review; recorded in BOUNDED-DEONTICS-SPEC.md, "Deontic Sugar"):_ a plain `LEST BREACH`, with no `BY` and no `BECAUSE`, on one party's `MUST`, `SHANT` or `DO` is read as no `LEST`, so no `BREACH` is reached on a `LEST` path and this rule's bearer does not arise.
+A `MUST` or `DO` that lapses is then logged as a failure `to breach`, with the party on that entry (`jl4-core/test/NormLogSpec.hs`, case 3), and a `SHANT` that is broken is logged `violated` with no `breached` entry after it (case 5a).
+This rule still gives the bearer to a bare `BREACH` that a `LEST` reaches any other way, through an `IF` say (case 3b), and for the plain form the printed breach and the wire now name the party.
 (3) A party that was not forced is stored unevaluated, with its entry's `observed` instant, and forced only when a read filters by bearer, as of that instant, the same axis N12's reads use.
 This needs N12; until N12 lands, rule (3) is not built and the entry carries the party's source name.
 (4) "Nobody named" is distinguished from "not yet known".
@@ -964,12 +967,12 @@ A read surface for windows needs the reader's own clock, which the anchor family
 **N7 — both holes are real.**
 An explicit `BREACH` step is logged with no clock, no bearer and no site (`-1`, `?`, `?`), so it falls out of every windowed or per-party count.
 An obligation whose party is a definition (`theDebtor MEANS borrower`) and which has no `LEST` is logged under the source name `theDebtor`, because the machine never forces the party, so "failures by `borrower`" silently misses it.
-With a `LEST`, the same party is forced on the expiry path and is logged as `borrower`: whether a count is complete depends on the shape of the norm being counted.
-A third hole, found in review on 2026-09-26: a named `b MEANS BREACH` shared by two `LEST`s breaches twice but writes **one** `norm breached` entry, because the breach is evaluated once and cached; the same contract with each `LEST BREACH` written inline writes two.
+With a `LEST`, the same party is forced on the expiry path and is logged as `borrower`: whether a count is complete depends on the shape of the norm being counted (measured before 2026-12-09; a plain `LEST BREACH` on one party's `MUST`, `SHANT` or `DO` now counts as no `LEST` here: see N7's dated line).
+A third hole, found in review on 2026-09-26: a named `b MEANS BREACH` shared by two `LEST`s breaches twice but writes **one** `norm breached` entry, because the breach is evaluated once and cached; the same contract with each `LEST BREACH` written inline writes two (measured before 2026-12-09; the plain inline form now writes none, being read as no `LEST`: see N7's dated line).
 That entry is missing rather than unplaceable, so no "could not place" count would catch it.
 
 **N8 — the branch alone does not say "reparation".**
-`PARTY borrower MUST pay WITHIN 5 LEST BREACH` is logged as a failure **to `LEST`**, because a `LEST` whose body is a bare `BREACH` is still a `LEST`.
+`PARTY borrower MUST pay WITHIN 5 LEST BREACH` is logged as a failure **to `LEST`**, because a `LEST` whose body is a bare `BREACH` is still a `LEST` (measured before 2026-12-09; for the plain form, now a failure `to breach`: see N7's dated line; this conclusion stands for `BREACH BY`, `BREACH BECAUSE` and a `BREACH` reached through an `IF`).
 Telling a reparation from a breach needs what the `LEST` armed, not which branch was taken.
 
 **N1 — fates must be modal-aware.**

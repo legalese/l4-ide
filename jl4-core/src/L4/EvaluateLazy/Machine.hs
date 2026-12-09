@@ -3247,7 +3247,7 @@ forwardExpr env = \ case
   Regulative _ann deonton@(MkDeonton _ subject action opens due _join followup lest) ->
     case subject of
       Party _ party ->
-        continueBackward (ValObligation env (Left party) action (Left opens) (Left due) (fromMaybe fulfilExpr followup) lest)
+        continueBackward (ValObligation env (Left party) action (Left opens) (Left due) (fromMaybe fulfilExpr followup) (singlePartyLest action.modal lest))
       Every{} ->
         -- EVERY-EACH-QUANTIFIER-SPEC phase 2. A quantified obligation cannot
         -- become one obligation here, because it does not yet know its cast:
@@ -5435,7 +5435,9 @@ randFoldWHNF env o (x : xs) = ValROp env ValRAnd (Right o) (Right (randFoldWHNF 
 -- would have this warn; a warning is not built.)
 runQuantifiedFold :: QuantCtx -> [CastMember] -> MemberDue -> Machine Config
 runQuantifiedFold ctx members mdue =
-  case map (memberObligation ctx (fromMaybe fulfilExpr ctx.deonton.hence) ctx.deonton.lest mdue) members of
+  -- each member's obligation is one party's, so a plain @LEST BREACH@ is read
+  -- as no @LEST@ here too ('singlePartyLest', smucclaw/l4-ide#1141)
+  case map (memberObligation ctx (fromMaybe fulfilExpr ctx.deonton.hence) (singlePartyLest ctx.deonton.action.modal ctx.deonton.lest) mdue) members of
     []       -> continueBackward ValFulfilled
     (o : os) -> do
       pushFrame (App1 [ctx.time, ctx.events] Nothing)

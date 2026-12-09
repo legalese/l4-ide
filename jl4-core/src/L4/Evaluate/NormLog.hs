@@ -90,8 +90,12 @@ data Fate
 data FailedTo
   = FailedToLest
     -- ^ a @LEST@ continuation ran. It need not be a reparation: a @LEST
-    -- BREACH@ is a @LEST@ too, and what it armed is told by the entries it
-    -- wrote (N8), not by this
+    -- BREACH BY p@, a @LEST BREACH BECAUSE r@, or a @LEST@ that reaches a
+    -- @BREACH@ through an @IF@ is a @LEST@ too, and what it armed is told by
+    -- the entries it wrote (N8), not by this. A plain @LEST BREACH@ on one
+    -- party's @MUST@, @SHANT@ or @DO@ is not: it is read as no @LEST@
+    -- (smucclaw/l4-ide#1141; 'L4.Syntax.singlePartyLest'), so
+    -- it is 'FailedToBreach'
   | FailedToBreach
     -- ^ no continuation: a breach followed at once
   | FailedToJoin

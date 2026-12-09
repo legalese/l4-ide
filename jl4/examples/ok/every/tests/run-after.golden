@@ -207,7 +207,18 @@ run-after.l4:208:1-209:38:
   FULFILLED
 run-after.l4:211:1-212:38:
   DEONTIC BREACHED:
-    BREACH
+    party
+      Customer OF "Alice"
+    who did action
+      Order OF (Customer OF "Alice")
+    at
+      206
+    surpassed the deadline of party
+      Customer OF "Alice"
+    who had to do obligatory action
+      MUST Order buyer
+    before their deadline, which was at
+      205
 run-after.l4:224:29-33:
   I found a problem while checking the definition of `cure from the deadline`:
     In this action, `shop` refers to
@@ -354,7 +365,7 @@ run-after.l4:335:57-62:
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-after.l4:340:1-342:37:
-  PARTY Customer OF "Alice" MUST Order buyer AFTER 1 WITHIN 28 HENCE FULFILLED LEST BREACH
+  PARTY Customer OF "Alice" MUST Order buyer AFTER 1 WITHIN 28 HENCE FULFILLED
   NOTE: PARTY Customer OF "Alice" did Order buyer at 13, before the window opened at 14: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 42), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:344:1-346:37:
   FULFILLED
@@ -362,7 +373,18 @@ run-after.l4:348:1-350:37:
   FULFILLED
 run-after.l4:352:1-354:37:
   DEONTIC BREACHED:
-    BREACH
+    party
+      Customer OF "Alice"
+    who did action
+      Order OF (Customer OF "Alice")
+    at
+      43
+    surpassed the deadline of party
+      Customer OF "Alice"
+    who had to do obligatory action
+      MUST Order buyer
+    before their deadline, which was at
+      42
 run-after.l4:358:29-33:
   I found a problem while checking the definition of `cure handed on, obligation`:
     In this action, `shop` refers to
@@ -378,12 +400,23 @@ run-after.l4:360:57-62:
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-after.l4:368:1-369:37:
-  PARTY Customer OF "Alice" MUST Order buyer AFTER 2 WITHIN -1 HENCE FULFILLED LEST BREACH
+  PARTY Customer OF "Alice" MUST Order buyer AFTER 2 WITHIN -1 HENCE FULFILLED
   NOTE: This window closes at 42, before it opens at 43: both edges count from THE DEADLINE (the obligation's own clock here) and the opening offset is the larger. Drop the anchor from the WITHIN to count it from the instant the window opens, or make the closing offset at least the opening one — so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)
   NOTE: PARTY Customer OF "Alice" did Order buyer at 41, before the window opened at 43: the act does not count as performance. The obligation stays live, but its window closes at 42, before it opens, so no act can be in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:371:1-372:37:
   DEONTIC BREACHED:
-    BREACH
+    party
+      Customer OF "Alice"
+    who did action
+      Order OF (Customer OF "Alice")
+    at
+      45
+    surpassed the deadline of party
+      Customer OF "Alice"
+    who had to do obligatory action
+      MUST Order buyer
+    before their deadline, which was at
+      42
   NOTE: This window closes at 42, before it opens at 43: both edges count from THE DEADLINE (the obligation's own clock here) and the opening offset is the larger. Drop the anchor from the WITHIN to count it from the instant the window opens, or make the closing offset at least the opening one — so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)
 run-after.l4:383:29-33:
   I found a problem while checking the definition of `vests`:
@@ -414,7 +447,7 @@ run-after.l4:409:28-33:
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-after.l4:413:1-414:63:
-  PARTY Customer OF "Alice" MUST Order buyer AFTER 1 WITHIN 26 HENCE FULFILLED LEST BREACH
+  PARTY Customer OF "Alice" MUST Order buyer AFTER 1 WITHIN 26 HENCE FULFILLED
   NOTE: PARTY Customer OF "Alice" did Order buyer at 740134, before the window opened at 740135: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 740161), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:416:1-417:63:
   FULFILLED
@@ -422,7 +455,18 @@ run-after.l4:419:1-420:64:
   FULFILLED
 run-after.l4:422:1-423:63:
   DEONTIC BREACHED:
-    BREACH
+    party
+      Customer OF "Alice"
+    who did action
+      Order OF (Customer OF "Alice")
+    at
+      740162
+    surpassed the deadline of party
+      Customer OF "Alice"
+    who had to do obligatory action
+      MUST Order buyer
+    before their deadline, which was at
+      740161
 run-after.l4:428:28-33:
   I found a problem while checking the definition of `from june`:
     In this action, `buyer` refers to
@@ -431,13 +475,24 @@ run-after.l4:428:28-33:
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-after.l4:432:1-433:63:
-  PARTY Customer OF "Alice" MUST Order buyer AFTER 1 WITHIN 5 HENCE FULFILLED LEST BREACH
+  PARTY Customer OF "Alice" MUST Order buyer AFTER 1 WITHIN 5 HENCE FULFILLED
   NOTE: PARTY Customer OF "Alice" did Order buyer at 740140, before the window opened at 740141: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 740146), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:435:1-436:64:
   FULFILLED
 run-after.l4:438:1-439:64:
   DEONTIC BREACHED:
-    BREACH
+    party
+      Customer OF "Alice"
+    who did action
+      Order OF (Customer OF "Alice")
+    at
+      740147
+    surpassed the deadline of party
+      Customer OF "Alice"
+    who had to do obligatory action
+      MUST Order buyer
+    before their deadline, which was at
+      740146
 run-after.l4:446:1-447:36:
   BEFORE names the date 2026-06-30, but this obligation's clock read 0 when it was entered, which is not a date serial (DATE_SERIAL (YMD 1 1 1) is 365): the trace counts in floating units from an origin such as 0, and a date has no place on that scale. Start the trace at a date serial — #TRACE … AT (DATE_SERIAL (YMD …)) with the events stamped the same way — or write the edge as a duration. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.1.)
 run-after.l4:449:1-450:36:
@@ -489,14 +544,25 @@ run-after.l4:526:1-529:32:
   FULFILLED
   NOTE: PARTY Tenant OF "Alice" did Sign t at 2, before the window opened at 3: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 33), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:533:1-535:32:
-  PARTY Tenant OF "Alice" MUST Sign t WITHIN 0 HENCE FULFILLED LEST BREACH AND FULFILLED
+  PARTY Tenant OF "Alice" MUST Sign t WITHIN 0 HENCE FULFILLED AND FULFILLED
   NOTE: PARTY Tenant OF "Alice" did Sign t at 2, before the window opened at 3: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 33), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:551:1-553:32:
-  PARTY Tenant OF "Alice" MUST Sign t WITHIN 0 HENCE FULFILLED LEST BREACH AND FULFILLED
+  PARTY Tenant OF "Alice" MUST Sign t WITHIN 0 HENCE FULFILLED AND FULFILLED
   NOTE: PARTY Tenant OF "Alice" did Sign t at 2, before the window opened at 3: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 30), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:555:1-558:36:
   DEONTIC BREACHED:
-    BREACH
+    party
+      Tenant OF "Alice"
+    who did action
+      Sign OF (Tenant OF "Alice")
+    at
+      31
+    surpassed the deadline of party
+      Tenant OF "Alice"
+    who had to do obligatory action
+      MUST Sign t
+    before their deadline, which was at
+      30
   NOTE: PARTY Tenant OF "Alice" did Sign t at 2, before the window opened at 3: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 30), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:569:29-34:
   I found a problem while checking the definition of `no smoking later`:
@@ -506,11 +572,22 @@ run-after.l4:569:29-34:
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-after.l4:573:1-574:36:
-  PARTY Customer OF "Alice" MUST NOT Smoke buyer AFTER 1 WITHIN 30 HENCE FULFILLED LEST BREACH
+  PARTY Customer OF "Alice" MUST NOT Smoke buyer AFTER 1 WITHIN 30 HENCE FULFILLED
   NOTE: PARTY Customer OF "Alice" did Smoke buyer at 2, before the window opened at 3: the prohibition had not started, so this is not a violation. It stays in force (the window closes at 33).
 run-after.l4:576:1-577:36:
   DEONTIC BREACHED:
-    BREACH
+    party
+      Customer OF "Alice"
+    who did action
+      Smoke OF (Customer OF "Alice")
+    at
+      5
+    surpassed the deadline of party
+      Customer OF "Alice"
+    who had to do obligatory action
+      MUST NOT Smoke buyer
+    before their deadline, which was at
+      5
 run-after.l4:579:1-581:37:
   FULFILLED
   NOTE: PARTY Customer OF "Alice" did Smoke buyer at 2, before the window opened at 3: the prohibition had not started, so this is not a violation. It stays in force (the window closes at 33).
@@ -636,7 +713,18 @@ run-after.l4:659:28-33:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-after.l4:663:1-664:64:
   DEONTIC BREACHED:
-    BREACH
+    party
+      Customer OF "Alice"
+    who did action
+      Order OF (Customer OF "Alice")
+    at
+      740151
+    surpassed the deadline of party
+      Customer OF "Alice"
+    who had to do obligatory action
+      MUST Order buyer
+    before their deadline, which was at
+      740141
   NOTE: This window closes at 740141, before it opens at 740172: the BEFORE date is earlier than the instant the AFTER opens the window, so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)
 run-after.l4:673:28-33:
   I found a problem while checking the definition of `window from june`:
@@ -647,7 +735,18 @@ run-after.l4:673:28-33:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-after.l4:677:1-678:64:
   DEONTIC BREACHED:
-    BREACH
+    party
+      Customer OF "Alice"
+    who did action
+      Order OF (Customer OF "Alice")
+    at
+      740151
+    surpassed the deadline of party
+      Customer OF "Alice"
+    who had to do obligatory action
+      MUST Order buyer
+    before their deadline, which was at
+      740137
   NOTE: This window closes at 740137, before it opens at 740141: the AFTER date is later than the instant the WITHIN, counted from THE ARMING, closes the window, so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)
 run-after.l4:687:27-32:
   I found a problem while checking the definition of `window of, shant`:
@@ -668,7 +767,7 @@ run-after.l4:692:1-694:49:
   NOTE: This window closes at 13, before it opens at 38: both edges count from THE JOIN (the obligation's own clock here) and the opening offset is the larger. Drop the anchor from the WITHIN to count it from the instant the window opens, or make the closing offset at least the opening one — so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)
   NOTE: PARTY Landlord OF "Ms Ng" did Smoke theLandlord at 10, before the window opened at 38: the prohibition had not started, so this is not a violation. It stays in force until 13, before the window opens, so nothing can violate it.
 run-after.l4:710:1-712:31:
-  PARTY Tenant OF "Alice" MUST Sign t AFTER 36 WITHIN -10 HENCE FULFILLED LEST BREACH AND PARTY Tenant OF "Bob" MUST Sign t AFTER 36 WITHIN -10 HENCE FULFILLED LEST BREACH
+  PARTY Tenant OF "Alice" MUST Sign t AFTER 36 WITHIN -10 HENCE FULFILLED AND PARTY Tenant OF "Bob" MUST Sign t AFTER 36 WITHIN -10 HENCE FULFILLED
   NOTE: This window closes at 30, before it opens at 40: the join line's WITHIN bounds each member from the arming, and the member's AFTER opens later than that, so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)
   NOTE: PARTY Tenant OF "Alice" did Sign t at 2, before the window opened at 40: the act does not count as performance. The obligation stays live, but its window closes at 30, before it opens, so no act can be in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
   NOTE: PARTY Tenant OF "Bob" did Sign t at 4, before the window opened at 40: the act does not count as performance. The obligation stays live, but its window closes at 30, before it opens, so no act can be in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)

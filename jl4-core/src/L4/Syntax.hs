@@ -830,6 +830,43 @@ data DeonticModal
   deriving stock (GHC.Generic, Eq, Ord, Show)
   deriving anyclass (SOP.Generic, ToExpr, NFData)
 
+-- | The @LEST@ that one party's obligation runs (smucclaw/l4-ide#1141; Meng
+-- ruled on 2026-12-09 that a written @LEST BREACH@ on a @MUST@ does what
+-- leaving the @LEST@ off does).
+--
+-- A plain @LEST BREACH@, with no @BY@ and no @BECAUSE@, under a @MUST@, a
+-- @DO@ or a @SHANT@ runs as if it were not written: the breach names the
+-- party, the action it owed and the deadline it missed (or, for a @SHANT@,
+-- the act that broke it), exactly as with no @LEST@. Until then it gave a
+-- @BREACH@ that named nobody, so the more explicit spelling said less.
+-- Extending the ruling's "MUST" to @DO@ and @SHANT@, and the exceptions
+-- below, were decided by Claude on 2026-12-09, pending Meng's review.
+--
+-- A @MAY@ keeps its written @LEST BREACH@, because a @MAY@ with no @LEST@ is
+-- @FULFILLED@ when it lapses. Every other @LEST@ runs as written: a
+-- @BREACH BY p@, a @BREACH BECAUSE r@, and a @BREACH@ reached through a name,
+-- an @IF@, or inside a @RAND@ or @ROR@.
+--
+-- Where it applies: the evaluator builds every one-party obligation through
+-- it, a @PARTY@'s and each member's of a distributive @EVERY@ or an
+-- @UPON EACH@ fork ('L4.EvaluateLazy.Machine'). The WASM export's contract
+-- extraction (@L4.MLIR.Schema@) applies it too, so that the two would agree;
+-- that export leaves a @DEONTIC@ result out of its schema today, so no
+-- exported contract reaches the runtime yet. A barrier (@ONCE ALL HAVE@) does not:
+-- its @LEST@ belongs to the join and decides whether the group has a failure
+-- sentinel at all, and a barrier's bare @LEST BREACH@ naming nobody is
+-- EVERY-EACH-QUANTIFIER-SPEC §6.1.1's R-T3, which this leaves standing.
+--
+-- Every reader of the evaluator's obligation value then agrees: the run, its
+-- JSON, @l4 explore@, the step log and the norm log all see no @LEST@. An
+-- armed obligation still open when the events run out prints without the
+-- @LEST BREACH@, which means the same thing; one not yet reached is still
+-- source, and prints as written.
+singlePartyLest :: DeonticModal -> Maybe (Expr n) -> Maybe (Expr n)
+singlePartyLest modal = \ case
+  Just (Breach _ Nothing Nothing) | modal /= DMay -> Nothing
+  lest -> lest
+
 data RAction n
   = MkAction
   { anno :: Anno

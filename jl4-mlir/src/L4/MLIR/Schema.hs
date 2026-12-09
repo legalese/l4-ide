@@ -67,6 +67,7 @@ import L4.Syntax
   , Deonton(..), Deadline(..), Subject(..), RAction(..), DeonticModal(..)
   , Lit(..)
   , rawName, rawNameToText, getActual, getUnique
+  , singlePartyLest
   )
 import L4.Annotation (HasSrcRange, rangeOf)
 import L4.Parser.SrcSpan (SrcRange(..))
@@ -1065,7 +1066,12 @@ deontonToContract deonton = do
     Just _  -> Nothing
   -- Fail closed on a present-but-unextractable HENCE / LEST branch.
   dcHence_ <- traverse exprToContract deonton.hence
-  dcLest_  <- traverse exprToContract deonton.lest
+  -- A plain @LEST BREACH@ on a MUST or DO is read as no LEST, as the evaluator
+  -- reads it ('singlePartyLest', smucclaw/l4-ide#1141), so the runtime's
+  -- deadline-missed breach would name the party as jl4-service's does. (A
+  -- DEONTIC result is left out of the schema today, so this tree reaches no
+  -- runtime yet; this keeps the two from parting if it is let in.)
+  dcLest_  <- traverse exprToContract (singlePartyLest deonton.action.modal deonton.lest)
   -- Fail closed on a quantified subject (@EVERY …@): the WASM runtime binds
   -- one party per obligation and has no barrier (EVERY-EACH-QUANTIFIER-SPEC).
   partyE <- case deonton.subject of
