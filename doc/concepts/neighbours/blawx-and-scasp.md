@@ -1,6 +1,6 @@
 # Blawx and s(CASP): a Field Guide for L4 People
 
-This page introduces [Blawx](https://www.blawx.com) — Jason Morris's
+This page introduces [Blawx](https://github.com/Lexpedite/blawx) — Jason Morris's
 block-based Rules as Code tool — to a reader who already knows L4 and
 computational law but has never opened Blawx. Along the way it teaches the
 essentials of **s(CASP)**, the goal-directed answer set programming system
@@ -360,8 +360,7 @@ Continue with the tutorial:
 
 ## Sources and further reading
 
-- Blawx: [blawx.com](https://www.blawx.com) ·
-  [github.com/Lexpedite/blawx](https://github.com/Lexpedite/blawx) (MIT).
+- Blawx: [github.com/Lexpedite/blawx](https://github.com/Lexpedite/blawx) (MIT).
   The Rock Paper Scissors Act, the New Bird Act, and the four-step
   Beginner's Guide arc are Blawx's own shipped documentation and examples;
   the screenshots above were taken in a locally-running container
