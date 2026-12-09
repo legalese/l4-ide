@@ -105,7 +105,7 @@ L4 writes "the assertion is false" as a logical formula and gives it to an **SMT
 If the solver finds none, the assertion holds everywhere: it is proved.
 If it finds some, they are a **counterexample**: the assertion is refuted.
 
-The solver is [z3](https://github.com/Z3Prover/z3), a free solver from Microsoft Research.
+The solver is [z3](https://github.com/Z3Prover/z3), a free solver from Microsoft Research, which comes with the VS Code extension.
 Where z3 gives no answer, [cvc5](https://cvc5.github.io/), another free solver, is asked too, if you have it.
 No solver settles every question, and these two are good at different ones.
 
@@ -197,13 +197,20 @@ These are stated here because you would otherwise find them out from a wrong con
 ## Command line
 
 `l4 prove` checks every assertion in a file at once, and suits scripts and CI.
-Install z3 (`brew install z3`, `apt install z3`, or a release from the z3 repository), then:
+The `l4` that the VS Code extension installs comes with z3.
+Otherwise, install z3 (`brew install z3`, `apt install z3`, or a release from the z3 repository).
+Then:
 
 ```bash
 l4 prove refund-example.l4
 ```
 
-`l4 prove` looks for the solver in `Z3_EXE` if you set that variable, and otherwise for `z3` on your `PATH` only, never in the current folder.
+`l4 prove` looks for z3 in three places, in this order, and never in the current folder:
+
+1. `Z3_EXE`, if you set that variable.
+2. The z3 that comes with `l4`, in the same folder.
+3. `z3` on your `PATH`.
+
 If it finds none, it stops and says so (`l4 prove: no SMT solver found: set Z3_EXE or put z3 on PATH`), and exits with status 1: it never reports success without having asked.
 A `CVC5_EXE` you set is taken as an instruction too: if it names a file that does not exist, `l4 prove` stops with status 1, even when z3 would have answered everything.
 A cvc5 that is there but cannot be run is treated as absent, and the last line of the report says why.

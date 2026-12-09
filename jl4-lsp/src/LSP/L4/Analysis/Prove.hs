@@ -26,8 +26,9 @@
 -- not hold.
 --
 -- The solver is a subprocess reading SMT-LIB2 text, never a library:
--- @Z3_EXE@ if set, else @z3@ on @PATH@. A missing solver is a named failure,
--- because the verdicts were the thing asked for.
+-- @Z3_EXE@ if set, else the z3 shipped beside the program, else @z3@ on
+-- @PATH@. A missing solver is a named failure, because the verdicts were the
+-- thing asked for.
 --
 -- Where z3 gives no answer (a timeout, a crash, running out of memory, or its
 -- own @unknown@), cvc5 is given the same script, if it is installed:

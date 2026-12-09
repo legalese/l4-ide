@@ -60,7 +60,7 @@ Each prints a report and ends with an exit status a script can test, so you can 
 
 ## Requirements
 
-- `coverage` and `prove`, in the editor too, use the z3 solver: [Find gaps and contradictions](checking-rules.md) says how to get it.
+- `coverage` and `prove` use the z3 solver. The VS Code extension comes with it, and so does the `l4` it installs; for another `l4`, [Find gaps and contradictions](checking-rules.md) says how to get it.
 - Legalese AI needs you to sign in with Legalese Cloud: see [Draft rules with Legalese AI](../llm-integration/composing-l4-with-ai.md).
 
 ## Next steps

@@ -20,16 +20,17 @@
 module CliTest.Prove (spec, fixtures) where
 
 import Control.Exception (IOException, try)
-import Control.Monad (forM_)
+import Control.Monad (forM_, when)
 import Data.Aeson (Value (..))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.List (isInfixOf, isPrefixOf, sort)
 import Data.Maybe (listToMaybe)
-import System.Directory (copyFile, createDirectory, doesFileExist, exeExtension, findExecutable, listDirectory)
+import System.Directory (copyFile, createDirectory, createDirectoryIfMissing, createFileLink, doesFileExist, exeExtension, findExecutable, listDirectory)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
-import System.FilePath ((<.>), (</>))
+import System.FilePath (takeFileName, (<.>), (</>))
+import System.Info (os)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Process (proc, readCreateProcessWithExitCode)
 import System.Timeout (timeout)
@@ -381,9 +382,9 @@ spec bin = describe "l4 prove" $ do
     serr `shouldSatisfy` ("Z3_EXE is set to /nonexistent/z3, which does not exist" `isInfixOf`)
 
   -- On Windows, a program's own search for an executable tries the current
-  -- directory, and the one that holds the program, before PATH: a z3.exe left
-  -- in a folder of rules would be run by whoever runs `l4 prove` there.
-  it "looks for z3 on PATH only, never in the current directory" $
+  -- directory before PATH: a z3.exe left in a folder of rules would be run by
+  -- whoever runs `l4 prove` there.
+  it "looks for z3 on PATH, never in the current directory" $
     withSystemTempDirectory "l4-prove-cwd" \dir -> do
       let rules = dir </> "rules"
           noSolvers = dir </> "empty"
@@ -401,6 +402,33 @@ spec bin = describe "l4 prove" $ do
       Output code' _ _ <- runL4In (Just rules) (Just onPath) bin ["prove", "rules.l4"]
       code' `shouldNotBe` ExitFailure 1
       timesStarted dir "z3" `shouldReturn` 1
+
+  -- The VS Code extension ships the pinned z3 beside l4 and jl4-lsp, and links
+  -- l4 onto PATH: the shipped z3 is the one asked, before any on PATH.
+  it "uses the z3 beside l4 before one on PATH, also through a link to l4" $
+    withSystemTempDirectory "l4-prove-beside" \dir -> do
+      let shipped = dir </> "shipped"
+          other = dir </> "other"
+          l4 = shipped </> "bin" </> takeFileName bin
+      createDirectoryIfMissing True (shipped </> "bin")
+      createDirectoryIfMissing True (other </> "bin")
+      copyFile bin l4
+      installStub shipped (shipped </> "bin" </> "z3") "z3" stubUnsat
+      installStub other (other </> "bin" </> "z3") "z3" stubUnsat
+      onPath <- envWithPath (other </> "bin")
+      Output code _ _ <- runL4WithEnv (Just onPath) l4 ["prove", assumedFixture]
+      code `shouldNotBe` ExitFailure 1
+      timesStarted shipped "z3" `shouldReturn` 1
+      timesStarted other "z3" `shouldReturn` 0
+      -- Windows needs a privilege to make a link, which a test cannot count on
+      when (os /= "mingw32") do
+        let link = dir </> "link" </> "l4"
+        createDirectory (dir </> "link")
+        createFileLink l4 link
+        Output code' _ _ <- runL4WithEnv (Just onPath) link ["prove", assumedFixture]
+        code' `shouldNotBe` ExitFailure 1
+        timesStarted shipped "z3" `shouldReturn` 2
+        timesStarted other "z3" `shouldReturn` 0
 
   it "writes portable SMT-LIB2 with every user name prefixed, and needs no solver to do it" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
@@ -726,8 +754,9 @@ spec bin = describe "l4 prove" $ do
       let ls = lines help
       ls `shouldContain` ["  Where it gives no answer (a timeout, a crash, running out of memory,"]
       ls `shouldContain` ["  or its own unknown), cvc5 (CVC5_EXE, else cvc5 on PATH) is asked the"]
-      ls `shouldContain` ["  z3 (Z3_EXE, else z3 on PATH) is asked first, with 2048 MB of memory."]
-      ls `shouldContain` ["  Z3_MEMORY_MB, if set, gives it another limit, in MB."]
+      ls `shouldContain` ["  z3 (Z3_EXE, else the z3 shipped beside l4, else z3 on PATH) is asked"]
+      ls `shouldContain` ["  first, with 2048 MB of memory. Z3_MEMORY_MB, if set, gives it another"]
+      ls `shouldContain` ["  limit, in MB."]
 
     it "says what it does not attempt" $ do
       Output _ help _ <- runL4 bin ["prove", "--help"]

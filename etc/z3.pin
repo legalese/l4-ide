@@ -1,0 +1,22 @@
+# The z3 that l4 ships and is tested with: one version, z3's licence, and for
+# each target the archive the z3 executable comes from, the archive's SHA-256,
+# the executable's path inside it, and any files from beside it in the archive
+# that it needs beside it to start. etc/fetch-z3.sh reads this file. To move
+# to another z3, change it here and nowhere else.
+#
+# 4.15.4 is the newest z3 whose release zips run on macOS 13.7 and, on arm64
+# Linux, glibc 2.34; 4.16.0's need macOS 15.7 and glibc 2.38. 4.15.4's x64
+# Linux zip already needs glibc 2.38, so linux-x64 takes the z3 executable of
+# the same release's x86_64 wheel on PyPI (z3-solver 4.15.4.0), which z3
+# builds on manylinux2014 (glibc 2.17). etc/check-glibc.sh holds each Linux
+# z3 to the same floor as the l4 binaries it ships with.
+#
+# The Windows z3.exe is linked against the Visual C++ runtime, which a Windows
+# machine need not have; z3's zip ships the runtime's DLLs beside z3.exe, and
+# so does l4.
+version 4.15.4
+licence https://raw.githubusercontent.com/Z3Prover/z3/z3-4.15.4/LICENSE.txt e617cad2ab9347e3129c2b171e87909332174e17961c5c3412d0799469111337
+darwin-arm64 https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3-4.15.4-arm64-osx-13.7.6.zip 8bb3439772cafd75240d61abf255e89122850bab93563d1283b048359ab4e88f z3-4.15.4-arm64-osx-13.7.6/bin/z3
+win32-x64 https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3-4.15.4-x64-win.zip 842ddadfd5a0612da8834da559502257895af88f103cd2c18ff76f3a4743e661 z3-4.15.4-x64-win/bin/z3.exe msvcp140.dll vcruntime140.dll vcruntime140_1.dll
+linux-x64 https://files.pythonhosted.org/packages/21/c9/bb51a96af0091324c81b803f16c49f719f9f6ea0b0bb52200f5c97ec4892/z3_solver-4.15.4.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl 7e103a6f203f505b8b8b8e5c931cc407c95b61556512d4921c1ddc0b3f41b08e z3_solver-4.15.4.0.data/data/bin/z3
+linux-arm64 https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3-4.15.4-arm64-glibc-2.34.zip 9e832578e28d9ed51a79b97948728a874854a3c38ee49e7aae05e7d6e0e93508 z3-4.15.4-arm64-glibc-2.34/bin/z3
