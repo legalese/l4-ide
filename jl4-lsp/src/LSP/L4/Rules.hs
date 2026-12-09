@@ -217,6 +217,14 @@ data TypeCheckResult = TypeCheckResult
   -- ^ Every module this one imports, transitively, was found and typechecks.
   -- 'success' doesn't depend on it: a module checks against what its imports
   -- did provide.
+  , importsEvaluable :: Bool
+  -- ^ Every module this one imports, transitively, was found, typechecks, and
+  -- is not in a ring of imports; except that an @IMPORT@ that finds no module
+  -- does not count, in this module or in one it imports. Such an @IMPORT@ has
+  -- an error of its own (@import/module-not-found@) and does not stop the
+  -- module that has it from being evaluated ('evaluable'), nor a module that
+  -- imports that one, though the latter has the error "imports a module with
+  -- errors" on its @IMPORT@, as before.
   , mixfixRegistry :: TypeCheck.MixfixRegistry
   }
   deriving stock (Generic)
@@ -240,6 +248,7 @@ instance NFData TypeCheckResult where
     `seq` descMap
     `seq` rnf success
     `seq` rnf importsOk
+    `seq` rnf importsEvaluable
     `seq` rnf environment
     `seq` rnf entityInfo
     `seq` rnf infos
@@ -250,6 +259,35 @@ instance NFData TypeCheckResult where
 -- | The module a result belongs to.
 moduleUriOf :: TypeCheckResult -> NormalizedUri
 moduleUriOf tc = case tc.module' of MkModule _ u _ -> u
+
+-- | Whether a module's directives are evaluated: it typechecked, and so did
+-- every module it imports, directly or not ('importsEvaluable': an @IMPORT@
+-- that finds no module, in the module or in one it imports, is reported on
+-- that @IMPORT@, and does not stop any of them being evaluated).
+--
+-- A module whose import has errors still typechecks against what that import
+-- did provide ('success' does not depend on 'importsOk'). The import itself is
+-- not evaluated ('GetLazyEvaluationDependenciesFile' needs its
+-- 'SuccessfulTypeCheck', and leaves it out of the heap), so a name it supplied
+-- is not in scope at run time, and every directive that read one answered with
+-- an internal error that buried the error in the import
+-- (smucclaw/l4-ide#1025). So such a module is not evaluated, as a module with
+-- errors of its own is not: 'EvaluateLazy' has no result for it, and the
+-- commands that evaluate on top of its imports' heaps ('useEvaluableTypeCheck')
+-- refuse it as they refuse a module that does not typecheck (decided by Claude
+-- 2026-11-25, pending Meng's review).
+--
+-- 'GetLazyEvaluationDependenciesFile' is left as it was, and still builds such
+-- a module's heap without the import: jl4-service builds a deployed file's
+-- environment from it, and reads the results of the call it wraps from it
+-- ("Backend.Jl4".evaluateModule).
+evaluable :: TypeCheckResult -> Bool
+evaluable tc = tc.success && tc.importsEvaluable
+
+-- | The 'SuccessfulTypeCheck' of a module that is 'evaluable', and 'Nothing'
+-- for any other.
+useEvaluableTypeCheck :: NormalizedUri -> Action (Maybe TypeCheckResult)
+useEvaluableTypeCheck uri = (>>= \ tc -> if evaluable tc then Just tc else Nothing) <$> use SuccessfulTypeCheck uri
 
 -- | The 'dependencies' of a module whose direct imports typechecked to these:
 -- the imports, then each one's own closure, keeping only the first entry for
@@ -1181,6 +1219,12 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         , descMap = result.descMap
         , dependencies = closeDependencies dependencies
         , importsOk = all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsOk) mTc) importResults
+          -- An IMPORT that finds no module resolves to the file that has it
+          -- ('GetImports'), and is reported there; it does not stop that file
+          -- being evaluated, so it does not stop a file that imports that one
+          -- either. So each import is asked for its own 'importsEvaluable',
+          -- and not for its 'importsOk'.
+        , importsEvaluable = all (\(imp, mTc) -> imp.moduleUri == uri || maybe False (\tc -> tc.success && tc.importsEvaluable) mTc) importResults
         , mixfixRegistry = result.mixfixRegistry
         }
       )
@@ -1255,15 +1299,21 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
     (ownEnv, ownDirectives) <- liftIO (EvaluateLazy.execEvalModuleWithEnv moduleConfig tcRes.entityInfo environment tcRes.module')
     pure ([], Just (ownEnv <> environment, ownDirectives))
 
+  -- A module whose imports did not all typecheck is not evaluated, as a module
+  -- with errors of its own is not ('evaluable').
   define shakeRecorder $ \EvaluateLazy uri -> do
-    res  <- use_ (AttachCallStack [uri] GetLazyEvaluationDependencies) uri
-    let results = snd res
-        -- A caller that prints each trace itself asks for diagnostics without
-        -- them ('EvaluateLazy.traceInDiagnostic'); the results keep theirs.
-        forDiagnostic r
-          | evalConfig.traceInDiagnostic = r
-          | otherwise                    = r { EvaluateLazy.trace = Nothing }
-    pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic . forDiagnostic <$> results, Just results)
+    tc <- use_ SuccessfulTypeCheck uri
+    if not (evaluable tc)
+      then pure ([], Nothing)
+      else do
+        res  <- use_ (AttachCallStack [uri] GetLazyEvaluationDependencies) uri
+        let results = snd res
+            -- A caller that prints each trace itself asks for diagnostics without
+            -- them ('EvaluateLazy.traceInDiagnostic'); the results keep theirs.
+            forDiagnostic r
+              | evalConfig.traceInDiagnostic = r
+              | otherwise                    = r { EvaluateLazy.trace = Nothing }
+        pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic . forDiagnostic <$> results, Just results)
 
   define shakeRecorder $ \LexerSemanticTokens f -> do
     (tokens, _) <- use_ GetLexTokens f
