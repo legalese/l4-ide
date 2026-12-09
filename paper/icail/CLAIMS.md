@@ -227,7 +227,7 @@ Meng's words, typed in GM at 2026-12-09T11:49:40Z and relayed by GM: "waicom yes
   - In Table 1 the aspect cells of the two companions: "with an audited answer key" became "scored by re-executing each artefact", and "A differential reading of a published deadline algorithm against the German Civil Code" became "Two encodings of the German Civil Code's deadline rules, run over the same inputs and compared".
 - What the cut orphaned. `heydari2026` was cited nowhere else in the paper, so its entry was removed from `l4-icail.bib` (`grep -c heydari2026 l4-icail.tex` gives 0; the Japanese file does not cite it). `kant2025` is still cited, to say what the replicated experiment was.
 - "350 of 350" stays. Check: it is a result of the replication's first arm (7 mechanical items times 50 trials), and `paper/kant-replication/README.md:151` gives it. It is not a remark about the benchmark. The sentence about sandboxes now says "the arm described here", because the second arm is no longer described. Outcome: assumed, not ruled.
-- The two README rows for these companions describe what the companions contain, and are unchanged. Outcome: assumed, not ruled.
+- The two rows of `paper/README.md` for these companions describe what the companions contain, and were not changed by the cut. The branch changed them earlier: commit `64e460ab4d` edited the Kant row (450/450 to 350/350) and added the Closing-the-loop row, and neither edit is part of the cut. Outcome: assumed, not ruled.
 
 ### Appendix A.5 to A.9 moved to a facet
 
