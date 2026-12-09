@@ -1930,7 +1930,10 @@ deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _joi
     | isFulfilled h = Nothing
     | otherwise     = Just (consequence h)
   -- Who is in breach is part of the rule, so a BREACH BY says so. Without a BY
-  -- the rule does not name anyone, and neither does this.
+  -- this names nobody. When the rule runs, a plain LEST BREACH on one party's
+  -- MUST, SHANT or DO is read as no LEST and its breach names that party
+  -- ('singlePartyLest', smucclaw/l4-ide#1141), but this prose reads the clause
+  -- as written, and "the obligation is breached" is still true of it.
   consequence e = case e of
     Breach _ mParty mReason ->
       CLeaf (maybe (fw "the obligation is breached") (\p -> inlineProse p <> " " <> fw "is in breach") mParty

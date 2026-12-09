@@ -15,8 +15,8 @@ regulative-exactly-constructor-overload.l4:38:29-36:
 regulative-exactly-constructor-overload.l4:47:1-48:38:
   FULFILLED
 regulative-exactly-constructor-overload.l4:49:1-50:38:
-  PARTY Buyer MUST paint red WITHIN 29 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST paint red WITHIN 29 HENCE FULFILLED
 regulative-exactly-constructor-overload.l4:53:1-54:36:
-  PARTY Buyer MUST paint (EXACTLY red) WITHIN 29 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST paint (EXACTLY red) WITHIN 29 HENCE FULFILLED
 regulative-exactly-constructor-overload.l4:55:1-56:36:
   FULFILLED

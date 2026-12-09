@@ -11,14 +11,18 @@
 --   1. a performance routed to HENCE, with its parent link;
 --   2. a failure routed to a LEST obligation, whose instants are the missed
 --      deadline and the revealing event's stamp;
---   3. a LEST that is a bare BREACH: the failure, then the breach, with the
---      failed party as the breach's bearer (N7 rule 2);
+--   3. a plain LEST BREACH on one party's MUST, which is read as no LEST
+--      (smucclaw/l4-ide#1141): the failure alone, to the breach;
+--   3b. a bare BREACH that a LEST reaches through an IF: the failure, then
+--      the breach, with the failed party as the breach's bearer (N7 rule 2);
 --   4. one named BREACH shared by two LESTs: one entry per reach (N7 rule 1);
---   5. a prohibition violated, and one kept;
+--   5. a prohibition violated, one violated whose LEST reaches a BREACH
+--      through an IF, and one kept;
 --   6. a permission exercised, and one lapsed;
 --   7. a party the machine never forced: the entry carries it as written;
 --   8. the parent link through chained LESTs, a compound in a LEST, and an
---      EVERY barrier and fork (N8);
+--      EVERY barrier and fork (N8), and a fork whose plain LEST BREACH is
+--      read as no LEST;
 --   9. a bare BREACH on a HENCE path, after a lapsed MAY, under a barrier, and
 --      a BREACH BY (N7 rule 2);
 --  10. an obligation armed after its own deadline: effective floors at the
@@ -210,13 +214,27 @@ lestSrc = Text.unlines $ prologue <>
   , "  PARTY Alice DOES pay 100 AT 5"
   ]
 
--- 3. a LEST that is a bare BREACH
+-- 3. a LEST that is a plain BREACH, which on one party's MUST is read as no
+-- LEST (smucclaw/l4-ide#1141)
 lestBreachSrc :: Text.Text
 lestBreachSrc = Text.unlines $ prologue <>
   [ "GIVETH DEONTIC Person Action"
   , "c MEANS"
   , "  PARTY Alice MUST deliver WITHIN 3"
   , "  LEST BREACH"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Bob DOES deliver AT 5"
+  ]
+
+-- 3b. a bare BREACH that the LEST reaches through an IF: still a LEST, so
+-- N7 rule 2's bearer is taken from the failed obligation
+lestIfBreachSrc :: Text.Text
+lestIfBreachSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  PARTY Alice MUST deliver WITHIN 3"
+  , "  LEST IF TRUE THEN BREACH ELSE FULFILLED"
   , ""
   , "#TRACE c AT 0 WITH"
   , "  PARTY Bob DOES deliver AT 5"
@@ -245,6 +263,19 @@ violatedSrc = Text.unlines $ prologue <>
   , "c MEANS"
   , "  PARTY Alice SHANT deliver WITHIN 5"
   , "  LEST BREACH"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 2"
+  ]
+
+-- 5a'. a prohibition violated whose LEST reaches a bare BREACH through an IF:
+-- still a LEST, so a breached entry follows the violation
+violatedIfSrc :: Text.Text
+violatedIfSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  PARTY Alice SHANT deliver WITHIN 5"
+  , "  LEST IF TRUE THEN BREACH ELSE FULFILLED"
   , ""
   , "#TRACE c AT 0 WITH"
   , "  PARTY Alice DOES deliver AT 2"
@@ -340,6 +371,25 @@ barrierSrc = Text.unlines $ everyPrologue <>
   , "  PARTY theLandlord DOES Deliver theLandlord AT 6"
   , ""
   , "#TRACE `the tenancy` AT 0 WITH"
+  , "  PARTY alice DOES Sign alice AT 1"
+  , "  PARTY theLandlord DOES Deliver theLandlord AT 20"
+  ]
+
+-- 8d'. an EVERY fork whose LEST is a plain BREACH: each member's obligation is
+-- one party's, so it is read as no LEST (smucclaw/l4-ide#1141), and the member
+-- who never signs fails to the breach
+forkPlainSrc :: Text.Text
+forkPlainSrc = Text.unlines $ everyPrologue <>
+  [ "GIVETH A DEONTIC Actor Action"
+  , "`signatures` MEANS"
+  , "    EVERY Tenant t IN tenants"
+  , "        MUST   Sign (EXACTLY t)"
+  , "        WITHIN 7"
+  , "        UPON   EACH"
+  , "        HENCE  FULFILLED"
+  , "        LEST   BREACH"
+  , ""
+  , "#TRACE `signatures` AT 0 WITH"
   , "  PARTY alice DOES Sign alice AT 1"
   , "  PARTY theLandlord DOES Deliver theLandlord AT 20"
   ]
@@ -713,6 +763,8 @@ multilineSrc = Text.unlines
 allSources :: [(String, Text.Text)]
 allSources =
   [ ("hence", henceSrc), ("lest", lestSrc), ("lest breach", lestBreachSrc)
+  , ("lest if breach", lestIfBreachSrc), ("violated if breach", violatedIfSrc)
+  , ("fork, plain lest breach", forkPlainSrc)
   , ("shared breach", sharedBreachSrc), ("violated", violatedSrc), ("kept", keptSrc)
   , ("exercised", exercisedSrc), ("lapsed", lapsedSrc)
   , ("chain", chainSrc), ("compound in a lest", compoundLestSrc)
@@ -846,8 +898,15 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
       , Row FatePerformed (Just DMust) (Just "Alice") (Just 5) (Just 5) (Just (ViaLest, 1))
       ]
 
-  it "3. a bare LEST BREACH: the failure, then the breach, which takes the failed party (N7 rule 2)" do
+  it "3. a plain LEST BREACH on one party's MUST is no LEST (smucclaw/l4-ide#1141): the failure alone, to the breach, naming the party" do
     rs <- run True lestBreachSrc
+    map row (fatesOf 0 rs) `shouldBe`
+      [ Row FateArmed (Just DMust) (Just "Alice") (Just 0) (Just 0) Nothing
+      , Row (FateFailed FailedToBreach) (Just DMust) (Just "Alice") (Just 3) (Just 5) Nothing
+      ]
+
+  it "3b. a bare BREACH the LEST reaches through an IF: the failure, then the breach, which takes the failed party (N7 rule 2)" do
+    rs <- run True lestIfBreachSrc
     map row (fatesOf 0 rs) `shouldBe`
       [ Row FateArmed (Just DMust) (Just "Alice") (Just 0) (Just 0) Nothing
       , Row (FateFailed FailedToLest) (Just DMust) (Just "Alice") (Just 3) (Just 5) Nothing
@@ -860,8 +919,13 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
     length breaches `shouldBe` 2
     map (.bearer) breaches `shouldMatchList` [Just "Alice", Just "Bob"]
 
-  it "5a. a prohibition violated" do
+  it "5a. a prohibition violated: its plain LEST BREACH is no LEST (smucclaw/l4-ide#1141), so no breached entry follows" do
     rs <- run True violatedSrc
+    map ((.fate) . row) (fatesOf 0 rs) `shouldBe` [FateArmed, FateViolated]
+    map ((.observed) . row) (fatesOf 0 rs) `shouldBe` [Just 0, Just 2]
+
+  it "5a'. a prohibition violated whose LEST reaches a bare BREACH through an IF: the breached entry follows" do
+    rs <- run True violatedIfSrc
     map ((.fate) . row) (fatesOf 0 rs) `shouldBe` [FateArmed, FateViolated, FateBreached]
     map ((.observed) . row) (fatesOf 0 rs) `shouldBe` [Just 0, Just 2, Just 2]
 
@@ -922,6 +986,14 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
     [ e.neOrigin | e <- es, e.neFate == FateArmed, e.neMember /= Nothing ] `shouldBe` [Nothing, Nothing]
     map (fmap (.nmIndex) . (.neMember)) [ e | e <- es, e.neFate == FatePerformed, e.neMember /= Nothing ]
       `shouldBe` [Just 1, Just 2]
+
+  it "8d'. a fork whose LEST is a plain BREACH: the member who never signs fails to the breach, and no breached entry is written (smucclaw/l4-ide#1141)" do
+    rs <- run True forkPlainSrc
+    let es = fatesOf 0 rs
+    [ e.neFate | e <- es, e.neFate == FateBreached ] `shouldBe` []
+    -- one failure, Bob's: the second member of the roll
+    [ fmap (.nmIndex) e.neMember | e <- es, e.neFate == FateFailed FailedToBreach ] `shouldBe` [Just 2]
+    [ e | e <- es, e.neFate == FateFailed FailedToLest ] `shouldSatisfy` null
 
   it "8d. a fork: each member's HENCE hangs from that member" do
     rs <- run True forkSrc
@@ -1019,8 +1091,8 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         [ (FateArmed, Just 0, Just 0)
         , (FateFailed FailedToLest, Just 3, Just 100)
         , (FateArmed, Just 3, Just 100)
-        , (FateFailed FailedToLest, Just 13, Just 100)
-        , (FateBreached, Just 13, Just 100) ]
+        -- the reparation's plain LEST BREACH is no LEST (smucclaw/l4-ide#1141)
+        , (FateFailed FailedToBreach, Just 13, Just 100) ]
 
     -- the Armed entries of Bob's norm in the n-th directive: when it took
     -- effect, when it was seen, and how it was armed

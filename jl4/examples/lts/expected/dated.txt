@@ -5,7 +5,7 @@ sale — before anything has happened, the clock stands at 2026-06-01, Monday (t
     - Seller MUST deliver — due by 2026-07-01, Wednesday (30 from now)
 
   What would put someone in breach:
-    - nothing happens by 2026-07-01, Wednesday (the clock reaches 2026-07-02, Thursday) → the contract is in breach (no party is named)
+    - nothing happens by 2026-07-01, Wednesday (the clock reaches 2026-07-02, Thursday) → Seller is in breach: MUST deliver was due by 2026-07-01, Wednesday; the clock reached 2026-07-02, Thursday without it
 
   What would move things along (neither ends nor breaches it):
     - Seller does deliver now (at 2026-06-01, Monday) → then:

@@ -64,7 +64,9 @@ DEONTIC BREACHED:
   BY Carrier BECAUSE "goods lost in transit"
 ```
 
-A breach blames at least one party, so a list with nobody in it is refused, and which check catches it depends on how it was written: a literal — `BY EMPTY`, or `BY (LIST)` with nothing inside — is an error when the file is checked, before anything runs; a computed list that turns out to be empty when the breach happens is an error when the rule runs, naming the clause. To blame nobody, write no `BY` at all.
+A breach blames at least one party, so a list with nobody in it is refused, and which check catches it depends on how it was written: a literal — `BY EMPTY`, or `BY (LIST)` with nothing inside — is an error when the file is checked, before anything runs; a computed list that turns out to be empty when the breach happens is an error when the rule runs, naming the clause.
+With no `BY`, a breach blames nobody, with one exception: a plain `LEST BREACH`, with no `BECAUSE` either, on one party's `MUST`, `SHANT` or `DO` means what leaving the `LEST` off means, and names that party, the action it owed and the deadline it missed, or for a `SHANT` the act that broke it ([HENCE and LEST](consequences.md#hence-and-lest)).
+So to blame nobody there, give a reason and no party: `LEST BREACH BECAUSE "…"`.
 
 When the party type is itself a `LIST` (a group as one party, `DEONTIC (LIST OF STRING) Action`), `BY` followed by such a list names that one party, not its members; a list of such lists names several. The checker can only tell the two readings apart once it knows the party type, so a `BREACH BY LIST …` written where nothing has fixed it yet — a definition with no `GIVETH`, or the first operand of a `RAND`/`ROR` in a definition with none — is refused when the file is checked, at the `BREACH`, and the message names the two fixes: put `GIVETH A DEONTIC <party> <action>` on the definition, or write the `PARTY` operand first. A `BY` under a `LEST` or `HENCE` always knows the party type, because the `PARTY` line above it fixed it.
 

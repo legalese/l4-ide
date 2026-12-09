@@ -9,7 +9,7 @@ regulative-reference-outer.l4:27:26-44:
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 regulative-reference-outer.l4:29:1-30:33:
-  PARTY Buyer MUST pay `the agreed price` WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST pay `the agreed price` WITHIN 20 HENCE FULFILLED
 regulative-reference-outer.l4:31:1-32:35:
   FULFILLED
 regulative-reference-outer.l4:38:26-44:
@@ -20,6 +20,6 @@ regulative-reference-outer.l4:38:26-44:
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 regulative-reference-outer.l4:40:1-41:33:
-  PARTY Buyer MUST pay `the imported fee` WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST pay `the imported fee` WITHIN 20 HENCE FULFILLED
 regulative-reference-outer.l4:42:1-43:35:
   FULFILLED

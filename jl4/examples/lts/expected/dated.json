@@ -24,9 +24,18 @@
       {
         "breach": {
           "anchor": 0,
+          "due": 740162,
+          "missed": "MUST deliver",
           "names": [
-            {}
-          ]
+            {
+              "due": 740162,
+              "missed": "MUST deliver",
+              "party": "Seller"
+            }
+          ],
+          "party": "Seller",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 740163
         },
         "event": {
           "at": 740163,

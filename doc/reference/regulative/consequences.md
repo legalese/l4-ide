@@ -316,6 +316,11 @@ Which branch is taken, and what is used when it is left out, depends on the moda
 For a prohibition the polarity flips: the deadline passing quietly is the good outcome. `HENCE` always names the outcome the rule wants, and `LEST` the one it does not.
 Not using a permission is not a breach unless you make it one: a `LEST BREACH` after a `MAY` breaches when the permission goes unused.
 
+Writing a default out does not change it.
+On one party's `MUST`, `SHANT` or `DO`, a plain `LEST BREACH`, with no `BY` and no `BECAUSE`, means exactly what leaving the `LEST` off means: the breach names the party, the action it owed and the deadline it missed, or, for a `SHANT`, the act that broke it.
+A `LEST BREACH` after a `MAY` is not a default (a `MAY`'s default is `FULFILLED`), and its breach names nobody, as does any other `BREACH` with no `BY`: after `HENCE`, as a branch of an `IF` or an operand of `RAND` or `ROR`, with a `BECAUSE` and no `BY`, or as the `LEST` of an [EVERY](EVERY.md#the-join-line-once-or-once-per-member) group that waits for everyone (`ONCE ALL HAVE`).
+A `LEST BREACH` on an obligation that is itself an operand of `RAND` or `ROR` is still one party's, and names it, and so is each member's under an `EVERY` that goes `UPON EACH`.
+
 ### Which rule a HENCE or LEST belongs to
 
 A rule has no closing word, so a rule written under another rule's `HENCE` or `LEST` is still open when the next `HENCE` or `LEST` comes.
@@ -466,6 +471,7 @@ LEST BREACH BY LIST party, party BECAUSE reason
 ```
 
 `BY` names the party in breach, or a `LIST` of several, one line of the answer each, and [BECAUSE](BECAUSE.md) gives the reason, a STRING.
+With no `BY`, a breach names nobody, except a plain `LEST BREACH` on one party's `MUST`, `SHANT` or `DO`, which names that party as a missing `LEST` does ([HENCE and LEST](#hence-and-lest)).
 
 ```l4
 LEST BREACH BY LIST Seller, Carrier BECAUSE "goods lost in transit"

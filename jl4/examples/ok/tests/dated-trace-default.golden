@@ -22,7 +22,7 @@ dated-trace-default.l4:55:1-57:46:
       2026-06-24, Wednesday
   NOTE: grace took its default 14 (declared at dated-trace-default.l4:11:41-43)
 dated-trace-default.l4:61:1-49:
-  PARTY Seller MUST deliver BEFORE 2026-07-01, Wednesday HENCE (PARTY Buyer MUST pay 100 WITHIN grace) LEST BREACH
+  PARTY Seller MUST deliver BEFORE 2026-07-01, Wednesday HENCE (PARTY Buyer MUST pay 100 WITHIN grace)
 dated-trace-default.l4:65:1-66:45:
   PARTY Buyer MUST pay 50 BEFORE 2026-06-24, Wednesday HENCE FULFILLED
   NOTE: grace took its default 14 (declared at dated-trace-default.l4:11:41-43)

@@ -4,9 +4,9 @@ Evaluation successful
 dated-trace.l4:22:1-23:47:
   PARTY Buyer MUST pay 100 BEFORE 2026-06-24, Wednesday HENCE FULFILLED
 dated-trace.l4:26:1-51:
-  PARTY Seller MUST deliver BEFORE 2026-07-01, Wednesday HENCE (PARTY Buyer MUST pay 100 WITHIN 14) LEST BREACH
+  PARTY Seller MUST deliver BEFORE 2026-07-01, Wednesday HENCE (PARTY Buyer MUST pay 100 WITHIN 14)
 dated-trace.l4:30:1-31:28:
-  PARTY Seller MUST deliver BEFORE 2026-07-01, Wednesday HENCE (PARTY Buyer MUST pay 100 WITHIN 14) LEST BREACH
+  PARTY Seller MUST deliver BEFORE 2026-07-01, Wednesday HENCE (PARTY Buyer MUST pay 100 WITHIN 14)
 dated-trace.l4:39:1-40:
   PARTY Buyer MUST pay 100 AFTER 2026-06-04, Thursday BEFORE 2026-06-30, Tuesday HENCE FULFILLED
 dated-trace.l4:42:1-43:45:

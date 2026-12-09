@@ -41,6 +41,7 @@ L4 does **no implicit coercion** between types. Use these explicit conversions. 
 `TONUMBER`, `TODATE`, `TOTIME` and `TODATETIME` return `MAYBE` and yield `NOTHING` on failure.
 `DATETIME_FROM_TEXT` is the exception, and stops the evaluation: where `TODATETIME` gives `NOTHING`, `l4 run` reports the reader's message as an error (`eval/user-error`), so use it only where the rule has no answer for text that does not read.
 In a document whose `TIMEZONE` still changes its clocks, such as `"America/Chicago"`, `TODATETIME` gives `NOTHING` for a time with no zone from 2038-01-01Z on, and reads one with `Z` or an offset as the right instant but on that zone's clock at the end of 2037 (`-0600` in July 2040), because the program's time zone data cannot be relied on after 2037.
+A zone written in the text is refused the same way, whatever the document's `TIMEZONE`, or with none: `TODATETIME "2040-07-01T12:00:00 America/Chicago"` gives `NOTHING`, while the same text in 2037, or with `Asia/Singapore`, which no longer changes its clocks, reads.
 Coercions are deterministic and locale-independent.
 
 ```l4
