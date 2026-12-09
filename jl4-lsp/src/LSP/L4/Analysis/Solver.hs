@@ -21,14 +21,16 @@ module LSP.L4.Analysis.Solver
 
 import Base
 import qualified Base.Text as Text
-import Control.Exception (IOException, try)
+import Control.Concurrent (forkIOWithUnmask)
+import Control.Concurrent.MVar (MVar, newEmptyMVar, putMVar, readMVar)
+import Control.Exception (IOException, SomeException, mask, onException, throwIO, try)
 import Data.Char (isDigit)
 import Data.Functor ((<&>))
 import System.Directory (doesFileExist, findExecutablesInDirectories)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
 import System.FilePath (getSearchPath)
-import System.Process (readProcessWithExitCode)
+import System.Process (CreateProcess (..), StdStream (..), createProcess, proc, terminateProcess, waitForProcess)
 import System.Timeout (timeout)
 
 import LSP.L4.Analysis.Report (Surface (..), oneLine)
@@ -173,21 +175,22 @@ openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
 openSolver k exe = memoryLimit k >>= \case
   Left why -> pure (Left why)
   Right limit -> do
-    r <- try (readProcessWithExitCode exe ["--version"] "")
+    r <- try (runBounded versionSeconds exe ["--version"] "")
     case r of
       Left (e :: IOException) -> pure (Left ("could not run " <> Text.pack exe <> ": " <> Text.pack (show e)))
-      Right (_, out, _) -> pure $ Right Solver
+      Right Nothing -> pure (Left ("could not run " <> Text.pack exe <> ": it did not answer --version within " <> tshow versionSeconds <> " s"))
+      Right (Just (_, out, _)) -> pure $ Right Solver
         { solverName = kindName k
         -- z3 says "Z3 version 4.15.4 - 64 bit"; the word size says nothing here
         , solverVersion = Text.strip (Text.replace " - 64 bit" "" (Text.pack (takeWhile (/= '\n') out)))
         , solverRun = \secs script -> do
             -- the time limit is the driver's, not a solver option: the script
             -- stays portable, and killing the process is solver-agnostic
-            res <- timeout (secs * 1000000) (try (readProcessWithExitCode exe (kindArgs k limit) (Text.unpack script)))
+            res <- try (runBounded secs exe (kindArgs k limit) (Text.unpack script))
             pure case res of
-              Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
-              Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))
-              Just (Right (code, out', err'))
+              Right Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
+              Left (e :: IOException) -> Left ("the solver failed: " <> Text.pack (show e))
+              Right (Just (code, out', err'))
                 -- How z3 stopped is read before what it printed, since a solver
                 -- that died has not answered, whatever it got as far as printing:
                 -- `sat` and then a crash is not a `sat`, `unsat` and then a crash
@@ -207,6 +210,49 @@ openSolver k exe = memoryLimit k >>= \case
                 | Text.null (Text.strip (Text.pack out')), k == Z3 || code /= ExitSuccess -> Left (describeExit code err' out')
                 | otherwise -> Right (Text.pack out')
         }
+
+-- | How long a solver has to say its version.
+versionSeconds :: Int
+versionSeconds = 10
+
+-- | Run a program on this standard input for at most this many seconds: what
+-- it printed and how it exited, or 'Nothing' if it was still running then, in
+-- which case it is stopped. If the caller is interrupted while waiting (a
+-- cancelled request), the program is stopped too.
+--
+-- Not 'System.Process.readProcessWithExitCode' under 'timeout'. On Windows,
+-- the threads that read the program's output block in calls that the runtime
+-- cannot interrupt, and that function's clean-up waits for them before it stops
+-- the program. A solver that never answered therefore held its request, and its
+-- analysis slot, until it exited by itself, whatever the timeout or a cancel
+-- said. Here the output is read, the input written and the exit awaited on
+-- threads of their own, and the caller waits only on 'MVar's, which a timeout
+-- or a cancel interrupts at once on every platform. The program is stopped
+-- first, and that ends the reads; nothing waits for them.
+runBounded :: Int -> FilePath -> [String] -> String -> IO (Maybe (ExitCode, String, String))
+runBounded secs exe args input = mask \restore -> do
+  started <- createProcess (proc exe args) { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe }
+  case started of
+    (Just hin, Just hout, Just herr, ph) -> do
+      out <- onItsOwn (hGetContents' hout)
+      err <- onItsOwn (hGetContents' herr)
+      _ <- onItsOwn (try @IOException (hPutStr hin input) *> try @IOException (hClose hin))
+      exit <- onItsOwn (waitForProcess ph)
+      let stop = terminateProcess ph
+      r <- restore (timeout (secs * 1000000) ((,,) <$> result exit <*> result out <*> result err)) `onException` stop
+      when (isNothing r) stop
+      pure r
+    (_, _, _, ph) -> do
+      terminateProcess ph
+      throwIO (userError ("could not open pipes to " <> exe))
+ where
+  onItsOwn :: IO a -> IO (MVar (Either SomeException a))
+  onItsOwn act = do
+    v <- newEmptyMVar
+    _ <- forkIOWithUnmask \unmask -> try (unmask act) >>= putMVar v
+    pure v
+  result :: MVar (Either SomeException a) -> IO a
+  result v = readMVar v >>= either throwIO pure
 
 -- | @Z3_EXE@ first (a path that does not exist is a hard failure), then @z3@
 -- on @PATH@.
