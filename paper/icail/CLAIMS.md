@@ -58,7 +58,7 @@ Each line is: file, what it is, command, result.
 - Table of CSL and CSP analogues, including `ROR` as CSP external choice and `WITHIN` as a Timed CSP clock guard. Check: Hvitved's thesis, Fig. 2.2 (grammar), Defs. 2.2.1, 2.2.6, 2.2.10, Ex. 2.3.10, read from the PDF at `https://di.ku.dk/english/research/phd/phd-theses/2011/hvitved12phd.pdf`; `jl4/README.md:1-30`. Outcome: the table was rebuilt against the thesis; the header TODO "re-verify Hvitved/CSL operator correspondence" is done and removed.
 - "We borrow from CSL its catalogue of obligations, permissions, and prohibitions". Check: thesis Ex. 2.3.10 ("Prohibitions are not built-in to CSL"); the grammar has one obligation clause. Outcome: corrected; permission, prohibition and explicit breach are stated as L4 departures.
 - "Timed CSP and timed automata underlie the regulative layer". Check: a trace with `AT 2.5` and `AT 3.0001` against `WITHIN 3` runs (fulfilled, then breached), so instants are rationals; `specs/todo/BOUNDED-DEONTICS-SPEC.md:5` rules "contract time is discrete" for the explorer's sampling. Outcome: corrected to "a number or a date that advances only at events; no clock variables". Pass 1 wrote "discrete time", which the probe refutes; pass 2 removed it.
-- "A deontic-temporal double bind was discovered automatically in live regulation" by the toolchain. Check: `blog/posts/01-race-condition-in-a-law.md` says the model was built by hand in UPPAAL in 2022. Outcome: corrected; the paper says the finding was made by hand with a general-purpose model checker, not with L4.
+- "A deontic-temporal double bind was discovered automatically in live regulation" by the toolchain. Check: `blog/posts/01-race-condition-in-a-law.md` says the model was built by hand in UPPAAL in 2022. Outcome: corrected; the paper says the finding was made by hand with a general-purpose model checker, not with L4. The sentence cites the workshop paper again since 2026-12-09 (see "Rulings of 2026-12-09").
 - "The transition relation can be handed to NuSMV, SPIN, TLA+, UPPAAL". Check: `l4 explore --help` and the emitted files (above); no SPIN or UPPAAL emitter in `jl4-core/src/L4/Lts/Explore/Emit/`. Outcome: corrected to TLA+, NuSMV, mCRL2 (Aldebaran), PNML and DOT; SPIN and UPPAAL are stated as not built.
 - "Model checking follows from the relational reading". Check: `jl4-core/src/L4/Lts/Explore.hs` builds the graph by replaying the evaluator; `specs/proposals/LOGIC-PROGRAMMING-BACKENDS-SPEC.md:302` ("The regulative layer's relational image is the event calculus ... it is not v1"). Outcome: corrected.
 - "A query planner reorders relational goals". Check: `doc/reference/query-planning/README.md:1-3`. Outcome: corrected to what it is, an ordering of interview questions over a binary decision diagram.
@@ -157,7 +157,7 @@ Each line is: file, what it is, command, result.
 - `cjeu2025dunbradstreet`, `gdpr2016` and `aiact2024`: the passages relied on (Art. 15(1)(h) GDPR; the operative part of C-203/22; Art. 86 and Recital 12 of Regulation (EU) 2024/1689) were read from the Publications Office copies by the checking agent, not by the author.
 - `hvitved2011thesis`: the year was corrected from 2011 to 2012 (the preface is dated March 2012); the key was kept.
 - `schwartz2025`: the article exists (Mishpat, Hevra ve-Tarbut 8, 2025, in Hebrew); its Figure 4 was not read, and the paper attributes the description of it to the encoding's notes.
-- `mahajan2022waicom`: confirmed from the institutional repository record, then commented out of `l4-icail.bib` and marked HELD on GM's instruction; the paper refers to that work only as "earlier work" until Meng rules on disclosure.
+- `mahajan2022waicom`: confirmed from the institutional repository record; held out of the bibliography on 2026-12-08 and restored on 2026-12-09 after Meng's ruling that it may be cited (see "Rulings of 2026-12-09"). The full text was not read here.
 - `kant2025` and `heydari2026` are arXiv preprints with no venue.
 - `doesburg2016flint`: the paper is the CALCULEMUS paper; the string "FLINT" was not seen in its listing.
 - Details not confirmed and left out of the entries: the article number of `dunfield2021bidirectional`; last pages of `mccarty1977taxman` and `lawsky2017logic` (kept as supplied, unconfirmed); the editors of `nute1994defeasible`.
@@ -165,7 +165,7 @@ Each line is: file, what it is, command, result.
 ## Kept with a marker, or carried over unverified
 
 - The pilots of the "Experience" section are carried over from the June text in general terms, with the disclosure TODO left in place.
-- The sentence that tied the 2022 model-checking finding to the government-agency pilot was removed from "Experience", because the cited workshop paper names the statute and the two together would identify the counterparty; the citation itself was then held out as well (see Bibliography).
+- The sentence that tied the 2022 model-checking finding to the government-agency pilot was removed from "Experience", because the cited workshop paper names the statute and the two together would identify the counterparty; the citation itself was then held out as well, and restored on 2026-12-09; the pilot sentence stays out, because Meng's ruling covers only the citation.
 - "Non-technical stakeholders were able to read and sign off" is reported as an observation, not a measurement.
 - The name and citation of the "Legal Data Hunter" project keep their TODO.
 - Statements about neighbouring systems in the table of neighbours describe those systems from their own papers and were not checked against their current releases.
@@ -207,3 +207,13 @@ Reviewer findings recorded and not acted on, for the authors: the monad claims o
 - By Meng's ruling of 2026-12-08, relayed by GM, Section 10.5 has a paragraph "Outside the open distribution" that names the further assurance tools: a Lean export; a symbolic TLA+ export for TLC and Apalache; and explorer targets for Promela (Spin), Maude, Alloy and Lean. Check: none was possible; the names are as GM relayed them from the sessions that own that work, and the author has not read that tree. Outcome: could not verify, kept with a marker; the paper says they are not evaluated and claims nothing about them.
 - The open emitters are on the development branch only. Check: `git cat-file -e origin/main:jl4-core/src/L4/Lts/Explore/Emit.hs` fails; the file exists at `4cb60caa2e`. Outcome: verified.
 - The harness result is now attributed in the text as its authors' record, not a run made for the paper.
+
+## Rulings of 2026-12-09
+
+Meng's words, typed in GM at 2026-12-09T11:49:40Z and relayed by GM: "waicom yes. leave out the third party criticism for length. sure, move burden of proof a.5 to a.9 to their own facet. please have a subagent read the hvitved thesis to resolve the primitivity of the deontic modals. then regenerate."
+
+### WAICOM 2022
+
+- The paper may cite Mahajan, Strecker, Watt and Wong, "Compliance through Model Checking", WAICOM 2022. Outcome: `mahajan2022waicom` is back in `l4-icail.bib`; `git diff 1e78ca9232^ -- paper/icail/l4-icail.bib` is empty.
+- The sentence at Section 7, "Why the process view matters", cites it again and says "In 2022 ... a statutory notification duty ... obliged to notify and forbidden to do so". Check: `blog/posts/01-race-condition-in-a-law.md` (three automata and one clock in UPPAAL; the individual is notified after the regulator has prohibited it; the model was built by hand). The workshop paper's own text was not read here. Outcome: verified against the blog post only. The wording is that of the text before `1e78ca9232`, apart from the dangling "forbidden to" which now reads "forbidden to do so".
+- The paper does not name the Act the workshop paper studies, and the citation alone serves the sentence. The pilot sentence that `1e78ca9232` removed from "Experience" stays out.
