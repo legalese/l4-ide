@@ -285,7 +285,8 @@ The modality must be \code{MAY}, not \code{MUST}: proving is a privilege, not a 
 A \emph{proof action}
 \lstinputlisting[lastline=10]{listings/proof-action.l4}
 \noindent feeds the constitutive decision: its \code{HENCE} continuation records the fact that a constitutive rule then reads.
-The listing is run by \code{listings/check.sh}: with the proof made in time the plaintiff's ledger gains the entry, and without it the permission lapses and nothing is recorded.
+The listing is run by \code{listings/check.sh}, which compares the plaintiff's ledger (its time stamp scrubbed): with the proof made in time the ledger gains the entry, and without it the permission lapses and nothing is recorded.
+A third run in the file's scaffold adds a decision that reads the recorded fact back with \code{RECALL}, and it is fulfilled only if the fact was read.
 This splits the burden into its two classical halves---the deadline-bounded \code{MAY} is the burden of \emph{production} (act in time or lose the point), and the standard of proof gating the \code{HENCE} is the burden of \emph{persuasion}---and renders a defeater as a \emph{counter} proof action by the opposing party, ordered by deadline, so that the static \code{flipBurden} involution becomes literal turn-taking: claim, defence, reply, the shape of pleading itself.
 
 The question this raises is not syntactic---\code{HENCE} already carries an arbitrary expression---but semantic: how does the \code{HENCE} record a fact a later \code{DECIDE} will read?

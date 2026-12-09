@@ -23,7 +23,7 @@ What changed in the move, and nothing else:
 ## What exists, and what is design only
 
 - Implemented: the burden monad in Haskell, `jl4-proleg/src/L4/Proleg/Burden.hs`, with the test suite `jl4-proleg-burden` (not run for this note); the same construct in L4, `jl4-proleg/l4/burden.l4`, whose four `#ASSERT`s pass.
-- Implemented: proof actions as `PARTY ... MAY ... HENCE RECORD ...`, with `RECALL` reading the fact back (`listings/proof-action.l4`).
+- Implemented: proof actions as `PARTY ... MAY ... HENCE RECORD ...`, with `RECALL` reading the fact back (`listings/proof-action.l4`; the third `#TRACE` of its scaffold is fulfilled only if the fact is read back).
 - Designed, not built: the answer-set image (Section 6; no emitter), and the bitemporal projection `established(F) AS OF (validTime, knownAt)` (Section 7).
 - There is no translator from PROLEG to L4.
 

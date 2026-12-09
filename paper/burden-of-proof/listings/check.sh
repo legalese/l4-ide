@@ -6,7 +6,8 @@
 # For each file it checks: the exit code (0 unless the file says
 # `-- EXPECT-EXIT: n`), that every #ASSERT is satisfied (unless the file says
 # `-- EXPECT-PASSED: n`), the number of error diagnostics (`-- EXPECT-ERRORS: n`,
-# default 0), and that the Result blocks of the run equal expected/<file>.txt.
+# default 0), and that the Result and Ledger blocks of the run equal expected/<file>.txt
+# (the wall-clock `at=` stamp of a RECORD entry is scrubbed).
 # It also checks that each `\lstinputlisting[lastline=N]` in the paper stops
 # two lines above the file's SCAFFOLD marker, so the printed text is the
 # checked text.
@@ -23,7 +24,8 @@ L4="${1:-l4}"; bless="$2"
 cd "$(dirname "$0")" || exit 1
 mkdir -p expected
 status=0
-results() { awk '/^Result:/{f=1;next} f&&/^$/{f=0;print "--"} f{print}'; }
+# Keep the Result blocks and the Ledger blocks; scrub the wall-clock stamp of each RECORD entry.
+results() { sed 's/at=[0-9TZ:-]*/at=<time>/' | awk '/^Result:/{f=1;next} /^Ledger \(/{f=1;print;next} f&&/^$/{f=0;print "--"} f{print}'; }
 for f in *.l4; do
   out=$("$L4" run "$f" 2>&1); code=$?
   ok=$(printf '%s\n' "$out" | grep -c 'Code:     eval/assertion-passed')

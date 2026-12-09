@@ -18,3 +18,15 @@ evidenceDeadline MEANS 30
     PARTY Plaintiff DOES `prove abuse of confidence` AT 10
 #TRACE `the plaintiff's proof` AT 0 WITH
     WAITUNTIL 31
+-- The same proof, followed by a decision that reads the recorded fact back
+-- with RECALL.  FULFILLED here shows the fact was read; BREACH would show it was not.
+`the plaintiff's proof, then a read-back` MEANS
+    PARTY  Plaintiff
+    MAY    `prove abuse of confidence`
+    WITHIN evidenceDeadline
+    HENCE  RECORD `abuse of confidence is established` IS TRUE
+           HENCE IF `abuse of confidence`
+                 THEN FULFILLED
+                 ELSE BREACH BY Plaintiff BECAUSE "the recorded fact was not read back"
+#TRACE `the plaintiff's proof, then a read-back` AT 0 WITH
+    PARTY Plaintiff DOES `prove abuse of confidence` AT 10
