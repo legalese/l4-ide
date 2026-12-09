@@ -1,22 +1,27 @@
 -- | The analysis requests (@l4/verify@, @l4/coverage@, @l4/prove@) as a client
--- meets them: a cancelled one stops, solver and all, and no more run at once
--- than @--max-analyses@ allows, the rest waiting their turn. A stand-in solver
--- that never answers keeps an analysis running for as long as an example needs.
+-- meets them: a cancelled one stops, solver and all; a solver is stopped at
+-- the request's timeout; no more run at once than @--max-analyses@ allows,
+-- the rest waiting their turn; and a long analysis holds up no other request.
+-- The solver is @l4-solver-stub@, l4-cli-test's stand-in, told never to
+-- answer, so that an analysis runs for as long as an example needs; it is a
+-- program, not a shell script, so these examples run on Windows too.
 -- That the reports agree with the @l4@ commands' is l4-agreement-test's.
 module AnalysisRequestsSpec (spec) where
 
 import Control.Concurrent (threadDelay)
 import Control.Concurrent.Chan (readChan)
+import Control.Exception (IOException, evaluate, try)
 import Control.Monad (when)
 import Data.Aeson (Value (..), object, (.:), (.:?), (.=))
 import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (Parser, parseMaybe)
 import Data.Text (Text)
-import System.Directory (doesFileExist, getPermissions, setOwnerExecutable, setPermissions)
+import qualified Data.Text as Text
+import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, exeExtension, findExecutable)
+import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
-import System.FilePath ((</>))
-import System.Info (os)
-import System.Process (readProcessWithExitCode)
+import System.FilePath ((<.>), (</>))
+import System.Process (proc, readCreateProcessWithExitCode)
 import System.Timeout (timeout)
 
 import FileCheckedSpec (Server (..), docUri, notify, open, send, withClientUsing)
@@ -27,48 +32,87 @@ import Test.Hspec
 rules :: Text
 rules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` EQUALS FLOOR `the amount`\n"
 
--- | A server whose z3 answers @--version@ and then never answers a script; it
--- writes its process id to @solver.pid@ in the server's directory first.
+-- | Decisions that keep @l4/verify@ busy for seconds: each an OR of eight
+-- pairs of conditions, about half a second each on a laptop.
+slowRules :: Text
+slowRules = Text.unlines (concatMap decision [1 .. 20 :: Int])
+ where
+  decision n =
+    [ "GIVEN " <> Text.intercalate "\n      " [ "c" <> tshow i <> " IS A BOOLEAN" | i <- [1 .. 16 :: Int] ]
+    , "GIVETH A BOOLEAN"
+    , "DECIDE `rule " <> tshow n <> "` IF"
+    , "       " <> Text.intercalate "\n    OR " [ "(c" <> tshow (2 * k + 1) <> " AND c" <> tshow (2 * k + 2) <> ")" | k <- [0 .. 7 :: Int] ]
+    , ""
+    ]
+  tshow = Text.pack . show
+
+-- | A server whose z3 is @l4-solver-stub@, copied to @bin@ in the server's
+-- directory and answering @--version@ at once and never a script: it keeps its
+-- arguments in @z3.args@ when it starts on one, and then rewrites @z3.alive@
+-- every tenth of a second until it is stopped (or a minute has passed).
 withStandInSolver :: [String] -> (Server -> IO a) -> IO a
 withStandInSolver args = withClientUsing prepare (object [])
  where
   prepare dir = do
-    let exe = dir </> "z3"
-    writeFile exe $ unlines
-      [ "#!/bin/sh"
-      , "if [ \"$1\" = \"--version\" ]; then echo \"Z3 version 4.15.4 - 64 bit\"; exit 0; fi"
-      , "echo $$ > " <> show (dir </> "solver.pid")
-      , "exec sleep 300"
-      ]
-    setPermissions exe . setOwnerExecutable True =<< getPermissions exe
+    stub <- solverStub
+    let bin = dir </> "bin"
+        exe = bin </> "z3" <.> exeExtension
+    createDirectoryIfMissing True bin
+    copyFile stub exe
+    writeFile (dir </> "z3.reply") "Hangs"
     pure (args, [("Z3_EXE", exe)])
 
--- | The stand-in solver's process id, once an analysis has started it.
-solverStarted :: Server -> IO String
-solverStarted server = go (300 :: Int)
- where
-  pidFile = server.root </> "solver.pid"
-  go 0 = fail "the solver was never started"
-  go n = do
-    ready <- doesFileExist pidFile
-    contents <- if ready then filter (/= '\n') <$> readFile pidFile else pure ""
-    if null contents then threadDelay 100_000 >> go (n - 1) else pure contents
+-- | @l4-solver-stub@: @L4_SOLVER_STUB_BIN@, else on @PATH@, else what
+-- @cabal list-bin@ names. It is jl4's, which depends on this package, so this
+-- suite cannot name it as a build tool; @cabal build all@ builds it.
+solverStub :: IO FilePath
+solverStub = do
+  fromEnv <- lookupEnv "L4_SOLVER_STUB_BIN"
+  onPath <- maybe (findExecutable "l4-solver-stub") (pure . Just) fromEnv
+  found <- case onPath of
+    Just p -> pure (Just p)
+    Nothing -> do
+      listed <- try (readCreateProcessWithExitCode (proc "cabal" ["list-bin", "exe:l4-solver-stub"]) "")
+      case listed :: Either IOException (ExitCode, String, String) of
+        Right (ExitSuccess, out, _) -> do
+          let p = takeWhile (`notElem` ("\r\n" :: String)) out
+          ok <- doesFileExist p
+          pure (if ok then Just p else Nothing)
+        _ -> pure Nothing
+  maybe (fail "l4-solver-stub not found: run cabal build all first, or set L4_SOLVER_STUB_BIN") pure found
 
--- | Whether the process has ended, waiting up to ten seconds for it to.
-ends :: String -> IO Bool
-ends pid = go (100 :: Int)
+-- | Whether the stand-in solver has started on a script, and is waiting,
+-- within the seconds: its @z3.alive@ is there.
+solverStartsWithin :: Server -> Int -> IO Bool
+solverStartsWithin server secs = go (secs * 10)
  where
-  go 0 = pure False
   go n = do
-    (code, _, _) <- readProcessWithExitCode "kill" ["-0", pid] ""
-    if code /= ExitSuccess then pure True else threadDelay 100_000 >> go (n - 1)
+    started <- doesFileExist (server.root </> "z3.alive")
+    if started || n <= 0 then pure started else threadDelay 100_000 >> go (n - 1)
+
+-- | Whether the stand-in solver has stopped, waiting up to ten seconds for it
+-- to: its @z3.alive@ count stays the same for a second.
+solverEnds :: Server -> IO Bool
+solverEnds server = go (10 :: Int) =<< count
+ where
+  count = do
+    r <- try (readFile (server.root </> "z3.alive") >>= \s -> evaluate (length s) >> pure s)
+    pure (either (const Nothing) Just (r :: Either IOException String))
+  go 0 _ = pure False
+  go n earlier = do
+    threadDelay 1_000_000
+    now <- count
+    if now == earlier && now /= Nothing then pure True else go (n - 1) now
 
 request :: Server -> Int -> Text -> [(Aeson.Key, Value)] -> IO ()
-request server n method params = send server $ object
+request server = requestOn server "rules"
+
+requestOn :: Server -> String -> Int -> Text -> [(Aeson.Key, Value)] -> IO ()
+requestOn server file n method params = send server $ object
   [ "jsonrpc" .= ("2.0" :: Text)
   , "id" .= n
   , "method" .= method
-  , "params" .= object (("textDocument" .= object ["uri" .= docUri server "rules"]) : params)
+  , "params" .= object (("textDocument" .= object ["uri" .= docUri server file]) : params)
   ]
 
 cancel :: Server -> Int -> IO ()
@@ -90,27 +134,40 @@ nextAnswer server secs = timeout (secs * 1_000_000) go
 errorCode :: Value -> Maybe Int
 errorCode = parseMaybe (Aeson.withObject "answer" \o -> o .: "error" >>= (.: "code"))
 
+-- | The text report of an analysis's result.
+reportText :: Value -> Maybe Text
+reportText = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "text"))
+
 requestCancelled :: Int
 requestCancelled = -32800
 
 spec :: Spec
 spec = describe "the analysis requests" do
   it "answers a cancelled l4/prove as cancelled, and stops its solver" do
-    when (os == "mingw32") (pendingWith "the stand-in solver is a shell script")
     withStandInSolver [] \server -> do
       open server "rules" 1 rules
       request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
-      pid <- solverStarted server
+      solverStartsWithin server 30 `shouldReturn` True
       cancel server 2
-      fmap (fmap errorCode) <$> nextAnswer server 30 `shouldReturn` Just (2, Just requestCancelled)
-      ends pid `shouldReturn` True
+      fmap (fmap errorCode) <$> nextAnswer server 5 `shouldReturn` Just (2, Just requestCancelled)
+      solverEnds server `shouldReturn` True
+
+  it "stops the solver at l4/prove's timeout, and answers then" do
+    withStandInSolver [] \server -> do
+      open server "rules" 1 rules
+      request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (2 :: Int)]
+      solverStartsWithin server 30 `shouldReturn` True
+      -- the stand-in would answer nothing for a minute
+      answer <- nextAnswer server 15
+      fmap fst answer `shouldBe` Just 2
+      fmap (Text.isInfixOf "timeout after 2s") (reportText . snd =<< answer) `shouldBe` Just True
+      solverEnds server `shouldReturn` True
 
   it "runs no more at once than --max-analyses; the next waits its turn, and can be cancelled while it waits" do
-    when (os == "mingw32") (pendingWith "the stand-in solver is a shell script")
     withStandInSolver ["--max-analyses", "1"] \server -> do
       open server "rules" 1 rules
       request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
-      _ <- solverStarted server
+      solverStartsWithin server 30 `shouldReturn` True
       -- the one slot is the prover's, so this waits
       request server 3 "l4/verify" []
       nextAnswer server 2 `shouldReturn` Nothing
@@ -124,3 +181,33 @@ spec = describe "the analysis requests" do
       let byId = [(n, errorCode a) | Just (n, a) <- [first, second]]
       lookup 2 byId `shouldBe` Just (Just requestCancelled)
       lookup 4 byId `shouldBe` Just Nothing
+      solverEnds server `shouldReturn` True
+
+  -- l4/verify's report is pure: it must be worked out before the request
+  -- returns, not while the answer is sent, where it held up every message.
+  it "works out a long l4/verify on the request's own thread: other requests are answered meanwhile, and a cancel stops it" do
+    withStandInSolver [] \server -> do
+      open server "slow" 1 slowRules
+      open server "rules" 1 rules
+      requestOn server "slow" 2 "l4/verify" []
+      threadDelay 500_000
+      requestOn server "rules" 3 "textDocument/hover" ["position" .= object ["line" .= (0 :: Int), "character" .= (8 :: Int)]]
+      fmap (fmap errorCode) <$> nextAnswer server 3 `shouldReturn` Just (3, Nothing)
+      cancel server 2
+      fmap (fmap errorCode) <$> nextAnswer server 3 `shouldReturn` Just (2, Just requestCancelled)
+
+  it "holds its slot while it works out a long l4/verify" do
+    withStandInSolver ["--max-analyses", "1"] \server -> do
+      open server "slow" 1 slowRules
+      open server "rules" 1 rules
+      requestOn server "slow" 2 "l4/verify" []
+      threadDelay 500_000
+      -- the one slot is verify's, so the prover waits and starts no solver
+      request server 3 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
+      solverStartsWithin server 2 `shouldReturn` False
+      cancel server 2
+      fmap (fmap errorCode) <$> nextAnswer server 3 `shouldReturn` Just (2, Just requestCancelled)
+      solverStartsWithin server 30 `shouldReturn` True
+      cancel server 3
+      fmap (fmap errorCode) <$> nextAnswer server 5 `shouldReturn` Just (3, Just requestCancelled)
+      solverEnds server `shouldReturn` True
