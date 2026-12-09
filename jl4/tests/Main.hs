@@ -493,7 +493,7 @@ jl4PrettyLayoutRoundTrip memo evalConfig inputFile = do
       -- directives kept, so `#EVAL`/`#ASSERT` still fire) next to each source
       -- file, at `<file>.evaldiff.l4`. Next to it, and not in a scratch dir,
       -- because a printed module has to resolve the same IMPORTs. Then
-      -- `l4 run` both and compare the `Result:` blocks; see CLAUDE.md §3.2 for
+      -- `l4 run` both and compare the `Result:` blocks; see AGENTS.md §3.2.1 for
       -- the loop and the cleanup, which you MUST run — these files are inside
       -- the corpus globs and a later run would try to golden them.
       -- (This mode keeps no module for later, so @mtc@ is always there.)
