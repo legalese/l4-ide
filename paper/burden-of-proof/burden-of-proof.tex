@@ -143,8 +143,7 @@ The legal background, Article~612 of the Japanese Civil Code and the Supreme Cou
 
 \begin{figure}[t]
 \lstinputlisting[language=Prolog,basicstyle=\ttfamily\footnotesize,keywordstyle=\color{l4kw}\bfseries,commentstyle=\color{l4cmt}\itshape,linerange={15-24,30-33}]{../../jl4-proleg/examples/lease.pl}
-\caption{Canonical PROLEG: the lease-cancellation rulebase
-\cite{satoh2011proleg}, with two defeaters and an exception-of-exception.}
+\caption{Canonical PROLEG: the lease-cancellation rulebase \cite{satoh2011proleg}, with two defeaters and an exception-of-exception.}
 \label{fig:proleg}
 \end{figure}
 
@@ -163,9 +162,8 @@ In Mode~B these resolve to the booleans that the \code{DECIDE}s consume; in Mode
 
 \begin{figure}[t]
 \lstinputlisting[language=Prolog,basicstyle=\ttfamily\footnotesize,keywordstyle=\color{l4kw}\bfseries,commentstyle=\color{l4cmt}\itshape,linerange={42-42,49-50,55-61}]{../../jl4-proleg/examples/lease.pl}
-\caption{The lease factbase (excerpt; five further constitutive facts are admitted like the first, and the approval fact is alleged and evidenced but never made plausible). \code{admission} by the opponent and
-\code{plausible} both establish a fact; an \code{allege}d fact never made
-\code{plausible} stays unestablished---and its bearer loses on it.}
+\caption{The lease factbase (excerpt; five further constitutive facts are admitted like the first, and the approval fact is alleged and evidenced but never made plausible).
+\code{admission} by the opponent and \code{plausible} both establish a fact; an \code{allege}d fact never made \code{plausible} stays unestablished---and its bearer loses on it.}
 \label{fig:leasefacts}
 \end{figure}
 
@@ -185,10 +183,9 @@ The ledger emitted as the \code{Writer} output \emph{is} the responsibility map,
 
 \begin{figure}[t]
 \lstinputlisting[language=Haskell,basicstyle=\ttfamily\footnotesize,keywordstyle=\color{l4kw}\bfseries,commentstyle=\color{l4cmt}\itshape,linerange={36-36,45-45,52-52,56-56,84-84,92-92,99-99,105-105}]{../../jl4-proleg/src/L4/Proleg/Burden.hs}
-\caption{The burden monad \code{L4.Proleg.Burden} (signatures only). \code{prove} injects a fact under its bearer; \code{notProven} is negation as failure; \code{resolve} closes the world. \code{flipBurden} is
-PROLEG's \code{opposite(P)} localised to the exception boundary;
-\code{absent = notProven . flipBurden} is a defeater the opposing party must
-establish.}
+\caption{The burden monad \code{L4.Proleg.Burden} (signatures only).
+\code{prove} injects a fact under its bearer; \code{notProven} is negation as failure; \code{resolve} closes the world.
+\code{flipBurden} is PROLEG's \code{opposite(P)} localised to the exception boundary; \code{absent = notProven . flipBurden} is a defeater the opposing party must establish.}
 \label{fig:provable}
 \end{figure}
 
@@ -203,9 +200,8 @@ The genitive accessor \code{p's truth} reads the record field; it is the same \c
 
 \begin{figure}[t]
 \lstinputlisting[basicstyle=\ttfamily\scriptsize,linerange={13-23,41-50,108-114,130-141}]{../../jl4-proleg/l4/burden.l4}
-\caption{Excerpt of \code{burden.l4}: the burden construct written in L4. The
-record \code{Provable} is the L4 image of \code{MaybeT (Writer
-[Obligation])}; the combinators are the source-level counterparts of those of Figure~\ref{fig:provable}, written out as plain functions.}
+\caption{Excerpt of \code{burden.l4}: the burden construct written in L4.
+The record \code{Provable} is the L4 image of \code{MaybeT (Writer [Obligation])}; the combinators are the source-level counterparts of those of Figure~\ref{fig:provable}, written out as plain functions.}
 \label{fig:burdenl4}
 \end{figure}
 
@@ -215,9 +211,8 @@ The closing \code{\#EVAL} prints the responsibility ledger; \code{flipBurden} du
 
 \begin{figure}[t]
 \lstinputlisting[basicstyle=\ttfamily\scriptsize,linerange={145-170,178-185}]{../../jl4-proleg/l4/burden.l4}
-\caption{The lease judgement of \cite{satoh2011proleg} as executable L4. The
-\code{\#ASSERT}s encode the reported outcome; the \code{\#EVAL}s print the
-responsibility ledger that the \code{Writer} dimension accumulates.}
+\caption{The lease judgement of \cite{satoh2011proleg} as executable L4.
+The \code{\#ASSERT}s encode the reported outcome; the \code{\#EVAL}s print the responsibility ledger that the \code{Writer} dimension accumulates.}
 \label{fig:burdenlease}
 \end{figure}
 
