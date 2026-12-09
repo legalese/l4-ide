@@ -22,8 +22,8 @@ const MAX_COMMAND_BYTES = 1_100_000
  *  unreadable (not visible yet, or half written) before it's skipped. */
 export const COMMAND_GRACE_MS = 15_000
 
-/** How long a command may stay unreadable through errors the mount
- *  reports for a while and then not (a stale handle, a brief outage)
+/** How long a command may stay unreadable through errors the file
+ *  system reports for a while and then not (a stale handle, a brief outage)
  *  before it's skipped. */
 export const COMMAND_TRANSIENT_GRACE_MS = 60_000
 
@@ -65,7 +65,7 @@ export const COMMANDS_DONE_FILE = 'commands.done'
  * - **Grace.** A number `commands.seq` announced but whose file can't
  *   be opened or parsed yet (a writer between create and write) is
  *   retried for {@link COMMAND_GRACE_MS}, then skipped with a warning;
- *   one the mount fails to read with a passing error (`ESTALE`, `EIO`,
+ *   one the file system fails to read with a passing error (`ESTALE`, `EIO`,
  *   …) for {@link COMMAND_TRANSIENT_GRACE_MS}. An invalid command, or
  *   one that can't be read for another reason (too large, a symlink),
  *   is skipped at once.

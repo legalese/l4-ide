@@ -8,6 +8,8 @@ import {
   type CheckedDiagnostics,
   type DiagnosticSeverity,
   type DirectiveResultRow,
+  type L4AnalysisKind,
+  type L4AnalysisOptions,
   type L4Diagnostic,
   type L4Language,
   type Logger,
@@ -83,6 +85,8 @@ interface DiagnosticsEntry {
  * - `l4/directiveResultsUpdated` feeds a {@link DirectiveResultsCache}.
  * - References, semantic tokens and `l4/getExportedFunctions` are plain
  *   requests; the semantic-token legend comes from `initialize`.
+ * - Analyses (`l4/verify`, `l4/coverage`, `l4/prove`) are requests the
+ *   caller cancels, through `$/cancelRequest`, instead of timing out here.
  * - Server-to-client requests (`client/registerCapability`,
  *   `workspace/configuration`, progress) get empty answers.
  * - If the server dies, its diagnostics and results are dropped and it
@@ -504,6 +508,32 @@ export class Jl4Lsp implements L4Language, WorkspaceChangeListener {
       'getExportedFunctions'
     )) as { functions?: ExportedFunctionInfo[] } | null
     return res?.functions ?? []
+  }
+
+  async analyse(
+    uri: string,
+    kind: L4AnalysisKind,
+    options: L4AnalysisOptions,
+    signal: AbortSignal
+  ): Promise<{ text: string }> {
+    const key = normalizeFileUri(uri)
+    await this.openDocument(key)
+    this.assertRunning()
+    const source = new rpc.CancellationTokenSource()
+    const cancel = (): void => source.cancel()
+    if (signal.aborted) cancel()
+    else signal.addEventListener('abort', cancel, { once: true })
+    try {
+      const res = (await this.connection.sendRequest(
+        `l4/${kind}`,
+        { textDocument: { uri: key }, ...options },
+        source.token
+      )) as { text?: string } | null
+      return { text: res?.text ?? '' }
+    } finally {
+      signal.removeEventListener('abort', cancel)
+      source.dispose()
+    }
   }
 
   // ── WorkspaceChangeListener ────────────────────────────────────────

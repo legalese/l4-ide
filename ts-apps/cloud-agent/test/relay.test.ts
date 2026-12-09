@@ -128,7 +128,7 @@ describe('EventLog', () => {
       retryDelaysMs: [60_000],
       append: async (file, data) => {
         if (fail) {
-          // Half of it reaches the file, then the mount errors.
+          // Half of it reaches the file, then the write errors.
           await appendToFile(file, String(data).slice(0, 10))
           throw Object.assign(new Error('stale handle'), { code: 'ESTALE' })
         }
@@ -388,7 +388,7 @@ describe('CommandReader', () => {
     assert.ok(logger.has('warn', /command 1 never became readable/))
   })
 
-  test('retries a command the mount fails to read for a while, then skips it', async () => {
+  test('retries a command the file system fails to read for a while, then skips it', async () => {
     let now = 1_000
     let failing = new Set([1, 2])
     const logger = new MemoryLogger()
@@ -412,7 +412,7 @@ describe('CommandReader', () => {
     assert.deepEqual(await reader.poll(), [])
     now += COMMAND_GRACE_MS + 1
     assert.deepEqual(await reader.poll(), [])
-    // The mount recovers for command 1: it's delivered, not lost.
+    // Reading recovers for command 1: it's delivered, not lost.
     failing = new Set([2])
     assert.deepEqual(
       (await reader.poll()).map((c) => c.id),

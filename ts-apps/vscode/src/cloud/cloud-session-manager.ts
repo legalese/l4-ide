@@ -138,7 +138,7 @@ export interface SessionFilesRecord {
   localFolder?: string
   /** The MCP servers credentials may go to: those passed when the
    *  session was created here, or listed in `session.json` when this
-   *  machine first opened it. A task can edit `session.json`; a server
+   *  machine first opened it. The session's agent can edit `session.json`; a server
    *  added there later gets nothing. */
   mcp?: McpServerRef[]
 }
@@ -268,11 +268,11 @@ interface Unanswered {
 
 /**
  * When a session goes to sleep with a sent message no event has
- * acknowledged (it was sent while the task was shutting down), it is
+ * acknowledged (it was sent while the session was shutting down), it is
  * started again for it: once, counting only a start a poll then sees
  * take (`starting` or live), or one that fails. The Sessions API
- * answers a start without starting a task while the old task is still
- * stopping (polls go on saying `sleeping`); such starts are retried,
+ * answers a start without starting the session while its last run is
+ * still stopping (polls go on saying `sleeping`); such starts are retried,
  * each after the delay at its index (the first at once), and then
  * given up.
  */
@@ -280,7 +280,7 @@ export const AUTO_RESUME_DELAYS_MS: readonly number[] = [
   0, 10_000, 20_000, 30_000,
 ]
 
-/** A started task takes a moment to show up: polls that still
+/** A started session takes a moment to show up: polls that still
  *  say `sleeping` this soon after a start don't count against it. */
 export const START_SETTLE_MS = 10_000
 
@@ -1205,7 +1205,7 @@ export class CloudSessionManager {
   }
 
   /** Delete a session. The Sessions API answers 204 at once, also while
-   *  the task still runs (it is gone from lists and cleaned up later). */
+   *  the session still runs (it is gone from lists and cleaned up later). */
   async delete(sid: string): Promise<void> {
     await this.deps.api.deleteSession(sid)
     this.poller.unwatch(sid)

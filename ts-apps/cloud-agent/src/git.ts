@@ -29,7 +29,7 @@ export interface GitResult {
  *   tree can lead the agent's file tools into `.git` or out of `data/`.
  * - `core.createObject=rename`,
  *   `gc.auto=0` (gc only on sleep), no GPG signing, a fixed identity.
- * - `safe.directory` for the repo (the mount's owner may differ).
+ * - `safe.directory` for the repo (its owner may differ).
  * - No system config, no terminal prompts, a minimal environment (never
  *   the harness's own, which held `AGENT_KEY`).
  */

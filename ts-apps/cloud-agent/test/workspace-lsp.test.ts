@@ -427,6 +427,48 @@ describe('Jl4Lsp', () => {
     server.dispose()
   })
 
+  test('sends an analysis, and cancels it on the server when its signal is aborted', async () => {
+    const { client, server } = fakeServer()
+    const uri = uriForPath(path.join(dir, 'a.l4'))
+    server.onRequest(
+      'l4/verify',
+      (p: { textDocument: { uri: string }; decisions?: string[] }) => ({
+        report: {},
+        text: `verified ${p.decisions?.join(', ')} in ${p.textDocument.uri}`,
+      })
+    )
+    let cancelledOnServer = false
+    server.onRequest(
+      'l4/prove',
+      (_p: unknown, token: rpc.CancellationToken) =>
+        new Promise((_resolve, reject) => {
+          token.onCancellationRequested(() => {
+            cancelledOnServer = true
+            reject(new rpc.ResponseError(-32800, 'cancelled'))
+          })
+        })
+    )
+    const lsp = await Jl4Lsp.connect(client, uriForPath(dir), silent)
+    const verified = await lsp.analyse(
+      uri,
+      'verify',
+      { decisions: ['x'] },
+      new AbortController().signal
+    )
+    assert.equal(verified.text, `verified x in ${uri}`)
+
+    const stop = new AbortController()
+    const proving = lsp.analyse(uri, 'prove', { timeout: 5 }, stop.signal)
+    setTimeout(() => stop.abort(), 10)
+    await assert.rejects(
+      proving,
+      (err: { code?: number }) => err.code === -32800
+    )
+    assert.equal(cancelledOnServer, true)
+    client.dispose()
+    server.dispose()
+  })
+
   /** Fake servers that publish one diagnostic naming themselves, and a
    *  spawner handing them out; `exit(i)` makes server i die. */
   function restartable(opts: { failAfter?: number } = {}) {

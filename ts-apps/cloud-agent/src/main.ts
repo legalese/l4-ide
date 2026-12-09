@@ -2,8 +2,7 @@
  * cloud-agent — the Legalese AI harness, headless, for one cloud
  * session.
  *
- *   cloud: SESSION_ID, AGENT_KEY, AI_URL, MCP_URL, AUTH_URL,
- *          LOG_LEVEL; the user's folder is mounted at /workspace.
+ *   cloud: cloud-agent (settings from the environment: parseCloudEnv)
  *   dev:   cloud-agent --dev --root <dir> --session <ulid> [...]
  */
 import { stat } from 'node:fs/promises'
@@ -44,7 +43,10 @@ export function defaultPlugins(env: NodeJS.ProcessEnv): RunnerPlugin[] {
 /** The child's whole environment: nothing from the harness's own. */
 export function childEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { LANG: 'C.UTF-8' }
-  for (const k of ['PATH', 'HOME', 'TMPDIR']) {
+  // Z3_EXE and CVC5_EXE name the solvers the analyses use, when they are not
+  // the z3 and cvc5 on PATH, and Z3_MEMORY_MB gives z3 another memory limit.
+  const kept = ['PATH', 'HOME', 'TMPDIR', 'Z3_EXE', 'CVC5_EXE', 'Z3_MEMORY_MB']
+  for (const k of kept) {
     const v = env[k]
     if (v) out[k] = v
   }
@@ -114,7 +116,7 @@ export async function runHarness(
   try {
     return await runSession(cfg, env, logger, keyChain, holder)
   } finally {
-    // An early exit (no session folder, another task holds the lease, a
+    // An early exit (no session folder, another run holds the lease, a
     // failed start) ends the chain too, so the key from AGENT_KEY doesn't
     // stay valid for 15 minutes. After a normal exit the runner already
     // ended it, and a parked chain has no key left: end() does nothing.

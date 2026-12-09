@@ -176,11 +176,23 @@ describe('ChatService with fake ports', () => {
       .map((e) => e.kind)
       .filter((k) => k !== 'title')
     assert.deepEqual(kinds, ['started', 'tool-call', 'text-delta', 'done'])
+    // Each call carries its turn's ids, and the turn's signal, which a tool
+    // that runs long stops with.
     assert.deepEqual(
-      interaction.statuses.map((s) => [s.status, s.ctx]),
+      interaction.statuses.map(({ status, ctx }) => [
+        status,
+        {
+          conversationId: ctx.conversationId,
+          turnId: ctx.turnId,
+          stopped: ctx.signal?.aborted,
+        },
+      ]),
       [
-        ['running', { conversationId: 'conv1', turnId: 'turn1' }],
-        ['done', { conversationId: 'conv1', turnId: 'turn1' }],
+        [
+          'running',
+          { conversationId: 'conv1', turnId: 'turn1', stopped: false },
+        ],
+        ['done', { conversationId: 'conv1', turnId: 'turn1', stopped: false }],
       ]
     )
 

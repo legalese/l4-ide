@@ -360,7 +360,7 @@ export function registerCloudHandlers(deps: {
         del
       )
       if (choice !== del) return { ok: false, cancelled: true }
-      // 204 at once, also while the task still runs (cleaned up later).
+      // 204 at once, also while the session still runs (cleaned up later).
       await manager.delete(sessionId)
       await cacheList(cachedList().filter((s) => s.sessionId !== sessionId))
       if (viewedSession === sessionId) viewedSession = undefined
