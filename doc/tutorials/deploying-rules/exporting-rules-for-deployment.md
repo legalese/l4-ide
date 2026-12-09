@@ -71,6 +71,8 @@ If the list is empty, the file has no `@export`, or it does not type-check, or e
 
 **Deploy** stays off while the file, or a file it imports, has an error. VS Code underlines errors in red. Warnings and failing `#ASSERT`s don't stop a deploy.
 
+Before you deploy, [run the checks](../getting-started/running-checks.md): a gap or a contradiction is cheaper to fix before an app relies on the rule.
+
 The extension uploads the file and the service compiles it, and its status goes through **Pending** (uploaded), **Compiling**, then **Ready** (live) or **Failed** (with the compiler's error message).
 
 ### Update a deployment

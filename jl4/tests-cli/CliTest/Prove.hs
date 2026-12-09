@@ -20,16 +20,17 @@
 module CliTest.Prove (spec, fixtures) where
 
 import Control.Exception (IOException, try)
-import Control.Monad (forM_)
+import Control.Monad (forM_, when)
 import Data.Aeson (Value (..))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.List (isInfixOf, isPrefixOf, sort)
 import Data.Maybe (listToMaybe)
-import System.Directory (copyFile, createDirectory, doesFileExist, exeExtension, findExecutable, listDirectory)
+import System.Directory (copyFile, createDirectory, createDirectoryIfMissing, createFileLink, doesFileExist, exeExtension, findExecutable, listDirectory)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
-import System.FilePath ((<.>), (</>))
+import System.FilePath (takeFileName, (<.>), (</>))
+import System.Info (os)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Process (proc, readCreateProcessWithExitCode)
 import System.Timeout (timeout)
@@ -381,9 +382,9 @@ spec bin = describe "l4 prove" $ do
     serr `shouldSatisfy` ("Z3_EXE is set to /nonexistent/z3, which does not exist" `isInfixOf`)
 
   -- On Windows, a program's own search for an executable tries the current
-  -- directory, and the one that holds the program, before PATH: a z3.exe left
-  -- in a folder of rules would be run by whoever runs `l4 prove` there.
-  it "looks for z3 on PATH only, never in the current directory" $
+  -- directory before PATH: a z3.exe left in a folder of rules would be run by
+  -- whoever runs `l4 prove` there.
+  it "looks for z3 on PATH, never in the current directory" $
     withSystemTempDirectory "l4-prove-cwd" \dir -> do
       let rules = dir </> "rules"
           noSolvers = dir </> "empty"
@@ -401,6 +402,33 @@ spec bin = describe "l4 prove" $ do
       Output code' _ _ <- runL4In (Just rules) (Just onPath) bin ["prove", "rules.l4"]
       code' `shouldNotBe` ExitFailure 1
       timesStarted dir "z3" `shouldReturn` 1
+
+  -- The VS Code extension ships the pinned z3 beside l4 and jl4-lsp, and links
+  -- l4 onto PATH: the shipped z3 is the one asked, before any on PATH.
+  it "uses the z3 beside l4 before one on PATH, also through a link to l4" $
+    withSystemTempDirectory "l4-prove-beside" \dir -> do
+      let shipped = dir </> "shipped"
+          other = dir </> "other"
+          l4 = shipped </> "bin" </> takeFileName bin
+      createDirectoryIfMissing True (shipped </> "bin")
+      createDirectoryIfMissing True (other </> "bin")
+      copyFile bin l4
+      installStub shipped (shipped </> "bin" </> "z3") "z3" stubUnsat
+      installStub other (other </> "bin" </> "z3") "z3" stubUnsat
+      onPath <- envWithPath (other </> "bin")
+      Output code _ _ <- runL4WithEnv (Just onPath) l4 ["prove", assumedFixture]
+      code `shouldNotBe` ExitFailure 1
+      timesStarted shipped "z3" `shouldReturn` 1
+      timesStarted other "z3" `shouldReturn` 0
+      -- Windows needs a privilege to make a link, which a test cannot count on
+      when (os /= "mingw32") do
+        let link = dir </> "link" </> "l4"
+        createDirectory (dir </> "link")
+        createFileLink l4 link
+        Output code' _ _ <- runL4WithEnv (Just onPath) link ["prove", assumedFixture]
+        code' `shouldNotBe` ExitFailure 1
+        timesStarted shipped "z3" `shouldReturn` 2
+        timesStarted other "z3" `shouldReturn` 0
 
   it "writes portable SMT-LIB2 with every user name prefixed, and needs no solver to do it" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
@@ -726,7 +754,9 @@ spec bin = describe "l4 prove" $ do
       let ls = lines help
       ls `shouldContain` ["  Where it gives no answer (a timeout, a crash, running out of memory,"]
       ls `shouldContain` ["  or its own unknown), cvc5 (CVC5_EXE, else cvc5 on PATH) is asked the"]
-      ls `shouldContain` ["  z3 (Z3_EXE, else z3 on PATH) is asked first, with 2048 MB of memory."]
+      ls `shouldContain` ["  z3 (Z3_EXE, else the z3 shipped beside l4, else z3 on PATH) is asked"]
+      ls `shouldContain` ["  first, with 2048 MB of memory. Z3_MEMORY_MB, if set, gives it another"]
+      ls `shouldContain` ["  limit, in MB."]
 
     it "says what it does not attempt" $ do
       Output _ help _ <- runL4 bin ["prove", "--help"]
@@ -1078,9 +1108,12 @@ spec bin = describe "l4 prove" $ do
         unwords (rowFor 12 sout) `shouldSatisfy` ("too large to send to a solver" `isInfixOf`)
         wasAsked dir "z3" `shouldReturn` False
 
+    -- The question is about 3 MB, far more than a pipe holds, and the stub reads
+    -- all of it before it answers: the input must keep flowing while l4 waits
+    -- for the answer, and a wait that blocks the writer fails here, not hangs.
     it "sends six CONSIDERs nested as subjects to the solver" $
       withStubSolvers [("z3", stubUnsat)] \dir env -> do
-        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", backstopSixFixture]
+        Output code sout _ <- inSeconds 120 (runL4WithEnv (Just env) bin ["prove", backstopSixFixture])
         code `shouldBe` ExitSuccess
         verdictOf 9 sout `shouldBe` "proved"
         wasAsked dir "z3" `shouldReturn` True
@@ -1367,6 +1400,26 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
       readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048\n"
+
+  -- Z3_MEMORY_MB sets another limit, for a machine with less memory to spare,
+  -- and the row names the limit z3 was given.
+  it "gives z3 the memory limit Z3_MEMORY_MB sets, and names it when z3 stops at it" $
+    withStubSolvers [("z3", SaysOnStderr "(error \"out of memory\")" 101)] \dir env -> do
+      Output code sout _ <- run (("Z3_MEMORY_MB", "1024") : env) [secondHoldsFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 6 sout `shouldBe` "unknown"
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 1024 MB)" `isInfixOf`)
+      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:1024\n"
+
+  -- A limit that was asked for is not guessed at: a value that is not a whole
+  -- number of megabytes is refused, as a Z3_EXE that names nothing is.
+  it "refuses a Z3_MEMORY_MB that is not a whole number of megabytes from 1 to 1048576, before z3 is run" $
+    forM_ ["0", "lots", "1.5", "-1", " 1024", "1048577", "99999999999999999999"] \v ->
+      withStubSolvers [("z3", unsatReply)] \dir env -> do
+        Output code _ serr <- run (("Z3_MEMORY_MB", v) : env) [secondHoldsFixture]
+        code `shouldBe` ExitFailure 1
+        serr `shouldSatisfy` (("Z3_MEMORY_MB is set to " <> v <> ", which is not a whole number of megabytes from 1 to 1048576") `isInfixOf`)
+        timesStarted dir "z3" `shouldReturn` 0
 
   -- ... and cvc5, which `l4 prove` gives no limit, is then given the script z3
   -- stopped on, as the help and the page say.

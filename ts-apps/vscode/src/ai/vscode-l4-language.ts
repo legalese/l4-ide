@@ -5,6 +5,8 @@ import {
   type CheckedDiagnostics,
   type DiagnosticSeverity,
   type DirectiveResultRow,
+  type L4AnalysisKind,
+  type L4AnalysisOptions,
   type L4Diagnostic,
   type L4Language,
   type LspLocation,
@@ -12,7 +14,10 @@ import {
   type SemanticTokensSnapshot,
 } from '@repo/legalese-agent'
 import {
+  CoverageRequestType,
   GetExportedFunctionsRequestType,
+  ProveRequestType,
+  VerifyRequestType,
   type ExportedFunctionInfo,
 } from 'jl4-client-rpc'
 import type { VSCodeL4LanguageClient } from '../vscode-l4-language-client.js'
@@ -209,6 +214,43 @@ export class VsCodeL4Language implements L4Language {
       { verDocId: { uri: doc.uri, version: doc.version } }
     )
     return response?.functions ?? []
+  }
+
+  async analyse(
+    uri: string,
+    kind: L4AnalysisKind,
+    options: L4AnalysisOptions,
+    signal: AbortSignal
+  ): Promise<{ text: string }> {
+    const source = new vscode.CancellationTokenSource()
+    const cancel = (): void => source.cancel()
+    if (signal.aborted) cancel()
+    else signal.addEventListener('abort', cancel, { once: true })
+    const textDocument = { uri }
+    try {
+      const result =
+        kind === 'verify'
+          ? await this.client.sendRequest(
+              VerifyRequestType,
+              { textDocument, ...options },
+              source.token
+            )
+          : kind === 'coverage'
+            ? await this.client.sendRequest(
+                CoverageRequestType,
+                { textDocument, ...options },
+                source.token
+              )
+            : await this.client.sendRequest(
+                ProveRequestType,
+                { textDocument, timeout: options.timeout },
+                source.token
+              )
+      return { text: result?.text ?? '' }
+    } finally {
+      signal.removeEventListener('abort', cancel)
+      source.dispose()
+    }
   }
 }
 

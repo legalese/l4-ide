@@ -99,6 +99,8 @@ export function categoryForTool(toolName: string): PermissionCategory | null {
   // its arguments, see categoriesForCall.
   if (toolName === 'fs__copy_file') return 'fs.edit'
   if (toolName === 'l4__evaluate') return 'l4.evaluate'
+  // Reads and computes, like evaluate; writes nothing.
+  if (toolName === 'l4__analyse') return 'l4.evaluate'
   if (toolName === 'l4__refactor') return 'l4.refactor'
   if (toolName === 'meta__ask_user') return 'meta.askUser'
   if (toolName === 'meta__post_status_update') return 'meta.statusUpdate'

@@ -36,6 +36,9 @@ jobs:
               - 'jl4-core/libraries/**'
               # It checks the jl4-service binary this job builds.
               - 'etc/check-glibc.sh'
+              # The z3 the tests run against, and the extension ships.
+              - 'etc/z3.pin'
+              - 'etc/fetch-z3.sh'
             typescript:
               - '**/*.ts'
               - '**/*.tsx'
@@ -139,7 +142,6 @@ jobs:
           zlib1g-dev
           liblzma-dev
           xz-utils
-          z3
           unzip
       # cvc5, the solver `l4 prove` asks where z3 gives no answer. Its own
       # release, pinned by checksum: the stub solvers' replies in l4-cli-test
@@ -157,6 +159,15 @@ jobs:
 
       - name: Update git submodules
         run: git submodule update --init
+
+      # The z3 the extension ships (etc/z3.pin), so that the tests run against
+      # the very z3 a release ships; and the glibc it needs, held to the floor
+      # of the binaries it ships beside.
+      - name: Install the pinned z3
+        run: |
+          bash etc/fetch-z3.sh linux-x64 /opt/z3
+          echo /opt/z3 >> "$GITHUB_PATH"
+          bash etc/check-glibc.sh /opt/z3/z3
 
       - name: Set up GHC
         uses: haskell-actions/setup@v2

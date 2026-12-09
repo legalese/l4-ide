@@ -68,6 +68,7 @@ library
     containers,
     binary,
     directory,
+    process,
     Glob,
 
   if !os(windows)
@@ -99,6 +100,12 @@ library
     LSP.Core.Types.Shake
 
     LSP.L4.Actions
+    LSP.L4.Analysis.Coverage
+    LSP.L4.Analysis.Protocol
+    LSP.L4.Analysis.Prove
+    LSP.L4.Analysis.Report
+    LSP.L4.Analysis.Solver
+    LSP.L4.Analysis.Verify
     LSP.L4.BlockingErrors
     LSP.L4.BuildInfo
     LSP.L4.EmbeddedLibrary
@@ -162,6 +169,8 @@ test-suite jl4-lsp-test
   hs-source-dirs: test
   main-is: Spec.hs
   other-modules:
+    AnalysisProtocolSpec
+    AnalysisRequestsSpec
     BlockingErrorsSpec
     BuildInfoSpec
     CheckSource

@@ -178,6 +178,28 @@ export const EvalDirectiveResultRequestType = makeL4RpcRequestType<
   DirectiveResult
 >('l4/evalDirectiveResult')
 
+/** `l4/proveAssertion`: the `#ASSERT` that starts at `srcPos`, for a result
+ *  the Inspector tracks. */
+export interface ProveAssertionParams {
+  textDocument: { uri: string }
+  srcPos: SrcPos
+}
+
+/** `l4 prove`'s verdict on that `#ASSERT`. The server answers null when no
+ *  `#ASSERT` that reads an ASSUME starts there, or the file has errors. */
+export interface ProveAssertionResult {
+  /** `proved`, `refuted`, `unknown` or `DEFECT`. */
+  verdict: string
+  /** The verdict and what it rests on, as plain text. */
+  text: string
+  range: { start: SrcPos; end: SrcPos }
+}
+
+export const ProveAssertionRequestType = makeL4RpcRequestType<
+  ProveAssertionParams,
+  ProveAssertionResult | null
+>('l4/proveAssertion')
+
 /****************************************
     Deploy sidebar protocol extensions
 *****************************************/
@@ -345,3 +367,65 @@ export const ExportPlanRequestType = makeL4RpcRequestType<
   ExportPlanParams,
   ExportPlanResult
 >('l4/exportPlan')
+
+// ---------------------------------------------------------------------------
+// l4/verify, l4/coverage, l4/prove — the analyses of `l4 verify`, `l4 coverage`
+// and `l4 prove`, on a file as the server has it
+// ---------------------------------------------------------------------------
+
+/** `l4/verify`: contradictions, dead branches and redundant conditions in the
+ *  AND/OR structure of each BOOLEAN decision. */
+export interface VerifyParams {
+  textDocument: { uri: string }
+  /** Only these decisions, with or without backticks. Default: all. */
+  decisions?: string[]
+  /** Skip a decision whose normal form has more nodes. Default 4096. */
+  maxNodes?: number
+  /** `false` makes every occurrence of a condition its own atom. Default `true`. */
+  coalesceAtoms?: boolean
+}
+
+/** `l4/coverage`: every combination of the conditions each decision branches
+ *  on, with an input that reaches it or a proof that none does. */
+export interface CoverageParams {
+  textDocument: { uri: string }
+  decisions?: string[]
+  /** List every witness, and every impossible combination. */
+  all?: boolean
+  /** Seconds for each solver call and each evaluation, 1 to 86400. Default 10. */
+  timeout?: number
+}
+
+/** `l4/prove`: prove or refute each `#ASSERT` that reads an ASSUME. */
+export interface ProveParams {
+  textDocument: { uri: string }
+  /** Seconds for each solver call and each evaluator check, 1 to 86400. Default 10. */
+  timeout?: number
+  /** `z3` and/or `cvc5`, in the order to ask them. Default: z3, then cvc5 if installed. */
+  solvers?: string[]
+}
+
+/** What every analysis answers. A parameter the matching `l4` command would
+ *  refuse is refused with InvalidParams; a file with errors (or importing
+ *  one) with RequestFailed. A cancelled request answers RequestCancelled. */
+export interface AnalysisResult {
+  /** The report, as `l4 <analysis> --json` prints it. */
+  report: unknown
+  /** The same report as plain text. */
+  text: string
+}
+
+export const VerifyRequestType = makeL4RpcRequestType<
+  VerifyParams,
+  AnalysisResult
+>('l4/verify')
+
+export const CoverageRequestType = makeL4RpcRequestType<
+  CoverageParams,
+  AnalysisResult
+>('l4/coverage')
+
+export const ProveRequestType = makeL4RpcRequestType<
+  ProveParams,
+  AnalysisResult
+>('l4/prove')

@@ -1,0 +1,77 @@
+-- | The analyses: each of jl4-lsp's @l4/verify@, @l4/coverage@ and
+-- @l4/prove@ reports what the @l4@ command of the same name reports with
+-- @--json@, on every fixture of that command's tests in l4-cli-test. Both
+-- run one engine ("LSP.L4.Analysis.Verify" and the rest); this holds the two
+-- doors to it together, so neither can grow a check, a default or a field the
+-- other lacks.
+--
+-- Where the doors differ by design, the difference is read past, and nothing
+-- else is: the server names the file by its URI and the command by the path
+-- it was given, and each names an option as its reader can set it, the
+-- command by its flag (@--max-nodes@) and the server by its parameter
+-- (@maxNodes@). A file the command will not analyse, the server refuses too.
+module Agreement.Analyses
+  ( analysesSpec
+  ) where
+
+import Control.Monad (forM_)
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KeyMap
+import Data.List (isSuffixOf, sort)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import System.Directory (doesDirectoryExist, listDirectory, makeAbsolute)
+import System.FilePath (takeDirectory, (</>))
+import Test.Hspec
+
+import Agreement.Lsp
+import Agreement.Process (runIn)
+
+-- | The analyses, by command and by method.
+analyses :: [(String, T.Text)]
+analyses = [("verify", "l4/verify"), ("coverage", "l4/coverage"), ("prove", "l4/prove")]
+
+analysesSpec :: Maybe FilePath -> Maybe FilePath -> FilePath -> Spec
+analysesSpec ml4 mlsp root =
+  describe "each analysis of jl4-lsp reports what its l4 command reports with --json" do
+    forM_ analyses \(cmd, method) -> describe cmd do
+      files <- runIO (fixturesOf (root </> "jl4" </> "tests-cli" </> "fixtures" </> cmd))
+      it "has fixtures to compare" do
+        files `shouldNotBe` []
+      forM_ files \f -> it f do
+        case (ml4, mlsp) of
+          (Just l4, Just lsp) -> do
+            file <- makeAbsolute (root </> "jl4" </> "tests-cli" </> "fixtures" </> cmd </> f)
+            (_, out, _) <- runIn (takeDirectory file) l4 [cmd, "--json", file] ""
+            answer <- withLspSession lsp file \sess ->
+              sess.request method (Aeson.object ["textDocument" Aeson..= Aeson.object ["uri" Aeson..= sess.uri]])
+            let fromCli = Aeson.decodeStrict (TE.encodeUtf8 out) :: Maybe Aeson.Value
+                fromLsp = answer >>= (`objField` "result") >>= (`objField` "report")
+                refused = (answer >>= (`objField` "error")) /= Nothing
+            case fromCli of
+              Just cli -> fmap readPast fromLsp `shouldBe` Just (readPast cli)
+              -- the command printed no report: the file is not one it
+              -- analyses, and the server must refuse it as well
+              Nothing -> refused `shouldBe` True
+          _ -> pendingWith "found no l4 or jl4-lsp binary"
+
+-- | The fixtures of one command: its folder's own files, not the folders of
+-- files they import.
+fixturesOf :: FilePath -> IO [FilePath]
+fixturesOf dir = do
+  exists <- doesDirectoryExist dir
+  if exists
+    then sort . filter (".l4" `isSuffixOf`) <$> listDirectory dir
+    else pure []
+
+-- | A report without what differs between the doors by design.
+readPast :: Aeson.Value -> Aeson.Value
+readPast = \case
+  Aeson.Object o -> Aeson.Object (KeyMap.map optionNames (KeyMap.delete "file" o))
+  v -> v
+ where
+  optionNames = \case
+    Aeson.String t -> Aeson.String (T.replace "(maxNodes)" "(--max-nodes)" t)
+    Aeson.Object o -> Aeson.Object (KeyMap.map optionNames o)
+    Aeson.Array a -> Aeson.Array (fmap optionNames a)
+    v -> v

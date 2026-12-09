@@ -174,7 +174,10 @@ setupLSP recorder defaultRoot userHandlers getIdeState clientMsgVar = do
   -- Forcefully exit
   let exit = void $ tryPutMVar clientMsgVar ()
 
-  -- The set of requests ids that we have received but not finished processing
+  -- The set of requests ids that we have received but not finished processing.
+  -- 'requestHandler' adds each id as the request comes in, on the thread that
+  -- reads the client's messages in order, so the id is there before any
+  -- $/cancelRequest for it is read; 'clearReqId' removes it when it is done.
   pendingRequests <- newTVarIO Set.empty
   -- The set of requests that have been cancelled and are also in pendingRequests
   cancelledRequests <- newTVarIO Set.empty
@@ -186,6 +189,8 @@ setupLSP recorder defaultRoot userHandlers getIdeState clientMsgVar = do
           -- that do not exist or have already been processed.
           when (reqId `Set.member` queued) $
               modifyTVar cancelledRequests (Set.insert reqId)
+  let requestReceived reqId = atomically $
+          modifyTVar pendingRequests (Set.insert reqId)
   let clearReqId reqId = atomically $ do
           modifyTVar pendingRequests (Set.delete reqId)
           modifyTVar cancelledRequests (Set.delete reqId)
@@ -208,7 +213,7 @@ setupLSP recorder defaultRoot userHandlers getIdeState clientMsgVar = do
 
   let interpretHandler (env,  st) =
         LSP.Iso
-          (\(s :: ServerM config a) -> LSP.runLspT env $ runReaderT s.runServerT (ServerState clientMsgChan st))
+          (\(s :: ServerM config a) -> LSP.runLspT env $ runReaderT s.runServerT (ServerState clientMsgChan requestReceived st))
           liftIO
 
   pure (doInitialize, asyncHandlers, interpretHandler)

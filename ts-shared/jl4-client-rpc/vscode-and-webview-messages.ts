@@ -57,7 +57,11 @@ export function makeRenderAsLadderFailureResponse(): RenderAsLadderResponse {
                   for VSCode Webview
 **************************************************************/
 
-import type { DirectiveResult, SrcPos } from './custom-protocol.js'
+import type {
+  DirectiveResult,
+  ProveAssertionResult,
+  SrcPos,
+} from './custom-protocol.js'
 
 export interface AddInspectorResultMessage {
   directiveId: string
@@ -110,6 +114,21 @@ export const SyncInspectorResults: NotificationType<SyncInspectorResultsMessage>
   {
     method: 'syncInspectorResults',
   }
+
+/** The Inspector asks for `l4 prove`'s verdict on an `#ASSERT` it tracks.
+ *  A request with the `key` of one still running cancels that one. */
+export interface ProveInspectorAssertionMessage {
+  key: string
+  uri: string
+  srcPos: SrcPos
+}
+
+export const ProveInspectorAssertion: RequestType<
+  ProveInspectorAssertionMessage,
+  { proof: ProveAssertionResult | null }
+> = {
+  method: 'proveInspectorAssertion',
+}
 
 /*************************************************************
             Toggle Simplify for Ladder Visualization

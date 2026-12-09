@@ -204,13 +204,14 @@ envWith extra = do
   pure (extra <> [ kv | kv@(k, _) <- parent, k `notElem` map fst extra ])
 
 -- | This process's environment, with @PATH@ only this directory and neither
--- solver variable set, so that no solver installed on this machine is found.
+-- solver variable set, so that no solver installed on this machine is found
+-- (nor @Z3_MEMORY_MB@, so that z3 gets its usual limit).
 -- Names are compared without case, as Windows compares them (its @Path@ is
 -- @PATH@).
 envWithPath :: FilePath -> IO [(String, String)]
 envWithPath path = do
   parent <- getEnvironment
-  pure (("PATH", path) : [ kv | kv@(k, _) <- parent, map toUpper k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE"] ])
+  pure (("PATH", path) : [ kv | kv@(k, _) <- parent, map toUpper k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE", "Z3_MEMORY_MB"] ])
 
 -- | Run, and give up after so many seconds, failing the test: for a command
 -- that, when it regresses, never answers at all.

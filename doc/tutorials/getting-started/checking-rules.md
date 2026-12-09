@@ -1,6 +1,6 @@
 # Find gaps and contradictions
 
-`#EVAL` and `#ASSERT` check the examples you write. Three `l4` commands check what you did not think to write an example for.
+`#EVAL` and `#ASSERT` check the examples you write. Three `l4` commands check what you did not think to write an example for. You can also ask Legalese AI to run them, or see `prove`'s verdict in the editor: [Run the checks](running-checks.md) shows how.
 
 | Command            | What it asks                                                                                    |
 | ------------------ | ----------------------------------------------------------------------------------------------- |
@@ -10,7 +10,7 @@
 
 **Examples:** [checking-rules-example.l4](checking-rules-example.l4) and [tax-bounds.prove.l4](tax-bounds.prove.l4)
 
-**Prerequisites:** [Test your rules](testing-your-rules.md), and the [l4 CLI](l4-cli.md). `l4 coverage` and `l4 prove` need the [z3](https://github.com/Z3Prover/z3) solver: `brew install z3`, `apt install z3`, or set `Z3_EXE` to its path.
+**Prerequisites:** [Test your rules](testing-your-rules.md), and the [l4 CLI](l4-cli.md). `l4 coverage` and `l4 prove` need the [z3](https://github.com/Z3Prover/z3) solver. The `l4` that the VS Code extension installs comes with it. Otherwise, `brew install z3`, `apt install z3`, or set `Z3_EXE` to its path.
 
 ---
 

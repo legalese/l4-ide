@@ -1,7 +1,7 @@
-// Bundle the harness into one CommonJS file for the cloud-agent image.
+// Bundle the harness into one CommonJS file.
 // Node built-ins stay external; every
-// npm dependency (the agent core, vscode-jsonrpc) is inlined, so the
-// image needs only `node` and this file.
+// npm dependency (the agent core, vscode-jsonrpc) is inlined, so running
+// it needs only `node` and this file.
 import esbuild from 'esbuild'
 
 await esbuild.build({

@@ -6,18 +6,29 @@
     RemoveInspectorResult,
     SyncInspectorResults,
     RequestRevealLocation,
+    ProveInspectorAssertion,
     type AddInspectorResultMessage,
+    type ProveAssertionResult,
     type SyncInspectorResultsMessage,
   } from 'jl4-client-rpc'
   import { HOST_EXTENSION } from 'vscode-messenger-common'
   import { colorize, escapeHtml } from '@repo/l4-highlight'
+  import {
+    ProofScheduler,
+    isAssertion,
+    verdictSuccess,
+  } from './inspector-proofs'
 
   let {
     messenger,
     onLearnMore,
+    active = false,
   }: {
     messenger: InstanceType<typeof Messenger> | null
     onLearnMore?: (url: string) => void
+    /** The Inspector is on screen: its tab chosen and the sidebar shown.
+     *  Tracked #ASSERTs are proved only while it is. */
+    active?: boolean
   } = $props()
 
   interface ResultSection {
@@ -32,12 +43,30 @@
     body: string
     collapsed: boolean
     stale: boolean
+    /** l4 prove's verdict, for an #ASSERT that reads an ASSUME. Shown
+     *  below the evaluator's result, which cannot decide it. */
+    proof: { verdict: string; text: string } | null
+    proving: boolean
+    /** Counts the checks of the file that updated this section, so that a
+     *  proof an edit has overtaken is dropped. */
+    checks: number
   }
+
+  /** How long the checks must stop before tracked #ASSERTs are proved. */
+  const PROOF_DELAY_MS = 600
 
   let nextRenderKey = 0
   let sections: ResultSection[] = $state([])
   let collapsedFiles: Set<string> = $state(new Set())
   let registered = false
+
+  const proofs = new ProofScheduler<number>(PROOF_DELAY_MS, proveSection)
+
+  $effect(() => {
+    proofs.setActive(active)
+  })
+
+  $effect(() => () => proofs.dispose())
 
   // Register messenger handlers when messenger becomes available
   $effect(() => {
@@ -145,9 +174,11 @@
                 srcColumn: msg.srcPos.column,
                 body: msg.body,
                 stale: false,
+                checks: s.checks + 1,
               }
             : s
         )
+        proveIfAssertion(existing.renderKey, msg.body)
       }
       tick().then(() => {
         const el = document.getElementById(`section-${msg.directiveId}`)
@@ -170,6 +201,9 @@
       body: msg.body,
       collapsed: false,
       stale: false,
+      proof: null,
+      proving: false,
+      checks: 0,
     }
 
     const idx = sections.findIndex(
@@ -190,6 +224,7 @@
       const el = document.getElementById(`section-${msg.directiveId}`)
       el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     })
+    proveIfAssertion(newSection.renderKey, newSection.body)
 
     return 'ok' as const
   }
@@ -295,9 +330,11 @@
       }
     }
 
+    const checked: number[] = []
     const synced = toSync.map((s) => {
       const remap = remappings.get(s.directiveId)
       if (remap) {
+        if (isAssertion(remap.body)) checked.push(s.renderKey)
         return {
           ...s,
           directiveId: remap.newId,
@@ -307,6 +344,7 @@
           success: remap.success,
           body: remap.body,
           stale: false,
+          checks: s.checks + 1,
         }
       }
       return { ...s, success: null as boolean | null, stale: true }
@@ -318,14 +356,81 @@
         a.srcLine - b.srcLine ||
         a.srcColumn - b.srcColumn
     )
+    proofs.mark(checked)
   }
 
   function removeSection(directiveId: string) {
+    for (const s of sections) {
+      if (s.directiveId === directiveId) proofs.forget(s.renderKey)
+    }
     sections = sections.filter((s) => s.directiveId !== directiveId)
   }
 
   function removeFileGroup(fileUri: string) {
+    for (const s of sections) {
+      if (s.fileUri === fileUri) proofs.forget(s.renderKey)
+    }
     sections = sections.filter((s) => s.fileUri !== fileUri)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Proofs of tracked #ASSERTs
+  // ---------------------------------------------------------------------------
+
+  function proveIfAssertion(renderKey: number, body: string) {
+    if (isAssertion(body)) proofs.now(renderKey)
+  }
+
+  function proveSection(renderKey: number) {
+    const section = sections.find((s) => s.renderKey === renderKey)
+    if (!messenger || !section || section.stale) return
+    const { checks, srcLine, srcColumn } = section
+    updateSection(renderKey, (s) => ({ ...s, proving: true }))
+    messenger
+      .sendRequest(ProveInspectorAssertion, HOST_EXTENSION, {
+        key: String(renderKey),
+        uri: section.fileUri,
+        srcPos: { line: srcLine, column: srcColumn },
+      })
+      .then(
+        (answer) => proved(renderKey, checks, answer.proof),
+        () => proved(renderKey, checks, null)
+      )
+  }
+
+  /** A proof's answer, dropped if a check of the file has come since it was
+   *  asked: the section is marked again, and asked about again. */
+  function proved(
+    renderKey: number,
+    checks: number,
+    proof: ProveAssertionResult | null
+  ) {
+    updateSection(renderKey, (s) => {
+      if (s.checks !== checks) return s
+      if (
+        proof &&
+        (proof.range.start.line !== s.srcLine ||
+          proof.range.start.column !== s.srcColumn)
+      )
+        return s
+      return {
+        ...s,
+        proving: false,
+        proof: proof ? { verdict: proof.verdict, text: proof.text } : null,
+      }
+    })
+  }
+
+  function updateSection(
+    renderKey: number,
+    change: (s: ResultSection) => ResultSection
+  ) {
+    sections = sections.map((s) => (s.renderKey === renderKey ? change(s) : s))
+  }
+
+  function shownSuccess(s: ResultSection): boolean | null {
+    if (s.stale || !s.proof) return s.success
+    return verdictSuccess(s.proof.verdict)
   }
 
   function toggleCollapse(directiveId: string) {
@@ -340,7 +445,7 @@
     return ''
   }
 
-  type ColorizedEntry = { header: string; body: string }
+  type ColorizedEntry = { header: string; body: string; proof: string | null }
   /**
    * Re-lay-out an L4 value string for the inspector. The string comes
    * from the LSP already in named-field (`Type WITH name IS …`) form;
@@ -468,6 +573,7 @@
         {
           header: colorize(firstLineOf(s.body)),
           body: colorize(formatResultValue(s.prettyText)),
+          proof: s.proof ? colorize(s.proof.text) : null,
         },
       ])
     )
@@ -534,7 +640,7 @@
           {#each group.sections as section (section.renderKey)}
             <div
               id="section-{section.directiveId}"
-              class="result-section {successClass(section.success)}"
+              class="result-section {successClass(shownSuccess(section))}"
             >
               <div class="section-header">
                 <button
@@ -557,6 +663,11 @@
                       escapeHtml(firstLineOf(section.body))}
                   </span>
                 </button>
+                {#if section.proving && !section.stale}
+                  <span class="proving" title="l4 prove is proving this #ASSERT"
+                    >proving…</span
+                  >
+                {/if}
                 <button
                   class="dismiss-btn"
                   onclick={() => removeSection(section.directiveId)}
@@ -570,6 +681,11 @@
                 <div class="section-body">
                   <pre class="result-code">{@html colorized[section.directiveId]
                       ?.body ?? escapeHtml(section.prettyText)}</pre>
+                  {#if section.proof}
+                    <pre class="result-code proof">{@html colorized[
+                        section.directiveId
+                      ]?.proof ?? escapeHtml(section.proof.text)}</pre>
+                  {/if}
                 </div>
               {/if}
             </div>
@@ -760,6 +876,22 @@
     min-width: 0;
   }
 
+  /* Shown only for a proof that takes a while, so that one answered at
+     once from what was proved before does not flash. */
+  .proving {
+    flex-shrink: 0;
+    font-size: 0.85em;
+    color: var(--vscode-descriptionForeground);
+    opacity: 0;
+    animation: proving-shows 0s linear 400ms forwards;
+  }
+
+  @keyframes proving-shows {
+    to {
+      opacity: 1;
+    }
+  }
+
   .dismiss-btn {
     margin-left: auto;
     background: none;
@@ -781,6 +913,14 @@
     overflow-y: auto;
     padding: 8px 12px;
     background: var(--vscode-editor-background);
+  }
+
+  /* l4 prove's verdict, below what the evaluator said. */
+  .result-code.proof {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid
+      var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.35));
   }
 
   .result-code {

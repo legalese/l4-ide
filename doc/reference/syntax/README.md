@@ -220,7 +220,7 @@ An `#ASSERT` has one of four outcomes:
 In `--json` the result's `"kind"` is `"assertion"` in all four.
 
 An assertion that cannot be evaluated is not a verdict, so `#ASSERT P` and `#ASSERT NOT P` then report the same thing. Asserting an `ASSUME`d `BOOLEAN` directly, as in `#ASSERT b`, is one such case: `b` has no value to check.
-[Testing your rules](../../tutorials/getting-started/testing-your-rules.md#what-an-error-looks-like) shows an example.
+[Testing your rules](../../tutorials/getting-started/testing-your-rules.md#what-an-error-looks-like) shows an example, and [Prove an assertion for every input](../../tutorials/getting-started/proving-assertions.md) checks such an assertion for every value the `ASSUME` could take.
 
 A refused assertion is not a verdict either. Unlike a failed one, it leaves `l4 run` at exit code `0`, so a CI job that checks the exit code should also look for `assertion refused`.
 
