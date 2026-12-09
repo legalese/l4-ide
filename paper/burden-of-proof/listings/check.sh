@@ -18,8 +18,10 @@
 # satisfy its four #ASSERTs with no error.  The two others are not run; if a
 # file changes, re-read the `linerange` that prints it.
 #
-# Same script as ../../icail/listings/check.sh, with the paper's name changed
-# and the burden.l4 block added.
+# Derived from ../../icail/listings/check.sh, with the paper's name changed, and with
+# three differences: results() keeps the Ledger blocks (with the `at=` stamp scrubbed),
+# where the hub's reads only the Result blocks; a block runs burden.l4; and a block
+# checks that the two RECORDs of recall-bitemporal.l4 share one transaction stamp.
 L4="${1:-l4}"; bless="$2"
 cd "$(dirname "$0")" || exit 1
 mkdir -p expected
