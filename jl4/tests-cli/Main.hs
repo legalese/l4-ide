@@ -537,6 +537,13 @@ batchTaggedFixture, batchTaggedJson :: FilePath
 batchTaggedFixture = fixtureDir </> "batch-tagged.l4"
 batchTaggedJson = fixtureDir </> "batch-tagged.json"
 
+-- | A constructor whose payload fields take a TYPICALLY, as an input (Lane C
+-- L7; card L7R, option A), and a type whose one constructor is named like it.
+batchPayloadDefaultFixture, batchPayloadDefaultJson, batchPayloadDefaultDepositJson :: FilePath
+batchPayloadDefaultFixture = fixtureDir </> "batch-payload-default.l4"
+batchPayloadDefaultJson = fixtureDir </> "batch-payload-default.json"
+batchPayloadDefaultDepositJson = fixtureDir </> "batch-payload-default-deposit.json"
+
 -- | An EITHER input, as the input itself and as a record's field.
 batchEitherFixture, batchEitherJson, batchEitherBoxedJson :: FilePath
 batchEitherFixture = fixtureDir </> "batch-either.l4"
@@ -4811,6 +4818,85 @@ spec bin = do
             -- 2026-12-04, pending Meng's review)
             show (objField malformed "diagnostics") `shouldSatisfy` ("Expected a `Payment` for field 'p' written as the name of a constructor" `isInfixOf`)
           other -> expectationFailure ("expected 4 rows, got " ++ show (length other))
+
+      -- A TYPICALLY on a payload field of a constructor is taken from a case
+      -- that leaves the field out, as a record field's is (Lane C L7, ruled
+      -- 2026-10-12; card L7R, option A, marked 2026-12-09). Before, every field
+      -- of the constructor had to be given, though the schema said it need not.
+      it "takes a payload field's TYPICALLY default from a row that leaves it out" $ do
+        (code, _, rows) <- rowsOf [batchPayloadDefaultFixture, "--inputs", batchPayloadDefaultJson]
+        code `shouldSatisfy` (/= ExitSuccess)
+        map (`objField` "status") rows `shouldBe` map (Just . String)
+          ["success", "success", "success", "success", "success", "success", "error", "error", "error", "error", "success"]
+        let listedIn row = objField row "presumed"
+        case rows of
+          [given, empty, nul, disc, rect, whole, noHeight, misspelt, nullField, emptyField, dot] -> do
+            -- a field given is not listed; a field left out is, by its path
+            resultOf given `shouldBe` Just (Number 12)
+            listedIn given `shouldBe` presumedOf []
+            -- a constructor's own {} or null means "no fields given" and takes every default
+            resultOf empty `shouldBe` Just (Number 3)
+            listedIn empty `shouldBe` presumedOf ["s.Circle.radius"]
+            resultOf nul `shouldBe` Just (Number 3)
+            listedIn nul `shouldBe` presumedOf ["s.Circle.radius"]
+            -- defaults are looked up per constructor: Disc shares the field name radius
+            resultOf disc `shouldBe` Just (Number 7)
+            listedIn disc `shouldBe` presumedOf ["s.Disc.radius"]
+            resultOf rect `shouldBe` Just (Number 10)
+            listedIn rect `shouldBe` presumedOf ["s.Rect.width"]
+            resultOf whole `shouldBe` Just (Number 15)
+            resultOf dot `shouldBe` Just (Number 0)
+            -- a field with no default is still refused, in the decoder's words
+            show (objField noHeight "diagnostics") `shouldSatisfy` ("Missing required field 's.Rect.height' in JSON object" `isInfixOf`)
+            -- a key that matches no field is refused where a field took its default
+            show (objField misspelt "diagnostics") `shouldSatisfy` ("Unknown field 's.Circle.radious' (did you mean 's.Circle.radius'?)" `isInfixOf`)
+            -- a field's own null or {} stays "not known" (T3), as a record's does
+            show (objField nullField "diagnostics") `shouldSatisfy` ("Field 's.Circle.radius' is null, which means the value is not known" `isInfixOf`)
+            show (objField emptyField "diagnostics") `shouldSatisfy` ("Field 's.Circle.radius' is {}, which means the value is not known" `isInfixOf`)
+          other -> expectationFailure ("expected 11 rows, got " ++ show (length other))
+
+      it "refuses a payload field that is left out when presumption is hard" $ do
+        (_, _, rows) <- rowsOf [batchPayloadDefaultFixture, "--inputs", batchPayloadDefaultJson, "--presumption", "hard"]
+        case rows of
+          (given : empty : rest) -> do
+            resultOf given `shouldBe` Just (Number 12)
+            show (objField empty "diagnostics") `shouldSatisfy`
+              ("Missing required field 's.Circle.radius' in JSON object (it has a TYPICALLY default, but presumption is hard" `isInfixOf`)
+            length rest `shouldBe` 9
+          other -> expectationFailure ("expected 11 rows, got " ++ show (length other))
+
+      it "calls a row valid with --validate-only when the run takes it, and in the run's words invalid when the run refuses it" $ do
+        (_, _, rows) <- rowsOf [batchPayloadDefaultFixture, "--inputs", batchPayloadDefaultJson, "--validate-only"]
+        map (`objField` "status") rows `shouldBe` map (Just . String)
+          ["valid", "valid", "valid", "valid", "valid", "valid", "invalid", "invalid", "invalid", "invalid", "valid"]
+        let errorsOf row = show (objField row "errors")
+        case drop 6 (take 10 rows) of
+          [noHeight, misspelt, nullField, emptyField] -> do
+            errorsOf noHeight `shouldSatisfy` ("Missing required field 's.Rect.height' in JSON object" `isInfixOf`)
+            errorsOf misspelt `shouldSatisfy` ("Unknown field 's.Circle.radious' (did you mean 's.Circle.radius'?)" `isInfixOf`)
+            errorsOf nullField `shouldSatisfy` ("Field 's.Circle.radius' is null, which means the value is not known" `isInfixOf`)
+            errorsOf emptyField `shouldSatisfy` ("Field 's.Circle.radius' is {}, which means the value is not known" `isInfixOf`)
+          other -> expectationFailure ("expected 4 rows, got " ++ show (length other))
+
+      -- One answer from every reader: the evaluator, the service's two paths and
+      -- this one used to differ on a type whose one constructor is named like it.
+      it "takes the same default for a type whose only constructor is named like it" $ do
+        (code, _, rows) <- rowsOf [batchPayloadDefaultFixture, "-e", "amount of", "--inputs", batchPayloadDefaultDepositJson]
+        code `shouldSatisfy` (/= ExitSuccess)
+        map (`objField` "status") rows `shouldBe` map (Just . String) ["success", "success", "error"]
+        case rows of
+          [left, given, misspelt] -> do
+            resultOf left `shouldBe` Just (Number 5)
+            resultAndPresumed left `shouldBe` (Just (Number 5), presumedOf ["d.amount"])
+            resultOf given `shouldBe` Just (Number 9)
+            show (objField misspelt "diagnostics") `shouldSatisfy` ("Unknown field 'd.amout' (did you mean 'd.amount'?)" `isInfixOf`)
+          other -> expectationFailure ("expected 3 rows, got " ++ show (length other))
+        -- --validate-only reads it as a record too, so it judges the same three rows alike
+        (_, _, validated) <- rowsOf [batchPayloadDefaultFixture, "-e", "amount of", "--inputs", batchPayloadDefaultDepositJson, "--validate-only"]
+        map (`objField` "status") validated `shouldBe` map (Just . String) ["valid", "valid", "invalid"]
+        case drop 2 validated of
+          [misspelt] -> show (objField misspelt "errors") `shouldSatisfy` ("Unknown field 'd.amout' (did you mean 'd.amount'?)" `isInfixOf`)
+          other -> expectationFailure ("expected 1 row, got " ++ show (length other))
 
       -- A type whose only constructor is named like it is read as a record,
       -- its fields alone, as the schemas publish it (review of #779,

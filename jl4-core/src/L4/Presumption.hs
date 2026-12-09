@@ -15,6 +15,7 @@ module L4.Presumption
   , NullDefault (..)
   , fillDecision
   , withheldText
+  , missingFieldsMessage
   , nullRefusalText
   , unrecognisedMessage
   , nearestName
@@ -101,6 +102,19 @@ withheldText = \ case
   NothingWithheld -> ""
   DefaultWithheld -> " (it has a TYPICALLY default, but presumption is hard, so the default is not used)"
   MaybeWithheld   -> " (a MAYBE left out is NOTHING only while presumption is soft)"
+
+-- | The refusal of the fields an object leaves out that nothing fills, as the
+-- JSON decoder words it: each field by its path, with 'withheldText' after it.
+-- One field keeps the message the documentation quotes; several are listed in
+-- it. Every reader of a case words the refusal of a payload field the same way
+-- (@Missing required field 's.Rect.width' in JSON object@): the decoder, the
+-- service's direct path and @l4 batch --validate-only@ (card L7R, option A,
+-- condition 1).
+missingFieldsMessage :: [(Text, Text)] -> Text
+missingFieldsMessage = \ case
+  [(f, why)] -> "Missing required field '" <> f <> "' in JSON object" <> why
+  fs -> "Missing required fields " <> Text.intercalate ", " [ "'" <> f <> "'" <> why | (f, why) <- fs ]
+          <> " in JSON object"
 
 -- | The refusal of a not-known value on a non-MAYBE, after the thing's name
 -- (@Field 'x' …@, @Parameter 'x': …@).

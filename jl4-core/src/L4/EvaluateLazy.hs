@@ -1942,13 +1942,21 @@ declaredOwners (MkModule _ _ sect) = Map.fromList (goSection [] sect)
     Section _ s -> goSection heads s
     _ -> []
 
--- | The field defaults of every record among some @DECLARE@s, keyed by the
--- record type's 'Unique', then by field name. Only fields with a @TYPICALLY@
--- appear.
+-- | The field defaults of every constructor that carries fields among some
+-- @DECLARE@s: a record's one constructor, and each constructor of a type
+-- declared @IS ONE OF@ whose payload fields take a @TYPICALLY@ as a record's
+-- do (Lane C L7; card L7R, option A). Keyed by the constructor's own 'Unique',
+-- then by field name, because two constructors of one type may share a field
+-- name (as 'L4.TypeCheck.recordInputDefaults' keys them). Only fields with a
+-- @TYPICALLY@ appear.
 recordFieldDefaults :: [Declare Resolved] -> Map Unique (Map Text (Expr Resolved))
 recordFieldDefaults decls = Map.fromList
-  [ (getUnique tyName, ds)
-  | MkDeclare _ _ (MkAppForm _ tyName _ _) (RecordDecl _ _ fields) <- decls
+  [ (getUnique con, ds)
+  | MkDeclare _ _ _ decl <- decls
+  , (con, fields) <- case decl of
+      RecordDecl _ (Just con') fields' -> [(con', fields')]
+      EnumDecl _ conDecls -> [ (con', fields') | MkConDecl _ con' fields' <- conDecls ]
+      _ -> []
   , let ds = Map.fromList
                [ (rawNameToText (rawName (getActual fn)), d)
                | MkTypedName _ fn _ (Just d) _ <- fields ]

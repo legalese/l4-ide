@@ -119,7 +119,7 @@ import L4.EvaluateLazy
 import L4.EvaluateLazy.Machine (jsonForMessage)
 import L4.IgnoredAnnotation (ignoredAnnotations, renderIgnoredAnnotation)
 import L4.Lexer (execLexer, showStringLit)
-import L4.Presumption (NullDefault (..), nearestName, nullRefusalText, requestRecordName, unrecognisedMessage)
+import L4.Presumption (FillDecision (..), NullDefault (..), Supplied (..), fillDecision, missingFieldsMessage, nearestName, nullRefusalText, requestRecordName, unrecognisedMessage, withheldText)
 import L4.Print (extractConstructorFieldNames, prettyLayout, restoreMixfixPatterns)
 import L4.Syntax
   ( AppForm(..), Assume(..), ConDecl(..), Declare(..), Decide(..), Expr, GivenSig(..), Module(..), Resolved
@@ -745,7 +745,7 @@ validateRow presumption synonyms schema shapes input@(Aeson.Object o) =
   unknownAtRoot <> concatMap checkParam schema <> eitherFieldErrors presumption synonyms schema input
     <> concat [ unknownIn presumption shapes.records [p.paramName] ty v
               | p <- schema, Just ty <- [p.paramType], Just v <- [KeyMap.lookup (Key.fromText p.paramName) o] ]
-    <> concat [ choiceIssues synonyms shapes [p.paramName] ty v
+    <> concat [ choiceIssues presumption synonyms shapes [p.paramName] ty v
               | p <- schema, Just ty <- [p.paramType], Just v <- [KeyMap.lookup (Key.fromText p.paramName) o] ]
   where
     names = map (.paramName) schema
@@ -786,10 +786,20 @@ validateRow _ _ _ _ other =
 -- the type's 'Unique'.
 type RecordShapes = Map.Map Unique [(Text, Type' Resolved, Bool)]
 
+-- A type whose one constructor is named like it and carries fields
+-- (@DECLARE Deposit IS ONE OF Deposit HAS amount IS A NUMBER@) is a record to
+-- the evaluator and to the schemas, so it is among them (card L7R, option A,
+-- condition 6: one answer from every reader).
 recordShapes :: [Declare Resolved] -> RecordShapes
-recordShapes decls = Map.fromList
-  [ (getUnique tyName, [ (rawNameToText (rawName (getActual fn)), fty, isJust d) | MkTypedName _ fn fty d _ <- fields ])
+recordShapes decls = Map.fromList $
+  [ (getUnique tyName, fieldShapes fields)
   | MkDeclare _ _ (MkAppForm _ tyName _ _) (RecordDecl _ _ fields) <- decls ]
+  <>
+  [ (getUnique tyName, fieldShapes fields)
+  | MkDeclare _ _ (MkAppForm _ tyName _ _) (EnumDecl _ [MkConDecl _ cn fields@(_ : _)]) <- decls
+  , unqualifiedRawNameToText (rawName (getActual cn)) == rawNameToText (rawName (getActual tyName)) ]
+  where
+    fieldShapes fields = [ (rawNameToText (rawName (getActual fn)), fty, isJust d) | MkTypedName _ fn fty d _ <- fields ]
 
 -- | A module's imports, transitively, each once.
 allDependencies :: Rules.TypeCheckResult -> [Rules.TypeCheckResult]
@@ -804,10 +814,10 @@ allDependencies = go Set.empty . (.dependencies)
 
 -- | The choice types (@DECLARE ... IS ONE OF@) an input may hold, keyed by the
 -- type's 'Unique': the type's name, the names of its constructors that carry no
--- fields, and those that do, each with its fields' names and types. A type
--- whose one constructor is named like it is read as a record, so it is not
--- here.
-type ChoiceShapes = Map.Map Unique (Text, [Text], [(Text, [(Text, Type' Resolved)])])
+-- fields, and those that do, each with its fields' names, types and whether
+-- each has a @TYPICALLY@. A type whose one constructor is named like it is read
+-- as a record, so it is not here.
+type ChoiceShapes = Map.Map Unique (Text, [Text], [(Text, [(Text, Type' Resolved, Bool)])])
 
 -- | The types an input may hold that @--validate-only@ looks into.
 data TypeShapes = MkTypeShapes
@@ -823,7 +833,7 @@ typeShapes decls = MkTypeShapes (recordShapes decls) choiceShapes
       | MkDeclare _ _ (MkAppForm _ tyName _ _) (EnumDecl _ conDecls) <- decls
       , let typeText = rawNameToText (rawName (getActual tyName))
             cons = [ ( unqualifiedRawNameToText (rawName (getActual cn))
-                     , [ (rawNameToText (rawName (getActual fn)), fty) | MkTypedName _ fn fty _ _ <- fields ] )
+                     , [ (rawNameToText (rawName (getActual fn)), fty, isJust d) | MkTypedName _ fn fty d _ <- fields ] )
                    | MkConDecl _ cn fields <- conDecls ]
       , not (recordLike typeText cons)
       ]
@@ -841,8 +851,13 @@ typeShapes decls = MkTypeShapes (recordShapes decls) choiceShapes
 -- else is refused in the run's words, so a row is called valid only if it
 -- would decode (smucclaw/l4-ide#1086). @null@ is judged where nullability is,
 -- and a type it cannot see into is left alone.
-choiceIssues :: Map.Map Unique (Type' Resolved) -> TypeShapes -> [Text] -> Type' Resolved -> Aeson.Value -> [Text]
-choiceIssues synonyms shapes = go
+--
+-- A constructor's fields are judged as the run judges them: a field left out
+-- takes its @TYPICALLY@ while presumption is soft, as a record's does (card
+-- L7R, option A), a key that matches no field is refused where one did, and a
+-- field that nothing fills is refused, all of them together, in the run's words.
+choiceIssues :: Presumption -> Map.Map Unique (Type' Resolved) -> TypeShapes -> [Text] -> Type' Resolved -> Aeson.Value -> [Text]
+choiceIssues presumption synonyms shapes = go
   where
     go path ty0 v = case (expandSynonyms synonyms ty0, v) of
       (_, Aeson.Null) -> []
@@ -874,14 +889,44 @@ choiceIssues synonyms shapes = go
                 Aeson.Object fs -> Just fs
                 Aeson.Null -> Just KeyMap.empty
                 _ -> Nothing ->
-                concat [ go (path <> [Key.toText key, f]) fty x
-                       | (f, fty) <- fields, Just x <- [KeyMap.lookup (Key.fromText f) inner] ]
+                payloadIssues (path <> [Key.toText key]) fields inner
+                  <> concat [ go (path <> [Key.toText key, f]) fty x
+                            | (f, fty, _) <- fields, Just x <- [KeyMap.lookup (Key.fromText f) inner] ]
           _ -> [ "Expected a `" <> typeName <> "`" <> at path
                    <> " written as the name of a constructor that carries no fields ("
                    <> Text.intercalate ", " withoutFields
                    <> ") or as {\"<constructor>\": {its fields}} for one that does ("
                    <> Text.intercalate ", " (map fst withFields)
                    <> "), but got: " <> jsonForMessage v ]
+    -- what the run decides of the fields an object leaves out
+    -- ('L4.EvaluateLazy.Machine.decodeConstructorFields'): the same decision,
+    -- 'fillDecision', over a field that is present (a @null@ is judged where
+    -- nullability is, above) or absent
+    payloadIssues ctorPath fields inner =
+      [ unrecognisedMessage "field" [ (pathTo k, pathTo <$> nearestName k names) | k <- unknown ]
+      | tookDefault, not (null unknown) ]
+        <> [ missingFieldsMessage missing | not (null missing) ]
+        <> notKnown
+      where
+        names = [ f | (f, _, _) <- fields ]
+        pathTo k = renderPresumedPath (ctorPath <> [k])
+        decisions =
+          [ ( f
+            , fillDecision (presumption == PresumeSoft) (isMaybeType (expandSynonyms synonyms fty))
+                (if hasDefault then Just () else Nothing)
+                (supplied (KeyMap.lookup (Key.fromText f) inner)) )
+          | (f, fty, hasDefault) <- fields ]
+        -- @null@ and @{}@ are "not known" (T3), as the run reads them
+        supplied = \case
+          Nothing -> Absent
+          Just Aeson.Null -> SuppliedNull "null"
+          Just (Aeson.Object o) | KeyMap.null o -> SuppliedNull "{}"
+          Just _ -> Supplied ()
+        tookDefault = or [ True | (_, UseDefault _) <- decisions ]
+        unknown = [ Key.toText k | k <- KeyMap.keys inner, Key.toText k `notElem` names ]
+        missing = [ (renderPresumedPath (ctorPath <> [f]), withheldText why) | (f, RefuseMissing why) <- decisions ]
+        notKnown = [ "Field '" <> renderPresumedPath (ctorPath <> [f]) <> "' " <> nullRefusalText spelling hasDefault
+                   | (f, RefuseNull spelling hasDefault) <- decisions ]
     at path = " for field '" <> renderPresumedPath path <> "'"
     theNames = \case
       [one] -> "the string \"" <> one <> "\", the name of its constructor"
