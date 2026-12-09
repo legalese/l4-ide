@@ -1,0 +1,312 @@
+% ===================================================================
+%  The Burden of Proof in L4
+%  A companion to the hub paper of the L4 papers (paper/icail);
+%  see paper/README.md.  Working file name only: the venue is not decided.
+%
+%  Build:  make en        (pdflatex x3, bibtex, qpdf --linearize)
+%  Check:  listings/check.sh   runs every L4 listing through `l4 run`
+%
+%  Moved here on 2026-12-09 from Appendix A.5 to A.9 of the hub paper
+%  (paper/icail/l4-icail.tex); see README.md in this directory.
+%
+%  EDITORIAL TODOs (search "TODO"):
+%   - co-authors and affiliations
+% ===================================================================
+\documentclass[sigconf,nonacm]{acmart}
+
+% --- Packages -------------------------------------------------------
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\setcopyright{none}
+
+% --- L4 listings style ----------------------------------------------
+\definecolor{l4kw}{RGB}{0,68,136}      % keywords  (deep blue)
+\definecolor{l4reg}{RGB}{150,30,120}   % regulative keywords (magenta)
+\definecolor{l4cmt}{RGB}{110,110,110}  % comments
+\definecolor{l4str}{RGB}{0,120,60}     % strings
+\definecolor{l4bg}{RGB}{248,248,248}
+
+\lstdefinelanguage{L4}{
+  morekeywords={GIVEN,GIVES,GIVETH,MEANS,DECIDE,DECLARE,HAS,IS,ONE,OF,A,AN,THE,
+    WITH,WHERE,CONSIDER,WHEN,THEN,ELSE,OTHERWISE,MATCHES,BRANCH,IF,AND,OR,NOT,
+    TRUE,FALSE,IMPORT,ASSUME,LIST,EMPTY,FOLLOWED,BY,MAYBE,JUST,NOTHING,TYPE,
+    PLUS,MINUS,TIMES,DIVIDED,MODULO,AT,LEAST,MOST,GREATER,THAN,LESS,EQUALS,APPEND,
+    UNLESS,IMPLIES,TYPICALLY,REFUSE,REFUSED,NUMBER,BOOLEAN,STRING},
+  morekeywords=[2]{PARTY,MUST,MAY,SHANT,DO,WITHIN,BEFORE,AFTER,UPON,HENCE,LEST,
+    BREACH,FULFILLED,BECAUSE,PROVIDED,RAND,ROR,DOES,WAITUNTIL,EVERY,IN,ONCE,
+    ALL,HAVE,EACH,RECORD,COMMIT,ATTEST,RECALL,OFFICIAL},
+  morekeywords=[3]{@export,@desc,@ref,@nlg},
+  sensitive=true,
+  morecomment=[l]{--},
+  morestring=[b]",
+}
+
+\lstset{
+  language=L4,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{l4kw}\bfseries,
+  keywordstyle=[2]\color{l4reg}\bfseries,
+  keywordstyle=[3]\color{l4kw}\itshape,
+  commentstyle=\color{l4cmt}\itshape,
+  stringstyle=\color{l4str},
+  backgroundcolor=\color{l4bg},
+  frame=tb,
+  framesep=4pt,
+  rulecolor=\color{l4cmt},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  upquote=true,
+  breaklines=true,
+  breakatwhitespace=true,
+  literate={`}{{\char96}}1 {§}{{\S}}1 {'}{{\char39}}1 {>=}{{$\geq$}}1,
+  aboveskip=6pt,
+  belowskip=4pt,
+}
+% Tool transcripts: no keyword colouring.
+\lstdefinestyle{transcript}{language={},basicstyle=\ttfamily\scriptsize,
+  literate={`}{{\char96}}1 {'}{{\char39}}1 {→}{{$\rightarrow$}}1 {—}{{---}}1}
+% Inline code: texttt-based so it is robust inside macro arguments
+% (lstinline cannot be safely captured as a macro argument).
+\emergencystretch=1.5em
+\newcommand{\bq}{\char96\relax}            % straight backtick
+\newcommand{\code}[1]{\texttt{\small #1}}
+% A pointer to the hub paper's section of a given title.  Sections are named,
+% not numbered, so that a renumbering of the hub cannot leave a stale pointer.
+\newcommand{\hubsec}[1]{the hub paper's section ``#1''}
+
+% --- Metadata -------------------------------------------------------
+\begin{document}
+
+\title{The Burden of Proof in L4}
+\subtitle{A Writer Monad over Negation as Failure, the Presumption as Monoidal Identity, and Proof as a Deontic Act}
+
+% TODO: co-authors and affiliations
+\author{Wong Meng Weng}
+\affiliation{%
+  \institution{Centre for Computational Law, Singapore Management University; and Legalese}
+  \city{Singapore}
+  \country{}
+}
+\email{mengwong@legalese.com}
+
+\author{The L4 Team}
+\affiliation{%
+  \institution{Centre for Computational Law, Singapore Management University}
+  \city{Singapore}
+  \country{}
+}
+
+\renewcommand{\shortauthors}{Wong et al.}
+
+\begin{abstract}
+The burden of proof---who loses if a fact is not established---is a position that is neither a constitutive definition nor a regulative obligation.
+This note formalises it for \emph{L4}, a typed functional language for legal rules, and works one case: a lease cancellation drawn from Satoh's PROLEG, the logic-programming rendering of the Japanese Civil Code.
+A proposition's evidential state has a truth dimension and a burden dimension.
+Once the burdens carry a monoid, the pair is a \code{Writer} monad stacked over negation as failure, and the ledger it emits is a responsibility map.
+The construct exists as a Haskell library with tests and, separately, written in L4 itself, where it reproduces the reference judgement.
+The choice of the monoid's identity is the choice of a presumption, and a proof action is a deontic act whose consequence is an entry in an append-only record.
+We say for each part whether it is implemented or designed only: the answer-set correspondence has no emitter, and the bitemporal projection of the record is the work still to do.
+This is a companion to the hub paper on L4, which gives the language and the collection's map.
+\end{abstract}
+
+\keywords{computational law, burden of proof, defeasible reasoning, monads, PROLEG, presumptions, legal knowledge representation}
+
+\maketitle
+
+% ===================================================================
+\section{Introduction}
+% ===================================================================
+This paper is a companion to the hub paper of the L4 collection, \emph{L4: A Functional Programming Language for Computational Law} (\nolinkurl{paper/icail}).
+The hub paper separates \emph{constitutive} rules, which say what counts as what, from \emph{regulative} rules, which say who must do what and by when.
+Its appendix on PROLEG \cite{satoh2011proleg} works one case of defeasible law in L4, and meets a third position that neither kind of rule expresses: the burden of proof, which is the risk of losing a point if a fact is not established.
+This note treats that position at length.
+
+\paragraph{What exists.}
+In the repository, package \code{jl4-proleg} holds a parser and a printer for canonical PROLEG, which this note uses only for its fixtures; a burden-of-proof library in Haskell, with tests (\code{L4.Proleg.Burden}); and the same library written in L4 (\code{jl4-proleg/l4/burden.l4}), which reproduces the reference judgement.
+There is no translator from PROLEG to L4, so the L4 below was written by hand.
+The answer-set correspondence of Section~\ref{sec:asp} is a design, and no answer-set emitter is built.
+The bitemporal projection of Section~\ref{sec:proofaction} is the work still to do.
+What follows is therefore a design-and-theory note with a worked case, not a report on a finished system.
+
+% ===================================================================
+\section{The Case: Cancelling a Lease}\label{sec:case}
+% ===================================================================
+The running example is the lease-cancellation case of PROLEG's authors \cite{satoh2011proleg}.
+Figure~\ref{fig:proleg} shows the core of its canonical rulebase: a landlord's cancellation claim, an approval-of-sublease defence, and a non-abuse-of-confidence defence that an abuse of confidence defeats---an exception of an exception.
+The legal background, Article~612 of the Japanese Civil Code and the Supreme Court's abuse-of-confidence doctrine, is in the appendix of the hub paper.
+
+\begin{figure}[t]
+\lstinputlisting[language=Prolog,basicstyle=\ttfamily\footnotesize,keywordstyle=\color{l4kw}\bfseries,commentstyle=\color{l4cmt}\itshape,linerange={15-24,30-33}]{../../jl4-proleg/examples/lease.pl}
+\caption{Canonical PROLEG: the lease-cancellation rulebase
+\cite{satoh2011proleg}, with two defeaters and an exception-of-exception.}
+\label{fig:proleg}
+\end{figure}
+
+\paragraph{Two modes of translation.}
+There are two modes, and they are not two compilers.
+\emph{Mode B} (decision-only) erases the burden layer and reads each rule purely constitutively, with each \code{exception(H,E)} becoming a conjoined \code{AND NOT E}; the hub paper's appendix gives it.
+\emph{Mode A} (judgement-faithful) retains the burden of proof and reifies it as an L4 library, which is the subject of this note.
+The key observation is that Mode~A is Mode~B \emph{plus} typing each fact as a burden-bearing value and adding a \code{resolve} pass; \code{resolve} is exactly the Mode-A-to-Mode-B desugaring.
+One compiler, two fidelities.
+
+\paragraph{Facts.}
+The factbase (Figure~\ref{fig:leasefacts}) is where the burden vocabulary does its work.
+A fact counts as \emph{established} when its proponent meets the standard---\code{plausible(F)} holds---or when the opposing party concedes it by \code{admission}.
+Reading the lease factbase through that rule: the six constitutive facts of the cancellation claim are \code{admission}-ed by the defendant, and so are established; the two approval facts are \code{allege}d and evidenced by the defendant but never made \code{plausible}, and so are \emph{un}established; while \code{fact\_of\_nonabuse} and \code{fact\_of\_abuse} are each \code{plausible}, and so established.
+In Mode~B these resolve to the booleans that the \code{DECIDE}s consume; in Mode~A they are the \code{established} and \code{unestablished} injections of Figure~\ref{fig:burdenlease}, each carrying its bearer into the ledger.
+
+\begin{figure}[t]
+\lstinputlisting[language=Prolog,basicstyle=\ttfamily\footnotesize,keywordstyle=\color{l4kw}\bfseries,commentstyle=\color{l4cmt}\itshape,linerange={42-42,49-50,55-61}]{../../jl4-proleg/examples/lease.pl}
+\caption{The lease factbase (excerpt; five further constitutive facts are admitted like the first, and the approval fact is alleged and evidenced but never made plausible). \code{admission} by the opponent and
+\code{plausible} both establish a fact; an \code{allege}d fact never made
+\code{plausible} stays unestablished---and its bearer loses on it.}
+\label{fig:leasefacts}
+\end{figure}
+
+% ===================================================================
+\section{The Burden-of-Proof Monad}\label{sec:burden}
+% ===================================================================
+The recurring move in all three traditions touched here---deontic obligation, residual control, and burden of proof---is to index a normative position by a responsible party, $(\textit{position},\textit{party})$.
+These are three \emph{distinct} positions, and only the first is one of Hohfeld's \cite{hohfeld1913}: the obligation-bearer who is blamed on breach (a duty, the agentive subject of CSL and of L4's \code{PARTY \ldots MUST}, described in \hubsec{The Regulative Layer}); the holder of residual control, who decides in the gap, in the economists' sense \cite{grossman1986ownership}; and the bearer of the risk of non-persuasion, who \emph{loses} if a fact is unproven, which is a procedural position and none of Hohfeld's eight.
+Burdens and standards of proof have been treated as formal objects before \cite{prakkensartor1996,gordon2007carneades}.
+The construct here formalises \emph{only} the third, and the governing transpiler rule is that a PROLEG party is a burden-role and must \emph{never} be synthesised into an L4 obligation.
+
+A proposition's evidential state has two independent dimensions: its \emph{truth} (established, refuted, or undecided---naturally \code{Maybe}, with \code{Nothing} the undecided case) and its \emph{burden} (who must establish it).
+``A value carrying its evidential subject'' is the coreader / environment comonad $(\textit{Subject}, a)$ \cite{uustalu2008comonadic}; it becomes a \emph{monad} precisely when the subject carries a monoid---that is, once one decides how two burdens combine.
+There is no sensible $\textit{plaintiff} \mathbin{\diamond} \textit{defendant}$, so we do not merge subjects but \emph{accumulate} them; the free monoid over elementary burdens is an \emph{obligation ledger}, and the comonad-with-monoidal-output is then a \code{Writer} monad \cite{wadler1992essence}.
+Stacked over the truth dimension in the order that keeps the ledger even on a failed proof---so that blame survives failure---this is \code{MaybeT (Writer [Obligation])} (Figure~\ref{fig:provable}).
+The ledger emitted as the \code{Writer} output \emph{is} the responsibility map, generated for free by composition; and because conjunction is accumulating rather than short-circuiting, that map is structural (it reflects the rule, not the run).
+
+\begin{figure}[t]
+\lstinputlisting[language=Haskell,basicstyle=\ttfamily\footnotesize,keywordstyle=\color{l4kw}\bfseries,commentstyle=\color{l4cmt}\itshape,linerange={36-36,45-45,52-52,56-56,84-84,92-92,99-99,105-105}]{../../jl4-proleg/src/L4/Proleg/Burden.hs}
+\caption{The burden monad \code{L4.Proleg.Burden} (signatures only). \code{prove} injects a fact under its bearer; \code{notProven} is negation as failure; \code{resolve} closes the world. \code{flipBurden} is
+PROLEG's \code{opposite(P)} localised to the exception boundary;
+\code{absent = notProven . flipBurden} is a defeater the opposing party must
+establish.}
+\label{fig:provable}
+\end{figure}
+
+% ===================================================================
+\section{The Construct in L4 Itself}\label{sec:burdenl4}
+% ===================================================================
+The construct is not only Haskell theory; it is realised in L4 itself.
+Figure~\ref{fig:burdenl4} excerpts \code{burden.l4}.
+Because L4 has no type classes, the monad cannot be declared as one, and the same algebra is written out at the source level as a record carrying the truth dimension (\code{MAYBE BOOLEAN}, with \code{NOTHING} the undecided case) and an accumulating obligation ledger, together with explicit combinators.
+\code{notProven} is negation as failure; \code{flipBurden} relabels a sub-derivation's obligations to the opposite party; \code{resolve} closes the world, so \code{NOTHING} becomes \code{FALSE}---the bearer loses.
+The genitive accessor \code{p's truth} reads the record field; it is the same \code{'s} overload that is described in \hubsec{Surface Syntax as Controlled Natural Language}.
+
+\begin{figure}[t]
+\lstinputlisting[basicstyle=\ttfamily\scriptsize,linerange={13-23,41-50,108-114,130-141}]{../../jl4-proleg/l4/burden.l4}
+\caption{Excerpt of \code{burden.l4}: the burden construct written in L4. The
+record \code{Provable} is the L4 image of \code{MaybeT (Writer
+[Obligation])}; the combinators are the source-level monad operations.}
+\label{fig:burdenl4}
+\end{figure}
+
+The point of writing it in L4 rather than on paper is that the worked judgement becomes executable.
+Figure~\ref{fig:burdenlease} encodes the lease case of Figure~\ref{fig:proleg} directly and states the expected outcome as \code{\#ASSERT}s that \code{l4 run} checks, and all four pass (\code{listings/check.sh} runs the file): \code{contractEnd} and \code{cancellation} hold, while the approval defence and the non-abuse defence do not---the latter defeated by the plaintiff's abuse of confidence, an exception of an exception.
+The closing \code{\#EVAL} prints the responsibility ledger; \code{flipBurden} dualises it, re-attributing each fact to the party who bears its converse.
+
+\begin{figure}[t]
+\lstinputlisting[basicstyle=\ttfamily\scriptsize,linerange={145-170,178-185}]{../../jl4-proleg/l4/burden.l4}
+\caption{The lease judgement of \cite{satoh2011proleg} as executable L4. The
+\code{\#ASSERT}s encode the reported outcome; the \code{\#EVAL}s print the
+responsibility ledger that the \code{Writer} dimension accumulates.}
+\label{fig:burdenlease}
+\end{figure}
+
+% ===================================================================
+\section{The Presumption Is the Monoidal Identity}\label{sec:presumption}
+% ===================================================================
+Promoting the structure from a semigroup to a monoid forces a choice a semigroup never makes: the identity element---the value of a proposition \emph{before any evidence is combined in}.
+Legally, this unit is the \emph{presumption}, and fixing it is a constitutional act.
+The carrier \code{Bool} admits two monoids, De~Morgan duals (Table~\ref{tab:presumption}): under $(\vee, \textit{False})$ a charge is not established until a sufficient ground flips it true---the presumption of innocence; under $(\wedge, \textit{True})$ a claim stands until disproof.
+Same elements, same operation, \emph{different unit---different morality}; exchanging the parties with \code{flipBurden}, an involution, exchanges which of the two presumptions each enjoys.
+A \emph{rebuttable} presumption is the identity (evidence can move off it); a \emph{conclusive} presumption or a \emph{jus cogens} norm is the absorbing element (no evidence moves it).
+A legal regime is thus a pair $(\textit{identity}, \textit{threshold})$---who gets the benefit of the doubt, and how much doubt is tolerated; criminal law fixes $(\textit{innocent}, \textit{beyond-reasonable-doubt})$, encoding Blackstone's ratio \cite{blackstone1769} as, in effect, a decision-theoretic loss function over the asymmetric cost of error \cite{hayspier1997burdens}.
+The monad unit law reads jurisprudentially: the presumption on its own moves nothing; only evidence ($\mathbin{>\!\!>\!\!=}$) does.
+
+\begin{table}[t]
+\caption{Burden of proof as the per-proposition choice of monoidal identity.}
+\label{tab:presumption}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Monoid on \texttt{Bool}} & \textbf{identity} & \textbf{legal reading} \\
+\midrule
+$(\vee, \textit{False})$  & \textit{False} & presumption of innocence \\
+$(\wedge, \textit{True})$ & \textit{True}  & rebuttable presumption of the claim \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ===================================================================
+\section{Correspondence and the Answer-Set Image}\label{sec:asp}
+% ===================================================================
+The same non-monotonic content has three faces the bridge must keep aligned (Table~\ref{tab:correspondence}).
+In the design, relationalising L4 as in \hubsec{Two Readings of One Program: Functional and Relational}---functions to predicates by A-normal-form flattening with an added output argument---would send \code{Provable} and its negation-as-failure to answer-set default negation \cite{gelfond1988stable}; stable-model enumeration would become scenario search, and a conflict of the kind described in \hubsec{The Regulative Layer} would appear as an unsatisfiable core.
+The answer-set column of the table is that design; no answer-set emitter is built.
+Encoding the lease factbase and evaluating \code{contract\_end} with these combinators (Figure~\ref{fig:burdenlease}) reproduces the reported judgement: the landlord prevails, the approval-of-sublease defence fails for want of plausibility, the non-abuse defence is itself defeated by abuse of confidence, and the ledger attributes each fact to its bearer---establishing, incidentally, that \emph{who bears a burden} (the plaintiff, for the constitutive facts) is independent of \emph{who establishes it} (here, the defendant's admission).
+
+\begin{table}[t]
+\caption{Three faces of the same defeasible content.}
+\label{tab:correspondence}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+ & \textbf{PROLEG} & \textbf{\texttt{Provable}} & \textbf{ASP} \\
+\midrule
+defeater       & \code{exception} & \code{notProven}  & \code{not e} \\
+closed world   & implicit         & \code{resolve}    & default neg. \\
+proof standard & \code{plausible} & the \code{Maybe}  & weak constr. \\
+burden bearer  & \code{opposite}  & \code{flipBurden} & tie-break \\
+resp.\ map     & ---              & \code{Writer}     & literals/party \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The upshot for the hub paper's thesis is that the constitutive/regulative split of \hubsec{Intellectual Ancestry} gains a third lane---evidentiality.
+The natural user-facing artefact is a \emph{responsibility map} with three projections (who is on the hook, who decides, who must prove), each a $(\textit{position},\textit{party})$ pair drawn from a different register, and the value of having them as separate types is precisely that the transpiler cannot silently collapse one into another.
+
+% ===================================================================
+\section{Discharging the Burden over Time}\label{sec:proofaction}
+% ===================================================================
+The construct so far is static: it resolves a \emph{fixed} factbase to a judgement.
+But a burden is discharged \emph{over time}, by acts performed before deadlines---which is the regulative layer's home ground (\hubsec{The Regulative Layer}), not the constitutive core's.
+This suggests siting the \emph{act of proving} as a deontic action while leaving the \emph{fact} itself constitutive.
+The modality must be \code{MAY}, not \code{MUST}: proving is a privilege, not a duty---a party is not sanctioned for failing to prove, it simply loses the point---so the Hohfeldian separation above survives even as the deontic machinery, which carries a party index, is reused to name the burden-bearer.
+A \emph{proof action}
+\lstinputlisting[lastline=10]{listings/proof-action.l4}
+\noindent feeds the constitutive decision: its \code{HENCE} continuation records the fact that a constitutive rule then reads.
+The listing is run by \code{listings/check.sh}: with the proof made in time the plaintiff's ledger gains the entry, and without it the permission lapses and nothing is recorded.
+This splits the burden into its two classical halves---the deadline-bounded \code{MAY} is the burden of \emph{production} (act in time or lose the point), and the standard of proof gating the \code{HENCE} is the burden of \emph{persuasion}---and renders a defeater as a \emph{counter} proof action by the opposing party, ordered by deadline, so that the static \code{flipBurden} involution becomes literal turn-taking: claim, defence, reply, the shape of pleading itself.
+
+The question this raises is not syntactic---\code{HENCE} already carries an arbitrary expression---but semantic: how does the \code{HENCE} record a fact a later \code{DECIDE} will read?
+The answer is \emph{not} a mutable cell and an \code{UPDATE} keyword.
+Establishing facts is state that must never be overwritten, for two reasons that pull together.
+The first is \emph{epistemic revision}: evidence is found forged, a witness recants, an appeal admits new facts, so a fact once believed established may later be believed false.
+On top of the non-monotonicity of negation as failure already present---the \code{AND NOT} defeaters, which flip a conclusion \emph{within} a knowledge state---this adds a second, \emph{temporal} non-monotonicity \emph{across} knowledge states.
+The second reason is audit: the application in which a decision can be replayed and explained (the hub paper's paragraph on audit-grade operational decisioning) demands answering \emph{what did the system conclude on date $T$, and on what basis}---and a destructive update is precisely what makes that question unanswerable.
+
+Both point to an \emph{event-sourced}, \emph{bitemporal} factbase.
+Nothing is mutated: a proof action appends an event stamped with both \emph{valid time} (when the fact holds in the world) and \emph{transaction time} (when we recorded believing it) \cite{snodgrass2000temporal}, and a correction is a later, superseding event rather than an overwrite.
+The facts a decision reads are then a pure projection, \code{established(F) AS OF (validTime, knownAt)}, non-monotone in either axis yet computed without mutation---and the evaluator's temporal context (\hubsec{The Regulative Layer}) already distinguishes the two kinds of time.
+The burden ledger of Figure~\ref{fig:provable} is already append-only; all that changes is that \code{resolve} graduates from a fold into a temporal, supersession-aware projection.
+
+This is \emph{event sourcing}, and for this paper's audience it has a familiar logical name: the \emph{event calculus} \cite{kowalski1986events}, whose \code{HoldsAt(f,t)} is exactly \code{established(f) AS OF t} and from which the regulative layer already descends (\hubsec{The Regulative Layer}).
+The same object wears several hats---event sourcing for the engineer, the event calculus for the logician, a \emph{trace} for the process reading of \hubsec{The Regulative Layer}, and, for the lawyer, \emph{the record}: append-only, corrections filed rather than expunged, interrogable as of any date.
+The capability is not mutation but its dual---letting a constitutive \code{DECIDE} \emph{query the regulative trace}---and that dual is now realised.
+L4 provides \code{RECORD} (append to a party's own ledger), \code{COMMIT}/\code{ATTEST} (append to the shared \emph{official} record), and \code{RECALL} (the projecting read, including \code{<party>'s} cross-party and \code{OFFICIAL's} official-record forms).
+A proof action's \code{HENCE} appends with \code{RECORD}, and a later \code{DECIDE} reads the fact back with \code{RECALL}, so the record-then-read loop is the deontic sequencing \mbox{\code{p HENCE RECORD HENCE q}} threaded through the regulative chain; the writes append and never overwrite by construction, the no-\code{UPDATE} discipline argued above made concrete.
+What remains is the \emph{second} temporal axis: \code{resolve} graduating from this last-write-wins fold into the bitemporal, supersession-aware projection \code{established(F) AS OF (validTime, knownAt)}, where a correction is a superseding event rather than the latest write, and a typed \code{EnvironmentState} schema linking each read's type to the fact it recorded.
+Those two refinements---not the query capability itself---are the work in progress.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{burden-of-proof}
+
+\end{document}

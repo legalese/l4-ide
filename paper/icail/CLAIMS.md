@@ -18,9 +18,9 @@ Outcomes are one of: `verified`; `planned, labelled so`; `could not verify, remo
 ## How to re-run the checks
 
 - `paper/icail/listings/check.sh [path-to-l4]` runs every listing and probe through `l4 run`, compares exit code, assertion count, error count and the `Result:` blocks with `listings/expected/*.txt`, and checks that every `\lstinputlisting[lastline=N]` in the paper stops two lines above the file's `SCAFFOLD` marker.
-- Result on 2026-12-08: 19 files, all `ok`, exit 0.
+- Result on 2026-12-08: 19 files, all `ok`, exit 0. After the move of Appendix A.5 to A.9 on 2026-12-09 the hub has 18 files (`proof-action.l4` went with the move), all `ok`, exit 0; the facet's own `check.sh` is described under "Rulings of 2026-12-09".
 - The listings in the paper are printed with `\lstinputlisting` from those files, so the printed text is the checked text.
-- The appendix prints line ranges of `jl4-proleg/examples/lease.pl`, `jl4-proleg/examples/minor-duress.pl`, `jl4-proleg/src/L4/Proleg/Burden.hs` and `jl4-proleg/l4/burden.l4` directly; if those files change, the ranges must be re-read.
+- The appendix prints line ranges of `jl4-proleg/examples/lease.pl` and `jl4-proleg/examples/minor-duress.pl` directly; if those files change, the ranges must be re-read. The ranges of `jl4-proleg/src/L4/Proleg/Burden.hs` and `jl4-proleg/l4/burden.l4` are printed by the facet `paper/burden-of-proof/burden-of-proof.tex` since 2026-12-09.
 
 ## Listings and probes
 
@@ -45,8 +45,8 @@ Each line is: file, what it is, command, result.
 - `l4 state-graph --dominators listings/sale.l4` prints delivery and payment under "Every path to FULFILLED passes through" and "nothing in particular" for BREACH.
 - `listings/proleg-modeb.l4`: Figure "Mode-B L4"; `l4 run`; 4 of 4 satisfied.
 - `listings/minor-duress.l4`: Figure "First-order PROLEG", L4 part; `l4 run`; 3 of 3 satisfied. The June figure contained `...` and undefined names and did not check; it was rewritten by hand.
-- `listings/proof-action.l4`: Appendix A.9; `l4 run`; `FULFILLED` twice, with `Ledger (Plaintiff): RECORD ...` after the first trace only.
-- `jl4-proleg/l4/burden.l4`: Figures "burden.l4" and "lease judgement"; `l4 run`; 4 of 4 assertions satisfied, 0 errors.
+- `listings/proof-action.l4`: Appendix A.9; `l4 run`; `FULFILLED` twice, with `Ledger (Plaintiff): RECORD ...` after the first trace only. Moved on 2026-12-09 to `paper/burden-of-proof/listings/proof-action.l4`, with its expected result.
+- `jl4-proleg/l4/burden.l4`: Figures "burden.l4" and "lease judgement"; `l4 run`; 4 of 4 assertions satisfied, 0 errors. These figures are in `paper/burden-of-proof/burden-of-proof.tex` since 2026-12-09, and the facet's `listings/check.sh` runs the file.
 
 ## Claims in the June text that were wrong or overtaken, and what replaced them
 
@@ -68,7 +68,7 @@ Each line is: file, what it is, command, result.
 - "The LSP and the type checker reject non-exhaustive formalisations outright". Outcome: corrected to "reports missing cases".
 - Appendix: "validated by `jl4-cli`"; "the Mode-B emitter is in progress"; "the monad lives in the evaluator"; "L4's multi-axis `TemporalContext` already supplies exactly these stamps". Check: `jl4-proleg/jl4-proleg.cabal:45-49` exposes `Syntax`, `Print`, `Parser`, `Burden` and no translator; the command is `l4`. Outcome: corrected; the appendix says there is no translator and that the L4 was written by hand.
 - Appendix: PROLEG has "some 2,500 rules, validated against decades of bar examinations". Outcome: could not verify, removed.
-- Appendix: the answer-set column of the correspondence table. Check: no clingo or ASP emitter under `jl4-core/src` or `jl4/app`. Outcome: planned, labelled so.
+- Appendix: the answer-set column of the correspondence table. Check: no clingo or ASP emitter under `jl4-core/src` or `jl4/app`. Outcome: planned, labelled so. The table is in the facet `paper/burden-of-proof/` since 2026-12-09.
 - The 2019 benefits experiment "surfaced miscalculations that the sparse hand-written suite had missed". Check: `blog/posts/01-race-condition-in-a-law.md` (thirteen test cases; the maintainers' fix predates ours by days). Outcome: reworded to say so.
 
 ## New claims
@@ -150,7 +150,7 @@ Each line is: file, what it is, command, result.
 
 ## Bibliography
 
-- 45 entries were added in pass 1 and 11 in pass 2 (63 before, 119 after pass 2, 118 after `heydari2026` was removed on 2026-12-09), each confirmed against a DOI, publisher, library, anthology or official record, by a checking agent, before it entered `l4-icail.bib`.
+- 45 entries were added in pass 1 and 11 in pass 2 (63 before, 119 after pass 2, 117 after `heydari2026` and `grossman1986ownership` were removed on 2026-12-09), each confirmed against a DOI, publisher, library, anthology or official record, by a checking agent, before it entered `l4-icail.bib`.
 - `andersen2006compositional`: the author list was wrong in the June file (Elsman, Larsen) and is corrected to Andersen, Elsborg, Henglein, Simonsen, Stefansen (Crossref, DOI 10.1007/s10009-006-0010-1).
 - `kowalski2021logicalenglish`: the authors were wrong in the June file (Kowalski and Datoo) and are corrected to Kowalski, Dávila, Sartor, Calejo (Crossref, DOI 10.1007/978-3-031-35254-6_24); the chapter is dated 2023 and the key was kept.
 - `satoh2022proleg` is a slide deck; its year comes from the event page, not the slides.
@@ -195,12 +195,12 @@ The corrections below changed a factual statement of pass 1.
 - The British Nationality Act figure named its rule `is a British citizen`. Outcome: renamed for the route, with three stated simplifications; Kowalski 1989 cited for the closed-definition problem.
 - The ditto figure named its rule `is a qualifying territory`, which is a statutory term with a different definition. Outcome: renamed and captioned as illustrative.
 - Logical English "shares the ambition". Check: Kowalski, Dávila and Calejo 2021 (the PDF, read by the checking agent) uses section 1(1) with indentation for precedence and a loan agreement with cure. Outcome: credited as a direct predecessor on the surface.
-- Appendix: three positions "by Hohfeld", including liability for the burden of proof. Outcome: corrected; only the duty is Hohfeld's.
+- Appendix: three positions "by Hohfeld", including liability for the burden of proof. Outcome: corrected; only the duty is Hohfeld's. The passage is in the facet `paper/burden-of-proof/` since 2026-12-09.
 - Appendix: the misspelt predicate in the slide deck is "a defeater that can never fire". Check: the slides, read by the checking agent, misspell it consistently in both places. Outcome: corrected, and the scale of PROLEG's rulebase restored with its source (`satoh2022proleg`); pass 1 had removed it as unverifiable.
 - Appendix: "sound exactly when stratified"; "the answer-set default negation" cited to Dung. Outcome: "sound when"; the citation removed.
 - The GDPR and AI Act sentence asserted an entitlement to a reason. Outcome: rewritten against the texts and the Court of Justice's 2025 judgment.
 
-Reviewer findings recorded and not acted on, for the authors: the monad claims of Appendix A.5 to A.7 (that `MaybeT (Writer [Obligation])` accumulates, that the L4 record has monad operations, that the unit law is exhibited) are challenged and were left as the June text has them apart from the changes above; the pilots and the 2019 experiment remain unpublished and uncheckable; several statutory fragments carry no "as at" date.
+Reviewer findings recorded and not acted on, for the authors: the monad claims of Appendix A.5 to A.7 (that `MaybeT (Writer [Obligation])` accumulates, that the L4 record has monad operations, that the unit law is exhibited) are challenged and were left as the June text has them apart from the changes above (that text is the facet `paper/burden-of-proof/` since 2026-12-09, and its `README.md` repeats the finding); the pilots and the 2019 experiment remain unpublished and uncheckable; several statutory fragments carry no "as at" date.
 
 ## After pass 2: tools outside the open distribution
 
@@ -227,3 +227,14 @@ Meng's words, typed in GM at 2026-12-09T11:49:40Z and relayed by GM: "waicom yes
 - What the cut orphaned. `heydari2026` was cited nowhere else in the paper, so its entry was removed from `l4-icail.bib` (`grep -c heydari2026 l4-icail.tex` gives 0; the Japanese file does not cite it). `kant2025` is still cited, to say what the replicated experiment was.
 - "350 of 350" stays. Check: it is a result of the replication's first arm (7 mechanical items times 50 trials), and `paper/kant-replication/README.md:151` gives it. It is not a remark about the benchmark. The sentence about sandboxes now says "the arm described here", because the second arm is no longer described. Outcome: assumed, not ruled.
 - The two README rows for these companions describe what the companions contain, and are unchanged. Outcome: assumed, not ruled.
+
+### Appendix A.5 to A.9 moved to a facet
+
+- Meng's ruling: "sure, move burden of proof a.5 to a.9 to their own facet". Outcome: the five subsections, with the listing `proof-action.l4` and its expected result, are now `paper/burden-of-proof/` (`burden-of-proof.tex`, `burden-of-proof.bib`, `Makefile`, `listings/`, `README.md`). Appendix A.1 to A.4 stay in the hub, with a pointer subsection A.5 "The burden of proof".
+- The hub has no remaining reference to a label that moved. Check: `grep -n 'app:burden\|app:burdenl4\|app:proofaction\|fig:provable\|fig:burdenl4\|fig:burdenlease\|tab:presumption\|tab:correspondence' l4-icail.tex` finds nothing, and `make en` leaves no undefined reference. Outcome: verified.
+- The hub's appendix said that the four conclusions of the lease judgement are what the `#ASSERT`s of the Mode-A file check. The hub now says they are what the `#ASSERT`s of the Mode-B file check. Check: `listings/proleg-modeb.l4` has four `#ASSERT`s (`contract end`, `cancellation due to sublease`, `NOT get approval of sublease`, `NOT nonabuse of confidence`) and `listings/check.sh` gives `proleg-modeb.l4 exit 0 asserts 4/4`. Outcome: verified.
+- The facet's own `listings/check.sh` gives `proof-action.l4 exit 0 asserts 0/0 errors 0 ok` and `burden.l4 (jl4-proleg) exit 0 asserts 4/4 errors 0 ok`, run on 2026-12-09 with the installed `l4`.
+- New sentences in the facet: that `jl4-proleg` has a Haskell burden library with tests. Check: `jl4-proleg/jl4-proleg.cabal` exposes `L4.Proleg.Burden` and has the test suite `jl4-proleg-burden` (`test/Burden.hs`); the suite was not run here. Outcome: verified as present, not run. That there is no translator from PROLEG to L4. Check: the same cabal file's `exposed-modules` are `Syntax`, `Print`, `Parser`, `Burden`. Outcome: verified.
+- In the facet the pointers to the hub name its sections by title and not by number (`\hubsec`), so that a renumbering of the hub leaves no stale pointer.
+- Bibliography: the facet's `burden-of-proof.bib` holds the twelve entries it cites, copied unchanged from `l4-icail.bib`. `grossman1986ownership` was cited only in the moved text, and neither the hub nor the Japanese file cites it, so it was removed from `l4-icail.bib`. Five more entries are now cited nowhere in the hub and are kept, because `l4-icail-ja.tex`, which is on hold, still cites them: `blackstone1769`, `hayspier1997burdens`, `snodgrass2000temporal`, `uustalu2008comonadic` and `wadler1992essence`.
+- Table 1 and `paper/README.md` have a row for the facet, `paper/book/DESIGN.md` section 6 points its "ICAIL PROLEG appendix; the burden monad" row at the directory, and the hub's own README row no longer says "burden appendix". Outcome: done. Pointers elsewhere in the repository to the old appendix are not changed: `specs/done/STATE-AS-LEDGER-SPEC.md:9` cites `paper/l4-icail.tex` section `app:burden`, and `specs/proposals/LOGIC-PROGRAMMING-BACKENDS-SPEC.md:25, 141, 627` cite line numbers of `l4-icail.tex`; all were already stale before the move.
