@@ -7,8 +7,9 @@ IMPORT daydate
 -- Expected, in order: the two writes; then FALSE (the entry in force on
 -- 1 March, although the other was written later), TRUE (1 July), NOTHING
 -- (before the first entry), TRUE (no valid time in scope: the last write
--- wins), NOTHING (system time before the writes, which hides them), TRUE
--- (system time after them).
+-- wins), NOTHING (a system time before the evaluation's clock, which hides
+-- both writes), TRUE (a system time after it).  Both writes carry the same
+-- transaction stamp; check.sh checks that.
 #EVAL LIST
     JUST ( `EVAL UNDER VALID TIME` (Date 1 1 2025) (RECORD `abuse of confidence is established` IS FALSE) ),
     JUST ( `EVAL UNDER VALID TIME` (Date 1 6 2025) (RECORD `abuse of confidence is established` IS TRUE) ),

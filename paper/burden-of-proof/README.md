@@ -24,8 +24,8 @@ What changed in the move, and nothing else:
 
 - Implemented: the burden monad in Haskell, `jl4-proleg/src/L4/Proleg/Burden.hs`, with the test suite `jl4-proleg-burden` (not run for this note); the same construct in L4, `jl4-proleg/l4/burden.l4`, whose four `#ASSERT`s pass.
 - Implemented: proof actions as `PARTY ... MAY ... HENCE RECORD ...`, with `RECALL` reading the fact back (`listings/proof-action.l4`; the third `#TRACE` of its scaffold is fulfilled only if the fact is read back).
-- Implemented: the record reads on two time axes, so `RECALL` under `EVAL UNDER VALID TIME` and `EVAL AS OF SYSTEM TIME` selects entries (`listings/recall-bitemporal.l4`, run by `check.sh`).
-- Designed, not built: the answer-set image (Section 6; no emitter), and `resolve` as `established(F) AS OF (validTime, knownAt)`, a read of burden-bearing facts from the record (Section 7); `resolve` does not read the record today, and the typed `EnvironmentState` schema is deferred.
+- Implemented: the record reads by valid time, so `RECALL` under `EVAL UNDER VALID TIME` selects the entry in force on a day (`listings/recall-bitemporal.l4`, run by `check.sh`). Its transaction stamp is one per evaluation, so within one run `EVAL AS OF SYSTEM TIME` hides every entry or none; `check.sh` checks that two entries of a run carry one stamp.
+- Designed, not built: the answer-set image (Section 6; no emitter), and `resolve` as `established(F) AS OF (validTime, knownAt)`, a read of burden-bearing facts from the record (Section 7), and a transaction stamp per entry within a run, which `knownAt` needs; `resolve` does not read the record today, and the typed `EnvironmentState` schema is deferred.
 - There is no translator from PROLEG to L4.
 
 ## Open challenge to the monad claims

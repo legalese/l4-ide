@@ -57,6 +57,14 @@ if [ -f "$b" ]; then
 else
   echo "burden.l4 (jl4-proleg) not found at $b"; status=1
 fi
+# Two RECORDs of one run share one transaction stamp (the evaluator's clock is read once per
+# run; jl4-core/src/L4/Evaluate/Ledger.hs, the note on 'txTime').  The shared stamp is what
+# makes EVAL AS OF SYSTEM TIME hide all the entries of a run or none, so check it.
+led=$("$L4" run recall-bitemporal.l4 2>&1 | awk '/^Ledger/{f=1;next} f&&/^$/{f=0} f')
+rows=$(printf '%s\n' "$led" | grep -c 'source=RECORD')
+stamps=$(printf '%s\n' "$led" | sed -n 's/.*at=\([0-9TZ:-]*\).*/\1/p' | sort -u | wc -l | tr -d ' ')
+if [ "$rows" = 2 ] && [ "$stamps" = 1 ]; then verdict=ok; else verdict=FAIL; status=1; fi
+printf '%-22s ledger rows %s  distinct stamps %s  %s\n' "recall-bitemporal.l4" "$rows" "$stamps" "$verdict"
 # printed ranges: lastline must be the last line before the blank line above SCAFFOLD
 grep -o 'lstinputlisting\[[^]]*lastline=[0-9]*\]{listings/[a-z-]*\.l4}' ../burden-of-proof.tex 2>/dev/null |
 while IFS= read -r m; do
