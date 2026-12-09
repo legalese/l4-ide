@@ -518,7 +518,7 @@ verdictOf opts rig msource g labels p = case p.prKind of
   Eventually -> pure (Unknown livenessUnknown Nothing)
   Always -> case [ s | s <- g.gStates, lab s.snId == Right False ] of
     s : _ -> confirm (pathTo s) False [] \ path ->
-      Violated ("after " <> count (length s.snPath) "event") (Just path)
+      Violated ("after " <> eventsAfter g.gStart (length s.snPath)) (Just path)
     [] -> pure (unlessIncomplete ("in every one of the " <> count (length g.gStates) "state" <> " explored"))
   Reachable -> case [ s | s <- g.gStates, lab s.snId == Right True ] of
     s : _ -> confirm (pathTo s) True [] Reached
@@ -533,9 +533,10 @@ verdictOf opts rig msource g labels p = case p.prKind of
       (src, ev) : _ ->
         let path = (pathTo src) {ptEvents = src.snPath <> [ev], ptStep = True}
         in confirm path False [(src.snPath, True)] \ path' ->
-             Violated ("after " <> count (length path.ptEvents) "event" <> ": "
+             Violated ("after " <> eventsAfter g.gStart (length path.ptEvents) <> ": "
                        <> (case length src.snPath of
-                             0 -> "it holds at the outset, and the first event takes it away"
+                             0 | null g.gStart.stHistory -> "it holds at the outset, and the first event takes it away"
+                               | otherwise -> "it holds after the history, and the first event after it takes it away"
                              n -> "it holds after the first " <> textShow n <> ", and the last takes it away")) (Just path')
       [] | not (null unlabelledStep) -> pure (Unknown unlabelledWhy Nothing)
          | otherwise -> pure case incomplete of
@@ -602,6 +603,13 @@ verdictOf opts rig msource g labels p = case p.prKind of
             | otherwise -> pure (Just ("the printed #TRACE, run as source, gives the property "
                 <> Text.unwords (map prettyLayout args') <> " where the replay gives it " <> Text.unwords (map prettyLayout args)))
 
+-- | A path's events, counted for a verdict: a path is the explorer's own
+-- moves, so after a history ('stHistory') the history comes first.
+eventsAfter :: Start -> Int -> Text
+eventsAfter start n
+  | null start.stHistory = count n "event"
+  | otherwise = "the history and " <> count n "event"
+
 boolText :: Bool -> Text
 boolText b = if b then "TRUE" else "FALSE"
 
@@ -635,11 +643,17 @@ incompleteText cv = Text.intercalate "; " $ filter (not . Text.null)
 -- DATE; a path with one is written on the number scale instead, from the
 -- start's serial, which replays the same run.
 traceText :: Start -> Text -> [Expr Resolved] -> Text
-traceText start comment events = Text.unlines $
+traceText start comment path = Text.unlines $
   [ "-- " <> comment
   , "#TRACE " <> operand start.stContract <> " AT " <> operand at <> " WITH" ]
-  <> [ "    " <> eventText e | e <- events' ]
+  <> [ "    " <> eventText e | e <- before ]
+  <> [ "    -- l4 explore's own moves from here" | not (null start.stHistory) ]
+  <> [ "    " <> eventText e | e <- after ]
   where
+    -- the history first ('stHistory', its instants already numbers), so the
+    -- whole trace is what replays; then the path the graph gives
+    events = start.stHistory <> path
+    (before, after) = splitAt (length start.stHistory) events'
     (at, events') = case start.stClock of
       Just clock | isDatedStart start.stAt ->
         if all wholeDay (mapMaybe stampOf events)
@@ -706,7 +720,7 @@ renderChecks g rs = checksSummary rs : concatMap one rs
            _ -> []
     verdictLine = \ case
       Holds what -> "holds " <> what
-      Reached path -> "holds: reached after " <> count (length path.ptEvents) "event" <> " (state s" <> textShow path.ptState <> ")"
+      Reached path -> "holds: reached after " <> eventsAfter g.gStart (length path.ptEvents) <> " (state s" <> textShow path.ptState <> ")"
       Violated what (Just path) -> "violated " <> what <> " (" <> stateText path <> ")"
       Violated what Nothing -> "violated: " <> what
       Unknown why _ -> "unknown (" <> why <> ")"
@@ -714,7 +728,9 @@ renderChecks g rs = checksSummary rs : concatMap one rs
       | path.ptStep = "the step from state s" <> textShow path.ptState
       | otherwise = "state s" <> textShow path.ptState
     comment r path word =
-      "`" <> r.crProperty.prDecision.dcName <> "` is " <> word <> " after the " <> count (length path.ptEvents) "event" <> " below"
+      "`" <> r.crProperty.prDecision.dcName <> "` is " <> word <> " after "
+        <> (if null g.gStart.stHistory then "the " <> count (length path.ptEvents) "event" <> " below"
+              else "the history and the " <> count (length path.ptEvents) "event" <> " after it, below")
         <> (if path.ptStep then ", and TRUE before the last" else "")
         <> " (l4 explore; replayed on the evaluator)"
     traceLines path c = Text.lines (traceText g.gStart c path.ptEvents)

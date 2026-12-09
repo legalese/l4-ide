@@ -101,6 +101,7 @@ module L4.Lts.WhatIf
   , whatIf
   , tryCandidate
   , tryCandidateFrom
+  , stepEvent
   , confirmTick
   , confirmAct
   , confirmProposed
@@ -1577,6 +1578,16 @@ tryCandidateFrom rig tr pos cand = case cand.cdHypothetical of
         verdict' = confirmBound cand.cdBound
                      (confirmAct cand.cdKind steps (confirmTick cand.cdKind hyp steps verdict))
     pure (MkOutcome {ocCandidate = cand, ocVerdict = verdict', ocSteps = steps}, positionFrom rig tr extra replayed)
+
+-- | One event of a history appended to the trace and replayed: the steps it
+-- caused (those after the position's own) and the position it leads to, read
+-- off the same replay. It is 'tryCandidateFrom' for an event that is not a
+-- candidate: a @#TRACE@'s own event, which "L4.Lts.Explore" replays before it
+-- explores, and which nothing is checked against.
+stepEvent :: Rig -> Trace -> Position -> Expr Resolved -> IO ([DeonticStep], Maybe Position)
+stepEvent rig tr pos e = do
+  replayed <- replay rig tr [e]
+  pure (snd (verdictOf pos (snd replayed)), positionFrom rig tr [e] replayed)
 
 -- | The act's self-check; see 'tryCandidate'. The candidate set is read off
 -- the residual before the guard is asked (spec §1.1b, G9: the shapes are an

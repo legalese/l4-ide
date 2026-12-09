@@ -1,0 +1,32 @@
+-- l4 explore --from-trace: the sale from the page on `l4 lts`, with two
+-- histories. The first is the delivery on day 2. The second adds a payment of
+-- 50, which no obligation takes (the buyer owes exactly 100), so the contract
+-- passes it over and the explorer names it.
+
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+saleContract MEANS
+  PARTY Seller
+  MUST delivery
+  WITHIN 3
+  HENCE (
+    PARTY Buyer
+    MUST payment EXACTLY 100
+    WITHIN 7
+    LEST (
+      PARTY Buyer
+      MUST payment EXACTLY 120
+      WITHIN 14
+    )
+  )
+  LEST BREACH BY Seller
+
+#TRACE saleContract AT 0 WITH
+  PARTY Seller DOES delivery AT 2
+
+#TRACE saleContract AT 0 WITH
+  PARTY Seller DOES delivery AT 2
+  PARTY Buyer DOES payment 50 AT 4

@@ -77,7 +77,7 @@ module L4.Cli.Explore
   , importedModules
   ) where
 
-import Base (catMaybes, for, for_, unless, when)
+import Base (catMaybes, for, for_, isJust, unless, when)
 import Control.Exception (IOException, SomeAsyncException (..), SomeException, displayException, evaluate, fromException, throwIO, try)
 import Control.Monad (foldM)
 import Data.Char (isDigit)
@@ -120,6 +120,9 @@ data ExploreCliOptions = ExploreCliOptions
   { exFile      :: FilePath
   , exContracts :: [Text.Text]
   , exAt        :: Rational
+  , exFromTrace :: Bool
+  , exEvents    :: Maybe Int
+  , exNow       :: Maybe Rational
   , exUntil     :: Maybe Rational
   , exMaxDepth  :: Int
   , exMaxStates :: Int
@@ -165,7 +168,21 @@ exploreOptionsParser targets = ExploreCliOptions
         <> value 0
         <> help "With --contract: the instant the contract starts at, as a #TRACE's AT (default 0)"
         )
-  <*> optional (option rationalReader
+  <*> switch
+        ( long "from-trace"
+        <> help "Explore each #TRACE from the position its events leave, not from the contract's outset: one exploration per #TRACE, and a printed #TRACE starts with those events. A history event no obligation takes is named on the coverage line"
+        )
+  <*> optional (option auto
+        ( long "events"
+        <> metavar "N"
+        <> help "With --from-trace: replay only the first N events of each #TRACE (0 is the outset)"
+        ))
+  <*> optional (option signedRationalReader
+        ( long "now"
+        <> metavar "T"
+        <> help "With --from-trace: let time pass to T after the events, as (WAITUNTIL T) would; on a dated trace, T is a day number. A deadline passes only at an instant after it, so T equal to a deadline does not reveal its lapse"
+        ))
+  <*> optional (option signedRationalReader
         ( long "until"
         <> metavar "T"
         <> help "Bound the clock: no event later than T. A tick past T is not taken, and is counted on the coverage line"
@@ -287,12 +304,32 @@ rationalReader = eitherReader \ s -> case break (== '.') s of
   where
     ok t = not (null t) && all isDigit t
 
+-- | 'rationalReader', and below 0 with a minus sign: an instant on a clock
+-- that can start before 0 (@AT -5@).
+signedRationalReader :: ReadM Rational
+signedRationalReader = eitherReader \ input -> case input of
+  '-' : s -> negate <$> readRational input s
+  s -> readRational input s
+  where
+    readRational input s = case break (== '.') s of
+      (whole, "") | ok whole -> Right (fromInteger (read whole))
+      (whole, '.' : frac) | ok whole, ok frac ->
+        Right (fromInteger (read whole) + fromInteger (read frac) / (10 ^ length frac))
+      _ -> Left ("not a number: " <> input)
+    ok t = not (null t) && all isDigit t
+
 ----------------------------------------------------------------------------
 -- Entry point
 ----------------------------------------------------------------------------
 
 exploreCmd :: [EmitTarget] -> ExploreCliOptions -> IO ()
 exploreCmd targets opts = do
+  when (opts.exFromTrace && not (null opts.exContracts)) do
+    hPutStrLn stderr "--from-trace explores from the position a #TRACE's events leave, and a --contract has no events: choose one"
+    exitWith (ExitFailure 1)
+  when (not opts.exFromTrace && (isJust opts.exEvents || isJust opts.exNow)) do
+    hPutStrLn stderr "--events and --now say which position of a #TRACE to explore from, so they need --from-trace"
+    exitWith (ExitFailure 1)
   when (opts.exJson && opts.exDot) do
     hPutStrLn stderr "--json and --dot are two renderings of one graph: choose one"
     exitWith (ExitFailure 1)
@@ -337,6 +374,11 @@ exploreWith selected opts evalConfig = do
       exitWith (ExitFailure 1)
     Just (rig, imported) -> do
       starts <- case opts.exContracts of
+        [] | opts.exFromTrace -> case startsFromTraces opts.exEvents opts.exNow rig.rigModule of
+               Left why -> do
+                 hPutStrLn stderr ("--from-trace: " <> Text.unpack why)
+                 exitWith (ExitFailure 1)
+               Right ss -> pure ss
         [] -> pure (startsOf rig.rigModule)
         names -> for names \ n -> case startNamed rig.rigEntityInfo rig.rigModule n opts.exAt of
           Left why -> do
@@ -347,9 +389,9 @@ exploreWith selected opts evalConfig = do
         TIO.putStrLn "Nothing to explore: the file has no #TRACE directive. Add one (`#TRACE c AT 0 WITH`) or name a rule with --contract."
         -- a property, an --emit or a --fair was asked for and none can be
         -- answered, so a CI job must not read this as green
-        let asked = not (null opts.exProperties) || not (null opts.exEmit) || not (null opts.exFair)
+        let asked = not (null opts.exProperties) || not (null opts.exEmit) || not (null opts.exFair) || opts.exFromTrace
         when asked do
-          hPutStrLn stderr "Nothing was checked, written or made fair: --always, --reachable, --stays, --eventually, --emit and --fair need something to explore."
+          hPutStrLn stderr "Nothing was checked, written or made fair: --always, --reachable, --stays, --eventually, --emit, --fair and --from-trace need something to explore."
         exitWith (if asked then ExitFailure 1 else ExitSuccess)
       requests <- either (\ why -> hPutStrLn stderr why >> exitWith (ExitFailure 1)) pure (requestsOf opts.exProperties)
       props <- for requests \ rq -> case resolveProperty rig.rigEntityInfo (rig.rigModule : imported) rq of
