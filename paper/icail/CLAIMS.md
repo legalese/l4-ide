@@ -136,7 +136,7 @@ Each line is: file, what it is, command, result.
 
 ### Ingestion and applications
 
-- The replication of Kant et al.: 350 of 350 mechanical items; 0.967 and 0.945; 5 of 20 to 14 of 20. Check: `paper/kant-replication/README.md:133-153, 171-175, 340-344`. Outcome: verified as documented. The same file's parenthesis "49 of the 50 trials' misses" does not reconcile with its table and is not used.
+- The replication of Kant et al.: 350 of 350 mechanical items; 0.967 and 0.945. Check: `paper/kant-replication/README.md:133-153, 171-175, 340-344`. Outcome: verified as documented. The same file's parenthesis "49 of the 50 trials' misses" does not reconcile with its table and is not used. The third result of pass 1 (5 of 20 to 14 of 20, the audit of the benchmark) was cut on 2026-12-09 (see "Rulings of 2026-12-09").
 - One agent against a pipeline; the encoding with the most assertions departed from the source. Check: `skills/encoding-a-subject/SKILL.md:19-21, 129`. Outcome: verified as documented; the dollar figures in that file have no source in the tree and are not used.
 - Some 230 templates of which twelve were dead. Check: `skills/writing-l4-rules/references/gotchas.md:508`. Outcome: verified as documented.
 - The public corpus on 5 December 2026: 1,378 encodings, 10,888 `.l4` files, sixteen jurisdictions, 1,376 `draft` and 2 `experimental`, no signed review. Check: a shallow clone of `legalese/commons` at `c04ba022`; `find subjects -name encoding.json | wc -l`; `find subjects -name '*.l4' | wc -l`; `grep -h -o '"status"[^,]*'` over the `encoding.json` files; `find subjects -name HG1.payload.sig | wc -l` gives 0. Outcome: verified. "Sixteen" counts `au br ca ch de eu ie il je jp kr nz sg uk us vn`.
@@ -144,13 +144,13 @@ Each line is: file, what it is, command, result.
 - The Housing Act questionnaire. Check: `ts-apps/housing-wizard/README.md:1-8`. Outcome: verified as documented.
 - The Jersey Charities case study: 43 Articles, twelve files, 754 assertions, about twenty questions, two that might merit amendment. Check: `paper/case-studies/charities-jersey-2014/README.md:9-22, 816-822`. Outcome: verified as documented; the assertions were not re-run.
 - Three of four draft test scenarios fail against the Israeli fee regulations as made. Check: `subjects/il/hvac-work-licensing-2025/README.md` in `legalese/commons`. Outcome: verified as documented; the Hebrew article the README cites was not read.
-- The deadline comparison: 12 of 365 days, 10 after the weekend rule, 71 assertions, `verify` silent. Check: `paper/closing-the-loop/README.md:43, 48`; `l4 run jl4/examples/ok/closing-the-loop/fristberechnung.l4` (71 of 71 satisfied); `l4 verify` on the same file ("15 decision(s) analysed, 72 skipped, 0 finding(s)"). Outcome: verified.
+- The deadline comparison: 71 assertions; `verify` finds nothing. Check: `l4 run jl4/examples/ok/closing-the-loop/fristberechnung.l4` (71 `eval/assertion-passed`, re-run 2026-12-09); `l4 verify` on the same file ("15 decision(s) analysed, 72 skipped, 0 finding(s). 16 further decision(s) nested in a WHERE clause were NOT visited", re-run 2026-12-09). Outcome: verified. The figures "12 of 365 days" and "10 after the weekend rule" were cut on 2026-12-09 (see "Rulings of 2026-12-09"). Pass 2 wrote "72 of its 87 decisions", where 87 is 15 plus 72 and leaves out the 16 nested decisions; the text now gives the three counts.
 - The labelling census: twelve scenarios, three laws, agreement in two. Check: `subjects/comparative/ai-content-labelling/encodings/legalese/CENSUS.md` in `legalese/commons`. Outcome: verified.
 - The loan-covenant analysis is design only. Check: `specs/todo/DEONTIC-LOAN-COVENANT-MODEL.md:3` ("DESIGN / ANALYSIS only. No source or test changes."). Outcome: planned, labelled so.
 
 ## Bibliography
 
-- 45 entries were added in pass 1 and 11 in pass 2 (63 before, 119 now), each confirmed against a DOI, publisher, library, anthology or official record, by a checking agent, before it entered `l4-icail.bib`.
+- 45 entries were added in pass 1 and 11 in pass 2 (63 before, 119 after pass 2, 118 after `heydari2026` was removed on 2026-12-09), each confirmed against a DOI, publisher, library, anthology or official record, by a checking agent, before it entered `l4-icail.bib`.
 - `andersen2006compositional`: the author list was wrong in the June file (Elsman, Larsen) and is corrected to Andersen, Elsborg, Henglein, Simonsen, Stefansen (Crossref, DOI 10.1007/s10009-006-0010-1).
 - `kowalski2021logicalenglish`: the authors were wrong in the June file (Kowalski and Datoo) and are corrected to Kowalski, Dávila, Sartor, Calejo (Crossref, DOI 10.1007/978-3-031-35254-6_24); the chapter is dated 2023 and the key was kept.
 - `satoh2022proleg` is a slide deck; its year comes from the event page, not the slides.
@@ -158,7 +158,7 @@ Each line is: file, what it is, command, result.
 - `hvitved2011thesis`: the year was corrected from 2011 to 2012 (the preface is dated March 2012); the key was kept.
 - `schwartz2025`: the article exists (Mishpat, Hevra ve-Tarbut 8, 2025, in Hebrew); its Figure 4 was not read, and the paper attributes the description of it to the encoding's notes.
 - `mahajan2022waicom`: confirmed from the institutional repository record; held out of the bibliography on 2026-12-08 and restored on 2026-12-09 after Meng's ruling that it may be cited (see "Rulings of 2026-12-09"). The full text was not read here.
-- `kant2025` and `heydari2026` are arXiv preprints with no venue.
+- `kant2025` is an arXiv preprint with no venue. `heydari2026` was an arXiv preprint with no venue; it is no longer in the bibliography.
 - `doesburg2016flint`: the paper is the CALCULEMUS paper; the string "FLINT" was not seen in its listing.
 - Details not confirmed and left out of the entries: the article number of `dunfield2021bidirectional`; last pages of `mccarty1977taxman` and `lawsky2017logic` (kept as supplied, unconfirmed); the editors of `nute1994defeasible`.
 
@@ -191,7 +191,7 @@ The corrections below changed a factual statement of pass 1.
 - BPMN "run against the target". Check: `etc/bpmn-kie-baseline.txt:41` ("execution is a NON-GOAL"). Outcome: corrected to validated and compiled, not executed.
 - "typed, moded Horn clauses" and "takes Mercury's modes". Check: `specs/proposals/LOGIC-PROGRAMMING-BACKENDS-SPEC.md:256` ("v1 fixes a single mode"). Outcome: corrected to one fixed forward mode.
 - "It cannot drift from the rule" (generated prose). Outcome: corrected; contradicted by the paper's own report of dead templates.
-- `l4 verify` is silent on the deadline model "because the defect is arithmetic". Check: `l4 verify` on `jl4/examples/ok/closing-the-loop/fristberechnung.l4` (15 analysed, 72 skipped). Outcome: corrected to the measured reason.
+- `l4 verify` is silent on the deadline model "because the defect is arithmetic". Check: `l4 verify` on `jl4/examples/ok/closing-the-loop/fristberechnung.l4` (15 analysed, 72 skipped). Outcome: corrected to the measured reason; the cut of 2026-12-09 left the counts and dropped the causal sentence.
 - The British Nationality Act figure named its rule `is a British citizen`. Outcome: renamed for the route, with three stated simplifications; Kowalski 1989 cited for the closed-definition problem.
 - The ditto figure named its rule `is a qualifying territory`, which is a statutory term with a different definition. Outcome: renamed and captioned as illustrative.
 - Logical English "shares the ambition". Check: Kowalski, Dávila and Calejo 2021 (the PDF, read by the checking agent) uses section 1(1) with indentation for precedence and a loan agreement with cure. Outcome: credited as a direct predecessor on the surface.
@@ -217,3 +217,13 @@ Meng's words, typed in GM at 2026-12-09T11:49:40Z and relayed by GM: "waicom yes
 - The paper may cite Mahajan, Strecker, Watt and Wong, "Compliance through Model Checking", WAICOM 2022. Outcome: `mahajan2022waicom` is back in `l4-icail.bib`; `git diff 1e78ca9232^ -- paper/icail/l4-icail.bib` is empty.
 - The sentence at Section 7, "Why the process view matters", cites it again and says "In 2022 ... a statutory notification duty ... obliged to notify and forbidden to do so". Check: `blog/posts/01-race-condition-in-a-law.md` (three automata and one clock in UPPAAL; the individual is notified after the regulator has prohibited it; the model was built by hand). The workshop paper's own text was not read here. Outcome: verified against the blog post only. The wording is that of the text before `1e78ca9232`, apart from the dangling "forbidden to" which now reads "forbidden to do so".
 - The paper does not name the Act the workshop paper studies, and the citation alone serves the sentence. The pilot sentence that `1e78ca9232` removed from "Experience" stays out.
+
+### Third-party criticism
+
+- By the ruling, the paper's critical remarks about two named works were cut for length. Outcome: the following are gone from `l4-icail.tex`.
+  - About Kant et al. (`kant2025`): the third result of "What has been measured" (the benchmark's policy text omits the insuring clause of its original; 5 of 20 to 14 of 20), the sentence on the study's licensed conclusion, "the pre-registration", and "or put to the benchmark's authors".
+  - About Heydari and Leowald (`heydari2026`): the sentence that encoded their four-sentence description beside the Code, with "12 of the 365 possible starting days" and "10 of which survive the Code's weekend rule", the sentence on the limits of that finding, and "The sweep is bounded to one year".
+  - In Table 1 the aspect cells of the two companions: "with an audited answer key" became "scored by re-executing each artefact", and "A differential reading of a published deadline algorithm against the German Civil Code" became "Two encodings of the German Civil Code's deadline rules, run over the same inputs and compared".
+- What the cut orphaned. `heydari2026` was cited nowhere else in the paper, so its entry was removed from `l4-icail.bib` (`grep -c heydari2026 l4-icail.tex` gives 0; the Japanese file does not cite it). `kant2025` is still cited, to say what the replicated experiment was.
+- "350 of 350" stays. Check: it is a result of the replication's first arm (7 mechanical items times 50 trials), and `paper/kant-replication/README.md:151` gives it. It is not a remark about the benchmark. The sentence about sandboxes now says "the arm described here", because the second arm is no longer described. Outcome: assumed, not ruled.
+- The two README rows for these companions describe what the companions contain, and are unchanged. Outcome: assumed, not ruled.

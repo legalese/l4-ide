@@ -185,8 +185,8 @@ Deontics as Domination & \code{bounded-\allowbreak deontics}, \code{hohfeld-\all
 Formal methods in law & \code{formal-\allowbreak methods-\allowbreak in-\allowbreak law} & Legal defects as software bug classes, each with a matching verification technique (Section~\ref{sec:verify}) & Working paper in Markdown; one reproducible worked example \\
 CNL syntactic affordances & \code{cnl-\allowbreak affordances} & The surface syntax read through the cognitive-dimensions framework (Section~\ref{sec:cnl}) & Design note \\
 The determinacy frontier & \code{cls-\allowbreak determinacy-\allowbreak frontier} & Where in a body of judgments rule-deduction stops and judgement begins (Section~\ref{sec:limits}) & Design note; no data yet \\
-Replicating a Prolog benchmark & \code{kant-\allowbreak replication} & LLMs translating an insurance policy into Prolog and into L4, with an audited answer key (Section~\ref{sec:ingestion}) & Harness, data and report; two arms run, $n=10$ per cell \\
-Closing the loop & \code{closing-\allowbreak the-\allowbreak loop} & A differential reading of a published deadline algorithm against the German Civil Code (Section~\ref{sec:apps}) & Report with a reproducible model \\
+Replicating a Prolog benchmark & \code{kant-\allowbreak replication} & LLMs translating an insurance policy into Prolog and into L4, scored by re-executing each artefact (Section~\ref{sec:ingestion}) & Harness, data and report; two arms run, $n=10$ per cell \\
+Closing the loop & \code{closing-\allowbreak the-\allowbreak loop} & Two encodings of the German Civil Code's deadline rules, run over the same inputs and compared (Section~\ref{sec:apps}) & Report with a reproducible model \\
 Seeing Like a Citizen & \code{political-\allowbreak economy} & Legal legibility as civic infrastructure & Design note and two research sidebars \\
 Case studies & \code{case-\allowbreak studies} & Two Jersey instruments encoded in full, with after-action reports (Section~\ref{sec:apps}) & Reports with encodings \\
 \midrule
@@ -1270,14 +1270,12 @@ One experiment bears on this directly, and its result is narrower than the sloga
 Kant et al.\ measured how accurately language models translate a synthetic insurance policy into Prolog, scoring nine yes-or-no coverage questions against a key \cite{kant2025}.
 The companion study \companion{Replicating a Prolog benchmark}{kant-replication} repeats the experiment with L4 as a second target language.
 It has five conditions---the model answering directly, and the model writing Prolog or L4 with or without a given schema of facts---ten trials per condition, one model family, and scoring by re-executing each artefact.
-Three results are worth carrying into this paper, with their size.
+Two results are worth carrying into this paper, with their size.
 First, every one of the 350 items that turn on mechanical application of the policy was answered correctly in every condition; all the variance lay in two items that turn on interpretation.
 Second, the languages were indistinguishable: guided L4 scored 0.967 and guided Prolog 0.945, a difference of one trial, and the study draws no conclusion from it.
 What moved the score was the schema, not the language.
-Third, the study audited the benchmark and found that its policy text omitted the insuring clause of the original from which it was derived; with that clause put back in a reconstructed text, in a pre-registered second arm, agreement with the answer key on the disputed item in the two unguided conditions rose from 5 of 20 to 14 of 20.
-The study's licensed conclusion is that part of the error the original attributes to models on that item is an artefact of the benchmark's own edit.
-The harness, the trial data and the pre-registration are in the public repository; the study has not been submitted for review or put to the benchmark's authors.
-Its limits are those of nine binary questions, one model family, sampling parameters that were not recorded, and a leak of result-adjacent text into the nominally blind sandboxes of the first arm, which the study declares.
+The harness and the trial data are in the public repository; the study has not been submitted for review.
+Its limits are those of nine binary questions, one model family, sampling parameters that were not recorded, and a leak of result-adjacent text into the nominally blind sandboxes of the arm described here, which the study declares.
 None of this shows that models write L4 well in general; it shows that on a small, mechanical policy the checker-guided loop produces artefacts that compute the right answers, and that what remains hard is the same interpretive judgement that is hard without a formal language.
 
 \paragraph{Where model-written L4 goes wrong.}
@@ -1352,10 +1350,9 @@ Readers given only the official text, and no encoding, serve as a control.
 The methods are complementary in principle, and the caveats belong with them: a difference between two encodings may be an error in either one or a real ambiguity, and only reading the text tells which; and where the encoders and the readers are models from the same family, their agreement is weaker evidence than it looks.
 We report no measurement of how much each method adds to the others.
 The repository's public examples are small.
-The comparison \companion{Closing the loop}{closing-the-loop} is one: it encodes a published four-sentence description of how to compute a deadline under the German Civil Code \cite{heydari2026} beside our encoding of the Code's own rules, and finds that for a one-month period the two encodings differ on 12 of the 365 possible starting days of 2026, 10 of which survive the Code's weekend rule.
-The model, its 71 assertions (which pass on the build described here) and the script that reproduces the comparison are in the public repository.
-Its limits are in its own text, and one must be added: our encoding of the Code has not been reviewed by a German lawyer, so the finding is that a careful reading of the Code and a literal reading of the description disagree, not yet that the description is wrong.
-The sweep is bounded to one year, and \code{l4 verify} run on the same model reports nothing: 72 of its 87 decisions do not return a boolean and are outside that analysis.
+The comparison \companion{Closing the loop}{closing-the-loop} is one: a worked example of comparing two encodings, on the deadline rules of the German Civil Code (\S\S~186--193).
+Its model and its 71 assertions (which pass on the build described here) are in the public repository, and our encoding of the Code has not been reviewed by a German lawyer.
+Run on the same model, \code{l4 verify} finds nothing, but it analyses 15 decisions, skips 72 because they do not return a boolean, and does not visit 16 more that are nested in \code{WHERE} clauses.
 
 \paragraph{Comparing jurisdictions.}
 The same machinery compares laws.
