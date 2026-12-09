@@ -476,7 +476,7 @@ alongside fixes for a data-corrupting category-dropdown race,
 - The concepts companion:
   [Blawx and s(CASP): a Field Guide for L4 People](../../concepts/neighbours/blawx-and-scasp.md).
 - Blawx's own documentation ships inside the server (Help → Docs in the
-  running container) and at [blawx.com](https://www.blawx.com).
+  running container).
 - For the neighbouring exporters — OpenFisca, Catala, docassemble — see
   [Exporting Rules for Deployment](../deploying-rules/exporting-rules-for-deployment.md)
   and the survey table in
