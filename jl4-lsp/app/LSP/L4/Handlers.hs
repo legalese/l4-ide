@@ -1167,6 +1167,12 @@ withAnalysisSlot (AnalysisSlots q) = bracket_ (waitQSem q) (signalQSem q)
 -- reads the file as it is then, and runs on this request's own thread (each
 -- request has one): a long run holds up no other request, and cancelling the
 -- request stops it, solver and all.
+--
+-- The result is computed in full before the slot is given back. An analysis
+-- that hands back a report still to be worked out (@l4/verify@'s is pure) would
+-- otherwise do its work after the request had returned: while the answer is
+-- encoded, on the thread that sends every message to the client, holding up
+-- all of them, out of reach of a cancel, and holding no slot.
 analysisRequest
   :: forall p cfg (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, MessageResult m ~ Aeson.Value)
   => AnalysisSlots
@@ -1178,7 +1184,7 @@ analysisRequest slots toConfig params run = case Aeson.fromJSON params of
   Aeson.Error why -> pure (Left (failure (BadParams (Text.pack why))))
   Aeson.Success p -> case toConfig p of
     Left why -> pure (Left (failure (BadParams why)))
-    Right cfg -> liftIO (withAnalysisSlot slots (run p cfg)) >>= \case
+    Right cfg -> liftIO (withAnalysisSlot slots (run p cfg >>= traverse evaluateDeep)) >>= \case
       Left why -> pure (Left (failure why))
       Right result -> pure (Right (Aeson.toJSON result))
  where
@@ -1255,7 +1261,9 @@ proveHover slots evalConfig ide nuri pos = do
         (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
       case (mTc, mEvals) of
         (Just checked, Just evals) | checked.success && checked.importsOk -> do
-          found <- withAnalysisSlot slots $ Prove.proveAt Prove.hoverProveConfig Prove.ProveInputs
+          -- the verdict's text is worked out here, in the slot, not while the
+          -- answer is sent (see 'analysisRequest')
+          found <- withAnalysisSlot slots $ traverse (traverse evaluateDeep) =<< Prove.proveAt Prove.hoverProveConfig Prove.ProveInputs
             { evalConfig = evalConfig { EL.safeMode = True }
             , checked = checked
             , evaluations = evals

@@ -136,6 +136,11 @@ data AnalysisResult = AnalysisResult
   , text   :: Text
   }
 
+-- | A result is computed in full while its analysis holds its slot, on its
+-- request's own thread: see @analysisRequest@ in the server's handlers.
+instance NFData AnalysisResult where
+  rnf r = rnf r.report `seq` rnf r.text
+
 instance Aeson.ToJSON AnalysisResult where
   toJSON r = Aeson.object ["report" .= r.report, "text" .= r.text]
 
