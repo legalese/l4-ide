@@ -160,7 +160,7 @@ import L4.Annotation (HasSrcRange (..), emptyAnno, getAnno)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..))
 import L4.Evaluate.ValueLazy hiding (Blame)
-import L4.EvaluateLazy.Machine (anchorInstant)
+import L4.EvaluateLazy.Machine (anchorInstant, pattern ValFulfilled)
 import L4.EvaluateLazy
   ( EntityInfo
   , EvalDirectiveResult (..)
@@ -631,9 +631,10 @@ data FromNote = MkFromNote
   , fnPassed :: ![PassedEvent]
     -- ^ history events that no obligation took
   , fnDue    :: ![(Rational, Text)]
-    -- ^ deadlines in force at or before the clock: not yet lapsed, because a
-    -- lapse needs an instant strictly after its deadline, and the history
-    -- stops at the clock. Each with the obligation, as the residual prints it
+    -- ^ deadlines in force at or before the clock: not yet passed, because a
+    -- deadline passes only at an instant strictly after it, and the history
+    -- stops at the clock. A MUST's has not lapsed; a SHANT's or a MAY's has not
+    -- ended. Each with the obligation, as the residual prints it
   }
 
 -- | A history event that no obligation took: it changed nothing but the
@@ -1226,13 +1227,20 @@ resolveStart rig start0 = resolveHistory rig start0 >>= \ case
 -- number refuses. The explorer's own events are stamped with numbers too, so
 -- the history and the moves after it are on one scale ('traceText' writes
 -- them back as dates). A stamp that is neither a number nor a date is refused.
+--
+-- So is an event written as an expression (an @IF@, a @WHERE@, a rule that
+-- names an event): its instant is not written where the explorer can read it,
+-- so on a dated trace its date would reach a replay that starts at a number,
+-- and nothing could say when it happened or whether an obligation took it
+-- (decided by Claude 2026-12-09, pending Meng's review).
 resolveHistory :: Rig -> Start -> IO (Either Text Start)
 resolveHistory rig start = fmap (\ h -> start {stHistory = h}) . sequence <$> traverse literal start.stHistory
   where
     literal e = case e of
       Event a (MkEvent b p act t atFirst) -> fmap (\ r -> Event a (MkEvent b p act (number r) atFirst)) <$> instant e t
       App a f [t] | getUnique f == TypeCheck.waitUntilUnique -> fmap (\ r -> App a f [number r]) <$> instant e t
-      _ -> pure (Right e)
+      _ -> pure (Left ("the history's event " <> quoted (oneLine (prettyLayout e)) <> " is written as an expression, not as `PARTY p DOES a AT t` or `WAITUNTIL t`,"
+             <> " so the explorer cannot read when it happened or say whether an obligation took it; write it out in the #TRACE to explore from it"))
     instant e = \ case
       Lit _ (NumericLit _ r) -> pure (Right r)
       t -> evalInstantIn rig t >>= \ case
@@ -1240,6 +1248,8 @@ resolveHistory rig start = fmap (\ h -> start {stHistory = h}) . sequence <$> tr
         Nothing -> pure (Left ("the history's event `" <> oneLine (prettyLayout e) <> "` is at `" <> prettyLayout t
           <> "`, which is neither a number nor a date the explorer can read, so it cannot say when it happened"))
     number = Lit emptyAnno . NumericLit emptyAnno
+    -- a name already printed in backticks is not quoted again
+    quoted t = if "`" `Text.isPrefixOf` t && "`" `Text.isSuffixOf` t then t else "`" <> t <> "`"
 
 ----------------------------------------------------------------------------
 -- The instants an act is tried at
@@ -1786,7 +1796,7 @@ exploreWith ex = do
               <> ", and time does not run backwards"))
       Just _
         | Just u <- opts.eoUntil, pos0.posClock > u ->
-            pure (Left ("--until " <> prettyRatio u <> " is before the outset at " <> prettyRatio pos0.posClock
+            pure (Left ("--until " <> prettyRatio u <> " is before " <> (if null ex.exStart.stHistory then "the outset" else "the end of the history") <> " at " <> prettyRatio pos0.posClock
               <> ", so no act could fire and every property would hold of the one state"))
       Just _ -> do
         (key0, notes0) <- stateKey ex pos0
@@ -1876,19 +1886,27 @@ historyPosition ex = do
         Nothing -> pure Nothing
         Just child -> do
           carried <- carryBreach ex.exClosed parent child
-          go (done <> [e]) (MkHistoryStep i e parent.posClock carried.posClock taken : steps) carried es
+          go (done <> [e]) (MkHistoryStep i e parent.posClock carried.posClock taken (endedAt parent) : steps) carried es
+    -- a contract that has ended before the event takes nothing more, whatever
+    -- the steps say: the evaluator can still log a match by the alternative an
+    -- ROR has already decided against (a breach with a part still waiting
+    -- has not ended: 'carryBreach')
+    endedAt pos = case pos.posResidual of
+      Just ValFulfilled -> Just "the contract was already fulfilled"
+      Just (ValBreached _) | null pos.posPending -> Just "the contract was already in breach, with nothing still owed"
+      _ -> Nothing
 
 -- | One event of a history, replayed: its place, the event, the clock before
 -- and after, and the steps it caused.
-data HistoryStep = MkHistoryStep !Int !(Expr Resolved) !Rational !Rational ![DeonticStep]
+data HistoryStep = MkHistoryStep !Int !(Expr Resolved) !Rational !Rational ![DeonticStep] !(Maybe Text)
 
 -- | The clock the history's last event left, before a @--now@: what @--now@
 -- may not be earlier than.
 historyClock :: [HistoryStep] -> Maybe Rational
 historyClock steps = case reverse steps of
   [] -> Nothing
-  MkHistoryStep _ (App _ f [_]) before _ _ : _ | getUnique f == TypeCheck.waitUntilUnique -> Just before
-  MkHistoryStep _ _ _ after _ : _ -> Just after
+  MkHistoryStep _ (App _ f [_]) before _ _ _ : _ | getUnique f == TypeCheck.waitUntilUnique -> Just before
+  MkHistoryStep _ _ _ after _ _ : _ -> Just after
 
 -- | What the coverage line says about a history: the clock it left, its
 -- events that no obligation took, and the deadlines due at that clock.
@@ -1903,8 +1921,9 @@ fromNote ex pos0 steps = do
               , let live = renderLive pos0.posContext raw ]
     }
   where
-    passed (MkHistoryStep i e _ _ taken) = case e of
+    passed (MkHistoryStep i e _ _ taken ended) = case e of
       Event {}
+        | Just why <- ended -> Just (MkPassedEvent i (oneLine (prettyLayout e)) why)
         | any matched taken -> Nothing
         | otherwise -> Just (MkPassedEvent i (oneLine (prettyLayout e)) (whyPassed taken))
       _ -> Nothing
@@ -2492,7 +2511,7 @@ coverageLine cv = "Coverage: " <> Text.intercalate "; " (filter (not . Text.null
       [ "as at " <> prettyRatio n.fnClock <> ", after the history"
       , case n.fnDue of
           [] -> ""
-          ds -> "due at or before " <> prettyRatio n.fnClock <> " and not yet lapsed, because a lapse needs a later instant (--now past the deadline): "
+          ds -> "deadlines at or before " <> prettyRatio n.fnClock <> " not yet passed, because a deadline passes only at a later instant (--now past it): "
             <> Text.intercalate ", " [ t <> " (deadline " <> prettyRatio d <> ")" | (d, t) <- ds ]
       , case n.fnPassed of
           [] -> "no history event passed over"
@@ -2528,7 +2547,7 @@ graphJson g = Aeson.object
       , "now" .= fmap (fromRational :: Rational -> Double) o.toNow
       , "asAt" .= (fromRational note.fnClock :: Double)
       , "passedOver" .= [ Aeson.object ["event" .= p.peIndex, "text" .= p.peEvent, "why" .= p.peWhy] | p <- note.fnPassed ]
-      , "dueNotLapsed" .= [ Aeson.object ["deadline" .= (fromRational d :: Double), "obligation" .= t] | (d, t) <- note.fnDue ]
+      , "deadlinesNotPassed" .= [ Aeson.object ["deadline" .= (fromRational d :: Double), "obligation" .= t] | (d, t) <- note.fnDue ]
       ]
     stateJson s = Aeson.object
       [ "id" .= s.snId

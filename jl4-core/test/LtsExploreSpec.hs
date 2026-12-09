@@ -182,6 +182,37 @@ lateActSrc = Text.unlines
   , "  PARTY Buyer DOES payment AT 5"
   ]
 
+-- | The delivery at 2 fulfils the right side of the ROR; the payment at 3
+-- changes nothing, though the left side logs a match.
+endedSrc :: Text.Text
+endedSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Seller, Buyer"
+  , "DECLARE Action IS ONE OF pay, deliver"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "c MEANS (PARTY Buyer MUST pay WITHIN 5 HENCE (PARTY Seller MUST deliver WITHIN 3) LEST BREACH BY Buyer)"
+  , "   ROR  (PARTY Seller MUST deliver WITHIN 4 HENCE FULFILLED LEST BREACH BY Seller)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Seller DOES deliver AT 2"
+  , "  PARTY Buyer DOES pay AT 3"
+  ]
+
+-- | A history whose event is a rule that names it.
+expressionSrc :: Text.Text
+expressionSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF Seller, Buyer"
+  , "DECLARE Action IS ONE OF delivery, payment"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "sale MEANS PARTY Seller MUST delivery WITHIN 3 HENCE (PARTY Buyer MUST payment WITHIN 7) LEST BREACH BY Seller"
+  , ""
+  , "`the delivery` MEANS PARTY Seller DOES delivery AT 2"
+  , ""
+  , "#TRACE sale AT 0 WITH"
+  , "  `the delivery`"
+  ]
+
 -- | The deadline is 3 after the start, whatever the start is.
 startedSrc :: Text.Text -> Text.Text
 startedSrc at = Text.unlines
@@ -1896,6 +1927,13 @@ spec = describe "l4 explore" do
     it "--events past a trace's events is refused, naming the trace" do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) saleHistoriesSrc)
       either id (const "accepted") (startsFromTraces (Just 2) Nothing r.tcdModule) `shouldBe` "--events 2: the #TRACE on line 12 has 1 event"
+    it "an act after the contract has ended is named, though an ROR's alternative decided against still logs a match" do
+      [g] <- histories endedSrc Nothing Nothing json
+      fmap (map (\ p -> (p.peIndex, p.peWhy)) . (.fnPassed)) g.gCoverage.cvFrom `shouldBe` Just [(2, "the contract was already fulfilled")]
+    it "a history event written as an expression is refused, naming it" do
+      rs <- historiesEither expressionSrc Nothing Nothing json
+      map (either (Text.takeWhile (/= ',')) (const "explored")) rs `shouldBe`
+        ["the history's event `the delivery` is written as an expression"]
     it "a counterexample's #TRACE is the history, a comment, and then the path" do
       [g] <- histories carrySrc Nothing Nothing json
       let path = [ e | st <- g.gStates, not (null st.snPath), e <- take 1 st.snPath ]

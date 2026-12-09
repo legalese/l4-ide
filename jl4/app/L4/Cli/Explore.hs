@@ -177,10 +177,10 @@ exploreOptionsParser targets = ExploreCliOptions
         <> metavar "N"
         <> help "With --from-trace: replay only the first N events of each #TRACE (0 is the outset)"
         ))
-  <*> optional (option rationalReader
+  <*> optional (option signedRationalReader
         ( long "now"
         <> metavar "T"
-        <> help "With --from-trace: let time pass to T after the events, as (WAITUNTIL T) would. A deadline lapses only at an instant after it, so T equal to a deadline does not reveal its lapse"
+        <> help "With --from-trace: let time pass to T after the events, as (WAITUNTIL T) would; on a dated trace, T is a day number. A deadline passes only at an instant after it, so T equal to a deadline does not reveal its lapse"
         ))
   <*> optional (option rationalReader
         ( long "until"
@@ -302,6 +302,20 @@ rationalReader = eitherReader \ s -> case break (== '.') s of
     Right (fromInteger (read whole) + fromInteger (read frac) / (10 ^ length frac))
   _ -> Left ("not a number: " <> s)
   where
+    ok t = not (null t) && all isDigit t
+
+-- | 'rationalReader', and below 0 with a minus sign: an instant on a clock
+-- that can start before 0 (@AT -5@).
+signedRationalReader :: ReadM Rational
+signedRationalReader = eitherReader \ case
+  '-' : s -> negate <$> readRational s
+  s -> readRational s
+  where
+    readRational s = case break (== '.') s of
+      (whole, "") | ok whole -> Right (fromInteger (read whole))
+      (whole, '.' : frac) | ok whole, ok frac ->
+        Right (fromInteger (read whole) + fromInteger (read frac) / (10 ^ length frac))
+      _ -> Left ("not a number: " <> s)
     ok t = not (null t) && all isDigit t
 
 ----------------------------------------------------------------------------

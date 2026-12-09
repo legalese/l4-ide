@@ -93,7 +93,7 @@ fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
   <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4"] ]
-  <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4"] ]
+  <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
@@ -1353,11 +1353,11 @@ spec bin = describe "l4 explore" $ do
       Output c9 s9 _ <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "1", "--now", "9"]
       c9 `shouldBe` ExitSuccess
       take 1 [ l | l <- lines s9, "Coverage: " `isPrefixOf` l ] `shouldSatisfy`
-        all ("as at 9, after the history; due at or before 9 and not yet lapsed, because a lapse needs a later instant (--now past the deadline): Buyer MUST payment (EXACTLY 100) (deadline 9)" `isInfixOf`)
+        all ("as at 9, after the history; deadlines at or before 9 not yet passed, because a deadline passes only at a later instant (--now past it): Buyer MUST payment (EXACTLY 100) (deadline 9)" `isInfixOf`)
       Output c10 s10 _ <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "1", "--now", "10"]
       c10 `shouldBe` ExitSuccess
       take 1 [ l | l <- lines s10, "Coverage: " `isPrefixOf` l ] `shouldSatisfy`
-        all (\ l -> "Coverage: 3 states, 4 transitions" `isPrefixOf` l && not ("not yet lapsed" `isInfixOf` l))
+        all (\ l -> "Coverage: 3 states, 4 transitions" `isPrefixOf` l && not ("not yet passed" `isInfixOf` l))
 
     it "a history behind a breach keeps the part still waiting: the seller's lapse is explored after it" $ do
       Output code sout _ <- runL4 bin ["explore", fromTrace </> "carry.l4", "--from-trace"]
@@ -1405,6 +1405,26 @@ spec bin = describe "l4 explore" $ do
           , "  COMMIT `dinners bought` IS `dinner for two`   "
           , "  COMMIT `open at acceptance` IS FALSE   "
           ]
+
+    it "refuses a history event written as an expression, naming it, though l4 run replays it" $ do
+      Output code _ serr <- runL4 bin ["explore", fromTrace </> "expression.l4", "--from-trace"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("the history's event `the delivery` is written as an expression" `isInfixOf`)
+      serr `shouldSatisfy` ("the history's event `IF TRUE THEN (PARTY Seller DOES delivery AT 2)" `isInfixOf`)
+      Output rcode _ _ <- runL4 bin ["run", fromTrace </> "expression.l4"]
+      rcode `shouldBe` ExitSuccess
+
+    it "names an act after the contract has ended, though the alternative an ROR decided against still logs a match" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "ended.l4", "--from-trace"]
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 2, `PARTY Buyer DOES pay AT 3` (the contract was already fulfilled)" `isInfixOf`)
+
+    it "an --until before the end of the history says so, and --now takes an instant below 0" $ do
+      Output c1 _ e1 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "1", "--until", "1"]
+      (c1, e1) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "--until 1 is before the end of the history at 2" `isInfixOf` e)
+      Output c2 sout2 _ <- runL4 bin ["explore", startFixtures </> "negstart.l4", "--from-trace", "--now", "-3"]
+      c2 `shouldBe` ExitSuccess
+      lastLine sout2 `shouldSatisfy` ("as at -3, after the history" `isInfixOf`)
 
     it "without the flag, a file of two traces of one contract is still explored once, from its outset" $ do
       Output code sout _ <- runL4 bin ["explore", fromTrace </> "sale.l4"]
