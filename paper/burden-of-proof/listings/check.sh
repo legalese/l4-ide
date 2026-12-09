@@ -25,7 +25,7 @@ cd "$(dirname "$0")" || exit 1
 mkdir -p expected
 status=0
 # Keep the Result blocks and the Ledger blocks; scrub the wall-clock stamp of each RECORD entry.
-results() { sed 's/at=[0-9TZ:-]*/at=<time>/' | awk '/^Result:/{f=1;next} /^Ledger \(/{f=1;print;next} f&&/^$/{f=0;print "--"} f{print}'; }
+results() { sed 's/at=[0-9TZ:-]*/at=<time>/' | awk '/^Result:/{f=1;next} /^Ledger/{f=1;print;next} f&&/^$/{f=0;print "--"} f{print}'; }
 for f in *.l4; do
   out=$("$L4" run "$f" 2>&1); code=$?
   ok=$(printf '%s\n' "$out" | grep -c 'Code:     eval/assertion-passed')

@@ -110,7 +110,7 @@ A proposition's evidential state has a truth dimension and a burden dimension.
 Once the burdens carry a monoid, the pair is a \code{Writer} monad stacked over negation as failure, and the ledger it emits is a responsibility map.
 The construct exists as a Haskell library with tests and, separately, written in L4 itself, where it reproduces the reference judgement.
 The presumption is the identity of the Boolean monoid by which a rule body's conjunction and disjunction fold truth values, and a proof action is a deontic act whose consequence is an entry in an append-only record.
-We say for each part whether it is implemented or designed only: the answer-set correspondence has no emitter, and the bitemporal projection of the record is the work still to do.
+We say for each part whether it is implemented or designed only: the answer-set correspondence has no emitter, and the evaluator's record already reads on two time axes but the burden library does not yet read it.
 This is a companion to the hub paper on L4, which gives the language and the collection's map.
 \end{abstract}
 
@@ -130,7 +130,7 @@ This note treats that position at length.
 In the repository, package \code{jl4-proleg} holds a parser and a printer for canonical PROLEG, which this note uses only for its fixtures; a burden-of-proof library in Haskell, with tests (\code{L4.Proleg.Burden}); and the same library written in L4 (\code{jl4-proleg/l4/burden.l4}), which reproduces the reference judgement.
 There is no translator from PROLEG to L4, so the L4 below was written by hand.
 The answer-set correspondence of Section~\ref{sec:asp} is a design, and no answer-set emitter is built.
-The bitemporal projection of Section~\ref{sec:proofaction} is the work still to do.
+The record itself reads on two time axes today; what is still to do is to make the burden library read the record under them (Section~\ref{sec:proofaction}).
 The algebra of Sections~\ref{sec:burden} to~\ref{sec:presumption} is stated and not verified: the L4 file defines the combinators but no unit and no bind, the monad laws are neither proved nor tested, and the Haskell tests check the lease judgement, its ledger and that \code{flipBurden} is an involution.
 What follows is therefore a design-and-theory note with a worked case, not a report on a finished system.
 
@@ -293,16 +293,20 @@ The second reason is audit: the application in which a decision can be replayed 
 
 Both point to an \emph{event-sourced}, \emph{bitemporal} factbase.
 Nothing is mutated: a proof action appends an event stamped with both \emph{valid time} (when the fact holds in the world) and \emph{transaction time} (when we recorded believing it) \cite{snodgrass2000temporal}, and a correction is a later, superseding event rather than an overwrite.
-The facts a decision reads are then a pure projection, \code{established(F) AS OF (validTime, knownAt)}, non-monotone in either axis yet computed without mutation---and the evaluator already carries a valid-time axis, while each \code{RECORD} entry is stamped with the wall-clock time of the write (the subsection ``Time over rules'' of \hubsec{The Regulative Layer}).
-The burden ledger of Figure~\ref{fig:provable} is already append-only; all that changes is that \code{resolve} graduates from a fold into a temporal, supersession-aware projection.
+The facts a decision reads are then a pure projection, \code{established(F) AS OF (validTime, knownAt)}, non-monotone in either axis yet computed without mutation.
+The evaluator's record already has this shape.
+Each \code{RECORD} entry is stamped with the evaluator's clock at the write, which \code{EVAL AS OF SYSTEM TIME} does not move, and with a valid-from date, which is the valid time in scope when it was written and otherwise the day of the write.
+\code{RECALL} reads through the ambient axes: under \code{EVAL AS OF SYSTEM TIME} it hides the entries written later, and under \code{EVAL UNDER VALID TIME} the entry it gives is the one with the latest valid-from not after that day.
+The file \code{listings/recall-bitemporal.l4} writes one cell twice and reads it under different valid times and system times, and \code{listings/check.sh} runs it (the hub paper's subsection ``The record'' states the same).
+The burden ledger of Figure~\ref{fig:provable} is already append-only, but it is a value the library builds and not a read of the record; what changes is that \code{resolve} would graduate from a fold over a ledger it is handed into a read of the record under these two axes.
 
 This is \emph{event sourcing}, and for this paper's audience it has a familiar logical name: the \emph{event calculus} \cite{kowalski1986events}, whose \code{HoldsAt(f,t)} would be \code{established(f) AS OF t}, and which the hub paper gives as the logical reading of the regulative layer, a reading designed and not built (\hubsec{Intellectual Ancestry}).
 The same object wears several hats---event sourcing for the engineer, the event calculus for the logician, a \emph{trace} for the process reading of \hubsec{The Regulative Layer}, and, for the lawyer, \emph{the record}: append-only, corrections filed rather than expunged, interrogable as of any date.
 The capability is not mutation but its dual---letting a constitutive \code{DECIDE} \emph{query the regulative trace}---and that dual is now realised.
 L4 provides \code{RECORD} (append to a party's own ledger), \code{COMMIT}/\code{ATTEST} (append to the shared \emph{official} record), and \code{RECALL} (the projecting read, including \code{<party>'s} cross-party and \code{OFFICIAL's} official-record forms).
 A proof action's \code{HENCE} appends with \code{RECORD}, and a later \code{DECIDE} reads the fact back with \code{RECALL}, so the record-then-read loop is the deontic sequencing \mbox{\code{p HENCE RECORD HENCE q}} threaded through the regulative chain; the writes append and never overwrite by construction, the no-\code{UPDATE} discipline argued above made concrete.
-What remains is the \emph{second} temporal axis: \code{resolve} graduating from this last-write-wins fold into the bitemporal, supersession-aware projection \code{established(F) AS OF (validTime, knownAt)}, where a correction is a superseding event rather than the latest write, and a typed \code{EnvironmentState} schema linking each read's type to the fact it recorded.
-Those two refinements---not the query capability itself---are the work in progress.
+The query capability, with its two time axes, is not what remains.
+Two refinements are: \code{resolve} as \code{established(F) AS OF (validTime, knownAt)}, a read of burden-bearing facts from the record in which a correction is a superseding entry, which is a design; and a typed \code{EnvironmentState} schema linking each read's type to the fact it recorded, which the specification of the record defers (\nolinkurl{specs/done/STATE-AS-LEDGER-SPEC.md}).
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{burden-of-proof}

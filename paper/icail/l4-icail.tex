@@ -840,16 +840,19 @@ A purely trace-based contract cannot say ``if the notice was given''.
 The regulative layer therefore has an append-only record.
 \code{RECORD} appends a value to a named cell of the acting party's own ledger; \code{COMMIT} appends to a shared official record; \code{RECALL} reads the latest entry, or every entry, of a cell.
 Nothing is overwritten: a correction is a later entry.
+Each entry carries the time of its write and a valid-from date, which is the valid time in scope when it was written and otherwise the day of the write.
+\code{RECALL} reads through the temporal context (Section~\ref{sec:timeoverrules}): under \code{EVAL AS OF SYSTEM TIME} it hides the entries written later, and under \code{EVAL UNDER VALID TIME} the latest entry is the one in force on that day, so a fact recorded as true from one date and as false from a later one reads differently on either side of the later date.
 A write is a step in a chain (\code{RECORD \ldots{} HENCE \ldots}), so a later obligation, or a constitutive rule, can depend on what an earlier step established; Figure~\ref{fig:explore} uses two cells to state properties of the sale.
 This is event sourcing, and it is how the constitutive layer is allowed to ask a question of the regulative trace without destructive update.
 The record lives for one evaluation.
 Keeping it across requests is the job of the decision service, which can hold an instance of a contract, accept events for it and report its position (Section~\ref{sec:impl}).
 
-\subsection{Time over rules}
+\subsection{Time over rules}\label{sec:timeoverrules}
 The clock inside a contract is one kind of time.
 The other is the time over which the rules themselves change.
 The evaluator carries a temporal context with separate axes, of which three are in use: the system time (what \code{TODAY} means), the valid time of the facts, which an evaluation can be pinned to and which, when no rule date is given, is taken as the date the rules are in force, and the date as at which the rules are taken to be in force.
 A rule can read the last, so one file can hold a rate that changed on a given date, and a caller can evaluate under the rules effective at another date.
+The record of Section~\ref{sec:ledger} is read through the first two of these axes.
 Annotating whole provisions with commencement and repeal dates and selecting among versions automatically is designed (\nolinkurl{specs/todo/TEMPORAL-RULE-VERSION-DESIGN.md}) and not built.
 
 \subsection{Powers}\label{sec:powers}
@@ -933,7 +936,7 @@ Exceptions & \code{UNLESS} as \code{AND NOT}; first-match clauses & \code{SUBJEC
 Defaults & \code{TYPICALLY} on inputs and record fields, with reliance reported & Presumption and assertion as modes of evaluation & Calls that give inputs by position; DMN on an engine that reads a missing input as null (silent) \\
 Deontic and temporal & \code{MUST}, \code{MAY}, \code{SHANT}, deadlines, reparations, \code{RAND}, \code{ROR}, residuals & \code{ROR} stepped on every event; an obligee; rules triggered by external events & \code{l4 prove}; publication as a stateless service function; the compiled WebAssembly backend; a name in an act pattern that is also defined elsewhere, which is then read as that value (silent) \\
 Quantified obligations & \code{EVERY \ldots{} IN} a finite list; all-have and each joins & Counting and measuring joins & The compiled WebAssembly backend \\
-Record & \code{RECORD}, \code{COMMIT}, \code{RECALL}; append-only, per party and official & Supersession on two time axes; a typed schema of cells & Operands of one \code{RAND} that read each other's writes (refused when a run reaches them) \\
+Record & \code{RECORD}, \code{COMMIT}, \code{RECALL}; append-only, per party and official, read on two time axes & A typed schema of cells & Operands of one \code{RAND} that read each other's writes (refused when a run reaches them) \\
 Time over rules & System time, valid time, rule-effective date & Versioned provisions selected automatically & --- \\
 Powers & None & Higher-order deontics (companion paper) & --- \\
 Relational reading & Horn clauses in one forward mode for decision rules; s(CASP) through Blawx & Prolog, ASP, Logical English, PROLEG; the event calculus for contracts & The regulative layer \\

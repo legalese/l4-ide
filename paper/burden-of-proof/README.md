@@ -24,7 +24,8 @@ What changed in the move, and nothing else:
 
 - Implemented: the burden monad in Haskell, `jl4-proleg/src/L4/Proleg/Burden.hs`, with the test suite `jl4-proleg-burden` (not run for this note); the same construct in L4, `jl4-proleg/l4/burden.l4`, whose four `#ASSERT`s pass.
 - Implemented: proof actions as `PARTY ... MAY ... HENCE RECORD ...`, with `RECALL` reading the fact back (`listings/proof-action.l4`; the third `#TRACE` of its scaffold is fulfilled only if the fact is read back).
-- Designed, not built: the answer-set image (Section 6; no emitter), and the bitemporal projection `established(F) AS OF (validTime, knownAt)` (Section 7).
+- Implemented: the record reads on two time axes, so `RECALL` under `EVAL UNDER VALID TIME` and `EVAL AS OF SYSTEM TIME` selects entries (`listings/recall-bitemporal.l4`, run by `check.sh`).
+- Designed, not built: the answer-set image (Section 6; no emitter), and `resolve` as `established(F) AS OF (validTime, knownAt)`, a read of burden-bearing facts from the record (Section 7); `resolve` does not read the record today, and the typed `EnvironmentState` schema is deferred.
 - There is no translator from PROLEG to L4.
 
 ## Open challenge to the monad claims
@@ -37,7 +38,7 @@ The finding was not acted on, so read Sections 3 to 5 as a statement of the desi
 
 ```sh
 make en                  # pdflatex x3, bibtex, qpdf --linearize
-listings/check.sh        # proof-action.l4 and jl4-proleg/l4/burden.l4, through `l4 run`
+listings/check.sh        # proof-action.l4, recall-bitemporal.l4 and jl4-proleg/l4/burden.l4, through `l4 run`
 ```
 
 Put an `l4` at least as new as the tree first on `PATH`.

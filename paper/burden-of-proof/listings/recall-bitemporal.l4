@@ -1,0 +1,20 @@
+IMPORT daydate
+
+-- RECALL reads a cell through the ambient valid time and system time.
+-- One cell is written twice, with valid-from dates 1 January and 1 June 2025,
+-- and then read eight ways.  Each write is wrapped in JUST so that the list
+-- holds MAYBE BOOLEANs throughout.
+-- Expected, in order: the two writes; then FALSE (the entry in force on
+-- 1 March, although the other was written later), TRUE (1 July), NOTHING
+-- (before the first entry), TRUE (no valid time in scope: the last write
+-- wins), NOTHING (system time before the writes, which hides them), TRUE
+-- (system time after them).
+#EVAL LIST
+    JUST ( `EVAL UNDER VALID TIME` (Date 1 1 2025) (RECORD `abuse of confidence is established` IS FALSE) ),
+    JUST ( `EVAL UNDER VALID TIME` (Date 1 6 2025) (RECORD `abuse of confidence is established` IS TRUE) ),
+    ( `EVAL UNDER VALID TIME` (Date 1 3 2025) (RECALL `abuse of confidence is established`) ),
+    ( `EVAL UNDER VALID TIME` (Date 1 7 2025) (RECALL `abuse of confidence is established`) ),
+    ( `EVAL UNDER VALID TIME` (Date 1 12 2024) (RECALL `abuse of confidence is established`) ),
+    ( RECALL `abuse of confidence is established` ),
+    ( `EVAL AS OF SYSTEM TIME` (Date 1 1 2020) (RECALL `abuse of confidence is established`) ),
+    ( `EVAL AS OF SYSTEM TIME` (Date 1 1 2099) (RECALL `abuse of confidence is established`) )
