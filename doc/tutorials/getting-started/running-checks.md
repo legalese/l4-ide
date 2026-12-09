@@ -10,15 +10,15 @@
 
 You can run them three ways:
 
-| Where                                    | `verify` | `coverage` | `prove`                 |
-| ---------------------------------------- | -------- | ---------- | ----------------------- |
-| [Legalese AI](#ask-legalese-ai)          | yes      | yes        | yes                     |
-| [The editor](#in-the-editor)             |          |            | one `#ASSERT` at a time |
-| [The command line](#on-the-command-line) | yes      | yes        | yes                     |
+| Where                             | `verify` | `coverage` | `prove`                 |
+| --------------------------------- | -------- | ---------- | ----------------------- |
+| [Legalese AI](#legalese-ai)       | yes      | yes        | yes                     |
+| [The editor](#editor)             |          |            | one `#ASSERT` at a time |
+| [The command line](#command-line) | yes      | yes        | yes                     |
 
 [Find gaps and contradictions](checking-rules.md) shows what each check reports and how to read it.
 
-## Ask Legalese AI
+## Legalese AI
 
 In VS Code, open the **L4** sidebar and switch to the **Legalese AI** tab, or type `@legalese` in VS Code's chat. Then ask in your own words:
 
@@ -32,7 +32,7 @@ Legalese AI runs the check on the file as it is in your editor, unsaved changes 
 - **It runs only when asked**, by you or by Legalese AI as part of a task. Nothing runs when you edit.
 - **A check that takes more than two minutes is stopped.** Ask for a smaller one, such as one rule, or less time for the solver.
 
-## In the editor
+## Editor
 
 The editor proves one `#ASSERT` at a time: one that reads an `ASSUME`, which the evaluator cannot decide because it needs a value.
 
@@ -46,7 +46,7 @@ The editor proves one `#ASSERT` at a time: one that reads an `ASSUME`, which the
 
 **Track** it to keep the verdict in view: click **Track result** above the `#ASSERT`, and open the **Inspector** tab in the **L4** sidebar. The verdict appears under the assertion's result, and is updated a moment after you stop typing, while the Inspector is on screen.
 
-## On the command line
+## Command line
 
 Each check takes a file:
 
@@ -58,7 +58,7 @@ l4 prove rules.l4
 
 Each prints a report and ends with an exit status a script can test, so you can run the checks on every change. [In scripts and CI](checking-rules.md#in-scripts-and-ci) lists the statuses.
 
-## What you need
+## Requirements
 
 - `coverage` and `prove`, in the editor too, use the z3 solver: [Find gaps and contradictions](checking-rules.md) says how to get it.
 - Legalese AI needs you to sign in with Legalese Cloud: see [Draft rules with Legalese AI](../llm-integration/composing-l4-with-ai.md).
