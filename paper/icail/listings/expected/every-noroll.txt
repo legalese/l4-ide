@@ -1,0 +1,2 @@
+  EVERY has nothing to draw its cast from. Running a quantified obligation needs a list of the parties it ranges over, because a party type is normally open: `Tenant HAS name IS A STRING` has infinitely many values. Name the list with IN, as `EVERY Tenant t IN tenants MUST ...`, with `tenants` a LIST of the party type. (The older `EVERY Tenant t WHO elem t tenants` spelling is DEPRECATED and still runs, but IN says the roll outright and is checked earlier.) (EVERY-EACH-QUANTIFIER-SPEC sections 11.0.2 and 2.2.7.5 point 5; doc/reference/regulative/EVERY.md.)
+--

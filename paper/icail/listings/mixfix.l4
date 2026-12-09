@@ -1,0 +1,16 @@
+GIVEN `the worker` IS A Person
+      `the firm`   IS A STRING
+GIVETH A BOOLEAN
+`the worker` `works for` `the firm` MEANS
+    `the worker`'s employer EQUALS `the firm`
+
+DECIDE `Alice is entitled to leave` IF
+    `Alice` `works for` "Acme"
+
+-- SCAFFOLD (not printed in the paper)
+DECLARE Person HAS
+    name     IS A STRING
+    employer IS A STRING
+`Alice` MEANS Person WITH name IS "Alice", employer IS "Acme"
+#ASSERT `Alice is entitled to leave`
+#ASSERT NOT (`Alice` `works for` "Zenith")

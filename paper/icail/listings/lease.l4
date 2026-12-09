@@ -1,0 +1,42 @@
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Act IS ONE OF
+    pay HAS amount IS A NUMBER
+    sublet
+    `give notice`
+
+`the lease` MEANS
+    ( PARTY  Tenant
+      MUST   pay amount PROVIDED amount AT LEAST 1000
+      WITHIN 30
+      LEST   PARTY  Tenant
+             MUST   pay amount PROVIDED amount AT LEAST 1100
+             WITHIN 14 )
+    RAND
+    ( PARTY  Tenant
+      SHANT  sublet
+      WITHIN 365
+      LEST   PARTY  Landlord
+             MAY    `give notice`
+             WITHIN 30
+             HENCE  BREACH BY Tenant BECAUSE "ended for subletting" )
+
+#TRACE `the lease` AT 0 WITH
+    PARTY Tenant DOES pay 1000 AT 20
+    WAITUNTIL 366
+
+#TRACE `the lease` AT 0 WITH
+    PARTY Tenant DOES pay 1100 AT 40
+    WAITUNTIL 366
+
+#TRACE `the lease` AT 0 WITH
+    PARTY Tenant DOES pay 1000 AT 20
+    PARTY Tenant DOES sublet AT 100
+    WAITUNTIL 131
+
+#TRACE `the lease` AT 0 WITH
+    PARTY Tenant DOES pay 1000 AT 20
+    PARTY Tenant DOES sublet AT 100
+    PARTY Landlord DOES `give notice` AT 110
+
+#TRACE `the lease` AT 0 WITH
+    PARTY Tenant DOES pay 1000 AT 20

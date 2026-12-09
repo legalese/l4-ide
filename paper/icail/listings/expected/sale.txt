@@ -1,0 +1,9 @@
+  FULFILLED
+--
+  PARTY Buyer MUST payment 100 WITHIN 7 HENCE FULFILLED LEST (BREACH BY Buyer BECAUSE "payment late")
+--
+  DEONTIC BREACHED:
+    BREACH
+    BY Buyer
+    BECAUSE "payment late"
+--

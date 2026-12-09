@@ -1,0 +1,6 @@
+  LIST JUST OF FALSE, JUST OF TRUE, JUST OF FALSE, JUST OF TRUE, NOTHING, JUST OF TRUE, NOTHING, JUST OF TRUE
+--
+Ledger:
+  RECORD `abuse of confidence is established` IS FALSE   [source=RECORD, at=<time>, vt=2025-01-01]
+  RECORD `abuse of confidence is established` IS TRUE   [source=RECORD, at=<time>, vt=2025-06-01]
+--

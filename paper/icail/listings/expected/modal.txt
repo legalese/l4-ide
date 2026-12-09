@@ -1,0 +1,68 @@
+  FULFILLED
+--
+  FULFILLED
+--
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      a
+    at
+      3
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST NOT a
+    before their deadline, which was at
+      3
+--
+  FULFILLED
+--
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST a
+    before their deadline, which was at
+      5
+--
+  FULFILLED
+--
+  FULFILLED
+--
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      DO a
+    before their deadline, which was at
+      5
+--
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      a
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST a
+    before their deadline, which was at
+      5
+--
+  PARTY P MUST a WITHIN 2 HENCE FULFILLED
+--

@@ -1,0 +1,12 @@
+  FULFILLED
+--
+Ledger (Plaintiff):
+  RECORD `abuse of confidence is established` IS TRUE   [party=Plaintiff, source=RECORD, at=<time>]
+--
+  FULFILLED
+--
+  FULFILLED
+--
+Ledger (Plaintiff):
+  RECORD `abuse of confidence is established` IS TRUE   [party=Plaintiff, source=RECORD, at=<time>]
+--

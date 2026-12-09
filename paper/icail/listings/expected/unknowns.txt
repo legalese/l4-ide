@@ -1,0 +1,47 @@
+  assertion satisfied
+--
+  assertion satisfied
+--
+  assertion satisfied
+--
+  assertion satisfied
+--
+  assertion satisfied
+--
+  assertion satisfied
+--
+  assertion satisfied
+--
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+--
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+--
+  I could not continue evaluating, because I needed to know the values of
+    x
+    y
+  but they are assumed terms.
+--
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+--
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+--
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+--
+  I could not continue evaluating, because I needed to know the value of
+    n
+  but it is an assumed term.
+--
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+--
