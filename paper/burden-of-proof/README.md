@@ -28,11 +28,16 @@ What changed in the move, and nothing else:
 - Designed, not built: the answer-set image (Section 6; no emitter), and `resolve` as `established(F) AS OF (validTime, knownAt)`, a read of burden-bearing facts from the record (Section 7), and a transaction stamp per entry within a run, which `knownAt` needs; `resolve` does not read the record today, and the typed `EnvironmentState` schema is deferred.
 - There is no translator from PROLEG to L4.
 
-## Open challenge to the monad claims
+## The challenge to the monad claims, and what was done
 
-A reviewer pass over the hub (recorded in `../icail/CLAIMS.md`, "Pass 2") challenged the claims of the moved Sections 3 to 5, and they were left as the June text had them.
-The claims are that `MaybeT (Writer [Obligation])` accumulates, that the L4 record has monad operations, and that the unit law is exhibited.
-The finding was not acted on, so read Sections 3 to 5 as a statement of the design and not as a verified theorem.
+A reviewer pass over the hub (recorded in `../icail/CLAIMS.md`, "Pass 2") challenged three claims of the moved Sections 3 to 5: that `MaybeT (Writer [Obligation])` accumulates, that the L4 record has monad operations, and that the unit law is exhibited.
+Fix F2 (2026-12-09) acted on the second and third.
+`burden.l4` defines no unit and no bind, so the paper no longer calls its combinators "monad operations" and no longer invokes a unit law; it attributes the presumption to the identity of the fold by which `conj` and `disj` combine truth values, and fix F14 corrected the claim that the two monoids share an operation.
+Section 1 now says that the algebra of Sections 3 to 5 is stated and not verified.
+It was not proved or tested: the Haskell tests cover the lease judgement, its ledger and `flipBurden` as an involution, and no monad law.
+The first claim stands only as far as `conj` and `disj` go: they use `traverse`, so their ledger accumulates.
+Whether the whole stack is a lawful monad has not been checked.
+Read Sections 3 to 5 as a statement of the design and not as a verified theorem.
 
 ## Build and check
 
