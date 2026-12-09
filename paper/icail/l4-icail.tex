@@ -187,7 +187,7 @@ CNL syntactic affordances & \code{cnl-\allowbreak affordances} & The surface syn
 The determinacy frontier & \code{cls-\allowbreak determinacy-\allowbreak frontier} & Where in a body of judgments rule-deduction stops and judgement begins (Section~\ref{sec:limits}) & Design note; no data yet \\
 Replicating a Prolog benchmark & \code{kant-\allowbreak replication} & LLMs translating an insurance policy into Prolog and into L4, scored by re-executing each artefact (Section~\ref{sec:ingestion}) & Harness, data and report; two arms run, $n=10$ per cell \\
 The burden of proof & \code{burden-\allowbreak of-\allowbreak proof} & Who loses if a fact is not established: a monad over negation as failure, the presumption as a monoid's identity, and proof as a deontic act (Appendix~\ref{app:proleg}, Section~\ref{sec:defaults}) & Design-and-theory note with a worked case \\
-Closing the loop & \code{closing-\allowbreak the-\allowbreak loop} & Two encodings of the German Civil Code's deadline rules, run over the same inputs and compared (Section~\ref{sec:apps}) & Report with a reproducible model \\
+Closing the loop & \code{closing-\allowbreak the-\allowbreak loop} & An encoding of the German Civil Code's deadline rules beside an encoding of a published prose description of them, run over the same inputs (Section~\ref{sec:apps}) & Report with a reproducible model \\
 Seeing Like a Citizen & \code{political-\allowbreak economy} & Legal legibility as civic infrastructure & Design note and two research sidebars \\
 Case studies & \code{case-\allowbreak studies} & Two Jersey instruments encoded in full, with after-action reports (Section~\ref{sec:apps}) & Reports with encodings \\
 \midrule
@@ -1356,7 +1356,7 @@ Readers given only the official text, and no encoding, serve as a control.
 The methods are complementary in principle, and the caveats belong with them: a difference between two encodings may be an error in either one or a real ambiguity, and only reading the text tells which; and where the encoders and the readers are models from the same family, their agreement is weaker evidence than it looks.
 We report no measurement of how much each method adds to the others.
 The repository's public examples are small.
-The comparison \companion{Closing the loop}{closing-the-loop} is one: a worked example of comparing two encodings, on the deadline rules of the German Civil Code (\S\S~186--193).
+A related public example compares a text with a published description of it, and is not an instance of the method above: \companion{Closing the loop}{closing-the-loop} encodes the deadline rules of the German Civil Code (\S\S~186--193) beside an encoding of a published prose description of them \cite{heydari2026}, and runs both over the same inputs.
 Its model and its 71 assertions (which pass on the build described here) are in the public repository, and our encoding of the Code has not been reviewed by a German lawyer.
 Run on the same model, \code{l4 verify} finds nothing, but it analyses 15 decisions, skips 72 because they do not return a boolean, and does not visit 16 more that are nested in \code{WHERE} clauses.
 

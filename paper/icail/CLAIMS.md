@@ -150,7 +150,7 @@ Each line is: file, what it is, command, result.
 
 ## Bibliography
 
-- 45 entries were added in pass 1 and 11 in pass 2 (63 before, 119 after pass 2, 117 after `heydari2026` and `grossman1986ownership` were removed on 2026-12-09), each confirmed against a DOI, publisher, library, anthology or official record, by a checking agent, before it entered `l4-icail.bib`.
+- 45 entries were added in pass 1 and 11 in pass 2 (63 before, 119 after pass 2; `heydari2026` and `grossman1986ownership` were removed on 2026-12-09, and `heydari2026` was restored the same day, so 118), each confirmed against a DOI, publisher, library, anthology or official record, by a checking agent, before it entered `l4-icail.bib`.
 - `andersen2006compositional`: the author list was wrong in the June file (Elsman, Larsen) and is corrected to Andersen, Elsborg, Henglein, Simonsen, Stefansen (Crossref, DOI 10.1007/s10009-006-0010-1).
 - `kowalski2021logicalenglish`: the authors were wrong in the June file (Kowalski and Datoo) and are corrected to Kowalski, Dávila, Sartor, Calejo (Crossref, DOI 10.1007/978-3-031-35254-6_24); the chapter is dated 2023 and the key was kept.
 - `satoh2022proleg` is a slide deck; its year comes from the event page, not the slides.
@@ -158,7 +158,7 @@ Each line is: file, what it is, command, result.
 - `hvitved2011thesis`: the year was corrected from 2011 to 2012; the key was kept. The title page has no year, and the only date in the thesis is "March 2012", at the end of the Acknowledgements (earlier entries here said "preface"). Re-read on 2026-12-09.
 - `schwartz2025`: the article exists (Mishpat, Hevra ve-Tarbut 8, 2025, in Hebrew); its Figure 4 was not read, and the paper attributes the description of it to the encoding's notes.
 - `mahajan2022waicom`: confirmed from the institutional repository record; held out of the bibliography on 2026-12-08 and restored on 2026-12-09 after Meng's ruling that it may be cited (see "Rulings of 2026-12-09"). The full text was not read here.
-- `kant2025` is an arXiv preprint with no venue. `heydari2026` was an arXiv preprint with no venue; it is no longer in the bibliography.
+- `kant2025` is an arXiv preprint with no venue. `heydari2026` is an arXiv preprint with no venue; it is cited again since 2026-12-09, as a neutral reference (see "Third-party criticism", fix F1).
 - `doesburg2016flint`: the paper is the CALCULEMUS paper; the string "FLINT" was not seen in its listing.
 - Details not confirmed and left out of the entries: the article number of `dunfield2021bidirectional`; last pages of `mccarty1977taxman` and `lawsky2017logic` (kept as supplied, unconfirmed); the editors of `nute1994defeasible`.
 
@@ -257,3 +257,9 @@ Outcome for each: CHECKED.
     It attaches a breach only when `LEST` is omitted. Check: `jl4-core/src/L4/EvaluateLazy/ContractFrame.hs:43-46` ("If there's a lest clause, then go on by evaluating the lest clause. If there's no lest clause, we attach all the information we have to a breach and return that instead"). Also run on 2026-12-09 with the installed `l4`: `PARTY Seller MUST delivery WITHIN 3 LEST FULFILLED` on `WAITUNTIL 5` gives `FULFILLED`, and the same rule without `LEST` gives `DEONTIC BREACHED`.
   - The `[breach by p]` in Table "Continuations by modality" is the default for an omitted `LEST`, not what happens when `LEST` is written. A `LEST` that the author writes as `BREACH BY ...` records a breach because the author wrote one.
   - One difference remains and is not blame: on the `LEST` path L4 still resolves the party, to attribute ledger records. Check: `jl4-core/src/L4/EvaluateLazy/ContractFrame.hs:137-141` (the `ResolveParty` frame: "the followup (e.g. a RECORD in a breach reparation) attributed to the real acting party").
+
+## Fixes after the independent review of 2026-12-09
+
+The review is `REVIEW-1.md` in GM's state directory; each fix is its own commit.
+
+- Fix F1, 2026-12-09, from the independent review: the companion `closing-the-loop` is not two encodings of the Code. One arm encodes the Code and the other encodes Heydari and Leowald's four-sentence description. Check: `paper/closing-the-loop/README.md:3-10`; `jl4/examples/ok/closing-the-loop/fristberechnung.l4:579` ("Anhang A — Teil III.A von Heydari & Leowald (2026), rekonstruiert") and `:593`. Outcome: the table cell and the Applications paragraph now say "an encoding of the Code's deadline rules beside an encoding of a published prose description of them", which is neutral. The example no longer claims to be an instance of the paragraph's method (two encodings of the same text, made without sight of each other); it is introduced as a related example. `heydari2026` is cited there as a neutral reference, which is the one use of it that does not criticise it. `paper/README.md` and `paper/closing-the-loop/README.md` already say the same and are unchanged.
