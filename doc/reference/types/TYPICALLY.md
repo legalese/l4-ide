@@ -313,20 +313,33 @@ The same limits apply as for a record: a field with no default must still be giv
 `Circle WITHAL` takes the default of every field, and is an error naming each field that has none.
 An alternative that carries nothing, such as `Dot`, has no fields to take a default for.
 
-Two limits are particular to alternatives:
+One limit is particular to alternatives:
 
 - **A field of an alternative cannot be computed.**
   A `MEANS` clause on one is a check error, because the fields of an alternative are given when it is built and the clause would never be used.
   Only the fields of a record can be computed.
-- **A case that gives an alternative that carries data must give every field of it: a default on one applies only where the rules build it, with `WITH`.**
-  A case reaches `l4 batch` and the decision service as JavaScript Object Notation (JSON) text, the plain-text format in which a case's facts are written, as in `{"is adult": true}`.
-  An alternative that carries data is written there as an object with its name as the one key, holding its fields: `{"s": {"Circle": {"radius": 2}}}`.
-  Take a rule that reads the `Shape` above:
-  - Both read `{"s": {"Circle": {"radius": 2}}}` as a `Circle` of radius 2, and `{"s": "Dot"}` as a `Dot`.
-  - Both refuse `{"s": {"Circle": {}}}`, with `Missing required field 's.Circle.radius' in JSON object`: the default of 1 is not taken.
-  - Both refuse `{"s": {"Rect": {"height": 5}}}` too, for the same reason, but only `l4 batch` names the field (`Missing required field 's.Rect.width' in JSON object`); the service, asked with that input alone, says only `Parameter 's': missing required parameter`.
-  - Both refuse the bare string `"Circle"`, saying that `Circle` carries fields and is written `{"Circle": {its fields}}`, and an object in another form, such as `{"s": {"tag": "Circle", "radius": 2}}`, naming the forms a `Shape` is written in.
-  - The **schema** the service publishes for such an input (its list of the facts a rule asks for, with each one's type, whether it is required, and any default, written in JSON Schema, a standard way of describing the shape of JSON) does not agree with them: it gives `radius` its default, `"default": 1`, and does not list it as required, so it says that `{"Circle": {}}` is a value the service takes.
+
+A case that gives an alternative that carries data may leave out a field that has a default, as a case may for a record.
+A case reaches `l4 batch` and the decision service as JavaScript Object Notation (JSON) text, the plain-text format in which a case's facts are written, as in `{"is adult": true}`.
+An alternative that carries data is written there as an object with its name as the one key, holding its fields: `{"s": {"Circle": {"radius": 2}}}`.
+Take a rule that reads the `Shape` above:
+
+- `l4 batch` and the decision service (on either of its two paths) read `{"s": {"Circle": {"radius": 2}}}` as a `Circle` of radius 2, and `{"s": "Dot"}` as a `Dot`.
+  `JSONDECODE` inside the rules reads the text of one value in the same form, `{"Circle": {"radius": 2}}`, and the readers below treat it alike.
+- They read `{"s": {"Circle": {}}}`, and `{"s": {"Circle": null}}`, as a `Circle` with no fields given, so `radius` takes its default of 1, and the answer says so: `"presumed": ["s.Circle.radius"]`.
+  An alternative's own `{}` or `null` means "no fields given", as it does for an alternative whose fields are all `MAYBE`.
+- They read `{"s": {"Rect": {"height": 5}}}` as a `Rect` of width 2 and height 5, and list `s.Rect.width` under `presumed`.
+  The default is looked up for the alternative, so two alternatives may share a field name and give it different defaults.
+- A field with no default is still refused, naming it by its path: `{"s": {"Rect": {"width": 3}}}` is refused with `Missing required field 's.Rect.height' in JSON object`, and every reader says it in those words, naming the field by its path from the input (the service's first path puts `Parameter 's': ` before them).
+- A field's own `{}` or `null` is "not known", as it is for a record's field, and never takes the default: `{"s": {"Circle": {"radius": null}}}` is refused, saying that the default is taken by leaving `radius` out.
+- A key that matches no field is refused where a field took its default, so that a misspelling is not taken for a field left out: `{"s": {"Circle": {"radious": 2}}}` is refused, naming `s.Circle.radious` and the nearest field.
+- With `--presumption hard` in `l4 batch`, or `"presumption": "hard"` in a service request, no default is taken, and `{"s": {"Circle": {}}}` is refused for its missing `radius`; so is a `MAYBE` field left out, which is `NOTHING` only while presumption is soft.
+- They refuse the bare string `"Circle"`, saying that `Circle` carries fields and is written `{"Circle": {its fields}}`, and an object in another form, such as `{"s": {"tag": "Circle", "radius": 2}}`, naming the forms a `Shape` is written in.
+- `l4 batch --validate-only` judges the fields of the alternative itself as the run does, so it no longer calls `{"Circle": {}}` valid where the run refuses it, or `{"Circle": {"radious": 2}}` valid where the run refuses the misspelling.
+  It does not look further down: a record or an `EITHER` inside the alternative's fields, and an alternative of a type that takes a type (`Wrapper OF NUMBER`), are let through as they were, and a run refuses what is wrong in them.
+- The **schema** the service publishes for such an input (its list of the facts a rule asks for, with each one's type, whether it is required, and any default, written in JSON Schema, a standard way of describing the shape of JSON) says the same: it gives `radius` its default, `"default": 1`, and does not list it as required.
+
+A type with one alternative named like the type, `DECLARE Deposit IS ONE OF Deposit HAS amount IS A NUMBER TYPICALLY 5, note IS A STRING`, is read as a record, its fields alone: `{"d": {"note": "x"}}` takes the default for `amount` in `l4 batch` and on both paths of the service.
 
 ## In rendered text: `l4 nlg` and `l4 render`
 

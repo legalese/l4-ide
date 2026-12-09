@@ -303,6 +303,7 @@ An input left out of `arguments` is _absent_. An input sent as `null` is _not kn
 They are different: an absent input can take a default, a `null` one never does, and a `{}` one is neither: on the wrapper path a `BOOLEAN` that is `{}` is an assumed term (a name the rule needs that nobody has given a value), refused only if the rule reads it.
 
 **Defaults.** An input with a `TYPICALLY` default — on the exported function's own `GIVEN`, on a section `GIVEN` it reads, or on a field of a record it takes — may be left out, and then takes its default.
+So may a field of an enum constructor that carries data, which a case gives as `{"Circle": {its fields}}`: `{"Circle": {}}` takes the default of `radius` and lists `s.Circle.radius` under `presumed`.
 The function's schema says so: such an input is not under `required`, and its default is the JSON Schema `default` keyword.
 Every response says which defaults the answer rests on, in `presumed`, beside `result`.
 Most entries are the names of the request's own inputs that were left out, took their default, and were actually read by the evaluation (a record field by its path, `cfg.timeout`).
@@ -378,7 +379,6 @@ Limits, measured 2026-10-02:
   - The slow path of `createFunction`, which runs only when a module does not precompile and then type-checks, does not read a top-level `null` as the other paths do. No request that reaches it has been found.
 - On the wrapper path, a value supplied for an input declared with `ASSUME` does not reach the rule, which stops as if the input were missing. So the `422` can name an `ASSUME` input the request did supply: the wrapper never passed its value on. Inputs declared with a section `GIVEN` are delivered.
 - A `TYPICALLY` on a written `ASSUME` is not a default here, as it is not for `#EVAL`: it is not published, and the input stays required.
-- The decoders fill a default only for an input or a record field. A field of an enum constructor that carries data keeps its `TYPICALLY` as metadata.
 
 Measured 2026-10-06:
 
