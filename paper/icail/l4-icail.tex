@@ -848,7 +848,7 @@ Keeping it across requests is the job of the decision service, which can hold an
 \subsection{Time over rules}
 The clock inside a contract is one kind of time.
 The other is the time over which the rules themselves change.
-The evaluator carries a temporal context with separate axes, of which three are in use: the system time (what \code{TODAY} means), the valid time of the facts, and the date as at which the rules are taken to be in force.
+The evaluator carries a temporal context with separate axes, of which three are in use: the system time (what \code{TODAY} means), the valid time of the facts, which an evaluation can be pinned to and which, when no rule date is given, is taken as the date the rules are in force, and the date as at which the rules are taken to be in force.
 A rule can read the last, so one file can hold a rate that changed on a given date, and a caller can evaluate under the rules effective at another date.
 Annotating whole provisions with commencement and repeal dates and selecting among versions automatically is designed (\nolinkurl{specs/todo/TEMPORAL-RULE-VERSION-DESIGN.md}) and not built.
 
