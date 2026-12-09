@@ -179,6 +179,7 @@ library
     L4.Viz.Ladder
     L4.Viz.VizExpr
     L4.Import.Resolution
+    L4.Import.ModuleNameCase
     L4.Instances.Serialise
     L4.API
     L4.API.VirtualFS
@@ -193,6 +194,7 @@ test-suite jl4-core-test
   other-modules:
     Paths_jl4_core
     ImportResolutionSpec
+    ModuleNameCaseSpec
     UnifySpec
     MixfixParserSpec
     MixfixRegistryMergeSpec

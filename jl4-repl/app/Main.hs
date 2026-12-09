@@ -246,6 +246,15 @@ loadFile st fp = do
     Just _tc -> pure (Left "Type checking failed (see diagnostics above)")
     Nothing -> pure (Left "Failed to type check file")
 
+-- | Say that the REPL's in-memory file @replNfp@ stands in for the loaded file
+-- @contextFile@, whose text it copies, so that an IMPORT of the loaded file's own
+-- name under other capitals is still told that a module cannot import itself
+-- (smucclaw/l4-ide#1080; decided by Claude 2026-11-21, pending Meng's review).
+standInFor :: ReplState -> LSP.NormalizedFilePath -> FilePath -> IO ()
+standInFor st replNfp contextFile = do
+  Rules.ImporterStandIns ref <- Shake.getIdeGlobalState st.ideState
+  atomicModifyIORef' ref (\ m -> (MapStrict.insert replNfp (toNormalizedFilePath contextFile) m, ()))
+
 -- | What the REPL says, on loading a file and instead of evaluating a line, when
 -- a module the file imports, directly or not, has errors: nothing is evaluated
 -- then, as nothing is in a file with errors of its own (smucclaw/l4-ide#1025,
@@ -754,6 +763,7 @@ evalExpression st contextFile exprText = do
       replUri = normalizedFilePathToUri replNfp
 
   -- Add the virtual file
+  standInFor st replNfp contextFile
   _ <- shakeRunDatabase st.ideState.shakeDb [Shake.addVirtualFile replNfp replContent]
 
   -- Type check and evaluate
@@ -852,6 +862,7 @@ evalWithTrace st contextFile exprText = do
       replNfp = toNormalizedFilePath replPath
       replUri = normalizedFilePathToUri replNfp
   
+  standInFor st replNfp contextFile
   _ <- shakeRunDatabase st.ideState.shakeDb [Shake.addVirtualFile replNfp replContent]
   
   -- Type check and evaluate
@@ -904,6 +915,7 @@ evalWithTraceAscii st contextFile exprText = do
       replNfp = toNormalizedFilePath replPath
       replUri = normalizedFilePathToUri replNfp
 
+  standInFor st replNfp contextFile
   _ <- shakeRunDatabase st.ideState.shakeDb [Shake.addVirtualFile replNfp replContent]
 
   -- Type check and evaluate
@@ -1140,6 +1152,7 @@ getExpressionType st contextFile exprText = do
       replUri = normalizedFilePathToUri replNfp
 
   -- Add the virtual file
+  standInFor st replNfp contextFile
   _ <- shakeRunDatabase st.ideState.shakeDb [Shake.addVirtualFile replNfp replContent]
 
   -- Type check (no evaluation needed)
