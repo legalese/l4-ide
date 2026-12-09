@@ -1,6 +1,6 @@
 # Find gaps and contradictions
 
-`#EVAL` and `#ASSERT` check the examples you write. Three `l4` commands check what you did not think to write an example for.
+`#EVAL` and `#ASSERT` check the examples you write. Three `l4` commands check what you did not think to write an example for. You can also ask Legalese AI to run them, or see `prove`'s verdict in the editor: [Run the checks](running-checks.md) shows how.
 
 | Command            | What it asks                                                                                    |
 | ------------------ | ----------------------------------------------------------------------------------------------- |
