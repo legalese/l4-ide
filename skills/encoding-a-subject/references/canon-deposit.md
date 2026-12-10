@@ -17,6 +17,12 @@ It is the one home for these rules, so this page does not repeat them; where the
 | the source text, deposited in `registers/source-bundle/`, and its licence | [Sources](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#8-sources)                                                                                                                                            |
 | contributing from outside Legalese                                        | [Fork and pull request](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#contributing-from-outside-legalese-fork-and-pull-request)                                                                               |
 
+Three things the guide does not say:
+
+- A subject's folder may also hold a `README.md`: the law in a paragraph, for a human.
+- A subdivision's folder is named by the suffix of its ISO 3166-2 code, as in `uk/sct` (commons [directory conventions, section 2.2](https://github.com/legalese/commons/blob/main/docs/directory-conventions.md#22-codes-precisely)).
+- A regulation's folder may take an established nickname, such as `regcf` ([section 2.3](https://github.com/legalese/commons/blob/main/docs/directory-conventions.md#23-leaf-slugs-for-enacted-law)).
+
 A full worked example of `NOTES.md` is in `subjects/il/hvac-work-licensing-2025/encodings/legalese/`.
 It is an older folder, with its source texts in `source/` and no seat recorded, so take the layout and the fields from the guide, not from it.
 
@@ -29,13 +35,21 @@ If you copy `check.sh` into the encoding's folder, copy `fetch-main-l4.sh` besid
 
 ## The commands
 
-Before you push, check the source's licence as the guide's [Sources](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#8-sources) section says: what you push to commons, or to a fork of it, is public.
+Before you push, check the source's licence, because what you push to commons, or to a fork of it, is public.
+The guide's [Sources](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#8-sources) section says which terms are fine and which need a decision first.
+If you cannot find out what the terms are, ask Michael before you include the text ([The folder tree](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#the-folder-tree)).
+
+These go in the same commit as the encoding:
+
+- for a new subject, its row in `subjects/README.md` and its attribution in `NOTICE`; they drift silently if you leave them for later;
+- if the encoding closes an entry in a requirement ledger, that ledger ([guide, section 7](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#7-the-requirement-ledgers-and-running-scenarios)): remove the `# ` from the ledger line below.
 
 Members of the `legalese` GitHub organisation commit straight to `main`:
 
 ```bash
 git -C <commons> switch main && git -C <commons> pull --ff-only
 git -C <commons> add subjects/<jurisdiction>/<slug> subjects/README.md NOTICE
+# git -C <commons> add subjects/<jurisdiction>/requirements.jsonl
 git -C <commons> commit -m "<jurisdiction>/<slug>: <what this encodes, in a line>"
 git -C <commons> push origin main
 ```
@@ -49,12 +63,12 @@ git sparse-checkout add docs subjects/<jurisdiction>/<slug>
 git switch -c <jurisdiction>-<slug>
 # write your files, then:
 git add subjects/<jurisdiction>/<slug> subjects/README.md NOTICE
+# git add subjects/<jurisdiction>/requirements.jsonl
 git commit -m "<jurisdiction>/<slug>: <what this encodes, in a line>"
 git push -u origin HEAD
-gh pr create --repo legalese/commons --base main
+gh pr create --repo legalese/commons --base main \
+  --title "<jurisdiction>/<slug>: <what this encodes, in a line>" \
+  --body "<the l4 build you checked with, and what you did not cover>"
 ```
-
-A new subject needs a row in `subjects/README.md` and its attribution in `NOTICE`, in the same commit; they drift silently if you leave them for later.
-An encoding that closes an entry in a requirement ledger commits the ledger with it ([guide, section 7](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#7-the-requirement-ledgers-and-running-scenarios)).
 
 Nothing in commons re-runs your tests after you push, so the numbers in `NOTES.md` are a point-in-time record: say which `l4` build produced them, and, for target `main`, which main build `check.sh` compared them with.

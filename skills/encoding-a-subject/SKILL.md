@@ -1,6 +1,6 @@
 ---
 name: encoding-a-subject
-description: Encodes a whole body of law — an Act, a set of regulations, a fee schedule, a standard-form contract — into L4 from its source text, and deposits the result in legalese/commons. Covers the work around the L4 itself — gathering the sources, writing the brief, a coverage table so nothing is silently skipped, nouns before rules, tests taken from the source, a self-check that reads diagnostics rather than exit codes, an independent test pass, NOTES.md, and the commons layout. Use when the user asks to encode, formalise or translate an entire statute, regulation or contract into L4 (perhaps "from the seat of" a tenant, an employee or another person), to "do an encoding" of something for commons, or to write a brief for one. For L4 syntax and drafting idioms it hands off to `writing-l4-rules`.
+description: Encodes a whole body of law — an Act, a set of regulations, a fee schedule, a standard-form contract — into L4 from its source text, and deposits the result in legalese/canon. Covers the work around the L4 itself — gathering the sources, writing the brief, a coverage table so nothing is silently skipped, nouns before rules, tests taken from the source, a self-check that reads diagnostics rather than exit codes, an independent test pass, NOTES.md, and the canon layout. Use when the user asks to encode, formalise or translate an entire statute, regulation or contract into L4, to "do an encoding" of something for canon, or to write a brief for one. For L4 syntax and drafting idioms it hands off to `writing-l4-rules`.
 ---
 
 # Encoding a body of law in L4
@@ -25,9 +25,10 @@ Most of the quality comes from the brief.
 
 ## Whose seat
 
-An encoding is written from one person's point of view, and answers the questions that person asks about the law that applies to them.
-That position is the **seat**: a request to encode an Act "from the seat of the tenant" says whose questions the encoding has to answer.
-Settle the seat before you write the brief, and name it there.
+An encoding answers the questions that a person asks about the law that applies to them, and that person's position is a **seat**.
+There is always the seat of the individual the law is applied to (the tenant, under a tenancy law), and there may be others beside it, for other parties the law puts duties on (the landlord).
+So a request to encode an Act "from the seat of the landlord" asks for that seat, and the tenant's is still required.
+Settle the seats before you write the brief, and name them there.
 Which seats a law needs, how their questions are put and where to record them are in the commons encoding guide, under [Whose seat](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#2-whose-seat); to add a seat to a law that already has a longer encoding, read [Longer encodings and seat layers](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#3-longer-encodings-and-seat-layers).
 
 ## The workflow
@@ -177,6 +178,7 @@ Prompts for this, and for an optional adversarial reviewer, are in [`references/
 A reviewer reads this first. It carries:
 
 1. **What is encoded and what is not**, in a paragraph — the scope, stated as provisions.
+   With it, **every seat** the encoding is written from, under a `## Seat` or `## Seats` heading.
 2. **The coverage table** from step 3, with no row left `deferred` (or with the reason if some are).
 3. **The fork register**: every ambiguity you met — the readings you saw, the one you took, and why, with the text that licenses each reading.[^judgment-calls]
    A fork resolved by a court or the regulator says who settled it. "No ambiguities found" is a claim a reviewer will not believe; if you found none, say where you looked.
