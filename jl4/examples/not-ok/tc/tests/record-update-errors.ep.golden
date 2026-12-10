@@ -50,3 +50,28 @@ DECLARE Team HAS
 `the team` MEANS Team WITH lead IS alice, name IS "A"
 
 `needs brackets` MEANS `the team` BUT WITH lead IS alice BUT WITH age IS 41, name IS "B"
+
+-- A record written out with commas, inside a BUT WITH: it takes `age IS 3`
+-- for the new lead, and the crew's own age would be left as it was.
+DECLARE Crew HAS
+    lead IS A Person
+    age  IS A NUMBER
+
+`the crew` MEANS Crew WITH lead IS alice, age IS 7
+
+`record needs brackets` MEANS `the crew` BUT WITH lead IS Person WITH name IS "C", age IS 3
+
+-- After OF, a BUT WITH changes only the input it follows, which is not how
+-- the line reads.
+GIVEN p IS A Person
+      q IS A Person
+GIVETH A Person
+`the elder` p q MEANS IF p's age GREATER THAN q's age THEN p ELSE q
+
+`last input needs brackets` MEANS `the elder` OF alice, alice BUT WITH age IS 1
+
+GIVEN p IS A Person
+GIVETH A Person
+`the same` p MEANS p
+
+`only input needs brackets` MEANS `the same` OF alice BUT WITH age IS 1

@@ -12,7 +12,7 @@ module L4.Desugar (
   extractComputedFieldNames,
   -- * Record update
   --
-  detectUpdateListsInFieldValues,
+  detectUnbracketedUpdates,
   -- * Field opening (R5)
   --
   RecordFieldTable,
@@ -34,7 +34,7 @@ import           Data.Graph               (stronglyConnComp, SCC(..))
 import qualified Data.Map.Strict          as Map
 import qualified Data.Set                 as Set
 import           L4.Annotation            (Anno_ (..), HasAnno (..), HasSrcRange (..), clearSourceAnno, emptyAnno, mkHoleWithSrcRangeHint)
-import           L4.Lexer                 (PosToken (..), TSymbols (..), TokenType (..))
+import           L4.Lexer                 (PosToken (..), TKeywords (..), TSymbols (..), TokenType (..))
 import           L4.Lint.NotReach         (bracketed, writtenTokens)
 import           L4.Names
 import           L4.Parser.SrcSpan        (SrcPos (MkSrcPos), SrcRange (MkSrcRange))
@@ -45,7 +45,7 @@ import           L4.Parser.SrcSpan        (SrcPos (MkSrcPos), SrcRange (MkSrcRan
 import           L4.Syntax                hiding (Opening)
 import qualified L4.Syntax                as Syntax
 import qualified L4.TypeCheck.Environment as TypeCheck
-import           L4.TypeCheck.Types       (CheckEntity (..), EntityInfo)
+import           L4.TypeCheck.Types       (CheckEntity (..), EntityInfo, UnbracketedAt (..))
 import           Control.Monad.Writer.Strict (Writer, runWriter, tell)
 import Control.Category ((>>>))
 import qualified Optics
@@ -834,28 +834,44 @@ openFields table shadowed (MkModule mAnn uri sect) =
 -- Record update
 -- ----------------------------------------------------------------------------
 
--- | Every @BUT WITH@ that has to be put in brackets (RECORD-UPDATE-SPEC R6):
--- one that ends the value of a field and separates its own fields with commas,
--- so that a comma could be read as either list's. Without the refusal the inner
--- list takes the comma, and where the outer list is itself a @BUT WITH@ nothing
--- else would report the field it lost. Gives where each one is.
-detectUpdateListsInFieldValues :: Module Name -> [Maybe SrcRange]
-detectUpdateListsInFieldValues m =
-  nubOrd
-    [ rangeOf offender
-    | e <- allExprs
-    , MkNamedExpr _ _ v <- fieldList e
-    , Just offender <- [trailingUpdateList (bracketed . getAnno) usesCommas v]
-    ]
+-- | Every expression that has to be put in brackets on account of a @BUT WITH@
+-- (RECORD-UPDATE-SPEC R6), with which kind it is and where it is. Reads the
+-- module as parsed, which is the only form that says what was written.
+--
+-- Two are field lists inside the value of a field ('fieldListNeedingBrackets').
+-- Without the refusal the inner list takes the comma, and where the outer list
+-- is a @BUT WITH@ nothing else would report the change that was lost. The third
+-- is a @BUT WITH@ written as an input after @OF@: in @f OF a, b BUT WITH …@ it
+-- changes @b@ alone, which is not how the line reads.
+detectUnbracketedUpdates :: Module Name -> [(UnbracketedAt, Maybe SrcRange)]
+detectUnbracketedUpdates m =
+  nubOrdOn snd (concatMap inFieldValues allExprs <> concatMap afterOf allExprs)
  where
   allExprs =
     concatMap (Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Name))))
       (Optics.toListOf (Optics.gplate @(Expr Name)) m)
 
-  fieldList = \ case
-    AppNamed _ _ nes _ -> nes
-    Update _ _ nes _   -> nes
+  inFieldValues = \ case
+    Update _ _ nes _   -> concatMap (inValue True) nes
+    AppNamed _ _ nes _ -> concatMap (inValue False) nes
     _                  -> []
+
+  inValue inUpdate (MkNamedExpr _ _ v) =
+    case trailingExpr isBracketed (fieldListNeedingBrackets inUpdate usesCommas) v of
+      Just found@Update{}   -> [(UpdateListInFieldValue, rangeOf found)]
+      Just found@AppNamed{} -> [(RecordListInUpdateValue, rangeOf found)]
+      _                     -> []
+
+  afterOf = \ case
+    App ann _ inputs
+      | any ((== TKeywords TKOf) . (.payload)) (writtenTokens ann) ->
+          [ (UpdateAfterOf, rangeOf input)
+          | input@Update{} <- inputs
+          , not (isBracketed input)
+          ]
+    _ -> []
+
+  isBracketed = bracketed . getAnno
 
   usesCommas = any \ ne ->
     any ((== TSymbols TComma) . (.payload)) (writtenTokens (getAnno ne))

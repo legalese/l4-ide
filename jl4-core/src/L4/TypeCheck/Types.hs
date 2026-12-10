@@ -158,6 +158,22 @@ data WithalMisuse
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
+-- | The places where a @BUT WITH@ makes brackets compulsory
+-- ('UpdateNeedsBrackets').
+data UnbracketedAt
+  = UpdateListInFieldValue
+    -- ^ A @BUT WITH@ inside the value of a field, whose own list uses commas:
+    -- a comma could be read as ending that list or as continuing it.
+  | RecordListInUpdateValue
+    -- ^ A record's @WITH@ list with commas, inside the value of a field of a
+    -- @BUT WITH@: it takes what may have been meant as a further change, and
+    -- nothing else would report that the change was lost.
+  | UpdateAfterOf
+    -- ^ A @BUT WITH@ written as an input after @OF@: it reads as if it changed
+    -- what the call gives back, and changes only that input.
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
 data CheckError =
     OutOfScopeError Name (Type' Resolved)
   | KindError Kind [Type' Name]
@@ -294,11 +310,11 @@ data CheckError =
     -- this rejection for free from 'L4.TypeCheck.supplyAppNamed' consuming the
     -- declaration's parameter list as it matches; update does not call that
     -- machinery, so it makes the rejection itself (R3.1, obligation 2).
-  | UpdateListInFieldValue (Maybe SrcRange)
-    -- ^ A @BUT WITH@ written inside the value of a field, without brackets,
-    -- whose own field list uses a comma (RECORD-UPDATE-SPEC R6). The comma
-    -- could be read as ending that list or as continuing it, so the author is
-    -- asked for brackets. Carries where the @BUT WITH@ is.
+  | UpdateNeedsBrackets UnbracketedAt (Maybe SrcRange)
+    -- ^ Something written without brackets that could be read two ways around
+    -- a @BUT WITH@ (RECORD-UPDATE-SPEC R6), so the author is asked for them.
+    -- Carries which of the places it is, and where the expression that needs
+    -- the brackets is.
   | ExportAssumeArityInput Resolved Resolved Int
     -- ^ An @export-decorated DECIDE reads a module-level ASSUME whose /app
     -- form/ carries arguments — @ASSUME \`is authorised\` p IS A BOOLEAN@,
@@ -1079,7 +1095,7 @@ checkErrorCode = \ case
   UpdateHeadNotRecord {}         -> "check/update-base-not-record"
   UpdateHeadTypeUnknown {}       -> "check/update-base-type-unknown"
   DuplicateUpdateField {}        -> "check/duplicate-update-field"
-  UpdateListInFieldValue {}      -> "check/update-needs-brackets"
+  UpdateNeedsBrackets {}         -> "check/update-needs-brackets"
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   MisattachedSectionGiven {}      -> "check/misattached-section-given"
   UnreadImplicitSupply {}         -> "check/unread-implicit-supply"
@@ -1304,7 +1320,7 @@ instance HasSrcRange CheckError where
   rangeOf (JsonDecodeAtTypeParameter r _ _) = rangeOf r
   rangeOf (JsonDecodePassedAtTypeParameter r _ _ _) = rangeOf r
   rangeOf (NotReachesConnective site)       = Just site.range
-  rangeOf (UpdateListInFieldValue mr)       = mr
+  rangeOf (UpdateNeedsBrackets _ mr)        = mr
   rangeOf (DuplicateUpdateField n)          = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName

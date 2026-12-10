@@ -132,7 +132,7 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/duplicate-update-field`              | A BUT WITH gives one field two values.                                                   |
 | `check/update-base-not-record`              | A BUT WITH on a value that is not a record with one shape.                               |
 | `check/update-base-type-unknown`            | A BUT WITH on a value whose type is not yet known where it is written.                   |
-| `check/update-needs-brackets`               | A BUT WITH inside a field's value lists fields with commas and has no brackets.          |
+| `check/update-needs-brackets`               | Brackets are needed: a list with commas inside a field of another, or BUT WITH after OF. |
 
 ## lint/
 

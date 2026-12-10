@@ -1063,7 +1063,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     AppNamed   _ n namedExpr _ ->
       case filter (not . isDefaultFill) namedExpr of
         []      -> printWithLayout n <+> "WITHAL"
-        [one]   -> printWithLayout n <+> "WITH" <+> printOnlyArgument one
+        [one]   -> printWithLayout n <+> "WITH" <+> printOnlyArgument False one
         -- Several arguments print on ONE line, comma-separated, except that a
         -- value which breaks lines itself (such as CONSIDER, LET, WHERE or
         -- BRANCH) still does.
@@ -1089,7 +1089,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
           printUpdateHead base
       <+> "BUT WITH"
       <+> case namedExpr of
-            [one] -> printOnlyArgument one
+            [one] -> printOnlyArgument True one
             -- As for 'AppNamed': on one line, with open-tailed values bracketed.
             _     -> hsep (punctuate comma (fmap printNamedArgument namedExpr))
     IfThenElse _ cond then' else' ->
@@ -1649,16 +1649,20 @@ printNamedArgument = \ case
   MkNamedExpr _ name e ->
     printWithLayout name <+> "IS" <+> parensIfOpenTailed e
 
--- | The one argument of a list of one. It is printed bare, except where its
--- text would end in an update's comma list: that has to be bracketed inside
--- another field list (RECORD-UPDATE-SPEC R6), so the checker would refuse the
--- bare form when the printed module is read back.
-printOnlyArgument :: LayoutPrinterWithName a => NamedExpr a -> Doc ann
-printOnlyArgument = \ case
+-- | The one argument of a list of one; the first argument says whether the
+-- list is a @BUT WITH@'s. It is printed bare, except where its text would end
+-- in a field list that has to be bracketed inside this one
+-- ('fieldListNeedingBrackets'): the checker would refuse the bare form when the
+-- printed module is read back.
+printOnlyArgument :: LayoutPrinterWithName a => Bool -> NamedExpr a -> Doc ann
+printOnlyArgument inUpdate = \ case
   arg@(MkNamedExpr _ name e)
-    | isJust (trailingUpdateList (const False) ((> 1) . length) e) ->
+    | isJust (trailingExpr (const False) (fieldListNeedingBrackets inUpdate severalWritten) e) ->
         printWithLayout name <+> "IS" <+> surround (printWithLayout e) "(" ")"
     | otherwise -> printWithLayout arg
+ where
+  -- Several arguments print with commas between them.
+  severalWritten nes = length (filter (not . isDefaultFill) nes) > 1
 
 -- | Print a LocalDecl in LET context (without DECIDE keyword and without type signature)
 -- Uses "BE" as the binding keyword in honour of The Beatles' "Let It Be"

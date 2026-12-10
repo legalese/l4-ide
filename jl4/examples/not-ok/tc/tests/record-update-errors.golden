@@ -124,3 +124,55 @@ File: record-update-errors.l4
     Put the BUT WITH and its fields in brackets:
 
       (… BUT WITH a IS 1, b IS 2)
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 62:59-62:92
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/update-needs-brackets
+  Message:
+    This WITH is inside the value of a field of a BUT WITH, and it separates
+    its fields with commas. A comma here could be read as part of this WITH
+    or as part of the BUT WITH around it.
+
+    Put brackets around the record, closing them after the last field that
+    belongs to it:
+
+      (… WITH a IS 1, b IS 2)
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 71:57-71:80
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/update-needs-brackets
+  Message:
+    This BUT WITH is one of the inputs listed after OF, so it could be read
+    as changing that input or as changing what the whole call gives back.
+
+    Put brackets around the one you mean. To change the input:
+
+      f OF a, (b BUT WITH …)
+
+    To change what the call gives back:
+
+      (f OF a, b) BUT WITH …
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 77:49-77:72
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/update-needs-brackets
+  Message:
+    This BUT WITH is one of the inputs listed after OF, so it could be read
+    as changing that input or as changing what the whole call gives back.
+
+    Put brackets around the one you mean. To change the input:
+
+      f OF a, (b BUT WITH …)
+
+    To change what the call gives back:
+
+      (f OF a, b) BUT WITH …

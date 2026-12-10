@@ -139,7 +139,7 @@ import Data.Function (on)
 import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
-import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUpdateListsInFieldValues, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, recordFieldTable, shadowCandidates)
+import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, recordFieldTable, shadowCandidates)
 import L4.Lint.NotReach (NotReachSite (..), detectSameLineNotReach)
 import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..), siblingReads)
 import L4.Cycles (cycleNotices, libraryFile)
@@ -258,12 +258,12 @@ doCheckProgramWithDependencies checkState checkEnv program =
         | site <- detectSameLineNotReach program
         ]
         ++
-        -- RECORD-UPDATE-SPEC R6: a BUT WITH inside a field's value takes the
-        -- comma that could have been the enclosing list's, so it has to be
-        -- bracketed. Refused here, as the NOT above is, so that the rest of
-        -- the module is still checked.
-        [ MkCheckErrorWithContext (UpdateListInFieldValue site) None
-        | site <- detectUpdateListsInFieldValues program
+        -- RECORD-UPDATE-SPEC R6: around a BUT WITH there are places where,
+        -- without brackets, the program would read two ways and run the one
+        -- the author may not have meant. Refused here, as the NOT above is,
+        -- so that the rest of the module is still checked.
+        [ MkCheckErrorWithContext (UpdateNeedsBrackets place site) None
+        | (place, site) <- detectUnbracketedUpdates program
         ]
         ++
         -- R5 (IMPLICIT-PROPS-DESIGN §11.7): a field name two binders of one
@@ -9786,7 +9786,7 @@ prettyCheckError (DuplicateUpdateField fieldName) =
   [ "The field " <> quotedName fieldName <> " is given twice in this BUT WITH."
   , "Remove one of them: a field can only be updated once."
   ]
-prettyCheckError (UpdateListInFieldValue _) =
+prettyCheckError (UpdateNeedsBrackets UpdateListInFieldValue _) =
   [ "This BUT WITH is inside the value of a field, and it separates its own"
   , "fields with commas. A comma here could be read as part of this BUT WITH"
   , "or as part of the list around it."
@@ -9794,6 +9794,28 @@ prettyCheckError (UpdateListInFieldValue _) =
   , "Put the BUT WITH and its fields in brackets:"
   , ""
   , "  (… BUT WITH a IS 1, b IS 2)"
+  ]
+prettyCheckError (UpdateNeedsBrackets RecordListInUpdateValue _) =
+  [ "This WITH is inside the value of a field of a BUT WITH, and it separates"
+  , "its fields with commas. A comma here could be read as part of this WITH"
+  , "or as part of the BUT WITH around it."
+  , ""
+  , "Put brackets around the record, closing them after the last field that"
+  , "belongs to it:"
+  , ""
+  , "  (… WITH a IS 1, b IS 2)"
+  ]
+prettyCheckError (UpdateNeedsBrackets UpdateAfterOf _) =
+  [ "This BUT WITH is one of the inputs listed after OF, so it could be read"
+  , "as changing that input or as changing what the whole call gives back."
+  , ""
+  , "Put brackets around the one you mean. To change the input:"
+  , ""
+  , "  f OF a, (b BUT WITH …)"
+  , ""
+  , "To change what the call gives back:"
+  , ""
+  , "  (f OF a, b) BUT WITH …"
   ]
 prettyCheckError (SuppliedComputedField fieldName) =
   [ "The field " <> quotedName fieldName <> " is a computed field"

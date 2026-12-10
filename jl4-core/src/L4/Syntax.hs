@@ -545,23 +545,34 @@ data UpdateTarget = MkUpdateTarget
 pattern Var :: Anno -> n -> Expr n
 pattern Var ann n = App ann n []
 
--- | The @BUT WITH@ that the text of this expression ends in, if it ends in one
--- that separates its fields with commas and has no brackets around it.
+-- | Whether this is a field list that has to be bracketed when it is written
+-- inside the value of another field (RECORD-UPDATE-SPEC R6). The first argument
+-- says whether that field belongs to a @BUT WITH@; the second says whether a
+-- field list uses commas.
 --
--- Inside the value of a field that is ambiguous: a comma after it could be
--- read as that list's or as the enclosing one's, so it has to be bracketed
--- (RECORD-UPDATE-SPEC R6). The first argument says which nodes were written in
--- brackets, because nothing inside one can run on past its closing bracket;
--- the second says whether a field list uses commas.
-trailingUpdateList :: (Expr n -> Bool) -> ([NamedExpr n] -> Bool) -> Expr n -> Maybe (Expr n)
-trailingUpdateList bracketed usesCommas = go
+-- A @BUT WITH@ list with commas always has to be: a comma after it could be
+-- read as its own or as the enclosing list's. A record's @WITH@ list with
+-- commas has to be only inside a @BUT WITH@. Inside another record the field it
+-- takes is reported as missing from that record, but a @BUT WITH@ lists only
+-- what changes, so nothing would report it.
+fieldListNeedingBrackets :: Bool -> ([NamedExpr n] -> Bool) -> Expr n -> Bool
+fieldListNeedingBrackets inUpdate usesCommas = \ case
+  Update _ _ nes _   -> usesCommas nes
+  AppNamed _ _ nes _ -> inUpdate && usesCommas nes
+  _                  -> False
+
+-- | The first expression picked out by @wanted@ that the text of this
+-- expression ends in, with no brackets around it. The first argument says
+-- which nodes were written in brackets, because nothing inside one can run on
+-- past its closing bracket.
+trailingExpr :: (Expr n -> Bool) -> (Expr n -> Bool) -> Expr n -> Maybe (Expr n)
+trailingExpr bracketed wanted = go
  where
   go e
     | bracketed e = Nothing
+    | wanted e    = Just e
     | otherwise = case e of
-        Update _ _ nes _
-          | usesCommas nes          -> Just e
-          | otherwise               -> ofLast (namedValues nes)
+        Update _ _ nes _            -> ofLast (namedValues nes)
         AppNamed _ _ nes _          -> ofLast (namedValues nes)
         App _ _ es                  -> ofLast es
         List _ es                   -> ofLast es
