@@ -373,6 +373,9 @@ legalese/l4-ide#518 exits 0 on a failing `#ASSERT`, so on one of those
 `l4 run f.l4 && echo green` reports a file with failing assertions as green.
 Only the diagnostics say which directive failed: check the output for
 `DiagnosticSeverity_Error`, which is what `doc/test-docs.sh` does.
+An `#ASSERT` that reaches a section `GIVEN` on purpose, as a claim about every
+input, is not fixed with `WITH`, which would supply one value: it is checked
+with `l4 prove` (step 6a of `encoding-a-subject`, `unstable` only).
 
 **Every result is printed twice, and `#CHECK` is the exception.** `l4 run`
 emits a diagnostics section first, then one `Evaluation[n]` block per directive
@@ -539,6 +542,8 @@ Two house-style spellings, in this order of preference:
    `#ASSERT` that reaches one and does **not** supply it still stops and makes
    `l4 run` exit 1. Entry 11.9 of the phrasebook has both routes and the traps,
    [references/source-patterns/11-when-the-encoding-cannot-answer.md](references/source-patterns/11-when-the-encoding-cannot-answer.md#e11-9).
+   A claim about every input is not fixed with `WITH`: it is checked with
+   `l4 prove` (step 6a of `encoding-a-subject`, `unstable` only).
 
 **`ASSUME` is deprecated for declaring inputs (ruled 2026-09-04), and it is
 still accepted.** It parses, type-checks and exports as it always has, and no
