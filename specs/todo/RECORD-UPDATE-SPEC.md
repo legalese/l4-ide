@@ -1,5 +1,11 @@
 # Record Update for L4 — `alice BUT WITH age IS 31`
 
+> **Status (2026-12-10): BUILT on a branch, not merged.**
+> §9 steps 1 to 6 are implemented.
+> The fixtures are `jl4/examples/ok/record-update*.l4` and `jl4/examples/not-ok/tc/record-update*.l4`, and the user page is `doc/reference/types/record-update.md`.
+> §9.1 says where the build differs from the design below, and which choices were made in building that no ruling covers.
+> The status paragraphs below are kept as written: their measurements and `file:line` citations are of August 2026 and no longer match the tree.
+>
 > **Status (2026-08-18): PROPOSED, NOT IMPLEMENTED.** No code in this repo implements record update;
 > `alice WITH age IS 31` is a type error on `unstable` today (`IllegalAppNamed`, reproduced in §1.2).
 > Every measurement below was taken on `origin/unstable` @ `afcef88f` using the installed
@@ -756,6 +762,8 @@ R3.1 elaborates **late**, and `subjectOfActionExpr` runs **during** checking —
 `Update` and must consult the base's declaration itself. That is the price of printer and LSP
 fidelity, and it is one function.
 
+**ANSWERED 2026-12-10, see §9.1.**
+
 ---
 
 ## 6. What the adversarial review actually returned
@@ -1385,6 +1393,56 @@ Per CLAUDE.md §3.2.1, run the **evaluation differential** after step 3 even tho
 is expected — the property that matters is that a printed module still _means_ the same thing, and
 that is exactly what a bad elaboration would break.
 
+### 9.1 What building it settled (2026-12-10)
+
+Every choice in this section marked **(Claude)** was decided by Claude 2026-12-10, pending Meng's review.
+
+**The node and the pass.**
+`Update` carries a fourth part that R3 did not name: which record it rebuilds, as the constructor and its fields in declared order (`UpdateTarget` in `L4.Syntax`).
+The type checker fills it in, as it fills in `AppNamed`'s order list.
+So the pass has the signature R3.1 first gave it, `elaborateUpdates :: Module Resolved -> Module Resolved`, and needs nothing but the module. **(Claude)**
+
+**Who runs it.**
+R3.1's cost 1 asked for a newtype around the elaborated module.
+There is none: whatever gives a module a meaning calls `elaborateUpdates` on what it is handed, as its first step, so no caller can pass the wrong one. **(Claude)**
+Those are the evaluator, the termination check (`L4.Cycles`), the state graph, the DMN, docassemble, OpenFisca, Catala, Blawx, yscript and WASM translators, and `l4 prove`'s lowering.
+The printers, the editor, the ladder diagrams, `l4 format`, `l4 nlg` and `l4 render` take the module as written, which also discharges R3.1's cost 3.
+Most code that looks at the shape of an expression ends in a catch-all, so a new consumer that forgets to call the pass is not a compile error.
+
+**Order against `L4.Discharge`.**
+The evaluator discharges first and elaborates second. **(Claude)**
+Discharge turns a reference to a rule that reads a section `GIVEN` into a call, and a base that is a call is bound once; the other way round the call would be made once for each field carried over.
+
+**The performer of an action (§5.7).**
+It is the first actor in the base's fields with the written values put in their places, so an update that rewrites only a later actor field leaves the performer where it was. **(Claude)**
+An earlier reading, "the written fields win", would have made `aliceToBob BUT WITH to IS Carol` Carol's act.
+The base's fields are read in the order `subjectOfActionExpr` already reads a construction.
+Where the base cannot be read (it is the result of a rule), the fields are taken in declared order and the check is given up at the first field carried over that could hold a party. **(Claude)**
+Fixtures: `ok/record-update-actor.l4` and `not-ok/tc/record-update-actor.l4`.
+
+**R6.**
+The type checker refuses it (`check/update-needs-brackets`), so the rest of the module is still checked.
+It refuses an unbracketed `BUT WITH` that ends a field's value and separates its fields with commas.
+That includes the case where the enclosing list is laid out one field per line, which R6 says is not ambiguous: the checker does not look at the enclosing list. **(Claude)**
+An inner update with one field, or with one field per line, needs no brackets.
+
+**R3.2.**
+The head filter was not needed: a function-typed candidate fails the `Update` check, which is an error, so overload resolution drops it.
+R3.2's own program gives `Company OF "z", 9` and, with `BUT WITH`, `Person OF "Acme Person", 31`.
+
+**R4, last bullet.**
+A sibling field can be the base of an update inside a computed field, because the base is an expression and field opening rewrites it like any other.
+
+**The bracketed base.**
+The parser looks for `BUT` after it has read the bracket, instead of trying the update first and reading the bracket again when there is none.
+
+**`BUT` as a name.**
+A search of every `.l4` file for `BUT` outside comments, strings, backticks and annotations found none before this change: this repository (`jl4/examples`, `jl4-core/libraries` and the rest), and `legalese/commons` at `4e6c48aec` (10,888 files).
+
+**Not done.**
+The comments in `jl4/experiments/`, `paper/case-studies/` and the vendored `jl4/examples/canon/` mirror that say L4 has no record update are unchanged.
+The canon ones have to be changed in `legalese/commons`.
+
 ## 10. Prior art in-tree
 
 - **smucclaw/l4-ide#438**, _"syntax for record updates (e.g. RecordInstance WITH)"_ — open since
@@ -1407,6 +1465,7 @@ that is exactly what a bad elaboration would break.
   with the two workarounds. **Update this in the same PR as any implementation** (CLAUDE.md §4).
 - `jl4-core/libraries/actus.l4:70` — `-- Note: L4 constructs new records rather than updating in
 place.` Delete this comment when the feature lands; it is the file's own apology for its absence.
+  (Reworded 2026-12-10, §9.1.)
 
 ## 11. Open questions
 
