@@ -76,6 +76,7 @@ import qualified CliTest.Blawx as Blawx
 import qualified CliTest.BuildIdentity as BuildIdentity
 import qualified CliTest.BuildVersion as BuildVersion
 import qualified CliTest.Catala as Catala
+import qualified CliTest.RecordUpdate as RecordUpdate
 import qualified CliTest.Coverage as Coverage
 import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.DmnBpmn as DmnBpmn
@@ -1272,6 +1273,7 @@ runSuite = do
          , BuildIdentity.fixtures
          , Ledger.fixtures
          , Lint.fixtures
+         , RecordUpdate.fixtures
          ]) \fp -> do
     ok <- doesFileExist fp
     unless ok $ do
@@ -9448,6 +9450,7 @@ spec bin = do
 
   OpenFisca.spec bin
   Yscript.spec bin
+  RecordUpdate.spec bin
   Blawx.spec bin
   Docassemble.spec bin
   Catala.spec bin
