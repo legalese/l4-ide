@@ -4186,10 +4186,10 @@ subjectOfActionExpr partyT = go (0 :: Int)
             use #constBodies >>= \ bodies ->
               maybe (pure Nothing) (go (depth + 1)) (Map.lookup (getUnique f) bodies)
           -- RECORD-UPDATE-SPEC §5.7: this runs DURING checking, ahead of
-          -- 'L4.Elaborate.elaborateUpdates', so it has to see through an update
-          -- itself. A field the update leaves out is carried from the base, so
-          -- the performer is looked for in the base's fields with the written
-          -- values put in their places.
+          -- anything that expands an update ("L4.Elaborate"), so it has to see
+          -- through one itself. A field the update leaves out is carried from
+          -- the base, so the performer is looked for in the base's fields with
+          -- the written values put in their places.
           ReadsUpdate base written ->
             recordRead (depth + 1) base >>= \ case
               Just fields ->
@@ -5876,9 +5876,9 @@ inferExpr' g =
       let (order, rnes) = unzip ornes
       pure (AppNamed ann rn rnes (Just order), rt)
     -- Record update (RECORD-UPDATE-SPEC R3). The node survives into
-    -- 'CheckResult.program' — R3.1 — and is elaborated away by
-    -- 'L4.Elaborate.elaborateUpdates' before the evaluator or any backend sees
-    -- the module.
+    -- 'CheckResult.program' (R3.1); the evaluator and the translators expand it
+    -- themselves ("L4.Elaborate"). The checker's part is to refuse what cannot
+    -- be expanded, and to record on the node which record is being rebuilt.
     --
     -- Head resolution needs no filter of its own, which is worth stating
     -- because R3.2 expected one. The head is inferred as an ORDINARY

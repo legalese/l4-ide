@@ -1431,6 +1431,12 @@ It refuses an unbracketed `BUT WITH` that ends a field's value and separates its
 That includes the case where the enclosing list is laid out one field per line, which R6 says is not ambiguous: the checker does not look at the enclosing list. **(Claude)**
 An inner update with one field, or with one field per line, needs no brackets.
 
+**Printing and messages. (Claude)**
+The printer writes an update on one line with its fields separated by commas, as it writes a construction.
+A field value whose text would end in an update's comma list is bracketed, in a construction too, so that a printed module passes R6.
+The error for giving a computed field a value now says it "cannot be given a value here", for a construction as well as for an update.
+The new diagnostic codes are `check/update-base-not-record`, `check/update-base-type-unknown`, `check/duplicate-update-field` and `check/update-needs-brackets`.
+
 **R3.2.**
 The head filter was not needed: a function-typed candidate fails the `Update` check, which is an error, so overload resolution drops it.
 R3.2's own program gives `Company OF "z", 9` and, with `BUT WITH`, `Person OF "Acme Person", 31`.

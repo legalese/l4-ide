@@ -775,13 +775,9 @@ instance Linearize (Expr Resolved) where
       , frame "where"
       , enumerate (punctuate ",") (spaced $ frame "and") (fmap lin es)
       ]
-    -- A real verbalization, not a fallback. RECORD-UPDATE-SPEC R3.1 cost 3
-    -- accepted for v1 that this module would see the ELABORATED projection and
-    -- so verbalize "Person where name is alice's name, and age is 31, and …" —
-    -- the author's delta framing lost exactly where it is most wanted. Its
-    -- recorded remedy was to feed this consumer the unelaborated projection at
-    -- the price of an arm here; the price is this, so the remedy is taken and
-    -- @l4 nlg@ is given the module as written (@jl4\/app\/L4\/Cli\/Nlg.hs@).
+    -- Worded as the author wrote it, "alice but with age is 31", and not as
+    -- the record it expands to: @l4 nlg@ is given the module as written
+    -- (RECORD-UPDATE-SPEC R3.1, cost 3).
     Update _ base es _ -> hcat
       [ lin base
       , text "but"

@@ -337,10 +337,10 @@ data Expr n =
     -- This node is decided in the PARSER by the @BUT@ token — no name
     -- resolution and no type information are consulted — and it survives type
     -- checking into 'L4.TypeCheck.Types.CheckResult.program', so the printers
-    -- and the LSP see what the author wrote (R3.1). It is then elaborated away
-    -- by 'L4.Elaborate.elaborateUpdates' into a TOTAL 'AppNamed' whose carried
-    -- fields are spelled as projections of the base, which is the only shape
-    -- the evaluator and the backends ever see.
+    -- and the LSP see what the author wrote (R3.1). What evaluates or
+    -- translates it first turns it into a TOTAL 'AppNamed' whose carried
+    -- fields are projections of the base ("L4.Elaborate"): the evaluator when
+    -- it reaches the node, a translator over the whole module beforehand.
     --
     -- The 'UpdateTarget' is 'Nothing' as parsed, and the type checker fills it
     -- in, as it fills in 'AppNamed''s order list.
@@ -531,7 +531,7 @@ data RecallMode
 
 -- | Which record a checked 'Update' rebuilds: its constructor, and the
 -- constructor's fields in the order they are declared, which are all that
--- 'L4.Elaborate.elaborateUpdates' needs to know beyond the update itself.
+-- "L4.Elaborate" needs to know beyond the update itself.
 --
 -- Held as uniques and spellings rather than as 'Resolved', so that a traversal
 -- over the names of a module does not find references the author never wrote.
