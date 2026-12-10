@@ -436,7 +436,9 @@ bundleExports wasmPath version infoMap entInfo resolvedModule0 depModules0 =
       mayRefuse = not . Set.null . refusalReasons (resolvedModule : depModules)
       stateGraphs =
         [ StateGraphExport sg.sgName (stateGraphToDot defaultStateGraphOptions sg)
-        | sg <- extractStateGraphs resolvedModule
+        -- The diagrams are drawn from the module as written, as the decision
+        -- service draws them.
+        | sg <- extractStateGraphs resolvedModule0
         ]
       exportedSymbols = Set.fromList
         [ sanitizeWasmSymbol ef.exportName | ef <- exports ]

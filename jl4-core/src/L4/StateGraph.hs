@@ -71,7 +71,6 @@ import Control.Applicative ((<|>))
 import qualified Control.Monad.State.Strict as St
 import Data.Ratio (denominator, numerator)
 
-import L4.Elaborate (elaborateUpdates)
 import L4.Annotation (HasSrcRange (..))
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Syntax
@@ -702,11 +701,8 @@ getTerminalState name stype = do
 -- 'Rules', so a rule whose arm names another rule draws that rule's states
 -- inside its own graph (and the named rule still gets a graph of its own).
 extractStateGraphs :: Module Resolved -> [StateGraph]
-extractStateGraphs m =
-  -- A record update is drawn as the construction it means
-  -- (RECORD-UPDATE-SPEC R3.1).
-  let MkModule _ _ section = elaborateUpdates m
-      rules = regulativeRules section
+extractStateGraphs (MkModule _ _ section) =
+  let rules = regulativeRules section
   in [ runExtraction rules u name body | (u, (name, body)) <- regulativeRulesInOrder section ]
   where
     regulativeRules = Map.fromList . regulativeRulesInOrder
