@@ -494,20 +494,33 @@ is `FULFILLED` outright.
 
 ## Provenance, repeal, aggregation
 
-### No record-update operator — full literals or a `GIVEN`-parameterised constructor
+### Varying one field of a record: `BUT WITH`
 
-**Gotcha:** `existingValue WITH field IS v` works **only on a TYPE CONSTRUCTOR** (`MyType WITH …`), never on an
-_existing_ record value — applied to a value it parses as function application and errors. There is no in-place
-record update.
-**Fix:** spell full record literals per scenario, or expose a `GIVEN`-parameterised constructor and partially
-apply it, varying just the operative field.
-
-`ground-4A.l4` (the constructor approach):
+`existingValue BUT WITH field IS v` is the same record with that field changed; every field you do
+not name is copied. Bare `WITH` still means **construction** and works only on a type name
+(`MyType WITH …`): applied to an existing value it is an error.
 
 ```l4
--- This L4 builds records only from a type name (`Ground4AClaim WITH ...`); there is no
--- in-place record-update operator. So we expose a GIVEN-parameterised constructor; each
--- test below supplies all fields, varying just the operative one.
+alice MEANS Person WITH name IS "Alice", age IS 30, email IS "a@x.com"
+older MEANS alice BUT WITH age IS 31        -- name and email copied
+```
+
+Use it for variations on a scenario: the case in front of you, but with a later date of birth, or
+with the second limb not made out. Computed fields are worked out again from the new values.
+The base is a name or a bracketed expression, one expression takes one field list, and a computed
+field cannot be given. Reference:
+[`doc/reference/types/record-update.md`](../../../doc/reference/types/record-update.md).
+
+**When a constructor with parameters is still right.** Nothing makes a `BUT WITH` mention any
+particular field. Where every case has to state a particular fact, a `GIVEN`-parameterised
+constructor does that, because leaving an argument out is an error and leaving a change out is not.
+
+Files written before `BUT WITH` spell every field in each scenario, or use such a constructor.
+`ground-4A.l4` is the constructor approach:
+
+```l4
+-- A GIVEN-parameterised constructor; each test below supplies all fields, varying just
+-- the operative one.
 GIVEN `is HMO` IS A BOOLEAN  ... `re-let intent` IS A BOOLEAN
 GIVETH A Ground4AClaim
 `mk claim` MEANS Ground4AClaim WITH
@@ -1155,6 +1168,6 @@ All under `…/jl4/experiments/housing-act-<name>.l4` (43 files). By pattern:
 - Cases / checkbox / tables: `ground-5A.l4`, `ground-1-amended-2025.l4`, `ground-6.l4`
 - Dates (+ the footgun): `ground-1-amended-2025.l4`, `ground-2ZA.l4`, `ground-2ZC.l4`, `ground-2ZD.l4`
 - Deontic outcome / `#TRACE`: `ground-6.l4`, `ground-9.l4`, `ground-1.l4`
-- No record-update: `ground-4A.l4`, `ground-6.l4`
+- Scenarios written before `BUT WITH`: `ground-4A.l4`, `ground-6.l4`
 - Repeal / provenance: `ground-3-repealed.l4`, `part-4-repealed.l4`, `ground-1-amended-2025.l4`, `ground-9.l4`
 - Aggregation entry point: `possession-decision.l4` (the runnable PoC)

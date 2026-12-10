@@ -7,6 +7,7 @@
 ## Quick links
 
 - [Types](reference/types/README.md)
+  - [BUT WITH](reference/types/record-update.md)
   - [WITHAL](reference/types/WITHAL.md)
 - [Functions](reference/functions/README.md)
 - [Control Flow](reference/control-flow/README.md)

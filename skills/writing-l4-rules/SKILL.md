@@ -789,6 +789,21 @@ file.
     `age`  IS 25
 ```
 
+### A copy with changes: `BUT WITH`
+
+The same record with some fields changed; every field you do not name is copied.
+
+```l4
+`Bob next year` MEANS `Bob` BUT WITH `age` IS 26
+```
+
+Use it for variations on a case: the same claimant but born later, the same claim
+but with one limb not made out. Computed fields are worked out again from the new
+values. The record before `BUT WITH` is a name or a bracketed expression
+(`(alice's spouse) BUT WITH …`), one expression takes one field list, and a
+`BUT WITH` inside another field list needs brackets if it uses commas. Reference:
+[`doc/reference/types/record-update.md`](../../doc/reference/types/record-update.md).
+
 Entry 6.2 of the phrasebook, [references/source-patterns/06-parties-and-things.md](references/source-patterns/06-parties-and-things.md#e6-2), shows when a record is the right shape for a list of limbs in the source.
 
 ### Directives
