@@ -35,6 +35,14 @@
 `the household` 's `after the move` 's `city` is equal to Zurich
 `the household` 's `after the move` 's `street` is equal to Elm Street
 `first label` but with `item` is 2
-`green paint` but with `coats` is 4 's `colour` is equal to green
-`green paint` but with `colour` is blue 's `coats` is equal to 3
+(`green paint` but with `coats` is 4) 's `colour` is equal to green
+(`green paint` but with `colour` is blue) 's `coats` is equal to 3
 `alice` but with `name` is Zoe, `age` is 1 and `email` is z@x.com
+`new hire` 's `who` 's `name` is equal to Carol
+`new hire` 's `salary` is equal to 90000
+`new hire on more` 's `salary` is equal to 98000
+`new hire laid out` 's `who` 's `name` is equal to Carol
+`new hire laid out` 's `salary` is equal to 99000
+`the elder` with `alice` and (`carl` but with `age` is 1)
+(`the elder` with `alice` and `carl`) but with `age` is 1
+(`carl` but with `age` is 51) 's `age`

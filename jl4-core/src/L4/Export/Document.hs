@@ -1697,7 +1697,14 @@ condText e = case carameliseNode e of
   RAnd _ _ _           -> joinCond "and" (flattenAnd e)
   e'                   -> inlineProse e'
  where
-  side = inlineProse
+  side = operandProse
+
+-- | One side of a comparison as prose. It is read alone ('inlineProse'), but it
+-- is not the whole of the sentence, so a BUT WITH keeps its brackets.
+operandProse :: Expr Resolved -> Text
+operandProse x = case x of
+  Update{} | isNothing (nlgOf x) -> bracketed (inlineProse x)
+  _                              -> inlineProse x
 
 -- | Join the operands of one connective.
 --
@@ -1856,7 +1863,7 @@ oneOfParts e = do
   orEquals x = case carameliseNode x of
     Or _ a b     -> (<>) <$> orEquals a <*> orEquals b
     ROr _ a b    -> (<>) <$> orEquals a <*> orEquals b
-    Equals _ a b -> Just [(inlineProse a, inlineProse b)]
+    Equals _ a b -> Just [(operandProse a, operandProse b)]
     _            -> Nothing
 
 -- | A pattern as English: unwrap @JUST@, drop the @… has@ scaffolding for
@@ -2175,6 +2182,7 @@ rewriteWith rd0 e0 = alone (go e0)
   -- comes before it ('rw'). Below a WHERE or a LET it is still the whole.
   alone r = case (written e0, r) of
     (Record _ _ _ _ _ Nothing, Inert ann t ctx) -> Inert ann (unbracketed t) ctx
+    (Update{}, Inert ann t ctx) -> Inert ann (unbracketed t) ctx
     _ -> r
   written = \case
     Where _ b _ -> written b
@@ -2305,6 +2313,8 @@ rewriteWith rd0 e0 = alone (go e0)
     (Times _ a b,     Times ann a' b')     -> Times ann (operand a a') (operand b b')
     (DividedBy _ a b, DividedBy ann a' b') -> DividedBy ann (operand a a') (operand b b')
     (Modulo _ a b,    Modulo ann a' b')    -> Modulo ann (operand a a') (operand b b')
+    -- The base of a BUT WITH is bracketed on the same terms.
+    (Update _ a _ _,  Update ann a' nes t) -> Update ann (operand a a') nes t
     _ -> new
   -- 'bracketed', not a bare pair: a ledger write arrives bracketed already.
   operand o o'
@@ -2326,6 +2336,11 @@ rewriteWith rd0 e0 = alone (go e0)
     Plus{} -> True; Minus{} -> True; Times{} -> True; DividedBy{} -> True; Modulo{} -> True
     _ -> False
   rw = \case
+    -- A BUT WITH ends in a list, so it has no closing word: "the person but
+    -- with age is 41's age" reads as the age of 41. Wherever it is part of
+    -- something larger it is bracketed; 'alone' takes the brackets off when it
+    -- is the whole of what is read.
+    u@Update{} -> inert (u ^. annoOf) (bracketed (normalizeWs (simpleLinearizer u)))
     -- Drop WHERE / LET … IN binding wrappers; the body still reads.
     Where _ e _ -> e
     LetIn _ _ e -> e

@@ -13,6 +13,7 @@
 --   6. Chaining, which v1 spells by naming the intermediate value (R5)
 --   7. Where an inner update needs no brackets (R6)
 --   8. Elsewhere: a list, a computed field, a record with a type parameter
+--   9. Brackets round a record inside an update, and round an update after OF
 --
 -- What is deliberately NOT here: the rejections (an unknown field, a repeated
 -- field, a supplied computed field, an enum or multi-arm-sum base). Those live
@@ -231,3 +232,42 @@ DECLARE Paint HAS
 
 -- Every field written: nothing is carried over.
 #EVAL alice BUT WITH name IS "Zoe", age IS 1, email IS "z@x.com"
+
+-- ═══════════════════════════════════════════════════════════
+-- 9. A record inside an update, and an update as an input
+-- ═══════════════════════════════════════════════════════════
+
+-- A record written out with commas needs brackets inside a BUT WITH, so that
+-- each comma has one list to belong to.
+`new hire` MEANS bob BUT WITH who IS (Person WITH name IS "Carol", age IS 25, email IS "c@x.com")
+
+`new hire on more` MEANS bob BUT WITH who IS (Person WITH name IS "Carol", age IS 25, email IS "c@x.com"), salary IS 98000
+
+#ASSERT `new hire`'s who's name EQUALS "Carol"
+#ASSERT `new hire`'s salary EQUALS 90000
+#ASSERT `new hire on more`'s salary EQUALS 98000
+
+-- Laid out one field per line it has no comma, and needs no brackets.
+`new hire laid out` MEANS bob BUT WITH
+    who    IS Person WITH
+        name  IS "Carol"
+        age   IS 25
+        email IS "c@x.com"
+    salary IS 99000
+
+#ASSERT `new hire laid out`'s who's name EQUALS "Carol"
+#ASSERT `new hire laid out`'s salary EQUALS 99000
+
+-- After OF, the brackets say whether it is an input that changes or the result.
+carl MEANS alice BUT WITH name IS "Carl", age IS 50
+
+GIVEN p IS A Person
+      q IS A Person
+GIVETH A Person
+`the elder` p q MEANS IF p's age GREATER THAN q's age THEN p ELSE q
+
+#EVAL `the elder` OF alice, (carl BUT WITH age IS 1)     -- alice
+#EVAL (`the elder` OF alice, carl) BUT WITH age IS 1     -- carl, aged 1
+
+-- A field read straight from an update.
+#EVAL (carl BUT WITH age IS 51)'s age                    -- 51
