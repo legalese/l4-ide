@@ -19,6 +19,8 @@ Read it fully before opening any source.
 ⟨One paragraph: what this law does, who it applies to, and which instrument it is made under.
 If it is subsidiary legislation, name the parent Act and the empowering section, and say that the parent is a source too.⟩
 
+**Seats** (whose questions the encoding answers): ⟨the individual the law is applied to, always, e.g. the tenant; then any other party that needs a seat, e.g. the landlord⟩.
+
 <!--
 If the law exists in more than one version that matters (a draft and the text as made,
 the text before and after an amendment, two consolidations), list each one as a VINTAGE.
