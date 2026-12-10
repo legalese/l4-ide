@@ -2407,6 +2407,7 @@ const L4_RESERVED_WORDS = new Set([
   "OF",
   "WITH",
   "WITHAL",
+  "BUT",
   "A",
   "AN",
   "HAS",
