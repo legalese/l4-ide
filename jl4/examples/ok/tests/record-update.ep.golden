@@ -8,11 +8,11 @@
 --   1. The basic shape, and that unwritten fields carry through
 --   2. Several fields at once, comma-separated and layout-separated
 --   3. Computed fields RE-DERIVE from the updated stored fields (R4)
---   4. Update inside a function, over a GIVEN parameter
---   5. A parenthesised head, which is bound once before the fields are copied
---   6. A nested update in field-value position, bracketed (R6)
---   7. Chaining, which v1 spells by naming the intermediate value (R5)
---   8. A record whose fields are of several types, including another record
+--   4. Update inside a function, and a bracketed base (R5)
+--   5. A record inside a record, updated inside brackets
+--   6. Chaining, which v1 spells by naming the intermediate value (R5)
+--   7. Where an inner update needs no brackets (R6)
+--   8. Elsewhere: a list, a computed field, a record with a type parameter
 --
 -- What is deliberately NOT here: the rejections (an unknown field, a repeated
 -- field, a supplied computed field, an enum or multi-arm-sum base). Those live
