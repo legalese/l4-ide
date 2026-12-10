@@ -3,6 +3,8 @@
 > Ruled for removal on 2026-12-10, and not yet removed.
 > `TYPICALLY` is still in `unstable` and in its prereleases; it is not in `main` or any stable release.
 > Meng, 2026-12-10: "Let's tag the branches so that we can come back to resume work on TYPICALLY if we ever change our mind. But for now let's resolve to build alternative ways to achieve the same way of doing a default. There's potentially a lot to unwind -- the typically spec has coupled together with a bunch of other language features Iirc."
+> Correcting that the same day: "Sorry not the same way of doing a default but allowing the author to specify default values"
+> So what has to be replaced is an author's ability to specify default values, not the way `TYPICALLY` behaves.
 > The first alternative is record update, `x BUT WITH field IS value` (`RECORD-UPDATE-SPEC.md`); the removal is a later change.
 > This supersedes every ruling here and elsewhere that assumes `TYPICALLY` stays, including the 2026-12-09 ruling on payload-field defaults (legalese/l4-ide#990).
 > legalese/l4-ide#990, #809, #552 and #550 are not to be merged.
