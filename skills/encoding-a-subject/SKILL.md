@@ -1,11 +1,11 @@
 ---
 name: encoding-a-subject
-description: Encodes a whole body of law — an Act, a set of regulations, a fee schedule, a standard-form contract — into L4 from its source text, and deposits the result in legalese/canon. Covers the work around the L4 itself — gathering the sources, writing the brief, a coverage table so nothing is silently skipped, nouns before rules, tests taken from the source, a self-check that reads diagnostics rather than exit codes, an independent test pass, NOTES.md, and the canon layout. Use when the user asks to encode, formalise or translate an entire statute, regulation or contract into L4, to "do an encoding" of something for canon, or to write a brief for one. For L4 syntax and drafting idioms it hands off to `writing-l4-rules`.
+description: Encodes a whole body of law — an Act, a set of regulations, a fee schedule, a standard-form contract — into L4 from its source text, and deposits the result in legalese/commons. Covers the work around the L4 itself — gathering the sources, writing the brief, a coverage table so nothing is silently skipped, nouns before rules, tests taken from the source, a self-check that reads diagnostics rather than exit codes, an independent test pass, NOTES.md, and the commons layout. Use when the user asks to encode, formalise or translate an entire statute, regulation or contract into L4 (perhaps "from the seat of" a tenant, an employee or another person), to "do an encoding" of something for commons, or to write a brief for one. For L4 syntax and drafting idioms it hands off to `writing-l4-rules`.
 ---
 
 # Encoding a body of law in L4
 
-This skill is the workflow for producing a complete, reviewable L4 encoding of one body of law, and filing it in [`legalese/canon`](https://github.com/legalese/canon), the corpus repository.
+This skill is the workflow for producing a complete, reviewable L4 encoding of one body of law, and filing it in [`legalese/commons`](https://github.com/legalese/commons), the corpus repository.
 It sits between two other things:
 
 - **[`writing-l4-rules`](../writing-l4-rules/SKILL.md)** teaches the language: syntax, `IS` / `MEANS` / `IF`, regulative rules, dates, and the drafting idioms for statutory text (`references/drafting-patterns.md` and `references/source-patterns/` there).
@@ -23,6 +23,13 @@ The one stage that earned its keep was an **independent test author**, who wrote
 So the default this skill teaches is: **one session, a brief that pins everything, the strongest model you have at high effort, and an independent test pass at the end.**
 Most of the quality comes from the brief.
 
+## Whose seat
+
+An encoding is written from one person's point of view, and answers the questions that person asks about the law that applies to them.
+That position is the **seat**: a request to encode an Act "from the seat of the tenant" says whose questions the encoding has to answer.
+Settle the seat before you write the brief, and name it there.
+Which seats a law needs, how their questions are put and where to record them are in the commons encoding guide, under [Whose seat](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#2-whose-seat); to add a seat to a law that already has a longer encoding, read [Longer encodings and seat layers](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#3-longer-encodings-and-seat-layers).
+
 ## The workflow
 
 ### 0. Before you start
@@ -35,7 +42,7 @@ Most of the quality comes from the brief.
   Note that `install-l4.sh` links `~/.local/bin/l4`, replacing whatever was there.
 - **Leave `JL4_LIBRARY_PATH` unset.** The standard library is compiled into the binary and always matches it; pointing the variable at a newer library produces a cascade of `could not find a definition` errors.
 - **Use the strongest model available, at high effort.** The comparison above ran every arm on Opus at high effort.
-- **Clone `legalese/canon`**, or fork it if you are not in the Legalese GitHub organisation (step 10).
+- **Clone `legalese/commons`**, or fork it if you are not in the Legalese GitHub organisation (step 10), and read its [encoding guide](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md).
 
 ### 1. Gather the sources, with provenance
 
@@ -48,6 +55,7 @@ Put every source file in one `inputs/` directory and record, for each: where it 
 - **Look for the versions that matter.** A draft and the text as made; the text before and after an amendment. Each is a **vintage**, and each is in scope as its own answer.
 - **Record the in-force date** the text is stated at — the consolidation banner, or the gazette date.
 - **Quote from the fetched text, mechanically.** Every string you later put in the encoding should be copied from these files, never reconstructed from memory.
+- **Deposit the text.** `inputs/` is your working directory; in commons the text of the law goes in the subject's `registers/source-bundle/`. The guide's [Sources](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#8-sources) section says what goes beside it, how to fetch, and which licences allow a deposit.
 
 ### 2. Write the brief
 
@@ -187,8 +195,10 @@ A reviewer reads this first. It carries:
 
 ### 10. Deposit it in canon
 
-[`references/canon-deposit.md`](references/canon-deposit.md) has the layout, the two descriptor files, and the commands.
-In short: members of the Legalese GitHub organisation commit to `main`; anyone else is welcome through a fork and a pull request. `subjects/<jurisdiction>/<slug>/` for the law, and `encodings/<row>/` for your encoding of it.
+The repository is [`legalese/commons`](https://github.com/legalese/commons), which was called `canon` until October 2026.
+What a contribution must look like is in its [encoding guide](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md); [`references/canon-deposit.md`](references/canon-deposit.md) has the commands.
+In short: `subjects/<jurisdiction>/<slug>/` for the law, with its text in `registers/source-bundle/`, and `encodings/<name>/` for your encoding of it.
+Members of the Legalese GitHub organisation commit to `main`; anyone else is welcome through a fork and a pull request.
 
 ### 11. Hand it over
 
