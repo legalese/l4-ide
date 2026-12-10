@@ -1405,8 +1405,11 @@ So the pass has the signature R3.1 first gave it, `elaborateUpdates :: Module Re
 **Who runs it.**
 R3.1's cost 1 asked for a newtype around the elaborated module.
 There is none: whatever gives a module a meaning calls `elaborateUpdates` on what it is handed, as its first step, so no caller can pass the wrong one. **(Claude)**
-Those are the evaluator, the termination check (`L4.Cycles`), the state graph, the DMN, docassemble, OpenFisca, Catala, Blawx, yscript and WASM translators, and `l4 prove`'s lowering.
-The printers, the editor, the ladder diagrams, `l4 format`, `l4 nlg` and `l4 render` take the module as written, which also discharges R3.1's cost 3.
+Those are the evaluator, the DMN, docassemble, OpenFisca, Catala, Blawx, yscript and WASM translators, and `l4 prove`'s lowering.
+The printers, the editor, the ladder and state diagrams, `l4 format`, `l4 nlg` and `l4 render` take the module as written, which also discharges R3.1's cost 3.
+The checker's own analyses, the termination warnings among them, read the module as written too: their traversals go into the base and the fields of an update.
+`CliTest.RecordUpdate` requires the DMN export, the Catala export and the SMT scripts of a module with updates to equal those of the same module with the records written out.
+A trace shows the elaborated form, including the name `_updateBase0` where a base was bound.
 Most code that looks at the shape of an expression ends in a catch-all, so a new consumer that forgets to call the pass is not a compile error.
 
 **Order against `L4.Discharge`.**

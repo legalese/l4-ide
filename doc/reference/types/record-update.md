@@ -155,6 +155,7 @@ Writing `PARTY Bob MUST farewell` is an error.
 ## What other tools see
 
 Running a rule, and exporting it to another system, treat `BUT WITH` as the record written out in full, with every field.
+So a trace of a run (`#EVALTRACE`) shows the whole record, and where the part before `BUT WITH` was in brackets, a name `_updateBase0` that L4 made to hold it.
 The editor, `l4 format`, `l4 nlg` and `l4 render` show the `BUT WITH` as you wrote it.
 
 ## See also

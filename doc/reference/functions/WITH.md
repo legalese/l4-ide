@@ -164,3 +164,4 @@ Every call on this page, in one file you can run:
   reach into the rules a definition calls
 - [`TYPICALLY`](../types/TYPICALLY.md) — a default for an input nobody supplies
 - [`WITHAL`](../types/WITHAL.md) — a record built from every field's default
+- [`BUT WITH`](../types/record-update.md) — a copy of a record with some fields changed
