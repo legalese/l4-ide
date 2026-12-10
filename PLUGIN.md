@@ -21,7 +21,7 @@ A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pu
 
 1. Add the Legalese marketplace:
    ```
-   /plugin marketplace add legalese/l4-ide
+   /plugin marketplace add legalese/l4-plugin
    ```
 2. Install the plugin:
    ```
