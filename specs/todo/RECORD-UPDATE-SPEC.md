@@ -1448,8 +1448,9 @@ Both are refused with the same code, each with its own message.
 **Printing and messages. (Claude)**
 The printer writes an update on one line with its fields separated by commas, as it writes a construction.
 A field value whose text would end in an update's comma list is bracketed, in a construction too, and so, inside an update, is one that would end in a record's, so that a printed module is accepted when it is read back.
-`l4 nlg` and `l4 render` bracket an update where a field is read from it, where it is compared, where it is an input to a call, and bracket a call that an update copies.
-Elsewhere, such as an item of a list, their wording does not show where the update ends.
+`l4 nlg` and `l4 render` bracket an update where a field is read from it, where it is compared and where it is an input to a call, and they bracket a call that an update copies.
+`l4 render` also brackets one that is an item of a list; `l4 nlg` does not, so there its wording does not show where the update ends.
+`l4 nlg` brackets only the left side of a comparison, the side that words follow.
 The error for giving a computed field a value now says it "cannot be given a value here", for a construction as well as for an update.
 The new diagnostic codes are `check/update-base-not-record`, `check/update-base-type-unknown`, `check/duplicate-update-field` and `check/update-needs-brackets`.
 
