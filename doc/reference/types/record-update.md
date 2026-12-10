@@ -64,8 +64,10 @@ alice MEANS Person WITH name IS "Alice", age IS 30
   age  IS 52
 ```
 
-The record before `BUT WITH` is either a name or an expression in brackets.
-A field reached with `'s`, and a function applied to its inputs, both need the brackets:
+The record before `BUT WITH` is either a name or an expression in brackets, and only that record is copied.
+In `alice EQUALS bao BUT WITH age IS 30`, it is `bao` that is copied.
+
+To copy a field reached with `'s`, or what a function gives back, put it in brackets:
 
 ```l4
 DECLARE Person HAS
@@ -115,6 +117,55 @@ Without them, a comma could belong to either list, and L4 refuses:
   staff IS 20
 ```
 
+## A new record inside a copy
+
+A record built with [`WITH`](DECLARE.md#records) needs brackets inside a `BUT WITH` if it separates its fields with commas:
+
+```l4
+DECLARE Payment HAS
+  amount IS A NUMBER
+  status IS A STRING
+
+DECLARE Invoice HAS
+  payment IS A Payment
+  status  IS A STRING
+
+`the invoice` MEANS Invoice WITH
+  payment IS (Payment WITH amount IS 0, status IS "due")
+  status  IS "open"
+
+`once paid` MEANS `the invoice` BUT WITH payment IS (Payment WITH amount IS 100, status IS "received"), status IS "paid"
+```
+
+The brackets say where the new payment ends.
+L4 refuses `` `the invoice` BUT WITH payment IS Payment WITH amount IS 100, status IS "paid" ``, because the new payment would take `status IS "paid"` for itself and the invoice would stay open.
+
+Written one field to a line, with no commas, the new record needs no brackets.
+
+## A copy given to a function
+
+In a list of inputs after `OF`, a `BUT WITH` always needs brackets.
+Say with them whether you are changing an input or changing what comes back:
+
+```l4
+DECLARE Person HAS
+  name IS A STRING
+  age  IS A NUMBER
+
+GIVEN p IS A Person
+      q IS A Person
+GIVETH A Person
+`the elder` p q MEANS IF p's age GREATER THAN q's age THEN p ELSE q
+
+wei MEANS Person WITH name IS "Wei", age IS 44
+bao MEANS Person WITH name IS "Bao", age IS 52
+
+`if Bao were younger` MEANS `the elder` OF wei, (bao BUT WITH age IS 30)
+`the elder, renamed` MEANS (`the elder` OF wei, bao) BUT WITH name IS "Elder"
+```
+
+`` `the elder` OF wei, bao BUT WITH age IS 30 `` could be read either way, so L4 refuses it.
+
 ## What L4 checks
 
 - **The record must have one shape.** A type declared with `HAS` has one set of fields. A type declared `IS ONE OF` with several alternatives does not say which fields there are to copy, so `BUT WITH` is refused on it, and on a plain alternative such as a colour.
@@ -158,6 +209,7 @@ Running a rule, and exporting it to another system, treat `BUT WITH` as the reco
 So a trace of a run (`#EVALTRACE`) shows your `BUT WITH`, and under it the whole record it stands for.
 Where the part before `BUT WITH` is more than a name, the trace also shows a name `_updateBase` that L4 made to hold it.
 The editor, `l4 format`, `l4 nlg` and `l4 render` show the `BUT WITH` as you wrote it.
+Where a field is read from the copy, `l4 nlg` and `l4 render` put brackets round it, as in "(the applicant but with age is 41)'s age".
 
 ## See also
 

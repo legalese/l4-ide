@@ -1396,6 +1396,7 @@ that is exactly what a bad elaboration would break.
 ### 9.1 What building it settled (2026-12-10)
 
 Every choice in this section marked **(Claude)** was decided by Claude 2026-12-10, pending Meng's review.
+The two further places that need brackets, and what `l4 nlg` and `l4 render` bracket, were added after a review of the first build.
 
 **The node and the pass.**
 `Update` carries a fourth part that R3 did not name: which record it rebuilds, as the constructor and its fields in declared order (`UpdateTarget` in `L4.Syntax`).
@@ -1431,9 +1432,24 @@ It refuses an unbracketed `BUT WITH` that ends a field's value and separates its
 That includes the case where the enclosing list is laid out one field per line, which R6 says is not ambiguous: the checker does not look at the enclosing list. **(Claude)**
 An inner update with one field, or with one field per line, needs no brackets.
 
+**Two more places that need brackets. (Claude)**
+In each, the first build parsed, checked and ran a program as something other than what the line appears to say.
+Both are refused with the same code, each with its own message.
+
+- A record's `WITH` list that uses commas and ends the value of a field of a `BUT WITH`.
+  In `inv BUT WITH payment IS Payment WITH amount IS 100, status IS "paid"` the new payment took `status`, and the invoice's own was left as it was.
+  This is §5.1's path, which R6 as ruled does not cover.
+  Inside a record being built nothing changes: the outer record is then missing the field and says so, except where that field has a `TYPICALLY` value, which it takes silently, as it did before this change.
+- A `BUT WITH` written as an input after `OF`.
+  In `f OF a, b BUT WITH …` it changed `b` only.
+  Only an input that is itself the update is refused.
+  After an operator (`a EQUALS b BUT WITH …`), or further inside an input (the `ELSE` branch of an `IF`), `BUT WITH` copies the record just before it, as before.
+
 **Printing and messages. (Claude)**
 The printer writes an update on one line with its fields separated by commas, as it writes a construction.
-A field value whose text would end in an update's comma list is bracketed, in a construction too, so that a printed module passes R6.
+A field value whose text would end in an update's comma list is bracketed, in a construction too, and so, inside an update, is one that would end in a record's, so that a printed module is accepted when it is read back.
+`l4 nlg` and `l4 render` bracket an update where a field is read from it, where it is compared, where it is an input to a call, and bracket a call that an update copies.
+Elsewhere, such as an item of a list, their wording does not show where the update ends.
 The error for giving a computed field a value now says it "cannot be given a value here", for a construction as well as for an update.
 The new diagnostic codes are `check/update-base-not-record`, `check/update-base-type-unknown`, `check/duplicate-update-field` and `check/update-needs-brackets`.
 

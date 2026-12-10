@@ -800,8 +800,10 @@ The same record with some fields changed; every field you do not name is copied.
 Use it for variations on a case: the same claimant but born later, the same claim
 but with one limb not made out. Computed fields are worked out again from the new
 values. The record before `BUT WITH` is a name or a bracketed expression
-(`(alice's spouse) BUT WITH …`), one expression takes one field list, and a
-`BUT WITH` inside another field list needs brackets if it uses commas. Reference:
+(`(alice's spouse) BUT WITH …`), and one expression takes one field list.
+Brackets are compulsory round a `BUT WITH` that uses commas inside another field
+list, round a `WITH` record that uses commas inside a `BUT WITH`, and round a
+`BUT WITH` that is an input after `OF` (`f OF a, (b BUT WITH …)`). Reference:
 [`doc/reference/types/record-update.md`](../../doc/reference/types/record-update.md).
 
 Entry 6.2 of the phrasebook, [references/source-patterns/06-parties-and-things.md](references/source-patterns/06-parties-and-things.md#e6-2), shows when a record is the right shape for a list of limbs in the source.
