@@ -3021,6 +3021,7 @@ baseExpr' =
   <|> refuse
   <|> lam
   <|> consider
+  <|> namedUpdate  -- @alice BUT WITH …@; a bracketed base is 'parenExprOrProjection''s
   <|> try (standingAside namedApp) -- This is not nice; and see 'standAside'.
   <|> app
   <|> lit
@@ -3295,6 +3296,44 @@ namedApp = do
         -- enclosing level, and an override is spelled @WITH@.
         <|> annoLexeme (spacedKeyword_ TKWithal) *> annoHole (pure [])
         )
+    <*> pure Nothing
+
+-- | Record update: @\<base\> BUT WITH f IS v, …@ (RECORD-UPDATE-SPEC R2/R3).
+--
+-- The @BUT@ token is what decides this production against 'namedApp', with one
+-- token of lookahead and without consulting name resolution or types — which is
+-- the whole of R2.1. Everything after @BUT WITH@ is the field list 'namedApp'
+-- already parses, so construction and update read identically from @WITH@
+-- onwards.
+--
+-- The base is a bare name (here) or a bracketed expression (R5;
+-- 'parenExprOrProjection', which has already parsed the bracket when it finds
+-- the @BUT@, so that no bracket is read twice: MATRYOSHKA). An unbracketed
+-- general base — @alice's spouse BUT WITH …@ — is deliberately NOT admitted in
+-- v1: it needs a precedence ruling for @'s@ against @BUT WITH@ that nobody has
+-- designed, and it fails loudly (the @BUT@ is left unconsumed) rather than
+-- parsing as something else.
+--
+-- The backtracking is confined to the name, by a lookahead for @BUT@: once that
+-- token is there the production is COMMITTED, so a mistake inside the field
+-- list is reported where it is. The lookahead is 'hidden' so that @BUT@ does
+-- not join the "expecting" list of unrelated parse errors after a name.
+namedUpdate :: Parser (Expr Name)
+namedUpdate =
+  updateOf =<< try (nameAsApp App <* butAhead)
+
+butAhead :: Parser ()
+butAhead = void (lookAhead (hidden (spacedKeyword_ TKBut)))
+
+-- | The @BUT WITH f IS v, …@ that follows a base already parsed.
+updateOf :: Expr Name -> Parser (Expr Name)
+updateOf base =
+  attachAnno $
+    Update emptyAnno
+    <$> annoHole (pure base)
+    <*  annoLexeme (spacedKeyword_ TKBut)
+    <*  annoLexeme (spacedKeyword_ TKWith)
+    <*> annoHole (lsepBy1 namedExpr (spacedSymbol_ TComma))
     <*> pure Nothing
 
 namedExpr :: Pos -> Parser (NamedExpr Name)
@@ -4455,10 +4494,12 @@ projectionHead :: Parser (Expr Name)
 projectionHead =
   postfixPWithLine (mixfixPostfixOpWith genitiveAhead) regularPostfixOperator (lit <|> nameAsApp App)
 
--- | A parenthesised expression, with the projections that follow it if any:
--- @(e)@, @(e)'s f@, @(e)'s f's g@. The group is parsed once, and then the
--- projections are tried after it, exactly as 'projection' would have tried
--- them on that head: one postfix operator, then at least one @'s@.
+-- | A parenthesised expression, with what follows it if anything: the
+-- projections @(e)'s f@, @(e)'s f's g@, or a record update @(e) BUT WITH …@.
+-- The group is parsed once. A @BUT@ straight after it makes it the base of an
+-- update ('updateOf'); otherwise the projections are tried after it, exactly as
+-- 'projection' would have tried them on that head: one postfix operator, then
+-- at least one @'s@.
 --
 -- The first @'s@ is 'hidden' because 'projection''s attempt left no trace
 -- when it failed -- the plain alternative after it succeeded on the same
@@ -4467,7 +4508,10 @@ projectionHead =
 parenExprOrProjection :: Parser (Expr Name)
 parenExprOrProjection = do
   e <- parenExpr
-  fromMaybe e <$> optional (try (projectionsAfter e))
+  isUpdate <- isJust <$> optional butAhead
+  if isUpdate
+    then updateOf e
+    else fromMaybe e <$> optional (try (projectionsAfter e))
   where
     projectionsAfter e = do
       a <- postfixAfter (mixfixPostfixOpWith genitiveAhead) regularPostfixOperator e

@@ -139,7 +139,7 @@ import Data.Function (on)
 import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
-import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, recordFieldTable, shadowCandidates)
+import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUpdateListsInFieldValues, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, recordFieldTable, shadowCandidates)
 import L4.Lint.NotReach (NotReachSite (..), detectSameLineNotReach)
 import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..), siblingReads)
 import L4.Cycles (cycleNotices, libraryFile)
@@ -256,6 +256,14 @@ doCheckProgramWithDependencies checkState checkEnv program =
         -- message can show both readings spelled out.
         [ MkCheckErrorWithContext (NotReachesConnective site) None
         | site <- detectSameLineNotReach program
+        ]
+        ++
+        -- RECORD-UPDATE-SPEC R6: a BUT WITH inside a field's value takes the
+        -- comma that could have been the enclosing list's, so it has to be
+        -- bracketed. Refused here, as the NOT above is, so that the rest of
+        -- the module is still checked.
+        [ MkCheckErrorWithContext (UpdateListInFieldValue site) None
+        | site <- detectUpdateListsInFieldValues program
         ]
         ++
         -- R5 (IMPLICIT-PROPS-DESIGN §11.7): a field name two binders of one
@@ -3187,6 +3195,8 @@ softpruneExpr = softpruneAlike headKey
 data BodyRead
   = ReadsArgs [Expr Resolved]
   | ReadsName Resolved
+    -- | A record update: its base, and the fields it writes.
+  | ReadsUpdate (Expr Resolved) [(Unique, Expr Resolved)]
   | ReadsNothing
 
 bodyRead :: Expr Resolved -> BodyRead
@@ -3200,6 +3210,7 @@ bodyRead = \ case
     | any isDefaultFill nes -> ReadsArgs (declaredOrderArgs nes mo)
     | otherwise             -> ReadsArgs [ a | MkNamedExpr _ _ a <- nes ]
   App _ f []           -> ReadsName f                              -- a bare name: resolve its body
+  Update _ base nes _  -> ReadsUpdate base (writtenFields nes)
   _                    -> ReadsNothing
 
 -- | What anything that reads the value a 'checkExpr' returns can tell it
@@ -3211,6 +3222,8 @@ headKey :: Expr Resolved -> ExprHead
 headKey e = case bodyRead e of
   ReadsName f    -> HeadName (getUnique f)
   ReadsArgs args -> HeadApplied (map (fmap getUnique . exprHeadConstructor) args)
+  ReadsUpdate base written ->
+    HeadUpdated (headKey base) [ (u, getUnique <$> exprHeadConstructor v) | (u, v) <- written ]
   ReadsNothing   -> case e of
     Lit {} -> HeadLiteral
     _      -> HeadOther
@@ -3220,6 +3233,7 @@ data ExprHead
   = HeadLiteral
   | HeadName Unique
   | HeadApplied [Maybe Unique]
+  | HeadUpdated ExprHead [(Unique, Maybe Unique)]
   | HeadOther
   deriving stock (Eq, Ord, Show)
 
@@ -4171,7 +4185,101 @@ subjectOfActionExpr partyT = go (0 :: Int)
           ReadsName f    ->
             use #constBodies >>= \ bodies ->
               maybe (pure Nothing) (go (depth + 1)) (Map.lookup (getUnique f) bodies)
+          -- RECORD-UPDATE-SPEC §5.7: this runs DURING checking, ahead of
+          -- 'L4.Elaborate.elaborateUpdates', so it has to see through an update
+          -- itself. A field the update leaves out is carried from the base, so
+          -- the performer is looked for in the base's fields with the written
+          -- values put in their places.
+          ReadsUpdate base written ->
+            recordRead (depth + 1) base >>= \ case
+              Just fields ->
+                subjectField partyT [ fromMaybe v (lookup u written) | (u, v) <- fields ]
+              Nothing -> subjectOverUnreadBase partyT written
           ReadsNothing   -> pure Nothing
+
+-- | The fields of a record value that can be read off the text, each with its
+-- value, in the order 'subjectOfActionExpr' looks through them: the order they
+-- were written in a construction (see 'bodyRead'). 'Nothing' when the value
+-- cannot be read, as for an input or the result of a rule.
+recordRead :: Int -> Expr Resolved -> Check (Maybe [(Unique, Expr Resolved)])
+recordRead depth e
+  | depth > 8 = pure Nothing
+  | otherwise = case e of
+      AppNamed _ c nes mo ->
+        fmap (const (namedInReadingOrder nes mo)) <$> constructorFields c
+      App _ c args@(_ : _) ->
+        constructorFields c >>= \ case
+          Just fields | length fields == length args -> pure (Just (zip (map fst fields) args))
+          _ -> pure Nothing
+      App _ f [] ->
+        use #constBodies >>= \ bodies ->
+          maybe (pure Nothing) (recordRead (depth + 1)) (Map.lookup (getUnique f) bodies)
+      Update _ base nes _ -> do
+        let written = writtenFields nes
+        fmap (map \ (u, v) -> (u, fromMaybe v (lookup u written))) <$> recordRead (depth + 1) base
+      _ -> pure Nothing
+
+-- | The performer of an update of a record that cannot be read: the written
+-- fields are all there is to go on, so the record's fields are taken in the
+-- order they were declared, and the answer is given up ('Nothing') at the first
+-- field that is carried from the base and could hold a party.
+subjectOverUnreadBase :: Type' Resolved -> [(Unique, Expr Resolved)] -> Check (Maybe Resolved)
+subjectOverUnreadBase partyT written = do
+  ei <- asks (.entityInfo)
+  let declared =
+        listToMaybe
+          [ fields
+          | (_, (_, KnownTerm ty Constructor)) <- Map.toList ei
+          , Just fields <- [namedParameters ty]
+          , any ((`elem` map fst fields) . fst) written
+          ]
+  walk (fromMaybe [] declared)
+ where
+  walk [] = pure Nothing
+  walk ((u, fieldT) : rest) = case lookup u written of
+    Just v  -> subjectField partyT [v] >>= maybe (walk rest) (pure . Just)
+    Nothing -> do
+      partyHead <- expandedTypeHead partyT
+      fieldHead <- expandedTypeHead fieldT
+      if partyHead == fieldHead then pure Nothing else walk rest
+
+  expandedTypeHead t = applySubst t >>= go (0 :: Int)
+   where
+    go fuel = \ case
+      TyApp _ r args
+        | fuel < 32 -> tryExpandTypeSynonym r args >>= \ case
+            Just t' -> go (fuel + 1) t'
+            Nothing -> pure (Just (getUnique r))
+      TyApp _ r _ -> pure (Just (getUnique r))
+      _           -> pure Nothing
+
+-- | A constructor's named parameters, with their types; 'Nothing' unless every
+-- parameter has a name.
+namedParameters :: Type' Resolved -> Maybe [(Unique, Type' Resolved)]
+namedParameters = \ case
+  Forall _ _ t -> namedParameters t
+  Fun _ onts _ -> for onts \ (MkOptionallyNamedType _ mn t) -> (\ n -> (getUnique n, t)) <$> mn
+  _            -> Nothing
+
+-- | The named fields of a record constructor; 'Nothing' for anything else.
+constructorFields :: Resolved -> Check (Maybe [(Unique, Type' Resolved)])
+constructorFields c = do
+  ei <- asks (.entityInfo)
+  pure case Map.lookup (getUnique c) ei of
+    Just (_, KnownTerm ty Constructor) -> namedParameters ty
+    _ -> Nothing
+
+-- | The written fields of a list, by the 'Unique' of the field.
+writtenFields :: [NamedExpr Resolved] -> [(Unique, Expr Resolved)]
+writtenFields nes = [ (getUnique n, v) | MkNamedExpr _ n v <- nes ]
+
+-- | The fields of a named construction in the order 'bodyRead' reads its
+-- arguments.
+namedInReadingOrder :: [NamedExpr Resolved] -> Maybe [Int] -> [(Unique, Expr Resolved)]
+namedInReadingOrder nes = \ case
+  Just order | any isDefaultFill nes, length order == length nes ->
+    writtenFields (map snd (sortOn fst [ (i, ne) | (i, ne) <- zip order nes, i >= 0 ]))
+  _ -> writtenFields nes
 
 -- | The arguments of a named application, in the order of the callee's declared
 -- parameters (the type checker's @order@ list), not in the order they were
@@ -5767,6 +5875,44 @@ inferExpr' g =
             inferAppNamed noDefault rn t nes
       let (order, rnes) = unzip ornes
       pure (AppNamed ann rn rnes (Just order), rt)
+    -- Record update (RECORD-UPDATE-SPEC R3). The node survives into
+    -- 'CheckResult.program' — R3.1 — and is elaborated away by
+    -- 'L4.Elaborate.elaborateUpdates' before the evaluator or any backend sees
+    -- the module.
+    --
+    -- Head resolution needs no filter of its own, which is worth stating
+    -- because R3.2 expected one. The head is inferred as an ORDINARY
+    -- expression, so a name bound both as a record value and as a
+    -- named-argument function (R3.2's two-@acme@ witness) forks the usual way;
+    -- the function-typed candidate then fails here with 'UpdateHeadNotRecord',
+    -- an SError, and 'L4.TypeCheck.Types.viableCandidate' drops it. The
+    -- type-directed disambiguation R3.2 asked for is what the existing
+    -- machinery already does once a non-record head is a hard error.
+    Update ann base nes _ -> asValue do
+      (rbase, tbase) <- inferExpr base
+      tbase' <- applySubst tbase
+      updateBaseRecord tbase' >>= \ case
+        Left err -> do
+          addError err
+          -- Still infer the field VALUES, so mistakes inside them are reported
+          -- on this pass rather than only after the head is fixed. Their names
+          -- cannot be resolved — that needs the field list we just failed to
+          -- find — so, as in 'inferAppNamed', the node keeps no arguments.
+          traverse_ (\ (MkNamedExpr _ _ e) -> void (inferExpr e)) nes
+          v <- fresh (NormalName "update")
+          pure (Update ann rbase [] Nothing, v)
+        Right (ctor, onts) -> do
+          -- Obligation 2 of R3.1, first of three: construction gets the
+          -- duplicate-field rejection for free from 'supplyAppNamed' consuming
+          -- the parameter list as it matches, and reports the second mention as
+          -- out of scope. On a partial list that reading would be actively
+          -- misleading, so say what it is.
+          for_ (duplicateNames [n | MkNamedExpr _ n _ <- nes]) (addError . DuplicateUpdateField)
+          rnes <- supplyUpdateFields ctor (zip [0 ..] onts) nes
+          let named r = (getUnique r, rawName (getOriginal r))
+              target = MkUpdateTarget (named ctor) <$>
+                traverse (\ (MkOptionallyNamedType _ mn _) -> named <$> mn) onts
+          pure (Update ann rbase rnes target, tbase')
     IfThenElse ann e1 e2 e3 -> do
       v <- fresh (NormalName "ifthenelse")
       re <- checkIfThenElse ExpectIfBranchesContext ann e1 e2 e3 v
@@ -6443,6 +6589,107 @@ supplyAppNamed  noDefault r onts (ne@(MkNamedExpr ann n e) : nes) =
           re <- checkExpr (ExpectNamedArgContext r rn) e t
           rnes <- supplyAppNamed noDefault r onts' nes
           pure ((i, MkNamedExpr ann rn re) : rnes)
+
+-- | Check the field list of a @BUT WITH@ (RECORD-UPDATE-SPEC R3/R4).
+--
+-- The difference from 'supplyAppNamed' is the whole feature: this one does NOT
+-- complain about the parameters that are left over, because carrying them
+-- through from the base is what an update means. Everything else is deliberately
+-- the same call — 'findOptionallyNamedType' consumes the matched field, reports
+-- a supplied COMPUTED field as such ('SuppliedComputedField', R4) and an unknown
+-- one as out of scope, exactly as construction does.
+--
+-- There is no section-binder path here: a @BUT WITH@ field is a field of the
+-- record being rebuilt or it is nothing, so R1's implicit-supply reading (which
+-- 'supplyAppNamed' has to consider for a function head) cannot arise.
+supplyUpdateFields
+  :: Resolved
+  -> [(Int, OptionallyNamedType Resolved)]
+  -> [NamedExpr Name]
+  -> Check [NamedExpr Resolved]
+supplyUpdateFields r allOnts = go allOnts
+ where
+  -- 'onts' shrinks as fields are matched, so a name still in the FULL list but
+  -- no longer in the remaining one is the second mention of a field already
+  -- written. 'DuplicateUpdateField' has been reported for it; check its value
+  -- against the field's declared type anyway (so a wrong value is reported on
+  -- this pass too) and then drop it, rather than letting the miss fall through
+  -- to 'findOptionallyNamedType' and be reported a second time as an unknown
+  -- name. Construction does report it that way, and on a total field list the
+  -- reading is at least defensible; on a partial one it is not.
+  go _onts []                          = pure []
+  go  onts (MkNamedExpr ann n e : nes) =
+    case lookupOptionallyNamedType n onts of
+      Just (_i, n', t, onts') -> do
+        rn <- ref n n'
+        re <- checkExpr (ExpectNamedArgContext r rn) e t
+        (MkNamedExpr ann rn re :) <$> go onts' nes
+      Nothing -> case lookupOptionallyNamedType n allOnts of
+        Just (_i, n', t, _) -> do
+          rn <- ref n n'
+          _  <- checkExpr (ExpectNamedArgContext r rn) e t
+          go onts nes
+        Nothing -> do
+          (_i, rn, t, onts') <- findOptionallyNamedType n onts
+          re <- checkExpr (ExpectNamedArgContext r rn) e t
+          (MkNamedExpr ann rn re :) <$> go onts' nes
+
+-- | The names that occur more than once, each reported once, at the position of
+-- the SECOND occurrence — which is the one the author should delete.
+duplicateNames :: [Name] -> [Name]
+duplicateNames = go Set.empty
+  where
+    go _    []       = []
+    go seen (n : ns)
+      | rawName n `Set.member` seen = n : go seen ns
+      | otherwise                   = go (Set.insert (rawName n) seen) ns
+
+-- | Resolve the type of a @BUT WITH@ base to the ONE constructor that rebuilds
+-- it, and that constructor's declared fields (RECORD-UPDATE-SPEC R4).
+--
+-- Every rejection is a 'Left', because there is nothing sensible to carry
+-- through in any of them:
+--
+--   * an inference variable — R3.2's fail safe: which constructor to rebuild is
+--     not known yet, so say so rather than guess;
+--   * a type with zero or two-or-more constructors in scope — an enum value
+--     (@red BUT WITH …@) or a multi-arm sum (§5.3). This is stricter than
+--     Haskell, which permits update over a multi-constructor type and fails at
+--     runtime;
+--   * a nullary constructor, i.e. a constructor whose type is not a function:
+--     it has no fields at all;
+--   * anything that is not a type application at the head — a function, a
+--     forall, @TYPE@ itself.
+--
+-- A type SYNONYM standing in front of a record is expanded rather than
+-- rejected; the fuel bounds a cycle arriving through an import, the same
+-- reasoning as 'L4.TypeCheck.Unify.synonymExpansionFuel'.
+updateBaseRecord
+  :: Type' Resolved
+  -> Check (Either CheckError (Resolved, [OptionallyNamedType Resolved]))
+updateBaseRecord = go (0 :: Int)
+  where
+    go fuel t
+      | fuel > 32 = pure (Left (UpdateHeadNotRecord t))
+      | otherwise = case t of
+          InfVar {} -> pure (Left (UpdateHeadTypeUnknown t))
+          TyApp _ r args -> tryExpandTypeSynonym r args >>= \ case
+            Just t' -> go (fuel + 1) t'
+            Nothing -> do
+              ei <- asks (.entityInfo)
+              case Map.findWithDefault [] (getUnique r) (constructorsInScopeFromEntityInfo ei) of
+                [ctor] -> case snd <$> Map.lookup (getUnique ctor) ei of
+                  Just (KnownTerm cty Constructor) -> instantiate cty >>= \ case
+                    Fun _ onts tres -> do
+                      -- Pin the constructor's type parameters to the base's, so
+                      -- that a field of a POLYMORPHIC record is checked against
+                      -- the type the base actually has.
+                      expect ExpectUpdateBaseContext t tres
+                      pure (Right (ctor, onts))
+                    _ -> pure (Left (UpdateHeadNotRecord t))
+                  _ -> pure (Left (MissingEntityInfo ctor))
+                _ -> pure (Left (UpdateHeadNotRecord t))
+          _ -> pure (Left (UpdateHeadNotRecord t))
 
 -- | The declared parameter this name supplies, if it is one of them, together
 -- with the remaining parameters. Pure: unlike 'findOptionallyNamedType' it
@@ -8727,6 +8974,7 @@ setInertContext = go True  -- True = we're at top level or direct boolean operan
       Lam ann sig e -> Lam ann sig (go False ctx e)
       App ann n es -> App ann n (map (go False ctx) es)
       AppNamed ann n nes order -> AppNamed ann n (map (goNamed ctx) nes) order
+      Update ann e nes target -> Update ann (go False ctx e) (map (goNamed ctx) nes) target
       IfThenElse ann b t e -> IfThenElse ann (go True ctx b) (go False ctx t) (go False ctx e)
       MultiWayIf ann gs o -> MultiWayIf ann (map (goGuarded ctx) gs) (go False ctx o)
       Regulative ann obl -> Regulative ann (goObl ctx obl)
@@ -9517,12 +9765,43 @@ prettyCheckError (CyclicComputedFields _recName cycleFlds) =
   , "Break the cycle by making one of these a stored field"
   , "or restructuring the dependencies."
   ]
+prettyCheckError (UpdateHeadNotRecord t) =
+  [ "BUT WITH copies a record, so the value before it has to be of a record"
+  , "type. This one has type"
+  , ""
+  , "  " <> prettyLayout t
+  , ""
+  , "BUT WITH needs a type with one set of fields to copy. A type declared"
+  , "IS ONE OF with several alternatives, or with an alternative that has no"
+  , "fields, does not have one."
+  ]
+prettyCheckError (UpdateHeadTypeUnknown _) =
+  [ "I cannot tell which record BUT WITH should copy here, because the"
+  , "type of the value before it is not known yet."
+  , ""
+  , "Give the value a type: write IS A ... after its name in the GIVEN,"
+  , "or write a GIVETH on the definition it comes from."
+  ]
+prettyCheckError (DuplicateUpdateField fieldName) =
+  [ "The field " <> quotedName fieldName <> " is given twice in this BUT WITH."
+  , "Remove one of them: a field can only be updated once."
+  ]
+prettyCheckError (UpdateListInFieldValue _) =
+  [ "This BUT WITH is inside the value of a field, and it separates its own"
+  , "fields with commas. A comma here could be read as part of this BUT WITH"
+  , "or as part of the list around it."
+  , ""
+  , "Put the BUT WITH and its fields in brackets:"
+  , ""
+  , "  (… BUT WITH a IS 1, b IS 2)"
+  ]
 prettyCheckError (SuppliedComputedField fieldName) =
   [ "The field " <> quotedName fieldName <> " is a computed field"
-  , "and cannot be supplied in a record constructor."
+  , "and cannot be given a value here."
   , ""
-  , "Computed fields are automatically derived from their MEANS expression."
-  , "Remove this field from the constructor."
+  , "A computed field is derived from its MEANS expression every time the"
+  , "record is built or updated, so there is nothing to supply."
+  , "Remove this field."
   ]
 prettyCheckError (TypicallyValueNotALiteral n) =
   [ "The TYPICALLY value for " <> quotedName n <> " must be a literal:"
@@ -10584,6 +10863,8 @@ prettyTypeMismatch ExpectBeforeInstantContext expected given =
             , "deadline d after the clock starts, or WITHIN d OF <anchor> to count it"
             , "from somewhere else." ]
        else []
+prettyTypeMismatch ExpectUpdateBaseContext expected given =
+  standardTypeMismatch [ "The value before BUT WITH is expected to be of type" ] expected given
 
 -- | The sentence a @WITHIN@ mismatch gains when what it was given is a DATE
 -- (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5: each edge word's mismatch names

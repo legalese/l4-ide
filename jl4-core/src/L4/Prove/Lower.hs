@@ -71,6 +71,7 @@ import Data.Ord (comparing)
 import Data.Ratio (denominator, numerator)
 import qualified Data.Text as Text
 
+import L4.Elaborate (elaborateExprs, elaborateUpdates)
 import L4.Prove.Sample
 import L4.Prove.Smt
 import L4.Syntax
@@ -95,8 +96,11 @@ data ProveEnv = ProveEnv
   , peEntities :: !EntityInfo
   }
 
+-- A record update is elaborated first, so that it is read as the construction
+-- it means (RECORD-UPDATE-SPEC R3.1); 'lowerObligation' and 'lowerAtoms' do the
+-- same to the expressions they are given.
 mkProveEnv :: [Module Resolved] -> EntityInfo -> ProveEnv
-mkProveEnv mods entities = ProveEnv
+mkProveEnv mods0 entities = ProveEnv
   { peDecides = Map.fromList
       [ (getUnique r, d)
       | m <- mods
@@ -120,6 +124,7 @@ mkProveEnv mods entities = ProveEnv
   , peEntities = entities
   }
  where
+  mods = map elaborateUpdates mods0
   declares =
     [ (r, d)
     | m <- mods
@@ -258,7 +263,8 @@ data Ctx = Ctx
   }
 
 lowerObligation :: ProveEnv -> Expr Resolved -> Either Text Obligation
-lowerObligation env goal = do
+lowerObligation env written = do
+  let goal = runIdentity (elaborateExprs (Identity written))
   (t, st) <- runStateT (lowerExpr env (Ctx Map.empty Set.empty) goal) emptyState
   when (t.srt /= SBool) $ Left "the assertion is not BOOLEAN"
   let free = reverse st.lsFree
@@ -389,8 +395,9 @@ data AtomSpace = AtomSpace
 -- | Each parameter is given by its binding occurrences (a GIVEN name and an
 -- app-form argument can be two 'Unique's for one parameter) and its type.
 lowerAtoms :: ProveEnv -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> Either Text AtomSpace
-lowerAtoms env params atoms = do
-  (ts, st) <- runStateT go emptyState
+lowerAtoms env params written = do
+  let atoms = elaborateExprs written
+  (ts, st) <- runStateT (go atoms) emptyState
   case duplicateDeclarations (preamble st) of
     [] -> pure ()
     ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
@@ -407,7 +414,7 @@ lowerAtoms env params atoms = do
     , asScript = script
     }
  where
-  go = do
+  go atoms = do
     bound <- for params \case
       ([], _) -> refuse "out of fragment: a parameter with no name"
       (rs@(r : _), ty) -> do

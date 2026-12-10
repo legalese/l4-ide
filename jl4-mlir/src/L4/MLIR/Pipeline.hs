@@ -33,6 +33,7 @@ import L4.MLIR.Lower (lowerProgramWithDiagnostics, dedupAndSynthExterns)
 import L4.MLIR.Runtime.Builtins (builtinDeclarations)
 import L4.MLIR.Schema (WasmBundle, bundleExports, applyDiagnostics, writeBundleFile)
 
+import L4.Elaborate (elaborateUpdates)
 import L4.Syntax (Module, Resolved)
 import L4.TypeCheck.Types (InfoMap, EntityInfo)
 
@@ -193,8 +194,14 @@ lowerModuleWithDepsInfo info entInfo mainMod deps =
 -- post-pass doesn't touch diagnostics, so they pass through unchanged.
 lowerModuleWithDepsInfoDiag
   :: InfoMap -> EntityInfo -> Module Resolved -> [Module Resolved] -> (MLIRModule, Map Text [Text])
-lowerModuleWithDepsInfoDiag info entInfo mainMod deps =
-  let (baseMlir, diags) = lowerProgramWithDiagnostics info entInfo mainMod deps
+lowerModuleWithDepsInfoDiag info entInfo mainMod0 deps0 =
+  let
+      -- A record update is elaborated first (RECORD-UPDATE-SPEC R3.1). It
+      -- matters here more than anywhere: this backend lays a record out by the
+      -- position of each field, so it needs every one of them.
+      mainMod = elaborateUpdates mainMod0
+      deps    = map elaborateUpdates deps0
+      (baseMlir, diags) = lowerProgramWithDiagnostics info entInfo mainMod deps
       builtins = builtinDeclarations
       -- Dedup + synth-externs happens *after* the builtins are
       -- prepended, so the post-pass sees every declaration in the

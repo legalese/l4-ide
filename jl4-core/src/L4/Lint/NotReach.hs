@@ -50,6 +50,8 @@ module L4.Lint.NotReach
   ( NotReachSite (..)
   , detectSameLineNotReach
   , sameLineNotReach
+  , bracketed
+  , writtenTokens
   ) where
 
 import Base

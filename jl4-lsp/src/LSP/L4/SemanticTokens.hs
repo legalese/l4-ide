@@ -281,6 +281,10 @@ instance ToSemTokens Context PosToken NormalizedUri where
 instance ToSemTokens Context PosToken Int where
   toSemTokens _ = pure []
 
+-- What the checker wrote on a record update has no tokens.
+instance ToSemTokens Context PosToken UpdateTarget where
+  toSemTokens _ = pure []
+
 -- Text has no tokens to highlight (used in Inert expressions)
 instance ToSemTokens Context PosToken Text where
   toSemTokens _ = pure []
@@ -421,6 +425,9 @@ instance ToSemTokens () PosToken NormalizedUri where
   toSemTokens _ = pure []
 
 instance ToSemTokens () PosToken Int where
+  toSemTokens _ = pure []
+
+instance ToSemTokens () PosToken UpdateTarget where
   toSemTokens _ = pure []
 
 -- Text has no tokens to highlight (used in Inert expressions)

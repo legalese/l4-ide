@@ -10,6 +10,9 @@ module L4.Desugar (
   detectTypicallyOnComputedFields,
   detectMeansOnAlternativeFields,
   extractComputedFieldNames,
+  -- * Record update
+  --
+  detectUpdateListsInFieldValues,
   -- * Field opening (R5)
   --
   RecordFieldTable,
@@ -31,6 +34,8 @@ import           Data.Graph               (stronglyConnComp, SCC(..))
 import qualified Data.Map.Strict          as Map
 import qualified Data.Set                 as Set
 import           L4.Annotation            (Anno_ (..), HasAnno (..), HasSrcRange (..), clearSourceAnno, emptyAnno, mkHoleWithSrcRangeHint)
+import           L4.Lexer                 (PosToken (..), TSymbols (..), TokenType (..))
+import           L4.Lint.NotReach         (bracketed, writtenTokens)
 import           L4.Names
 import           L4.Parser.SrcSpan        (SrcPos (MkSrcPos), SrcRange (MkSrcRange))
 -- The wave's @AFTER@ edge is 'L4.Syntax.Opening'; this module's own 'Opening'
@@ -81,6 +86,7 @@ carameliseExprWithContext ctx = carameliseNode >>> \ case
   Lam        ann sig e -> Lam ann sig (carameliseExprWithContext InertCtxNone e)
   App        ann n es  -> App ann n (fmap (carameliseExprWithContext InertCtxNone) es)
   AppNamed   ann n nes morder -> AppNamed ann n (fmap caramliseNamedExpr nes) morder
+  Update     ann e nes target -> Update ann (carameliseExprWithContext InertCtxNone e) (fmap caramliseNamedExpr nes) target
   IfThenElse ann b t e -> IfThenElse ann (carameliseExprWithContext InertCtxNone b) (carameliseExprWithContext InertCtxNone t) (carameliseExprWithContext InertCtxNone e)
   MultiWayIf ann es e -> MultiWayIf ann (map (\(MkGuardedExpr ann' a b) -> MkGuardedExpr ann' (carameliseExprWithContext InertCtxNone a) (carameliseExprWithContext InertCtxNone b)) es) (carameliseExprWithContext InertCtxNone e)
   Regulative ann o -> Regulative ann (carameliseDeonton o)
@@ -743,6 +749,11 @@ openFields table shadowed (MkModule mAnn uri sect) =
     -- Named application: the arguments, never the labels
     AppNamed ann n nes order ->
       (\ nes' -> AppNamed ann n nes' order) <$> traverse (goNamed frames) nes
+    -- Record update (RECORD-UPDATE-SPEC R4): unlike 'AppNamed', whose head is
+    -- a constructor NAME and is passed through untouched, an update's head is
+    -- an expression, so an opened field can be an update base.
+    Update ann e nes target ->
+      (\ e' nes' -> Update ann e' nes' target) <$> go frames e <*> traverse (goNamed frames) nes
     -- Leaf nodes and everything else: unchanged
     Lit {} -> pure expr
     Fetch ann e         -> Fetch ann <$> go frames e
@@ -818,6 +829,36 @@ openFields table shadowed (MkModule mAnn uri sect) =
   patternNames (PatVar _ n)      = Set.singleton (rawName n)
   patternNames (PatCons _ p1 p2) = patternNames p1 <> patternNames p2
   patternNames _ = Set.empty
+
+-- ----------------------------------------------------------------------------
+-- Record update
+-- ----------------------------------------------------------------------------
+
+-- | Every @BUT WITH@ that has to be put in brackets (RECORD-UPDATE-SPEC R6):
+-- one that ends the value of a field and separates its own fields with commas,
+-- so that a comma could be read as either list's. Without the refusal the inner
+-- list takes the comma, and where the outer list is itself a @BUT WITH@ nothing
+-- else would report the field it lost. Gives where each one is.
+detectUpdateListsInFieldValues :: Module Name -> [Maybe SrcRange]
+detectUpdateListsInFieldValues m =
+  nubOrd
+    [ rangeOf offender
+    | e <- allExprs
+    , MkNamedExpr _ _ v <- fieldList e
+    , Just offender <- [trailingUpdateList (bracketed . getAnno) usesCommas v]
+    ]
+ where
+  allExprs =
+    concatMap (Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Name))))
+      (Optics.toListOf (Optics.gplate @(Expr Name)) m)
+
+  fieldList = \ case
+    AppNamed _ _ nes _ -> nes
+    Update _ _ nes _   -> nes
+    _                  -> []
+
+  usesCommas = any \ ne ->
+    any ((== TSymbols TComma) . (.payload)) (writtenTokens (getAnno ne))
 
 -- ----------------------------------------------------------------------------
 -- Cycle Detection for Computed Fields

@@ -9,10 +9,11 @@ File: computed-fields-override.l4
   Code: check/supplied-computed-field
   Message:
     The field `y` is a computed field
-    and cannot be supplied in a record constructor.
+    and cannot be given a value here.
 
-    Computed fields are automatically derived from their MEANS expression.
-    Remove this field from the constructor.
+    A computed field is derived from its MEANS expression every time the
+    record is built or updated, so there is nothing to supply.
+    Remove this field.
 
 File: computed-fields-override.l4
   Hidden: no

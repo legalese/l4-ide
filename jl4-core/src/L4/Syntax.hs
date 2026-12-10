@@ -327,6 +327,23 @@ data Expr n =
     -- binder's discharged parameter position, so a negative entry surviving
     -- into evaluation means the module was not discharged, which
     -- 'L4.EvaluateLazy.Machine' reports rather than sorting into place.
+  | Update     Anno (Expr n) [NamedExpr n] (Maybe UpdateTarget)
+    -- ^ Record update: @\<base\> BUT WITH f IS v, …@ (RECORD-UPDATE-SPEC R2/R3).
+    -- The head is an 'Expr' rather than a 'Name' because the surface admits a
+    -- parenthesised expression as well as a bare name (R5); the field list is
+    -- a non-empty PARTIAL subset of the base type's stored fields, and every
+    -- field not written carries through from the base (R4).
+    --
+    -- This node is decided in the PARSER by the @BUT@ token — no name
+    -- resolution and no type information are consulted — and it survives type
+    -- checking into 'L4.TypeCheck.Types.CheckResult.program', so the printers
+    -- and the LSP see what the author wrote (R3.1). It is then elaborated away
+    -- by 'L4.Elaborate.elaborateUpdates' into a TOTAL 'AppNamed' whose carried
+    -- fields are spelled as projections of the base, which is the only shape
+    -- the evaluator and the backends ever see.
+    --
+    -- The 'UpdateTarget' is 'Nothing' as parsed, and the type checker fills it
+    -- in, as it fills in 'AppNamed''s order list.
   | IfThenElse Anno (Expr n) (Expr n) (Expr n)
   | MultiWayIf Anno [GuardedExpr n] (Expr n)
   | Regulative Anno (Deonton n)
@@ -512,8 +529,80 @@ data RecallMode
   deriving stock (GHC.Generic, Eq, Ord, Show)
   deriving anyclass (SOP.Generic, ToExpr, NFData)
 
+-- | Which record a checked 'Update' rebuilds: its constructor, and the
+-- constructor's fields in the order they are declared, which are all that
+-- 'L4.Elaborate.elaborateUpdates' needs to know beyond the update itself.
+--
+-- Held as uniques and spellings rather than as 'Resolved', so that a traversal
+-- over the names of a module does not find references the author never wrote.
+data UpdateTarget = MkUpdateTarget
+  { constructor :: (Unique, RawName)
+  , fields      :: [(Unique, RawName)]
+  }
+  deriving stock (GHC.Generic, Eq, Ord, Show)
+  deriving anyclass (SOP.Generic, ToExpr, NFData)
+
 pattern Var :: Anno -> n -> Expr n
 pattern Var ann n = App ann n []
+
+-- | The @BUT WITH@ that the text of this expression ends in, if it ends in one
+-- that separates its fields with commas and has no brackets around it.
+--
+-- Inside the value of a field that is ambiguous: a comma after it could be
+-- read as that list's or as the enclosing one's, so it has to be bracketed
+-- (RECORD-UPDATE-SPEC R6). The first argument says which nodes were written in
+-- brackets, because nothing inside one can run on past its closing bracket;
+-- the second says whether a field list uses commas.
+trailingUpdateList :: (Expr n -> Bool) -> ([NamedExpr n] -> Bool) -> Expr n -> Maybe (Expr n)
+trailingUpdateList bracketed usesCommas = go
+ where
+  go e
+    | bracketed e = Nothing
+    | otherwise = case e of
+        Update _ _ nes _
+          | usesCommas nes          -> Just e
+          | otherwise               -> ofLast (namedValues nes)
+        AppNamed _ _ nes _          -> ofLast (namedValues nes)
+        App _ _ es                  -> ofLast es
+        List _ es                   -> ofLast es
+        Concat _ es                 -> ofLast es
+        And _ _ r                   -> go r
+        Or _ _ r                    -> go r
+        RAnd _ _ r                  -> go r
+        ROr _ _ r                   -> go r
+        Implies _ _ r               -> go r
+        Equals _ _ r                -> go r
+        Plus _ _ r                  -> go r
+        Minus _ _ r                 -> go r
+        Times _ _ r                 -> go r
+        DividedBy _ _ r             -> go r
+        Modulo _ _ r                -> go r
+        Cons _ _ r                  -> go r
+        Leq _ _ r                   -> go r
+        Geq _ _ r                   -> go r
+        Lt _ _ r                    -> go r
+        Gt _ _ r                    -> go r
+        Not _ r                     -> go r
+        Lam _ _ r                   -> go r
+        IfThenElse _ _ _ r          -> go r
+        MultiWayIf _ _ r            -> go r
+        Consider _ _ bs             -> ofLast [ r | MkBranch _ _ r <- bs ]
+        LetIn _ _ r                 -> go r
+        Where _ r locals            -> ofLast (r : [ body | LocalDecide _ (MkDecide _ _ _ body) <- locals ])
+        Fetch _ r                   -> go r
+        Env _ r                     -> go r
+        Post _ _ _ r                -> go r
+        Regulative _ d              -> ofLast (toList d.hence <> toList d.lest)
+        Record _ _ _ v _ h          -> go (fromMaybe v h)
+        Breach _ p r                -> ofLast (toList p <> toList r)
+        _                           -> Nothing
+
+  ofLast = \ case
+    []     -> Nothing
+    [x]    -> go x
+    _ : xs -> ofLast xs
+
+  namedValues nes = [ v | MkNamedExpr _ _ v <- nes ]
 
 data GuardedExpr n =
   MkGuardedExpr Anno (Expr n) (Expr n)
@@ -1884,6 +1973,13 @@ instance ToConcreteNodes PosToken n => ToConcreteNodes PosToken (NlgFragment n) 
     MkNlgText ann _ -> flattenConcreteNodes ann []
     MkNlgRef ann n -> flattenConcreteNodes ann [toNodes n]
 
+-- What the checker wrote on an update has no text.
+instance ToConcreteNodes PosToken UpdateTarget where
+  toNodes _ = pure []
+
+instance HasSrcRange UpdateTarget where
+  rangeOf _ = Nothing
+
 instance ToConcreteNodes PosToken Int where
   toNodes _txt = pure []
   -- TODO: This instance is lossy, i.e., it drops information.
@@ -2075,6 +2171,7 @@ deriving anyclass instance Serialise n => Serialise (Expr n)
 deriving anyclass instance Serialise InertContext
 deriving anyclass instance Serialise RecallMode
 deriving anyclass instance Serialise LifecyclePoint
+deriving anyclass instance Serialise UpdateTarget
 deriving anyclass instance Serialise n => Serialise (GuardedExpr n)
 deriving anyclass instance Serialise n => Serialise (Deonton n)
 deriving anyclass instance Serialise n => Serialise (Subject n)

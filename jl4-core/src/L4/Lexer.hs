@@ -231,6 +231,10 @@ data TKeywords
   | TKOf
   | TKWith
   | TKWithal
+  | TKBut       -- ^ @BUT@: the record-update marker, @<base> BUT WITH f IS v@
+                 --   (RECORD-UPDATE-SPEC R2/R2.2). Only ever meaningful immediately
+                 --   before @WITH@; reserved as a whole word so that @BUT WITH@ is
+                 --   decided by the parser with one token of lookahead.
   | TKA
   | TKAn
   | TKThe
@@ -340,6 +344,7 @@ keywords = Map.fromList
   , ("OF"         , TKOf         )
   , ("WITH"       , TKWith       )
   , ("WITHAL"     , TKWithal     )
+  , ("BUT"        , TKBut        )
   , ("A"          , TKA          )
   , ("AN"         , TKAn         )
   , ("HAS"        , TKHas        )

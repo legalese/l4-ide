@@ -1230,6 +1230,10 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Expr n) where
       n' <- addNlg n
       ns' <- traverse addNlg ns
       pure $ AppNamed ann n' ns' order
+    Update ann e ns target -> do
+      e' <- addNlg e
+      ns' <- traverse addNlg ns
+      pure $ Update ann e' ns' target
     IfThenElse ann b e1 e2 -> do
       b' <- addNlg b
       e1' <- addNlg e1
@@ -1593,6 +1597,7 @@ instance HasDesc (Expr n) where
     Lam        ann sig b -> Lam        ann sig <$> addDesc b
     App        ann n es  -> App        ann n <$> traverse addDesc es
     AppNamed   ann n es o -> (\es' -> AppNamed ann n es' o) <$> traverse addDesc es
+    Update     ann e es target -> (\ e' es' -> Update ann e' es' target) <$> addDesc e <*> traverse addDesc es
     IfThenElse ann c t e -> IfThenElse ann <$> addDesc c <*> addDesc t <*> addDesc e
     MultiWayIf ann gs e  -> MultiWayIf ann <$> traverse addDesc gs <*> addDesc e
     Regulative ann d     -> Regulative ann <$> addDesc d
@@ -2435,6 +2440,10 @@ instance (HasSrcRange n, HasRef n) => HasRef (Expr n) where
       n' <- addRef n
       ns' <- traverse addRef ns
       pure $ AppNamed ann' n' ns' order
+    Update ann e ns target -> attachRef expr ann >>= \ann' -> do
+      e' <- addRef e
+      ns' <- traverse addRef ns
+      pure $ Update ann' e' ns' target
     IfThenElse ann b e1 e2 -> attachRef expr ann >>= \ann' -> do
       b' <- addRef b
       e1' <- addRef e1
@@ -3420,6 +3429,8 @@ instance HasSrcRange n => HasEndsBecause (Expr n) where
     Lam        ann sig b -> Lam        ann sig <$> addEndsBecause b
     App        ann n es  -> App        ann n <$> traverse addEndsBecause es
     AppNamed   ann n es o -> (\ es' -> AppNamed ann n es' o) <$> traverse addEndsBecause es
+    Update     ann b es target ->
+      (\ b' es' -> Update ann b' es' target) <$> addEndsBecause b <*> traverse addEndsBecause es
     IfThenElse ann c t e -> IfThenElse ann <$> addEndsBecause c <*> addEndsBecause t <*> addEndsBecause e
     MultiWayIf ann gs e  -> MultiWayIf ann <$> traverse addEndsBecause gs <*> addEndsBecause e
     Regulative ann d     -> Regulative ann <$> addEndsBecause d

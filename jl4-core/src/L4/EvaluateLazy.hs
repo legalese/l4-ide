@@ -75,6 +75,7 @@ where
 
 import Base
 import L4.Discharge (dischargeModuleWith, sectionBinders, Binder (..))
+import L4.Elaborate (elaborateUpdates)
 import qualified Base.DList as DList
 import qualified Base.Map as Map
 import qualified Base.Set as Set
@@ -1777,7 +1778,11 @@ execEvalModuleWithDefaults rootFills imported runDirective evalConfig entityInfo
   --
   -- With presumption off (T4), discharge fills no section binder's default, so
   -- one that nothing supplies stays an assumed term.
-  let m = dischargeModuleWith evalConfig.presumeDefaults m0
+  --
+  -- Record update is elaborated after it (RECORD-UPDATE-SPEC R3.1), so that a
+  -- base which discharge has turned into a call, a rule that reads a section
+  -- input, is worked out once and not once for each field it carries over.
+  let m = elaborateUpdates (dischargeModuleWith evalConfig.presumeDefaults m0)
   st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
   let st = (withDefaultsKnown evalConfig rootFills m0 imported st0) {budgetRules = moduleRules m0}
   r <- try (withAllocationLimit evalConfig.allocationLimit (runEval st (evalModuleAndDirectivesWith runDirective env m)))
@@ -2255,8 +2260,9 @@ execEvalModuleWithJSON evalConfig entityInfo json m0@(MkModule _ moduleUri _) = 
   -- module-level References, which are the ROOT of the evaluation, so
   -- discharge and a JSON supply compose — a
   -- definition reads its binder through its own parameter, and the value that
-  -- parameter is handed at the root is the one the request supplied.
-  let m = dischargeModuleWith evalConfig.presumeDefaults m0
+  -- parameter is handed at the root is the one the request supplied. Record
+  -- update is elaborated after discharge, as in 'execEvalModuleWithDefaults'.
+  let m = elaborateUpdates (dischargeModuleWith evalConfig.presumeDefaults m0)
   st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
   let st = (withDefaultsKnown evalConfig noRootFills m0 [] st0) {budgetRules = moduleRules m0}
   r <- try (runEval st (evalModuleAndDirectivesWithJSON evalConfig.ledgerDisplay json emptyEnvironment m))

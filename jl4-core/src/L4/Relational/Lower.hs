@@ -91,6 +91,7 @@ import L4.Interchange.Typically
 import L4.Nlg (simpleLinearizer)
 import qualified L4.Nlg as Nlg
 import L4.Parser.SrcSpan (SrcRange)
+import L4.Elaborate (elaborateUpdates)
 import L4.Relational.IR
 import L4.Syntax
 import L4.TypeCheck.Environment
@@ -2625,8 +2626,11 @@ stratify preds edges
 -- Errors accumulate: a module with four out-of-fragment definitions reports four
 -- diagnostics, in source order (which is the order this walks them, so no
 -- re-sort is applied and a golden keeps witnessing the walk order).
+--
+-- A record update is elaborated first, so that it lowers as the construction it
+-- means (RECORD-UPDATE-SPEC R3.1).
 lowerModule :: LowerOptions -> EntityInfo -> Module Resolved -> Either [LowerError] RelProgram
-lowerModule opts ei m@(MkModule _ uri _) =
+lowerModule opts ei m0 =
   case getExportedFunctions m of
     [] ->
       Left [ MkLowerError
@@ -2643,6 +2647,8 @@ lowerModule opts ei m@(MkModule _ uri _) =
       in case st.lsErrs of
            []   -> Right prog
            errs -> Left errs
+ where
+  m@(MkModule _ uri _) = elaborateUpdates m0
 
 assemble :: Ctx -> LowerOptions -> Module Resolved -> State LState RelProgram
 assemble ctx opts m = do

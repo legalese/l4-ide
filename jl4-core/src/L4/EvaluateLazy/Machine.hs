@@ -3215,6 +3215,18 @@ forwardExpr env = \ case
       es = (\ (MkNamedExpr _ _ e) -> e) . snd <$> sortOn fst (zip order nes)
     in
       continueExpr env (App ann n es)
+  Update _ann _base nes _target ->
+    -- A record update (RECORD-UPDATE-SPEC R2/R3) is elaborated into a TOTAL
+    -- 'AppNamed' by 'L4.Elaborate.elaborateUpdates' before evaluation, exactly
+    -- as an implicit supply is rewritten by 'L4.Discharge.dischargeModule'
+    -- above; the machine is never given one. Evaluating it here would mean
+    -- inventing the carried fields with no declaration to read them from, so
+    -- report the missing pass instead.
+    internalException $ RuntimeTypeError $
+      "a record update reached the evaluator unelaborated ("
+      <> Text.pack (show (length nes))
+      <> " field(s) written). This is a compiler bug:"
+      <> " L4.Elaborate.elaborateUpdates must run before evaluation."
   IfThenElse _ann e1 e2 e3 -> do
     pushFrame (IfThenElse1 e2 e3 env)
     continueExpr env e1

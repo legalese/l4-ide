@@ -25,6 +25,7 @@ import qualified Data.Set as Set
 
 import Optics ((^.))
 
+import L4.Elaborate (elaborateUpdates)
 import L4.Annotation (getAnno, rangeOf)
 import L4.Desugar (carameliseNode)
 import L4.Export (collectExportedDecides)
@@ -60,8 +61,11 @@ renderLowerError e = prefix <> e.errMsg <> suffix
 ----------------------------------------------------------------------------
 
 lowerModule :: Module Resolved -> Either [LowerError] [YsRule]
-lowerModule mod' =
-  case collectExportedDecides mod' of
+lowerModule mod0 =
+  -- A record update is elaborated first, so that this lowering names it as the
+  -- construction it means (RECORD-UPDATE-SPEC R3.1).
+  let mod' = elaborateUpdates mod0
+  in case collectExportedDecides mod' of
     [] -> Left [LowerError "" Nothing
                   "no @export-annotated nullary DECIDE found to compile to yscript"]
     entries ->
