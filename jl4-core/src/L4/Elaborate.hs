@@ -15,10 +15,12 @@
 --
 -- == Who runs it
 --
--- Whatever gives a module a meaning calls 'elaborateUpdates' on the module it is
--- handed, as its first step: the evaluator ('L4.EvaluateLazy') and each of the
--- translators to another system. No caller of those has to know about updates,
--- and a module with none in it comes back untouched.
+-- The evaluator expands each update when it reaches it ('construction'), so a
+-- module without one pays nothing. The service holds an evaluation to a memory
+-- limit, and walking the whole module before each one was enough to break it.
+--
+-- A translator to another system calls 'elaborateUpdates' on the module it is
+-- handed, as its first step.
 --
 -- Whatever shows a module to a person takes it as written: the printers, the
 -- editor, @l4 format@, @l4 nlg@ and @l4 render@.
@@ -36,13 +38,14 @@
 --
 -- == Order against 'L4.Discharge'
 --
--- The evaluator discharges first and elaborates second. Discharge turns a
--- reference to a rule that reads a section input into a call, and elaboration
--- binds a base that is a call once; the other way round the call would be made
--- once for each carried field.
+-- The evaluator discharges the module first and expands updates afterwards, as
+-- it reaches them. Discharge turns a reference to a rule that reads a section
+-- input into a call, and a base that is a call is bound once; the other way
+-- round the call would be made once for each carried field.
 module L4.Elaborate
   ( elaborateUpdates
   , elaborateExprs
+  , construction
   ) where
 
 import Base
@@ -91,54 +94,59 @@ hasUpdate = Optics.anyOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) \ ca
 elaborate :: Char -> NormalizedUri -> Expr Resolved -> State Int (Expr Resolved)
 elaborate sort_ uri = Optics.transformMOf (Optics.gplate @(Expr Resolved)) rewrite
  where
-  rewrite :: Expr Resolved -> State Int (Expr Resolved)
-  rewrite (Update ann base nes (Just target)) = do
-    let
-      written = Map.fromList [ (getUnique r, ne) | ne@(MkNamedExpr _ r _) <- nes ]
-      carries = any (\ (u, _) -> not (Map.member u written)) target.fields
-    -- With no field to carry, nothing projects the base, so there is nothing to
-    -- bind: an update that writes every field is a plain construction.
-    (wrap, self) <- if carries then bindBase base else pure (id, base)
-    let
-      row field@(u, _) = Map.findWithDefault (carried self field) u written
-      rows = map row target.fields
-    pure $ wrap (AppNamed ann (reference target.constructor) rows (Just [0 .. length rows - 1]))
+  rewrite e@Update{} = do
+    i <- get
+    put (i + 1)
+    let name = "_updateBase" <> Text.pack (show i)
+    pure (fromMaybe e (construction name (MkUnique sort_ i uri) e))
   rewrite e = pure e
 
-  -- A field the author did not write: @f IS <base>'s f@. The evaluator reads a
-  -- projection as the field's selector applied to the record, and the selector
-  -- has the same 'Unique' as the constructor's parameter.
-  carried self field =
-    MkNamedExpr emptyAnno (reference field) (Proj emptyAnno self (reference field))
+-- | The construction one update means, leaving any update inside it as it is.
+-- The name and 'Unique' are for what holds the base, if it has to be bound.
+-- 'Nothing' for anything but an update the checker resolved.
+construction :: Text -> Unique -> Expr Resolved -> Maybe (Expr Resolved)
+construction holder unique = \ case
+  Update ann base nes (Just target) -> Just (wrap (AppNamed ann ctor rows order))
+   where
+    written = Map.fromList [ (getUnique r, ne) | ne@(MkNamedExpr _ r _) <- nes ]
+    carries = any (\ (u, _) -> not (Map.member u written)) target.fields
+    ctor = reference target.constructor
+    rows = map row target.fields
+    order = Just [0 .. length rows - 1]
+    row field@(u, _) = Map.findWithDefault (carried field) u written
 
+    -- A field the author did not write: @f IS <base>'s f@. The evaluator reads
+    -- a projection as the field's selector applied to the record, and the
+    -- selector has the same 'Unique' as the constructor's parameter.
+    carried field =
+      MkNamedExpr emptyAnno (reference field) (Proj emptyAnno self (reference field))
+
+    -- The carried fields are projections OF THE BASE, so a base that is not
+    -- already a name would be repeated once for each of them, and with it any
+    -- @FETCH@, @POST@ or ledger write it performs. Bind it once instead
+    -- (RECORD-UPDATE-SPEC R3.1, obligation 1):
+    --
+    -- > (spouseOf bob) BUT WITH age IS 31
+    -- > -- becomes
+    -- > LET b BE spouseOf bob IN Person WITH name IS b's name, age IS 31, …
+    --
+    -- @App _ n []@ is a name, and needs no binding: after discharge, a rule
+    -- that has to be given anything is no longer one. Nor does a base nothing
+    -- is carried from, since nothing projects it.
+    (wrap, self) = case base of
+      App _ _ [] -> (id, base)
+      _ | not carries -> (id, base)
+        | otherwise -> (LetIn emptyAnno [binding], App emptyAnno holderName [])
+    -- The leading underscore cannot be written in source.
+    holderName = Def unique (MkName emptyAnno (NormalName holder))
+    binding =
+      LocalDecide emptyAnno
+        (MkDecide emptyAnno
+          (MkTypeSig emptyAnno (MkGivenSig emptyAnno []) Nothing)
+          (MkAppForm emptyAnno holderName [] Nothing)
+          base)
+  _ -> Nothing
+ where
   reference (u, raw) =
     let n = MkName emptyAnno raw
     in Ref n u n
-
-  -- The carried fields are projections OF THE BASE, so a base that is not
-  -- already a name would be repeated once for each of them, and with it any
-  -- @FETCH@, @POST@ or ledger write it performs. Bind it once instead
-  -- (RECORD-UPDATE-SPEC R3.1, obligation 1):
-  --
-  -- > (spouseOf bob) BUT WITH age IS 31
-  -- > -- becomes
-  -- > LET b BE spouseOf bob IN Person WITH name IS b's name, age IS 31, …
-  --
-  -- @App _ n []@ is a name, and the only shape that needs no binding: after
-  -- discharge, a rule that has to be given anything is no longer one.
-  bindBase :: Expr Resolved -> State Int (Expr Resolved -> Expr Resolved, Expr Resolved)
-  bindBase b@(App _ _ []) = pure (id, b)
-  bindBase b = do
-    i <- get
-    put (i + 1)
-    let
-      -- The leading underscore cannot be written in source.
-      nm = MkName emptyAnno (NormalName ("_updateBase" <> Text.pack (show i)))
-      d  = Def (MkUnique sort_ i uri) nm
-      decl =
-        LocalDecide emptyAnno
-          (MkDecide emptyAnno
-            (MkTypeSig emptyAnno (MkGivenSig emptyAnno []) Nothing)
-            (MkAppForm emptyAnno d [] Nothing)
-            b)
-    pure (LetIn emptyAnno [decl], App emptyAnno d [])

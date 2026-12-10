@@ -1404,16 +1404,18 @@ So the pass has the signature R3.1 first gave it, `elaborateUpdates :: Module Re
 
 **Who runs it.**
 R3.1's cost 1 asked for a newtype around the elaborated module.
-There is none: whatever gives a module a meaning calls `elaborateUpdates` on what it is handed, as its first step, so no caller can pass the wrong one. **(Claude)**
-Those are the evaluator, the DMN, docassemble, OpenFisca, Catala, Blawx, yscript and WASM translators, and `l4 prove`'s lowering.
+There is none, and no caller has to run anything. **(Claude)**
+The evaluator expands each update when it reaches it, as it does a multi-way `IF`.
+The DMN, docassemble, OpenFisca, Catala, Blawx, yscript and WASM translators and `l4 prove`'s lowering call `elaborateUpdates` on what they are handed, as their first step.
+Running the pass over the whole module before each evaluation, as R3.1 describes, was built first and broke 24 `jl4-service` tests: the service holds an evaluation to a memory limit, and the walk alone went over it, with no update anywhere in the module.
 The printers, the editor, the ladder and state diagrams, `l4 format`, `l4 nlg` and `l4 render` take the module as written, which also discharges R3.1's cost 3.
 The checker's own analyses, the termination warnings among them, read the module as written too: their traversals go into the base and the fields of an update.
 `CliTest.RecordUpdate` requires the DMN export, the Catala export and the SMT scripts of a module with updates to equal those of the same module with the records written out.
-A trace shows the elaborated form, including the name `_updateBase0` where a base was bound.
+A trace shows the update as written and then the construction it stands for, with the name `_updateBase` where a base was bound.
 Most code that looks at the shape of an expression ends in a catch-all, so a new consumer that forgets to call the pass is not a compile error.
 
 **Order against `L4.Discharge`.**
-The evaluator discharges first and elaborates second. **(Claude)**
+The module is discharged before evaluation, and each update is expanded afterwards, when it is reached. **(Claude)**
 Discharge turns a reference to a rule that reads a section `GIVEN` into a call, and a base that is a call is bound once; the other way round the call would be made once for each field carried over.
 
 **The performer of an action (§5.7).**
