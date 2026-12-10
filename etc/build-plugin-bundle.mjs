@@ -433,9 +433,20 @@ const mb = (n) => (n / 1024 / 1024).toFixed(2);
 
 // --- manifests --------------------------------------------------------------
 // Carried from the repo rather than written here, so the plugin's identity has
-// exactly one author. The marketplace entry is the one thing rewritten: its
-// `source` must name wherever this bundle is published, which is not the repo
-// it was generated from -- that mismatch is the whole point of the split.
+// exactly one author. Two things are rewritten on the way. The marketplace
+// entry's `source` must name wherever this bundle is published, which is not
+// the repo it was generated from -- that mismatch is the whole point of the
+// split. And the plugin's `version` is dropped, from both plugin manifests and
+// from the marketplace entry.
+//
+// Claude Code detects an update by comparing versions: the manifest's, else
+// the marketplace entry's, else (for a git source) the commit
+// (https://code.claude.com/docs/en/plugins/loading.md#versions-and-updates).
+// Publishing the bundle does not bump the field, so while it said "0.2.0",
+// `claude plugin update` answered "already at the latest version" and installs
+// kept their old skill text. This fails silently, so do not add it back. The
+// manifests in this repo keep theirs, because main-tag.yml reads it to version
+// the release zip.
 const PUBLISH_REPO = process.env.L4_PLUGIN_REPO || "legalese/l4-plugin";
 
 for (const f of [
@@ -447,6 +458,13 @@ for (const f of [
   "LICENSE",
 ]) {
   if (fs.existsSync(path.join(REPO, f))) copyInto(f, f);
+}
+
+for (const f of ["plugin.json", ".claude-plugin/plugin.json"]) {
+  const dest = path.join(OUT, f);
+  if (!fs.existsSync(dest)) continue;
+  const { version, ...manifest } = JSON.parse(fs.readFileSync(dest, "utf8"));
+  fs.writeFileSync(dest, JSON.stringify(manifest, null, 2) + "\n");
 }
 
 // PLUGIN.md describes the PLUGIN, in which the skill sits at `skills/`. In
@@ -468,6 +486,7 @@ const mkt = JSON.parse(
   fs.readFileSync(path.join(REPO, ".claude-plugin/marketplace.json"), "utf8"),
 );
 for (const entry of mkt.plugins ?? []) {
+  delete entry.version;
   if (entry.source && entry.source.repo) entry.source.repo = PUBLISH_REPO;
 }
 const mktText = JSON.stringify(mkt, null, 2) + "\n";
@@ -490,7 +509,7 @@ fs.writeFileSync(
   path.join(OUT, "README.md"),
   `# L4 Computational Law — plugin bundle
 
-> ## ⚠️ Experimental prototype — may be taken down at any time
+> ## ⚠️ Experimental prototype
 >
 > This repository is an experiment in packaging the L4 authoring skill so it can
 > be used **outside** the [l4-ide](https://github.com/legalese/l4-ide) monorepo,
