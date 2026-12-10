@@ -1,0 +1,10 @@
+-- Hover over a record update answers for what the author wrote
+-- (specs/todo/RECORD-UPDATE-SPEC.md R3.1).
+
+DECLARE Person HAS
+    name IS A STRING
+    age  IS A NUMBER
+
+alice MEANS Person WITH name IS "Alice", age IS 30
+
+older MEANS alice BUT WITH age IS 31

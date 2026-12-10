@@ -1,0 +1,62 @@
+-- Who performs an action built with BUT WITH
+-- (specs/todo/RECORD-UPDATE-SPEC.md §5.7).
+--
+-- The performer of an action is the first of its fields that names an actor
+-- (see regulative-actor-duplex.l4). An update leaves most fields unwritten, so
+-- the checker has to look at what the base holds as well as at what the update
+-- writes. Each rule below names the right party; the same actions under the
+-- wrong party are in not-ok/tc/record-update-actor.l4.
+
+DECLARE Actor IS ONE OF Alice, Bob, Carol
+
+DECLARE SendMessage HAS
+    from IS AN Actor
+    to   IS AN Actor
+    body IS A STRING
+
+aliceToBob MEANS SendMessage OF Alice, Bob, "hi"
+bobToAlice MEANS SendMessage WITH from IS Bob, to IS Alice, body IS "yo"
+
+-- No actor written: the performer is carried over from the base.
+`alice says bye` MEANS aliceToBob BUT WITH body IS "bye"
+`bob says bye`   MEANS bobToAlice BUT WITH body IS "bye"
+
+-- A later actor field written: the performer is still the first one, carried.
+`alice to carol` MEANS aliceToBob BUT WITH to IS Carol
+
+-- The first actor field written: it is the new performer.
+`carol to bob` MEANS aliceToBob BUT WITH from IS Carol
+
+-- An update of an update.
+`alice tells carol bye` MEANS `alice to carol` BUT WITH body IS "bye"
+
+-- The base is worked out by a rule, so only what is written can be read.
+GIVEN greeting IS A STRING
+GIVETH A SendMessage
+`a note saying` greeting MEANS SendMessage OF Alice, Bob, greeting
+
+`carol's note` MEANS (`a note saying` "psst") BUT WITH from IS Carol
+
+GIVETH DEONTIC Actor SendMessage
+r1 MEANS PARTY Alice MUST `alice says bye` WITHIN 10
+
+GIVETH DEONTIC Actor SendMessage
+r2 MEANS PARTY Bob MUST `bob says bye` WITHIN 10
+
+GIVETH DEONTIC Actor SendMessage
+r3 MEANS PARTY Alice MUST `alice to carol` WITHIN 10
+
+GIVETH DEONTIC Actor SendMessage
+r4 MEANS PARTY Carol MUST `carol to bob` WITHIN 10
+
+GIVETH DEONTIC Actor SendMessage
+r5 MEANS PARTY Alice MUST `alice tells carol bye` WITHIN 10
+
+GIVETH DEONTIC Actor SendMessage
+r6 MEANS PARTY Carol MUST `carol's note` WITHIN 10
+
+#TRACE r1 AT 0 WITH
+  PARTY Alice DOES `alice says bye` AT 1
+
+#TRACE r4 AT 0 WITH
+  PARTY Carol DOES `carol to bob` AT 1

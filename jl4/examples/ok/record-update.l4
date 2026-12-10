@@ -1,0 +1,233 @@
+-- Record update: `alice BUT WITH age IS 31`
+--
+-- The feature specified in specs/todo/RECORD-UPDATE-SPEC.md. An update names a
+-- base value and the fields that differ from it; every field not written is
+-- carried through unchanged.
+--
+-- What this file covers:
+--   1. The basic shape, and that unwritten fields carry through
+--   2. Several fields at once, comma-separated and layout-separated
+--   3. Computed fields RE-DERIVE from the updated stored fields (R4)
+--   4. Update inside a function, over a GIVEN parameter
+--   5. A parenthesised head, which is bound once before the fields are copied
+--   6. A nested update in field-value position, bracketed (R6)
+--   7. Chaining, which v1 spells by naming the intermediate value (R5)
+--   8. A record whose fields are of several types, including another record
+--
+-- What is deliberately NOT here: the rejections (an unknown field, a repeated
+-- field, a supplied computed field, an enum or multi-arm-sum base). Those live
+-- in not-ok/tc/record-update-errors.l4, where their diagnostics are the golden.
+
+IMPORT prelude
+IMPORT daydate
+
+-- ═══════════════════════════════════════════════════════════
+-- 1. The basic shape
+-- ═══════════════════════════════════════════════════════════
+
+DECLARE Person HAS
+    name  IS A STRING
+    age   IS A NUMBER
+    email IS A STRING
+
+alice MEANS Person WITH name IS "Alice", age IS 30, email IS "a@x.com"
+
+older MEANS alice BUT WITH age IS 31
+
+#EVAL alice                  -- Person OF "Alice", 30, "a@x.com"
+#EVAL older                  -- Person OF "Alice", 31, "a@x.com"
+
+-- The fields nobody wrote are the base's, and the base is untouched.
+#ASSERT older's name EQUALS alice's name
+#ASSERT older's email EQUALS alice's email
+#ASSERT alice's age EQUALS 30
+#ASSERT older's age EQUALS 31
+
+-- ═══════════════════════════════════════════════════════════
+-- 2. Several fields, both separators
+-- ═══════════════════════════════════════════════════════════
+
+`renamed and aged` MEANS alice BUT WITH name IS "Alicia", age IS 31
+
+`laid out` MEANS alice BUT WITH
+    name IS "Alicia"
+    age  IS 31
+
+#ASSERT `renamed and aged` EQUALS `laid out`
+#ASSERT `laid out`'s email EQUALS "a@x.com"
+
+-- ═══════════════════════════════════════════════════════════
+-- 3. Computed fields re-derive
+-- ═══════════════════════════════════════════════════════════
+
+-- A computed field is not stored, so it cannot be carried through and it
+-- cannot be supplied: it is derived again from whatever the stored fields now
+-- say. That is the whole difference between an update and a copy.
+
+DECLARE Claimant HAS
+    `full name`  IS A STRING
+    `birth year` IS A NUMBER
+    `as at year` IS A NUMBER
+    age          IS A NUMBER
+        MEANS `as at year` MINUS `birth year`
+    adult        IS A BOOLEAN
+        MEANS age AT LEAST 18
+
+`young claimant` MEANS Claimant WITH
+    `full name`  IS "Peter"
+    `birth year` IS 2015
+    `as at year` IS 2026
+
+`same claimant, later` MEANS `young claimant` BUT WITH `as at year` IS 2040
+
+#EVAL `young claimant`'s age             -- 11
+#EVAL `young claimant`'s adult           -- FALSE
+#EVAL `same claimant, later`'s age       -- 25
+#EVAL `same claimant, later`'s adult     -- TRUE
+
+-- ═══════════════════════════════════════════════════════════
+-- 4. Inside a function, over a parameter
+-- ═══════════════════════════════════════════════════════════
+
+GIVEN p IS A Person
+GIVETH A Person
+`a year older` p MEANS p BUT WITH age IS p's age PLUS 1
+
+#EVAL `a year older` alice               -- Person OF "Alice", 31, "a@x.com"
+#ASSERT (`a year older` alice) EQUALS older
+
+-- The base may be any expression, provided it is bracketed. The bracketed
+-- expression is evaluated once, however many fields carry through.
+`two years older` MEANS (`a year older` alice) BUT WITH age IS 32
+
+#EVAL `two years older`                  -- Person OF "Alice", 32, "a@x.com"
+
+-- ═══════════════════════════════════════════════════════════
+-- 5. Records inside records
+-- ═══════════════════════════════════════════════════════════
+
+DECLARE Address HAS
+    street IS A STRING
+    city   IS A STRING
+
+DECLARE Employee HAS
+    who     IS A Person
+    home    IS AN Address
+    salary  IS A NUMBER
+    started IS A DATE
+
+`elm street` MEANS Address WITH street IS "Elm Street", city IS "Seattle"
+
+bob MEANS Employee WITH
+    who     IS Person WITH name IS "Bob", age IS 40, email IS "b@x.com"
+    home    IS `elm street`
+    salary  IS 90000
+    started IS YMD 2019 3 1
+
+-- A nested update in field-value position is bracketed, so that its own field
+-- list cannot run on into the enclosing one.
+relocated MEANS bob BUT WITH home IS ((bob's home) BUT WITH city IS "Zurich")
+
+#EVAL relocated's home's city            -- "Zurich"
+#EVAL relocated's home's street          -- "Elm Street"
+#ASSERT relocated's salary EQUALS 90000
+#ASSERT relocated's started EQUALS bob's started
+#ASSERT bob's home's city EQUALS "Seattle"
+
+-- ═══════════════════════════════════════════════════════════
+-- 6. Chaining, v1-style
+-- ═══════════════════════════════════════════════════════════
+
+-- One field list per expression. A second delta is a second name — which is
+-- usually what the scenario wanted anyway, because the intermediate value is
+-- itself a case worth naming.
+
+promoted MEANS relocated BUT WITH salary IS 120000
+`promoted and renamed` MEANS promoted BUT WITH who IS ((bob's who) BUT WITH name IS "Robert")
+
+#EVAL `promoted and renamed`'s salary            -- 120000
+#EVAL `promoted and renamed`'s home's city       -- "Zurich"
+#EVAL `promoted and renamed`'s who's name        -- "Robert"
+#EVAL `promoted and renamed`'s who's age         -- 40
+
+-- ═══════════════════════════════════════════════════════════
+-- 7. Where an inner update needs no brackets
+-- ═══════════════════════════════════════════════════════════
+
+-- Brackets are needed only where a comma could belong to either list. An
+-- inner update that changes one field, or that lays its fields out one per
+-- line, has no comma to argue about.
+
+`moved to Zurich` MEANS bob BUT WITH
+    home   IS `elm street` BUT WITH city IS "Zurich"
+    salary IS 95000
+
+#ASSERT `moved to Zurich`'s home's city EQUALS "Zurich"
+#ASSERT `moved to Zurich`'s home's street EQUALS "Elm Street"
+#ASSERT `moved to Zurich`'s salary EQUALS 95000
+
+`moved to Bahnhofstrasse` MEANS bob BUT WITH
+    home IS `elm street` BUT WITH
+        street IS "Bahnhofstrasse"
+        city   IS "Zurich"
+    salary IS 96000
+
+#ASSERT `moved to Bahnhofstrasse`'s home's street EQUALS "Bahnhofstrasse"
+#ASSERT `moved to Bahnhofstrasse`'s home's city EQUALS "Zurich"
+#ASSERT `moved to Bahnhofstrasse`'s salary EQUALS 96000
+
+-- Brackets, where the enclosing list does use commas.
+`moved, on one line` MEANS bob BUT WITH home IS (`elm street` BUT WITH city IS "Zurich"), salary IS 97000
+
+#ASSERT `moved, on one line`'s home's city EQUALS "Zurich"
+#ASSERT `moved, on one line`'s salary EQUALS 97000
+
+-- ═══════════════════════════════════════════════════════════
+-- 8. Where else an update can be written
+-- ═══════════════════════════════════════════════════════════
+
+-- BUT WITH may start its own line.
+`two years on` MEANS alice
+    BUT WITH age IS 32
+
+#ASSERT `two years on`'s age EQUALS 32
+
+-- In a list, each update in its own brackets.
+variants MEANS LIST (alice BUT WITH age IS 1), (alice BUT WITH age IS 2)
+
+#EVAL variants
+
+-- Inside a computed field, where the base is a sibling field.
+DECLARE Household HAS
+    address IS AN Address
+    `after the move` IS AN Address
+        MEANS address BUT WITH city IS "Zurich"
+
+`the household` MEANS Household WITH address IS `elm street`
+
+#ASSERT `the household`'s `after the move`'s city EQUALS "Zurich"
+#ASSERT `the household`'s `after the move`'s street EQUALS "Elm Street"
+
+-- A record with a type parameter.
+GIVEN a IS A TYPE
+DECLARE Labelled a HAS
+    label IS A STRING
+    item  IS AN a
+
+GIVETH A Labelled NUMBER
+`first label` MEANS Labelled WITH label IS "first", item IS 1
+
+#EVAL `first label` BUT WITH item IS 2
+
+-- A field with a usual value keeps what the BASE holds, not the usual value.
+DECLARE Paint HAS
+    colour IS A STRING TYPICALLY "red"
+    coats  IS A NUMBER TYPICALLY 2
+
+`green paint` MEANS Paint WITH colour IS "green", coats IS 3
+
+#ASSERT (`green paint` BUT WITH coats IS 4)'s colour EQUALS "green"
+#ASSERT (`green paint` BUT WITH colour IS "blue")'s coats EQUALS 3
+
+-- Every field written: nothing is carried over.
+#EVAL alice BUT WITH name IS "Zoe", age IS 1, email IS "z@x.com"

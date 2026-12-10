@@ -1,0 +1,40 @@
+`alice`
+`older`
+`older` 's `name` is equal to `alice` 's `name`
+`older` 's `email` is equal to `alice` 's `email`
+`alice` 's `age` is equal to 30
+`older` 's `age` is equal to 31
+`renamed and aged` is equal to `laid out`
+`laid out` 's `email` is equal to a@x.com
+`young claimant` 's `age`
+`young claimant` 's `adult`
+`same claimant, later` 's `age`
+`same claimant, later` 's `adult`
+`a year older` with `alice`
+`a year older` with `alice` is equal to `older`
+`two years older`
+`relocated` 's `home` 's `city`
+`relocated` 's `home` 's `street`
+`relocated` 's `salary` is equal to 90000
+`relocated` 's `started` is equal to `bob` 's `started`
+`bob` 's `home` 's `city` is equal to Seattle
+`promoted and renamed` 's `salary`
+`promoted and renamed` 's `home` 's `city`
+`promoted and renamed` 's `who` 's `name`
+`promoted and renamed` 's `who` 's `age`
+`moved to Zurich` 's `home` 's `city` is equal to Zurich
+`moved to Zurich` 's `home` 's `street` is equal to Elm Street
+`moved to Zurich` 's `salary` is equal to 95000
+`moved to Bahnhofstrasse` 's `home` 's `street` is equal to Bahnhofstrasse
+`moved to Bahnhofstrasse` 's `home` 's `city` is equal to Zurich
+`moved to Bahnhofstrasse` 's `salary` is equal to 96000
+`moved, on one line` 's `home` 's `city` is equal to Zurich
+`moved, on one line` 's `salary` is equal to 97000
+`two years on` 's `age` is equal to 32
+`variants`
+`the household` 's `after the move` 's `city` is equal to Zurich
+`the household` 's `after the move` 's `street` is equal to Elm Street
+`first label` but with `item` is 2
+`green paint` but with `coats` is 4 's `colour` is equal to green
+`green paint` but with `colour` is blue 's `coats` is equal to 3
+`alice` but with `name` is Zoe, `age` is 1 and `email` is z@x.com

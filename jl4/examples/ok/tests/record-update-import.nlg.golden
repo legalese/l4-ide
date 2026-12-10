@@ -1,0 +1,9 @@
+`after one accrual` 's `statusDate`
+`after one accrual` 's `accruedInterest`
+`after one accrual` 's `notionalPrincipal`
+`after one accrual` 's `nominalInterestRate`
+`opening state` has zero notional principal and zero accrued interest, whatever fees have accrued
+`opening state` but with `notionalPrincipal` is 0 has zero notional principal and zero accrued interest, whatever fees have accrued
+`principal repaid` has zero notional principal and zero accrued interest, whatever fees have accrued
+`settled` has zero notional principal and zero accrued interest, whatever fees have accrued
+`settled` 's `statusDate`

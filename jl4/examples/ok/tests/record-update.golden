@@ -1,0 +1,83 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+record-update.l4:37:1-12:
+  Person OF "Alice", 30, "a@x.com"
+record-update.l4:38:1-12:
+  Person OF "Alice", 31, "a@x.com"
+record-update.l4:41:1-41:
+  assertion satisfied
+record-update.l4:42:1-43:
+  assertion satisfied
+record-update.l4:43:1-30:
+  assertion satisfied
+record-update.l4:44:1-30:
+  assertion satisfied
+record-update.l4:56:1-45:
+  assertion satisfied
+record-update.l4:57:1-44:
+  assertion satisfied
+record-update.l4:83:1-29:
+  11
+record-update.l4:84:1-31:
+  FALSE
+record-update.l4:85:1-35:
+  25
+record-update.l4:86:1-37:
+  TRUE
+record-update.l4:96:1-27:
+  Person OF "Alice", 31, "a@x.com"
+record-update.l4:97:1-44:
+  assertion satisfied
+record-update.l4:103:1-24:
+  Person OF "Alice", 32, "a@x.com"
+record-update.l4:131:1-30:
+  "Zurich"
+record-update.l4:132:1-32:
+  "Elm Street"
+record-update.l4:133:1-40:
+  assertion satisfied
+record-update.l4:134:1-49:
+  assertion satisfied
+record-update.l4:135:1-43:
+  assertion satisfied
+record-update.l4:148:1-38:
+  120000
+record-update.l4:149:1-43:
+  "Zurich"
+record-update.l4:150:1-42:
+  "Robert"
+record-update.l4:151:1-41:
+  40
+record-update.l4:165:1-56:
+  assertion satisfied
+record-update.l4:166:1-62:
+  assertion satisfied
+record-update.l4:167:1-48:
+  assertion satisfied
+record-update.l4:175:1-74:
+  assertion satisfied
+record-update.l4:176:1-64:
+  assertion satisfied
+record-update.l4:177:1-56:
+  assertion satisfied
+record-update.l4:182:1-59:
+  assertion satisfied
+record-update.l4:183:1-51:
+  assertion satisfied
+record-update.l4:193:1-39:
+  assertion satisfied
+record-update.l4:198:1-15:
+  LIST Person OF "Alice", 1, "a@x.com", Person OF "Alice", 2, "a@x.com"
+record-update.l4:208:1-66:
+  assertion satisfied
+record-update.l4:209:1-72:
+  assertion satisfied
+record-update.l4:220:1-39:
+  Labelled OF "first", 2
+record-update.l4:229:1-68:
+  assertion satisfied
+record-update.l4:230:1-67:
+  assertion satisfied
+record-update.l4:233:1-65:
+  Person OF "Zoe", 1, "z@x.com"
