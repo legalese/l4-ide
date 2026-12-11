@@ -357,10 +357,11 @@ deployed: pass the value in as a `GIVEN` to the helper and the exported
 function. For an `ASSUME` of a type that a `GIVEN` is refused for too (a
 function, one that takes inputs of its own, a record with a function in a field,
 an `EVENT`, a `DEONTIC`) define it with a `DECIDE` or `MEANS` instead of
-assuming it. For one of an abstract type, a type variable (`GIVEN a IS A TYPE`,
-`GIVETH a`, `ASSUME TBD1`) or a type that is itself assumed (`ASSUME Colour IS A
-TYPE`, `ASSUME c IS A Colour`), no value of that type can be written: give it a
-type that can be sent, and then pass it in as a `GIVEN`.
+assuming it. For one of an abstract type, whose type mentions a type variable
+(`GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`) or a type that is itself assumed
+(`ASSUME Colour IS A TYPE`, `ASSUME c IS A Colour`), also a record with a field of
+one, no value of that type can be written: give it a type that can be sent, and
+then pass it in as a `GIVEN`.
 
 **Only a type with a JSON form can cross the `@export` boundary.** Every
 input (a `GIVEN`, or a referenced `ASSUME`) and the result must be a `NUMBER`,

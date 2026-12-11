@@ -1063,9 +1063,10 @@ spec = do
                 ]
           problems src `shouldBe` Right []
 
-        -- This holds at every commit of the series (the input's line was the hint of
-        -- the type before it, and "Define" after it): it pins the two lines
-        -- together, whichever the first one says.
+        -- The line for the input says to define the ASSUME, which this series
+        -- changed (on main it is the hint for a DEONTIC, as the result's is); the
+        -- result's line is the hint for a DEONTIC, as it was. The example pins
+        -- the two together.
         it "gives a rule that returns a DEONTIC it reads a line for its input and its own for its result" $ do
           let src = Text.unlines $
                 partiesAndActs ++

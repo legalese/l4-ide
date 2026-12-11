@@ -60,7 +60,7 @@ See [An @export that reaches an ASSUME it cannot be given](../errors/README.md#a
 The fix is to pass the value in as a `GIVEN`.
 An `@export` refuses a `GIVEN` of some types too: a function, a record with a function in a field, an `EVENT`, a `DEONTIC` and a type that stands for any type.
 For an `ASSUME` of one of the first four of those types, and for one that takes inputs of its own, the fix is to define it with a `DECIDE` or `MEANS` instead of assuming it.
-For an `ASSUME` of an abstract type, a type variable (`GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`) or a type that is itself assumed (`ASSUME Colour IS A TYPE`, `ASSUME c IS A Colour`), no value of that type can be written: give it a type that can be sent, and then pass it in as a `GIVEN`.
+For an `ASSUME` of an abstract type, one whose type mentions a type variable (`GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`) or a type that is itself assumed (`ASSUME Colour IS A TYPE`, `ASSUME c IS A Colour`), also a record with a field of one, no value of that type can be written: give it a type that can be sent, and then pass it in as a `GIVEN`.
 
 ### Function-typed inputs are not supported yet for `@export`
 
