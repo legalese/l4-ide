@@ -4122,6 +4122,12 @@ spec bin = do
             , "\"obligatedParty\":\"Alice\""
             , "\"obligationAction\":\"MUST pay 100\""
             , "\"deadline\":10"
+            -- a party and an action that carry data are written with their
+            -- field names, as they are in a `result`
+            , "\"eventAction\":{\"pay\":{\"amount\":1100}}"
+            , "\"eventParty\":{\"Firm\":{\"name\":\"Acme\"}}"
+            , "\"party\":{\"Firm\":{\"name\":\"Acme\"}}"
+            , "\"reason\":\"did not pay\""
             ]
       forM_ expectedFragments \frag ->
         unless (frag `isInfixOf` sout) $
@@ -4130,7 +4136,10 @@ spec bin = do
             ++ "\n--- stdout ---\n" ++ sout
             ++ "\n--- stderr ---\n" ++ serr
       -- The old mislabeled fields and the derived-Show AST blob must be gone.
-      let forbiddenFragments = ["\"now\":", "\"elapsed\":", "\"limit\":", "MkAction"]
+      -- Nor may a party or an action that carries data be written by position.
+      let forbiddenFragments =
+            [ "\"now\":", "\"elapsed\":", "\"limit\":", "MkAction"
+            , "\"pay\":[1100]", "\"Firm\":[\"Acme\"]" ]
       forM_ forbiddenFragments \frag ->
         unless (not (frag `isInfixOf` sout)) $
           expectationFailure $
