@@ -71,7 +71,7 @@ GIVETH A NUMBER
 §§ `State Transition Functions (STF)`
 -- =============================================================================
 -- State transition functions update contract state after each event.
--- Note: L4 constructs new records rather than updating in place.
+-- Each state is a new record. (Written before BUT WITH, so every field is spelled.)
 
 -- STF_IED: Initial Exchange Date state transition
 -- Initialize state after initial exchange

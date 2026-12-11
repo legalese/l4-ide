@@ -491,9 +491,10 @@ termKeyWith threshold env expr
 
 -- | The key of a term as the 'show' of the term with its locals put in.
 textKey :: KeyEnv -> Expr Resolved -> Text
-textKey env expr =
+textKey env written =
   Text.pack (show (fmap nameKey normalised)) <> decodes
   where
+    expr = withoutUpdateTargets written
     -- A local binding inside the term (a LET, or the WHERE that
     -- 'withLocalsInScope' put round it) is put in first, as a callee's are before
     -- its expansion is drawn; one that cannot be (a recursive one) stays, and is
@@ -520,6 +521,22 @@ textKey env expr =
       ]
 
     nameKey = nameKeyIn env
+
+-- | A term without what the checker wrote on its record updates
+-- ('UpdateTarget'). That is settled by the base, which the key already has, and
+-- it holds Uniques, which a key must not depend on: they name the directory the
+-- source sits in, and move when something else is checked first.
+withoutUpdateTargets :: Expr Resolved -> Expr Resolved
+withoutUpdateTargets expr
+  | anyOf cosmosExpr isUpdate expr = transformOf (gplate @(Expr Resolved)) dropTarget expr
+  | otherwise = expr
+  where
+    isUpdate = \case
+      Update {} -> True
+      _         -> False
+    dropTarget = \case
+      Update ann base nes _ -> Update ann base nes Nothing
+      e -> e
 
 -- | How a key names a name. See 'termKey'.
 nameKeyIn :: KeyEnv -> Resolved -> Text
@@ -791,12 +808,14 @@ data Walk = MkWalk
 -- before the annotations go, so it belongs in 'digestKey' in the same place, at
 -- the node, before 'stripNode'.
 digestKey :: KeyEnv -> Expr Resolved -> Maybe (Text, DigestStats)
-digestKey env expr
+digestKey env written
   | not eligible = Nothing
   | otherwise =
       let (root, w) = runState (digest Map.empty expr) (MkWalk Map.empty 0 0)
        in Just (digestPrefix <> hexDigest root, MkDigestStats w.calls w.nodes)
   where
+    expr = withoutUpdateTargets written
+
     decls = concat [ds | e <- toListOf cosmosExpr expr, ds <- [declsOf e]]
     declsOf = \case
       Where _ _ ds -> ds

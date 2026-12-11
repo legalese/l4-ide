@@ -665,7 +665,7 @@ instance Linearize (Expr Resolved) where
       , lin e2
       ]
     Equals _ e1 e2 -> hcat
-      [ lin e1
+      [ groupedUnder isUpdateNode e1
       , frame "is"
       , frame "equal"
       , frame "to"
@@ -748,7 +748,8 @@ instance Linearize (Expr Resolved) where
       , lin e2
       ]
     Proj _ e1 e2 -> hcat
-      [ lin e1
+      -- "alice but with age is 31's name" would be the name of 31.
+      [ groupedUnder isUpdateNode e1
       , possessive "s"
       , linearize e2
       ]
@@ -774,6 +775,17 @@ instance Linearize (Expr Resolved) where
       [ linearize n
       , frame "where"
       , enumerate (punctuate ",") (spaced $ frame "and") (fmap lin es)
+      ]
+    -- Worded as the author wrote it, "alice but with age is 31", and not as
+    -- the record it expands to: @l4 nlg@ is given the module as written
+    -- (RECORD-UPDATE-SPEC R3.1, cost 3).
+    Update _ base es _ -> hcat
+      -- A base such as a call has no closing word, and "but with" would seem
+      -- to belong to its last argument.
+      [ groupedUnder opensAtEnd base
+      , text "but"
+      , text "with"
+      , enumerate (punctuate ",") (spaced $ text "and") (fmap lin es)
       ]
     IfThenElse _ cond then' else' -> hcat
       [ frame "if"
@@ -902,7 +914,8 @@ groupedUnder needsBrackets e
       text "(" <> lin e <> text ")"
   | otherwise = lin e
 
-isAndNode, isOrNode, isArithNode :: Expr Resolved -> Bool
+isAndNode, isOrNode, isArithNode, isUpdateNode :: Expr Resolved -> Bool
+isUpdateNode = \ case Update{} -> True; _ -> False
 isAndNode = \ case And{} -> True; RAnd{} -> True; _ -> False
 isOrNode  = \ case Or{} -> True; ROr{} -> True; _ -> False
 isArithNode = \ case
@@ -928,6 +941,7 @@ opensAtEnd :: Expr Resolved -> Bool
 opensAtEnd = \ case
   App _ n es@(_ : _) -> isNothing (daydateLiteral n es)
   AppNamed{}   -> True
+  Update{}     -> True
   IfThenElse{} -> True
   MultiWayIf{} -> True
   Consider{}   -> True
@@ -945,9 +959,10 @@ endsInClause = \ case
 
 -- | An argument of a call. An infix "minus" in the last argument runs on as if
 -- it applied to the call, so @`f2` 2 (5 MINUS 3)@ reads "`f2` with 2 and (5
--- minus 3)". A phrase that opens with "the" says where it starts.
+-- minus 3)". A phrase that opens with "the" says where it starts. A BUT WITH
+-- ends in a list, which the next argument would seem to continue.
 callArgument :: Expr Resolved -> LinTree
-callArgument = groupedUnder (\ case Minus{} -> True; _ -> False)
+callArgument = groupedUnder (\ case Minus{} -> True; Update{} -> True; _ -> False)
 
 instance Linearize (Event Resolved) where
   linearize (MkEvent _ p a t _) = hcat

@@ -1063,7 +1063,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     AppNamed   _ n namedExpr _ ->
       case filter (not . isDefaultFill) namedExpr of
         []      -> printWithLayout n <+> "WITHAL"
-        [one]   -> printWithLayout n <+> "WITH" <+> printWithLayout one
+        [one]   -> printWithLayout n <+> "WITH" <+> printOnlyArgument False one
         -- Several arguments print on ONE line, comma-separated, except that a
         -- value which breaks lines itself (such as CONSIDER, LET, WHERE or
         -- BRANCH) still does.
@@ -1085,6 +1085,13 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
               printWithLayout n
           <+> "WITH"
           <+> hsep (punctuate comma (fmap printNamedArgument written))
+    Update     _ base namedExpr _ ->
+          printUpdateHead base
+      <+> "BUT WITH"
+      <+> case namedExpr of
+            [one] -> printOnlyArgument True one
+            -- As for 'AppNamed': on one line, with open-tailed values bracketed.
+            _     -> hsep (punctuate comma (fmap printNamedArgument namedExpr))
     IfThenElse _ cond then' else' ->
       -- Use single-line format to avoid layout/indentation issues when re-parsing
       "IF" <+> parensIfNeeded cond
@@ -1214,6 +1221,18 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     Lifecycle{} -> printWithLayout e
     _ -> surround (printWithLayout e) "(" ")"
 
+-- | Print a record update's head so that it re-parses (RECORD-UPDATE-SPEC R5).
+--
+-- The grammar admits @name | '(' expr ')'@ and nothing else, so a bare name
+-- goes bare and EVERYTHING else is bracketed. This is deliberately stricter
+-- than 'parensIfNeeded', which also prints a literal bare: a literal head
+-- cannot type-check as an update, but if one is ever constructed the printed
+-- text must still be text this parser accepts.
+printUpdateHead :: LayoutPrinterWithName a => Expr a -> Doc ann
+printUpdateHead e = case e of
+  Var{} -> printWithLayout e
+  _     -> surround (printWithLayout e) "(" ")"
+
 -- | Bracket a conjunct of an @AND@/@OR@/@RAND@/@ROR@ chain, but only when its
 -- rendering has an OPEN TAIL — a comma list, a clause list, a binding group —
 -- that would otherwise swallow the connective that follows it.
@@ -1274,6 +1293,7 @@ parensIfOpenTailed e
       Implies{}     -> True
       App _ _ (_:_) -> True  -- `f OF x, y` — comma-separated, open-ended
       AppNamed{}    -> True  -- `R WITH a IS 1` — open field list
+      Update{}      -> True  -- `alice BUT WITH a IS 1` — open field list
       Concat{}      -> True  -- comma list
       List{}        -> True  -- comma list
       Consider{}    -> True  -- open branch list
@@ -1628,6 +1648,21 @@ printNamedArgument :: LayoutPrinterWithName a => NamedExpr a -> Doc ann
 printNamedArgument = \ case
   MkNamedExpr _ name e ->
     printWithLayout name <+> "IS" <+> parensIfOpenTailed e
+
+-- | The one argument of a list of one; the first argument says whether the
+-- list is a @BUT WITH@'s. It is printed bare, except where its text would end
+-- in a field list that has to be bracketed inside this one
+-- ('fieldListNeedingBrackets'): the checker would refuse the bare form when the
+-- printed module is read back.
+printOnlyArgument :: LayoutPrinterWithName a => Bool -> NamedExpr a -> Doc ann
+printOnlyArgument inUpdate = \ case
+  arg@(MkNamedExpr _ name e)
+    | isJust (trailingExpr (const False) (fieldListNeedingBrackets inUpdate severalWritten) e) ->
+        printWithLayout name <+> "IS" <+> surround (printWithLayout e) "(" ")"
+    | otherwise -> printWithLayout arg
+ where
+  -- Several arguments print with commas between them.
+  severalWritten nes = length (filter (not . isDefaultFill) nes) > 1
 
 -- | Print a LocalDecl in LET context (without DECIDE keyword and without type signature)
 -- Uses "BE" as the binding keyword in honour of The Beatles' "Let It Be"

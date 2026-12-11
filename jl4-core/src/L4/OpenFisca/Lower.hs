@@ -35,6 +35,7 @@ import Data.Graph (SCC (..), stronglyConnComp)
 import Optics ((^.))
 
 import L4.Annotation (getAnno)
+import L4.Elaborate (elaborateUpdates)
 import L4.Export (ExportedFunction (..), enrichReturnTypes, getExportedFunctions)
 import L4.Interchange.Typically
   ( DefaultKind (..), DefaultSite (..), DefaultValue (..), classifyDefault, describeDefault
@@ -138,8 +139,11 @@ data Ctx = Ctx
 -- | The 'EntityInfo' supplies the inferred result type of a decision that has
 -- no GIVETH.
 lowerModule :: EntityInfo -> Module Resolved -> Either [LowerError] OFPackage
-lowerModule entInfo mod'@(MkModule _ selfUri _) =
-  case enrichReturnTypes entInfo (getExportedFunctions mod') of
+lowerModule entInfo mod0@(MkModule _ selfUri _) =
+  -- A record update is elaborated first, so that it lowers as the construction
+  -- it means (RECORD-UPDATE-SPEC R3.1).
+  let mod' = elaborateUpdates mod0
+  in case enrichReturnTypes entInfo (getExportedFunctions mod') of
     []  -> Left [LowerError "" "no @export-annotated DECIDE found to compile to OpenFisca"]
     -- The field of a sum type's constructor is the one place a TYPICALLY can sit
     -- that this export has no variable for: an enum is written as its members

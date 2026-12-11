@@ -156,6 +156,7 @@ import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import qualified Data.Time.Zones as TZ
 import L4.Annotation
+import qualified L4.Elaborate as Elaborate
 import L4.Evaluate.Ledger
   ( EventRoute (..)
   , Ledger
@@ -3215,6 +3216,14 @@ forwardExpr env = \ case
       es = (\ (MkNamedExpr _ _ e) -> e) . snd <$> sortOn fst (zip order nes)
     in
       continueExpr env (App ann n es)
+  e@Update{} -> do
+    -- A record update (RECORD-UPDATE-SPEC R3.1) is expanded into the
+    -- construction it means when the machine reaches it, as a multi-way IF is.
+    unique <- newUnique
+    case Elaborate.construction "_updateBase" unique e of
+      Just built -> continueExpr env built
+      Nothing -> internalException $ RuntimeTypeError
+        "a record update the type checker did not resolve reached the evaluator"
   IfThenElse _ann e1 e2 e3 -> do
     pushFrame (IfThenElse1 e2 e3 env)
     continueExpr env e1

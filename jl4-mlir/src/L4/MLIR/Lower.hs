@@ -2235,6 +2235,13 @@ lowerExprCases expr expectedTy = case expr of
   Env{}        -> markUnsupported "ENV not supported by the WASM backend"
   Record{}     -> markUnsupported "RECORD/COMMIT (ledger write) not supported by the WASM backend"
   ReadCell{}   -> markUnsupported "RECALL (ledger read) not supported by the WASM backend"
+  -- Not reached: 'L4.Elaborate.elaborateUpdates' turns a @BUT WITH@ into the
+  -- total 'AppNamed' this backend already lowers, before the module gets here
+  -- (RECORD-UPDATE-SPEC R3.1). Fail CLOSED rather than lower half a record:
+  -- this backend's slot layout is positional over the full field set, so an
+  -- unelaborated update would write a short row, and the export routes to the
+  -- fallback evaluator instead.
+  Update{}     -> markUnsupported "record update reached the WASM backend unelaborated"
 
   -- RAnd/ROr (regulative and/or — same as boolean for compiled code)
   RAnd _ lhs rhs -> lowerBoolop arithAndi lhs rhs
@@ -3325,6 +3332,9 @@ freeVarsOfExpr expr0 bound0 = go bound0 expr0
         in Set.unions (self : map (go bound) args)
       AppNamed _ _ named _ ->
         Set.unions [go bound e | MkNamedExpr _ _ e <- named]
+      -- The base is an ordinary expression and mentions whatever it mentions.
+      Update _ base named _ ->
+        Set.unions (go bound base : [go bound e | MkNamedExpr _ _ e <- named])
       -- The REFUSE message is a literal; it binds and mentions nothing.
       Refuse{} -> Set.empty
       And _ a b        -> Set.union (go bound a) (go bound b)

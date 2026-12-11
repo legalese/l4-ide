@@ -54,6 +54,7 @@ import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 
+import L4.Elaborate (elaborateUpdates)
 import L4.Syntax
   ( Module(..), Resolved, Type'(..), Declare(..)
   , Decide(..)
@@ -407,11 +408,16 @@ bundleExports
   -> Module Resolved
   -> [Module Resolved]
   -> WasmBundle
-bundleExports wasmPath version infoMap entInfo resolvedModule depModules =
+bundleExports wasmPath version infoMap entInfo resolvedModule0 depModules0 =
   -- Merge DECLAREs from imported modules so record/enum types defined in
   -- IMPORTed files are visible when expanding parameter schemas. The main
   -- module's declares take precedence on key collision.
-  let declares = Map.unions (declaresFromModule resolvedModule
+  --
+  -- A record update is elaborated first, as the lowering does
+  -- (RECORD-UPDATE-SPEC R3.1).
+  let resolvedModule = elaborateUpdates resolvedModule0
+      depModules = map elaborateUpdates depModules0
+      declares = Map.unions (declaresFromModule resolvedModule
                             : map declaresFromModule depModules)
       -- 'enrichParamTypes' fills bare-head params (@DECIDE factorial x IS@,
       -- no GIVEN) from the typechecker's inferred Fun type. Without it the
@@ -430,7 +436,9 @@ bundleExports wasmPath version infoMap entInfo resolvedModule depModules =
       mayRefuse = not . Set.null . refusalReasons (resolvedModule : depModules)
       stateGraphs =
         [ StateGraphExport sg.sgName (stateGraphToDot defaultStateGraphOptions sg)
-        | sg <- extractStateGraphs resolvedModule
+        -- The diagrams are drawn from the module as written, as the decision
+        -- service draws them.
+        | sg <- extractStateGraphs resolvedModule0
         ]
       exportedSymbols = Set.fromList
         [ sanitizeWasmSymbol ef.exportName | ef <- exports ]
@@ -1670,6 +1678,11 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
                           -> k (isVariable x) n a r x
       App        _ _ xs   -> chainList k n a r xs
       AppNamed   _ _ ns _ -> chainList k n a r [e' | MkNamedExpr _ _ e' <- ns]
+      -- Not reached: 'L4.Elaborate.elaborateUpdates' turns every update into a
+      -- total 'AppNamed' before this backend is handed the module
+      -- (RECORD-UPDATE-SPEC R3.1). Folded like one anyway, base first, so that
+      -- if the module ever arrives unelaborated the trace is short, not wrong.
+      Update     _ b ns _ -> chainList k n a r (b : [e' | MkNamedExpr _ _ e' <- ns])
       -- M5 slice 4A: IF branches are *force*-traceable — jl4-core's
       -- `simplifyEvalTrace` doesn't drop the taken-branch leaf even
       -- when it's a Lit (e.g. the `ELSE 0` in calculate-bonus's body).

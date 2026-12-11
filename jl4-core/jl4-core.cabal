@@ -183,6 +183,7 @@ library
     L4.StateGraph.Lens
     L4.ExactPrint
     L4.Discharge
+    L4.Elaborate
     L4.Export
     L4.Export.Document
     L4.Export.Render

@@ -1,0 +1,77 @@
+-- Record update: everything BUT WITH refuses.
+--
+-- The accepting cases are in ok/record-update.l4. This file is the other half:
+-- each declaration below is rejected, and the golden beside it is the message.
+-- See specs/todo/RECORD-UPDATE-SPEC.md R3.1 (obligation 2) and R4.
+
+IMPORT prelude
+
+DECLARE Colour IS ONE OF red, green, blue
+
+DECLARE Payment IS ONE OF
+    cash HAS amount IS A NUMBER
+    card HAS number IS A STRING
+
+DECLARE Person HAS
+    name  IS A STRING
+    age   IS A NUMBER
+    adult IS A BOOLEAN
+        MEANS age AT LEAST 18
+
+alice MEANS Person WITH name IS "Alice", age IS 30
+
+-- A field the record does not have.
+`unknown field` MEANS alice BUT WITH nosuchfield IS 1
+
+-- The same field twice. Construction gets this rejection for free from the
+-- parameter list running out; a partial list has to say it.
+`same field twice` MEANS alice BUT WITH age IS 1, age IS 2
+
+-- A computed field. It is derived from the stored fields every time, so there
+-- is nothing to supply — the same rejection construction makes.
+`supplied computed field` MEANS alice BUT WITH adult IS TRUE
+
+-- An enum value: no fields to carry through.
+`enum base` MEANS red BUT WITH name IS "x"
+
+-- A multi-arm sum: no ONE set of fields to carry through. This is stricter
+-- than Haskell, which allows the update and fails at run time.
+`sum base` MEANS (cash 5) BUT WITH amount IS 6
+
+-- A change of type: the field keeps the type the base has.
+`wrong type` MEANS alice BUT WITH age IS "old"
+
+-- A nested update that separates its fields with commas, without brackets:
+-- the last field could belong to either list.
+DECLARE Team HAS
+    lead IS A Person
+    name IS A STRING
+
+`the team` MEANS Team WITH lead IS alice, name IS "A"
+
+`needs brackets` MEANS `the team` BUT WITH lead IS alice BUT WITH age IS 41, name IS "B"
+
+-- A record written out with commas, inside a BUT WITH: it takes `age IS 3`
+-- for the new lead, and the crew's own age would be left as it was.
+DECLARE Crew HAS
+    lead IS A Person
+    age  IS A NUMBER
+
+`the crew` MEANS Crew WITH lead IS alice, age IS 7
+
+`record needs brackets` MEANS `the crew` BUT WITH lead IS Person WITH name IS "C", age IS 3
+
+-- After OF, a BUT WITH changes only the input it follows, which is not how
+-- the line reads.
+GIVEN p IS A Person
+      q IS A Person
+GIVETH A Person
+`the elder` p q MEANS IF p's age GREATER THAN q's age THEN p ELSE q
+
+`last input needs brackets` MEANS `the elder` OF alice, alice BUT WITH age IS 1
+
+GIVEN p IS A Person
+GIVETH A Person
+`the same` p MEANS p
+
+`only input needs brackets` MEANS `the same` OF alice BUT WITH age IS 1

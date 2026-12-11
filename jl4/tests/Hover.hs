@@ -110,6 +110,17 @@ hoverGolden evalConfig dir inputFile = do
       [ (Position 7 27, "import-call-head")
       , (Position 7 42, "import-call-label")
       ]
+    -- A record update (RECORD-UPDATE-SPEC R3.1): the checked module keeps
+    -- the update, so each part of it answers for itself.
+    "record-update-hover.l4" ->
+      [ (Position 9 0, "copy")
+      , (Position 9 12, "base")
+      , (Position 9 18, "BUT")
+      , (Position 9 27, "field")
+        -- Control: a field named in a construction answers the same way
+        -- (the record's type, not the field's).
+      , (Position 7 41, "field-in-construction")
+      ]
     -- A rule written as a list of clauses binds its inputs at the GIVEN's
     -- own location (L4.Parser.givenInputBinding), so two nodes sit there.
     "multi-clause-hover.l4" ->

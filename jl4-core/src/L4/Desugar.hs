@@ -10,6 +10,9 @@ module L4.Desugar (
   detectTypicallyOnComputedFields,
   detectMeansOnAlternativeFields,
   extractComputedFieldNames,
+  -- * Record update
+  --
+  detectUnbracketedUpdates,
   -- * Field opening (R5)
   --
   RecordFieldTable,
@@ -31,6 +34,8 @@ import           Data.Graph               (stronglyConnComp, SCC(..))
 import qualified Data.Map.Strict          as Map
 import qualified Data.Set                 as Set
 import           L4.Annotation            (Anno_ (..), HasAnno (..), HasSrcRange (..), clearSourceAnno, emptyAnno, mkHoleWithSrcRangeHint)
+import           L4.Lexer                 (PosToken (..), TKeywords (..), TSymbols (..), TokenType (..))
+import           L4.Lint.NotReach         (bracketed, writtenTokens)
 import           L4.Names
 import           L4.Parser.SrcSpan        (SrcPos (MkSrcPos), SrcRange (MkSrcRange))
 -- The wave's @AFTER@ edge is 'L4.Syntax.Opening'; this module's own 'Opening'
@@ -40,7 +45,7 @@ import           L4.Parser.SrcSpan        (SrcPos (MkSrcPos), SrcRange (MkSrcRan
 import           L4.Syntax                hiding (Opening)
 import qualified L4.Syntax                as Syntax
 import qualified L4.TypeCheck.Environment as TypeCheck
-import           L4.TypeCheck.Types       (CheckEntity (..), EntityInfo)
+import           L4.TypeCheck.Types       (CheckEntity (..), EntityInfo, UnbracketedAt (..))
 import           Control.Monad.Writer.Strict (Writer, runWriter, tell)
 import Control.Category ((>>>))
 import qualified Optics
@@ -81,6 +86,7 @@ carameliseExprWithContext ctx = carameliseNode >>> \ case
   Lam        ann sig e -> Lam ann sig (carameliseExprWithContext InertCtxNone e)
   App        ann n es  -> App ann n (fmap (carameliseExprWithContext InertCtxNone) es)
   AppNamed   ann n nes morder -> AppNamed ann n (fmap caramliseNamedExpr nes) morder
+  Update     ann e nes target -> Update ann (carameliseExprWithContext InertCtxNone e) (fmap caramliseNamedExpr nes) target
   IfThenElse ann b t e -> IfThenElse ann (carameliseExprWithContext InertCtxNone b) (carameliseExprWithContext InertCtxNone t) (carameliseExprWithContext InertCtxNone e)
   MultiWayIf ann es e -> MultiWayIf ann (map (\(MkGuardedExpr ann' a b) -> MkGuardedExpr ann' (carameliseExprWithContext InertCtxNone a) (carameliseExprWithContext InertCtxNone b)) es) (carameliseExprWithContext InertCtxNone e)
   Regulative ann o -> Regulative ann (carameliseDeonton o)
@@ -743,6 +749,11 @@ openFields table shadowed (MkModule mAnn uri sect) =
     -- Named application: the arguments, never the labels
     AppNamed ann n nes order ->
       (\ nes' -> AppNamed ann n nes' order) <$> traverse (goNamed frames) nes
+    -- Record update (RECORD-UPDATE-SPEC R4): unlike 'AppNamed', whose head is
+    -- a constructor NAME and is passed through untouched, an update's head is
+    -- an expression, so an opened field can be an update base.
+    Update ann e nes target ->
+      (\ e' nes' -> Update ann e' nes' target) <$> go frames e <*> traverse (goNamed frames) nes
     -- Leaf nodes and everything else: unchanged
     Lit {} -> pure expr
     Fetch ann e         -> Fetch ann <$> go frames e
@@ -818,6 +829,52 @@ openFields table shadowed (MkModule mAnn uri sect) =
   patternNames (PatVar _ n)      = Set.singleton (rawName n)
   patternNames (PatCons _ p1 p2) = patternNames p1 <> patternNames p2
   patternNames _ = Set.empty
+
+-- ----------------------------------------------------------------------------
+-- Record update
+-- ----------------------------------------------------------------------------
+
+-- | Every expression that has to be put in brackets on account of a @BUT WITH@
+-- (RECORD-UPDATE-SPEC R6), with which kind it is and where it is. Reads the
+-- module as parsed, which is the only form that says what was written.
+--
+-- Two are field lists inside the value of a field ('fieldListNeedingBrackets').
+-- Without the refusal the inner list takes the comma, and where the outer list
+-- is a @BUT WITH@ nothing else would report the change that was lost. The third
+-- is a @BUT WITH@ written as an input after @OF@: in @f OF a, b BUT WITH …@ it
+-- changes @b@ alone, which is not how the line reads.
+detectUnbracketedUpdates :: Module Name -> [(UnbracketedAt, Maybe SrcRange)]
+detectUnbracketedUpdates m =
+  nubOrdOn snd (concatMap inFieldValues allExprs <> concatMap afterOf allExprs)
+ where
+  allExprs =
+    concatMap (Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Name))))
+      (Optics.toListOf (Optics.gplate @(Expr Name)) m)
+
+  inFieldValues = \ case
+    Update _ _ nes _   -> concatMap (inValue True) nes
+    AppNamed _ _ nes _ -> concatMap (inValue False) nes
+    _                  -> []
+
+  inValue inUpdate (MkNamedExpr _ _ v) =
+    case trailingExpr isBracketed (fieldListNeedingBrackets inUpdate usesCommas) v of
+      Just found@Update{}   -> [(UpdateListInFieldValue, rangeOf found)]
+      Just found@AppNamed{} -> [(RecordListInUpdateValue, rangeOf found)]
+      _                     -> []
+
+  afterOf = \ case
+    App ann _ inputs
+      | any ((== TKeywords TKOf) . (.payload)) (writtenTokens ann) ->
+          [ (UpdateAfterOf, rangeOf input)
+          | input@Update{} <- inputs
+          , not (isBracketed input)
+          ]
+    _ -> []
+
+  isBracketed = bracketed . getAnno
+
+  usesCommas = any \ ne ->
+    any ((== TSymbols TComma) . (.payload)) (writtenTokens (getAnno ne))
 
 -- ----------------------------------------------------------------------------
 -- Cycle Detection for Computed Fields

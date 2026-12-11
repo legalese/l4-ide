@@ -158,6 +158,22 @@ data WithalMisuse
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
+-- | The places where a @BUT WITH@ makes brackets compulsory
+-- ('UpdateNeedsBrackets').
+data UnbracketedAt
+  = UpdateListInFieldValue
+    -- ^ A @BUT WITH@ inside the value of a field, whose own list uses commas:
+    -- a comma could be read as ending that list or as continuing it.
+  | RecordListInUpdateValue
+    -- ^ A record's @WITH@ list with commas, inside the value of a field of a
+    -- @BUT WITH@: it takes what may have been meant as a further change, and
+    -- nothing else would report that the change was lost.
+  | UpdateAfterOf
+    -- ^ A @BUT WITH@ written as an input after @OF@: it reads as if it changed
+    -- what the call gives back, and changes only that input.
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
 data CheckError =
     OutOfScopeError Name (Type' Resolved)
   | KindError Kind [Type' Name]
@@ -275,7 +291,30 @@ data CheckError =
     -- Ruled in @IMPLICIT-PROPS-DESIGN.md@ §11.19; the defect record is OF-7.
     -- See 'L4.Export.validateExportImplicitImports'.
   | SuppliedComputedField Name
-    -- ^ Tried to supply a computed field in a record constructor (field name)
+    -- ^ Tried to give a computed field a value, in a record constructor or in
+    -- a @BUT WITH@ (RECORD-UPDATE-SPEC R4). Carries the field name.
+  | UpdateHeadNotRecord (Type' Resolved)
+    -- ^ @\<base\> BUT WITH …@ where the base's type is not a record type with
+    -- exactly ONE constructor (RECORD-UPDATE-SPEC R4). Covers an enum value, a
+    -- multi-arm sum, a function and a primitive alike: in every one of them
+    -- there is no single set of fields to carry through. Carries the base's
+    -- type.
+  | UpdateHeadTypeUnknown (Type' Resolved)
+    -- ^ @\<base\> BUT WITH …@ where the base's type is still an inference
+    -- variable at the point of the check, so which constructor to rebuild is
+    -- not yet known (RECORD-UPDATE-SPEC R3.2, the @InfVar@ fail-safe). Reject
+    -- rather than guess: the convention is 'L4.TypeCheck.isPrimitiveType'\'s
+    -- @InfVar{} -> False -- Unknown type, don't skip analysis@.
+  | DuplicateUpdateField Name
+    -- ^ The same field written twice in one @BUT WITH@ list. Construction gets
+    -- this rejection for free from 'L4.TypeCheck.supplyAppNamed' consuming the
+    -- declaration's parameter list as it matches; update does not call that
+    -- machinery, so it makes the rejection itself (R3.1, obligation 2).
+  | UpdateNeedsBrackets UnbracketedAt (Maybe SrcRange)
+    -- ^ Something written without brackets that could be read two ways around
+    -- a @BUT WITH@ (RECORD-UPDATE-SPEC R6), so the author is asked for them.
+    -- Carries which of the places it is, and where the expression that needs
+    -- the brackets is.
   | ExportAssumeArityInput Resolved Resolved Int
     -- ^ An @export-decorated DECIDE reads a module-level ASSUME whose /app
     -- form/ carries arguments — @ASSUME \`is authorised\` p IS A BOOLEAN@,
@@ -830,6 +869,7 @@ data ExpectationContext =
   | ExpectJoinDeadlineContext -- a join line's WITHIN bounds the joined state
   | ExpectAnchoredDurationContext -- the duration of an anchored WITHIN: everything before OF, where OF is not application
   | ExpectBeforeInstantContext -- the instant after BEFORE, the window's absolute closing edge: a DATE (a duration is WITHIN's)
+  | ExpectUpdateBaseContext -- the base of a BUT WITH must be a value of the record type being rebuilt
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -1051,6 +1091,11 @@ checkErrorCode = \ case
   CyclicTypeSynonyms {}          -> "check/cyclic-type-synonyms"
   SynonymExpansionLimit {}       -> "check/type-synonym-chain-too-long"
   SuppliedComputedField {}       -> "check/supplied-computed-field"
+  -- record update (codes decided by Claude 2026-12-10, pending Meng's review)
+  UpdateHeadNotRecord {}         -> "check/update-base-not-record"
+  UpdateHeadTypeUnknown {}       -> "check/update-base-type-unknown"
+  DuplicateUpdateField {}        -> "check/duplicate-update-field"
+  UpdateNeedsBrackets {}         -> "check/update-needs-brackets"
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   MisattachedSectionGiven {}      -> "check/misattached-section-given"
   UnreadImplicitSupply {}         -> "check/unread-implicit-supply"
@@ -1275,6 +1320,8 @@ instance HasSrcRange CheckError where
   rangeOf (JsonDecodeAtTypeParameter r _ _) = rangeOf r
   rangeOf (JsonDecodePassedAtTypeParameter r _ _ _) = rangeOf r
   rangeOf (NotReachesConnective site)       = Just site.range
+  rangeOf (UpdateNeedsBrackets _ mr)        = mr
+  rangeOf (DuplicateUpdateField n)          = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName
   rangeOf _                                 = Nothing
