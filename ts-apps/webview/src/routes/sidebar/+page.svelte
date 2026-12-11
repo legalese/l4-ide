@@ -2702,7 +2702,7 @@
     display: flex;
     border-bottom: 1px solid var(--vscode-panel-border, #444);
     flex-shrink: 0;
-    padding: 0 18px;
+    padding: 1px 18px 0;
     gap: 14px;
   }
 
