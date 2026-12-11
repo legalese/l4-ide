@@ -950,8 +950,10 @@ spec = do
             ]
 
         -- The same ASSUMEs read by the body of the exported rule itself: the
-        -- first line is the refusal of a GIVEN of that type, and the second
-        -- is to define the ASSUME, since an ASSUME is not passed in.
+        -- first line is the refusal of a GIVEN of that type. The second is to
+        -- define the ASSUME when the reason is a function, since an ASSUME is
+        -- not passed in and the rule applies the function already, and is the
+        -- hint of the type otherwise, as a GIVEN of it gets.
         let readDirectly declares assumed call =
               Text.unlines $
                 declares ++
@@ -981,24 +983,24 @@ spec = do
             ]
           fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-function-input"]
 
-        it "says to define an EVENT that the body reads itself" $ do
+        it "gives an EVENT that the body reads itself the hint for an EVENT" $ do
           let src = readDirectly
                 (partiesAndActs ++ ["", "GIVEN x IS AN EVENT Party Act", "GIVETH A NUMBER", "takesE x MEANS 1"])
                 "e IS AN EVENT Party Act" "takesE e"
           wordsOf src `shouldBe` Right
             [ [ "`direct` cannot be deployed, because its input `e` is an EVENT."
-              , define "e"
+              , "Take the party, the action and the time as separate inputs, and build the event inside the rule."
               ]
             ]
           fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-event-type"]
 
-        it "says to define a DEONTIC that the body reads itself" $ do
+        it "gives a DEONTIC that the body reads itself the hint for a DEONTIC" $ do
           let src = readDirectly
                 (partiesAndActs ++ ["", "GIVEN x IS A DEONTIC Party Act", "GIVETH A NUMBER", "takesD x MEANS 1"])
                 "d IS A DEONTIC Party Act" "takesD d"
           wordsOf src `shouldBe` Right
             [ [ "`direct` cannot be deployed, because its input `d` is a DEONTIC, a contract rule."
-              , define "d"
+              , "Contract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE."
               ]
             ]
           fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-deontic-type"]
@@ -1122,7 +1124,7 @@ spec = do
         it "is refused for its type, not as a function, whether the type is in a GIVETH or after IS A" $ do
           let refusal name =
                 [ [ "`reads` cannot be deployed, because its input `" <> name <> "` is of the type `a`."
-                  , "Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+                  , "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
                   ]
                 ]
           wordsOf (readsIt "TBD1" tbd1) `shouldBe` Right (refusal "TBD1")

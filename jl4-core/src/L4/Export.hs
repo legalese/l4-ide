@@ -625,14 +625,29 @@ exportErrorCode = \case
     UTypeAsInput -> "check/export-unsupported-type"
     UUnknownType _ -> "check/export-unsupported-type"
 
+-- | Is a function the reason? It is, for a function type, and for a record or
+-- a type with a function in a field or an argument, whatever the path to it.
+isFunctionReason :: Unsendable -> Bool
+isFunctionReason = \case
+  UFunction -> True
+  UInField _ _ why -> isFunctionReason why
+  UInConstructor _ _ _ why -> isFunctionReason why
+  UInArgument _ why -> isFunctionReason why
+  UInBuiltin _ why -> isFunctionReason why
+  _ -> False
+
 prettyExportError :: ExportError -> [Text]
 prettyExportError = \case
   ExportUnsendable _ fn site why ->
     [ quoted fn <> " cannot be deployed, because its " <> siteText site <> " is " <> unsendableWhat why <> "."
     , case site of
-        -- The hint for a GIVEN says what to pass in. An ASSUME is not passed
-        -- in, and what is wrong with it is what it is: it is to be defined.
-        ExportAssumedInput n -> "Define " <> quoted n <> " with a DECIDE or MEANS instead of assuming it."
+        -- The hint for a function says to pass in the values it would work on
+        -- and to apply it in the rule. An ASSUME is not passed in, and the rule
+        -- applies it already, so what is to be done with it is to define it.
+        -- For any other reason the hint of the type is what works, for an
+        -- ASSUME as for a GIVEN: defining a DEONTIC does not make a rule that
+        -- returns it deployable, and no definition has every type.
+        ExportAssumedInput n | isFunctionReason why -> "Define " <> quoted n <> " with a DECIDE or MEANS instead of assuming it."
         _ -> unsendableHint why
     ]
   ExportUntypedGiven _ fn input ->
