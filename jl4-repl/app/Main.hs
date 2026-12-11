@@ -286,6 +286,11 @@ runRepl replState = do
       case minput of
         Nothing -> say "Goodbye!"
         Just input -> do
+          -- A module that has already been loaded is found in the engine's
+          -- virtual file system before any folder is looked at, so a rename or
+          -- deletion of its file is not seen at the next line, whatever the
+          -- folder listings say; ':load', ':reload' and ':reset' read it again
+          -- (specs/todo/LIBRARY-RESOLUTION-SHADOW-SPEC.md, 11.7).
           (output, newState, shouldQuit) <- liftIO $ processInput st (Text.pack input)
           unless (Text.null output) $ say (Text.unpack output)
           if shouldQuit
