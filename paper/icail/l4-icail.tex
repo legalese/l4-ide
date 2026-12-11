@@ -144,14 +144,24 @@ and adversarial participants.
 This paper reports on \emph{L4}, a programming language built to close that
 gap. L4 is not a document format, a clause library, or a contract-lifecycle
 database; it is a language, in the sense that PostScript was a language
-before desktop publishing was a product. Its design rests on three
-commitments.
-First, it takes seriously the classical distinction between \emph{constitutive} and \emph{regulative} rules \cite{searle1969speech,hart1961concept}, and gives each its own formal treatment rather than forcing both into a single logic.
-Second, it grounds its regulative layer in a trace-based semantics descended from contract languages and process calculi \cite{hvitved2011thesis,hoare1978csp}, so that multi-party obligations with deadlines and reparations are first-class.
-Third, it is engineered as a \emph{controlled natural language} \cite{kuhn2014cnl}: its concrete syntax minimises punctuation, replaces parentheses with indentation, and admits identifiers that are whole legal phrases, so that a statute and its formalisation can be read side by side.
+before desktop publishing was a product.
+It departs from common practice in programming and specification languages in four ways.
 
-None of these commitments is new on its own, and Section~\ref{sec:ancestry} says where each comes from.
-What is new in the system, and takes the largest part of this paper, is a set of checkers that work on L4 text, with a statement of what each one does and does not show (Section~\ref{sec:verify}).
+First, it is designed to be reviewed more than to be written.
+We expect the first draft of an encoding to come from a language model, by autoformalisation of a source text or in conversation, and the human's task to be checking it.
+L4 therefore gives up concision for legibility, and its intended reviewer is a domain expert who does not program.
+A reviewer who wants to change the draft should be able to: adding a condition means adding a line at the right depth, with no brackets to balance, and the checker and the tests are there to catch slips.
+
+Second, it formalises a text that already exists.
+A program is free to choose its own structure; an encoding aims to keep the wording and the order of its source, so that the two can be read side by side.
+
+Third, it gives each kind of rule its own meaning \cite{searle1969speech,hart1961concept}, and does not force them into a single logic: a \emph{constitutive} rule, which classifies, is a function, and a \emph{regulative} rule, which directs conduct, is a process.
+
+Fourth, it would rather stop than guess.
+Where a line has two readings, a fact is missing, or another notation cannot carry a rule, the tools are meant to say so; Sections~\ref{sec:logics} and~\ref{sec:ingestion} list the places we know of where they do not.
+
+None of these principles is new on its own, and Section~\ref{sec:ancestry} says where each comes from.
+What is new in the system, and takes the largest part of this paper, is what such a reviewer works with: a set of checkers for L4 text, with a statement of what each one does and does not show (Section~\ref{sec:verify}).
 
 \paragraph{What is described, and at which version.}
 L4 is open source.\footnote{\url{https://github.com/legalese/l4-ide}; a web editor is at \url{https://play.legalese.com}. The corpus of encodings discussed in Section~\ref{sec:apps} is at \url{https://github.com/legalese/commons}.}
@@ -257,6 +267,13 @@ We have not shown that a model given an L4 encoding answers legal questions more
 What an encoding changes is what can be done with the answer: the same facts give the same answer every time, the answer comes with the steps that produced it, a second encoding of the same text can be compared with the first mechanically, and a rule can be tested on cases nobody has asked about yet.
 Where models help and where they fail when they \emph{write} L4 is a separate, empirical question, and Section~\ref{sec:ingestion} reports what we have measured and what is only experience.
 
+\paragraph{Editing without fear.}
+Editing a contract in a word processor is like editing an executable in a hex editor: every change is accepted, and nothing says what it broke.
+Programmers answered that fear with compilers that reject a malformed edit, editors that mark the error where it was made, and tests that fail when something that used to hold no longer does.
+L4 is meant to give the same confidence to a person changing a rule.
+It does not catch everything.
+In the rule of Figure~\ref{fig:bna}, a new condition with a misspelt name, or with no connective before it, is an error at that line; the same condition indented too little becomes a separate route to citizenship with no message at all, and only a test finds it.
+
 % ===================================================================
 \section{Intellectual Ancestry}\label{sec:ancestry}
 % ===================================================================
@@ -342,6 +359,9 @@ L4's low-code ancestors are COBOL and SQL (Section~\ref{sec:motivation}).
 From Grammatical Framework \cite{ranta2004gf} we take the idea of one abstract syntax with several concrete realisations, which points toward rendering one rule in several natural languages; the implementation is annotation-driven templates, not a GF grammar.
 From the wide-coverage parsing tradition of C\&C and Boxer \cite{curran2007cc,bos2008boxer} we take the goal, run in the opposite direction, of mapping language to logical form, the ingestion problem that a language model now eases.
 From the enterprise standards SBVR \cite{omg_sbvr} and DMN \cite{omg_dmn} we take the evidence that business analysts, not only programmers, will work with structured vocabulary, rules and decision tables; and from RuleCNL \cite{feuto2014rulecnl} the lesson that a controlled surface can target a formal core without exposing it.
+Names whose words surround their arguments (\emph{mixfix}) are long established in OBJ and in Agda \cite{danielsson2011mixfix}.
+The expectation that a model writes the first draft comes from \emph{autoformalisation}, the automatic translation of informal mathematics into a formal language, for which language models are now used \cite{wu2022autoformalization}.
+There as here, a checker can say that a draft is well formed, and a person has to say that it means what the original meant.
 RegelSpraak, a controlled Dutch developed at the Dutch Tax Administration and part of its operational process for specifying and executing tax rules \cite{corsius2021regelspraak}, is the strongest existing evidence that a controlled natural language for law can be used at scale.
 The symbolic-drafting tradition runs back to Allen \cite{allen1957symbolic} and to Coode's nineteenth-century anatomy of the legislative sentence \cite{coode1843}.
 
@@ -558,7 +578,8 @@ long abbreviated the repetition with the ditto mark. L4 borrows the
 convention with a caret, \code{\textasciicircum}, which stands for the token directly above
 it, so that aligned material---a schedule of territories, a fee table---can be written the way a person fills in a form, with repeated
 material elided into columns (Figure~\ref{fig:ditto}). The point is not
-keystrokes saved but cognitive load: the eye reads the column as a unit.
+keystrokes saved but cognitive load: the eye reads the column as a unit, and what varies from line to line stands out.
+It is Tufte's advice for statistical graphics, to erase redundant ink so that a larger share of what is printed carries information \cite{tufte1983visual}, applied to a column of text.
 The device has a cost that Section~\ref{sec:ingestion} returns to: a caret's meaning depends on its column, so an edit to the line above can silently change what the caret copies.
 
 \begin{figure}[t]
@@ -1470,7 +1491,7 @@ The limits stated along the way are collected here, because a reader deciding wh
 \item \emph{The regulative layer is partial.} An obligation has no obligee; powers have no construct; \code{ROR} is not stepped on every event; the transition rules are stated here for the core constructs only; the unit of a deployed contract's clock is unsettled.
 \item \emph{Verification is bounded at every level.} The propositional analyser cannot see arithmetic; the prover covers a fragment and trusts its solver; the explorer checks a sampled and merged graph of positions, narrows the event space in ways it does not always report, and does not decide liveness; the cross-check of emitted models against other model checkers is not run automatically and has not been repeated on the current build; the further assurance tools that exist outside the open distribution (Section~\ref{sec:explore}) are not evaluated here.
 \item \emph{Exports weaken guarantees.} Each target has its own treatment of missing inputs, and two of them answer where L4 would not.
-\item \emph{Authorability is untested.} That domain experts can read L4 is an observation from pilots; that they can write it has not been studied.
+\item \emph{Review is untested.} That domain experts can read L4 is an observation from pilots. Whether they find the errors in a machine-written draft, and whether they can correct one, has not been studied.
 \item \emph{Two branches.} Much of what this paper describes is on the development branch and not yet in the stable release.
 \item \emph{An encoding is an interpretation.} It is its author's reading of a text. Where its output affects a person's rights, someone with authority has to adopt or review that reading, and nothing in the toolchain supplies that authority.
 \item \emph{No claim against the text-only model.} We have not shown that answering from an encoding is more accurate than a capable model answering from the text.
@@ -1496,7 +1517,7 @@ Future work follows the limits.
 On foundations: a semantics for the regulative layer stated independently of the evaluator, and a proof of its correspondence with CSL; the event-calculus reading; stepping of alternatives.
 On the logics: overrides as constructs with a defined semantics; one treatment of unknowns shared by the evaluator, the interview and every exporter; powers.
 On verification: properties that can speak of the residual contract directly, a property language, and the cross-check of emitted models in continuous integration.
-On people: a controlled study of whether L4's design lowers the barrier for legally trained authors who do not program, and review by lawyers of the encodings in the public corpus.
+On people: a controlled study of whether legally trained reviewers who do not program find the errors in a machine-written encoding and can correct them, and review by lawyers of the encodings in the public corpus.
 The broader aim is a platform:
 a language at the bottom of the stack, in the manner of PostScript, on which
 legal applications---questionnaires, checkers, planners,
