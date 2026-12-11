@@ -52,6 +52,8 @@ import L4.Print (ConstructorFieldNames, prettyLayout, prettyLayoutNF)
 import LateEventScaleSpec
   ( computedArguments
   , counterPair
+  , guardedArguments
+  , guardedPair
   , keptApartLets
   , monthlyPair
   , threeRules
@@ -170,8 +172,10 @@ spec = describe "the memo of applied RAND and ROR operands" $ do
         | (label, imports, declarations, parameterType, next, first) <- computedArguments ] <>
         [ ("months: " <> label, monthlyPair imports declarations parameterType next first 4, [])
         | (label, imports, declarations, parameterType, next, first) <- computedArguments ] <>
+        [ ("guarded: " <> label, guardedPair imports declarations parameterType guard next first 6, [])
+        | (label, imports, declarations, parameterType, guard, next, first) <- guardedArguments ] <>
         [ ("three rules", threeRules 5, []) ]
-      compared `shouldSatisfy` (>= 21)
+      compared `shouldSatisfy` (>= 26)
 
     it "for the arguments a rule passes on and never reads" $ do
       compared <- unchanged
@@ -198,6 +202,22 @@ spec = describe "the memo of applied RAND and ROR operands" $ do
         putStrLn (show (length modules) <> " files, " <> show compared <> " directives compared")
         compared `shouldSatisfy` (> 0)
 
+  describe "answers two operands that decode the same text to different types" $
+    -- two values written alike, JSONDECODE "{\"x\":1}", each decoded by the
+    -- type it is declared to have, so that the key of an operand must hold the
+    -- type: the first is due at 100, the second at 1, and the event at 50 is
+    -- late for the second, which breaches under RAND and is forgiven under ROR
+    for_ [("RAND", "BREACHED"), ("ROR", "FULFILLED")] \ (operator, verdict) ->
+      for_ [("first", "second"), ("second", "first")] \ (a, b) ->
+        it ("with the " <> a <> " and then the " <> b <> " under " <> operator) $ do
+          let source = decodedPair (Text.pack operator) a b
+          answered <- bothWays source
+          case answered of
+            Left why -> expectationFailure (Text.unpack why)
+            Right (with, without) -> do
+              without `shouldSatisfy` all (Text.isInfixOf (Text.pack verdict))
+              with `shouldBe` without
+
 -- | An argument given to a pair: what it is called, the declarations a copy of
 -- it needs (it is evaluated by the first directive that reads it, so each
 -- directive has copies of its own), the expression that passes it, and the
@@ -213,7 +233,8 @@ data Argument = MkArgument
 -- types and the rule @r@ that takes an argument and is due in its days).
 pairFamilies :: [(String, [Text], [Argument])]
 pairFamilies =
-  [ ("numbers read from records", fieldDeclarations, fieldArguments)
+  [ ("decoded values", decodedDeclarations, decodedArguments)
+  , ("numbers read from records", fieldDeclarations, fieldArguments)
   , ("dates read from text", dateDeclarations, dateArguments)
   ]
 
@@ -267,6 +288,52 @@ showRational :: Rational -> Text
 showRational r
   | denominator r == 1 = Text.pack (show (numerator r))
   | otherwise = Text.pack (show (fromRational r :: Double))
+
+-- | The declarations the rule of 'decodedArguments' reads: two record types
+-- that share a field, and what to read the deadline from.
+decodedDeclarations :: [Text]
+decodedDeclarations =
+  [ "DECLARE Rec HAS x IS A NUMBER"
+  , "DECLARE Rec2 HAS x IS A NUMBER"
+  , "                 y IS A MAYBE NUMBER"
+  , ""
+  , "GIVEN a IS A TYPE"
+  , "      v IS AN a"
+  , "GIVETH A NUMBER"
+  , "days v MEANS STRINGLENGTH (JSONENCODE v)"
+  , ""
+  , "GIVEN a IS A TYPE"
+  , "      v IS AN a"
+  , "GIVETH A DEONTIC Person Action"
+  , "r v MEANS PARTY Alice MUST act WITHIN days v"
+  ]
+
+-- | Values decoded from text, and the rule is due in the length of what
+-- 'JSONENCODE' makes of them: 17 for a @Rec@ with an @x@ of 1, 26 for a
+-- @Rec2@, which has a @y@ as well.
+decodedArguments :: [Argument]
+decodedArguments =
+  [ decoded "d1" "Rec" "{\\\"x\\\":1}" 17 id
+  , decoded "d2" "Rec2" "{\\\"x\\\":1}" 26 id
+  , decoded "d3" "Rec" "{\\\"x\\\":1}" 17 id
+  , decoded "d4" "NUMBER" "1" 11 id
+  , decoded "d5" "STRING" "\\\"1\\\"" 13 id
+  , decoded "LET d1" "Rec" "{\\\"x\\\":1}" 17 \ e -> "LET t BE " <> e <> " IN t"
+  , decoded "LET d2" "Rec2" "{\\\"x\\\":1}" 26 \ e -> "LET t BE " <> e <> " IN t"
+  , decoded "WHERE d2" "Rec2" "{\\\"x\\\":1}" 26 \ e -> "t WHERE t MEANS " <> e
+  ]
+  where
+    decoded label ty text d wrap = MkArgument
+      { name = label
+      , declare = \ s ->
+          [ "GIVETH AN EITHER STRING " <> ty
+          , identifier <> s <> " MEANS JSONDECODE \"" <> text <> "\""
+          ]
+      , expression = \ s -> wrap (identifier <> s)
+      , days = d
+      }
+      where
+        identifier = "decoded" <> Text.pack (filter (/= ' ') label)
 
 -- | Two records that share a field name, and a rule that is due in the number
 -- it is given.
@@ -346,6 +413,43 @@ dateArguments =
       , expression = \ s -> "day" <> s
       , days = d
       }
+
+-- | A pair of the decoded values 'decodedArguments' starts with, as the module
+-- of the probe that found the first wrong verdict: the first is due at 100 and
+-- the second at 1, and the event is at 50.
+decodedPair :: Text -> String -> String -> Text
+decodedPair operator a b = Text.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , "DECLARE Rec HAS x IS A NUMBER"
+  , "DECLARE Rec2 HAS x IS A NUMBER"
+  , "                 y IS A MAYBE NUMBER"
+  , ""
+  , "GIVETH AN EITHER STRING Rec"
+  , "v1 MEANS JSONDECODE \"{\\\"x\\\":1}\""
+  , ""
+  , "GIVETH AN EITHER STRING Rec2"
+  , "v2 MEANS JSONDECODE \"{\\\"x\\\":1}\""
+  , ""
+  , "GIVEN a IS A TYPE"
+  , "      v IS AN a"
+  , "GIVETH A NUMBER"
+  , "days v MEANS IF JSONENCODE v EQUALS \"{\\\"RIGHT\\\":{\\\"x\\\":1}}\" THEN 100 ELSE 1"
+  , ""
+  , "GIVEN a IS A TYPE"
+  , "      v IS AN a"
+  , "GIVETH A DEONTIC Person Action"
+  , "r v MEANS PARTY Alice MUST act WITHIN days v"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "m MEANS r " <> name a <> " " <> operator <> " r " <> name b
+  , ""
+  , "#TRACE m AT 0 WITH"
+  , "  PARTY Alice DOES act AT 50"
+  ]
+  where
+    name "first" = "v1"
+    name _ = "v2"
 
 -- | A module with a rule @x@ that passes an argument it never reads, as the
 -- #TRACE in 'LateEventScaleSpec' does, at a few windows.

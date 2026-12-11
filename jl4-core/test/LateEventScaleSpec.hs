@@ -22,6 +22,8 @@ module LateEventScaleSpec
     -- * The contracts, which "OperandMemoSpec" evaluates again with and without the memo
   , computedArguments
   , counterPair
+  , guardedArguments
+  , guardedPair
   , keptApartLets
   , monthlyPair
   , threeRules
@@ -208,6 +210,44 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     -- x and y from the last deadline, one copy of each
     Text.count "MUST act" out `shouldBe` 2
 
+  -- An argument that a rule passes on and never reads must not cost what
+  -- reading it would. The key of @n * n@ is the number it comes to, and the
+  -- square of the square of 3 has twice the digits of the one before it, 2^31
+  -- digits at the 31st window: that took 46 s and 2.6 GB. A number the key
+  -- works out is of at most 'maximumNumberBits' bits, and a larger one is
+  -- read as the expression it is.
+  it "walks two rules that pass the square of an argument nobody reads, 31 windows" $ do
+    out <- evalBounded $ Text.unlines
+      [ "DECLARE Person IS ONE OF Alice, Bob"
+      , "DECLARE Action IS ONE OF act"
+      , ""
+      , "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`x` n MEANS PARTY Alice MUST act WITHIN 1 LEST (`x` (n * n) RAND `y` (n * n))"
+      , ""
+      , "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`y` n MEANS PARTY Bob MUST act WITHIN 1 LEST (`x` (n * n) RAND `y` (n * n))"
+      , ""
+      , "#TRACE `x` 3 AT 0 WITH"
+      , "  WAITUNTIL 31"
+      ]
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    Text.count "MUST act" out `shouldBe` 2
+
+  -- A rule that reads its argument before the memo keys it, as an end-of-term
+  -- guard does, has evaluated it to a new value by then, at each window. The
+  -- memo keys such a value by what it is made of and not by the object, so
+  -- that the guard does not change how many applications there are: at 6, 8
+  -- and 10 windows the pair below left 32, 128 and 512 obligations, and
+  -- without the guard 2.
+  describe "a rule that reads its argument before the memo keys it" $
+    for_ guardedArguments \ (label, imports, declarations, parameterType, guard, next, first) ->
+      it ("walks two rules that each read " <> label <> " and pass it on, 12 windows") $ do
+        out <- evalBounded (guardedPair imports declarations parameterType guard next first 12)
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST act" out `shouldBe` 2
+
   -- The same shape in a contract: a contractor's monthly report and a client's
   -- confirmation of it, each continuing with both of the next month's. The
   -- report arrives 14 months after it was due, which performs the contractor's
@@ -370,6 +410,46 @@ spec = describe "a #TRACE whose event is many windows late" $ do
         out `shouldSatisfy` Text.isInfixOf "DEONTIC BREACHED"
         out `shouldSatisfy` Text.isInfixOf "which was at\\n    1.5"
 
+  -- Arguments that are made of the same operations in the same order but read
+  -- a different field, name a record's fields in a different order, or match a
+  -- different constructor, come to different values, and are told apart by the
+  -- field, the order the constructor takes its fields in, and the constructor
+  -- the pattern names. In each pair the first operand does not breach and the
+  -- second is due at 1.5, where Bob acts at 1.7.
+  describe "arguments of other shapes that must not share an entry" $
+    for_ keptApartOthers \ (label, declarations, firstArgument, secondArgument) ->
+      it ("keeps apart " <> label) $ do
+        out <- evalBounded (keptApartModule declarations firstArgument secondArgument)
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        out `shouldSatisfy` Text.isInfixOf "DEONTIC BREACHED"
+        out `shouldSatisfy` Text.isInfixOf "which was at\\n    1.5"
+
+  -- The same record named in a different order is one value, so its two
+  -- applications are one: the evaluator puts the fields in the order the
+  -- constructor takes them and drops the names.
+  it "shares two arguments that name a record's fields in a different order" $ do
+    out <- evalBounded $ Text.unlines
+      [ "DECLARE Person IS ONE OF Alice, Bob"
+      , "DECLARE Action IS ONE OF act"
+      , "DECLARE Pair HAS first IS A NUMBER"
+      , "                 second IS A NUMBER"
+      , ""
+      , "DECIDE p IS Pair WITH first IS 1, second IS 2"
+      , "DECIDE q IS Pair WITH second IS 2, first IS 1"
+      , ""
+      , "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`y` n MEANS PARTY Bob MUST act WITHIN n + 10"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "`x` MEANS PARTY Alice MUST act WITHIN 1 LEST (`y` (p's first) RAND `y` (q's first))"
+      , ""
+      , "#TRACE `x` AT 0 WITH"
+      , "  WAITUNTIL 1.5"
+      ]
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    Text.count "MUST act" out `shouldBe` 1
+
   -- The arithmetic of a key is the evaluator's own ('arithmetic', which
   -- 'runBinOp' computes with), so two arguments that come to the same number
   -- share an entry however they are written, and two that do not never do.
@@ -453,6 +533,39 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     -- performed in time: FULFILLED, three times; paid late: one breach each
     Text.count "\"FULFILLED\"" out `shouldBe` 3
     Text.count "DEONTIC BREACHED" out `shouldBe` 3
+
+  -- Which copy of a repeated object a residual keeps is part of what a user
+  -- reads: a RAND keeps the first and a ROR the last, so @(a ROR b) ROR (c ROR a)@
+  -- prints Bob, Carol, Alice, and the RAND of the same Alice, Bob, Carol.
+  describe "the residual of a compound that names a rule twice" $ do
+    let order rule = do
+          out <- evalBounded $ Text.unlines
+            [ "DECLARE Person IS ONE OF Alice, Bob, Carol"
+            , "DECLARE Action IS ONE OF act"
+            , ""
+            , "GIVETH A DEONTIC Person Action"
+            , "a MEANS PARTY Alice MUST act WITHIN 10"
+            , ""
+            , "GIVETH A DEONTIC Person Action"
+            , "b MEANS PARTY Bob MUST act WITHIN 10"
+            , ""
+            , "GIVETH A DEONTIC Person Action"
+            , "c MEANS PARTY Carol MUST act WITHIN 10"
+            , ""
+            , "GIVETH A DEONTIC Person Action"
+            , "r MEANS " <> rule
+            , ""
+            , "#TRACE r AT 0 WITH"
+            , "  WAITUNTIL 1"
+            ]
+          out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+          pure [ Text.length (fst (Text.breakOn ("PARTY " <> p) out)) | p <- ["Alice", "Bob", "Carol"] ]
+    it "keeps the last copy under ROR, so that Alice comes after Bob and Carol" $ do
+      [alice, bob, carol] <- order "(a ROR b) ROR (c ROR a)"
+      (bob, carol, alice) `shouldSatisfy` \ (x, y, z) -> x < y && y < z
+    it "keeps the first copy under RAND, so that Alice comes before Bob and Carol" $ do
+      [alice, bob, carol] <- order "(a RAND b) RAND (c RAND a)"
+      (alice, bob, carol) `shouldSatisfy` \ (x, y, z) -> x < y && y < z
 
 -- | The arguments the rules above pass: what they are called, the imports and
 -- declarations they need, the type of the parameter, the argument for the next
@@ -662,3 +775,103 @@ threeRules windows = Text.unlines
   , "  WAITUNTIL " <> Text.pack (show windows)
   ]
 
+-- | Arguments that a rule reads before it passes the next window one built from
+-- it: what they are called, the imports and declarations they need, the type of
+-- the parameter, the guard that reads the argument, the argument for the next
+-- window written in terms of the parameter @n@, and the first argument. A
+-- record read by a field, a date, a list, a list that is its own tail (which a
+-- key made by reading it must not follow for ever), and a constructor.
+guardedArguments :: [(String, [Text], [Text], Text, Text, Text, Text)]
+guardedArguments =
+  [ ( "a field of a record", []
+    , ["DECLARE St HAS idx IS A NUMBER, tag IS A STRING"], "St"
+    , "n's idx GREATER THAN 100000", "St WITH idx IS n's idx + 1, tag IS n's tag"
+    , "St WITH idx IS 1, tag IS \"a\"")
+  , ( "a date", ["IMPORT daydate", ""], [], "DATE"
+    , "n GREATER THAN (Date 1 1 2100)", "n PLUS 30", "Date 1 1 2026")
+  , ( "a list", [], [], "LIST OF NUMBER"
+    , "n EQUALS (LIST 7, 8)", "1 FOLLOWED BY n", "LIST 1")
+  , ( "a list that is its own tail", []
+    , ["GIVETH A LIST OF NUMBER", "forever MEANS 1 FOLLOWED BY forever"], "LIST OF NUMBER"
+    , "n EQUALS (LIST 7, 8)", "n", "forever")
+  , ( "a constructor", []
+    , [ "DECLARE Phase IS ONE OF", "  Early HAS spent IS A NUMBER", "  Late HAS overdue IS A NUMBER", ""
+      , "GIVEN p IS A Phase", "GIVETH A NUMBER", "`phase count` p MEANS"
+      , "  CONSIDER p", "    WHEN Early k THEN k", "    WHEN Late k THEN k" ]
+    , "Phase"
+    , "`phase count` n GREATER THAN 100000", "Early (`phase count` n + 1)", "Early 1")
+  ]
+
+-- | A pair of rules like 'counterPair', each of which reads its argument first,
+-- as an end-of-term guard does, and so has evaluated it when the memo keys it.
+guardedPair :: [Text] -> [Text] -> Text -> Text -> Text -> Text -> Int -> Text
+guardedPair imports declarations parameterType guard next first windows = Text.unlines $
+  imports <>
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  ] <> declarations <>
+  [ ""
+  , "GIVEN n IS A " <> parameterType
+  , "GIVETH A DEONTIC Person Action"
+  , "`x` n MEANS"
+  , "  IF " <> guard <> " THEN FULFILLED ELSE ("
+  , "  PARTY Alice MUST act WITHIN 1"
+  , "  LEST (`x` (" <> next <> ")"
+  , "        RAND `y` (" <> next <> ")))"
+  , ""
+  , "GIVEN n IS A " <> parameterType
+  , "GIVETH A DEONTIC Person Action"
+  , "`y` n MEANS"
+  , "  IF " <> guard <> " THEN FULFILLED ELSE ("
+  , "  PARTY Bob MUST act WITHIN 1"
+  , "  LEST (`x` (" <> next <> ")"
+  , "        RAND `y` (" <> next <> ")))"
+  , ""
+  , "#TRACE `x` (" <> first <> ") AT 0 WITH"
+  , "  WAITUNTIL " <> Text.pack (show windows)
+  ]
+
+-- | Pairs of arguments of shapes other than a LET that must not share an
+-- entry, with the declarations they need and the one that does not breach
+-- first: a different field of one record, one record named in two orders, and
+-- two patterns that name different constructors of one type.
+keptApartOthers :: [(String, [Text], Text, Text)]
+keptApartOthers =
+  [ ( "two fields of one record"
+    , ["DECLARE Pair HAS first IS A NUMBER", "                 second IS A NUMBER", "", "DECIDE p IS Pair WITH first IS 1, second IS 2"]
+    , "p's second", "p's first")
+  , ( "two records that name the same fields in different orders to different values"
+    , [ "DECLARE Pair HAS first IS A NUMBER", "                 second IS A NUMBER", ""
+      , "DECIDE p IS Pair WITH first IS 2, second IS 1"
+      , "DECIDE q IS Pair WITH second IS 2, first IS 1" ]
+    , "p's first", "q's first")
+  , ( "two patterns that name different constructors"
+    , [ "DECLARE Shape IS ONE OF", "  Circle HAS radius IS A NUMBER", "  Square HAS side IS A NUMBER", ""
+      , "DECIDE sh IS Circle 2" ]
+    , "CONSIDER sh\n               WHEN Circle k THEN k\n               OTHERWISE 1"
+    , "CONSIDER sh\n               WHEN Square k THEN k\n               OTHERWISE 1")
+  ]
+
+-- | The module of the "must not share an entry" examples: two applications of
+-- @y@ under a RAND whose second is due at 1.5, with the declarations they need.
+keptApartModule :: [Text] -> Text -> Text -> Text
+keptApartModule declarations firstArgument secondArgument = Text.unlines $
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  ] <> declarations <>
+  [ ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "`y` n MEANS PARTY Bob MUST act WITHIN n"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`x` MEANS"
+  , "  PARTY Alice MUST act WITHIN 0.5"
+  , "  LEST (`y` (" <> firstArgument <> ")"
+  , "        RAND `y` (" <> secondArgument <> "))"
+  , ""
+  , "#TRACE `x` AT 0 WITH"
+  , "  PARTY Bob DOES act AT 1.7"
+  ]
