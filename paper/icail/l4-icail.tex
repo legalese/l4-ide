@@ -778,7 +778,7 @@ Events with the same time are taken in the order written, and that order can cha
 
 The rules below, and Table~\ref{tab:modal}, are those of the development branch\dev.
 The stable branch has the same core constructs and gives some contracts a different outcome.
-There the event that reveals a lapse is used up and is not offered to the continuation, whose own deadline is counted from that event and not from the deadline that was missed; a permission that lapses takes its \code{HENCE}, even where a \code{LEST} is written; a name in an act pattern always binds, whether or not it is already defined; a failed \code{RAND} names one breach and not all; and contract time is a number and not a date.
+There the event that reveals a lapse is used up and is not offered to the continuation, whose own deadline is counted from that event and not from the deadline that was missed; a permission that lapses takes its \code{HENCE}, even where a \code{LEST} is written; a name in an act pattern binds even if it is already defined, unless it is marked \code{EXACTLY}; a failed \code{RAND} names one breach and not all; and contract time is a number and not a date.
 The lease of Figure~\ref{fig:lease} shows two of these: on the stable branch the late rent is not accepted, and the unused permission ends the lease.
 
 We give the rules for an obligation with a \code{WITHIN} and no \code{AFTER} or \code{BEFORE}.

@@ -48,7 +48,8 @@ fee MEANS 100
 #TRACE `unused permission` AT 0 WITH
     WAITUNTIL 9
 
--- stable: FULFILLED (200 is accepted: the name binds and is not compared with 100)
+-- stable: FULFILLED (200 is accepted: the name binds and is not compared with 100;
+-- `MUST pay (EXACTLY fee)` compares there)
 #TRACE `a name already defined` AT 0 WITH
     PARTY Ann DOES pay 200 AT 3
 
