@@ -1,0 +1,23 @@
+-- smucclaw/l4-ide#1155 across an IMPORT: `untyped-assume-lib` assumes `rate`
+-- with no type, and both of these exports read it, one itself and one through a
+-- rule of that file.
+--
+-- A request cannot supply a name that an imported file assumes, even one with a
+-- type, so the message does not offer writing the type there as the way out.
+
+IMPORT `untyped-assume-lib`
+
+@export Reads the imported assumed name itself.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost of` amount MEANS amount TIMES rate
+
+@export Reads it through an imported rule.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost through an imported rule` amount MEANS `scaled by rate` amount
+
+@export Reads an imported assumed rule, which has inputs of its own.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost through an assumed rule` amount MEANS bump amount

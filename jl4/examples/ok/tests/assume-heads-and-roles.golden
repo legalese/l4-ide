@@ -98,7 +98,7 @@ assume-heads-and-roles.l4:35:8-18:
 assume-heads-and-roles.l4:37:8-9:
   I found a problem while checking the assumption of `w`:
     ASSUME is an older way of introducing a name, and it is being retired.
-    Nothing is broken: the file still checks, runs and exports as before.
+    Retiring it breaks nothing, but an @export cannot read this one while it has no type.
     This one leaves
     
       `w`

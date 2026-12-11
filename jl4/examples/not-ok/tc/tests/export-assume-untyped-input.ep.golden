@@ -1,0 +1,28 @@
+-- smucclaw/l4-ide#1155: an @export that reads an ASSUME with no type written is
+-- refused. A request would have to supply the value, and nothing says what kind
+-- of value to send. The type that the checker could work out from the uses is
+-- not published in its place; the author writes it.
+--
+-- What is not refused is in ok/export-assume-untyped-allowed.l4.
+-- The same refusal across an IMPORT is in not-ok/import/.
+
+ASSUME rate
+
+ASSUME surcharge
+
+`rate plus one` MEANS rate PLUS 1
+
+@export Reads the assumed name itself.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost of` amount MEANS amount TIMES rate
+
+@export Reads it through another rule.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost through another rule` amount MEANS amount TIMES `rate plus one`
+
+@export Reads two of them, and each is reported.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost with the surcharge` amount MEANS (amount TIMES rate) PLUS surcharge
