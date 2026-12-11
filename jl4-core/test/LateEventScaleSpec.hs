@@ -21,7 +21,9 @@ module LateEventScaleSpec
   ( spec
     -- * The contracts, which "OperandMemoSpec" evaluates again with and without the memo
   , computedArguments
+  , HelperDeclaration (..)
   , counterPair
+  , declaredHelperPair
   , guardedArguments
   , guardedPair
   , keptApartLets
@@ -293,6 +295,22 @@ spec = describe "a #TRACE whose event is many windows late" $ do
         out `shouldSatisfy` Text.isInfixOf "\"success\":true"
         Text.count "MUST confirm" out `shouldBe` 1
         Text.count "MUST report" out `shouldBe` 0
+
+  -- A function that a rule's own WHERE or LET declares is made again at every
+  -- application of the rule, and the argument @bump n@ names it. The key of an
+  -- argument is that of the function, which is what it is made of and the keys
+  -- of the names it captures, not the object each application makes: by
+  -- the object, every window would be a new entry and the two rules would
+  -- leave 32, 128 and 512 obligations at 6, 8 and 10 windows. A function that
+  -- calls itself is keyed the same way, by a way back to itself.
+  describe "a rule whose own body declares the function that makes the next window's argument" $
+    for_ [ (ByWhere, "WHERE declares it"), (ByLet, "LET declares it"), (ByRecursiveWhere, "WHERE declares it and it calls itself")
+         , (ByMutualWhere, "WHERE declares it and another that calls it") ] \ (declaration, label) ->
+      for_ [6, 8, 10] \ windows ->
+        it ("walks two rules whose " <> label <> ", " <> show windows <> " windows") $ do
+          out <- evalBounded (declaredHelperPair declaration windows)
+          out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+          Text.count "MUST act" out `shouldBe` 2
 
   -- Working out a key evaluates nothing: the argument below is passed on and
   -- named in the rule's text, so the memo keys it, but the rule never reads
@@ -749,6 +767,59 @@ unreadArguments =
     , ["GIVEN k IS A NUMBER", "GIVETH A STRING", "get k MEANS FETCH \"http://127.0.0.1:1/never\""]
     , "STRING", "get 1", "\"first\"")
   ]
+
+-- | Where the rules of 'declaredHelperPair' declare the function they use.
+data HelperDeclaration
+  = ByWhere -- ^ in a WHERE
+  | ByLet -- ^ in a LET
+  | ByRecursiveWhere -- ^ in a WHERE, a function that calls itself
+  | ByMutualWhere -- ^ in a WHERE, two functions that call each other
+  deriving stock (Eq, Show)
+
+-- | A pair of rules like 'counterPair', each @WITHIN 1@, whose own body
+-- declares the function that makes the argument of the next window, and a
+-- #TRACE of @x@ that waits until the given time.
+declaredHelperPair :: HelperDeclaration -> Int -> Text
+declaredHelperPair declaration windows = Text.unlines $
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  ] <> rule "x" "Alice" <> [""] <> rule "y" "Bob" <>
+  [ ""
+  , "#TRACE `x` 1 AT 0 WITH"
+  , "  WAITUNTIL " <> Text.pack (show windows)
+  ]
+  where
+    next = "`x` (bump n) RAND `y` (bump n)"
+    rule name party =
+      [ "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      ] <> case declaration of
+        ByLet ->
+          [ "`" <> name <> "` n MEANS"
+          , "  LET bump k IS k + 1"
+          , "  IN PARTY " <> party <> " MUST act WITHIN 1"
+          , "     LEST (" <> next <> ")"
+          ]
+        ByWhere ->
+          [ "`" <> name <> "` n MEANS"
+          , "  PARTY " <> party <> " MUST act WITHIN 1"
+          , "  LEST (" <> next <> ")"
+          , "  WHERE bump k MEANS k + 1"
+          ]
+        ByRecursiveWhere ->
+          [ "`" <> name <> "` n MEANS"
+          , "  PARTY " <> party <> " MUST act WITHIN 1"
+          , "  LEST (" <> next <> ")"
+          , "  WHERE bump k MEANS IF k > 3 THEN k ELSE bump (k + 1)"
+          ]
+        ByMutualWhere ->
+          [ "`" <> name <> "` n MEANS"
+          , "  PARTY " <> party <> " MUST act WITHIN 1"
+          , "  LEST (" <> next <> ")"
+          , "  WHERE bump k MEANS IF k > 3 THEN k ELSE other (k + 1)"
+          , "        other k MEANS IF k > 3 THEN k ELSE bump (k + 1)"
+          ]
 
 -- | A contract that applies @y@, a rule that reads its argument, to two
 -- arguments under a RAND, one written as the expression and one as the number
