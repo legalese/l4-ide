@@ -648,8 +648,10 @@ hashEventsKey = \ case
 -- names). Of the annotations of the checker it reads two, found by searching
 -- this module for every use of 'getAnno' and 'annPmSynthetic'. The type given
 -- to a call ('annotatedType') is passed to the function called, and read by
--- the unary built-ins that decode by it ('unaryReadsExpectedType'), so the node
--- of a call holds it unless what is called is known not to read it: a
+-- two unary built-ins ('unaryReadsExpectedType'): @JSONDECODE@, which decodes
+-- by it, and @TODATE@, which reads it and answers the same date whatever it
+-- is, so that no program can show the difference. The node of a call holds
+-- it unless what is called is known not to read it: a
 -- function the program defines (a function a LET or WHERE declares too), a
 -- constructor, a built-in of two or three arguments, or a unary built-in that
 -- does not decode by it. The clauses of a multi-clause @CONSIDER@ are read for
@@ -746,12 +748,14 @@ referenceKey memoR rf0 = do
       ValNumber _ -> True
       ValString _ -> True
       _ -> False
-    -- A value already evaluated, by what it is made of, as the expression that
-    -- builds it is keyed: a constructor by its unique and the keys of its
-    -- fields, a list by its cells, a date or time by its number. 'Nothing' for
-    -- any other value (a function, an obligation), for a value read more than
-    -- @d@ references down, and for one past the budget of nodes this request
-    -- has for values.
+    -- A value already evaluated, by what it is made of: a constructor by its
+    -- unique and the keys of its fields, and a list by its cells, as the
+    -- expression that builds it is keyed; a date or a time by its number,
+    -- which the call that builds it has not ('referenceKey'). A function is
+    -- read in 'go' (NOTE [Keying a function]). 'Nothing' for any other value
+    -- (an obligation, a built-in), for a value read more than @d@ references
+    -- down, and for one past the budget of nodes this request has for
+    -- values.
     valueShape :: Walk -> Int -> WHNF -> IO (Maybe ValueKey)
     valueShape walk d = \ case
       ValNil -> Just <$> shape "nil" [] []
@@ -1033,7 +1037,7 @@ referenceKey memoR rf0 = do
           pure k
 
 -- | The type the checker gave an application, which the evaluator passes on to
--- a built-in that decodes by it ('forwardExpr', 'runBuiltin').
+-- a built-in that reads it ('forwardExpr', 'runBuiltin').
 annotatedType :: Anno -> Maybe (Type' Resolved)
 annotatedType ann = case getAnno ann of
   Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} -> Just ty
