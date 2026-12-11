@@ -256,7 +256,8 @@ getTypeDesc typeDescMap = \ case
 
 -- | Collect all non-function ASSUME declarations from a module.
 -- Function-typed ASSUMEs are filtered out per design decision.
--- This includes types that expand to functions via type synonyms.
+-- This includes types that expand to functions via type synonyms, and an
+-- ASSUME that takes inputs of its own ('isFunctionAssume').
 assumesFromModule :: Module Resolved -> Map.Map Unique (Assume Resolved)
 assumesFromModule mod'@(MkModule _ _ section) =
   Map.fromList (collectSection section)
@@ -267,10 +268,9 @@ assumesFromModule mod'@(MkModule _ _ section) =
     decls >>= collectDecl
 
   collectDecl = \case
-    Assume _ assume@(MkAssume _ _ (MkAppForm _ name _ _) mType) ->
-      case mType of
-        Just ty | isFunctionTypeExpanded synonyms ty -> []  -- Skip function-typed ASSUMEs
-        _ -> [(getUnique name, assume)]
+    Assume _ assume@(MkAssume _ _ (MkAppForm _ name _ _) _)
+      | isFunctionAssume synonyms assume -> []  -- Skip function-typed ASSUMEs
+      | otherwise -> [(getUnique name, assume)]
     Section _ sub -> collectSection sub
     _ -> []
 
@@ -308,6 +308,21 @@ isFunctionTypeExpanded synonyms = go Set.empty
             _ -> False
       in expansion || any (go visited) args
     _ -> False
+
+-- | Does an ASSUME take inputs of its own, as @GIVEN x IS A NUMBER@ above
+-- @ASSUME f x IS A NUMBER@ does, or @GIVEN x IS A NUMBER@ and @GIVETH A NUMBER@
+-- above @ASSUME h x@? Its written type is then what it answers, and what it is
+-- is a function, whatever that type is.
+assumeTakesInputs :: Assume Resolved -> Bool
+assumeTakesInputs (MkAssume _ (MkTypeSig _ (MkGivenSig _ given) _) (MkAppForm _ _ args _) _) =
+  not (null given) || not (null args)
+
+-- | Is an ASSUME a function, for what an @export may take? It takes inputs of
+-- its own ('assumeTakesInputs'), or its type has a function in it, behind a
+-- synonym or inside a @MAYBE OF@ too ('isFunctionTypeExpanded').
+isFunctionAssume :: Map.Map Unique (Type' Resolved) -> Assume Resolved -> Bool
+isFunctionAssume synonyms assume@(MkAssume _ _ _ mType) =
+  assumeTakesInputs assume || maybe False (isFunctionTypeExpanded synonyms) mType
 
 -- | Collect the 'Unique' of every identifier the expression references —
 -- whether it appears as a plain variable (@App _ ref []@) or as a function
@@ -505,9 +520,10 @@ data ExportError
 -- | What an ASSUME that an exported rule reaches is, for the advice that goes
 -- with the refusal. A value can be passed in as a GIVEN. A function cannot: an
 -- input of function type is refused too ('UFunction'), so the advice for one is
--- to define it. Whether the type has a function anywhere in it, behind a
--- synonym or inside a @MAYBE OF@ too, is as for 'assumesFromModule'
--- ('isFunctionTypeExpanded').
+-- to define it. An ASSUME is a function ('isFunctionAssume') when it takes
+-- inputs of its own, or has a function anywhere in its written type, behind a
+-- synonym or inside a @MAYBE OF@ too; 'assumesFromModule' leaves it out of the
+-- inputs for the same reason.
 data AssumeKind = AssumedValue | AssumedFunction
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -780,8 +796,10 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
     | MkOptionallyTypedName _ paramName mty <- names
     ]
   ++ concat
-    [ unsendable (ExportInput paramName) ty
-    | (uniq, MkAssume _ _ (MkAppForm _ paramName _ _) (Just ty)) <- Map.toList assumes
+    [ if assumeTakesInputs assume
+        then [ExportUnsendable exportAt fnName (ExportInput paramName) UFunction]
+        else maybe [] (unsendable (ExportInput paramName)) mty
+    | (uniq, assume@(MkAssume _ _ (MkAppForm _ paramName _ _) mty)) <- Map.toList assumes
     , Set.member uniq (collectReferencedUniques body)
     ]
   ++ concat
@@ -789,11 +807,9 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
     | Just ty <- [extractReturnType tySig <|> inferredReturnType env.entities fnName]
     ]
   ++ [ ExportAssumeReached exportAt fnName assumeName via kind
-     | (MkAssume _ _ (MkAppForm _ assumeName _ _) mty, via) <- assumeReach rules allAssumes decide
+     | (assume@(MkAssume _ _ (MkAppForm _ assumeName _ _) _), via) <- assumeReach rules allAssumes decide
      , not (null via) || getUnique assumeName `Map.notMember` assumes
-     , let kind = case mty of
-             Just ty | isFunctionTypeExpanded synonyms ty -> AssumedFunction
-             _ -> AssumedValue
+     , let kind = if isFunctionAssume synonyms assume then AssumedFunction else AssumedValue
      ]
  where
   exportAt = getAnno decide ^. annDesc >>= rangeOf

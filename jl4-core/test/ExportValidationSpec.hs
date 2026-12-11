@@ -7,6 +7,7 @@ import Control.Exception (evaluate)
 import Data.Aeson (Value (..), decodeStrict)
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Foldable (toList)
+import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
@@ -15,7 +16,7 @@ import System.Timeout (timeout)
 import L4.API (l4Check)
 
 import L4.API.VirtualFS (VFS, checkWithImports, emptyVFS, vfsFromList)
-import L4.Export (AssumeKind (..), ExportError (..), ExportSite (..), ExportedFunction(..), ExportedParam(..), checkExports, exportErrorCode, getExportedFunctions, enrichReturnTypes, prettyExportError)
+import L4.Export (AssumeKind (..), ExportError (..), ExportSite (..), assumesFromModule, ExportedFunction(..), ExportedParam(..), checkExports, exportErrorCode, getExportedFunctions, enrichReturnTypes, prettyExportError)
 import L4.Export.Shape (JsonField (..), JsonShape (..), Unsendable (..), jsonShape, moduleDeclares, shapeEnvFromDeclares, unsendableWhat)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult(..))
 import L4.Parser.SrcSpan (SrcPos(..), SrcRange(..))
@@ -783,6 +784,85 @@ spec = do
                 , "`apply it` n MEANS `passes` n"
                 ]
           problems src `shouldBe` Right []
+
+      -- An ASSUME written after a GIVEN, or with an argument in its name
+      -- (@GIVEN x IS A NUMBER@, @ASSUME f x IS A NUMBER@), is a function whose
+      -- type field holds the result. It is refused as an input exactly as an
+      -- ASSUME of function type is, and it is not published as an input.
+      describe "an ASSUME with inputs of its own" $ do
+        let withF =
+              [ "GIVEN x IS A NUMBER"
+              , "ASSUME f x IS A NUMBER"
+              , ""
+              ]
+            withH =
+              [ "GIVEN x IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "ASSUME h x"
+              , ""
+              ]
+            helperOf assumed =
+              [ "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "helper n MEANS " <> assumed <> " n"
+              , ""
+              ]
+            exported name body =
+              [ "@export Export it"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , name <> " n MEANS " <> body
+              ]
+            kindsOf = fmap (map (\case ExportAssumeReached _ _ _ _ k -> Just k; _ -> Nothing))
+            defineIt name = "@export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+
+        it "refuses one that the body reads, as it refuses an ASSUME of function type" $ do
+          let direct = Text.unlines (withF ++ exported "directF" "f n")
+              functionType = Text.unlines
+                ( [ "ASSUME g IS A FUNCTION FROM NUMBER TO NUMBER", "" ]
+                ++ exported "directG" "g n" )
+          problems direct `shouldBe` Right [(Just 4, "directF", Just "f", "a function")]
+          problems functionType `shouldBe` Right [(Just 3, "directG", Just "g", "a function")]
+          fmap (map prettyExportError) (exportProblems direct) `shouldBe` Right
+            [ [ "`directF` cannot be deployed, because its input `f` is a function."
+              , "Pass the values the function would work on, and apply the function inside the rule."
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems direct) `shouldBe` Right ["check/export-function-input"]
+
+        it "refuses one with no written type that the body reads" $ do
+          let src = Text.unlines (withH ++ exported "directH" "h n")
+          problems src `shouldBe` Right [(Just 5, "directH", Just "h", "a function")]
+
+        it "says to define it when a helper reads it" $ do
+          let src = Text.unlines (withF ++ helperOf "f" ++ exported "viaF" "helper n")
+          problems src `shouldBe` Right [(Just 8, "viaF", Just "f", "through helper")]
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
+          fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , defineIt "f"
+              ]
+            ]
+
+        it "says to define it when a helper reads one with no written type" $ do
+          let src = Text.unlines (withH ++ helperOf "h" ++ exported "viaH" "helper n")
+          problems src `shouldBe` Right [(Just 9, "viaH", Just "h", "through helper")]
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
+
+        it "says to define it when an imported module declares it" $ do
+          let lib = Text.unlines withF
+              src = Text.unlines ("IMPORT lib" : "" : exported "imported" "f n")
+          fmap (map prettyExportError) (exportProblemsIn (vfsFromList [("lib", lib)]) src) `shouldBe` Right
+            [ [ "`imported` cannot be deployed, because it reads the ASSUME `f`, which an imported module declares."
+              , defineIt "f"
+              ]
+            ]
+
+        it "is not published as an input: only the ASSUME that is a value is" $ do
+          let src = Text.unlines
+                ( [ "ASSUME rate IS A NUMBER", "", "ASSUME g IS A FUNCTION FROM NUMBER TO NUMBER", "" ]
+                ++ withF ++ withH )
+          fmap (Map.size . assumesFromModule . (.tcdModule)) (checkWithImports emptyVFS src) `shouldBe` Right 1
 
     describe "which types have a shape" $ do
       it "accepts a record, an enumeration, a LIST OF, a MAYBE OF and a DATE" $ do
