@@ -16,13 +16,14 @@
 --   @obligatedParty@ (which jl4-service currently drops on its own wire). The
 --   tag is @type@ here and @reason@ there.
 --
--- * The values are NOT the same form as jl4-service's for a party or an
---   action that carries data. 'nfToJsonWithFieldNames' hands a 'ValBreached'
---   to this instance, which writes the parties and the event's action by
---   position (@"pay":[1100]@), where jl4-service names the fields
---   (@"pay":{"amount":1100}@, through its @nfToFnLiteral@), and where a
---   result of the same value is written with them too. So the two wire
---   surfaces are not convergent inside a breach.
+-- * A party or an action that carries data is written in a breach as it is in
+--   a result and by jl4-service: with its field names, @"pay":{"amount":1100}@
+--   ('nfToJsonWithFieldNames' writes a 'ValBreached' with 'reasonToJson' and
+--   its own writer of values), where the 'ToJSON' instance of the breach
+--   writes them by position, @"pay":[1100]@, like the instance of any other
+--   value. So a row of @l4 batch@ has one form for such a value, in its
+--   @breached@ part and in its @result@. @obligationAction@ is the action as
+--   the rule writes it, as text.
 --
 -- * For a violated prohibition (SHANT/MUST NOT with no LEST), the machine
 --   reuses the violating event's timestamp as the deadline sentinel, so
@@ -102,7 +103,9 @@ instance ToJSON a => ToJSON (Value a) where
 -- jl4-service answers it, rather than positionally, @{"Injury": [3]}@. So an
 -- answer of a type with a constructor that carries data has the form an input
 -- of that type is read in. A constructor the map does not name, @LEFT@ and
--- @RIGHT@ among them, is written positionally, as the instance writes it.
+-- @RIGHT@ among them, is written positionally, as the instance writes it. The
+-- parties and the event's action of a breach are written the same way as the
+-- rest ('reasonToJson').
 nfToJsonWithFieldNames :: Map Unique [Text] -> NF -> Aeson.Value
 nfToJsonWithFieldNames fields = go
  where
@@ -119,6 +122,7 @@ nfToJsonWithFieldNames fields = go
            Just names | length names == length vs ->
              object [ cname .= object [ Key.fromText n .= go v | (n, v) <- zip names vs ] ]
            _ -> object [ cname .= map go vs ]
+    ValBreached reason -> object ["breached" .= reasonToJson go reason]
     other -> toJSON other
   -- the rest of a list, flattened; an improper tail is written as an element
   rest = \case
@@ -127,22 +131,30 @@ nfToJsonWithFieldNames fields = go
     other -> [go other]
 
 instance ToJSON a => ToJSON (ReasonForBreach a) where
-  -- Field labels follow the constructor:
-  --   DeadlineMissed <event party> <event action> <event timestamp>
-  --                  <obligated party> <obligation action> <deadline>
-  -- (the first three describe the event that *revealed* the deadline expiry;
-  -- the last three describe the obligation that was missed).
-  toJSON (DeadlineMissed evParty evAction stamp party action deadline) = object
+  toJSON = reasonToJson toJSON
+
+-- | A breach as JSON, with each party, action and reason written by the
+-- function given. Field labels follow the constructor:
+--
+-- > DeadlineMissed <event party> <event action> <event timestamp>
+-- >                <obligated party> <obligation action> <deadline>
+--
+-- (the first three describe the event that /revealed/ the deadline expiry;
+-- the last three describe the obligation that was missed). The obligation's
+-- action is written as the rule has it, text, whatever the function does.
+reasonToJson :: (a -> Aeson.Value) -> ReasonForBreach a -> Aeson.Value
+reasonToJson write = \case
+  DeadlineMissed evParty evAction stamp party action deadline -> object
     [ "type" .= ("deadline_missed" :: Text)
-    , "eventParty" .= evParty
-    , "eventAction" .= evAction
+    , "eventParty" .= write evParty
+    , "eventAction" .= write evAction
     , "timestamp" .= (fromRational stamp :: Double)
-    , "obligatedParty" .= party
+    , "obligatedParty" .= write party
     , "obligationAction" .= prettyLayout action
     , "deadline" .= (fromRational deadline :: Double)
     ]
-  toJSON (ExplicitBreach mParty mReason) = object
+  ExplicitBreach mParty mReason -> object
     [ "type" .= ("explicit_breach" :: Text)
-    , "party" .= mParty
-    , "reason" .= mReason
+    , "party" .= fmap write mParty
+    , "reason" .= fmap write mReason
     ]
