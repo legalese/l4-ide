@@ -434,9 +434,15 @@ spec = describe "a #TRACE whose event is many windows late" $ do
   -- field, the order the constructor takes its fields in, and the constructor
   -- the pattern names. In each pair the first operand does not breach and the
   -- second is due at 1.5, where Bob acts at 1.7.
+  --
+  -- A title that starts "(control)" is for a pair that the key tells apart
+  -- whether or not the feature it sits beside is in place, so it passes
+  -- without it: it shows that something else keeps the two apart. The
+  -- field of a record read by a name is pinned in "OperandMemoSpec", where the
+  -- field is a function parameter.
   describe "arguments of other shapes that must not share an entry" $
     for_ keptApartOthers \ (label, declarations, firstArgument, secondArgument) ->
-      it ("keeps apart " <> label) $ do
+      it ("(control) keeps apart " <> label) $ do
         out <- evalBounded (keptApartModule declarations firstArgument secondArgument)
         out `shouldSatisfy` Text.isInfixOf "\"success\":true"
         out `shouldSatisfy` Text.isInfixOf "DEONTIC BREACHED"
@@ -998,7 +1004,10 @@ guardedPair imports declarations parameterType guard next first windows = Text.u
 -- | Pairs of arguments of shapes other than a LET that must not share an
 -- entry, with the declarations they need and the one that does not breach
 -- first: a different field of one record, one record named in two orders, and
--- two patterns that name different constructors of one type.
+-- two patterns that name different constructors of one type. Each is a
+-- control: the key of the parent of the change that reads a field as a name
+-- tells the first two apart too (the field's own unique is in the node), and
+-- the third is told apart by the constructor in the pattern.
 keptApartOthers :: [(String, [Text], Text, Text)]
 keptApartOthers =
   [ ( "two fields of one record"
