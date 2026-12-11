@@ -1,7 +1,7 @@
-# Depositing an encoding in commons
+# Depositing an encoding in Commons
 
 [`legalese/commons`](https://github.com/legalese/commons) is the corpus repository: it holds law, and `legalese/l4-ide` holds tools.
-It was called `canon` until October 2026, which is where this page's file name comes from.
+It was called `canon` until October 2026.
 
 ## What the contribution must look like
 
@@ -28,14 +28,14 @@ It is an older folder, with its source texts in `source/` and no seat recorded, 
 
 ## The target
 
-An encoding deposited in commons states which compiler it was written to be read by, `main` or `unstable` (the brief's target), in `NOTES.md`.
+An encoding deposited in Commons states which compiler it was written to be read by, `main` or `unstable` (the brief's target), in `NOTES.md`.
 For target `main`, `NOTES.md` also carries the output of `check.sh` with its main columns, and the main build it compared with: the `l4 --version` line, such as `1.6.98 (main, 7689b0d, 2026-10-19)`.
 Put the main step's result in the `checks` field of `encoding.json` as well.
 If you copy `check.sh` into the encoding's folder, copy `fetch-main-l4.sh` beside it.
 
 ## The commands
 
-Before you push, check the source's licence, because what you push to commons, or to a fork of it, is public.
+Before you push, check the source's licence, because what you push to Commons, or to a fork of it, is public.
 The guide's [Sources](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#8-sources) section says which terms are fine and which need a decision first.
 If you cannot find out what the terms are, ask Michael before you include the text ([The folder tree](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#the-folder-tree)).
 
@@ -71,4 +71,4 @@ gh pr create --repo legalese/commons --base main \
   --body "<the l4 build you checked with, and what you did not cover>"
 ```
 
-Nothing in commons re-runs your tests after you push, so the numbers in `NOTES.md` are a point-in-time record: say which `l4` build produced them, and, for target `main`, which main build `check.sh` compared them with.
+Nothing in Commons re-runs your tests after you push, so the numbers in `NOTES.md` are a point-in-time record: say which `l4` build produced them, and, for target `main`, which main build `check.sh` compared them with.

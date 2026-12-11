@@ -555,7 +555,7 @@ Generated from l4-ide \`${headSha.slice(0, 12)}\`.
 
 ${SKILLS.map((s) => `\`skills/${s.name}/\``).join(" and ")} ${SKILLS.length === 1 ? "is the skill" : "are the skills"}:
 \`writing-l4-rules\` teaches the language, and \`encoding-a-subject\`, where present, is
-the workflow for encoding a whole body of law and filing it in legalese/canon.
+the workflow for encoding a whole body of law and filing it in legalese/commons.
 Everything else is the material the skills **cite**: they teach by worked example,
 naming files like \`jl4/examples/canon/us/regcf/regcf.l4\` in prose rather than
 restating them.

@@ -162,7 +162,7 @@ Each row gives one of three words for what `main` does with the construct.
    Run it with a main build as your `l4` (`L4=$(fetch-main-l4.sh)`); `check.sh` then compares `main` with itself, which proves nothing about `unstable`, so say in `NOTES.md` that the module is main-only.
 5. Do not get past a **rejects** row with an `ASSUME` stand-in.
    It type-checks and cannot evaluate: the assertions that reach it fail on both compilers (`degrades-assume-stand-in`).
-6. Record the target and the main build in the deposit; `encoding-a-subject`'s `references/canon-deposit.md` says where.
+6. Record the target and the main build in the deposit; `encoding-a-subject`'s `references/commons-deposit.md` says where.
 
 ## Silent: `main` raises no error
 

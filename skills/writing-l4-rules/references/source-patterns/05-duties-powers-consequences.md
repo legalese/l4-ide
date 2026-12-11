@@ -99,7 +99,7 @@ functions are implemented as passive evaluations as no actor is defined in the t
 implied obligation of the commission to act, but it is not written as such." On the third,
 § 227.100(a)(4) — "The issuer complies with the requirements in section 4A(b) of the Securities Act
 … and the related requirements in this part"
-(`source/part227.txt:120` of the `us/regcf` subject in `legalese/canon`) — is a duty imposed by another statute,
+(`source/part227.txt:120` of the `us/regcf` subject in `legalese/commons`) — is a duty imposed by another statute,
 but _here_ it is a condition of an exemption, so the encoding reads it off a record as a `BOOLEAN`
 field (`regcf-denovo.l4:1535-1536`, over the field declared at `:832`) and it is no obligation at
 all.
@@ -359,7 +359,7 @@ entry [5.1](#e5-1) for the passive "may", the commonest way an entitlement gets 
 > `"If the investor fails to reconfirm his or her investment within those five business days, the intermediary within five business days thereafter must: …"`
 >
 > — `17 CFR 227.304(c)(1)`, at
-> `source/part227.txt:632` of the `us/regcf` subject in `legalese/canon`, encoded at
+> `source/part227.txt:632` of the `us/regcf` subject in `legalese/commons`, encoded at
 > `jl4/examples/canon/us/regcf/cleanroom/regcf-denovo.l4:2384-2404`, which the encoder calls "the richest
 > deontic chain in the part: notice -> reconfirm within five business days -> else cancel, notify
 > and refund within a further five" (`:2386-2387`)
@@ -472,7 +472,7 @@ that shape, three rungs deep: pay, then pay with penalty, then pay everything ou
 > `"Any person who, without lawful authority, removes or attempts to remove from Singapore any portion of the property of which a receiver has been appointed under section 39, or destroys, conceals, or refuses to yield up the same to the receiver, shall be guilty of an offence and shall be liable on conviction by a Magistrates' Court to a fine not exceeding $1,000 or to imprisonment for a term not exceeding 6 months or to both."`
 >
 > — Probate and Administration Act 1934 s 42, at
-> `PAA1934.txt:842-853` (the `pdftotext -layout` rendering legalese/canon's `subjects/sg/succession/encodings/cleanroom-2026-08/source/fetch-sso.py` re-creates byte for byte), whose running
+> `PAA1934.txt:842-853` (the `pdftotext -layout` rendering legalese/commons's `subjects/sg/succession/encodings/cleanroom-2026-08/source/fetch-sso.py` re-creates byte for byte), whose running
 > header between `:845` and `:849` the quotation elides. **No offence in `jl4/examples/legal/` and `jl4/examples/canon/`
 > is encoded**. The word "offence" appears there in exactly three `.l4` files, and in each it
 > is a scope-out: that module lists "the s 42 offence" among the provisions it deliberately leaves

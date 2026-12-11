@@ -1,6 +1,6 @@
 ---
 name: encoding-a-subject
-description: Encodes a whole body of law — an Act, a set of regulations, a fee schedule, a standard-form contract — into L4 from its source text, and deposits the result in legalese/canon. Covers the work around the L4 itself — gathering the sources, writing the brief, a coverage table so nothing is silently skipped, nouns before rules, tests taken from the source, a self-check that reads diagnostics rather than exit codes, an independent test pass, NOTES.md, and the canon layout. Use when the user asks to encode, formalise or translate an entire statute, regulation or contract into L4, to "do an encoding" of something for canon, or to write a brief for one. For L4 syntax and drafting idioms it hands off to `writing-l4-rules`.
+description: Encodes a whole body of law — an Act, a set of regulations, a fee schedule, a standard-form contract — into L4 from its source text, and deposits the result in legalese/commons. Covers the work around the L4 itself — gathering the sources, writing the brief, a coverage table so nothing is silently skipped, nouns before rules, tests taken from the source, a self-check that reads diagnostics rather than exit codes, an independent test pass, NOTES.md, and the Commons layout. Use when the user asks to encode, formalise or translate an entire statute, regulation or contract into L4, to "do an encoding" of something for Commons, or to write a brief for one. For L4 syntax and drafting idioms it hands off to `writing-l4-rules`.
 ---
 
 # Encoding a body of law in L4
@@ -195,10 +195,10 @@ A reviewer reads this first. It carries:
     The authors note that such deferral is hard to catch, because "the work can look sound whichever option is chosen", and suggest that agents make the best case for each option.
     The study is of one statistics task, with one model and leans the authors strengthened on purpose, not of law; the register is where a reviewer can see the reading you did not take, and choose it.
 
-### 10. Deposit it in canon
+### 10. Deposit it in Commons
 
-The repository is [`legalese/commons`](https://github.com/legalese/commons), which was called `canon` until October 2026.
-What a contribution must look like is in its [encoding guide](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md); [`references/canon-deposit.md`](references/canon-deposit.md) has the commands.
+The repository is [`legalese/commons`](https://github.com/legalese/commons).
+What a contribution must look like is in its [encoding guide](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md); [`references/commons-deposit.md`](references/commons-deposit.md) has the commands.
 In short: `subjects/<jurisdiction>/<slug>/` for the law, with its text in `registers/source-bundle/`, and `encodings/<name>/` for your encoding of it.
 Members of the Legalese GitHub organisation commit to `main`; anyone else is welcome through a fork and a pull request.
 
