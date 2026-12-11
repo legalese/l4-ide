@@ -541,9 +541,11 @@ Two house-style spellings, in this order of preference:
    [references/source-patterns/11-when-the-encoding-cannot-answer.md](references/source-patterns/11-when-the-encoding-cannot-answer.md#e11-9).
 
 **`ASSUME` is deprecated for declaring inputs (ruled 2026-09-04), and it is
-still accepted.** It parses, type-checks and exports as it always has, and no
-warning is emitted. A module-level `ASSUME` and a section `GIVEN` behave
-identically: assumed until supplied, and promoted the same way at the boundary.
+still accepted.** It parses, type-checks and exports as it always has, and the
+`lint/deprecated-assume` warning it draws stops nothing. A module-level `ASSUME`
+and a section `GIVEN` behave identically: assumed until supplied, and promoted
+the same way at the boundary. (The exception is an `ASSUME` with no type written:
+an `@export` may not read one, as the paragraphs below say.)
 Write new inputs in one of the two forms above; leave existing `ASSUME`s alone
 unless asked to migrate them.
 
@@ -584,11 +586,22 @@ Claude 2026-12-04, pending Meng's review):
   and the service refuses the whole bundle. This one used to pass `l4 check`
   and then fail on every request.
 
-An `ASSUME` of **no** inputs is a value and stays publishable. The check follows
+An `ASSUME` of **no** inputs is a value and stays publishable, so long as its
+type is written. The check follows
 every rule the export reaches, so hiding one behind a helper does not help. The
 typechecker and the `jl4-service` deploy both reject the head-form spelling;
 `l4 export blawx` is the exception and compiles it, because a Blawx interview asks a person for the
 answer rather than receiving it in a request.
+
+**An `ASSUME` that an export reads must have its type written.** `ASSUME rate`,
+with no `IS A`, is a type error
+(`check/export-assume-untyped-input`) when an `@export` reaches it, directly,
+through a helper or through an `IMPORT`; the type the checker infers is not
+published for you. Write it as a section `GIVEN` under the heading of the section
+whose rules read it (`GIVEN rate IS A NUMBER`), or, until you move it, as
+`ASSUME rate IS A NUMBER`. An `ASSUME` in an imported
+file cannot be supplied by a request even with a type: make it an input of the
+rules that read it, or define it.
 
 **Only within one module, and reaching outside it is refused (2026-09-08).** An
 `@export` that reaches a rule in an `IMPORT`ed module which reads a section

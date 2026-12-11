@@ -79,6 +79,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Export**
 
 - [An @export input that is a rule, not a value](#an-export-input-that-is-a-rule-not-a-value)
+- [An @export that reads an ASSUME with no type](#an-export-that-reads-an-assume-with-no-type)
 - [An @export of clauses with no GIVEN](#an-export-of-clauses-with-no-given)
 - [An @export with an input or result that cannot be sent yet](#an-export-with-an-input-or-result-that-cannot-be-sent-yet)
 - [An @export with an input that has no written type](#an-export-with-an-input-that-has-no-written-type)
@@ -1407,7 +1408,7 @@ ASSUME age IS A NUMBER
 DECIDE `is adult` IF age >= 18
 ```
 
-**What went wrong:** Nothing is broken. The file still checks, runs and exports exactly as it did, and it will until the keyword is removed. `ASSUME` was one keyword doing four unrelated jobs, three of which the warning can tell apart from the shape of the declaration alone ([ASSUME](../types/ASSUME.md) has the table). The warning reads that shape and names the spelling that replaces it:
+**What went wrong:** Nothing is broken. The file still checks, runs and exports exactly as it did, and it will until the keyword is removed. (The exception is an `ASSUME` with no type written: a published rule that reads one is [an error](#an-export-that-reads-an-assume-with-no-type), and the warning's second line says so instead: `Retiring it breaks nothing, but an @export cannot read this one while it has no type.`) `ASSUME` was one keyword doing four unrelated jobs, three of which the warning can tell apart from the shape of the declaration alone ([ASSUME](../types/ASSUME.md) has the table). The warning reads that shape and names the spelling that replaces it:
 
 - _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it carries a `TYPICALLY` default across, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe for an export: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. It is not always a respelling. When the `ASSUME` carries a `TYPICALLY`, the `GIVEN` takes that default, which the `ASSUME` never did: a rule that needed the fact stops on it as an assumed term, and with the `GIVEN` it works out the default's value, and `l4 batch` and the decision service stop asking for the fact ([`TYPICALLY`](../types/TYPICALLY.md#on-an-assume-checked-and-recorded-not-used)). Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
 - _A kind of thing with no stated parts_ (`ASSUME Person IS A TYPE`): a [`DECLARE Person`](../types/DECLARE.md#opaque-types) with nothing after the name — what the DECLARE page calls an **"opaque type"**, a type that is named but not described. That message ends "The manual explains the move: doc/reference/types/DECLARE.md, under Opaque Types".
@@ -1764,7 +1765,8 @@ Three ways of writing the same mistake, all refused:
 | ``GIVEN `is eligible` IS A FUNCTION FROM Person TO BOOLEAN``        | 1                        |
 
 An assumed name that takes **no** inputs is a value, and stays publishable: `ASSUME age IS A NUMBER`
-is exactly the sort of thing a request supplies.
+is exactly the sort of thing a request supplies. Its
+[type has to be written](#an-export-that-reads-an-assume-with-no-type).
 
 The check follows every rule the published one reaches, so moving the assumed rule behind a helper
 does not silence it — that set is precisely what a request would have to fill in.
@@ -1779,6 +1781,85 @@ does not silence it — that set is precisely what a request would have to fill 
 Compiling to [Blawx](../../exports/blawx.md) is the one place this shape is fine as written, because
 a Blawx interview asks a person for the answer instead of receiving it in a request. `l4 export blawx` will
 still compile such a file even though `l4 check` refuses to publish it.
+
+---
+
+<a id="check-export-assume-untyped-input"></a>
+
+### An @export that reads an ASSUME with no type
+
+**Error:**
+
+```
+The @export rule `cost of` reads `rate`, which is assumed with no type written.
+A request has to supply it, and nothing says what kind of value to send.
+Write its type. ASSUME is being retired, so say it with a GIVEN indented under
+the heading of the section whose rules read it (add a § heading if the file has none):
+
+  § <heading>
+      GIVEN rate IS A <type>
+
+Until you move it, the type can go on the ASSUME itself:
+
+  ASSUME rate IS A <type>
+```
+
+**What you wrote:**
+
+```l4
+ASSUME rate
+
+@export What this amount comes to
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost of` amount MEANS amount TIMES rate
+```
+
+**What went wrong:** `rate` has a name and nothing else.
+A published rule that reads it needs its value in every request, and the endpoint cannot tell a caller what to send, because you have not said whether `rate` is a number, a date, a yes or no, or something else.
+L4 can often work out a type from how a name is used, but it does not publish that guess for you.
+
+The check follows every rule the published one reaches, including rules in imported files.
+An `ASSUME` with no type that no published rule reads is not an error, and neither is a section `GIVEN` with no type.
+
+**How to fix it:** Move the declaration to a section `GIVEN` with its type, which is the form the [deprecation warning](#assume-is-being-retired) on the same `ASSUME` recommends:
+
+```l4
+§ `Rates`
+    GIVEN rate IS A NUMBER
+
+@export What this amount comes to
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost of` amount MEANS amount TIMES rate
+```
+
+Or, until you move it, write the type after `IS A` on the `ASSUME`: `ASSUME rate IS A NUMBER`.
+A `GIVETH` line above the `ASSUME` also counts as a type, and stops this error.
+Prefer one of the two above: `l4 batch` does not yet hand the value over to a name whose type is written only in a `GIVETH`, so the rule stops on it.
+
+**When the `ASSUME` is in an imported file**, writing its type there stops the error but does not help, because a request cannot supply a name that an imported file assumes.
+Give the name a definition in that file, or make it an input, with its type, of the published rule and of each rule on the way that reads it.
+The message says which file:
+
+```
+The @export rule `cost of` reads `rate`, which is assumed with no type written in an imported file:
+
+  rate (at rates.l4:1:8-12)
+
+A request cannot supply a name that an imported file assumes, even one with a type.
+Give it a definition there, or make it an input, with its type, of `cost of` and of each rule that reads it:
+
+  GIVEN rate IS A <type>
+```
+
+An imported `ASSUME` that takes inputs of its own (``ASSUME `bump` x``) is a rule, and a rule cannot be an input, so for that one the message offers only a definition, or an ordinary input of the published rule:
+
+```
+`bump` takes inputs of its own, so it is a rule, and a request carries values, not rules.
+Give it a definition there (DECIDE or MEANS), or take what it is asked about as an
+ordinary input of `cost of`.
+```
 
 ---
 

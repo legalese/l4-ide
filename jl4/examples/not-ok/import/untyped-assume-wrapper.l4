@@ -1,0 +1,8 @@
+-- The middle of a three-module chain, for `untyped-assume-chain-refused.l4`.
+-- It assumes nothing of its own, and it is in no golden glob.
+
+IMPORT `untyped-assume-lib`
+
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`wrapped scale` amount MEANS `scaled by rate` amount

@@ -328,6 +328,15 @@ data CheckError =
     -- refused, and refused at check time rather than at the first request.
     -- Arguments: exported-function name, the assumed rule's name, its total
     -- arity (app-form arguments plus any arrow spine in the declared type).
+  | ExportAssumeUntyped Resolved Name UntypedAssumeSite
+    -- ^ An @export-decorated DECIDE reads an ASSUME with no type written
+    -- (neither @IS A@ on it nor a @GIVETH@ above it), itself, through the
+    -- definitions it calls, or through an @IMPORT@. A request cannot supply
+    -- it: nothing says what kind of value to send, and the type the checker
+    -- infers from its uses is not published in its place
+    -- (smucclaw\/l4-ide#1155). Arguments: exported-function name, the assumed
+    -- name, and which file assumes it. See
+    -- 'L4.Export.validateExportUntypedAssumes'.
   | ExportAssumeNameClash Resolved Resolved
     -- ^ An @export-decorated DECIDE has a GIVEN parameter spelled the same
     -- as a module-level ASSUME it (or a helper it reaches) reads. Both
@@ -793,6 +802,37 @@ data AssumePlace = AtTopLevel | InWhere
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
+-- | Where an @ASSUME@ with no type, which an @\@export@ reads, is written, and
+-- whether it takes inputs. It changes what the author can do about it: a
+-- request can supply an @ASSUME@ of the exporting file once it has a type, but
+-- not one of an imported file, with a type or without, and not a rule with
+-- inputs of its own anywhere.
+data UntypedAssumeSite
+  = AssumedInThisFile
+  | AssumedInImportedFile
+  | AssumedRuleInImportedFile
+    -- ^ In an imported file, and with inputs on its head: a rule, which can
+    -- never be an input of the export, so a type is no help.
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | An @ASSUME@ with no type written, as an importer needs to know it.
+data UntypedAssume = MkUntypedAssume
+  { name :: Name
+  , takesInputs :: Bool
+    -- ^ Inputs on its head (@ASSUME f x@), which make it a rule.
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | For each name that reads an @ASSUME@ with no type written (the assumed
+-- name itself, and every definition that reaches it), those assumed names,
+-- keyed by 'Unique' so that each is listed once. Carried across the import
+-- boundary for 'L4.Export.validateExportUntypedAssumes', because an importer
+-- cannot see in the 'EntityInfo' whether a type was written: it holds the one
+-- the checker inferred.
+type UntypedAssumeReaders = Map Unique (Map Unique UntypedAssume)
+
 -- | When rewriting the 'Anno' of a syntax node, we encountered an internal error.
 -- We expected a certain number of 'AnnoHole's, e.g., in a binary operation we expect 2 'AnnoHole's,
 -- but we got a different number.
@@ -1105,6 +1145,7 @@ checkErrorCode = \ case
   RestatedSectionBinder {}        -> "check/restated-section-binder"
   ImplicitCrossesImport {}        -> "check/implicit-crosses-import"
   ExportAssumeArityInput {}       -> "check/export-assume-arity-input"
+  ExportAssumeUntyped {}          -> "check/export-assume-untyped-input"
   ExportAssumeNameClash {}        -> "check/export-assume-name-clash"
   ActionPatternReference {}       -> "lint/action-pattern-reference"
   FractionalTraceStamp {}         -> "lint/fractional-trace-stamp"
@@ -1567,6 +1608,9 @@ data CheckEnv =
     -- boundary — it is the only thing an importer can know about a dependency's
     -- implicits, and 'L4.Export.validateExportImplicitImports' refuses an
     -- @\@export@ that reaches one (§11.19, defect OF-7).
+    , importedUntypedAssumeReaders :: !UntypedAssumeReaders
+    -- ^ Names in IMPORTED modules that read an @ASSUME@ with no type written.
+    -- See 'L4.Export.validateExportUntypedAssumes'.
     , inNonexhaustiveDecide      :: !Bool
     -- ^ Are we checking the body of a definition its author decorated
     -- @\@nonexhaustive@ (deliberately not defined for all inputs)? If so, the
@@ -1689,8 +1733,8 @@ data ActionPatternPos
 -- 'RawName' and unioning it across modules could conflate same-named
 -- record types; the cost is error-message quality only (see the notes in
 -- the exhaustiveness design doc).
-unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> Set Unique -> InputDefaults -> CheckEnv
-unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depImplicitReaders depInputDefaults =
+unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> Set Unique -> InputDefaults -> UntypedAssumeReaders -> CheckEnv
+unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depImplicitReaders depInputDefaults depUntypedAssumeReaders =
   MkCheckEnv
     { moduleUri = accEnv.moduleUri
     , environment = Map.unionWith List.union accEnv.environment depEnvironment
@@ -1706,6 +1750,8 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , visibleInputDefaults = Map.union accEnv.visibleInputDefaults depInputDefaults
     , importedImplicitReaders =
         Set.union accEnv.importedImplicitReaders depImplicitReaders
+    , importedUntypedAssumeReaders =
+        Map.union accEnv.importedUntypedAssumeReaders depUntypedAssumeReaders
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , onJoinLine = False
@@ -1787,6 +1833,11 @@ data CheckResult =
     -- 'CheckEnv.importedImplicitReaders' and refuses an @\@export@ that
     -- reaches one (§11.19). Carried across the import boundary for that reason
     -- alone; nothing else reads it.
+    , untypedAssumeReaders :: !UntypedAssumeReaders
+    -- ^ The names that read an @ASSUME@ with no type: this module's own, plus
+    -- those it inherited from its dependencies. An importer merges this into
+    -- 'CheckEnv.importedUntypedAssumeReaders' and refuses an @\@export@ that
+    -- reaches one.
     , sectionPaths   :: !SectionPaths
     -- ^ Where every binding this module can see was defined, section-wise: its
     -- own bindings and, transitively, those of everything it imports. Carried
@@ -3194,6 +3245,7 @@ extendEnv cis env =
     , sectionBinderDecls = e.sectionBinderDecls
     , visibleInputDefaults = e.visibleInputDefaults
     , importedImplicitReaders = e.importedImplicitReaders
+    , importedUntypedAssumeReaders = e.importedUntypedAssumeReaders
     , inNonexhaustiveDecide = e.inNonexhaustiveDecide
     , enclosingObligation = e.enclosingObligation
     , onJoinLine = e.onJoinLine

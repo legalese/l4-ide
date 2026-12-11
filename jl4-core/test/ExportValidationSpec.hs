@@ -14,7 +14,7 @@ import System.Timeout (timeout)
 
 import L4.API (l4Check)
 
-import L4.API.VirtualFS (checkWithImports, emptyVFS)
+import L4.API.VirtualFS (checkWithImports, emptyVFS, vfsFromList)
 import L4.Export (ExportError (..), ExportSite (..), ExportedFunction(..), ExportedParam(..), checkExports, exportErrorCode, getExportedFunctions, enrichReturnTypes, prettyExportError)
 import L4.Export.Shape (JsonField (..), JsonShape (..), Unsendable (..), jsonShape, moduleDeclares, shapeEnvFromDeclares, unsendableWhat)
 import L4.Import.Resolution (TypeCheckWithDepsResult(..))
@@ -23,7 +23,7 @@ import L4.Print (prettyTypeForDisplay)
 import qualified L4.TypeCheck as TC
 import L4.Syntax (getActual, nameToText)
 import L4.TypeCheck (prettyCheckErrorWithContext, severity)
-import L4.TypeCheck.Types (CheckErrorWithContext(..), CheckError(..), Severity(..))
+import L4.TypeCheck.Types (UntypedAssumeSite(..), CheckErrorWithContext(..), CheckError(..), Severity(..))
 
 -- | The problems 'checkExports' finds in a snippet (or 'Left' on fatal failure).
 exportProblems :: Text -> Either [Text] [ExportError]
@@ -49,11 +49,26 @@ exportArityErrors source =
       | MkCheckErrorWithContext{kind = ExportAssumeArityInput _ _ arity} <- r.tcdErrors
       ]
 
+-- | Every 'ExportAssumeUntyped', as the exported rule, the assumed name and
+-- which file assumes it. The first argument is the modules that can be imported.
+untypedAssumeErrors :: [(Text, Text)] -> Text -> Either [Text] [(Text, Text, UntypedAssumeSite)]
+untypedAssumeErrors modules source =
+  case checkWithImports (vfsFromList modules) source of
+    Left errs -> Left errs
+    Right r -> Right
+      [ (nameToText (getActual fn), nameToText assumed, origin)
+      | MkCheckErrorWithContext{kind = ExportAssumeUntyped fn assumed origin} <- r.tcdErrors
+      ]
+
 -- | Every diagnostic the checker would print, as one blob — for asserting on
 -- the wording a user actually sees.
 renderedErrors :: Text -> Either [Text] Text
-renderedErrors source =
-  case checkWithImports emptyVFS source of
+renderedErrors = renderedErrorsIn []
+
+-- | 'renderedErrors' for a snippet that imports the given modules.
+renderedErrorsIn :: [(Text, Text)] -> Text -> Either [Text] Text
+renderedErrorsIn modules source =
+  case checkWithImports (vfsFromList modules) source of
     Left errs -> Left errs
     Right r -> Right (Text.unlines (concatMap TC.prettyCheckErrorWithContext r.tcdErrors))
 
@@ -802,6 +817,106 @@ spec = do
             , "DECIDE `is rated` IF `rated` `who` 3"
             ]
       exportArityErrors src `shouldBe` Right [2]
+
+  describe "validateExportUntypedAssumes (smucclaw/l4-ide#1155)" $ do
+    let export name body =
+          [ "@export " <> name
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`" <> name <> "` n MEANS " <> body
+          , ""
+          ]
+        source decls = Text.unlines decls
+
+    it "refuses an @export that reads an ASSUME with no type" $
+      untypedAssumeErrors [] (source (["ASSUME rate", ""] <> export "f" "n PLUS rate"))
+        `shouldBe` Right [("f", "rate", AssumedInThisFile)]
+
+    it "refuses one that reads it only through another rule" $
+      untypedAssumeErrors []
+        (source (["ASSUME rate", "", "g MEANS rate PLUS 1", "h MEANS g PLUS 1", ""] <> export "f" "n PLUS h"))
+        `shouldBe` Right [("f", "rate", AssumedInThisFile)]
+
+    it "follows rules that call each other, and says each name once" $
+      untypedAssumeErrors []
+        (source
+          ( [ "ASSUME rate"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "even n MEANS IF n EQUALS 0 THEN rate ELSE odd (n MINUS 1)"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "odd n MEANS IF n EQUALS 0 THEN rate ELSE even (n MINUS 1)"
+            , ""
+            ]
+              <> export "f" "(even n) PLUS (odd n)"
+          ))
+        `shouldBe` Right [("f", "rate", AssumedInThisFile)]
+
+    it "asks for the type, as the deprecation warning does, and does not offer the inferred one" $ do
+      let rendered = renderedErrors (source (["ASSUME rate", ""] <> export "f" "n PLUS rate"))
+      -- the section GIVEN, which is where the warning sends the author, comes first
+      rendered `shouldSatisfy` either (const False) (Text.isInfixOf "GIVEN rate IS A <type>")
+      rendered `shouldSatisfy` either (const False) (Text.isInfixOf "ASSUME rate IS A <type>")
+      rendered `shouldSatisfy` either (const False) \t ->
+        Text.length (fst (Text.breakOn "GIVEN rate IS A <type>" t)) < Text.length (fst (Text.breakOn "ASSUME rate IS A <type>" t))
+      rendered `shouldSatisfy` either (const False) (not . Text.isInfixOf "IS A NUMBER")
+
+    it "accepts a type written after IS A" $
+      untypedAssumeErrors [] (source (["ASSUME rate IS A NUMBER", ""] <> export "f" "n PLUS rate"))
+        `shouldBe` Right []
+
+    it "accepts a type written in a GIVETH above the ASSUME" $
+      untypedAssumeErrors [] (source (["GIVETH A NUMBER", "ASSUME rate", ""] <> export "f" "n PLUS rate"))
+        `shouldBe` Right []
+
+    it "ignores an ASSUME with no type that no @export reads" $
+      untypedAssumeErrors [] (source (["ASSUME rate", "", "g MEANS rate PLUS 1", ""] <> export "f" "n PLUS 1"))
+        `shouldBe` Right []
+
+    it "leaves a section GIVEN with no type alone" $
+      untypedAssumeErrors [] (source (["§ Fees", "    GIVEN rate", ""] <> export "f" "n PLUS rate"))
+        `shouldBe` Right []
+
+    it "reports an assumed rule with inputs once, as the arity error" $ do
+      let src = source (["ASSUME rate x", ""] <> export "f" "rate n")
+      untypedAssumeErrors [] src `shouldBe` Right []
+      exportArityErrors src `shouldBe` Right [1]
+
+    let lib = source ["ASSUME rate", "", "g MEANS rate PLUS 1"]
+
+    it "refuses one that reads an imported ASSUME with no type" $
+      untypedAssumeErrors [("lib", lib)] (source (["IMPORT lib", ""] <> export "f" "n PLUS rate"))
+        `shouldBe` Right [("f", "rate", AssumedInImportedFile)]
+
+    it "refuses one that reads it through an imported rule, two files away" $
+      untypedAssumeErrors
+        [("lib", lib), ("middle", source ["IMPORT lib", "", "h MEANS g PLUS 1"])]
+        (source (["IMPORT middle", ""] <> export "f" "n PLUS h"))
+        `shouldBe` Right [("f", "rate", AssumedInImportedFile)]
+
+    it "does not offer an input for an imported assumed rule with inputs" $ do
+      -- A rule cannot be an input of the export, so a GIVEN for it would send
+      -- the author to a spelling that is refused in its turn.
+      let rule = source ["GIVEN x IS A NUMBER", "ASSUME bump x"]
+          src = source (["IMPORT lib", ""] <> export "f" "bump n")
+      untypedAssumeErrors [("lib", rule)] src
+        `shouldBe` Right [("f", "bump", AssumedRuleInImportedFile)]
+      let rendered = renderedErrorsIn [("lib", rule)] src
+      rendered `shouldSatisfy` either (const False) (Text.isInfixOf "Give it a definition there (DECIDE or MEANS)")
+      rendered `shouldSatisfy` either (const False) (not . Text.isInfixOf "GIVEN bump IS A")
+
+    it "ignores an imported ASSUME with no type that no @export reads" $
+      untypedAssumeErrors [("lib", lib)] (source (["IMPORT lib", "", "k MEANS g PLUS 1", ""] <> export "f" "n PLUS 1"))
+        `shouldBe` Right []
+
+    it "leaves an imported ASSUME that has a type as it was" $
+      untypedAssumeErrors
+        [("lib", source ["ASSUME rate IS A NUMBER"])]
+        (source (["IMPORT lib", ""] <> export "f" "n PLUS rate"))
+        `shouldBe` Right []
 
   describe "the words for a type with no shape" $ do
     it "quotes the names in them" $ do

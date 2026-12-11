@@ -99,6 +99,7 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/empty-window`                        | A window that closes before it opens.                                                    |
 | `check/export-assume-arity-input`           | An `@export` reads an ASSUME that takes inputs.                                          |
 | `check/export-assume-name-clash`            | An `@export` has an input spelled as an ASSUME it reads.                                 |
+| `check/export-assume-untyped-input`         | An `@export` reads an ASSUME that has no type written.                                   |
 | `check/fixity-annotation-malformed`         | A fixity annotation whose level is not a whole number from 1 to 9.                       |
 | `check/fixity-conflict`                     | An operator with disagreeing fixity declarations in scope.                               |
 | `check/fixity-reassociation-clash`          | An operator chain that fixity cannot group without parentheses.                          |

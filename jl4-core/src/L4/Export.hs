@@ -30,6 +30,8 @@ module L4.Export (
   hasTypeInferenceVars,
   validateExportInputs,
   validateExportImplicitImports,
+  validateExportUntypedAssumes,
+  untypedAssumeReaders,
   collectExportedDecides,
   checkExports,
   isContractResult,
@@ -66,7 +68,7 @@ import L4.Names (filterGivenSigTo, getName, isSectionBinderElaboration, sectionG
 import L4.TypeSynonym (declaresFromModule, expandSynonyms)
 import L4.TypeCheck.Environment (contractUnique, maybeUnique)
 import L4.Export.Shape (ShapeEnv (..), Unsendable (..), isUnresolved, jsonShape, unsendableHint, unsendableWhat)
-import L4.TypeCheck.Types (CheckErrorWithContext(..), CheckError(..), CheckEntity(..), CheckErrorContext(..), EntityInfo, Severity (..))
+import L4.TypeCheck.Types (CheckErrorWithContext(..), CheckError(..), CheckEntity(..), CheckErrorContext(..), EntityInfo, Severity (..), UntypedAssumeSite (..), UntypedAssume (..), UntypedAssumeReaders)
 import Optics
 
 type TypeDescMap = Map.Map Unique Text
@@ -917,6 +919,97 @@ validateExportImplicitImports importedReaders entityInfo mod'
       ]
  where
   bodies = decideBodiesFromModule mod'
+
+-- | Refuse an @\@export@ that reads an @ASSUME@ with no type written, itself,
+-- through a definition it calls, or through an @IMPORT@
+-- (smucclaw\/l4-ide#1155). A request would have to supply it, and nothing says
+-- what kind of value to send. The type the checker infers from the uses is not
+-- published in its place: the author writes the type.
+--
+-- @imported@ is 'L4.TypeCheck.Types.CheckEnv.importedUntypedAssumeReaders'.
+--
+-- An @ASSUME@ of this file with inputs on its head is left out, because
+-- 'validateExportInputs' already refuses it as a rule (R-X4), with a type or
+-- without. That gate does not look across @IMPORT@, so an imported one is
+-- reported here.
+--
+-- One error per export and assumed name, anchored on the exported rule as
+-- 'mkExportArityErr' is.
+validateExportUntypedAssumes
+  :: UntypedAssumeReaders -> Module Resolved -> [CheckErrorWithContext]
+validateExportUntypedAssumes imported mod'
+  | Map.null ownValues && Map.null imported = []
+  | otherwise =
+      [ MkCheckErrorWithContext
+          { kind    = ExportAssumeUntyped fnName assumed origin
+          , context = WhileCheckingDecide (getActual fnName) None
+          }
+      | MkDecide _ _ (MkAppForm _ fnName _ _) body <- collectExportedDecides mod'
+      , let reached = transitiveReferencedUniquesWith bodies body
+      , (origin, assumed) <-
+          [ (AssumedInThisFile, n) | n <- Map.elems (Map.restrictKeys ownValues reached) ]
+            <> [ (importedSite a, a.name)
+               | a <- Map.elems (Map.unions (Map.elems (Map.restrictKeys imported reached)))
+               ]
+      ]
+ where
+  bodies = decideBodiesFromModule mod'
+  importedSite a
+    | a.takesInputs = AssumedRuleInImportedFile
+    | otherwise     = AssumedInImportedFile
+  ownValues =
+    Map.fromList
+      [ (u, getActual name)
+      | (u, MkAssume _ _ (MkAppForm _ name [] _) _ _) <- Map.toList (untypedAssumesFromModule mod')
+      ]
+
+-- | The @ASSUME@s of a module with no type written, neither @IS A@ on them nor
+-- a @GIVETH@ above them, keyed by 'Unique'. A section @GIVEN@ is not one,
+-- although it is elaborated to an @ASSUME@: @l4 batch@ supplies one by name
+-- whether or not it has a type.
+untypedAssumesFromModule :: Module Resolved -> Map.Map Unique (Assume Resolved)
+untypedAssumesFromModule mod' =
+  Map.filter untyped (allAssumesFromModule mod') `Map.withoutKeys` sectionBinderUniques mod'
+ where
+  untyped (MkAssume _ sig _ mty _) = isNothing (mty <|> extractReturnType sig)
+
+-- | Each name that reads an @ASSUME@ with no type: such an @ASSUME@ itself, and
+-- every definition that reaches one, through this module's definitions or an
+-- imported one. @imported@ is the same table for everything this module
+-- imports, and is part of the answer, so that a chain of imports carries it all
+-- the way out.
+--
+-- A worklist from the assumed names back through their callers, so that its
+-- cost does not grow with the square of the module, and nothing at all is
+-- walked when there is no such @ASSUME@.
+untypedAssumeReaders :: UntypedAssumeReaders -> Module Resolved -> UntypedAssumeReaders
+untypedAssumeReaders imported mod' = spread seeds (Map.keys seeds)
+ where
+  own =
+    Map.fromList
+      [ (u, Map.singleton u (MkUntypedAssume (getActual name) (not (null args))))
+      | (u, MkAssume _ _ (MkAppForm _ name args _) _ _) <- Map.toList (untypedAssumesFromModule mod')
+      ]
+  seeds = Map.union own imported
+  -- For each name, the definitions of this module whose bodies name it.
+  callers =
+    Map.fromListWith (<>)
+      [ (u, [caller])
+      | (caller, body) <- Map.toList (decideBodiesFromModule mod')
+      , u <- Set.toList (collectReferencedUniques body)
+      ]
+  spread known [] = known
+  spread known (u : queue) =
+    let found = Map.findWithDefault Map.empty u known
+        (known', queue') =
+          List.foldl' (pass found) (known, queue) (Map.findWithDefault [] u callers)
+    in spread known' queue'
+  pass found (known, queue) caller =
+    let before = Map.findWithDefault Map.empty caller known
+        after = Map.union before found
+    in if Map.size after == Map.size before
+         then (known, queue)
+         else (Map.insert caller after known, caller : queue)
 
 -- | Collect every DECIDE whose description carries the @export flag.
 collectExportedDecides :: Module Resolved -> [Decide Resolved]

@@ -1,0 +1,99 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: untyped-assume-lib from untyped-assume-refused.l4Debug | [Import Resolution] Checking VFS URIs: project:/untyped-assume-lib.l4, untyped-assume-lib.l4, untyped-assume-lib.l4Debug | [Import Resolution] VFS MISS: project:/untyped-assume-lib.l4Debug | [Import Resolution] VFS MISS: untyped-assume-lib.l4Debug | [Import Resolution] VFS MISS: untyped-assume-lib.l4Info | [Import Resolution] Found on filesystem: $JL4_EXAMPLES/not-ok/import/untyped-assume-lib.l4Info | [Import Resolution] Resolving import: untyped-assume-lib from untyped-assume-refused.l4Debug | [Import Resolution] Checking VFS URIs: project:/untyped-assume-lib.l4, untyped-assume-lib.l4, untyped-assume-lib.l4Debug | [Import Resolution] VFS MISS: project:/untyped-assume-lib.l4Debug | [Import Resolution] VFS MISS: untyped-assume-lib.l4Debug | [Import Resolution] VFS MISS: untyped-assume-lib.l4Info | [Import Resolution] Found on filesystem: $JL4_EXAMPLES/not-ok/import/untyped-assume-lib.l4Info | [Import Resolution] Resolving import: untyped-assume-lib from untyped-assume-refused.l4Debug | [Import Resolution] Checking VFS URIs: project:/untyped-assume-lib.l4, untyped-assume-lib.l4, untyped-assume-lib.l4Debug | [Import Resolution] VFS MISS: project:/untyped-assume-lib.l4Debug | [Import Resolution] VFS MISS: untyped-assume-lib.l4Debug | [Import Resolution] VFS MISS: untyped-assume-lib.l4Info | [Import Resolution] Found on filesystem: $JL4_EXAMPLES/not-ok/import/untyped-assume-lib.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: untyped-assume-lib.l4
+  Hidden: no
+  Range: 4:8-4:12
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-assume
+  Message:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Retiring it breaks nothing, but an @export cannot read this one while it has no type.
+    This one leaves
+
+      `rate`
+
+    with no type written. Say what kind of thing it is,
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+
+      § <heading>
+          GIVEN rate IS A <type>
+
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+
+    The manual explains the move: doc/reference/types/ASSUME.md.
+
+File: untyped-assume-lib.l4
+  Hidden: no
+  Range: 7:8-7:12
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-assume
+  Message:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Retiring it breaks nothing, but an @export cannot read this one while it has no type.
+    This one leaves
+
+      `bump`
+
+    with no type written. Say what kind of thing it is,
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+
+      § <heading>
+          GIVEN bump IS A <type>
+
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+
+    The manual explains the move: doc/reference/types/ASSUME.md.
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: untyped-assume-refused.l4
+  Hidden: no
+  Range: 13:1-13:10
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/export-assume-untyped-input
+  Message:
+    The @export rule `cost of` reads `rate`, which is assumed with no type written in an imported file:
+
+      rate (at untyped-assume-lib.l4:4:8-12)
+
+    A request cannot supply a name that an imported file assumes, even one with a type.
+    Give it a definition there, or make it an input, with its type, of `cost of` and of each rule that reads it:
+
+      GIVEN rate IS A <type>
+
+File: untyped-assume-refused.l4
+  Hidden: no
+  Range: 18:1-18:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/export-assume-untyped-input
+  Message:
+    The @export rule `cost through an imported rule` reads `rate`, which is assumed with no type written in an imported file:
+
+      rate (at untyped-assume-lib.l4:4:8-12)
+
+    A request cannot supply a name that an imported file assumes, even one with a type.
+    Give it a definition there, or make it an input, with its type, of `cost through an imported rule` and of each rule that reads it:
+
+      GIVEN rate IS A <type>
+
+File: untyped-assume-refused.l4
+  Hidden: no
+  Range: 23:1-23:31
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/export-assume-untyped-input
+  Message:
+    The @export rule `cost through an assumed rule` reads `bump`, which is assumed with no type written in an imported file:
+
+      bump (at untyped-assume-lib.l4:7:8-12)
+
+    `bump` takes inputs of its own, so it is a rule, and a request carries values, not rules.
+    Give it a definition there (DECIDE or MEANS), or take what it is asked about as an
+    ordinary input of `cost through an assumed rule`.

@@ -179,6 +179,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , sectionBinderDecls = Map.empty
     , visibleInputDefaults = Map.empty
     , importedImplicitReaders = Set.empty
+    , importedUntypedAssumeReaders = Map.empty
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , onJoinLine = False
@@ -325,11 +326,15 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 -- so importing modules can use mixfix functions defined here
                 combinedMixfixRegistry = unionMixfixRegistry localMixfixRegistry env.mixfixRegistry
                 -- The checks on an @export that stay here (R-X4's assumed
-                -- rule, and a GIVEN that clashes with an ASSUME). What an
-                -- @export may take and give back is checked by
-                -- 'Export.checkExports', a pass of its own (#779).
+                -- rule, a GIVEN that clashes with an ASSUME, and an ASSUME
+                -- with no type written). What an @export may take and give
+                -- back is checked by 'Export.checkExports', a pass of its own
+                -- (#779).
                 exportErrs =
                   Export.validateExportInputs rprog
+                  ++
+                  Export.validateExportUntypedAssumes
+                    checkEnv.importedUntypedAssumeReaders rprog
                   ++
                   -- §11.19 / OF-7: the refusal comes BEFORE the closure. An
                   -- export that reaches an imported reader validates rows it
@@ -407,6 +412,8 @@ doCheckProgramWithDependencies checkState checkEnv program =
               { program = zonkDecodeTargets s'.substitution typeParams rprog
               , implicitReaders =
                   Discharge.implicitReaders checkEnv.importedImplicitReaders rprog
+              , untypedAssumeReaders =
+                  Export.untypedAssumeReaders checkEnv.importedUntypedAssumeReaders rprog
               , inputDefaults =
                   Map.union (moduleInputDefaults rprog) checkEnv.visibleInputDefaults
               , errors = others ++ cycleWarns
@@ -891,8 +898,8 @@ withExtraMixfix mixfixAdds =
     -- positional match: 'mixfixRegistry' is a duplicated field name, so a
     -- record update here would be ambiguous under DuplicateRecordFields
     updateMixfix :: MixfixRegistry -> CheckEnv -> CheckEnv
-    updateMixfix adds (MkCheckEnv a b c d e f g reg cf sb sd idf ir ne eo jl dt ig os h i lb apos uo) =
-      MkCheckEnv a b c d e f g (unionMixfixRegistry adds reg) cf sb sd idf ir ne eo jl dt ig os h i lb apos uo
+    updateMixfix adds (MkCheckEnv a b c d e f g reg cf sb sd idf ir iu ne eo jl dt ig os h i lb apos uo) =
+      MkCheckEnv a b c d e f g (unionMixfixRegistry adds reg) cf sb sd idf ir iu ne eo jl dt ig os h i lb apos uo
 
 -- | Make the input defaults of a @WHERE@ or @LET@'s own rules visible to the
 -- expression the bindings scope over, which is checked after the bindings'
@@ -9869,6 +9876,46 @@ prettyCheckError (ExportAssumeArityInput fnName paramName arity) =
   inputCount
     | arity == 1 = "1 input"
     | otherwise  = Text.pack (show arity) <> " inputs"
+prettyCheckError (ExportAssumeUntyped fnName assumed site) =
+  case site of
+    AssumedInThisFile ->
+      [ opening <> "."
+      , "A request has to supply it, and nothing says what kind of value to send."
+      , "Write its type. ASSUME is being retired, so say it with a GIVEN indented under"
+      , "the heading of the section whose rules read it (add a § heading if the file has none):"
+      , ""
+      , "  § <heading>"
+      , "      GIVEN " <> prettyLayout assumed <> " IS A <type>"
+      , ""
+      , "Until you move it, the type can go on the ASSUME itself:"
+      , ""
+      , "  ASSUME " <> prettyLayout assumed <> " IS A <type>"
+      ]
+    AssumedInImportedFile ->
+      [ opening <> " in an imported file:"
+      , ""
+      , "  " <> prettyNameWithRange assumed
+      , ""
+      , "A request cannot supply a name that an imported file assumes, even one with a type."
+      , "Give it a definition there, or make it an input, with its type, of "
+          <> quotedName (getActual fnName) <> " and of each rule that reads it:"
+      , ""
+      , "  GIVEN " <> prettyLayout assumed <> " IS A <type>"
+      ]
+    AssumedRuleInImportedFile ->
+      [ opening <> " in an imported file:"
+      , ""
+      , "  " <> prettyNameWithRange assumed
+      , ""
+      , quotedName assumed <> " takes inputs of its own, so it is a rule, and a request carries values, not rules."
+      , "Give it a definition there (DECIDE or MEANS), or take what it is asked about as an"
+      , "ordinary input of " <> quotedName (getActual fnName) <> "."
+      ]
+ where
+  opening =
+    "The @export rule " <> quotedName (getActual fnName)
+      <> " reads " <> quotedName assumed
+      <> ", which is assumed with no type written"
 prettyCheckError (ExportAssumeNameClash fnName paramName) =
   [ "The @export function " <> quotedName (getActual fnName)
       <> " has a GIVEN input " <> quotedName (getActual paramName)
@@ -10469,9 +10516,15 @@ prettyCheckWarning = \ case
         ShadowedDefinition  -> "definition"
   DeprecatedAssume info ->
     [ "ASSUME is an older way of introducing a name, and it is being retired."
-    , "Nothing is broken: the file still checks, runs and exports as before."
+    , reassurance
     ] <> body
     where
+      -- An @export that reads a top-level ASSUME with no type is refused
+      -- (smucclaw/l4-ide#1155), so for that one "exports as before" is not so.
+      reassurance = case (info.role, info.place) of
+        (AssumeUntypedRole, AtTopLevel) ->
+          "Retiring it breaks nothing, but an @export cannot read this one while it has no type."
+        _ -> "Nothing is broken: the file still checks, runs and exports as before."
       n = info.name
       shown = "  " <> quotedName n
       line = fromMaybe ("GIVEN " <> prettyLayout n <> " IS A <type>") info.replacement

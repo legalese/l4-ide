@@ -1,0 +1,128 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: export-assume-untyped-input.l4
+  Hidden: no
+  Range: 9:8-9:12
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-assume
+  Message:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Retiring it breaks nothing, but an @export cannot read this one while it has no type.
+    This one leaves
+
+      `rate`
+
+    with no type written. Say what kind of thing it is,
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+
+      § <heading>
+          GIVEN rate IS A <type>
+
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+
+    The manual explains the move: doc/reference/types/ASSUME.md.
+
+File: export-assume-untyped-input.l4
+  Hidden: no
+  Range: 11:8-11:17
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-assume
+  Message:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Retiring it breaks nothing, but an @export cannot read this one while it has no type.
+    This one leaves
+
+      `surcharge`
+
+    with no type written. Say what kind of thing it is,
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+
+      § <heading>
+          GIVEN surcharge IS A <type>
+
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+
+    The manual explains the move: doc/reference/types/ASSUME.md.
+
+File: export-assume-untyped-input.l4
+  Hidden: no
+  Range: 18:1-18:10
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/export-assume-untyped-input
+  Message:
+    The @export rule `cost of` reads `rate`, which is assumed with no type written.
+    A request has to supply it, and nothing says what kind of value to send.
+    Write its type. ASSUME is being retired, so say it with a GIVEN indented under
+    the heading of the section whose rules read it (add a § heading if the file has none):
+
+      § <heading>
+          GIVEN rate IS A <type>
+
+    Until you move it, the type can go on the ASSUME itself:
+
+      ASSUME rate IS A <type>
+
+File: export-assume-untyped-input.l4
+  Hidden: no
+  Range: 23:1-23:28
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/export-assume-untyped-input
+  Message:
+    The @export rule `cost through another rule` reads `rate`, which is assumed with no type written.
+    A request has to supply it, and nothing says what kind of value to send.
+    Write its type. ASSUME is being retired, so say it with a GIVEN indented under
+    the heading of the section whose rules read it (add a § heading if the file has none):
+
+      § <heading>
+          GIVEN rate IS A <type>
+
+    Until you move it, the type can go on the ASSUME itself:
+
+      ASSUME rate IS A <type>
+
+File: export-assume-untyped-input.l4
+  Hidden: no
+  Range: 28:1-28:26
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/export-assume-untyped-input
+  Message:
+    The @export rule `cost with the surcharge` reads `rate`, which is assumed with no type written.
+    A request has to supply it, and nothing says what kind of value to send.
+    Write its type. ASSUME is being retired, so say it with a GIVEN indented under
+    the heading of the section whose rules read it (add a § heading if the file has none):
+
+      § <heading>
+          GIVEN rate IS A <type>
+
+    Until you move it, the type can go on the ASSUME itself:
+
+      ASSUME rate IS A <type>
+
+File: export-assume-untyped-input.l4
+  Hidden: no
+  Range: 28:1-28:26
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/export-assume-untyped-input
+  Message:
+    The @export rule `cost with the surcharge` reads `surcharge`, which is assumed with no type written.
+    A request has to supply it, and nothing says what kind of value to send.
+    Write its type. ASSUME is being retired, so say it with a GIVEN indented under
+    the heading of the section whose rules read it (add a § heading if the file has none):
+
+      § <heading>
+          GIVEN surcharge IS A <type>
+
+    Until you move it, the type can go on the ASSUME itself:
+
+      ASSUME surcharge IS A <type>

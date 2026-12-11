@@ -68,7 +68,7 @@ import L4.Syntax
 import L4.Parser (execProgramParserWithHintPass)
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.TypeCheck (doCheckProgramWithDependencies, initialCheckState, initialCheckEnv, applyFinalSubstitution)
-import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext, Substitution, Environment, EntityInfo, MixfixRegistry, InfoMap, ScopeMap, NlgMap, DescMap, SectionPaths)
+import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext, Substitution, Environment, EntityInfo, MixfixRegistry, InfoMap, ScopeMap, NlgMap, DescMap, SectionPaths, UntypedAssumeReaders)
 import qualified L4.TypeCheck as TypeCheck
 import qualified Data.List as List
 import qualified L4.Utils.IntervalMap as IV
@@ -293,6 +293,9 @@ data TypeCheckWithDepsResult = TypeCheckWithDepsResult
   , tcdImplicitReaders :: Set Unique
     -- ^ Definitions with a non-empty read-set, this module's and its imports'.
     -- See 'L4.TypeCheck.Types.CheckResult.implicitReaders'.
+  , tcdUntypedAssumeReaders :: UntypedAssumeReaders
+    -- ^ The names that read an @ASSUME@ with no type, this module's and its
+    -- imports'. See 'L4.TypeCheck.Types.CheckResult.untypedAssumeReaders'.
   , tcdInputDefaults :: TypeCheck.InputDefaults
     -- ^ The @TYPICALLY@ defaults of this module's rules and records, and its
     -- imports'. See 'L4.TypeCheck.Types.CheckResult.inputDefaults'.
@@ -436,6 +439,7 @@ typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri sour
             , tcdUri = uri
             , tcdSectionPaths = result.sectionPaths
             , tcdImplicitReaders = result.implicitReaders
+            , tcdUntypedAssumeReaders = result.untypedAssumeReaders
             , tcdInputDefaults = result.inputDefaults
             , tcdAnnotationWarnings = annotationWarnings
             }
@@ -507,7 +511,7 @@ combineResolvedImports uri imports =
              , TypeCheck.bindLogLen = 0
              , TypeCheck.overloadedCallees = Map.empty
              }
-         , TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry r.implicitReaders r.inputDefaults
+         , TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry r.implicitReaders r.inputDefaults r.untypedAssumeReaders
          )
 
 -- | Update a module's import declarations with resolved URIs.
