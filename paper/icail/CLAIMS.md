@@ -21,7 +21,7 @@ Rows of 9 December 2026 also use these: `CHECKED` (a claim re-read against its p
 
 - `paper/icail/listings/check.sh [path-to-l4]` runs every listing and probe through `l4 run`, compares exit code, assertion count, error count and the `Result:` blocks with `listings/expected/*.txt`, and checks that every `\lstinputlisting[lastline=N]` in the paper stops two lines above the file's `SCAFFOLD` marker.
 - Result on 2026-12-08: 19 files, all `ok`, exit 0. After the move of Appendix A.5 to A.9 on 2026-12-09 the hub has 18 files (`proof-action.l4` went with the move), all `ok`, exit 0; the facet's own `check.sh` is described under "Rulings of 2026-12-09".
-- Result on 2026-12-11, with the build of "Record update": 21 files, all `ok`, exit 0. The three new ones are the `record-update*.l4` files; the other 18 give the same results as before.
+- Result on 2026-12-11, with the build of "Record update": 22 files, all `ok`, exit 0. The four new ones are the `record-update*.l4` files; the other 18 give the same results as before.
 - The listings in the paper are printed with `\lstinputlisting` from those files, so the printed text is the checked text.
 - The appendix prints line ranges of `jl4-proleg/examples/lease.pl` and `jl4-proleg/examples/minor-duress.pl` directly; if those files change, the ranges must be re-read. The ranges of `jl4-proleg/src/L4/Proleg/Burden.hs` and `jl4-proleg/l4/burden.l4` are printed by the facet `paper/burden-of-proof/burden-of-proof.tex` since 2026-12-09.
 
@@ -53,6 +53,7 @@ Each line is: file, what it is, command, result.
 - `listings/record-update.l4`: Section 4, "Copies"; imports `risk.l4`; `l4 run`; `LowRisk` for the record, `MediumRisk` for the copy, 7 of 7 assertions satisfied.
 - `listings/record-update-types.l4`: probe, not printed; `l4 run`; 6 of 6 assertions satisfied.
 - `listings/record-update-refused.l4`: probe, not printed; `l4 run`; exit 1 with 8 errors from seven refused uses.
+- `listings/record-update-refused-parse.l4`: probe, not printed; `l4 run`; exit 1 with the one parse error.
 
 ## Claims in the June text that were wrong or overtaken, and what replaced them
 
@@ -296,7 +297,7 @@ Each program quoted below is complete; save it as a file and run the command nam
 - What `record-update-refused.l4` is refused for. `check.sh` counts its errors and does not read them, so the codes are recorded here: `l4 run listings/record-update-refused.l4 | grep 'Code:'` gives, in order, `check/update-base-not-record` twice, `check/supplied-computed-field`, `check/unknown-identifier`, `check/update-needs-brackets` three times and `check/missing-named-arguments`. Outcome: verified.
 - `BUT WITH` is refused on an enumeration and on a type with several alternatives. Check: `listings/record-update-refused.l4`, cases 1 and 2 (`check/update-base-not-record`). It is accepted on a record, on a type with a single alternative that has fields, and on a record with a type parameter (`listings/record-update-types.l4`). Outcome: verified.
 - A computed field cannot be given a value, and the copy computes it afresh. Check: `record-update-refused.l4`, case 3 (`check/supplied-computed-field`); `record-update-types.l4` (`age` goes from 11 to 25 and `adult` from `FALSE` to `TRUE` when only `as at year` is changed). Outcome: verified.
-- The checker asks for brackets where a comma could belong to either of two records, and where a `BUT WITH` after `OF` could change the input or the result. Check: `record-update-refused.l4`, cases 4, 5 and 6 (`check/update-needs-brackets`). The sentence is scoped to commas "in or around a `BUT WITH`" because a record written with `WITH` inside another record written with `WITH` is not asked for brackets; that last point is from `specs/todo/RECORD-UPDATE-SPEC.md` §9.1 and was not run. Outcome: verified for the three cases.
+- The checker refuses a line where a comma in or around a `BUT WITH` could belong to either of two records, or where a `BUT WITH` after `OF` could change the input or the result, and in most such cases asks for brackets. Check: `record-update-refused.l4`, cases 4, 5 and 6, are refused with `check/update-needs-brackets`; `record-update-refused-parse.l4` (`Team OF alice BUT WITH age IS 41, "B"`) is refused with `parse/unexpected-string`, whose message does not mention brackets. The first wording, "the checker asks for brackets", was wrong for that case; a fact check of 11 December found it. The sentence is scoped to commas "in or around a `BUT WITH`" because a record written with `WITH` inside another record written with `WITH` is not asked for brackets; that last point is from `specs/todo/RECORD-UPDATE-SPEC.md` §9.1 and was not run. Outcome: verified for these cases.
 - A base record fills in nothing that a caller leaves out. Check: `record-update-refused.l4`, case 7 (`check/missing-named-arguments`); and `l4 batch` on the program below with rows `{"note": "x"}` and `{"note": "x", "d": {"age": 70}}` gives `Missing required field 'd' in JSON object` and `Missing required field 'd.accidentCount' in JSON object`. Outcome: verified.
 
   ```l4
@@ -350,7 +351,7 @@ Each program quoted below is complete; save it as a file and run the command nam
   #EVALTRACE `an older driver`'s name
   ```
 
-- `l4 export` treats a copy as the same record written out in full; on the test rules four formats wrote identical files and four refused both forms. Check: each of the eight formats was run on a module with a copy and on the same module with the record written out. `dmn`, `dmn-md` and `catala` wrote byte-identical files for the first program below, and `bpmn` for the second. `openfisca`, `blawx` and `docassemble` refused both forms of the third, and `yscript` both forms of the fourth, each with messages that differ only in column numbers and that name what the format cannot read in a record built inside a rule. Outcome: verified on these modules, which is not a proof for every module.
+- `l4 export` treats a copy as the same record written out in full: on the test rules each of the eight formats either wrote identical files for the two or refused both. Check: each format was run on a module with a copy and on the same module with the record written out. `dmn`, `dmn-md` and `catala` wrote byte-identical files for the first program below, and `bpmn` for the second. `openfisca`, `blawx` and `docassemble` refused both forms of the third, and `yscript` both forms of the fourth, each with messages that differ only in column numbers and that name what the format cannot read in a record built inside a rule. Which formats write a file depends on the module: a fact check of 11 December ran the fifth program, where only `dmn` and `dmn-md` wrote files (the same for both forms, up to the file name) and the other six refused both, `catala` because the base record has no `GIVETH`. That is why the paper gives no count for each side. Outcome: verified on these modules, which is not a proof for every module.
 
   ```l4
   DECLARE Driver HAS
@@ -416,6 +417,23 @@ Each program quoted below is complete; save it as a file and run the command nam
   -- written out: (Driver WITH hasTickets IS TRUE, insured IS `the usual driver`'s insured)'s insured
   ```
 
+  ```l4
+  DECLARE Driver HAS
+      age            IS A NUMBER
+      accidentCount  IS A NUMBER
+      hasTickets     IS A BOOLEAN
+
+  `the usual driver` MEANS Driver WITH age IS 40, accidentCount IS 0, hasTickets IS FALSE
+
+  @export Whether the usual driver with a ticket and given age is risky.
+  GIVEN `the age` IS A NUMBER
+  GIVETH A BOOLEAN
+  `risky at` MEANS
+      (`the usual driver` BUT WITH age IS `the age`)'s age GREATER THAN 60
+  -- written out: (Driver WITH age IS `the age`, accidentCount IS `the usual driver`'s accidentCount, hasTickets IS `the usual driver`'s hasTickets)'s age GREATER THAN 60
+  ```
+
+- Only `TYPICALLY` defaults are reported. Four older sentences said that an evaluation, a response of the decision service or the language reports "defaults", which a reader would now take to cover a value kept from a base record; each says `TYPICALLY` default: in "Exceptions and defaults" ("Every evaluation that relied on ..."), in the account of the decision service ("the list of ... it rested on"), in the limits of the questionnaire ("a response carries the ...") and in the conclusion ("a reported ..."). Check: `grep -n -i 'default\|relied\|rested on\|reliance' l4-icail.tex`, each hit read. Outcome: done.
 - `TYPICALLY` is still implemented and is to be removed, by a decision of 10 December 2026. Check: `listings/nonanswers.l4` runs on this build; the decision is recorded in the header of `specs/todo/TYPICALLY-DEFAULTS-SPEC.md` at commit `798b2acb7d`, on the branch `docs/typically-ruled-out` (legalese/l4-ide#994, open on 11 December), and is not yet in the file on `unstable`. Outcome: verified as recorded there.
 - The paper presents record update as a way for an author to state default values, beside `TYPICALLY` and not in place of it, and the table of logics lists the removal under "Designed, not built". Outcome: assumed, not ruled.
 - The Japanese source and its PDF are not changed, so they do not describe record update. The translation is on hold (the author's decision of 8 December, as relayed by GM), and `paper/README.md` calls the JA file stale by design. The committed `l4-icail-ja.pdf` is an empty file, and was before this change (`git cat-file -s b93b36dc0b:paper/icail/l4-icail-ja.pdf` gives 0). Check: `git diff origin/unstable -- paper/icail/l4-icail-ja.tex paper/icail/l4-icail-ja.pdf` is empty. Outcome: done.

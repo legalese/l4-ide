@@ -401,8 +401,8 @@ A record is built with \code{WITH}, and \code{BUT WITH} makes a copy of one with
 
 The checker refuses \code{BUT WITH} on an enumeration or on a type with several alternatives, which have no one set of fields to copy.
 A field that the record computes from its other fields cannot be given a value; the copy computes it afresh.
-Where a comma in or around a \code{BUT WITH} could belong to either of two records, or a \code{BUT WITH} after \code{OF} could change the last input or the result, the checker asks for brackets.
-\code{l4 export} treats a copy as the same record written out in full: on our test rules, four of its formats wrote identical files for the two and the other four refused both.
+Where a comma in or around a \code{BUT WITH} could belong to either of two records, or a \code{BUT WITH} after \code{OF} could change the last input or the result, the checker refuses the line, and in most such cases asks for brackets.
+\code{l4 export} treats a copy as the same record written out in full: on our test rules, each of its eight formats either wrote identical files for the two or refused both.
 
 \paragraph{Types.}
 Checking is bidirectional, with unification for the types that are not written.
@@ -689,7 +689,7 @@ A trace shows it only for a copy made during the traced evaluation, such as one 
 \code{TYPICALLY} does fill in what a caller leaves out: it attaches a default value to an input (Figure~\ref{fig:nonanswers}).
 It is implemented on the development branch and is to be removed, by a decision of 10~December 2026 that has not yet been carried out.
 The default is a literal of the input's type; it is used when a call that names its inputs leaves that one out, and a supplied value always replaces it.
-Every evaluation that relied on a default says so, naming the input and the place the default was declared, and the decision service returns the same list beside the result.
+Every evaluation that relied on a \code{TYPICALLY} default says so, naming the input and the place the default was declared, and the decision service returns the same list beside the result.
 This is a presumption in a narrow and useful sense---what is taken to be so when nobody says otherwise, with the reliance on it reported.
 Neither it nor a copy is default logic \cite{reiter1980}: there are no default \emph{rules}, only default \emph{facts}.
 
@@ -1196,7 +1196,7 @@ Around it:
 \begin{itemize}
 \item a command-line tool, \code{l4}, with the checking commands of Section~\ref{sec:verify}, evaluation of a rule over a batch of input rows, and the exporters below;
 \item a Language Server Protocol implementation for in-editor checking, inline evaluation and navigation, and a REPL;
-\item a \emph{decision service} that publishes each \code{@export} function as a REST endpoint with an OpenAPI description and as a Model Context Protocol tool \cite{mcp}, so that an LLM agent calls the rule and does not re-derive it from text. A response carries the result and the list of defaults it rested on, and on request the evaluation trace as a tree; a refusal is returned as a refusal. A rule that returns a contract cannot be published this way. A contract is run instead as an \emph{instance}: the service keeps the instance's record, accepts events for it, and answers with its position, that is, what is owed now and by whom;
+\item a \emph{decision service} that publishes each \code{@export} function as a REST endpoint with an OpenAPI description and as a Model Context Protocol tool \cite{mcp}, so that an LLM agent calls the rule and does not re-derive it from text. A response carries the result and the list of \code{TYPICALLY} defaults it rested on, and on request the evaluation trace as a tree; a refusal is returned as a refusal. A rule that returns a contract cannot be published this way. A contract is run instead as an \emph{instance}: the service keeps the instance's record, accepts events for it, and answers with its position, that is, what is owed now and by whom;
 \item a build of the interpreter for WebAssembly, for running the language in a browser, and separately a compiler, through MLIR, of decision functions to a standalone WebAssembly module. The compiled backend does not cover contracts or rules that may refuse;
 \item the \emph{ladder diagram}, a drawing of a boolean rule as a circuit of its conditions in the statute's order, derived from the same structure as the query planner and \code{l4 verify};
 \item renderers: \code{l4 render} writes a rule set as a numbered document in text, HTML or Akoma Ntoso \cite{akn2018}, and \code{l4 nlg} produces prose from templates that the encoder attaches to names with an annotation. The templates may be given per language, and the repository has English and Hebrew.
@@ -1365,7 +1365,7 @@ A rule marked \code{@export} becomes an endpoint and an agent tool (Section~\ref
 For a person, the form can be generated from the rule's own input schema: the repository contains a citizen-facing questionnaire over the rent-arrears grounds for possession in the Housing Act 1988 that hard-codes no legal content, drawing its questions from the exported function and its answer from the service.
 For an agent, the division of labour is that of Section~\ref{sec:motivation}: the model converses, and calls the rule for the answer.
 Building such a tool is, in L4, a side effect of having written the rules down.
-The limits are that no study with users of such a questionnaire has been run, that we report no load tests, and that a response carries the defaults relied on and, on request, the trace, but not citations to the source provisions; those live in the encoding's annotations and reach the editor and the rendered document, not yet the service's answer.
+The limits are that no study with users of such a questionnaire has been run, that we report no load tests, and that a response carries the \code{TYPICALLY} defaults relied on and, on request, the trace, but not citations to the source provisions; those live in the encoding's annotations and reach the editor and the rendered document, not yet the service's answer.
 
 \paragraph{Reading a draft by encoding it.}
 The oldest use of formalisation is as a way of reading: a text that must be made executable cannot be skimmed.
@@ -1482,7 +1482,7 @@ The limits stated along the way are collected here, because a reader deciding wh
 We have presented L4, a functional programming language for computational
 law that separates constitutive rules, treated as typed functions,
 from regulative rules, treated as timed processes whose transition system descends from CSL.
-We have stated the smaller logics that have grown around those two layers, each added where the previous one gave a wrong answer silently: an explicit unknown and an explicit refusal where a two-valued rule would have said ``no'', a reported default where an input would otherwise be demanded or invented, a record where a contract needed memory.
+We have stated the smaller logics that have grown around those two layers, each added where the previous one gave a wrong answer silently: an explicit unknown and an explicit refusal where a two-valued rule would have said ``no'', a reported \code{TYPICALLY} default where an input would otherwise be demanded or invented, a record where a contract needed memory.
 We have described what can be checked about an L4 text and by what, and where checking stops.
 And we have argued that the
 surface syntax can be engineered as a controlled natural language---low on
