@@ -404,6 +404,7 @@ It helps most with a large collection of files that all build on the same defini
 Each file passes or fails, and gets the same results and error messages, as it would if it were the only one:
 
 - The files are done in the order you give them, and each is printed as soon as it is done, under a line `==` with its name.
+- Error messages go to the error stream, and the `==` lines do not. If you save the two separately and need to know which file a message came from, use `--json`.
 - The last line, on the error stream, says how many files failed and names them.
 - The command exits with status `0` only if every file passed.
 - A file that does not exist fails, and the others are still done.
@@ -414,7 +415,7 @@ What is different when files are done together:
 - Only files in the same folder share the work, because where an `IMPORT` is looked for depends on the folder the file is in.
   A library that files in two folders import is checked twice, once for each folder.
 - A warning about looking for an imported module, such as a second copy of a library that was passed over, is printed under the first file that meets it and not again. Errors are printed under every file they affect.
-- `--eval-timeout` and `--max-eval-memory-mb` stop the whole command, as they stop the run of one file. Files done before the stop keep their results; the file where it happened and every file after it fail, and say why.
+- When `--eval-timeout` or `--max-eval-memory-mb` stops an evaluation, nothing more is evaluated, in that file or any after it. Files done before then keep their results. The command still checks the rest of the list, but the file where it happened and every file after it fail, and say why.
 
 ---
 
