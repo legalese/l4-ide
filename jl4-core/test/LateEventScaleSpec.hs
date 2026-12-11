@@ -478,6 +478,35 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     out `shouldSatisfy` Text.isInfixOf "\"success\":true"
     Text.count "MUST act" out `shouldBe` 1
 
+  -- The same, when the field is worked out: the record @p@ is read, so its
+  -- field is the number 5, and @q@, written the same way and not read, is
+  -- keyed as the sum it is made of. The sum has the key of the number it comes
+  -- to, so the two are one entry. Keyed as a sum, the second would be told
+  -- apart from the first and two obligations left.
+  it "shares an entry between a record already read and one built from arithmetic that is not" $ do
+    out <- evalBounded $ Text.unlines
+      [ "DECLARE Person IS ONE OF Alice, Bob"
+      , "DECLARE Action IS ONE OF act"
+      , "DECLARE St HAS idx IS A NUMBER, tag IS A STRING"
+      , ""
+      , "DECIDE p IS St WITH idx IS 2 + 3, tag IS \"a\""
+      , "DECIDE q IS St WITH idx IS 2 + 3, tag IS \"a\""
+      , ""
+      , "GIVEN s IS A St"
+      , "GIVETH A DEONTIC Person Action"
+      , "`y` s MEANS PARTY Bob MUST act WITHIN s's idx + 10"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "`x` MEANS PARTY Alice MUST act WITHIN 1 LEST (`y` p RAND `y` q)"
+      , ""
+      , "#EVAL p's idx"
+      , ""
+      , "#TRACE `x` AT 0 WITH"
+      , "  WAITUNTIL 1.5"
+      ]
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    Text.count "MUST act" out `shouldBe` 1
+
   -- The arithmetic of a key is the evaluator's own ('arithmetic', which
   -- 'runBinOp' computes with), so two arguments that come to the same number
   -- share an entry however they are written, and two that do not never do.
@@ -492,6 +521,21 @@ spec = describe "a #TRACE whose event is many windows late" $ do
       -- is another is kept apart from the one the key works out.
       it ("(control) is not the number the evaluator computes for " <> label <> ", when it is another") $ do
         out <- evalBounded (sharedOrNot expression (result <> " + 0.0001"))
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST act" out `shouldBe` 2
+
+    -- A sum inside a record that nothing reads is the number it comes to,
+    -- worked out as the evaluator works it out, so a record that holds the
+    -- sum and one that holds the number are one entry. The control after each
+    -- is the same pair with a number that is not the sum's: two entries, which
+    -- the key gives whether or not it works a sum out.
+    for_ arithmeticCases \ (label, expression, result) -> do
+      it ("shares a record built with " <> label <> " with one built with the number it comes to") $ do
+        out <- evalBounded (sharedInRecord expression result)
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST act" out `shouldBe` 1
+      it ("(control) keeps a record built with " <> label <> " apart from one built with another number") $ do
+        out <- evalBounded (sharedInRecord expression (result <> " + 0.0001"))
         out `shouldSatisfy` Text.isInfixOf "\"success\":true"
         Text.count "MUST act" out `shouldBe` 2
 
@@ -722,6 +766,26 @@ sharedOrNot expression result = Text.unlines
   , ""
   , "GIVETH A DEONTIC Person Action"
   , "`x` MEANS PARTY Alice MUST act WITHIN 1 LEST (`y` (" <> expression <> ") RAND `y` (" <> result <> "))"
+  , ""
+  , "#TRACE `x` AT 0 WITH"
+  , "  WAITUNTIL 1.5"
+  ]
+
+-- | A contract that applies @y@, which reads the field of its argument, to two
+-- records under a RAND, neither of which anything reads: one with the sum in
+-- its field and one with the number it should come to. As 'sharedOrNot'.
+sharedInRecord :: Text -> Text -> Text
+sharedInRecord expression result = Text.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , "DECLARE St HAS idx IS A NUMBER, tag IS A STRING"
+  , ""
+  , "GIVEN s IS A St"
+  , "GIVETH A DEONTIC Person Action"
+  , "`y` s MEANS PARTY Bob MUST act WITHIN s's idx + 10"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`x` MEANS PARTY Alice MUST act WITHIN 1 LEST (`y` (St WITH idx IS " <> expression <> ", tag IS \"a\") RAND `y` (St WITH idx IS " <> result <> ", tag IS \"a\"))"
   , ""
   , "#TRACE `x` AT 0 WITH"
   , "  WAITUNTIL 1.5"

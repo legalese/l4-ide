@@ -536,13 +536,22 @@ hashEventsKey = \ case
 -- name not yet evaluated by what the name refers to, a few steps deep; a sum,
 -- difference, product, quotient or remainder not yet evaluated, by the number
 -- it comes to when every operand is a literal or a name that already has a
--- number as its key ('numberOf'); any other expression not yet evaluated by
--- its shape ('KShape', NOTE [Keying an expression by its shape]); a record, a
--- constructor, a list or a date already evaluated by what it is made of (the
--- same shape that the expression which builds it has, so that it does not matter
--- whether a rule has read it yet); and anything else by a reference: its own,
--- or that of another reference already seen holding the very same value
--- object.
+-- number as its key ('numberOf'), which is how one inside a call or a record
+-- is read as well; any other expression not yet evaluated by its shape
+-- ('KShape', NOTE [Keying an expression by its shape]); a record, a
+-- constructor, a list or a date already evaluated by what it is made of; and
+-- anything else by a reference: its own, or that of another reference already
+-- seen holding the very same value object.
+--
+-- A value has one key whether or not it has been evaluated, so that it does not
+-- matter whether a rule has read it yet, when what builds it is a literal,
+-- arithmetic on numbers that have keys, a constructor applied to such, or a
+-- list of such. Anything else has two: a date, which evaluated is a "date"
+-- shape and written as a call of the library's @Date@ is a call; a number a
+-- function returns, which evaluated is that number and unevaluated is the
+-- call; a value that @JSONDECODE@ returns. Two rules applied to the same such
+-- value, one that has read it and one that has not, are then two entries
+-- where one would do (a date: 2 obligations where 1 would do).
 --
 -- The key of an expression is why a rule that passes @n + 1@, a record built
 -- from the previous one, a call or an @IF@ to the next rule is applied once
@@ -740,7 +749,6 @@ referenceKey memoR rf0 = do
                     _ -> Nothing
                 _ -> Nothing
           | otherwise = pure Nothing
-        smallEnough r = abs (numerator r) < numberLimit && denominator r < numberLimit
     -- The shape of an expression not yet evaluated, as NOTE [Keying an
     -- expression by its shape] says, or 'Nothing' for a form it does not cover.
     shapeOf :: IORef Int -> Int -> Environment -> Expr Resolved -> IO (Maybe ValueKey)
@@ -787,11 +795,13 @@ referenceKey memoR rf0 = do
         call budget depth locals ann f args = do
           (fk, readsType) <- called budget locals f
           ks <- traverse (expr budget (depth - 1) locals) args
-          case annotatedType ann of
-            Just ty | readsType -> do
-              tk <- typeShape budget ty
-              node budget "typed call" [] (tk : fk : ks)
-            _ -> node budget "call" [] (fk : ks)
+          callNode budget ann readsType fk ks
+        callNode :: IORef Int -> Anno -> Bool -> ValueKey -> [ValueKey] -> ExceptT () IO ValueKey
+        callNode budget ann readsType fk ks = case annotatedType ann of
+          Just ty | readsType -> do
+            tk <- typeShape budget ty
+            node budget "typed call" [] (tk : fk : ks)
+          _ -> node budget "call" [] (fk : ks)
         typeShape :: IORef Int -> Type' Resolved -> ExceptT () IO ValueKey
         typeShape budget = \ case
           Type _ -> node budget "type" [] []
@@ -811,16 +821,22 @@ referenceKey memoR rf0 = do
               Lit _ (NumericLit _ n) -> pure (KNumber n)
               Lit _ (StringLit _ t) -> pure (KString t)
               App _ f [] -> name budget locals f
+              -- the checker may have turned an operator into a call of the
+              -- function that stands for it
+              App ann f [a, b] | Just op <- lookup (getUnique f) arithmeticOps ->
+                folded op (\ ka kb -> do
+                  (fk, readsType) <- called budget locals f
+                  callNode budget ann readsType fk [ka, kb]) a b
               App ann f args -> call budget depth locals ann f args
               And _ a b -> binary "and" a b
               Or _ a b -> binary "or" a b
               Implies _ a b -> binary "implies" a b
               Equals _ a b -> binary "equals" a b
-              Plus _ a b -> binary "plus" a b
-              Minus _ a b -> binary "minus" a b
-              Times _ a b -> binary "times" a b
-              DividedBy _ a b -> binary "dividedby" a b
-              Modulo _ a b -> binary "modulo" a b
+              Plus _ a b -> folded BinOpPlus (binaryNode "plus") a b
+              Minus _ a b -> folded BinOpMinus (binaryNode "minus") a b
+              Times _ a b -> folded BinOpTimes (binaryNode "times") a b
+              DividedBy _ a b -> folded BinOpDividedBy (binaryNode "dividedby") a b
+              Modulo _ a b -> folded BinOpModulo (binaryNode "modulo") a b
               Cons _ a b -> binary "cons" a b
               Leq _ a b -> binary "leq" a b
               Geq _ a b -> binary "geq" a b
@@ -892,7 +908,23 @@ referenceKey memoR rf0 = do
             binary tag a b = do
               ka <- sub a
               kb <- sub b
-              node budget tag [] [ka, kb]
+              binaryNode tag ka kb
+            binaryNode tag ka kb = node budget tag [] [ka, kb]
+            -- An operator on two numbers that its operands' keys are is the
+            -- number it comes to, as 'numberOf' works it out for an
+            -- expression the evaluation then gives that number, so that the
+            -- expression and its value are one key whichever of them is read.
+            -- Where the operands are not both such numbers, or the evaluation
+            -- raises an error, or a number is too large, it is a node.
+            folded op unfolded a b = do
+              ka <- sub a
+              kb <- sub b
+              case (ka, kb) of
+                (KNumber x, KNumber y)
+                  | smallEnough x && smallEnough y
+                  , Just r <- arithmetic op x y
+                  , smallEnough r -> pure (KNumber r)
+                _ -> unfolded ka kb
         -- a pattern, with the names it binds numbered in the order they are met
         patternShape :: IORef Int -> Int -> Locals -> Pattern Resolved -> ExceptT () IO (ValueKey, Locals)
         patternShape budget depth locals p
@@ -991,6 +1023,11 @@ maximumShapeNodes = 512
 -- ('referenceKey'). A value past them is keyed by its reference.
 maximumValueNodes :: Int
 maximumValueNodes = 256
+
+-- | A number a key works out is small enough when it is smaller than
+-- 'numberLimit' and so is its denominator.
+smallEnough :: Rational -> Bool
+smallEnough r = abs (numerator r) < numberLimit && denominator r < numberLimit
 
 -- | The size, in bits of the numerator and of the denominator, of the largest
 -- number that a key works out ('referenceKey'). A sum or product of larger
