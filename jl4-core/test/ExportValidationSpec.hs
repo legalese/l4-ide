@@ -14,22 +14,27 @@ import System.Timeout (timeout)
 
 import L4.API (l4Check)
 
-import L4.API.VirtualFS (checkWithImports, emptyVFS)
+import L4.API.VirtualFS (VFS, checkWithImports, emptyVFS, vfsFromList)
 import L4.Export (ExportError (..), ExportSite (..), ExportedFunction(..), ExportedParam(..), checkExports, exportErrorCode, getExportedFunctions, enrichReturnTypes, prettyExportError)
 import L4.Export.Shape (JsonField (..), JsonShape (..), Unsendable (..), jsonShape, moduleDeclares, shapeEnvFromDeclares, unsendableWhat)
-import L4.Import.Resolution (TypeCheckWithDepsResult(..))
+import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult(..))
 import L4.Parser.SrcSpan (SrcPos(..), SrcRange(..))
 import L4.Print (prettyTypeForDisplay)
 import L4.Syntax (getActual, nameToText)
 import L4.TypeCheck (prettyCheckErrorWithContext, severity)
-import L4.TypeCheck.Types (Severity(..))
+import L4.TypeCheck.Types (CheckResult (..), Severity(..))
 
--- | The problems 'checkExports' finds in a snippet (or 'Left' on fatal failure).
-exportProblems :: Text -> Either [Text] [ExportError]
-exportProblems source =
-  case checkWithImports emptyVFS source of
+-- | The problems 'checkExports' finds in a snippet, which may import modules of
+-- the VFS (or 'Left' on fatal failure).
+exportProblemsIn :: VFS -> Text -> Either [Text] [ExportError]
+exportProblemsIn vfs source =
+  case checkWithImports vfs source of
     Left errs -> Left errs
-    Right r -> Right (checkExports (shapeEnvFromDeclares (moduleDeclares r.tcdModule) r.tcdEntityInfo) r.tcdModule)
+    Right r -> Right (checkExports (shapeEnvFromDeclares (moduleDeclares r.tcdModule) r.tcdEntityInfo) [ri.riTypeChecked.program | ri <- r.tcdResolvedImports] r.tcdModule)
+
+-- | The problems 'checkExports' finds in a snippet that imports nothing.
+exportProblems :: Text -> Either [Text] [ExportError]
+exportProblems = exportProblemsIn emptyVFS
 
 -- | One problem as the line of the @\@export@ it is reported at, the exported
 -- rule, the input (Nothing: the result), and what is wrong. A missing type is
@@ -37,13 +42,28 @@ exportProblems source =
 type Problem = (Maybe Int, Text, Maybe Text, Text)
 
 problems :: Text -> Either [Text] [Problem]
-problems = fmap (map summarise) . exportProblems
+problems = problemsIn emptyVFS
+
+-- | As 'problems', for a snippet that imports the module @lib@.
+problemsWithLib :: Text -> Text -> Either [Text] [Problem]
+problemsWithLib lib = problemsIn (vfsFromList [("lib", lib)])
+
+problemsIn :: VFS -> Text -> Either [Text] [Problem]
+problemsIn vfs = fmap (map summarise) . exportProblemsIn vfs
  where
   summarise = \case
     ExportUnsendable range fn site why ->
       (line range, nameToText (getActual fn), siteName site, unsendableWhat why)
     ExportUntypedGiven range fn input ->
       (line range, nameToText (getActual fn), Just (nameToText (getActual input)), "no written type")
+    ExportAssumeReached range fn assume via ->
+      ( line range
+      , nameToText (getActual fn)
+      , Just (nameToText (getActual assume))
+      , case via of
+          [] -> "an import"
+          _ -> "through " <> Text.intercalate " > " [nameToText (getActual v) | v <- via]
+      )
   line = fmap (\rg -> rg.start.line)
   siteName = \case
     ExportInput n -> Just (nameToText (getActual n))
@@ -455,6 +475,228 @@ spec = do
               , "`is breached` MEANS TRUE"
               ]
         problems src `shouldBe` Right [(Just 4, "is breached", Just "d", "a DEONTIC, a contract rule")]
+
+    describe "an ASSUME reached through another rule" $ do
+      let assumeAndHelper =
+            [ "ASSUME rate IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`helper` n MEANS n TIMES rate"
+            , ""
+            ]
+          viaSrc exported = Text.unlines (assumeAndHelper ++ exported)
+
+      it "refuses an ASSUME that only a helper reads, and names the helper" $ do
+        let src = viaSrc
+              [ "@export Via"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`via` n MEANS `helper` n"
+              ]
+        problems src `shouldBe` Right [(Just 7, "via", Just "rate", "through helper")]
+
+      it "refuses an ASSUME that the body reads and a helper reads too" $ do
+        let src = viaSrc
+              [ "@export Both"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`both` n MEANS `helper` n PLUS rate"
+              ]
+        problems src `shouldBe` Right [(Just 7, "both", Just "rate", "through helper")]
+
+      it "names the whole path, outermost first" $ do
+        let src = Text.unlines
+              [ "ASSUME rate IS A NUMBER"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`inner` n MEANS n TIMES rate"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`middle` n MEANS `inner` n"
+              , ""
+              , "@export Top"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`top` n MEANS `middle` n"
+              ]
+        problems src `shouldBe` Right [(Just 11, "top", Just "rate", "through middle > inner")]
+
+      it "accepts an ASSUME that only the body reads, and a helper that reads none" $ do
+        let src = viaSrc
+              [ "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`plain` n MEANS n PLUS 1"
+              , ""
+              , "@export Direct"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`direct` n MEANS `plain` n PLUS rate"
+              ]
+        problems src `shouldBe` Right []
+
+      it "does not follow a rule twice, or loop on a rule that calls itself" $ do
+        let src = Text.unlines
+              [ "ASSUME rate IS A NUMBER"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`again` n MEANS IF n EQUALS 0 THEN rate ELSE `again` (n MINUS 1)"
+              , ""
+              , "@export Loop"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`loop` n MEANS `again` n PLUS `again` n"
+              ]
+        problems src `shouldBe` Right [(Just 7, "loop", Just "rate", "through again")]
+
+      it "refuses an ASSUME that an imported module declares and the body reads" $ do
+        let lib = Text.unlines
+              [ "ASSUME rate IS A NUMBER"
+              ]
+            src = Text.unlines
+              [ "IMPORT lib"
+              , ""
+              , "@export Imported"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`imported` n MEANS n PLUS rate"
+              ]
+        problemsWithLib lib src `shouldBe` Right [(Just 3, "imported", Just "rate", "an import")]
+
+      it "refuses an ASSUME that an imported helper reads" $ do
+        let lib = Text.unlines
+              [ "ASSUME rate IS A NUMBER"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`scaled` n MEANS n TIMES rate"
+              ]
+            src = Text.unlines
+              [ "IMPORT lib"
+              , ""
+              , "@export Scaled again"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`scaled again` n MEANS `scaled` n"
+              ]
+        problemsWithLib lib src `shouldBe` Right [(Just 3, "scaled again", Just "rate", "through scaled")]
+
+      -- A call with named arguments is a different node of the syntax tree
+      -- from a positional call, and a helper called that way reads the ASSUME
+      -- all the same.
+      it "refuses an ASSUME that a helper called with named arguments reads" $ do
+        let src = viaSrc
+              [ "@export Via named"
+              , "GIVEN m IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`via named` m MEANS `helper` WITH n IS m"
+              ]
+        problems src `shouldBe` Right [(Just 7, "via named", Just "rate", "through helper")]
+
+      -- Desugaring turns a computed field into a rule of the field's name, and
+      -- `p's age` is a projection, not a call.
+      it "refuses an ASSUME that a computed field reads, through the field's name" $ do
+        let src = Text.unlines
+              [ "ASSUME `as at year` IS A NUMBER"
+              , ""
+              , "DECLARE Person HAS"
+              , "  `birth year` IS A NUMBER"
+              , "  `age` IS A NUMBER"
+              , "    MEANS `as at year` - `birth year`"
+              , ""
+              , "@export Age of"
+              , "GIVEN p IS A Person"
+              , "GIVETH A NUMBER"
+              , "`age of` p MEANS p's `age`"
+              ]
+        problems src `shouldBe` Right [(Just 8, "age of", Just "as at year", "through age")]
+
+      -- The prelude's TBD is an ASSUME that nobody can supply, and on `main` a
+      -- rule that reads it deploys and answers wherever the TBD is not reached.
+      describe "the prelude's TBD" $ do
+        let draft body =
+              [ "IMPORT prelude"
+              , ""
+              ] ++ body ++
+              [ "@export Draft"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              ]
+
+        it "is not refused when the exported rule reads it" $ do
+          let src = Text.unlines $ draft []
+                ++ [ "`draft` n MEANS IF n > 0 THEN n ELSE TBD" ]
+          problems src `shouldBe` Right []
+
+        it "is not refused when a helper reads it" $ do
+          let src = Text.unlines $ draft
+                [ "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+                , ""
+                ]
+                ++ [ "`draft` n MEANS `pending` n" ]
+          problems src `shouldBe` Right []
+
+        it "is still refused when a rule of one's own is called TBD" $ do
+          let src = Text.unlines
+                [ "ASSUME TBD IS A NUMBER"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`pending` n MEANS n TIMES TBD"
+                , ""
+                , "@export Draft"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`draft` n MEANS `pending` n"
+                ]
+          problems src `shouldBe` Right [(Just 7, "draft", Just "TBD", "through pending")]
+
+      describe "the words of the refusal" $ do
+        it "say that the exported rule reads an ASSUME that an imported module declares" $ do
+          let lib = "ASSUME rate IS A NUMBER\n"
+              src = Text.unlines
+                [ "IMPORT lib"
+                , ""
+                , "@export Imported"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`imported` n MEANS n PLUS rate"
+                ]
+          fmap (map prettyExportError) (exportProblemsIn (vfsFromList [("lib", lib)]) src) `shouldBe` Right
+            [ [ "`imported` cannot be deployed, because it reads the ASSUME `rate`, which an imported module declares."
+              , "@export takes only the ASSUMEs that its own body reads. Pass `rate` in as a GIVEN."
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblemsIn (vfsFromList [("lib", lib)]) src)
+            `shouldBe` Right ["check/export-reaches-assume"]
+
+        it "name each rule of a path of two, outermost first, joined by \", then \"" $ do
+          let src = Text.unlines
+                [ "ASSUME rate IS A NUMBER"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`inner` n MEANS n TIMES rate"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`middle` n MEANS `inner` n"
+                , ""
+                , "@export Top"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`top` n MEANS `middle` n"
+                ]
+          fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
+            [ [ "`top` cannot be deployed, because it reaches the ASSUME `rate` through `middle`, then `inner`."
+              , "@export takes only the ASSUMEs that its own body reads. Pass `rate` in as a GIVEN."
+              ]
+            ]
 
     describe "which types have a shape" $ do
       it "accepts a record, an enumeration, a LIST OF, a MAYBE OF and a DATE" $ do

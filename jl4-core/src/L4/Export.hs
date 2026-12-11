@@ -323,6 +323,24 @@ collectReferencedUniques =
     App _ (Ref _ uniq _) _ -> Set.singleton uniq
     _ -> Set.empty
 
+-- | The rules and ASSUMEs that an expression reaches, for 'assumeReach'. It
+-- sees every way that an expression can call a rule, which
+-- 'collectReferencedUniques' does not: it also takes the name that a call with
+-- named arguments is made to (@f WITH x IS 1@, 'AppNamed') and the field of a
+-- record projection (@p's age@, 'Proj'), because desugaring turns a computed
+-- field into a top-level rule that has the field's name.
+--
+-- It is a separate function because 'collectReferencedUniques' is also what
+-- the service uses to choose the ASSUMEs that it publishes as inputs and binds
+-- ('extractAssumeParamResolveds'), and that choice is not changed here.
+collectReachedUniques :: Expr Resolved -> Set.Set Unique
+collectReachedUniques =
+  foldMapOf (cosmosOf (gplate @(Expr Resolved))) $ \case
+    App _ (Ref _ uniq _) _ -> Set.singleton uniq
+    AppNamed _ (Ref _ uniq _) _ _ -> Set.singleton uniq
+    Proj _ _ (Ref _ uniq _) -> Set.singleton uniq
+    _ -> Set.empty
+
 -- | Extract ASSUME declarations that are referenced by a DECIDE body.
 -- Returns ExportedParams for each ASSUME that the function depends on.
 extractAssumedDependencies
@@ -466,6 +484,11 @@ data ExportError
   | -- | A GIVEN of an exported rule with no written type: the range of the
     -- @\@export@, the rule, and the input.
     ExportUntypedGiven (Maybe SrcRange) Resolved Resolved
+  | -- | An ASSUME that an exported rule reaches and cannot be given: the range
+    -- of the @\@export@, the rule, the ASSUME, and the rules it is reached
+    -- through, outermost first. No rule: the exported rule itself reads an
+    -- ASSUME that an imported module declares.
+    ExportAssumeReached (Maybe SrcRange) Resolved Resolved [Resolved]
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -473,12 +496,14 @@ exportErrorRange :: ExportError -> Maybe SrcRange
 exportErrorRange = \case
   ExportUnsendable r _ _ _ -> r
   ExportUntypedGiven r _ _ -> r
+  ExportAssumeReached r _ _ _ -> r
 
 -- | The exported rule the error is about.
 exportErrorFunction :: ExportError -> Resolved
 exportErrorFunction = \case
   ExportUnsendable _ f _ _ -> f
   ExportUntypedGiven _ f _ -> f
+  ExportAssumeReached _ f _ _ -> f
 
 -- | Every finding of the export check is a warning. A refused @\@export@
 -- ('isRefusal') is left out of a deployment; the file still checks, runs and
@@ -492,6 +517,7 @@ isRefusal :: ExportError -> Bool
 isRefusal = \case
   ExportUnsendable{} -> True
   ExportUntypedGiven{} -> False
+  ExportAssumeReached{} -> True
 
 -- | The stable code of the diagnostic (see @jl4-lsp/DIAGNOSTIC-CODES.md@). A
 -- type that has an EVENT or a function inside a record has the code of the
@@ -500,6 +526,7 @@ exportErrorCode :: ExportError -> Text
 exportErrorCode = \case
   ExportUnsendable _ _ site why -> unsendableCode site why
   ExportUntypedGiven{} -> "lint/export-untyped-given"
+  ExportAssumeReached{} -> "check/export-reaches-assume"
  where
   unsendableCode site = \case
     UInField _ _ why -> unsendableCode site why
@@ -527,6 +554,13 @@ prettyExportError = \case
     [ quoted fn <> " is published with @export, but its input " <> quoted input <> " has no written type."
     , "Write one in the GIVEN, so that the schema says what to send."
     ]
+  ExportAssumeReached _ fn assume via ->
+    [ quoted fn <> " cannot be deployed, because "
+        <> (case via of
+              [] -> "it reads the ASSUME " <> quoted assume <> ", which an imported module declares."
+              _ -> "it reaches the ASSUME " <> quoted assume <> " through " <> Text.intercalate ", then " (map quoted via) <> ".")
+    , "@export takes only the ASSUMEs that its own body reads. Pass " <> quoted assume <> " in as a GIVEN."
+    ]
  where
   quoted r = "`" <> resolvedToText r <> "`"
   siteText = \case
@@ -549,16 +583,33 @@ isContractResult = \case
 -- @\@export@, and is not deployed. A GIVEN with no written type is a warning
 -- that refuses nothing.
 --
+-- An exported rule takes only the ASSUMEs that its own body reads, in its own
+-- module. An ASSUME that it reaches through another rule (its own module's or an
+-- imported one's), or reads itself but an imported module declares, is refused
+-- too. The service binds the ASSUMEs that the exported body references as local
+-- declarations around the inlined body of the exported rule
+-- ('Backend.Jl4.evaluateDirectAST' in @jl4-service@), and a helper is evaluated
+-- in its own defining environment, so its read of one is not bound and the call
+-- fails with an assumed term. The prelude's @TBD@ is not refused
+-- ('isPreludeTbd'). The modules given are the ones the module imports,
+-- transitively.
+--
 -- This is its own pass, not a part of type checking: the errors of a type check
 -- stop the file from evaluating, and a refused @\@export@ is no reason to stop
 -- evaluating the contract rules in the same file. The result of a definition
 -- with no GIVETH comes from the entity info of the 'ShapeEnv', which must have
 -- the final substitution applied.
-checkExports :: ShapeEnv -> Module Resolved -> [ExportError]
-checkExports env mod' =
-  concatMap (checkOneExport env assumes) (collectExportedDecides mod')
+checkExports :: ShapeEnv -> [Module Resolved] -> Module Resolved -> [ExportError]
+checkExports env imported mod' =
+  concatMap (checkOneExport env assumes rules allAssumes) (collectExportedDecides mod')
  where
   assumes = allAssumesFromModule mod'
+  allAssumes = Map.unions (map allAssumesFromModule (mod' : imported))
+  rules = Map.fromList
+    [ (getUnique name, d)
+    | m <- mod' : imported
+    , d@(MkDecide _ _ (MkAppForm _ name _ _) _) <- allDecidesFromModule m
+    ]
 
 -- | The exported rules that 'checkExports' does not refuse: the ones that are
 -- deployed. Every tool that lists or deploys exports asks this.
@@ -612,12 +663,77 @@ allAssumesFromModule (MkModule _ _ section) =
     Section _ sub -> collectSection sub
     _ -> []
 
+-- | Every DECIDE of a module, in sections too.
+allDecidesFromModule :: Module Resolved -> [Decide Resolved]
+allDecidesFromModule (MkModule _ _ section) = collectSection section
+ where
+  collectSection (MkSection _ _ _ decls) = decls >>= collectDecl
+  collectDecl = \case
+    Decide _ d -> [d]
+    Section _ sub -> collectSection sub
+    _ -> []
+
+-- | Is this the prelude's @TBD@, the placeholder that stands for an answer
+-- nobody has written yet? It is found by its name and by the module that
+-- declares it, so a rule of one's own that is called @TBD@ is not it.
+--
+-- Decided by Claude 2026-12-09, pending Meng's review: the prelude's TBD is
+-- exempt, as ruling R7 exempts it from refusal analysis
+-- (@specs/todo/IMPLICIT-PROPS-DESIGN.md@ §11.9, on @unstable@). A rule that
+-- reads it, itself or through a helper, deploys as it does on @main@, and
+-- answers for every input that does not evaluate the @TBD@.
+isPreludeTbd :: Assume Resolved -> Bool
+isPreludeTbd (MkAssume _ _ (MkAppForm _ name _ _) _) =
+  resolvedToText name == "TBD"
+    && "/prelude.l4" `Text.isSuffixOf` (fromNormalizedUri (getUnique name).moduleUri).getUri
+
+-- | The ASSUMEs that a rule reaches, each with the rules it reaches it
+-- through, outermost first: none for an ASSUME its own body reads. Rules are
+-- followed breadth first, so the path is a shortest one, and a rule is followed
+-- once. An ASSUME that the body reads and a helper also reads is in the result
+-- twice, once with each path.
+--
+-- It follows a call with named arguments and a computed field as well as a
+-- plain call ('collectReachedUniques'). The prelude's @TBD@ is not an ASSUME
+-- that it reports ('isPreludeTbd').
+assumeReach
+  :: Map.Map Unique (Decide Resolved)
+  -> Map.Map Unique (Assume Resolved)
+  -> Decide Resolved
+  -> [(Assume Resolved, [Resolved])]
+assumeReach rules allAssumes (MkDecide _ _ (MkAppForm _ self _ _) body) =
+  go (Set.singleton (getUnique self)) Set.empty [([], body)]
+ where
+  go _ _ [] = []
+  go seen found ((path, expr) : queue) =
+    hits ++ go seen' found' (queue ++ next)
+   where
+    refs = Set.toList (collectReachedUniques expr)
+    reached =
+      [ (u, a)
+      | u <- refs
+      , Just a <- [Map.lookup u allAssumes]
+      , not (isPreludeTbd a)
+      ]
+    hits = [(a, path) | (u, a) <- reached, (u, null path) `Set.notMember` found]
+    found' = found <> Set.fromList [(u, null path) | (u, _) <- reached]
+    helpers =
+      [ d
+      | u <- refs
+      , u `Set.notMember` seen
+      , Just d <- [Map.lookup u rules]
+      ]
+    seen' = seen <> Set.fromList [getUnique n | MkDecide _ _ (MkAppForm _ n _ _) _ <- helpers]
+    next = [(path ++ [n], b) | MkDecide _ _ (MkAppForm _ n _ _) b <- helpers]
+
 checkOneExport
   :: ShapeEnv
   -> Map.Map Unique (Assume Resolved)
+  -> Map.Map Unique (Decide Resolved)
+  -> Map.Map Unique (Assume Resolved)
   -> Decide Resolved
   -> [ExportError]
-checkOneExport env assumes decide@(MkDecide _ tySig@(MkTypeSig _ (MkGivenSig _ names) _) (MkAppForm _ fnName _ _) body) =
+checkOneExport env assumes rules allAssumes decide@(MkDecide _ tySig@(MkTypeSig _ (MkGivenSig _ names) _) (MkAppForm _ fnName _ _) body) =
   concat
     [ case mty of
         Nothing -> [ExportUntypedGiven exportAt fnName paramName]
@@ -633,6 +749,10 @@ checkOneExport env assumes decide@(MkDecide _ tySig@(MkTypeSig _ (MkGivenSig _ n
     [ unsendable ExportResult ty
     | Just ty <- [extractReturnType tySig <|> inferredReturnType env.entities fnName]
     ]
+  ++ [ ExportAssumeReached exportAt fnName assumeName via
+     | (MkAssume _ _ (MkAppForm _ assumeName _ _) _, via) <- assumeReach rules allAssumes decide
+     , not (null via) || getUnique assumeName `Map.notMember` assumes
+     ]
  where
   exportAt = getAnno decide ^. annDesc >>= rangeOf
   unsendable site ty = case jsonShape envOfRule ty of

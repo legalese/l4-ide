@@ -1354,6 +1354,56 @@ spec = describe "integration" do
         callBig baseUrl mgr "refused-one"
         callRefused baseUrl mgr "refused-one"
 
+    -- One export reads the ASSUME itself, and is published with it as an input;
+    -- the other reaches it only through a helper, and is refused. The file's
+    -- deploy applies, and a call to the refused export is not found.
+    it "deploys an @export that reads an ASSUME itself, and refuses one in the same file that reaches it through a helper" do
+      let reachMixed = Text.unlines
+            [ "ASSUME rate IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`scaled` n MEANS n TIMES rate"
+            , ""
+            , "@export Read it directly"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`direct` n MEANS n PLUS rate"
+            , ""
+            , "@export Reach it through a helper"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`via` n MEANS `scaled` n"
+            ]
+          reachReason = "it reaches the ASSUME `rate` through `scaled`"
+          refusedAsReach = \case
+            [("via", [reason])] -> reachReason `Text.isInfixOf` reason
+            _ -> False
+      withEmptyService \baseUrl mgr -> do
+        resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "reach-mixed"
+          (createZipBundle [("reach.l4", reachMixed)])
+        statusCode' resp `shouldBe` 202
+        pollUpdate baseUrl mgr "reach-mixed" resp `shouldReturn` ("applied", Nothing)
+        status <- httpGet mgr (baseUrl <> "/deployments/reach-mixed")
+        wireAt status ["status"] `shouldBe` Right (Aeson.String "ready")
+        refusedAt status ["metadata", "refusedExports"] `shouldSatisfy` refusedAsReach
+        listed <- httpGet mgr (baseUrl <> "/deployments/reach-mixed/functions")
+        functionNames (responseBody listed) `shouldBe` ["direct"]
+        -- `direct` is served, and `rate` is an input of it
+        called <- evalFunction baseUrl mgr "reach-mixed" "direct"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
+        assertSuccess called \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 7)
+        -- `via` is not found, and says why
+        refused <- evalFunction baseUrl mgr "reach-mixed" "via"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
+        statusCode' refused `shouldBe` 404
+        case wireAt refused ["error"] of
+          Right (Aeson.String e) -> do
+            e `shouldSatisfy` Text.isInfixOf "Function not found: `via` cannot be deployed, because"
+            e `shouldSatisfy` Text.isInfixOf reachReason
+          other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
+
     it "answers an MCP call to the refused export with why, and names it under the tool list's _meta" do
       withServiceFromSources "refused-mcp" [("mixed.l4", mixed)] \baseUrl mgr -> do
         let rpc method' params = do
@@ -4044,6 +4094,64 @@ spec = describe "integration" do
           expectationFailure $
             "Expected rejection, but published "
               <> show [fs.fsName | fs <- meta.metaFunctions]
+
+    -- 'evaluateDirectAST' (Backend/Jl4.hs) binds the ASSUMEs that the exported
+    -- body references as local declarations around the inlined body of the
+    -- exported rule, and a helper is evaluated in its own defining environment,
+    -- so a helper's read of one is not bound: the call stopped with an assumed
+    -- term whenever that read was evaluated. The export check refuses it
+    -- instead, so the deploy leaves it out; here it is the file's only @export,
+    -- so the deploy fails, with the reason.
+    it "rejects an @export that reaches an ASSUME through a helper" do
+      logger <- newLogger False
+      result <- compileBundle logger "test" $ Map.singleton "reach.l4" $ Text.unlines
+        [ "ASSUME rate IS A NUMBER"
+        , ""
+        , "GIVEN n IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`scaled` n MEANS n TIMES rate"
+        , ""
+        , "@export Scaled again"
+        , "GIVEN n IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`scaled again` n MEANS `scaled` n"
+        ]
+      case result of
+        Left err -> do
+          err `shouldSatisfy` Text.isInfixOf "it reaches the ASSUME `rate` through `scaled`"
+          err `shouldSatisfy` Text.isInfixOf "scaled again"
+        Right (_fns, meta) ->
+          expectationFailure $
+            "Expected rejection, but published "
+              <> show [fs.fsName | fs <- meta.metaFunctions]
+
+    -- The prelude's TBD is exempt from the check ('isPreludeTbd' in L4/Export.hs),
+    -- as it is on `main`. The service reads the prelude from its embedded copy,
+    -- so this pins that the check recognises the TBD there too, and not only in
+    -- the editor's tree.
+    it "publishes an @export that reads the prelude's TBD, itself or through a helper" do
+      logger <- newLogger False
+      result <- compileBundle logger "test" $ Map.singleton "tbd.l4" $ Text.unlines
+        [ "IMPORT prelude"
+        , ""
+        , "GIVEN n IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+        , ""
+        , "@export Draft"
+        , "GIVEN n IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`draft` n MEANS IF n > 0 THEN n ELSE TBD"
+        , ""
+        , "@export Draft through a helper"
+        , "GIVEN n IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`draft via` n MEANS `pending` n"
+        ]
+      case result of
+        Right (_fns, meta) ->
+          List.sort [fs.fsName | fs <- meta.metaFunctions] `shouldBe` ["draft", "draft via"]
+        Left err -> expectationFailure ("Expected the deploy to apply, got: " <> Text.unpack err)
 
     -- A rule that returns a DEONTIC is a contract, and contract rules cannot be
     -- deployed: the export check refuses it, and the service no longer takes a

@@ -1,10 +1,10 @@
 # The export boundary: which types an `@export` may take and give back (as built)
 
-Status: built on the branch `carve/export-boundary`, the pull request legalese/l4-ide#779 against `main`; it follows legalese/l4-ide#769, which merged into `main` on 2026-10-30; not on `main` or `unstable` yet.
+Status: on `main` since legalese/l4-ide#779 merged on 2026-12-02 (`96cbcca7f4`); it follows legalese/l4-ide#769, which merged into `main` on 2026-10-30. The "ASSUMEs" bullets below are on the branch `carve/export-reach`, the pull request legalese/l4-ide#783 against `main`: proposed, not landed.
 Source spec: none.
 The shape of the change is the second part of the review of legalese/l4-ide#738 (serrynaimo, 2026-10-29, sections 3 and 4), which Meng ruled to build as specified on 2026-10-30.
-This page describes what the branch has.
-Reading the inputs of an exported rule from its signature, with a record of which assumptions each definition reaches (the review's section 4), is not in this change: it is proposed, not landed, and is listed under "Not here".
+This page describes what `main` has, and what #783 adds.
+The "ASSUMEs" bullets below, which are the second half of the review's section 4, are in #783 only.
 
 Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the two schema generators (`jl4-core/src/L4/FunctionSchema.hs`, `jl4-core/src/L4/JsonSchema.hs`), the editor's rule `ExportCheck` (`jl4-lsp/src/LSP/L4/Rules.hs`), the commands `l4 check`, `l4 deploy` and `l4 batch`, `jl4-schema`, `jl4-mlir`, `l4_check` and the web editor's transport, the sidebar's list of exports, and the deploy gate in `jl4-service/src/Compiler.hs`.
 
@@ -15,7 +15,7 @@ Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the
   `NUMBER`, `BOOLEAN`, `STRING`, `DATE`, `TIME`, `DATETIME`, `LIST OF`, `MAYBE`, `EITHER` of two types that have shapes, a record, an enumeration, a synonym and a type with parameters have a shape.
   A function, an `EVENT`, a `DEONTIC`, a type variable and any other built-in type that nobody gave a row have none.
   A type that takes a type has none when what it is given has none, used or not (`Box OF (FUNCTION FROM NUMBER TO NUMBER)`; `UInArgument`). `main` refuses that of a function or an `EVENT` written in an input's type, and this refuses it inside a declaration too.
-- `checkExports` (`jl4-core/src/L4/Export.hs:557`) asks it about every input and the result of every `@export`.
+- `checkExports` (`jl4-core/src/L4/Export.hs:602`) asks it about every input and the result of every `@export`.
   An input is a `GIVEN`, or an `ASSUME` of the module that the body of the rule reads itself.
   The result is the written `GIVETH`, or the inferred type when there is none.
 - A `DEONTIC`, as an input or the result, itself or inside another type, has no shape and is refused, with the code `check/export-deontic-type` (`UDeontic`): contract rules cannot be deployed (Thomas, 2026-12-02, superseding ROCKINGCHAIR; see "Revisit").
@@ -24,6 +24,18 @@ Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the
 - A type that did not resolve, or was given the wrong number of arguments, is not reported: the type check says so already, in the module it is written in, and that is the error to read (`isUnresolved`).
 - A `GIVEN` with no written type is the warning `ExportUntypedGiven`.
   A warning does not refuse the `@export`.
+- ASSUMEs: an `ASSUME` that the exported rule reaches and cannot be given is `ExportAssumeReached`, a warning with the code `check/export-reaches-assume` that refuses the `@export` (`isRefusal`), as `ExportUnsendable` does: the rule is not deployed.
+  The rule reaches it through another rule (of its own file or of an imported one), or reads one that an imported module declares.
+  `assumeReach` (`jl4-core/src/L4/Export.hs:699`) follows the rules that the exported body calls, breadth first and once each, and keeps the shortest path to each `ASSUME` for the message.
+  It follows a call with named arguments (`f WITH x IS 1`) and a computed field (`p's age`, which desugaring turns into a rule of the field's name) as well as a positional call, with its own collector, `collectReachedUniques` (`jl4-core/src/L4/Export.hs:336`).
+  `collectReferencedUniques` (`:320`) is left as it was, because the service uses it to choose the `ASSUME`s it publishes as inputs and binds (`extractAssumeParamResolveds`).
+  The prelude's `TBD` is not reported (`isPreludeTbd`, `jl4-core/src/L4/Export.hs:685`): it is found by its name and by its module, and a rule that reads it, itself or through a helper, is not refused, as on `main`.
+  Decided by Claude 2026-12-09, pending Meng's review: the exemption follows ruling R7, which excludes the prelude's `TBD` from refusal analysis (`specs/todo/IMPLICIT-PROPS-DESIGN.md` §11.9, on `unstable`).
+  The review asked for this to be recorded for each definition and exported with the module's check result, so that an importer merges it.
+  This change computes it each time the check runs, from the modules that the file imports (`checkExports` takes them), which gives the same answer without storing anything.
+- Why the service cannot take such an `ASSUME`: it binds the `ASSUME`s that the exported body references (`extractAssumeParamResolveds`) as local declarations around the inlined body of the exported rule (`evaluateDirectAST`, `jl4-service/src/Backend/Jl4.hs:927`), and a helper is evaluated in its own defining environment, so its read of one is not bound.
+  On the wrapper path, which a request takes when an input is uncertain or unknown (`requiresWrapperEvaluation`, `jl4-service/src/Backend/Jl4.hs:847`), no `ASSUME` is bound, not even one that the exported rule reads itself: the comment above "refuses, naming the rule's own ASSUME, when a BOOLEAN ASSUME is left uncertain" says the wrapper's `LET` around the call never reaches the body (`jl4-service/test/IntegrationSpec.hs:701-708`). That is `main`'s behaviour, and this change does not alter it.
+  Measured on 2026-10-30 with a temporary integration test (not kept), on a rule `helper` that reads the `ASSUME` `rate`: an exported rule that reads `rate` itself answered 200 with the value; one that only calls `helper` answered 422 "I needed to know the value of rate but it is an assumed term" on every request, `rate` supplied or not; one that reads `rate` and calls `helper` answered 422 the same way.
 - The check is its own pass and not a part of type checking.
   An error of the type check stops the file from evaluating anything (`success` in `Rules.hs`, read by `SuccessfulTypeCheck`), so a refused `@export` that was a type error would blank the `#EVAL` and `#EVALTRACE` of every rule in the file, the contract rules that the author tests there included.
   Here the file still checks and its rules still evaluate.
@@ -72,7 +84,7 @@ Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the
   Types are looked up in the declarations of the module and of everything it imports (`moduleDeclares`), and a record that contains itself stops at `JRecursive`.
   Whether a type has a shape is worked out by reading each declaration once, with its parameters taken as fine, and each type argument where it is written, whether or not the parameter is used (`firstUnsendable`). No type is instantiated, so the cost is that of reading the source.
   The shape itself (`expand`) is a tree that writes a declared type out, with its arguments filled in, on every path to it, so it is built only as far as something looks at it: the check discards it, `typeToParameter` walks all of it, and `generateJsonSchema` stops at a declared type, with its arguments, that it has written already.
-- `jl4-core/src/L4/Export.hs`: `ExportError` and `ExportSite` (`:461`, `:452`), `checkExports`, `checkOneExport` (`:615`), `isContractResult` (`:538`), `withoutRefused` (`:565`), `refusalsOf`, `prettyExportError` (`:514`); `inferredReturnType` (`:175`) gives the result of a definition without a `GIVETH`.
+- `jl4-core/src/L4/Export.hs`: `ExportError` and `ExportSite` (`:480`, `:471`), `checkExports` (`:602`), `checkOneExport` (`:729`), `assumeReach` (`:699`), `collectReachedUniques` (`:336`), `isPreludeTbd` (`:685`), `allDecidesFromModule` (`:667`), `isContractResult` (`:573`), `withoutRefused` (`:616`), `refusalsOf` (`:624`), `prettyExportError` (`:547`); `inferredReturnType` (`:176`) gives the result of a definition without a `GIVETH`.
 - `jl4-service/src/Compiler.hs`, `jl4-lsp/src/LSP/L4/Rules.hs` (the key `ExportCheck`, `:192`) and the two commands use it; none of them has a check of its own.
 
 ## How it is pinned
@@ -82,10 +94,13 @@ Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the
   It accepts value-typed inputs, a record, an enumeration, a `LIST OF`, a `MAYBE OF` and a `DATE`, a record that contains itself, an `EVENT` that the body builds but the signature does not name, an `EVENT` in a rule that is not `@export`, a type of the user's own called `EVENT`, an enumeration whose constructors carry fields, an `EITHER` of two types that have shapes, and a function-typed `ASSUME` that no export reads.
   It pins the words and the code for a `DEONTIC` result through a declared name, a `MAYBE` of one through a declared name, and a `DEONTIC` input.
   It warns about a `GIVEN` with no written type, and does not refuse it.
+  Under "an ASSUME reached through another rule", fourteen examples: an `ASSUME` that only a helper reads, one that the body and a helper both read, a path of two helpers (named outermost first), a rule that calls itself (followed once), an `ASSUME` read directly and a helper that reads none (accepted), an `ASSUME` that an imported module declares and the body reads, an imported helper that reads one, a helper called with named arguments, a computed field (the path names the field), the prelude's `TBD` read by the body and through a helper (neither refused), an `ASSUME` called `TBD` in the file's own module (still refused), and the words of a refusal for an `ASSUME` that an imported module declares and for a path of two rules (", then ").
 - `jl4-core/test/SchemaBuiltinNameSpec.hs`, "both generators render the shape the export check gives a type": an `EITHER STRING NUMBER` input is a `oneOf` of `LEFT` with an array of strings and `RIGHT` with an array of numbers in `jl4-schema`, and an object with the two arrays, neither required, in the service's, with no dangling `$ref`; `Box OF NUMBER` and `Box OF STRING` are two definitions with the fields of each, and the field's `@desc`; a type with a constructor that carries fields and one that carries none is a `oneOf` of the names and the tagged constructor on both, with the declaration's `@desc`, one whose constructors all carry fields is the tagged object, and an enumeration is its names (HATBOX, MULLET). The same file pins that an imported type has its definition, and that a module's own `Optional NUMBER` is a `$ref` to `Optional OF NUMBER`.
 - Four `.schema.golden` files changed with the generators: `ok/export-schema-shapes` and `ok/schema-own-optional` (a constructor that carries fields was the constructors' names, and since HATBOX is tagged, in a `oneOf` with the names of the others when there are any), and `ok/schema-synonym-chain` and `ok/schema-synonym-shapes` (a synonym is written as what it stands for, not as a `$ref` to a definition of it).
 - `jl4/examples/ok/export-unsendable-types.l4` and its goldens: one warning for each rule that cannot be sent (an `EVENT` input, an `EVENT` result, a `DEONTIC` result, a `MAYBE` of a `DEONTIC` result, a function input), one warning for the `GIVEN` with no written type, and nothing for the rule that publishes and the rule that only builds an `EVENT` in its body. It is in `ok/` because `l4 check` passes it.
   The golden harness (`jl4/tests/Main.hs`) prints the export warnings after the type-check errors, with the prefix `[export warning]`, and the `#EVAL` of the refused `MAYBE` of a `DEONTIC` at the end of the file still has its result there.
+- `jl4-lsp/test/DiagnosticCodesSpec.hs`: `exportSource` has one `@export` for each kind of finding, now including one that reaches an `ASSUME` through a helper (`check/export-reaches-assume`).
+- `jl4/examples/ok/export-assume-reach.l4` and its goldens: the warning for the rule that reaches `rate` through a helper, nothing for the rule that reads it directly, and the `#EVAL` of a rule that reads none, which still runs.
 - `jl4/examples/ok/tests/desc.golden` and `pattern-matching-overloads-own-annotations.golden` gained the warning for a `GIVEN` with no written type.
 - `jl4/examples/legal/ceo-performance-award.l4`: its `@export` on a rule that returns a `DEONTIC` is as on `main`, and its golden now holds the warning for it; see the revisit note below.
 - `jl4-core/test/ExportValidationSpec.hs` also pins, under a timeout: records whose two fields share a record type at 64 levels, 14 records that each have a field of every one of them, and a type that passes what it was given on twice at 40 levels.
@@ -96,6 +111,9 @@ Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the
 - `jl4/tests-cli/Main.hs` pins that `jl4-schema` refuses an export the check refuses, by default and by name, and writes the schema of another export of that file.
   It pins that `l4 batch` refuses a rule the check refuses (a function input, an `EVENT` input, a `DEONTIC` result), and that a broken import gives no export warning.
 - `jl4-service/test/IntegrationSpec.hs`: a bundle with an `@export` that takes an `EVENT`, returns an `EVENT`, returns a `DEONTIC`, or returns a `MAYBE` or a `LIST` of one, or a type with a constructor whose field is a `DEONTIC`, is refused, with the new words.
+  A bundle whose only `@export` reaches an `ASSUME` through a helper is refused with the words "it reaches the ASSUME `rate` through `scaled`".
+  A bundle in which `direct` reads `rate` itself and `via` reaches it through `scaled` deploys: `direct` is served and takes `rate` as an input, `via` is named among the refused exports with those words, and a call to `via` is a 404.
+  A bundle that imports the prelude and reads its `TBD` in an `@export`, itself and through a helper, publishes both.
   The tests that deploy a contract rule ("deontic evaluation", "deontic answers spell a party and an action one way", "deontic evaluation with record-typed parties", the contract cases of the MAYBE-input bundle and of the `EITHER`-input bundle, and the missing-input case of a deontic rule) are removed, as `25fc9d3c9` removed them, since a contract rule is no longer deployed.
   An `EITHER` input is read as `{"RIGHT": [5]}` and `{"LEFT": ["x"]}` on the direct path, on the wrapper path (a batch case with a `null`) and in a record's field there, and an object in neither form is refused; `MaybeLiftSpec` pins the brackets.
   The reviewer's rule (`WHEN RIGHT amount THEN amount * 0.05`, `OTHERWISE 50`) refuses a bare `2000`, and an object with both keys, naming the input, on the direct and the wrapper path, in a record's field, a list's element, a batch case and an MCP tool call, and still calls a missing, `null` or `{}` one missing.
@@ -125,6 +143,8 @@ HATBOX, MULLET and STALEMENU, on 2026-11-18, a build of this change against one 
 - No `@export` in either corpus returns a `MAYBE` or a `LIST` of a `DEONTIC` (a search of the source three lines below each `@export`).
 - Neither corpus has a file whose answer changes because a type argument with no shape is refused whether or not the parameter is used.
 - Untyped-`GIVEN` warnings: none in `legalese/commons`, three in this repository (the two files above and the fixture).
+- The check on the `ASSUME`s that an exported rule reaches (the "ASSUMEs" bullets above), measured on 2026-12-09 with a build of #783 on `main` at `c0e72917f4` that also follows a call with named arguments and a computed field and exempts the prelude's `TBD`, over the 122 files in this repository that contain `@export` (`git grep -l '@export' -- '*.l4'`) and the 1,408 in `legalese/commons` at `c70407275` (the same command): `l4 check` gives its warning in one file, its own fixture `jl4/examples/ok/export-assume-reach.l4`.
+  1,447 of the 1,530 files check; the export check does not run on the 80 that fail to check for other reasons (1 in this repository, `jl4/examples/not-ok/tc/pattern-matching-export-without-given.l4`, and 79 in `legalese/commons`), and 3 in `legalese/commons` (`ca/criminal-code` `ccc-seat.l4`, `uk/companies-act-2006` `coa-seat.l4` and `coa-cases-seat.l4`) did not finish within 60 seconds.
 - Refusing `EITHER` was measured on 2026-10-30 and broke one file in each of the two (the reason it is not refused, under "Limits").
 - Stored deployments are not counted here.
   The reviewer's production verification found 2 that export a `DEONTIC` result, in 2 orgs, on 2026-11-14.
@@ -305,12 +325,15 @@ On a copy of a store that a build of `dc94daa1a` wrote, holding a mixed type, a 
   So an export with an `EITHER` in an input or its result, at any depth, is marked `"supported": false` with the reason "EITHER in an input or the result is not supported by the WASM backend" (`signatureHasEither`, `jl4-mlir/src/L4/MLIR/Schema.hs`), as one that may reach a `REFUSE` is, and `jl4-mlir run` declines it and sends the caller to jl4-service (measured on 2026-11-18 with `jl4-mlir wasm` and `run` of the reviewer's rule: exit 1, that reason, for `5` and for `{"RIGHT": [2000]}`).
   An `EITHER` built or matched only inside a body, with none in the signature, is not marked: a `NUMBER`-to-`NUMBER` export that builds `RIGHT n` or `LEFT "small"` in a helper and matches it is `"supported": true`, and `jl4-mlir run` stops with "unresolved runtime symbol 'RIGHT'" (or `'LEFT'`) (measured on 2026-11-18).
   Refusing it was measured to break two files that check today: `subjects/il/hvac-work-licensing-2025/encodings/legalese-full-sonnet-5.5/g1-register.l4` in `legalese/commons` and `jl4/experiments/thailand-cosmetics/orchestrator.l4` in this repository.
-- An `ASSUME` is looked at only when the body of the exported rule reads it itself; an `ASSUME` that the body reaches through a helper or an import is not looked at.
-  That is the review's section 4, and it is not here.
+- A name that the exported rule reads and nothing declares is not an `ASSUME`, so it is not followed through helpers: the service publishes it as an input of its own (`extractImplicitAssumeParams`).
+- A function-typed `ASSUME` that an exported rule reaches through a helper is refused, with the advice to pass it in as a `GIVEN`, and a function-typed `GIVEN` is itself refused (`check/export-function-input`), so following the advice does not give a rule that deploys (measured with `l4 check` on 2026-12-09 on a helper that applies the `ASSUME` and an `@export` that calls the helper, then on the same with a function-typed `GIVEN`).
+- An `ASSUME` whose type is not written on it (`GIVETH A NUMBER` on the line above `ASSUME rate`) is not an input of any export, and nothing warns when the body of an exported rule reads it itself (measured with `l4 check` on 2026-12-09: no diagnostic).
+  That is how `main` reads it, and this change does not alter it: `assumeToResolvedInfo` (`jl4-core/src/L4/Export.hs:420`) takes only an `ASSUME` with a type.
+  One that a helper reads is refused like any other.
 
 ## Not here
 
-- The record of which assumptions each definition reaches, and the error that says "via helper reads ASSUME X through Y; pass it in as a GIVEN".
+- The record of which assumptions each definition reaches, kept with the module's check result (see above: it is computed from the imported modules each time instead).
 - A written type on every exported `GIVEN` as an error: it is a warning, until the count of stored deployments with an untyped exported `GIVEN` is taken (review, section 8).
 - The decoder and the encoder following a `JsonShape`.
 - The specification of exports of contract rules on stream infrastructure (the review's section 5), which extends `specs/todo/STATEFUL-CONTRACT-DEPLOYMENT.md` and is written after this change.

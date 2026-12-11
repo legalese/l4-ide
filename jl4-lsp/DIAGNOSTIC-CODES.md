@@ -72,6 +72,7 @@ Its message names the one the author wrote.
 | `check/export-event-type`                | An `@export` takes or returns an EVENT.                            |
 | `check/export-function-input`            | An `@export` has an input of a function type.                      |
 | `check/export-function-result`           | An `@export` returns a function.                                   |
+| `check/export-reaches-assume`            | An `@export` reaches an ASSUME through another rule or an import.  |
 | `check/export-unsupported-type`          | An `@export` takes or returns a type with no JSON form yet.        |
 | `check/internal-error`                   | A bug in the checker.                                              |
 | `check/invalid-type-parameter`           | A parameter of a type declaration is not of type TYPE.             |

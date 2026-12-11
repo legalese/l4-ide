@@ -159,7 +159,7 @@ compileBundle logger deployId sources = do
         then pure $ Left $ Text.intercalate "\n" errors
         else if null allFunctions && not (null refused)
         then do
-          logWarn logger "Deploy rejected: every @export has an input or result that cannot be sent"
+          logWarn logger "Deploy rejected: no @export can be deployed"
             [ ("deploymentId", toJSON deployId)
             , ("refused", toJSON [r.reName | r <- refused])
             ]
@@ -213,11 +213,13 @@ processTypecheckedFile logger deployId filepath content moduleContext
   tcResult@Rules.TypeCheckResult{module' = resolvedModule, environment = env, entityInfo = ei, errors = tcErrors}
   evalMap = do
     let allExports = enrichReturnTypes ei $ getExportedFunctions resolvedModule
-        -- What cannot cross the boundary of an @export, and the exports that
-        -- the editor warns about with the same words ('Export.checkExports').
-        -- A missing type does not refuse anything.
+        -- The exports that the export check refuses, for any reason it has (an
+        -- input or result that cannot cross the boundary of an @export, an
+        -- ASSUME that the rule reaches and cannot be given), which the editor
+        -- warns about with the same words ('Export.checkExports'). A missing
+        -- type does not refuse anything.
         shapeEnv = Shape.shapeEnvFromDeclares declaredTypes ei
-        exportErrs = filter Export.isRefusal (Export.checkExports shapeEnv resolvedModule)
+        exportErrs = filter Export.isRefusal (Export.checkExports shapeEnv (map (.module') (Rules.transitiveDependencies tcResult)) resolvedModule)
         declaredTypes = foldMap (Shape.moduleDeclares . (.module')) (tcResult : Rules.transitiveDependencies tcResult)
         -- The deploy publishes the exports the check does not refuse, and
         -- names each one it refuses, with the words of each refusal.
@@ -240,7 +242,7 @@ processTypecheckedFile logger deployId filepath content moduleContext
              ]
         logRefused =
           unless (null refusedExports) $
-            logWarn logger "Deploy leaves out an @export that has an input or result that cannot be sent"
+            logWarn logger "Deploy leaves out an @export that cannot be deployed"
               [ ("deploymentId", toJSON deployId)
               , ("file", toJSON filepath)
               , ("refused", toJSON [r.reName | r <- refusedExports])
