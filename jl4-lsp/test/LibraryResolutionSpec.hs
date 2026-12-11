@@ -13,11 +13,15 @@
 -- hspec runs items sequentially so this does not race.
 module LibraryResolutionSpec (spec) where
 
+import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, finally, throwIO, try)
 import Control.Monad (forM_)
 import Data.Char (toLower)
+import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.List (sort)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
+import Data.Time.Clock.POSIX (getPOSIXTime)
 import System.Directory
   ( canonicalizePath
   , createDirectoryIfMissing
@@ -25,7 +29,9 @@ import System.Directory
   , emptyPermissions
   , getTemporaryDirectory
   , listDirectory
+  , removeFile
   , removePathForcibly
+  , renameFile
   , setOwnerReadable
   , setOwnerSearchable
   , setOwnerWritable
@@ -36,6 +42,7 @@ import System.FilePath ((</>), (<.>), takeDirectory, takeFileName)
 import System.IO.Error (isPermissionError)
 
 import Language.LSP.Protocol.Types (toNormalizedFilePath)
+import LSP.L4.FolderListing (cachedListingWith, newListingCache, readFolder)
 import LSP.L4.Rules
   ( LibraryCandidate (..)
   , LibraryProbe (..)
@@ -412,6 +419,112 @@ spec = around withSandbox $
           (Just (toNormalizedFilePath (sb.siblingDir </> "Zzself.l4"))) "zzself"
         variantsByTier res `shouldBe` [("importer-relative", ["ZZSELF.l4"])]
         res.importerCaseVariant `shouldBe` Just "Zzself.l4"
+
+    -- The rules keep a folder's listing between the IMPORTs of a session
+    -- ('LSP.L4.FolderListing'), for as long as the folder is the same and
+    -- unchanged, so a listing is never older than the folder. Each example
+    -- here lists a real folder through that cache, on a clock a minute ahead so
+    -- that a folder made a moment ago counts as still, changes the folder, and
+    -- resolves again with the same cache. The disk's own answer is the stand-in
+    -- for a case-insensitive or a case-sensitive disk, so each runs on every
+    -- operating system. Where an example changes a folder after it was listed,
+    -- it waits just over a second first, because some filesystems keep times to
+    -- the whole second.
+    describe "a listing the session keeps follows its folder" $ do
+      let importer sb = toNormalizedFilePath (sb.siblingDir </> "importer.l4")
+          inRoot sb = toNormalizedFilePath (sb.rootDir </> "importer.l4")
+          aSecond = threadDelay 1100000
+          -- the disk, with its listings through one session's cache, and the
+          -- folders it was asked to read, in order
+          keeping disk = do
+            cache <- newListingCache
+            seen <- newIORef []
+            let counted dir = modifyIORef' seen (dir :) >> readFolder dir
+                clock = (+ 60) <$> getPOSIXTime
+            pure ( disk { probeListing = cachedListingWith clock counted cache }
+                 , reverse <$> readIORef seen )
+          resolveFrom probe sb who m =
+            resolveLibraryWith probe AmbientLibraries sb.rootDir (Just (who sb)) m
+
+      -- Six imports of the embedded standard library, none of which has a copy
+      -- or a variant anywhere on disk: a resolution lists the folders of the
+      -- tiers above the embedded copy, and the session reads each once.
+      it "reads the project folder and the importer's folder once, for six imports that resolve to the standard library" $ \ sb -> do
+        (probe, listed) <- keeping caseSensitiveDisk
+        forM_ ["prelude", "daydate", "math", "time", "currency", "jurisdiction"] $ \ m -> do
+          res <- resolveFrom probe sb importer m
+          winnerIsEmbedded res `shouldBe` True
+          res.caseVariantsFound `shouldBe` []
+        sort <$> listed `shouldReturn` sort [sb.rootDir, sb.siblingDir]
+
+      -- The skipped variant is told from the listing whatever the disk said, so
+      -- it is told from the kept listing too, on a disk that says no.
+      it "still records the skipped variant above the winner, from a kept listing, on a disk that says no" $ \ sb -> do
+        _ <- plant sb.siblingDir "Zzmod"
+        xdgCopy <- plant sb.xdgLibs "zzmod"
+        (probe, listed) <- keeping caseSensitiveDisk
+        forM_ [1, 2 :: Int] $ \ _ -> do
+          res <- resolveFrom probe sb importer "zzmod"
+          winnerFile res `shouldBe` Just xdgCopy
+          variantsByTier res `shouldBe` [("importer-relative", ["Zzmod.l4"])]
+        length . filter (== sb.siblingDir) <$> listed `shouldReturn` 1
+
+      -- Created: a variant on a case-sensitive disk, where the disk says no to
+      -- every spelling but the exact one and so agrees with the old listing.
+      it "sees a variant created since the folder was listed (case-sensitive disk)" $ \ sb -> do
+        (probe, _) <- keeping caseSensitiveDisk
+        first <- resolveFrom probe sb inRoot "zzmod"
+        variantsByTier first `shouldBe` []
+        aSecond
+        _ <- plant sb.rootDir "Zzmod"
+        second <- resolveFrom probe sb inRoot "zzmod"
+        second.winner `shouldSatisfy` isNothing
+        variantsByTier second `shouldBe` [("project root", ["Zzmod.l4"]), ("importer-relative", ["Zzmod.l4"])]
+
+      -- Deleted: the disk says the exact name is not there and so did the old
+      -- listing, and the hint went on naming a file that was gone.
+      forM_ [("case-insensitive", caseInsensitiveDisk), ("case-sensitive", caseSensitiveDisk)] $ \ (kind, disk) ->
+        it ("sees a variant deleted since the folder was listed (" <> kind <> " disk)") $ \ sb -> do
+          p <- plant sb.rootDir "Rates"
+          (probe, _) <- keeping disk
+          first <- resolveFrom probe sb inRoot "rates"
+          variantsByTier first `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
+          aSecond
+          removeFile p
+          second <- resolveFrom probe sb inRoot "rates"
+          variantsByTier second `shouldBe` []
+
+      -- Renamed to other capitals, away from the spelling the IMPORT asks for,
+      -- on a disk that ignores capitals: the disk says yes to `rates.l4` before
+      -- and after, and the old listing still had it.
+      it "refuses a file renamed to other capitals since the folder was listed (case-insensitive disk)" $ \ sb -> do
+        p <- plant sb.rootDir "rates"
+        (probe, _) <- keeping caseInsensitiveDisk
+        first <- resolveFrom probe sb inRoot "rates"
+        winnerFile first `shouldBe` Just p
+        aSecond
+        renameFile p (sb.rootDir </> "Rates.l4")
+        second <- resolveFrom probe sb inRoot "rates"
+        second.winner `shouldSatisfy` isNothing
+        variantsByTier second `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
+
+      -- The three rules that resolve one IMPORT meet the same listing, so they
+      -- give one answer: another resolution that reads the folder between them
+      -- used to make the third answer differently from the second.
+      it "gives one answer to every resolution of an import after the folder changed" $ \ sb -> do
+        p <- plant sb.rootDir "rates"
+        (probe, _) <- keeping caseInsensitiveDisk
+        first <- resolveFrom probe sb inRoot "rates"
+        winnerFile first `shouldBe` Just p
+        aSecond
+        renameFile p (sb.rootDir </> "Rates.l4")
+        zzother <- plant sb.rootDir "zzother"
+        forM_ [1, 2 :: Int] $ \ _ -> do
+          again <- resolveFrom probe sb inRoot "rates"
+          again.winner `shouldSatisfy` isNothing
+          variantsByTier again `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
+          other <- resolveFrom probe sb inRoot "zzother"
+          winnerFile other `shouldBe` Just zzother
 
     -- A host that serves uploaded bundles must not let its own files or
     -- environment replace the stdlib (jl4-service). Every tier but the embedded
