@@ -1174,7 +1174,8 @@ GIVETH A NUMBER
 
 For a function, pass the values it would work on, and apply the function inside the rule.
 When the input is an `ASSUME` that the rule reads, and not a `GIVEN`, the second line says to define it ("Define `g` with a DECIDE or MEANS instead of assuming it."): an `ASSUME` is not passed in, and a rule that reads one that is defined has no `ASSUME` to refuse.
-The exception is an `ASSUME` of a type that stands for any type, as in `GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`: no definition gives a value of every type, so its second line is the hint for that type, as for a `GIVEN`.
+The exception is an `ASSUME` of an abstract type: a type variable, as in `GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`, or a type that is itself assumed, as in `ASSUME Colour IS A TYPE`, `ASSUME c IS A Colour`.
+No value of such a type can be written, so defining the `ASSUME` needs another `ASSUME`; its second line is "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
 For a contract rule, remove the `@export`.
 For a generic rule, one written with `GIVEN a IS A TYPE`, write the type it is used at in its `GIVEN` and `GIVETH`, or publish a small rule that calls it at that type.
 
@@ -1285,7 +1286,7 @@ It is so for an `ASSUME` of a type that has no form in JSON for another reason (
 An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `r` as an input, because it is of a record type `R` whose field `g` is a function. Define `r` with a DECIDE or MEANS instead of assuming it.
 ```
 
-For an `ASSUME` of a type that stands for any type, as in `GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`, the line says to give it a type that can be sent and then to pass it in:
+For an `ASSUME` of an abstract type (a type variable, as in `GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`, or an assumed type, as in `ASSUME Colour IS A TYPE`, `ASSUME c IS A Colour`), the line says to give it a type that can be sent and then to pass it in:
 
 ```
 `via` cannot be deployed, because it reaches the ASSUME `TBD1` through `helper`.

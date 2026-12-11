@@ -879,7 +879,7 @@ spec = do
           let src = Text.unlines (withH ++ exported "directH" "h n")
           problems src `shouldBe` Right [(Just 5, "directH", Just "h", "a function")]
 
-        it "refuses one with a GIVEN above it and no argument written in its head, read directly and through a helper" $ do
+        it "as a control, refuses one with a GIVEN above it and no argument written in its head, read directly and through a helper" $ do
           let direct = Text.unlines (withBare ++ exported "directB" "hbare n")
               viaHelper = Text.unlines (withBare ++ helperOf "hbare" ++ exported "viaB" "helper n")
           problems direct `shouldBe` Right [(Just 5, "directB", Just "hbare", "a function")]
@@ -1062,7 +1062,10 @@ spec = do
                 ]
           problems src `shouldBe` Right []
 
-        it "refuses a rule that returns a DEONTIC it reads, for its input and for its result, a line each" $ do
+        -- This holds at every commit of the series (the input's line was the hint of
+        -- the type before it, and "Define" after it): it pins the two lines
+        -- together, whichever the first one says.
+        it "gives a rule that returns a DEONTIC it reads a line for its input and its own for its result" $ do
           let src = Text.unlines $
                 partiesAndActs ++
                 [ ""
