@@ -1158,9 +1158,10 @@ maximumBodyDepth = 96
 
 -- | How many nodes the bodies of the functions one request for a key reads may
 -- have between them ('referenceKey'). The constants and records that a body
--- names are not counted: each has the 'maximumShapeNodes' of an argument, and
--- is worked out once under each stack of functions being read ('Walk'). A body
--- past the budget is keyed by its object.
+-- names are not counted: one not yet evaluated has the 'maximumShapeNodes' of
+-- an argument, a value already evaluated shares the 'maximumValueNodes' of the
+-- request, and each is worked out once under each stack of functions being
+-- read ('Walk'). A body past the budget is keyed by its object.
 maximumBodyNodes :: Int
 maximumBodyNodes = 8192
 
