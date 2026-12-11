@@ -539,9 +539,10 @@ hashEventsKey = \ case
 -- number as its key ('numberOf'), which is how one inside a call or a record
 -- is read as well; any other expression not yet evaluated by its shape
 -- ('KShape', NOTE [Keying an expression by its shape]); a record, a
--- constructor, a list or a date already evaluated by what it is made of; and
--- anything else by a reference: its own, or that of another reference already
--- seen holding the very same value object.
+-- constructor, a list or a date already evaluated by what it is made of; a
+-- function by its body and what the names it captures denote (NOTE [Keying a
+-- function]); and anything else by a reference: its own, or that of another
+-- reference already seen holding the very same value object.
 --
 -- A value has one key whether or not it has been evaluated, so that it does not
 -- matter whether a rule has read it yet, when what builds it is a literal,
@@ -610,6 +611,33 @@ hashEventsKey = \ case
 -- expression binds cannot be evaluated (the evaluator raises a scope error
 -- for it), and the shape tells such names apart by their unique.
 --
+-- NOTE [Keying a function]
+--
+-- A function the program declares at the top is one object for the whole run.
+-- One that a rule's own @LET@ or @WHERE@ declares is made again at each
+-- application of the rule, and an argument that names it, @bump n@, would have
+-- a new key at every window if the function were keyed by its object: 32, 128
+-- and 512 obligations at 6, 8 and 10 windows, against 2. Its key is what the
+-- evaluator reads of it: how many inputs it takes, the shape of its body with
+-- the inputs numbered by their places, and, for each name the body uses that
+-- the environment it closes over binds, what that name denotes. Two
+-- applications of one declaration have one key when they capture the same
+-- values, and two with different captures (@scale j MEANS j * k@, where @k@ is
+-- 3 in one and 2 in the other) have two.
+--
+-- A function met again while its own body is being read, which is one that
+-- calls itself or is called by one that it calls, is keyed by how many
+-- functions out it is, so that its key is finite and the same at every
+-- application. A key that holds such a way back to a function still being read
+-- is not the key of the function it is in alone, so only a key worked out from
+-- outside every other function is kept for later requests.
+--
+-- Reading functions has a budget of its own ('maximumClosureNodes'), so that a
+-- function that names a library does not use up what the records of the same
+-- request have. A function past it, one deeper than references are read, and
+-- one whose body has a form the shape does not cover (a rule, a @FETCH@) is
+-- keyed by its object, as before.
+--
 -- What decides the value of such an expression is what the evaluator reads
 -- of it, and the node of each form holds all of that. The evaluator reads the
 -- operation (the node's kind); the names (what each denotes, its place, or,
@@ -630,10 +658,10 @@ hashEventsKey = \ case
 -- environment come to the same value, or both raise an error.
 referenceKey :: IORef ContractMemo -> Reference -> IO ValueKey
 referenceKey memoR rf0 = do
-  values <- newIORef maximumValueNodes
-  go values (8 :: Int) rf0
+  walk <- MkWalk <$> newIORef maximumValueNodes <*> newIORef maximumClosureNodes <*> newIORef []
+  go walk (8 :: Int) rf0
   where
-    go values d rf = do
+    go walk d rf = do
       memo <- readIORef memoR
       thunk <- readIORef rf.pointer
       case Map.lookup rf.address memo.referenceKeys of
@@ -650,12 +678,45 @@ referenceKey memoR rf0 = do
           -- holding it
           WHNF (ValNumber n) -> pure (KNumber n)
           WHNF (ValString t) -> pure (KString t)
+          WHNF v@(ValClosure (MkGivenSig _ takes) body cenv) -> do
+            running <- readIORef walk.inProgress
+            case lookup rf.address (zip running [0 :: Int ..]) of
+              -- a function met again inside its own body, or inside the body of
+              -- one it is read from: by how many functions out it is, not by
+              -- the function, so that a function that calls itself has a key
+              Just i -> internShape memoR (MkShapeNode "back" [] [KNumber (fromIntegral i)])
+              Nothing -> do
+                known <- knownObject v
+                case known of
+                  Just k -> pure k
+                  Nothing -> do
+                    left <- atomicModifyIORef' walk.closureBudget \ b -> (b - 1, b)
+                    let parameters = foldMap (either (const []) (\ x -> [fst x]) . TypeCheck.isQuantifier) takes
+                        locals = foldl' (\ l n -> Map.insert (getUnique n) (Map.size l, False) l) Map.empty parameters
+                        byAddress = if null running then objectKey v (KAddress rf.address) else pure (KAddress rf.address)
+                    if d <= 0 || left <= 0 then byAddress else do
+                      writeIORef walk.inProgress (rf.address : running)
+                      made <- shapeOf walk (d - 1) cenv locals body
+                      writeIORef walk.inProgress running
+                      case made of
+                        Nothing -> byAddress
+                        Just bk -> do
+                          k <- internShape memoR (MkShapeNode "closure" [] [KNumber (fromIntegral (length parameters)), bk])
+                          -- A key that holds a way back to a function still being read is
+                          -- not the key of this function alone, so only one worked out
+                          -- from outside every other function is kept.
+                          if null running
+                            then do
+                              atomicModifyIORef' memoR \ m ->
+                                (m { referenceKeys = Map.insertWith (\ _new old -> old) rf.address k m.referenceKeys }, ())
+                              objectKey v k
+                            else pure k
           WHNF v -> do
             known <- knownObject v
             case known of
               Just k -> pure k
               Nothing -> do
-                made <- valueShape values d v
+                made <- valueShape walk d v
                 case made of
                   -- kept like the key of a reference not yet evaluated, so that
                   -- a value made of values made of values is read one step
@@ -670,13 +731,13 @@ referenceKey memoR rf0 = do
               then case e of
                 Lit _ (NumericLit _ n) -> pure (KNumber n)
                 Lit _ (StringLit _ t) -> pure (KString t)
-                Var _ n | Just rf' <- lookupTerm env n -> go values (d - 1) rf'
-                App _ n [] | Just rf' <- lookupTerm env n -> go values (d - 1) rf'
+                Var _ n | Just rf' <- lookupTerm env n -> go walk (d - 1) rf'
+                App _ n [] | Just rf' <- lookupTerm env n -> go walk (d - 1) rf'
                 _ -> do
-                  number <- numberOf values (d - 1) env e
+                  number <- numberOf walk (d - 1) env e
                   case number of
                     Just n -> pure (KNumber n)
-                    Nothing -> fromMaybe (KAddress rf.address) <$> shapeOf values (d - 1) env e
+                    Nothing -> fromMaybe (KAddress rf.address) <$> shapeOf walk (d - 1) env Map.empty e
               else pure (KAddress rf.address)
             atomicModifyIORef' memoR \ m ->
               (m { referenceKeys = Map.insert rf.address k m.referenceKeys }, ())
@@ -691,18 +752,18 @@ referenceKey memoR rf0 = do
     -- any other value (a function, an obligation), for a value read more than
     -- @d@ references down, and for one past the budget of nodes this request
     -- has for values.
-    valueShape :: IORef Int -> Int -> WHNF -> IO (Maybe ValueKey)
-    valueShape values d = \ case
+    valueShape :: Walk -> Int -> WHNF -> IO (Maybe ValueKey)
+    valueShape walk d = \ case
       ValNil -> Just <$> shape "nil" [] []
       ValConstructor c [] -> Just <$> shape "nullary" [getUnique c] []
       ValUnappliedConstructor c -> Just <$> shape "constructor" [getUnique c] []
       ValConstructor c rs -> compound do
         ck <- shape "constructor" [getUnique c] []
-        ks <- traverse (go values (d - 1)) rs
+        ks <- traverse (go walk (d - 1)) rs
         shape "call" [] (ck : ks)
       ValCons h t -> compound do
-        kh <- go values (d - 1) h
-        kt <- go values (d - 1) t
+        kh <- go walk (d - 1) h
+        kt <- go walk (d - 1) t
         shape "cons" [] [kh, kt]
       ValDate day -> Just <$> shape "date" [] [KNumber (toRational (Time.toModifiedJulianDay day))]
       ValTime tod -> Just <$> shape "time" [] [KNumber (toRational (timeOfDayToTime tod))]
@@ -712,7 +773,7 @@ referenceKey memoR rf0 = do
       where
         shape tag uniques keys = internShape memoR (MkShapeNode tag uniques keys)
         compound build = do
-          left <- atomicModifyIORef' values \ b -> (b - 1, b)
+          left <- atomicModifyIORef' walk.valueBudget \ b -> (b - 1, b)
           if d > 0 && left > 0 then Just <$> build else pure Nothing
     -- The number an expression comes to, if it can be told without evaluating
     -- anything: a literal, a name whose key is a number, or +, -, *, / and
@@ -720,8 +781,8 @@ referenceKey memoR rf0 = do
     -- does on two numbers, as long as every number is of at most
     -- 'maximumNumberBits' bits. A division or remainder that the evaluation
     -- raises an error for has no number here.
-    numberOf :: IORef Int -> Int -> Environment -> Expr Resolved -> IO (Maybe Rational)
-    numberOf values d env = \ case
+    numberOf :: Walk -> Int -> Environment -> Expr Resolved -> IO (Maybe Rational)
+    numberOf walk d env = \ case
       Lit _ (NumericLit _ n) -> pure (Just n)
       Var _ n | Just rf' <- lookupTerm env n -> viaKey rf'
       App _ n [] | Just rf' <- lookupTerm env n -> viaKey rf'
@@ -736,12 +797,12 @@ referenceKey memoR rf0 = do
       _ -> pure Nothing
       where
         viaKey rf'
-          | d > 0 = (\ case KNumber n -> Just n; _ -> Nothing) <$> go values (d - 1) rf'
+          | d > 0 = (\ case KNumber n -> Just n; _ -> Nothing) <$> go walk (d - 1) rf'
           | otherwise = pure Nothing
         operator op a b
           | d > 0 = do
-              x <- numberOf values (d - 1) env a
-              y <- numberOf values (d - 1) env b
+              x <- numberOf walk (d - 1) env a
+              y <- numberOf walk (d - 1) env b
               pure case (x, y) of
                 (Just x', Just y') | smallEnough x' && smallEnough y' ->
                   case arithmetic op x' y' of
@@ -751,10 +812,10 @@ referenceKey memoR rf0 = do
           | otherwise = pure Nothing
     -- The shape of an expression not yet evaluated, as NOTE [Keying an
     -- expression by its shape] says, or 'Nothing' for a form it does not cover.
-    shapeOf :: IORef Int -> Int -> Environment -> Expr Resolved -> IO (Maybe ValueKey)
-    shapeOf values d env e0 = do
+    shapeOf :: Walk -> Int -> Environment -> Locals -> Expr Resolved -> IO (Maybe ValueKey)
+    shapeOf walk d env locals0 e0 = do
       budget <- newIORef maximumShapeNodes
-      either (const Nothing) Just <$> runExceptT (expr budget maximumShapeDepth Map.empty e0)
+      either (const Nothing) Just <$> runExceptT (expr budget maximumShapeDepth locals0 e0)
       where
         refuse :: ExceptT () IO a
         refuse = throwError ()
@@ -773,7 +834,7 @@ referenceKey memoR rf0 = do
           Just (i, isFunction) -> (, not isFunction) <$> node budget "local" [] [KNumber (fromIntegral i)]
           Nothing -> case lookupTerm env n of
             Just rf -> do
-              k <- liftIO (go values d rf)
+              k <- liftIO (go walk d rf)
               thunk <- liftIO (readIORef rf.pointer)
               pure (k, case thunk of
                 -- The 'App1' frame passes the type of the call on to a unary
@@ -1023,6 +1084,21 @@ maximumShapeNodes = 512
 -- ('referenceKey'). A value past them is keyed by its reference.
 maximumValueNodes :: Int
 maximumValueNodes = 256
+
+-- | How many functions one request for a key may read the body of
+-- ('referenceKey'). A function past them is keyed by its reference. It is a
+-- budget of its own: a function that names a library reads functions the
+-- library declares, and must not use up what the records of the request have.
+maximumClosureNodes :: Int
+maximumClosureNodes = 64
+
+-- | What one request for a key ('referenceKey') has left to spend, and the
+-- functions it is reading the body of, innermost first.
+data Walk = MkWalk
+  { valueBudget :: !(IORef Int)
+  , closureBudget :: !(IORef Int)
+  , inProgress :: !(IORef [Address])
+  }
 
 -- | A number a key works out is small enough when it is smaller than
 -- 'numberLimit' and so is its denominator.
