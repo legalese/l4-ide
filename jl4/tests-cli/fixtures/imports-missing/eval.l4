@@ -1,0 +1,5 @@
+-- smucclaw/l4-ide#1025: an IMPORT that finds no module has its own error and does
+-- not stop the file being evaluated.
+IMPORT nosuchmodule
+
+#EVAL 1 PLUS 1

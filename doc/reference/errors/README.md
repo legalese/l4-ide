@@ -33,7 +33,9 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [Module not found](#module-not-found)
+- [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
 - [Import cycle](#import-cycle)
+- [An imported module has errors](#import-module-has-errors)
 
 **Definitions and clauses**
 
@@ -505,13 +507,57 @@ DECIDE `is ready` IS TRUE
 An `IMPORT` names a module that is neither a standard library nor a file `helpers.l4` in your project's root folder or beside the importing file.
 This stops `l4 check`, `l4 run` and deploying, even if nothing from the module is used.
 
+Capital letters count in a module name, so `IMPORT dayDate` does not find `daydate.l4`, on any computer.
+When the name you wrote differs only in its capitals from a module L4 can see, the error has one more line, second, which names the spelling to use:
+
+```
+I could not find a module with this name: dayDate
+Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?
+I have tried the following locations:
+...
+```
+
+When several modules differ from your spelling only in capitals, the line lists them all: ``Did you mean one of: `DayDate`, `daydate`?``.
+When a name differs by more than capitals, in a way some disks ignore, such as `ß` for `ss`, the line begins `Module names must match exactly, letter for letter:` instead.
+The line never suggests the file you are in, and never a file whose name ends in `.L4` rather than `.l4`: no `IMPORT` can reach such a file until it is renamed.
+When the only near match is the file you are in, as for `IMPORT foo` written in `Foo.l4`, the line says so instead: ```foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT.``
+
 **How to fix it:**
 
 - Check the name. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored.
+- Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`. A file that checked on a Mac or a Windows computer before this rule may stop checking there now; it already failed on Linux, in the web playground and on Legalese Cloud.
 - Put your own module in the project's root folder or beside the file that imports it.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
 
 [IMPORT](../libraries/README.md#import) describes module names and where they are found; [How IMPORT finds libraries](../libraries/resolution.md) gives the full search order for operators and library developers.
+
+---
+
+<a id="import-case-variant-skipped"></a>
+
+### A file passed over because of its capitals
+
+**Warning:**
+
+```
+`IMPORT math` did not use `Math.l4` beside the importing file, because capital letters count in a module name: `Math` and `math` are different names.
+It used the standard library's `math` instead.
+To use that file, change the IMPORT to `Math`, or rename the file to `math.l4`.
+```
+
+An `IMPORT` found a module, but a folder that L4 searches before the place it found it holds a file of that name in other capitals.
+Capital letters count in a module name, so L4 did not use that file.
+Here the `IMPORT` says `math`, the file beside it is `Math.l4`, and L4 used the standard library's `math`; a name that only `Math.l4` defines is then reported as undefined.
+This is a warning: the file is still checked and run, with the module the `IMPORT` found.
+
+When the file passed over is the file the `IMPORT` is in, as for `Math.l4` that writes `IMPORT math`, the warning says so, and offers no fix that would make the file import itself.
+
+**How to fix it:**
+
+- To use your file, write the `IMPORT` with the file's exact capitals, `IMPORT Math`, or rename the file to match the `IMPORT`.
+- If you meant the module L4 used, nothing needs to change, but the warning stays until your file has a name that is not that module's in any capitals.
+
+[Reading the resolver's output](../libraries/resolution.md#reading-the-resolvers-output) gives every wording of this warning and when it appears.
 
 ---
 
@@ -524,8 +570,59 @@ This stops `l4 check`, `l4 run` and deploying, even if nothing from the module i
 **Error:** `This IMPORT makes a ring of imports: a.l4 -> b.l4 -> a.l4.` or `A file cannot import itself.`
 
 Files import each other in a ring, directly or through other files. L4 checks the files a file imports before the file itself, so a ring can never be checked. The error is on the `IMPORT` that closes the ring. Files that import a file in the ring get an error on that `IMPORT` too.
+Nothing in a file on the ring, or in a file that imports one, is evaluated, as for [an imported module with errors](#import-module-has-errors).
 
 **How to fix it:** move what both files need into a new file that both import, or remove an `IMPORT` the file doesn't use.
+
+---
+
+<a id="import-module-has-errors"></a>
+
+### An imported module has errors
+
+**Error:** `The imported module lib has errors (line 3: The second argument of PLUS is expected to be of type)`, or `The imported module mid imports a module with errors.`, or `The imported module lib could not be checked; see the errors in it.`
+
+The error is on an `IMPORT` line, and it points at an error in the module that line imports, or in one that module imports.
+That error is reported in the module that has it too, on its own line, and that is where you fix it.
+
+- The first form quotes the first line of the module's first error, and says which line of the module it is on.
+  When there is no line to quote, it stops at `The imported module lib has errors`.
+- The second form means that the module you import is fine itself, but a module it imports, directly or not, has errors, or does not exist.
+  Follow the `IMPORT` lines down until you reach the module with the error.
+  When that error is an `IMPORT` that finds no module, [nothing is stopped](#import-missing-below).
+- The third form means that the module could not be read as L4 at all, usually because it does not parse.
+
+**While this error is on an `IMPORT` in a file, nothing in the file is evaluated, with one exception.**
+Its `#EVAL`, `#ASSERT` and `#TRACE` lines do not run, even a line that uses nothing from the broken module, such as `#EVAL 1 PLUS 1`.
+The same holds for every file that imports this one, directly or not, since its `IMPORT` gets the second form of the error.
+The exception is a second form that comes only from an `IMPORT` that finds no module, which stops nothing ([below](#import-missing-below)).
+
+- `l4 run` prints the errors and no results, and exits with status 1.
+  `l4 check` fails as before.
+- `l4 trace` says that evaluation failed.
+  `l4 prove`, `l4 coverage` and `l4 batch` refuse the file, as they refuse a file that does not type-check, and print the errors.
+- The editor shows the errors and no results for the file.
+  A decision graph of a rule in the file can still be drawn.
+  Where the rule calls another rule, answering the graph's questions makes it say that evaluation failed: `A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.`
+- The REPL names the module when it loads the file, and again for each line you ask it to evaluate: ``This file imports `lib`, which has errors, so nothing is evaluated; `l4 check` on the file shows the errors.``
+  The REPL does not see a change to a file it has already checked, even on `:reload` or `:reset`, so once the module is fixed, start the REPL again; the message says so too.
+- A module that `:import` added in the REPL stops every line in the same way, and the REPL says so: `` `:import` added `lib`, which has errors, so nothing is evaluated; `:imports` lists what `:import` added, and `:reset` removes it. ``
+
+What this does not cover:
+
+- <a id="import-missing-below"></a>An `IMPORT` that finds no module gets a different error, [Module not found](#import-module-not-found), and it does not stop evaluation.
+  The rest of that file is still evaluated.
+  So is a file that imports such a file, directly or not: its `IMPORT` still gets the second form of the error above, so `l4 run` exits with status 1, but its `#EVAL` and `#ASSERT` lines run.
+  What stops evaluation is an error in a module (a type error, or a file that does not parse) or a ring of imports, in the file or in a module it imports.
+- A bundle posted straight to a jl4-service you run yourself, as a zip of files sent to its `/deployments` endpoint, is still evaluated in one case.
+  When the only errors in a module its file imports are names that module reads and never declares, which the service takes as inputs, the service accepts the bundle and evaluates its functions: one that reads nothing from that module answers as usual, and one that reads a name from it answers `Internal error: ... is not in scope.`
+  `l4 deploy` and `l4 redeploy` refuse such a file before they upload anything, as [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md#deploy-update-list-remove) says of `l4 deploy`, and the editor's **Deploy** stays off for it, as [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md#step-3-deploy) says.
+
+Older versions of L4 evaluated the file without the broken module, and every line that used a name from it answered with an internal error, on four lines: `Internal error:`, the name, `is not in scope.`, and `Please report this as a bug.`
+If you see that beside this error, it is not a bug in your file: the error to read is the one in the imported module.
+
+**How to fix it:** fix the error in the imported module.
+The file's `#EVAL` lines run again once every module it imports, directly or not, checks.
 
 ---
 

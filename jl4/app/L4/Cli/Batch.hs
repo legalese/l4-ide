@@ -207,7 +207,9 @@ batchCmd opts = do
   (initErrs, mTc) <- runOneshot evalConfig opts.batchFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    tc <- Shake.use Rules.SuccessfulTypeCheck uri
+    -- A file whose imports did not all check is refused as one that does not
+    -- type-check is: nothing in it is evaluated (smucclaw/l4-ide#1025).
+    tc <- Rules.useEvaluableTypeCheck uri
     exportErrs <- Shake.use Rules.ExportCheck uri
     pure ((,) <$> tc <*> exportErrs)
   (tcRes, exportErrs) <- case mTc of

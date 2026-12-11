@@ -1,0 +1,4 @@
+-- Two modules down from the IMPORT that finds no module.
+IMPORT mid
+
+#EVAL `mid answer`

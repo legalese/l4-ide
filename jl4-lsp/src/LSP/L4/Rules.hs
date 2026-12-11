@@ -56,6 +56,7 @@ import qualified Data.Text.Encoding as TextEncoding
 import System.Directory
 import System.Environment (getExecutablePath, lookupEnv)
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
+import qualified L4.Import.ModuleNameCase as ModuleNameCase
 import qualified L4.Utils.IntervalMap as IV
 
 type instance RuleResult GetLexTokens = ([PosToken], Text)
@@ -217,6 +218,14 @@ data TypeCheckResult = TypeCheckResult
   -- ^ Every module this one imports, transitively, was found and typechecks.
   -- 'success' doesn't depend on it: a module checks against what its imports
   -- did provide.
+  , importsEvaluable :: Bool
+  -- ^ Every module this one imports, transitively, was found, typechecks, and
+  -- is not in a ring of imports; except that an @IMPORT@ that finds no module
+  -- does not count, in this module or in one it imports. Such an @IMPORT@ has
+  -- an error of its own (@import/module-not-found@) and does not stop the
+  -- module that has it from being evaluated ('evaluable'), nor a module that
+  -- imports that one, though the latter has the error "imports a module with
+  -- errors" on its @IMPORT@, as before.
   , mixfixRegistry :: TypeCheck.MixfixRegistry
   }
   deriving stock (Generic)
@@ -240,6 +249,7 @@ instance NFData TypeCheckResult where
     `seq` descMap
     `seq` rnf success
     `seq` rnf importsOk
+    `seq` rnf importsEvaluable
     `seq` rnf environment
     `seq` rnf entityInfo
     `seq` rnf infos
@@ -250,6 +260,35 @@ instance NFData TypeCheckResult where
 -- | The module a result belongs to.
 moduleUriOf :: TypeCheckResult -> NormalizedUri
 moduleUriOf tc = case tc.module' of MkModule _ u _ -> u
+
+-- | Whether a module's directives are evaluated: it typechecked, and so did
+-- every module it imports, directly or not ('importsEvaluable': an @IMPORT@
+-- that finds no module, in the module or in one it imports, is reported on
+-- that @IMPORT@, and does not stop any of them being evaluated).
+--
+-- A module whose import has errors still typechecks against what that import
+-- did provide ('success' does not depend on 'importsOk'). The import itself is
+-- not evaluated ('GetLazyEvaluationDependenciesFile' needs its
+-- 'SuccessfulTypeCheck', and leaves it out of the heap), so a name it supplied
+-- is not in scope at run time, and every directive that read one answered with
+-- an internal error that buried the error in the import
+-- (smucclaw/l4-ide#1025). So such a module is not evaluated, as a module with
+-- errors of its own is not: 'EvaluateLazy' has no result for it, and the
+-- commands that evaluate on top of its imports' heaps ('useEvaluableTypeCheck')
+-- refuse it as they refuse a module that does not typecheck (decided by Claude
+-- 2026-11-25, pending Meng's review).
+--
+-- 'GetLazyEvaluationDependenciesFile' is left as it was, and still builds such
+-- a module's heap without the import: jl4-service builds a deployed file's
+-- environment from it, and reads the results of the call it wraps from it
+-- ("Backend.Jl4".evaluateModule).
+evaluable :: TypeCheckResult -> Bool
+evaluable tc = tc.success && tc.importsEvaluable
+
+-- | The 'SuccessfulTypeCheck' of a module that is 'evaluable', and 'Nothing'
+-- for any other.
+useEvaluableTypeCheck :: NormalizedUri -> Action (Maybe TypeCheckResult)
+useEvaluableTypeCheck uri = (>>= \ tc -> if evaluable tc then Just tc else Nothing) <$> use SuccessfulTypeCheck uri
 
 -- | The 'dependencies' of a module whose direct imports typechecked to these:
 -- the imports, then each one's own closure, keeping only the first entry for
@@ -435,7 +474,73 @@ data LibraryResolution = LibraryResolution
   , hasExplicitPath :: !Bool
     -- ^ True if JL4_LIBRARY_PATH is set (embedded copy not consulted). Always
     -- False under 'EmbeddedStdlibOnly', which does not read the variable.
+  , caseVariantsFound :: ![(Int, LibraryCandidate, [FilePath])]
+    -- ^ The file tiers whose folder holds the module's file only under other
+    -- capitals (smucclaw/l4-ide#1080): the tier's 1-based index into
+    -- 'candidates', the tier, and the names of those entries. Such a file is
+    -- never a copy of the module, so it is in neither 'winner' nor 'existing'.
+    --
+    -- Collected for every file tier ranked ABOVE the winner, and for every
+    -- file tier when nothing won, by listing the folder WHATEVER the existence
+    -- probe said: a case-sensitive disk says no for @dayDate.l4@ beside
+    -- @daydate.l4@, and the not-found hint and the skipped-variant warning
+    -- must not depend on the disk. A variant below the winner could not have
+    -- won under any rule, so it is not collected, and neither is the
+    -- importing file itself: see 'importerCaseVariant'.
+  , importerCaseVariant :: !(Maybe FilePath)
+    -- ^ The importing file's own name as its folder lists it (@Foo.l4@), when
+    -- a tier that 'caseVariantsFound' looks at lists it as the asked module
+    -- under other capitals (@IMPORT foo@). Kept out of 'caseVariantsFound',
+    -- because offering a file its own name tells it to import itself, and kept
+    -- here so the messages can say what is true instead: the name is the
+    -- file's own, and a module cannot import itself (decided by Claude
+    -- 2026-11-21, pending Meng's review).
+  , embeddedCaseVariants :: ![Text]
+    -- ^ Embedded stdlib modules whose names differ from the asked one only in
+    -- capitals. Empty when the embedded tier was not probed (JL4_LIBRARY_PATH
+    -- is set), because suggesting a module the run cannot see would mislead.
+  , unlistedFolders :: ![FilePath]
+    -- ^ Folders where the existence probe found the module's file but whose
+    -- entries could not be listed, so the capitals could not be checked. The
+    -- existence answer stands there, as it did before the case rule: refusing
+    -- would break a setup that works for a check that could not be made.
   }
+
+-- | How 'resolveLibraryWith' looks at the disk.
+--
+-- Separate from the resolver so a test can stand in for a case-insensitive
+-- disk (the macOS and Windows defaults) on a case-sensitive one: PR CI runs
+-- @jl4-lsp-test@ on Linux only, where a real disk already refuses
+-- @dayDate.l4@ beside @daydate.l4@, so a test that used the real disk there
+-- would pass with or without the case rule.
+data LibraryProbe = LibraryProbe
+  { probeExists  :: FilePath -> IO Bool
+    -- ^ does a file exist at this path (the operating system's answer, which
+    -- ignores capitals on a case-insensitive disk)
+  , probeListing :: FilePath -> IO (Maybe [FilePath])
+    -- ^ the entries of a folder, 'Nothing' when it cannot be listed
+  }
+
+-- | The real disk.
+realLibraryProbe :: LibraryProbe
+realLibraryProbe = LibraryProbe
+  { probeExists  = doesFileExist
+  , probeListing = \ dir -> either (\ (_ :: SomeException) -> Nothing) Just <$> tryAny (listDirectory dir)
+  }
+
+-- | What the existence probe and the folder's listing said about one file tier.
+data FileTierAnswer
+  = TierPresent
+    -- ^ the file exists, spelled as asked (or the listing could not tell)
+  | TierAbsent
+    -- ^ no file, under any capitals the operating system would accept
+  | TierCaseOnly [FilePath]
+    -- ^ the operating system said yes, but the folder holds the file only
+    -- under these other capitals: refused
+  | TierUnlisted
+    -- ^ the operating system said yes and the folder could not be listed:
+    -- kept, see 'unlistedFolders'
+  deriving stock (Eq, Show)
 
 -- | Resolve a library module across the filesystem and the embedded stdlib.
 -- Candidates are probed in order of priority (first existing wins):
@@ -459,19 +564,51 @@ data LibraryResolution = LibraryResolution
 --
 -- Under 'EmbeddedStdlibOnly' the ladder is the embedded copy alone, whatever the
 -- environment and the working directory hold.
+--
+-- __Capitals count__ (smucclaw/l4-ide#1080; decided by Claude 2026-11-21,
+-- pending Meng's review). A file tier holds the module only when its folder has an
+-- entry spelled exactly @<modName>.l4@. The embedded tier and every in-memory
+-- map already compared names exactly; the file tiers asked 'doesFileExist',
+-- which a case-insensitive disk answers yes for any capitalisation, and the
+-- hit was then loaded under the asked spelling. So on a Mac
+-- @IMPORT dayDate@ found @daydate.l4@ through @JL4_LIBRARY_PATH@ or the XDG
+-- store (there with no shadow warning, because the embedded tier, compared
+-- exactly, missed), loaded a second
+-- copy beside an @IMPORT daydate@, and fooled the exporters' "is this the
+-- stdlib" checks; on Linux, in the web playground and in jl4-service the same
+-- line failed. The rule is stated once, in "L4.Import.ModuleNameCase": a file
+-- the disk reports is refused only on a positive sighting of a case variant
+-- ('ModuleNameCase.CaseVariantEntries'), never on a name the listing merely
+-- spells in another Unicode normal form.
 resolveLibrary :: LibraryScope -> FilePath -> Maybe NormalizedFilePath -> String -> IO LibraryResolution
-resolveLibrary EmbeddedStdlibOnly _rootDirectory _mImportingFile modName =
+resolveLibrary = resolveLibraryWith realLibraryProbe
+
+-- | 'resolveLibrary' against a chosen 'LibraryProbe'.
+resolveLibraryWith :: LibraryProbe -> LibraryScope -> FilePath -> Maybe NormalizedFilePath -> String -> IO LibraryResolution
+resolveLibraryWith probe scope rootDirectory mImportingFile =
+  resolveLibraryFor probe scope rootDirectory mImportingFile mImportingFile
+
+-- | 'resolveLibraryWith', told which file counts as the importing one when that
+-- is not the file that wrote the IMPORT ('ImporterStandIns'). It decides only
+-- which file is set apart in 'importerCaseVariant'; the folders searched are
+-- still those of the file that wrote the IMPORT.
+resolveLibraryFor :: LibraryProbe -> LibraryScope -> FilePath -> Maybe NormalizedFilePath -> Maybe NormalizedFilePath -> String -> IO LibraryResolution
+resolveLibraryFor _probe EmbeddedStdlibOnly _rootDirectory _mImportingFile _mSelf modName =
   pure LibraryResolution
     { winner = Maybe.listToMaybe present
     , existing = present
     , candidates = [EmbeddedCandidate]
     , searchedPaths = []
     , hasExplicitPath = False
+    , caseVariantsFound = []
+    , importerCaseVariant = Nothing
+    , embeddedCaseVariants = ModuleNameCase.caseVariants (Text.pack modName) EmbeddedLibraries.embeddedLibraryNames
+    , unlistedFolders = []
     }
   where
     present = [ (1, EmbeddedCandidate)
               | Maybe.isJust (EmbeddedLibraries.lookupEmbeddedLibrary (Text.pack modName)) ]
-resolveLibrary AmbientLibraries rootDirectory mImportingFile modName = do
+resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modName = do
   mEnvPath <- lookupEnv "JL4_LIBRARY_PATH"
   xdgDataDir <- getXdgDirectory XdgData "jl4"
   exePath <- getExecutablePath
@@ -491,16 +628,73 @@ resolveLibrary AmbientLibraries rootDirectory mImportingFile modName = do
       cands = envCands <> [rootCand] <> siblingCands
            <> [ EmbeddedCandidate | not hasExplicit ]
            <> [xdgCand, bundledCand]
+      indexed = zip [1 :: Int ..] cands
 
-      probe (i, c) = case c of
+  -- Each folder is listed at most once per resolution: from the CLI the
+  -- project root and the importer-relative tier are the same folder.
+  listingCache <- UnliftIO.newIORef (Map.empty :: Map.Map FilePath (Maybe [FilePath]))
+  let listingOf dir = do
+        cached <- Map.lookup dir <$> UnliftIO.readIORef listingCache
+        case cached of
+          Just l -> pure l
+          Nothing -> do
+            l <- probe.probeListing dir
+            UnliftIO.modifyIORef' listingCache (Map.insert dir l)
+            pure l
+      matchOf p =
+        fmap (\ entries -> ModuleNameCase.classifyEntry entries (takeFileName p))
+          <$> listingOf (takeDirectory p)
+
+      -- Pass 1, the copies: what the operating system reports, minus the
+      -- files whose folder spells them only with other capitals.
+      answer c = case c of
         FileCandidate _ p -> do
-          ok <- doesFileExist p
-          pure $ if ok then Just (i, c) else Nothing
+          ok <- probe.probeExists p
+          if not ok then pure TierAbsent else do
+            m <- matchOf p
+            pure $ case m of
+              Nothing -> TierUnlisted
+              Just (ModuleNameCase.CaseVariantEntries vs) -> TierCaseOnly vs
+              -- 'NoEntry' with a yes from the disk is a name listed in another
+              -- Unicode normal form (HFS+ decomposes): the file IS there.
+              Just _ -> TierPresent
         EmbeddedCandidate ->
           pure $ if Maybe.isJust (EmbeddedLibraries.lookupEmbeddedLibrary (Text.pack modName))
-                   then Just (i, c) else Nothing
+                   then TierPresent else TierAbsent
 
-  present <- catMaybes <$> traverse probe (zip [1 :: Int ..] cands)
+  answers <- traverse (\ (i, c) -> (i, c,) <$> answer c) indexed
+  let present = [ (i, c) | (i, c, a) <- answers, a `elem` [TierPresent, TierUnlisted] ]
+      aboveWinner i = maybe True (\ (w, _) -> i < w) (Maybe.listToMaybe present)
+
+  -- The importing file is never a near miss of what it imports: @Foo.l4@
+  -- that writes @IMPORT foo@ would otherwise be told to import @Foo@, which is
+  -- itself, or to rename itself to @foo.l4@, which makes it import itself, and a
+  -- module cannot do that. It is still refused above, as any variant is, and it is
+  -- set apart in 'importerCaseVariant' so that the messages can say so.
+  -- Compared by canonical path, because the two spellings of one file
+  -- differ: from @l4 check Zzself.l4@ the importer is the relative
+  -- @Zzself.l4@ and the folder's entry is @./Zzself.l4@, two strings that are
+  -- not equal (measured 2026-11-21 on a Mac, on HFS+ and APFS volumes).
+  let canonical f = either (\ (_ :: SomeException) -> normalise f) id <$> tryAny (canonicalizePath f)
+  importerSelf <- traverse (canonical . fromNormalizedFilePath) mSelf
+  let nearMisses i c p vs = do
+        marked <- case importerSelf of
+          Nothing -> pure [ (False, e) | e <- vs ]
+          Just self -> traverse (\ e -> (, e) . (== self) <$> canonical (takeDirectory p </> e)) vs
+        let others = [ e | (False, e) <- marked ]
+        pure ([ e | (True, e) <- marked ], if null others then Nothing else Just (i, c, others))
+
+  -- Pass 2, the near misses: every file tier above the winner, listed whatever
+  -- the existence probe said (see 'caseVariantsFound').
+  nearMissesByTier <- forM [ x | x@(i, _, _) <- answers, aboveWinner i ] $ \ case
+    (i, c@(FileCandidate _ p), TierCaseOnly vs) -> nearMisses i c p vs
+    (i, c@(FileCandidate _ p), TierAbsent) -> do
+      m <- matchOf p
+      case m of
+        Just (ModuleNameCase.CaseVariantEntries vs) -> nearMisses i c p vs
+        _ -> pure ([], Nothing)
+    _ -> pure ([], Nothing)
+  let variants = catMaybes (map snd nearMissesByTier)
 
   pure LibraryResolution
     { winner = Maybe.listToMaybe present
@@ -508,6 +702,13 @@ resolveLibrary AmbientLibraries rootDirectory mImportingFile modName = do
     , candidates = cands
     , searchedPaths = [ p | FileCandidate _ p <- cands ]
     , hasExplicitPath = hasExplicit
+    , caseVariantsFound = variants
+    , importerCaseVariant = Maybe.listToMaybe (concatMap fst nearMissesByTier)
+    , embeddedCaseVariants =
+        if EmbeddedCandidate `elem` cands
+          then ModuleNameCase.caseVariants (Text.pack modName) EmbeddedLibraries.embeddedLibraryNames
+          else []
+    , unlistedFolders = [ takeDirectory p | (_, FileCandidate _ p, TierUnlisted) <- answers ]
     }
 
 -- | Fetch a candidate's content for the shadow check ('warnOnLibraryShadow').
@@ -560,6 +761,26 @@ data ImportOutcome = ImportOutcome
     -- because the embed has no path, and the not-found diagnostic listed only
     -- paths — so the one tier that can silently be empty was the one tier the
     -- error could not mention. See 'renderEmbedStatus'.
+  , caseVariantNames :: ![Text]
+    -- ^ Module names that differ from the asked one only in capitals and that
+    -- an IMPORT could load: the base names of the @.l4@ entries in
+    -- 'caseVariantsFound', then 'embeddedCaseVariants'. What the not-found
+    -- diagnostic's hint names ('ModuleNameCase.caseVariantHint'); empty when
+    -- the import resolved, and when nothing is that close.
+  , ownModuleVariant :: !(Maybe Text)
+    -- ^ The importing file's own module name (@Foo@) when its folder lists it
+    -- as the asked module under other capitals ('importerCaseVariant'), and
+    -- the import did not resolve. With no 'caseVariantNames' to offer, the
+    -- not-found diagnostic then says that a module cannot import itself
+    -- ('ModuleNameCase.selfImportHint').
+  , skippedCaseVariantWarning :: !(Maybe Text)
+    -- ^ The skipped-variant warning's text ('skippedCaseVariantMessage', or
+    -- 'selfCaseVariantMessage' when the file passed over is the importing
+    -- file itself) when the import resolved but passed a file over, on EVERY
+    -- resolution, where
+    -- the log line is once per session: 'GetImports' publishes it as a
+    -- Warning on the IMPORT, so an editor lists it with the problems
+    -- (smucclaw/l4-ide#1080; decided by Claude 2026-11-21, pending Meng's review).
   }
 
 -- | The embedded-stdlib tier, as the not-found diagnostic needs to describe it.
@@ -663,6 +884,8 @@ resolveImportShared
   :: Recorder (WithPriority Log)
   -> IORef (Set.Set (String, [Text]))
      -- ^ shadow configurations already warned about this session (warn-once)
+  -> IORef (Set.Set (String, [Text]))
+     -- ^ skipped case variants already warned about this session (warn-once)
   -> IORef (Set.Set (Text, String))
      -- ^ (importing module, module name) pairs already announced as not found
   -> LibraryScope
@@ -670,8 +893,8 @@ resolveImportShared
   -> NormalizedUri     -- ^ importing module
   -> String            -- ^ bare module name
   -> Action ImportOutcome
-resolveImportShared recorder shadowWarnedRef notFoundWarnedRef scope rootDirectory importerUri modName = do
-  outcome <- resolveImportQuietly recorder shadowWarnedRef scope rootDirectory importerUri modName
+resolveImportShared recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory importerUri modName = do
+  outcome <- resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName
   let key = ((fromNormalizedUri importerUri).getUri, modName)
   case outcome.importUri of
     Just _ ->
@@ -685,16 +908,27 @@ resolveImportShared recorder shadowWarnedRef notFoundWarnedRef scope rootDirecto
           _            -> "Module not found: " <> Text.pack modName
   pure outcome
 
+-- | Files that stand in for another as the importer of what they IMPORT, keyed
+-- by the stand-in. jl4-repl checks each expression in an in-memory file beside
+-- the loaded one, holding a copy of its text, and registers that file here, so
+-- an IMPORT of the loaded file's own name under other capitals is still told
+-- that a module cannot import itself (smucclaw/l4-ide#1080; decided by Claude
+-- 2026-11-21, pending Meng's review). 'jl4RulesIn' registers it empty, and no
+-- other host writes to it.
+newtype ImporterStandIns = ImporterStandIns (IORef (Map.Map NormalizedFilePath NormalizedFilePath))
+instance IsIdeGlobal ImporterStandIns
+
 -- | 'resolveImportShared' without the not-found announcement.
 resolveImportQuietly
   :: Recorder (WithPriority Log)
+  -> IORef (Set.Set (String, [Text]))
   -> IORef (Set.Set (String, [Text]))
   -> LibraryScope
   -> FilePath
   -> NormalizedUri
   -> String
   -> Action ImportOutcome
-resolveImportQuietly recorder shadowWarnedRef scope rootDirectory importerUri modName = do
+resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName = do
   logWith recorder Info $ LogImportResolution $
     "Resolving import: " <> Text.pack modName <> " from " <> (fromNormalizedUri importerUri).getUri
 
@@ -743,10 +977,29 @@ resolveImportQuietly recorder shadowWarnedRef scope rootDirectory importerUri mo
         "Found in VFS: " <> (fromNormalizedUri vfsUri).getUri
       -- Resolved above the library tiers entirely, so the embed was never reached.
       pure ImportOutcome { importUri = Just vfsUri, vfsTried = vfsUris, pathsTried = []
-                         , embedTried = EmbedSkipped }
+                         , embedTried = EmbedSkipped, caseVariantNames = []
+                         , ownModuleVariant = Nothing
+                         , skippedCaseVariantWarning = Nothing }
     Nothing -> do
       let mImportingNfp = uriToNormalizedFilePath importerUri
-      res <- liftIO $ resolveLibrary scope rootDirectory mImportingNfp modName
+      ImporterStandIns standInsRef <- getIdeGlobalAction
+      standIns <- UnliftIO.readIORef standInsRef
+      let mSelf = (\ nfp -> Map.findWithDefault nfp nfp standIns) <$> mImportingNfp
+      res <- liftIO $ resolveLibraryFor realLibraryProbe scope rootDirectory mImportingNfp mSelf modName
+
+      -- Only when a file was found and its folder could not be listed, which
+      -- no ordinary run meets, so the logs the golden suite captures are
+      -- unchanged.
+      forM_ res.unlistedFolders $ \ dir ->
+        logWith recorder Debug $ LogImportResolution $
+          "Could not list " <> Text.pack dir <> " to check the capitals of "
+          <> Text.pack (modName <.> "l4") <> "; using the file the disk reports"
+
+      -- Not gated on JL4_LIBRARY_PATH, unlike the shadow warning below, and
+      -- never said about an IMPORT inside the embedded library: see
+      -- 'skippedCaseVariants'.
+      skipped <- liftIO $ skippedCaseVariants res
+      warnOnSkippedCaseVariant skipped
 
       -- Detailed candidate accounting + the shadow warning run only when
       -- JL4_LIBRARY_PATH is unset: with the env var set the operator has
@@ -772,7 +1025,17 @@ resolveImportQuietly recorder shadowWarnedRef scope rootDirectory importerUri mo
             where n = Map.size EmbeddedLibraries.embeddedLibraries
           outcome mUri = ImportOutcome
             { importUri = mUri, vfsTried = vfsUris, pathsTried = res.searchedPaths
-            , embedTried = embedStatus }
+            , embedTried = embedStatus
+            , caseVariantNames =
+                if Maybe.isJust mUri then [] else
+                  [ Text.pack (dropExtension e)
+                  | (_, _, es) <- res.caseVariantsFound, e <- es, takeExtension e == ".l4" ]
+                  <> res.embeddedCaseVariants
+            , ownModuleVariant =
+                if Maybe.isJust mUri then Nothing else
+                  Text.pack . dropExtension <$> res.importerCaseVariant
+            , skippedCaseVariantWarning = snd <$> skipped
+            }
 
       case res.winner of
         Just (ix, FileCandidate _ fp) -> do
@@ -833,6 +1096,178 @@ resolveImportQuietly recorder shadowWarnedRef scope rootDirectory importerUri mo
                  , "different copy, set JL4_LIBRARY_PATH or place " <> Text.pack modName
                    <> ".l4 in the project root or beside the importing file."
                  ]
+
+    -- The skipped-variant warning (smucclaw/l4-ide#1080; decided by Claude
+    -- 2026-11-21, pending Meng's review). The import resolved, but a file
+    -- ranked above the copy it used has the module's name in other capitals
+    -- (@Math.l4@ beside a file that writes @IMPORT math@).
+    -- Before the case rule a Mac used that file and the shadow warning said
+    -- so; under the rule the file is not a copy, and without this nothing
+    -- would say it was passed over. On Linux nothing ever did.
+    --
+    -- Unlike the shadow warning it is printed whether or not JL4_LIBRARY_PATH
+    -- is set: the file passed over is the user's own, not ambient machine
+    -- state, and the message names files by their name and the tier in words,
+    -- never by path, so it is the same on every machine and cannot make a
+    -- golden machine-dependent (decided by Claude 2026-11-21, pending Meng's
+    -- review). Warned once per
+    -- configuration per session, as the shadow warning is, because two rules
+    -- resolve every import.
+    --
+    -- Not said about an IMPORT written inside the embedded library (decided by
+    -- Claude 2026-11-21, pending Meng's review): @currency@'s @IMPORT jurisdiction@
+    -- would otherwise tell a user with a @Jurisdiction.l4@ in the project
+    -- root to change an IMPORT they cannot see and did not write. The library
+    -- is still kept from loading that file; it is only not reported. A
+    -- library loaded from a folder tier (the XDG store, the editor bundle)
+    -- has a @file:@ URI and is not recognised as one.
+    --
+    -- When the only file passed over is the importing file itself (@Math.l4@
+    -- that writes @IMPORT math@), the warning says that, and that a module
+    -- cannot import itself, rather than offer the file its own name (decided by
+    -- Claude 2026-11-21, pending Meng's review). A file
+    -- whose name differs from the IMPORT only in its extension's capitals
+    -- (@math.L4@) is not a near match of its own module name, so for it
+    -- nothing is said, as for any file passed over that the IMPORT could
+    -- never have named.
+    skippedCaseVariants res
+      | embeddedImporter = pure Nothing
+      | otherwise = case res.winner of
+          Nothing -> pure Nothing
+          Just (_, chosen) -> do
+            let found = [ (lbl, takeDirectory p </> e) | (_, FileCandidate lbl p, es) <- res.caseVariantsFound, e <- es ]
+                asked = Text.pack modName
+                ownName = Text.pack . dropExtension . takeFileName
+            if null found then pure $ case res.importerCaseVariant of
+                Just own | not (null (ModuleNameCase.caseVariants asked [ownName own])) ->
+                  Just ( ["the importing file " <> Text.pack own, candidateDisplay chosen]
+                       , selfCaseVariantMessage asked chosen own )
+                _ -> Nothing
+            else do
+              -- One entry per file: from the CLI the project root and the
+              -- importer-relative tier are one folder.
+              keyed <- traverse
+                (\ (lbl, f) -> (,(lbl, f)) . either (\ (_ :: SomeException) -> normalise f) id <$> tryAny (canonicalizePath f))
+                found
+              let firsts = List.nubBy (\ a b -> fst a == fst b) keyed
+                  files = [ ([ l | (k', (l, _)) <- keyed, k' == k ], f) | (k, (_, f)) <- firsts ]
+                  key = map (Text.pack . fst) firsts <> [candidateDisplay chosen]
+              pure (Just (key, skippedCaseVariantMessage asked chosen files))
+
+    embeddedImporter =
+      (Shake.embeddedLibraryUriScheme <> ":") `Text.isPrefixOf` (fromNormalizedUri importerUri).getUri
+
+    warnOnSkippedCaseVariant = \ case
+      Nothing -> pure ()
+      Just (key, msg) -> do
+        fresh <- UnliftIO.atomicModifyIORef' caseSkipWarnedRef $ \ s ->
+          if Set.member (modName, key) s then (s, False) else (Set.insert (modName, key) s, True)
+        when fresh $
+          logWith recorder Warning $ LogImportResolution msg
+
+-- | The text of the skipped-variant warning ('resolveImportQuietly'): the
+-- module asked for, the copy that was used, and each file passed over, with
+-- the labels of the tiers that name it. Wording decided by Claude 2026-11-21,
+-- pending Meng's review.
+--
+-- The reason and the fix depend on how the file's name differs, so that each
+-- sentence is true (wordings decided by Claude 2026-11-21, pending Meng's
+-- review):
+--
+--   * only in capitals, and it ends in @.l4@ (@Math.l4@ for @math@): "capital
+--     letters count", and either fix works;
+--   * by more than capitals (@straße.l4@ for @strasse@): "letter for letter",
+--     and either fix works;
+--   * in its extension (@prelude.L4@, @Math.L4@): an IMPORT names no
+--     extension, so no spelling of it reaches the file; only a rename does.
+skippedCaseVariantMessage :: Text -> LibraryCandidate -> [([Text], FilePath)] -> Text
+skippedCaseVariantMessage modName chosen files = Text.unlines $ case files of
+  [(lbls, f)]
+    | not (endsInL4 f) && stem f == modName ->
+        [ "`IMPORT " <> modName <> "` did not use " <> mention lbls f
+            <> ", because a module's file name must end in `.l4`, in small letters."
+        , "It used " <> used <> " instead."
+        , "To use that file, rename it to `" <> modName <> ".l4`."
+        ]
+    | not (endsInL4 f) ->
+        [ "`IMPORT " <> modName <> "` did not use " <> mention lbls f
+            <> ", because a module's file must be named exactly `" <> modName
+            <> ".l4`, and capitals count."
+        , "It used " <> used <> " instead."
+        , "To use that file, rename it to `" <> modName <> ".l4`."
+        ]
+    | otherwise ->
+        [ "`IMPORT " <> modName <> "` did not use " <> mention lbls f
+            <> ", because " <> reason f <> ": `" <> stem f
+            <> "` and `" <> modName <> "` are different names."
+        , "It used " <> used <> " instead."
+        , "To use that file, change the IMPORT to `" <> stem f <> "`, or rename the file to `"
+            <> modName <> ".l4`."
+        ]
+  _ ->
+    [ if all (\ (_, f) -> endsInL4 f && capitalsOnly f) files
+        then "`IMPORT " <> modName <> "` did not use these files, because capital letters count"
+               <> " in a module name and none of them is spelled `" <> modName <> "`:"
+        else "`IMPORT " <> modName <> "` did not use these files, because a module's file must be"
+               <> " named exactly `" <> modName <> ".l4`, and none of them is:" ]
+    <> [ "  " <> mention lbls f | (lbls, f) <- files ]
+    <> [ "It used " <> used <> " instead."
+       , case (all (endsInL4 . snd) files, any (endsInL4 . snd) files) of
+           (True, _) ->
+             "To use one of them, change the IMPORT to that file's spelling, or rename the file to `"
+               <> modName <> ".l4`."
+           (False, True) ->
+             "To use one of them, rename it to `" <> modName
+               <> ".l4`, or, if its name ends in `.l4`, change the IMPORT to its spelling."
+           (False, False) ->
+             "To use one of them, rename it to `" <> modName <> ".l4`."
+       ]
+  where
+    stem = Text.pack . dropExtension . takeFileName
+    endsInL4 f = takeExtension f == ".l4"
+    capitalsOnly f = ModuleNameCase.differsOnlyInCapitals (stem f) modName
+    reason f
+      | capitalsOnly f = "capital letters count in a module name"
+      | otherwise = "module names must match exactly, letter for letter"
+    mention = fileInWords
+    used = copyInWords modName chosen
+
+-- | The skipped-variant warning when the file passed over is the importing
+-- file itself (@Math.l4@ that writes @IMPORT math@): what is true, instead of
+-- advice that would make the file import itself (wording decided by Claude
+-- 2026-11-21, pending Meng's review).
+selfCaseVariantMessage :: Text -> LibraryCandidate -> FilePath -> Text
+selfCaseVariantMessage modName chosen own = Text.unlines
+  [ "`IMPORT " <> modName <> "` did not use `" <> Text.pack (takeFileName own)
+      <> "`, which is the importing file itself: "
+      <> ModuleNameCase.ownModuleDifference modName (Text.pack (dropExtension (takeFileName own)))
+  , "It used " <> used <> " instead."
+  , ModuleNameCase.selfImportAdvice <> " If you meant " <> used <> ", nothing needs to change."
+  ]
+  where
+    used = copyInWords modName chosen
+
+-- | A file, by its name and its place in words, never by its path.
+fileInWords :: [Text] -> FilePath -> Text
+fileInWords lbls f = "`" <> Text.pack (takeFileName f) <> "` " <> wherePhrase
+  where
+    -- The tier in words. When two tiers name one file, which from the CLI the
+    -- project root and the importer-relative tier do, "beside the importing
+    -- file" is the one a reader recognises.
+    wherePhrase
+      | "importer-relative" `elem` lbls = "beside the importing file"
+      | otherwise = case lbls of
+          ("$JL4_LIBRARY_PATH" : _) -> "in the folder JL4_LIBRARY_PATH names"
+          ("project root" : _)      -> "in the project's root folder"
+          ("XDG data dir" : _)      -> "in your personal library folder (the XDG data dir)"
+          ("VSCode bundle" : _)     -> "in the libraries folder of the editor extension"
+          _                         -> "in " <> Text.intercalate ", " lbls
+
+-- | The copy an IMPORT used, in words.
+copyInWords :: Text -> LibraryCandidate -> Text
+copyInWords modName = \ case
+  EmbeddedCandidate -> "the standard library's `" <> modName <> "`"
+  FileCandidate lbl p -> fileInWords [lbl] p
 
 -- | The modules a file imports that resolved to nothing, by bare name, in the
 -- order they are written, each once.
@@ -896,13 +1331,17 @@ jl4Rules = jl4RulesIn AmbientLibraries
 
 jl4RulesIn :: LibraryScope -> EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -> Rules ()
 jl4RulesIn scope evalConfig rootDirectory recorder = do
+  -- The files a host has made stand in for another importer (jl4-repl's).
+  addIdeGlobal . ImporterStandIns =<< UnliftIO.newIORef Map.empty
   -- Session-scoped memory for 'resolveImportShared''s shadow warning, so a
   -- given shadow configuration is reported once, not on every re-resolution.
   shadowWarnedRef <- UnliftIO.newIORef Set.empty
+  -- ...for the skipped-variant warning, likewise (smucclaw/l4-ide#1080)...
+  caseSkipWarnedRef <- UnliftIO.newIORef Set.empty
   -- ...and for its not-found warning, which two rules would otherwise each print.
   notFoundWarnedRef <- UnliftIO.newIORef Set.empty
   let resolveImport :: NormalizedUri -> String -> Action ImportOutcome
-      resolveImport = resolveImportShared recorder shadowWarnedRef notFoundWarnedRef scope rootDirectory
+      resolveImport = resolveImportShared recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory
 
   define shakeRecorder $ \GetLexTokens uri -> do
     mRope <- runMaybeT $
@@ -1018,7 +1457,11 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
 
         mkImportUri (range, modName, outcome) = case outcome.importUri of
           Just u ->
-            pure ([], range, u)
+            -- The skipped-variant warning (#1080), on the IMPORT that passed
+            -- the file over, so that an editor lists it with the problems;
+            -- the log line reaches only its output channel (decided by Claude
+            -- 2026-11-21, pending Meng's review).
+            pure (Maybe.maybeToList (skippedVariantDiagnostic range <$> outcome.skippedCaseVariantWarning), range, u)
           Nothing ->
             -- nub: the CLI sets the project root to the importing file's own
             -- directory, so the root and importer-relative tiers coincide and
@@ -1027,17 +1470,43 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
                   ( map ((.getUri) . fromNormalizedUri) outcome.vfsTried
                  <> map Text.pack outcome.pathsTried )
                  <> [renderEmbedStatus outcome.embedTried]
+                -- The case hint (#1080), second because it is the line that says
+                -- what to type; present only when a module of nearly that name
+                -- exists, so every other not-found message is byte-for-byte as
+                -- before.
+                -- When the only near match is the importing file itself, the line
+                -- says that instead of offering it (decided by Claude
+                -- 2026-11-21, pending Meng's review).
+                caseHint = Maybe.maybeToList $
+                  ModuleNameCase.caseVariantHint (Text.pack modName) outcome.caseVariantNames
+                    <|> (ModuleNameCase.selfImportHint (Text.pack modName) =<< outcome.ownModuleVariant)
                 diag = mkSimpleFileDiagnostic uri
                   $ mkSimpleDiagnostic
                     "import/module-not-found"
                     (fromNormalizedUri uri).getUri
-                    (Text.unlines
-                      [ "I could not find a module with this name: " <> Text.pack modName
-                      , "I have tried the following locations:"
+                    (Text.unlines $
+                      [ "I could not find a module with this name: " <> Text.pack modName ]
+                      <> caseHint <>
+                      [ "I have tried the following locations:"
                       , Text.intercalate ",\n" allPaths
                       ])
                     (fromSrcRange <$> range)
              in pure ([diag], range, uri)
+
+        -- The same text as the log line, at Warning, over the IMPORT. One code
+        -- for every wording, the importing file's own included (code decided
+        -- by Claude 2026-11-22, pending Meng's review).
+        skippedVariantDiagnostic range msg = mkSimpleFileDiagnostic uri Diagnostic
+          { _range = srcSpanToLspRange (fromSrcRange <$> range)
+          , _severity = Just LSP.DiagnosticSeverity_Warning
+          , _code = diagnosticCode "import/case-variant-skipped"
+          , _codeDescription = diagnosticCodeDescription "import/case-variant-skipped"
+          , _source = Just "import"
+          , _message = msg
+          , _tags = Nothing
+          , _relatedInformation = Nothing
+          , _data_ = Nothing
+          }
 
         mkDiagsAndImports :: TopDecl Name -> Ap Action [([FileDiagnostic], ImportResult)]
         mkDiagsAndImports = \ case
@@ -1181,6 +1650,12 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         , descMap = result.descMap
         , dependencies = closeDependencies dependencies
         , importsOk = all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsOk) mTc) importResults
+          -- An IMPORT that finds no module resolves to the file that has it
+          -- ('GetImports'), and is reported there; it does not stop that file
+          -- being evaluated, so it does not stop a file that imports that one
+          -- either. So each import is asked for its own 'importsEvaluable',
+          -- and not for its 'importsOk'.
+        , importsEvaluable = all (\(imp, mTc) -> imp.moduleUri == uri || maybe False (\tc -> tc.success && tc.importsEvaluable) mTc) importResults
         , mixfixRegistry = result.mixfixRegistry
         }
       )
@@ -1255,15 +1730,21 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
     (ownEnv, ownDirectives) <- liftIO (EvaluateLazy.execEvalModuleWithEnv moduleConfig tcRes.entityInfo environment tcRes.module')
     pure ([], Just (ownEnv <> environment, ownDirectives))
 
+  -- A module whose imports did not all typecheck is not evaluated, as a module
+  -- with errors of its own is not ('evaluable').
   define shakeRecorder $ \EvaluateLazy uri -> do
-    res  <- use_ (AttachCallStack [uri] GetLazyEvaluationDependencies) uri
-    let results = snd res
-        -- A caller that prints each trace itself asks for diagnostics without
-        -- them ('EvaluateLazy.traceInDiagnostic'); the results keep theirs.
-        forDiagnostic r
-          | evalConfig.traceInDiagnostic = r
-          | otherwise                    = r { EvaluateLazy.trace = Nothing }
-    pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic . forDiagnostic <$> results, Just results)
+    tc <- use_ SuccessfulTypeCheck uri
+    if not (evaluable tc)
+      then pure ([], Nothing)
+      else do
+        res  <- use_ (AttachCallStack [uri] GetLazyEvaluationDependencies) uri
+        let results = snd res
+            -- A caller that prints each trace itself asks for diagnostics without
+            -- them ('EvaluateLazy.traceInDiagnostic'); the results keep theirs.
+            forDiagnostic r
+              | evalConfig.traceInDiagnostic = r
+              | otherwise                    = r { EvaluateLazy.trace = Nothing }
+        pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic . forDiagnostic <$> results, Just results)
 
   define shakeRecorder $ \LexerSemanticTokens f -> do
     (tokens, _) <- use_ GetLexTokens f

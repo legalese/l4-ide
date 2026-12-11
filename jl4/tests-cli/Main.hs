@@ -1338,6 +1338,441 @@ spec bin = do
         it ("reports ok=false in JSON from " <> cmd <> " on " <> what) $
           expectJsonNotOk bin [cmd, entry]
 
+  -- smucclaw/l4-ide#1025. A file whose import has errors typechecks against
+  -- what that import did provide, but the import itself is not evaluated, so
+  -- every #EVAL and #ASSERT that read a name from it answered "Internal error:
+  -- ... is not in scope. Please report this as a bug.", which buried the error
+  -- in the import. Such a file is not evaluated at all now, as a file with an
+  -- error of its own is not (decided by Claude 2026-11-25, pending Meng's
+  -- review), and each command that evaluates says why it stopped. The
+  -- controls, the same files over a clean import and a file over an import
+  -- that only warns, are still evaluated.
+  describe "a file whose import has errors is not evaluated (#1025)" $ do
+    mRepl <- runIO locateReplBinary
+    mLsp <- runIO locateLspBinary
+    let errDir = fixtureDir </> "imports-error-eval"
+        okDir = fixtureDir </> "imports-ok-eval"
+        both :: Output -> String
+        both o = filter (/= '\r') (o.outStdout <> o.outStderr)
+        noInternalError :: String -> Expectation
+        noInternalError out = do
+          out `shouldNotSatisfy` isInfixOf "Internal error"
+          out `shouldNotSatisfy` isInfixOf "eval/internal-error"
+        withRepl act = maybe (pendingWith "jl4-repl was not found: set L4_REPL_BIN, or build it with `cabal build jl4-repl`") act mRepl
+        -- The REPL keeps a history file in the directory it runs in, and an
+        -- IMPORT on a line resolves from there, so it runs in a copy, of each
+        -- file under the name given, with main.l4 loaded.
+        session repl files queries = withSystemTempDirectory "l4-repl-imports" \work -> do
+          forM_ files \(from, to) -> copyFile from (work </> to)
+          replSessionFor work repl (work </> "main.l4") queries
+        libAndMain dir = [(dir </> f, f) | f <- ["lib.l4", "main.l4"]]
+        replQueries = ["`the answer`", "1 PLUS 1", ":trace `the answer`", ":traceascii `the answer`"]
+        -- What the REPL says, on loading main.l4 and for each line, while a
+        -- module it imports has errors: which modules, and what is wrong with
+        -- each, then the advice. This REPL does not see a change to a file it
+        -- has already checked, even on :reload or :reset (measured
+        -- 2026-12-09), so the advice is to start it again.
+        fileMessageFor :: T.Text -> T.Text
+        fileMessageFor modules = "This file imports " <> modules <> ", so nothing is evaluated; `l4 check` on the file shows the errors." <> restartAdvice
+        restartAdvice = " If you have fixed that since, start the REPL again: it does not see a change to a file it has already checked, even on `:reload` or `:reset`."
+        fileMessage = fileMessageFor "`lib`, which has errors"
+        withLsp act = maybe (pendingWith "no jl4-lsp binary (set JL4_LSP_BIN, or run under cabal test)") act mLsp
+        -- Draw the decision graph of `we agree` in ladder.l4 from its lens,
+        -- then ask the language server to evaluate the call in it to a rule
+        -- in lib, with TRUE: the answer, or the error.
+        evalAppIn lsp dir = withOpenDocument lsp (dir </> "ladder.l4") \uri _notify request -> do
+          lenses <- request "textDocument/codeLens" (Aeson.object ["textDocument" Aeson..= Aeson.object ["uri" Aeson..= uri]])
+          let lensArgs =
+                [ toList args
+                | Just (Array ls) <- [lenses >>= (`objField` "result")]
+                , lens <- toList ls
+                , Just (String "Show decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
+                , Just (Array args) <- [lens `objField` "command" >>= (`objField` "arguments")]
+                ]
+          case lensArgs of
+            (args@(verDocId : _) : _) -> do
+              drawn <- request "workspace/executeCommand"
+                (Aeson.object ["command" Aeson..= ("l4.visualize" :: T.Text), "arguments" Aeson..= args])
+              case drawn >>= (`objField` "result") >>= firstCall of
+                Just appId -> do
+                  answer <- request "l4/evalApp" (Aeson.object
+                    ["appExpr" Aeson..= appId, "args" Aeson..= [String "TrueV"], "verDocId" Aeson..= verDocId])
+                  pure (answer >>= \a -> a `objField` "result" <|> a `objField` "error")
+                Nothing -> expectationFailure ("no call in the decision graph: " <> show drawn) >> pure Nothing
+            _ -> expectationFailure ("no decision graph lens: " <> show lenses) >> pure Nothing
+        -- The id of the first call ("App") node in a drawn decision graph.
+        firstCall :: Value -> Maybe Value
+        firstCall = \case
+          Object o
+            | Just (String "App") <- KeyMap.lookup "$type" o -> KeyMap.lookup "id" o
+            | otherwise -> foldr ((<|>) . firstCall) Nothing (KeyMap.elems o)
+          Array xs -> foldr ((<|>) . firstCall) Nothing (toList xs)
+          _ -> Nothing
+
+    forM_ [ ("main.l4", "reads a name from it", "The imported module lib has errors")
+          , ("plain.l4", "reads nothing from it", "The imported module lib has errors")
+          , ("top.l4", "reaches it through another import", "The imported module mid imports a module with errors.")
+          ] \(file, how, importError) ->
+      it ("l4 run evaluates nothing in a file that " <> how <> ", and reports both errors") $ do
+        o <- runL4 bin ["run", errDir </> file]
+        o.outExit `shouldBe` ExitFailure 1
+        noInternalError (both o)
+        both o `shouldNotSatisfy` isInfixOf "Evaluation["
+        both o `shouldSatisfy` isInfixOf importError
+        both o `shouldSatisfy` isInfixOf "The second argument of PLUS is expected to be of type"
+
+    it "l4 run --json reports no results for it, ok=false and both errors" $ do
+      env <- jsonEnvelope bin ["run", errDir </> "main.l4", "--json"]
+      objField env "ok" `shouldBe` Just (Bool False)
+      objField env "results" `shouldBe` Just (Array mempty)
+      let diags = BSL8.unpack (Aeson.encode (objField env "diagnostics"))
+      diags `shouldSatisfy` isInfixOf "import/module-has-errors"
+      diags `shouldSatisfy` isInfixOf "check/type-mismatch"
+      diags `shouldNotSatisfy` isInfixOf "eval/internal-error"
+
+    it "l4 check fails on it, with the IMPORT's error and the module's, as before" $ do
+      o <- runL4 bin ["check", errDir </> "main.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldSatisfy` isInfixOf "The imported module lib has errors (line 6: The second argument of PLUS is expected to be of type)"
+      both o `shouldSatisfy` isInfixOf "check/type-mismatch"
+
+    -- The third form of the error on an IMPORT: the module does not parse.
+    it "l4 run evaluates nothing in a file whose import does not parse, and says the module could not be checked" $ do
+      o <- runL4 bin ["run", fixtureDir </> "imports-unparsable" </> "main.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldNotSatisfy` isInfixOf "Evaluation["
+      both o `shouldSatisfy` isInfixOf "The imported module garbled could not be checked; see the errors in it."
+      both o `shouldSatisfy` isInfixOf "parse/unexpected-WITH"
+
+    it "l4 trace fails on it and says that evaluation failed" $ do
+      o <- runL4 bin ["trace", errDir </> "trace.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      noInternalError (both o)
+      both o `shouldSatisfy` isInfixOf "evaluation failed"
+
+    forM_ ["prove", "coverage"] \cmd ->
+      it ("l4 " <> cmd <> " refuses it, with the IMPORT's error, as it refuses a file that does not typecheck") $ do
+        o <- runL4 bin [cmd, errDir </> "duty.l4"]
+        o.outExit `shouldBe` ExitFailure 1
+        noInternalError (both o)
+        both o `shouldSatisfy` isInfixOf "import/module-has-errors"
+
+    it "l4 batch refuses it before evaluating a row" $ do
+      o <- runL4 bin ["batch", errDir </> "export.l4", "--inputs", errDir </> "inputs.json"]
+      o.outExit `shouldBe` ExitFailure 1
+      noInternalError (both o)
+      o.outStdout `shouldSatisfy` isInfixOf "type checking failed"
+      o.outStdout `shouldNotSatisfy` isInfixOf "\"status\""
+
+    it "the language server's l4/evalApp evaluates no call in the decision graph of a rule in it" $ withLsp \lsp -> do
+      answer <- evalAppIn lsp errDir
+      let said = maybe "" (BSL8.unpack . Aeson.encode) answer
+      said `shouldNotSatisfy` isInfixOf "Internal error"
+      said `shouldSatisfy` isInfixOf "A module this file imports has errors, so nothing is evaluated"
+
+    it "the REPL evaluates no line of it, and names the module that stops it, on loading the file and for each line" $ withRepl \repl -> do
+      (loaded, rs) <- session repl (libAndMain errDir) replQueries
+      loaded `shouldSatisfy` T.isSuffixOf ("Error loading file: " <> fileMessage)
+      rs `shouldBe` replicate (length replQueries) fileMessage
+
+    it "the REPL names every module that stops it, and what is wrong with each, a ring of imports among them" $ withRepl \repl -> do
+      (two, _) <- session repl ([(errDir </> f, f) | f <- ["lib.l4", "mid.l4"]] <> [(errDir </> "two.l4", "main.l4")]) ["1 PLUS 1"]
+      two `shouldSatisfy` T.isSuffixOf ("Error loading file: " <> fileMessageFor "`lib`, which has errors, and `mid`, which imports a module with errors")
+      let cyc = fixtureDir </> "cycle-eval"
+      (ring, _) <- session repl [(cyc </> "ra.l4", "ra.l4"), (cyc </> "rb.l4", "rb.l4"), (cyc </> "outside.l4", "main.l4")] ["1 PLUS 1"]
+      ring `shouldSatisfy` T.isSuffixOf ("Error loading file: " <> fileMessageFor "`ra`, which is in a ring of imports: ra.l4 -> rb.l4 -> ra.l4")
+
+    -- A module that :import added stops every line too, though the loaded
+    -- file's own imports are clean, and `l4 check` on the file passes; so the
+    -- REPL says that :import added it, and :reset gets past it. It is told
+    -- apart by where its IMPORT is, not by its spelling, so a name in
+    -- backticks and a comment after the name do not hide it.
+    it "the REPL names a module that :import added and that has errors, and evaluates again after :reset" $ withRepl \repl -> do
+      (_, rs) <- session repl (libAndMain okDir <> [(errDir </> "lib.l4", "broken.l4"), (errDir </> "lib.l4", "my-broken.l4")])
+        [ ":import broken", "1 PLUS 1", ":reset", "1 PLUS 1"
+        , ":import `my-broken`", "1 PLUS 1", ":reset"
+        , ":import broken -- my lib", "1 PLUS 1"
+        ]
+      let refusal name = "`:import` added `" <> name <> "`, which has errors, so nothing is evaluated; `:imports` lists what `:import` added, and `:reset` removes it." <> restartAdvice
+      case rs of
+        [added, refused, reset, again, addedQuoted, refusedQuoted, _, addedNoted, refusedNoted] -> do
+          added `shouldBe` "Added: IMPORT broken"
+          refused `shouldBe` refusal "broken"
+          reset `shouldSatisfy` T.isPrefixOf "REPL reset."
+          again `shouldBe` "2"
+          addedQuoted `shouldBe` "Added: IMPORT `my-broken`"
+          refusedQuoted `shouldBe` refusal "my-broken"
+          addedNoted `shouldBe` "Added: IMPORT broken -- my lib"
+          refusedNoted `shouldBe` refusal "broken"
+        _ -> expectationFailure ("nine replies were expected, not " <> show rs)
+
+    -- A file that imports a ring of imports without being in it is checked
+    -- without the ring, and was evaluated; it is not now. A file on the ring
+    -- has no typecheck, and never was.
+    it "l4 run evaluates nothing in a file that imports a ring of imports" $ do
+      o <- runL4 bin ["run", fixtureDir </> "cycle-eval" </> "outside.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldNotSatisfy` isInfixOf "Evaluation["
+      both o `shouldSatisfy` isInfixOf "import/cycle"
+
+    it "l4 run evaluates nothing in a file on a ring of imports, as before" $ do
+      o <- runL4 bin ["run", fixtureDir </> "cycle-eval" </> "ra.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldNotSatisfy` isInfixOf "Evaluation["
+      both o `shouldSatisfy` isInfixOf "import/cycle"
+
+    -- A line's file is written to the directory the REPL was started in,
+    -- where the loaded file's IMPORT finds no module, and an IMPORT that finds
+    -- no module does not stop evaluation; a line used to be evaluated there
+    -- while the load said nothing would be. A clean import, so started, still
+    -- lets a line that reads nothing from it be evaluated.
+    it "the REPL evaluates no line of it when started from another directory, and still evaluates one over a clean import" $ withRepl \repl -> do
+      let elsewhere dir = withSystemTempDirectory "l4-repl-imports" \work -> do
+            createDirectoryIfMissing True (work </> "sub")
+            forM_ ["lib.l4", "main.l4"] \f -> copyFile (dir </> f) (work </> "sub" </> f)
+            replSessionFor work repl (work </> "sub" </> "main.l4") ["1 PLUS 1", ":trace 1 PLUS 1", ":traceascii 1 PLUS 1"]
+      (loaded, rs) <- elsewhere errDir
+      loaded `shouldSatisfy` T.isSuffixOf ("Error loading file: " <> fileMessage)
+      rs `shouldBe` replicate 3 fileMessage
+      (loadedOk, rsOk) <- elsewhere okDir
+      loadedOk `shouldSatisfy` T.isSuffixOf "File loaded successfully."
+      take 1 rsOk `shouldBe` ["2"]
+
+    -- A file on a ring of imports has an error of its own, the one on its
+    -- IMPORT, and that error is all a line's file would carry; from another
+    -- directory its IMPORT finds no module, so a line used to be evaluated.
+    it "the REPL evaluates no line of a file on a ring of imports when started from another directory" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-imports" \work -> do
+        createDirectoryIfMissing True (work </> "sub")
+        forM_ ["ra.l4", "rb.l4"] \f -> copyFile (fixtureDir </> "cycle-eval" </> f) (work </> "sub" </> f)
+        (_, rs) <- replSessionFor work repl (work </> "sub" </> "ra.l4") ["1 PLUS 1", ":trace 1 PLUS 1", ":traceascii 1 PLUS 1"]
+        rs `shouldBe` replicate 3 (fileMessageFor "`rb`, which is in a ring of imports: rb.l4 -> ra.l4 -> rb.l4")
+
+    -- The other error on an IMPORT does not stop evaluation: the IMPORT finds
+    -- no module, and says so; the rest of the file is still evaluated.
+    it "l4 run still evaluates a file whose only import error is an IMPORT that finds no module" $ do
+      o <- runL4 bin ["run", fixtureDir </> "imports-missing" </> "eval.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldSatisfy` isInfixOf "I could not find a module with this name: nosuchmodule"
+      both o `shouldSatisfy` isInfixOf "Result:\n  2\n"
+
+    -- The same, one module down: lib is fine except for an IMPORT that finds
+    -- no module, and a file that imports lib is evaluated as it was. The error
+    -- on its IMPORT of lib still says that lib imports a module with errors,
+    -- as before; what stops evaluation is an error in a module, or a ring of
+    -- imports, and lib has neither.
+    let belowDir = fixtureDir </> "imports-missing-below"
+        belowImportError = "The imported module lib imports a module with errors."
+    it "l4 run still evaluates a file whose import has an IMPORT that finds no module" $ do
+      o <- runL4 bin ["run", belowDir </> "main.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      noInternalError (both o)
+      both o `shouldSatisfy` isInfixOf "I could not find a module with this name: nosuchmodule"
+      both o `shouldSatisfy` isInfixOf belowImportError
+      both o `shouldSatisfy` isInfixOf "Result:\n  42\n"
+      both o `shouldSatisfy` isInfixOf "assertion satisfied"
+
+    it "l4 run still evaluates a file two imports down from an IMPORT that finds no module" $ do
+      o <- runL4 bin ["run", belowDir </> "top.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      noInternalError (both o)
+      both o `shouldSatisfy` isInfixOf "Result:\n  43\n"
+
+    it "l4 batch still evaluates a row of a file whose import has an IMPORT that finds no module" $ do
+      o <- runL4 bin ["batch", belowDir </> "export.l4", "--inputs", belowDir </> "inputs.json"]
+      o.outStdout `shouldNotSatisfy` isInfixOf "type checking failed"
+      o.outStdout `shouldSatisfy` isInfixOf "\"result\":43"
+
+    it "the language server's l4/evalApp still evaluates a call over a module with an IMPORT that finds no module" $ withLsp \lsp -> do
+      answer <- evalAppIn lsp belowDir
+      (answer >>= (`objField` "value")) `shouldBe` Just (String "TrueV")
+
+    it "the REPL still evaluates every line over a module with an IMPORT that finds no module" $ withRepl \repl -> do
+      (loaded, rs) <- session repl (libAndMain belowDir) replQueries
+      loaded `shouldSatisfy` T.isSuffixOf "File loaded successfully."
+      take 2 rs `shouldBe` ["42", "2"]
+      mapM_ (`shouldSatisfy` T.isInfixOf "42") (drop 2 rs)
+
+    -- The controls.
+    it "still evaluates a file whose import is clean" $ do
+      o <- runL4 bin ["run", okDir </> "main.l4"]
+      o.outExit `shouldBe` ExitSuccess
+      both o `shouldSatisfy` isInfixOf "Result:\n  42\n"
+      both o `shouldSatisfy` isInfixOf "assertion satisfied"
+
+    it "still evaluates a line that reads nothing from a clean import" $ do
+      o <- runL4 bin ["run", okDir </> "plain.l4"]
+      o.outExit `shouldBe` ExitSuccess
+      both o `shouldSatisfy` isInfixOf "Result:\n  2\n"
+
+    it "still evaluates a file whose import only warns" $ do
+      o <- runL4 bin ["run", fixtureDir </> "imports-warning" </> "eval.l4"]
+      o.outExit `shouldBe` ExitSuccess
+      both o `shouldSatisfy` isInfixOf "Result:\n  1\n"
+
+    it "still traces, proves and covers over a clean import" $ do
+      traced <- runL4 bin ["trace", okDir </> "trace.l4"]
+      traced.outExit `shouldBe` ExitSuccess
+      -- the traced directive's value, 42 PLUS 1, at the root of its graph
+      traced.outStdout `shouldSatisfy` isInfixOf "\\n43\""
+      proved <- runL4 bin ["prove", okDir </> "duty.l4"]
+      proved.outExit `shouldBe` ExitSuccess
+      proved.outStdout `shouldSatisfy` isInfixOf "1 decided by the evaluator"
+      covered <- runL4 bin ["coverage", okDir </> "duty.l4"]
+      covered.outExit `shouldBe` ExitSuccess
+      covered.outStdout `shouldSatisfy` isInfixOf "2 witnessed"
+      mapM_ (noInternalError . both) [traced, proved, covered]
+
+    it "still runs l4 batch over a clean import" $ do
+      o <- runL4 bin ["batch", okDir </> "export.l4", "--inputs", okDir </> "inputs.json"]
+      o.outExit `shouldBe` ExitSuccess
+      o.outStdout `shouldSatisfy` isInfixOf "\"result\":43"
+
+    it "the language server's l4/evalApp still evaluates a call over a clean import" $ withLsp \lsp -> do
+      answer <- evalAppIn lsp okDir
+      (answer >>= (`objField` "value")) `shouldBe` Just (String "TrueV")
+
+    it "the REPL still evaluates every line over a clean import" $ withRepl \repl -> do
+      (loaded, rs) <- session repl (libAndMain okDir) replQueries
+      loaded `shouldSatisfy` T.isSuffixOf "File loaded successfully."
+      take 2 rs `shouldBe` ["42", "2"]
+      mapM_ (`shouldSatisfy` T.isInfixOf "42") (drop 2 rs)
+
+  -- smucclaw/l4-ide#1080: capitals count in a module name. `IMPORT dayDate`
+  -- does not load `daydate.l4`, whatever the disk, and the error says what to
+  -- type. Every example writes its files into a fresh temporary folder, so the
+  -- repository tracks no file whose name differs from a module only in
+  -- capitals. This suite runs on Linux in PR CI and on macOS and Windows in
+  -- the release workflow; each example says what it proves on which.
+  describe "l4 IMPORT: capitals count in a module name (#1080)" $ do
+    let sandbox name files act = withSystemTempDirectory name \dir -> do
+          mapM_ (\(nm, body) -> writeFile (dir </> nm) body) files
+          act dir
+        checkIn dir = do
+          absDir <- makeAbsolute dir
+          runL4EmbeddedOnlyIn (Just absDir) bin ["check", "main.l4"]
+        dayDateHint =
+          "Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?"
+        helperHint =
+          "Capital letters count in a module name: `Helper` and `helper` are different names. Did you mean `helper`?"
+        occurrences needle hay = length (filter (needle `isPrefixOf`) (tails hay))
+        helper = "DECIDE helperValue IS 42\n"
+
+    -- Linux: the embedded tier refused `dayDate` before the rule too, so the
+    -- exit code proves nothing there and the hint line is the evidence.
+    it "names the stdlib spelling when only the capitals differ" $
+      sandbox "l4-1080-embedded" [("main.l4", "IMPORT dayDate\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: dayDate" `isInfixOf`)
+        serr `shouldSatisfy` (dayDateHint `isInfixOf`)
+
+    -- Linux: the folder JL4_LIBRARY_PATH names was already exact there, so the
+    -- hint is the evidence; macOS and Windows: this run exited 0 before the
+    -- rule, loading `daydate.l4` under the name `dayDate.l4`.
+    it "refuses it through JL4_LIBRARY_PATH as well, with the same hint" $
+      sandbox "l4-1080-envpath" [("main.l4", "IMPORT dayDate\n")] \dir -> do
+        absDir <- makeAbsolute dir
+        libs <- makeAbsolute (".." </> "jl4-core" </> "libraries")
+        parentEnv <- getEnvironment
+        let childEnv = ("JL4_LIBRARY_PATH", libs) : ("XDG_DATA_HOME", absDir </> "no-xdg")
+              : filter (\ (k, _) -> k `notElem` ["JL4_LIBRARY_PATH", "XDG_DATA_HOME"]) parentEnv
+        Output code _ serr <- runL4In (Just absDir) (Just childEnv) bin ["check", "main.l4"]
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` (dayDateHint `isInfixOf`)
+
+    -- Linux: the hint is the evidence; macOS and Windows: this exited 0.
+    it "refuses a project file whose name differs from the IMPORT only in capitals" $
+      sandbox "l4-1080-sibling" [("helper.l4", helper), ("main.l4", "IMPORT Helper\n#EVAL helperValue\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` (helperHint `isInfixOf`)
+
+    -- macOS and Windows: two spellings used to load the one file twice, and
+    -- every name it defines became ambiguous ("multiple definitions",
+    -- naming `Helper.l4` and `helper.l4`). Linux: the hint is the evidence.
+    it "does not load one file twice under two spellings" $
+      sandbox "l4-1080-twice" [("helper.l4", helper), ("main.l4", "IMPORT Helper\nIMPORT helper\n#EVAL helperValue\n")] \dir -> do
+        Output _ _ serr <- checkIn dir
+        serr `shouldSatisfy` (not . ("multiple definitions" `isInfixOf`))
+        occurrences helperHint serr `shouldSatisfy` (>= 1)
+
+    -- The skipped-variant warning. Linux: this resolved to
+    -- the embedded `math` silently before, so the warning is the evidence;
+    -- macOS and Windows: `Math.l4` was used, with the shadow warning.
+    it "warns, once, when a file is passed over because of its capitals" $
+      sandbox "l4-1080-skipped" [("Math.l4", "DECIDE siblingMarker IS 11\n"), ("main.l4", "IMPORT math\n#EVAL 1 PLUS 1\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldBe` ExitSuccess
+        -- The log line, counted with its prefix: "once" is about the log.
+        let first = "Warning | [Import Resolution] `IMPORT math` did not use `Math.l4` beside the importing file, because capital letters count in a module name: `Math` and `math` are different names."
+        occurrences first serr `shouldBe` 1
+        serr `shouldSatisfy` ("It used the standard library's `math` instead." `isInfixOf`)
+        serr `shouldSatisfy` (not . ("Multiple differing copies" `isInfixOf`))
+
+    -- The control for it: a variant ranked BELOW the copy used could not have
+    -- won under any rule, so nothing was passed over and nothing is said.
+    it "says nothing about a variant below the copy it used" $
+      sandbox "l4-1080-below" [("zzmod.l4", "DECIDE zzValue IS 1\n"), ("main.l4", "IMPORT zzmod\n#EVAL zzValue\n")] \dir -> do
+        absDir <- makeAbsolute dir
+        let store = absDir </> "xdg" </> "jl4" </> "libraries"
+        createDirectoryIfMissing True store
+        writeFile (store </> "Zzmod.l4") "DECIDE zzValue IS 2\n"
+        Output code _ serr <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` (not . ("did not use" `isInfixOf`))
+
+    -- `Math.l4` that writes `IMPORT math` passes over only itself. It is told
+    -- that, and that a module cannot import itself, and is never told to
+    -- change the IMPORT to `Math` or to rename itself to `math.l4`. macOS: an
+    -- `l4` from before the rule loaded the file as its own import and failed
+    -- with a GraphException (measured 2026-11-21 UTC on HFS+). Linux: the
+    -- warning is the evidence.
+    it "tells a file that imports its own name under other capitals what is true" $
+      sandbox "l4-1080-self-warn" [("Math.l4", "IMPORT math\n#EVAL 1 PLUS 1\n")] \dir -> do
+        absDir <- makeAbsolute dir
+        Output code _ serr <- runL4EmbeddedOnlyIn (Just absDir) bin ["check", "Math.l4"]
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` ("Warning | [Import Resolution] `IMPORT math` did not use `Math.l4`, which is the importing file itself: `math` differs from `Math`, the name of this file's own module, only in its capitals." `isInfixOf`)
+        serr `shouldSatisfy` ("It used the standard library's `math` instead." `isInfixOf`)
+        serr `shouldSatisfy` ("If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT. If you meant the standard library's `math`, nothing needs to change." `isInfixOf`)
+        serr `shouldSatisfy` (not . ("change the IMPORT to" `isInfixOf`))
+        serr `shouldSatisfy` (not . ("rename the file" `isInfixOf`))
+
+    -- `currency`, in the embedded library, writes `IMPORT
+    -- jurisdiction`. A user's `Jurisdiction.l4` in the project root is kept
+    -- from that import, and nothing tells the user to change an IMPORT they
+    -- did not write.
+    it "says nothing about an IMPORT written inside the standard library" $
+      sandbox "l4-1080-stdlib-import" [("Jurisdiction.l4", "DECIDE userMarker IS 1\n"), ("main.l4", "IMPORT currency\n#EVAL 1 PLUS 1\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldBe` ExitSuccess
+        serr `shouldSatisfy` (not . ("did not use" `isInfixOf`))
+
+    -- The control: a name with no near twin gets the message it always had.
+    it "adds nothing to the message when no module is that close" $
+      sandbox "l4-1080-control" [("main.l4", "IMPORT zzNothingLikeIt\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: zzNothingLikeIt" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("Capital letters count" `isInfixOf`))
+
+    -- A file is never offered itself: `Foo.l4` told "Did you mean `Foo`?"
+    -- would import itself. It is told what is true instead (wording decided
+    -- by Claude 2026-11-21, pending Meng's review). macOS: an `l4` from before the rule loaded the file as its own
+    -- import and failed with a GraphException (measured on HFS+ for
+    -- `Zzself.l4` and for this `Foo.l4` on 2026-11-21 UTC, and on
+    -- APFS for `Zzself.l4`). Linux: the line is the evidence.
+    it "tells a file whose IMPORT is its own name under other capitals that it cannot import itself" $
+      sandbox "l4-1080-self" [("Foo.l4", "IMPORT foo\n")] \dir -> do
+        absDir <- makeAbsolute dir
+        Output code _ serr <- runL4EmbeddedOnlyIn (Just absDir) bin ["check", "Foo.l4"]
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: foo" `isInfixOf`)
+        serr `shouldSatisfy` ("`foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT." `isInfixOf`)
+        serr `shouldSatisfy` (not . ("Did you mean" `isInfixOf`))
+        serr `shouldSatisfy` (not . ("GraphException" `isInfixOf`))
+
   -- `l4 deploy` and `l4 redeploy` refuse a file for the reasons `l4 check`
   -- does, and say so before they touch the network. Nothing listens on the
   -- discard port, so a command that gets past the local check stops at the
@@ -5390,7 +5825,12 @@ locateReplBinary = do
 -- | The REPL's reply to each query, with the file loaded, run in @work@
 -- because the REPL keeps a history file in the directory it is in.
 replRepliesFor :: FilePath -> FilePath -> FilePath -> [String] -> IO [T.Text]
-replRepliesFor work repl file queries = do
+replRepliesFor work repl file queries = snd <$> replSessionFor work repl file queries
+
+-- | The same, with what the REPL printed before its first prompt: its banner,
+-- and what it said on loading the file.
+replSessionFor :: FilePath -> FilePath -> FilePath -> [String] -> IO (T.Text, [T.Text])
+replSessionFor work repl file queries = do
   absFile <- makeAbsolute file
   (Just hin, Just hout, Just herr, ph) <- createProcess (proc repl [absFile])
     { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe, cwd = Just work }
@@ -5402,7 +5842,8 @@ replRepliesFor work repl file queries = do
   _ <- BS.hGetContents herr
   _ <- waitForProcess ph
   let out = T.pack (filter (/= '\r') (T.unpack (TE.decodeUtf8Lenient soutBytes)))
-  pure (map T.strip (take (length queries) (drop 1 (T.splitOn "jl4> " out))))
+      (loaded, prompts) = T.breakOn "jl4> " out
+  pure (T.strip loaded, map T.strip (take (length queries) (drop 1 (T.splitOn "jl4> " prompts))))
 
 -- | Start @jl4-lsp@, initialize it and open the file in it, then hand the
 -- action the file's URI, a way to send a notification, and a way to send a
