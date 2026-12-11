@@ -57,6 +57,7 @@ import UnliftIO
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as TextEncoding
 import System.Directory
+import LSP.L4.FolderListing (cachedListing, newListingCache, readFolder)
 import System.Environment (getExecutablePath, lookupEnv)
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import qualified L4.Import.ModuleNameCase as ModuleNameCase
@@ -552,7 +553,7 @@ data LibraryProbe = LibraryProbe
 realLibraryProbe :: LibraryProbe
 realLibraryProbe = LibraryProbe
   { probeExists  = doesFileExist
-  , probeListing = \ dir -> either (\ (_ :: SomeException) -> Nothing) Just <$> tryAny (listDirectory dir)
+  , probeListing = readFolder
   }
 
 -- | What the existence probe and the folder's listing said about one file tier.
@@ -1072,7 +1073,8 @@ onImportRing uri = do
 -- both copies reached @--json@ diagnostics. The key is cleared when the import
 -- resolves, so breaking it again later warns again.
 resolveImportShared
-  :: Recorder (WithPriority Log)
+  :: LibraryProbe
+  -> Recorder (WithPriority Log)
   -> IORef (Set.Set (String, [Text]))
      -- ^ shadow configurations already warned about this session (warn-once)
   -> IORef (Set.Set (String, [Text]))
@@ -1084,8 +1086,8 @@ resolveImportShared
   -> NormalizedUri     -- ^ importing module
   -> String            -- ^ bare module name
   -> Action ImportOutcome
-resolveImportShared recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory importerUri modName = do
-  outcome <- resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName
+resolveImportShared probe recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory importerUri modName = do
+  outcome <- resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName
   let key = ((fromNormalizedUri importerUri).getUri, modName)
   case outcome.importUri of
     Just _ ->
@@ -1110,7 +1112,8 @@ instance IsIdeGlobal ImporterStandIns
 
 -- | 'resolveImportShared' without the not-found announcement.
 resolveImportQuietly
-  :: Recorder (WithPriority Log)
+  :: LibraryProbe
+  -> Recorder (WithPriority Log)
   -> IORef (Set.Set (String, [Text]))
   -> IORef (Set.Set (String, [Text]))
   -> LibraryScope
@@ -1118,7 +1121,7 @@ resolveImportQuietly
   -> NormalizedUri
   -> String
   -> Action ImportOutcome
-resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName = do
+resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName = do
   logWith recorder Info $ LogImportResolution $
     "Resolving import: " <> Text.pack modName <> " from " <> (fromNormalizedUri importerUri).getUri
 
@@ -1180,7 +1183,7 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
       ImporterStandIns standInsRef <- getIdeGlobalAction
       standIns <- UnliftIO.readIORef standInsRef
       let mSelf = (\ nfp -> Map.findWithDefault nfp nfp standIns) <$> mImportingNfp
-      res <- liftIO $ resolveLibraryFor realLibraryProbe scope rootDirectory mImportingNfp mSelf modName
+      res <- liftIO $ resolveLibraryFor probe scope rootDirectory mImportingNfp mSelf modName
 
       -- Only when a file was found and its folder could not be listed, which
       -- no ordinary run meets, so the logs the golden suite captures are
@@ -1582,8 +1585,13 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
   caseSkipWarnedRef <- UnliftIO.newIORef Set.empty
   -- ...and for its not-found warning, which two rules would otherwise each print.
   notFoundWarnedRef <- UnliftIO.newIORef Set.empty
+  -- Folder listings, shared by every import the session resolves
+  -- ('cachedListing').
+  listings <- newListingCache
   let resolveImport :: NormalizedUri -> String -> Action ImportOutcome
-      resolveImport = resolveImportShared recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory
+      resolveImport = resolveImportShared
+        realLibraryProbe { probeListing = cachedListing listings }
+        recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory
 
   define shakeRecorder $ \GetLexTokens uri -> do
     mRope <- runMaybeT $
