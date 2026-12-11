@@ -1,9 +1,9 @@
 # Import resolution (as built)
 
-As built on `main` by this PR.
-Source spec: `specs/todo/LIBRARY-RESOLUTION-SHADOW-SPEC.md`, which is on `unstable` and not on `main`; this page stands in for it here.
-The work came from `unstable`; this page describes only what `main` has.
-Line numbers hold at the head of this PR, which is `main` at `2541e4366` plus this PR's commits.
+This page was written for `main`, to describe the import resolution built there; this copy is on `unstable`.
+Source spec: `specs/todo/LIBRARY-RESOLUTION-SHADOW-SPEC.md`, which is on `unstable` and not on `main`; on `main` this page stands in for it.
+The work came from `unstable`, and the page describes only what `main` has, so on `unstable` read the source spec for what `main` lacks.
+On `unstable`, line numbers hold at the head of this PR, which is `unstable` at `fbba8d5ed8` plus this PR's commits: this page was written for the port to `main`, and its `file:line` citations were checked against the `unstable` code here.
 
 Differences from the source spec: its §2 and §2.1 describe the code before #134 (embedded copy last, a `resolveLibraryFromFilesystem`, two resolvers); it covers #134 only, not #64, #148, #167, #87, #102, #93, #630 or #627; its §8 acceptance 1 (the winning copy is visible) is not met on the CLI; its §7 calls the in-memory layer "orthogonal and correct", but the API/WASM resolver ranks the embedded copy above it.
 
