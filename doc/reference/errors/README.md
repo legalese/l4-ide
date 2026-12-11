@@ -1173,6 +1173,7 @@ GIVETH A NUMBER
 ```
 
 For a function, pass the values it would work on, and apply the function inside the rule.
+When the input is an `ASSUME` that the rule reads, and not a `GIVEN`, the second line says to define it ("Define `g` with a DECIDE or MEANS instead of assuming it."): an `ASSUME` is not passed in, and the rule applies the function already.
 For a contract rule, remove the `@export`.
 For a generic rule, one written with `GIVEN a IS A TYPE`, write the type it is used at in its `GIVEN` and `GIVETH`, or publish a small rule that calls it at that type.
 
@@ -1221,7 +1222,7 @@ GIVETH A BOOLEAN
 
 ```
 `scaled again` cannot be deployed, because it reaches the ASSUME `rate` through `scaled`.
-@export takes only the ASSUMEs that its own body reads. Pass `rate` in as a GIVEN.
+@export takes only the ASSUMEs of its own file that its body reads. Pass `rate` in as a GIVEN.
 ```
 
 When the `ASSUME` is further away, the first line names the functions in order: "through `middle`, then `inner`".
@@ -1272,14 +1273,14 @@ That is so for an `ASSUME` that is a function, whether its type is `FUNCTION FRO
 
 ```
 `apply it` cannot be deployed, because it reaches the ASSUME `the test` through `passes`.
-@export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it.
+@export takes only the ASSUMEs of its own file that its body reads, and does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it.
 ```
 
-It is so for an `ASSUME` of a type that has no form in JSON for another reason, and then the line gives the reason in the words of [the refusal of an input](#an-export-with-an-input-or-result-that-cannot-be-sent-yet), as here for a record with a function in a field:
+It is so for an `ASSUME` of a type that has no form in JSON for another reason (a record with a function in a field, an `EVENT`, a `DEONTIC`, a type that stands for any type, as in `GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`), and then the line gives the reason in the words of [the refusal of an input](#an-export-with-an-input-or-result-that-cannot-be-sent-yet), as here for a record with a function in a field:
 
 ```
 `via` cannot be deployed, because it reaches the ASSUME `r` through `helper`.
-@export takes only the ASSUMEs that its own body reads, and cannot take `r` as an input, because it is of a record type `R` whose field `g` is a function. Define `r` with a DECIDE or MEANS instead of assuming it.
+@export takes only the ASSUMEs of its own file that its body reads, and cannot take `r` as an input, because it is of a record type `R` whose field `g` is a function. Define `r` with a DECIDE or MEANS instead of assuming it.
 ```
 
 A function cannot be sent as JSON, so it cannot be passed in as a `GIVEN` either: [an @export with an input of function type is left out too](#an-export-with-an-input-or-result-that-cannot-be-sent-yet).

@@ -363,13 +363,18 @@ collectReferencedUniques =
 -- ('extractAssumeParamResolveds'), and that choice is not changed here.
 --
 -- It walks with 'cosmosExpr', which finds the same expressions in the same
--- order as @cosmosOf (gplate \@(Expr Resolved))@ but does not pay what that
--- pays at each call, however small the expression. Measured before this
--- change (2026-12-11), @cosmosOf@ allocated 0.50 MB for a rule whose body is
--- one name and 0.50 MB for one of four nodes, and 'cosmosExpr' 19 KB on average
--- for each of 61 one-line rules. 'assumeReach' calls this for each rule that an
--- @export reaches, so the difference is the cost of an export check
--- (@ExportReachScaleSpec@).
+-- order as @cosmosOf (gplate \@(Expr Resolved))@, and allocates less for it
+-- here. Measured on 2026-12-11, before this function walked with 'cosmosExpr':
+-- a temporary probe in @jl4-core-test@ (not kept) saw 0.50 MB for each call
+-- with @cosmosOf@, for a rule whose body is one name and for one of four nodes
+-- alike, and 19 KB on average with 'cosmosExpr' for each of 61 one-line rules;
+-- and the check of one export over a chain of 60 rules (the example "pays
+-- little for each rule that an export calls" of @ExportReachScaleSpec@, 61
+-- calls) allocated 32,688,376 bytes with @cosmosOf@ and 2.0 MiB with
+-- 'cosmosExpr'. The same walk in 'collectReferencedUniques', as
+-- 'checkOneExport' calls it, costs at most about 21 KB a call, measured in
+-- the check of 40 exports that each read an ASSUME against the same check with
+-- none, so what a call costs depends on where it is made.
 collectReachedUniques :: Expr Resolved -> Set.Set Unique
 collectReachedUniques =
   foldMapOf cosmosExpr $ \case
