@@ -24,6 +24,7 @@ module LateEventScaleSpec
   , HelperDeclaration (..)
   , counterPair
   , declaredHelperPair
+  , deepHelperPair
   , libraryHelperPair
   , guardedArguments
   , guardedPair
@@ -312,6 +313,17 @@ spec = describe "a #TRACE whose event is many windows late" $ do
           out <- evalBounded (declaredHelperPair declaration windows)
           out `shouldSatisfy` Text.isInfixOf "\"success\":true"
           Text.count "MUST act" out `shouldBe` 2
+
+  -- A helper whose body is a long chain of IFs, 30 deep where an argument is
+  -- read 24 deep, is read the same way: it is keyed by its object when it is
+  -- not, and the two rules leave 32, 128 and 512 obligations at 6, 8 and 10
+  -- windows.
+  describe "a rule whose own WHERE declares a helper with a deep body" $
+    for_ [6, 8, 10] \ windows ->
+      it ("walks two rules whose helper is a chain of 30 IFs, " <> show windows <> " windows") $ do
+        out <- evalBounded (deepHelperPair 30 windows)
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST act" out `shouldBe` 2
 
   -- A top-level function that is met only inside the body of a helper is read
   -- again at each window unless its key is kept. Here 70 of them are, more
@@ -837,6 +849,29 @@ declaredHelperPair declaration windows = Text.unlines $
           , "  WHERE bump k MEANS IF k > 3 THEN k ELSE other (k + 1)"
           , "        other k MEANS IF k > 3 THEN k ELSE bump (k + 1)"
           ]
+
+-- | A pair of rules like 'declaredHelperPair' whose helper is a chain of IFs
+-- that many deep.
+deepHelperPair :: Int -> Int -> Text
+deepHelperPair depth windows = Text.unlines $
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  ] <> rule "x" "Alice" <> [""] <> rule "y" "Bob" <>
+  [ ""
+  , "#TRACE `x` 1 AT 0 WITH"
+  , "  WAITUNTIL " <> Text.pack (show windows)
+  ]
+  where
+    body = foldl' (\ inner j -> "IF k > " <> Text.pack (show (100000 + j :: Int)) <> " THEN k + " <> Text.pack (show j) <> " ELSE (" <> inner <> ")") "k + 1" [0 .. depth - 1]
+    rule name party =
+      [ "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`" <> name <> "` n MEANS"
+      , "  PARTY " <> party <> " MUST act WITHIN 1"
+      , "  LEST (`x` (bump n) RAND `y` (bump n))"
+      , "  WHERE bump k MEANS " <> body
+      ]
 
 -- | A pair of rules like 'declaredHelperPair' whose helper calls @lib0@, a
 -- top-level function that sums the calls of that many others, each a sum of
