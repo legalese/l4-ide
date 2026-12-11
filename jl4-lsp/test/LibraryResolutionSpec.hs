@@ -90,9 +90,16 @@ strayMod = "zz-l4-libres-spec-not-embedded"
 -- on a thread that keeps running; a slot that is never filled) would hang the
 -- suite instead of failing it. The failure names what was waited for.
 withinLimit :: HasCallStack => String -> IO a -> IO a
-withinLimit what act = timeout (30 * 1000000) act >>= \case
+withinLimit = withinSeconds 30
+
+-- | 'withinLimit' for a number of seconds. 'spec' uses it for a whole example,
+-- as the bound of last resort: every example that resolves two imports against
+-- one cache can hang the same way, and not all of them wait on something that
+-- 'withinLimit' names.
+withinSeconds :: HasCallStack => Int -> String -> IO a -> IO a
+withinSeconds secs what act = timeout (secs * 1000000) act >>= \case
   Just a -> pure a
-  Nothing -> expectationFailure ("gave up after 30 seconds waiting for " <> what) >> throwIO (ErrorCall what)
+  Nothing -> expectationFailure ("gave up after " <> show secs <> " seconds waiting for " <> what) >> throwIO (ErrorCall what)
 
 data Sandbox = Sandbox
   { rootDir    :: FilePath  -- ^ pretend project root
@@ -201,7 +208,7 @@ entriesOf :: FilePath -> IO [FilePath]
 entriesOf dir = either (const []) id <$> (try (listDirectory dir) :: IO (Either IOException [FilePath]))
 
 spec :: Spec
-spec = around withSandbox $
+spec = around (\ runExample -> withSandbox \ sb -> withinSeconds 60 "the example to finish" (runExample sb)) $
   describe "resolveLibrary (Option B′, specs/as-built/import-resolution.md)" $ do
 
     it "candidate order is env? > root > sibling > embedded > XDG > bundle" $ \sb -> do
