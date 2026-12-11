@@ -42,6 +42,7 @@ import System.Directory
   )
 import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath ((</>), (<.>), takeDirectory, takeFileName)
+import qualified System.Info
 import System.IO.Error (isPermissionError)
 
 import Language.LSP.Protocol.Types (Diagnostic (..), normalizedFilePathToUri, toNormalizedFilePath)
@@ -134,6 +135,14 @@ tryLink target link = do
 -- whether the platform lets a test make one.
 linkOrPending :: FilePath -> FilePath -> IO ()
 linkOrPending target link = tryLink target link >>= either pendingWith pure
+
+-- | Nothing is kept on Windows ('LSP.L4.FolderListing'), so an example that
+-- counts how often a folder was read is not true there: each resolution reads
+-- the folder it asks about. It is pending there, as the cache's own spec is.
+whereKept :: IO () -> IO ()
+whereKept act
+  | System.Info.os == "mingw32" = pendingWith "nothing is kept on Windows"
+  | otherwise = act
 
 plant :: FilePath -> String -> IO FilePath
 plant dir modName = do
@@ -460,7 +469,7 @@ spec = around withSandbox $
       -- Six imports of the embedded standard library, none of which has a copy
       -- or a variant anywhere on disk: a resolution lists the folders of the
       -- tiers above the embedded copy, and the session reads each once.
-      it "reads the project folder and the importer's folder once, for six imports that resolve to the standard library" $ \ sb -> do
+      it "reads the project folder and the importer's folder once, for six imports that resolve to the standard library" $ \ sb -> whereKept do
         (probe, listed) <- keeping caseSensitiveDisk
         forM_ ["prelude", "daydate", "math", "time", "currency", "jurisdiction"] $ \ m -> do
           res <- resolveFrom probe sb importer m
@@ -474,7 +483,7 @@ spec = around withSandbox $
       -- examples above cannot tell from this one, reads the folder of the file
       -- once for each of them. The folder must have been still for two seconds
       -- by the real clock before its listing is kept, so the example waits.
-      it "reads each folder once for a whole check of a file with six standard-library imports" $ \ _ -> do
+      it "reads each folder once for a whole check of a file with six standard-library imports" $ \ _ -> whereKept do
         let stdlibImports = ["prelude", "daydate", "math", "time", "currency", "jurisdiction"]
         withTree "listing" [("main", T.unlines (["IMPORT " <> T.pack m | m <- stdlibImports] <> ["", "x MEANS 1", ""]))] \ dir -> do
           threadDelay 2200000
@@ -490,6 +499,29 @@ spec = around withSandbox $
           dir `shouldSatisfy` (`elem` listed)
           listed `shouldBe` nub listed
 
+      -- The warning for a file passed over because of its capitals, through the
+      -- rules and a kept listing. On a disk that says no to `math.l4` beside
+      -- `Math.l4` the listing is the only evidence there is, so this is the
+      -- check where the warning comes from the one listing that the three rules
+      -- share, and not from a fresh read: once, with the text that
+      -- SkippedVariantDiagnosticSpec pins for a folder that was just made, and
+      -- the folder read once. The disk is stood in for, so this runs on every
+      -- operating system.
+      it "gives the skipped-variant warning once for a whole check, from the kept listing, on a disk that says no" $ \ _ -> whereKept do
+        withTree "listing-skipped" [("Math", "DECIDE siblingMarker IS 11\n"), ("main", "IMPORT math\n#EVAL 1 PLUS 1\n")] \ dir -> do
+          threadDelay 2200000
+          seen <- newIORef []
+          let probe = caseSensitiveDisk { probeListing = \ d -> modifyIORef' seen (d :) >> readFolder d }
+          evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
+          (_, diags, _) <- oneshotL4ActionAndDiagnosticsOn probe AmbientLibraries evalConfig (dir </> "main.l4") \ nfp -> do
+            _ <- Shake.addVirtualFileFromFS nfp
+            Shake.use TypeCheck (normalizedFilePathToUri nfp)
+          let said = [ d.fdLspDiagnostic._message | d <- diags, "did not use `Math.l4`" `T.isInfixOf` d.fdLspDiagnostic._message ]
+          length said `shouldBe` 1
+          listed <- reverse <$> readIORef seen
+          dir `shouldSatisfy` (`elem` listed)
+          listed `shouldBe` nub listed
+
       -- The skipped variant is told from the listing whatever the disk said, so
       -- it is told from the kept listing too, on a disk that says no.
       it "still records the skipped variant above the winner, from a kept listing, on a disk that says no" $ \ sb -> do
@@ -500,7 +532,7 @@ spec = around withSandbox $
           res <- resolveFrom probe sb importer "zzmod"
           winnerFile res `shouldBe` Just xdgCopy
           variantsByTier res `shouldBe` [("importer-relative", ["Zzmod.l4"])]
-        length . filter (== sb.siblingDir) <$> listed `shouldReturn` 1
+        whereKept $ length . filter (== sb.siblingDir) <$> listed `shouldReturn` 1
 
       -- Created: a variant on a case-sensitive disk, where the disk says no to
       -- every spelling but the exact one and so agrees with the old listing.
