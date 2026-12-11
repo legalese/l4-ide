@@ -34,10 +34,14 @@
 --
 -- Which examples can fail was measured, not assumed: with a key that gives
 -- every application of a rule one key, whatever its arguments, the
--- directives that fail are the ones with different deadlines in the order that
--- keeps the later one. @JL4_MEMO_DIFFERENTIAL_REPORT@ prints, for every module,
--- how many of its directives differ, so that the same measurement can be made
--- of another key.
+-- directives that fail are the ones with different deadlines in the one of a
+-- pair's two orders in which the answer of the first operand is not the
+-- pair's: the first is the later one under RAND, whose breach is lost, and the
+-- earlier one under ROR, whose breach is kept where the later one was
+-- fulfilled. The other order would fail a key that kept the other operand,
+-- which was not measured. @JL4_MEMO_DIFFERENTIAL_REPORT@ prints, for every
+-- module, how many of its directives differ, so that the same measurement can
+-- be made of another key.
 --
 -- A directory of contracts that a run generated elsewhere can be compared the
 -- same way: @JL4_MEMO_DIFFERENTIAL_DIR@ names it, and the comparison is not
