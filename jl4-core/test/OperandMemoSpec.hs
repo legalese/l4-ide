@@ -12,13 +12,21 @@
 -- and the two answers are compared: the same verdict, and the same set of
 -- obligations. Without the memo an operand that is reached twice is evaluated
 -- twice and leaves two copies of what it leaves, so the answers are compared
--- as RAND and ROR trees with each operator's duplicates dropped and its
--- operands in order, which is all that a repeated operand can change.
+-- as RAND and ROR trees with each operator's duplicates dropped, its operands
+-- in order, and a compound left with one operand taken for that operand, which
+-- is all that a repeated operand can change.
 --
 -- Each contract passes the rule a value that reaches its deadline, so that a
--- shared entry for two different values shows in the answer, and the #TRACEs
--- of each pair have the event at several times between the deadlines the
--- values give, so that one of them is breached and the other is not.
+-- shared entry for two different values shows in the answer, and the #TRACE
+-- of each pair has its event between the two deadlines the values give, so
+-- that one of them is breached and the other is not. A value that a directive
+-- has read is keyed differently from one it has not, so each pair has copies
+-- of its arguments of its own: with shared ones, only the first directive that
+-- read them would test the key of an unread value.
+--
+-- A directory of contracts that a run generated elsewhere can be compared the
+-- same way: @JL4_MEMO_DIFFERENTIAL_DIR@ names it, and the comparison is not
+-- in the gate.
 module OperandMemoSpec (spec) where
 
 import Control.DeepSeq (force)
