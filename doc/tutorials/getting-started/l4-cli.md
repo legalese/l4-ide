@@ -46,9 +46,9 @@ Usage: l4 [--version]
           (COMMAND | FILE [--json] [-t|--trace MODE] [--fixed-now ISO8601])
 
 Available commands:
-  run                      Typecheck and evaluate an L4 file (prints diagnostics
-                           + #EVAL results)
-  check                    Typecheck an L4 file only (fast path; no evaluation)
+  run                      Typecheck and evaluate L4 files (prints diagnostics +
+                           #EVAL results)
+  check                    Typecheck L4 files only (fast path; no evaluation)
   format                   Print an L4 file to stdout exactly as written
   ast                      Dump the parsed AST of an L4 file
   batch                    Evaluate an @export function against many input rows
@@ -377,6 +377,44 @@ When a file your file imports has an error, nothing in your file is evaluated; a
 `l4 nlg` does not stop: it prints the error and its sentences, and exits with status 0.
 [An imported module has errors](../../reference/errors/README.md#import-module-has-errors) has the details, and what else does not stop.
 Files can't import each other in a ring; [Import cycle](../../reference/errors/README.md#import-cycle) says how to fix one.
+
+### Several files at once
+
+`l4 check` and `l4 run` take as many files as you like.
+(The shorthand without a subcommand, `l4 late-fee.l4`, takes one.)
+
+```bash
+l4 check late-fee.l4 invoices.l4 interest.l4
+```
+
+```
+== late-fee.l4
+Check succeeded.
+== invoices.l4
+Check succeeded.
+== interest.l4
+Check succeeded.
+l4 check: 0 of 3 files failed
+```
+
+This is much faster than one command per file when the files import the same things.
+A file that several of them import is checked once, and `l4 run` works out its `#EVAL` and `#ASSERT` lines once, instead of once for each file that imports it.
+It helps most with a large collection of files that all build on the same definitions.
+
+Each file passes or fails, and gets the same results and error messages, as it would if it were the only one:
+
+- The files are done in the order you give them, and each is printed as soon as it is done, under a line `==` with its name.
+- The last line, on the error stream, says how many files failed and names them.
+- The command exits with status `0` only if every file passed.
+- A file that does not exist fails, and the others are still done.
+- With `--json` there are no `==` lines and no last line: you get one JSON object per line, one for each file, in the same form as for a single file.
+
+What is different when files are done together:
+
+- Only files in the same folder share the work, because where an `IMPORT` is looked for depends on the folder the file is in.
+  A library that files in two folders import is checked twice, once for each folder.
+- A warning about looking for an imported module, such as a second copy of a library that was passed over, is printed under the first file that meets it and not again. Errors are printed under every file they affect.
+- `--eval-timeout` and `--max-eval-memory-mb` stop the whole command, as they stop the run of one file. Files done before the stop keep their results; the file where it happened and every file after it fail, and say why.
 
 ---
 
@@ -840,6 +878,7 @@ Only a fresh REPL sees a module added where `IMPORT` looks before the one in use
 
 - How to install or build the `l4` binary
 - `l4 run` evaluates `#EVAL` directives; `l4 check` typechecks fast for CI
+- Both take [several files at once](#several-files-at-once), and work out what they share only once
 - `--json` gives machine-readable output; `--fixed-now` pins the clock
 - `JL4_LIBRARY_PATH` controls where `IMPORT`ed libraries come from
 - `format`, `render`, `batch`, `trace`, `state-graph`, `lts`, and `ast` round out the toolset; the transpilers (`export`, `openfisca`, `blawx`, `catala`, `docassemble`) are covered under [Exports](../../exports/README.md)
