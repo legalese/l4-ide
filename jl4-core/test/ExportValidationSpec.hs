@@ -671,7 +671,7 @@ spec = do
                 ]
           fmap (map prettyExportError) (exportProblemsIn (vfsFromList [("lib", lib)]) src) `shouldBe` Right
             [ [ "`imported` cannot be deployed, because it reads the ASSUME `rate`, which an imported module declares."
-              , "@export takes only the ASSUMEs that its own body reads. Pass `rate` in as a GIVEN."
+              , "@export takes only the ASSUMEs of its own file that its body reads. Pass `rate` in as a GIVEN."
               ]
             ]
           fmap (map exportErrorCode) (exportProblemsIn (vfsFromList [("lib", lib)]) src)
@@ -696,7 +696,7 @@ spec = do
                 ]
           fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
             [ [ "`top` cannot be deployed, because it reaches the ASSUME `rate` through `middle`, then `inner`."
-              , "@export takes only the ASSUMEs that its own body reads. Pass `rate` in as a GIVEN."
+              , "@export takes only the ASSUMEs of its own file that its body reads. Pass `rate` in as a GIVEN."
               ]
             ]
 
@@ -704,7 +704,7 @@ spec = do
       -- as a GIVEN" would lead to a second refusal: the advice for a function
       -- is to define it.
       describe "an ASSUME of function type" $ do
-        let defineIt = "@export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it."
+        let defineIt = "@export takes only the ASSUMEs of its own file that its body reads, and does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it."
             reachedThrough assumed =
               Text.unlines
                 [ "ASSUME `the test` IS " <> assumed
@@ -821,7 +821,7 @@ spec = do
               , name <> " n MEANS " <> body
               ]
             kindsOf = fmap (map (\case ExportAssumeReached _ _ _ _ k -> Just k; _ -> Nothing))
-            defineIt name = "@export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+            defineIt name = "@export takes only the ASSUMEs of its own file that its body reads, and does not take a function as an input. Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
 
         it "refuses one that the body reads, as it refuses an ASSUME of function type" $ do
           let direct = Text.unlines (withF ++ exported "directF" "f n")
@@ -891,7 +891,7 @@ spec = do
                 , "viaX n MEANS helper n"
                 ]
             wordsOf src = fmap (map prettyExportError) (exportProblems src)
-            advice what name = "@export takes only the ASSUMEs that its own body reads, and cannot take `" <> name <> "` as an input, because it is " <> what <> ". Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+            advice what name = "@export takes only the ASSUMEs of its own file that its body reads, and cannot take `" <> name <> "` as an input, because it is " <> what <> ". Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
             partiesAndActs = ["DECLARE Party IS ONE OF alice, bob", "DECLARE Act IS ONE OF ping, pong"]
 
         it "says what is wrong with a record that has a function in a field, and to define it" $ do
@@ -936,7 +936,7 @@ spec = do
                 "p IS A P" "ageOf p"
           wordsOf src `shouldBe` Right
             [ [ "`viaX` cannot be deployed, because it reaches the ASSUME `p` through `helper`."
-              , "@export takes only the ASSUMEs that its own body reads. Pass `p` in as a GIVEN."
+              , "@export takes only the ASSUMEs of its own file that its body reads. Pass `p` in as a GIVEN."
               ]
             ]
 
@@ -978,7 +978,7 @@ spec = do
           problems src `shouldBe` Right [(Just 8, "viaG", Just "g", "through helperG")]
           wordsOf src `shouldBe` Right
             [ [ "`viaG` cannot be deployed, because it reaches the ASSUME `g` through `helperG`."
-              , "@export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define `g` with a DECIDE or MEANS instead of assuming it."
+              , "@export takes only the ASSUMEs of its own file that its body reads, and does not take a function as an input. Define `g` with a DECIDE or MEANS instead of assuming it."
               ]
             ]
 
@@ -1004,7 +1004,7 @@ spec = do
                 ]
           wordsOf src `shouldBe` Right
             [ [ "`viaR` cannot be deployed, because it reaches the ASSUME `r` through `helperR`."
-              , "@export takes only the ASSUMEs that its own body reads, and cannot take `r` as an input, because it is of a record type `R` whose field `g` is a function. Define `r` with a DECIDE or MEANS instead of assuming it."
+              , "@export takes only the ASSUMEs of its own file that its body reads, and cannot take `r` as an input, because it is of a record type `R` whose field `g` is a function. Define `r` with a DECIDE or MEANS instead of assuming it."
               ]
             ]
 
@@ -1020,7 +1020,7 @@ spec = do
           problems direct `shouldBe` Right []
           wordsOf viaHelper `shouldBe` Right
             [ [ "`viaRate` cannot be deployed, because it reaches the ASSUME `rate` through `helperG`."
-              , "@export takes only the ASSUMEs that its own body reads. Pass `rate` in as a GIVEN."
+              , "@export takes only the ASSUMEs of its own file that its body reads. Pass `rate` in as a GIVEN."
               ]
             ]
 
@@ -1070,7 +1070,7 @@ spec = do
         it "gets the reason for its type, and not the advice for a function, when a helper reads it" $ do
           let refusal name =
                 [ [ "`via` cannot be deployed, because it reaches the ASSUME `" <> name <> "` through `helperT`."
-                  , "@export takes only the ASSUMEs that its own body reads, and cannot take `" <> name <> "` as an input, because it is of the type `a`. Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+                  , "@export takes only the ASSUMEs of its own file that its body reads, and cannot take `" <> name <> "` as an input, because it is of the type `a`. Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
                   ]
                 ]
           wordsOf (viaHelper "TBD1" tbd1) `shouldBe` Right (refusal "TBD1")
