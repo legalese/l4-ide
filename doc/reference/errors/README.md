@@ -726,7 +726,7 @@ When the only near match is the file you are in, as for `IMPORT foo` written in 
 **How to fix it:**
 
 - Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored, with a warning ([A folder in front of a module name](#import-folder-ignored)).
-- Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`. A file that checked on a Mac or a Windows computer before this rule may stop checking there now; it already failed on Linux, in the web playground and on Legalese Cloud.
+- Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`.
 - Put your own module in the project's root folder or beside the file that imports it.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
 
@@ -825,7 +825,7 @@ Its `#EVAL`, `#ASSERT` and `#TRACE` lines do not run, even a line that uses noth
 The same holds for every file that imports this one, directly or not, since its `IMPORT` gets the second form of the error.
 
 - `l4 run` prints the errors and no results, and exits with status 1.
-  `l4 check` fails as before.
+  `l4 check` fails.
 - `l4 trace` says that evaluation failed.
   `l4 lts`, `l4 explore`, `l4 prove`, `l4 coverage` and `l4 batch` refuse the file, as they refuse a file that does not type-check, and print the errors.
 - The editor shows the errors and no new results for the file.
@@ -846,9 +846,6 @@ What this does not cover:
 - A bundle posted straight to a jl4-service you run yourself, as a zip of files sent to its `/deployments` endpoint, is still evaluated in one case.
   When the only errors in a module its file imports are names that module reads and never declares, which the service takes as inputs, the service accepts the bundle and evaluates its functions: one that reads nothing from that module answers as usual, and one that reads a name from it answers `Internal error: ... is not in scope.`
   `l4 deploy` and `l4 redeploy`, with or without `--server`, refuse such a file before they upload anything, as [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md#deploy-update-list-remove) says of `l4 deploy`, and the editor's **Deploy** stays off for it, as [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md#step-3-deploy) says.
-
-Older versions of L4 evaluated the file without the broken module, and every line that used a name from it answered with an internal error, on four lines: `Internal error:`, the name, `is not in scope.`, and `Please report this as a bug.`
-If you see that beside this error, it is not a bug in your file: the error to read is the one in the imported module.
 
 **How to fix it:** fix the error in the imported module.
 The file's `#EVAL` lines run again once every module it imports, directly or not, checks.

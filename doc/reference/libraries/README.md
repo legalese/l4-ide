@@ -55,7 +55,6 @@ IMPORT `legal-persons`
 - A module is named by its file name without `.l4`: `IMPORT daydate` loads `daydate.l4`.
 - Capital letters count, on every computer and everywhere L4 runs: `IMPORT daydate` loads `daydate.l4`, and `IMPORT dayDate` does not.
   When the name you wrote differs only in its capitals from a module L4 can see, the error says so and names the spelling to use; see [Module not found](../errors/README.md#module-not-found).
-  Until this rule, a Mac or Windows computer could find `daydate.l4` for `IMPORT dayDate` in some folders, so a file that checked there failed on Linux, in the web playground and on Legalese Cloud.
 - A name with a hyphen goes in backticks: ``IMPORT `excel-date` ``, ``IMPORT `legal-persons` ``, ``IMPORT `date-compat` ``. Without them, `IMPORT excel-date` is a parse error ("unexpected -").
 - `IMPORT` takes a module name, not a path or a quoted string. `IMPORT "helpers.l4"` is a parse error, and a folder in front of the name is ignored: ``IMPORT `rules/helpers` `` looks for `helpers.l4`, and warns that it did ([A folder in front of a module name](../errors/README.md#import-folder-ignored)).
 - A basename with spaces or non-ASCII letters goes in backticks too: ``IMPORT `my helpers` `` and ``IMPORT `hvac-law-he` ``. On a build older than the fix for [smucclaw/l4-ide#971](https://github.com/smucclaw/l4-ide/issues/971) these resolved to nothing, and said nothing about it; see [Module names that are not plain ASCII](resolution.md#module-names-that-are-not-plain-ascii).

@@ -57,29 +57,25 @@ Three rules of thumb fall out of the table:
 
 **Capitals count on every tier.**
 A tier holds `<mod>` only when it has a file spelled exactly `<mod>.l4`, so `IMPORT dayDate` does not find `daydate.l4` in any folder, on any disk, in any host.
-The embedded tier and the in-memory one always compared names exactly, and so did the web playground and `jl4-service`.
-The folder tiers (1, 2, 3, 5 and 6) asked the operating system whether the file exists, and a case-insensitive disk, the default on macOS and Windows, answers yes for any capitals; the file was then loaded under the spelling the `IMPORT` used.
-So on a Mac, `IMPORT dayDate` found `daydate.l4` through `JL4_LIBRARY_PATH`, or in the XDG store with no shadow warning (the built-in copy, compared exactly, did not match); and beside an `IMPORT daydate` it loaded the same file a second time, which made every name in it ambiguous.
-Now each folder tier also reads the folder's list of files, and refuses a file the operating system reports when the list spells it only with other capitals.
+The embedded tier and the in-memory one compare names exactly, and so do the web playground and `jl4-service`.
+Each folder tier (1, 2, 3, 5 and 6) reads the folder's list of files, and refuses a file the operating system reports when the list spells it only with other capitals.
+The list decides because a case-insensitive disk, the default on macOS and Windows, says that a file exists whatever capitals its name is written in.
 The same goes for a few differences that are not capitals but that the default Mac disk also ignores, such as `ß` for `ss`: `IMPORT strasse` does not load `straße.l4`.
 
 When nothing matches, the not-found error names any module whose name differs only in capitals ([When only the capitals differ](#when-only-the-capitals-differ)).
 When something lower down matches, but a folder tier above it held the name in other capitals, the import uses the lower copy and a warning names the file it passed over ([Reading the resolver's output](#reading-the-resolvers-output)).
 Both come from the folder's list, not from the operating system's answer, so they read the same on Linux as on a Mac.
 
-What has been run, and what is reasoned: the rule was checked on a Mac, on an HFS+ volume (every example in the specification's probe table, and the test suites) and on the APFS internal disk (a file that imports a variant of its own name); which spellings each disk treats as one file, such as `straße` and `strasse`, was measured on both.
-On Linux and Windows it is reasoned from the code, and from tests that stand in for each kind of disk; it has not been run on those systems by hand.
 The web playground and Legalese Cloud compare names in memory, so no disk is involved there.
 
-The limits of the rule, each accepted rather than fixed:
+The limits of the rule:
 
 - **Unicode normal forms.**
   The comparison does not normalise Unicode.
-  Mac OS Extended (HFS+) stores an accented letter taken apart, as a plain letter followed by a combining accent, while the `IMPORT` spells it as one character; the two spellings of `café` match neither exactly nor by capitals, so for such a name L4 keeps the operating system's answer, as before.
-  A correctly spelled `` IMPORT `café` `` therefore still works on HFS+, and the cost is that `` IMPORT `CAFÉ` `` is also accepted there.
-  Closing that would need a Unicode normalisation library, which L4 does not depend on.
+  Mac OS Extended (HFS+) stores an accented letter taken apart, as a plain letter followed by a combining accent, while the `IMPORT` spells it as one character; the two spellings of `café` match neither exactly nor by capitals, so for such a name L4 uses the operating system's answer.
+  A correctly spelled `` IMPORT `café` `` therefore works on HFS+, and `` IMPORT `CAFÉ` `` is also accepted there.
 - **A folder L4 cannot list.**
-  When the operating system says the file exists but the folder's list of files cannot be read, L4 cannot check the capitals, so it uses the file under any capitals, as before.
+  When the operating system says the file exists but the folder's list of files cannot be read, L4 cannot check the capitals, so it uses the file under any capitals.
   It notes this only in a Debug line, which the command line does not print.
 - **A file ending in `.L4`.**
   A file such as `daydate.L4` is refused, because a module's file must end in `.l4`, but the not-found error does not suggest it: no spelling of the `IMPORT` would reach it.
@@ -129,7 +125,6 @@ This ordering is pinned by tests: `jl4-lsp/test/LibraryResolutionSpec.hs`
 `jl4/tests-cli/Main.hs` (black-box CLI), and, for the service's shorter ladder,
 `jl4-service/test/StdlibResolutionSpec.hs` and
 `jl4-service/test/UnresolvedImportSpec.hs`.
-The capitals rule is pinned by `jl4-core/test/ModuleNameCaseSpec.hs` (the comparison and the sentence), the "the case rule (#1080)" group of `LibraryResolutionSpec.hs`, the `l4 IMPORT: capitals count in a module name (#1080)` group in `jl4/tests-cli/Main.hs`, `jl4-core/test/ImportResolutionSpec.hs` (the library's checker) and `jl4-service/test/UnresolvedImportSpec.hs` (the `hint` field).
 
 ---
 
