@@ -1347,8 +1347,8 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
   caseSkipWarnedRef <- UnliftIO.newIORef Set.empty
   -- ...and for its not-found warning, which two rules would otherwise each print.
   notFoundWarnedRef <- UnliftIO.newIORef Set.empty
-  -- Folder listings, shared by every import the session resolves
-  -- ('cachedListing').
+  -- Folder listings, shared by every import the session resolves and kept
+  -- while their folder is unchanged ('cachedListingWith').
   listings <- newListingCache
   let resolveImport :: NormalizedUri -> String -> Action ImportOutcome
       resolveImport = resolveImportShared
