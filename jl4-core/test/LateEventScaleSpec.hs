@@ -359,6 +359,58 @@ spec = describe "a #TRACE whose event is many windows late" $ do
             out <- evalWithin (Text.unlines ["#EVAL " <> sum'])
             out `shouldSatisfy` Text.isInfixOf "\"success\":false"
 
+  -- Three rules that name each other, each starting the other two: the pair
+  -- of operands of one window differs from that of the next, so the pairs are
+  -- never the same two objects (NOTE [One residual for the same operand
+  -- twice]). The residual a window leaves is the operands of its RAND with
+  -- every duplicate dropped, so it stays at the three rules whatever the
+  -- number of windows. Before, it held a copy for every path through the
+  -- windows, 2^19 of them at 20.
+  it "walks three rules that name each other, 20 windows, to 3 obligations" $ do
+    out <- evalBounded (threeRules 20)
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    Text.count "MUST act" out `shouldBe` 3
+
+  it "walks three rules that name each other, 40 windows, to 3 obligations" $ do
+    out <- evalBounded (threeRules 40)
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    Text.count "MUST act" out `shouldBe` 3
+
+  -- An event reaches both operands of a RAND, so two copies of one rule are
+  -- performed or breached together, and keeping one of them changes no
+  -- verdict: with the rule written once, reached through a second name, and
+  -- written out twice.
+  it "gives p RAND p the verdict p gives, however the second p is reached" $ do
+    out <- evalBounded $ Text.unlines $
+      [ "DECLARE Person IS ONE OF Alice, Bob"
+      , "DECLARE Action IS ONE OF pay"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "p MEANS PARTY Alice MUST pay WITHIN 10 HENCE FULFILLED LEST BREACH BY Alice"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "`p again` MEANS p"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "twice MEANS p RAND p"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "`second name` MEANS p RAND `p again`"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "`written out` MEANS (PARTY Alice MUST pay WITHIN 10 HENCE FULFILLED LEST BREACH BY Alice) RAND (PARTY Alice MUST pay WITHIN 10 HENCE FULFILLED LEST BREACH BY Alice)"
+      , ""
+      ] <>
+      concat
+        [ [ "#TRACE " <> rule <> " AT 0 WITH", "  " <> events, "" ]
+        | rule <- ["twice", "`second name`", "`written out`"]
+        , events <- ["PARTY Alice DOES pay AT 1", "PARTY Alice DOES pay AT 20"]
+        ]
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    -- performed in time: FULFILLED, three times; paid late: one breach each
+    Text.count "\"FULFILLED\"" out `shouldBe` 3
+    Text.count "DEONTIC BREACHED" out `shouldBe` 3
+
 -- | The arguments the rules above pass: what they are called, the imports and
 -- declarations they need, the type of the parameter, the argument for the next
 -- window written in terms of the parameter @n@, and the first argument.
@@ -526,3 +578,23 @@ operandText r
     whole n
       | n < 0 = "(0 - " <> Text.pack (show (negate n)) <> ")"
       | otherwise = Text.pack (show n)
+
+-- | Three rules, @x@, @y@ and @z@, each @WITHIN 1@ and continuing with the
+-- other two, and a #TRACE of @x@ that waits until the given time.
+threeRules :: Int -> Text
+threeRules windows = Text.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob, Carol"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`x` MEANS PARTY Alice MUST act WITHIN 1 LEST (`y` RAND `z`)"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`y` MEANS PARTY Bob MUST act WITHIN 1 LEST (`z` RAND `x`)"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`z` MEANS PARTY Carol MUST act WITHIN 1 LEST (`x` RAND `y`)"
+  , ""
+  , "#TRACE `x` AT 0 WITH"
+  , "  WAITUNTIL " <> Text.pack (show windows)
+  ]

@@ -394,7 +394,7 @@ isReoffered rf = do
 data ContractMemo = MkContractMemo
   { applied   :: !(IntMap.IntMap [(AppliedKey, WHNF)])
   , ruleNamesOf :: !(IntMap.IntMap [(RuleSyntax, [Unique])])
-  , residuals :: !(IntMap.IntMap [((Bool, StableName WHNF, StableName WHNF), WHNF)])
+  , residuals :: !(IntMap.IntMap [((Bool, [StableName WHNF]), WHNF)])
     -- ^ residual compounds by operator and operand objects ('internResidual')
   , referenceKeys :: !(Map Address ValueKey)
     -- ^ the key each reference was first given ('referenceKey')
@@ -873,29 +873,42 @@ eventListKey' memoR reofferedR rf = do
 -- events, and whatever happens to one copy happens to the other; when both
 -- are the same breach, the tie-break picks one of two identical breaches.
 --
+-- The same holds when the object is one of several. The leaves of a residual
+-- compound are its operands, with the operands of any compound of the same
+-- operator among them taken in its place, left to right. Both operands of a
+-- RAND or ROR read the same events, so an object that appears twice among the
+-- leaves is one rule, and 'internResidual' keeps one of its appearances: the
+-- first for a RAND, the last for an ROR. That is the appearance the tie-break
+-- of a both-breached compound reports when breaches tie (the left operand of
+-- a RAND, the right of an ROR), so which breach is reported does not depend
+-- on whether the copies were dropped.
+--
 -- The memo of NOTE [Applying RAND and ROR operands once] is what makes this
--- case arise: an operand answered from it returns the value the first
--- application did. And a residual compound whose operands are the same two
--- objects is made once ('internResidual'), so that the copies one level up
--- are again the same object. Together they keep the residual of @x@ and @y@,
--- each @WITHIN 1 LEST (x RAND y)@, at two obligations however many windows
--- an event is past, instead of doubling at each.
+-- arise: an operand answered from it returns the value the first application
+-- did. Together they keep the residual of @x@ and @y@, each
+-- @WITHIN 1 LEST (x RAND y)@, at two obligations however many windows an event
+-- is past, and that of three rules each continuing with the other two at
+-- three: the pairs of operands differ from one window to the next, but the
+-- leaves are the three obligations of the last window.
+--
+-- A compound with no duplicate among its leaves is made of its two operands
+-- as they are, and a second compound over the same two objects is the first
+-- one.
 --
 -- Sameness is by object identity ('StableName'), never by how the values
--- print: two equal-looking residuals reached separately stay two.
---
--- This changes what prints for a contract still open: one copy where the
--- tree had several identical ones. Assumed, not ruled, like 'sameRule'.
+-- print: two equal-looking residuals reached separately stay two. A contract
+-- still open prints one copy of each object it holds more than once. A rule
+-- that two hand-offs each name alone is applied at each of them without the
+-- memo, so it is two objects that print alike: @x@ with @LEST y@ and @y@ with
+-- @LEST (x RAND y)@ leave @y@ twice.
 sameObject :: WHNF -> WHNF -> IO Bool
 sameObject a b = do
   sa <- Control.Exception.evaluate a >>= makeStableName
   sb <- Control.Exception.evaluate b >>= makeStableName
   pure (sa == sb)
 
--- | The residual @l op r@, made once for each pair of operand objects: a
--- second compound of the same operator over the same two objects is the
--- first one (NOTE [One residual for the same operand twice]). The
--- environment is not part of it, because an operand already evaluated
+-- | The residual @l op r@ (NOTE [One residual for the same operand twice]).
+-- The environment is not part of it, because an operand already evaluated
 -- ('Right') never reads it.
 internResidual :: Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
 internResidual env op l r = do
@@ -903,19 +916,60 @@ internResidual env op l r = do
   liftIO do
     l' <- Control.Exception.evaluate l
     r' <- Control.Exception.evaluate r
-    sl <- makeStableName l'
-    sr <- makeStableName r'
+    leaves <- (<>) <$> residualLeaves op l' <*> residualLeaves op r'
     let isAnd = case op of ValRAnd -> True; ValROr -> False
-        key = (isAnd, sl, sr)
-        h = hashStableName sl * 1000003 + hashStableName sr * 2 + fromEnum isAnd
-    memo <- readIORef memoR
-    case lookup key =<< IntMap.lookup h memo.residuals of
-      Just v -> pure v
-      Nothing -> do
-        let v = ValROp env op (Right l') (Right r')
-        atomicModifyIORef' memoR \ m ->
-          (m { residuals = IntMap.insertWith (<>) h [(key, v)] m.residuals }, ())
-        pure v
+        kept = dropSameObjects isAnd leaves
+        unchanged = length kept == length leaves
+    case kept of
+      [(_, sole)] -> pure sole
+      _ -> do
+        names <- if unchanged
+          then traverse makeStableName [l', r']
+          else pure (map fst kept)
+        let key = (isAnd, names)
+            h = foldl' (\ acc sn -> acc * 1000003 + hashStableName sn) (fromEnum isAnd) names
+        memo <- readIORef memoR
+        case lookup key =<< IntMap.lookup h memo.residuals of
+          Just v -> pure v
+          Nothing -> do
+            let v | unchanged = ValROp env op (Right l') (Right r')
+                  | otherwise = chain (map snd kept)
+                chain = \ case
+                  [a, b] -> ValROp env op (Right a) (Right b)
+                  a : rest -> ValROp env op (Right a) (Right (chain rest))
+                  [] -> ValROp env op (Right l') (Right r') -- not reached: kept has two or more
+            atomicModifyIORef' memoR \ m ->
+              (m { residuals = IntMap.insertWith (<>) h [(key, v)] m.residuals }, ())
+            pure v
+
+-- | The leaves of a residual under an operator, left to right, each with its
+-- object's name: the value itself unless it is a compound of that operator
+-- over two evaluated operands, which is replaced by its own leaves.
+residualLeaves :: RBinOp -> WHNF -> IO [(StableName WHNF, WHNF)]
+residualLeaves op = go
+  where
+    go v = do
+      v' <- Control.Exception.evaluate v
+      case v' of
+        ValROp _ op' (Right a) (Right b) | sameOperator op op' -> (<>) <$> go a <*> go b
+        _ -> (\ sn -> [(sn, v')]) <$> makeStableName v'
+    sameOperator ValRAnd ValRAnd = True
+    sameOperator ValROr ValROr = True
+    sameOperator _ _ = False
+
+-- | The leaves with every object that appears more than once kept at one
+-- appearance: the first for a RAND, the last for an ROR.
+dropSameObjects :: Bool -> [(StableName WHNF, WHNF)] -> [(StableName WHNF, WHNF)]
+dropSameObjects keepFirst leaves
+  | keepFirst = go IntMap.empty leaves
+  | otherwise = reverse (go IntMap.empty (reverse leaves))
+  where
+    go _ [] = []
+    go seen (leaf@(sn, _) : rest) =
+      let h = hashStableName sn
+      in case IntMap.lookup h seen of
+           Just sns | sn `elem` sns -> go seen rest
+           _ -> leaf : go (IntMap.insertWith (<>) h [sn] seen) rest
 
 -- | How many hand-offs in a row a re-offered event may make to a
 -- continuation whose deadline is no later than one it has already revealed
