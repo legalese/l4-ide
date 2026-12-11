@@ -36,6 +36,7 @@ import Test.Hspec
 
 import L4.Refusal (declineMessage)
 
+import Agreement.Analyses (analysesSpec)
 import Agreement.Corpus
 import Agreement.Page
 import Agreement.Process (locateBinary)
@@ -261,6 +262,8 @@ spec bins root helpers headerErrors preps = do
             , r /= Right wrapper
             ]
       bad `shouldBe` []
+
+  analysesSpec bins.l4 bins.lsp root
 
   describe "the registry of surfaces" do
     let fams = families root (fromMaybe "l4" bins.l4) serviceRoutes

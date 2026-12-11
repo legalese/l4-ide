@@ -14,7 +14,7 @@ import { isErrno, readKnownText, writeAtomic } from './safe-fs.js'
 /**
  * Run records. The Sessions API decides who runs a session:
  * its `start` exclusive-creates `state/runs/<n>.json` and writes run n's
- * lease as `starting`, then starts a task with `SESSION_RUN=<n>`. The
+ * lease as `starting`, then starts the harness with `SESSION_RUN=<n>`. The
  * harness never decides; it only proves it is the current run, and stops
  * writing the moment it can't:
  *

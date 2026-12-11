@@ -129,9 +129,12 @@ An `#ASSERT REFUSED` reports one of these:
 - `assertion could not be evaluated:` and the cause, when its evaluation stops with an error, such as a division by zero or a term that is only `ASSUME`d;
 - `assertion could not be evaluated:` and `The value goes deeper than a directive reads, so whether it refuses below that depth is not known.`, when it gives a value deeper than a directive reads, such as a list of more than 200 items.
 
+When an `#ASSERT REFUSED` fails or could not be evaluated, `l4 run` exits with a non-zero code, as it does for any failed `#ASSERT`.
+
 In `l4 run --json`, an `#ASSERT REFUSED` is a result whose `"kind"` is `"assertion"`, with `"value": true` when it holds, and `"value": false` and the message under `"error"` when it fails.
 
-A plain `#ASSERT` of an expression that refuses reports `assertion refused:` and the reason, which is neither satisfied nor failed; see [What `#ASSERT` reports](../syntax/README.md#what-assert-reports).
+A plain `#ASSERT` of an expression that refuses reports `assertion refused:` and the reason.
+That is neither satisfied nor failed, so it leaves `l4 run` at exit code `0`; see [What `#ASSERT` reports](../syntax/README.md#what-assert-reports).
 
 ## What each tool shows
 

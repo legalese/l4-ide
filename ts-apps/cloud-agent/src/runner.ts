@@ -90,7 +90,7 @@ export type ExitReason =
 /** What plugins (git sync, MCP servers) get to work with. */
 export interface RunnerContext {
   readonly sessionId: string
-  /** `/workspace/sessions/<sid>` */
+  /** `<root>/sessions/<sid>` */
   readonly sessionDir: string
   readonly repoDir: string
   readonly stateDir: string

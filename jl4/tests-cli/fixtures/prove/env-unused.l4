@@ -1,0 +1,21 @@
+-- A rule whose local is never used, and says what a rule must not: it reads the
+-- environment (ENV), or calls FETCH. L4 never evaluates a local that nothing uses,
+-- and the lowering never lowers one, so `l4 prove` once proved both assertions;
+-- the safety check now sees ENV and FETCH, and refuses each as `unknown`, in
+-- the words of the keyword the rule author wrote.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with an env look` n MEANS n
+  WHERE
+    key MEANS ENV "API_KEY"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a fetch` n MEANS n
+  WHERE
+    page MEANS FETCH "https://example.com/"
+
+ASSUME x IS A NUMBER
+
+#ASSERT `with an env look` x EQUALS x
+#ASSERT `with a fetch` x EQUALS x

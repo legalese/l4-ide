@@ -21,6 +21,7 @@ import L4.Parser.AnnotationWarning (annotationWarningCode, annotationWarningMess
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.Parser.SrcSpan
 import L4.Syntax
+import L4.TracePolicy (cliDefaultPolicy)
 import L4.TypeCheck (CheckErrorWithContext (..), CheckResult (..), Substitution, applyFinalSubstitution, toResolved)
 import qualified L4.TypeCheck as TypeCheck
 import qualified L4.Lint.AndOrDepth as Lint
@@ -408,10 +409,10 @@ data LibraryCandidate
     -- ^ label (for logs) and filesystem path to probe
   | EmbeddedCandidate
     -- ^ the stdlib copy compiled into this binary ('L4.API.EmbeddedLibraries').
-    -- NOTE: the embed is read when GHC compiles "L4.API.EmbeddedLibraries".
-    -- Editing a checkout's @jl4-core/libraries/*.l4@ alone does NOT refresh it
-    -- on a plain @cabal build@, which prints @Up to date@ and never calls GHC
-    -- (a real change to any jl4-core source file does; measured 2026-10-13, see
+    -- NOTE: the embed is read when GHC compiles "L4.API.EmbeddedLibraries", so
+    -- a binary keeps the copy it was built with until it is rebuilt (an edit
+    -- to a library makes the next @cabal build@ re-embed it; a new library is
+    -- embedded once its name is listed there; see
     -- @L4.API.EmbeddedLibraries.TH@). When developing the stdlib itself, pin
     -- @JL4_LIBRARY_PATH@ at your worktree's @jl4-core/libraries@ (see
     -- @jl4-core/libraries/README.md@).
@@ -1244,13 +1245,25 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
     tcRes   <- use_  SuccessfulTypeCheck f
     deps    <- fmap catMaybes $ uses GetLazyEvaluationDependenciesFile $ map (.moduleUri) imports
     let environment = mconcat (fst <$> deps)
-    (ownEnv, ownDirectives) <- liftIO (EvaluateLazy.execEvalModuleWithEnv evalConfig tcRes.entityInfo environment tcRes.module')
+    -- A caller that shows the directives of one module only has the others
+    -- evaluated with no trace ('EvaluateLazy.traceOnlyIn'): collecting a trace
+    -- nobody reads costs time and memory in proportion to the work the
+    -- directive does.
+    let moduleConfig = case evalConfig.traceOnlyIn of
+          Just entry | entry /= f -> evalConfig { EvaluateLazy.tracePolicy = cliDefaultPolicy }
+          _                       -> evalConfig
+    (ownEnv, ownDirectives) <- liftIO (EvaluateLazy.execEvalModuleWithEnv moduleConfig tcRes.entityInfo environment tcRes.module')
     pure ([], Just (ownEnv <> environment, ownDirectives))
 
   define shakeRecorder $ \EvaluateLazy uri -> do
     res  <- use_ (AttachCallStack [uri] GetLazyEvaluationDependencies) uri
     let results = snd res
-    pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic <$> results, Just results)
+        -- A caller that prints each trace itself asks for diagnostics without
+        -- them ('EvaluateLazy.traceInDiagnostic'); the results keep theirs.
+        forDiagnostic r
+          | evalConfig.traceInDiagnostic = r
+          | otherwise                    = r { EvaluateLazy.trace = Nothing }
+    pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic . forDiagnostic <$> results, Just results)
 
   define shakeRecorder $ \LexerSemanticTokens f -> do
     (tokens, _) <- use_ GetLexTokens f

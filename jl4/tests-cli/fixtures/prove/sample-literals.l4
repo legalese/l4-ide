@@ -1,0 +1,7 @@
+-- A rule can be wrong only AT a number it mentions, a boundary say, and a check
+-- that samples 64 points and drops the numbers the rule mentions never sees it.
+-- Twenty-two numbers are mentioned here; the assertion is FALSE only at x = 5000,
+-- one of them.
+ASSUME x IS A NUMBER
+
+#ASSERT (NOT x EQUALS 5000) OR x EQUALS 1007 OR x EQUALS 2007 OR x EQUALS 3007 OR x EQUALS 4007 OR x EQUALS 5007 OR x EQUALS 6007 OR x EQUALS 7007 OR x EQUALS 8007 OR x EQUALS 9007 OR x EQUALS 10007 OR x EQUALS 11007 OR x EQUALS 12007 OR x EQUALS 13007 OR x EQUALS 14007 OR x EQUALS 15007 OR x EQUALS 16007 OR x EQUALS 17007 OR x EQUALS 18007 OR x EQUALS 19007 OR x EQUALS 20007 OR x EQUALS 21007

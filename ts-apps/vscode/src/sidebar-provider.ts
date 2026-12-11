@@ -50,6 +50,8 @@ import {
   RequestRefreshDeployments,
   ShowNotification,
   RemoveInspectorResult,
+  ProveInspectorAssertion,
+  ProveAssertionRequestType,
   SidebarConnectionStatusChanged,
   type GetSidebarConnectionStatusResponse,
   type RemoteFunctionSchema,
@@ -300,6 +302,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         `[sidebar] visibility change (visible=${webviewView.visible})`
       )
       this.visibilityEmitter.fire(webviewView.visible)
+      this.postVisibility()
     })
 
     webviewView.onDidDispose(() => {
@@ -320,6 +323,18 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   markReady() {
     this.ready = true
     this.readyResolve?.()
+    this.postVisibility()
+  }
+
+  /** Tell the webview whether it is on screen: the Inspector proves what it
+   *  tracks only while it is. A hidden view keeps running, as it is
+   *  retained, and still receives this. */
+  private postVisibility() {
+    if (!this.view) return
+    this.view.webview.postMessage({
+      type: 'l4-sidebar-visibility',
+      visible: this.view.visible,
+    })
   }
 
   async waitUntilReady(): Promise<void> {
@@ -1292,6 +1307,36 @@ export function initializeSidebarMessenger(
   // Track when the webview removes an inspector result section
   messenger.onNotification(RemoveInspectorResult, (msg) => {
     onInspectorSectionRemoved?.(msg.directiveId)
+  })
+
+  // The Inspector's proofs of the #ASSERTs it tracks. It asks again after an
+  // edit, so a request for a section cancels the one still running for it,
+  // and with it the solver.
+  const inspectorProofs = new Map<string, vscode.CancellationTokenSource>()
+  messenger.onRequest(ProveInspectorAssertion, async (params) => {
+    inspectorProofs.get(params.key)?.cancel()
+    const source = new vscode.CancellationTokenSource()
+    inspectorProofs.set(params.key, source)
+    try {
+      const proof = await client.sendRequest(
+        ProveAssertionRequestType,
+        { textDocument: { uri: params.uri }, srcPos: params.srcPos },
+        source.token
+      )
+      return { proof: proof ?? null }
+    } catch (err) {
+      if (!source.token.isCancellationRequested) {
+        outputChannel.appendLine(
+          `[inspector] Proof failed: ${err instanceof Error ? err.message : String(err)}`
+        )
+      }
+      return { proof: null }
+    } finally {
+      if (inspectorProofs.get(params.key) === source) {
+        inspectorProofs.delete(params.key)
+      }
+      source.dispose()
+    }
   })
 }
 

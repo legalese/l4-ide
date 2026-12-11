@@ -1,0 +1,12 @@
+-- Two constructors of one type share a field's name. The solver is given one
+-- selector for each, not two of one name.
+DECLARE Shape IS ONE OF
+    Circle HAS r IS A NUMBER
+    Square HAS r IS A NUMBER
+
+ASSUME s IS A Shape
+
+-- proved: a Circle's r equals itself, and the Square arm is TRUE
+#ASSERT CONSIDER s
+        WHEN Circle x THEN x EQUALS x
+        WHEN Square y THEN TRUE

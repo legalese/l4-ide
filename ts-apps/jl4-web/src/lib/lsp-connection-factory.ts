@@ -7,6 +7,7 @@
  */
 
 import type { MessageTransports } from 'vscode-languageclient'
+import { wasmJsUrl, wasmUrl, wasmVersion } from './wasm-location'
 
 /** Configuration for the LSP connection */
 export interface LspConnectionConfig {
@@ -78,9 +79,5 @@ export async function createLspConnection(
  * Get the configuration from the environment
  */
 export function getDefaultConfig(): LspConnectionConfig {
-  return {
-    wasmUrl: import.meta.env.VITE_WASM_URL || '/wasm/jl4-core.wasm',
-    wasmJsUrl: import.meta.env.VITE_WASM_JS_URL || '/wasm/jl4-core.mjs',
-    wasmVersion: import.meta.env.VITE_WASM_VERSION || 'dev',
-  }
+  return { wasmUrl, wasmJsUrl, wasmVersion }
 }

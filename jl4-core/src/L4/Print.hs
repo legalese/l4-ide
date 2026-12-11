@@ -498,8 +498,14 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
       parensIfNeeded e1 <+> "IMPLIES" <+> parensIfNeeded e2
     Equals     _ e1 e2 ->
       parensIfNeeded e1 <+> "EQUALS" <+> parensIfNeeded e2
+    -- The operand is bracketed on the same rule as a conjunct: a bare
+    -- connective after NOT on one line -- `NOT a AND b` -- is the spelling
+    -- the checker refuses (specs/as-built/not-reach.md), so `Not (And a b)`
+    -- must come back as `NOT (a AND b)` or the printed module no longer
+    -- checks. Comparisons stay bare: `NOT n EQUALS 0` is accepted and
+    -- means what it prints.
     Not        _ e1 ->
-      "NOT" <+> printWithLayout e1
+      "NOT" <+> parensIfOpenTailed e1
     Plus       _ e1 e2 ->
       parensIfNeeded e1 <+> "PLUS" <+> parensIfNeeded e2
     Minus      _ e1 e2 ->
@@ -534,15 +540,32 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     App        _ n es -> printWithLayout n <> case es of
       [] -> mempty
       exprs@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
+    -- Several arguments go one to a line, aligned under the first. `vcatHard`,
+    -- not `vcat`: an AND or OR chain ('prettyConj') is a `group`, and under the
+    -- Unbounded layout a plain `vcat` inside one flattens to nothing, which
+    -- printed `b AND (diff WITH p IS bq IS x GREATER THAN 5)`: the second
+    -- argument's name fused to the first one's value, parse/unexpected-AND at
+    -- the AND. Outside a group the text is the same as before.
     AppNamed   _ n namedExpr _ ->
           printWithLayout n
       <+> "WITH"
-      <+> align (vcatHard (fmap printWithLayout namedExpr))
+      <+> hang 2 (align (vcatHard (fmap printWithLayout namedExpr)))
     IfThenElse _ cond then' else' ->
       -- Use single-line format to avoid layout/indentation issues when re-parsing
       "IF" <+> parensIfNeeded cond
         <+> "THEN" <+> parensIfNeeded then'
         <+> "ELSE" <+> parensIfNeeded else'
+    -- `hang 2`: every arm must be indented STRICTLY past the BRANCH keyword's
+    -- own column ('L4.Parser.multiWayIf' reads the arms with the keyword's
+    -- position, 'parseGuardedExpr'), and `hang` measures from the keyword rather
+    -- than from the enclosing nesting level, so a BRANCH nested inside another
+    -- construct still indents relative to itself. Arms at the keyword's own
+    -- column, as this printed them, fail with `parse/indentation` even as the
+    -- body of a DECIDE.
+    -- `vcatHard`, not `vcat`: an AND or OR chain ('prettyConj') is a `group`,
+    -- and under the Unbounded layout a plain `vcat` inside one flattens to
+    -- nothing, which printed `b AND (BRANCHIF x GREATER THAN 1 THEN
+    -- TRUEOTHERWISE FALSE)` for a BRANCH operand.
     MultiWayIf _ conds o ->
       hang 2 $ vcatHard $
         [ "BRANCH" ]
@@ -597,6 +620,12 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
         , "WHERE"
         , indent 2 (vcatHard $ fmap printWithLayout decls)
         ]
+    -- `align` and `vcatHard`: 'L4.Parser.letInExpr' reads the bindings and the
+    -- body from the LET keyword's own column, so an inline LET (`1 PLUS (LET
+    -- ...`) has to indent from where LET actually sits and not from the
+    -- enclosing statement, and a plain `vcat` or `vsep` inside a `group` (an
+    -- AND or OR chain opens one) flattens to nothing under the Unbounded
+    -- layout, which printed `LET  y BE xIN  y`.
     LetIn _ decls e1 ->
       align $ vcatHard
         [ "LET"
@@ -687,7 +716,16 @@ parensIfOpenTailed e
   -- `App __GEQ__ [a, b]` back into `Geq a b`, and the printer applies it before
   -- rendering. Without it every desugared operator looks like an application
   -- and gets brackets it does not need (`(tranche AT LEAST 1) AND …`).
-  | openTailed (carameliseNode e) = surround (printWithLayout e) "(" ")"
+  -- `align`: the later lines of what is bracketed have to stay under its first
+  -- line, which the opening bracket pushes one column to the right. It applies
+  -- to every operand that is bracketed here, so to any open-tailed operand of
+  -- AND, OR, RAND and ROR and to the expression of `#ASSERT REFUSED`, and it
+  -- changes nothing for a layout that already indents from its own keyword
+  -- (BRANCH, CONSIDER and LET do) or that has no later lines. An obligation's
+  -- lines are read from its own PARTY ('L4.Parser.obligation'), so bracketed as
+  -- an operand of RAND or ROR with its lines at the enclosing column,
+  -- `(PARTY Buyer` then `MUST pay ...`, it did not parse.
+  | openTailed (carameliseNode e) = surround (align (printWithLayout e)) "(" ")"
   | otherwise                     = printWithLayout e
   where
     openTailed = \ case
@@ -724,8 +762,18 @@ parensIfOpenTailed e
 prettyObligation
   :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
   => p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
+-- `vcatHard`, not `vcat`: an obligation that is an operand of RAND or ROR is
+-- printed inside the `group` of 'prettyConj', where a plain `vcat` flattens to
+-- nothing under the Unbounded layout and printed `(PARTY BuyerMUST pay n ...`.
+-- Outside a group `vcat` and `vcatHard` both give a newline.
+-- `align`: 'L4.Parser.obligation' reads each part of an obligation from the
+-- column of its own PARTY, so the later lines have to sit under it, also when
+-- the obligation is not the first thing on its line: the HENCE or LEST of
+-- another, or the arm of a BRANCH. Printed at the enclosing column they did not
+-- parse. An obligation that starts its line prints as before; one that does not
+-- changes in indentation, which shows in the text `#EVAL` prints for it.
 prettyObligation p a t f l =
-  vcat $
+  align $ vcatHard $
     [ "PARTY" <+> printWithLayout p
     , printWithLayout a
     ]

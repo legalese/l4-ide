@@ -12,7 +12,9 @@ module L4.Cli.Common
 
     -- * Evaluation config
   , makeEvalConfig
+  , makeRunEvalConfig
   , makeTracePolicyForEval
+  , makeTracePolicyForRun
   , makeTracePolicyForTrace
 
     -- * Running the LSP pipeline
@@ -37,8 +39,10 @@ module L4.Cli.Common
   , graphVizFormatExt
   , graphVizFormatToTraceFormat
 
-    -- * Diagnostics output
+    -- * Writing text
   , putDiagnostics
+  , hPutLines
+  , encodeLines
   , diagnosticsToJson
   ) where
 
@@ -49,7 +53,9 @@ import Data.Maybe (catMaybes)
 import Data.Time (UTCTime)
 import Options.Applicative (ReadM, eitherReader, long, metavar, help, option, optional)
 import qualified Options.Applicative as Options
-import System.IO (hPutStrLn, stderr)
+import qualified Data.ByteString as BS
+import qualified Data.Text.Encoding as TextEncoding
+import System.IO (Handle, Newline (..), nativeNewline, stderr)
 import Control.Applicative ((<|>))
 
 import LSP.Core.Types.Diagnostics (FileDiagnostic(..))
@@ -66,7 +72,8 @@ import LSP.Logger
   )
 import qualified LSP.Core.Shake as Shake
 import qualified Data.Set as Set
-import Language.LSP.Protocol.Types (NormalizedFilePath, NormalizedUri)
+import Language.LSP.Protocol.Types (NormalizedFilePath, NormalizedUri, normalizedFilePathToUri)
+import LSP.Core.Types.Location (normalizeFilePath)
 import Development.IDE.Graph (Action)
 
 import L4.Lexer (LangTag(..), isLangTagChar)
@@ -74,7 +81,7 @@ import qualified LSP.L4.Rules as Rules
 import L4.Syntax (Module (..), Resolved)
 import qualified Data.List as List
 import L4.EvaluateLazy
-  ( EvalConfig
+  ( EvalConfig(traceOnlyIn, traceInDiagnostic)
   , EvalDirectiveResult(..)
   , EvalDirectiveValue(..)
   , parseFixedNow
@@ -182,18 +189,58 @@ langOption what = optional $
 ----------------------------------------------------------------------------
 
 -- | Build an `EvalConfig` honoring either the `--fixed-now` flag or the
--- `L4_NOW` environment variable. Use this for `run`, `check`, `batch`.
+-- `L4_NOW` environment variable. Use this for the verbs that never print a
+-- trace (`check`, `batch`, the exporters); `l4 run` uses 'makeRunEvalConfig'.
 makeEvalConfig :: FixedNowOpt -> IO EvalConfig
 makeEvalConfig (FixedNowOpt mClock) = do
   envFixed <- readFixedNowEnv
   resolveEvalConfig (mClock <|> envFixed) makeTracePolicyForEval
 
+-- | The `EvalConfig` for `l4 run FILE`. Same clock handling as 'makeEvalConfig';
+-- the trace policy follows the @--trace@ mode, see 'makeTracePolicyForRun', and
+-- it holds for @FILE@ alone: a module that @FILE@ imports is evaluated with no
+-- trace, because @l4 run@ prints the results of @FILE@ and of no other module.
+-- @l4 run@ prints each trace under @Trace:@, so the directives' diagnostics
+-- leave it out ('traceInDiagnostic'), and it is printed once.
+--
+-- @RunConfigSpec@ in @l4-cli-test@ runs the rules under this config: neither
+-- field changes what the tests of the binary can see of an imported module.
+makeRunEvalConfig :: TraceTextMode -> FixedNowOpt -> FilePath -> IO EvalConfig
+makeRunEvalConfig traceMode (FixedNowOpt mClock) file = do
+  envFixed <- readFixedNowEnv
+  cfg <- resolveEvalConfig (mClock <|> envFixed) (makeTracePolicyForRun traceMode)
+  -- The entry module is named the way 'oneshotL4ActionWithDiags' names it to
+  -- the rules: 'normalizeFilePath' of the path as given.
+  pure cfg
+    { traceOnlyIn = Just (normalizedFilePathToUri (normalizeFilePath file))
+    , traceInDiagnostic = False
+    }
+
+-- | No trace for anything: the policy of every verb that prints only results.
 makeTracePolicyForEval :: TracePolicy
 makeTracePolicyForEval =
   TracePolicy
     { evalDirectiveTrace = NoTrace
     , evaltraceDirectiveTrace = NoTrace
     }
+
+-- | Trace policy used by `l4 run`. Collecting a trace costs time and memory, so
+-- it is collected for @#EVALTRACE@ directives only, and only when @--trace@ is
+-- @full@. A plain @#EVAL@ (or @#ASSERT@) never collects one, whatever the mode,
+-- and keeps its "no trace captured" line.
+--
+-- The policy is for the entry module alone ('makeRunEvalConfig' sets
+-- 'traceOnlyIn'). @l4 run@ prints only the entry module's results, so an
+-- @#EVALTRACE@ inside an IMPORTed module is evaluated, as an @#EVAL@ is, and
+-- collects no trace. Before that, 'LSP.L4.Rules' evaluated every module in the
+-- import closure under the one policy, and the trace was collected and then
+-- discarded. (Measured 2026-12-03 on nye for the review of legalese/l4-ide#850,
+-- on a 100000-step @#EVALTRACE@ in an imported module: 1.7 s and 1.0 GB with
+-- the trace collected, 0.25 s and 0.2 GB with it not.)
+makeTracePolicyForRun :: TraceTextMode -> TracePolicy
+makeTracePolicyForRun = \case
+  TraceTextNone -> makeTracePolicyForEval
+  TraceTextFull -> TracePolicy.withTextTrace GraphViz2.defaultGraphVizOptions
 
 -- | Trace policy used by `l4 trace`. `#EVAL` stays silent so the user can
 -- still author `#EVAL` directives without being drowned in trace output;
@@ -302,9 +349,10 @@ latestDiagnostics = snd . foldr step (Set.empty, [])
 -- should make a CLI command exit non-zero. It lives in jl4-lsp so that the
 -- editor's Deploy buttons refuse exactly what @l4 check@ and @l4 deploy@ do.
 -- It leaves out the evaluator's diagnostics (source @\"eval\"@): a failed
--- @#ASSERT@ is one, at Error severity, and keeps @l4 run@ at exit 0. A
--- directive that CRASHES does fail the run, but @l4 run@ decides that from the
--- directive results, not from here.
+-- @#ASSERT@ is one, at Error severity. A directive that CRASHES fails the run
+-- (ruled by Meng 2026-08-01), and so does an @#ASSERT@ that evaluates to false
+-- (ruled 2026-09-29), but @l4 run@ decides both from the directive results
+-- ('L4.Cli.Run.evalDirectiveFailsRun'), not from here.
 
 -- | Returns True for rendered log lines that represent internal
 -- bookkeeping (import resolution, VFS lookups, Shake db progress) rather
@@ -439,9 +487,32 @@ graphVizFormatToTraceFormat = \case
 -- Diagnostic dump helpers
 ----------------------------------------------------------------------------
 
--- | Write collected diagnostic lines to stderr, one per line.
+-- | Write collected diagnostic lines to stderr, one per line ('hPutLines').
 putDiagnostics :: [Text] -> IO ()
-putDiagnostics = mapM_ (hPutStrLn stderr . Text.unpack)
+putDiagnostics = hPutLines stderr
+
+-- | Write lines to a handle, each followed by a newline, as the handle's own
+-- text output would write them (UTF-8, which @Main@ sets on all three standard
+-- handles, and the platform's newline), but as bytes, in one write.
+--
+-- Not through the handle's text output, for two reasons. stderr is unbuffered,
+-- and base writes text to an unbuffered handle one character at a time, a
+-- system call for each: a diagnostic can be long (@l4 trace@ puts a directive's
+-- trace in it). And on Windows, where each newline is written as CR LF, the
+-- block-buffered text output of the text library we build with drops the CR of
+-- a newline that falls on the last free place of its buffer: a long trace lost
+-- it from a few of its lines, on stdout too.
+hPutLines :: Handle -> [Text] -> IO ()
+hPutLines h = BS.hPut h . encodeLines nativeNewline
+
+-- | The bytes 'hPutLines' writes: each line in UTF-8, followed by a newline, and
+-- each newline, inside a line or after it, written as @nl@ says.
+encodeLines :: Newline -> [Text] -> BS.ByteString
+encodeLines nl = TextEncoding.encodeUtf8 . Text.concat . map withEnd
+ where
+  withEnd l = case nl of
+    LF   -> l <> "\n"
+    CRLF -> Text.replace "\n" "\r\n" l <> "\r\n"
 
 -- | Convert a list of rendered diagnostic lines to a JSON array of strings.
 -- A richer structured-diagnostics shape is a future upgrade; for now the

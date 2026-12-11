@@ -8,12 +8,16 @@
 -- what the user expects when the file is clean, has eval directives,
 -- fails typechecking, or is empty?  Golden-text tests would be brittle
 -- against small wording changes; this suite checks *structure* instead.
+--
+-- The one exception is 'RunConfigSpec', which runs inside the process: it
+-- checks what @l4 run@ asks of the rules where the binary prints nothing that
+-- would show it.
 module Main where
 
 import Control.Applicative ((<|>))
-import Control.Concurrent (forkIO, killThread)
+import Control.Concurrent (forkIO)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
-import Control.Exception (IOException, finally, onException, throwIO, try)
+import Control.Exception (IOException, finally, throwIO, try)
 import Control.Monad (forM, forM_, unless, void, when)
 import qualified Data.Char as Char
 import Data.Foldable (toList, traverse_)
@@ -59,7 +63,6 @@ import System.Process
   , readCreateProcessWithExitCode
   , terminateProcess
   , waitForProcess
-  , withCreateProcess
   )
 import System.Timeout (timeout)
 import Test.Hspec
@@ -72,6 +75,13 @@ import qualified Network.Wai as Wai
 import Network.Wai.Handler.Warp (testWithApplication)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import qualified Language.LSP.Protocol.Types as LSP
+
+import qualified RunConfigSpec
+import CliTest.Common
+import qualified CliTest.Coverage as Coverage
+import qualified CliTest.Prove as Prove
+import qualified CliTest.Report as Report
+import qualified CliTest.Verify as Verify
 
 ----------------------------------------------------------------------------
 -- Locating the l4 binary
@@ -128,88 +138,6 @@ locateL4Binary' = do
 ----------------------------------------------------------------------------
 -- Helpers for running the CLI
 ----------------------------------------------------------------------------
-
-data Output = Output
-  { outExit   :: ExitCode
-  , outStdout :: String
-  , outStderr :: String
-  } deriving (Eq, Show)
-
--- | Run the l4 binary and capture its stdout + stderr.
---
--- Reads both streams as raw bytes and decodes them as UTF-8 leniently,
--- bypassing @readCreateProcessWithExitCode@'s reliance on the system
--- locale encoding. On Windows CI runners the locale is typically CP1252,
--- which rejects the UTF-8 lead bytes (0xC2, 0xE2, …) that @l4.exe@
--- writes for section markers (§) and en/em-dashes in help text — that
--- is the @hGetContents: cannot decode byte sequence starting from 194@
--- failure we saw on the first Windows build.
-runL4 :: FilePath -> [String] -> IO Output
-runL4 = runL4WithEnv Nothing
-
--- | Like 'runL4', but run the child process with an explicit environment.
---
--- @Nothing@ inherits the parent environment (the default). @Just env@ replaces
--- it wholesale, which lets a test force a particular library-resolution regime
--- (e.g. dropping @JL4_LIBRARY_PATH@ to exercise the embedded-library fallback)
--- regardless of what CI happens to export into the parent process.
-runL4WithEnv :: Maybe [(String, String)] -> FilePath -> [String] -> IO Output
-runL4WithEnv = runL4In Nothing
-
--- | Like 'runL4WithEnv', but also lets a test choose the child's working
--- directory.
---
--- This matters for library resolution: the CLI derives its root directory from
--- @takeDirectory@ of the entry path, so @l4 check main.l4@ run from inside the
--- project (root directory @"."@) exercises a different resolution path than
--- @l4 check some/dir/main.l4@ run from the package root. Every fixture path in
--- this suite carries a directory component, so without this the @"."@ case is
--- never covered — which is how a bare @l4 run total.l4@ lost the stdlib's names
--- (measured on plain main) without a red test.
-runL4In :: Maybe FilePath -> Maybe [(String, String)] -> FilePath -> [String] -> IO Output
-runL4In mCwd mEnv bin args = do
-  let cp = (proc bin args)
-        { std_in  = CreatePipe
-        , std_out = CreatePipe
-        , std_err = CreatePipe
-        , env     = mEnv
-        , cwd     = mCwd
-        }
-  -- 'withCreateProcess' terminates the child if this thread is interrupted, by a
-  -- 'timeout' round the call or anything else. Without it a child that never
-  -- finishes outlives the suite: an old jl4-schema on a long import ring did,
-  -- seven times over, with launchd as its parent.
-  withCreateProcess cp \mhin mhout mherr ph -> do
-    (hin, hout, herr) <- case (mhin, mhout, mherr) of
-      (Just i, Just o, Just e) -> pure (i, o, e)
-      _ -> fail ("runL4In: no pipes to " <> bin)
-    hClose hin
-    hSetBinaryMode hout True
-    hSetBinaryMode herr True
-    (soutBytes, serrBytes) <- readOutputs hout herr
-    code <- waitForProcess ph
-    pure Output
-      { outExit   = code
-      , outStdout = T.unpack (TE.decodeUtf8Lenient soutBytes)
-      , outStderr = T.unpack (TE.decodeUtf8Lenient serrBytes)
-      }
-
--- | Read a child's stdout and stderr to their ends at the same time. Reading
--- them one after the other deadlocks as soon as the child fills the pipe that
--- isn't being read: it waits for room there, and we wait for it to close the
--- other one. How much a pipe holds differs by platform, so that can pass
--- everywhere but Windows.
-readOutputs :: Handle -> Handle -> IO (BS.ByteString, BS.ByteString)
-readOutputs hout herr = do
-  errVar <- newEmptyMVar
-  reader <- forkIO (BS.hGetContents herr >>= putMVar errVar)
-  -- If this thread is interrupted, stop the reader too: it holds stderr's lock,
-  -- so closing stderr afterwards ('withCreateProcess') would otherwise wait for
-  -- an end that never comes when a child ignores SIGTERM or a grandchild holds
-  -- the pipe open.
-  outBytes <- BS.hGetContents hout `onException` killThread reader
-  errBytes <- takeMVar errVar `onException` killThread reader
-  pure (outBytes, errBytes)
 
 -- | Run l4 with @XDG_DATA_HOME@ pointed at a caller-controlled directory and
 -- @JL4_LIBRARY_PATH@ dropped (so 'resolveLibrary' reports
@@ -397,9 +325,6 @@ expectMiddleLostInJson bin fixture messages = do
 -- Fixtures
 ----------------------------------------------------------------------------
 
-fixtureDir :: FilePath
-fixtureDir = "tests-cli/fixtures"
-
 -- | Rules for the query planners, one of which reads a helper it imports.
 queryPlanDeclineDir :: FilePath
 queryPlanDeclineDir = fixtureDir </> "refuse-queryplan"
@@ -517,6 +442,21 @@ bilingualFramesFixture = fixtureDir </> "bilingual-frames.l4"
 
 bilingualFramesRegionFixture :: FilePath
 bilingualFramesRegionFixture = fixtureDir </> "bilingual-frames-region.l4"
+
+-- | Typechecks cleanly; one @#ASSERT@ holds and one evaluates to FALSE.
+assertFailsFixture :: FilePath
+assertFailsFixture = fixtureDir </> "assert-fails.l4"
+
+-- | One @#EVAL@ and one @#EVALTRACE@ over the same call: the "Trace:" section
+-- of @l4 run@ must show a trace under the second and say none was captured
+-- under the first.
+runEvalTraceFixture :: FilePath
+runEvalTraceFixture = fixtureDir </> "run-evaltrace.l4"
+
+-- | Imports 'runEvalTraceFixture' and has an @#EVALTRACE@ of its own: @l4 run@
+-- shows and keeps the trace of the second only.
+runEvalTraceImporterFixture :: FilePath
+runEvalTraceImporterFixture = fixtureDir </> "run-evaltrace-importer.l4"
 
 cleanFixture, evalFixture, errorFixture, garbageFixture :: FilePath
 cleanFixture   = fixtureDir </> "clean.l4"
@@ -782,7 +722,7 @@ main = do
   bin <- locateL4Binary
   putStrLn ("Using l4 binary: " ++ bin)
   -- Sanity check fixtures exist (test suite must be run from repo root).
-  for_ [ cleanFixture, evalFixture, errorFixture, garbageFixture
+  for_ ([ cleanFixture, evalFixture, errorFixture, garbageFixture
        , breachTraceFixture, breachInputsFixture, batchRuleOperandsFixture
        , batchEscapeFixture, batchEscapeInput, batchEscapeRoundtripJson, batchEscapeCellsCsv
        , evalTraceFixture, traceOverflowFixture, traceLoopFixture, refTrailingFixture
@@ -805,13 +745,16 @@ main = do
        , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
        , slotScope, slotScopeSentence, nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
        , nlgPositionalMain, nlgPositionalLib
-       , buildIdentityScript, buildIdentityPackageJson ] \fp -> do
+       , buildIdentityScript, buildIdentityPackageJson ]
+       <> Prove.fixtures <> Verify.fixtures <> Coverage.fixtures <> Report.fixtures) \fp -> do
     ok <- doesFileExist fp
     unless ok $ do
       putStrLn ("Missing fixture: " ++ fp)
       putStrLn "Run this suite from the repository root (jl4/ is the working directory)."
       exitFailure
-  hspec (spec bin)
+  hspec do
+    spec bin
+    RunConfigSpec.spec
   where
     for_ xs f = mapM_ f xs
 
@@ -945,8 +888,135 @@ spec bin = do
           other -> expectationFailure ("Expected an error string, got " ++ show other)
         other -> expectationFailure ("Expected one result, got " ++ show other)
 
+    -- Ruled by Meng 2026-09-29: an #ASSERT that evaluates cleanly to FALSE is a
+    -- failed test, and fails the run. Without this, no script or CI job could
+    -- catch a failing assertion by exit status.
+    it "fails the run when an #ASSERT evaluates to false" $ do
+      Output code sout _ <- runL4 bin ["run", assertFailsFixture]
+      code `shouldBe` ExitFailure 1
+      sout `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
+      sout `shouldSatisfy` ("assertion failed" `isInfixOf`)
+
+    it "returns ok=false in JSON when an #ASSERT evaluates to false" $ do
+      env <- jsonEnvelope bin ["run", assertFailsFixture, "--json"]
+      objField env "ok" `shouldBe` Just (Bool False)
+      case objField env "results" of
+        Just (Array v) -> map (`objField` "value") (toList v) `shouldBe` [Just (Bool True), Just (Bool False)]
+        other          -> expectationFailure ("Expected results array, got " ++ show other)
+
+    it "still typechecks the failing fixture — l4 check succeeds on it" $
+      expectOk bin ["check", assertFailsFixture] "Check succeeded."
+
     it "falls through from a bare positional argument (backward-compat)" $
       expectOk bin [cleanFixture] "Checking succeeded."
+
+  -- The "Trace:" section of `l4 run`. `--trace full` is the default, and its
+  -- help says it is "for #EVALTRACE", yet for a long time the policy behind
+  -- `l4 run` collected no trace at all, so even an #EVALTRACE printed the
+  -- placeholder that tells you to add an #EVALTRACE.
+  describe "l4 run --trace" $ do
+    let placeholder = "(no trace captured; add #EVALTRACE to the directive)"
+        -- one Text per directive: everything from one "Evaluation[" to the next
+        directiveBlocks sout = drop 1 (T.splitOn "Evaluation[" (T.pack sout))
+        withBlocks args k = do
+          Output code sout serr <- runL4 bin args
+          unless (code == ExitSuccess) $
+            expectationFailure ("Expected success, got " ++ show code
+              ++ "\n--- stdout ---\n" ++ sout ++ "\n--- stderr ---\n" ++ serr)
+          case directiveBlocks sout of
+            [plainBlock, traceBlock] -> k plainBlock traceBlock
+            other -> expectationFailure
+              ("Expected two Evaluation blocks, got " ++ show (length other)
+                ++ "\n--- stdout ---\n" ++ sout)
+
+    it "shows an #EVALTRACE directive's trace by default, and leaves a plain #EVAL's placeholder alone" $
+      withBlocks ["run", runEvalTraceFixture] \plainBlock traceBlock -> do
+        -- the #EVAL: unchanged, placeholder included
+        plainBlock `shouldSatisfy` ("Trace:" `T.isInfixOf`)
+        plainBlock `shouldSatisfy` (T.pack placeholder `T.isInfixOf`)
+        -- the #EVALTRACE: the trace itself, in the layout the goldens use
+        traceBlock `shouldSatisfy` ("Trace:" `T.isInfixOf`)
+        traceBlock `shouldNotSatisfy` (T.pack placeholder `T.isInfixOf`)
+        traceBlock `shouldSatisfy` ("┌ doubleNot OF TRUE" `T.isInfixOf`)
+
+    it "`--trace full` says the same as the default" $ do
+      Output _ dflt _ <- runL4 bin ["run", runEvalTraceFixture]
+      Output _ full _ <- runL4 bin ["run", "--trace", "full", runEvalTraceFixture]
+      full `shouldBe` dflt
+
+    it "`--trace none` prints no Trace: section for either directive" $
+      withBlocks ["run", "--trace", "none", runEvalTraceFixture] \plainBlock traceBlock -> do
+        plainBlock `shouldNotSatisfy` ("Trace:" `T.isInfixOf`)
+        traceBlock `shouldNotSatisfy` ("Trace:" `T.isInfixOf`)
+        traceBlock `shouldNotSatisfy` ("┌" `T.isInfixOf`)
+
+    it "still reports both directives in --json" $ do
+      env <- jsonEnvelope bin ["run", runEvalTraceFixture, "--json"]
+      objField env "ok" `shouldBe` Just (Bool True)
+      case objField env "results" of
+        Just (Array v) -> length v `shouldBe` 2
+        other          -> expectationFailure ("Expected results array, got " ++ show other)
+
+    -- The trace is printed once, under Trace: on stdout. In the editor a
+    -- directive's diagnostic carries its trace after its result (a line of
+    -- ─────, then the trace), and `l4 run` writes the diagnostics to stderr and
+    -- into the JSON "diagnostics": there they carry the result alone. Printed
+    -- in both places, a trace of 1,000 calls was 10 MB on each stream.
+    it "prints the trace once: on stdout, not again in the diagnostics on stderr" $ do
+      Output code sout serr <- runL4 bin ["run", runEvalTraceFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+      -- the diagnostics are still there, with the result; only the trace is not
+      serr `shouldSatisfy` ("DiagnosticSeverity_Information" `isInfixOf`)
+      serr `shouldNotSatisfy` ("─────" `isInfixOf`)
+      serr `shouldNotSatisfy` ("doubleNot OF" `isInfixOf`)
+
+    -- `l4 run` shows the directives of the file it is given and of no other
+    -- module, so it asks the rules for a trace of that file alone
+    -- ('traceOnlyIn'). What pins what:
+    --   * TraceScopeSpec (jl4-lsp-test) sets the field itself and asks whether
+    --     the imported module's directive HAS a trace: the rules honour it.
+    --   * RunConfigSpec (this suite, inside the process) runs the rules under
+    --     the config `l4 run` builds: `l4 run` asks. A trace collected for an
+    --     imported module costs time and memory but changes no output, so no
+    --     example that runs the binary can see it.
+    --   * This example: an importing file still shows its own trace and
+    --     nothing of the module it imports. Were `l4 run` to name its entry
+    --     file wrongly, its own trace would be the one that went missing.
+    it "shows the entry file's #EVALTRACE, and nothing of the module it imports" $ do
+      Output code sout _ <- runL4 bin ["run", runEvalTraceImporterFixture]
+      code `shouldBe` ExitSuccess
+      T.count "Evaluation[" (T.pack sout) `shouldBe` 1
+      sout `shouldSatisfy` ("┌ doubleNot OF FALSE" `isInfixOf`)
+      sout `shouldNotSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+
+    -- The entry file is named to the rules by the path as given, so a path must
+    -- find its own trace however it is spelled. Every other call in this suite
+    -- passes a path relative to the package directory with a directory in it
+    -- (`fixtureDir` is relative). These two are the other spellings: a bare
+    -- file name, run from inside the fixture directory (the root directory is
+    -- then "."), and an absolute path.
+    it "shows the trace of a file given by a bare file name" $ do
+      Output code sout _ <- runL4In (Just fixtureDir) Nothing bin ["run", "run-evaltrace.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+
+    it "shows the trace of a file given by an absolute path" $ do
+      absFile <- makeAbsolute runEvalTraceFixture
+      Output code sout _ <- runL4 bin ["run", absFile]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+
+    it "`--json` keeps the trace out of its diagnostics" $ do
+      env <- jsonEnvelope bin ["run", runEvalTraceFixture, "--json"]
+      case objField env "diagnostics" of
+        Just (Array v) -> do
+          let diags = [t | String t <- toList v]
+          -- the diagnostics are still there; only the trace is not
+          length diags `shouldSatisfy` (> 0)
+          diags `shouldSatisfy` any ("DiagnosticSeverity_Information" `T.isInfixOf`)
+          diags `shouldNotSatisfy` any ("─────" `T.isInfixOf`)
+        other -> expectationFailure ("Expected diagnostics array, got " ++ show other)
 
   describe "l4 check" $ do
     it "succeeds on a clean file" $
@@ -1245,12 +1315,17 @@ spec bin = do
       expectOk bin ["run", warningImportEntry] "Checking succeeded."
 
     -- A failed #ASSERT is published as an Error diagnostic of the evaluator's
-    -- own. It is a verdict about the rules, not a fault in the file, so it must
-    -- not become one now that every Error in the closure counts; the plain-text
-    -- case is "leaves a clean FALSE #ASSERT at exit 0" under `l4 run`.
-    it "still reports ok=true in JSON for a failed #ASSERT" $ do
+    -- own, which the closure's Error check leaves out. It fails the run
+    -- (ruled by Meng 2026-09-29) through the directive results instead
+    -- ('L4.Cli.Run.evalDirectiveFailsRun'), and every directive is still
+    -- reported; the plain-text case is "fails the run on a clean FALSE
+    -- #ASSERT" under `l4 run`.
+    it "reports ok=false in JSON for a failed #ASSERT, with every result" $ do
       env <- jsonEnvelope bin ["run", fixtureDir </> "assert-clean.l4", "--json"]
-      objField env "ok" `shouldBe` Just (Bool True)
+      objField env "ok" `shouldBe` Just (Bool False)
+      case objField env "results" of
+        Just (Array v) -> v `shouldSatisfy` (not . null)
+        other          -> expectationFailure ("Expected results array, got " ++ show other)
 
   -- Not a ring, but the same blind spot: the entry file typechecks against the
   -- modules it imports, and an error INSIDE one of them, or an IMPORT that
@@ -1610,10 +1685,12 @@ spec bin = do
           at "10" `shouldSatisfy` ("assertion failed" `T.isInfixOf`)
         other -> expectationFailure ("Expected a diagnostics array, got " ++ show other)
 
-    -- The other side of the line: a clean FALSE is a verdict, not a crash.
-    it "leaves a clean FALSE #ASSERT at exit 0, reported as failed" $ do
+    -- The other side of the line: a clean FALSE is a verdict, not a crash. It
+    -- still fails the run, as a failed test (ruled by Meng 2026-09-29), but it
+    -- is reported as failed, not as an assertion that could not be evaluated.
+    it "fails the run on a clean FALSE #ASSERT, reported as failed" $ do
       Output code sout _ <- runL4 bin ["run", assertCleanFixture]
-      code `shouldBe` ExitSuccess
+      code `shouldBe` ExitFailure 1
       sout `shouldSatisfy` ("assertion failed" `isInfixOf`)
       sout `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
       sout `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
@@ -1771,8 +1848,9 @@ spec bin = do
 
   -- A REFUSE that a directive reaches stops that directive, which reports the
   -- refusal and its reason. A refusal is an answer the program gives, not a
-  -- failure of the run, so the run exits 0, as it does for a failed #ASSERT;
-  -- an #ASSERT that RAISES still exits 1, and the two must not be conflated.
+  -- failure of the run, so the run exits 0. A failed #ASSERT exits 1 (a test
+  -- that fails fails the run), and so does an #ASSERT that RAISES; a refusal
+  -- must not be conflated with either.
   describe "l4 run on a directive that refuses" $ do
     let refuseEvalFixture = fixtureDir </> "refuse-eval.l4"
         refuseAssertFixture = fixtureDir </> "refuse-assert.l4"
@@ -1882,10 +1960,11 @@ spec bin = do
           at "9" `shouldSatisfy` ("expected the refusal \"some other reason\"" `T.isInfixOf`)
         other -> expectationFailure ("Expected a diagnostics array, got " ++ show other)
 
-    -- A failed #ASSERT REFUSED is a verdict, as a clean FALSE #ASSERT is.
-    it "leaves a failed #ASSERT REFUSED at exit 0, with what failed and why" $ do
+    -- A failed #ASSERT REFUSED is a verdict, as a clean FALSE #ASSERT is, and
+    -- fails the run as one does (ruled by Meng 2026-09-29).
+    it "fails the run on a failed #ASSERT REFUSED, with what failed and why" $ do
       Output code sout _ <- runL4 bin ["run", fixtureDir </> "assert-refused-fails.l4"]
-      code `shouldBe` ExitSuccess
+      code `shouldBe` ExitFailure 1
       sout `shouldSatisfy` ("assertion failed: expected a refusal, but the expression produced a value" `isInfixOf`)
       sout `shouldSatisfy`
         ("assertion failed: expected the refusal \"some other reason\", got \"this case is not modelled\"" `isInfixOf`)
@@ -4871,6 +4950,122 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-division.l4") (fixtureDir </> "batch-division.json") "divided"
         `shouldReturn` Number 2
 
+  -- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
+  -- inside an AND has to print as source that parses. The expected answer is the
+  -- fixture's own: x is 2 and b is true, so the BRANCH is TRUE and so is the AND.
+  describe "l4 batch keeps a BRANCH inside an AND" $
+    it "answers instead of refusing the printed module" $
+      batchAnswer bin (fixtureDir </> "batch-branch-under-and.l4") (fixtureDir </> "batch-branch-under-and.json") "ok"
+        `shouldReturn` Bool True
+
+  -- The same, for the other places a BRANCH can stand. One BRANCH anywhere in a
+  -- module has to print as source that parses, or no export of it runs, so each
+  -- export here puts one in a different place; the expected answers are the
+  -- fixture's own #EVAL lines under `l4 run`, for x = 7.
+  describe "l4 batch keeps a BRANCH wherever it stands" $ do
+    let contexts = fixtureDir </> "batch-branch-contexts.l4"
+        row      = fixtureDir </> "batch-branch-contexts.json"
+    it "prints a BRANCH that is the whole body of a rule" $
+      batchAnswer bin contexts row "branch as body" `shouldReturn` Number 20
+    it "prints a BRANCH inside the OTHERWISE of another" $
+      batchAnswer bin contexts row "branch in otherwise" `shouldReturn` Number 20
+    it "prints arm conditions that are conjunctions and disjunctions" $
+      batchAnswer bin contexts row "branch arm conditions" `shouldReturn` Number 20
+    it "prints a BRANCH that is an arithmetic operand" $
+      batchAnswer bin contexts row "branch in sum" `shouldReturn` Number 21
+    it "prints a BRANCH that is the argument of a call" $
+      batchAnswer bin contexts row "branch in call" `shouldReturn` Number 21
+    it "prints a BRANCH that is the condition of an IF" $
+      batchAnswer bin contexts row "branch in if" `shouldReturn` Number 1
+
+  -- A named call with several arguments jams the same way a BRANCH does inside
+  -- an AND or an OR: a layout that breaks lines is flattened by the group the
+  -- connective opens, and the printed module has to survive that. `first only`
+  -- is not symmetric in its arguments, so an argument that lost its name, or
+  -- swapped with its neighbour, would change the answer: x is 2 and b is true,
+  -- and each expected answer is the fixture's own #EVAL under `l4 run`.
+  describe "l4 batch keeps a named call with several arguments inside an AND or an OR" $ do
+    let named = fixtureDir </> "batch-with-under-and.l4"
+        row   = fixtureDir </> "batch-with-under-and.json"
+    it "prints two arguments inside an AND" $
+      batchAnswer bin named row "with under and" `shouldReturn` Bool True
+    it "prints two arguments, written in the other order, inside an OR" $
+      batchAnswer bin named row "with under or" `shouldReturn` Bool True
+    it "prints three arguments inside an AND" $
+      batchAnswer bin named row "three with under and" `shouldReturn` Bool True
+
+  -- A LET is another layout that breaks lines, and the group a connective opens
+  -- flattens its line breaks: the bindings ran into the IN. Each export puts a
+  -- LET in a different place; the expected answers are the fixture's own #EVAL
+  -- lines under `l4 run`, for x = 7 and b true.
+  describe "l4 batch keeps a LET wherever it stands" $ do
+    let contexts = fixtureDir </> "batch-let-contexts.l4"
+        row      = fixtureDir </> "batch-let-contexts.json"
+    it "prints a LET that is an operand of an AND" $
+      batchAnswer bin contexts row "let under and" `shouldReturn` Bool True
+    it "prints a LET with two bindings that is an operand of an AND" $
+      batchAnswer bin contexts row "let two bindings under and" `shouldReturn` Bool True
+    it "prints a LET that is an arithmetic operand" $
+      batchAnswer bin contexts row "let in sum" `shouldReturn` Number 15
+    it "prints a LET in the OTHERWISE of a BRANCH" $
+      batchAnswer bin contexts row "let in otherwise" `shouldReturn` Number 16
+    it "prints a LET that is the argument of a call" $
+      batchAnswer bin contexts row "let in call" `shouldReturn` Number 15
+    it "prints a LET that is the condition of an IF" $
+      batchAnswer bin contexts row "let in if" `shouldReturn` Number 1
+
+  -- A chain of obligations joined by RAND or ROR is a group of operands that
+  -- each break lines. Each export runs one chain against the same ten lists of
+  -- events, one answer for each: TRUE when they fulfil the chain. The first
+  -- list has both parties act in time; each of the others gets one party, one
+  -- amount or one deadline wrong, so a re-print that changed any of them, or
+  -- swapped RAND and ROR, changes an answer. The expected answers are the
+  -- fixture's own #EVAL lines under `l4 run`, for lim = 10.
+  describe "l4 batch keeps a chain of obligations" $ do
+    let chain = fixtureDir </> "batch-obligation-chain.l4"
+        row   = fixtureDir </> "batch-obligation-chain.json"
+    it "keeps a RAND of two obligations" $
+      batchAnswer bin chain row "both met"
+        `shouldReturn` toJSON [True, False, False, False, False, False, False, False, False, False]
+    it "keeps a ROR of two obligations" $
+      batchAnswer bin chain row "either met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, False, False, False, False]
+    it "keeps a RAND of three operands" $
+      batchAnswer bin chain row "all three met"
+        `shouldReturn` toJSON [True, False, False, False, False, False, False, False, False, False]
+
+  -- An obligation that is nested in another's HENCE or LEST, or is the arm of a
+  -- BRANCH, is not the first thing on its line, and the parser reads its parts
+  -- from the column of its own PARTY. Each export runs one rule against the
+  -- same ten lists of events, so a nested obligation that the re-print moved
+  -- to another HENCE or LEST, or whose amount or deadline it changed, changes
+  -- an answer. The expected answers are the fixture's own #EVAL lines under
+  -- `l4 run`, for lim = 10 and, where a BRANCH takes its OTHERWISE, low = 2.
+  describe "l4 batch keeps an obligation nested in another" $ do
+    let nested = fixtureDir </> "batch-obligation-nested.l4"
+        row    = fixtureDir </> "batch-obligation-nested.json"
+    it "keeps an obligation in a HENCE" $
+      batchAnswer bin nested row "hence met"
+        `shouldReturn` toJSON [True, False, False, False, True, True, False, False, False, False]
+    it "keeps an obligation in a LEST" $
+      batchAnswer bin nested row "lest met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, True, False, False, False]
+    it "keeps an obligation in a HENCE that is itself in a HENCE" $
+      batchAnswer bin nested row "two deep met"
+        `shouldReturn` toJSON [False, False, False, False, True, False, False, False, False, False]
+    it "keeps an obligation that is the arm of a BRANCH" $
+      batchAnswer bin nested row "branch met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, False, False, False, False]
+    it "keeps the OTHERWISE of that BRANCH" $
+      batchAnswer bin nested row "branch otherwise met"
+        `shouldReturn` toJSON (replicate 10 True)
+    it "keeps a BRANCH in the condition of an obligation in a HENCE" $
+      batchAnswer bin nested row "hence with a branch met"
+        `shouldReturn` toJSON [True, False, False, False, True, True, False, False, False, False]
+    it "keeps the OTHERWISE of that BRANCH" $
+      batchAnswer bin nested row "hence with a branch otherwise met"
+        `shouldReturn` toJSON [False, False, True, False, False, False, False, False, False, False]
+
   -- `l4 batch` prints the checked module back and checks it again beside a
   -- generated record with a field for each input. An annotation that names an
   -- input (`%a%`) would then have two candidates and no expected type to choose
@@ -5177,6 +5372,9 @@ spec bin = do
       occurrences warning astErr `shouldBe` 1
       removePathForcibly work
 
+  Prove.spec bin
+  Verify.spec bin
+  Coverage.spec bin
   buildVersionSpec bin
   buildIdentitySpec
 

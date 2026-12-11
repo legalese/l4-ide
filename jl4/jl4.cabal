@@ -62,14 +62,18 @@ executable l4
     L4.Cli.Check
     L4.Cli.Cloud
     L4.Cli.Common
+    L4.Cli.Coverage
     L4.Cli.Deploy
     L4.Cli.Format
     L4.Cli.Install
     L4.Cli.Nlg
+    L4.Cli.Prove
     L4.Cli.Render
     L4.Cli.Run
     L4.Cli.StateGraph
+    L4.Cli.Style
     L4.Cli.Trace
+    L4.Cli.Verify
 
 executable jl4-schema
   import: defaults
@@ -83,6 +87,18 @@ executable jl4-schema
     lsp-types,
     optparse-applicative,
   main-is: Schema.hs
+
+-- A stand-in for z3 and cvc5, for the tests of `l4 prove` in l4-cli-test,
+-- which copy it under a solver's name and write what it answers. Built for
+-- the tests only; releases ship `l4` and `jl4-lsp`, not this.
+executable l4-solver-stub
+  import: defaults
+  hs-source-dirs: tests-cli/solver-stub tests-cli
+  main-is: SolverStub.hs
+  other-modules:
+    CliTest.StubReply
+  build-depends:
+    filepath,
 
 test-suite jl4-test
   import: defaults
@@ -118,28 +134,46 @@ test-suite l4-cli-test
   import: defaults
   ghc-options: -threaded -rtsopts
   type: exitcode-stdio-1.0
-  hs-source-dirs: tests-cli
+  -- `app` for RunConfigSpec, which checks inside the process what `l4 run`
+  -- asks of the rules; every other example runs the binary.
+  hs-source-dirs: tests-cli app
   main-is: Main.hs
   other-modules:
+    L4.Cli.Common
+    L4.Cli.Run
+    RunConfigSpec
+    CliTest.Common
+    CliTest.Coverage
+    CliTest.Prove
+    CliTest.Report
+    CliTest.StubReply
+    CliTest.Verify
     Paths_jl4
   autogen-modules:
     Paths_jl4
   build-tool-depends:
     jl4:jl4-schema,
     jl4:l4,
+    jl4:l4-solver-stub,
     jl4-lsp:jl4-lsp,
     jl4-repl:jl4-repl
   build-depends:
     aeson,
     bytestring,
+    containers,
     directory,
     filepath,
+    hls-graph,
     hspec,
     http-types,
+    jl4-core,
+    jl4-lsp,
     lsp-types,
+    optparse-applicative,
     process,
     temporary,
     text,
+    time,
     wai,
     warp,
 
@@ -150,6 +184,7 @@ test-suite l4-agreement-test
   hs-source-dirs: tests-agreement
   main-is: Main.hs
   other-modules:
+    Agreement.Analyses
     Agreement.Cli
     Agreement.Corpus
     Agreement.Lsp
