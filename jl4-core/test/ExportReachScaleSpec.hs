@@ -49,6 +49,15 @@ spec = describe "the export check over a chain of rules" $ do
     problems `shouldBe` 0
     bytes `shouldSatisfy` (< 10 * megabyte)
 
+  -- Each export reads the first of 30 ASSUMEs, and the check asks of each of
+  -- the 30 whether the export reads it. Measured with the ASSUMEs found by one
+  -- walk of each export's body: 7.2 MB, against 5.9 MB with no ASSUME at all.
+  it "pays little for each ASSUME that an export does not read" $ do
+    _ <- allocated (chainOf 1 1 5)
+    (problems, bytes) <- allocated (chainOf 30 40 60)
+    problems `shouldBe` 0
+    bytes `shouldSatisfy` (< 15 * megabyte)
+
 megabyte :: Int
 megabyte = 1024 * 1024
 
@@ -70,8 +79,14 @@ allocated src = do
 -- | @e@ exports, each of which calls a chain of @h@ one-line rules, each of
 -- which calls the next, and none of which reads an ASSUME.
 chain :: Int -> Int -> Text
-chain e h =
+chain = chainOf 0
+
+-- | As 'chain', and with @a@ ASSUMEs, of which each export reads the first (no
+-- ASSUME when @a@ is 0).
+chainOf :: Int -> Int -> Int -> Text
+chainOf a e h =
   Text.unlines $
+    [ "ASSUME rate" <> tshow i <> " IS A NUMBER" | i <- [1 .. a] ] ++
     concat
       [ [ ""
         , "GIVEN n IS A NUMBER"
@@ -85,7 +100,7 @@ chain e h =
           , "@export Export " <> tshow j
           , "GIVEN n IS A NUMBER"
           , "GIVETH A NUMBER"
-          , "`export " <> tshow j <> "` n MEANS " <> helper 1 <> " n PLUS " <> tshow j
+          , "`export " <> tshow j <> "` n MEANS " <> helper 1 <> " n PLUS " <> tshow j <> (if a > 0 then " PLUS rate1" else "")
           ]
         | j <- [1 .. e]
         ]

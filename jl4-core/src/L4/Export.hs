@@ -811,7 +811,7 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
         then [ExportUnsendable exportAt fnName (ExportInput paramName) UFunction]
         else maybe [] (unsendable (ExportInput paramName)) mty
     | (uniq, assume@(MkAssume _ _ (MkAppForm _ paramName _ _) mty)) <- Map.toList assumes
-    , Set.member uniq (collectReferencedUniques body)
+    , Set.member uniq bodyReads
     ]
   ++ concat
     [ unsendable ExportResult ty
@@ -824,6 +824,8 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
      ]
  where
   exportAt = getAnno decide ^. annDesc >>= rangeOf
+  -- What the body names, found once for the export and not once for each ASSUME.
+  bodyReads = collectReferencedUniques body
   -- What advice goes with an ASSUME that the rule reaches: "pass it in as a
   -- GIVEN" only when a GIVEN of its type would be accepted, as 'unsendable'
   -- asks it of one.
