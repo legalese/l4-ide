@@ -333,6 +333,34 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     out `shouldSatisfy` Text.isInfixOf "DEONTIC BREACHED"
     out `shouldSatisfy` Text.isInfixOf "which was at\\n    1.5"
 
+  -- Arguments written as a LET or a WHERE are told by what they declare and
+  -- what their body names. In each pair below the first operand is the one
+  -- that does not breach and the second is due at 1.5, where Bob acts at 1.7,
+  -- so an entry shared by the two would give no breach.
+  describe "two LETs that must not share an entry" $
+    for_ keptApartLets \ (label, firstArgument, secondArgument) ->
+      it ("keeps apart " <> label) $ do
+        out <- evalBounded $ Text.unlines
+          [ "DECLARE Person IS ONE OF Alice, Bob"
+          , "DECLARE Action IS ONE OF act"
+          , ""
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A DEONTIC Person Action"
+          , "`y` n MEANS PARTY Bob MUST act WITHIN n"
+          , ""
+          , "GIVETH A DEONTIC Person Action"
+          , "`x` MEANS"
+          , "  PARTY Alice MUST act WITHIN 0.5"
+          , "  LEST (`y` (" <> firstArgument <> ")"
+          , "        RAND `y` (" <> secondArgument <> "))"
+          , ""
+          , "#TRACE `x` AT 0 WITH"
+          , "  PARTY Bob DOES act AT 1.7"
+          ]
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        out `shouldSatisfy` Text.isInfixOf "DEONTIC BREACHED"
+        out `shouldSatisfy` Text.isInfixOf "which was at\\n    1.5"
+
   -- The arithmetic of a key is the evaluator's own ('arithmetic', which
   -- 'runBinOp' computes with), so two arguments that come to the same number
   -- share an entry however they are written, and two that do not never do.
@@ -427,8 +455,24 @@ computedArguments =
     , ["GIVEN k IS A NUMBER", "GIVETH A NUMBER", "bump k MEANS k + 1"]
     , "NUMBER", "bump n", "1")
   , ( "an IF", [], [], "NUMBER", "IF n GREATER THAN 0 THEN n + 1 ELSE n", "1")
+  , ( "a LET", [], [], "NUMBER", "LET m IS n + 1 IN m", "1")
+  , ( "a WHERE", [], [], "NUMBER", "m WHERE m MEANS n + 1", "1")
+  , ( "a LET that declares a function", [], [], "NUMBER", "LET bump2 k IS k + 1 IN bump2 n", "1")
+  , ( "a WHERE that declares a function", [], [], "NUMBER", "bump2 n WHERE bump2 k MEANS k + 1", "1")
   , ( "a CONSIDER", [], []
     , "NUMBER", "CONSIDER n\n               WHEN 0 THEN 1\n               OTHERWISE n + 1", "1")
+  ]
+
+-- | Pairs of arguments written as a LET that must not share an entry, each
+-- with the one that does not breach first: two LETs that bind the same name to
+-- different values, two that bind different names and name a different one in
+-- the same body, and two that declare a function with different right-hand
+-- sides.
+keptApartLets :: [(String, Text, Text)]
+keptApartLets =
+  [ ("the same name bound to different values", "LET m IS 2 IN m", "LET m IS 1 IN m")
+  , ("different names in the same body", "LET a IS 2 IN LET b IS 1 IN a", "LET a IS 2 IN LET b IS 1 IN b")
+  , ("a function declared with different right-hand sides", "LET f k IS k + 2 IN f 0", "LET f k IS k + 1 IN f 0")
   ]
 
 -- | A pair of rules, @x@ and @y@, each @WITHIN 1@ and continuing with both of
@@ -498,6 +542,9 @@ unreadArguments =
   [ ("a division by 0", [], "NUMBER", "1 / 0", "1")
   , ("a call that never ends"
     , ["GIVEN k IS A NUMBER", "GIVETH A NUMBER", "loop k MEANS loop k"], "NUMBER", "loop 1", "1")
+  , ("a LET whose declaration divides by 0", [], "NUMBER", "LET m IS 1 / 0 IN m", "1")
+  , ("a WHERE whose function never ends"
+    , [], "NUMBER", "spin n WHERE spin k MEANS spin k", "1")
   , ("a call that fetches"
     , ["GIVEN k IS A NUMBER", "GIVETH A STRING", "get k MEANS FETCH \"http://127.0.0.1:1/never\""]
     , "STRING", "get 1", "\"first\"")

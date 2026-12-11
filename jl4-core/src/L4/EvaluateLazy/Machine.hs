@@ -563,8 +563,9 @@ hashEventsKey = \ case
 -- argument @n + 1@ of one rule and of another, or applied where @n@ is bound
 -- to two thunks that denote the same value, has one key, which is what lets
 -- the applications of two rules to the arguments they compute meet in the
--- memo. A name bound inside the expression (by a @CONSIDER@) is numbered by
--- its place there, not by its unique, for the same reason.
+-- memo. A name bound inside the expression (by a @CONSIDER@, a @LET@ or a
+-- @WHERE@) is numbered by its place there, not by its unique, for the same
+-- reason.
 --
 -- A tree is kept as a number ('KShape'): each node, with the keys of its parts,
 -- is given a number the first time it is seen, so keys compare and hash in one
@@ -573,14 +574,17 @@ hashEventsKey = \ case
 --
 -- The shape covers the forms an argument is made of: literals, names, calls,
 -- the operators, @IF@ and its multi-way form, record construction and
--- projection, lists, @CONSIDER@ with its patterns, string concatenation and
--- conversion. Anything else, an expression that fetches, posts or reads the
--- environment, a rule, a function, a @LET@ or a @WHERE@, is keyed by its
--- reference, as is an expression nested more than 'maximumShapeDepth' deep or
--- made of more than 'maximumShapeNodes' nodes: for those the application is
--- evaluated again, as when there was no memo. A
--- name that neither the environment nor the expression binds is a constructor
--- or a built-in, which the evaluator reads by its unique, and so does the shape.
+-- projection, lists, @CONSIDER@ with its patterns, @LET@ and @WHERE@ with
+-- their declarations (a name a declaration binds, and the parameters of one
+-- that takes parameters, are numbered like the names a @CONSIDER@ binds),
+-- string concatenation and conversion. Anything else, an expression that
+-- fetches, posts or reads the environment, a rule, a function written as an
+-- argument, a declaration that assumes a name, is keyed by its reference, as is
+-- an expression nested more than 'maximumShapeDepth' deep or made of more than
+-- 'maximumShapeNodes' nodes: for those the application is evaluated again, as
+-- when there was no memo. A name that neither the environment nor the
+-- expression binds is a constructor or a built-in, which the evaluator reads
+-- by its unique, and so does the shape.
 --
 -- Two different values never get the same key, because a node holds everything
 -- that decides what an expression comes to, and the key of what a name denotes
@@ -732,9 +736,31 @@ referenceKey memoR = go (8 :: Int)
                     bk <- expr budget (depth - 1) locals' body
                     node budget "when" [] [pk, bk]
                 node budget "consider" [] (sk : bs)
+              LetIn _ decls body -> scoped decls body
+              Where _ body decls -> scoped decls body
               _ -> refuse
           where
             sub = expr budget (depth - 1) locals
+            bind l n = Map.insert (getUnique n) (Map.size l) l
+            -- A LET or a WHERE: every name its declarations bind is in scope in
+            -- all of them and in the body, numbered in the order they are
+            -- written, and the parameters of a declaration are numbered after
+            -- them in its own right-hand side. A declaration that takes
+            -- parameters is a function the evaluator closes over the same
+            -- environment, so it is read the same way. A declaration that
+            -- assumes a name, or that is given another name, is not read.
+            scoped decls body = do
+              names <- for decls \ case
+                LocalDecide _ (MkDecide _ _ (MkAppForm _ n _ Nothing) _) -> pure n
+                _ -> refuse
+              let inScope = foldl' bind locals names
+              ks <- for decls \ case
+                LocalDecide _ (MkDecide _ _ (MkAppForm _ _ params _) rhs) -> do
+                  rk <- expr budget (depth - 1) (foldl' bind inScope params) rhs
+                  node budget "declaration" [] [KNumber (fromIntegral (length params)), rk]
+                _ -> refuse
+              bk <- expr budget (depth - 1) inScope body
+              node budget "let" [] (ks <> [bk])
             unary tag a = sub a >>= \ k -> node budget tag [] [k]
             binary tag a b = do
               ka <- sub a
