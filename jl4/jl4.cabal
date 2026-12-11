@@ -189,6 +189,7 @@ test-suite l4-cli-test
   hs-source-dirs: tests-cli
   main-is: Main.hs
   other-modules:
+    CliTest.AllocationBudget
     CliTest.Blawx
     CliTest.Budgets
     CliTest.BuildIdentity

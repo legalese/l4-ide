@@ -72,6 +72,7 @@ import System.IO (IOMode (..), withFile)
 import System.Process (withCreateProcess)
 
 import CliTest.Common
+import qualified CliTest.AllocationBudget as AllocationBudget
 import qualified CliTest.Blawx as Blawx
 import qualified CliTest.BuildIdentity as BuildIdentity
 import qualified CliTest.BuildVersion as BuildVersion
@@ -1276,6 +1277,7 @@ runSuite = do
          , Lint.fixtures
          , RecordUpdate.fixtures
          , ManyFiles.fixtures
+         , AllocationBudget.fixtures
          ]) \fp -> do
     ok <- doesFileExist fp
     unless ok $ do
@@ -9472,6 +9474,7 @@ spec bin = do
   Ledger.spec bin
   Lint.spec bin
   ManyFiles.spec bin
+  AllocationBudget.spec bin
   where
     for_ xs f = mapM_ f xs
 
