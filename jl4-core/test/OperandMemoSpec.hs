@@ -27,7 +27,8 @@
 -- verdict. A pair whose deadlines are equal has no such event, and an
 -- argument that nothing reads decides no verdict: those directives are
 -- controls. They cannot fail for a key that confuses arguments, and the
--- title of each example says how many of its directives they are. A value
+-- title of each example says how many of its directives they are. So are the
+-- #EVAL directives of the higher-order contracts, which print no verdict. A value
 -- that a directive has read is keyed differently from one it has not, so each
 -- pair has copies of its arguments of its own: with shared ones, only the
 -- first directive that read them would test the key of an unread value.
@@ -53,7 +54,7 @@ import Control.Exception (evaluate)
 import Data.Foldable (for_)
 import Data.Ratio (denominator, numerator)
 import Data.Traversable (for)
-import Data.List (isSuffixOf, nub, sort)
+import Data.List (isSuffixOf, nub, permutations, sort)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as TextIO
@@ -211,6 +212,18 @@ spec = describe "the memo of applied RAND and ROR operands" $ do
         [ ("helpers: " <> label, declaredHelperPair declaration 6, [])
         | (declaration, label) <- [(ByWhere, "WHERE"), (ByLet, "LET"), (ByRecursiveWhere, "recursive WHERE"), (ByMutualWhere, "mutually recursive WHERE")] ]
       compared `shouldSatisfy` (>= 30)
+
+    -- Functions given to rules and read in the body of other functions: through
+    -- a name that is another for one, through a constant a call defines, and
+    -- through a record of functions read by a LET, a WHERE and a CONSIDER. Each
+    -- contract has a copy of its program of its own, and the leaves of each are
+    -- taken in every order under RAND and ROR; the event is at 7, after the
+    -- deadline of one of two and before the other.
+    let higherOrderDirectives = sum [ length (higherOrderContracts sc operator) * (1 + length sc.scenarioReads) | sc <- higherOrderScenarios, operator <- ["RAND", "ROR"] ]
+        higherOrderReads = sum [ length (higherOrderContracts sc operator) * length sc.scenarioReads | sc <- higherOrderScenarios, operator <- ["RAND", "ROR"] ]
+    it ("for functions that rules take, read through aliases, constants and records of functions, " <> show higherOrderDirectives <> " directives, " <> show higherOrderReads <> " of them #EVALs, which print no verdict (controls)") $ do
+      compared <- unchanged higherOrderModules
+      compared `shouldBe` higherOrderDirectives
 
     it "for the arguments a rule passes on and never reads (controls for arguments: nothing reads them)" $ do
       compared <- unchanged
@@ -585,6 +598,147 @@ namedFunctionArguments =
       , expression = const (Text.pack n)
       , days = d
       }
+
+-- | What the contracts of 'higherOrderScenarios' share: rules that take a
+-- function and are due in what it gives for 0 (@qlate@ and @qearly@ do not
+-- read it: they are due at 100 and at 1), a record that holds a function, and
+-- the functions the last two scenarios pass.
+higherOrderDeclarations :: [Text]
+higherOrderDeclarations =
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , "DECLARE Box HAS h IS A FUNCTION FROM NUMBER TO NUMBER"
+  , ""
+  , "GIVEN fn IS A FUNCTION FROM NUMBER TO NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "r fn MEANS PARTY Alice MUST act WITHIN fn 0"
+  , ""
+  , "GIVEN fn IS A FUNCTION FROM NUMBER TO NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "qlate fn MEANS PARTY Alice MUST act WITHIN IF TRUE THEN 100 ELSE fn 0"
+  , ""
+  , "GIVEN fn IS A FUNCTION FROM NUMBER TO NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "qearly fn MEANS PARTY Alice MUST act WITHIN IF TRUE THEN 1 ELSE fn 0"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "double k MEANS k * 2"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "triple k MEANS k * 3"
+  , ""
+  , "GIVEN g IS A FUNCTION FROM NUMBER TO NUMBER"
+  , "      k IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "w g k MEANS r scale WHERE scale j MEANS g k + j"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A Box"
+  , "bx k MEANS Box (GIVEN j IS A NUMBER YIELD j + k)"
+  , ""
+  , "GIVEN b IS A Box"
+  , "GIVETH A DEONTIC Person Action"
+  , "rb b MEANS r (b's h)"
+  , ""
+  ]
+
+-- | A program of its own for each contract (@\@@ stands for the copy's name),
+-- what to read before the contract, and the contracts for one operator, given
+-- the rule that an operator needs for a warm-up (one that is due at 100 under
+-- RAND, which the event meets, and at 1 under ROR, which it does not).
+data Scenario = MkScenario
+  { scenarioName :: String
+  , scenarioProgram :: [Text]
+  , scenarioReads :: [Text]
+  , scenarioLeaves :: Text -> Text -> [Text]
+  }
+
+-- | All the ways to take three leaves under an operator, grouped to the left.
+threeLeaves :: [Text] -> Text -> [Text]
+threeLeaves leaves operator =
+  [ "(" <> a <> " " <> operator <> " " <> b <> ") " <> operator <> " " <> c | [a, b, c] <- permutations leaves ]
+
+higherOrderScenarios :: [Scenario]
+higherOrderScenarios =
+  [ MkScenario "constants" constantProgram [] \ op _ -> threeLeaves ["r f@", "r g@", "r k@"] op
+  , MkScenario "constants read first" constantProgram ["#EVAL f@ 0", "#EVAL g@ 0", "#EVAL k@ 0"] \ op _ -> threeLeaves ["r f@", "r g@", "r k@"] op
+  , MkScenario "an alias in two bodies"
+      [ "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "f@ x MEANS IF x > 0 THEN x ELSE alias@ 5"
+      , "GIVETH A FUNCTION FROM NUMBER TO NUMBER", "alias@ MEANS f@"
+      , "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "g@ x MEANS IF x > 0 THEN x * 2 ELSE alias@ 5"
+      , "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "k@ x MEANS IF x > 0 THEN x * 2 ELSE k@ 5" ]
+      [] \ op _ -> threeLeaves ["r f@", "r g@", "r k@"] op
+  , MkScenario "two aliases of two functions that call them" aliasProgram [] \ op warm -> aliasContracts op warm
+  , MkScenario "two aliases, read first" aliasProgram ["#EVAL f1@ 0", "#EVAL f2@ 0"] \ op warm -> aliasContracts op warm
+  ] <>
+  [ MkScenario ("a record of functions read by " <> how <> (if null reads_ then "" else ", read first")) (tableProgram body) reads_ \ op warm -> tableContracts op warm
+  | (how, body) <-
+      [ ("a LET", \ t n -> "LET hh IS " <> t <> "'s h IN hh " <> n)
+      , ("a WHERE", \ t n -> "hh " <> n <> " WHERE hh MEANS " <> t <> "'s h")
+      , ("a CONSIDER", \ t n -> "(CONSIDER " <> t <> " WHEN Box hh THEN hh " <> n <> ")") ]
+  , reads_ <- [["#EVAL f1@ 0", "#EVAL f2@ 0"], []] ] <>
+  [ MkScenario "a function made by a rule's own WHERE" [] [] \ op _ -> ["w double 3 " <> op <> " w triple 3", "w triple 3 " <> op <> " w double 3"]
+  , MkScenario "a function held by a record" [] [] \ op _ -> ["rb (bx 5) " <> op <> " rb (bx 12)", "rb (bx 12) " <> op <> " rb (bx 5)"]
+  ]
+  where
+    -- f and g come to 5 and k to 10, through the constant c, which f 5 defines
+    constantProgram =
+      [ "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "f@ x MEANS IF x > 0 THEN x ELSE c@"
+      , "GIVETH A NUMBER", "c@ MEANS f@ 5"
+      , "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "g@ x MEANS IF x > 0 THEN x * 2 ELSE c@"
+      , "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "k@ x MEANS IF x > 0 THEN x * 2 ELSE k@ 5" ]
+    -- f1 comes to 10 and f2 to 5, each through a name that is another for it
+    aliasProgram =
+      [ "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "f1@ x MEANS IF x > 0 THEN x ELSE alias1@ 10"
+      , "GIVETH A FUNCTION FROM NUMBER TO NUMBER", "alias1@ MEANS f1@"
+      , "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "f2@ x MEANS IF x > 0 THEN x ELSE alias2@ 5"
+      , "GIVETH A FUNCTION FROM NUMBER TO NUMBER", "alias2@ MEANS f2@" ]
+    aliasContracts operator warm =
+      [ "(" <> warm <> " " <> wa <> " " <> operator <> " " <> warm <> " " <> wb <> ") " <> operator <> " (r " <> la <> " " <> operator <> " r " <> lb <> ")"
+      | (wa, wb) <- [("f1@", "f2@"), ("f2@", "f1@")]
+      , (la, lb) <- [("alias1@", "alias2@"), ("alias2@", "alias1@")] ]
+    -- the same through a record each function is held by
+    tableProgram body =
+      [ "GIVETH A Box", "tab1@ MEANS Box f1@"
+      , "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "f1@ x MEANS IF x > 0 THEN x ELSE " <> body "tab1@" "10"
+      , "GIVETH A Box", "tab2@ MEANS Box f2@"
+      , "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "f2@ x MEANS IF x > 0 THEN x ELSE " <> body "tab2@" "5" ]
+    tableContracts operator warm =
+      [ "(" <> warm <> " " <> wa <> " " <> operator <> " " <> warm <> " " <> wb <> ") " <> operator <> " (r (" <> la <> "'s h) " <> operator <> " r (" <> lb <> "'s h))"
+      | (wa, wb) <- [("f1@", "f2@"), ("f2@", "f1@")]
+      , (la, lb) <- [("tab1@", "tab2@"), ("tab2@", "tab1@")] ]
+
+-- | The contracts of a scenario under an operator, with the warm-up rule it uses.
+higherOrderContracts :: Scenario -> Text -> [Text]
+higherOrderContracts sc operator = sc.scenarioLeaves operator (if operator == "RAND" then "qlate" else "qearly")
+
+-- | Modules that hold each scenario's contracts under RAND and ROR, a program
+-- of its own for each, and what each is to answer without the memo: the
+-- pair is breached under RAND and fulfilled under ROR.
+higherOrderModules :: [(String, Text, [Text -> Bool])]
+higherOrderModules =
+  [ ( "higher-order " <> sc.scenarioName <> " " <> Text.unpack operator <> " " <> show (n :: Int)
+    , Text.unlines (higherOrderDeclarations <> concatMap fst chunk)
+    , concatMap snd chunk )
+  | sc <- higherOrderScenarios
+  , operator <- ["RAND", "ROR"]
+  , let copies =
+          [ ( concatMap (\ l -> if " MEANS " `Text.isInfixOf` l then [fill l, ""] else [fill l]) sc.scenarioProgram <>
+              [ "", "GIVETH A DEONTIC Person Action", "contract" <> suffix <> " MEANS " <> fill contract, "" ] <>
+              map fill sc.scenarioReads <>
+              [ "", "#TRACE contract" <> suffix <> " AT 0 WITH", "  PARTY Alice DOES act AT 7", "" ]
+            , map (const (const True)) sc.scenarioReads <>
+              [ if operator == "RAND" then Text.isInfixOf "BREACHED" else (== "FULFILLED") ] )
+          | (k, contract) <- zip [0 :: Int ..] (higherOrderContracts sc operator)
+          , let suffix = "X" <> Text.pack (show k)
+                fill = Text.replace "@" suffix ]
+  , (n, chunk) <- zip [0 ..] (chunksOf 6 copies) ]
+  where
+    chunksOf size xs = case splitAt size xs of
+      (c, []) -> [c | not (null c)]
+      (c, rest) -> c : chunksOf size rest
 
 -- | A pair of the decoded values 'decodedArguments' starts with, as the module
 -- of the probe that found the first wrong verdict: the first is due at 100 and
