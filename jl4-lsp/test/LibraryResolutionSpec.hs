@@ -43,6 +43,7 @@ import System.Directory
 import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath ((</>), (<.>), takeDirectory, takeFileName)
 import qualified System.Info
+import GHC.Stats (allocated_bytes, getRTSStats, getRTSStatsEnabled)
 import System.IO.Error (isPermissionError)
 
 import Language.LSP.Protocol.Types (Diagnostic (..), normalizedFilePathToUri, toNormalizedFilePath)
@@ -498,6 +499,48 @@ spec = around withSandbox $
           listed <- reverse <$> readIORef seen
           dir `shouldSatisfy` (`elem` listed)
           listed `shouldBe` nub listed
+
+      -- A kept listing is folded once. Each of the three rules that resolve an
+      -- IMPORT asks about the importer's folder, and answering compares the
+      -- asked name with every entry under full case folding, so a listing that
+      -- is folded again at each question costs the number of entries, times
+      -- their length, times the number of questions. Measured 2026-12-12 on a
+      -- Mac (GHC 9.10.3), for six standard-library imports and 3,000 names of
+      -- 150 characters: 47 KB allocated for each name when the folder is folded
+      -- at each question, 8 KB when it is folded once for as long as its
+      -- listing is kept. The example checks one file in a folder of its own and
+      -- in a folder beside 3,000 such names, both still for two seconds, and
+      -- bounds the difference at 25 KB a name. It reads the bytes the runtime
+      -- allocated (the suite runs with +RTS -T) and not a count of folds, so
+      -- that it fails for any way of folding the folder at each question, and
+      -- it goes through the rules, so that it fails for a cache that keeps the
+      -- entries and not their index.
+      it "folds a kept listing once, not once for each import that looks in it" $ \ _ -> whereKept do
+        enabled <- getRTSStatsEnabled
+        if not enabled then pendingWith "the runtime's statistics are off (+RTS -T)" else do
+          let stdlibImports = ["prelude", "daydate", "math", "time", "currency", "jurisdiction"]
+              source = T.unlines (["IMPORT " <> T.pack m | m <- stdlibImports] <> ["", "x MEANS 1", ""])
+              names = 3000 :: Int
+              bytesPerName = 25000 :: Integer
+              nameOf i = take 147 (("Case-" <> show i <> "-") <> repeat 'x') <> ".l4"
+              bytesOfCheck dir = do
+                bytesBefore <- allocated_bytes <$> getRTSStats
+                evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
+                (_, diags, _) <- oneshotL4ActionAndDiagnosticsOn realLibraryProbe AmbientLibraries evalConfig (dir </> "main.l4") \ nfp -> do
+                  _ <- Shake.addVirtualFileFromFS nfp
+                  Shake.use TypeCheck (normalizedFilePathToUri nfp)
+                bytesAfter <- allocated_bytes <$> getRTSStats
+                -- every import resolved, so the cost is that of resolving them
+                [ d.fdLspDiagnostic._message | d <- diags, "not found" `T.isInfixOf` T.toLower d.fdLspDiagnostic._message ] `shouldBe` []
+                pure (fromIntegral (bytesAfter - bytesBefore) :: Integer)
+          withTree "fold-alone" [("main", source)] \ alone ->
+            withTree "fold-crowded" [("main", source)] \ crowded -> do
+              forM_ [1 .. names] \ i -> writeFile (crowded </> nameOf i) ""
+              threadDelay 2200000
+              bytesAlone <- bytesOfCheck alone
+              bytesCrowded <- bytesOfCheck crowded
+              putStrLn ("      allocated: " <> show bytesAlone <> " alone, " <> show bytesCrowded <> " beside " <> show names <> " names, " <> show ((bytesCrowded - bytesAlone) `div` fromIntegral names) <> " bytes a name")
+              (bytesCrowded - bytesAlone) `shouldSatisfy` (< bytesPerName * fromIntegral names)
 
       -- The warning for a file passed over because of its capitals, through the
       -- rules and a kept listing. On a disk that says no to `math.l4` beside
