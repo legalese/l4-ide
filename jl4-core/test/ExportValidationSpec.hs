@@ -1235,8 +1235,9 @@ spec = do
       -- for an ASSUME that an export reaches goes by that type. What is
       -- published for one that an export reads itself is not decided.
       describe "an ASSUME written with no type" $ do
-        let reachedThrough body =
-              Text.unlines
+        let reachedThroughWith declares body =
+              Text.unlines $
+                declares ++
                 [ "ASSUME f"
                 , ""
                 , "GIVEN n IS A NUMBER"
@@ -1248,6 +1249,7 @@ spec = do
                 , "GIVETH A NUMBER"
                 , "viaF n MEANS helper n"
                 ]
+            reachedThrough = reachedThroughWith []
             kindsOf = fmap (map (\case ExportAssumeReached _ _ _ _ k -> Just k; _ -> Nothing))
             wordsOf src = fmap (map prettyExportError) (exportProblems src)
 
@@ -1257,6 +1259,34 @@ spec = do
           wordsOf src `shouldBe` Right
             [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
               , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it does not take a function as an input. Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        -- The type that the checker infers is used for the advice only when it
+        -- is or holds a function. When it is not worked out, as for a name that
+        -- is only compared with itself, the advice is that of a value.
+        it "is told to pass it in, when the checker cannot work out its type" $ do
+          let src = reachedThrough "IF f EQUALS f THEN 1 ELSE 0"
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedValue]
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `f` in as a GIVEN."
+              ]
+            ]
+
+        it "as a control, is told to define it, when the checker infers a record with a function in a field" $ do
+          let src = reachedThroughWith
+                [ "DECLARE R HAS g IS A FUNCTION FROM NUMBER TO NUMBER"
+                , ""
+                , "GIVEN x IS AN R"
+                , "GIVETH A NUMBER"
+                , "takesR x MEANS 1"
+                , ""
+                ]
+                "takesR f"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `f` as an input, because it is of a record type `R` whose field `g` is a function. Define `f` with a DECIDE or MEANS instead of assuming it."
               ]
             ]
 

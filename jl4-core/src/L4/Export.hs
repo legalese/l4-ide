@@ -190,8 +190,10 @@ inferredReturnType entInfo name =
 
 -- | The type the type checker inferred for an ASSUME, from how the rest of the
 -- file uses it. It is for the advice that goes with a refusal, for an ASSUME
--- that is written with no type ('assumeType'): what an export publishes or
--- refuses for such an ASSUME does not read it.
+-- that is written with no type ('assumeType'), and the advice reads it only
+-- where it is or holds a function ('assumeKind'): it may be a type that the
+-- checker could not work out. What an export publishes or refuses for such an
+-- ASSUME does not read it.
 inferredAssumeType :: EntityInfo -> Assume Resolved -> Maybe (Type' Resolved)
 inferredAssumeType entInfo (MkAssume _ _ (MkAppForm _ name _ _) _) =
   case Map.lookup (getUnique name) entInfo of
@@ -553,11 +555,12 @@ data ExportError
 -- its type would be accepted ('AssumedValue'). It is to define it, with a
 -- DECIDE or MEANS, when one would be refused:
 --
--- * 'AssumedFunction': the ASSUME is a function ('isFunctionAssume'). It takes
---   inputs of its own ('assumeTakesInputs'), or its type ('assumeType') has a
---   function in it, behind a synonym or inside a @MAYBE OF@ too. An input of
---   function type is refused ('UFunction'), and 'assumesFromModule' leaves such
---   an ASSUME out of the inputs.
+-- * 'AssumedFunction': the ASSUME is a function. It takes inputs of its own
+--   ('assumeTakesInputs'), or its type has a function in it, behind a synonym or
+--   inside a @MAYBE OF@ too: the written type ('assumeType'), or for an ASSUME
+--   written with none the one that the checker inferred. An input of function
+--   type is refused ('UFunction'), and 'assumesFromModule' leaves out an ASSUME
+--   that 'isFunctionAssume' says is one, by what is written.
 -- * 'AssumedUnsendable': it is not a function, and 'jsonShape' refuses its
 --   type for another reason that is not an unresolved type: a record with a
 --   function in a field, an EVENT, a DEONTIC. The advice gives the reason in
@@ -567,8 +570,11 @@ data ExportError
 --   gives it a value of every type, so the advice is to give it a type that can
 --   be sent, and then to pass it in.
 --
--- An ASSUME written with neither a type after @IS A@ nor a @GIVETH@ is
--- 'AssumedValue', unless it takes inputs.
+-- An ASSUME written with neither a type after @IS A@ nor a @GIVETH@ is advised
+-- by the type that the checker inferred for it when that is or holds a function
+-- ('AssumedFunction', or 'AssumedUnsendable' for a record with a function in a
+-- field). Otherwise, a value, or a type that the checker could not work out, it
+-- is 'AssumedValue', unless it takes inputs.
 data AssumeKind
   = AssumedValue
   | AssumedFunction
@@ -631,6 +637,17 @@ exportErrorCode = \case
     UPolymorphic _ -> "check/export-unsupported-type"
     UTypeAsInput -> "check/export-unsupported-type"
     UUnknownType _ -> "check/export-unsupported-type"
+
+-- | Is a function the reason, whatever the path to it: a function type, or a
+-- record or a type with a function in a field or an argument?
+isFunctionReason :: Unsendable -> Bool
+isFunctionReason = \case
+  UFunction -> True
+  UInField _ _ why -> isFunctionReason why
+  UInConstructor _ _ _ why -> isFunctionReason why
+  UInArgument _ why -> isFunctionReason why
+  UInBuiltin _ why -> isFunctionReason why
+  _ -> False
 
 -- | Does the reason say that the type of an ASSUME stands for any type: a type
 -- variable that the ASSUME's own signature quantifies (@GIVEN a IS A TYPE@ above
@@ -912,11 +929,15 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
   -- asks it of one.
   assumeKind assume
     | assumeTakesInputs assume || maybe False (isFunctionTypeExpanded synonyms) adviceType = AssumedFunction
-    | Just ty <- adviceType, Left why <- jsonShape envOfRule ty, not (isUnresolved why) =
+    | Just ty <- adviceType, Left why <- jsonShape envOfRule ty, not (isUnresolved why)
+    , isJust (assumeType assume) || isFunctionReason why =
         if standsForAnyType assume why then AssumedAnyType why else AssumedUnsendable why
     | otherwise = AssumedValue
    where
     -- The written type, and for an ASSUME with none the one the checker inferred.
+    -- The inferred one is read for the advice only where it is or holds a
+    -- function: it says nothing when the checker could not work it out, and a
+    -- value that it infers is advised as a value is.
     adviceType = assumeType assume <|> inferredAssumeType env.entities assume
   unsendable site ty = case jsonShape envOfRule ty of
     Left why | not (isUnresolved why) -> [ExportUnsendable exportAt fnName site why]
