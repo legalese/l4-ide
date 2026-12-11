@@ -544,15 +544,24 @@ realLibraryProbe = LibraryProbe
 -- resolution, and the rules hold one per Shake session ('SessionListings'),
 -- which is one @l4 check@ on the command line and, in a language server, the
 -- time between two edits.
-newtype ListingCache = ListingCache (IORef (Map.Map FilePath (MVar (Maybe ModuleNameCase.Listing))))
+newtype ListingCache = ListingCache (IORef (Map.Map FilePath (MVar (Maybe KeptListing))))
+
+-- | A folder's listing, and how many times the folder has been read in this
+-- pass, which lets a resolution that has seen one reading tell whether another
+-- resolution has read the folder again since ('rereadFolder').
+data KeptListing = KeptListing
+  { listing :: ModuleNameCase.Listing
+  , readNo :: Int
+  }
 
 newListingCache :: IO ListingCache
 newListingCache = ListingCache <$> UnliftIO.newIORef Map.empty
 
 -- | The listing of a folder, read through the probe the first time the pass
--- asks and kept for the rest of the pass. Two resolutions that ask at once
--- share one read: the second waits for the first. 'Nothing': the folder could
--- not be listed.
+-- asks and kept for the rest of the pass (unless the disk contradicts it, see
+-- 'rereadFolder'). Two resolutions that ask at once share one read: the second
+-- waits for the first. 'Nothing': the folder could not be listed. The 'Bool' is
+-- whether this call did the reading.
 --
 -- Only a listing is kept. A read that throws, in this thread or because another
 -- thread killed it, leaves no entry, and neither does a folder that could not be
@@ -565,8 +574,8 @@ newListingCache = ListingCache <$> UnliftIO.newIORef Map.empty
 -- can arrive between putting the empty slot in the map and the handler that
 -- clears it, which would leave every later reader of the folder waiting for a
 -- listing that never comes.
-cachedListing :: LibraryProbe -> ListingCache -> FilePath -> IO (Maybe ModuleNameCase.Listing)
-cachedListing probe cache@(ListingCache ref) dir = mask \ restore -> do
+readFolder :: LibraryProbe -> ListingCache -> FilePath -> IO (Maybe KeptListing, Bool)
+readFolder probe cache@(ListingCache ref) dir = mask \ restore -> do
   slot <- newEmptyMVar
   (mv, mine) <- UnliftIO.atomicModifyIORef' ref \ m -> case Map.lookup dir m of
     Just known -> (m, (known, False))
@@ -574,14 +583,48 @@ cachedListing probe cache@(ListingCache ref) dir = mask \ restore -> do
   let forget = UnliftIO.atomicModifyIORef' ref \ m ->
         (if Map.lookup dir m == Just mv then Map.delete dir m else m, ())
   if not mine
-    then restore (readMVar mv) >>= maybe (restore (cachedListing probe cache dir)) (pure . Just)
+    then restore (readMVar mv) >>= maybe (restore (readFolder probe cache dir)) (\ k -> pure (Just k, False))
     else do
-      l <- restore (probe.probeListing dir >>= traverse (evaluate . ModuleNameCase.indexListing))
-             `onException` (forget >> putMVar mv Nothing)
+      l <- restore (readListing probe dir) `onException` (forget >> putMVar mv Nothing)
+      let kept = (`KeptListing` 0) <$> l
       -- Nothing is kept for a folder that could not be listed.
-      when (Maybe.isNothing l) forget
-      putMVar mv l
-      pure l
+      when (Maybe.isNothing kept) forget
+      putMVar mv kept
+      pure (kept, True)
+
+readListing :: LibraryProbe -> FilePath -> IO (Maybe ModuleNameCase.Listing)
+readListing probe dir = probe.probeListing dir >>= traverse (evaluate . ModuleNameCase.indexListing)
+
+-- | Read a folder again, because the disk contradicted the listing @seen@: the
+-- listing kept for a pass can be older than the disk (a file created or renamed
+-- outside the editor reaches the next resolution of the same session
+-- unannounced, because the language server does not handle
+-- @workspace/didChangeWatchedFiles@). The slot is replaced, not the cache, and
+-- only if nobody has replaced it since @seen@ was taken, so that resolutions
+-- that disagree at once cost one read, not one each. A read that throws leaves
+-- the slot as it was.
+rereadFolder :: LibraryProbe -> ListingCache -> FilePath -> KeptListing -> IO (Maybe KeptListing)
+rereadFolder probe cache@(ListingCache ref) dir seen = do
+  held <- Map.lookup dir <$> UnliftIO.readIORef ref
+  case held of
+    Nothing -> fst <$> readFolder probe cache dir
+    Just mv -> mask \ restore -> do
+      current <- takeMVar mv
+      case current of
+        Just k | k.readNo == seen.readNo -> do
+          l <- restore (readListing probe dir) `onException` putMVar mv current
+          case l of
+            Just ix -> do
+              let k' = KeptListing { listing = ix, readNo = k.readNo + 1 }
+              putMVar mv (Just k')
+              pure (Just k')
+            Nothing -> do
+              -- the folder cannot be listed now: nothing is kept for it
+              UnliftIO.atomicModifyIORef' ref \ m ->
+                (if Map.lookup dir m == Just mv then Map.delete dir m else m, ())
+              putMVar mv Nothing
+              pure Nothing
+        _ -> putMVar mv current >> pure current
 
 -- | The listing cache of the Shake session the rules are running in, with the
 -- number ('sessionGeneration') of the session it belongs to. A new session
@@ -722,12 +765,37 @@ resolveLibraryFor probe cache AmbientLibraries rootDirectory mImportingFile mSel
            <> [xdgCand, bundledCand]
       indexed = zip [1 :: Int ..] cands
 
-  -- Each folder is listed at most once per pass ('ListingCache'): from the CLI
-  -- the project root and the importer-relative tier are the same folder, and
-  -- every import of a file asks about it.
-  let matchOf p =
-        fmap (\ listing -> ModuleNameCase.classifyIn listing (takeFileName p))
-          <$> cachedListing probe cache (takeDirectory p)
+  -- Each folder is listed once per pass ('ListingCache'): from the CLI the
+  -- project root and the importer-relative tier are the same folder, and every
+  -- import of a file asks about it.
+  --
+  -- A kept listing can be older than the disk. Where the operating system and
+  -- the listing disagree about the exact entry (the disk says the file is there
+  -- and the listing has no entry spelled so, or the disk says it is not and the
+  -- listing has one), the folder is read again, and a resolution does that at
+  -- most once for a folder, and not at all for a folder it read itself, which
+  -- cannot be stale. An agreeing disk costs nothing. A disagreement that lasts
+  -- costs one read for each resolution that meets it: the disk accepts the
+  -- capitals the user wrote (macOS and Windows), or stores names in another
+  -- Unicode normal form (HFS+), and the listing never has the name spelled so.
+  freshHere <- UnliftIO.newIORef Set.empty
+  let matchOf p exists = do
+        let dir = takeDirectory p
+            name = takeFileName p
+            isExact l = case ModuleNameCase.classifyIn l name of
+              ModuleNameCase.ExactEntry -> True
+              _ -> False
+        (kept, mine) <- readFolder probe cache dir
+        when mine $ UnliftIO.modifyIORef' freshHere (Set.insert dir)
+        settled <- case kept of
+          Nothing -> pure Nothing
+          Just k -> do
+            isFresh <- Set.member dir <$> UnliftIO.readIORef freshHere
+            if isExact k.listing == exists || isFresh then pure kept else do
+              again <- rereadFolder probe cache dir k
+              UnliftIO.modifyIORef' freshHere (Set.insert dir)
+              pure again
+        pure (fmap (\ k -> ModuleNameCase.classifyIn k.listing name) settled)
 
       -- Pass 1, the copies: what the operating system reports, minus the
       -- files whose folder spells them only with other capitals.
@@ -735,7 +803,7 @@ resolveLibraryFor probe cache AmbientLibraries rootDirectory mImportingFile mSel
         FileCandidate _ p -> do
           ok <- probe.probeExists p
           if not ok then pure TierAbsent else do
-            m <- matchOf p
+            m <- matchOf p True
             pure $ case m of
               Nothing -> TierUnlisted
               Just (ModuleNameCase.CaseVariantEntries vs) -> TierCaseOnly vs
@@ -773,7 +841,7 @@ resolveLibraryFor probe cache AmbientLibraries rootDirectory mImportingFile mSel
   nearMissesByTier <- forM [ x | x@(i, _, _) <- answers, aboveWinner i ] $ \ case
     (i, c@(FileCandidate _ p), TierCaseOnly vs) -> nearMisses i c p vs
     (i, c@(FileCandidate _ p), TierAbsent) -> do
-      m <- matchOf p
+      m <- matchOf p False
       case m of
         Just (ModuleNameCase.CaseVariantEntries vs) -> nearMisses i c p vs
         _ -> pure ([], Nothing)
