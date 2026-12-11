@@ -43,7 +43,7 @@
     WITH,WHERE,CONSIDER,WHEN,THEN,ELSE,OTHERWISE,MATCHES,BRANCH,IF,AND,OR,NOT,
     TRUE,FALSE,IMPORT,ASSUME,LIST,EMPTY,FOLLOWED,BY,BUT,MAYBE,JUST,NOTHING,TYPE,
     PLUS,MINUS,TIMES,DIVIDED,MODULO,AT,LEAST,MOST,GREATER,THAN,LESS,EQUALS,APPEND,
-    UNLESS,IMPLIES,TYPICALLY,REFUSE,REFUSED,NUMBER,BOOLEAN,STRING},
+    UNLESS,IMPLIES,REFUSE,REFUSED,NUMBER,BOOLEAN,STRING},
   morekeywords=[2]{PARTY,MUST,MAY,SHANT,DO,WITHIN,BEFORE,AFTER,UPON,HENCE,LEST,
     BREACH,FULFILLED,BECAUSE,PROVIDED,RAND,ROR,DOES,WAITUNTIL,EVERY,IN,ONCE,
     ALL,HAVE,EACH,RECORD,COMMIT,ATTEST,RECALL,OFFICIAL},
@@ -117,7 +117,7 @@ We present \emph{L4}, a statically typed, lazy functional programming language f
 L4 separates two readings of legal text that the literature has long distinguished.
 \emph{Constitutive} rules---what counts as what---are typed functions over algebraic data types, in the lineage of Haskell-style functional programming, and every evaluation of such a rule can be returned with its trace.
 \emph{Regulative} rules---who must do what, by when, and what happens otherwise---are written in a deontic and temporal layer whose operational meaning is a transition system over timed events, defined by the reference evaluator; the layer borrows heavily from Hvitved's Contract Specification Language (CSL) and, through it, from the trace models of process algebra.
-Around these two layers the language has grown several smaller logics, each added to repair a specific failure of the one before: a way for a rule to say that an answer is unknown or refused rather than false; default values for inputs; quantified obligations; and an append-only record that rules can write and read.
+Around these two layers the language has grown several smaller logics, each added to repair a specific failure of the one before: a way for a rule to say that an answer is unknown or refused rather than false; quantified obligations; and an append-only record that rules can write and read.
 We state each of these as exactly as the implementation allows, with a runnable example, and we say for each whether it is implemented, designed only, or known not to compose with another.
 The paper's largest new part is an account of verification: what the type checker, a propositional analyser, an SMT-backed prover, a coverage tool and an explicit-state explorer each report, on which layer, what each trusts, and where the toolchain only translates a rule into another tool's input (TLA+, NuSMV, mCRL2, DMN, BPMN, OpenFisca, Catala, s(CASP), docassemble).
 We also say what none of these tools establishes: that an encoding is faithful to its source text.
@@ -356,7 +356,7 @@ It takes from Mercury the idea of a mode, so far in the simplest form of one fix
 \paragraph{Defaults and exceptions.}
 Reiter's default logic \cite{reiter1980}, defeasible logic \cite{nute1994defeasible}, stable-model semantics \cite{gelfond1988stable} and Lawsky's argument that statutes are best read as default logic \cite{lawsky2017logic} are the theory of ``unless'' and ``notwithstanding''.
 Catala \cite{merigoux2021catala} is a language for legislation built on that argument.
-L4 has taken the least from this strand so far, and Section~\ref{sec:defaults} says so: its \code{UNLESS} is classical, its defaults are values and not rules (a record that is copied with changes, or a default value of an input), and priority between rules is designed and not built.
+L4 has taken the least from this strand so far, and Section~\ref{sec:defaults} says so: its \code{UNLESS} is classical, its defaults are ordinary values that the author writes and not default rules, and priority between rules is designed and not built.
 
 \paragraph{Controlled language and low code.}
 L4's low-code ancestors are COBOL and SQL (Section~\ref{sec:motivation}).
@@ -631,11 +631,11 @@ L4's \code{BOOLEAN} has two values.
 What the language adds is that an \emph{evaluation} has more outcomes than a value: it can be \emph{undetermined}\dev, naming the inputs it is waiting for; it can be \emph{refused}, with the author's reason; or it can stop with an error.
 None of the three is a value that a rule can test for and convert into an answer.
 They are not reported alike: an undetermined evaluation and an error are errors to the command line, which exits with failure, while a refusal is a warning and the run exits with success (a point that Section~\ref{sec:ingestion} returns to).
-Figure~\ref{fig:nonanswers} shows all of them, and a default, in one rule.
+Figure~\ref{fig:nonanswers} shows an answer, a refusal and an undetermined evaluation of one rule.
 
 \begin{figure}[t]
 \lstinputlisting[lastline=13]{listings/nonanswers.l4}
-\caption{One rule, three kinds of outcome\dev. The first evaluation gives \code{500} and notes that \code{is a pensioner} took its default; the second is refused with the reason given; the third is undetermined, and the report names \code{income} as the input it needs.}
+\caption{One rule, three kinds of outcome\dev. The first evaluation gives \code{500}; the second is refused with the reason given; the third, where nobody has said whether the applicant is a pensioner, is undetermined, and the report names \code{is a pensioner} as the input it needs.}
 \label{fig:nonanswers}
 \end{figure}
 
@@ -711,12 +711,9 @@ Such a default is an ordinary value: it applies where a rule names the record or
 Nor is reliance on it reported: a result carries no note of which fields a copy took from its original.
 A trace shows it only for a copy made during the traced evaluation, such as one that a function returns; a copy defined under its own name appears in the trace as that name.
 
-\code{TYPICALLY}\dev{} does fill in what a caller leaves out: it attaches a default value to an input (Figure~\ref{fig:nonanswers}).
-It is to be removed, by a decision of 10~December 2026 that has not yet been carried out.
-The default is a literal of the input's type; it is used when a call that names its inputs leaves that one out, and a supplied value always replaces it.
-Every evaluation that relied on a \code{TYPICALLY} default says so, naming the input and the place the default was declared, and the decision service returns the same list beside the result.
-This is a presumption in a narrow and useful sense---what is taken to be so when nobody says otherwise, with the reliance on it reported.
-Neither it nor a copy is default logic \cite{reiter1980}: there are no default \emph{rules}, only default \emph{facts}.
+Where a caller may leave a fact out, the rule says so and says what then holds: the input is a \code{MAYBE}, and the rule supplies the value for the empty case, as in \code{fromMaybe 14 \bq stated notice\bq}.
+The value supplied is any expression of the language, so it can depend on the other facts of the case, as a notice period that differs from place to place does.
+Neither device is default logic \cite{reiter1980}: there are no default \emph{rules}, only values that the author has written down.
 
 Three things in this area are designed and not built.
 \code{SUBJECT TO} and \code{NOTWITHSTANDING} are not keywords; the specification for them is open, and what exists is a linter that reads the phrases where an encoding quotes them and checks that the rule so qualified actually calls the rule it is subject to (Section~\ref{sec:lint}).
@@ -988,7 +985,7 @@ Typed functional core & Algebraic types, bidirectional checking, lazy evaluation
 Unknown inputs\dev{} & Strong Kleene connectives with residual terms; undetermined outcomes name their inputs & Recognising tautologies; conditionals on an unknown & Exports: each target treats a missing input in its own way (silent on two targets, Section~\ref{sec:exports}) \\
 Refusal & \code{REFUSE}, uncatchable; \code{\#ASSERT REFUSED} & A construct for ``by any of these routes'' & \code{l4 verify}, which sees a refusal as an opaque leaf and reports a rule that can only refuse as clean (silent); the compiled WebAssembly backend; most exporters \\
 Exceptions & \code{UNLESS} as \code{AND NOT}; first-match clauses & \code{SUBJECT TO}, \code{NOTWITHSTANDING}; priorities among rules & Mixfix rules cannot be written as several clauses \\
-Defaults\dev{} & A record copied with changes (\code{BUT WITH}); \code{TYPICALLY} on inputs and record fields, with reliance reported & Removal of \code{TYPICALLY}; presumption and assertion as modes of evaluation & \code{BUT WITH}: an input that a caller leaves out. \code{TYPICALLY}: calls that give inputs by position; DMN on an engine that reads a missing input as null (silent) \\
+Defaults & A record copied with changes (\code{BUT WITH}\dev); a value that the rule supplies for an absent \code{MAYBE} input & Presumption and assertion as modes of evaluation & \code{BUT WITH}: an input that a caller leaves out \\
 Deontic and temporal & \code{MUST}, \code{MAY}, \code{SHANT}, deadlines, reparations, \code{RAND}, \code{ROR}, residuals & \code{ROR} stepped on every event; an obligee; rules triggered by external events & \code{l4 prove}; publication as a stateless service function; the compiled WebAssembly backend; a name in an act pattern that is also defined elsewhere, which is then read as that value\dev{} (silent) \\
 Quantified obligations\dev{} & \code{EVERY \ldots{} IN} a finite list; all-have and each joins & Counting and measuring joins & The compiled WebAssembly backend \\
 Record\dev{} & \code{RECORD}, \code{COMMIT}, \code{RECALL}; append-only, per party and official, read by valid time; one transaction stamp per evaluation & A typed schema of cells & Operands of one \code{RAND} that read each other's writes (refused when a run reaches them) \\
@@ -1226,7 +1223,7 @@ Around it:
 \begin{itemize}
 \item a command-line tool, \code{l4}, with the checking commands of Section~\ref{sec:verify}, evaluation of a rule over a batch of input rows, and the exporters\dev{} below;
 \item a Language Server Protocol implementation for in-editor checking, inline evaluation and navigation, and a REPL;
-\item a \emph{decision service} that publishes each \code{@export} function as a REST endpoint with an OpenAPI description and as a Model Context Protocol tool \cite{mcp}, so that an LLM agent calls the rule and does not re-derive it from text. A response carries the result and the list of \code{TYPICALLY}\dev{} defaults it rested on, and on request the evaluation trace as a tree; a refusal is returned as a refusal. A rule that returns a contract cannot be published this way. A contract is run instead as an \emph{instance}\dev: the service keeps the instance's record, accepts events for it, and answers with its position, that is, what is owed now and by whom;
+\item a \emph{decision service} that publishes each \code{@export} function as a REST endpoint with an OpenAPI description and as a Model Context Protocol tool \cite{mcp}, so that an LLM agent calls the rule and does not re-derive it from text. A response carries the result, and on request the evaluation trace as a tree; a refusal is returned as a refusal. A rule that returns a contract cannot be published this way. A contract is run instead as an \emph{instance}\dev: the service keeps the instance's record, accepts events for it, and answers with its position, that is, what is owed now and by whom;
 \item a build of the interpreter for WebAssembly, for running the language in a browser, and separately a compiler, through MLIR, of decision functions to a standalone WebAssembly module. The compiled backend does not cover contracts or rules that may refuse;
 \item the \emph{ladder diagram}, a drawing of a boolean rule as a circuit of its conditions in the statute's order, derived from the same structure as the query planner and \code{l4 verify};
 \item renderers: \code{l4 render} writes a rule set as a numbered document in text, HTML or Akoma Ntoso \cite{akn2018}, and \code{l4 nlg} produces prose from templates that the encoder attaches to names with an annotation. The templates may be given per language, and the repository has English and Hebrew.
@@ -1279,7 +1276,7 @@ That shows that the two implementations agree at those points.
 A misreading shared by the generator and the evaluator would pass, and none of the exports has been validated against an independent statement of the law.
 Second, the closed world returns at the boundary.
 A DMN decision table given a missing input does not fail on one of the two engines: the missing value matches no row, the table falls through to its catch-all, and the engine answers with a number the source never gave.
-OpenFisca gives every variable a default whether or not the L4 declared one.
+OpenFisca gives every variable a default value, so an input that nobody supplied is given one.
 The exporters report these as limits of the target; they cannot remove them.
 Third, most exports are one-way, and none carries a refusal faithfully: DMN's only word for ``no answer'' is a null that also means ``there is none'' and ``could not compute'', and the other exporters refuse a module that can refuse.
 
@@ -1395,7 +1392,7 @@ A rule marked \code{@export} becomes an endpoint and an agent tool (Section~\ref
 For a person, the form can be generated from the rule's own input schema: the repository contains\dev{} a citizen-facing questionnaire over the rent-arrears grounds for possession in the Housing Act 1988 that hard-codes no legal content, drawing its questions from the exported function and its answer from the service.
 For an agent, the division of labour is that of Section~\ref{sec:motivation}: the model converses, and calls the rule for the answer.
 Building such a tool is, in L4, a side effect of having written the rules down.
-The limits are that no study with users of such a questionnaire has been run, that we report no load tests, and that a response carries the \code{TYPICALLY}\dev{} defaults relied on and, on request, the trace, but not citations to the source provisions; those live in the encoding's annotations and reach the editor and the rendered document, not yet the service's answer.
+The limits are that no study with users of such a questionnaire has been run, that we report no load tests, and that a response carries, on request, the trace, but not citations to the source provisions; those live in the encoding's annotations and reach the editor and the rendered document, not yet the service's answer.
 
 \paragraph{Reading a draft by encoding it.}
 The oldest use of formalisation is as a way of reading: a text that must be made executable cannot be skimmed.
@@ -1495,7 +1492,7 @@ The limits stated along the way are collected here, because a reader deciding wh
 \item \emph{Faithfulness is not checked.} No tool establishes that an encoding says what its source says. No encoding in the public corpus has been reviewed and signed by a lawyer.
 \item \emph{No metatheory.} There is no formal semantics of L4 independent of its implementation, no soundness theorem for the type system, and no proof that the regulative evaluator agrees with CSL. The evaluator is the definition.
 \item \emph{Not total.} Rules can loop or raise errors; evaluation is bounded by budgets.
-\item \emph{Little defeasibility.} Exceptions are classical; defaults are default facts; ``subject to'' and ``notwithstanding'' are checked by a linter and are not constructs; there is no priority among rules, no burden of proof in the language, and no argumentation.
+\item \emph{Little defeasibility.} Exceptions are classical; defaults are values that the author writes; ``subject to'' and ``notwithstanding'' are checked by a linter and are not constructs; there is no priority among rules, no burden of proof in the language, and no argumentation.
 \item \emph{Open texture stays open.} An open-textured term is an input or a refusal. Two independent encodings that differ on a case show that one of them is wrong or that the text supports two readings; reading the text decides which, and nothing in L4 chooses between readings. The companion \companion{The determinacy frontier}{cls-determinacy-frontier} proposes to measure, over a body of judgments, where deduction from rules stops; it is a design note with no data yet.
 \item \emph{The regulative layer is partial.} An obligation has no obligee; powers have no construct; \code{ROR} is not stepped on every event; the transition rules are stated here for the core constructs only; the unit of a deployed contract's clock is unsettled.
 \item \emph{Verification is bounded at every level.} The propositional analyser cannot see arithmetic; the prover covers a fragment and trusts its solver; the explorer checks a sampled and merged graph of positions, narrows the event space in ways it does not always report, and does not decide liveness; the cross-check of emitted models against other model checkers is not run automatically and has not been repeated on the current build; the further assurance tools that exist outside the open distribution (Section~\ref{sec:explore}) are not evaluated here.
@@ -1512,7 +1509,7 @@ The limits stated along the way are collected here, because a reader deciding wh
 We have presented L4, a functional programming language for computational
 law that separates constitutive rules, treated as typed functions,
 from regulative rules, treated as timed processes whose transition system descends from CSL.
-We have stated the smaller logics that have grown around those two layers, each added where the previous one gave a wrong answer silently: an explicit unknown and an explicit refusal where a two-valued rule would have said ``no'', a reported \code{TYPICALLY} default where an input would otherwise be demanded or invented, a record where a contract needed memory.
+We have stated the smaller logics that have grown around those two layers, each added where the previous one gave a wrong answer silently: an explicit unknown and an explicit refusal where a two-valued rule would have said ``no'', and a record where a contract needed memory.
 We have described what can be checked about an L4 text and by what, and where checking stops.
 And we have argued that the
 surface syntax can be engineered as a controlled natural language---low on

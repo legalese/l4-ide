@@ -1,6 +1,6 @@
 § `Rebate`
     GIVEN income           IS A NUMBER
-          `is a pensioner` IS A BOOLEAN TYPICALLY FALSE
+          `is a pensioner` IS A BOOLEAN
 
 GIVETH A NUMBER
 `the rebate` MEANS
@@ -8,13 +8,13 @@ GIVETH A NUMBER
     THEN REFUSE "the pensioner schedule is not encoded"
     ELSE IF income AT MOST 30000 THEN 500 ELSE 0
 
-#EVAL `the rebate` WITH income IS 20000
+#EVAL `the rebate` WITH income IS 20000, `is a pensioner` IS FALSE
 #EVAL `the rebate` WITH income IS 20000, `is a pensioner` IS TRUE
-#EVAL `the rebate`
+#EVAL `the rebate` WITH income IS 20000
 
 -- SCAFFOLD (not printed in the paper)
 -- EXPECT-EXIT: 1
 -- EXPECT-ERRORS: 1
-#ASSERT (`the rebate` WITH income IS 20000) EQUALS 500
-#ASSERT (`the rebate` WITH income IS 40000) EQUALS 0
+#ASSERT (`the rebate` WITH income IS 20000, `is a pensioner` IS FALSE) EQUALS 500
+#ASSERT (`the rebate` WITH income IS 40000, `is a pensioner` IS FALSE) EQUALS 0
 #ASSERT REFUSED (`the rebate` WITH income IS 20000, `is a pensioner` IS TRUE)

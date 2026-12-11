@@ -471,3 +471,13 @@ To repeat before submission: `sh listings/check.sh <an l4 built from main>` and 
 - On `main`, run there: `REFUSE` and `#ASSERT REFUSED`, the refusal of a same-line `NOT` over a connective, clauses, overloading by type, computed fields, exact arithmetic, the exhaustiveness warning, `holds` and `presumed`, `verify`, `coverage`, and `prove` with a name introduced by `ASSUME` (same verdicts as Figure "prove", other layout). Outcome: unmarked.
 - On `main`, by the presence of its files or its `--help` only, not run: the query planner, the ladder diagram, `nlg` with a language, `render` to Akoma Ntoso, the WebAssembly build, the MLIR backend, the totality analysis, the decision service with OpenAPI and MCP. Outcome: unmarked; run them before submission.
 - Not compared: how `ROR` steps its operands on `main`, and how its service reads a JSON `null`.
+
+## `TYPICALLY` removed from the paper, 11 December 2026
+
+The author's decision of 11 December 2026: "Remove TYPICALLY."
+The paper no longer mentions it; it is still in the development branch, whose own removal is a separate piece of work, so entries above that describe it are history and not current claims.
+
+- Figure "nonanswers" has a new listing with no default: `listings/nonanswers.l4` supplies `is a pensioner` in the first two evaluations and leaves it out of the third. Check: `listings/check.sh` (3 of 3 assertions; the third evaluation names `is a pensioner`). Outcome: verified. It needs unknown inputs, so the figure keeps its dagger.
+- A rule can supply the value for a fact left out: a `MAYBE` input and `fromMaybe`, and the value can depend on another fact. Check: `listings/absent-fact.l4`, 5 of 5 on the development build and on the `main` build named above. Outcome: verified; unmarked, because it is on both.
+- OpenFisca gives every variable a default value. Outcome: the older claim, reworded without the comparison with L4 defaults; not re-checked.
+- "A response carries the result, and on request the evaluation trace" drops the list of defaults. Outcome: true on both branches as far as it goes; on the development branch the list is still sent until the removal.
