@@ -11,7 +11,7 @@
 module Main where
 
 import Control.Applicative ((<|>))
-import Control.Concurrent (forkIO)
+import Control.Concurrent (forkIO, threadDelay)
 import Control.Exception (IOException, finally, try)
 import Control.Monad (forM, forM_, unless, void, when)
 import qualified Data.Char as Char
@@ -2930,6 +2930,39 @@ spec bin = do
         answers [0, 2, 4, 6] rs `shouldBe` ["1", "2", "3", "4"]
         map (T.takeWhile (/= ':')) (answers [1, 3, 5] rs) `shouldBe` ["Reloaded", "Loaded", "REPL reset. Reloaded"]
         fresh repl work ["x"] `shouldReturn` ["4"]
+
+    -- The REPL runs on, so the listing of a folder that was read at the load is
+    -- kept (`FolderListing`) while the folder is unchanged. The folder is read
+    -- when main.l4 loads (`IMPORT helper`, a file the folder holds), after three
+    -- seconds in which nobody touched it, because a listing is kept only for a
+    -- folder that has been still for two seconds; `zzmod.l4` is there, not
+    -- imported. Renamed to `Zzmod.l4` between two lines, then imported, it must
+    -- be refused. A listing kept from the load still has `zzmod.l4`, and on a
+    -- case-insensitive disk (macOS, Windows) the disk says yes to `zzmod.l4`,
+    -- so a listing that was not read again would agree with the disk and the
+    -- import would load `Zzmod.l4` as `zzmod`. The rename changes the folder's
+    -- times, so the next resolution reads it again. On a case-sensitive disk
+    -- (Linux) the disk says no to `zzmod.l4`, and the answer is a refusal
+    -- whatever the listing says: there the example is a guard, and it was not
+    -- run there.
+    it "refuses a file renamed to other capitals after the folder was listed at the load" $ withRepl \repl ->
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "helper.l4") "`the helper` MEANS 1\n"
+        writeFile (work </> "main.l4") "IMPORT helper\n\nx MEANS `the helper`\n"
+        writeFile (work </> "zzmod.l4") "`the zz` MEANS 5\n"
+        threadDelay 3000000
+        rs <- replSession repl work ["main.l4"]
+          [ Send "1 PLUS 1"
+          , OnDisk (renameFile (work </> "zzmod.l4") (work </> "Zzmod.l4"))
+          , Send ":import zzmod"
+          , Send "`the zz`"
+          ]
+        case rs of
+          [firstLine, _, nextLine] -> do
+            T.strip firstLine `shouldBe` "2"
+            T.strip nextLine `shouldNotBe` "5"
+            nextLine `shouldSatisfy` T.isInfixOf "Failed to type check expression"
+          other -> expectationFailure ("Expected 3 replies, got " ++ show other)
 
     it "sees a definition added to the loaded file, at :reload" $ withRepl \repl ->
       withSystemTempDirectory "l4-repl-edit" \work -> do
