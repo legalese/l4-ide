@@ -94,29 +94,31 @@ cannot drift from the code that consumes it. In the current ordering it is the
 
 ## 2. Where the code lives (anchors)
 
-All in `jl4-lsp/src/LSP/L4/Rules.hs` unless noted. Line numbers are as of this
-branch's HEAD; treat them as starting points, not guarantees.
+All in `jl4-lsp/src/LSP/L4/Rules.hs` unless noted. The line numbers are those of this
+branch's code at the time of the last check (2026-12-12); treat them as starting points.
+The rest of this spec (§2.1 to §3.4) describes the code as it was when it was
+written, before Option B′ and the case rule, and says so where it matters.
 
-| What                                                                        | Location                                                          |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `data LibraryResolution { resolvedPath, searchedPaths, hasExplicitPath }`   | `Rules.hs:236-240`                                                |
-| `resolveLibraryFromFilesystem` (the single filesystem resolver)             | `Rules.hs:252-289`                                                |
-| priority list assembly (`envPaths <> [rootPath, relPath] <> discoverPaths`) | `Rules.hs:277`                                                    |
-| `discoverPaths = [xdgPath, bundledPath]`                                    | `Rules.hs:266-275`                                                |
-| **Resolver #1** — inline `resolveImportUri` inside `GetMixfixRegistry`      | `Rules.hs:336-374`                                                |
-| **Resolver #2** — `mkImportPath` inside `GetImports`                        | `Rules.hs:431-478`                                                |
-| `hasExplicitPath` gate on the embedded fallback                             | `Rules.hs:367`, `Rules.hs:462`                                    |
-| `LogImportResolution` log payload                                           | `Rules.hs:218`, `Rules.hs:233`                                    |
-| Embedded-library lookup (TH-compiled stdlib)                                | `jl4-core/src/L4/API/EmbeddedLibraries.hs`                        |
-| TH embed + `addDependentFile` (build-time datadir)                          | `jl4-core/src/L4/API/EmbeddedLibraries/TH.hs` (`embedOneLibrary`) |
-| CLI check path (uses the same `jl4Rules`)                                   | `jl4-lsp/src/LSP/L4/Oneshot.hs:56`                                |
+| What                                                                                                       | Location                                                          |
+| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `data LibraryResolution { winner, existing, candidates, searchedPaths, hasExplicitPath, ... }`             | `Rules.hs:490-540`                                                |
+| `resolveLibraryFor` (the single filesystem resolver; `resolveLibraryFromFilesystem` when this was written) | `Rules.hs:628-752` (`resolveLibraryFor`)                          |
+| priority list assembly (`cands = envCands <> [rootCand] <> siblingCands <> ...`)                           | `Rules.hs:655-670` (`cands`)                                      |
+| `xdgCand`, `bundledCand` (`discoverPaths = [xdgPath, bundledPath]` when this was written)                  | `Rules.hs:659-660` (`xdgCand`, `bundledCand`)                     |
+| **Resolver #1** — inline `resolveImportUri` inside `GetMixfixRegistry`                                     | `Rules.hs:1686-1692`                                              |
+| **Resolver #2** — `mkImportPath` inside `GetImports`                                                       | `Rules.hs:1735-1742`                                              |
+| `hasExplicitPath` gate on the embedded fallback                                                            | `Rules.hs:1217`, `Rules.hs:1229`                                  |
+| `LogImportResolution` log payload                                                                          | `Rules.hs:427`                                                    |
+| Embedded-library lookup (TH-compiled stdlib)                                                               | `jl4-core/src/L4/API/EmbeddedLibraries.hs`                        |
+| TH embed + `addDependentFile` (build-time datadir)                                                         | `jl4-core/src/L4/API/EmbeddedLibraries/TH.hs` (`embedOneLibrary`) |
+| CLI check path (uses the same `jl4Rules`)                                                                  | `jl4-lsp/src/LSP/L4/Oneshot.hs:163-167`                           |
 
 ### 2.1 The actual resolution order (correcting a common miscount)
 
 For a bare module name `<mod>`, each resolver tries, **first match wins**:
 
 1. **VFS** candidates (web/editor in-memory): `project:/<mod>.l4`, importer-dir
-   relative, root-dir relative (`Rules.hs:340-347` / `404-415`).
+   relative, root-dir relative (`Rules.hs:1146-1179`, built once since the two resolvers share it).
 2. **Filesystem** via `resolveLibraryFromFilesystem`, in this order:
    1. `$JL4_LIBRARY_PATH/<mod>.l4` — only if the env var is set
    2. `<rootDirectory>/<mod>.l4` — project root
@@ -129,10 +131,10 @@ For a bare module name `<mod>`, each resolver tries, **first match wins**:
 Note two things the folklore gets wrong:
 
 - The runtime filesystem search has **five** locations, not more. `discoverPaths`
-  is exactly `[xdgPath, bundledPath]` (`Rules.hs:275`).
+  is exactly `[xdgCand, bundledCand]` (`Rules.hs:659-660`; `discoverPaths` when this was written).
 - The Cabal `getDataDir`/`Paths_jl4_core` path is **not** a runtime search
   location. It appears only in the **compile-time** TH splice
-  (`EmbeddedLibraries.hs:47`) that populates the embedded map. Do not add it to
+  (`EmbeddedLibraries.hs:62-122`) that populates the embedded map. Do not add it to
   the runtime search "to be consistent" — it is already covered by the embedded
   copy. (This conflation is itself a footgun; call it out in review.)
 
@@ -180,17 +182,17 @@ without keeping a local copy beside them.
 ### 3.2 Logging exists but does not surface the shadow
 
 `GetImports`/`mkImportPath` **already** logs resolution at `Info`
-(`Rules.hs:436-478`, `LogImportResolution`). It did not prevent either incident,
+(`Rules.hs:1217-1275`, `LogImportResolution`). It did not prevent either incident,
 for three compounding reasons:
 
 1. **Wrong resolver.** The `GetMixfixRegistry` inline resolver
-   (`resolveImportUri`, `Rules.hs:336-374`) — which decides parser/fixity hints —
+   (`resolveImportUri`, `Rules.hs:1686-1692`) — which decides parser/fixity hints —
    logs **nothing**. So the very resolution that mattered in the fixity incident
    was silent.
 2. **Below the surfaced threshold.** `Info` is filtered out in practice: `jl4-repl`
-   pins the recorder to `>= Warning` (`jl4-repl/app/Main.hs:96`); the CLI oneshot
+   pins the recorder to `>= Warning` (`jl4-repl/app/Main.hs:170-172`); the CLI oneshot
    path collects logs into a ref but does not print `Info` to the user
-   (`Oneshot.hs:31-37`); the LSP routes `Info` to an editor output channel most
+   (`Oneshot.hs:57-64`); the LSP routes `Info` to an editor output channel most
    devs never open (`Logger.hs:280`).
 3. **No canonicalization.** Even when shown, the log prints the symlink path, not
    its real target, so "which checkout won" stays hidden.
@@ -204,7 +206,7 @@ same `resolveLibraryFromFilesystem`, so they pick the **same source** given the
 same inputs — they are not currently observed to disagree. But:
 
 - Their VFS candidate construction and embedded-fallback handling are **copy-pasted**
-  (`Rules.hs:340-374` vs `404-478`), so they can **drift** on the next edit.
+  (as the code was when this was written; since Option D both call `resolveImportShared`, `Rules.hs:1068-1111`), so they could **drift** on the next edit.
 - Only one of them logs.
 
 A future divergence here produces the worst possible symptom class: a module that
@@ -215,9 +217,9 @@ De-duplicating now is cheap insurance.
 ### 3.4 The Template-Haskell staleness gotcha (document, do not "fix")
 
 The embedded copy is frozen at **build time**. `embedOneLibrary` calls
-`addDependentFile path` (`EmbeddedLibraries/TH.hs:40`) on a **build-time datadir
+`addDependentFile path` (`EmbeddedLibraries/TH.hs:64`) on a **build-time datadir
 path** (`Paths_jl4_core.getDataDir </> "libraries"`, resolved by the TH splice at
-`EmbeddedLibraries.hs:47`). Consequences a dev must know:
+`EmbeddedLibraries.hs:62-122`). Consequences a dev must know:
 
 - Editing a **worktree** `jl4-core/libraries/*.l4` does **not** invalidate the TH
   splice unless that worktree's datadir is the one `getDataDir` resolves to at
@@ -391,7 +393,7 @@ ambient tier is one path or two.
 - Changing VFS (web/editor in-memory) resolution — that layer is orthogonal and
   correct; the shadow is entirely in the filesystem tier.
 - Supporting relative/absolute import paths (still bare module names only, per the
-  `GetImports` NOTE at `Rules.hs:402`).
+  `GetImports` NOTE at `Rules.hs:1735`).
 - Redesigning the embedded-library mechanism or the TH embed. §3.4 is a
   documentation item, not a rework.
 - A package manager / versioned library store. Out of scope; if it ever lands it
@@ -491,18 +493,18 @@ Measured with two `l4` binaries: the base, built from `unstable` at `536c95336` 
 The table was first measured before the review of 2026-11-21, and re-run on 2026-11-21 UTC after GM's revision of finding A, on the binary built at "feat(import): the web playground and jl4-service name the spelling too (#1080)" as it then stood: the outputs of all 17 runs are byte-identical to the first run's.
 Both ran on nye, in folders on an HFS+ volume (case-insensitive), `HOME` an empty folder unless stated, `JL4_LIBRARY_PATH` unset unless stated, `JL4_FIXED_NOW` pinned, under `sandbox-exec` with the network denied; each run's exit code and output size were checked before its text was compared.
 
-| probe | the file                                                                                                         | base                                                                                                                                                                     | branch                                                                                                           |
-| ----- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| P1    | `IMPORT dayDate` (`carInsurance.l4`), no library files                                                           | exit 1, not found, no hint                                                                                                                                               | exit 1, not found, the hint names `daydate`                                                                      |
-| P2    | P1 with `JL4_LIBRARY_PATH` at `jl4-core/libraries`                                                               | exit 0: `daydate.l4` loaded as `dayDate`                                                                                                                                 | exit 1, not found, the hint                                                                                      |
-| P4    | `IMPORT daydate` and `IMPORT dayDate`, `JL4_LIBRARY_PATH` set                                                    | exit 1: one file loaded twice, `Date` has "multiple definitions"                                                                                                         | exit 1, one not-found with the hint, no double load                                                              |
-| P6    | `IMPORT Helper` beside `helper.l4`                                                                               | exit 0                                                                                                                                                                   | exit 1, the hint names `helper`                                                                                  |
-| P7    | `IMPORT Helper` and `IMPORT helper` beside `helper.l4`                                                           | exit 1, "multiple definitions"                                                                                                                                           | exit 1, one not-found with the hint                                                                              |
-| P8    | `main` imports `Shapes`, its import `mid` imports `shapes`                                                       | exit 1, "multiple definitions"                                                                                                                                           | exit 1, one not-found with the hint naming `shapes`                                                              |
-| P9    | `l4 export dmn` on a copy of `jl4/examples/dmn/gst-rate.l4` that writes `IMPORT dayDate`, `JL4_LIBRARY_PATH` set | exit 0, 9 blocking findings against 3 for the `daydate` spelling: the exporter recognises the library by the basename `daydate.l4` (`jl4-core/src/L4/Dmn/Lower.hs:1074`) | exit 1, not found, the hint; the `daydate` spelling's output byte-identical                                      |
-| P10   | `IMPORT dayDate`, `daydate.l4` in the XDG store                                                                  | `l4 run` gives 7, from the XDG copy: the embedded tier, compared exactly, missed, so nothing shadowed and no warning was printed                                         | exit 1, not found, the hint; `IMPORT daydate` byte-identical (the shadow warning, as before)                     |
-| P11   | `` IMPORT `café` `` beside `café.l4`, which HFS+ lists decomposed                                                | `l4 run` gives 5                                                                                                                                                         | byte-identical: the disk's answer is kept (§11.2)                                                                |
-| P12   | `IMPORT math` beside `Math.l4`                                                                                   | `l4 run` gives 11 from `Math.l4`, with the shadow warning                                                                                                                | exit 1 (`siblingMarker` undefined): the embedded `math` is used, and the skipped-variant warning names `Math.l4` |
+| probe | the file                                                                                                         | base                                                                                                                                                                                                                                                                                         | branch                                                                                                           |
+| ----- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| P1    | `IMPORT dayDate` (`carInsurance.l4`), no library files                                                           | exit 1, not found, no hint                                                                                                                                                                                                                                                                   | exit 1, not found, the hint names `daydate`                                                                      |
+| P2    | P1 with `JL4_LIBRARY_PATH` at `jl4-core/libraries`                                                               | exit 0: `daydate.l4` loaded as `dayDate`                                                                                                                                                                                                                                                     | exit 1, not found, the hint                                                                                      |
+| P4    | `IMPORT daydate` and `IMPORT dayDate`, `JL4_LIBRARY_PATH` set                                                    | exit 1: one file loaded twice, `Date` has "multiple definitions"                                                                                                                                                                                                                             | exit 1, one not-found with the hint, no double load                                                              |
+| P6    | `IMPORT Helper` beside `helper.l4`                                                                               | exit 0                                                                                                                                                                                                                                                                                       | exit 1, the hint names `helper`                                                                                  |
+| P7    | `IMPORT Helper` and `IMPORT helper` beside `helper.l4`                                                           | exit 1, "multiple definitions"                                                                                                                                                                                                                                                               | exit 1, one not-found with the hint                                                                              |
+| P8    | `main` imports `Shapes`, its import `mid` imports `shapes`                                                       | exit 1, "multiple definitions"                                                                                                                                                                                                                                                               | exit 1, one not-found with the hint naming `shapes`                                                              |
+| P9    | `l4 export dmn` on a copy of `jl4/examples/dmn/gst-rate.l4` that writes `IMPORT dayDate`, `JL4_LIBRARY_PATH` set | exit 0, 9 blocking findings against 3 for the `daydate` spelling: the exporter recognises the library by the basename `daydate.l4` (`jl4-core/src/L4/Dmn/Lower.hs`, as it was when measured; it now asks `dloLibraryModule`, l.542-548, which names the library by how this run resolved it) | exit 1, not found, the hint; the `daydate` spelling's output byte-identical                                      |
+| P10   | `IMPORT dayDate`, `daydate.l4` in the XDG store                                                                  | `l4 run` gives 7, from the XDG copy: the embedded tier, compared exactly, missed, so nothing shadowed and no warning was printed                                                                                                                                                             | exit 1, not found, the hint; `IMPORT daydate` byte-identical (the shadow warning, as before)                     |
+| P11   | `` IMPORT `café` `` beside `café.l4`, which HFS+ lists decomposed                                                | `l4 run` gives 5                                                                                                                                                                                                                                                                             | byte-identical: the disk's answer is kept (§11.2)                                                                |
+| P12   | `IMPORT math` beside `Math.l4`                                                                                   | `l4 run` gives 11 from `Math.l4`, with the shadow warning                                                                                                                                                                                                                                    | exit 1 (`siblingMarker` undefined): the embedded `math` is used, and the skipped-variant warning names `Math.l4` |
 
 P9 on the branch also reports three `__GEQ__` "multiple definitions": with `daydate` missing, a date comparison has nothing to resolve to, so that is a consequence of the refusal, not a double load.
 
@@ -516,7 +518,7 @@ The default Mac disk does too (measured 2026-11-21 on nye: on APFS a folder hold
 But `strasse` and `straße` do not differ in capitals, so `differsOnlyInCapitals` decides the wording: "Capital letters count in a module name" only when it is true, and otherwise "Module names must match exactly, letter for letter".
 `resolveLibrary` is `resolveLibraryWith realLibraryProbe` (`jl4-lsp/src/LSP/L4/Rules.hs`), and the probe is injectable, so a test can stand in a case-insensitive or a case-sensitive disk on any OS.
 Pass 1 refuses a file the disk reports only when the folder lists it under other capitals; a folder that cannot be listed keeps the disk's answer and logs one Debug line.
-Pass 2 lists the folder of every folder tier above the winner (every tier when nothing won), whatever the disk said, so the near misses, and the hint and the warning built on them, are the same on Linux as on a Mac; each folder is listed at most once per resolution.
+Pass 2 lists the folder of every folder tier above the winner (every tier when nothing won), whatever the disk said, so the near misses, and the hint and the warning built on them, are the same on Linux as on a Mac; each folder is listed at most once per resolution, and the engine keeps a folder's listing while the folder is unchanged (§11.7).
 The importing file is never a near miss of its own `IMPORT`: it is refused like any variant, but `Foo.l4` writing `IMPORT foo` is not told to import `Foo` or to rename itself, either of which would make it import itself (§5's trap in `CLAUDE.md`). It is set apart instead (`importerCaseVariant`), and when it is the only near match the error and the warning say so, and that a module cannot import itself (`ModuleNameCase.selfImportHint`; §11.4). It is recognised by canonical path, because from `l4 check Foo.l4` the importer is the relative `Foo.l4` and the folder's entry `./Foo.l4`.
 The API/WASM resolver and `jl4-service` always looked up exactly, and gain only the sentence: `typecheckWithDependenciesKnowing` takes the names the host can see and the name of the module being checked (it wraps `typecheckWithDependenciesKnowingLocated`, which also gives the range of the `IMPORT`, and through which the web playground's check comes), and the service's `Bundle IMPORT resolves to nothing` `WARN` gains a `hint` field.
 Neither offers the importing module: the service leaves the importing file out of the names, and the API resolver leaves out every module whose resolution was in progress (`ModuleNotFound`'s third field) and the module being checked. Both give `selfImportHint`'s line when the importing module is the only near match, except, in the API resolver, for a module below the one being checked, whose error names no file.
@@ -629,6 +631,7 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
   A folder that does not exist (the XDG store, the extension's folder) cannot be stamped and is read again at each resolution that reaches it, one failed `listDirectory` each time.
   A listing that fails to read is not kept.
   The cache changes no answer from the listing: a resolution takes the listing whatever the disk said, so the capitals hint and the skipped-variant warning are what each resolution gave when it listed the folder afresh, on either kind of disk ("still records the skipped variant above the winner, from a kept listing, on a disk that says no", and the group "the case rule (#1080)").
+  The warning's own text is pinned twice on Linux and macOS alike: through a folder that was just made, so that its listing is read afresh (`SkippedVariantDiagnosticSpec`, and "warns, once, when a file is passed over because of its capitals" in `jl4/tests-cli/Main.hs`), and through a kept listing, on a disk that says no ("gives the skipped-variant warning once for a whole check, from the kept listing, on a disk that says no": the warning once, and the folder read once).
   A module that the REPL has loaded is found in the engine's virtual file system before any folder tier is looked at (`checkVfsUri` in `resolveImportQuietly`, fed by `addVirtualFileFromFS` in the `GetLexTokens` rule), so a rename or a deletion of its file is not seen at the next line, whatever a folder's listing says.
   Measured 2026-12-12 with the `jl4-repl` built from this tree and a module imported with `:import zzmod`, used (it answered 5), then its file renamed from `zzmod.l4` to `Zzmod.l4`: the next line still answered 5, and after `:reload`, `:load main.l4` or `:reset` the module was refused, "Module not found: zzmod" (after `:reset` the line failed because the import had been dropped, and a fresh `:import zzmod` was refused the same way).
   The cache does not touch the virtual file system check (`git diff` of `Rules.hs` from `unstable` has no hunk on `checkVfsUri`, `vfsResult` or `addVirtualFileFromFS`).
@@ -637,6 +640,7 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
   With a file created in or removed from the folder just before each run, in a folder of 20,000 other files: 0.58, 1.04 and 1.02.
   So with 20,000 files the cache is about 0.1 s slower than `main`, which lists nothing, when the folder is still; each resolution still folds every entry of the listing to compare capitals (`ModuleNameCase.classifyEntry`), and that this is the whole of the 0.1 s is not measured here.
   `jl4-lsp/test/LibraryResolutionSpec.hs`, "reads each folder once for a whole check of a file with six standard-library imports", counts the folders the rules read for one such `l4 check`, after waiting for the folder to have been still for two seconds by the real clock, and "reads the project folder and the importer's folder once, for six imports that resolve to the standard library" does so for the resolver; neither measures time.
+  Where nothing is kept, on Windows, a folder is read at each resolution and a count of reads is not one: these two, the warning example above, the last line of "still records the skipped variant above the winner, from a kept listing, on a disk that says no" and the count in `FolderListingSpec` are pending there (that guard was not itself run on Windows).
 - **A folder that cannot be listed** keeps the disk's answer, so on a case-insensitive disk it still accepts any capitalisation; the only sign is a Debug line, which the CLI does not print.
 - **`.L4` files** are refused, and the capitals hint does not offer them, because no `IMPORT` reaches one; the not-found message names them on a line of its own and says to rename them (`ModuleNameCase.wrongEndingHint`, added 2026-12-11 after the review of the port to `main`, legalese/l4-ide#986), and the skipped-variant warning names one and says to rename it, with the same reason (`ModuleNameCase.wrongEndingReason`; for a file whose name differs in more than capitals, such as `strasse.L4` for ``IMPORT `straße` ``, the reason says `letter for letter` and not that capitals count).
 - **A file that imports its own name under other capitals and means the library** (`Math.l4` writing `IMPORT math` for the standard library's `math`) is warned on every check, and nothing silences it short of renaming the file to a name that is not `math` in any capitals.
