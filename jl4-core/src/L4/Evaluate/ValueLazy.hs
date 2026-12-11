@@ -134,6 +134,60 @@ data UnaryBuiltinFun
   | UnaryToDatetime       -- STRING → DATETIME (parse ISO-8601)
   deriving stock (Show)
 
+-- | Does the machine read the type the checker gave a call of this function?
+-- A call is passed that type ('L4.EvaluateLazy.Machine.forwardExpr') and the
+-- machine reads it in 'L4.EvaluateLazy.Machine.runBuiltin' for the functions
+-- below that answer 'True', which decode by it. The key an expression is
+-- given to tell applications apart ('L4.EvaluateLazy.Machine.referenceKey')
+-- holds the type of a call of those and no other. There is no catch-all
+-- here, so that a function added to 'UnaryBuiltinFun' cannot be left out of
+-- the key unseen: whoever adds one has to say.
+unaryReadsExpectedType :: UnaryBuiltinFun -> Bool
+unaryReadsExpectedType = \ case
+  UnaryJsonDecode -> True
+  UnaryToDate -> True
+  UnaryIsInteger -> False
+  UnaryRound -> False
+  UnaryCeiling -> False
+  UnaryFloor -> False
+  UnaryPercent -> False
+  UnarySqrt -> False
+  UnaryLn -> False
+  UnaryLog10 -> False
+  UnarySin -> False
+  UnaryCos -> False
+  UnaryTan -> False
+  UnaryAsin -> False
+  UnaryAcos -> False
+  UnaryAtan -> False
+  UnaryStringLength -> False
+  UnaryToUpper -> False
+  UnaryToLower -> False
+  UnaryTrim -> False
+  UnaryFetch -> False
+  UnaryEnv -> False
+  UnaryJsonEncode -> False
+  UnaryDateValue -> False
+  UnaryDateSerial -> False
+  UnaryDateFromSerial -> False
+  UnaryDateDay -> False
+  UnaryDateMonth -> False
+  UnaryDateYear -> False
+  UnaryTimeValue -> False
+  UnaryToString -> False
+  UnaryToNumber -> False
+  UnaryTimeHour -> False
+  UnaryTimeMinute -> False
+  UnaryTimeSecond -> False
+  UnaryTimeToSerial -> False
+  UnaryTimeFromSerial -> False
+  UnaryToTime -> False
+  UnaryDatetimeDate -> False
+  UnaryDatetimeTime -> False
+  UnaryDatetimeSerial -> False
+  UnaryDatetimeTzName -> False
+  UnaryToDatetime -> False
+
 data TernaryBuiltinFun
   = TernarySubstring     -- STRING → NUMBER → NUMBER → STRING
   | TernaryReplace       -- STRING → STRING → STRING → STRING

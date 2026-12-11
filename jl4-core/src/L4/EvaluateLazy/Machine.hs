@@ -537,16 +537,22 @@ hashEventsKey = \ case
 -- difference, product, quotient or remainder not yet evaluated, by the number
 -- it comes to when every operand is a literal or a name that already has a
 -- number as its key ('numberOf'); any other expression not yet evaluated by
--- its shape ('KShape', NOTE [Keying an expression by its shape]); and
--- anything else by a reference: its own, or that of another reference already
--- seen holding the very same value object.
+-- its shape ('KShape', NOTE [Keying an expression by its shape]); a record, a
+-- constructor, a list or a date already evaluated by what it is made of (the
+-- same shape that the expression which builds it has, so that it does not matter
+-- whether a rule has read it yet); and anything else by a reference: its own,
+-- or that of another reference already seen holding the very same value
+-- object.
 --
 -- The key of an expression is why a rule that passes @n + 1@, a record built
 -- from the previous one, a call or an @IF@ to the next rule is applied once
 -- for each value it is applied to: each application of it makes a new thunk
 -- for the argument, and a key by the thunk's own reference would differ at
 -- every application, so that no application would ever find another in the
--- memo.
+-- memo. A rule that reads its argument before the memo keys it, an end-of-term
+-- guard on a record's field or on a date, has evaluated that thunk to a new
+-- value object by then, which is why such a value is keyed by what it is made
+-- of and not by the object.
 --
 -- The key of a reference not yet evaluated is the first one worked out for
 -- it, kept for the rest of the directive. A reference never changes what it
@@ -556,9 +562,11 @@ hashEventsKey = \ case
 -- evaluated and another way after, and the applications on either side of
 -- that moment would never meet in the memo.
 --
--- Working out a key reads thunks and environments and nothing else: it does
--- not evaluate a thunk, so it cannot raise the error an argument would raise,
--- run a call that never ends, or fetch what an argument fetches.
+-- Working out a key does not evaluate a thunk: it reads thunks and
+-- environments, and does arithmetic on numbers of at most 'maximumNumberBits'
+-- bits, so it cannot raise the error an argument would raise, run a call that
+-- never ends, fetch what an argument fetches, or work out a number that takes
+-- longer than the argument ever would.
 --
 -- NOTE [Keying an expression by its shape]
 --
@@ -590,17 +598,33 @@ hashEventsKey = \ case
 -- an expression nested more than 'maximumShapeDepth' deep or made of more than
 -- 'maximumShapeNodes' nodes: for those the application is evaluated again, as
 -- when there was no memo. A name that neither the environment nor the
--- expression binds is a constructor or a built-in, which the evaluator reads
--- by its unique, and so does the shape.
+-- expression binds cannot be evaluated (the evaluator raises a scope error
+-- for it), and the shape tells such names apart by their unique.
 --
--- Two different values never get the same key, because a node holds everything
--- that decides what an expression comes to, and the key of what a name denotes
--- is the number it comes to, the string, or the reference holding the value
--- object, which hold the value.
+-- What decides the value of such an expression is what the evaluator reads
+-- of it, and the node of each form holds all of that. The evaluator reads the
+-- operation (the node's kind); the names (what each denotes, its place, or,
+-- for a name the environment does not bind, its unique, which the evaluator
+-- would raise a scope error for); and the fields a record is built with, in
+-- the order the constructor takes them (a record built with named fields is
+-- keyed as built in that order, as the evaluator sorts them and drops the
+-- names). Of the annotations of the checker it reads two, found by searching
+-- this module for every use of 'getAnno' and 'annPmSynthetic'. The type given
+-- to a call ('annotatedType') is passed to the function called, and read by
+-- the unary built-ins that decode by it ('unaryReadsExpectedType'), so the node
+-- of a call holds it unless what is called is known not to read it: a
+-- function the program defines (a function a LET or WHERE declares too), a
+-- constructor, a built-in of two or three arguments, or a unary built-in that
+-- does not decode by it. The clauses of a multi-clause @CONSIDER@ are read for
+-- the message of its error and nowhere else, so they are in no node: a message
+-- is not a value. So two expressions with the same shape in the same
+-- environment come to the same value, or both raise an error.
 referenceKey :: IORef ContractMemo -> Reference -> IO ValueKey
-referenceKey memoR = go (8 :: Int)
+referenceKey memoR rf0 = do
+  values <- newIORef maximumValueNodes
+  go values (8 :: Int) rf0
   where
-    go d rf = do
+    go values d rf = do
       memo <- readIORef memoR
       thunk <- readIORef rf.pointer
       case Map.lookup rf.address memo.referenceKeys of
@@ -611,24 +635,39 @@ referenceKey memoR = go (8 :: Int)
             _ -> pure ()
           pure k
         Nothing -> case thunk of
-          -- an evaluated reference gives the same key every time, so it is
-          -- not kept: a number or string by its value, any other value by
-          -- the reference first seen holding it
+          -- an evaluated number or string gives the same key every time, so it
+          -- is not kept: by its value; any other value by what it is made of
+          -- if it is made of data, or else by the reference first seen
+          -- holding it
           WHNF (ValNumber n) -> pure (KNumber n)
           WHNF (ValString t) -> pure (KString t)
-          WHNF v -> objectKey v (KAddress rf.address)
+          WHNF v -> do
+            known <- knownObject v
+            case known of
+              Just k -> pure k
+              Nothing -> do
+                made <- valueShape values d v
+                case made of
+                  -- kept like the key of a reference not yet evaluated, so that
+                  -- a value made of values made of values is read one step
+                  -- deep, however many windows it has been passed through
+                  Just k -> do
+                    atomicModifyIORef' memoR \ m ->
+                      (m { referenceKeys = Map.insertWith (\ _new old -> old) rf.address k m.referenceKeys }, ())
+                    objectKey v k
+                  Nothing -> objectKey v (KAddress rf.address)
           Unevaluated tids e env -> do
             k <- if Set.null tids && d > 0
               then case e of
                 Lit _ (NumericLit _ n) -> pure (KNumber n)
                 Lit _ (StringLit _ t) -> pure (KString t)
-                Var _ n | Just rf' <- lookupTerm env n -> go (d - 1) rf'
-                App _ n [] | Just rf' <- lookupTerm env n -> go (d - 1) rf'
+                Var _ n | Just rf' <- lookupTerm env n -> go values (d - 1) rf'
+                App _ n [] | Just rf' <- lookupTerm env n -> go values (d - 1) rf'
                 _ -> do
-                  number <- numberOf (d - 1) env e
+                  number <- numberOf values (d - 1) env e
                   case number of
                     Just n -> pure (KNumber n)
-                    Nothing -> fromMaybe (KAddress rf.address) <$> shapeOf (d - 1) env e
+                    Nothing -> fromMaybe (KAddress rf.address) <$> shapeOf values (d - 1) env e
               else pure (KAddress rf.address)
             atomicModifyIORef' memoR \ m ->
               (m { referenceKeys = Map.insert rf.address k m.referenceKeys }, ())
@@ -637,13 +676,43 @@ referenceKey memoR = go (8 :: Int)
       ValNumber _ -> True
       ValString _ -> True
       _ -> False
+    -- A value already evaluated, by what it is made of, as the expression that
+    -- builds it is keyed: a constructor by its unique and the keys of its
+    -- fields, a list by its cells, a date or time by its number. 'Nothing' for
+    -- any other value (a function, an obligation), for a value read more than
+    -- @d@ references down, and for one past the budget of nodes this request
+    -- has for values.
+    valueShape :: IORef Int -> Int -> WHNF -> IO (Maybe ValueKey)
+    valueShape values d = \ case
+      ValNil -> Just <$> shape "nil" [] []
+      ValConstructor c [] -> Just <$> shape "nullary" [getUnique c] []
+      ValUnappliedConstructor c -> Just <$> shape "constructor" [getUnique c] []
+      ValConstructor c rs -> compound do
+        ck <- shape "constructor" [getUnique c] []
+        ks <- traverse (go values (d - 1)) rs
+        shape "call" [] (ck : ks)
+      ValCons h t -> compound do
+        kh <- go values (d - 1) h
+        kt <- go values (d - 1) t
+        shape "cons" [] [kh, kt]
+      ValDate day -> Just <$> shape "date" [] [KNumber (toRational (Time.toModifiedJulianDay day))]
+      ValTime tod -> Just <$> shape "time" [] [KNumber (toRational (timeOfDayToTime tod))]
+      ValDateTime utc zone ->
+        Just <$> shape "datetime" [] [ KNumber (toRational (Time.toModifiedJulianDay (Time.utctDay utc)) * 86400 + toRational (Time.utctDayTime utc)), KString zone ]
+      _ -> pure Nothing
+      where
+        shape tag uniques keys = internShape memoR (MkShapeNode tag uniques keys)
+        compound build = do
+          left <- atomicModifyIORef' values \ b -> (b - 1, b)
+          if d > 0 && left > 0 then Just <$> build else pure Nothing
     -- The number an expression comes to, if it can be told without evaluating
     -- anything: a literal, a name whose key is a number, or +, -, *, / and
     -- MODULO of such, worked out by 'arithmetic', which is what 'runBinOp'
-    -- does on two numbers. A division or remainder that the evaluation raises
-    -- an error for has no number here.
-    numberOf :: Int -> Environment -> Expr Resolved -> IO (Maybe Rational)
-    numberOf d env = \ case
+    -- does on two numbers, as long as every number is of at most
+    -- 'maximumNumberBits' bits. A division or remainder that the evaluation
+    -- raises an error for has no number here.
+    numberOf :: IORef Int -> Int -> Environment -> Expr Resolved -> IO (Maybe Rational)
+    numberOf values d env = \ case
       Lit _ (NumericLit _ n) -> pure (Just n)
       Var _ n | Just rf' <- lookupTerm env n -> viaKey rf'
       App _ n [] | Just rf' <- lookupTerm env n -> viaKey rf'
@@ -658,18 +727,24 @@ referenceKey memoR = go (8 :: Int)
       _ -> pure Nothing
       where
         viaKey rf'
-          | d > 0 = (\ case KNumber n -> Just n; _ -> Nothing) <$> go (d - 1) rf'
+          | d > 0 = (\ case KNumber n -> Just n; _ -> Nothing) <$> go values (d - 1) rf'
           | otherwise = pure Nothing
         operator op a b
           | d > 0 = do
-              x <- numberOf (d - 1) env a
-              y <- numberOf (d - 1) env b
-              pure (join (arithmetic op <$> x <*> y))
+              x <- numberOf values (d - 1) env a
+              y <- numberOf values (d - 1) env b
+              pure case (x, y) of
+                (Just x', Just y') | smallEnough x' && smallEnough y' ->
+                  case arithmetic op x' y' of
+                    Just r | smallEnough r -> Just r
+                    _ -> Nothing
+                _ -> Nothing
           | otherwise = pure Nothing
+        smallEnough r = abs (numerator r) < numberLimit && denominator r < numberLimit
     -- The shape of an expression not yet evaluated, as NOTE [Keying an
     -- expression by its shape] says, or 'Nothing' for a form it does not cover.
-    shapeOf :: Int -> Environment -> Expr Resolved -> IO (Maybe ValueKey)
-    shapeOf d env e0 = do
+    shapeOf :: IORef Int -> Int -> Environment -> Expr Resolved -> IO (Maybe ValueKey)
+    shapeOf values d env e0 = do
       budget <- newIORef maximumShapeNodes
       either (const Nothing) Just <$> runExceptT (expr budget maximumShapeDepth Map.empty e0)
       where
@@ -681,24 +756,62 @@ referenceKey memoR = go (8 :: Int)
           when (left <= 0) refuse
           liftIO (internShape memoR (MkShapeNode tag uniques keys))
         -- a name: bound inside the expression, bound by the environment, or
-        -- one the evaluator reads by its unique
-        name :: IORef Int -> Map Unique Int -> Resolved -> ExceptT () IO ValueKey
-        name budget locals n = case Map.lookup (getUnique n) locals of
-          Just i -> node budget "local" [] [KNumber (fromIntegral i)]
+        -- one the evaluator reads by its unique; and whether a call of it is
+        -- read for the type the checker gave the call
+        called :: IORef Int -> Locals -> Resolved -> ExceptT () IO (ValueKey, Bool)
+        called budget locals n = case Map.lookup (getUnique n) locals of
+          -- a local function never reads the type of a call of it; any other
+          -- name bound inside the expression may come to a built-in that does
+          Just (i, isFunction) -> (, not isFunction) <$> node budget "local" [] [KNumber (fromIntegral i)]
           Nothing -> case lookupTerm env n of
-            Just rf -> liftIO (go d rf)
-            Nothing -> node budget "name" [getUnique n] []
-        expr :: IORef Int -> Int -> Map Unique Int -> Expr Resolved -> ExceptT () IO ValueKey
+            Just rf -> do
+              k <- liftIO (go values d rf)
+              thunk <- liftIO (readIORef rf.pointer)
+              pure (k, case thunk of
+                -- The 'App1' frame passes the type of the call on to a unary
+                -- built-in and to nothing else, and 'runBuiltin' reads it for
+                -- some of those ('unaryReadsExpectedType'). A name not yet
+                -- evaluated may come to one of them, so its calls are read for it.
+                WHNF (ValUnaryBuiltinFun fn) -> unaryReadsExpectedType fn
+                WHNF ValClosure {} -> False
+                WHNF (ValUnappliedConstructor _) -> False
+                WHNF (ValBinaryBuiltinFun _) -> False
+                WHNF (ValTernaryBuiltinFun _) -> False
+                WHNF (ValPartialTernary _ _) -> False
+                WHNF (ValPartialTernary2 _ _ _) -> False
+                _ -> True)
+            Nothing -> (, True) <$> node budget "name" [getUnique n] []
+        name budget locals n = fst <$> called budget locals n
+        -- a call of a name: the name, the arguments, and the type
+        call :: IORef Int -> Int -> Locals -> Anno -> Resolved -> [Expr Resolved] -> ExceptT () IO ValueKey
+        call budget depth locals ann f args = do
+          (fk, readsType) <- called budget locals f
+          ks <- traverse (expr budget (depth - 1) locals) args
+          case annotatedType ann of
+            Just ty | readsType -> do
+              tk <- typeShape budget ty
+              node budget "typed call" [] (tk : fk : ks)
+            _ -> node budget "call" [] (fk : ks)
+        typeShape :: IORef Int -> Type' Resolved -> ExceptT () IO ValueKey
+        typeShape budget = \ case
+          Type _ -> node budget "type" [] []
+          TyApp _ n ts -> traverse (typeShape budget) ts >>= node budget "type application" [getUnique n]
+          Fun _ args result -> do
+            ks <- for args \ (MkOptionallyNamedType _ _ t) -> typeShape budget t
+            rk <- typeShape budget result
+            node budget "function type" [] (ks <> [rk])
+          Forall _ ns t -> typeShape budget t >>= \ k -> node budget "universal type" (map getUnique ns) [k]
+          -- left in the annotation of a call whose type nothing fixed; the
+          -- evaluator reads it as it stands
+          InfVar _ raw i -> node budget "inference variable" [] [KString (rawNameToText raw), KNumber (fromIntegral i)]
+        expr :: IORef Int -> Int -> Locals -> Expr Resolved -> ExceptT () IO ValueKey
         expr budget depth locals e
           | depth <= 0 = refuse
           | otherwise = case e of
               Lit _ (NumericLit _ n) -> pure (KNumber n)
               Lit _ (StringLit _ t) -> pure (KString t)
               App _ f [] -> name budget locals f
-              App _ f args -> do
-                fk <- name budget locals f
-                ks <- traverse sub args
-                node budget "call" [] (fk : ks)
+              App ann f args -> call budget depth locals ann f args
               And _ a b -> binary "and" a b
               Or _ a b -> binary "or" a b
               Implies _ a b -> binary "implies" a b
@@ -716,22 +829,29 @@ referenceKey memoR = go (8 :: Int)
               Not _ a -> unary "not" a
               Percent _ a -> unary "percent" a
               AsString _ a -> unary "asstring" a
+              -- the evaluator reads the field as a name, a function applied to the record
               Proj _ a field -> do
                 k <- sub a
-                node budget "proj" [getUnique field] [k]
+                fk <- name budget locals field
+                node budget "proj" [] [fk, k]
               IfThenElse _ c t f -> traverse sub [c, t, f] >>= node budget "if" []
               MultiWayIf _ guards fallback -> do
                 gs <- for guards \ (MkGuardedExpr _ c r) -> (\ a b -> [a, b]) <$> sub c <*> sub r
                 k <- sub fallback
                 node budget "multiif" [] (concat gs <> [k])
-              List _ es -> traverse sub es >>= node budget "list" []
+              -- the cells of the list, as the evaluator builds it and as an evaluated one is keyed
+              List _ es -> foldr (\ x rest -> do
+                  kx <- sub x
+                  kr <- rest
+                  node budget "cons" [] [kx, kr])
+                (node budget "nil" [] []) es
               Concat _ es -> traverse sub es >>= node budget "concat" []
-              AppNamed _ f named order -> do
-                fk <- name budget locals f
-                ks <- for named \ (MkNamedExpr _ _ a) -> sub a
-                node budget (maybe "named" (const "named in order") order)
-                     [ getUnique field | MkNamedExpr _ field _ <- named ]
-                     (fk : ks <> maybe [] (map (KNumber . fromIntegral)) order)
+              AppNamed _ f [] _ -> name budget locals f
+              AppNamed ann f named (Just order) ->
+                -- the evaluator puts the arguments in the order the constructor
+                -- or function takes them, and drops the names
+                call budget depth locals ann f
+                  [ a | (_, MkNamedExpr _ _ a) <- sortOn fst (zip order named) ]
               Consider _ scrutinee branches -> do
                 sk <- sub scrutinee
                 bs <- for branches \ (MkBranch _ lhs body) -> case lhs of
@@ -748,7 +868,7 @@ referenceKey memoR = go (8 :: Int)
               _ -> refuse
           where
             sub = expr budget (depth - 1) locals
-            bind l n = Map.insert (getUnique n) (Map.size l) l
+            bind isFunction l n = Map.insert (getUnique n) (Map.size l, isFunction) l
             -- A LET or a WHERE: every name its declarations bind is in scope in
             -- all of them and in the body, numbered in the order they are
             -- written, and the parameters of a declaration are numbered after
@@ -758,12 +878,12 @@ referenceKey memoR = go (8 :: Int)
             -- assumes a name, or that is given another name, is not read.
             scoped decls body = do
               names <- for decls \ case
-                LocalDecide _ (MkDecide _ _ (MkAppForm _ n _ Nothing) _) -> pure n
+                LocalDecide _ (MkDecide _ _ (MkAppForm _ n params Nothing) _) -> pure (n, not (null params))
                 _ -> refuse
-              let inScope = foldl' bind locals names
+              let inScope = foldl' (\ l (n, isFunction) -> bind isFunction l n) locals names
               ks <- for decls \ case
                 LocalDecide _ (MkDecide _ _ (MkAppForm _ _ params _) rhs) -> do
-                  rk <- expr budget (depth - 1) (foldl' bind inScope params) rhs
+                  rk <- expr budget (depth - 1) (foldl' (bind False) inScope params) rhs
                   node budget "declaration" [] [KNumber (fromIntegral (length params)), rk]
                 _ -> refuse
               bk <- expr budget (depth - 1) inScope body
@@ -774,13 +894,13 @@ referenceKey memoR = go (8 :: Int)
               kb <- sub b
               node budget tag [] [ka, kb]
         -- a pattern, with the names it binds numbered in the order they are met
-        patternShape :: IORef Int -> Int -> Map Unique Int -> Pattern Resolved -> ExceptT () IO (ValueKey, Map Unique Int)
+        patternShape :: IORef Int -> Int -> Locals -> Pattern Resolved -> ExceptT () IO (ValueKey, Locals)
         patternShape budget depth locals p
           | depth <= 0 = refuse
           | otherwise = case p of
               PatVar _ n -> do
                 k <- node budget "patvar" [] []
-                pure (k, Map.insert (getUnique n) (Map.size locals) locals)
+                pure (k, Map.insert (getUnique n) (Map.size locals, False) locals)
               PatApp _ c ps -> do
                 (ks, locals') <- patterns locals ps
                 k <- node budget "patapp" [getUnique c] ks
@@ -801,18 +921,30 @@ referenceKey memoR = go (8 :: Int)
               (k, l1) <- patternShape budget (depth - 1) l q
               (ks, l2) <- patterns l1 qs
               pure (k : ks, l2)
-    -- the key already recorded for this value object, or else record this one
-    objectKey v k = do
+    -- the key already recorded for the object a value is, if there is one
+    knownObject v = do
       v' <- Control.Exception.evaluate v
       sn <- makeStableName v'
-      let h = hashStableName sn
       memo <- readIORef memoR
-      case lookup sn =<< IntMap.lookup h memo.objectKeys of
+      pure (lookup sn =<< IntMap.lookup (hashStableName sn) memo.objectKeys)
+    -- the key already recorded for this value object, or else record this one
+    objectKey v k = do
+      known <- knownObject v
+      case known of
         Just k' -> pure k'
         Nothing -> do
+          v' <- Control.Exception.evaluate v
+          sn <- makeStableName v'
           atomicModifyIORef' memoR \ m ->
-            (m { objectKeys = IntMap.insertWith (<>) h [(sn, k)] m.objectKeys }, ())
+            (m { objectKeys = IntMap.insertWith (<>) (hashStableName sn) [(sn, k)] m.objectKeys }, ())
           pure k
+
+-- | The type the checker gave an application, which the evaluator passes on to
+-- a built-in that decodes by it ('forwardExpr', 'runBuiltin').
+annotatedType :: Anno -> Maybe (Type' Resolved)
+annotatedType ann = case getAnno ann of
+  Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} -> Just ty
+  _ -> Nothing
 
 -- | What the evaluator does to two numbers for @+@, @-@, @*@, @/@ and @MODULO@,
 -- with 'Nothing' where it raises an error instead: a division by 0, and a
@@ -841,6 +973,10 @@ arithmeticOps =
   , (TypeCheck.moduloUnique, BinOpModulo)
   ]
 
+-- | The names bound inside an expression being read for its shape: each with
+-- its place, and whether it is a function a @LET@ or @WHERE@ declares.
+type Locals = Map Unique (Int, Bool)
+
 -- | How deep an expression is read for its shape ('referenceKey'). A deeper
 -- one is keyed by its reference.
 maximumShapeDepth :: Int
@@ -850,6 +986,23 @@ maximumShapeDepth = 24
 -- larger one is keyed by its reference.
 maximumShapeNodes :: Int
 maximumShapeNodes = 512
+
+-- | How many nodes the values one request for a key reads may have
+-- ('referenceKey'). A value past them is keyed by its reference.
+maximumValueNodes :: Int
+maximumValueNodes = 256
+
+-- | The size, in bits of the numerator and of the denominator, of the largest
+-- number that a key works out ('referenceKey'). A sum or product of larger
+-- numbers is read as the expression it is. A rule that never reads an
+-- argument like @n * n@ would otherwise make its key a number with twice the
+-- digits at each window.
+maximumNumberBits :: Int
+maximumNumberBits = 256
+
+-- | A number a key works out is smaller than this, and so is its denominator.
+numberLimit :: Integer
+numberLimit = 2 ^ maximumNumberBits
 
 -- | The key of a node of a shape: the number it has, given the first time it is
 -- seen.
@@ -1200,9 +1353,7 @@ forwardExpr env = \ case
   App _ann n [] ->
     expectTerm env n >>= continueRef
   App ann n es@(_ : _) -> do
-    let expectedType = case getAnno ann of
-          Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} -> Just ty
-          _ -> Nothing
+    let expectedType = annotatedType ann
     rs <- traverse (`allocate_` env) es
     pushFrame (App1 rs expectedType)
     continueExpr env (Var emptyAnno n)

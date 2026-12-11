@@ -96,8 +96,9 @@ instance Show RuleSyntax where
 
 -- | What a reference denotes, as far as can be told without evaluating it: a
 -- number or a string by its value, an expression not yet evaluated by its
--- shape, anything else by a reference known to denote the same (see
--- 'L4.EvaluateLazy.Machine.referenceKey').
+-- shape, a record, constructor, list or date already evaluated by what it is
+-- made of (a shape too), anything else by a reference known to denote the same
+-- (see 'L4.EvaluateLazy.Machine.referenceKey').
 data ValueKey
   = KNumber !Rational
   | KString !Text
