@@ -43,6 +43,7 @@ import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath ((</>), (<.>), takeDirectory, takeFileName)
 import GHC.Conc (BlockReason (..), ThreadStatus (..), threadStatus)
 import System.IO.Error (isPermissionError)
+import System.Timeout (timeout)
 
 import Language.LSP.Protocol.Types (Diagnostic (..), normalizedFilePathToUri, toNormalizedFilePath)
 import L4.EvaluateLazy (resolveEvalConfig)
@@ -81,6 +82,17 @@ embeddedMod = "prelude"
 -- | A module name that is certainly not part of the embedded stdlib.
 strayMod :: String
 strayMod = "zz-l4-libres-spec-not-embedded"
+
+-- | Wait for a step that a correct 'readFolder' or 'rereadFolder' always
+-- completes, for at most 30 seconds (the examples that use it finish in
+-- milliseconds). Without a bound, a fault in them (a listing that said
+-- 'Nothing' and is not forgotten, so that every later reader retries for ever
+-- on a thread that keeps running; a slot that is never filled) would hang the
+-- suite instead of failing it. The failure names what was waited for.
+withinLimit :: HasCallStack => String -> IO a -> IO a
+withinLimit what act = timeout (30 * 1000000) act >>= \case
+  Just a -> pure a
+  Nothing -> expectationFailure ("gave up after 30 seconds waiting for " <> what) >> throwIO (ErrorCall what)
 
 data Sandbox = Sandbox
   { rootDir    :: FilePath  -- ^ pretend project root
@@ -821,18 +833,20 @@ spec = around withSandbox $
         resB <- newEmptyMVar
         let probe = probeBlockingOn 0 gate entered calls Nothing
         cache <- newListingCache
-        _ <- forkIO (readFolder probe cache sb.rootDir >>= putMVar resA)
-        takeMVar entered
-        tidB <- forkIO (readFolder probe cache sb.rootDir >>= putMVar resB)
-        waitUntilBlocked tidB
-        putMVar gate ()
-        (a, aRead) <- takeMVar resA
-        (b, bRead) <- takeMVar resB
-        isNothing a `shouldBe` True
-        aRead `shouldBe` True
-        isJust b `shouldBe` True
-        bRead `shouldBe` True
-        readIORef calls `shouldReturn` 2
+        tidA <- forkIO (readFolder probe cache sb.rootDir >>= putMVar resA)
+        flip finally (killThread tidA) do
+          withinLimit "the first read to begin listing the folder" (takeMVar entered)
+          tidB <- forkIO (readFolder probe cache sb.rootDir >>= putMVar resB)
+          flip finally (killThread tidB) do
+            waitUntilBlocked tidB
+            putMVar gate ()
+            (a, aRead) <- withinLimit "the first resolution's answer" (takeMVar resA)
+            (b, bRead) <- withinLimit "the second resolution, which waited for the first read, to ask again and answer" (takeMVar resB)
+            isNothing a `shouldBe` True
+            aRead `shouldBe` True
+            isJust b `shouldBe` True
+            bRead `shouldBe` True
+            readIORef calls `shouldReturn` 2
 
       -- Two resolutions found the disk contradicting the same listing and both
       -- ask for it to be read again: one read serves both.
@@ -858,15 +872,17 @@ spec = around withSandbox $
         let probe = probeBlockingOn 1 gate entered calls (Just ["zzmod.l4"])
         cache <- newListingCache
         (Just seen, _) <- readFolder probe cache sb.rootDir
-        _ <- forkIO (rereadFolder probe cache sb.rootDir seen >>= putMVar resA)
-        takeMVar entered
-        tidB <- forkIO (rereadFolder probe cache sb.rootDir seen >>= putMVar resB)
-        waitUntilBlocked tidB
-        putMVar gate ()
-        Just a <- takeMVar resA
-        Just b <- takeMVar resB
-        (a.readNo, b.readNo) `shouldBe` (1, 1)
-        readIORef calls `shouldReturn` 2
+        tidA <- forkIO (rereadFolder probe cache sb.rootDir seen >>= putMVar resA)
+        flip finally (killThread tidA) do
+          withinLimit "the first read again to begin listing the folder" (takeMVar entered)
+          tidB <- forkIO (rereadFolder probe cache sb.rootDir seen >>= putMVar resB)
+          flip finally (killThread tidB) do
+            waitUntilBlocked tidB
+            putMVar gate ()
+            Just a <- withinLimit "the first resolution's second listing" (takeMVar resA)
+            Just b <- withinLimit "the second resolution, which met the same listing, to be served by the first read" (takeMVar resB)
+            (a.readNo, b.readNo) `shouldBe` (1, 1)
+            readIORef calls `shouldReturn` 2
 
     -- A read that fails is not kept: a probe that throws, or a thread that is
     -- killed while it lists, must not leave a slot that is empty, or `Nothing`,
@@ -887,7 +903,7 @@ spec = around withSandbox $
               }
         cache <- newListingCache
         inPass probe cache sb "zzmod" `shouldThrow` anyErrorCall
-        second <- inPass probe cache sb "zzmod"
+        second <- withinLimit "the resolution after a read that threw, which must read the folder again" (inPass probe cache sb "zzmod")
         second.unlistedFolders `shouldBe` []
         winnerFile second `shouldBe` Just (sb.rootDir </> "zzmod.l4")
         readIORef calls `shouldReturn` 2
@@ -905,9 +921,9 @@ spec = around withSandbox $
                   pure if n == 0 then Nothing else Just (if dir == sb.rootDir then ["zzmod.l4"] else [])
               }
         cache <- newListingCache
-        first <- inPass probe cache sb "zzmod"
+        first <- withinLimit "the resolution that could not list the folder" (inPass probe cache sb "zzmod")
         first.unlistedFolders `shouldBe` [sb.rootDir]
-        second <- inPass probe cache sb "zzmod"
+        second <- withinLimit "the resolution after a read that could not list the folder, which must read it again" (inPass probe cache sb "zzmod")
         second.unlistedFolders `shouldBe` []
         winnerFile second `shouldBe` Just (sb.rootDir </> "zzmod.l4")
         readIORef calls `shouldReturn` 2
@@ -924,9 +940,9 @@ spec = around withSandbox $
               }
         cache <- newListingCache
         tid <- forkIO (void (inPass probe cache sb "zzmod"))
-        takeMVar entered
+        withinLimit "the thread that lists the folder to begin" (takeMVar entered)
         killThread tid
-        again <- inPass probe cache sb "zzmod"
+        again <- withinLimit "the resolution after the killed read, which must read the folder again" (inPass probe cache sb "zzmod")
         variantsByTier again `shouldSatisfy` (("project root", ["Zzmod.l4"]) `elem`)
 
     -- A host that serves uploaded bundles must not let its own files or
