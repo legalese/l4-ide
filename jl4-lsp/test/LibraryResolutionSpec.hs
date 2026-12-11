@@ -664,6 +664,21 @@ spec = around withSandbox $
         next <- inPass probe fresh sb "zzmod"
         variantsByTier next `shouldBe` [("project root", ["Zzmod.l4"])]
 
+      -- The same limit from the other side, on either kind of disk: a variant
+      -- deleted after the folder was listed. The disk says the exact name is
+      -- not there and so does the listing, so nothing prompts a second read,
+      -- and the hint goes on naming a file that is gone.
+      forM_ [("case-insensitive", True), ("case-sensitive", False)] $ \ (kind, insensitive) ->
+        it ("does not see a variant deleted since the folder was listed until the next pass (" <> kind <> ")") $ withDisk insensitive (rootOnly ["Rates.l4"]) $ \ sb ref probe _ cache -> do
+          first <- inPass probe cache sb "rates"
+          variantsByTier first `shouldBe` [("project root", ["Rates.l4"])]
+          setFolder ref sb.rootDir []
+          stale <- inPass probe cache sb "rates"
+          variantsByTier stale `shouldBe` [("project root", ["Rates.l4"])]
+          fresh <- newListingCache
+          next <- inPass probe fresh sb "rates"
+          variantsByTier next `shouldBe` []
+
     -- A read that fails is not kept: a probe that throws, or a thread that is
     -- killed while it lists, must not leave a slot that is empty, or `Nothing`,
     -- for the rest of the pass.
