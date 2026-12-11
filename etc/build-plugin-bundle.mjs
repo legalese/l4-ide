@@ -433,14 +433,24 @@ const mb = (n) => (n / 1024 / 1024).toFixed(2);
 
 // --- manifests --------------------------------------------------------------
 // Carried from the repo rather than written here, so the plugin's identity has
-// exactly one author. Two things are rewritten on the way. The marketplace
-// entry's `source` must name wherever this bundle is published, which is not
-// the repo it was generated from -- that mismatch is the whole point of the
-// split. And the plugin's `version` is dropped, from both plugin manifests and
-// from the marketplace entry.
+// exactly one author. Two things are rewritten on the way: the marketplace
+// entry's `source`, and the plugin's `version`, which is dropped from both
+// plugin manifests and from the marketplace entry.
 //
-// Claude Code detects an update by comparing versions: the manifest's, else
-// the marketplace entry's, else (for a git source) the commit
+// `source`: the bundle is its own marketplace, with the plugin at its root, so
+// .claude-plugin/marketplace.json says "./" and Claude Code installs from the
+// clone it already made to read the marketplace. A `github` source made it
+// clone a second time, over SSH with no HTTPS retry (Claude Code 2.1.345), so
+// by default anyone without a GitHub SSH key could not install.
+// Every entry with a repo is taken to be this plugin; an entry for a plugin
+// hosted elsewhere would have to be excluded.
+// .github/plugin/marketplace.json, which Copilot CLI reads in preference,
+// keeps the `github` source, naming wherever this bundle is published:
+// Copilot's docs show no relative path to a repository root, and nobody has
+// tried one.
+//
+// `version`: Claude Code detects an update by comparing versions: the
+// manifest's, else the marketplace entry's, else the commit
 // (https://code.claude.com/docs/en/plugins/loading.md#versions-and-updates).
 // Publishing the bundle does not bump the field, so while it said "0.2.0",
 // `claude plugin update` answered "already at the latest version" and installs
@@ -489,13 +499,21 @@ for (const entry of mkt.plugins ?? []) {
   delete entry.version;
   if (entry.source && entry.source.repo) entry.source.repo = PUBLISH_REPO;
 }
-const mktText = JSON.stringify(mkt, null, 2) + "\n";
-for (const dest of [
-  ".claude-plugin/marketplace.json",
-  ".github/plugin/marketplace.json",
+const claudeMkt = {
+  ...mkt,
+  plugins: (mkt.plugins ?? []).map((entry) =>
+    entry.source?.repo ? { ...entry, source: "./" } : entry,
+  ),
+};
+for (const [dest, manifest] of [
+  [".claude-plugin/marketplace.json", claudeMkt],
+  [".github/plugin/marketplace.json", mkt],
 ]) {
   fs.mkdirSync(path.join(OUT, path.dirname(dest)), { recursive: true });
-  fs.writeFileSync(path.join(OUT, dest), mktText);
+  fs.writeFileSync(
+    path.join(OUT, dest),
+    JSON.stringify(manifest, null, 2) + "\n",
+  );
 }
 
 let headSha = "unknown";
