@@ -681,8 +681,36 @@ higherOrderScenarios =
   , reads_ <- [["#EVAL f1@ 0", "#EVAL f2@ 0"], []] ] <>
   [ MkScenario "a function made by a rule's own WHERE" [] [] \ op _ -> ["w double 3 " <> op <> " w triple 3", "w triple 3 " <> op <> " w double 3"]
   , MkScenario "a function held by a record" [] [] \ op _ -> ["rb (bx 5) " <> op <> " rb (bx 12)", "rb (bx 12) " <> op <> " rb (bx 5)"]
+  , MkScenario "a constant that two others name, read by the function it leads back to" twoParentsProgram [] \ op warm ->
+      [ "(" <> warm <> " f@ " <> op <> " r " <> a <> ") " <> op <> " r " <> b | (a, b) <- [("h@", "k@"), ("k@", "h@")] ]
+  , MkScenario "a constant read by a function and by one it calls" nestedProgram [] \ op _ ->
+      ["r f@ " <> op <> " r f2@", "r f2@ " <> op <> " r f@"]
   ]
   where
+    -- f comes to 1, h to 6 and k to 16, through the constant c, which f 5
+    -- defines, and the two constants p1 and p2 that name it. The key of p2
+    -- holds a way back to f. It is closed only when it is not: when the
+    -- request for the key of f reads p2 after p1, c has been read already
+    -- and a second read of it must still say that it leads out of p2.
+    twoParentsProgram =
+      [ "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "f@ x MEANS IF x > 0 THEN x ELSE p1@ - p2@"
+      , "GIVETH A NUMBER", "c@ MEANS f@ 5"
+      , "GIVETH A NUMBER", "p1@ MEANS c@ + 2"
+      , "GIVETH A NUMBER", "p2@ MEANS c@ + 1"
+      , "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "h@ x MEANS IF x > 0 THEN x * 3 ELSE p2@"
+      , "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "k@ x MEANS IF x > 0 THEN x * 3 ELSE k@ 5 + 1" ]
+    -- f comes to 2 and f2 to 11. The constant t, which f 5 defines, is read in
+    -- the body of f and again in the body of g, which f calls: it leads back to
+    -- f, which is one function out when g is read and none when f is. Read in
+    -- g as it was read in f, it would say that g calls itself, and f would have
+    -- the key of f2, whose g2 does.
+    nestedProgram =
+      [ "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "f@ x MEANS IF x > 0 THEN x - 4 ELSE t@ + g@ 0"
+      , "GIVETH A NUMBER", "t@ MEANS f@ 5"
+      , "GIVEN y IS A NUMBER", "GIVETH A NUMBER", "g@ y MEANS IF y > 0 THEN y * 2 ELSE t@"
+      , "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "f2@ x MEANS IF x > 0 THEN x - 4 ELSE t2@ + g2@ 0"
+      , "GIVETH A NUMBER", "t2@ MEANS f2@ 5"
+      , "GIVEN y IS A NUMBER", "GIVETH A NUMBER", "g2@ y MEANS IF y > 0 THEN y * 2 ELSE g2@ 5" ]
     -- f and g come to 5 and k to 10, through the constant c, which f 5 defines
     constantProgram =
       [ "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "f@ x MEANS IF x > 0 THEN x ELSE c@"
