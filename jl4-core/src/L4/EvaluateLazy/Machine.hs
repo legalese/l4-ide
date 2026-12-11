@@ -621,9 +621,11 @@ hashEventsKey = \ case
 -- evaluator reads of it: how many inputs it takes, the shape of its body with
 -- the inputs numbered by their places, and, for each name the body uses that
 -- the environment it closes over binds, what that name denotes. Two
--- applications of one declaration have one key when they capture the same
--- values, and two with different captures (@scale j MEANS j * k@, where @k@ is
--- 3 in one and 2 in the other) have two.
+-- applications of one declaration have one key when what they capture has the
+-- same key, so two with different captures (@scale j MEANS j * k@, where @k@
+-- is 3 in one and 2 in the other) have two, and so do two that capture a
+-- value (a date, a number a function returns, a decoded value) that one has
+-- read and the other has not: those have two keys, as 'referenceKey' says.
 --
 -- A function met again while its own body is being read, which is one that
 -- calls itself or is called by one that it calls, is keyed by how many
