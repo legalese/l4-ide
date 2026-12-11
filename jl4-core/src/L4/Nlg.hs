@@ -457,13 +457,18 @@ promoteHeadInputNlg = promoteHeadInputNlgWith []
 -- The dependencies themselves are not rewritten here: 'nlgFnInfo' reads each
 -- one through its own 'promoteHeadInputNlg'.
 promoteHeadInputNlgWith :: [Module Resolved] -> Module Resolved -> Module Resolved
-promoteHeadInputNlgWith deps m
-  | Map.null promote = m
-  | otherwise        = over (gplate @Resolved) fixup m
- where
-  (promote, suppress) = foldMap (foldTopLevelDecides collect) (m : deps)
+promoteHeadInputNlgWith deps m = applyHeadInputHeralds (headInputHeralds (m : deps)) m
 
-  collect :: Decide Resolved -> (Map Unique (Nlg, [Nlg]), Set Unique)
+-- | What the rules of some modules say is to be moved: the sentence each rule
+-- is to carry, by the rule, and the inputs that are to stop carrying one.
+type HeadInputHeralds = (Map Unique (Nlg, [Nlg]), Set Unique)
+
+-- | Read the rules of these modules. This walks the whole of each, so a caller
+-- with several modules to rewrite reads them once ('prepareModules').
+headInputHeralds :: [Module Resolved] -> HeadInputHeralds
+headInputHeralds = foldMap (foldTopLevelDecides collect)
+ where
+  collect :: Decide Resolved -> HeadInputHeralds
   collect d@(MkDecide _ _ (MkAppForm _ headName _ _) _) =
     case decideNlgSite Nothing d of
       Just (NlgOnHeadInput input, nlg) ->
@@ -473,6 +478,12 @@ promoteHeadInputNlgWith deps m
         )
       _ -> mempty
 
+-- | Rewrite one module's tree by what 'headInputHeralds' found.
+applyHeadInputHeralds :: HeadInputHeralds -> Module Resolved -> Module Resolved
+applyHeadInputHeralds (promote, suppress) m
+  | Map.null promote = m
+  | otherwise        = over (gplate @Resolved) fixup m
+ where
   fixup :: Resolved -> Resolved
   fixup r
     | Just (nlg, alts) <- Map.lookup (getUnique r) promote =
@@ -564,9 +575,21 @@ linearizeDirectivesIn mlang mod'' deps'' =
 -- of the last input at a @WITH@ call.
 prepareModules :: Maybe LangTag -> Module Resolved -> [Module Resolved] -> (Module Resolved, [Module Resolved])
 prepareModules mlang m deps =
-  ( selectLanguage mlang (promoteHeadInputNlgWith deps m)
-  , map (selectLanguage mlang . promoteHeadInputNlgWith deps) deps
+  ( prepare (headInputHeralds [m] <> imported) m
+  , map (prepare imported) deps
   )
+ where
+  -- Read once for all of them. Each module used to read every other for itself,
+  -- so the cost was the number of modules times the size of them all: 4,000
+  -- assertions spread over 40 imports made @l4 render@ take four times as long
+  -- as @l4 check@.
+  --
+  -- A dependency's rules are among the dependencies, so it needs nothing of its
+  -- own added, and the module at the top has no rule a dependency can name.
+  -- That holds because each rule's key, a 'Unique', carries the URI of its
+  -- module, so no other module can carry the same key.
+  imported = headInputHeralds deps
+  prepare heralds = selectLanguage mlang . applyHeadInputHeralds heralds
 
 -- | Does any rendering in this module name this language?
 --
