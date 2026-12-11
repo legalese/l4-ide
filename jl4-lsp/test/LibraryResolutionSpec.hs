@@ -1,3 +1,5 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 -- | Table-driven unit tests for 'LSP.L4.Rules.resolveLibrary' — the ordered
 -- candidate walk behind bare-module-name @IMPORT@ resolution.
 --
@@ -18,9 +20,10 @@ import Control.Exception (IOException, bracket, finally, throwIO, try)
 import Control.Monad (forM_)
 import Data.Char (toLower)
 import Data.IORef (modifyIORef', newIORef, readIORef)
-import Data.List (sort)
+import Data.List (nub, sort)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
+import qualified Data.Text as T
 import Data.Time.Clock.POSIX (getPOSIXTime)
 import System.Directory
   ( canonicalizePath
@@ -41,19 +44,27 @@ import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath ((</>), (<.>), takeDirectory, takeFileName)
 import System.IO.Error (isPermissionError)
 
-import Language.LSP.Protocol.Types (toNormalizedFilePath)
+import Language.LSP.Protocol.Types (Diagnostic (..), normalizedFilePathToUri, toNormalizedFilePath)
+import L4.EvaluateLazy (resolveEvalConfig)
+import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
+import L4.TracePolicy (lspDefaultPolicy)
+import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
+import qualified LSP.Core.Shake as Shake
 import LSP.L4.FolderListing (cachedListingWith, newListingCache, readFolder)
+import LSP.L4.Oneshot (oneshotL4ActionAndDiagnosticsOn)
 import LSP.L4.Rules
   ( LibraryCandidate (..)
   , LibraryProbe (..)
   , LibraryResolution (..)
   , LibraryScope (..)
   , distinctCopies
+  , pattern TypeCheck
   , realLibraryProbe
   , resolveLibrary
   , resolveLibraryWith
   )
 
+import ImportOnceSpec (withTree)
 import Test.Hspec
 
 -- | An embedded stdlib module ('L4.API.EmbeddedLibraries' always carries the
@@ -456,6 +467,28 @@ spec = around withSandbox $
           winnerIsEmbedded res `shouldBe` True
           res.caseVariantsFound `shouldBe` []
         sort <$> listed `shouldReturn` sort [sb.rootDir, sb.siblingDir]
+
+      -- The same through the rules that `l4 check` runs (the oneshot path):
+      -- three rules resolve every IMPORT of the file, and they share the one
+      -- cache of the session. A cache made afresh for each resolution, which the
+      -- examples above cannot tell from this one, reads the folder of the file
+      -- once for each of them. The folder must have been still for two seconds
+      -- by the real clock before its listing is kept, so the example waits.
+      it "reads each folder once for a whole check of a file with six standard-library imports" $ \ _ -> do
+        let stdlibImports = ["prelude", "daydate", "math", "time", "currency", "jurisdiction"]
+        withTree "listing" [("main", T.unlines (["IMPORT " <> T.pack m | m <- stdlibImports] <> ["", "x MEANS 1", ""]))] \ dir -> do
+          threadDelay 2200000
+          seen <- newIORef []
+          let probe = realLibraryProbe { probeListing = \ d -> modifyIORef' seen (d :) >> readFolder d }
+          evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
+          (_, diags, _) <- oneshotL4ActionAndDiagnosticsOn probe AmbientLibraries evalConfig (dir </> "main.l4") \ nfp -> do
+            _ <- Shake.addVirtualFileFromFS nfp
+            Shake.use TypeCheck (normalizedFilePathToUri nfp)
+          -- every import resolved, so the listings are those of the resolutions
+          [ d.fdLspDiagnostic._message | d <- diags, "not found" `T.isInfixOf` T.toLower d.fdLspDiagnostic._message ] `shouldBe` []
+          listed <- reverse <$> readIORef seen
+          dir `shouldSatisfy` (`elem` listed)
+          listed `shouldBe` nub listed
 
       -- The skipped variant is told from the listing whatever the disk said, so
       -- it is told from the kept listing too, on a disk that says no.

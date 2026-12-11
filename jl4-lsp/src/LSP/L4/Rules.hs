@@ -57,7 +57,8 @@ import UnliftIO
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as TextEncoding
 import System.Directory
-import LSP.L4.FolderListing (cachedListing, newListingCache, readFolder)
+import LSP.L4.FolderListing (cachedListingWith, newListingCache, readFolder)
+import Data.Time.Clock.POSIX (getPOSIXTime)
 import System.Environment (getExecutablePath, lookupEnv)
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import qualified L4.Import.ModuleNameCase as ModuleNameCase
@@ -1576,7 +1577,13 @@ jl4Rules :: EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -
 jl4Rules = jl4RulesIn AmbientLibraries
 
 jl4RulesIn :: LibraryScope -> EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -> Rules ()
-jl4RulesIn scope evalConfig rootDirectory recorder = do
+jl4RulesIn = jl4RulesWith realLibraryProbe
+
+-- | 'jl4RulesIn' resolving imports through the given probe, whose listings the
+-- session keeps ('cachedListingWith'): a test that counts the folders the rules
+-- read gives it a probe that counts.
+jl4RulesWith :: LibraryProbe -> LibraryScope -> EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -> Rules ()
+jl4RulesWith probe scope evalConfig rootDirectory recorder = do
   -- The files a host has made stand in for another importer (jl4-repl's).
   addIdeGlobal . ImporterStandIns =<< UnliftIO.newIORef Map.empty
   -- Session-scoped memory for 'resolveImportShared''s shadow warning, so a
@@ -1586,12 +1593,12 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
   caseSkipWarnedRef <- UnliftIO.newIORef Set.empty
   -- ...and for its not-found warning, which two rules would otherwise each print.
   notFoundWarnedRef <- UnliftIO.newIORef Set.empty
-  -- Folder listings, shared by every import the session resolves
-  -- ('cachedListing').
+  -- Folder listings, shared by every import the session resolves and kept
+  -- while their folder is unchanged ('cachedListingWith').
   listings <- newListingCache
   let resolveImport :: NormalizedUri -> String -> Action ImportOutcome
       resolveImport = resolveImportShared
-        realLibraryProbe { probeListing = cachedListing listings }
+        probe { probeListing = cachedListingWith getPOSIXTime probe.probeListing listings }
         recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory
 
   define shakeRecorder $ \GetLexTokens uri -> do
