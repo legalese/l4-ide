@@ -17,7 +17,7 @@
         "path": "plugins/l4-computational-law",
         "ref": "main"
       },
-      "description": "L4 programming language for computational law - encode contracts, regulations, and policies as executable, testable, verifiable programs",
+      "description": "L4 is a programming language and neuro-symbolic tool set for law. Write contracts, legislation and regulations as rules that a computer can check, run, solve and explain.",
       "version": "0.2.0",
       "author": {
         "name": "Legalese",

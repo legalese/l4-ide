@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "l4-computational-law",
   "version": "0.2.0",
-  "description": "L4 programming language for computational law - encode contracts, regulations, and policies as executable, testable, verifiable programs",
+  "description": "L4 is a programming language and neuro-symbolic tool set for law. Write contracts, legislation and regulations as rules that a computer can check, run, solve and explain.",
   "author": {
     "name": "Legalese",
     "email": "hello@legalese.com",

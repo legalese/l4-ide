@@ -1,6 +1,8 @@
 # L4 Computational Law Plugin for Claude Code
 
-A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pure-functional programming language for computational law. Encode legislation, contracts, policies, and regulations as executable, type-checked rules, then deploy them as live REST APIs, MCP tools, and WebMCP agents via [Legalese Cloud](https://legalese.cloud).
+L4 is a programming language and neuro-symbolic tool set for law. Write contracts, legislation and regulations as rules that a computer can check, run, solve and explain.
+
+This Claude Code plugin teaches Claude to write L4 rules and deploy them as live REST APIs, MCP tools, and WebMCP agents via [Legalese Cloud](https://legalese.cloud).
 
 ## Features
 
