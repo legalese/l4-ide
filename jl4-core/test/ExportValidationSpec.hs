@@ -1230,6 +1230,88 @@ spec = do
           let src = Text.unlines (tbd1 ++ [""] ++ tbd2)
           fmap (assumeNames . (.tcdModule)) (checkWithImports emptyVFS src) `shouldBe` Right ["TBD1", "TBD2"]
 
+      -- No value can be written of a type that is itself assumed
+      -- (@ASSUME Colour IS A TYPE@, @ASSUME T x IS A TYPE@), so an ASSUME of
+      -- one cannot be defined either, and defining the next ASSUME that an
+      -- attempt needs only moves the refusal on. It is advised as an ASSUME
+      -- that stands for any type is: read directly, the hint of its type;
+      -- through another rule, to give it a type that can be sent.
+      describe "an ASSUME of an assumed type" $ do
+        let readsAssumed declares assumed call =
+              Text.unlines $
+                declares ++
+                [ ""
+                , "ASSUME " <> assumed
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "direct n MEANS " <> call
+                ]
+            viaHelper declares assumed call =
+              Text.unlines $
+                declares ++
+                [ ""
+                , "ASSUME " <> assumed
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helper n MEANS " <> call
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "via n MEANS helper n"
+                ]
+            colour =
+              [ "ASSUME Colour IS A TYPE"
+              , ""
+              , "GIVEN x IS A Colour"
+              , "GIVETH A NUMBER"
+              , "score x MEANS 1"
+              ]
+            constructor =
+              [ "GIVEN x IS A TYPE"
+              , "ASSUME T x IS A TYPE"
+              , ""
+              , "GIVEN y IS A T OF NUMBER"
+              , "GIVETH A NUMBER"
+              , "use y MEANS 1"
+              ]
+            unknownTypeHint = "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
+            wordsOf src = fmap (map prettyExportError) (exportProblems src)
+            giveIt name what = "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `" <> name <> "` as an input, because it is of the type `" <> what <> "`. Give `" <> name <> "` a type that can be sent, and pass it in as a GIVEN."
+
+        it "gets the hint of its type when the body reads it, for an assumed type" $ do
+          let src = readsAssumed colour "c IS A Colour" "n + score c"
+          wordsOf src `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `c` is of the type `Colour`."
+              , unknownTypeHint
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-unsupported-type"]
+
+        it "is told to give it a type that can be sent when a helper reads it, for an assumed type" $ do
+          wordsOf (viaHelper colour "c IS A Colour" "n + score c") `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `c` through `helper`."
+              , giveIt "c" "Colour"
+              ]
+            ]
+
+        it "gets the hint of its type when the body reads it, for an assumed type constructor" $ do
+          wordsOf (readsAssumed constructor "g IS A T OF NUMBER" "n + use g") `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `g` is of the type `T`."
+              , unknownTypeHint
+              ]
+            ]
+
+        it "is told to give it a type that can be sent when a helper reads it, for an assumed type constructor" $ do
+          wordsOf (viaHelper constructor "g IS A T OF NUMBER" "n + use g") `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `g` through `helper`."
+              , giveIt "g" "T"
+              ]
+            ]
+
       -- An ASSUME written with neither IS A nor a GIVETH has no type to read.
       -- The type checker infers one from how the file uses it, and the advice
       -- for an ASSUME that an export reaches goes by that type. What is
