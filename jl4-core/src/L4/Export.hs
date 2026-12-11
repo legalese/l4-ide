@@ -523,12 +523,15 @@ extractImplicitAssumeParams errors =
 
 -- | Where in an exported rule a type that cannot cross the boundary was found.
 data ExportSite
-  = -- | An input whose hint is the hint of its type: a GIVEN, or an ASSUME of an
-    -- abstract type ('hasAbstractType'), which no definition is the remedy for.
+  = -- | An input: a GIVEN.
     ExportInput Resolved
   | -- | An ASSUME that the body reads, which would be an input, and which is to
     -- be defined instead of assumed.
     ExportAssumedInput Resolved
+  | -- | An ASSUME that the body reads, which would be an input, whose type is
+    -- abstract ('hasAbstractType'): defining it needs another ASSUME, so it is not
+    -- told to be defined.
+    ExportAssumedAbstract Resolved
   | ExportResult
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -556,29 +559,29 @@ data ExportError
 -- DECIDE or MEANS, when one would be refused and a value of its type can be
 -- written:
 --
+-- * 'AssumedAbstract': its type is abstract ('hasAbstractType'): it mentions,
+--   anywhere, a type variable that its own signature quantifies
+--   (@GIVEN a IS A TYPE@ above @ASSUME TBD1@) or a type that is itself assumed
+--   (@ASSUME Colour IS A TYPE@ above @ASSUME c IS A Colour@), whichever reason
+--   the type has first. No value of such a type can be written, so defining the
+--   ASSUME needs another ASSUME: the advice is to give it a type that can be
+--   sent, and then to pass it in. This is looked at first.
 -- * 'AssumedFunction': the ASSUME is a function. It takes inputs of its own
 --   ('assumeTakesInputs'), or its type has a function in it, behind a synonym or
 --   inside a @MAYBE OF@ too: the written type ('assumeType'), or for an ASSUME
 --   written with none the one that the checker inferred ('inferredAssumeType').
 --   An input of function type is refused ('UFunction'), and 'assumesFromModule'
 --   leaves out an ASSUME that 'isFunctionAssume' says is one, by what is written.
--- * 'AssumedUnsendable': it is not a function, and 'jsonShape' refuses its type
---   for a reason that is not an unresolved type and not an abstract type: a
---   record with a function in a field (also an inferred one), an EVENT, a
---   DEONTIC, a built-in type that has no shape yet. The advice gives the reason
---   in the words of the refusal of an input ('unsendableWhat').
--- * 'AssumedAbstract': it is not a function, and its type is abstract
---   ('hasAbstractType'): a type variable, @GIVEN a IS A TYPE@ above
---   @ASSUME TBD1@, or a type that is itself assumed, @ASSUME Colour IS A TYPE@
---   above @ASSUME c IS A Colour@. No value of such a type can be written, so
---   defining the ASSUME needs another ASSUME: the advice is to give it a type
---   that can be sent, and then to pass it in.
+-- * 'AssumedUnsendable': it is neither, and 'jsonShape' refuses its type for a
+--   reason that is not an unresolved type and, for an inferred type, not that
+--   the checker could not work it out: a record with a function in a field, an
+--   EVENT, a DEONTIC, a built-in type that has no shape yet. The advice gives
+--   the reason in the words of the refusal of an input ('unsendableWhat').
 --
--- An ASSUME written with neither a type after @IS A@ nor a @GIVETH@ is advised
--- by the type that the checker inferred for it when that is or holds a function
--- ('AssumedFunction', or 'AssumedUnsendable' for a record with a function in a
--- field). Otherwise, a value, or a type that the checker could not work out, it
--- is 'AssumedValue', unless it takes inputs.
+-- An ASSUME written with neither a type after @IS A@ nor a @GIVETH@ is advised by
+-- the type that the checker inferred for it, when that is worked out, in the same
+-- order. When it is not (a name that is only compared with itself), or when it is
+-- a type that a GIVEN would accept, it is 'AssumedValue', unless it takes inputs.
 data AssumeKind
   = AssumedValue
   | AssumedFunction
@@ -636,52 +639,57 @@ exportErrorCode = \case
     UFunction -> case site of
       ExportInput _ -> "check/export-function-input"
       ExportAssumedInput _ -> "check/export-function-input"
+      ExportAssumedAbstract _ -> "check/export-function-input"
       ExportResult -> "check/export-function-result"
     UDeontic -> "check/export-deontic-type"
     UPolymorphic _ -> "check/export-unsupported-type"
     UTypeAsInput -> "check/export-unsupported-type"
     UUnknownType _ -> "check/export-unsupported-type"
 
--- | Is a function the reason, whatever the path to it: a function type, or a
--- record or a type with a function in a field or an argument?
-isFunctionReason :: Unsendable -> Bool
-isFunctionReason = \case
-  UFunction -> True
-  UInField _ _ why -> isFunctionReason why
-  UInConstructor _ _ _ why -> isFunctionReason why
-  UInArgument _ why -> isFunctionReason why
-  UInBuiltin _ why -> isFunctionReason why
+-- | Is it that the checker could not work the type out, whatever the path to it?
+isNotWorkedOut :: Unsendable -> Bool
+isNotWorkedOut = \case
+  UNotWorkedOut -> True
+  UInField _ _ why -> isNotWorkedOut why
+  UInConstructor _ _ _ why -> isNotWorkedOut why
+  UInArgument _ why -> isNotWorkedOut why
+  UInBuiltin _ why -> isNotWorkedOut why
   _ -> False
 
--- | Is the type of an ASSUME abstract: is it, or is it built from, a type
--- variable that the ASSUME's own signature quantifies (@GIVEN a IS A TYPE@ above
+-- | Is the type of an ASSUME abstract: does it mention, anywhere, a type variable
+-- that the ASSUME's own signature quantifies (@GIVEN a IS A TYPE@ above
 -- @ASSUME TBD1@, @ASSUME TBD2 IS AN a@), or a type that the module or an import
 -- assumes (@ASSUME Colour IS A TYPE@, @ASSUME T x IS A TYPE@)? No value of such a
--- type can be written, so an ASSUME of it is not told to be defined, which only
--- moves the refusal on to the ASSUME that the definition needs. (A value of a type
--- built from it, @EMPTY@ for a @LIST OF a@, can be written; the advice to give the
--- ASSUME a type that can be sent still holds.)
+-- type can be written, so an ASSUME that mentions one is not told to be defined,
+-- which only moves the refusal on to the ASSUME that the definition needs,
+-- whichever reason the type has first: a record with a function in one field and
+-- a @Colour@ in another is abstract in either order. (A value of a type built
+-- from an abstract one, @EMPTY@ for a @LIST OF a@, can be written; the advice to
+-- give the ASSUME a type that can be sent still holds.)
 --
--- It is worked out by unique and not by name: 'jsonShape' is run again for the
--- type with those type variables and assumed types added to the type variables
--- of the rule, and the reason is abstract when what it finds is a type variable.
--- A declared type's own parameter that has the name of one of them is not taken
--- for it.
+-- The type is walked, by unique, through the arguments of each type, the
+-- functions, and the declarations that it names (each read once, as
+-- 'L4.Export.Shape.firstUnsendable' reads them). A declared type's own parameter
+-- is a type variable of that declaration and is not one of those uniques.
 hasAbstractType :: ShapeEnv -> Set.Set Unique -> Assume Resolved -> Type' Resolved -> Bool
-hasAbstractType env assumedTypes (MkAssume _ (MkTypeSig _ (MkGivenSig _ given) _) _ _) ty =
-  case jsonShape env{typeVariables = env.typeVariables <> quantified <> assumedTypes} ty of
-    Left why -> isAbstractReason why
-    Right _ -> False
+hasAbstractType env assumedTypes (MkAssume _ (MkTypeSig _ (MkGivenSig _ given) _) _ _) = go Set.empty
  where
-  quantified = Set.fromList [getUnique n | MkOptionallyTypedName _ n (Just Type{}) <- given]
-  isAbstractReason = \case
-    UPolymorphic _ -> True
-    UTypeAsInput -> True
-    UInField _ _ why -> isAbstractReason why
-    UInConstructor _ _ _ why -> isAbstractReason why
-    UInArgument _ why -> isAbstractReason why
-    UInBuiltin _ why -> isAbstractReason why
+  abstract = assumedTypes <> Set.fromList [getUnique n | MkOptionallyTypedName _ n (Just Type{}) <- given]
+  go seen = \case
+    TyApp _ name args
+      | u `Set.member` abstract -> True
+      | any (go seen) args -> True
+      | u `Set.member` seen -> False
+      | Just (MkDeclare _ _ _ body) <- Map.lookup u env.declared -> inBody (Set.insert u seen) body
+      | otherwise -> False
+      where u = getUnique name
+    Fun _ args res -> any (\(MkOptionallyNamedType _ _ t) -> go seen t) args || go seen res
+    Forall _ _ t -> go seen t
     _ -> False
+  inBody seen = \case
+    SynonymDecl _ t -> go seen t
+    EnumDecl _ constructors -> or [go seen t | MkConDecl _ _ fields <- constructors, MkTypedName _ _ t _ <- fields]
+    RecordDecl _ _ fields -> or [go seen t | MkTypedName _ _ t _ <- fields]
 
 prettyExportError :: ExportError -> [Text]
 prettyExportError = \case
@@ -691,9 +699,11 @@ prettyExportError = \case
         -- The hint for a GIVEN says what to pass in. An ASSUME is not passed
         -- in, and what is wrong with it is what it is: it is to be defined,
         -- and the rule deploys whenever its result is not refused itself. An
-        -- abstract type ('hasAbstractType') has no value to write, and keeps
-        -- the hint of its type: its site is 'ExportInput'.
+        -- abstract type ('hasAbstractType') has no value to write: what is to
+        -- be done is to use a type that can be sent, whichever reason came
+        -- first, which is the hint for a type that is not known.
         ExportAssumedInput n -> "Define " <> quoted n <> " with a DECIDE or MEANS instead of assuming it."
+        ExportAssumedAbstract _ -> unsendableHint (UUnknownType "")
         _ -> unsendableHint why
     ]
   ExportUntypedGiven _ fn input ->
@@ -731,6 +741,7 @@ prettyExportError = \case
   siteText = \case
     ExportInput n -> "input " <> quoted n
     ExportAssumedInput n -> "input " <> quoted n
+    ExportAssumedAbstract n -> "input " <> quoted n
     ExportResult -> "result"
 
 -- | Is this the type of a contract rule's result: a DEONTIC itself (or
@@ -922,7 +933,7 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
     ]
   ++ concat
     [ if assumeTakesInputs assume
-        then [ExportUnsendable exportAt fnName (ExportAssumedInput paramName) UFunction]
+        then [ExportUnsendable exportAt fnName (maybe (ExportAssumedInput paramName) (assumedSite assume paramName) (assumeType assume)) UFunction]
         else maybe [] (unsendableAssumed assume paramName) (assumeType assume)
     | (uniq, assume@(MkAssume _ _ (MkAppForm _ paramName _ _) _)) <- Map.toList assumes
     , Set.member uniq bodyReads
@@ -944,16 +955,16 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
   -- GIVEN" only when a GIVEN of its type would be accepted, as 'unsendable'
   -- asks it of one.
   assumeKind assume
-    | assumeTakesInputs assume || maybe False (isFunctionTypeExpanded synonyms) adviceType = AssumedFunction
     | Just ty <- adviceType, Left why <- jsonShape envOfRule ty, not (isUnresolved why)
-    , isJust (assumeType assume) || isFunctionReason why =
-        if hasAbstractType envOfRule assumedTypes assume ty then AssumedAbstract why else AssumedUnsendable why
+    , hasAbstractType envOfRule assumedTypes assume ty = AssumedAbstract why
+    | assumeTakesInputs assume || maybe False (isFunctionTypeExpanded synonyms) adviceType = AssumedFunction
+    | Just ty <- adviceType, Left why <- jsonShape envOfRule ty, not (isUnresolved why), not (isNotWorkedOut why) =
+        AssumedUnsendable why
     | otherwise = AssumedValue
    where
     -- The written type, and for an ASSUME with none the one the checker inferred.
-    -- The inferred one is read for the advice only where it is or holds a
-    -- function: it says nothing when the checker could not work it out, and a
-    -- value that it infers is advised as a value is.
+    -- The inferred one says nothing when the checker could not work it out, and
+    -- a value that it infers is advised as a value is.
     adviceType = assumeType assume <|> inferredAssumeType env.entities assume
   unsendable site ty = case jsonShape envOfRule ty of
     Left why | not (isUnresolved why) -> [ExportUnsendable exportAt fnName site why]
@@ -961,11 +972,12 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
   -- The types that the module and its imports assume.
   assumedTypes = Set.fromList [getUnique n | MkAssume _ _ (MkAppForm _ n _ _) (Just Type{}) <- Map.elems allAssumes]
   -- An ASSUME that the body reads is to be defined, unless its type is abstract
-  -- ('hasAbstractType'), and then the hint of the type is what is given.
+  -- ('hasAbstractType'), and then it is to be given a type that can be sent.
   unsendableAssumed assume paramName ty = case jsonShape envOfRule ty of
     Left why | not (isUnresolved why) ->
-      [ ExportUnsendable exportAt fnName
-          (if hasAbstractType envOfRule assumedTypes assume ty then ExportInput paramName else ExportAssumedInput paramName) why
-      ]
+      [ExportUnsendable exportAt fnName (assumedSite assume paramName ty) why]
     _ -> []
+  assumedSite assume paramName ty
+    | hasAbstractType envOfRule assumedTypes assume ty = ExportAssumedAbstract paramName
+    | otherwise = ExportAssumedInput paramName
   envOfRule = env{typeVariables = Set.fromList [getUnique n | MkOptionallyTypedName _ n (Just Type{}) <- names]}

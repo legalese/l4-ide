@@ -70,6 +70,7 @@ problemsIn vfs = fmap (map summarise) . exportProblemsIn vfs
   siteName = \case
     ExportInput n -> Just (nameToText (getActual n))
     ExportAssumedInput n -> Just (nameToText (getActual n))
+    ExportAssumedAbstract n -> Just (nameToText (getActual n))
     ExportResult -> Nothing
 
 -- | The messages of every error (not warning) the type check gives a snippet.
@@ -1282,6 +1283,25 @@ spec = do
               , "use y MEANS 1"
               ]
             unknownTypeHint = "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
+            -- A record with a field of an assumed type and a field of function
+            -- type, in either order: the first reason is a different one in
+            -- each, and the ASSUME is abstract in both.
+            records =
+              [ "ASSUME Colour IS A TYPE"
+              , ""
+              , "DECLARE FC HAS f IS A FUNCTION FROM NUMBER TO NUMBER"
+              , "               col IS A Colour"
+              , "DECLARE CF HAS col IS A Colour"
+              , "               f IS A FUNCTION FROM NUMBER TO NUMBER"
+              , ""
+              , "GIVEN x IS AN FC"
+              , "GIVETH A NUMBER"
+              , "useFC x MEANS 1"
+              , "GIVEN x IS A CF"
+              , "GIVETH A NUMBER"
+              , "useCF x MEANS 1"
+              ]
+            giveItBecause name why = "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `" <> name <> "` as an input, because it is " <> why <> ". Give `" <> name <> "` a type that can be sent, and pass it in as a GIVEN."
             wordsOf src = fmap (map prettyExportError) (exportProblems src)
             giveIt name what = "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `" <> name <> "` as an input, because it is of the type `" <> what <> "`. Give `" <> name <> "` a type that can be sent, and pass it in as a GIVEN."
 
@@ -1298,6 +1318,50 @@ spec = do
           wordsOf (viaHelper colour "c IS A Colour" "n + score c") `shouldBe` Right
             [ [ "`via` cannot be deployed, because it reaches the ASSUME `c` through `helper`."
               , giveIt "c" "Colour"
+              ]
+            ]
+
+        it "is abstract when a field of its record has an assumed type, whichever field has no shape first (the body reads it)" $ do
+          wordsOf (readsAssumed records "fc IS AN FC" "n + useFC fc") `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `fc` is of a record type `FC` whose field `f` is a function."
+              , unknownTypeHint
+              ]
+            ]
+          wordsOf (readsAssumed records "cf IS A CF" "n + useCF cf") `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `cf` is of a record type `CF` whose field `col` is of the type `Colour`."
+              , unknownTypeHint
+              ]
+            ]
+
+        it "is abstract when a field of its record has an assumed type, whichever field has no shape first (a helper reads it)" $ do
+          wordsOf (viaHelper records "fc IS AN FC" "n + useFC fc") `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `fc` through `helper`."
+              , giveItBecause "fc" "of a record type `FC` whose field `f` is a function"
+              ]
+            ]
+          wordsOf (viaHelper records "cf IS A CF" "n + useCF cf") `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `cf` through `helper`."
+              , giveItBecause "cf" "of a record type `CF` whose field `col` is of the type `Colour`"
+              ]
+            ]
+
+        it "is abstract when an assumed type constructor is given a function type, read by the body or a helper" $ do
+          let decls =
+                [ "GIVEN x IS A TYPE"
+                , "ASSUME T x IS A TYPE"
+                , ""
+                , "GIVEN y IS A T OF (FUNCTION FROM NUMBER TO NUMBER)"
+                , "GIVETH A NUMBER"
+                , "use y MEANS 1"
+                ]
+          wordsOf (readsAssumed decls "g IS A T OF (FUNCTION FROM NUMBER TO NUMBER)" "n + use g") `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `g` is of the type `T`."
+              , unknownTypeHint
+              ]
+            ]
+          wordsOf (viaHelper decls "g IS A T OF (FUNCTION FROM NUMBER TO NUMBER)" "n + use g") `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `g` through `helper`."
+              , giveIt "g" "T"
               ]
             ]
 
@@ -1347,15 +1411,54 @@ spec = do
               ]
             ]
 
-        -- The type that the checker infers is used for the advice only when it
-        -- is or holds a function. When it is not worked out, as for a name that
-        -- is only compared with itself, the advice is that of a value.
+        -- The type that the checker infers is used for the advice when it is
+        -- worked out. When it is not, as for a name that is only compared with
+        -- itself, the advice is that of a value.
         it "is told to pass it in, when the checker cannot work out its type" $ do
           let src = reachedThrough "IF f EQUALS f THEN 1 ELSE 0"
           kindsOf (exportProblems src) `shouldBe` Right [Just AssumedValue]
           wordsOf src `shouldBe` Right
             [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
               , "An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `f` in as a GIVEN."
+              ]
+            ]
+
+        -- A type that is worked out is read for the advice, whatever it is: a
+        -- GIVEN of it is refused for an EVENT or a DEONTIC too, so "pass it in"
+        -- would be refused, and defining the ASSUME is what works.
+        it "is told to define it, when the checker infers a DEONTIC" $ do
+          let src = reachedThroughWith
+                [ "DECLARE Party IS ONE OF alice, bob"
+                , "DECLARE Act IS ONE OF ping, pong"
+                , ""
+                , "GIVEN x IS A DEONTIC Party Act"
+                , "GIVETH A NUMBER"
+                , "takesD x MEANS 1"
+                , ""
+                ]
+                "takesD f"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `f` as an input, because it is a DEONTIC, a contract rule. Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        it "is told to define it, when the checker infers a record whose first field with no shape is an EVENT" $ do
+          let src = reachedThroughWith
+                [ "DECLARE Party IS ONE OF alice, bob"
+                , "DECLARE Act IS ONE OF ping, pong"
+                , "DECLARE R HAS e IS AN EVENT Party Act"
+                , "              g IS A FUNCTION FROM NUMBER TO NUMBER"
+                , ""
+                , "GIVEN x IS AN R"
+                , "GIVETH A NUMBER"
+                , "takesR x MEANS 1"
+                , ""
+                ]
+                "takesR f"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `f` as an input, because it is of a record type `R` whose field `e` is an EVENT. Define `f` with a DECIDE or MEANS instead of assuming it."
               ]
             ]
 
