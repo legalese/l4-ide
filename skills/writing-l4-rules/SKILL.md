@@ -340,15 +340,21 @@ The description is the single highest-value sentence in the whole file: it is wh
 Module-level `ASSUME`s that an `@export` function's own body reads, and that
 its own file declares, are promoted to parameters of that function and must be
 supplied by the caller — they behave just like `GIVEN` parameters at the API
-boundary. ASSUMEs that no exported function reads remain internal assumptions.
+boundary. That holds for an `ASSUME` with a written type, when a `GIVEN` of that
+type would be accepted: one that is a function, or takes inputs of its own
+(`GIVEN x IS A NUMBER` above `ASSUME f x IS A NUMBER`), gets the `@export`
+refused, as a `GIVEN` of function type does. ASSUMEs that no exported function
+reads remain internal assumptions.
 The caller's values reach the exported function and not the functions it calls,
 so an `ASSUME` that the exported function reaches only through a helper (or
 reads from an imported file) fails with a stuck "assumed term" error whenever
 that read is evaluated. The `@export` gets a warning ("cannot be deployed,
 because it reaches the ASSUME `x` through `helper`") and the rule is not
 deployed: pass the value in as a `GIVEN` to the helper and the exported
-function. An `ASSUME` of function type cannot be a `GIVEN` of an `@export`
-either: define the function with a `DECIDE` or `MEANS` instead of assuming it.
+function. For an `ASSUME` of a type that a `GIVEN` is refused for too (a
+function, one that takes inputs of its own, a record with a function in a field,
+an `EVENT`, a `DEONTIC`) define it with a `DECIDE` or `MEANS` instead of
+assuming it.
 
 **Only a type with a JSON form can cross the `@export` boundary.** Every
 input (a `GIVEN`, or a referenced `ASSUME`) and the result must be a `NUMBER`,

@@ -1267,11 +1267,19 @@ GIVETH A NUMBER
 `scaled again` n rate MEANS `scaled` n rate
 ```
 
-If the `ASSUME` is a function, the second line of the warning says what to do instead:
+If a `GIVEN` of the type of the `ASSUME` would be refused too, the second line of the warning says what to do instead.
+That is so for an `ASSUME` that is a function, whether its type is `FUNCTION FROM … TO …` or it takes inputs of its own (`GIVEN x IS A NUMBER` above `ASSUME f x IS A NUMBER`):
 
 ```
 `apply it` cannot be deployed, because it reaches the ASSUME `the test` through `passes`.
 @export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it.
+```
+
+It is so for an `ASSUME` of a type that has no form in JSON for another reason, and then the line gives the reason in the words of [the refusal of an input](#an-export-with-an-input-or-result-that-cannot-be-sent-yet), as here for a record with a function in a field:
+
+```
+`via` cannot be deployed, because it reaches the ASSUME `r` through `helper`.
+@export takes only the ASSUMEs that its own body reads, and cannot take `r` as an input, because it is of a record type `R` whose field `g` is a function. Define `r` with a DECIDE or MEANS instead of assuming it.
 ```
 
 A function cannot be sent as JSON, so it cannot be passed in as a `GIVEN` either: [an @export with an input of function type is left out too](#an-export-with-an-input-or-result-that-cannot-be-sent-yet).

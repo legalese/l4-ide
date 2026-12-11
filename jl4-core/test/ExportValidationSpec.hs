@@ -767,9 +767,10 @@ spec = do
             , "`scaled again` n MEANS `scaled` n"
             ])) `shouldBe` Right [Just AssumedValue]
 
-        -- The advice works: with the function defined, nothing is refused.
-        it "is accepted once the function is defined instead of assumed" $ do
-          let src = Text.unlines
+        -- The advice works: the same rule is refused while the function is
+        -- assumed, and nothing is refused once it is defined.
+        it "is refused while the function is assumed, and accepted once it is defined" $ do
+          let defined = Text.unlines
                 [ "GIVEN n IS A NUMBER"
                 , "GIVETH A BOOLEAN"
                 , "`the test` n MEANS n > 0"
@@ -783,7 +784,9 @@ spec = do
                 , "GIVETH A BOOLEAN"
                 , "`apply it` n MEANS `passes` n"
                 ]
-          problems src `shouldBe` Right []
+          problems (reachedThrough "A FUNCTION FROM NUMBER TO BOOLEAN")
+            `shouldBe` Right [(Just 7, "apply it", Just "the test", "through passes")]
+          problems defined `shouldBe` Right []
 
       -- An ASSUME written after a GIVEN, or with an argument in its name
       -- (@GIVEN x IS A NUMBER@, @ASSUME f x IS A NUMBER@), is a function whose

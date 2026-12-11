@@ -34,6 +34,9 @@ For a polymorphic assumed function, see [FOR ALL](for-all.md).
 ## ASSUME and `@export`
 
 When a function marked `@export` reads a top-level `ASSUME` of its own file, the assumed name becomes an input of the exported function, and the caller supplies it with the `GIVEN` inputs.
+This holds for an `ASSUME` that has a written type, when a `GIVEN` of that type would be accepted.
+An `ASSUME` with no written type is not an input.
+An `ASSUME` that is a function, or that takes inputs of its own, cannot be an input, and an `@export` that reads one is refused: see [Function-typed inputs are not supported yet for `@export`](#function-typed-inputs-are-not-supported-yet-for-export).
 An `ASSUME` that no exported function reads stays as it is.
 
 ```l4
@@ -54,11 +57,14 @@ Nor does an `ASSUME` that an imported file declares.
 The deploy leaves the rule out, with a warning.
 See [An @export that reaches an ASSUME it cannot be given](../errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given).
 The fix is to pass the value in as a `GIVEN`.
-A function cannot be a `GIVEN` of an `@export`, so for an `ASSUME` of function type the fix is to define it with a `DECIDE` or `MEANS` instead of assuming it.
+An `@export` refuses a `GIVEN` of some types too: a function, a record with a function in a field, an `EVENT` and a `DEONTIC`.
+For an `ASSUME` of one of those types, and for one that takes inputs of its own, the fix is to define it with a `DECIDE` or `MEANS` instead of assuming it.
 
 ### Function-typed inputs are not supported yet for `@export`
 
-An exported function cannot take an input of function type yet, whether it is a `GIVEN` input or an `ASSUME` it uses:
+An exported function cannot take an input of function type yet, whether it is a `GIVEN` input or an `ASSUME` it uses.
+An `ASSUME` that takes inputs of its own is a function too: one written after a `GIVEN` (`GIVEN x IS A NUMBER`, then `ASSUME f x IS A NUMBER`), or with no written type (`GIVEN x IS A NUMBER`, `GIVETH A NUMBER`, then `ASSUME h x`).
+Here is an `ASSUME` of function type:
 
 ```text
 ASSUME `the test` IS A FUNCTION FROM NUMBER TO BOOLEAN

@@ -518,15 +518,21 @@ data ExportError
   deriving anyclass (NFData)
 
 -- | What an ASSUME that an exported rule reaches is, for the advice that goes
--- with the refusal. A value can be passed in as a GIVEN. A function cannot: an
--- input of function type is refused too ('UFunction'), so the advice for one is
--- to define it. An ASSUME is a function ('isFunctionAssume') when it takes
--- inputs of its own, or has a function anywhere in its written type, behind a
--- synonym or inside a @MAYBE OF@ too; 'assumesFromModule' leaves it out of the
--- inputs for the same reason. A value whose type has no shape for another
--- reason (a record with a function in a field, an EVENT, a DEONTIC) is refused
--- as a GIVEN too, and the advice for it is to define it as well, with the
--- reason.
+-- with the refusal. The advice is to pass it in as a GIVEN only when a GIVEN of
+-- its type would be accepted ('AssumedValue'). It is to define it, with a
+-- DECIDE or MEANS, when one would be refused:
+--
+-- * 'AssumedFunction': the ASSUME is a function ('isFunctionAssume'). It takes
+--   inputs of its own ('assumeTakesInputs'), or its written type has a function
+--   in it, behind a synonym or inside a @MAYBE OF@ too. An input of function
+--   type is refused ('UFunction'), and 'assumesFromModule' leaves such an
+--   ASSUME out of the inputs.
+-- * 'AssumedUnsendable': it is not a function, and 'jsonShape' refuses its
+--   written type for another reason that is not an unresolved type: a record
+--   with a function in a field, an EVENT, a DEONTIC. The advice gives the
+--   reason in the words of the refusal of an input ('unsendableWhat').
+--
+-- An ASSUME with no written type is 'AssumedValue', unless it takes inputs.
 data AssumeKind
   = AssumedValue
   | AssumedFunction
