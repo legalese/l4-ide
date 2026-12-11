@@ -450,6 +450,34 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     out `shouldSatisfy` Text.isInfixOf "\"success\":true"
     Text.count "MUST act" out `shouldBe` 1
 
+  -- A record that something has already read is keyed by what it is made of,
+  -- as the expression that builds it is, so the two are one entry: the #EVAL
+  -- reads @p@, and @y p@ and @y@ of the record written out are then the same
+  -- application. Keyed by the object, the first would be told apart from the
+  -- second and two obligations left.
+  it "shares an entry between a record already read and the expression that builds it" $ do
+    out <- evalBounded $ Text.unlines
+      [ "DECLARE Person IS ONE OF Alice, Bob"
+      , "DECLARE Action IS ONE OF act"
+      , "DECLARE St HAS idx IS A NUMBER, tag IS A STRING"
+      , ""
+      , "DECIDE p IS St WITH idx IS 2 + 3, tag IS \"a\""
+      , ""
+      , "GIVEN s IS A St"
+      , "GIVETH A DEONTIC Person Action"
+      , "`y` s MEANS PARTY Bob MUST act WITHIN s's idx + 10"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "`x` MEANS PARTY Alice MUST act WITHIN 1 LEST (`y` p RAND `y` (St WITH idx IS 5, tag IS \"a\"))"
+      , ""
+      , "#EVAL p's idx"
+      , ""
+      , "#TRACE `x` AT 0 WITH"
+      , "  WAITUNTIL 1.5"
+      ]
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    Text.count "MUST act" out `shouldBe` 1
+
   -- The arithmetic of a key is the evaluator's own ('arithmetic', which
   -- 'runBinOp' computes with), so two arguments that come to the same number
   -- share an entry however they are written, and two that do not never do.
