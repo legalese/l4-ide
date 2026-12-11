@@ -24,10 +24,6 @@ module LateEventScaleSpec
   , HelperDeclaration (..)
   , counterPair
   , declaredHelperPair
-  , deepHelperPair
-  , fanHelperPair
-  , fanPair
-  , libraryHelperPair
   , guardedArguments
   , guardedPair
   , keptApartLets
