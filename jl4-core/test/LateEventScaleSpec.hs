@@ -25,6 +25,8 @@ module LateEventScaleSpec
   , counterPair
   , declaredHelperPair
   , deepHelperPair
+  , fanHelperPair
+  , fanPair
   , libraryHelperPair
   , guardedArguments
   , guardedPair
@@ -334,6 +336,29 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     out <- evalBounded (libraryHelperPair 70 8 1000)
     out `shouldSatisfy` Text.isInfixOf "\"success\":true"
     Text.count "MUST act" out `shouldBe` 2
+
+  -- A constant that leads back to the function it is read in has a key that
+  -- is not kept ('L4.EvaluateLazy.Machine', NOTE [Keying a function]), so it
+  -- is worked out once in a request, not once for every place it is named.
+  -- Here each constant is a balanced sum of copies of the next and of @f 1@,
+  -- and each of the 7 levels multiplies the places by the width: when every
+  -- place was worked out again, a width of 12 took 4.2 s, 16 took 22 s and 20
+  -- took more than 60 s.
+  describe "a function whose body names a tower of constants that each lead back to it" $
+    for_ [12, 16, 20] \ width ->
+      it ("answers r f RAND r g, " <> show width <> " wide, 7 levels") $ do
+        out <- evalBounded (fanPair width 7)
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        out `shouldSatisfy` Text.isInfixOf "BREACHED"
+
+  -- The same, for a helper that a rule's own WHERE declares, which the request
+  -- reads at every window: 8.6 s at 6 windows and 16 s at 10.
+  describe "a rule whose own WHERE declares a helper that names a tower of constants that lead back to it" $
+    for_ [6, 10] \ windows ->
+      it ("walks two rules whose helper names a tower 12 wide, " <> show windows <> " windows") $ do
+        out <- evalBounded (fanHelperPair 12 6 windows)
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST act" out `shouldBe` 2
 
   -- Working out a key evaluates nothing: the argument below is passed on and
   -- named in the rule's text, so the memo keys it, but the rule never reads
@@ -872,6 +897,81 @@ deepHelperPair depth windows = Text.unlines $
       , "  LEST (`x` (bump n) RAND `y` (bump n))"
       , "  WHERE bump k MEANS " <> body
       ]
+
+-- | @f@ and @g@, an obligation to act within @f 0@ and one within @g 0@,
+-- joined by RAND, with the event at 7. The dead branch of @f@ names @t1@, and
+-- each of the @levels@ constants @t1@, @t2@ ... is a balanced sum of @width@
+-- copies of the next and of @f 1@, so that every one of them leads back to
+-- @f@. The sum is under four additions of 0, which keep its key from being a
+-- number. The answer is BREACHED: @f 0@ is 5.
+fanPair :: Int -> Int -> Text
+fanPair width levels = Text.unlines $
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  , "GIVEN fn IS A FUNCTION FROM NUMBER TO NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "r fn MEANS PARTY Alice MUST act WITHIN fn 0"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "f x MEANS IF x > 0 THEN 1 ELSE IF x < 0 - 100 THEN t1 ELSE 5"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "g x MEANS 10"
+  , ""
+  ] <> concat
+  [ [ "GIVETH A NUMBER"
+    , "t" <> Text.pack (show k) <> " MEANS " <> underZeros (balancedSum (nextCopies <> ["f 1"]))
+    , "" ]
+  | k <- [1 .. levels]
+  , let nextCopies = [ t | k < levels, t <- replicate width ("t" <> Text.pack (show (k + 1))) ] ] <>
+  [ "GIVETH A DEONTIC Person Action"
+  , "both MEANS r f RAND r g"
+  , ""
+  , "#TRACE both AT 0 WITH"
+  , "  PARTY Alice DOES act AT 7"
+  ]
+
+-- | A pair of rules like 'declaredHelperPair' whose helper's dead branch names
+-- @c1@, one of @levels@ constants that the rule's WHERE declares, each a
+-- balanced sum of @width@ copies of the next and of @bump 1@ under four
+-- additions of 0, so that every one of them leads back to @bump@.
+fanHelperPair :: Int -> Int -> Int -> Text
+fanHelperPair width levels windows = Text.unlines $
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  ] <> rule "x" "Alice" <> [""] <> rule "y" "Bob" <>
+  [ ""
+  , "#TRACE `x` 1 AT 0 WITH"
+  , "  WAITUNTIL " <> Text.pack (show windows)
+  ]
+  where
+    constants =
+      [ "    c" <> Text.pack (show k) <> " MEANS " <> underZeros (balancedSum (nextCopies <> ["bump 1"]))
+      | k <- [1 .. levels]
+      , let nextCopies = [ c | k < levels, c <- replicate width ("c" <> Text.pack (show (k + 1))) ] ]
+    rule name party =
+      [ "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`" <> name <> "` n MEANS"
+      , "  PARTY " <> party <> " MUST act WITHIN 1"
+      , "  LEST (`x` (bump n) RAND `y` (bump n))"
+      , "  WHERE"
+      , "    bump k MEANS IF k > 100000 THEN c1 ELSE k + 1"
+      ] <> constants
+
+-- | The terms added, as a balanced tree of sums.
+balancedSum :: [Text] -> Text
+balancedSum = \ case
+  [x] -> x
+  xs -> let (a, b) = splitAt (length xs `div` 2) xs in "(" <> balancedSum a <> " + " <> balancedSum b <> ")"
+
+-- | An expression under four additions of 0.
+underZeros :: Text -> Text
+underZeros e = "0 + (0 + (0 + (0 + " <> e <> ")))"
 
 -- | A pair of rules like 'declaredHelperPair' whose helper calls @lib0@, a
 -- top-level function that sums the calls of that many others, each a sum of
