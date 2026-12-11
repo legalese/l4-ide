@@ -940,6 +940,61 @@ spec = do
               ]
             ]
 
+      -- A GIVEN that is a type (@GIVEN a IS A TYPE@) quantifies the ASSUME and
+      -- is no input of it (jl4/examples/ok/tbd.l4).
+      describe "an ASSUME that a type GIVEN quantifies" $ do
+        let tbd1 =
+              [ "GIVEN a IS A TYPE"
+              , "GIVETH a"
+              , "ASSUME TBD1"
+              ]
+            tbd2 =
+              [ "GIVEN a IS A TYPE"
+              , "ASSUME TBD2 IS AN a"
+              ]
+            readsIt name tbd =
+              Text.unlines (tbd ++
+                [ ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "reads n MEANS " <> name
+                ])
+            viaHelper name tbd =
+              Text.unlines (tbd ++
+                [ ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helperT n MEANS " <> name
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "via n MEANS helperT n"
+                ])
+            wordsOf src = fmap (map prettyExportError) (exportProblems src)
+
+        it "is refused for its type, not as a function" $ do
+          let refusal name =
+                [ [ "`reads` cannot be deployed, because its input `" <> name <> "` is of the type `a`."
+                  , "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
+                  ]
+                ]
+          wordsOf (readsIt "TBD2" tbd2) `shouldBe` Right (refusal "TBD2")
+          fmap (map exportErrorCode) (exportProblems (readsIt "TBD2" tbd2)) `shouldBe` Right ["check/export-unsupported-type"]
+
+        it "gets the reason for its type, and not the advice for a function, when a helper reads it" $ do
+          let refusal name =
+                [ [ "`via` cannot be deployed, because it reaches the ASSUME `" <> name <> "` through `helperT`."
+                  , "@export takes only the ASSUMEs that its own body reads, and cannot take `" <> name <> "` as an input, because it is of the type `a`. Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+                  ]
+                ]
+          wordsOf (viaHelper "TBD2" tbd2) `shouldBe` Right (refusal "TBD2")
+
+        it "is not left out of the inputs as a function is" $ do
+          let src = Text.unlines (tbd1 ++ [""] ++ tbd2)
+          fmap (assumeNames . (.tcdModule)) (checkWithImports emptyVFS src) `shouldBe` Right ["TBD1", "TBD2"]
+
     describe "which types have a shape" $ do
       it "accepts a record, an enumeration, a LIST OF, a MAYBE OF and a DATE" $ do
         let src = Text.unlines $ types ++

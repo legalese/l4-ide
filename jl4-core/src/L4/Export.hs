@@ -313,9 +313,13 @@ isFunctionTypeExpanded synonyms = go Set.empty
 -- @ASSUME f x IS A NUMBER@ does, or @GIVEN x IS A NUMBER@ and @GIVETH A NUMBER@
 -- above @ASSUME h x@? Its written type is then what it answers, and what it is
 -- is a function, whatever that type is.
+--
+-- It looks at the arguments of the app form alone. The type checker copies only
+-- the term inputs of the signature there: a @GIVEN a IS A TYPE@ is a type
+-- variable that quantifies the ASSUME (@jl4/examples/ok/tbd.l4@), not an input
+-- ('L4.TypeCheck.isQuantifier').
 assumeTakesInputs :: Assume Resolved -> Bool
-assumeTakesInputs (MkAssume _ (MkTypeSig _ (MkGivenSig _ given) _) (MkAppForm _ _ args _) _) =
-  not (null given) || not (null args)
+assumeTakesInputs (MkAssume _ _ (MkAppForm _ _ args _) _) = not (null args)
 
 -- | Is an ASSUME a function, for what an @export may take? It takes inputs of
 -- its own ('assumeTakesInputs'), or its type has a function in it, behind a
