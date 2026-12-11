@@ -109,6 +109,7 @@ library
     LSP.L4.BlockingErrors
     LSP.L4.BuildInfo
     LSP.L4.EmbeddedLibrary
+    LSP.L4.FolderListing
     LSP.L4.Inspector
     LSP.L4.SemanticTokens
     LSP.L4.Rules
@@ -179,6 +180,7 @@ test-suite jl4-lsp-test
     DiagnosticCodesSpec
     EmbeddedLibrarySpec
     FileCheckedSpec
+    FolderListingSpec
     HoverDisplaySpec
     ImportClosureSpec
     ImportOnceSpec
@@ -205,5 +207,7 @@ test-suite jl4-lsp-test
     jl4-lsp,
     lsp-types,
     process,
+    temporary,
     text,
-    text-rope
+    text-rope,
+    time
