@@ -16,7 +16,7 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 ## Getting Started
 
 - **Install the VS Code extension:** [L4 Rules-as-code on the Marketplace](https://marketplace.visualstudio.com/items?itemName=Legalese.l4-vscode)
-- **Try the web editor:** <https://jl4.legalese.com/>
+- **Try the web editor:** <https://play.legalese.com/>
 - **Learn L4:** [Foundation Course](doc/courses/foundation/README.md) — no prior programming experience required
 - **Full documentation:** [doc/README.md](doc/README.md)
 

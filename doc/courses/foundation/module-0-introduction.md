@@ -103,7 +103,7 @@ The extension provides:
 
 ### Option 2: Web Editor
 
-Visit the [L4 Web Editor](https://jl4.legalese.com/) to try L4 in your browser without installing anything.
+Visit the [L4 Web Editor](https://play.legalese.com/) to try L4 in your browser without installing anything.
 
 ### Option 3: Command Line
 
