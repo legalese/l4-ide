@@ -118,6 +118,30 @@ spec = describe "integration" do
         assertSuccess resp \r ->
           Map.lookup "value" r.fnResult `shouldBe` Just (FnLitBool False)
 
+    -- The type of this ASSUME is in the GIVETH above it, and not after IS A.
+    -- The export publishes it as an input of that type and the direct-AST path
+    -- binds it ('extractAssumeParamResolveds'), so a request answers.
+    it "binds an ASSUME whose type is written in a GIVETH, from the caller's input" do
+      let source = Text.unlines
+            [ "GIVETH A NUMBER"
+            , "ASSUME rate"
+            , ""
+            , "@export Add the rate"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "addRate n MEANS n PLUS rate"
+            ]
+      withServiceFromSources "assume-giveth" [("rate.l4", source)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "assume-giveth" "addRate"
+          (Aeson.object
+            [ "arguments" Aeson..= Aeson.object
+                [ "n" Aeson..= (1 :: Int)
+                , "rate" Aeson..= (10 :: Int)
+                ]
+            ])
+        assertSuccess resp \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 11)
+
     it "lists functions for a deployment" do
       withServiceFromSources "list-fns" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
         req <- parseRequest (baseUrl <> "/deployments/list-fns/functions")
