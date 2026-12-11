@@ -137,7 +137,9 @@ data UnaryBuiltinFun
 -- | Does the machine read the type the checker gave a call of this function?
 -- A call is passed that type ('L4.EvaluateLazy.Machine.forwardExpr') and the
 -- machine reads it in 'L4.EvaluateLazy.Machine.runBuiltin' for the functions
--- below that answer 'True', which decode by it. The key an expression is
+-- below that answer 'True'. 'UnaryJsonDecode' decodes by it. 'UnaryToDate'
+-- reads it and gives the same date whatever it is, so its 'True' cannot be
+-- told from 'False' by any program. The key an expression is
 -- given to tell applications apart ('L4.EvaluateLazy.Machine.referenceKey')
 -- holds the type of a call of those and no other. There is no catch-all
 -- here, so that a function added to 'UnaryBuiltinFun' cannot be left out of
