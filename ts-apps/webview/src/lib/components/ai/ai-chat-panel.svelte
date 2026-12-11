@@ -218,23 +218,24 @@
   })
 
   async function onSeedSelect(seed: { prompt: string }): Promise<void> {
-    // Every seed is document-driven: pre-fill the prompt, then
-    // immediately pop the file picker so the user's next action is
-    // confirming their source file rather than clicking a second
-    // button. The picker accepts text + PDF — the two formats the
-    // providers can read natively. Use `seedDraft` (not `setDraft`)
-    // so the chat-input's sync effect picks the change up; plain
-    // `setDraft` is reserved for the textarea's oninput so keystrokes
-    // don't re-trigger the sync and race with a stale getDraft read.
-    store.seedDraft(seed.prompt)
+    // Every seed is document-driven: pop the file picker first, and
+    // only once a file is attached pre-fill the prompt. Cancelling the
+    // picker abandons the seed and leaves the input as it was. The
+    // picker accepts text + PDF — the two formats the providers can
+    // read natively. Use `seedDraft` (not `setDraft`) so the
+    // chat-input's sync effect picks the change up; plain `setDraft`
+    // is reserved for the textarea's oninput so keystrokes don't
+    // re-trigger the sync and race with a stale getDraft read.
     const res = await store.pickAttachment('text-or-pdf')
+    if (!res.ok) return
+    store.seedDraft(seed.prompt)
     // Switch the "attach active file" chip off once a seed document
     // lands. Otherwise the first submit ships BOTH the editor's
     // active file AND the seed document as context — nearly
     // duplicated input that doubles token spend for no extra signal.
     // The user can still toggle it back on if they genuinely want
-    // both. No-op on cancel (no attachment, no change).
-    if (res.ok) store.setIncludeActiveFile(false)
+    // both.
+    store.setIncludeActiveFile(false)
   }
 
   async function onLoadConversation(id: string): Promise<void> {
