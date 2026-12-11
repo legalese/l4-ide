@@ -13,10 +13,12 @@
 -- hspec runs items sequentially so this does not race.
 module LibraryResolutionSpec (spec) where
 
-import Control.Exception (IOException, bracket, finally, throwIO, try)
-import Control.Monad (forM, forM_)
+import Control.Concurrent (forkIO, killThread, threadDelay)
+import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
+import Control.Exception (ErrorCall (..), IOException, bracket, finally, throwIO, try)
+import Control.Monad (forM, forM_, void)
 import Data.Char (toLower)
-import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef)
 import Data.List (sort)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
@@ -513,6 +515,67 @@ spec = around withSandbox $
         restartListingPass held
         _ <- inSession 2 "daydate"
         length <$> listed `shouldReturn` 4
+
+    -- A read that fails is not kept: a probe that throws, or a thread that is
+    -- killed while it lists, must not leave a slot that is empty, or `Nothing`,
+    -- for the rest of the pass.
+    describe "a listing that fails is not kept" $ do
+      let importer sb = toNormalizedFilePath (sb.siblingDir </> "importer.l4")
+          inPass probe cache sb = resolveLibraryFor probe cache AmbientLibraries sb.rootDir
+            (Just (importer sb)) (Just (importer sb))
+
+      it "reads the folder again after a probe that threw" $ \ sb -> do
+        calls <- newIORef (0 :: Int)
+        let probe = LibraryProbe
+              { probeExists = \ p -> pure (takeDirectory p == sb.rootDir && takeFileName p == "zzmod.l4")
+              , probeListing = \ dir -> do
+                  n <- atomicModifyIORef' calls (\ k -> (k + 1, k))
+                  if n == 0 then throwIO (ErrorCall "listing failed")
+                  else pure (Just (if dir == sb.rootDir then ["zzmod.l4"] else []))
+              }
+        cache <- newListingCache
+        inPass probe cache sb "zzmod" `shouldThrow` anyErrorCall
+        second <- inPass probe cache sb "zzmod"
+        second.unlistedFolders `shouldBe` []
+        winnerFile second `shouldBe` Just (sb.rootDir </> "zzmod.l4")
+        readIORef calls `shouldReturn` 2
+
+      -- The real probe turns a failure to list into 'Nothing' (a folder that
+      -- is not there, or that the user may not read), so that is the answer
+      -- that must not stick: on a case-insensitive disk it means that any
+      -- capitals are accepted.
+      it "reads the folder again after a read that said it could not list" $ \ sb -> do
+        calls <- newIORef (0 :: Int)
+        let probe = LibraryProbe
+              { probeExists = \ p -> pure (takeDirectory p == sb.rootDir && takeFileName p == "zzmod.l4")
+              , probeListing = \ dir -> do
+                  n <- atomicModifyIORef' calls (\ k -> (k + 1, k))
+                  pure if n == 0 then Nothing else Just (if dir == sb.rootDir then ["zzmod.l4"] else [])
+              }
+        cache <- newListingCache
+        first <- inPass probe cache sb "zzmod"
+        first.unlistedFolders `shouldBe` [sb.rootDir]
+        second <- inPass probe cache sb "zzmod"
+        second.unlistedFolders `shouldBe` []
+        winnerFile second `shouldBe` Just (sb.rootDir </> "zzmod.l4")
+        readIORef calls `shouldReturn` 2
+
+      it "reads the folder again after the thread that was listing it was killed" $ \ sb -> do
+        calls <- newIORef (0 :: Int)
+        entered <- newEmptyMVar
+        let probe = LibraryProbe
+              { probeExists = \ _ -> pure False
+              , probeListing = \ _ -> do
+                  n <- atomicModifyIORef' calls (\ k -> (k + 1, k))
+                  if n == 0 then putMVar entered () >> threadDelay 1000000000 >> pure Nothing
+                  else pure (Just ["Zzmod.l4"])
+              }
+        cache <- newListingCache
+        tid <- forkIO (void (inPass probe cache sb "zzmod"))
+        takeMVar entered
+        killThread tid
+        again <- inPass probe cache sb "zzmod"
+        variantsByTier again `shouldSatisfy` (("project root", ["Zzmod.l4"]) `elem`)
 
     -- A host that serves uploaded bundles must not let its own files or
     -- environment replace the stdlib (jl4-service). Every tier but the embedded

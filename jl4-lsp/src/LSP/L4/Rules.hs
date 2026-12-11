@@ -553,17 +553,35 @@ newListingCache = ListingCache <$> UnliftIO.newIORef Map.empty
 -- asks and kept for the rest of the pass. Two resolutions that ask at once
 -- share one read: the second waits for the first. 'Nothing': the folder could
 -- not be listed.
+--
+-- Only a listing is kept. A read that throws, in this thread or because another
+-- thread killed it, leaves no entry, and neither does a folder that could not be
+-- listed: whoever asks next reads again, and whoever was waiting for this read
+-- asks again. Otherwise the folder would count as unlistable for the rest of the
+-- pass, and on a case-insensitive disk an unlistable folder means that any
+-- capitals are accepted ('TierUnlisted').
+--
+-- Everything but the read itself and the wait is masked, so that no exception
+-- can arrive between putting the empty slot in the map and the handler that
+-- clears it, which would leave every later reader of the folder waiting for a
+-- listing that never comes.
 cachedListing :: LibraryProbe -> ListingCache -> FilePath -> IO (Maybe ModuleNameCase.Listing)
-cachedListing probe (ListingCache ref) dir = do
+cachedListing probe cache@(ListingCache ref) dir = mask \ restore -> do
   slot <- newEmptyMVar
   (mv, mine) <- UnliftIO.atomicModifyIORef' ref \ m -> case Map.lookup dir m of
     Just known -> (m, (known, False))
     Nothing -> (Map.insert dir slot m, (slot, True))
-  if not mine then readMVar mv else do
-    l <- (probe.probeListing dir >>= traverse (evaluate . ModuleNameCase.indexListing))
-           `onException` putMVar mv Nothing
-    putMVar mv l
-    pure l
+  let forget = UnliftIO.atomicModifyIORef' ref \ m ->
+        (if Map.lookup dir m == Just mv then Map.delete dir m else m, ())
+  if not mine
+    then restore (readMVar mv) >>= maybe (restore (cachedListing probe cache dir)) (pure . Just)
+    else do
+      l <- restore (probe.probeListing dir >>= traverse (evaluate . ModuleNameCase.indexListing))
+             `onException` (forget >> putMVar mv Nothing)
+      -- Nothing is kept for a folder that could not be listed.
+      when (Maybe.isNothing l) forget
+      putMVar mv l
+      pure l
 
 -- | The listing cache of the Shake session the rules are running in, with the
 -- number ('sessionGeneration') of the session it belongs to. A new session
