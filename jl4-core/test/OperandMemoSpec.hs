@@ -1,0 +1,396 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+-- | What the memo of applied RAND and ROR operands must never change: the
+-- answer.
+--
+-- The memo ('L4.EvaluateLazy.Machine.applyOperand') answers an operand from an
+-- earlier one when the key says they are the same rule applied to the same
+-- arguments, clock and events. A key that says so of two operands that are not
+-- gives a wrong verdict, and nothing else shows it: the contract still runs, and
+-- fast. So every contract below is evaluated twice, with the memo and without
+-- it ('memoOperands' in 'L4.EvaluateLazy.EvalConfig', which no surface sets),
+-- and the two answers are compared: the same verdict, and the same set of
+-- obligations. Without the memo an operand that is reached twice is evaluated
+-- twice and leaves two copies of what it leaves, so the answers are compared
+-- as RAND and ROR trees with each operator's duplicates dropped and its
+-- operands in order, which is all that a repeated operand can change.
+--
+-- Each contract passes the rule a value that reaches its deadline, so that a
+-- shared entry for two different values shows in the answer, and the #TRACEs
+-- of each pair have the event at several times between the deadlines the
+-- values give, so that one of them is breached and the other is not.
+module OperandMemoSpec (spec) where
+
+import Control.DeepSeq (force)
+import Control.Exception (evaluate)
+import Data.Foldable (for_)
+import Data.Ratio (denominator, numerator)
+import Data.Traversable (for)
+import Data.List (isSuffixOf, nub, sort)
+import Data.Text (Text)
+import qualified Data.Text as Text
+import qualified Data.Text.IO as TextIO
+import System.Directory (listDirectory)
+import System.Environment (lookupEnv)
+import System.FilePath ((</>))
+import System.Timeout (timeout)
+import Test.Hspec
+
+import L4.API (l4EvalResultsWith)
+import L4.Evaluate.ValueLazy (NF (..), RBinOp (..), Value (..))
+import L4.EvaluateLazy
+  ( EvalConfig (..)
+  , EvalDirectiveResult (..)
+  , EvalDirectiveValue (..)
+  , ReductionOutcome (..)
+  , prettyAssertionOutcome
+  , prettyEvalException
+  , prettyRefusal
+  )
+import L4.Print (ConstructorFieldNames, prettyLayout, prettyLayoutNF)
+
+import LateEventScaleSpec
+  ( computedArguments
+  , counterPair
+  , keptApartLets
+  , monthlyPair
+  , threeRules
+  , unreadArguments
+  )
+
+-- | Seconds one evaluation may take.
+secondsPerEvaluation :: Int
+secondsPerEvaluation = 60
+
+-- | What a directive answered, as 'canonical' says. A directive that raises
+-- an error answers with its message.
+answers :: Bool -> Text -> IO (Either [Text] [Text])
+answers memo source = do
+  r <- timeout (secondsPerEvaluation * 1000000) do
+    evaluated <- l4EvalResultsWith (\ c -> c { memoOperands = memo }) source
+    case evaluated of
+      Left errors -> pure (Left errors)
+      Right (fields, results) -> do
+        out <- evaluate (force (map (describeResult fields) results))
+        pure (Right out)
+  case r of
+    Nothing -> pure (Left ["did not finish in " <> Text.pack (show secondsPerEvaluation) <> " s"])
+    Just a -> pure a
+
+describeResult :: ConstructorFieldNames -> EvalDirectiveResult -> Text
+describeResult fields r = case r.result of
+  Reduction (Reduced nf) -> canonical fields nf
+  Reduction (ReducedErrored exception) -> "error: " <> Text.unlines (prettyEvalException exception)
+  Reduction (ReducedRefused refusal) -> "refused: " <> Text.unlines (prettyRefusal refusal)
+  Assertion outcome -> "assertion: " <> prettyAssertionOutcome outcome
+
+-- | A result reduced as far as the memo can change it: every RAND's operands,
+-- and every ROR's, flattened, put in order and without repeats, and a compound
+-- left with one operand taken for that operand (so that it flattens into the
+-- compound around it).
+data Canonical = Leaf Text | Compound Bool [Canonical]
+  deriving (Eq, Ord)
+
+canonical :: ConstructorFieldNames -> NF -> Text
+canonical fields = render . reduce
+  where
+    reduce nf = case nf of
+      MkNF (ValROp _ op l r) -> compound (isAnd op) (operands op l <> operands op r)
+      _ -> Leaf (prettyLayoutNF fields nf)
+    operands op = \ case
+      Right (ValROp _ op' l r) | isAnd op == isAnd op' -> operands op l <> operands op r
+      Right v -> [reduce (MkNF v)]
+      Left e -> [Leaf ("expression " <> prettyLayout e)]
+    compound and' kids = case nub (sort (concatMap (flatten and') kids)) of
+      [k] -> k
+      ks -> Compound and' ks
+    flatten and' = \ case
+      Compound and'' ks | and' == and'' -> ks
+      k -> [k]
+    isAnd = \ case
+      ValRAnd -> True
+      ValROr -> False
+    render = \ case
+      Leaf t -> t
+      Compound and' ks -> (if and' then "RAND(" else "ROR(") <> Text.intercalate " ; " (map render ks) <> ")"
+
+-- | What a module answered with the memo and without it, directive by
+-- directive; 'Left' holds why a module did not evaluate.
+type Answers = Either Text ([Text], [Text])
+
+bothWays :: Text -> IO Answers
+bothWays source = do
+  with <- answers True source
+  without <- answers False source
+  pure case (with, without) of
+    (Right a, Right b)
+      | length a == length b -> Right (a, b)
+      | otherwise -> Left "the two runs gave different numbers of directives"
+    (Left e, _) -> Left ("with the memo: " <> Text.unlines e)
+    (_, Left e) -> Left ("without the memo: " <> Text.unlines e)
+
+-- | Fail, showing the first differences, unless the memo changed no answer in
+-- any of the modules and each answer without the memo is the one the module
+-- expects of it; and give the number of directives compared.
+unchanged :: [(String, Text, [Text -> Bool])] -> IO Int
+unchanged modules = do
+  results <- for modules \ (label, source, expectations) -> do
+    answered <- bothWays source
+    pure case answered of
+      Left why -> (label, [(0 :: Int, "does not evaluate", why)], 0)
+      Right (a, b) ->
+        ( label
+        , [ (i, x, y) | (i, x, y) <- zip3 [1 ..] a b, x /= y ]
+          <> [ (i, "an answer that is not the one expected", y)
+             | (i, y, expected) <- zip3 [1 ..] b (expectations <> repeat (const True)), not (expected y) ]
+        , length a )
+  let differences = [ (label, d) | (label, ds, _) <- results, d <- take 3 ds ]
+      compared = sum [ n | (_, _, n) <- results ]
+  case differences of
+    [] -> pure ()
+    _ -> expectationFailure $ unlines $
+      [ show (length differences) <> " differences, the first of them:" ] <>
+      concat [ [ label <> ", directive " <> show i, "  with the memo:    " <> Text.unpack (Text.take 400 x), "  without the memo: " <> Text.unpack (Text.take 400 y) ]
+             | (label, (i, x, y)) <- take 5 differences ]
+  pure compared
+
+spec :: Spec
+spec = describe "the memo of applied RAND and ROR operands" $ do
+  describe "gives the answer the evaluation gives without it" $ do
+    for_ pairFamilies \ (family, declarations, arguments) -> do
+      let modules = pairModules declarations arguments
+          expected = length arguments * (length arguments - 1) * 2
+      it ("for each pair of " <> family <> " under RAND and ROR, " <> show expected <> " directives") $ do
+        compared <- unchanged modules
+        compared `shouldBe` expected
+
+    it "for the rules that pass the next window an argument, at 6 windows and 4 months" $ do
+      compared <- unchanged $
+        [ ("windows: " <> label, counterPair imports declarations parameterType next first 6, [])
+        | (label, imports, declarations, parameterType, next, first) <- computedArguments ] <>
+        [ ("months: " <> label, monthlyPair imports declarations parameterType next first 4, [])
+        | (label, imports, declarations, parameterType, next, first) <- computedArguments ] <>
+        [ ("three rules", threeRules 5, []) ]
+      compared `shouldSatisfy` (>= 21)
+
+    it "for the arguments a rule passes on and never reads" $ do
+      compared <- unchanged
+        [ ("unread: " <> label, unreadModule declarations parameterType argument first, [])
+        | (label, declarations, parameterType, argument, first) <- unreadArguments ]
+      compared `shouldSatisfy` (>= length unreadArguments)
+
+    it "for two LETs of the same shape that bind different things" $ do
+      compared <- unchanged
+        [ ("lets: " <> label, letModule a b, [])
+        | (label, a, b) <- keptApartLets ]
+      compared `shouldSatisfy` (>= length keptApartLets)
+
+  -- Contracts generated elsewhere, in a directory the environment names, for a
+  -- run that has a few thousand of them to spare: each file is evaluated with
+  -- the memo and without it.
+  generated <- runIO (lookupEnv "JL4_MEMO_DIFFERENTIAL_DIR")
+  for_ generated \ dir ->
+    describe ("the contracts in " <> dir) $
+      it "give the answer without the memo that they give with it" $ do
+        files <- sort . filter (".l4" `isSuffixOf`) <$> listDirectory dir
+        modules <- for files \ f -> (\ source -> (f, source, [])) <$> TextIO.readFile (dir </> f)
+        compared <- unchanged modules
+        putStrLn (show (length modules) <> " files, " <> show compared <> " directives compared")
+        compared `shouldSatisfy` (> 0)
+
+-- | An argument given to a pair: what it is called, the declarations a copy of
+-- it needs (it is evaluated by the first directive that reads it, so each
+-- directive has copies of its own), the expression that passes it, and the
+-- number of days it gives the rule. The copy is told its suffix.
+data Argument = MkArgument
+  { name :: String
+  , declare :: Text -> [Text]
+  , expression :: Text -> Text
+  , days :: Rational
+  }
+
+-- | A family of arguments: what they are, the declarations they share (the
+-- types and the rule @r@ that takes an argument and is due in its days).
+pairFamilies :: [(String, [Text], [Argument])]
+pairFamilies =
+  [ ("numbers read from records", fieldDeclarations, fieldArguments)
+  , ("dates read from text", dateDeclarations, dateArguments)
+  ]
+
+-- | Modules that hold every ordered pair of different arguments under each
+-- operator, as a rule of its own with copies of its two arguments and one
+-- #TRACE with the event between the two deadlines, and what each directive is
+-- expected to answer without the memo.
+pairModules :: [Text] -> [Argument] -> [(String, Text, [Text -> Bool])]
+pairModules declarations arguments =
+  [ ( Text.unpack operator <> " " <> show (n :: Int)
+    , Text.unlines $
+        [ "DECLARE Person IS ONE OF Alice, Bob"
+        , "DECLARE Action IS ONE OF act"
+        , ""
+        ] <> declarations <> concat [ text | (text, _) <- chunk ]
+    , [ expected | (_, expected) <- chunk ] )
+  | operator <- ["RAND", "ROR"]
+  , (n, chunk) <- zip [0 ..] (chunksOf 10 (directives operator))
+  ]
+  where
+    directives operator =
+      [ (text, expectation operator a b)
+      | (k, (a, b)) <- zip [0 :: Int ..] [ (a, b) | a <- arguments, b <- arguments, a.name /= b.name ]
+      , let tag = Text.pack (show k)
+            first = "X" <> tag <> "a"
+            second = "X" <> tag <> "b"
+            -- between the two deadlines, or before both when they are the same
+            at | a.days == b.days = a.days - 0.5
+               | otherwise = (a.days + b.days) / 2
+            text =
+              [ "" ] <> a.declare first <> [ "" ] <> b.declare second <>
+              [ ""
+              , "GIVETH A DEONTIC Person Action"
+              , "`pair " <> tag <> "` MEANS `r` (" <> a.expression first <> ") " <> operator <> " `r` (" <> b.expression second <> ")"
+              , ""
+              , "#TRACE `pair " <> tag <> "` AT 0 WITH"
+              , "  PARTY Alice DOES act AT " <> showRational at
+              ]
+      ]
+    -- A pair whose deadlines differ breaches the earlier one: under RAND the
+    -- pair is breached, and under ROR the later one answers for it.
+    expectation operator a b
+      | a.days == b.days = const True
+      | operator == "RAND" = Text.isInfixOf "BREACHED"
+      | otherwise = (== "FULFILLED")
+    chunksOf n xs = case splitAt n xs of
+      (c, []) -> [c | not (null c)]
+      (c, rest) -> c : chunksOf n rest
+
+showRational :: Rational -> Text
+showRational r
+  | denominator r == 1 = Text.pack (show (numerator r))
+  | otherwise = Text.pack (show (fromRational r :: Double))
+
+-- | Two records that share a field name, and a rule that is due in the number
+-- it is given.
+fieldDeclarations :: [Text]
+fieldDeclarations =
+  [ "DECLARE Three HAS a IS A NUMBER"
+  , "                  b IS A NUMBER"
+  , "DECLARE Other HAS a IS A NUMBER"
+  , "                  c IS A NUMBER"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "r n MEANS PARTY Alice MUST act WITHIN n"
+  ]
+
+-- | A number read from two records, in a different way each time: a field, a
+-- CONSIDER that names the fields in order, a LET, an IF.
+fieldArguments :: [Argument]
+fieldArguments =
+  [ field "three's a" 3 \ s -> "three" <> s <> "'s a"
+  , field "three's b" 7 \ s -> "three" <> s <> "'s b"
+  , field "other's a" 11 \ s -> "other" <> s <> "'s a"
+  , field "other's c" 5 \ s -> "other" <> s <> "'s c"
+  , field "first of three" 3 \ s -> "CONSIDER three" <> s <> " WHEN Three p q THEN p"
+  , field "second of three" 7 \ s -> "CONSIDER three" <> s <> " WHEN Three p q THEN q"
+  , field "first of other in three" 11 \ s ->
+      "CONSIDER three" <> s <> " WHEN Three p q THEN (CONSIDER other" <> s <> " WHEN Other r t THEN r)"
+  , field "second of other in three" 5 \ s ->
+      "CONSIDER three" <> s <> " WHEN Three p q THEN (CONSIDER other" <> s <> " WHEN Other r t THEN t)"
+  , field "outer in three and other" 3 \ s ->
+      "CONSIDER three" <> s <> " WHEN Three p q THEN (CONSIDER other" <> s <> " WHEN Other r t THEN p)"
+  , field "LET m IS 4" 5 \ _ -> "LET m IS 4 IN m + 1"
+  , field "LET m IS 5" 6 \ _ -> "LET m IS 5 IN m + 1"
+  , field "LET m IS 2" 8 \ _ -> "LET m IS 2 IN m * 4"
+  , field "IF on a" 9 \ s -> "IF three" <> s <> "'s a GREATER THAN 2 THEN 9 ELSE 1"
+  , field "IF on b" 1 \ s -> "IF three" <> s <> "'s b GREATER THAN 9 THEN 9 ELSE 1"
+  ]
+  where
+    field n d e = MkArgument
+      { name = n
+      , declare = \ s ->
+          [ "GIVETH A Three"
+          , "three" <> s <> " MEANS Three WITH a IS 3, b IS 7"
+          , ""
+          , "GIVETH A Other"
+          , "other" <> s <> " MEANS Other WITH a IS 11, c IS 5"
+          ]
+      , expression = e
+      , days = d
+      }
+
+dateDeclarations :: [Text]
+dateDeclarations =
+  [ "GIVEN v IS A MAYBE DATE"
+  , "GIVETH A NUMBER"
+  , "dayCount v MEANS"
+  , "  CONSIDER v"
+  , "    WHEN JUST d THEN 5"
+  , "    WHEN NOTHING THEN 1"
+  , ""
+  , "GIVEN v IS A MAYBE DATE"
+  , "GIVETH A DEONTIC Person Action"
+  , "r v MEANS PARTY Alice MUST act WITHIN dayCount v"
+  ]
+
+-- | Dates read from text: two that read and one that does not.
+dateArguments :: [Argument]
+dateArguments =
+  [ date "valid" 5 "2026-01-01"
+  , date "twin" 5 "2026-01-01"
+  , date "not a date" 1 "nonsense"
+  ]
+  where
+    date n d text = MkArgument
+      { name = n
+      , declare = \ s -> [ "GIVETH A MAYBE DATE", "day" <> s <> " MEANS TODATE \"" <> text <> "\"" ]
+      , expression = \ s -> "day" <> s
+      , days = d
+      }
+
+-- | A module with a rule @x@ that passes an argument it never reads, as the
+-- #TRACE in 'LateEventScaleSpec' does, at a few windows.
+unreadModule :: [Text] -> Text -> Text -> Text -> Text
+unreadModule declarations parameterType argument first = Text.unlines $
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  ] <> declarations <>
+  [ ""
+  , "GIVEN n IS A " <> parameterType
+  , "GIVETH A DEONTIC Person Action"
+  , "`x` n MEANS"
+  , "  PARTY Alice MUST act WITHIN 1"
+  , "  HENCE (IF 1 EQUALS 2 THEN `y` n ELSE FULFILLED)"
+  , "  LEST (`x` (" <> argument <> ") RAND `y` (" <> argument <> "))"
+  , ""
+  , "GIVEN n IS A " <> parameterType
+  , "GIVETH A DEONTIC Person Action"
+  , "`y` n MEANS"
+  , "  PARTY Bob MUST act WITHIN 1"
+  , "  HENCE (IF 1 EQUALS 2 THEN `x` n ELSE FULFILLED)"
+  , "  LEST (`x` (" <> argument <> ") RAND `y` (" <> argument <> "))"
+  , ""
+  , "#TRACE `x` (" <> first <> ") AT 0 WITH"
+  , "  WAITUNTIL 5"
+  ]
+
+-- | The two LETs of 'keptApartLets' under a RAND, with the second's event late
+-- for it.
+letModule :: Text -> Text -> Text
+letModule a b = Text.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "`y` n MEANS PARTY Bob MUST act WITHIN n"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`x` MEANS"
+  , "  PARTY Alice MUST act WITHIN 0.5"
+  , "  LEST (`y` (" <> a <> ")"
+  , "        RAND `y` (" <> b <> "))"
+  , ""
+  , "#TRACE `x` AT 0 WITH"
+  , "  PARTY Bob DOES act AT 1.7"
+  ]

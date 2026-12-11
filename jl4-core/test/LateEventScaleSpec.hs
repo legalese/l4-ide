@@ -17,7 +17,16 @@
 -- evaluation ended: 203 MB for one event a million windows late, against
 -- 46 MB on @main@. Only a stalled hand-off is marked now, and a mark goes when
 -- its event copy does. Memory is not asserted here; the time limit is.
-module LateEventScaleSpec (spec) where
+module LateEventScaleSpec
+  ( spec
+    -- * The contracts, which "OperandMemoSpec" evaluates again with and without the memo
+  , computedArguments
+  , counterPair
+  , keptApartLets
+  , monthlyPair
+  , threeRules
+  , unreadArguments
+  ) where
 
 import Control.DeepSeq (force)
 import Control.Exception (AllocationLimitExceeded (..), evaluate, try)
@@ -370,15 +379,21 @@ spec = describe "a #TRACE whose event is many windows late" $ do
         out <- evalBounded (sharedOrNot expression result)
         out `shouldSatisfy` Text.isInfixOf "\"success\":true"
         Text.count "MUST act" out `shouldBe` 1
-      it ("is not the number the evaluator computes for " <> label <> ", when it is another") $ do
+      -- a control: it passes without the key that works numbers out, because
+      -- nothing is shared then either. It is here to show that a number that
+      -- is another is kept apart from the one the key works out.
+      it ("(control) is not the number the evaluator computes for " <> label <> ", when it is another") $ do
         out <- evalBounded (sharedOrNot expression (result <> " + 0.0001"))
         out `shouldSatisfy` Text.isInfixOf "\"success\":true"
         Text.count "MUST act" out `shouldBe` 2
 
-    for_ arithmeticTable \ (label, op, x, y) ->
+    -- the evaluator against the answers written out here, not against
+    -- 'arithmetic', which it computes with
+    for_ arithmeticTable \ (label, op, x, y, expected) ->
       it ("is what the evaluator gives for " <> label) $ do
+        arithmetic op x y `shouldBe` expected
         let sum' = operandText x <> " " <> opText op <> " " <> operandText y
-        case arithmetic op x y of
+        case expected of
           Just r -> do
             out <- evalWithin (Text.unlines ["#ASSERT (" <> sum' <> ") EQUALS " <> operandText r])
             out `shouldSatisfy` Text.isInfixOf "\"success\":true"
@@ -587,24 +602,25 @@ arithmeticCases =
   , ("a third three times", "(1 / 3) * 3", "1")
   ]
 
--- | What 'arithmetic' is compared with the evaluator on: a label, the
--- operator and its operands.
-arithmeticTable :: [(String, BinOp, Rational, Rational)]
+-- | What 'arithmetic' and the evaluator are each compared with: a label, the
+-- operator, its operands, and the answer written out by hand, 'Nothing' where
+-- the evaluator raises an error.
+arithmeticTable :: [(String, BinOp, Rational, Rational, Maybe Rational)]
 arithmeticTable =
-  [ ("a quotient that is not whole", BinOpDividedBy, 7, 2)
-  , ("a third", BinOpDividedBy, 1, 3)
-  , ("a quotient of fractions", BinOpDividedBy, 1 % 3, 2 % 7)
-  , ("a remainder of a negative number", BinOpModulo, -7, 3)
-  , ("a remainder by a negative number", BinOpModulo, 7, -3)
-  , ("a remainder of two negative numbers", BinOpModulo, -7, -3)
-  , ("a remainder of a number that is not whole", BinOpModulo, 5 % 2, 2)
-  , ("a remainder by a number that is not whole", BinOpModulo, 5, 3 % 2)
-  , ("a remainder by 0", BinOpModulo, 7, 0)
-  , ("a quotient by 0", BinOpDividedBy, 1, 0)
-  , ("a sum of decimals", BinOpPlus, 1 % 10, 1 % 5)
-  , ("a difference below 0", BinOpMinus, 5, 8)
-  , ("a product too large for a double", BinOpTimes, 10 ^ (22 :: Int), 10 ^ (22 :: Int))
-  , ("a sum of fractions", BinOpPlus, 1 % 3, 1 % 6)
+  [ ("a quotient that is not whole", BinOpDividedBy, 7, 2, Just (7 % 2))
+  , ("a third", BinOpDividedBy, 1, 3, Just (1 % 3))
+  , ("a quotient of fractions", BinOpDividedBy, 1 % 3, 2 % 7, Just (7 % 6))
+  , ("a remainder of a negative number", BinOpModulo, -7, 3, Just 2)
+  , ("a remainder by a negative number", BinOpModulo, 7, -3, Just (-2))
+  , ("a remainder of two negative numbers", BinOpModulo, -7, -3, Just (-1))
+  , ("a remainder of a number that is not whole", BinOpModulo, 5 % 2, 2, Nothing)
+  , ("a remainder by a number that is not whole", BinOpModulo, 5, 3 % 2, Nothing)
+  , ("a remainder by 0", BinOpModulo, 7, 0, Nothing)
+  , ("a quotient by 0", BinOpDividedBy, 1, 0, Nothing)
+  , ("a sum of decimals", BinOpPlus, 1 % 10, 1 % 5, Just (3 % 10))
+  , ("a difference below 0", BinOpMinus, 5, 8, Just (-3))
+  , ("a product too large for a double", BinOpTimes, 10 ^ (22 :: Int), 10 ^ (22 :: Int), Just (10 ^ (44 :: Int)))
+  , ("a sum of fractions", BinOpPlus, 1 % 3, 1 % 6, Just (1 % 2))
   ]
 
 opText :: BinOp -> Text
@@ -645,3 +661,4 @@ threeRules windows = Text.unlines
   , "#TRACE `x` AT 0 WITH"
   , "  WAITUNTIL " <> Text.pack (show windows)
   ]
+
