@@ -12,6 +12,9 @@
 %  One exception: record update (BUT WITH), merged 11 December 2026
 %  as 178234bc5b (legalese/l4-ide#995) and checked with a build made
 %  after that merge.
+%  What is not on the stable branch (`main`) is marked \dev in the text;
+%  everything else is a claim about `main` too. Re-check both before
+%  submission: CLAIMS.md, "Main and unstable", says how.
 %
 %  EDITORIAL TODOs (search "TODO"):
 %   - co-authors and affiliations
@@ -40,7 +43,7 @@
     WITH,WHERE,CONSIDER,WHEN,THEN,ELSE,OTHERWISE,MATCHES,BRANCH,IF,AND,OR,NOT,
     TRUE,FALSE,IMPORT,ASSUME,LIST,EMPTY,FOLLOWED,BY,BUT,MAYBE,JUST,NOTHING,TYPE,
     PLUS,MINUS,TIMES,DIVIDED,MODULO,AT,LEAST,MOST,GREATER,THAN,LESS,EQUALS,APPEND,
-    UNLESS,IMPLIES,TYPICALLY,REFUSE,REFUSED,NUMBER,BOOLEAN,STRING},
+    UNLESS,IMPLIES,REFUSE,REFUSED,NUMBER,BOOLEAN,STRING},
   morekeywords=[2]{PARTY,MUST,MAY,SHANT,DO,WITHIN,BEFORE,AFTER,UPON,HENCE,LEST,
     BREACH,FULFILLED,BECAUSE,PROVIDED,RAND,ROR,DOES,WAITUNTIL,EVERY,IN,ONCE,
     ALL,HAVE,EACH,RECORD,COMMIT,ATTEST,RECALL,OFFICIAL},
@@ -80,6 +83,8 @@
 \emergencystretch=1.5em
 \newcommand{\bq}{\char96\relax}            % straight backtick
 \newcommand{\code}[1]{\texttt{\small #1}}
+% Marks what is on the development branch only (defined for the reader in the introduction)
+\newcommand{\dev}{\texorpdfstring{\textsuperscript{\textdagger}}{}}
 % A pointer from the hub to the companion paper that treats a topic in depth.
 \newcommand{\companion}[2]{\emph{#1} (\nolinkurl{paper/#2})}
 
@@ -112,11 +117,12 @@ We present \emph{L4}, a statically typed, lazy functional programming language f
 L4 separates two readings of legal text that the literature has long distinguished.
 \emph{Constitutive} rules---what counts as what---are typed functions over algebraic data types, in the lineage of Haskell-style functional programming, and every evaluation of such a rule can be returned with its trace.
 \emph{Regulative} rules---who must do what, by when, and what happens otherwise---are written in a deontic and temporal layer whose operational meaning is a transition system over timed events, defined by the reference evaluator; the layer borrows heavily from Hvitved's Contract Specification Language (CSL) and, through it, from the trace models of process algebra.
-Around these two layers the language has grown several smaller logics, each added to repair a specific failure of the one before: a way for a rule to say that an answer is unknown or refused rather than false; default values for inputs; quantified obligations; and an append-only record that rules can write and read.
+Around these two layers the language has grown several smaller logics, each added to repair a specific failure of the one before: a way for a rule to say that an answer is unknown or refused rather than false; quantified obligations; and an append-only record that rules can write and read.
 We state each of these as exactly as the implementation allows, with a runnable example, and we say for each whether it is implemented, designed only, or known not to compose with another.
 The paper's largest new part is an account of verification: what the type checker, a propositional analyser, an SMT-backed prover, a coverage tool and an explicit-state explorer each report, on which layer, what each trusts, and where the toolchain only translates a rule into another tool's input (TLA+, NuSMV, mCRL2, DMN, BPMN, OpenFisca, Catala, s(CASP), docassemble).
 We also say what none of these tools establishes: that an encoding is faithful to its source text.
 The evidence base is stated with its limits: there is no semantics independent of the implementation and no soundness result, the claim that domain experts can read the notation has not been tested with users, and the public corpus of encodings consists of unreviewed drafts.
+Evaluation with unknown inputs, quantified obligations, the record, the explorer and the translations into other notations are on the development branch of L4 and not yet on its stable one.
 This paper is the introduction to a collection of companion papers, each of which treats one aspect at length; it points to them as it goes.
 \end{abstract}
 
@@ -144,20 +150,30 @@ and adversarial participants.
 This paper reports on \emph{L4}, a programming language built to close that
 gap. L4 is not a document format, a clause library, or a contract-lifecycle
 database; it is a language, in the sense that PostScript was a language
-before desktop publishing was a product. Its design rests on three
-commitments.
-First, it takes seriously the classical distinction between \emph{constitutive} and \emph{regulative} rules \cite{searle1969speech,hart1961concept}, and gives each its own formal treatment rather than forcing both into a single logic.
-Second, it grounds its regulative layer in a trace-based semantics descended from contract languages and process calculi \cite{hvitved2011thesis,hoare1978csp}, so that multi-party obligations with deadlines and reparations are first-class.
-Third, it is engineered as a \emph{controlled natural language} \cite{kuhn2014cnl}: its concrete syntax minimises punctuation, replaces parentheses with indentation, and admits identifiers that are whole legal phrases, so that a statute and its formalisation can be read side by side.
+before desktop publishing was a product.
+It departs from common practice in programming and specification languages in four ways.
 
-None of these commitments is new on its own, and Section~\ref{sec:ancestry} says where each comes from.
-What is new in the system, and takes the largest part of this paper, is a set of checkers that work on L4 text, with a statement of what each one does and does not show (Section~\ref{sec:verify}).
+First, it is designed to be reviewed more than to be written.
+We expect the first draft of an encoding to come from a language model, which either translates a source text by itself (\emph{autoformalisation}) or writes the draft in conversation, and we expect the human's task to be checking it.
+L4 therefore gives up concision for legibility, and its intended reviewer is a domain expert who does not program.
+A reviewer who wants to change the draft should be able to: adding a condition means adding a line at the right depth, with no brackets to balance, and the checker and the tests are there to catch slips.
+
+Second, its first use is to formalise a text that already exists.
+A program is free to choose its own structure; an encoding aims to keep the wording and the order of its source, so that the two can be read side by side.
+
+Third, it gives each kind of rule its own meaning \cite{searle1969speech,hart1961concept}, and does not force them into a single logic: a \emph{constitutive} rule, which classifies, is a function, and a \emph{regulative} rule, which directs conduct, is a process.
+
+Fourth, it would rather stop than guess.
+Where a line has two readings, a fact is missing, or another notation cannot carry a rule, the tools are meant to say so; Sections~\ref{sec:cnl}, \ref{sec:logics} and~\ref{sec:ingestion} name the places we know of where they do not.
+
+None of these principles is new on its own, and Section~\ref{sec:ancestry} says where most of them come from.
+What is new in the system, and takes the largest part of this paper, is what supports such a reviewer: a set of checkers for L4 text, with a statement of what each one does and does not show (Section~\ref{sec:verify}).
 
 \paragraph{What is described, and at which version.}
-L4 is open source.\footnote{\url{https://github.com/legalese/l4-ide}; a web editor is at \url{https://play.legalese.com}. The corpus of encodings discussed in Section~\ref{sec:apps} is at \url{https://github.com/legalese/commons}.}
-Everything this paper says is implemented was checked against the development branch of that repository at commit \code{4cb60caa2e} (7~December 2026), and every L4 listing printed here is a file in the repository that was run through a build installed after the last change to the compiler on that branch.
-The stable branch at the same date is a subset: it has the functional core, the basic deontic constructs, and the \code{verify}, \code{prove} and \code{coverage} commands, but not yet the record of Section~\ref{sec:ledger}, quantified obligations, the explorer of Section~\ref{sec:explore}, or the exporters of Section~\ref{sec:exports}.
-One thing here is later: record update (\code{BUT WITH}, Section~\ref{sec:constitutive}) was merged into the development branch on 11~December 2026 (commit \code{178234bc5b}), was checked with a build made after that merge, and is not on the stable branch.
+L4 is open source.\footnote{\url{https://github.com/legalese/l4-ide}; a web editor is at \url{https://play.legalese.com}. The corpus of encodings discussed in Section~\ref{sec:apps} is at \url{https://github.com/legalese/commons}. The commits and builds that the paper was checked against are in \nolinkurl{paper/icail/CLAIMS.md} on the development branch.}
+It has two branches: a stable one, \code{main}, and a development one, \code{unstable}, where new features land first.
+What is marked \dev{} was on the development branch only when this was written, in December 2026; anything else that we describe as working is on the stable branch.
+The companion papers and design documents that we name by path are in the development branch.
 Where something is designed but not built, we say ``designed, not built'' and name the document that records the design.
 
 \paragraph{What the paper contains.}
@@ -173,12 +189,12 @@ Where something is designed but not built, we say ``designed, not built'' and na
 \paragraph{The collection.}
 This paper is the hub of a set of companion papers.
 Each section below states its topic at overview depth and names the companion that treats it at length.
-Table~\ref{tab:collection} lists them with their state in the repository on the date above; a design note is a plan for a paper and not a paper, and a claim that this paper rests on a companion is only as reviewable as that companion's state in the table.
+Table~\ref{tab:collection} lists them with their state in the repository; a design note is a plan for a paper and not a paper, and a claim that this paper rests on a companion is only as reviewable as that companion's state in the table.
 The collection is also the raw material of a planned book, \emph{An Introduction to Computational Law, Using L4}, whose design (\code{paper/book}) arranges the same material so that each logic enters as the repair of a named failure of the one before: the rule as a sentence, the sentence as a typed classification, the classification with exceptions, the obligation, the clock, the question, the check, and the point at which formalisation stops.
 The order of sections here follows that arc.
 
 \begin{table*}[t]
-\caption{The collection. ``Directory'' is relative to \code{paper/} in the repository. Status is read from the directories on 8~December 2026, except that of the burden-of-proof companion, added on 9~December 2026.}
+\caption{The collection. ``Directory'' is relative to \code{paper/} in the repository\dev. Status is read from the directories on 8~December 2026, except that of the burden-of-proof companion, added on 9~December 2026.}
 \label{tab:collection}
 \small
 \begin{tabular}{@{}p{0.21\textwidth}p{0.15\textwidth}p{0.33\textwidth}p{0.25\textwidth}@{}}
@@ -257,6 +273,14 @@ We have not shown that a model given an L4 encoding answers legal questions more
 What an encoding changes is what can be done with the answer: the same facts give the same answer every time, the answer comes with the steps that produced it, a second encoding of the same text can be compared with the first mechanically, and a rule can be tested on cases nobody has asked about yet.
 Where models help and where they fail when they \emph{write} L4 is a separate, empirical question, and Section~\ref{sec:ingestion} reports what we have measured and what is only experience.
 
+\paragraph{Editing without fear.}
+Editing a contract in a word processor is like editing a compiled program in a hex editor, one byte at a time: every change is accepted, and nothing says what it broke.
+People are right to be afraid of that.
+Programmers answered that fear with compilers that reject a malformed edit, editors that mark the error where it was made, and tests that fail when something that used to hold no longer does.
+L4 is meant to give the same confidence to a person changing a rule.
+It does not catch everything.
+In the rule of Figure~\ref{fig:bna}, a new condition with a misspelt name, or with no connective before it, is an error at that line; the same condition, after an \code{OR} that is indented too little, becomes a separate route to citizenship with no message at all, and only a test finds it.
+
 % ===================================================================
 \section{Intellectual Ancestry}\label{sec:ancestry}
 % ===================================================================
@@ -295,7 +319,7 @@ And L4 has no clock variables and no invariants in the manner of Timed CSP \cite
 
 Other contract languages share parts of this view.
 Lee's logic model of electronic contracting is an early one \cite{lee1988contracting}.
-The contract language $\mathcal{CL}$ of Prisacariu and Schneider \cite{prisacariu2007cl} combines deontic and dynamic logic, and the conflict detector built on it by Fenech, Pace and Schneider \cite{fenech2009clan} finds clauses that oblige and forbid the same action automatically, which L4's explorer does only when the encoder states the conflict as a property (Section~\ref{sec:explore}); contract automata \cite{azzopardi2016contractautomata} give an operational view of the same family.
+The contract language $\mathcal{CL}$ of Prisacariu and Schneider \cite{prisacariu2007cl} combines deontic and dynamic logic, and the conflict detector built on it by Fenech, Pace and Schneider \cite{fenech2009clan} finds clauses that oblige and forbid the same action automatically, which L4's explorer\dev{} does only when the encoder states the conflict as a property (Section~\ref{sec:explore}); contract automata \cite{azzopardi2016contractautomata} give an operational view of the same family.
 Stipula \cite{crafa2022stipula} models legal contracts as a calculus with state and time.
 Symboleo \cite{sharifi2020symboleo} is a specification language for legal contracts with obligations and powers as first-class notions, a formal semantics, and a model-checking tool \cite{parvizimosaed2022symboleopc}, each of which L4 lacks or has only in part.
 Farrell, Sergot and their co-authors track the normative state of a contract---what is obliged, permitted and empowered now---in the event calculus \cite{farrell2005eventcalculus}, which is the closest earlier work to L4's residual.
@@ -329,19 +353,22 @@ L4 departs from Haskell by leaving things out: there are no type classes and no 
 \paragraph{Bridges between functional and relational reading.}
 A function is, set-theoretically, its graph.
 Mercury annotates predicates with modes and determinism and compiles each mode to efficient code \cite{somogyi1996mercury}; Curry integrates functions and relations through narrowing and residuation \cite{antoy2010flp,hanus2013curry}.
-These are the bridges by which a functional program can be given a second, relational reading, and L4 has an intermediate representation that does this for its decision rules (Section~\ref{sec:relational}).
+These are the bridges by which a functional program can be given a second, relational reading, and L4 has an intermediate representation\dev{} that does this for its decision rules (Section~\ref{sec:relational}).
 It takes from Mercury the idea of a mode, so far in the simplest form of one fixed forward mode, and nothing from Curry's narrowing.
 
 \paragraph{Defaults and exceptions.}
 Reiter's default logic \cite{reiter1980}, defeasible logic \cite{nute1994defeasible}, stable-model semantics \cite{gelfond1988stable} and Lawsky's argument that statutes are best read as default logic \cite{lawsky2017logic} are the theory of ``unless'' and ``notwithstanding''.
 Catala \cite{merigoux2021catala} is a language for legislation built on that argument.
-L4 has taken the least from this strand so far, and Section~\ref{sec:defaults} says so: its \code{UNLESS} is classical, its defaults are values and not rules (a record that is copied with changes, or a default value of an input), and priority between rules is designed and not built.
+L4 has taken the least from this strand so far, and Section~\ref{sec:defaults} says so: its \code{UNLESS} is classical, its defaults are ordinary values that the author writes and not default rules, and priority between rules is designed and not built.
 
 \paragraph{Controlled language and low code.}
 L4's low-code ancestors are COBOL and SQL (Section~\ref{sec:motivation}).
 From Grammatical Framework \cite{ranta2004gf} we take the idea of one abstract syntax with several concrete realisations, which points toward rendering one rule in several natural languages; the implementation is annotation-driven templates, not a GF grammar.
 From the wide-coverage parsing tradition of C\&C and Boxer \cite{curran2007cc,bos2008boxer} we take the goal, run in the opposite direction, of mapping language to logical form, the ingestion problem that a language model now eases.
 From the enterprise standards SBVR \cite{omg_sbvr} and DMN \cite{omg_dmn} we take the evidence that business analysts, not only programmers, will work with structured vocabulary, rules and decision tables; and from RuleCNL \cite{feuto2014rulecnl} the lesson that a controlled surface can target a formal core without exposing it.
+Names whose words surround their arguments (\emph{mixfix}) are long established in OBJ and in Agda \cite{danielsson2011mixfix}.
+The expectation that a model writes the first draft has its counterpart in \emph{autoformalisation}, the automatic translation of informal mathematics into a formal language, for which language models are now used \cite{wu2022autoformalization}.
+There as here, a checker can say that a draft is well formed, and a person has to say that it means what the original meant.
 RegelSpraak, a controlled Dutch developed at the Dutch Tax Administration and part of its operational process for specifying and executing tax rules \cite{corsius2021regelspraak}, is the strongest existing evidence that a controlled natural language for law can be used at scale.
 The symbolic-drafting tradition runs back to Allen \cite{allen1957symbolic} and to Coode's nineteenth-century anatomy of the legislative sentence \cite{coode1843}.
 
@@ -350,7 +377,7 @@ Table~\ref{tab:neighbours} lists the contemporary systems closest to L4 and says
 Requirements for rule interchange in the legal domain were set out by Gordon, Governatori and Rotolo \cite{gordon2009rules}, and they remain a fair checklist against which to read the table.
 
 \begin{table*}[t]
-\caption{Neighbouring systems and their relation to L4. ``Export'' means that the command \code{l4 export} writes that notation for a stated subset of the language (Section~\ref{sec:exports}).}
+\caption{Neighbouring systems and their relation to L4. ``Export'' means that the command \code{l4 export}\dev{} writes that notation for a stated subset of the language (Section~\ref{sec:exports}).}
 \label{tab:neighbours}
 \small
 \begin{tabular}{@{}p{0.17\textwidth}p{0.36\textwidth}p{0.41\textwidth}@{}}
@@ -392,7 +419,7 @@ definition with \code{MEANS}, or, for boolean-valued rules, by
 
 \lstinputlisting[linerange={13-22}]{listings/risk.l4}
 
-\paragraph{Copies.}
+\paragraph{Copies\dev.}
 A record is built with \code{WITH}, and \code{BUT WITH} makes a copy of one with something changed: the author writes only the fields that differ, the rest are taken from the original, and the original stays as it was.
 
 \noindent\begin{minipage}{\columnwidth}
@@ -421,8 +448,8 @@ So the analogue of an unhandled category of applicant is a diagnostic at authori
 \paragraph{Evaluation, and what ``total'' would mean.}
 Evaluation is lazy (call by need).
 Recursion is unrestricted and termination is not checked, so the core is not a total language: a rule can loop, and division by zero raises an error.
-What bounds evaluation is a budget---by default ten million function applications for one evaluation, and limits on time and memory that the caller can set---and an evaluation that exhausts it stops with an error that says so.
-A separate static analysis certifies, for the decisions that the SMT prover and some exporters accept, that a decision is total in the strict sense: its recursion is structural, its matches are exhaustive and it uses no partial built-in.
+What bounds evaluation is a budget\dev---by default ten million function applications for one evaluation, and limits on time and memory that the caller can set---and an evaluation that exhausts it stops with an error that says so.
+A separate static analysis certifies, for the decisions that the SMT prover and some exporters\dev{} accept, that a decision is total in the strict sense: its recursion is structural, its matches are exhaustive and it uses no partial built-in.
 That certificate is a property of particular rules, used where a target tool needs it, and not a property of the language.
 
 \paragraph{Explanation.}
@@ -517,11 +544,14 @@ sub-paragraphs are how the written law has been set out since the Victorian
 reforms of legislative drafting \cite{coode1843}, and an ordinary word processor
 already indents a statutory list the same way---L4 only makes that indentation
 carry the precedence.
+The cost is that a condition at the wrong depth makes a different rule.
+Indented too little, it joins everything above it: after an \code{OR} it is an alternative to all of it, and after an \code{AND} a further requirement on all of it.
+The checker says nothing unless the line is level with a connective of the other kind.
 
 \paragraph{A ``not'' that reaches too far is an error.}
 Layout settles the scope of \code{AND} and \code{OR}; negation needs its own rule, because a misplaced ``not'' is among the commonest ways for an encoding to say the opposite of its source.
 In L4, a \code{NOT} written on one line with a connective after it reaches to the end of the line.
-The type checker refuses such a line and prints both bracketings, so that the author must choose one; the property in Figure~\ref{fig:explore} was first written that way, and was refused.
+The type checker refuses such a line and prints both bracketings, so that the author must choose one; the property in Figure~\ref{fig:explore}\dev{} was first written that way, and was refused.
 This is a small instance of a general policy: where a construct has two plausible readings, the language declines to pick.
 
 \paragraph{Inert scaffolding and asyndeton.}
@@ -558,7 +588,8 @@ long abbreviated the repetition with the ditto mark. L4 borrows the
 convention with a caret, \code{\textasciicircum}, which stands for the token directly above
 it, so that aligned material---a schedule of territories, a fee table---can be written the way a person fills in a form, with repeated
 material elided into columns (Figure~\ref{fig:ditto}). The point is not
-keystrokes saved but cognitive load: the eye reads the column as a unit.
+keystrokes saved but cognitive load: the eye reads the column as a unit, and what varies from line to line stands out.
+It is Tufte's advice for statistical graphics, to erase redundant ink so that a larger share of what is printed carries information \cite{tufte1983visual}, applied to a column of text.
 The device has a cost that Section~\ref{sec:ingestion} returns to: a caret's meaning depends on its column, so an edit to the line above can silently change what the caret copies.
 
 \begin{figure}[t]
@@ -603,25 +634,25 @@ The facts may be incomplete: the applicant has not said whether they are a pensi
 Or the text may not decide: a schedule has not been encoded, or the provision turns on a standard that no rule can compute.
 A language with only \code{TRUE} and \code{FALSE} has to answer anyway, and whichever it answers is a small lie that a later rule will build on.
 L4's \code{BOOLEAN} has two values.
-What the language adds is that an \emph{evaluation} has more outcomes than a value: it can be \emph{undetermined}, naming the inputs it is waiting for; it can be \emph{refused}, with the author's reason; or it can stop with an error.
+What the language adds is that an \emph{evaluation} has more outcomes than a value: it can be \emph{undetermined}\dev, naming the inputs it is waiting for; it can be \emph{refused}, with the author's reason; or it can stop with an error.
 None of the three is a value that a rule can test for and convert into an answer.
 They are not reported alike: an undetermined evaluation and an error are errors to the command line, which exits with failure, while a refusal is a warning and the run exits with success (a point that Section~\ref{sec:ingestion} returns to).
-Figure~\ref{fig:nonanswers} shows all of them, and a default, in one rule.
+Figure~\ref{fig:nonanswers} shows an answer, a refusal and an undetermined evaluation of one rule.
 
 \begin{figure}[t]
 \lstinputlisting[lastline=13]{listings/nonanswers.l4}
-\caption{One rule, three kinds of outcome. The first evaluation gives \code{500} and notes that \code{is a pensioner} took its default; the second is refused with the reason given; the third is undetermined, and the report names \code{income} as the input it needs.}
+\caption{One rule, three kinds of outcome\dev. The first evaluation gives \code{500}; the second is refused with the reason given; the third, where nobody has said whether the applicant is a pensioner, is undetermined, and the report names \code{is a pensioner} as the input it needs.}
 \label{fig:nonanswers}
 \end{figure}
 
-\subsection{Unknown inputs}
+\subsection{Unknown inputs\dev}
 An input that nobody has supplied is not false.
 When evaluation meets one, it does not stop at once: it carries a symbolic term for the unknown and goes on, so that an answer that does not in fact depend on the unknown is still reached.
 Over unknown inputs \code{AND} and \code{OR} behave as Kleene's strong connectives \cite{kleene1952}: a known operand that decides the result decides it on either side of an unknown one.
 Where the result is not decided it is a residual term over the unknown inputs and not a bare third value, simplified by a few identities (\code{x EQUALS x} is \code{TRUE}).
 Over refusals and errors the same connectives are sequential in McCarthy's sense \cite{mccarthy1963}: they evaluate left to right and stop when the answer is known.
 The treatment of unknown answers, and the report of which data are still needed, are established practice in production rule engines \cite{oracle_opa}; what is particular to L4 is only how they sit in a typed functional evaluator.
-Table~\ref{tab:unknown} gives what the build decides; each row is a line of a probe file in the repository.
+Table~\ref{tab:unknown} gives what the evaluator decides; each row is a line of a probe file in the repository.
 
 \begin{table}[t]
 \caption{Evaluation with unknown inputs \code{x}, \code{y} (boolean) and \code{n} (number), and a rule \code{r} that refuses. Each row was run (\code{listings/unknowns.l4}).}
@@ -671,7 +702,7 @@ Where absence is a fact about the case and not a gap in the facts supplied---the
 A small library names the two ways of reading an absent fact: \code{holds} reads it as failure, which is the closed-world assumption \cite{reiter1978cwa} that negation as failure implements \cite{clark1978naf}, and \code{presumed} reads it as success.
 Choosing between them is the author's decision, made per fact and visible in the text.
 The core never makes that choice silently for an input that was not supplied.
-The boundary of the language is less careful than the language: at the decision service, a JSON \code{null} sent for a \code{MAYBE} input is read as ``there is none'', not as ``I do not know'', and this is recorded as an open question in the service's contract document.
+The boundary of the language is less careful than the language: at the decision service, a JSON \code{null} sent for a \code{MAYBE} input is read as ``there is none'', not as ``I do not know'', and whether it should be is an open question.
 
 \subsection{Exceptions and defaults}\label{sec:defaults}
 Real rules have exceptions.
@@ -681,20 +712,18 @@ L4 does not infer priorities between rules and does not retract a conclusion whe
 A rule written as several pattern clauses is tried top to bottom and the first match wins, which is ordered case analysis and likewise not a priority among norms.
 An exception to an exception is expressed structurally, by nesting, as Appendix~\ref{app:proleg} shows on a real case.
 
-An author can state default values by writing the usual case out once, as a record with every field filled in, and then writing each other case as a copy that says only where it differs (\code{BUT WITH}, Section~\ref{sec:constitutive}).
+An author can state default values by writing the usual case out once, as a record with every field filled in, and then writing each other case as a copy that says only where it differs (\code{BUT WITH}\dev, Section~\ref{sec:constitutive}).
 Such a default is an ordinary value: it applies where a rule names the record or a copy of it, and it fills in nothing that a caller of a rule leaves out.
-Nor is reliance on it reported: a result carries no note of which fields a copy took from its original.
-A trace shows it only for a copy made during the traced evaluation, such as one that a function returns; a copy defined under its own name appears in the trace as that name.
+A result does not say which of a copy's fields came from its original.
+A trace says so only for a copy made during the traced evaluation, such as one that a function returns; a copy defined under its own name appears in the trace as that name.
 
-\code{TYPICALLY} does fill in what a caller leaves out: it attaches a default value to an input (Figure~\ref{fig:nonanswers}).
-It is implemented on the development branch and is to be removed, by a decision of 10~December 2026 that has not yet been carried out.
-The default is a literal of the input's type; it is used when a call that names its inputs leaves that one out, and a supplied value always replaces it.
-Every evaluation that relied on a \code{TYPICALLY} default says so, naming the input and the place the default was declared, and the decision service returns the same list beside the result.
-This is a presumption in a narrow and useful sense---what is taken to be so when nobody says otherwise, with the reliance on it reported.
-Neither it nor a copy is default logic \cite{reiter1980}: there are no default \emph{rules}, only default \emph{facts}.
+Where a fact may be missing, the rule says what then holds: the input is a \code{MAYBE}, and the rule supplies the value for the empty case, as in \code{fromMaybe 14 \bq stated notice\bq}.
+The value supplied is any expression of the language, so it can depend on the other facts of the case, as a notice period that differs from place to place does.
+A caller of the decision service, or of \code{l4 batch}, may then leave the input out; a call written in L4 passes \code{NOTHING}.
+Neither device is default logic \cite{reiter1980}: there are no default \emph{rules}, only values that the author has written down.
 
 Three things in this area are designed and not built.
-\code{SUBJECT TO} and \code{NOTWITHSTANDING} are not keywords; the specification for them is open, and what exists is a linter that reads the phrases where an encoding quotes them and checks that the rule so qualified actually calls the rule it is subject to (Section~\ref{sec:lint}).
+\code{SUBJECT TO} and \code{NOTWITHSTANDING} are not keywords; the specification for them is open, and what exists is a linter\dev{} that reads the phrases where an encoding quotes them and checks that the rule so qualified actually calls the rule it is subject to (Section~\ref{sec:lint}).
 A fuller treatment of presumptions, in which a fact can be asserted, presumed or left open and a rule can be asked what it would conclude under each, is a proposal.
 And the burden of proof---who loses if a fact is not established---is a library and a design note, treated in the companion \companion{The burden of proof}{burden-of-proof}, and not a part of the language.
 
@@ -716,7 +745,7 @@ LEST    continuation (for MUST: it was not)
 
 \code{MUST}, \code{MAY}, and \code{SHANT} are the deontic modalities
 (obligation, permission, prohibition).
-\code{WITHIN} attaches a deadline, counted from the instant at which the rule is entered: the start of the contract, the act that discharged the rule before it, or the deadline whose lapse led to it. \code{AFTER} delays the opening of the window and \code{BEFORE} gives an absolute date.
+\code{WITHIN} attaches a deadline, counted from the instant at which the rule is entered: the start of the contract, the act that discharged the rule before it, or the deadline whose lapse led to it. \code{AFTER}\dev{} delays the opening of the window and \code{BEFORE}\dev{} gives an absolute date.
 \code{PROVIDED} attaches a condition to the act, written in the functional core, so that the predicates a contract branches on are type-checked rules and not opaque atoms.
 \code{HENCE} and \code{LEST} are the two continuations, and which is taken depends on the modality: for \code{MUST}, performing the act in time takes \code{HENCE} and letting the deadline lapse takes \code{LEST}; for \code{SHANT} the polarity flips, so that the prohibition is honoured when the deadline passes with no such act.
 \code{LEST} typically chains a \emph{reparation}: a further obligation that repairs the breach, the
@@ -733,7 +762,7 @@ Two contracts are combined with \code{RAND} (both must be kept) or \code{ROR} (o
 
 \begin{figure}[t]
 \lstinputlisting[lastline=21]{listings/lease.l4}
-\caption{A lease clause with a reparation, a prohibition and a permission. Late rent can be cured within fourteen days at a higher amount. Subletting within the year does not end the lease by itself: it gives the landlord a thirty-day permission to give notice, and only the notice ends it. Run on the file's traces, which are not printed and each of which advances the clock past the relevant deadline: rent on day 20 and no subletting is \code{FULFILLED}; rent of 1100 on day 40 is \code{FULFILLED}; subletting on day 100 with no notice by day 130 is \code{FULFILLED}; with notice on day 110 it is a breach by the tenant. \code{FULFILLED} means only that nothing further is owed under the clause: the model has no outcome for a breach that was not enforced, and damages are outside it.}
+\caption{A lease clause with a reparation, a prohibition and a permission. Late rent can be cured within fourteen days at a higher amount. Subletting within the year does not end the lease by itself: it gives the landlord a thirty-day permission to give notice, and only the notice ends it. Run on the file's traces, which are not printed and each of which advances the clock past the relevant deadline, the development branch\dev{} gives these outcomes: rent on day 20 and no subletting is \code{FULFILLED}; rent of 1100 on day 40 is \code{FULFILLED}; subletting on day 100 with no notice by day 130 is \code{FULFILLED}; with notice on day 110 it is a breach by the tenant. \code{FULFILLED} means only that nothing further is owed under the clause: the model has no outcome for a breach that was not enforced, and damages are outside it.}
 \label{fig:lease}
 \end{figure}
 
@@ -746,6 +775,11 @@ Time is a number (a rational; fractions are accepted) or a calendar date, and it
 A trace is a list of events ordered by time.
 Events with the same time are taken in the order written, and that order can change the outcome.
 \code{WAITUNTIL}~$t$ is a tick that matches no rule and only advances the clock.
+
+The rules below, and Table~\ref{tab:modal}, are those of the development branch\dev.
+The stable branch has the same core constructs and gives some contracts a different outcome.
+There the event that reveals a lapse is used up and is not offered to the continuation, whose own deadline is counted from that event and not from the deadline that was missed; a permission that lapses takes its \code{HENCE}, even where a \code{LEST} is written; a name in an act pattern always binds, whether or not it is already defined; a failed \code{RAND} names one breach and not all; and contract time is a number and not a date.
+The lease of Figure~\ref{fig:lease} shows two of these: on the stable branch the late rent is not accepted, and the unused permission ends the lease.
 
 We give the rules for an obligation with a \code{WITHIN} and no \code{AFTER} or \code{BEFORE}.
 Let it have party $p$, modality $m$, act pattern $a$ with condition $g$, absolute deadline $\delta$ (its \code{WITHIN} added to the instant at which it was entered, or $\infty$ if it has none), and continuations $h$ (\code{HENCE}) and $\ell$ (\code{LEST}).
@@ -793,7 +827,7 @@ A fourth keyword, \code{DO}, is accepted in place of a modality and behaves as \
 
 This transition system is defined by the evaluator.
 There is no separate formal semantics against which the evaluator has been proved correct, and we make no adequacy claim relative to CSL beyond the correspondence in the next subsection, which is by construction and by reading, not by proof.
-Two tools make the step relation directly usable: \code{l4 lts} reports, for a contract at a point in a trace, what is owed now, what would discharge it, what would breach it and the next deadline; and \code{l4 explore} iterates the step relation from the outset to build a finite graph of the positions the contract can reach (Section~\ref{sec:explore}).
+Two tools make the step relation directly usable: \code{l4 lts}\dev{} reports, for a contract at a point in a trace, what is owed now, what would discharge it, what would breach it and the next deadline; and \code{l4 explore}\dev{} iterates the step relation from the outset to build a finite graph of the positions the contract can reach (Section~\ref{sec:explore}).
 
 \subsection{Correspondence with CSL}\label{sec:csl}
 Table~\ref{tab:csp} sets L4's constructs beside the grammar of CSL \cite[Fig.~2.2]{hvitved2011thesis}.
@@ -813,13 +847,13 @@ the same with \code{LEST l} & external choice: \textsf{if} $k(\vec{x})$ \textsf{
 \code{A RAND B} & conjunction: $c_1$ \textsf{and} $c_2$ \\
 \code{A ROR B} & disjunction: $c_1$ \textsf{or} $c_2$ \\
 \code{FULFILLED} & \textsf{fulfilment} \\
-\code{AFTER d WITHIN e} & deadline: \textsf{after} $e_1$ \textsf{within} $e_2$ \\
+\code{AFTER d WITHIN e}\dev{} & deadline: \textsf{after} $e_1$ \textsf{within} $e_2$ \\
 a function that returns a contract & template and its instantiation \\
 \code{\#TRACE c AT t WITH es} & running specification $c$, started at $t$, on trace $es$ \\
 (none) & \textsf{remaining} $z$, binding the unused time \\
 \midrule
 \code{MAY}, \code{SHANT}, \code{BREACH BY p BECAUSE r} & no clause; \code{MAY} and \code{SHANT} are modelled with external choices, and a breach is a verdict \\
-\code{EVERY \ldots{} IN}, \code{RECORD}, \code{RECALL} & none \\
+\code{EVERY \ldots{} IN}\dev, \code{RECORD}\dev, \code{RECALL}\dev{} & none \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -838,10 +872,10 @@ L4 departs in these ways.
   L4 has permission, prohibition and breach as constructs, because a lawyer reading the encoding should see ``shall not'' where the text says it.
 \item \emph{One expression language.} CSL's conditions are in its own small arithmetic; L4's are rules of the functional core, so a deadline or a condition can call the statute's own definitions.
 \item \emph{Party and act always explicit.} In L4 every rule names both, and an event names the party who acted; in CSL the responsible party is named only on an obligation, an event is a time and an action, and the responsible party need not be the one who acts.
-\item \emph{How a breach is reported.} CSL's conjunction blames the parties who breach at the earliest instant, at the deadline. L4 reports every failure that the trace reveals, and dates a missed deadline by the event that revealed it, carrying the deadline beside it.
+\item \emph{How a breach is reported.} CSL's conjunction blames the parties who breach at the earliest instant, at the deadline. L4 reports every failure that the trace reveals\dev{}, and dates a missed deadline by the event that revealed it, carrying the deadline beside it.
 \item \emph{A finite trace yields a residual.} CSL assigns a verdict to a specification when events stop. L4 returns what remains owed and leaves the verdict to whoever knows that time has passed.
-\item \emph{State.} A CSL clause is a function of the trace alone. L4 adds an append-only record that rules can write and read (Section~\ref{sec:ledger}), which is outside CSL; a check at run time refuses a \code{RAND} whose two sides read each other's writes in an order that stepping does not fix. The check is conservative by intent and has not been shown to be complete.
-\item \emph{Quantification.} An obligation on each member of a group is written once (Section~\ref{sec:every}), where CSL instantiates a template per party.
+\item \emph{State.} A CSL clause is a function of the trace alone. L4 adds an append-only record\dev{} that rules can write and read (Section~\ref{sec:ledger}), which is outside CSL; a check at run time refuses a \code{RAND} whose two sides read each other's writes in an order that stepping does not fix. The check is conservative by intent and has not been shown to be complete.
+\item \emph{Quantification.} An obligation on each member of a group is written once\dev{} (Section~\ref{sec:every}), where CSL instantiates a template per party.
 \end{enumerate}
 The companion paper \companion{Deontics as Domination}{bounded-deontics} takes the opposite direction from this section: instead of declaring a \code{MUST}, it derives one, as an act that every path to a party's goal must pass through.
 
@@ -851,14 +885,14 @@ The resemblance is a guide to intuition and not a semantics.
 L4 has no hiding, no synchronisation between named channels and no refusal sets, and its \code{ROR} is CSL's disjunction of verdicts, not CSP's external choice.
 Recursion gives recurring obligations: a loan's monthly instalments are a function that re-emits next period's obligation in its \code{HENCE} branch and a penalised obligation in its \code{LEST} branch, ending in \code{FULFILLED}.
 
-\subsection{Quantified obligations}\label{sec:every}
+\subsection{Quantified obligations\dev}\label{sec:every}
 ``Every tenant must sign within fourteen days'' is an obligation on each member of a group.
 L4 writes it as \code{EVERY Tenant t IN tenants MUST \ldots}, followed by a line that says how the members' acts combine: \code{ONCE ALL HAVE}, under which the continuation fires once, when the last member has acted, or \code{UPON EACH}, under which it fires once per member.
 Quantification is over a finite list fixed when the rule comes into force, not over an open domain.
 A rule written without a list type-checks and then refuses to run, with a message that says a list is needed; this is the residue of an earlier state of the language in which quantified obligations could be checked and not evaluated.
 Joins that count (``once any two have'') or measure (``once the sums paid reach the rent'') are designed and not built.
 
-\subsection{The record}\label{sec:ledger}
+\subsection{The record\dev}\label{sec:ledger}
 A purely trace-based contract cannot say ``if the notice was given''.
 The regulative layer therefore has an append-only record.
 \code{RECORD} appends a value to a named cell of the acting party's own ledger; \code{COMMIT} appends to a shared official record; \code{RECALL} reads the latest entry, or every entry, of a cell.
@@ -871,7 +905,7 @@ This is event sourcing, and it is how the constitutive layer is allowed to ask a
 The record lives for one evaluation.
 Keeping it across requests is the job of the decision service, which can hold an instance of a contract, accept events for it and report its position (Section~\ref{sec:impl}).
 
-\subsection{Time over rules}\label{sec:timeoverrules}
+\subsection{Time over rules\dev}\label{sec:timeoverrules}
 The clock inside a contract is one kind of time.
 The other is the time over which the rules themselves change.
 The evaluator carries a temporal context with separate axes, of which three are in use.
@@ -895,7 +929,7 @@ Because the regulative layer is a transition system, some questions a lawyer ask
 The observation predates the tooling described here.
 In 2022, members of our group modelled a statutory notification duty by hand as interacting timed automata and found, by model checking, an interleaving of their model in which a party was both obliged to notify and forbidden to do so \cite{mahajan2022waicom}.
 That finding was made with a general-purpose model checker and a hand-built model, not with L4, and it is a property of the model; whether the statute admits that ordering of events is a question for a lawyer.
-Section~\ref{sec:explore} describes what the present toolchain does with a contract written in L4, which is narrower than that sentence might suggest and is stated there with its limits.
+Section~\ref{sec:explore} describes what the present toolchain\dev{} does with a contract written in L4, which is narrower than that sentence might suggest and is stated there with its limits.
 
 % ===================================================================
 \section{Two Readings of One Program: Functional and Relational}\label{sec:relational}
@@ -911,7 +945,7 @@ and the system searches for those that yield a desired output
 \cite{antoy2010flp,hanus2013curry}.
 Logical English \cite{kowalski2021logicalenglish} shows that the relational substrate can itself wear a natural-language surface; L4 reaches it from the other direction, starting from typed functional programming.
 
-\paragraph{What is built.}
+\paragraph{What is built\dev.}
 The compiler has a relational intermediate representation that renders L4's decision rules as typed Horn clauses with ordered bodies and one fixed mode: a rule's inputs are inputs and its result is the output.
 The reading is exact for decisions that are total; the lowering does not check that they are.
 Its one emitter writes s(CASP) \cite{arias2018scasp}, the goal-directed answer set programming system, inside a Blawx project \cite{morris2023buildingblawx}; a Blawx project can also be read back into L4.
@@ -923,14 +957,14 @@ Uniform negation as failure would have been simpler and would have turned ``unan
 \paragraph{What is designed.}
 Emitters for Prolog, for grounded answer set programming, for Logical English and for PROLEG share the same intermediate representation in the design (\nolinkurl{specs/proposals/LOGIC-PROGRAMMING-BACKENDS-SPEC.md}) and are not built.
 The relational image of the \emph{regulative} layer is the event calculus \cite{kowalski1986events}: obligations as fluents initiated and terminated by events.
-That image is not built either; the relational representation rejects regulative constructs, and an attempt to export a contract rule is refused with the reason that a Horn clause says what holds and has no vocabulary for what a party must do by when.
+That image is not built either; the relational representation\dev{} rejects regulative constructs, and an attempt to export\dev{} a contract rule is refused with the reason that a Horn clause says what holds and has no vocabulary for what a party must do by when.
 
 \paragraph{Asking a rule questions.}
 The purpose of a second reading is analysis: not only ``what does this rule say of these facts'' but ``what would have to be true for it to say yes''.
 Three such questions are answered today, none of them by the relational representation.
 First, the \emph{query planner} compiles the boolean structure of a decision to a binary decision diagram \cite{bryant1986} and, given the answers so far, reports whether the outcome is already settled, which inputs can still matter, and which to ask next by expected information gain; this is what drives an interview.
 Second, \code{l4 coverage} finds, for each combination of a rule's conditions, an input that realises it, or a solver's claim that none does (Section~\ref{sec:verify}).
-Third, \code{l4 lts} answers, for a contract part-way through a trace, what each possible next act would do.
+Third, \code{l4 lts}\dev{} answers, for a contract part-way through a trace, what each possible next act would do.
 The general abductive query over a contract---``what is the latest I may apply and still deliver on time?''---is not answered by any of these and remains a design goal.
 
 \paragraph{Generating scenarios.}
@@ -947,25 +981,25 @@ A few are \emph{silent}: something runs and gives a weaker or different answer.
 We mark the silent ones.
 
 \begin{table*}[t]
-\caption{The logics of L4: what is implemented on the development branch, what is designed and not built, and what is known not to compose. ``(silent)'' marks a combination that runs without complaint and gives a weaker or different answer; every other entry in the last column is refused with a message.}
+\caption{The logics of L4: what is implemented (\dev: on the development branch only), what is designed and not built, and what is known not to compose. ``(silent)'' marks a combination that runs without complaint and gives a weaker or different answer; every other entry in the last column is refused with a message.}
 \label{tab:logics}
 \small
 \begin{tabular}{@{}p{0.13\textwidth}p{0.25\textwidth}p{0.25\textwidth}p{0.29\textwidth}@{}}
 \toprule
 \textbf{Logic} & \textbf{Implemented} & \textbf{Designed, not built} & \textbf{Does not compose with} \\
 \midrule
-Typed functional core & Algebraic types, bidirectional checking, lazy evaluation with budgets, traces & A soundness theorem; totality as a property of the language (it is a certificate for particular rules) & --- \\
-Unknown inputs & Strong Kleene connectives with residual terms; undetermined outcomes name their inputs & Recognising tautologies; conditionals on an unknown & Exports: each target treats a missing input in its own way (silent on two targets, Section~\ref{sec:exports}) \\
-Refusal & \code{REFUSE}, uncatchable; \code{\#ASSERT REFUSED} & A construct for ``by any of these routes'' & \code{l4 verify}, which sees a refusal as an opaque leaf and reports a rule that can only refuse as clean (silent); the compiled WebAssembly backend; most exporters \\
+Typed functional core & Algebraic types, bidirectional checking, lazy evaluation with budgets\dev, traces & A soundness theorem; totality as a property of the language (it is a certificate for particular rules) & --- \\
+Unknown inputs\dev{} & Strong Kleene connectives with residual terms; undetermined outcomes name their inputs & Recognising tautologies; conditionals on an unknown & Exports: each target treats a missing input in its own way (silent on two targets, Section~\ref{sec:exports}) \\
+Refusal & \code{REFUSE}, uncatchable; \code{\#ASSERT REFUSED} & A construct for ``by any of these routes'' & \code{l4 verify}, which sees a refusal as an opaque leaf and reports a rule that can only refuse as clean (silent); the compiled WebAssembly backend; most exporters\dev{} \\
 Exceptions & \code{UNLESS} as \code{AND NOT}; first-match clauses & \code{SUBJECT TO}, \code{NOTWITHSTANDING}; priorities among rules & Mixfix rules cannot be written as several clauses \\
-Defaults & A record copied with changes (\code{BUT WITH}); \code{TYPICALLY} on inputs and record fields, with reliance reported & Removal of \code{TYPICALLY}; presumption and assertion as modes of evaluation & \code{BUT WITH}: an input that a caller leaves out. \code{TYPICALLY}: calls that give inputs by position; DMN on an engine that reads a missing input as null (silent) \\
-Deontic and temporal & \code{MUST}, \code{MAY}, \code{SHANT}, deadlines, reparations, \code{RAND}, \code{ROR}, residuals & \code{ROR} stepped on every event; an obligee; rules triggered by external events & \code{l4 prove}; publication as a stateless service function; the compiled WebAssembly backend; a name in an act pattern that is also defined elsewhere, which is then read as that value (silent) \\
-Quantified obligations & \code{EVERY \ldots{} IN} a finite list; all-have and each joins & Counting and measuring joins & The compiled WebAssembly backend \\
-Record & \code{RECORD}, \code{COMMIT}, \code{RECALL}; append-only, per party and official, read by valid time; one transaction stamp per evaluation & A typed schema of cells & Operands of one \code{RAND} that read each other's writes (refused when a run reaches them) \\
-Time over rules & System time, valid time, rule-effective date & Versioned provisions selected automatically & --- \\
+Defaults & A record copied with changes (\code{BUT WITH}\dev); a value that the rule supplies for an absent \code{MAYBE} input & Presumption and assertion as modes of evaluation & \code{BUT WITH}: an input that a caller leaves out \\
+Deontic and temporal & \code{MUST}, \code{MAY}, \code{SHANT}, deadlines, reparations, \code{RAND}, \code{ROR}, residuals & \code{ROR} stepped on every event; an obligee; rules triggered by external events & \code{l4 prove}; publication as a stateless service function; the compiled WebAssembly backend; a name in an act pattern that is also defined elsewhere, which is then read as that value\dev{} (silent) \\
+Quantified obligations\dev{} & \code{EVERY \ldots{} IN} a finite list; all-have and each joins & Counting and measuring joins & The compiled WebAssembly backend \\
+Record\dev{} & \code{RECORD}, \code{COMMIT}, \code{RECALL}; append-only, per party and official, read by valid time; one transaction stamp per evaluation & A typed schema of cells & Operands of one \code{RAND} that read each other's writes (refused when a run reaches them) \\
+Time over rules\dev{} & System time, valid time, rule-effective date & Versioned provisions selected automatically & --- \\
 Powers & None & Higher-order deontics (companion paper) & --- \\
-Relational reading & Horn clauses in one forward mode for decision rules; s(CASP) through Blawx & Prolog, ASP, Logical English, PROLEG; the event calculus for contracts & The regulative layer \\
-Burden of proof & A library with one worked judgement, in \companion{The burden of proof}{burden-of-proof} & Bearer and standard of proof as evaluator features & --- \\
+Relational reading\dev{} & Horn clauses in one forward mode for decision rules; s(CASP) through Blawx & Prolog, ASP, Logical English, PROLEG; the event calculus for contracts & The regulative layer \\
+Burden of proof\dev{} & A library with one worked judgement, in \companion{The burden of proof}{burden-of-proof} & Bearer and standard of proof as evaluator features & --- \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -980,9 +1014,10 @@ The companion paper \companion{Formal methods in law}{formal-methods-in-law} arg
 Its own map of what was built predates the explorer of Section~\ref{sec:explore}; the present section is the current one.
 
 Table~\ref{tab:verify} is the summary.
+The transcripts in this section are from the development branch; for a tool that is on both, the stable branch reports the same findings in another layout.
 Two facts organise it.
-Three commands consult an outside reasoner, an SMT solver: \code{prove}, \code{coverage}, and the Catala exporter when it builds its tests. A model that the solver returns, whether a counterexample or a witness, is replayed on L4's own evaluator before it is believed; a claim of validity or of impossibility cannot be replayed and rests on the solver.
-And everything written for another tool---a model for a model checker, a decision table for a rules engine---is a translation: \code{l4} writes the file and stops, and what the other tool then concludes is that tool's conclusion about the translation.
+Three commands consult an outside reasoner, an SMT solver: \code{prove}, \code{coverage}, and the Catala exporter\dev{} when it builds its tests. A model that the solver returns, whether a counterexample or a witness, is replayed on L4's own evaluator before it is believed; a claim of validity or of impossibility cannot be replayed and rests on the solver.
+And everything written for another tool\dev{}---a model for a model checker, a decision table for a rules engine---is a translation: \code{l4} writes the file and stops, and what the other tool then concludes is that tool's conclusion about the translation.
 
 \begin{table*}[t]
 \caption{What is checked, by what, at which layer.}
@@ -997,10 +1032,10 @@ Type checker & Every definition & Bidirectional checking; exhaustiveness analysi
 \code{l4 verify} & The and-or skeleton of each boolean decision & Reduced ordered binary decision diagram; no solver & A finding is a real property of the skeleton, with one documented exception. Silence means nothing was found at that level of abstraction. \\
 \code{l4 coverage} & Each combination of a decision's conditions & Evaluator for witnesses; SMT solver for impossibility & A witnessed combination was run. ``Impossible'' is the solver's claim alone. \\
 \code{l4 prove} & Each \code{\#ASSERT} that quantifies over inputs & SMT solver (z3, then cvc5), then the evaluator & ``Refuted'' comes with a counterexample the evaluator confirmed. ``Proved'' holds for a stated fragment and trusts the solver. \\
-\code{l4 explore} & A finite graph of the positions a contract can reach & Breadth-first search in which every transition is an evaluator replay; safety and reachability checked on the graph & A violation or a witness is a real run, replayed before it is printed. ``Holds'' is a statement about the explored graph, which samples instants and merges positions. Liveness is never decided. \\
-\code{l4 lts} & One position of one trace & One replay per candidate act & What each listed act would do next. \\
-\code{l4 state-graph} & The syntactic shape of a regulative rule & Graph dominators & A listed act is on every drawn route; a drawn route need not be live. \\
-\code{l4 lint} & Phrases of override quoted in an encoding & Text match against the call graph & A missing call is reported; a present call is not shown to be right. \\
+\code{l4 explore}\dev{} & A finite graph of the positions a contract can reach & Breadth-first search in which every transition is an evaluator replay; safety and reachability checked on the graph & A violation or a witness is a real run, replayed before it is printed. ``Holds'' is a statement about the explored graph, which samples instants and merges positions. Liveness is never decided. \\
+\code{l4 lts}\dev{} & One position of one trace & One replay per candidate act & What each listed act would do next. \\
+\code{l4 state-graph} & The syntactic shape of a regulative rule & Graph dominators\dev{} & A listed act is on every drawn route; a drawn route need not be live. \\
+\code{l4 lint}\dev{} & Phrases of override quoted in an encoding & Text match against the call graph & A missing call is reported; a present call is not shown to be right. \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -1056,7 +1091,7 @@ The tool does not say that a rule is right; it shows a reviewer every case the r
 
 \subsection{Assertions over all inputs: \texttt{l4 prove}}
 A constitutive rule can carry an assertion that is not about one input but about all of them: a refund never exceeds the price.
-In L4 such an assertion is an \code{\#ASSERT} that mentions an input declared for a whole section; the evaluator cannot decide it, because the input has no value.
+In L4 such an assertion is an \code{\#ASSERT} that mentions an input declared for a whole section\dev{} (on the stable branch, a name introduced with \code{ASSUME}); the evaluator cannot decide it, because the input has no value.
 \code{l4 prove} sends each such assertion to an SMT solver \cite{demoura2008z3,barbosa2022cvc5}.
 It lowers the negation of the assertion to SMT-LIB, with L4's numbers as exact rationals, records and enumerations as datatypes, and each rule the assertion reaches unfolded; a point at which the rule would raise an error, such as a division by zero, counts against the assertion.
 
@@ -1071,7 +1106,7 @@ $ l4 prove prove.l4
                    ((`refund for` OF price) AT MOST price)
       (the evaluator agreed at 15 sample points)
 \end{lstlisting}
-\caption{An assertion over every value of a section input. The first is refuted with a counterexample that the evaluator confirms; the second, with the missing premise, is proved. The transcript is abridged: the tool also lists what it did not attempt and names the solver.}
+\caption{An assertion over every value of a section input\dev. The first is refuted with a counterexample that the evaluator confirms; the second, with the missing premise, is proved. The transcript is abridged: the tool also lists what it did not attempt and names the solver.}
 \label{fig:prove}
 \end{figure}
 
@@ -1088,7 +1123,7 @@ A second solver is consulted only where the first gave no answer; it is a second
 The obligations that no assertion asks for---that no division anywhere can be by zero, that every case analysis is exhaustive in fact---are not attempted, and the tool says so on every run.
 In continuous integration the first solver is installed and required; the second is not installed there, and its tests are marked pending.
 
-\subsection{The positions a contract can reach: \texttt{l4 explore}}\label{sec:explore}
+\subsection{The positions a contract can reach: \texttt{l4 explore}\dev}\label{sec:explore}
 For the regulative layer the object to check is the transition system of Section~\ref{sec:lts}, which is infinite, since its states carry a clock.
 \code{l4 explore} builds a finite quotient of it.
 Starting from a contract's outset, it asks of each state what every candidate event would do, by replaying that event on the evaluator, and repeats on every new state until none appears or a bound stops it.
@@ -1145,8 +1180,7 @@ Weak fairness is assumed only for the acts of the parties the user names and nev
 A harness in the repository does, and what follows is its authors' record in the repository, not a run made for this paper.
 On 26~October 2026, on the build of the explorer of that date, it took three designs of one small contract and two mutants; checked the three emitted graphs for strong and branching bisimilarity with hand-built mCRL2 models; compared the verdicts of the in-process checker, TLC and NuSMV with each other and with expectations; and passed all 287 checks.
 Its contracts have a single deadline and no condition that reads the clock, so it does not exercise the time abstraction, which is where the explorer's silent risks are.
-It has not been re-run on the build described here and is not part of continuous integration, which pins only the text of the emitted files.
-The explorer and its emitters are on the development branch and not yet in a stable release.
+It has not been re-run on the build used for this paper and is not part of continuous integration, which pins only the text of the emitted files.
 
 \paragraph{Outside the open distribution.}
 The open repository has no emitter for SPIN \cite{holzmann1997spin} or UPPAAL \cite{behrmann2004uppaal}, which an earlier draft of this paper named as targets, and no export to a proof assistant.
@@ -1156,11 +1190,11 @@ UPPAAL is not among them: it appears only in design documents.
 
 \subsection{Shape without running: \texttt{l4 state-graph}}
 \code{l4 state-graph} draws a regulative rule as a graph from its \code{HENCE} and \code{LEST} structure without running it.
-Its \code{--dominators} option lists the acts that every path to fulfilment, and every path to breach, must pass through: for the sale of Figure~\ref{fig:sale}, both the delivery and the payment for fulfilment, and nothing in particular for breach, since there are two routes to it.
+Its \code{--dominators}\dev{} option lists the acts that every path to fulfilment, and every path to breach, must pass through: for the sale of Figure~\ref{fig:sale}, both the delivery and the payment for fulfilment, and nothing in particular for breach, since there are two routes to it.
 This is the query on which the companion paper \companion{Deontics as Domination}{bounded-deontics} builds its account of obligation, where what a party \emph{must} do to reach a goal is exactly what dominates the goal; the same notion is known in planning as a landmark \cite{hoffmann2004landmarks}.
 Because the graph is read off the syntax, the answer can be trusted in one direction only: a listed act is on every drawn route, but conditions are drawn and not decided, so a drawn route need not be one that any run takes.
 
-\subsection{Overrides that were promised: \texttt{l4 lint}}\label{sec:lint}
+\subsection{Overrides that were promised: \texttt{l4 lint}\dev}\label{sec:lint}
 Since ``subject to section~3'' is not a construct (Section~\ref{sec:defaults}), nothing in the type system notices an encoding of section~5 that quotes the phrase and then never consults section~3.
 \code{l4 lint} reads the places where an encoding quotes such phrases---a reference annotation, a rule's name, an inert string---finds the rule that encodes the provision named, and checks that the qualified rule reaches it in the call graph.
 It is advisory and heuristic.
@@ -1181,7 +1215,7 @@ Under-coverage is the one large defect that nothing detects, and the method we u
 \emph{The closed world.}
 A rule evaluated on the facts supplied can only say what follows from them.
 L4 keeps ``not supplied'' apart from ``false'' inside the language (Section~\ref{sec:nonanswers}), but a verdict of ``no'' from a system built on an encoding still means ``not on these facts and this reading''.
-Exported artefacts are weaker here than the language (Section~\ref{sec:exports}).
+Exported artefacts\dev{} are weaker here than the language (Section~\ref{sec:exports}).
 
 \emph{The implementation.}
 The evaluator is the definition of the regulative semantics and one of the two oracles of the prover.
@@ -1194,9 +1228,9 @@ L4 is implemented in Haskell.
 The core comprises a layout-sensitive parser, the type checker, and a lazy evaluator written as an explicit-stack machine, which also steps contracts.
 Around it:
 \begin{itemize}
-\item a command-line tool, \code{l4}, with the checking commands of Section~\ref{sec:verify}, evaluation of a rule over a batch of input rows, and the exporters below;
+\item a command-line tool, \code{l4}, with the checking commands of Section~\ref{sec:verify}, evaluation of a rule over a batch of input rows, and the exporters\dev{} below;
 \item a Language Server Protocol implementation for in-editor checking, inline evaluation and navigation, and a REPL;
-\item a \emph{decision service} that publishes each \code{@export} function as a REST endpoint with an OpenAPI description and as a Model Context Protocol tool \cite{mcp}, so that an LLM agent calls the rule and does not re-derive it from text. A response carries the result and the list of \code{TYPICALLY} defaults it rested on, and on request the evaluation trace as a tree; a refusal is returned as a refusal. A rule that returns a contract cannot be published this way. A contract is run instead as an \emph{instance}: the service keeps the instance's record, accepts events for it, and answers with its position, that is, what is owed now and by whom;
+\item a \emph{decision service} that publishes each \code{@export} function as a REST endpoint with an OpenAPI description and as a Model Context Protocol tool \cite{mcp}, so that an LLM agent calls the rule and does not re-derive it from text. A response carries the result, and on request the evaluation trace as a tree; a refusal is returned as a refusal. A rule that returns a contract cannot be published this way. A contract is run instead as an \emph{instance}\dev: the service keeps the instance's record, accepts events for it, and answers with its position, that is, what is owed now and by whom;
 \item a build of the interpreter for WebAssembly, for running the language in a browser, and separately a compiler, through MLIR, of decision functions to a standalone WebAssembly module. The compiled backend does not cover contracts or rules that may refuse;
 \item the \emph{ladder diagram}, a drawing of a boolean rule as a circuit of its conditions in the statute's order, derived from the same structure as the query planner and \code{l4 verify};
 \item renderers: \code{l4 render} writes a rule set as a numbered document in text, HTML or Akoma Ntoso \cite{akn2018}, and \code{l4 nlg} produces prose from templates that the encoder attaches to names with an annotation. The templates may be given per language, and the repository has English and Hebrew.
@@ -1212,7 +1246,7 @@ This is how L4 proposes to counter
 hallucination in legal AI: not by trusting the model to reason about the
 law, but by giving it a rigorous artefact to talk about.
 
-\subsection{Exports}\label{sec:exports}
+\subsection{Exports\dev}\label{sec:exports}
 A rule that exists only in L4 is of use only to those who run L4.
 \code{l4 export} writes a module out in eight other notations (Table~\ref{tab:exports}); one of them, Blawx, can also be imported.
 The governing principle is that an exporter would rather refuse than lie: where emitting something would make the target say what the L4 does not say, the exporter stops and names the construct.
@@ -1249,7 +1283,7 @@ That shows that the two implementations agree at those points.
 A misreading shared by the generator and the evaluator would pass, and none of the exports has been validated against an independent statement of the law.
 Second, the closed world returns at the boundary.
 A DMN decision table given a missing input does not fail on one of the two engines: the missing value matches no row, the table falls through to its catch-all, and the engine answers with a number the source never gave.
-OpenFisca gives every variable a default whether or not the L4 declared one.
+OpenFisca gives every variable a default value, so an input that nobody supplied is given one.
 The exporters report these as limits of the target; they cannot remove them.
 Third, most exports are one-way, and none carries a refusal faithfully: DMN's only word for ``no answer'' is a null that also means ``there is none'' and ``could not compute'', and the other exporters refuse a module that can refuse.
 
@@ -1356,16 +1390,16 @@ The repository \code{legalese/commons} is a public, openly licensed corpus of L4
 At its commit of 5~December 2026 it held 1,378 encodings of statutes, regulations and a few standard contracts from sixteen jurisdictions, in 10,888 L4 files including their tests.
 Its layout puts beside each encoding the source text it was made from, a note of what it covers and leaves out, and registers of the places where the text could be read more than one way and which reading was taken.
 The corpus has three uses.
-A pinned selection of it is vendored into the compiler's repository as a regression suite, so that a change to the language is tested against real encodings; it is the material on which the methods below are run; and it is published text in a language that otherwise has very little, which matters for the models that will be asked to write it.
+A pinned selection of it is vendored into the compiler's repository\dev{} as a regression suite, so that a change to the language is tested against real encodings; it is the material on which the methods below are run; and it is published text in a language that otherwise has very little, which matters for the models that will be asked to write it.
 Its limit is stated on every row: the status of 1,376 of the 1,378 encodings is \emph{draft}, defined as ``no claim of fidelity is made'', the other two are marked experimental, and none has the signed review by a domain expert that the corpus's own process requires before an encoding may be called reviewed.
 At least 86 are named for the language model that drafted them, under the loop of Section~\ref{sec:ingestion}.
 
 \paragraph{Decisions as a service, for people and for agents.}
 A rule marked \code{@export} becomes an endpoint and an agent tool (Section~\ref{sec:impl}).
-For a person, the form can be generated from the rule's own input schema: the repository contains a citizen-facing questionnaire over the rent-arrears grounds for possession in the Housing Act 1988 that hard-codes no legal content, drawing its questions from the exported function and its answer from the service.
+For a person, the form can be generated from the rule's own input schema: the repository contains\dev{} a citizen-facing questionnaire over the rent-arrears grounds for possession in the Housing Act 1988 that hard-codes no legal content, drawing its questions from the exported function and its answer from the service.
 For an agent, the division of labour is that of Section~\ref{sec:motivation}: the model converses, and calls the rule for the answer.
 Building such a tool is, in L4, a side effect of having written the rules down.
-The limits are that no study with users of such a questionnaire has been run, that we report no load tests, and that a response carries the \code{TYPICALLY} defaults relied on and, on request, the trace, but not citations to the source provisions; those live in the encoding's annotations and reach the editor and the rendered document, not yet the service's answer.
+The limits are that no study with users of such a questionnaire has been run, that we report no load tests, and that a response carries, on request, the trace, but not citations to the source provisions; those live in the encoding's annotations and reach the editor and the rendered document, not yet the service's answer.
 
 \paragraph{Reading a draft by encoding it.}
 The oldest use of formalisation is as a way of reading: a text that must be made executable cannot be skimmed.
@@ -1385,7 +1419,7 @@ The methods are complementary in principle, and the caveats belong with them: a 
 We report no measurement of how much each method adds to the others.
 The repository's public examples are small.
 A related public example compares a text with a published description of it, and is not an instance of the method above: \companion{Closing the loop}{closing-the-loop} encodes the deadline rules of the German Civil Code (\S\S~186--193) beside an encoding of a published prose description of them \cite{heydari2026}, and runs both over the same inputs.
-Its model and its 71 assertions (which pass on the build described here) are in the public repository, and our encoding of the Code has not been reviewed by a German lawyer.
+Its model and its 71 assertions (which pass on the build used for this paper) are in the public repository, and our encoding of the Code has not been reviewed by a German lawyer.
 Run on the same model, \code{l4 verify} finds nothing, but it analyses 15 decisions, skips 72 because they do not return a boolean, and does not visit 16 more that are nested in \code{WHERE} clauses.
 
 \paragraph{Comparing jurisdictions.}
@@ -1396,7 +1430,7 @@ The number means little by itself, for two reasons.
 One of the three laws was not yet in force on the date the table assumes, which alone accounts for many of the differences.
 And, as the method's main caveat, scenarios are chosen to probe contrasts, so that no percentage from such a table measures how alike two laws are, and a difference in a cell is a difference between \emph{encodings} until the provisions behind it have been read.
 
-\paragraph{Rules as code, in other people's notations.}
+\paragraph{Rules as code, in other people's notations\dev.}
 A jurisdiction that has invested in OpenFisca, Catala, DMN or docassemble can receive an L4 rule in that form (Section~\ref{sec:exports}), with a statement of what did not survive the translation.
 
 \paragraph{Drafting back into natural language.}
@@ -1408,7 +1442,7 @@ What we can claim for it today is modest.
 The generated prose is as good as its templates; a rule set that has passed the checks of Section~\ref{sec:verify} has passed those checks, which is not the same as being consistent; and how much of a real contract's wording can be generated from structure, as opposed to written by hand into templates, is something of which we report no measurement.
 
 \paragraph{Contracts as running instances.}
-A contract deployed as an instance (Section~\ref{sec:impl}) answers the operational question---what is owed now, by whom, by when, and what would discharge it---at any point in its life, from the residual.
+A contract deployed as an instance\dev{} (Section~\ref{sec:impl}) answers the operational question---what is owed now, by whom, by when, and what would discharge it---at any point in its life, from the residual.
 For financial contracts the repository has a library that encodes part of the ACTUS standard \cite{actus}: its contract terms, day-count conventions, schedules, and the payoff and state-transition functions of a few event types.
 The limits are real.
 A standing obligation of the kind found in loan covenants, to \emph{maintain} a ratio and not to \emph{do} an act, has no first-class form; a design analysis exists (\nolinkurl{specs/todo/DEONTIC-LOAN-COVENANT-MODEL.md}) and nothing is built.
@@ -1464,14 +1498,14 @@ The limits stated along the way are collected here, because a reader deciding wh
 \begin{enumerate}
 \item \emph{Faithfulness is not checked.} No tool establishes that an encoding says what its source says. No encoding in the public corpus has been reviewed and signed by a lawyer.
 \item \emph{No metatheory.} There is no formal semantics of L4 independent of its implementation, no soundness theorem for the type system, and no proof that the regulative evaluator agrees with CSL. The evaluator is the definition.
-\item \emph{Not total.} Rules can loop or raise errors; evaluation is bounded by budgets.
-\item \emph{Little defeasibility.} Exceptions are classical; defaults are default facts; ``subject to'' and ``notwithstanding'' are checked by a linter and are not constructs; there is no priority among rules, no burden of proof in the language, and no argumentation.
+\item \emph{Not total.} Rules can loop or raise errors; what bounds an evaluation is a budget\dev.
+\item \emph{Little defeasibility.} Exceptions are classical; defaults are values that the author writes; ``subject to'' and ``notwithstanding'' are checked by a linter\dev{} and are not constructs; there is no priority among rules, no burden of proof in the language, and no argumentation.
 \item \emph{Open texture stays open.} An open-textured term is an input or a refusal. Two independent encodings that differ on a case show that one of them is wrong or that the text supports two readings; reading the text decides which, and nothing in L4 chooses between readings. The companion \companion{The determinacy frontier}{cls-determinacy-frontier} proposes to measure, over a body of judgments, where deduction from rules stops; it is a design note with no data yet.
-\item \emph{The regulative layer is partial.} An obligation has no obligee; powers have no construct; \code{ROR} is not stepped on every event; the transition rules are stated here for the core constructs only; the unit of a deployed contract's clock is unsettled.
-\item \emph{Verification is bounded at every level.} The propositional analyser cannot see arithmetic; the prover covers a fragment and trusts its solver; the explorer checks a sampled and merged graph of positions, narrows the event space in ways it does not always report, and does not decide liveness; the cross-check of emitted models against other model checkers is not run automatically and has not been repeated on the current build; the further assurance tools that exist outside the open distribution (Section~\ref{sec:explore}) are not evaluated here.
-\item \emph{Exports weaken guarantees.} Each target has its own treatment of missing inputs, and two of them answer where L4 would not.
-\item \emph{Authorability is untested.} That domain experts can read L4 is an observation from pilots; that they can write it has not been studied.
-\item \emph{Two branches.} Much of what this paper describes is on the development branch and not yet in the stable release.
+\item \emph{The regulative layer is partial.} An obligation has no obligee; powers have no construct; \code{ROR} is not stepped on every event; the transition rules are stated here for the core constructs only; the unit of a deployed contract's clock\dev{} is unsettled.
+\item \emph{Verification is bounded at every level.} The propositional analyser cannot see arithmetic; the prover covers a fragment and trusts its solver; the explorer\dev{} checks a sampled and merged graph of positions, narrows the event space in ways it does not always report, and does not decide liveness; the cross-check of emitted models against other model checkers is not run automatically and has not been repeated on the current build; the further assurance tools that exist outside the open distribution (Section~\ref{sec:explore}) are not evaluated here.
+\item \emph{Exports weaken guarantees\dev.} Each target has its own treatment of missing inputs, and two of them answer where L4 would not.
+\item \emph{Review is untested.} That domain experts can read L4 is an observation from pilots. Whether they find the errors in a machine-written draft, and whether they can correct one, has not been studied.
+\item \emph{Two branches.} What is marked \dev{} is not on the stable branch, and the contract evaluator of the stable branch gives some contracts a different outcome from the one described here (Section~\ref{sec:lts}).
 \item \emph{An encoding is an interpretation.} It is its author's reading of a text. Where its output affects a person's rights, someone with authority has to adopt or review that reading, and nothing in the toolchain supplies that authority.
 \item \emph{No claim against the text-only model.} We have not shown that answering from an encoding is more accurate than a capable model answering from the text.
 \end{enumerate}
@@ -1482,7 +1516,7 @@ The limits stated along the way are collected here, because a reader deciding wh
 We have presented L4, a functional programming language for computational
 law that separates constitutive rules, treated as typed functions,
 from regulative rules, treated as timed processes whose transition system descends from CSL.
-We have stated the smaller logics that have grown around those two layers, each added where the previous one gave a wrong answer silently: an explicit unknown and an explicit refusal where a two-valued rule would have said ``no'', a reported \code{TYPICALLY} default where an input would otherwise be demanded or invented, a record where a contract needed memory.
+We have stated the smaller logics that have grown around those two layers, each added where the previous one gave a wrong answer silently: an explicit unknown\dev{} and an explicit refusal where a two-valued rule would have said ``no'', and a record\dev{} where a contract needed memory.
 We have described what can be checked about an L4 text and by what, and where checking stops.
 And we have argued that the
 surface syntax can be engineered as a controlled natural language---low on
@@ -1496,7 +1530,7 @@ Future work follows the limits.
 On foundations: a semantics for the regulative layer stated independently of the evaluator, and a proof of its correspondence with CSL; the event-calculus reading; stepping of alternatives.
 On the logics: overrides as constructs with a defined semantics; one treatment of unknowns shared by the evaluator, the interview and every exporter; powers.
 On verification: properties that can speak of the residual contract directly, a property language, and the cross-check of emitted models in continuous integration.
-On people: a controlled study of whether L4's design lowers the barrier for legally trained authors who do not program, and review by lawyers of the encodings in the public corpus.
+On people: a controlled study of whether legally trained reviewers who do not program find the errors in a machine-written encoding and can correct them, and review by lawyers of the encodings in the public corpus.
 The broader aim is a platform:
 a language at the bottom of the stack, in the manner of PostScript, on which
 legal applications---questionnaires, checkers, planners,
@@ -1519,7 +1553,7 @@ It sketches an extension of L4 toward \emph{PROLEG}
 \cite{satoh2011proleg}, Satoh's logic-programming rendering of the
 ``presupposed ultimate fact theory'' of the Japanese Civil Code, by working
 one case, and says what a bridge between the two would have to do.\footnote{What exists in the repository
-(package \code{jl4-proleg}) is a parser and a printer for canonical PROLEG,
+(package \code{jl4-proleg}\dev) is a parser and a printer for canonical PROLEG,
 tested to round-trip (\code{parse . print = id}) on the two fixtures discussed
 below; a burden-of-proof library in Haskell, with tests; and the
 same library written in L4, which reproduces the reference judgement. The

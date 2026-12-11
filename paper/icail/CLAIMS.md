@@ -438,3 +438,59 @@ Each program quoted below is complete; save it as a file and run the command nam
 - The paper presents record update as a way for an author to state default values, beside `TYPICALLY` and not in place of it, and the table of logics lists the removal under "Designed, not built". Outcome: assumed, not ruled.
 - The Japanese source and its PDF are not changed, so they do not describe record update. The translation is on hold (the author's decision of 8 December, as relayed by GM), and `paper/README.md` calls the JA file stale by design. The committed `l4-icail-ja.pdf` is an empty file, and was before this change (`git cat-file -s b93b36dc0b:paper/icail/l4-icail-ja.pdf` gives 0). Check: `git diff origin/unstable -- paper/icail/l4-icail-ja.tex paper/icail/l4-icail-ja.pdf` is empty. Outcome: done.
 - Length: the hub goes from 26 pages to 27. The last page holds the end of the bibliography. Nothing else was cut to bring it back. Outcome: done.
+
+## The introduction's principles, 11 December 2026
+
+Written from the author's notes of 11 December 2026 on the introduction.
+The three commitments are replaced by four principles, because the second commitment restated half of the first.
+The build is the one named under "Record update".
+
+- "A new condition with a misspelt name, or with no connective before it, is an error at that line". Check: in `listings/bna.l4`, add the field `` `adopted by a British citizen` IS A BOOLEAN `` to `Person` and one more argument to each assertion, then add one line at the end of the rule. ``        OR p's `adopted by a Britsh citizen` `` gives `check/unknown-identifier` on that line; ``        p's `adopted by a British citizen` `` gives `parse/unexpected-identifier` on that line. Outcome: verified.
+- "The same condition indented too little becomes a separate route to citizenship with no message at all, and only a test finds it". Check: the same file with ``  OR p's `adopted by a British citizen` `` (two spaces, where the rule's other conditions start at four or eight): `l4 check` prints no diagnostic and exits 0, and ``#ASSERT NOT `is a British citizen by section 1(1)` (Person OF FALSE, FALSE, FALSE, FALSE, TRUE)`` fails. Outcome: verified. At four spaces, level with the `AND`, the checker warns (`lint/and-or-same-indentation`), so the sentence says "too little" and not "wrongly".
+- "The table of logics and the section on ingestion list the places we know of where they do not". Check: the entries marked "(silent)" in the table of logics, and the list "Where model-written L4 goes wrong". Outcome: verified by reading; the claim is about what we list, not that the list is complete.
+- The first draft of an encoding is expected to come from a language model. Outcome: stated as an expectation. The corpus is weak support: at least 86 of 1,378 encodings are named for a model, and none has had the signed review that its process asks for.
+- Mixfix names in OBJ and Agda. Check: the abstract and introduction of Danielsson and Norell, as reported by a web search on 2026-12-11; volume, pages and DOI from the Chalmers publication record. Outcome: verified at second hand.
+- Autoformalisation. Check: the abstract of arXiv:2205.12615 ("the process of automatically translating from natural language mathematics to formal specifications and proofs"). Outcome: verified.
+- Tufte's "erase redundant data-ink" and the data-ink ratio. Check: two sets of university course notes that quote the book's list of principles. Outcome: verified at second hand; the book was not opened, so the paper gives no page number and quotes nothing.
+- "Review is untested" replaces "Authorability is untested" in the limits, and the proposed user study is now of reviewers, so that both agree with the first principle. Outcome: done; no new claim.
+
+## Main and unstable, 11 December 2026
+
+The author asked for a shorter version paragraph: name the two branches, say which features are on the development branch only, and let everything else be read as being on `main`.
+That makes every unmarked sentence about the implementation a claim about `main`, so the features were checked against it.
+The marker is a dagger, the macro `\dev`. Choosing a dagger is assumed, not ruled.
+
+The build of `main`: the `l4` in a worktree at `c0e72917f4` (the merge of #978), whose tree was clean; `git diff --name-only c0e72917f4 origin/main -- jl4-core jl4 jl4-lsp jl4-service jl4-query-plan jl4-mlir` is empty at `origin/main` `d908c38587`.
+The build of `unstable`: the one named under "Record update".
+To repeat before submission: `sh listings/check.sh <an l4 built from main>` and read each difference, then `grep -n '\\dev' l4-icail.tex`.
+
+- The listings on `main`. Of the 18 listings that predate record update, 8 give the paper's results (`asyndeton`, `bna`, `ditto`, `minor-duress`, `mixfix`, `proleg-modeb`, `risk`, `verify`). `modal` and `sale` differ only in the layout of a printed residual. `lease` gives two different verdicts. `every`, `every-noroll`, `sale-ledger`, `nonanswers`, `prove`, `time` and `unknowns` do not check there, because they use quantified obligations, the record, `TYPICALLY`, a section `GIVEN` or the temporal functions. Outcome: each is marked, or explained in Section 7.1.
+- The contract evaluator of `main` differs in the ways Section 7.1 lists. Check: `listings/branches.l4` on both builds (late event, unused permission, name in an act pattern, breach of a `RAND`); a `#TRACE` at a `DATE` is refused on `main` ("expected to be of type NUMBER"). Outcome: verified. The list is what the probes found and is not claimed to be complete. The old text said that the stable branch "has the basic deontic constructs", which was true of the constructs and silent about the outcomes.
+- Not on `main`, by running it or by its absence from the lexer or the command list: `BUT WITH`, `TYPICALLY`, `AFTER`, `BEFORE`, `EVERY`, `RECORD`, `COMMIT`, `RECALL`, evaluation with unknown inputs (`x AND FALSE` stops with `eval/stuck`), the step, time and memory limits, the temporal functions, `lts`, `explore`, `lint`, `export`, `import`, `state-graph --dominators`. Outcome: marked.
+- Not on `main`, by the absence of its files: contract instances in the decision service (`jl4-service/src/Ledger`), the relational representation, `jl4-proleg`, the Housing Act questionnaire (`ts-apps/housing-wizard`), the vendored corpus (`jl4/examples/canon`), and `paper/`. Outcome: marked.
+- On `main`, run there: `REFUSE` and `#ASSERT REFUSED`, the refusal of a same-line `NOT` over a connective, clauses, overloading by type, computed fields, exact arithmetic, the exhaustiveness warning, `holds` and `presumed`, `verify`, `coverage`, and `prove` with a name introduced by `ASSUME` (same verdicts as Figure "prove", other layout). Outcome: unmarked.
+- On `main`, by the presence of its files or its `--help` only, not run: the query planner, the ladder diagram, `nlg` with a language, `render` to Akoma Ntoso, the WebAssembly build, the MLIR backend, the totality analysis, the decision service with OpenAPI and MCP. Outcome: unmarked; run them before submission.
+- Not compared: how `ROR` steps its operands on `main`, and how its service reads a JSON `null`.
+
+## `TYPICALLY` removed from the paper, 11 December 2026
+
+The author's decision of 11 December 2026: "Remove TYPICALLY."
+The paper no longer mentions it; it is still in the development branch, whose own removal is a separate piece of work, so entries above that describe it are history and not current claims.
+
+- Figure "nonanswers" has a new listing with no default: `listings/nonanswers.l4` supplies `is a pensioner` in the first two evaluations and leaves it out of the third. Check: `listings/check.sh` (3 of 3 assertions; the third evaluation names `is a pensioner`). Outcome: verified. It needs unknown inputs, so the figure keeps its dagger.
+- A rule can supply the value for a fact left out: a `MAYBE` input and `fromMaybe`, and the value can depend on another fact. Check: `listings/absent-fact.l4`, 5 of 5 on the development build and on the `main` build named above. Outcome: verified; unmarked, because it is on both.
+- OpenFisca gives every variable a default value. Outcome: the older claim, reworded without the comparison with L4 defaults; not re-checked.
+- "A response carries the result, and on request the evaluation trace" drops the list of defaults. Outcome: true on both branches as far as it goes; on the development branch the list is still sent until the removal.
+
+## Independent review of the three changes above, 11 December 2026
+
+A second session read the whole paper against both branches, without being told the authors' reasons.
+Its `main` binary was built in a worktree on the branch `carve/export-reach`, whose changes to `main` are in `@export` handling and not in the parser, the type checker or the evaluator.
+
+- Features of the development branch were still unmarked in the abstract, Section 7.2, the opening of Section 10, the limits and the conclusion. Outcome: marked; the abstract names them in a sentence and carries no dagger.
+- On `main` the period of a `LEST` is counted from the event that reveals the missed deadline. Check: `listings/branches.l4`, second trace: a duty due at 30, cured at 50 by a `LEST` of 14 days, a clock moved to 40 first; breach on the development build, `FULFILLED` on `main`. Outcome: verified, and added to Section 7.1, which had missed it.
+- The totality analysis is called on `main` by the prover (`jl4-lsp/src/LSP/L4/Analysis/Prove.hs` imports `L4.Safety`) and, for want of exporters, by nothing else. Outcome: only "some exporters" is marked.
+- A `MAYBE` input may be left out by a caller. Check: `l4 batch` over an `@export` rule whose body is `fromMaybe 14` of that input, with a row that omits it, a row that sends `null` and a row that sends 30, gives 14, 14 and 30 on both builds; `jl4-service/README.md` on `main` says that such an input "may be left out or sent as `null`". In a file, a call that omits it is refused (`check/missing-named-arguments`). Outcome: verified for `l4 batch`; as documented for the service, which was not run.
+- A condition indented too little joins everything above it, as an alternative after `OR` and as a further requirement after `AND`, with no message unless it lines up with a connective of the other kind. Check: the edit probes under "The introduction's principles" (an `OR` line), repeated by the reviewer on both builds, and the reviewer's probe with an `AND` line at two spaces: no message, and a birth that qualified before no longer does. Outcome: verified, and now also in Section 5, because the introduction says that the sections it names list the silent failures.
+- "A model writes the first draft" has a counterpart in autoformalisation and is not said to come from it, since the citation shows only the first. Outcome: reworded.
+- Not adopted: removing the dagger from the table of continuations. On `main` a permission that lapses takes `HENCE` even where a `LEST` is written (`listings/branches.l4`, third trace), so that row of the table is the development branch's.

@@ -1,0 +1,57 @@
+-- Probe behind "The stable branch has the same core constructs and gives some contracts
+-- a different outcome" in the paper. Not printed there.
+-- expected/branches.txt holds the development branch's results; what the stable branch
+-- gave on 11 December 2026 is in the comment above each trace.
+DECLARE Person IS ONE OF Ann, Bob
+DECLARE Act IS ONE OF
+    dig
+    sow
+    pay HAS amount IS A NUMBER
+
+fee MEANS 100
+
+`late cure` MEANS
+    PARTY  Ann
+    MUST   dig
+    WITHIN 30
+    LEST   PARTY  Ann
+           MUST   sow
+           WITHIN 14
+
+`unused permission` MEANS
+    PARTY  Ann
+    MAY    dig
+    WITHIN 5
+    HENCE  BREACH BY Ann BECAUSE "HENCE was taken"
+    LEST   BREACH BY Bob BECAUSE "LEST was taken"
+
+`a name already defined` MEANS
+    PARTY  Ann
+    MUST   pay fee
+    WITHIN 5
+
+`two duties` MEANS
+    ( PARTY Ann MUST dig WITHIN 5 )
+    RAND
+    ( PARTY Bob MUST sow WITHIN 5 )
+
+-- stable: PARTY Ann MUST sow WITHIN 14 (the event at 40 revealed the lapse and was used up)
+#TRACE `late cure` AT 0 WITH
+    PARTY Ann DOES sow AT 40
+
+-- stable: FULFILLED (the 14 days run from 40, the event that revealed the lapse, and not from 30)
+#TRACE `late cure` AT 0 WITH
+    WAITUNTIL 40
+    PARTY Ann DOES sow AT 50
+
+-- stable: breach by Ann, "HENCE was taken"
+#TRACE `unused permission` AT 0 WITH
+    WAITUNTIL 9
+
+-- stable: FULFILLED (200 is accepted: the name binds and is not compared with 100)
+#TRACE `a name already defined` AT 0 WITH
+    PARTY Ann DOES pay 200 AT 3
+
+-- stable: the breach names Ann and not Bob
+#TRACE `two duties` AT 0 WITH
+    WAITUNTIL 9
