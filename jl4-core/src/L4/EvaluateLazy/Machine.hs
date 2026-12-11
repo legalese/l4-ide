@@ -640,11 +640,16 @@ hashEventsKey = \ case
 -- closed, which is the case of a function of the program that does not call
 -- the one it was met in.
 --
--- Reading functions has a budget of its own ('maximumClosureNodes'), so that a
--- function that names a library does not use up what the records of the same
--- request have. A function past it, one deeper than references are read, and
--- one whose body has a form the shape does not cover (a rule, a @FETCH@) is
--- keyed by its object, as before.
+-- Reading functions has budgets of its own, so that a function that names a
+-- library does not use up what the records of the same request have: 64
+-- functions ('maximumClosureNodes'), and 8,192 nodes between their bodies
+-- ('maximumBodyNodes'), each read to a depth of 96 ('maximumBodyDepth'), which
+-- is more than an argument gets because a helper may be a long chain of @IF@s.
+-- A function past those, one deeper than references are read, and one whose
+-- body has a form the shape does not cover (a rule, a @FETCH@) is keyed by its
+-- object, as before. A chain of 94 @IF@s is read and one of 95 is not; the
+-- second, declared by a rule's own @WHERE@, leaves 32, 128 and 512 obligations
+-- at 6, 8 and 10 windows.
 --
 -- What decides the value of such an expression is what the evaluator reads
 -- of it, and the node of each form holds all of that. The evaluator reads the
@@ -668,7 +673,7 @@ hashEventsKey = \ case
 -- environment come to the same value, or both raise an error.
 referenceKey :: IORef ContractMemo -> Reference -> IO ValueKey
 referenceKey memoR rf0 = do
-  walk <- MkWalk <$> newIORef maximumValueNodes <*> newIORef maximumClosureNodes <*> newIORef [] <*> newIORef maxBound
+  walk <- MkWalk <$> newIORef maximumValueNodes <*> newIORef maximumClosureNodes <*> newIORef maximumBodyNodes <*> newIORef [] <*> newIORef maxBound
   go walk (8 :: Int) rf0
   where
     go walk d rf = do
@@ -709,7 +714,7 @@ referenceKey memoR rf0 = do
                     if d <= 0 || left <= 0 then byAddress else do
                       (made, closed) <- closedSince walk do
                         writeIORef walk.inProgress (rf.address : running)
-                        made <- shapeOf walk (d - 1) cenv locals (maximumShapeDepth, Nothing) body
+                        made <- shapeOf walk (d - 1) cenv locals (maximumBodyDepth, Just walk.bodyBudget) body
                         writeIORef walk.inProgress running
                         pure made
                       case made of
@@ -1106,11 +1111,24 @@ maximumValueNodes = 256
 maximumClosureNodes :: Int
 maximumClosureNodes = 64
 
+-- | How deep the body of a function is read for its shape ('referenceKey'): more
+-- than the 'maximumShapeDepth' of an argument, because a helper that a rule
+-- declares may be a long chain of @IF@s. A deeper one is keyed by its object.
+maximumBodyDepth :: Int
+maximumBodyDepth = 96
+
+-- | How many nodes the bodies of the functions one request for a key reads may
+-- have between them ('referenceKey'), apart from the 'maximumShapeNodes' of
+-- each argument. A body past them is keyed by its object.
+maximumBodyNodes :: Int
+maximumBodyNodes = 8192
+
 -- | What one request for a key ('referenceKey') has left to spend, and the
 -- functions it is reading the body of, innermost first.
 data Walk = MkWalk
   { valueBudget :: !(IORef Int)
   , closureBudget :: !(IORef Int)
+  , bodyBudget :: !(IORef Int)
   , inProgress :: !(IORef [Address])
   , escape :: !(IORef Int)
     -- ^ the place, counted from the outermost function being read, of the
