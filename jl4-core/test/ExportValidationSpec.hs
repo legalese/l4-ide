@@ -864,6 +864,75 @@ spec = do
                 ++ withF ++ withH )
           fmap (Map.size . assumesFromModule . (.tcdModule)) (checkWithImports emptyVFS src) `shouldBe` Right 1
 
+      -- "Pass it in as a GIVEN" is the advice only for an ASSUME that a GIVEN
+      -- of its type would accept: for any other, a GIVEN is refused with the
+      -- reason that its type has no shape, and the advice is to define it.
+      describe "an ASSUME whose type has no shape" $ do
+        let reachedThrough declares assumed callee =
+              Text.unlines $
+                declares ++
+                [ ""
+                , "ASSUME " <> assumed
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helper n MEANS " <> callee
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "viaX n MEANS helper n"
+                ]
+            wordsOf src = fmap (map prettyExportError) (exportProblems src)
+            advice what name = "@export takes only the ASSUMEs that its own body reads, and cannot take `" <> name <> "` as an input, because it is " <> what <> ". Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+            partiesAndActs = ["DECLARE Party IS ONE OF alice, bob", "DECLARE Act IS ONE OF ping, pong"]
+
+        it "says what is wrong with a record that has a function in a field, and to define it" $ do
+          let src = reachedThrough
+                [ "DECLARE R HAS g IS A FUNCTION FROM NUMBER TO NUMBER"
+                , ""
+                , "GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER"
+                , "GIVETH A NUMBER"
+                , "applyOne h MEANS h 1"
+                ]
+                "r IS AN R" "applyOne (r's g)"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaX` cannot be deployed, because it reaches the ASSUME `r` through `helper`."
+              , advice "of a record type `R` whose field `g` is a function" "r"
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-reaches-assume"]
+
+        it "says the same of an EVENT" $ do
+          let src = reachedThrough
+                (partiesAndActs ++ ["", "GIVEN x IS AN EVENT Party Act", "GIVETH A NUMBER", "takesE x MEANS 1"])
+                "e IS AN EVENT Party Act" "takesE e"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaX` cannot be deployed, because it reaches the ASSUME `e` through `helper`."
+              , advice "an EVENT" "e"
+              ]
+            ]
+
+        it "says the same of a DEONTIC" $ do
+          let src = reachedThrough
+                (partiesAndActs ++ ["", "GIVEN x IS A DEONTIC Party Act", "GIVETH A NUMBER", "takesD x MEANS 1"])
+                "d IS A DEONTIC Party Act" "takesD d"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaX` cannot be deployed, because it reaches the ASSUME `d` through `helper`."
+              , advice "a DEONTIC, a contract rule" "d"
+              ]
+            ]
+
+        it "keeps the advice to pass in a record that a GIVEN would accept" $ do
+          let src = reachedThrough
+                [ "DECLARE P HAS age IS A NUMBER", "", "GIVEN q IS A P", "GIVETH A NUMBER", "ageOf q MEANS q's age" ]
+                "p IS A P" "ageOf p"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaX` cannot be deployed, because it reaches the ASSUME `p` through `helper`."
+              , "@export takes only the ASSUMEs that its own body reads. Pass `p` in as a GIVEN."
+              ]
+            ]
+
     describe "which types have a shape" $ do
       it "accepts a record, an enumeration, a LIST OF, a MAYBE OF and a DATE" $ do
         let src = Text.unlines $ types ++

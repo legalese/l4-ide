@@ -523,8 +523,15 @@ data ExportError
 -- to define it. An ASSUME is a function ('isFunctionAssume') when it takes
 -- inputs of its own, or has a function anywhere in its written type, behind a
 -- synonym or inside a @MAYBE OF@ too; 'assumesFromModule' leaves it out of the
--- inputs for the same reason.
-data AssumeKind = AssumedValue | AssumedFunction
+-- inputs for the same reason. A value whose type has no shape for another
+-- reason (a record with a function in a field, an EVENT, a DEONTIC) is refused
+-- as a GIVEN too, and the advice for it is to define it as well, with the
+-- reason.
+data AssumeKind
+  = AssumedValue
+  | AssumedFunction
+  | -- | Not a function, but a GIVEN of its type is refused: why.
+    AssumedUnsendable Unsendable
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -600,6 +607,10 @@ prettyExportError = \case
           "@export takes only the ASSUMEs that its own body reads. Pass " <> quoted assume <> " in as a GIVEN."
         AssumedFunction ->
           "@export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define "
+            <> quoted assume <> " with a DECIDE or MEANS instead of assuming it."
+        AssumedUnsendable why ->
+          "@export takes only the ASSUMEs that its own body reads, and cannot take " <> quoted assume
+            <> " as an input, because it is " <> unsendableWhat why <> ". Define "
             <> quoted assume <> " with a DECIDE or MEANS instead of assuming it."
     ]
  where
@@ -809,10 +820,17 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
   ++ [ ExportAssumeReached exportAt fnName assumeName via kind
      | (assume@(MkAssume _ _ (MkAppForm _ assumeName _ _) _), via) <- assumeReach rules allAssumes decide
      , not (null via) || getUnique assumeName `Map.notMember` assumes
-     , let kind = if isFunctionAssume synonyms assume then AssumedFunction else AssumedValue
+     , let kind = assumeKind assume
      ]
  where
   exportAt = getAnno decide ^. annDesc >>= rangeOf
+  -- What advice goes with an ASSUME that the rule reaches: "pass it in as a
+  -- GIVEN" only when a GIVEN of its type would be accepted, as 'unsendable'
+  -- asks it of one.
+  assumeKind assume@(MkAssume _ _ _ mty)
+    | isFunctionAssume synonyms assume = AssumedFunction
+    | Just ty <- mty, Left why <- jsonShape envOfRule ty, not (isUnresolved why) = AssumedUnsendable why
+    | otherwise = AssumedValue
   unsendable site ty = case jsonShape envOfRule ty of
     Left why | not (isUnresolved why) -> [ExportUnsendable exportAt fnName site why]
     _ -> []
