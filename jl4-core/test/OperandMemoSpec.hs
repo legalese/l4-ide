@@ -9,20 +9,35 @@
 -- gives a wrong verdict, and nothing else shows it: the contract still runs, and
 -- fast. So every contract below is evaluated twice, with the memo and without
 -- it ('memoOperands' in 'L4.EvaluateLazy.EvalConfig', which no surface sets),
--- and the two answers are compared: the same verdict, and the same set of
--- obligations. Without the memo an operand that is reached twice is evaluated
--- twice and leaves two copies of what it leaves, so the answers are compared
--- as RAND and ROR trees with each operator's duplicates dropped, its operands
--- in order, and a compound left with one operand taken for that operand, which
--- is all that a repeated operand can change.
+-- and the two answers are compared. What is compared is the printed text of
+-- each directive's answer, after one reduction. Without the memo an operand
+-- that is reached twice is evaluated twice and leaves two copies of what it
+-- leaves, so an answer is read as a tree of RAND and ROR with, in each
+-- operator, its operands in order and without repeats (repeats of the
+-- printed text), and a compound left with one operand taken for that
+-- operand: that is all that a repeated operand can change. An obligation is
+-- printed with its rule and its deadline as written, and the arguments the
+-- rule was applied to are not in the text. So two obligations of one rule
+-- print alike whatever their arguments, and an answer that still holds them
+-- (nothing breached, nothing performed) cannot tell a false share from none.
 --
--- Each contract passes the rule a value that reaches its deadline, so that a
--- shared entry for two different values shows in the answer, and the #TRACE
--- of each pair has its event between the two deadlines the values give, so
--- that one of them is breached and the other is not. A value that a directive
--- has read is keyed differently from one it has not, so each pair has copies
--- of its arguments of its own: with shared ones, only the first directive that
--- read them would test the key of an unread value.
+-- So each contract passes the rule a value that reaches its deadline, and the
+-- #TRACE of each pair has its event between the two deadlines the values give,
+-- so that one of them is breached and the other is not, which shows in the
+-- verdict. A pair whose deadlines are equal has no such event, and an
+-- argument that nothing reads decides no verdict: those directives are
+-- controls. They cannot fail for a key that confuses arguments, and the
+-- title of each example says how many of its directives they are. A value
+-- that a directive has read is keyed differently from one it has not, so each
+-- pair has copies of its arguments of its own: with shared ones, only the
+-- first directive that read them would test the key of an unread value.
+--
+-- Which examples can fail was measured, not assumed: with a key that gives
+-- every application of a rule one key, whatever its arguments, the
+-- directives that fail are the ones with different deadlines in the order that
+-- keeps the later one. @JL4_MEMO_DIFFERENTIAL_REPORT@ prints, for every module,
+-- how many of its directives differ, so that the same measurement can be made
+-- of another key.
 --
 -- A directory of contracts that a run generated elsewhere can be compared the
 -- same way: @JL4_MEMO_DIFFERENTIAL_DIR@ names it, and the comparison is not
@@ -58,8 +73,10 @@ import L4.EvaluateLazy
 import L4.Print (ConstructorFieldNames, prettyLayout, prettyLayoutNF)
 
 import LateEventScaleSpec
-  ( computedArguments
+  ( HelperDeclaration (..)
+  , computedArguments
   , counterPair
+  , declaredHelperPair
   , guardedArguments
   , guardedPair
   , keptApartLets
@@ -154,6 +171,9 @@ unchanged modules = do
           <> [ (i, "an answer that is not the one expected", y)
              | (i, y, expected) <- zip3 [1 ..] b (expectations <> repeat (const True)), not (expected y) ]
         , length a )
+  report <- lookupEnv "JL4_MEMO_DIFFERENTIAL_REPORT"
+  for_ report \ _ -> for_ results \ (label, ds, n) ->
+    putStrLn ("REPORT " <> label <> ": " <> show (length ds) <> " differ of " <> show n)
   let differences = [ (label, d) | (label, ds, _) <- results, d <- take 3 ds ]
       compared = sum [ n | (_, _, n) <- results ]
   case differences of
@@ -168,13 +188,14 @@ spec :: Spec
 spec = describe "the memo of applied RAND and ROR operands" $ do
   describe "gives the answer the evaluation gives without it" $ do
     for_ pairFamilies \ (family, declarations, arguments) -> do
-      let modules = pairModules declarations arguments
+      let modules = pairModules family declarations arguments
           expected = length arguments * (length arguments - 1) * 2
-      it ("for each pair of " <> family <> " under RAND and ROR, " <> show expected <> " directives") $ do
+          controls = 2 * length [ () | a <- arguments, b <- arguments, a.name /= b.name, a.days == b.days ]
+      it ("for each pair of " <> family <> " under RAND and ROR, " <> show expected <> " directives, " <> show controls <> " of them controls (equal deadlines)") $ do
         compared <- unchanged modules
         compared `shouldBe` expected
 
-    it "for the rules that pass the next window an argument, at 6 windows and 4 months" $ do
+    it "for the rules that pass the next window an argument, at 6 windows and 4 months (controls for arguments: no argument decides a verdict)" $ do
       compared <- unchanged $
         [ ("windows: " <> label, counterPair imports declarations parameterType next first 6, [])
         | (label, imports, declarations, parameterType, next, first) <- computedArguments ] <>
@@ -182,16 +203,18 @@ spec = describe "the memo of applied RAND and ROR operands" $ do
         | (label, imports, declarations, parameterType, next, first) <- computedArguments ] <>
         [ ("guarded: " <> label, guardedPair imports declarations parameterType guard next first 6, [])
         | (label, imports, declarations, parameterType, guard, next, first) <- guardedArguments ] <>
-        [ ("three rules", threeRules 5, []) ]
-      compared `shouldSatisfy` (>= 26)
+        [ ("three rules", threeRules 5, []) ] <>
+        [ ("helpers: " <> label, declaredHelperPair declaration 6, [])
+        | (declaration, label) <- [(ByWhere, "WHERE"), (ByLet, "LET"), (ByRecursiveWhere, "recursive WHERE"), (ByMutualWhere, "mutually recursive WHERE")] ]
+      compared `shouldSatisfy` (>= 30)
 
-    it "for the arguments a rule passes on and never reads" $ do
+    it "for the arguments a rule passes on and never reads (controls for arguments: nothing reads them)" $ do
       compared <- unchanged
         [ ("unread: " <> label, unreadModule declarations parameterType argument first, [])
         | (label, declarations, parameterType, argument, first) <- unreadArguments ]
       compared `shouldSatisfy` (>= length unreadArguments)
 
-    it "for two LETs of the same shape that bind different things" $ do
+    it "for two LETs of the same shape that bind different things (not controls)" $ do
       compared <- unchanged
         [ ("lets: " <> label, letModule a b, [])
         | (label, a, b) <- keptApartLets ]
@@ -244,15 +267,18 @@ pairFamilies =
   [ ("decoded values", decodedDeclarations, decodedArguments)
   , ("numbers read from records", fieldDeclarations, fieldArguments)
   , ("dates read from text", dateDeclarations, dateArguments)
+  , ("numbers that a function a WHERE declares captures", capturedDeclarations True, capturedArguments)
+  , ("numbers that a function a LET declares captures", capturedDeclarations False, capturedArguments)
+  , ("functions that a rule reads a field of", namedFunctionDeclarations, namedFunctionArguments)
   ]
 
 -- | Modules that hold every ordered pair of different arguments under each
 -- operator, as a rule of its own with copies of its two arguments and one
 -- #TRACE with the event between the two deadlines, and what each directive is
 -- expected to answer without the memo.
-pairModules :: [Text] -> [Argument] -> [(String, Text, [Text -> Bool])]
-pairModules declarations arguments =
-  [ ( Text.unpack operator <> " " <> show (n :: Int)
+pairModules :: String -> [Text] -> [Argument] -> [(String, Text, [Text -> Bool])]
+pairModules family declarations arguments =
+  [ ( family <> " " <> Text.unpack operator <> " " <> show (n :: Int)
     , Text.unlines $
         [ "DECLARE Person IS ONE OF Alice, Bob"
         , "DECLARE Action IS ONE OF act"
@@ -318,7 +344,11 @@ decodedDeclarations =
 
 -- | Values decoded from text, and the rule is due in the length of what
 -- 'JSONENCODE' makes of them: 17 for a @Rec@ with an @x@ of 1, 26 for a
--- @Rec2@, which has a @y@ as well.
+-- @Rec2@, which has a @y@ as well. The call that decodes is written in the
+-- ways the key tells the type it is read for from: the built-in itself; a
+-- name that a CONSIDER binds to it, and one that a LET binds to it, which
+-- are not a function the program declares; and a name that is another for
+-- it, which is not yet evaluated when the key is made.
 decodedArguments :: [Argument]
 decodedArguments =
   [ decoded "d1" "Rec" "{\\\"x\\\":1}" 17 id
@@ -329,19 +359,53 @@ decodedArguments =
   , decoded "LET d1" "Rec" "{\\\"x\\\":1}" 17 \ e -> "LET t BE " <> e <> " IN t"
   , decoded "LET d2" "Rec2" "{\\\"x\\\":1}" 26 \ e -> "LET t BE " <> e <> " IN t"
   , decoded "WHERE d2" "Rec2" "{\\\"x\\\":1}" 26 \ e -> "t WHERE t MEANS " <> e
+  , decodedBy "CONSIDER d1" "Rec" 17 \ text ->
+      [ "  CONSIDER JUST JSONDECODE", "    WHEN JUST f THEN f \"" <> text <> "\"", "    WHEN NOTHING THEN LEFT \"no\"" ]
+  , decodedBy "CONSIDER d2" "Rec2" 26 \ text ->
+      [ "  CONSIDER JUST JSONDECODE", "    WHEN JUST f THEN f \"" <> text <> "\"", "    WHEN NOTHING THEN LEFT \"no\"" ]
+  , decodedBy "LET g d1" "Rec" 17 \ text -> [ "  LET g IS JSONDECODE IN g \"" <> text <> "\"" ]
+  , decodedBy "LET g d2" "Rec2" 26 \ text -> [ "  LET g IS JSONDECODE IN g \"" <> text <> "\"" ]
+  , decodedAlias "alias d1" "Rec" 17
+  , decodedAlias "alias d2" "Rec2" 26
   ]
   where
     decoded label ty text d wrap = MkArgument
       { name = label
       , declare = \ s ->
           [ "GIVETH AN EITHER STRING " <> ty
-          , identifier <> s <> " MEANS JSONDECODE \"" <> text <> "\""
+          , identifier label <> s <> " MEANS JSONDECODE \"" <> text <> "\""
           ]
-      , expression = \ s -> wrap (identifier <> s)
+      , expression = \ s -> wrap (identifier label <> s)
       , days = d
       }
-      where
-        identifier = "decoded" <> Text.pack (filter (/= ' ') label)
+    -- the body written out on the lines after MEANS
+    decodedBy label ty d body = MkArgument
+      { name = label
+      , declare = \ s ->
+          [ "GIVETH AN EITHER STRING " <> ty
+          , identifier label <> s <> " MEANS" ]
+          <> body "{\\\"x\\\":1}"
+      , expression = \ s -> identifier label <> s
+      , days = d
+      }
+    -- A name that is another for the built-in, one for each copy: the first
+    -- call of a name evaluates it, so a name shared by the pairs of a module
+    -- would be evaluated when all but the first of them are keyed, and the
+    -- key of a name not yet evaluated would be tested once.
+    decodedAlias label ty d = MkArgument
+      { name = label
+      , declare = \ s ->
+          [ "GIVEN a IS A TYPE"
+          , "GIVETH A FUNCTION FROM STRING TO EITHER STRING a"
+          , "decoder" <> s <> " MEANS JSONDECODE"
+          , ""
+          , "GIVETH AN EITHER STRING " <> ty
+          , identifier label <> s <> " MEANS decoder" <> s <> " \"{\\\"x\\\":1}\""
+          ]
+      , expression = \ s -> identifier label <> s
+      , days = d
+      }
+    identifier label = "decoded" <> Text.pack (filter (/= ' ') label)
 
 -- | Two records that share a field name, and a rule that is due in the number
 -- it is given.
@@ -399,7 +463,7 @@ dateDeclarations =
   , "GIVETH A NUMBER"
   , "dayCount v MEANS"
   , "  CONSIDER v"
-  , "    WHEN JUST d THEN 5"
+  , "    WHEN JUST d THEN DATE_SERIAL d - DATE_SERIAL (DATE_FROM_DMY 1 1 2026) + 2"
   , "    WHEN NOTHING THEN 1"
   , ""
   , "GIVEN v IS A MAYBE DATE"
@@ -407,11 +471,20 @@ dateDeclarations =
   , "r v MEANS PARTY Alice MUST act WITHIN dayCount v"
   ]
 
--- | Dates read from text: two that read and one that does not.
+-- | Dates read from text, a rule due in the number of days after 1 January
+-- 2026 plus 2: three valid dates (two of them the same), and one that is not
+-- a date. @TODATE@ is passed the type the checker gave the call and reads it
+-- ('L4.Evaluate.ValueLazy.unaryReadsExpectedType' says so), but it builds the
+-- same date whatever the type is, so no pair here can tell a key that holds
+-- that type from one that does not, and none is claimed to: that @TODATE@ is
+-- read for its type cannot be observed. The pairs tell dates apart by their
+-- values.
 dateArguments :: [Argument]
 dateArguments =
-  [ date "valid" 5 "2026-01-01"
-  , date "twin" 5 "2026-01-01"
+  [ date "valid" 5 "2026-01-04"
+  , date "twin" 5 "2026-01-04"
+  , date "later" 9 "2026-01-08"
+  , date "much later" 33 "2026-02-01"
   , date "not a date" 1 "nonsense"
   ]
   where
@@ -419,6 +492,93 @@ dateArguments =
       { name = n
       , declare = \ s -> [ "GIVETH A MAYBE DATE", "day" <> s <> " MEANS TODATE \"" <> text <> "\"" ]
       , expression = \ s -> "day" <> s
+      , days = d
+      }
+
+-- | A rule @r@ that makes a function of its own, in a WHERE or a LET, from the
+-- number it is given, and passes the next rule the number the function
+-- makes. Each application of @r@ makes a new function, and what it captures,
+-- the number @r@ was given, is all that tells one from another.
+capturedDeclarations :: Bool -> [Text]
+capturedDeclarations declaredByWhere =
+  [ "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "inner n MEANS PARTY Alice MUST act WITHIN n"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  ] <>
+  if declaredByWhere
+    then [ "r k MEANS inner (scale 1) WHERE scale j MEANS j * k" ]
+    else [ "r k MEANS LET scale j IS j * k IN inner (scale 1)" ]
+
+-- | Numbers given to 'capturedDeclarations', each due at its own value.
+capturedArguments :: [Argument]
+capturedArguments = [ number n | n <- [2, 3, 5, 7] ]
+  where
+    number n = MkArgument
+      { name = Text.unpack (showRational n)
+      , declare = const []
+      , expression = const (showRational n)
+      , days = n
+      }
+
+-- | Functions, and a rule that takes one and reads the field of the number 1
+-- that is named by it: the field is a function parameter, a name the program
+-- binds to a different function in each application.
+namedFunctionDeclarations :: [Text]
+namedFunctionDeclarations =
+  [ "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "double k MEANS k * 2"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "triple k MEANS k * 3"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "quadruple k MEANS k * 4"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "ping k MEANS IF k > 4 THEN k ELSE pong (k + 1)"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "pong k MEANS IF k > 4 THEN k + 100 ELSE ping (k + 1)"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "ping2 k MEANS IF k > 4 THEN k ELSE pong2 (k + 1)"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "pong2 k MEANS IF k > 4 THEN k + 100 ELSE pong2 (k + 1)"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "inner n MEANS PARTY Alice MUST act WITHIN n"
+  , ""
+  , "GIVEN f IS A FUNCTION FROM NUMBER TO NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "r f MEANS inner (1's f)"
+  ]
+
+-- | The functions of 'namedFunctionDeclarations', each due at what it makes
+-- of 1. @ping@ and @ping2@ have the same body, and the body of what each calls
+-- is the same too, but the first calls it back (@ping@, @pong@, @ping@, ...) and
+-- the second's calls itself (@ping2@, @pong2@, @pong2@, ...): they come to 5
+-- and to 105, and are told apart only by which function the last call goes to.
+namedFunctionArguments :: [Argument]
+namedFunctionArguments =
+  [ function "double" 2, function "triple" 3, function "quadruple" 4
+  , function "ping" 5, function "ping2" 105 ]
+  where
+    function n d = MkArgument
+      { name = n
+      , declare = const []
+      , expression = const (Text.pack n)
       , days = d
       }
 
