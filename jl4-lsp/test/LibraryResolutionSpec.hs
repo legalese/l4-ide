@@ -1,3 +1,5 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 -- | Table-driven unit tests for 'LSP.L4.Rules.resolveLibrary' — the ordered
 -- candidate walk behind bare-module-name @IMPORT@ resolution.
 --
@@ -19,10 +21,11 @@ import Control.Exception (ErrorCall (..), IOException, bracket, finally, throwIO
 import Control.Monad (forM, forM_, void)
 import Data.Char (toLower)
 import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef)
-import Data.List (sort)
+import Data.List (nub, sort)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (isNothing)
 import Data.Text (Text)
+import qualified Data.Text as T
 import System.Directory
   ( canonicalizePath
   , createDirectoryIfMissing
@@ -40,7 +43,13 @@ import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath ((</>), (<.>), takeDirectory, takeFileName)
 import System.IO.Error (isPermissionError)
 
-import Language.LSP.Protocol.Types (toNormalizedFilePath)
+import Language.LSP.Protocol.Types (Diagnostic (..), normalizedFilePathToUri, toNormalizedFilePath)
+import L4.EvaluateLazy (resolveEvalConfig)
+import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
+import L4.TracePolicy (lspDefaultPolicy)
+import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
+import qualified LSP.Core.Shake as Shake
+import LSP.L4.Oneshot (oneshotL4ActionAndDiagnosticsOn)
 import LSP.L4.Rules
   ( LibraryCandidate (..)
   , LibraryProbe (..)
@@ -50,12 +59,14 @@ import LSP.L4.Rules
   , listingCacheFor
   , newListingCache
   , restartListingPass
+  , pattern TypeCheck
   , realLibraryProbe
   , resolveLibrary
   , resolveLibraryFor
   , resolveLibraryWith
   )
 
+import ImportOnceSpec (withTree)
 import Test.Hspec
 
 -- | An embedded stdlib module ('L4.API.EmbeddedLibraries' always carries the
@@ -451,6 +462,24 @@ spec = around withSandbox $
           winnerIsEmbedded res `shouldBe` True
           res.caseVariantsFound `shouldBe` []
         sort <$> listed `shouldReturn` sort [sb.rootDir, sb.siblingDir]
+
+      -- The same through the rules that `l4 check` runs (the oneshot path):
+      -- three rules resolve every IMPORT of the file, and they share the one
+      -- cache of the session. A cache made afresh for each resolution, which the
+      -- examples above cannot tell from this one, lists the folder of the file
+      -- dozens of times for this file.
+      it "lists each folder once for a whole check of a file with six standard-library imports" $ \ _ ->
+        withTree "listing" [("main", T.unlines (["IMPORT " <> T.pack m | m <- stdlibImports] <> ["", "x MEANS 1", ""]))] \ dir -> do
+          (probe, listed) <- counting realLibraryProbe
+          evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
+          (_, diags, _) <- oneshotL4ActionAndDiagnosticsOn probe AmbientLibraries evalConfig (dir </> "main.l4") \ nfp -> do
+            _ <- Shake.addVirtualFileFromFS nfp
+            Shake.use TypeCheck (normalizedFilePathToUri nfp)
+          -- every import resolved, so the listings are those of the resolutions
+          [ d.fdLspDiagnostic._message | d <- diags, "not found" `T.isInfixOf` T.toLower d.fdLspDiagnostic._message ] `shouldBe` []
+          seen <- listed
+          dir `shouldSatisfy` (`elem` seen)
+          seen `shouldBe` nub seen
 
       it "lists again for each import when each is a pass of its own" $ \sb -> do
         (probe, listed) <- counting caseSensitiveDisk

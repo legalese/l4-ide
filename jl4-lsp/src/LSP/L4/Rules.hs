@@ -1142,9 +1142,10 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
       standIns <- UnliftIO.readIORef standInsRef
       let mSelf = (\ nfp -> Map.findWithDefault nfp nfp standIns) <$> mImportingNfp
       SessionListings sessionListings <- getIdeGlobalAction
+      ImportProbe probe <- getIdeGlobalAction
       generation <- liftIO . readTVarIO . (.sessionGeneration) =<< getShakeExtras
       listings <- liftIO $ listingCacheFor sessionListings generation
-      res <- liftIO $ resolveLibraryFor realLibraryProbe listings scope rootDirectory mImportingNfp mSelf modName
+      res <- liftIO $ resolveLibraryFor probe listings scope rootDirectory mImportingNfp mSelf modName
 
       -- Only when a file was found and its folder could not be listed, which
       -- no ordinary run meets, so the logs the golden suite captures are
@@ -1482,7 +1483,17 @@ jl4Rules :: EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -
 jl4Rules = jl4RulesIn AmbientLibraries
 
 jl4RulesIn :: LibraryScope -> EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -> Rules ()
-jl4RulesIn scope evalConfig rootDirectory recorder = do
+jl4RulesIn = jl4RulesWith realLibraryProbe
+
+-- | The disk that the rules resolve imports against ('realLibraryProbe', unless
+-- a host asks otherwise: a test that counts the folders the rules list).
+newtype ImportProbe = ImportProbe LibraryProbe
+instance IsIdeGlobal ImportProbe
+
+-- | 'jl4RulesIn' resolving imports through the given probe.
+jl4RulesWith :: LibraryProbe -> LibraryScope -> EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -> Rules ()
+jl4RulesWith probe scope evalConfig rootDirectory recorder = do
+  addIdeGlobal (ImportProbe probe)
   -- The files a host has made stand in for another importer (jl4-repl's).
   addIdeGlobal . ImporterStandIns =<< UnliftIO.newIORef Map.empty
   -- The folder listings of the session ('SessionListings'); none yet.
