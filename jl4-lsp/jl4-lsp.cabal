@@ -163,6 +163,9 @@ test-suite jl4-lsp-test
   import: defaults
   type: exitcode-stdio-1.0
   hs-source-dirs: test
+  -- GHC.Stats, which LibraryResolutionSpec reads to count the bytes a check
+  -- allocates, needs the runtime's statistics on.
+  ghc-options: "-with-rtsopts=-T"
   main-is: Spec.hs
   other-modules:
     AtomKeySizeSpec
