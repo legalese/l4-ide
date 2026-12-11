@@ -7,6 +7,7 @@ import Control.Exception (evaluate)
 import Data.Aeson (Value (..), decodeStrict)
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Foldable (toList)
+import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -21,7 +22,7 @@ import L4.Export.Shape (JsonField (..), JsonShape (..), Unsendable (..), jsonSha
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult(..))
 import L4.Parser.SrcSpan (SrcPos(..), SrcRange(..))
 import L4.Print (prettyTypeForDisplay)
-import L4.Syntax (getActual, nameToText)
+import L4.Syntax (AppForm (..), Assume (..), getActual, nameToText)
 import L4.TypeCheck (prettyCheckErrorWithContext, severity)
 import L4.TypeCheck.Types (CheckResult (..), Severity(..))
 
@@ -769,7 +770,7 @@ spec = do
 
         -- The advice works: the same rule is refused while the function is
         -- assumed, and nothing is refused once it is defined.
-        it "is refused while the function is assumed, and accepted once it is defined" $ do
+        it "as a control, is refused while the function is assumed, and accepted once it is defined" $ do
           let defined = Text.unlines
                 [ "GIVEN n IS A NUMBER"
                 , "GIVETH A BOOLEAN"
@@ -787,6 +788,9 @@ spec = do
           problems (reachedThrough "A FUNCTION FROM NUMBER TO BOOLEAN")
             `shouldBe` Right [(Just 7, "apply it", Just "the test", "through passes")]
           problems defined `shouldBe` Right []
+
+      -- The names of the ASSUMEs that a module publishes as inputs, in order.
+      let assumeNames m = List.sort [nameToText (getActual n) | MkAssume _ _ (MkAppForm _ n _ _) _ <- Map.elems (assumesFromModule m)]
 
       -- An ASSUME written after a GIVEN, or with an argument in its name
       -- (@GIVEN x IS A NUMBER@, @ASSUME f x IS A NUMBER@), is a function whose
@@ -861,11 +865,11 @@ spec = do
               ]
             ]
 
-        it "is not published as an input: only the ASSUME that is a value is" $ do
+        it "is not published as an input: only the ASSUMEs that are values are" $ do
           let src = Text.unlines
                 ( [ "ASSUME rate IS A NUMBER", "", "ASSUME g IS A FUNCTION FROM NUMBER TO NUMBER", "" ]
                 ++ withF ++ withH )
-          fmap (Map.size . assumesFromModule . (.tcdModule)) (checkWithImports emptyVFS src) `shouldBe` Right 1
+          fmap (assumeNames . (.tcdModule)) (checkWithImports emptyVFS src) `shouldBe` Right ["rate"]
 
       -- "Pass it in as a GIVEN" is the advice only for an ASSUME that a GIVEN
       -- of its type would accept: for any other, a GIVEN is refused with the
