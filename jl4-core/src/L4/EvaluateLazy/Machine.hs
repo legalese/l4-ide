@@ -12,6 +12,9 @@ module L4.EvaluateLazy.Machine
 , ContractMemo
 , emptyContractMemo
 , resetContractMemo
+-- * What the evaluator does to two numbers for the arithmetic operators,
+-- which the key of an expression not yet evaluated is worked out with too.
+, arithmetic
 , Stack (..)
 , emptyStack
 , runEval
@@ -402,15 +405,21 @@ data ContractMemo = MkContractMemo
     -- that has the same
   , eventsKeys :: !(Map Address EventsKey)
     -- ^ the key each list of events was first given ('eventListKey')
+  , shapes :: !(Map ShapeNode Int)
+    -- ^ the number each shape of an expression was given ('KShape')
+  , shapeCount :: !Int
+    -- ^ the numbers given so far. A reset of the memo keeps it, so that a key
+    -- made before the reset, which a frame may still hold, never meets a
+    -- different shape that took its number afterwards.
   }
 
 emptyContractMemo :: ContractMemo
-emptyContractMemo = MkContractMemo IntMap.empty IntMap.empty IntMap.empty Map.empty IntMap.empty IntMap.empty Map.empty
+emptyContractMemo = MkContractMemo IntMap.empty IntMap.empty IntMap.empty Map.empty IntMap.empty IntMap.empty Map.empty Map.empty 0
 
 resetContractMemo :: Eval ()
 resetContractMemo = do
   r <- asks (.contractMemo)
-  liftIO (writeIORef r emptyContractMemo)
+  liftIO (atomicModifyIORef' r \ m -> (emptyContractMemo { shapeCount = m.shapeCount }, ()))
 
 -- | NOTE [Applying RAND and ROR operands once]
 --
@@ -426,9 +435,12 @@ resetContractMemo = do
 -- window an event is past, once from @x@'s @LEST@ and once from @y@'s, so the
 -- applications double at each window although only two of them, @x@ and @y@
 -- from that window's deadline, are different. 'sameRule' catches only the case
--- where both operands are written as the same name; this catches every case,
--- however the rule is reached (a second name for it, a parameter, a rule
--- that names the other).
+-- where both operands are written as the same name; the memo also catches the
+-- same rule reached through a second name for it, through a parameter, and from
+-- two or more rules that name each other, whatever they pass on as the
+-- argument: a number, a date, a record built from the previous window's, a
+-- call, an @IF@, a @CONSIDER@ (NOTE [Keying an expression by its shape] in
+-- 'referenceKey' says which forms are read, and what happens to the others).
 --
 -- The key ('AppliedKey') is the rule's syntax node by identity, what every
 -- name the rule uses denotes, the clock, and the events, each compared only
@@ -485,16 +497,49 @@ memoKey _ _ = pure Nothing
 ruleSyntaxHash :: RuleSyntax -> Int
 ruleSyntaxHash (MkRuleSyntax a b _ d _) = hashStableName a * 7919 + hashStableName b * 31 + hashStableName d
 
+-- | The bucket of the memo an application is kept in. It reads everything the
+-- key does, the rule's syntax, what each name it uses denotes, the clock and
+-- the events, so that the applications of one rule at one clock that differ
+-- only in an argument or in the events do not all land in one bucket, which a
+-- lookup would scan one by one. Keys that are equal hash alike.
 appliedHash :: AppliedKey -> Int
-appliedHash k = ruleSyntaxHash k.ruleSyntax * 1000003 + case k.clock of
+appliedHash k =
+  ((ruleSyntaxHash k.ruleSyntax * 1000003 + hashValueKey k.clock) * 31
+    + foldl' (\ acc (_, v) -> acc * 31 + hashValueKey v) 17 k.ruleNames) * 31
+    + hashEventsKey k.events
+
+hashValueKey :: ValueKey -> Int
+hashValueKey = \ case
   KNumber n -> fromInteger ((numerator n * 31 + denominator n) `mod` 1000003)
-  _ -> 0
+  KString t -> Text.foldl' (\ acc c -> acc * 33 + Char.ord c) 5381 t
+  KAddress (MkAddress _ i) -> i * 7 + 3
+  KShape i -> i * 13 + 11
+
+hashEventsKey :: EventsKey -> Int
+hashEventsKey = \ case
+  KNoEvents -> 1
+  KEvent p a t mark (MkAddress _ i) ->
+    ((((hashValueKey p * 31 + hashValueKey a) * 31 + hashValueKey t) * 31
+      + maybe 0 (\ (high, stalled) -> fromInteger ((numerator high * 31 + denominator high) `mod` 1000003) * 31 + stalled) mark) * 31)
+      + i
+  KEventsAt (MkAddress _ i) -> i * 7 + 2
 
 -- | What a reference denotes, without evaluating it ('ValueKey'): a number or
 -- a string already evaluated, or a literal not yet evaluated, by its value; a
--- name not yet evaluated by what the name refers to, a few steps deep; and
+-- name not yet evaluated by what the name refers to, a few steps deep; a sum,
+-- difference, product, quotient or remainder not yet evaluated, by the number
+-- it comes to when every operand is a literal or a name that already has a
+-- number as its key ('numberOf'); any other expression not yet evaluated by
+-- its shape ('KShape', NOTE [Keying an expression by its shape]); and
 -- anything else by a reference: its own, or that of another reference already
 -- seen holding the very same value object.
+--
+-- The key of an expression is why a rule that passes @n + 1@, a record built
+-- from the previous one, a call or an @IF@ to the next rule is applied once
+-- for each value it is applied to: each application of it makes a new thunk
+-- for the argument, and a key by the thunk's own reference would differ at
+-- every application, so that no application would ever find another in the
+-- memo.
 --
 -- The key of a reference not yet evaluated is the first one worked out for
 -- it, kept for the rest of the directive. A reference never changes what it
@@ -503,6 +548,44 @@ appliedHash k = ruleSyntaxHash k.ruleSyntax * 1000003 + case k.clock of
 -- a rule not yet evaluated, would be keyed one way before it is first
 -- evaluated and another way after, and the applications on either side of
 -- that moment would never meet in the memo.
+--
+-- Working out a key reads thunks and environments and nothing else: it does
+-- not evaluate a thunk, so it cannot raise the error an argument would raise,
+-- run a call that never ends, or fetch what an argument fetches.
+--
+-- NOTE [Keying an expression by its shape]
+--
+-- An expression not yet evaluated comes to the same value as another when it
+-- is made of the same operations on parts that come to the same values, because
+-- evaluation is pure. Its key is therefore a tree: the kind of each expression
+-- in it, the constructors and fields it names, and, for each name that its
+-- environment binds, the key of what the name denotes, not the name. So the
+-- argument @n + 1@ of one rule and of another, or applied where @n@ is bound
+-- to two thunks that denote the same value, has one key, which is what lets
+-- the applications of two rules to the arguments they compute meet in the
+-- memo. A name bound inside the expression (by a @CONSIDER@) is numbered by
+-- its place there, not by its unique, for the same reason.
+--
+-- A tree is kept as a number ('KShape'): each node, with the keys of its parts,
+-- is given a number the first time it is seen, so keys compare and hash in one
+-- step however deep the expression is, and a key does not grow with the number
+-- of windows an argument has been passed through.
+--
+-- The shape covers the forms an argument is made of: literals, names, calls,
+-- the operators, @IF@ and its multi-way form, record construction and
+-- projection, lists, @CONSIDER@ with its patterns, string concatenation and
+-- conversion. Anything else, an expression that fetches, posts or reads the
+-- environment, a rule, a function, a @LET@ or a @WHERE@, is keyed by its
+-- reference, as is an expression nested more than 'maximumShapeDepth' deep or
+-- made of more than 'maximumShapeNodes' nodes: for those the application is
+-- evaluated again, as when there was no memo. A
+-- name that neither the environment nor the expression binds is a constructor
+-- or a built-in, which the evaluator reads by its unique, and so does the shape.
+--
+-- Two different values never get the same key, because a node holds everything
+-- that decides what an expression comes to, and the key of what a name denotes
+-- is the number it comes to, the string, or the reference holding the value
+-- object, which hold the value.
 referenceKey :: IORef ContractMemo -> Reference -> IO ValueKey
 referenceKey memoR = go (8 :: Int)
   where
@@ -530,7 +613,11 @@ referenceKey memoR = go (8 :: Int)
                 Lit _ (StringLit _ t) -> pure (KString t)
                 Var _ n | Just rf' <- lookupTerm env n -> go (d - 1) rf'
                 App _ n [] | Just rf' <- lookupTerm env n -> go (d - 1) rf'
-                _ -> pure (KAddress rf.address)
+                _ -> do
+                  number <- numberOf (d - 1) env e
+                  case number of
+                    Just n -> pure (KNumber n)
+                    Nothing -> fromMaybe (KAddress rf.address) <$> shapeOf (d - 1) env e
               else pure (KAddress rf.address)
             atomicModifyIORef' memoR \ m ->
               (m { referenceKeys = Map.insert rf.address k m.referenceKeys }, ())
@@ -539,6 +626,148 @@ referenceKey memoR = go (8 :: Int)
       ValNumber _ -> True
       ValString _ -> True
       _ -> False
+    -- The number an expression comes to, if it can be told without evaluating
+    -- anything: a literal, a name whose key is a number, or +, -, *, / and
+    -- MODULO of such, worked out by 'arithmetic', which is what 'runBinOp'
+    -- does on two numbers. A division or remainder that the evaluation raises
+    -- an error for has no number here.
+    numberOf :: Int -> Environment -> Expr Resolved -> IO (Maybe Rational)
+    numberOf d env = \ case
+      Lit _ (NumericLit _ n) -> pure (Just n)
+      Var _ n | Just rf' <- lookupTerm env n -> viaKey rf'
+      App _ n [] | Just rf' <- lookupTerm env n -> viaKey rf'
+      Plus _ a b -> operator BinOpPlus a b
+      Minus _ a b -> operator BinOpMinus a b
+      Times _ a b -> operator BinOpTimes a b
+      DividedBy _ a b -> operator BinOpDividedBy a b
+      Modulo _ a b -> operator BinOpModulo a b
+      -- the checker may have turned an operator into a call of the function
+      -- that stands for it
+      App _ f [a, b] | Just op <- lookup (getUnique f) arithmeticOps -> operator op a b
+      _ -> pure Nothing
+      where
+        viaKey rf'
+          | d > 0 = (\ case KNumber n -> Just n; _ -> Nothing) <$> go (d - 1) rf'
+          | otherwise = pure Nothing
+        operator op a b
+          | d > 0 = do
+              x <- numberOf (d - 1) env a
+              y <- numberOf (d - 1) env b
+              pure (join (arithmetic op <$> x <*> y))
+          | otherwise = pure Nothing
+    -- The shape of an expression not yet evaluated, as NOTE [Keying an
+    -- expression by its shape] says, or 'Nothing' for a form it does not cover.
+    shapeOf :: Int -> Environment -> Expr Resolved -> IO (Maybe ValueKey)
+    shapeOf d env e0 = do
+      budget <- newIORef maximumShapeNodes
+      either (const Nothing) Just <$> runExceptT (expr budget maximumShapeDepth Map.empty e0)
+      where
+        refuse :: ExceptT () IO a
+        refuse = throwError ()
+        node :: IORef Int -> Text -> [Unique] -> [ValueKey] -> ExceptT () IO ValueKey
+        node budget tag uniques keys = do
+          left <- liftIO (atomicModifyIORef' budget \ b -> (b - 1, b))
+          when (left <= 0) refuse
+          liftIO (internShape memoR (MkShapeNode tag uniques keys))
+        -- a name: bound inside the expression, bound by the environment, or
+        -- one the evaluator reads by its unique
+        name :: IORef Int -> Map Unique Int -> Resolved -> ExceptT () IO ValueKey
+        name budget locals n = case Map.lookup (getUnique n) locals of
+          Just i -> node budget "local" [] [KNumber (fromIntegral i)]
+          Nothing -> case lookupTerm env n of
+            Just rf -> liftIO (go d rf)
+            Nothing -> node budget "name" [getUnique n] []
+        expr :: IORef Int -> Int -> Map Unique Int -> Expr Resolved -> ExceptT () IO ValueKey
+        expr budget depth locals e
+          | depth <= 0 = refuse
+          | otherwise = case e of
+              Lit _ (NumericLit _ n) -> pure (KNumber n)
+              Lit _ (StringLit _ t) -> pure (KString t)
+              App _ f [] -> name budget locals f
+              App _ f args -> do
+                fk <- name budget locals f
+                ks <- traverse sub args
+                node budget "call" [] (fk : ks)
+              And _ a b -> binary "and" a b
+              Or _ a b -> binary "or" a b
+              Implies _ a b -> binary "implies" a b
+              Equals _ a b -> binary "equals" a b
+              Plus _ a b -> binary "plus" a b
+              Minus _ a b -> binary "minus" a b
+              Times _ a b -> binary "times" a b
+              DividedBy _ a b -> binary "dividedby" a b
+              Modulo _ a b -> binary "modulo" a b
+              Cons _ a b -> binary "cons" a b
+              Leq _ a b -> binary "leq" a b
+              Geq _ a b -> binary "geq" a b
+              Lt _ a b -> binary "lt" a b
+              Gt _ a b -> binary "gt" a b
+              Not _ a -> unary "not" a
+              Percent _ a -> unary "percent" a
+              AsString _ a -> unary "asstring" a
+              Proj _ a field -> do
+                k <- sub a
+                node budget "proj" [getUnique field] [k]
+              IfThenElse _ c t f -> traverse sub [c, t, f] >>= node budget "if" []
+              MultiWayIf _ guards fallback -> do
+                gs <- for guards \ (MkGuardedExpr _ c r) -> (\ a b -> [a, b]) <$> sub c <*> sub r
+                k <- sub fallback
+                node budget "multiif" [] (concat gs <> [k])
+              List _ es -> traverse sub es >>= node budget "list" []
+              Concat _ es -> traverse sub es >>= node budget "concat" []
+              AppNamed _ f named order -> do
+                fk <- name budget locals f
+                ks <- for named \ (MkNamedExpr _ _ a) -> sub a
+                node budget (maybe "named" (const "named in order") order)
+                     [ getUnique field | MkNamedExpr _ field _ <- named ]
+                     (fk : ks <> maybe [] (map (KNumber . fromIntegral)) order)
+              Consider _ scrutinee branches -> do
+                sk <- sub scrutinee
+                bs <- for branches \ (MkBranch _ lhs body) -> case lhs of
+                  Otherwise _ -> do
+                    bk <- sub body
+                    node budget "otherwise" [] [bk]
+                  When _ pat -> do
+                    (pk, locals') <- patternShape budget (depth - 1) locals pat
+                    bk <- expr budget (depth - 1) locals' body
+                    node budget "when" [] [pk, bk]
+                node budget "consider" [] (sk : bs)
+              _ -> refuse
+          where
+            sub = expr budget (depth - 1) locals
+            unary tag a = sub a >>= \ k -> node budget tag [] [k]
+            binary tag a b = do
+              ka <- sub a
+              kb <- sub b
+              node budget tag [] [ka, kb]
+        -- a pattern, with the names it binds numbered in the order they are met
+        patternShape :: IORef Int -> Int -> Map Unique Int -> Pattern Resolved -> ExceptT () IO (ValueKey, Map Unique Int)
+        patternShape budget depth locals p
+          | depth <= 0 = refuse
+          | otherwise = case p of
+              PatVar _ n -> do
+                k <- node budget "patvar" [] []
+                pure (k, Map.insert (getUnique n) (Map.size locals) locals)
+              PatApp _ c ps -> do
+                (ks, locals') <- patterns locals ps
+                k <- node budget "patapp" [getUnique c] ks
+                pure (k, locals')
+              PatCons _ a b -> do
+                (ka, l1) <- patternShape budget (depth - 1) locals a
+                (kb, l2) <- patternShape budget (depth - 1) l1 b
+                k <- node budget "patcons" [] [ka, kb]
+                pure (k, l2)
+              PatLit _ (NumericLit _ n) -> (, locals) <$> node budget "patlit" [] [KNumber n]
+              PatLit _ (StringLit _ t) -> (, locals) <$> node budget "patlit" [] [KString t]
+              PatExpr _ e -> do
+                ek <- expr budget (depth - 1) locals e
+                (, locals) <$> node budget "patexpr" [] [ek]
+          where
+            patterns l [] = pure ([], l)
+            patterns l (q : qs) = do
+              (k, l1) <- patternShape budget (depth - 1) l q
+              (ks, l2) <- patterns l1 qs
+              pure (k : ks, l2)
     -- the key already recorded for this value object, or else record this one
     objectKey v k = do
       v' <- Control.Exception.evaluate v
@@ -551,6 +780,53 @@ referenceKey memoR = go (8 :: Int)
           atomicModifyIORef' memoR \ m ->
             (m { objectKeys = IntMap.insertWith (<>) h [(sn, k)] m.objectKeys }, ())
           pure k
+
+-- | What the evaluator does to two numbers for @+@, @-@, @*@, @/@ and @MODULO@,
+-- with 'Nothing' where it raises an error instead: a division by 0, and a
+-- remainder when a number is not whole or the divisor is 0. 'runBinOp' computes
+-- these with it, and so does the key of an expression not yet evaluated
+-- ('referenceKey'), so that what a key says a sum comes to is what evaluating
+-- the sum gives.
+arithmetic :: BinOp -> Rational -> Rational -> Maybe Rational
+arithmetic op x y = case op of
+  BinOpPlus -> Just (x + y)
+  BinOpMinus -> Just (x - y)
+  BinOpTimes -> Just (x * y)
+  BinOpDividedBy | y /= 0 -> Just (x / y)
+  BinOpModulo
+    | Just i <- isInteger x, Just j <- isInteger y, j /= 0 -> Just (toRational (i `mod` j))
+  _ -> Nothing
+
+-- | The functions that stand for the operators of 'arithmetic', after the
+-- checker has turned an operator into a call.
+arithmeticOps :: [(Unique, BinOp)]
+arithmeticOps =
+  [ (TypeCheck.plusUnique,   BinOpPlus)
+  , (TypeCheck.minusUnique,  BinOpMinus)
+  , (TypeCheck.timesUnique,  BinOpTimes)
+  , (TypeCheck.divideUnique, BinOpDividedBy)
+  , (TypeCheck.moduloUnique, BinOpModulo)
+  ]
+
+-- | How deep an expression is read for its shape ('referenceKey'). A deeper
+-- one is keyed by its reference.
+maximumShapeDepth :: Int
+maximumShapeDepth = 24
+
+-- | How many nodes the shape of one expression may have ('referenceKey'). A
+-- larger one is keyed by its reference.
+maximumShapeNodes :: Int
+maximumShapeNodes = 512
+
+-- | The key of a node of a shape: the number it has, given the first time it is
+-- seen.
+internShape :: IORef ContractMemo -> ShapeNode -> IO ValueKey
+internShape memoR node = atomicModifyIORef' memoR \ m ->
+  case Map.lookup node m.shapes of
+    Just i -> (m, KShape i)
+    Nothing ->
+      let i = m.shapeCount
+      in (m { shapes = Map.insert node i m.shapes, shapeCount = i + 1 }, KShape i)
 
 -- | A list of events, without evaluating it ('EventsKey'). The head event's
 -- 'Reoffered' mark is part of it: the walk that reads the event depends on it.
@@ -764,7 +1040,8 @@ continueDone whnf = pure (DoneMachine whnf)
 -- it also decides how such a compound prints before it is applied to events.
 -- The same rule reached any other way, under another name, through a
 -- parameter, or from two rules that name each other, is applied once by the
--- memo behind 'applyOperand' (NOTE [Applying RAND and ROR operands once]).
+-- memo behind 'applyOperand' (NOTE [Applying RAND and ROR operands once], which
+-- says which arguments it can tell apart).
 sameRule :: Expr Resolved -> Expr Resolved -> Bool
 sameRule (App _ n1 args1) (App _ n2 args2) =
   getUnique n1 == getUnique n2
@@ -2731,20 +3008,22 @@ runTernaryBuiltin TernaryDatetimeFromDTZ dateVal timeVal tzVal = do
     Nothing ->
       userException $ UserError $ "Unknown timezone: '" <> tzName <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
 
+-- | The result of one of the operators of 'arithmetic' on two numbers, or the
+-- error for a division or remainder by 0.
+arithmeticResult :: BinOp -> Rational -> Rational -> Machine Config
+arithmeticResult op x y = case arithmetic op x y of
+  Just result -> continueBackward $ ValNumber result
+  Nothing -> userException (DivisionByZero op)
+
 runBinOp :: BinOp -> WHNF -> WHNF -> Machine Config
-runBinOp BinOpPlus   (ValNumber num1) (ValNumber num2)           = continueBackward $ ValNumber (num1 + num2)
-runBinOp BinOpMinus  (ValNumber num1) (ValNumber num2)           = continueBackward $ ValNumber (num1 - num2)
-runBinOp BinOpTimes  (ValNumber num1) (ValNumber num2)           = continueBackward $ ValNumber (num1 * num2)
-runBinOp BinOpDividedBy (ValNumber num1) (ValNumber num2)        = do
-  if num2 /= 0
-    then continueBackward $ ValNumber (num1 / num2)
-    else userException (DivisionByZero BinOpDividedBy)
+runBinOp BinOpPlus   (ValNumber num1) (ValNumber num2)           = arithmeticResult BinOpPlus num1 num2
+runBinOp BinOpMinus  (ValNumber num1) (ValNumber num2)           = arithmeticResult BinOpMinus num1 num2
+runBinOp BinOpTimes  (ValNumber num1) (ValNumber num2)           = arithmeticResult BinOpTimes num1 num2
+runBinOp BinOpDividedBy (ValNumber num1) (ValNumber num2)        = arithmeticResult BinOpDividedBy num1 num2
 runBinOp BinOpModulo    (ValNumber num1) (ValNumber num2)      = do
-  n1 <- expectInteger BinOpModulo num1
-  n2 <- expectInteger BinOpModulo num2
-  if n2 /= 0
-    then continueBackward $ ValNumber (toRational $ n1 `mod` n2)
-    else userException (DivisionByZero BinOpModulo)
+  _ <- expectInteger BinOpModulo num1
+  _ <- expectInteger BinOpModulo num2
+  arithmeticResult BinOpModulo num1 num2
 runBinOp BinOpExponent  (ValNumber base) (ValNumber exp_)
   -- Checked on the exact values: as doubles, a huge negative base is -Infinity,
   -- and a power that is nearly whole rounds to whole, and then no NaN says so.

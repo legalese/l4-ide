@@ -20,17 +20,30 @@
 module LateEventScaleSpec (spec) where
 
 import Control.DeepSeq (force)
-import Control.Exception (evaluate)
+import Control.Exception (AllocationLimitExceeded (..), evaluate, try)
+import Data.Foldable (for_)
+import Data.Int (Int64)
+import Data.Ratio (denominator, numerator, (%))
 import Data.Text (Text)
 import qualified Data.Text as Text
+import System.Mem (disableAllocationLimit, enableAllocationLimit, setAllocationCounter)
 import System.Timeout (timeout)
 import Test.Hspec
 
 import L4.API (l4Eval)
+import L4.Evaluate.Operators (BinOp (..))
+import L4.EvaluateLazy.Machine (arithmetic)
 
 -- | Seconds each case may take. Each runs in well under one with the fix.
 budgetSeconds :: Int
 budgetSeconds = 20
+
+-- | Bytes a case may allocate. This is the bound the cases that count the
+-- answer's obligations hold to besides the time limit: it does not depend on
+-- how busy the machine is, and a run that doubles at every window passes it
+-- long before the time limit at the window counts used here.
+allocationBytes :: Int64
+allocationBytes = 2 * 1024 * 1024 * 1024
 
 -- | A module with one rule @x@ and one #TRACE of it.
 traced :: Text -> [Text] -> Text
@@ -55,6 +68,21 @@ evalWithin src = do
   case r of
     Nothing -> expectationFailure ("did not finish in " <> show budgetSeconds <> " s") >> pure ""
     Just out -> pure out
+
+-- | Evaluate within the time budget and the allocation bound, failing the test
+-- if it runs past either.
+evalBounded :: Text -> IO Text
+evalBounded src = do
+  setAllocationCounter allocationBytes
+  enableAllocationLimit
+  r <- try (timeout (budgetSeconds * 1000000) (l4Eval src >>= evaluate . force))
+  disableAllocationLimit
+  case r of
+    Left AllocationLimitExceeded ->
+      expectationFailure ("allocated more than " <> show allocationBytes <> " bytes") >> pure ""
+    Right Nothing ->
+      expectationFailure ("did not finish in " <> show budgetSeconds <> " s") >> pure ""
+    Right (Just out) -> pure out
 
 spec :: Spec
 spec = describe "a #TRACE whose event is many windows late" $ do
@@ -144,3 +172,357 @@ spec = describe "a #TRACE whose event is many windows late" $ do
       ]
     out `shouldSatisfy` Text.isInfixOf "\"success\":true"
     Text.count "MUST act" out `shouldBe` 2
+
+  -- A rule that passes an argument it computes, @n + 1@, to the next one. Each
+  -- application of such a rule makes a new thunk for @n + 1@, so the memo of
+  -- applied operands can key it only by the value it reads from the numbers
+  -- it is made of (NOTE [Applying RAND and ROR operands once] in
+  -- 'L4.EvaluateLazy.Machine'). Without that, the window an event is past
+  -- doubled the work: 16 windows took over 60 s.
+  it "walks two rules that pass a computed argument to each other, 16 windows" $ do
+    out <- evalBounded $ Text.unlines
+      [ "DECLARE Person IS ONE OF Alice, Bob"
+      , "DECLARE Action IS ONE OF act"
+      , ""
+      , "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`x` n MEANS PARTY Alice MUST act WITHIN 1 LEST (`x` (n + 1) RAND `y` (n + 1))"
+      , ""
+      , "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`y` n MEANS PARTY Bob MUST act WITHIN 1 LEST (`x` (n + 1) RAND `y` (n + 1))"
+      , ""
+      , "#TRACE `x` 1 AT 0 WITH"
+      , "  WAITUNTIL 16"
+      ]
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    -- x and y from the last deadline, one copy of each
+    Text.count "MUST act" out `shouldBe` 2
+
+  -- The same shape in a contract: a contractor's monthly report and a client's
+  -- confirmation of it, each continuing with both of the next month's. The
+  -- report arrives 14 months after it was due, which performs the contractor's
+  -- duty of that month and leaves the client's confirmation of it.
+  it "walks a monthly report and confirmation 14 months late" $ do
+    out <- evalBounded $ Text.unlines
+      [ "DECLARE Person IS ONE OF Contractor, Client"
+      , "DECLARE Action IS ONE OF report, confirm"
+      , ""
+      , "GIVEN month IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`monthly report` month MEANS PARTY Contractor MUST report WITHIN 30 LEST (`monthly report` (month + 1) RAND `monthly confirmation` (month + 1))"
+      , ""
+      , "GIVEN month IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`monthly confirmation` month MEANS PARTY Client MUST confirm WITHIN 30 LEST (`monthly report` (month + 1) RAND `monthly confirmation` (month + 1))"
+      , ""
+      , "#TRACE `monthly report` 1 AT 0 WITH"
+      , "  PARTY Contractor DOES report AT 450"
+      ]
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    Text.count "MUST confirm" out `shouldBe` 1
+    Text.count "MUST report" out `shouldBe` 0
+
+  -- Rules that pass the next window an argument they compute, of each kind a
+  -- contract passes: a date and a number of days, a field of a record, a
+  -- record built from the previous one, a call, an IF, a CONSIDER. Each
+  -- application of such a rule makes a new thunk for the argument, so the memo
+  -- of applied operands keys it by what the argument is made of and what
+  -- those parts denote (NOTE [Keying an expression by its shape] in
+  -- 'L4.EvaluateLazy.Machine'). Without that, the window an event is past
+  -- doubled the work: at 12 windows the pair below left 2,048 obligations and
+  -- ran for 12 s and 3.9 GB.
+  describe "a rule that passes the next window an argument it computes" $
+    for_ computedArguments \ (label, imports, declarations, parameterType, next, first) -> do
+      it ("walks two rules that pass " <> label <> " to each other, 12 windows") $ do
+        out <- evalBounded (counterPair imports declarations parameterType next first 12)
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST act" out `shouldBe` 2
+
+      it ("walks a monthly report and confirmation that pass " <> label <> ", 14 months late") $ do
+        out <- evalBounded (monthlyPair imports declarations parameterType next first 14)
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST confirm" out `shouldBe` 1
+        Text.count "MUST report" out `shouldBe` 0
+
+  -- Working out a key evaluates nothing: the argument below is passed on and
+  -- named in the rule's text, so the memo keys it, but the rule never reads
+  -- it, so evaluating it would raise an error or never end.
+  describe "a key for an argument that is never read" $
+    for_ unreadArguments \ (label, declarations, parameterType, argument, first) ->
+      it ("is made without evaluating " <> label) $ do
+        out <- evalBounded $ Text.unlines $
+          [ "DECLARE Person IS ONE OF Alice, Bob"
+          , "DECLARE Action IS ONE OF act"
+          , ""
+          ] <> declarations <>
+          [ ""
+          , "GIVEN n IS A " <> parameterType
+          , "GIVETH A DEONTIC Person Action"
+          , "`x` n MEANS"
+          , "  PARTY Alice MUST act WITHIN 1"
+          , "  HENCE (IF 1 EQUALS 2 THEN `y` n ELSE FULFILLED)"
+          , "  LEST (`x` (" <> argument <> ") RAND `y` (" <> argument <> "))"
+          , ""
+          , "GIVEN n IS A " <> parameterType
+          , "GIVETH A DEONTIC Person Action"
+          , "`y` n MEANS"
+          , "  PARTY Bob MUST act WITHIN 1"
+          , "  HENCE (IF 1 EQUALS 2 THEN `x` n ELSE FULFILLED)"
+          , "  LEST (`x` (" <> argument <> ") RAND `y` (" <> argument <> "))"
+          , ""
+          , "#TRACE `x` (" <> first <> ") AT 0 WITH"
+          , "  WAITUNTIL 12"
+          ]
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST act" out `shouldBe` 2
+
+  -- A false hit is a wrong verdict. The two arguments below are made of the
+  -- same operations on the same numbers in a different order, so they are
+  -- different values and must not share an entry: x's window closes at 0.5, so
+  -- y 1 is due at 1.5 and y 2 at 2.5, and Bob acts at 1.7, so y 1 is breached.
+  -- The one that is breached is the second operand, so an entry shared with
+  -- the first would give y 2 twice and no breach.
+  it "keeps two arguments made of the same parts in a different order apart" $ do
+    out <- evalBounded $ Text.unlines
+      [ "DECLARE Person IS ONE OF Alice, Bob"
+      , "DECLARE Action IS ONE OF act"
+      , ""
+      , "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`y` n MEANS PARTY Bob MUST act WITHIN n"
+      , ""
+      , "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`x` n MEANS"
+      , "  PARTY Alice MUST act WITHIN 0.5"
+      , "  LEST (`y` (IF n GREATER THAN 0 THEN 2 ELSE 1)"
+      , "        RAND `y` (IF n GREATER THAN 0 THEN 1 ELSE 2))"
+      , ""
+      , "#TRACE `x` 1 AT 0 WITH"
+      , "  PARTY Bob DOES act AT 1.7"
+      ]
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    out `shouldSatisfy` Text.isInfixOf "DEONTIC BREACHED"
+    out `shouldSatisfy` Text.isInfixOf "which was at\\n    1.5"
+
+  -- The same shape, the same operations, but the name in it denotes a
+  -- different value each time: the arguments are told apart by what the name
+  -- denotes, not by the name.
+  it "keeps two arguments made of the same operations on different values apart" $ do
+    out <- evalBounded $ Text.unlines
+      [ "DECLARE Person IS ONE OF Alice, Bob"
+      , "DECLARE Action IS ONE OF act"
+      , ""
+      , "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`y` n MEANS PARTY Bob MUST act WITHIN n"
+      , ""
+      , "GIVEN a IS A NUMBER"
+      , "      b IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`x` a b MEANS"
+      , "  PARTY Alice MUST act WITHIN 0.5"
+      , "  LEST (`y` (IF b GREATER THAN 0 THEN b ELSE a)"
+      , "        RAND `y` (IF a GREATER THAN 0 THEN a ELSE b))"
+      , ""
+      , "#TRACE `x` 1 2 AT 0 WITH"
+      , "  PARTY Bob DOES act AT 1.7"
+      ]
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    out `shouldSatisfy` Text.isInfixOf "DEONTIC BREACHED"
+    out `shouldSatisfy` Text.isInfixOf "which was at\\n    1.5"
+
+  -- The arithmetic of a key is the evaluator's own ('arithmetic', which
+  -- 'runBinOp' computes with), so two arguments that come to the same number
+  -- share an entry however they are written, and two that do not never do.
+  describe "the number an argument is keyed by" $ do
+    for_ arithmeticCases \ (label, expression, result) -> do
+      it ("is the number the evaluator computes for " <> label) $ do
+        out <- evalBounded (sharedOrNot expression result)
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST act" out `shouldBe` 1
+      it ("is not the number the evaluator computes for " <> label <> ", when it is another") $ do
+        out <- evalBounded (sharedOrNot expression (result <> " + 0.0001"))
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST act" out `shouldBe` 2
+
+    for_ arithmeticTable \ (label, op, x, y) ->
+      it ("is what the evaluator gives for " <> label) $ do
+        let sum' = operandText x <> " " <> opText op <> " " <> operandText y
+        case arithmetic op x y of
+          Just r -> do
+            out <- evalWithin (Text.unlines ["#ASSERT (" <> sum' <> ") EQUALS " <> operandText r])
+            out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+            out `shouldNotSatisfy` Text.isInfixOf "\"success\":false"
+          Nothing -> do
+            out <- evalWithin (Text.unlines ["#EVAL " <> sum'])
+            out `shouldSatisfy` Text.isInfixOf "\"success\":false"
+
+-- | The arguments the rules above pass: what they are called, the imports and
+-- declarations they need, the type of the parameter, the argument for the next
+-- window written in terms of the parameter @n@, and the first argument.
+computedArguments :: [(String, [Text], [Text], Text, Text, Text)]
+computedArguments =
+  [ ( "a date and a number of days", ["IMPORT daydate", ""], [], "DATE", "n PLUS 30", "Date 1 1 2026")
+  , ( "a field of a record", []
+    , ["DECLARE Cfg HAS step IS A NUMBER", "", "DECIDE cfg IS Cfg WITH step IS 1"]
+    , "NUMBER", "n + cfg's step", "1")
+  , ( "a record built from the previous one", []
+    , ["DECLARE St HAS idx IS A NUMBER, tag IS A STRING"]
+    , "St", "St WITH idx IS n's idx + 1, tag IS n's tag", "St WITH idx IS 1, tag IS \"a\"")
+  , ( "a call of a function", []
+    , ["GIVEN k IS A NUMBER", "GIVETH A NUMBER", "bump k MEANS k + 1"]
+    , "NUMBER", "bump n", "1")
+  , ( "an IF", [], [], "NUMBER", "IF n GREATER THAN 0 THEN n + 1 ELSE n", "1")
+  , ( "a CONSIDER", [], []
+    , "NUMBER", "CONSIDER n\n               WHEN 0 THEN 1\n               OTHERWISE n + 1", "1")
+  ]
+
+-- | A pair of rules, @x@ and @y@, each @WITHIN 1@ and continuing with both of
+-- the next window's, passing the next window an argument, and a #TRACE of @x@
+-- that waits until the given time.
+counterPair :: [Text] -> [Text] -> Text -> Text -> Text -> Int -> Text
+counterPair imports declarations parameterType next first windows = Text.unlines $
+  imports <>
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  ] <> declarations <>
+  [ ""
+  , "GIVEN n IS A " <> parameterType
+  , "GIVETH A DEONTIC Person Action"
+  , "`x` n MEANS"
+  , "  PARTY Alice MUST act WITHIN 1"
+  , "  LEST (`x` (" <> next <> ")"
+  , "        RAND `y` (" <> next <> "))"
+  , ""
+  , "GIVEN n IS A " <> parameterType
+  , "GIVETH A DEONTIC Person Action"
+  , "`y` n MEANS"
+  , "  PARTY Bob MUST act WITHIN 1"
+  , "  LEST (`x` (" <> next <> ")"
+  , "        RAND `y` (" <> next <> "))"
+  , ""
+  , "#TRACE `x` (" <> first <> ") AT 0 WITH"
+  , "  WAITUNTIL " <> Text.pack (show windows)
+  ]
+
+-- | A contractor's monthly report and a client's confirmation of it, each
+-- @WITHIN 30@ and continuing with both of the next month's, passing the next
+-- month an argument, and a report that arrives the given number of months
+-- late.
+monthlyPair :: [Text] -> [Text] -> Text -> Text -> Text -> Int -> Text
+monthlyPair imports declarations parameterType next first months = Text.unlines $
+  imports <>
+  [ "DECLARE Person IS ONE OF Contractor, Client"
+  , "DECLARE Action IS ONE OF report, confirm"
+  , ""
+  ] <> declarations <>
+  [ ""
+  , "GIVEN n IS A " <> parameterType
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly report` n MEANS"
+  , "  PARTY Contractor MUST report WITHIN 30"
+  , "  LEST (`monthly report` (" <> next <> ")"
+  , "        RAND `monthly confirmation` (" <> next <> "))"
+  , ""
+  , "GIVEN n IS A " <> parameterType
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly confirmation` n MEANS"
+  , "  PARTY Client MUST confirm WITHIN 30"
+  , "  LEST (`monthly report` (" <> next <> ")"
+  , "        RAND `monthly confirmation` (" <> next <> "))"
+  , ""
+  , "#TRACE `monthly report` (" <> first <> ") AT 0 WITH"
+  , "  PARTY Contractor DOES report AT " <> Text.pack (show (30 * months))
+  ]
+
+-- | Arguments that a rule passes on and names but never reads: what they are
+-- called, the declarations they need, the type of the parameter, the
+-- argument, and the first argument.
+unreadArguments :: [(String, [Text], Text, Text, Text)]
+unreadArguments =
+  [ ("a division by 0", [], "NUMBER", "1 / 0", "1")
+  , ("a call that never ends"
+    , ["GIVEN k IS A NUMBER", "GIVETH A NUMBER", "loop k MEANS loop k"], "NUMBER", "loop 1", "1")
+  , ("a call that fetches"
+    , ["GIVEN k IS A NUMBER", "GIVETH A STRING", "get k MEANS FETCH \"http://127.0.0.1:1/never\""]
+    , "STRING", "get 1", "\"first\"")
+  ]
+
+-- | A contract that applies @y@, a rule that reads its argument, to two
+-- arguments under a RAND, one written as the expression and one as the number
+-- it should come to. When the key of the first is that number, the two
+-- applications are the same one, and one obligation is left; when it is not,
+-- two.
+sharedOrNot :: Text -> Text -> Text
+sharedOrNot expression result = Text.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "`y` n MEANS PARTY Bob MUST act WITHIN n + 10"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`x` MEANS PARTY Alice MUST act WITHIN 1 LEST (`y` (" <> expression <> ") RAND `y` (" <> result <> "))"
+  , ""
+  , "#TRACE `x` AT 0 WITH"
+  , "  WAITUNTIL 1.5"
+  ]
+
+-- | Expressions and the number each comes to, written so that it is read
+-- exactly: a quotient that is not whole, a remainder of a negative number,
+-- numbers too large for a double, a sum of fractions.
+arithmeticCases :: [(String, Text, Text)]
+arithmeticCases =
+  [ ("a quotient that is not whole", "7 / 2", "3.5")
+  , ("an eighth", "1 / 8", "0.125")
+  , ("a remainder of a negative number", "(0 - 7) MODULO 3", "2")
+  , ("a remainder by a negative number", "7 MODULO (0 - 3)", "(0 - 2)")
+  , ("a remainder of two negative numbers", "(0 - 7) MODULO (0 - 3)", "(0 - 1)")
+  , ("a product too large for a double", "10000000000000000000000 * 10000000000000000000000", "100000000000000000000000000000000000000000000")
+  , ("a sum of decimals that a double gets wrong", "0.1 + 0.2", "0.3")
+  , ("a difference below 0", "5 - 8", "(0 - 3)")
+  , ("a third three times", "(1 / 3) * 3", "1")
+  ]
+
+-- | What 'arithmetic' is compared with the evaluator on: a label, the
+-- operator and its operands.
+arithmeticTable :: [(String, BinOp, Rational, Rational)]
+arithmeticTable =
+  [ ("a quotient that is not whole", BinOpDividedBy, 7, 2)
+  , ("a third", BinOpDividedBy, 1, 3)
+  , ("a quotient of fractions", BinOpDividedBy, 1 % 3, 2 % 7)
+  , ("a remainder of a negative number", BinOpModulo, -7, 3)
+  , ("a remainder by a negative number", BinOpModulo, 7, -3)
+  , ("a remainder of two negative numbers", BinOpModulo, -7, -3)
+  , ("a remainder of a number that is not whole", BinOpModulo, 5 % 2, 2)
+  , ("a remainder by a number that is not whole", BinOpModulo, 5, 3 % 2)
+  , ("a remainder by 0", BinOpModulo, 7, 0)
+  , ("a quotient by 0", BinOpDividedBy, 1, 0)
+  , ("a sum of decimals", BinOpPlus, 1 % 10, 1 % 5)
+  , ("a difference below 0", BinOpMinus, 5, 8)
+  , ("a product too large for a double", BinOpTimes, 10 ^ (22 :: Int), 10 ^ (22 :: Int))
+  , ("a sum of fractions", BinOpPlus, 1 % 3, 1 % 6)
+  ]
+
+opText :: BinOp -> Text
+opText = \ case
+  BinOpPlus -> "+"
+  BinOpMinus -> "-"
+  BinOpTimes -> "*"
+  BinOpDividedBy -> "/"
+  BinOpModulo -> "MODULO"
+  _ -> "?"
+
+-- | A number written as an expression that is exactly it.
+operandText :: Rational -> Text
+operandText r
+  | denominator r == 1 = whole (numerator r)
+  | otherwise = "(" <> whole (numerator r) <> " / " <> whole (denominator r) <> ")"
+  where
+    whole n
+      | n < 0 = "(0 - " <> Text.pack (show (negate n)) <> ")"
+      | otherwise = Text.pack (show n)
