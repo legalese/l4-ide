@@ -940,8 +940,90 @@ spec = do
               ]
             ]
 
-      -- A GIVEN that is a type (@GIVEN a IS A TYPE@) quantifies the ASSUME and
-      -- is no input of it (jl4/examples/ok/tbd.l4).
+      -- The type of an ASSUME is the one after IS A or, with none, the one in
+      -- the GIVETH above it: the type checker reads the two as one. And a
+      -- GIVEN that is a type (@GIVEN a IS A TYPE@) quantifies the ASSUME and is
+      -- no input of it (jl4/examples/ok/tbd.l4).
+      describe "an ASSUME whose type is in a GIVETH" $ do
+        let functionAssume =
+              [ "GIVETH A FUNCTION FROM NUMBER TO NUMBER"
+              , "ASSUME g"
+              , ""
+              ]
+            helperReading name =
+              [ "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "helperG n MEANS " <> name <> " n"
+              , ""
+              ]
+            exportOf name body =
+              [ "@export Export it"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , name <> " n MEANS " <> body
+              ]
+            wordsOf src = fmap (map prettyExportError) (exportProblems src)
+
+        it "is refused as an input of function type when the body reads it, and to be defined" $ do
+          let src = Text.unlines (functionAssume ++ exportOf "readsG" "g n")
+          problems src `shouldBe` Right [(Just 4, "readsG", Just "g", "a function")]
+          wordsOf src `shouldBe` Right
+            [ [ "`readsG` cannot be deployed, because its input `g` is a function."
+              , "Pass the values the function would work on, and apply the function inside the rule."
+              ]
+            ]
+
+        it "says to define it, and not to pass it in as a GIVEN, when a helper reads it" $ do
+          let src = Text.unlines (functionAssume ++ helperReading "g" ++ exportOf "viaG" "helperG n")
+          problems src `shouldBe` Right [(Just 8, "viaG", Just "g", "through helperG")]
+          wordsOf src `shouldBe` Right
+            [ [ "`viaG` cannot be deployed, because it reaches the ASSUME `g` through `helperG`."
+              , "@export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define `g` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        it "gives the reason, and says to define it, for a record with a function in a field" $ do
+          let src = Text.unlines
+                [ "DECLARE R HAS g IS A FUNCTION FROM NUMBER TO NUMBER"
+                , ""
+                , "GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER"
+                , "GIVETH A NUMBER"
+                , "applyOne h MEANS h 1"
+                , ""
+                , "GIVETH AN R"
+                , "ASSUME r"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helperR n MEANS applyOne (r's g)"
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "viaR n MEANS helperR n"
+                ]
+          wordsOf src `shouldBe` Right
+            [ [ "`viaR` cannot be deployed, because it reaches the ASSUME `r` through `helperR`."
+              , "@export takes only the ASSUMEs that its own body reads, and cannot take `r` as an input, because it is of a record type `R` whose field `g` is a function. Define `r` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        it "is published as an input of that type, and keeps the advice to pass it in" $ do
+          let value =
+                [ "GIVETH A NUMBER"
+                , "ASSUME rate"
+                , ""
+                ]
+              direct = Text.unlines (value ++ exportOf "readsRate" "n PLUS rate")
+              viaHelper = Text.unlines (value ++ helperReading "rate" ++ exportOf "viaRate" "helperG n")
+          fmap (lookup "rate") (inputShapes direct) `shouldBe` Right (Just (Right JNumber))
+          problems direct `shouldBe` Right []
+          wordsOf viaHelper `shouldBe` Right
+            [ [ "`viaRate` cannot be deployed, because it reaches the ASSUME `rate` through `helperG`."
+              , "@export takes only the ASSUMEs that its own body reads. Pass `rate` in as a GIVEN."
+              ]
+            ]
+
       describe "an ASSUME that a type GIVEN quantifies" $ do
         let tbd1 =
               [ "GIVEN a IS A TYPE"
@@ -974,13 +1056,15 @@ spec = do
                 ])
             wordsOf src = fmap (map prettyExportError) (exportProblems src)
 
-        it "is refused for its type, not as a function" $ do
+        it "is refused for its type, not as a function, whether the type is in a GIVETH or after IS A" $ do
           let refusal name =
                 [ [ "`reads` cannot be deployed, because its input `" <> name <> "` is of the type `a`."
                   , "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
                   ]
                 ]
+          wordsOf (readsIt "TBD1" tbd1) `shouldBe` Right (refusal "TBD1")
           wordsOf (readsIt "TBD2" tbd2) `shouldBe` Right (refusal "TBD2")
+          fmap (map exportErrorCode) (exportProblems (readsIt "TBD1" tbd1)) `shouldBe` Right ["check/export-unsupported-type"]
           fmap (map exportErrorCode) (exportProblems (readsIt "TBD2" tbd2)) `shouldBe` Right ["check/export-unsupported-type"]
 
         it "gets the reason for its type, and not the advice for a function, when a helper reads it" $ do
@@ -989,6 +1073,7 @@ spec = do
                   , "@export takes only the ASSUMEs that its own body reads, and cannot take `" <> name <> "` as an input, because it is of the type `a`. Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
                   ]
                 ]
+          wordsOf (viaHelper "TBD1" tbd1) `shouldBe` Right (refusal "TBD1")
           wordsOf (viaHelper "TBD2" tbd2) `shouldBe` Right (refusal "TBD2")
 
         it "is not left out of the inputs as a function is" $ do

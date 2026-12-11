@@ -321,12 +321,20 @@ isFunctionTypeExpanded synonyms = go Set.empty
 assumeTakesInputs :: Assume Resolved -> Bool
 assumeTakesInputs (MkAssume _ _ (MkAppForm _ _ args _) _) = not (null args)
 
+-- | The type that an ASSUME is written with: the one after @IS A@, or, when
+-- there is none, the one in the @GIVETH@ above it, as
+-- @GIVETH A FUNCTION FROM NUMBER TO NUMBER@ above @ASSUME g@ has it. The type
+-- checker reads the two as one type ('mergeResultTypeInto' in
+-- "L4.TypeCheck"). 'Nothing' when it is written in neither.
+assumeType :: Assume Resolved -> Maybe (Type' Resolved)
+assumeType (MkAssume _ tySig _ mType) = mType <|> extractReturnType tySig
+
 -- | Is an ASSUME a function, for what an @export may take? It takes inputs of
 -- its own ('assumeTakesInputs'), or its type has a function in it, behind a
 -- synonym or inside a @MAYBE OF@ too ('isFunctionTypeExpanded').
 isFunctionAssume :: Map.Map Unique (Type' Resolved) -> Assume Resolved -> Bool
-isFunctionAssume synonyms assume@(MkAssume _ _ _ mType) =
-  assumeTakesInputs assume || maybe False (isFunctionTypeExpanded synonyms) mType
+isFunctionAssume synonyms assume =
+  assumeTakesInputs assume || maybe False (isFunctionTypeExpanded synonyms) (assumeType assume)
 
 -- | Collect the 'Unique' of every identifier the expression references —
 -- whether it appears as a plain variable (@App _ ref []@) or as a function
@@ -390,8 +398,9 @@ extractAssumedDependencies typeDescMap assumes (MkDecide _ _ _ body) =
 
 -- | Convert an ASSUME declaration to an ExportedParam
 assumeToParam :: TypeDescMap -> Assume Resolved -> ExportedParam
-assumeToParam typeDescMap (MkAssume ann _ (MkAppForm _ name _ _) mType) =
+assumeToParam typeDescMap assume@(MkAssume ann _ (MkAppForm _ name _ _) _) =
   let
+    mType = assumeType assume
     paramDesc = fmap getDesc (ann ^. annDesc)
     fallbackDesc = mType >>= getTypeDesc typeDescMap
   in
@@ -447,9 +456,8 @@ extractAssumeParamResolveds mod' (MkDecide _ _ _ body) =
     mapMaybe assumeToResolvedInfo matchingAssumes
  where
   assumeToResolvedInfo :: Assume Resolved -> Maybe (Resolved, Type' Resolved)
-  assumeToResolvedInfo (MkAssume _ _ (MkAppForm _ name _ _) (Just ty)) =
-    Just (name, ty)
-  assumeToResolvedInfo _ = Nothing
+  assumeToResolvedInfo assume@(MkAssume _ _ (MkAppForm _ name _ _) _) =
+    (,) name <$> assumeType assume
 
 -- | Check if a type contains any unresolved inference variables.
 -- Types with inference variables cannot be used for implicit ASSUMEs
@@ -527,16 +535,18 @@ data ExportError
 -- DECIDE or MEANS, when one would be refused:
 --
 -- * 'AssumedFunction': the ASSUME is a function ('isFunctionAssume'). It takes
---   inputs of its own ('assumeTakesInputs'), or its written type has a function
---   in it, behind a synonym or inside a @MAYBE OF@ too. An input of function
---   type is refused ('UFunction'), and 'assumesFromModule' leaves such an
---   ASSUME out of the inputs.
+--   inputs of its own ('assumeTakesInputs'), or its type ('assumeType') has a
+--   function in it, behind a synonym or inside a @MAYBE OF@ too. An input of
+--   function type is refused ('UFunction'), and 'assumesFromModule' leaves such
+--   an ASSUME out of the inputs.
 -- * 'AssumedUnsendable': it is not a function, and 'jsonShape' refuses its
---   written type for another reason that is not an unresolved type: a record
---   with a function in a field, an EVENT, a DEONTIC. The advice gives the
---   reason in the words of the refusal of an input ('unsendableWhat').
+--   type for another reason that is not an unresolved type: a record with a
+--   function in a field, an EVENT, a DEONTIC, a type variable (@GIVEN a IS A
+--   TYPE@ above @ASSUME TBD1@). The advice gives the reason in the words of the
+--   refusal of an input ('unsendableWhat').
 --
--- An ASSUME with no written type is 'AssumedValue', unless it takes inputs.
+-- An ASSUME written with neither a type after @IS A@ nor a @GIVETH@ is
+-- 'AssumedValue', unless it takes inputs.
 data AssumeKind
   = AssumedValue
   | AssumedFunction
@@ -819,8 +829,8 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
   ++ concat
     [ if assumeTakesInputs assume
         then [ExportUnsendable exportAt fnName (ExportInput paramName) UFunction]
-        else maybe [] (unsendable (ExportInput paramName)) mty
-    | (uniq, assume@(MkAssume _ _ (MkAppForm _ paramName _ _) mty)) <- Map.toList assumes
+        else maybe [] (unsendable (ExportInput paramName)) (assumeType assume)
+    | (uniq, assume@(MkAssume _ _ (MkAppForm _ paramName _ _) _)) <- Map.toList assumes
     , Set.member uniq bodyReads
     ]
   ++ concat
@@ -839,9 +849,9 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
   -- What advice goes with an ASSUME that the rule reaches: "pass it in as a
   -- GIVEN" only when a GIVEN of its type would be accepted, as 'unsendable'
   -- asks it of one.
-  assumeKind assume@(MkAssume _ _ _ mty)
+  assumeKind assume
     | isFunctionAssume synonyms assume = AssumedFunction
-    | Just ty <- mty, Left why <- jsonShape envOfRule ty, not (isUnresolved why) = AssumedUnsendable why
+    | Just ty <- assumeType assume, Left why <- jsonShape envOfRule ty, not (isUnresolved why) = AssumedUnsendable why
     | otherwise = AssumedValue
   unsendable site ty = case jsonShape envOfRule ty of
     Left why | not (isUnresolved why) -> [ExportUnsendable exportAt fnName site why]
