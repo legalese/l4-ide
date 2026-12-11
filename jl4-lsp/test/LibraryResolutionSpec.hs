@@ -1,5 +1,3 @@
-{-# LANGUAGE PatternSynonyms #-}
-
 -- | Table-driven unit tests for 'LSP.L4.Rules.resolveLibrary' — the ordered
 -- candidate walk behind bare-module-name @IMPORT@ resolution.
 --
@@ -15,17 +13,15 @@
 -- hspec runs items sequentially so this does not race.
 module LibraryResolutionSpec (spec) where
 
-import Control.Concurrent (ThreadId, forkIO, killThread, threadDelay, yield)
-import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
-import Control.Exception (ErrorCall (..), IOException, bracket, finally, throwIO, try)
-import Control.Monad (forM, forM_, void)
+import Control.Concurrent (threadDelay)
+import Control.Exception (IOException, bracket, finally, throwIO, try)
+import Control.Monad (forM_)
 import Data.Char (toLower)
-import Data.IORef (atomicModifyIORef', modifyIORef', newIORef, readIORef)
-import Data.List (nub, sort)
-import qualified Data.Map.Strict as Map
-import Data.Maybe (isJust, isNothing)
+import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.List (sort)
+import Data.Maybe (isNothing)
 import Data.Text (Text)
-import qualified Data.Text as T
+import Data.Time.Clock.POSIX (getPOSIXTime)
 import System.Directory
   ( canonicalizePath
   , createDirectoryIfMissing
@@ -33,7 +29,9 @@ import System.Directory
   , emptyPermissions
   , getTemporaryDirectory
   , listDirectory
+  , removeFile
   , removePathForcibly
+  , renameFile
   , setOwnerReadable
   , setOwnerSearchable
   , setOwnerWritable
@@ -41,37 +39,21 @@ import System.Directory
   )
 import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath ((</>), (<.>), takeDirectory, takeFileName)
-import GHC.Conc (BlockReason (..), ThreadStatus (..), threadStatus)
 import System.IO.Error (isPermissionError)
-import System.Timeout (timeout)
 
-import Language.LSP.Protocol.Types (Diagnostic (..), normalizedFilePathToUri, toNormalizedFilePath)
-import L4.EvaluateLazy (resolveEvalConfig)
-import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
-import L4.TracePolicy (lspDefaultPolicy)
-import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
-import qualified LSP.Core.Shake as Shake
-import LSP.L4.Oneshot (oneshotL4ActionAndDiagnosticsOn)
+import Language.LSP.Protocol.Types (toNormalizedFilePath)
+import LSP.L4.FolderListing (cachedListingWith, newListingCache, readFolder)
 import LSP.L4.Rules
   ( LibraryCandidate (..)
   , LibraryProbe (..)
   , LibraryResolution (..)
   , LibraryScope (..)
   , distinctCopies
-  , KeptListing (..)
-  , listingCacheFor
-  , newListingCache
-  , readFolder
-  , rereadFolder
-  , restartListingPass
-  , pattern TypeCheck
   , realLibraryProbe
   , resolveLibrary
-  , resolveLibraryFor
   , resolveLibraryWith
   )
 
-import ImportOnceSpec (withTree)
 import Test.Hspec
 
 -- | An embedded stdlib module ('L4.API.EmbeddedLibraries' always carries the
@@ -82,24 +64,6 @@ embeddedMod = "prelude"
 -- | A module name that is certainly not part of the embedded stdlib.
 strayMod :: String
 strayMod = "zz-l4-libres-spec-not-embedded"
-
--- | Wait for a step that a correct 'readFolder' or 'rereadFolder' always
--- completes, for at most 30 seconds (the examples that use it finish in
--- milliseconds). Without a bound, a fault in them (a listing that said
--- 'Nothing' and is not forgotten, so that every later reader retries for ever
--- on a thread that keeps running; a slot that is never filled) would hang the
--- suite instead of failing it. The failure names what was waited for.
-withinLimit :: HasCallStack => String -> IO a -> IO a
-withinLimit = withinSeconds 30
-
--- | 'withinLimit' for a number of seconds. 'spec' uses it for a whole example,
--- as the bound of last resort: every example that resolves two imports against
--- one cache can hang the same way, and not all of them wait on something that
--- 'withinLimit' names.
-withinSeconds :: HasCallStack => Int -> String -> IO a -> IO a
-withinSeconds secs what act = timeout (secs * 1000000) act >>= \case
-  Just a -> pure a
-  Nothing -> expectationFailure ("gave up after " <> show secs <> " seconds waiting for " <> what) >> throwIO (ErrorCall what)
 
 data Sandbox = Sandbox
   { rootDir    :: FilePath  -- ^ pretend project root
@@ -208,7 +172,7 @@ entriesOf :: FilePath -> IO [FilePath]
 entriesOf dir = either (const []) id <$> (try (listDirectory dir) :: IO (Either IOException [FilePath]))
 
 spec :: Spec
-spec = around (\ runExample -> withSandbox \ sb -> withinSeconds 60 "the example to finish" (runExample sb)) $
+spec = around withSandbox $
   describe "resolveLibrary (Option B′, specs/as-built/import-resolution.md)" $ do
 
     it "candidate order is env? > root > sibling > embedded > XDG > bundle" $ \sb -> do
@@ -456,501 +420,111 @@ spec = around (\ runExample -> withSandbox \ sb -> withinSeconds 60 "the example
         variantsByTier res `shouldBe` [("importer-relative", ["ZZSELF.l4"])]
         res.importerCaseVariant `shouldBe` Just "Zzself.l4"
 
-    -- The cost of a large project folder: every import of a file asks about
-    -- the project's own folder, and listing a folder of tens of thousands of
-    -- files for each of dozens of resolutions made `l4 check` several times
-    -- slower. A pass reads a folder once. The counts are of listings, not of
-    -- time, so they hold on a slow or a busy machine.
-    describe "a resolution pass reads each folder once" $ do
-      -- A probe that records each folder it is asked to list.
-      let counting inner = do
+    -- The rules keep a folder's listing between the IMPORTs of a session
+    -- ('LSP.L4.FolderListing'), for as long as the folder is the same and
+    -- unchanged, so a listing is never older than the folder. Each example
+    -- here lists a real folder through that cache, on a clock a minute ahead so
+    -- that a folder made a moment ago counts as still, changes the folder, and
+    -- resolves again with the same cache. The disk's own answer is the stand-in
+    -- for a case-insensitive or a case-sensitive disk, so each runs on every
+    -- operating system. Where an example changes a folder after it was listed,
+    -- it waits just over a second first, because some filesystems keep times to
+    -- the whole second.
+    describe "a listing the session keeps follows its folder" $ do
+      let importer sb = toNormalizedFilePath (sb.siblingDir </> "importer.l4")
+          inRoot sb = toNormalizedFilePath (sb.rootDir </> "importer.l4")
+          aSecond = threadDelay 1100000
+          -- the disk, with its listings through one session's cache, and the
+          -- folders it was asked to read, in order
+          keeping disk = do
+            cache <- newListingCache
             seen <- newIORef []
-            pure ( inner { probeListing = \ dir -> modifyIORef' seen (dir :) >> inner.probeListing dir }
+            let counted dir = modifyIORef' seen (dir :) >> readFolder dir
+                clock = (+ 60) <$> getPOSIXTime
+            pure ( disk { probeListing = cachedListingWith clock counted cache }
                  , reverse <$> readIORef seen )
-          importer sb = toNormalizedFilePath (sb.siblingDir </> "importer.l4")
-          -- Six imports of the embedded standard library, none of which has a
-          -- copy or a variant anywhere on disk.
-          stdlibImports = ["prelude", "daydate", "math", "time", "currency", "jurisdiction"]
-          inPass probe cache sb = resolveLibraryFor probe cache AmbientLibraries sb.rootDir
-            (Just (importer sb)) (Just (importer sb))
-          summary res =
-            ( res.winner, res.existing, res.caseVariantsFound, res.importerCaseVariant
-            , res.embeddedCaseVariants, res.unlistedFolders )
+          resolveFrom probe sb who m =
+            resolveLibraryWith probe AmbientLibraries sb.rootDir (Just (who sb)) m
 
-      it "lists the project folder and the importer's folder once, for six imports that resolve to the standard library" $ \sb -> do
-        (probe, listed) <- counting caseSensitiveDisk
-        cache <- newListingCache
-        forM_ stdlibImports $ \ m -> do
-          res <- inPass probe cache sb m
+      -- Six imports of the embedded standard library, none of which has a copy
+      -- or a variant anywhere on disk: a resolution lists the folders of the
+      -- tiers above the embedded copy, and the session reads each once.
+      it "reads the project folder and the importer's folder once, for six imports that resolve to the standard library" $ \ sb -> do
+        (probe, listed) <- keeping caseSensitiveDisk
+        forM_ ["prelude", "daydate", "math", "time", "currency", "jurisdiction"] $ \ m -> do
+          res <- resolveFrom probe sb importer m
           winnerIsEmbedded res `shouldBe` True
           res.caseVariantsFound `shouldBe` []
         sort <$> listed `shouldReturn` sort [sb.rootDir, sb.siblingDir]
 
-      -- The same through the rules that `l4 check` runs (the oneshot path):
-      -- three rules resolve every IMPORT of the file, and they share the one
-      -- cache of the session. A cache made afresh for each resolution, which the
-      -- examples above cannot tell from this one, lists the folder of the file
-      -- dozens of times for this file.
-      it "lists each folder once for a whole check of a file with six standard-library imports" $ \ _ ->
-        withTree "listing" [("main", T.unlines (["IMPORT " <> T.pack m | m <- stdlibImports] <> ["", "x MEANS 1", ""]))] \ dir -> do
-          (probe, listed) <- counting realLibraryProbe
-          evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
-          (_, diags, _) <- oneshotL4ActionAndDiagnosticsOn probe AmbientLibraries evalConfig (dir </> "main.l4") \ nfp -> do
-            _ <- Shake.addVirtualFileFromFS nfp
-            Shake.use TypeCheck (normalizedFilePathToUri nfp)
-          -- every import resolved, so the listings are those of the resolutions
-          [ d.fdLspDiagnostic._message | d <- diags, "not found" `T.isInfixOf` T.toLower d.fdLspDiagnostic._message ] `shouldBe` []
-          seen <- listed
-          dir `shouldSatisfy` (`elem` seen)
-          seen `shouldBe` nub seen
-
-      it "lists again for each import when each is a pass of its own" $ \sb -> do
-        (probe, listed) <- counting caseSensitiveDisk
-        forM_ stdlibImports $ \ m ->
-          resolveLibraryWith probe AmbientLibraries sb.rootDir (Just (importer sb)) m
-        length <$> listed `shouldReturn` 2 * length stdlibImports
-
-      it "gives the answers it gave when each import was a pass of its own, on either kind of disk" $ \sb -> do
+      -- The skipped variant is told from the listing whatever the disk said, so
+      -- it is told from the kept listing too, on a disk that says no.
+      it "still records the skipped variant above the winner, from a kept listing, on a disk that says no" $ \ sb -> do
         _ <- plant sb.siblingDir "Zzmod"
-        _ <- plant sb.xdgLibs "zzmod"
-        _ <- plant sb.rootDir "zzcase"
-        self <- plant sb.siblingDir "Zzself"
-        let asked = ["zzmod", "zzCase", "zzself", "prelude", "dayDate", "zz-l4-libres-spec-not-embedded"]
-        forM_ [caseInsensitiveDisk, caseSensitiveDisk] $ \ probe -> do
-          shared <- newListingCache
-          together <- forM asked $ \ m ->
-            summary <$> resolveLibraryFor probe shared AmbientLibraries sb.rootDir
-              (Just (toNormalizedFilePath self)) (Just (toNormalizedFilePath self)) m
-          alone <- forM asked $ \ m ->
-            summary <$> resolveLibraryWith probe AmbientLibraries sb.rootDir
-              (Just (toNormalizedFilePath self)) m
-          together `shouldBe` alone
+        xdgCopy <- plant sb.xdgLibs "zzmod"
+        (probe, listed) <- keeping caseSensitiveDisk
+        forM_ [1, 2 :: Int] $ \ _ -> do
+          res <- resolveFrom probe sb importer "zzmod"
+          winnerFile res `shouldBe` Just xdgCopy
+          variantsByTier res `shouldBe` [("importer-relative", ["Zzmod.l4"])]
+        length . filter (== sb.siblingDir) <$> listed `shouldReturn` 1
 
-      -- The lifetime is the pass. A cache that outlived it would not see a
-      -- file added or renamed since, and nothing would say so.
-      it "does not see a file added after the pass read the folder, and the next pass does" $ \sb -> do
-        _ <- plant sb.xdgLibs "zzmod"
-        (probe, _) <- counting caseSensitiveDisk
-        first <- newListingCache
-        firstRead <- inPass probe first sb "zzmod"
-        variantsByTier firstRead `shouldBe` []
-        _ <- plant sb.siblingDir "Zzmod"
-        sameCache <- inPass probe first sb "zzmod"
-        variantsByTier sameCache `shouldBe` []
-        second <- newListingCache
-        nextPass <- inPass probe second sb "zzmod"
-        variantsByTier nextPass `shouldBe` [("importer-relative", ["Zzmod.l4"])]
+      -- Created: a variant on a case-sensitive disk, where the disk says no to
+      -- every spelling but the exact one and so agrees with the old listing.
+      it "sees a variant created since the folder was listed (case-sensitive disk)" $ \ sb -> do
+        (probe, _) <- keeping caseSensitiveDisk
+        first <- resolveFrom probe sb inRoot "zzmod"
+        variantsByTier first `shouldBe` []
+        aSecond
+        _ <- plant sb.rootDir "Zzmod"
+        second <- resolveFrom probe sb inRoot "zzmod"
+        second.winner `shouldSatisfy` isNothing
+        variantsByTier second `shouldBe` [("project root", ["Zzmod.l4"]), ("importer-relative", ["Zzmod.l4"])]
 
-      -- The rules hold one cache for each Shake session: the command line's
-      -- whole run, and a language server's time between two edits.
-      it "keeps one cache for a session and starts a new one for the next session" $ \sb -> do
-        (probe, listed) <- counting caseSensitiveDisk
-        held <- newListingCache >>= \ c -> newIORef (-1, c)
-        let inSession generation m = do
-              cache <- listingCacheFor held generation
-              inPass probe cache sb m
-        _ <- inSession 2 "prelude"
-        _ <- inSession 2 "math"
-        length <$> listed `shouldReturn` 2
-        _ <- inSession 4 "daydate"
-        length <$> listed `shouldReturn` 4
+      -- Deleted: the disk says the exact name is not there and so did the old
+      -- listing, and the hint went on naming a file that was gone.
+      forM_ [("case-insensitive", caseInsensitiveDisk), ("case-sensitive", caseSensitiveDisk)] $ \ (kind, disk) ->
+        it ("sees a variant deleted since the folder was listed (" <> kind <> " disk)") $ \ sb -> do
+          p <- plant sb.rootDir "Rates"
+          (probe, _) <- keeping disk
+          first <- resolveFrom probe sb inRoot "rates"
+          variantsByTier first `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
+          aSecond
+          removeFile p
+          second <- resolveFrom probe sb inRoot "rates"
+          variantsByTier second `shouldBe` []
 
-      -- A host that never starts a new session (jl4-repl) starts a pass itself.
-      it "starts a new pass when the host says so, within one session" $ \sb -> do
-        (probe, listed) <- counting caseSensitiveDisk
-        held <- newListingCache >>= \ c -> newIORef (-1, c)
-        let inSession generation m = do
-              cache <- listingCacheFor held generation
-              inPass probe cache sb m
-        _ <- inSession 2 "prelude"
-        _ <- inSession 2 "math"
-        length <$> listed `shouldReturn` 2
-        restartListingPass held
-        _ <- inSession 2 "daydate"
-        length <$> listed `shouldReturn` 4
+      -- Renamed to other capitals, away from the spelling the IMPORT asks for,
+      -- on a disk that ignores capitals: the disk says yes to `rates.l4` before
+      -- and after, and the old listing still had it.
+      it "refuses a file renamed to other capitals since the folder was listed (case-insensitive disk)" $ \ sb -> do
+        p <- plant sb.rootDir "rates"
+        (probe, _) <- keeping caseInsensitiveDisk
+        first <- resolveFrom probe sb inRoot "rates"
+        winnerFile first `shouldBe` Just p
+        aSecond
+        renameFile p (sb.rootDir </> "Rates.l4")
+        second <- resolveFrom probe sb inRoot "rates"
+        second.winner `shouldSatisfy` isNothing
+        variantsByTier second `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
 
-    -- The listing kept for a pass can be older than the disk: the language
-    -- server does not handle `workspace/didChangeWatchedFiles`, so a file
-    -- created or renamed outside the editor reaches the next resolution of the
-    -- same session unannounced. Where the disk's answer and the kept listing
-    -- contradict each other about the exact entry, the folder is listed again.
-    -- The disks here are held in memory, so that one example can hold both
-    -- `Zzmod.l4` and `zzmod.l4`, which a case-insensitive disk cannot, and so
-    -- that every example runs on every operating system.
-    describe "a kept listing that the disk contradicts is read again" $ do
-      let importer sb = toNormalizedFilePath (sb.siblingDir </> "importer.l4")
-          inPass probe cache sb = resolveLibraryFor probe cache AmbientLibraries sb.rootDir
-            (Just (importer sb)) (Just (importer sb))
-          -- the disk, as a map from folder to entries; a folder not in it is empty
-          memoryDisk insensitive ref = LibraryProbe
-            { probeExists = \ p -> do
-                folders <- readIORef ref
-                let wanted = takeFileName p
-                    same e = if insensitive then map toLower e == map toLower wanted else e == wanted
-                pure (any same (Map.findWithDefault [] (takeDirectory p) folders))
-            , probeListing = \ dir -> Just . Map.findWithDefault [] dir <$> readIORef ref
-            }
-          counting inner = do
-            seen <- newIORef []
-            pure ( inner { probeListing = \ dir -> modifyIORef' seen (dir :) >> inner.probeListing dir }
-                 , reverse <$> readIORef seen )
-          withDisk insensitive entries act = \ sb -> do
-            ref <- newIORef (Map.fromList (entries sb))
-            (probe, listings) <- counting (memoryDisk insensitive ref)
-            cache <- newListingCache
-            act sb ref probe listings cache
-          setFolder ref dir es = modifyIORef' ref (Map.insert dir es)
-          rootOnly es sb = [(sb.rootDir, es), (sb.siblingDir, [])]
-          timesListed dir = length . filter (== dir)
-
-      forM_ [("case-insensitive", True), ("case-sensitive", False)] $ \ (kind, insensitive) -> describe kind $ do
-        -- Created: nothing there at the first resolution; `zzmod.l4` and
-        -- `Zzother.l4` are there at the second. The kept listing has neither.
-        it "sees a file created since the folder was listed" $ withDisk insensitive (rootOnly ["main.l4"]) $ \ sb ref probe listings cache -> do
-          first <- inPass probe cache sb "zzmod"
-          first.winner `shouldSatisfy` isNothing
-          setFolder ref sb.rootDir ["main.l4", "zzmod.l4", "Zzother.l4"]
-          created <- inPass probe cache sb "zzmod"
-          winnerFile created `shouldBe` Just (sb.rootDir </> "zzmod.l4")
-          other <- inPass probe cache sb "zzother"
-          other.winner `shouldSatisfy` isNothing
-          variantsByTier other `shouldBe` [("project root", ["Zzother.l4"])]
-          -- the project folder was read three times when the disk accepts any
-          -- capitals, because `zzother` keeps disagreeing with its listing, and
-          -- twice when it does not
-          timesListed sb.rootDir <$> listings `shouldReturn` (if insensitive then 3 else 2)
-
-        -- Renamed to the capitals the hint named: the listing still has
-        -- `Rates.l4`, and the disk now has `rates.l4`. On a case-insensitive
-        -- disk the three rules that resolve each IMPORT have already disagreed
-        -- with the listing three times before the rename.
-        it "sees a file renamed to the capitals the import asks for" $ withDisk insensitive (rootOnly ["Rates.l4"]) $ \ sb ref probe _ cache -> do
-          forM_ [1 .. 3 :: Int] $ \ _ -> do
-            refused <- inPass probe cache sb "rates"
-            refused.winner `shouldSatisfy` isNothing
-            variantsByTier refused `shouldBe` [("project root", ["Rates.l4"])]
-          setFolder ref sb.rootDir ["rates.l4"]
-          renamed <- inPass probe cache sb "rates"
-          winnerFile renamed `shouldBe` Just (sb.rootDir </> "rates.l4")
-          renamed.caseVariantsFound `shouldBe` []
-
-        -- The importer's folder is the project folder, as it is from the
-        -- command line: one resolution that finds the disk and the listing
-        -- disagreeing about a folder it has just read does not read it again.
-        it "does not read again a folder that this resolution has just read" $ withDisk insensitive (\ sb -> [(sb.rootDir, ["Rates.l4"])]) $ \ sb _ probe listings cache -> do
-          let inRoot = toNormalizedFilePath (sb.rootDir </> "importer.l4")
-          res <- resolveLibraryFor probe cache AmbientLibraries sb.rootDir (Just inRoot) (Just inRoot) "rates"
-          res.winner `shouldSatisfy` isNothing
-          timesListed sb.rootDir <$> listings `shouldReturn` 1
-
-      -- Deleted. Only a case-sensitive disk holds `zzmod.l4` and `Zzmod.l4`
-      -- side by side. With `zzmod.l4` gone the listing's exact entry hides the
-      -- variant, so the near miss is missing until the folder is read again.
-      it "sees a file deleted since the folder was listed (case-sensitive)" $ withDisk False (rootOnly ["zzmod.l4", "Zzmod.l4"]) $ \ sb ref probe _ cache -> do
-        first <- inPass probe cache sb "zzmod"
-        winnerFile first `shouldBe` Just (sb.rootDir </> "zzmod.l4")
-        setFolder ref sb.rootDir ["Zzmod.l4"]
-        gone <- inPass probe cache sb "zzmod"
-        gone.winner `shouldSatisfy` isNothing
-        variantsByTier gone `shouldBe` [("project root", ["Zzmod.l4"])]
-
-      it "sees a file deleted since the folder was listed (case-insensitive)" $ withDisk True (rootOnly ["zzmod.l4"]) $ \ sb ref probe listings cache -> do
-        first <- inPass probe cache sb "zzmod"
-        winnerFile first `shouldBe` Just (sb.rootDir </> "zzmod.l4")
-        setFolder ref sb.rootDir []
-        gone <- inPass probe cache sb "zzmod"
-        gone.winner `shouldSatisfy` isNothing
-        timesListed sb.rootDir <$> listings `shouldReturn` 2
-
-      -- A listing that keeps disagreeing with the disk costs one more read for
-      -- each resolution after the first: the folder holds `Math.l4`, and the
-      -- disk says yes to `math.l4`.
-      it "reads a folder again at each later resolution while the disk and the listing disagree" $ withDisk True (rootOnly ["Math.l4"]) $ \ sb _ probe listings cache -> do
-        forM_ [1 .. 5 :: Int] $ \ _ -> void (inPass probe cache sb "math")
-        timesListed sb.rootDir <$> listings `shouldReturn` 5
-        timesListed sb.siblingDir <$> listings `shouldReturn` 1
-
-      -- No disagreement, no extra read: the six imports of the first example.
-      it "reads nothing again when the disk and the listing agree" $ withDisk False (rootOnly ["main.l4"]) $ \ sb _ probe listings cache -> do
-        forM_ ["prelude", "daydate", "math", "time", "currency", "jurisdiction"] $ \ m -> void (inPass probe cache sb m)
-        sort <$> listings `shouldReturn` sort [sb.rootDir, sb.siblingDir]
-
-      -- A limit that is stated: a variant created on a case-sensitive disk,
-      -- where the disk says no to every other spelling, agrees with the
-      -- listing about the exact entry, so nothing prompts a second read.
-      it "does not see a variant created on a case-sensitive disk until the next pass" $ withDisk False (rootOnly ["main.l4"]) $ \ sb ref probe _ cache -> do
-        _ <- inPass probe cache sb "zzmod"
-        setFolder ref sb.rootDir ["main.l4", "Zzmod.l4"]
-        stale <- inPass probe cache sb "zzmod"
-        variantsByTier stale `shouldBe` []
-        fresh <- newListingCache
-        next <- inPass probe fresh sb "zzmod"
-        variantsByTier next `shouldBe` [("project root", ["Zzmod.l4"])]
-
-      -- The same limit from the other side, on either kind of disk: a variant
-      -- deleted after the folder was listed. The disk says the exact name is
-      -- not there and so does the listing, so nothing prompts a second read,
-      -- and the hint goes on naming a file that is gone.
-      forM_ [("case-insensitive", True), ("case-sensitive", False)] $ \ (kind, insensitive) ->
-        it ("does not see a variant deleted since the folder was listed until the next pass (" <> kind <> ")") $ withDisk insensitive (rootOnly ["Rates.l4"]) $ \ sb ref probe _ cache -> do
-          first <- inPass probe cache sb "rates"
-          variantsByTier first `shouldBe` [("project root", ["Rates.l4"])]
-          setFolder ref sb.rootDir []
-          stale <- inPass probe cache sb "rates"
-          variantsByTier stale `shouldBe` [("project root", ["Rates.l4"])]
-          fresh <- newListingCache
-          next <- inPass probe fresh sb "rates"
-          variantsByTier next `shouldBe` []
-
-    -- What a pass costs and what it still misses, each as a number or an
-    -- answer, so that the sentences in the specs about them are pinned. The
-    -- importer is in the project folder, as it is from the command line.
-    describe "a lasting disagreement between the disk and a kept listing" $ do
-      let inRoot sb = toNormalizedFilePath (sb.rootDir </> "importer.l4")
-          cliPass probe cache sb = resolveLibraryFor probe cache AmbientLibraries sb.rootDir
-            (Just (inRoot sb)) (Just (inRoot sb))
-          memoryDisk' insensitive ref = LibraryProbe
-            { probeExists = \ p -> do
-                folders <- readIORef ref
-                let wanted = takeFileName p
-                    same e = if insensitive then map toLower e == map toLower wanted else e == wanted
-                pure (any same (Map.findWithDefault [] (takeDirectory p) folders))
-            , probeListing = \ dir -> Just . Map.findWithDefault [] dir <$> readIORef ref
-            }
-          setFolder' ref dir es = modifyIORef' ref (Map.insert dir es)
-          counted inner = do
-            seen <- newIORef []
-            pure ( inner { probeListing = \ dir -> modifyIORef' seen (dir :) >> inner.probeListing dir }
-                 , readIORef seen )
-          withMemory insensitive es act = \ sb -> do
-            ref <- newIORef (Map.fromList (es sb))
-            (probe, seen) <- counted (memoryDisk' insensitive ref)
-            cache <- newListingCache
-            act sb ref probe (length . filter (== sb.rootDir) <$> seen) cache
-
-      -- The folder is read again once for the importer's folder, not once for
-      -- each of the two tiers that name it. Without the folder marked as read
-      -- this resolution, the second tier reads it again.
-      it "reads the folder once for the two tiers that name it, after another import has listed it" $
-        withMemory True (\ sb -> [(sb.rootDir, ["Rates.l4"])]) $ \ sb _ probe rootListings cache -> do
-          _ <- cliPass probe cache sb "prelude"
-          rootListings `shouldReturn` 1
-          res <- cliPass probe cache sb "rates"
-          res.winner `shouldSatisfy` isNothing
-          variantsByTier res `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
-          rootListings `shouldReturn` 2
-
-      -- `prelude` and k imports whose capitals are wrong, each resolved by the
-      -- three rules: the folder is listed 1 + 3k times.
-      forM_ [1, 2, 6 :: Int] $ \ k ->
-        it ("lists the project folder " <> show (1 + 3 * k) <> " times for `prelude` and " <> show k <> " import(s) with wrong capitals, resolved three times each") $
-          withMemory True (\ sb -> [(sb.rootDir, [ "M" <> show i <> ".l4" | i <- [1 .. k] ])]) $ \ sb _ probe rootListings cache -> do
-            forM_ [1 .. 3 :: Int] $ \ _ ->
-              forM_ ("prelude" : [ "m" <> show i | i <- [1 .. k] ]) $ \ m -> void (cliPass probe cache sb m)
-            rootListings `shouldReturn` 1 + 3 * k
-
-      -- An entry the disk calls absent (a directory, or a dangling link, named
-      -- `zzmod.l4`) is a disagreement the other way round, and lasts as well.
-      it "reads the folder again at each resolution after the first for an entry the disk calls absent" $ \ sb -> do
-        ref <- newIORef (Map.fromList [(sb.rootDir, ["zzmod.l4"])])
-        (inner, seen) <- counted (memoryDisk' False ref)
-        let probe = inner { probeExists = \ _ -> pure False }
-        cache <- newListingCache
-        forM_ [1 .. 3 :: Int] $ \ _ -> void (cliPass probe cache sb "zzmod")
-        length . filter (== sb.rootDir) <$> seen `shouldReturn` 3
-
-      -- A name with an accented letter, on a disk that stores it taken apart
-      -- (HFS+): the disk says yes to the composed spelling the IMPORT has, the
-      -- listing has only the decomposed one, so a correct IMPORT disagrees with
-      -- its listing every time, and the file is used.
-      it "reads the folder again at each resolution after the first for a correct name that the disk stores taken apart" $ \ sb -> do
-        let composed = "caf\xe9.l4"
-            decomposed = "cafe\x301.l4"
-        ref <- newIORef (Map.fromList [(sb.rootDir, [decomposed])])
-        (inner, seen) <- counted (memoryDisk' False ref)
-        let probe = inner { probeExists = \ p -> pure (takeFileName p == composed) }
-        cache <- newListingCache
-        res1 <- cliPass probe cache sb "caf\xe9"
-        winnerFile res1 `shouldBe` Just (sb.rootDir </> composed)
-        forM_ [2, 3 :: Int] $ \ _ -> void (cliPass probe cache sb "caf\xe9")
-        length . filter (== sb.rootDir) <$> seen `shouldReturn` 3
-
-      -- A limit that is stated: a case-only rename away from the spelling an
-      -- IMPORT asks for, on a disk that ignores capitals. The kept listing
-      -- still has `rates.l4` and the disk says yes to it, so they agree, and
-      -- the import loads `Rates.l4` until the pass ends.
-      it "loads a file renamed to other capitals, on a case-insensitive disk, until the next pass" $
-        withMemory True (\ sb -> [(sb.rootDir, ["rates.l4"])]) $ \ sb ref probe _ cache -> do
-          first <- cliPass probe cache sb "rates"
-          winnerFile first `shouldBe` Just (sb.rootDir </> "rates.l4")
-          setFolder' ref sb.rootDir ["Rates.l4"]
-          stale <- cliPass probe cache sb "rates"
-          winnerFile stale `shouldBe` Just (sb.rootDir </> "rates.l4")
-          fresh <- newListingCache
-          next <- cliPass probe fresh sb "rates"
-          next.winner `shouldSatisfy` isNothing
-          variantsByTier next `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
-
-      -- And the three rules that resolve one IMPORT can answer it differently
-      -- in one pass: another resolution reads the folder again between them.
-      it "can answer one import differently twice in a pass, when another resolution reads the folder again between" $
-        withMemory True (\ sb -> [(sb.rootDir, ["rates.l4"])]) $ \ sb ref probe _ cache -> do
-          first <- cliPass probe cache sb "rates"
-          winnerFile first `shouldBe` Just (sb.rootDir </> "rates.l4")
-          setFolder' ref sb.rootDir ["Rates.l4", "zzother.l4"]
-          again <- cliPass probe cache sb "rates"
-          winnerFile again `shouldBe` Just (sb.rootDir </> "rates.l4")
-          other <- cliPass probe cache sb "zzother"
-          winnerFile other `shouldBe` Just (sb.rootDir </> "zzother.l4")
-          third <- cliPass probe cache sb "rates"
-          third.winner `shouldSatisfy` isNothing
-          variantsByTier third `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
-
-    -- Resolutions that overlap. A probe that blocks until the test releases it
-    -- keeps one read in flight; the test waits until the other thread is
-    -- blocked before it lets the read go on.
-    describe "resolutions that overlap" $ do
-      let waitUntilBlocked :: ThreadId -> IO ()
-          waitUntilBlocked tid = go (20000 :: Int)
-            where
-              go 0 = expectationFailure "the other thread never blocked"
-              go n = do
-                st <- threadStatus tid
-                case st of
-                  ThreadBlocked BlockedOnMVar -> pure ()
-                  _ -> yield >> threadDelay 500 >> go (n - 1)
-          -- the listing that is the nth call tells the test it has begun, blocks
-          -- until the test releases it, and then says what @blocked@ says; every
-          -- other listing says the folder holds `zzmod.l4`
-          probeBlockingOn nth gate entered calls blocked = LibraryProbe
-            { probeExists = \ _ -> pure False
-            , probeListing = \ _ -> do
-                n <- atomicModifyIORef' calls (\ k -> (k + 1, k))
-                if n == nth then putMVar entered () >> takeMVar gate >> pure blocked else pure (Just ["zzmod.l4"])
-            }
-
-      -- A reads the folder and fails to list it; B arrived meanwhile and
-      -- waited for A's read. B must not take A's "no listing" for its answer:
-      -- it asks again, and gets the listing.
-      it "makes a resolution that waited for a read that gave no listing ask again" $ \ sb -> do
-        gate <- newEmptyMVar
-        entered <- newEmptyMVar
-        calls <- newIORef (0 :: Int)
-        resA <- newEmptyMVar
-        resB <- newEmptyMVar
-        let probe = probeBlockingOn 0 gate entered calls Nothing
-        cache <- newListingCache
-        tidA <- forkIO (readFolder probe cache sb.rootDir >>= putMVar resA)
-        flip finally (killThread tidA) do
-          withinLimit "the first read to begin listing the folder" (takeMVar entered)
-          tidB <- forkIO (readFolder probe cache sb.rootDir >>= putMVar resB)
-          flip finally (killThread tidB) do
-            waitUntilBlocked tidB
-            putMVar gate ()
-            (a, aRead) <- withinLimit "the first resolution's answer" (takeMVar resA)
-            (b, bRead) <- withinLimit "the second resolution, which waited for the first read, to ask again and answer" (takeMVar resB)
-            isNothing a `shouldBe` True
-            aRead `shouldBe` True
-            isJust b `shouldBe` True
-            bRead `shouldBe` True
-            readIORef calls `shouldReturn` 2
-
-      -- Two resolutions found the disk contradicting the same listing and both
-      -- ask for it to be read again: one read serves both.
-      it "reads the folder again once for two resolutions that saw the same listing" $ \ sb -> do
-        calls <- newIORef (0 :: Int)
-        let probe = LibraryProbe
-              { probeExists = \ _ -> pure False
-              , probeListing = \ _ -> atomicModifyIORef' calls (\ k -> (k + 1, ())) >> pure (Just ["zzmod.l4"])
-              }
-        cache <- newListingCache
-        (Just seen, _) <- readFolder probe cache sb.rootDir
-        Just first <- rereadFolder probe cache sb.rootDir seen
-        Just second <- rereadFolder probe cache sb.rootDir seen
-        (first.readNo, second.readNo) `shouldBe` (1, 1)
-        readIORef calls `shouldReturn` 2
-
-      it "reads the folder again once for two resolutions that saw the same listing and overlap" $ \ sb -> do
-        gate <- newEmptyMVar
-        entered <- newEmptyMVar
-        calls <- newIORef (0 :: Int)
-        resA <- newEmptyMVar
-        resB <- newEmptyMVar
-        let probe = probeBlockingOn 1 gate entered calls (Just ["zzmod.l4"])
-        cache <- newListingCache
-        (Just seen, _) <- readFolder probe cache sb.rootDir
-        tidA <- forkIO (rereadFolder probe cache sb.rootDir seen >>= putMVar resA)
-        flip finally (killThread tidA) do
-          withinLimit "the first read again to begin listing the folder" (takeMVar entered)
-          tidB <- forkIO (rereadFolder probe cache sb.rootDir seen >>= putMVar resB)
-          flip finally (killThread tidB) do
-            waitUntilBlocked tidB
-            putMVar gate ()
-            Just a <- withinLimit "the first resolution's second listing" (takeMVar resA)
-            Just b <- withinLimit "the second resolution, which met the same listing, to be served by the first read" (takeMVar resB)
-            (a.readNo, b.readNo) `shouldBe` (1, 1)
-            readIORef calls `shouldReturn` 2
-
-    -- A read that fails is not kept: a probe that throws, or a thread that is
-    -- killed while it lists, must not leave a slot that is empty, or `Nothing`,
-    -- for the rest of the pass.
-    describe "a listing that fails is not kept" $ do
-      let importer sb = toNormalizedFilePath (sb.siblingDir </> "importer.l4")
-          inPass probe cache sb = resolveLibraryFor probe cache AmbientLibraries sb.rootDir
-            (Just (importer sb)) (Just (importer sb))
-
-      it "reads the folder again after a probe that threw" $ \ sb -> do
-        calls <- newIORef (0 :: Int)
-        let probe = LibraryProbe
-              { probeExists = \ p -> pure (takeDirectory p == sb.rootDir && takeFileName p == "zzmod.l4")
-              , probeListing = \ dir -> do
-                  n <- atomicModifyIORef' calls (\ k -> (k + 1, k))
-                  if n == 0 then throwIO (ErrorCall "listing failed")
-                  else pure (Just (if dir == sb.rootDir then ["zzmod.l4"] else []))
-              }
-        cache <- newListingCache
-        inPass probe cache sb "zzmod" `shouldThrow` anyErrorCall
-        second <- withinLimit "the resolution after a read that threw, which must read the folder again" (inPass probe cache sb "zzmod")
-        second.unlistedFolders `shouldBe` []
-        winnerFile second `shouldBe` Just (sb.rootDir </> "zzmod.l4")
-        readIORef calls `shouldReturn` 2
-
-      -- The real probe turns a failure to list into 'Nothing' (a folder that
-      -- is not there, or that the user may not read), so that is the answer
-      -- that must not stick: on a case-insensitive disk it means that any
-      -- capitals are accepted.
-      it "reads the folder again after a read that said it could not list" $ \ sb -> do
-        calls <- newIORef (0 :: Int)
-        let probe = LibraryProbe
-              { probeExists = \ p -> pure (takeDirectory p == sb.rootDir && takeFileName p == "zzmod.l4")
-              , probeListing = \ dir -> do
-                  n <- atomicModifyIORef' calls (\ k -> (k + 1, k))
-                  pure if n == 0 then Nothing else Just (if dir == sb.rootDir then ["zzmod.l4"] else [])
-              }
-        cache <- newListingCache
-        first <- withinLimit "the resolution that could not list the folder" (inPass probe cache sb "zzmod")
-        first.unlistedFolders `shouldBe` [sb.rootDir]
-        second <- withinLimit "the resolution after a read that could not list the folder, which must read it again" (inPass probe cache sb "zzmod")
-        second.unlistedFolders `shouldBe` []
-        winnerFile second `shouldBe` Just (sb.rootDir </> "zzmod.l4")
-        readIORef calls `shouldReturn` 2
-
-      it "reads the folder again after the thread that was listing it was killed" $ \ sb -> do
-        calls <- newIORef (0 :: Int)
-        entered <- newEmptyMVar
-        let probe = LibraryProbe
-              { probeExists = \ _ -> pure False
-              , probeListing = \ _ -> do
-                  n <- atomicModifyIORef' calls (\ k -> (k + 1, k))
-                  if n == 0 then putMVar entered () >> threadDelay 1000000000 >> pure Nothing
-                  else pure (Just ["Zzmod.l4"])
-              }
-        cache <- newListingCache
-        tid <- forkIO (void (inPass probe cache sb "zzmod"))
-        withinLimit "the thread that lists the folder to begin" (takeMVar entered)
-        killThread tid
-        again <- withinLimit "the resolution after the killed read, which must read the folder again" (inPass probe cache sb "zzmod")
-        variantsByTier again `shouldSatisfy` (("project root", ["Zzmod.l4"]) `elem`)
+      -- The three rules that resolve one IMPORT meet the same listing, so they
+      -- give one answer: another resolution that reads the folder between them
+      -- used to make the third answer differently from the second.
+      it "gives one answer to every resolution of an import after the folder changed" $ \ sb -> do
+        p <- plant sb.rootDir "rates"
+        (probe, _) <- keeping caseInsensitiveDisk
+        first <- resolveFrom probe sb inRoot "rates"
+        winnerFile first `shouldBe` Just p
+        aSecond
+        renameFile p (sb.rootDir </> "Rates.l4")
+        zzother <- plant sb.rootDir "zzother"
+        forM_ [1, 2 :: Int] $ \ _ -> do
+          again <- resolveFrom probe sb inRoot "rates"
+          again.winner `shouldSatisfy` isNothing
+          variantsByTier again `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
+          other <- resolveFrom probe sb inRoot "zzother"
+          winnerFile other `shouldBe` Just zzother
 
     -- A host that serves uploaded bundles must not let its own files or
     -- environment replace the stdlib (jl4-service). Every tier but the embedded

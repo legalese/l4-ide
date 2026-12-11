@@ -174,11 +174,6 @@ completeFunc st = completeWord Nothing " \t" $ \word -> do
         Nothing -> pure []
         Just fp -> do
           let contextUri = normalizedFilePathToUri (toNormalizedFilePath fp)
-          -- Completion runs the rules between two input lines, outside the pass
-          -- that 'loop' starts for a line. If it resolves an import, it must not
-          -- read a folder listing kept from an earlier line: it is a pass of its
-          -- own.
-          Rules.startListingPass st.ideState
           [mTc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck contextUri]
           case mTc of
             Nothing -> pure []
@@ -230,20 +225,16 @@ runRepl replState = do
       case minput of
         Nothing -> say "Goodbye!"
         Just input -> do
-          -- One input line is one pass over the folders the imports are looked
-          -- for in: the REPL never starts a new Shake session, so without this
-          -- a listing read at the first line would serve the last. It is about
-          -- the listings of folders. A module that has already been loaded is
-          -- found in the engine's virtual file system before any folder is
-          -- looked at, so a rename or deletion of its file is not seen at the
-          -- next line, whatever the pass. ':load' and ':reload' of the file
-          -- that imports it do not refresh it, and neither does ':reset': it
-          -- drops the imports and loads the file again, so the next line fails
-          -- because the import is gone, but a fresh ':import' of the module
-          -- finds the module as it was loaded (measured 2026-12-12: it
-          -- answered as before the rename), so of those three commands none
-          -- refreshes a loaded module (specs/as-built/import-resolution.md).
-          liftIO $ Rules.startListingPass st.ideState
+          -- A module that has already been loaded is found in the engine's
+          -- virtual file system before any folder is looked at, so a rename or
+          -- deletion of its file is not seen at the next line, whatever the
+          -- folder listings say. ':load' and ':reload' of the file that imports
+          -- it do not refresh it, and neither does ':reset': it drops the
+          -- imports and loads the file again, so the next line fails because
+          -- the import is gone, but a fresh ':import' of the module finds the
+          -- module as it was loaded (measured 2026-12-12: it answered as
+          -- before the rename), so of those three commands none refreshes a
+          -- loaded module (specs/as-built/import-resolution.md).
           (output, newState, shouldQuit) <- liftIO $ processInput st (Text.pack input)
           unless (Text.null output) $ say (Text.unpack output)
           if shouldQuit
