@@ -232,7 +232,13 @@ runRepl replState = do
         Just input -> do
           -- One input line is one pass over the folders the imports are looked
           -- for in: the REPL never starts a new Shake session, so without this
-          -- a listing read at the first line would serve the last.
+          -- a listing read at the first line would serve the last. It is about
+          -- the listings of folders. A module that has already been loaded is
+          -- found in the engine's virtual file system before any folder is
+          -- looked at, so a rename or deletion of its file is not seen at the
+          -- next line, whatever the pass; ':load' and ':reload' of the file
+          -- that imports it do not refresh it either, and ':reset' does
+          -- (specs/as-built/import-resolution.md).
           liftIO $ Rules.startListingPass st.ideState
           (output, newState, shouldQuit) <- liftIO $ processInput st (Text.pack input)
           unless (Text.null output) $ say (Text.unpack output)

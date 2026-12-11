@@ -546,8 +546,15 @@ realLibraryProbe = LibraryProbe
 -- which is one @l4 check@ on the command line and, in a language server, the
 -- time between two restarts of the session (opening, changing, saving or
 -- closing a document, a change of configuration). Within a pass a disk that
--- contradicts a kept listing gets the folder read again; what it cannot catch
--- is a file whose exact entry the disk and the listing agree is absent.
+-- contradicts a kept listing gets the folder read again. What a kept listing
+-- misses until the pass ends is a change that the disk and the listing agree
+-- about: the exact entry absent in both (a variant created under other
+-- capitals on a case-sensitive disk, or deleted on either kind of disk), and,
+-- on a case-insensitive disk, a case-only rename away from the spelling an
+-- import asks for (@rates.l4@ renamed to @Rates.l4@: the listing still has
+-- @rates.l4@, the disk says yes to it, and @IMPORT rates@ loads @Rates.l4@).
+-- The three rules that resolve one import can therefore answer it differently
+-- in one pass, when another resolution reads the folder again between them.
 newtype ListingCache = ListingCache (IORef (Map.Map FilePath (MVar (Maybe KeptListing))))
 
 -- | A folder's listing, and how many times the folder has been read in this
