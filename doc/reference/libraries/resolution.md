@@ -266,7 +266,7 @@ So the same warning appears twice, once as the log line and once in the file's l
 The reason and the fix depend on how the file's name differs:
 
 - by more than capitals, such as `straße.l4` for `IMPORT strasse`: the reason is ``module names must match exactly, letter for letter: `straße` and `strasse` are different names``, and the fixes are the same two;
-- in its ending, such as `prelude.L4` for `IMPORT prelude`: the reason is ``a module's file name must end in `.l4`, in small letters``, and the only fix is ``rename it to `prelude.l4` ``, because an `IMPORT` names no ending, so no spelling of it reaches that file.
+- in its ending, such as `prelude.L4` for `IMPORT prelude`: the reason is ``a module's file name must end in `.l4`, in small letters``, and the only fix is `` rename it to `prelude.l4` ``, because an `IMPORT` names no ending, so no spelling of it reaches that file.
 
 When several files are passed over, the first line says `did not use these files`, and each follows on its own line.
 A file with other capitals ranked _below_ the copy used is not mentioned: it could not have been chosen under any rule.
