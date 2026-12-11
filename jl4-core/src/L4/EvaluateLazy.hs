@@ -131,6 +131,13 @@ data EvalConfig = EvalConfig
     -- ^ 'Nothing' means use the wall-clock at each evaluation (live mode).
     -- 'Just t' means use a fixed time (for tests / JL4_FIXED_NOW).
   , tracePolicy :: !TracePolicy
+  , traceInDiagnostic :: !Bool
+    -- ^ Whether a directive's diagnostic shows its trace after its result.
+    -- 'True', the default: the editor shows the trace there. @l4 run@ prints
+    -- each trace itself, under @Trace:@, and sets it to 'False', so that the
+    -- trace is printed once and not again with the diagnostics. The rules read
+    -- it where they turn a directive's result into a diagnostic
+    -- ('LSP.L4.Rules', 'EvaluateLazy').
   , safeMode :: !Bool  -- ^ When True, HTTP operations (FETCH/POST) return errors instead of making requests
   , requestRecord :: !(Maybe Text)
     -- ^ The record type a wrapper decodes the request's arguments into, when
@@ -261,7 +268,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 -- the budgets existed.
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger)
+  pure (EvalConfig mTime tracePolicy True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger)
 
 -- | The counted budgets at their defaults: what every @l4@ command that
 -- evaluates, the REPL and the editor (jl4-lsp, and the browser's through

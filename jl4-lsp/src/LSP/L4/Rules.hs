@@ -2074,7 +2074,13 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
       else do
         res  <- use_ (AttachCallStack [uri] GetLazyEvaluationDependencies) uri
         let results = snd res
-        pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic <$> results, Just results)
+            -- A caller that prints each trace itself asks for diagnostics
+            -- without them ('EvaluateLazy.traceInDiagnostic'); the results keep
+            -- theirs.
+            forDiagnostic r
+              | evalConfig.traceInDiagnostic = r
+              | otherwise                    = r { EvaluateLazy.trace = Nothing }
+        pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic . forDiagnostic <$> results, Just results)
 
   define shakeRecorder $ \LexerSemanticTokens f -> do
     (tokens, _) <- use_ GetLexTokens f
