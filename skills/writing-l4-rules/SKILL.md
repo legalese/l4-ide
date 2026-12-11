@@ -347,7 +347,8 @@ reads from an imported file) fails with a stuck "assumed term" error whenever
 that read is evaluated. The `@export` gets a warning ("cannot be deployed,
 because it reaches the ASSUME `x` through `helper`") and the rule is not
 deployed: pass the value in as a `GIVEN` to the helper and the exported
-function.
+function. An `ASSUME` of function type cannot be a `GIVEN` of an `@export`
+either: define the function with a `DECIDE` or `MEANS` instead of assuming it.
 
 **Only a type with a JSON form can cross the `@export` boundary.** Every
 input (a `GIVEN`, or a referenced `ASSUME`) and the result must be a `NUMBER`,

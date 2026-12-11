@@ -15,7 +15,7 @@ import System.Timeout (timeout)
 import L4.API (l4Check)
 
 import L4.API.VirtualFS (VFS, checkWithImports, emptyVFS, vfsFromList)
-import L4.Export (ExportError (..), ExportSite (..), ExportedFunction(..), ExportedParam(..), checkExports, exportErrorCode, getExportedFunctions, enrichReturnTypes, prettyExportError)
+import L4.Export (AssumeKind (..), ExportError (..), ExportSite (..), ExportedFunction(..), ExportedParam(..), checkExports, exportErrorCode, getExportedFunctions, enrichReturnTypes, prettyExportError)
 import L4.Export.Shape (JsonField (..), JsonShape (..), Unsendable (..), jsonShape, moduleDeclares, shapeEnvFromDeclares, unsendableWhat)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult(..))
 import L4.Parser.SrcSpan (SrcPos(..), SrcRange(..))
@@ -56,7 +56,7 @@ problemsIn vfs = fmap (map summarise) . exportProblemsIn vfs
       (line range, nameToText (getActual fn), siteName site, unsendableWhat why)
     ExportUntypedGiven range fn input ->
       (line range, nameToText (getActual fn), Just (nameToText (getActual input)), "no written type")
-    ExportAssumeReached range fn assume via ->
+    ExportAssumeReached range fn assume via _ ->
       ( line range
       , nameToText (getActual fn)
       , Just (nameToText (getActual assume))
@@ -697,6 +697,92 @@ spec = do
               , "@export takes only the ASSUMEs that its own body reads. Pass `rate` in as a GIVEN."
               ]
             ]
+
+      -- An input of function type is refused too ('UFunction'), so "Pass it in
+      -- as a GIVEN" would lead to a second refusal: the advice for a function
+      -- is to define it.
+      describe "an ASSUME of function type" $ do
+        let defineIt = "@export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it."
+            reachedThrough assumed =
+              Text.unlines
+                [ "ASSUME `the test` IS " <> assumed
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`passes` n MEANS `the test` OF n"
+                , ""
+                , "@export Apply the test"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`apply it` n MEANS `passes` n"
+                ]
+            kindsOf = fmap (map (\case ExportAssumeReached _ _ _ _ k -> Just k; _ -> Nothing))
+
+        it "says to define it, and not to pass it in as a GIVEN, when a helper applies it" $ do
+          let src = reachedThrough "A FUNCTION FROM NUMBER TO BOOLEAN"
+          problems src `shouldBe` Right [(Just 7, "apply it", Just "the test", "through passes")]
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
+          fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
+            [ [ "`apply it` cannot be deployed, because it reaches the ASSUME `the test` through `passes`."
+              , defineIt
+              ]
+            ]
+
+        it "says the same of a function behind a synonym" $ do
+          let src = Text.unlines
+                [ "DECLARE `Pred` IS A FUNCTION FROM NUMBER TO BOOLEAN"
+                , ""
+                , reachedThrough "A `Pred`"
+                ]
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
+
+        it "says the same of a function that an imported module declares and the body applies" $ do
+          let lib = "ASSUME `the test` IS A FUNCTION FROM NUMBER TO BOOLEAN\n"
+              src = Text.unlines
+                [ "IMPORT lib"
+                , ""
+                , "@export Apply the test"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`apply it` n MEANS `the test` OF n"
+                ]
+          fmap (map prettyExportError) (exportProblemsIn (vfsFromList [("lib", lib)]) src) `shouldBe` Right
+            [ [ "`apply it` cannot be deployed, because it reads the ASSUME `the test`, which an imported module declares."
+              , defineIt
+              ]
+            ]
+
+        it "leaves the advice for a value as it was" $ do
+          kindsOf (exportProblems (Text.unlines
+            [ "ASSUME rate IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`scaled` n MEANS n TIMES rate"
+            , ""
+            , "@export Scaled again"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`scaled again` n MEANS `scaled` n"
+            ])) `shouldBe` Right [Just AssumedValue]
+
+        -- The advice works: with the function defined, nothing is refused.
+        it "is accepted once the function is defined instead of assumed" $ do
+          let src = Text.unlines
+                [ "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`the test` n MEANS n > 0"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`passes` n MEANS `the test` n"
+                , ""
+                , "@export Apply the test"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`apply it` n MEANS `passes` n"
+                ]
+          problems src `shouldBe` Right []
 
     describe "which types have a shape" $ do
       it "accepts a record, an enumeration, a LIST OF, a MAYBE OF and a DATE" $ do

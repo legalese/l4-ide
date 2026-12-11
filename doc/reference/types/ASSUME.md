@@ -54,6 +54,7 @@ Nor does an `ASSUME` that an imported file declares.
 The deploy leaves the rule out, with a warning.
 See [An @export that reaches an ASSUME it cannot be given](../errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given).
 The fix is to pass the value in as a `GIVEN`.
+A function cannot be a `GIVEN` of an `@export`, so for an `ASSUME` of function type the fix is to define it with a `DECIDE` or `MEANS` instead of assuming it.
 
 ### Function-typed inputs are not supported yet for `@export`
 

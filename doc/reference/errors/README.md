@@ -1267,4 +1267,29 @@ GIVETH A NUMBER
 `scaled again` n rate MEANS `scaled` n rate
 ```
 
+If the `ASSUME` is a function, the second line of the warning says what to do instead:
+
+```
+`apply it` cannot be deployed, because it reaches the ASSUME `the test` through `passes`.
+@export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it.
+```
+
+A function cannot be sent as JSON, so it cannot be passed in as a `GIVEN` either: [an @export with an input of function type is left out too](#an-export-with-an-input-or-result-that-cannot-be-sent-yet).
+Write the function out where you now assume it, and the rule deploys:
+
+```l4
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`the test` n MEANS n > 0
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`passes` n MEANS `the test` n
+
+@export Apply the test
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`apply it` n MEANS `passes` n
+```
+
 Or remove the `@export`, if the rule is not meant to be published.

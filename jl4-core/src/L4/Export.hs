@@ -20,6 +20,7 @@ module L4.Export (
   isContractResult,
   ExportError (..),
   ExportSite (..),
+  AssumeKind (..),
   exportErrorRange,
   exportErrorFunction,
   exportErrorSeverity,
@@ -495,9 +496,19 @@ data ExportError
     ExportUntypedGiven (Maybe SrcRange) Resolved Resolved
   | -- | An ASSUME that an exported rule reaches and cannot be given: the range
     -- of the @\@export@, the rule, the ASSUME, and the rules it is reached
-    -- through, outermost first. No rule: the exported rule itself reads an
-    -- ASSUME that an imported module declares.
-    ExportAssumeReached (Maybe SrcRange) Resolved Resolved [Resolved]
+    -- through, outermost first, and what kind of ASSUME it is. No rule: the
+    -- exported rule itself reads an ASSUME that an imported module declares.
+    ExportAssumeReached (Maybe SrcRange) Resolved Resolved [Resolved] AssumeKind
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+-- | What an ASSUME that an exported rule reaches is, for the advice that goes
+-- with the refusal. A value can be passed in as a GIVEN. A function cannot: an
+-- input of function type is refused too ('UFunction'), so the advice for one is
+-- to define it. Whether the type has a function anywhere in it, behind a
+-- synonym or inside a @MAYBE OF@ too, is as for 'assumesFromModule'
+-- ('isFunctionTypeExpanded').
+data AssumeKind = AssumedValue | AssumedFunction
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -505,14 +516,14 @@ exportErrorRange :: ExportError -> Maybe SrcRange
 exportErrorRange = \case
   ExportUnsendable r _ _ _ -> r
   ExportUntypedGiven r _ _ -> r
-  ExportAssumeReached r _ _ _ -> r
+  ExportAssumeReached r _ _ _ _ -> r
 
 -- | The exported rule the error is about.
 exportErrorFunction :: ExportError -> Resolved
 exportErrorFunction = \case
   ExportUnsendable _ f _ _ -> f
   ExportUntypedGiven _ f _ -> f
-  ExportAssumeReached _ f _ _ -> f
+  ExportAssumeReached _ f _ _ _ -> f
 
 -- | Every finding of the export check is a warning. A refused @\@export@
 -- ('isRefusal') is left out of a deployment; the file still checks, runs and
@@ -563,12 +574,17 @@ prettyExportError = \case
     [ quoted fn <> " is published with @export, but its input " <> quoted input <> " has no written type."
     , "Write one in the GIVEN, so that the schema says what to send."
     ]
-  ExportAssumeReached _ fn assume via ->
+  ExportAssumeReached _ fn assume via kind ->
     [ quoted fn <> " cannot be deployed, because "
         <> (case via of
               [] -> "it reads the ASSUME " <> quoted assume <> ", which an imported module declares."
               _ -> "it reaches the ASSUME " <> quoted assume <> " through " <> Text.intercalate ", then " (map quoted via) <> ".")
-    , "@export takes only the ASSUMEs that its own body reads. Pass " <> quoted assume <> " in as a GIVEN."
+    , case kind of
+        AssumedValue ->
+          "@export takes only the ASSUMEs that its own body reads. Pass " <> quoted assume <> " in as a GIVEN."
+        AssumedFunction ->
+          "@export takes only the ASSUMEs that its own body reads, and does not take a function as an input. Define "
+            <> quoted assume <> " with a DECIDE or MEANS instead of assuming it."
     ]
  where
   quoted r = "`" <> resolvedToText r <> "`"
@@ -610,10 +626,11 @@ isContractResult = \case
 -- the final substitution applied.
 checkExports :: ShapeEnv -> [Module Resolved] -> Module Resolved -> [ExportError]
 checkExports env imported mod' =
-  concatMap (checkOneExport env assumes rules allAssumes) (collectExportedDecides mod')
+  concatMap (checkOneExport env assumes rules allAssumes synonyms) (collectExportedDecides mod')
  where
   assumes = allAssumesFromModule mod'
   allAssumes = Map.unions (map allAssumesFromModule (mod' : imported))
+  synonyms = Map.unions (map collectTypeSynonyms (mod' : imported))
   -- Each rule keeps what its body calls, found the first time any export
   -- reaches the rule and shared by every export after that: the rules of the
   -- imported modules are only found when an export reaches them.
@@ -752,9 +769,10 @@ checkOneExport
   -> Map.Map Unique (Assume Resolved)
   -> Map.Map Unique CalledRule
   -> Map.Map Unique (Assume Resolved)
+  -> Map.Map Unique (Type' Resolved)
   -> Decide Resolved
   -> [ExportError]
-checkOneExport env assumes rules allAssumes decide@(MkDecide _ tySig@(MkTypeSig _ (MkGivenSig _ names) _) (MkAppForm _ fnName _ _) body) =
+checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(MkTypeSig _ (MkGivenSig _ names) _) (MkAppForm _ fnName _ _) body) =
   concat
     [ case mty of
         Nothing -> [ExportUntypedGiven exportAt fnName paramName]
@@ -770,9 +788,12 @@ checkOneExport env assumes rules allAssumes decide@(MkDecide _ tySig@(MkTypeSig 
     [ unsendable ExportResult ty
     | Just ty <- [extractReturnType tySig <|> inferredReturnType env.entities fnName]
     ]
-  ++ [ ExportAssumeReached exportAt fnName assumeName via
-     | (MkAssume _ _ (MkAppForm _ assumeName _ _) _, via) <- assumeReach rules allAssumes decide
+  ++ [ ExportAssumeReached exportAt fnName assumeName via kind
+     | (MkAssume _ _ (MkAppForm _ assumeName _ _) mty, via) <- assumeReach rules allAssumes decide
      , not (null via) || getUnique assumeName `Map.notMember` assumes
+     , let kind = case mty of
+             Just ty | isFunctionTypeExpanded synonyms ty -> AssumedFunction
+             _ -> AssumedValue
      ]
  where
   exportAt = getAnno decide ^. annDesc >>= rangeOf
