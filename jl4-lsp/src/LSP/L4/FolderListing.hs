@@ -14,6 +14,12 @@
 -- same one, as every folder in the Nix store does. A program cannot set the
 -- status-change time, and another folder has another inode.
 --
+-- One case is still missed, as measured in review on ExFAT and FAT32 disk
+-- images. Those disks report no status-change time of their own, so renaming a
+-- file to different capitals and then restoring the folder's modification time
+-- leaves the old listing in a long-running editor or REPL. Network file systems
+-- were not tested.
+--
 -- A listing is kept only if the folder had been still for two seconds when it
 -- was read, because some filesystems keep times to the whole second (HFS+),
 -- where a folder changed twice within one second carries one time for both.

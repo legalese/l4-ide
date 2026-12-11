@@ -283,12 +283,16 @@ data TypeCheckResult = TypeCheckResult
 -- each entry carries its own closure, @rnf dependencies@ walked the import
 -- graph as a tree: about 2^k entries for the k-th module of a plain chain
 -- (smucclaw\/l4-ide#1008, where that walk was most of the CPU time).
+--
+-- __'nlgMap' is not forced at all.__ It is a strict fold over the checker's map
+-- ('outputNlgMap'), so forcing it even to its first constructor builds all of
+-- it, by walking the module three times. Only hover reads it, and a third of
+-- the time of @l4 check@ went on building it (measured 2026-12-11).
 instance NFData TypeCheckResult where
   rnf TypeCheckResult {..} =
     rnf module'
     `seq` rnf substitution
     `seq` infoMap
-    `seq` nlgMap
     `seq` scopeMap
     `seq` descMap
     `seq` rnf success
@@ -1969,7 +1973,12 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         -- of this partition — it decides which go to 'infos' and which to 'errors'.
         (infos, errors) = partition ((/= TypeCheck.SError) . TypeCheck.severity) result.errors
     pure $ if onRing then (importDiags, Nothing) else
-      ( importDiags <> fmap (checkErrorToDiagnostic >>= mkFileDiagnosticWithSource uri) result.errors
+      -- 'nlgMap' stays unbuilt until hover asks (see the NFData instance). The
+      -- two things it is built from are taken out of 'result' now, so that the
+      -- rest of 'result' is not kept alive until then.
+      let !checkedProgram = result.program
+          !checkerNlgMap = result.nlgMap
+      in ( importDiags <> fmap (checkErrorToDiagnostic >>= mkFileDiagnosticWithSource uri) result.errors
       , Just TypeCheckResult
         { module' = result.program
         , substitution = result.substitution
@@ -1979,7 +1988,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         , infos
         , errors  -- Include actual errors (OutOfScopeError etc.) for implicit ASSUME extraction
         , infoMap = result.infoMap
-        , nlgMap = outputNlgMap result.program result.nlgMap
+        , nlgMap = outputNlgMap checkedProgram checkerNlgMap
         , scopeMap = result.scopeMap
         , descMap = result.descMap
         , dependencies = closeDependencies dependencies
