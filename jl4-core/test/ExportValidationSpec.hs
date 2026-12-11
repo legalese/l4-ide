@@ -828,6 +828,16 @@ spec = do
               , "ASSUME h x"
               , ""
               ]
+            -- No argument is written in its head: the GIVEN above it gives it
+            -- its input (jl4/examples/ok/signatures.l4, `GIVEN x IS A BOOLEAN`,
+            -- `GIVETH A NUMBER`, `ASSUME h`), and the type checker fills in the
+            -- argument.
+            withBare =
+              [ "GIVEN x IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "ASSUME hbare"
+              , ""
+              ]
             helperOf assumed =
               [ "GIVEN n IS A NUMBER"
               , "GIVETH A NUMBER"
@@ -865,9 +875,16 @@ spec = do
           fmap (map exportErrorCode) (exportProblems direct) `shouldBe` Right ["check/export-function-input"]
           fmap (map exportErrorCode) (exportProblems functionType) `shouldBe` Right ["check/export-function-input"]
 
-        it "refuses one with no written type that the body reads" $ do
+        it "refuses one with its type in a GIVETH that the body reads" $ do
           let src = Text.unlines (withH ++ exported "directH" "h n")
           problems src `shouldBe` Right [(Just 5, "directH", Just "h", "a function")]
+
+        it "refuses one with a GIVEN above it and no argument written in its head, read directly and through a helper" $ do
+          let direct = Text.unlines (withBare ++ exported "directB" "hbare n")
+              viaHelper = Text.unlines (withBare ++ helperOf "hbare" ++ exported "viaB" "helper n")
+          problems direct `shouldBe` Right [(Just 5, "directB", Just "hbare", "a function")]
+          problems viaHelper `shouldBe` Right [(Just 9, "viaB", Just "hbare", "through helper")]
+          kindsOf (exportProblems viaHelper) `shouldBe` Right [Just AssumedFunction]
 
         it "says to define it when a helper reads it" $ do
           let src = Text.unlines (withF ++ helperOf "f" ++ exported "viaF" "helper n")
@@ -879,7 +896,7 @@ spec = do
               ]
             ]
 
-        it "says to define it when a helper reads one with no written type" $ do
+        it "says to define it when a helper reads one with its type in a GIVETH" $ do
           let src = Text.unlines (withH ++ helperOf "h" ++ exported "viaH" "helper n")
           problems src `shouldBe` Right [(Just 9, "viaH", Just "h", "through helper")]
           kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
@@ -1092,16 +1109,24 @@ spec = do
               ]
             ]
 
-        it "is published as an input of that type, and keeps the advice to pass it in" $ do
-          let value =
-                [ "GIVETH A NUMBER"
-                , "ASSUME rate"
-                , ""
-                ]
-              direct = Text.unlines (value ++ exportOf "readsRate" "n PLUS rate")
-              viaHelper = Text.unlines (value ++ helperReading "rate" ++ exportOf "viaRate" "helperG n")
+        let valueGiveth =
+              [ "GIVETH A NUMBER"
+              , "ASSUME rate"
+              , ""
+              ]
+
+        it "is published as an input of that type" $ do
+          let direct = Text.unlines (valueGiveth ++ exportOf "readsRate" "n PLUS rate")
           fmap (lookup "rate") (inputShapes direct) `shouldBe` Right (Just (Right JNumber))
-          problems direct `shouldBe` Right []
+
+        -- These two hold whether the type is read from the GIVETH or not: a
+        -- value is accepted when read directly and told to be passed in when a
+        -- helper reads it.
+        it "as a control, is accepted when read directly" $ do
+          problems (Text.unlines (valueGiveth ++ exportOf "readsRate" "n PLUS rate")) `shouldBe` Right []
+
+        it "as a control, keeps the advice to pass it in when a helper reads it" $ do
+          let viaHelper = Text.unlines (valueGiveth ++ helperReading "rate" ++ exportOf "viaRate" "helperG n")
           wordsOf viaHelper `shouldBe` Right
             [ [ "`viaRate` cannot be deployed, because it reaches the ASSUME `rate` through `helperG`."
               , "An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `rate` in as a GIVEN."
