@@ -64,6 +64,11 @@ spec = describe "L4.Import.ModuleNameCase (the case rule, #1080)" $ do
       wrongEndingHint "rates" ["Rates.L4"] `shouldBe` Just
         "`IMPORT rates` cannot use `Rates.L4`, because a module's file must be named exactly `rates.l4`, and capitals count. To use that file, rename it to `rates.l4`."
 
+    -- ß and ss are not capitals of one another, so the reason must not say that capitals count.
+    it "says letter for letter, not that capitals count, when the name differs in more than capitals" $
+      wrongEndingHint "straße" ["strasse.L4"] `shouldBe` Just
+        "`IMPORT straße` cannot use `strasse.L4`, because a module's file must be named exactly `straße.l4`, letter for letter. To use that file, rename it to `straße.l4`."
+
     it "names several, sorted, each once" $
       wrongEndingHint "rates" ["rates.L4", "RATES.L4", "rates.L4", "Rates.L4"] `shouldBe` Just
         "`IMPORT rates` cannot use these files, because a module's file must be named exactly `rates.l4`: `RATES.L4`, `Rates.L4`, `rates.L4`. To use one of them, rename it to `rates.l4`."
@@ -85,6 +90,9 @@ spec = describe "L4.Import.ModuleNameCase (the case rule, #1080)" $ do
     it "gives the reason the warning for a file passed over gives" $ do
       wrongEndingReason "rates" "rates.L4" `shouldBe` "a module's file name must end in `.l4`, in small letters"
       wrongEndingReason "rates" "Rates.L4" `shouldBe` "a module's file must be named exactly `rates.l4`, and capitals count"
+      -- the names differ in more than capitals: ß and ss are not capitals of one another
+      wrongEndingReason "straße" "strasse.L4" `shouldBe` "a module's file must be named exactly `straße.l4`, letter for letter"
+      wrongEndingReason "strasse" "Straße.L4" `shouldBe` "a module's file must be named exactly `strasse.l4`, letter for letter"
 
   describe "caseVariants" $ do
     it "finds daydate among the embedded stdlib's names for dayDate" $

@@ -375,7 +375,9 @@ I have tried the following locations:
 ...
 ```
 
-When the capitals of the file's name are wrong as well, as for `Rates.L4`, the reason is ``a module's file must be named exactly `rates.l4`, and capitals count``, and when several files qualify the line names them all.
+When the capitals of the file's name are wrong as well, as for `Rates.L4`, the reason is ``a module's file must be named exactly `rates.l4`, and capitals count``.
+When the name differs in more than capitals, as for `strasse.L4` and `` IMPORT `straße` ``, the reason ends `letter for letter` instead.
+When several files qualify, the line names them all.
 The importing file is never named, because renaming it would make it import itself.
 
 The web playground gives the same sentence.

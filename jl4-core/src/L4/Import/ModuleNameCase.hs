@@ -155,15 +155,20 @@ wrongEndingHint asked known = case sort (nub (filter wrongEnding known)) of
     wrongEnding f = not (".l4" `Text.isSuffixOf` f) && Text.toCaseFold f == Text.toCaseFold wanted
 
 -- | Why the file named @file@ cannot be the module @asked@ when it is spelled
--- as the module's file under other capitals and does not end in @.l4@ in small
--- letters (@rates.L4@, @Rates.L4@): the reason, without a full stop, in
--- 'wrongEndingHint' and in the warning for a file passed over. Only the ending
--- is wrong when the rest of the name is @asked@; otherwise the capitals are
--- wrong too, and the sentence says the file must be named exactly.
+-- as the module's file under full case folding and does not end in @.l4@ in
+-- small letters (@rates.L4@, @Rates.L4@, @strasse.L4@ for @straße@): the
+-- reason, without a full stop, in 'wrongEndingHint' and in the warning for a
+-- file passed over. Only the ending is wrong when the rest of the name is
+-- @asked@. When the rest differs from @asked@ only in capitals, the sentence
+-- says capitals count. When it differs in more (@strasse@ for @straße@), it
+-- does not say that: it says the file must be named letter for letter.
 wrongEndingReason :: Text -> Text -> Text
 wrongEndingReason asked file
-  | Text.dropEnd 3 file == asked = "a module's file name must end in `.l4`, in small letters"
-  | otherwise = "a module's file must be named exactly `" <> asked <> ".l4`, and capitals count"
+  | stem == asked = "a module's file name must end in `.l4`, in small letters"
+  | differsOnlyInCapitals asked stem = "a module's file must be named exactly `" <> asked <> ".l4`, and capitals count"
+  | otherwise = "a module's file must be named exactly `" <> asked <> ".l4`, letter for letter"
+  where
+    stem = Text.dropEnd 3 file
 
 -- | The line an unresolved @IMPORT@ gains instead of 'caseVariantHint' when
 -- the only near match is the importing file's own module: @Foo.l4@ that
