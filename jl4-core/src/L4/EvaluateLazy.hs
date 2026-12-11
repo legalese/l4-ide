@@ -100,6 +100,13 @@ data EvalConfig = EvalConfig
     -- ^ How a directive's trace is built from what the evaluation recorded:
     -- 'postprocessTrace'. A test replaces it with one that fails, to follow
     -- the fallback 'tracePostprocessFailed' out through a surface.
+  , memoOperands :: !Bool
+    -- ^ 'True', the default: an operand of a RAND or ROR that is the same rule
+    -- applied to the same arguments, clock and events as one already applied
+    -- is answered from the memo ('L4.EvaluateLazy.Machine.applyOperand').
+    -- 'False' applies every operand afresh, as before there was a memo, and
+    -- never works out a key. No command line option, service setting or other
+    -- surface sets it: a test sets it to compare the answers of the two.
   }
 
 resolveEvalConfig :: Maybe UTCTime -> TracePolicy -> IO EvalConfig
@@ -107,7 +114,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing True safe False postprocessTrace)
+  pure (EvalConfig mTime tracePolicy Nothing True safe False postprocessTrace True)
 
 -- | Resolve the eval time: use the fixed time if set, otherwise get the wall clock.
 resolveEvalTime :: EvalConfig -> IO UTCTime
@@ -591,7 +598,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   reofferedEvents <- newIORef mempty
   contractMemo <- newIORef emptyContractMemo
   maxFrameDepth <- readMaxFrameDepthEnv
-  pure MkEvalState {moduleUri, stack, supply, evalTrace, entityInfo, evalTime = actualTime, temporalContext, tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode, answerInJust = evalConfig.answerInJust, maxFrameDepth, tracePostprocessor = evalConfig.tracePostprocessor, reofferedEvents, contractMemo}
+  pure MkEvalState {moduleUri, stack, supply, evalTrace, entityInfo, evalTime = actualTime, temporalContext, tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode, answerInJust = evalConfig.answerInJust, maxFrameDepth, tracePostprocessor = evalConfig.tracePostprocessor, memoOperands = evalConfig.memoOperands, reofferedEvents, contractMemo}
 
 -- | @JL4_MAX_FRAME_DEPTH@, a whole number from 1 to the largest 'Int',
 -- replaces 'maximumFrameDepth'. Anything else leaves the default.

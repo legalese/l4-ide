@@ -213,6 +213,8 @@ test-suite jl4-core-test
     MultiClausePrintSpec
     ConsiderScaleSpec
     LateEventScaleSpec
+    OperandMemoSpec
+    OperandKeySpec
     StateGraphLapseSpec
     OverloadScaleSpec
     YmdOwnDefinitionSpec

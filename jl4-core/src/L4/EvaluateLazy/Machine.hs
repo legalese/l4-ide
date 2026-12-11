@@ -9,9 +9,11 @@ module L4.EvaluateLazy.Machine
 , Machine
 , Eval
 , EvalState (..)
-, ContractMemo
+, ContractMemo (..)
 , emptyContractMemo
+, clearedMemo
 , resetContractMemo
+, appliedHash
 -- * What the evaluator does to two numbers for the arithmetic operators,
 -- which the key of an expression not yet evaluated is worked out with too.
 , arithmetic
@@ -181,6 +183,7 @@ data EvalState =
     , answerInJust :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , maxFrameDepth :: !Int        -- see 'maximumFrameDepth'
     , tracePostprocessor :: [EvalTraceAction] -> EvalTrace  -- see 'L4.EvaluateLazy.EvalConfig'
+    , memoOperands :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , reofferedEvents :: !(IORef (Map Address Reoffered))
       -- ^ the EVENT copies an expiring obligation has re-offered to its
       -- HENCE/LEST continuation in a STALLED hand-off, each keyed by its
@@ -416,10 +419,14 @@ data ContractMemo = MkContractMemo
 emptyContractMemo :: ContractMemo
 emptyContractMemo = MkContractMemo IntMap.empty IntMap.empty IntMap.empty Map.empty IntMap.empty IntMap.empty Map.empty Map.empty 0
 
+-- | The memo with everything dropped but the count of shapes numbered so far.
+clearedMemo :: ContractMemo -> ContractMemo
+clearedMemo m = emptyContractMemo { shapeCount = m.shapeCount }
+
 resetContractMemo :: Eval ()
 resetContractMemo = do
   r <- asks (.contractMemo)
-  liftIO (atomicModifyIORef' r \ m -> (emptyContractMemo { shapeCount = m.shapeCount }, ()))
+  liftIO (atomicModifyIORef' r \ m -> (clearedMemo m, ()))
 
 -- | NOTE [Applying RAND and ROR operands once]
 --
@@ -1911,7 +1918,8 @@ backwardContractFrame val = \ case
 -- result. See NOTE [Applying RAND and ROR operands once].
 applyOperand :: WHNF -> [Reference] -> Machine Config
 applyOperand rule args = do
-  mkey <- memoKey rule args
+  useMemo <- asks (.memoOperands)
+  mkey <- if useMemo then memoKey rule args else pure Nothing
   case mkey of
     Nothing -> apply
     Just key -> do
