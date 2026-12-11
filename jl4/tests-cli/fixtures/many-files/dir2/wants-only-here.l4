@@ -1,0 +1,3 @@
+IMPORT `only-here`
+
+#EVAL `only in dir1`

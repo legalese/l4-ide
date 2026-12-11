@@ -1,0 +1,3 @@
+IMPORT clash
+
+#EVAL `which copy`

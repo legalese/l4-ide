@@ -1,0 +1,7 @@
+-- A file with nothing wrong in it.
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`double` x MEANS x TIMES 2
+
+#EVAL `double` 21
+#ASSERT `double` 2 EQUALS 4

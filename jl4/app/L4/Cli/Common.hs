@@ -29,6 +29,11 @@ module L4.Cli.Common
   , runOneshotWithDiagnostics
   , runOneshotVerbose
   , hasBlockingError
+
+    -- * Several files in one run
+  , filesParser
+  , FileRun
+  , overSeveralFiles
   , LoadedModule(..)
   , Rules.TypeCheckResult(..)
   , loadChecked
@@ -58,25 +63,35 @@ module L4.Cli.Common
 import Base.Text (Text)
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
-import Data.Maybe (catMaybes)
-import Data.IORef (readIORef)
+import Data.Maybe (catMaybes, isNothing)
+import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
+import Data.Bifunctor (first)
+import Data.List.NonEmpty (NonEmpty)
+import qualified Data.List.NonEmpty as NonEmpty
+import qualified Data.Map.Strict as Map
 import Data.Time (UTCTime)
+import Data.Traversable (for)
 import Options.Applicative (ReadM, eitherReader, long, metavar, help, option, optional)
 import qualified Options.Applicative as Options
-import System.IO (hPutStrLn, stderr)
-import Control.Exception (throwIO, try)
-import System.Exit (ExitCode, exitFailure)
+import System.FilePath (takeDirectory)
+import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
+import Control.Exception (IOException, SomeAsyncException, SomeException, displayException, fromException, throwIO, try)
+import System.Exit (ExitCode, exitFailure, exitSuccess)
 import Control.Applicative ((<|>))
+import Control.Monad (unless, when)
 
 import LSP.Core.Types.Diagnostics (FileDiagnostic(..))
+import LSP.Core.Types.Location (normalizeFilePath)
 import LSP.L4.BlockingErrors (hasBlockingError)
 import LSP.L4.Oneshot (oneshotL4Action)
 import qualified LSP.L4.Oneshot as Oneshot
+import qualified LSP.L4.SharedSession as SharedSession
 import LSP.Logger
   ( Priority(..)
   , Recorder
   , WithPriority(..)
   , cfilter
+  , logWith
   , makeKeyedRefRecorder
   , pretty
   )
@@ -475,6 +490,151 @@ runOneshotVerbose
   -> IO b
 runOneshotVerbose recorder evalConfig fp act =
   oneshotL4Action recorder evalConfig fp act
+
+----------------------------------------------------------------------------
+-- Several files in one run
+----------------------------------------------------------------------------
+
+-- | The files of a command that takes one or several.
+filesParser :: String -> Options.Parser (NonEmpty FilePath)
+filesParser what =
+  NonEmpty.fromList <$> Options.some (Options.strArgument (metavar "FILE..." <> help what))
+
+-- | What the pipeline made of one file: the lines to print as its diagnostics,
+-- the diagnostics themselves, and the result of the command's own action.
+-- 'runOneshotWithDiagnostics' gives it for a file that is alone.
+type FileRun a = ([Text], [FileDiagnostic], a)
+
+-- | @l4 check@ and @l4 run@ over several files: do each in turn, in the order
+-- given, print it as soon as it is done, and exit with success only if every
+-- one passed.
+--
+-- Files of one directory share a session, so a module that several of them
+-- import is checked once and evaluated once. What each file is told is what it
+-- would be told alone; "LSP.L4.SharedSession" is how.
+--
+-- With @--json@, one object a line, each the object the command prints for that
+-- file alone; as text, a line @== FILE@ before each file's output, and at the
+-- end, on the error output, how many files failed and which. A file that cannot
+-- be read fails, and the others are still done. (The layout, and what is said of
+-- an unreadable file: decided by Claude 2026-12-11, pending Meng's review.)
+overSeveralFiles
+  :: String
+     -- ^ the command, for the closing line
+  -> Bool
+     -- ^ @--json@
+  -> EvalConfig
+  -> NonEmpty FilePath
+  -> (NormalizedFilePath -> Action a)
+  -> (FilePath -> FileRun a -> IO Bool)
+     -- ^ print a file's outcome as for a file alone, and say whether it passed
+  -> (FilePath -> Text -> IO ())
+     -- ^ print the outcome of a file that could not be done, given why
+  -> IO b
+overSeveralFiles command json evalConfig files act printRun printUndone = do
+  -- so that each file's output is out when the file is done, and, as text, in
+  -- step with what goes to the error output
+  hSetBuffering stdout LineBuffering
+  passed <- runSharingSessions evalConfig (NonEmpty.toList files) act \ file outcome -> do
+    unless json $ putStrLn ("== " <> file)
+    ok <- case outcome of
+      Right run -> printRun file run
+      Left why -> False <$ printUndone file why
+    pure (file, ok)
+  let failed = [ file | (file, False) <- passed ]
+  unless json $ hPutStrLn stderr $
+    command <> ": " <> show (length failed) <> " of " <> show (length passed) <> " files failed"
+      <> (if null failed then "" else ": " <> List.intercalate ", " failed)
+  if null failed then exitSuccess else exitFailure
+
+-- | Run an action on each file in turn, handing each outcome on before the next
+-- file is started. 'Left' says why a file could not be done.
+--
+-- A session is shared by the files whose names have the same directory part,
+-- because a session looks @IMPORT@s up from one root directory, which for a
+-- file alone is its own directory.
+runSharingSessions
+  :: EvalConfig
+  -> [FilePath]
+  -> (NormalizedFilePath -> Action a)
+  -> (FilePath -> Either Text (FileRun a) -> IO r)
+  -> IO [r]
+runSharingSessions evalConfig files act next = do
+  -- 'Left' a directory, whose files share; 'Right' the place in the list of a
+  -- file that must have a session of its own
+  homes <- for (zip [0 :: Int ..] files) \ (i, file) ->
+    SharedSession.needsOwnSession file >>= \ own ->
+      pure (if own then Right i else Left (takeDirectory file))
+  let lastUse = Map.fromList (zip homes [0 :: Int ..])
+  open <- newIORef Map.empty
+  for (zip3 [0 :: Int ..] homes files) \ (i, home, file) -> do
+    sessions <- readIORef open
+    session <- maybe (openSession evalConfig (takeDirectory file)) pure (Map.lookup home sessions)
+    writeIORef open (Map.insert home session sessions)
+    outcome <- tryOneFile (runInSession session file act)
+    -- A session that no later file needs is let go, to give its memory back. A
+    -- file that cannot be read leaves its session as it was; anything else that
+    -- stops one may have left the session half done, so that is let go too.
+    let broken = either (isNothing . fromException @IOException) (const False) outcome
+    when (broken || Map.lookup home lastUse == Just i) $
+      modifyIORef' open (Map.delete home)
+    next file (first explain outcome)
+  where
+    explain e = "l4: " <> Text.pack (maybe (displayException e) show (fromException @IOException e))
+
+-- | A shared session, with a way to take what it has logged since the last
+-- time, other than diagnostics: an import that resolves to nothing, for one,
+-- which a session says once.
+data OpenSession = OpenSession
+  { session :: SharedSession.Session
+  , takeNotices :: IO [Text]
+  }
+
+openSession :: EvalConfig -> FilePath -> IO OpenSession
+openSession evalConfig rootDirectory = do
+  (getLog, recorder) <- makeKeyedRefRecorder Oneshot.diagnosticsOf pretty
+  -- the log's lists of diagnostics are not wanted: 'runInSession'
+  let keep wp = wp.priority /= Debug && isNothing (Oneshot.diagnosticsOf wp.payload)
+  new <- SharedSession.newSession (cfilter keep recorder) evalConfig rootDirectory
+  taken <- newIORef 0
+  pure OpenSession
+    { session = new
+    , takeNotices = do
+        entries <- getLog
+        n <- readIORef taken
+        writeIORef taken (length entries)
+        pure (filter (not . isProgressChatter) (map snd (drop n entries)))
+    }
+
+-- | One file's run in a shared session. Its diagnostics come from the session's
+-- store and not from the log, because the log gives a module's diagnostics only
+-- when they are first found, and a later file that imports the module needs
+-- them too.
+runInSession :: OpenSession -> FilePath -> (NormalizedFilePath -> Action a) -> IO (FileRun a)
+runInSession open file act = do
+  let nfp = normalizeFilePath file
+  (byModule, result) <- SharedSession.askSession open.session do
+    result <- act nfp
+    byModule <- SharedSession.diagnosticsAsAlone (normalizedFilePathToUri nfp)
+    pure (byModule, result)
+  notices <- open.takeNotices
+  listed <- traverse (uncurry renderDiagnostics) byModule
+  pure (notices <> listed, concatMap snd byModule, result)
+
+-- | A module's diagnostics in the words a run of one file prints them in.
+renderDiagnostics :: NormalizedUri -> [FileDiagnostic] -> IO Text
+renderDiagnostics uri diagnostics = do
+  (getLog, recorder) <- makeKeyedRefRecorder Oneshot.diagnosticsOf pretty
+  logWith recorder Info (Oneshot.ShakeLog (Shake.LogDiagsDiffButNoLspEnv uri diagnostics))
+  Text.concat . map snd <$> getLog
+
+-- | Catch what stops the work on one file, a file that does not exist for one,
+-- so that the other files are still done. An interrupt, or running out of
+-- memory, still stops the command.
+tryOneFile :: IO a -> IO (Either SomeException a)
+tryOneFile work = try work >>= \ case
+  Left e | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
+  outcome -> pure outcome
 
 ----------------------------------------------------------------------------
 -- Trace text rendering

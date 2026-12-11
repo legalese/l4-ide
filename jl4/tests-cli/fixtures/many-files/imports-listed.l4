@@ -1,0 +1,4 @@
+IMPORT `listed-and-imported`
+
+#EVAL `successor` 41
+#ASSERT `apply to one` `successor` EQUALS 2

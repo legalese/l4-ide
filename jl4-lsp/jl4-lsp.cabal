@@ -107,6 +107,7 @@ library
     LSP.L4.SemanticTokens
     LSP.L4.Rules
     LSP.L4.Oneshot
+    LSP.L4.SharedSession
     LSP.L4.Viz.VizExpr
     LSP.L4.Viz.Ladder
     LSP.L4.Viz.QueryPlan
