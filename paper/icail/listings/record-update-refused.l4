@@ -1,0 +1,56 @@
+-- Probe, not printed in the paper: what the checker refuses around BUT WITH.
+-- Each of the seven uses below is refused.  There are eight errors, because
+-- the computed-field case draws a second diagnostic on the same line.
+-- EXPECT-EXIT: 1
+-- EXPECT-ERRORS: 8
+
+DECLARE Colour IS ONE OF red, green, blue
+
+DECLARE Payment IS ONE OF
+    cash HAS amount IS A NUMBER
+    card HAS number IS A STRING
+
+DECLARE Person HAS
+    name  IS A STRING
+    age   IS A NUMBER
+    adult IS A BOOLEAN
+        MEANS age AT LEAST 18
+
+DECLARE Team HAS
+    lead IS A Person
+    name IS A STRING
+
+alice MEANS Person WITH name IS "Alice", age IS 30
+`the team` MEANS Team WITH lead IS alice, name IS "A"
+
+-- 1. check/update-base-not-record: an enumeration.
+`enumeration` MEANS red BUT WITH name IS "x"
+
+-- 2. check/update-base-not-record: a type with two alternatives.
+`two alternatives` MEANS (cash 5) BUT WITH amount IS 6
+
+-- 3. check/supplied-computed-field (then check/unknown-identifier).
+`computed field given` MEANS alice BUT WITH adult IS TRUE
+
+-- 4. check/update-needs-brackets: an inner BUT WITH that uses commas.
+`whose comma` MEANS `the team` BUT WITH lead IS alice BUT WITH age IS 41, name IS "B"
+
+-- 5. check/update-needs-brackets: an inner WITH that uses commas.
+`whose comma too` MEANS `the team` BUT WITH lead IS Person WITH name IS "C", age IS 3
+
+-- 6. check/update-needs-brackets: a BUT WITH among the inputs after OF.
+GIVEN p IS A Person
+      q IS A Person
+GIVETH A Person
+`the elder` p q MEANS IF p's age GREATER THAN q's age THEN p ELSE q
+
+`input or result` MEANS `the elder` OF alice, alice BUT WITH age IS 1
+
+-- 7. check/missing-named-arguments: a base record of the right type is in
+-- scope, and an input that the call leaves out is still missing.
+GIVEN `the member` IS A Person
+      note IS A STRING
+GIVETH A NUMBER
+`age of` `the member` note MEANS `the member`'s age
+
+#EVAL `age of` WITH note IS "x"

@@ -15,11 +15,13 @@ Rows of 9 December 2026 also use these: `CHECKED` (a claim re-read against its p
 - So the binary is at least as new as every compiler source the paper describes, but it was not rebuilt from the worktree for this audit.
 - Solvers: `z3` 4.16.0 is installed; `cvc5` is not, so nothing here exercised the second solver.
 - No model checker (TLC, NuSMV, mCRL2) was run; what the paper says about them is quoted from the repository's own record.
+- One exception, added on 11 December 2026: record update (`BUT WITH`) merged after that commit, and its claims were checked with another build. See "Record update, 11 December 2026".
 
 ## How to re-run the checks
 
 - `paper/icail/listings/check.sh [path-to-l4]` runs every listing and probe through `l4 run`, compares exit code, assertion count, error count and the `Result:` blocks with `listings/expected/*.txt`, and checks that every `\lstinputlisting[lastline=N]` in the paper stops two lines above the file's `SCAFFOLD` marker.
 - Result on 2026-12-08: 19 files, all `ok`, exit 0. After the move of Appendix A.5 to A.9 on 2026-12-09 the hub has 18 files (`proof-action.l4` went with the move), all `ok`, exit 0; the facet's own `check.sh` is described under "Rulings of 2026-12-09".
+- Result on 2026-12-11, with the build of "Record update": 22 files, all `ok`, exit 0. The four new ones are the `record-update*.l4` files; the other 18 give the same results as before.
 - The listings in the paper are printed with `\lstinputlisting` from those files, so the printed text is the checked text.
 - The appendix prints line ranges of `jl4-proleg/examples/lease.pl` and `jl4-proleg/examples/minor-duress.pl` directly; if those files change, the ranges must be re-read. The ranges of `jl4-proleg/src/L4/Proleg/Burden.hs` and `jl4-proleg/l4/burden.l4` are printed by the facet `paper/burden-of-proof/burden-of-proof.tex` since 2026-12-09.
 
@@ -48,6 +50,10 @@ Each line is: file, what it is, command, result.
 - `listings/minor-duress.l4`: Figure "First-order PROLEG", L4 part; `l4 run`; 3 of 3 satisfied. The June figure contained `...` and undefined names and did not check; it was rewritten by hand.
 - `listings/proof-action.l4`: Appendix A.9; `l4 run`; `FULFILLED` twice, with `Ledger (Plaintiff): RECORD ...` after the first trace only. Moved on 2026-12-09 to `paper/burden-of-proof/listings/proof-action.l4`, with its expected result.
 - `jl4-proleg/l4/burden.l4`: Figures "burden.l4" and "lease judgement"; `l4 run`; 4 of 4 assertions satisfied, 0 errors. These figures are in `paper/burden-of-proof/burden-of-proof.tex` since 2026-12-09, and the facet's `listings/check.sh` runs the file.
+- `listings/record-update.l4`: Section 4, "Copies"; imports `risk.l4`; `l4 run`; `LowRisk` for the record, `MediumRisk` for the copy, 7 of 7 assertions satisfied.
+- `listings/record-update-types.l4`: probe, not printed; `l4 run`; 6 of 6 assertions satisfied.
+- `listings/record-update-refused.l4`: probe, not printed; `l4 run`; exit 1 with 8 errors from seven refused uses.
+- `listings/record-update-refused-parse.l4`: probe, not printed; `l4 run`; exit 1 with the one parse error.
 
 ## Claims in the June text that were wrong or overtaken, and what replaced them
 
@@ -279,3 +285,156 @@ The review is `REVIEW-1.md` in GM's state directory; each fix is its own commit.
 - Fix F16, 2026-12-09, from the re-check: the header comment of the facet's `listings/check.sh` said "Same script as ../../icail/listings/check.sh". It now says the script is derived from the hub's, with three differences: `results()` keeps the `Ledger` blocks with the `at=` stamp scrubbed (the hub's reads only the `Result` blocks), a block runs `burden.l4`, and a block checks that the two `RECORD`s of `recall-bitemporal.l4` share one transaction stamp. Check: `diff paper/icail/listings/check.sh paper/burden-of-proof/listings/check.sh`. Outcome: done.
 - Fix F17, 2026-12-09, from the re-check: the sentence in "Time over rules" listing the three axes in use was one sentence with two nested "which" clauses. It is now two sentences, "...of which three are in use. They are the system time ...; the valid time of the facts, which ...; and the date as at which ...", with the same content. Outcome: done; no claim changed.
 - Note N6, 2026-12-09, layout only; no claim changed. The facet's 1.17 pt overfull vbox on its last page is gone after the text changes of fixes F13 to F15, and the facet stays at 5 pages: the fifth page holds the last lines of Section 7 and the references, and bringing it to 4 would have meant cutting claims, so it was left. The same edits had pushed the hub to 27 pages, with 4 lines on the last page and an overfull vbox, so the illustrative clause "so a fact recorded as true from one date and as false from a later one reads differently on either side of the later date" was cut from "The record" and the row Record of the table of logics was shortened to "read by valid time; one transaction stamp per evaluation". The hub is back to 26 pages with no overfull box.
+
+## Record update, 11 December 2026
+
+Added at the author's request, with the removal of `TYPICALLY` decided but not made.
+The build: `~/.local/bin/l4`, a cabal install dated 2026-12-11 20:16 +0800, after the merge; `l4 --version` prints `dev`, so the binary does not name its commit, and GM reports that it was built from `unstable` at `2b3f5834b5`.
+Each program quoted below is complete; save it as a file and run the command named.
+
+- Record update merged into `unstable` on 11 December 2026 and is not on the stable branch. Check: `git log -1 178234bc5b` ("Merge pull request #995", 2026-12-11T09:23:06Z); `git show origin/main:jl4-core/src/L4/Lexer.hs | grep -c 'TKBut\b'` gives 0 at `origin/main` `d908c38587`, and the same on `origin/unstable` gives 2. Outcome: verified.
+- A copy takes the fields that are not written from the original, and the original is unchanged. Check: `listings/record-update.l4`. Outcome: verified.
+- What `record-update-refused.l4` is refused for. `check.sh` counts its errors and does not read them, so the codes are recorded here: `l4 run listings/record-update-refused.l4 | grep 'Code:'` gives, in order, `check/update-base-not-record` twice, `check/supplied-computed-field`, `check/unknown-identifier`, `check/update-needs-brackets` three times and `check/missing-named-arguments`. Outcome: verified.
+- `BUT WITH` is refused on an enumeration and on a type with several alternatives. Check: `listings/record-update-refused.l4`, cases 1 and 2 (`check/update-base-not-record`). It is accepted on a record, on a type with a single alternative that has fields, and on a record with a type parameter (`listings/record-update-types.l4`). Outcome: verified.
+- A computed field cannot be given a value, and the copy computes it afresh. Check: `record-update-refused.l4`, case 3 (`check/supplied-computed-field`); `record-update-types.l4` (`age` goes from 11 to 25 and `adult` from `FALSE` to `TRUE` when only `as at year` is changed). Outcome: verified.
+- The checker refuses a line where a comma in or around a `BUT WITH` could belong to either of two records, or where a `BUT WITH` after `OF` could change the input or the result, and in most such cases asks for brackets. Check: `record-update-refused.l4`, cases 4, 5 and 6, are refused with `check/update-needs-brackets`; `record-update-refused-parse.l4` (`Team OF alice BUT WITH age IS 41, "B"`) is refused with `parse/unexpected-string`, whose message does not mention brackets. The first wording, "the checker asks for brackets", was wrong for that case; a fact check of 11 December found it. The sentence is scoped to commas "in or around a `BUT WITH`" because a record written with `WITH` inside another record written with `WITH` is not asked for brackets; that last point is from `specs/todo/RECORD-UPDATE-SPEC.md` §9.1 and was not run. Outcome: verified for these cases.
+- A base record fills in nothing that a caller leaves out. Check: `record-update-refused.l4`, case 7 (`check/missing-named-arguments`); and `l4 batch` on the program below with rows `{"note": "x"}` and `{"note": "x", "d": {"age": 70}}` gives `Missing required field 'd' in JSON object` and `Missing required field 'd.accidentCount' in JSON object`. Outcome: verified.
+
+  ```l4
+  DECLARE Driver HAS
+      age            IS A NUMBER
+      accidentCount  IS A NUMBER
+
+  `the usual driver` MEANS Driver WITH age IS 40, accidentCount IS 0
+
+  @export The age of the driver.
+  GIVEN d IS A Driver
+        note IS A STRING
+  GIVETH A NUMBER
+  `age of` d note MEANS d's age
+  ```
+
+- Nothing reports which fields a copy took from its original. Check: `l4 run` on `listings/record-update.l4` prints no `Notes:` block, where `listings/nonanswers.l4` prints `is a pensioner took its default FALSE`; `l4 batch` on the program below with the row `{"the age": 70}` returns `"presumed":["has a ticket"]`, the input that took its `TYPICALLY` value, and nothing about `accidentCount`, which came from the base. Outcome: verified for `l4 run` and `l4 batch`; the decision service was not run.
+
+  ```l4
+  DECLARE Driver HAS
+      age            IS A NUMBER
+      accidentCount  IS A NUMBER
+      hasTickets     IS A BOOLEAN
+
+  `the usual driver` MEANS Driver WITH age IS 40, accidentCount IS 0, hasTickets IS FALSE
+
+  @export The driver at a given age, otherwise the usual driver.
+  GIVEN `the age` IS A NUMBER
+        `has a ticket` IS A BOOLEAN TYPICALLY FALSE
+  GIVETH A Driver
+  `a driver aged` MEANS
+      `the usual driver` BUT WITH age IS `the age`, hasTickets IS `has a ticket`
+  ```
+
+- A trace shows what a copy kept only for a copy made during the traced evaluation; a copy defined under its own name appears as that name. Check: `l4 run` on the program below. The first trace shows `` `the usual driver` BUT WITH age IS n `` and then ``Driver WITH name IS `the usual driver`'s name, age IS n``. The second goes from `` name OF `an older driver` `` to `"unnamed"` and mentions neither `BUT WITH` nor `` `the usual driver` ``. Outcome: verified. The reference page (`doc/reference/types/record-update.md`, "What other tools see") does not make this distinction.
+
+  ```l4
+  DECLARE Driver HAS
+      name IS A STRING
+      age  IS A NUMBER
+
+  `the usual driver` MEANS Driver WITH name IS "unnamed", age IS 40
+
+  GIVEN n IS A NUMBER
+  GIVETH A Driver
+  `a driver aged` n MEANS `the usual driver` BUT WITH age IS n
+
+  `an older driver` MEANS `the usual driver` BUT WITH age IS 70
+
+  #EVALTRACE (`a driver aged` 70)'s name
+  #EVALTRACE `an older driver`'s name
+  ```
+
+- `l4 export` treats a copy as the same record written out in full: on the test rules each of the eight formats either wrote identical files for the two or refused both. Check: each format was run on a module with a copy and on the same module with the record written out. `dmn`, `dmn-md` and `catala` wrote byte-identical files for the first program below, and `bpmn` for the second. `openfisca`, `blawx` and `docassemble` refused both forms of the third, and `yscript` both forms of the fourth, each with messages that differ only in column numbers and that name what the format cannot read in a record built inside a rule. Which formats write a file depends on the module: a fact check of 11 December ran the fifth program, where only `dmn` and `dmn-md` wrote files (the same for both forms, up to the file name) and the other six refused both, `catala` because the base record has no `GIVETH`. That is why the paper gives no count for each side. Outcome: verified on these modules, which is not a proof for every module.
+
+  ```l4
+  DECLARE Driver HAS
+      age            IS A NUMBER
+      accidentCount  IS A NUMBER
+      hasTickets     IS A BOOLEAN
+
+  GIVEN d IS A Driver
+  GIVETH A BOOLEAN
+  `is risky` d MEANS
+      d's accidentCount GREATER THAN 1 OR d's hasTickets
+
+  @export Whether the driver would be risky with a ticket.
+  GIVEN d IS A Driver
+  GIVETH A BOOLEAN
+  `would be risky with a ticket` d MEANS
+      `is risky` (d BUT WITH hasTickets IS TRUE)
+  -- written out: `is risky` (Driver WITH age IS d's age, accidentCount IS d's accidentCount, hasTickets IS TRUE)
+  ```
+
+  ```l4
+  DECLARE Actor IS ONE OF Alice, Bob
+
+  DECLARE Message HAS
+    sender    IS AN Actor
+    recipient IS AN Actor
+    text      IS A STRING
+
+  greeting MEANS Message OF Alice, Bob, "hello"
+  farewell MEANS greeting BUT WITH text IS "goodbye"
+  -- written out: farewell MEANS Message WITH sender IS greeting's sender, recipient IS greeting's recipient, text IS "goodbye"
+
+  GIVETH DEONTIC Actor Message
+  `say goodbye` MEANS PARTY Alice MUST farewell WITHIN 7
+  ```
+
+  ```l4
+  DECLARE Driver HAS
+      age            IS A NUMBER
+      accidentCount  IS A NUMBER
+      hasTickets     IS A BOOLEAN
+
+  @export Whether the driver would be risky with a ticket.
+  GIVEN d IS A Driver
+  GIVETH A BOOLEAN
+  `would be risky with a ticket` d MEANS
+      (d BUT WITH hasTickets IS TRUE)'s accidentCount GREATER THAN 1 OR (d BUT WITH hasTickets IS TRUE)'s hasTickets
+  -- written out: each (d BUT WITH hasTickets IS TRUE) becomes
+  -- (Driver WITH age IS d's age, accidentCount IS d's accidentCount, hasTickets IS TRUE)
+  ```
+
+  ```l4
+  DECLARE Driver HAS
+      hasTickets     IS A BOOLEAN
+      insured        IS A BOOLEAN
+
+  `the usual driver` MEANS Driver WITH hasTickets IS FALSE, insured IS TRUE
+
+  @export Whether the ticketed driver is insured.
+  GIVETH A BOOLEAN
+  `the ticketed driver is insured` MEANS
+      (`the usual driver` BUT WITH hasTickets IS TRUE)'s insured
+  -- written out: (Driver WITH hasTickets IS TRUE, insured IS `the usual driver`'s insured)'s insured
+  ```
+
+  ```l4
+  DECLARE Driver HAS
+      age            IS A NUMBER
+      accidentCount  IS A NUMBER
+      hasTickets     IS A BOOLEAN
+
+  `the usual driver` MEANS Driver WITH age IS 40, accidentCount IS 0, hasTickets IS FALSE
+
+  @export Whether the usual driver with a ticket and given age is risky.
+  GIVEN `the age` IS A NUMBER
+  GIVETH A BOOLEAN
+  `risky at` MEANS
+      (`the usual driver` BUT WITH age IS `the age`)'s age GREATER THAN 60
+  -- written out: (Driver WITH age IS `the age`, accidentCount IS `the usual driver`'s accidentCount, hasTickets IS `the usual driver`'s hasTickets)'s age GREATER THAN 60
+  ```
+
+- Only `TYPICALLY` defaults are reported. Four older sentences said that an evaluation, a response of the decision service or the language reports "defaults", which a reader would now take to cover a value kept from a base record; each says `TYPICALLY` default: in "Exceptions and defaults" ("Every evaluation that relied on ..."), in the account of the decision service ("the list of ... it rested on"), in the limits of the questionnaire ("a response carries the ...") and in the conclusion ("a reported ..."). Check: `grep -n -i 'default\|relied\|rested on\|reliance' l4-icail.tex`, each hit read. Outcome: done.
+- `TYPICALLY` is still implemented and is to be removed, by a decision of 10 December 2026. Check: `listings/nonanswers.l4` runs on this build; the decision is recorded in the header of `specs/todo/TYPICALLY-DEFAULTS-SPEC.md` at commit `798b2acb7d`, on the branch `docs/typically-ruled-out` (legalese/l4-ide#994, open on 11 December), and is not yet in the file on `unstable`. Outcome: verified as recorded there.
+- The paper presents record update as a way for an author to state default values, beside `TYPICALLY` and not in place of it, and the table of logics lists the removal under "Designed, not built". Outcome: assumed, not ruled.
+- The Japanese source and its PDF are not changed, so they do not describe record update. The translation is on hold (the author's decision of 8 December, as relayed by GM), and `paper/README.md` calls the JA file stale by design. The committed `l4-icail-ja.pdf` is an empty file, and was before this change (`git cat-file -s b93b36dc0b:paper/icail/l4-icail-ja.pdf` gives 0). Check: `git diff origin/unstable -- paper/icail/l4-icail-ja.tex paper/icail/l4-icail-ja.pdf` is empty. Outcome: done.
+- Length: the hub goes from 26 pages to 27. The last page holds the end of the bibliography. Nothing else was cut to bring it back. Outcome: done.
