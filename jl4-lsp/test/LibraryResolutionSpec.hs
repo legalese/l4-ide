@@ -46,6 +46,7 @@ import LSP.L4.Rules
   , distinctCopies
   , listingCacheFor
   , newListingCache
+  , restartListingPass
   , realLibraryProbe
   , resolveLibrary
   , resolveLibraryFor
@@ -497,6 +498,20 @@ spec = around withSandbox $
         _ <- inSession 2 "math"
         length <$> listed `shouldReturn` 2
         _ <- inSession 4 "daydate"
+        length <$> listed `shouldReturn` 4
+
+      -- A host that never starts a new session (jl4-repl) starts a pass itself.
+      it "starts a new pass when the host says so, within one session" $ \sb -> do
+        (probe, listed) <- counting caseSensitiveDisk
+        held <- newListingCache >>= \ c -> newIORef (-1, c)
+        let inSession generation m = do
+              cache <- listingCacheFor held generation
+              inPass probe cache sb m
+        _ <- inSession 2 "prelude"
+        _ <- inSession 2 "math"
+        length <$> listed `shouldReturn` 2
+        restartListingPass held
+        _ <- inSession 2 "daydate"
         length <$> listed `shouldReturn` 4
 
     -- A host that serves uploaded bundles must not let its own files or

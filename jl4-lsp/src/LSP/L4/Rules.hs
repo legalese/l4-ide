@@ -579,6 +579,23 @@ listingCacheFor ref generation = do
   UnliftIO.atomicModifyIORef' ref \ held@(g, c) ->
     if g == generation then (held, c) else ((generation, fresh), fresh)
 
+-- | End the listing pass the rules are in and start another. A new Shake
+-- session does that by itself ('listingCacheFor'); a host that runs every
+-- action in one session for as long as it lives, as jl4-repl does, calls this
+-- where its own pass begins (one input line), so that what the rules read from
+-- a folder is never older than that.
+startListingPass :: IdeState -> IO ()
+startListingPass ideState = do
+  SessionListings held <- getIdeGlobalState ideState
+  restartListingPass held
+
+-- | 'startListingPass' on the cache held: the session keeps its number and gets
+-- a cache with nothing in it.
+restartListingPass :: IORef (Int, ListingCache) -> IO ()
+restartListingPass ref = do
+  fresh <- newListingCache
+  UnliftIO.atomicModifyIORef' ref \ (g, _) -> ((g, fresh), ())
+
 -- | What the existence probe and the folder's listing said about one file tier.
 data FileTierAnswer
   = TierPresent

@@ -186,7 +186,7 @@ The fixture-existence pre-check in the suite's `main` (`jl4/tests-cli/Main.hs:44
   A listing is now read once per pass and indexed once (`ModuleNameCase.indexListing`).
   A pass is a Shake session: `ListingCache`, `SessionListings` and `listingCacheFor` in `jl4-lsp/src/LSP/L4/Rules.hs`, keyed on `sessionGeneration`, so one `l4 check` on the command line and the time between two edits in an editor.
   A cache that outlived the pass would not see a file added or renamed since, and nothing would say so; within a session a file added after the folder was first read is not seen until the next session.
-  `resolveLibraryWith`, which the tests use, is a pass of its own.
+  `resolveLibraryWith`, which the tests use, is a pass of its own, and `jl4-repl`, which never starts a session, starts one of its own (`startListingPass`) at each input line.
   The not-found hint and the skipped-variant warning are unchanged on every disk: the listing is still taken whatever the disk said.
   A shape that listed a folder only when the disk had already said a file of that name is there was measured too and gave the same time for this input (median of 5 runs, CPU seconds, 20,000 other files, load average about 40, so only the comparison is meaningful: 2.11 s before, 1.10 s probe first, 1.00 s with the session cache; the same file in an empty folder: 1.08 s, 1.10 s, 0.98 s).
   It was not taken because on a case-sensitive disk the disk says no for a variant, so it would never list the folder of an import that resolves, and the skipped-variant warning would be lost there.

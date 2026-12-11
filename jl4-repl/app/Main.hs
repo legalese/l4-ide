@@ -225,6 +225,10 @@ runRepl replState = do
       case minput of
         Nothing -> say "Goodbye!"
         Just input -> do
+          -- One input line is one pass over the folders the imports are looked
+          -- for in: the REPL never starts a new Shake session, so without this
+          -- a listing read at the first line would serve the last.
+          liftIO $ Rules.startListingPass st.ideState
           (output, newState, shouldQuit) <- liftIO $ processInput st (Text.pack input)
           unless (Text.null output) $ say (Text.unpack output)
           if shouldQuit
