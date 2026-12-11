@@ -7,6 +7,8 @@ import type {
   ChatServiceEvent,
   DirectiveResultRow,
   CheckedDiagnostics,
+  L4AnalysisKind,
+  L4AnalysisOptions,
   L4Diagnostic,
   L4Language,
   Logger,
@@ -167,6 +169,18 @@ export class FakeL4Language implements L4Language {
   pending = new Set<string>()
   /** Report checks as confirmed, like a server with `l4/fileChecked`. */
   confirmed = false
+  /** The analyses asked for, in order. */
+  analysesAsked: Array<{
+    uri: string
+    kind: L4AnalysisKind
+    options: L4AnalysisOptions
+  }> = []
+  /** How the server answers an analysis; unset, the host has none. */
+  analysis?: (
+    kind: L4AnalysisKind,
+    options: L4AnalysisOptions,
+    signal: AbortSignal
+  ) => Promise<{ text: string }>
 
   constructor(private readonly workspace?: MemoryWorkspace) {}
 
@@ -215,6 +229,20 @@ export class FakeL4Language implements L4Language {
   async getExportedFunctions(): Promise<never[]> {
     return this.exported as never[]
   }
+
+  get analyse(): L4Language['analyse'] {
+    const answer = this.analysis
+    if (!answer) return undefined
+    return (uri, kind, options, signal) => {
+      this.analysesAsked.push({ uri, kind, options })
+      return answer(kind, options, signal)
+    }
+  }
+}
+
+/** An error as a JSON-RPC connection rejects with: a message and a code. */
+export function responseError(code: number, message: string): Error {
+  return Object.assign(new Error(message), { code })
 }
 
 /** Records everything; approvals and answers are scripted. */

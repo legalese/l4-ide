@@ -24,6 +24,7 @@ import { metaAskUser } from './tools/ask-user.js'
 import type { BuiltinTools, ToolSessionContext } from './tools/builtin-tools.js'
 import type { FsCopyArgs, FsCreateArgs, FsEditArgs } from './tools/fs.js'
 import { l4FileState } from './tools/lsp.js'
+import type { L4AnalyseArgs } from './tools/l4-analyse.js'
 import type { L4RefactorArgs } from './tools/refactor.js'
 
 /** Result returned to the AI service as the content of a `role:"tool"` message. */
@@ -425,6 +426,8 @@ export class ToolDispatcher {
         )
       case 'l4__refactor':
         return tools.refactor(args as L4RefactorArgs)
+      case 'l4__analyse':
+        return tools.analyse(args as L4AnalyseArgs, ctx.signal)
       case 'meta__ask_user':
         return metaAskUser(
           callId,

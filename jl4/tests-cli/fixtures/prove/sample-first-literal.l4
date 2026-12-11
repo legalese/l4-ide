@@ -1,0 +1,9 @@
+-- Two inputs; false only where y is 1001, the smallest number the rule writes.
+-- x is written first, so it is the first input; the other nine numbers are
+-- padding that never changes the truth. Ten numbers make each input's list
+-- longer than 64 values, so what the points give the second input matters: it
+-- must take the smallest number the rule writes, as the first input does.
+ASSUME x IS A NUMBER
+ASSUME y IS A NUMBER
+
+#ASSERT (x EQUALS 2001 AND FALSE) OR (NOT y EQUALS 1001) OR (x EQUALS 3001 AND FALSE) OR (x EQUALS 4001 AND FALSE) OR (x EQUALS 5001 AND FALSE) OR (x EQUALS 6001 AND FALSE) OR (x EQUALS 7001 AND FALSE) OR (x EQUALS 8001 AND FALSE) OR (x EQUALS 9001 AND FALSE) OR (x EQUALS 10001 AND FALSE)

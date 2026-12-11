@@ -6,6 +6,8 @@
 module LSP.L4.Handlers where
 
 import Control.Concurrent (forkIO)
+import Control.Concurrent.QSem (QSem, newQSem, signalQSem, waitQSem)
+import Control.Exception (bracket_)
 import Control.Concurrent.Strict (Chan, writeChan)
 import Control.Exception.Safe (MonadCatch, MonadMask, MonadThrow, SomeException, displayException, handleAny)
 import Control.Lens ((^.))
@@ -68,6 +70,12 @@ import LSP.L4.Actions
 import LSP.L4.EmbeddedLibrary
 import qualified LSP.L4.BlockingErrors as BlockingErrors
 import qualified LSP.L4.Inspector as Inspector
+import qualified LSP.L4.Analysis.Coverage as Coverage
+import qualified LSP.L4.Analysis.Protocol as Analysis
+import qualified LSP.L4.Analysis.Prove as Prove
+import LSP.L4.Analysis.Report (plainStyle)
+import qualified LSP.L4.Analysis.Solver as Solver
+import qualified LSP.L4.Analysis.Verify as Verify
 import L4.EvaluateLazy (EvalConfig)
 import qualified L4.EvaluateLazy as EL
 import qualified L4.Export as Export
@@ -85,6 +93,10 @@ type ReactorChan = Chan ReactorMessage
 data ServerState =
   ServerState
     { reactor :: ReactorChan
+    , requestReceived :: SomeLspId -> IO ()
+      -- ^ note a request as received, before the reactor has it, so that a
+      -- @$/cancelRequest@ for it, which can come before the reactor starts it,
+      -- is not lost
     , ideState :: IdeState
     }
 
@@ -151,6 +163,7 @@ requestHandler m k = LSP.requestHandler m $ \TRequestMessage{_method,_id,_params
   let resp' :: Either (TResponseError m) (MessageResult m) -> LspM c ()
       resp' = flip (\s -> ReaderT.runReaderT s.runServerT) st . resp
 
+  liftIO $ st.requestReceived (SomeLspId _id)
   liftIO $ writeChan st.reactor $ ReactorRequest _id (LSP.runLspT env $ resp' =<< runServerM st (k st.ideState _params)) (LSP.runLspT env . resp' . Left)
 
 notificationHandler
@@ -289,8 +302,8 @@ pushDirectiveResults env doc = do
 -- Handlers
 -- ----------------------------------------------------------------------------
 
-handlers :: EvalConfig -> Recorder (WithPriority Log) -> Handlers (ServerM Config)
-handlers evalConfig recorder =
+handlers :: EvalConfig -> AnalysisSlots -> Prove.ProofCache -> Recorder (WithPriority Log) -> Handlers (ServerM Config)
+handlers evalConfig slots proofs recorder =
   mconcat
     [ -- We need these notifications handlers to declare that we handle these requests
       notificationHandler SMethod_Initialized $ \ide _ _ -> do
@@ -368,8 +381,10 @@ handlers evalConfig recorder =
           doc = params ^. J.textDocument . J.uri
           pos :: Position
           pos = params ^. J.position
-        mh <- findHover ide (LSP.toNormalizedUri doc) pos
-        pure $ Right $ case mh of
+          nuri = LSP.toNormalizedUri doc
+        mh <- findHover ide nuri pos
+        proof <- liftIO $ proveHover slots proofs evalConfig ide nuri pos
+        pure $ Right $ case withProof proof mh of
           Nothing  -> InR Null
           Just h ->   InL h
     , requestHandler SMethod_WorkspaceExecuteCommand $ \ide params -> do
@@ -1064,7 +1079,145 @@ handlers evalConfig recorder =
                     (planModule, planDeps) = Nlg.prepareModules Nothing tcResult.module' deps
                     plan = ExportDoc.buildPlan ExportDoc.defaultExportConfig planModule planDeps
                 pure $ Right $ Aeson.toJSON plan
+      -- The analyses of `l4 verify`, `l4 coverage` and `l4 prove`, on the file
+      -- as this server has it. Each is called on purpose, never on an edit:
+      -- what it finds is a question about the rules, often about the text they
+      -- formalize, for the reader to weigh (see "LSP.L4.Analysis.Protocol").
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.VerifyMethodName)) $ \ide params ->
+        analysisRequest slots Analysis.verifyConfigFrom params \(p :: Analysis.VerifyParams) cfg -> do
+          let nuri = toNormalizedUri p.textDocument._uri
+          (mTc, mToks) <- runAction "l4/verify" ide $
+            (,) <$> use SuccessfulTypeCheck nuri <*> use GetLexTokens nuri
+          pure case mTc of
+            Just tc | tc.success && tc.importsOk -> case Verify.unknownDecisions cfg tc of
+              [] ->
+                let r = Verify.verifyModule cfg (snd <$> mToks) tc
+                    file = uriLabel nuri
+                 in Right (Analysis.AnalysisResult (Verify.verifyJson file r) (Verify.verifyText plainStyle file r))
+              unknown -> Left (BadParams (noDecisionNamed unknown))
+            _ -> Left (NotChecked "verified")
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.CoverageMethodName)) $ \ide params ->
+        analysisRequest slots Analysis.coverageConfigFrom params \(p :: Analysis.CoverageParams) cfg -> do
+          let nuri = toNormalizedUri p.textDocument._uri
+          ((mTc, importEnv), mToks) <- runAction "l4/coverage" ide $
+            (,) <$> Coverage.loadCoverageInputs nuri <*> use GetLexTokens nuri
+          case mTc of
+            Just tc | tc.success && tc.importsOk -> case Coverage.unknownCoverDecisions cfg tc of
+              [] -> Solver.lookForZ3 >>= \case
+                Left why -> pure (Left (Failed why))
+                Right msolver -> do
+                  r <- Coverage.coverModule cfg Coverage.CoverageInputs
+                    { evalConfig = evalConfig { EL.safeMode = True }
+                    , checked = tc
+                    , importEnv = importEnv
+                    , solver = msolver
+                    , source = snd <$> mToks
+                    }
+                  let file = uriLabel nuri
+                  pure (Right (Analysis.AnalysisResult (Coverage.coverageJson file r) (Coverage.coverageText plainStyle file r)))
+              unknown -> pure (Left (BadParams (noDecisionNamed unknown)))
+            _ -> pure (Left (NotChecked "covered"))
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ProveMethodName)) $ \ide params ->
+        analysisRequest slots Analysis.proveConfigFrom params \(p :: Analysis.ProveParams) cfg -> do
+          let nuri = toNormalizedUri p.textDocument._uri
+          ((mTc, mEvals, importEnv), mToks) <- runAction "l4/prove" ide $
+            (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
+          case (mTc, mEvals) of
+            (Just tc, Just evals) | tc.success && tc.importsOk -> do
+              r <- Prove.proveModule cfg Prove.ProveInputs
+                { evalConfig = evalConfig { EL.safeMode = True }
+                , checked = tc
+                , evaluations = evals
+                , importEnv = importEnv
+                , source = snd <$> mToks
+                }
+              let file = uriLabel nuri
+              pure case r of
+                Left why -> Left (Failed why)
+                Right rep -> Right (Analysis.AnalysisResult (Prove.proveJson file rep) (Prove.proveText plainStyle file rep))
+            _ -> pure (Left (NotChecked "proved"))
+      -- The editor's: the Inspector re-proves an #ASSERT it tracks after an
+      -- edit, while it is on screen, and cancels a proof an edit has made
+      -- out of date.
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ProveAssertionMethodName)) $ \ide params ->
+        case Aeson.fromJSON params of
+          Aeson.Error why -> pure (Left (TResponseError (InR ErrorCodes_InvalidParams) (Text.pack why) Nothing))
+          Aeson.Success (p :: Analysis.ProveAssertionParams) -> do
+            let nuri = toNormalizedUri p.textDocument._uri
+                cfg = Prove.trackedProveConfig
+            found <- liftIO $ proveAssertionWith slots proofs evalConfig ide nuri cfg (\r -> r.start == p.srcPos)
+            pure $ Right case found of
+              Nothing -> Aeson.Null
+              Just (r, v, asked) -> Aeson.toJSON Analysis.ProveAssertionResult
+                { verdict = Prove.verdictWord v
+                , text = Prove.proofNote "The Inspector" cfg v asked
+                , range = r
+                }
     ]
+
+-- | Why an analysis request has no report.
+data AnalysisFailure
+  = BadParams Text
+    -- ^ a parameter the command would refuse as an option, or a decision the
+    -- file does not have
+  | NotChecked Text
+    -- ^ the file, or a file it imports, does not check; what was not done
+  | Failed Text
+    -- ^ the analysis could not run, such as a solver that cannot be used
+
+-- | How many analyses may run at once (@jl4-lsp --max-analyses@). Each holds
+-- a slot from loading its file to its report; a request that finds none free
+-- waits for one, in the order the requests came, and can be cancelled while it
+-- waits. A slot is given back however its analysis ends, cancelled included.
+newtype AnalysisSlots = AnalysisSlots QSem
+
+newAnalysisSlots :: Int -> IO AnalysisSlots
+newAnalysisSlots n = AnalysisSlots <$> newQSem (max 1 n)
+
+withAnalysisSlot :: AnalysisSlots -> IO a -> IO a
+withAnalysisSlot (AnalysisSlots q) = bracket_ (waitQSem q) (signalQSem q)
+
+-- | One analysis request: its parameters read and held to the command's
+-- bounds, then, in one of the 'AnalysisSlots', the analysis. Parameters it
+-- cannot use are refused at once, without waiting for a slot. The analysis
+-- loads what it reads in the build graph only once it has its slot, so that it
+-- reads the file as it is then, and runs on this request's own thread (each
+-- request has one): a long run holds up no other request, and cancelling the
+-- request stops it, solver and all.
+--
+-- The result is computed in full before the slot is given back. An analysis
+-- that hands back a report still to be worked out (@l4/verify@'s is pure) would
+-- otherwise do its work after the request had returned: while the answer is
+-- encoded, on the thread that sends every message to the client, holding up
+-- all of them, out of reach of a cancel, and holding no slot.
+analysisRequest
+  :: forall p cfg (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, MessageResult m ~ Aeson.Value)
+  => AnalysisSlots
+  -> (p -> Either Text cfg)
+  -> Aeson.Value
+  -> (p -> cfg -> IO (Either AnalysisFailure Analysis.AnalysisResult))
+  -> ServerM c (Either (TResponseError m) Aeson.Value)
+analysisRequest slots toConfig params run = case Aeson.fromJSON params of
+  Aeson.Error why -> pure (Left (failure (BadParams (Text.pack why))))
+  Aeson.Success p -> case toConfig p of
+    Left why -> pure (Left (failure (BadParams why)))
+    Right cfg -> liftIO (withAnalysisSlot slots (run p cfg >>= traverse evaluateDeep)) >>= \case
+      Left why -> pure (Left (failure why))
+      Right result -> pure (Right (Aeson.toJSON result))
+ where
+  failure = \case
+    BadParams why -> TResponseError (InR ErrorCodes_InvalidParams) why Nothing
+    NotChecked what ->
+      TResponseError (InL LSPErrorCodes_RequestFailed)
+        ("the file, or a file it imports, has errors, so nothing was " <> what <> ": fix them first") Nothing
+    Failed why -> TResponseError (InL LSPErrorCodes_RequestFailed) why Nothing
+
+noDecisionNamed :: [Text] -> Text
+noDecisionNamed names = "no decision named " <> Text.intercalate ", " names
+
+-- | A file as an analysis report names it.
+uriLabel :: NormalizedUri -> Text
+uriLabel = getUri . fromNormalizedUri
 
 -- | Flatten the transitive-import tree to each module exactly once (root
 -- first), deduping by module URI — the shape 'L4.Export.Document.buildDocument'
@@ -1108,6 +1261,58 @@ findHover ide fileUri pos = runMaybeT $ refHover <|> tyHover
       useWithStale TypeCheck fileUri
 
     hoistMaybe $ typeHover pos fileUri m positionMapping
+
+-- | On an @#ASSERT@ that reads an ASSUME, the verdict of @l4 prove@ on it,
+-- asked with 'Prove.hoverProveConfig' (two seconds a solver) in an analysis
+-- slot, so that hovers start no more solvers at once than the analyses may.
+-- Only a hover asks; nothing is proved on an edit. Moving the pointer away
+-- cancels the hover, and with it the solver. 'Nothing' anywhere else, and
+-- for a file that does not check, whose errors are what it shows.
+proveHover :: AnalysisSlots -> Prove.ProofCache -> EvalConfig -> IdeState -> NormalizedUri -> Position -> IO (Maybe (Text, Range))
+proveHover slots proofs evalConfig ide nuri pos = do
+  let at = lspPositionToSrcPos pos
+      cfg = Prove.hoverProveConfig
+  found <- proveAssertionWith slots proofs evalConfig ide nuri cfg (inRange at)
+  pure $ flip fmap found \(r, v, asked) ->
+    (Prove.hoverText cfg v asked, srcRangeToLspRange (Just r))
+
+-- | The verdict on the first @#ASSERT@ in the file whose range passes the
+-- test, as 'Prove.proveOne' gives it, proved in an analysis slot. 'Nothing'
+-- when there is none, when the evaluator decides it, or when the file, or a
+-- file it imports, does not check. It looks for the @#ASSERT@ in the checked
+-- module before loading anything more.
+proveAssertionWith
+  :: AnalysisSlots -> Prove.ProofCache -> EvalConfig -> IdeState -> NormalizedUri
+  -> Prove.ProveConfig -> (SrcRange -> Bool)
+  -> IO (Maybe (SrcRange, Prove.Verdict, Maybe Prove.Asked))
+proveAssertionWith slots proofs evalConfig ide nuri cfg at = do
+  mtc <- runAction "prove.assert" ide $ use SuccessfulTypeCheck nuri
+  case mtc of
+    Just tc | tc.success, Prove.hasAssertion tc at -> do
+      ((mTc, mEvals, importEnv), mToks) <- runAction "prove.one" ide $
+        (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
+      case (mTc, mEvals) of
+        (Just checked, Just evals) | checked.success && checked.importsOk ->
+          -- what the verdict says is worked out here, in the slot, not while
+          -- the answer is sent (see 'analysisRequest')
+          withAnalysisSlot slots $ traverse settled =<< Prove.proveOne proofs cfg Prove.ProveInputs
+            { evalConfig = evalConfig { EL.safeMode = True }
+            , checked = checked
+            , evaluations = evals
+            , importEnv = importEnv
+            , source = snd <$> mToks
+            } at
+        _ -> pure Nothing
+    _ -> pure Nothing
+ where
+  settled found@(_, v, asked) = found <$ evaluateDeep (Prove.proofNote "" cfg v asked)
+
+-- | A hover with the proof's verdict on top, over what the hover said already.
+withProof :: Maybe (Text, Range) -> Maybe Hover -> Maybe Hover
+withProof Nothing mh = mh
+withProof (Just (t, r)) mh = Just case mh of
+  Just (Hover (InL (MarkupContent kind said)) hr) -> Hover (InL (MarkupContent kind (t <> "\n\n---\n\n" <> said))) hr
+  _ -> Hover (InL (MarkupContent MarkupKind_Markdown t)) (Just r)
 
 -- ----------------------------------------------------------------------------
 -- LSP Code Actions

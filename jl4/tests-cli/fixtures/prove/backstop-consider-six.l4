@@ -1,0 +1,9 @@
+-- Six CONSIDERs, each the subject of the next, written inline over a choice of two
+-- options: small enough to be sent to a solver, unlike eight (backstop-consider.l4).
+DECLARE Pick IS ONE OF
+    Aa HAS n IS A NUMBER
+    Bb HAS m IS A NUMBER
+
+ASSUME p IS A Pick
+
+#ASSERT CONSIDER (CONSIDER (CONSIDER (CONSIDER (CONSIDER (CONSIDER (CONSIDER p WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN (Bb OF n), WHEN Bb m THEN (Aa OF m)) WHEN Aa n THEN TRUE, WHEN Bb m THEN TRUE

@@ -20,6 +20,7 @@ import LSP.L4.BuildInfo (buildInfoLine)
 import LSP.L4.Config
 import LSP.L4.Handlers hiding (Log (..))
 import qualified LSP.L4.Handlers as Handlers
+import qualified LSP.L4.Analysis.Prove as Prove
 import qualified L4.Lexer as Lexer
 import LSP.L4.LanguageServer (runLanguageServer, Communication (..))
 import qualified LSP.L4.LanguageServer as LanguageServer
@@ -110,6 +111,7 @@ data Log
   | LogRules Rules.Log
   | LogWebsocket WebsocketLog
   | LogWorkingDirectory FilePath
+  | LogAnalysisSlots Int
 
 data WebsocketLog
   = WebsocketShutDown
@@ -136,6 +138,7 @@ instance Pretty Log where
     LogRules msg -> pretty msg
     LogWebsocket wmsg -> "Websocket:" <+> pretty wmsg
     LogWorkingDirectory wd -> "Starting with working directory:" <+> pretty wd
+    LogAnalysisSlots n -> "Analyses (l4/verify, l4/coverage, l4/prove) run at most" <+> pretty n <+> "at once"
 
 instance Pretty WebsocketLog where
   pretty = \ case
@@ -153,6 +156,8 @@ data Arguments = Arguments
   -- ^ Debouncer used for diagnostics
   , communication :: CommunicationKind
   , threads :: Maybe Natural
+  , maxAnalyses :: Maybe Natural
+  -- ^ how many analyses may run at once; by default half the threads
   , monitoring :: IO Monitoring
   , disableKick :: Bool
   -- ^ flag to disable kick used for testing
@@ -161,6 +166,7 @@ data Arguments = Arguments
 data CliOptions
   = MkCliOptions
   { cwd :: Maybe FilePath
+  , maxAnalyses :: Maybe Natural
   , communication :: CommunicationKind
   }
   deriving (Eq, Show)
@@ -175,6 +181,9 @@ parseComm =
   Opa.info
     (versionOption <*> (MkCliOptions
       <$> Opa.optional (Opa.strOption (Opa.long "cwd"))
+      <*> Opa.optional (Opa.option positive
+            (Opa.long "max-analyses" <> Opa.metavar "N"
+              <> Opa.help "Run at most N analyses (l4/verify, l4/coverage, l4/prove) at once; more wait their turn. Default: half the server's threads, at least 1"))
       <*>
       (Opa.helper <*> Opa.hsubparser
         (Opa.command "ws"
@@ -191,6 +200,12 @@ parseComm =
     )
     (Opa.briefDesc <> Opa.progDesc "The L4 language server. Invoke to run using StdIO")
 
+-- | A whole number above 0.
+positive :: Opa.ReadM Natural
+positive = Opa.eitherReader \s -> case reads s of
+  [(n, "")] | n > 0 -> Right (fromInteger n)
+  _ -> Left ("expected a whole number above 0, not " <> s)
+
 -- | @jl4-lsp --version@: one line naming the build, @dev@ for a local build
 -- ("LSP.L4.BuildInfo"). The server reports the same line as its @serverInfo@.
 versionOption :: Opa.Parser (a -> a)
@@ -201,7 +216,7 @@ versionOption =
 getDefaultArguments :: Recorder (WithPriority Log) -> IO Arguments
 getDefaultArguments recorder = do
   MkCliOptions
-    { communication, cwd } <- Opa.execParser parseComm
+    { communication, cwd, maxAnalyses } <- Opa.execParser parseComm
   projectRoot <- maybe getCurrentDirectory pure cwd
   fixedNow <- EvaluateLazy.readFixedNowEnv
   -- LSP default: avoid editor noise (TRACE-GRAPHVIZ-ARCHITECTURE.md)
@@ -216,6 +231,7 @@ getDefaultArguments recorder = do
     , defaultConfig = defConfig
     , debouncer = newAsyncDebouncer
     , threads = Nothing
+    , maxAnalyses
     , monitoring = mempty
     , disableKick = False
     , communication
@@ -238,9 +254,17 @@ defaultMain recorder args = do
   let
     numCapabilities = max 1 $ maybe (numProcessors `div` 2) fromIntegral args.threads
 
+  -- An analysis holds one thread while it evaluates, and may run a solver
+  -- process beside it: by default analyses may take half the threads, leaving
+  -- the rest to checking the files being edited.
+  let analyses = maybe (max 1 (numCapabilities `div` 2)) fromIntegral args.maxAnalyses
+  slots <- newAnalysisSlots analyses
+  proofs <- Prove.newProofCache
+
   withNumCapabilities numCapabilities $ do
     ioT <- offsetTime
     logWith recorder Info $ LogBuildInfo buildInfoLine
+    logWith recorder Info $ LogAnalysisSlots analyses
     logWith recorder Info LogLspStart
 
     let
@@ -284,7 +308,7 @@ defaultMain recorder args = do
       setup = LanguageServer.setupLSP
           (cmapWithPrio LogLanguageServer recorder)
           args.projectRoot
-          (handlers args.evalConfig (cmapWithPrio LogHandlers recorder))
+          (handlers args.evalConfig slots proofs (cmapWithPrio LogHandlers recorder))
 
       -- See Note [Client configuration in Rules]
       -- Only restart build session if the config actually changed

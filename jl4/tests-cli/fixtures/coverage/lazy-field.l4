@@ -1,0 +1,17 @@
+-- At x = 7/3 the record's second field raises, but nothing reads it, so L4
+-- gives TRUE. The solver reads a record built with a field that may raise as
+-- raising whole, so coverage asks it again without that before it calls a
+-- combination impossible: here it finds x = 7/3.
+DECLARE Pair HAS
+  first  IS A NUMBER
+  second IS A NUMBER
+
+GIVEN p IS A Pair
+GIVETH A BOOLEAN
+DECIDE `first is positive` p IF p's first > 0
+
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `rule` x IF
+      x EQUALS 7 / 3
+  AND `first is positive` (Pair 1 (1 / (x - 7 / 3)))

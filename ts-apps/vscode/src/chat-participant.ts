@@ -316,7 +316,7 @@ async function dispatchToolCall(
   const args = parseArgs(call.argsJson)
 
   if (BUILTIN_TOOL_NAMES.has(call.name)) {
-    return runBuiltin(builtins, call.name, args, stream)
+    return runBuiltin(builtins, call.name, args, stream, token)
   }
 
   const lmTool = lmByWireName.get(call.name)
@@ -343,7 +343,8 @@ async function runBuiltin(
   }: { tools: BuiltinTools; permissions: PermissionPolicy },
   name: string,
   args: unknown,
-  stream: vscode.ChatResponseStream
+  stream: vscode.ChatResponseStream,
+  token: vscode.CancellationToken
 ): Promise<string> {
   // `meta__post_status_update` is a UI-only tool — the existing
   // sidebar dispatcher short-circuits it because the text streams
@@ -386,6 +387,22 @@ async function runBuiltin(
       return tools.copyFile(args as Parameters<BuiltinTools['copyFile']>[0])
     case 'l4__evaluate':
       return tools.evaluate(args as Parameters<BuiltinTools['evaluate']>[0])
+    case 'l4__refactor':
+      return tools.refactor(args as Parameters<BuiltinTools['refactor']>[0])
+    case 'l4__analyse': {
+      // Cancelling the chat request stops the analysis on the server.
+      const stop = new AbortController()
+      if (token.isCancellationRequested) stop.abort()
+      const sub = token.onCancellationRequested(() => stop.abort())
+      try {
+        return await tools.analyse(
+          args as Parameters<BuiltinTools['analyse']>[0],
+          stop.signal
+        )
+      } finally {
+        sub.dispose()
+      }
+    }
     default:
       return `No executor wired for built-in: ${name}`
   }

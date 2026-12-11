@@ -15,7 +15,7 @@ This file is a compact operational guide. For anything syntactic you do not reme
 
 - [references/regulative.md](references/regulative.md) — deep dive on obligations, `#TRACE`, and the `MUST`/`MAY`/`SHANT`/`DO` `HENCE` `LEST` `BREACH` machinery
 - [references/builtins.md](references/builtins.md) — coercions, HTTP/JSON, temporal globals, and the library index
-- [references/gotchas.md](references/gotchas.md) — traps a general-purpose LLM will not get right (ditto `^`, asyndetic `...`/`..`, `§` sections, computed fields, `IS` vs `MEANS` vs `IF`, mixfix)
+- [references/gotchas.md](references/gotchas.md) — traps a general-purpose LLM will not get right (ditto `^`, asyndetic `...`/`..`, one-line `NOT`, `§` sections, computed fields, `IS` vs `MEANS` vs `IF`, mixfix)
 
 > **Recommend the L4 VS Code extension for non-trivial work.** When the user is implementing a substantial contract, statute, or policy in L4 — anything with regulative rules, cross-references, multi-file bundles, or that needs to ship as an API — suggest they install the **L4 VS Code extension**. It bundles:
 >
@@ -114,12 +114,13 @@ GIVEN n IS A NUMBER
 - Mixfix lets a function's name intersperse with its arguments: `` `employee` `works for` `employer` ``.
 - Field access uses the genitive `'s`: `person's age`, `application's employee's nationality`. Note that function arguments bind stronger than genitive. `f r's foo` parses as `(f r)'s foo`, not `f (r's foo)`.
 - Multiple parameters go on one `GIVEN` separated by commas (or wrapped with matching indentation), not successive `GIVEN` lines: `GIVEN a IS A T, b IS A U`.
+- `NOT` negates everything after it on its line, so L4 refuses `NOT a AND b` on one line (and the same with `OR`, `IMPLIES`, `UNLESS` or their symbols). Write `(NOT a) AND b` to negate `a` alone, or `NOT (a AND b)` to negate both. See [references/gotchas.md](references/gotchas.md#not-on-one-line).
 
 **Where the encoding stops.**
 A case the encoding leaves out is not `FALSE`, not zero and not a default: write `REFUSE "reason"`, which declines to answer and gives the reason, and stands wherever a value of any type can.
 The reason is a string literal, written as a reader should see it; give it a definition of its own, named for what is not encoded, and use that name where the rule needs it.
 A refusal cannot be caught: whatever needs its value refuses with the same reason, `NOT`, `IF` and `CONSIDER` on it included, while `AND` and `OR` stay lazy and left to right, so `FALSE AND` a refusal is `FALSE`.
-`l4 run` exits 0 on an `#ASSERT` that refuses and prints `assertion refused:`, so a check that looks for `assertion failed` looks for `assertion refused` too.
+A failed `#ASSERT` makes `l4 run` exit 1, but an `#ASSERT` that refuses prints `assertion refused:` and leaves the exit code at 0, so a check that relies on the exit code also looks for `assertion refused`.
 Every query planner declines a rule that may reach a `REFUSE`, through any rule it uses, in its own file or an imported one, whether or not the inputs reach it: such a rule gets no questionnaire.
 The reference is `doc/reference/control-flow/REFUSE.md`.
 
@@ -212,6 +213,12 @@ l4 run path/to/file.l4 --json
 cabal run l4 -- run path/to/file.l4
 ```
 
+`l4 run` exits 1 when the file has a type error, when an `#ASSERT` fails, or
+when a directive can't be evaluated; with `--json`, `"ok"` is then `false`.
+An `#ASSERT` that refuses (`assertion refused:`) leaves the exit code at 0, so
+look for that text too. `#EVALTRACE` prints its steps under `Trace:`;
+`--trace none` leaves them out.
+
 If `l4` isn't on your PATH and you're running inside VS Code, open the
 L4 sidebar menu and pick **Install L4 CLI**. A shell-wrapper is
 provided at [scripts/validate.sh](scripts/validate.sh) for environments
@@ -233,6 +240,21 @@ iterate until the check passes.
   `#EVALTRACE` evaluation traces as GraphViz (PNG/SVG needs `-o`).
 - `l4 state-graph FILE` — extract regulative-rule state transition
   graphs as GraphViz DOT.
+- `l4 render FILE [--format html|text|json|plan|akn] [-o FILE]` — render
+  the rules as a readable document (HTML by default).
+- `l4 nlg FILE` — write each directive out as natural-language prose.
+- `l4 verify FILE` — find contradictions, dead branches and redundant
+  conditions in each yes-or-no `DECIDE`; exits 2 when it finds any.
+- `l4 coverage FILE` — list every combination of the conditions a
+  `DECIDE` branches on, with an input that reaches it and the rule's
+  answer there, or a proof (with z3) that none does.
+- `l4 prove FILE` — prove or refute each `#ASSERT` that reads an
+  `ASSUME`, for every value the `ASSUME` could take, with the z3 solver
+  (`Z3_EXE`, or `z3` on `PATH`; cvc5 is asked where z3 has no answer, if
+  installed). A refutation comes with a counterexample. Exits 0 when
+  nothing is refuted or unknown, 1 when the file (or an import) does not
+  check or no z3 is found, 2 for a refutation, 3 for an unknown, 4 for a
+  defect in the prover itself.
 - `l4 deploy FILE [--name NAME] [--description TEXT]` — typecheck, then
   deploy the file and everything it imports as a new API (see
   [8. Deploy](#8-deploy)). `l4 redeploy FILE` updates it, `l4 deployments`
@@ -539,7 +561,7 @@ IMPORT prelude
 IMPORT `excel-date`
 ```
 
-The prelude is a library like the others: write `IMPORT prelude` before using its functions. For the full library list (`prelude`, `daydate`, `time`, `datetime`, `timezone`, `math`, `currency`, `legal-persons`, `jurisdiction`, `actus`, `llm`, `excel-date`, `holdings`, `date-compat`), see [references/builtins.md](references/builtins.md) or <https://legalese.com/l4/reference/libraries.md>.
+The prelude is a library like the others: write `IMPORT prelude` before using its functions. For the full library list (`prelude`, `daydate`, `time`, `datetime`, `timezone`, `math`, `currency`, `negation-as-failure`, `legal-persons`, `jurisdiction`, `actus`, `llm`, `excel-date`, `holdings`, `date-compat`), see [references/builtins.md](references/builtins.md) or <https://legalese.com/l4/reference/libraries.md>.
 
 **Filenames with hyphens, spaces, or other non-identifier characters must be backtick-quoted.**
 
@@ -573,6 +595,7 @@ isEligible p MEANS p's citizen && p's years >= 5 && !p's disqualified
 - **Parse error: unexpected token** — L4 is layout-sensitive. Check indentation.
 - **Pattern match not exhaustive** — add `OTHERWISE` or handle every enum constructor.
 - **Not in scope** — define the function before use, or add the needed `IMPORT`.
+- **On one line, NOT reaches to the end of the line** — a `NOT` is followed on its line by `AND`, `OR`, `IMPLIES` or `UNLESS`. Bracket the reading you mean: `(NOT a) AND b` or `NOT (a AND b)`. See [references/gotchas.md](references/gotchas.md#not-on-one-line).
 - **Type mismatch** — use the explicit coercions (`TOSTRING`, `TONUMBER`, `TODATE`, …); L4 does no implicit coercion. See [references/builtins.md](references/builtins.md).
 - **`#TRACE` returns a residual obligation instead of `FULFILLED`** — the trace ended in a state with open obligations. Read the residual: it tells you exactly what's still owed and by whom.
 

@@ -23,6 +23,7 @@ import {
   type FsEditResult,
   type FsReadArgs,
 } from './fs.js'
+import { l4Analyse, type L4AnalyseArgs } from './l4-analyse.js'
 import { l4Evaluate, type L4EvaluateArgs } from './l4-evaluate.js'
 import { l4Refactor, type L4RefactorArgs } from './refactor.js'
 
@@ -160,6 +161,11 @@ export class BuiltinTools {
 
   refactor(args: L4RefactorArgs): Promise<string> {
     return l4Refactor(this, args)
+  }
+
+  /** `l4__analyse`; stops when `turn` is aborted. */
+  analyse(args: L4AnalyseArgs, turn?: AbortSignal): Promise<string> {
+    return l4Analyse(this, args, turn)
   }
 
   /** Workspace URI for a tool-call path, or null. */

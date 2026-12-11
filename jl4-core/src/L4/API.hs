@@ -60,6 +60,8 @@ import L4.FindReferences (findReferences)
 
 -- Import resolution (VFS + embedded libs)
 import L4.API.VirtualFS (checkWithImports, checkWithImportsLocated, emptyVFS, TypeCheckWithDepsResult(..), ResolvedImport(..))
+import L4.Import.Resolution (extractImportNames)
+import qualified Data.Map.Strict as Map
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
 import qualified L4.Evaluate.ValueLazy as ValLazy
@@ -342,19 +344,27 @@ l4EvalDirective source line col directiveType =
             , "range" .= rangeJson
             ]
 
--- | Evaluate a list of resolved imports and combine their environments.
--- Returns the combined evaluation environment.
+-- | Evaluate each module the source imports, directly or through another, on
+-- top of the modules it imports in turn, as the language server does
+-- (@GetLazyEvaluationDependenciesFile@ in "LSP.L4.Rules"), each once; and give
+-- the environment of them all. A module evaluated on an empty environment
+-- cannot call into its own imports: a library that imports the prelude would
+-- then fail at run time with "fromMaybe is not in scope".
 evaluateImports :: EL.EvalConfig -> [ResolvedImport] -> IO ValLazy.Environment
-evaluateImports _evalConfig [] = pure mempty
-evaluateImports evalConfig imports = do
-  -- Evaluate each import and collect environments
-  envs <- forM imports $ \ri -> do
-    let tcResult = ri.riTypeChecked
-    -- Evaluate this imported module (without any #EVAL directives of its own)
-    (env, _) <- EL.execEvalModuleWithEnv evalConfig tcResult.entityInfo mempty tcResult.program
-    pure env
-  -- Combine all environments (left-biased - later imports override earlier)
-  pure $ mconcat envs
+evaluateImports evalConfig imports =
+  mconcat . Map.elems <$> foldM visit Map.empty (map (.riModuleName) imports)
+ where
+  byName = Map.fromList [(ri.riModuleName, ri) | ri <- imports]
+  -- the environment of a module and of every module beneath it
+  visit done n
+    | Map.member n done = pure done
+    | Just ri <- Map.lookup n byName = do
+        let deps = extractImportNames ri.riParsed
+        done' <- foldM visit done deps
+        let depEnv = mconcat [e | d <- deps, Just e <- [Map.lookup d done']]
+        (own, _) <- EL.execEvalModuleWithEnv evalConfig ri.riTypeChecked.entityInfo depEnv ri.riTypeChecked.program
+        pure (Map.insert n (own <> depEnv) done')
+    | otherwise = pure done
 
 -- ----------------------------------------------------------------------------
 -- JavaScript FFI Exports (WASM backend only)

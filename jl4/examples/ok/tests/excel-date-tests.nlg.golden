@@ -26,7 +26,7 @@ the last day of the month 0 months after the month of `Jan 2024`
 the last day of the month 1 month after the month of `Jan 2024`
 the date 10 working days after `Jan 2024` (skipping weekends)
 the date -5 working days after `Late Jan 24` (skipping weekends)
-the date 10 working days after `Jan 2024` (counting weekdays, and weekend days listed in `Holidays 24`)
+the date 10 working days after `Jan 2024` (skipping weekends and the days listed in `Holidays 24`)
 the number of working days from `Jan 2024` to `Late Jan 24` inclusive (skipping weekends, and negative if reversed)
 the number of working days from `Late Jan 24` to `Jan 2024` inclusive (skipping weekends, and negative if reversed)
-the number of weekdays, and weekend days listed in `Holidays 24`, from `Jan 2024` to `Late Jan 24` inclusive (negative if reversed)
+the number of working days from `Jan 2024` to `Late Jan 24` inclusive (skipping weekends and the days listed in `Holidays 24`, and negative if reversed)

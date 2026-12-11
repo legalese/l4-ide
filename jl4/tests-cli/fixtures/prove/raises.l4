@@ -1,0 +1,6 @@
+-- For the stub-solver tests of what the solver's own model says about the
+-- assertion: the evaluator raises at every x (the solver, were it asked, would
+-- say the assertion is not defined there).
+ASSUME x IS A NUMBER
+
+#ASSERT x DIVIDED BY 0 EQUALS x

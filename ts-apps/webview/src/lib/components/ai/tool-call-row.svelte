@@ -157,6 +157,15 @@
         target: path,
         click: 'open',
       }
+    if (name === 'l4__analyse') {
+      const analysis = typeof a.analysis === 'string' ? a.analysis : null
+      return {
+        running: 'Analysing…',
+        settled: 'Analysed',
+        target: path && analysis ? `${path} · ${analysis}` : path,
+        click: 'open',
+      }
+    }
     if (name === 'l4__refactor') {
       // `action` is the discriminator on the refactor tool's args.
       // Today we ship `rename`; new actions plug in here without

@@ -166,9 +166,9 @@ deontic-breach-semantics.l4:149:1-150:16:
     BREACH
     BY Alice
     BECAUSE "missed payment" OR PARTY Bob
-  MUST deliver
-  WITHIN 3
-  HENCE FULFILLED
+                                MUST deliver
+                                WITHIN 3
+                                HENCE FULFILLED
 deontic-breach-semantics.l4:164:1-165:30:
   FULFILLED
 deontic-breach-semantics.l4:175:1-176:30:

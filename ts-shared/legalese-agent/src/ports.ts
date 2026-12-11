@@ -199,6 +199,21 @@ export interface SemanticTokensSnapshot {
   data: ArrayLike<number>
 }
 
+/** The analyses `l4__analyse` runs: the language server's `l4/verify`,
+ *  `l4/coverage` and `l4/prove`. */
+export type L4AnalysisKind = 'verify' | 'coverage' | 'prove'
+
+/** The options of an analysis, named as the server names them. Each reads
+ *  its own: verify `decisions` and `maxNodes`, coverage `decisions`, `all`
+ *  and `timeout`, prove `timeout`. */
+export interface L4AnalysisOptions {
+  decisions?: string[]
+  maxNodes?: number
+  all?: boolean
+  /** Seconds for each solver call and evaluation. */
+  timeout?: number
+}
+
 export interface L4Language {
   /**
    * Make sure the language server has the document open (triggering a
@@ -229,6 +244,19 @@ export interface L4Language {
     uri: string
     version: number
   }): Promise<ExportedFunctionInfo[]>
+  /**
+   * Run one of the server's analyses on a file as the server has it, and
+   * return its plain-text report. Aborting `signal` cancels the request,
+   * which stops the analysis. Rejects with the server's error, whose numeric
+   * `code` says why (see `analysisFailure`). Optional: a host whose server
+   * has no analyses leaves it out.
+   */
+  analyse?(
+    uri: string,
+    kind: L4AnalysisKind,
+    options: L4AnalysisOptions,
+    signal: AbortSignal
+  ): Promise<{ text: string }>
 }
 
 // ── EditorContext ─────────────────────────────────────────────────────
@@ -288,6 +316,9 @@ export interface ToolCallContext {
   /** Server conversation id, or the turn id before one is assigned. */
   conversationId: string
   turnId: string
+  /** Aborted when the turn is stopped. A tool that can take long stops
+   *  with it; the others finish and the turn ends after them. */
+  signal?: AbortSignal
 }
 
 export type ToolCallStatus = 'pending-approval' | 'running' | 'done' | 'error'
