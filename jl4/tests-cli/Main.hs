@@ -85,6 +85,7 @@ import qualified CliTest.Ledger as Ledger
 import qualified CliTest.Lint as Lint
 import qualified CliTest.Explore as Explore
 import qualified CliTest.ManyFiles as ManyFiles
+import qualified CliTest.OutputBytes as OutputBytes
 import qualified CliTest.RunImported as RunImported
 import qualified CliTest.Budgets as Budgets
 import qualified CliTest.Deploy as Deploy
@@ -1860,21 +1861,22 @@ spec bin = do
         Just (Array v) -> length v `shouldBe` 2
         other          -> expectationFailure ("Expected results array, got " ++ show other)
 
-    -- The trace does not only reach stdout. The directive's own diagnostic
-    -- carries it too ("TRUE", then a line of ─────, then the trace), and `l4 run`
-    -- writes diagnostics to stderr and puts them in the JSON "diagnostics". So
-    -- "no trace under --trace none / --json" has to be pinned in those two places
-    -- as well as in the Trace: section, or a trace collected and not shown would
-    -- leak there unseen. The first case is the positive control: it shows the
-    -- marker really does reach stderr when a trace is collected, so the two
-    -- cases after it are not vacuous.
-    it "puts the trace into stderr too, by default (the control for the next two)" $ do
-      Output _ _ serr <- runL4 bin ["run", runEvalTraceFixture]
-      serr `shouldSatisfy` ("─────" `isInfixOf`)
+    -- The trace is printed once, under Trace: on stdout. In the editor a
+    -- directive's diagnostic carries its trace after its result (a line of
+    -- ─────, then the trace), and `l4 run` writes the diagnostics to stderr and
+    -- into the JSON "diagnostics": there they carry the result alone. Printed
+    -- in both places, a trace of 1,000 calls was 10 MB on each stream.
+    it "prints the trace once: on stdout, not again in the diagnostics on stderr" $ do
+      Output code sout serr <- runL4 bin ["run", runEvalTraceFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+      -- the diagnostics are still there, with the result; only the trace is not
+      serr `shouldSatisfy` ("DiagnosticSeverity_Information" `isInfixOf`)
+      serr `shouldNotSatisfy` ("─────" `isInfixOf`)
+      serr `shouldNotSatisfy` ("doubleNot OF" `isInfixOf`)
 
     it "`--trace none` leaves the trace out of stderr as well" $ do
       Output _ _ serr <- runL4 bin ["run", "--trace", "none", runEvalTraceFixture]
-      -- the diagnostics are still there; only the trace is not
       serr `shouldSatisfy` ("DiagnosticSeverity_Information" `isInfixOf`)
       serr `shouldNotSatisfy` ("─────" `isInfixOf`)
 
@@ -9475,6 +9477,7 @@ spec bin = do
   Lint.spec bin
   ManyFiles.spec bin
   AllocationBudget.spec bin
+  OutputBytes.spec
   where
     for_ xs f = mapM_ f xs
 

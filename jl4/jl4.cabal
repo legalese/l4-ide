@@ -211,6 +211,7 @@ test-suite l4-cli-test
     CliTest.WithOverride
     CliTest.Extensions
     CliTest.OpenFisca
+    CliTest.OutputBytes
     CliTest.Prove
     CliTest.RecordUpdate
     CliTest.Yscript

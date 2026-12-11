@@ -55,14 +55,18 @@ module L4.Cli.Common
   , graphVizFormatExt
   , graphVizFormatToTraceFormat
 
-    -- * Diagnostics output
+    -- * Writing text
   , putDiagnostics
+  , hPutLines
+  , encodeLines
   , diagnosticsToJson
   ) where
 
 import Base.Text (Text)
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
+import qualified Data.ByteString as BS
+import qualified Data.Text.Encoding as TextEncoding
 import Data.Maybe (catMaybes, isNothing)
 import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Bifunctor (first)
@@ -74,7 +78,7 @@ import Data.Traversable (for)
 import Options.Applicative (ReadM, eitherReader, long, metavar, help, option, optional)
 import qualified Options.Applicative as Options
 import System.FilePath (takeDirectory)
-import System.IO (BufferMode (..), hPutStrLn, hSetBuffering, stderr, stdout)
+import System.IO (BufferMode (..), Handle, Newline (..), hPutStrLn, hSetBuffering, nativeNewline, stderr, stdout)
 import Control.Exception (IOException, SomeAsyncException, SomeException, displayException, fromException, throwIO, try)
 import System.Exit (ExitCode, exitFailure, exitSuccess)
 import Control.Applicative ((<|>))
@@ -313,10 +317,13 @@ makeEvalConfig (FixedNowOpt mClock) = do
 
 -- | The `EvalConfig` for `l4 run`. Same clock handling as 'makeEvalConfig';
 -- the trace policy follows the @--trace@ mode, see 'makeTracePolicyForRun'.
+-- @l4 run@ prints each trace under @Trace:@, so the directives' diagnostics
+-- leave it out ('traceInDiagnostic'), and it is printed once.
 makeRunEvalConfig :: TraceTextMode -> FixedNowOpt -> IO EvalConfig
 makeRunEvalConfig traceMode (FixedNowOpt mClock) = do
   envFixed <- readFixedNowEnv
-  resolveEvalConfig (mClock <|> envFixed) (makeTracePolicyForRun traceMode)
+  cfg <- resolveEvalConfig (mClock <|> envFixed) (makeTracePolicyForRun traceMode)
+  pure cfg { traceInDiagnostic = False }
 
 -- | No trace for anything: the policy of every verb that prints only results.
 makeTracePolicyForEval :: TracePolicy
@@ -747,9 +754,32 @@ graphVizFormatToTraceFormat = \case
 -- Diagnostic dump helpers
 ----------------------------------------------------------------------------
 
--- | Write collected diagnostic lines to stderr, one per line.
+-- | Write collected diagnostic lines to stderr, one per line ('hPutLines').
 putDiagnostics :: [Text] -> IO ()
-putDiagnostics = mapM_ (hPutStrLn stderr . Text.unpack)
+putDiagnostics = hPutLines stderr
+
+-- | Write lines to a handle, each followed by a newline, as the handle's own
+-- text output would write them (UTF-8, which @Main@ sets on all three standard
+-- handles, and the platform's newline), but as bytes, in one write.
+--
+-- Not through the handle's text output, for two reasons. stderr is unbuffered,
+-- and base writes text to an unbuffered handle one character at a time, a
+-- system call for each: a diagnostic can be long (@l4 trace@ puts a directive's
+-- trace in it). And on Windows, where each newline is written as CR LF, the
+-- block-buffered text output of the text library we build with drops the CR of
+-- a newline that falls on the last free place of its buffer: a long trace lost
+-- it from a few of its lines, on stdout too.
+hPutLines :: Handle -> [Text] -> IO ()
+hPutLines h = BS.hPut h . encodeLines nativeNewline
+
+-- | The bytes 'hPutLines' writes: each line in UTF-8, followed by a newline, and
+-- each newline, inside a line or after it, written as @nl@ says.
+encodeLines :: Newline -> [Text] -> BS.ByteString
+encodeLines nl = TextEncoding.encodeUtf8 . Text.concat . map withEnd
+ where
+  withEnd l = case nl of
+    LF   -> l <> "\n"
+    CRLF -> Text.replace "\n" "\r\n" l <> "\r\n"
 
 -- | Convert a list of rendered diagnostic lines to a JSON array of strings.
 -- A richer structured-diagnostics shape is a future upgrade; for now the

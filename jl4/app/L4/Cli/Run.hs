@@ -23,7 +23,7 @@ import qualified Data.Aeson.Key as Key
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Options.Applicative
 import System.Exit (exitFailure, exitSuccess)
-import System.IO (stderr)
+import System.IO (stderr, stdout)
 
 import Development.IDE.Graph (Action)
 import qualified LSP.Core.Shake as Shake
@@ -83,8 +83,7 @@ runCmd :: RunOptions -> IO ()
 runCmd opts = do
   -- A trace is collected only to be printed, and only by the text output:
   -- 'evalResultToJson' carries none, and collecting one under --json would cost
-  -- time and memory for a value that is dropped (and put its text into the
-  -- diagnostics). So --json asks for none.
+  -- time and memory for a value that is dropped. So --json asks for none.
   let traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
   evalConfig <- withEvalLimits opts.runLimits =<< makeRunEvalConfig traceMode opts.runFixedNow
   case opts.runFiles of
@@ -177,7 +176,9 @@ reportRun opts evalConfig file (errs, diags, (mTc, mEval)) = do
       -- Plain text: diagnostics first (stderr), then eval results (stdout).
       putDiagnostics errs
       for_ (zip [1 :: Int ..] evalResults) \(idx, r) ->
-        Text.putStrLn (renderEvalOutput opts.runTrace idx r <> "\n")
+        -- A result can be long (a trace), so it is written as
+        -- 'putDiagnostics' writes, and keeps every CR LF on Windows.
+        hPutLines stdout [renderEvalOutput opts.runTrace idx r <> "\n"]
       if overallOk
         then
           -- Only say "success" when there are no eval results, so output
