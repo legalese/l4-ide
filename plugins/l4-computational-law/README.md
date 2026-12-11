@@ -14,7 +14,7 @@ This Claude Code plugin teaches Claude to write L4 rules and deploy them as live
   - **OpenAPI 3.0** schemas (`GET /deployments/{id}/openapi.json`)
   - **Query planning** for interactive questionnaires that only ask inputs that still matter
   - **Audit-grade execution traces** (`?trace=full&graphviz=true` on any evaluation)
-- **Reference documentation** — curated deep-dives on regulative rules, builtin libraries, and traps a general-purpose LLM won't get right, all discoverable from the skill.
+- **The L4 documentation on demand** — the skill stays short and looks up the page it needs in the [documentation index](https://legalese.com/search-index.json), then reads that page from [legalese.com/l4](https://legalese.com/l4/).
 
 ## Installation
 
@@ -109,10 +109,7 @@ A wrapper script ships inside the skill at [skills/writing-l4-rules/scripts/vali
 
 Inside the plugin ([skills/writing-l4-rules/](skills/writing-l4-rules/)):
 
-- [SKILL.md](skills/writing-l4-rules/SKILL.md) — operational guide for writing and deploying L4
-- [references/regulative.md](skills/writing-l4-rules/references/regulative.md) — obligations, `#TRACE`, and the `MUST` / `HENCE` / `LEST` / `BREACH` machinery
-- [references/builtins.md](skills/writing-l4-rules/references/builtins.md) — coercions, HTTP/JSON, temporal globals, and the library index
-- [references/gotchas.md](skills/writing-l4-rules/references/gotchas.md) — ditto `^`, asyndetic `...` / `..`, one-line `NOT`, `§` sections, computed fields, `IS` vs `MEANS` vs `IF`, mixfix
+- [SKILL.md](skills/writing-l4-rules/SKILL.md) — the work loop, the shape of an L4 file, the traps a first draft falls into, and how to find the right documentation page
 
 External:
 

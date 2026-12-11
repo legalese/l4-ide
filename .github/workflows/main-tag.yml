@@ -835,12 +835,11 @@ jobs:
 
       - name: Create plugin packages
         run: |
-          # Skill only: SKILL.md and its references
+          # Skill only: SKILL.md, its example and its script
           (
             cd plugins/l4-computational-law/skills/writing-l4-rules
             zip -r "$GITHUB_WORKSPACE/writing-l4-rules.skill" \
               assets/ \
-              references/ \
               scripts/ \
               SKILL.md \
               -x "*.DS_Store" \
@@ -1027,7 +1026,7 @@ jobs:
             | File | Description |
             |------|-------------|
             | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` skill and the plugin manifests |
-            | `writing-l4-rules.skill` | The skill alone (SKILL.md and its references) |
+            | `writing-l4-rules.skill` | The skill alone (SKILL.md, its example and its script) |
 
             Install from the marketplace with `claude plugin marketplace add legalese/l4-ide --sparse .claude-plugin`, then `claude plugin install l4-computational-law@legalese`; or extract `writing-l4-rules.skill` into `~/.claude/skills/writing-l4-rules/`.
 
