@@ -1,0 +1,95 @@
+-- Allocation budget: evaluation, for `l4 run`. The file is small, so that the
+-- number is mostly the evaluator's: recursion, lists, records, CONSIDER, and
+-- many directives. No IMPORT. See budget.tsv.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+fib n MEANS
+    IF n LESS THAN 2
+    THEN n
+    ELSE fib (n MINUS 1) PLUS fib (n MINUS 2)
+
+GIVEN lo IS A NUMBER
+      hi IS A NUMBER
+GIVETH A LIST OF NUMBER
+upto lo hi MEANS
+    IF lo GREATER THAN hi
+    THEN EMPTY
+    ELSE lo FOLLOWED BY upto (lo PLUS 1) hi
+
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A NUMBER
+total xs MEANS
+    CONSIDER xs
+    WHEN EMPTY THEN 0
+    WHEN y FOLLOWED BY ys THEN y PLUS total ys
+
+DECLARE Account
+    HAS owner IS A STRING
+        balance IS A NUMBER
+
+GIVEN a IS AN Account
+      n IS A NUMBER
+GIVETH AN Account
+deposit a n MEANS
+    Account WITH
+        owner IS a's owner
+        balance IS a's balance PLUS n
+
+GIVEN a IS AN Account
+      xs IS A LIST OF NUMBER
+GIVETH AN Account
+`deposit all` a xs MEANS
+    CONSIDER xs
+    WHEN EMPTY THEN a
+    WHEN y FOLLOWED BY ys THEN `deposit all` (deposit a y) ys
+
+`empty account` MEANS
+    Account WITH
+        owner IS "nobody"
+        balance IS 0
+
+#ASSERT fib 20 EQUALS 6765
+#EVAL fib 21
+#ASSERT total (upto 1 2000) EQUALS 2001000
+#ASSERT (`deposit all` `empty account` (upto 1 1000))'s balance EQUALS 500500
+#ASSERT total (upto 1 1) EQUALS 1
+#ASSERT total (upto 1 2) EQUALS 3
+#ASSERT total (upto 1 3) EQUALS 6
+#ASSERT total (upto 1 4) EQUALS 10
+#ASSERT total (upto 1 5) EQUALS 15
+#ASSERT total (upto 1 6) EQUALS 21
+#ASSERT total (upto 1 7) EQUALS 28
+#ASSERT total (upto 1 8) EQUALS 36
+#ASSERT total (upto 1 9) EQUALS 45
+#ASSERT total (upto 1 10) EQUALS 55
+#ASSERT total (upto 1 11) EQUALS 66
+#ASSERT total (upto 1 12) EQUALS 78
+#ASSERT total (upto 1 13) EQUALS 91
+#ASSERT total (upto 1 14) EQUALS 105
+#ASSERT total (upto 1 15) EQUALS 120
+#ASSERT total (upto 1 16) EQUALS 136
+#ASSERT total (upto 1 17) EQUALS 153
+#ASSERT total (upto 1 18) EQUALS 171
+#ASSERT total (upto 1 19) EQUALS 190
+#ASSERT total (upto 1 20) EQUALS 210
+#ASSERT total (upto 1 21) EQUALS 231
+#ASSERT total (upto 1 22) EQUALS 253
+#ASSERT total (upto 1 23) EQUALS 276
+#ASSERT total (upto 1 24) EQUALS 300
+#ASSERT total (upto 1 25) EQUALS 325
+#ASSERT total (upto 1 26) EQUALS 351
+#ASSERT total (upto 1 27) EQUALS 378
+#ASSERT total (upto 1 28) EQUALS 406
+#ASSERT total (upto 1 29) EQUALS 435
+#ASSERT total (upto 1 30) EQUALS 465
+#ASSERT total (upto 1 31) EQUALS 496
+#ASSERT total (upto 1 32) EQUALS 528
+#ASSERT total (upto 1 33) EQUALS 561
+#ASSERT total (upto 1 34) EQUALS 595
+#ASSERT total (upto 1 35) EQUALS 630
+#ASSERT total (upto 1 36) EQUALS 666
+#ASSERT total (upto 1 37) EQUALS 703
+#ASSERT total (upto 1 38) EQUALS 741
+#ASSERT total (upto 1 39) EQUALS 780
+#ASSERT total (upto 1 40) EQUALS 820

@@ -1,0 +1,1228 @@
+-- Allocation budget: parsing and type checking a file of ordinary rules, with
+-- no IMPORT, so that a change to a library does not move this number.
+-- See budget.tsv.
+
+§ `Part 1`
+
+DECLARE `Status 1` IS ONE OF
+    `Resident 1`, `Visitor 1`, `Citizen 1`
+
+DECLARE `Applicant 1`
+    HAS `full name 1` IS A STRING
+        `age 1` IS A NUMBER
+        `income 1` IS A NUMBER
+        `has dependants 1` IS A BOOLEAN
+        `status 1` IS A `Status 1`
+
+GIVEN a IS A `Applicant 1`
+GIVETH A BOOLEAN
+DECIDE `is eligible 1` a IF
+        a's `age 1` >= 21
+    AND a's `income 1` <= 1000
+    AND     a's `has dependants 1`
+        OR  a's `status 1` EQUALS `Citizen 1`
+
+GIVEN a IS A `Applicant 1`
+GIVETH A NUMBER
+`rate for 1` a MEANS
+    CONSIDER a's `status 1`
+    WHEN `Resident 1` THEN 1 PLUS 1
+    WHEN `Visitor 1` THEN 1 TIMES 2
+    WHEN `Citizen 1` THEN 0
+
+GIVEN a IS A `Applicant 1`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 1` a base MEANS
+    IF `is eligible 1` a
+    THEN (base TIMES `rate for 1` a) MINUS `deduction 1`
+    ELSE 0
+    WHERE
+        `deduction 1` MEANS
+            IF a's `income 1` GREATER THAN 500
+            THEN (a's `income 1` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 1` MEANS
+    `Applicant 1` WITH
+        `full name 1` IS "Sample 1"
+        `age 1` IS 21
+        `income 1` IS 413
+        `has dependants 1` IS TRUE
+        `status 1` IS `Resident 1`
+
+§ `Part 2`
+
+DECLARE `Status 2` IS ONE OF
+    `Resident 2`, `Visitor 2`, `Citizen 2`
+
+DECLARE `Applicant 2`
+    HAS `full name 2` IS A STRING
+        `age 2` IS A NUMBER
+        `income 2` IS A NUMBER
+        `has dependants 2` IS A BOOLEAN
+        `status 2` IS A `Status 2`
+
+GIVEN a IS A `Applicant 2`
+GIVETH A BOOLEAN
+DECIDE `is eligible 2` a IF
+        a's `age 2` >= 21
+    AND a's `income 2` <= 2000
+    AND     a's `has dependants 2`
+        OR  a's `status 2` EQUALS `Citizen 2`
+
+GIVEN a IS A `Applicant 2`
+GIVETH A NUMBER
+`rate for 2` a MEANS
+    CONSIDER a's `status 2`
+    WHEN `Resident 2` THEN 2 PLUS 1
+    WHEN `Visitor 2` THEN 2 TIMES 2
+    WHEN `Citizen 2` THEN 0
+
+GIVEN a IS A `Applicant 2`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 2` a base MEANS
+    IF `is eligible 2` a
+    THEN (base TIMES `rate for 2` a) MINUS `deduction 2`
+    ELSE 0
+    WHERE
+        `deduction 2` MEANS
+            IF a's `income 2` GREATER THAN 500
+            THEN (a's `income 2` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 2` MEANS
+    `Applicant 2` WITH
+        `full name 2` IS "Sample 2"
+        `age 2` IS 22
+        `income 2` IS 426
+        `has dependants 2` IS TRUE
+        `status 2` IS `Resident 2`
+
+§ `Part 3`
+
+DECLARE `Status 3` IS ONE OF
+    `Resident 3`, `Visitor 3`, `Citizen 3`
+
+DECLARE `Applicant 3`
+    HAS `full name 3` IS A STRING
+        `age 3` IS A NUMBER
+        `income 3` IS A NUMBER
+        `has dependants 3` IS A BOOLEAN
+        `status 3` IS A `Status 3`
+
+GIVEN a IS A `Applicant 3`
+GIVETH A BOOLEAN
+DECIDE `is eligible 3` a IF
+        a's `age 3` >= 21
+    AND a's `income 3` <= 3000
+    AND     a's `has dependants 3`
+        OR  a's `status 3` EQUALS `Citizen 3`
+
+GIVEN a IS A `Applicant 3`
+GIVETH A NUMBER
+`rate for 3` a MEANS
+    CONSIDER a's `status 3`
+    WHEN `Resident 3` THEN 3 PLUS 1
+    WHEN `Visitor 3` THEN 3 TIMES 2
+    WHEN `Citizen 3` THEN 0
+
+GIVEN a IS A `Applicant 3`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 3` a base MEANS
+    IF `is eligible 3` a
+    THEN (base TIMES `rate for 3` a) MINUS `deduction 3`
+    ELSE 0
+    WHERE
+        `deduction 3` MEANS
+            IF a's `income 3` GREATER THAN 500
+            THEN (a's `income 3` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 3` MEANS
+    `Applicant 3` WITH
+        `full name 3` IS "Sample 3"
+        `age 3` IS 23
+        `income 3` IS 439
+        `has dependants 3` IS TRUE
+        `status 3` IS `Resident 3`
+
+§ `Part 4`
+
+DECLARE `Status 4` IS ONE OF
+    `Resident 4`, `Visitor 4`, `Citizen 4`
+
+DECLARE `Applicant 4`
+    HAS `full name 4` IS A STRING
+        `age 4` IS A NUMBER
+        `income 4` IS A NUMBER
+        `has dependants 4` IS A BOOLEAN
+        `status 4` IS A `Status 4`
+
+GIVEN a IS A `Applicant 4`
+GIVETH A BOOLEAN
+DECIDE `is eligible 4` a IF
+        a's `age 4` >= 21
+    AND a's `income 4` <= 4000
+    AND     a's `has dependants 4`
+        OR  a's `status 4` EQUALS `Citizen 4`
+
+GIVEN a IS A `Applicant 4`
+GIVETH A NUMBER
+`rate for 4` a MEANS
+    CONSIDER a's `status 4`
+    WHEN `Resident 4` THEN 4 PLUS 1
+    WHEN `Visitor 4` THEN 4 TIMES 2
+    WHEN `Citizen 4` THEN 0
+
+GIVEN a IS A `Applicant 4`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 4` a base MEANS
+    IF `is eligible 4` a
+    THEN (base TIMES `rate for 4` a) MINUS `deduction 4`
+    ELSE 0
+    WHERE
+        `deduction 4` MEANS
+            IF a's `income 4` GREATER THAN 500
+            THEN (a's `income 4` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 4` MEANS
+    `Applicant 4` WITH
+        `full name 4` IS "Sample 4"
+        `age 4` IS 24
+        `income 4` IS 452
+        `has dependants 4` IS TRUE
+        `status 4` IS `Resident 4`
+
+§ `Part 5`
+
+DECLARE `Status 5` IS ONE OF
+    `Resident 5`, `Visitor 5`, `Citizen 5`
+
+DECLARE `Applicant 5`
+    HAS `full name 5` IS A STRING
+        `age 5` IS A NUMBER
+        `income 5` IS A NUMBER
+        `has dependants 5` IS A BOOLEAN
+        `status 5` IS A `Status 5`
+
+GIVEN a IS A `Applicant 5`
+GIVETH A BOOLEAN
+DECIDE `is eligible 5` a IF
+        a's `age 5` >= 21
+    AND a's `income 5` <= 5000
+    AND     a's `has dependants 5`
+        OR  a's `status 5` EQUALS `Citizen 5`
+
+GIVEN a IS A `Applicant 5`
+GIVETH A NUMBER
+`rate for 5` a MEANS
+    CONSIDER a's `status 5`
+    WHEN `Resident 5` THEN 5 PLUS 1
+    WHEN `Visitor 5` THEN 5 TIMES 2
+    WHEN `Citizen 5` THEN 0
+
+GIVEN a IS A `Applicant 5`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 5` a base MEANS
+    IF `is eligible 5` a
+    THEN (base TIMES `rate for 5` a) MINUS `deduction 5`
+    ELSE 0
+    WHERE
+        `deduction 5` MEANS
+            IF a's `income 5` GREATER THAN 500
+            THEN (a's `income 5` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 5` MEANS
+    `Applicant 5` WITH
+        `full name 5` IS "Sample 5"
+        `age 5` IS 25
+        `income 5` IS 465
+        `has dependants 5` IS TRUE
+        `status 5` IS `Resident 5`
+
+§ `Part 6`
+
+DECLARE `Status 6` IS ONE OF
+    `Resident 6`, `Visitor 6`, `Citizen 6`
+
+DECLARE `Applicant 6`
+    HAS `full name 6` IS A STRING
+        `age 6` IS A NUMBER
+        `income 6` IS A NUMBER
+        `has dependants 6` IS A BOOLEAN
+        `status 6` IS A `Status 6`
+
+GIVEN a IS A `Applicant 6`
+GIVETH A BOOLEAN
+DECIDE `is eligible 6` a IF
+        a's `age 6` >= 21
+    AND a's `income 6` <= 6000
+    AND     a's `has dependants 6`
+        OR  a's `status 6` EQUALS `Citizen 6`
+
+GIVEN a IS A `Applicant 6`
+GIVETH A NUMBER
+`rate for 6` a MEANS
+    CONSIDER a's `status 6`
+    WHEN `Resident 6` THEN 6 PLUS 1
+    WHEN `Visitor 6` THEN 6 TIMES 2
+    WHEN `Citizen 6` THEN 0
+
+GIVEN a IS A `Applicant 6`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 6` a base MEANS
+    IF `is eligible 6` a
+    THEN (base TIMES `rate for 6` a) MINUS `deduction 6`
+    ELSE 0
+    WHERE
+        `deduction 6` MEANS
+            IF a's `income 6` GREATER THAN 500
+            THEN (a's `income 6` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 6` MEANS
+    `Applicant 6` WITH
+        `full name 6` IS "Sample 6"
+        `age 6` IS 26
+        `income 6` IS 478
+        `has dependants 6` IS TRUE
+        `status 6` IS `Resident 6`
+
+§ `Part 7`
+
+DECLARE `Status 7` IS ONE OF
+    `Resident 7`, `Visitor 7`, `Citizen 7`
+
+DECLARE `Applicant 7`
+    HAS `full name 7` IS A STRING
+        `age 7` IS A NUMBER
+        `income 7` IS A NUMBER
+        `has dependants 7` IS A BOOLEAN
+        `status 7` IS A `Status 7`
+
+GIVEN a IS A `Applicant 7`
+GIVETH A BOOLEAN
+DECIDE `is eligible 7` a IF
+        a's `age 7` >= 21
+    AND a's `income 7` <= 7000
+    AND     a's `has dependants 7`
+        OR  a's `status 7` EQUALS `Citizen 7`
+
+GIVEN a IS A `Applicant 7`
+GIVETH A NUMBER
+`rate for 7` a MEANS
+    CONSIDER a's `status 7`
+    WHEN `Resident 7` THEN 7 PLUS 1
+    WHEN `Visitor 7` THEN 7 TIMES 2
+    WHEN `Citizen 7` THEN 0
+
+GIVEN a IS A `Applicant 7`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 7` a base MEANS
+    IF `is eligible 7` a
+    THEN (base TIMES `rate for 7` a) MINUS `deduction 7`
+    ELSE 0
+    WHERE
+        `deduction 7` MEANS
+            IF a's `income 7` GREATER THAN 500
+            THEN (a's `income 7` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 7` MEANS
+    `Applicant 7` WITH
+        `full name 7` IS "Sample 7"
+        `age 7` IS 20
+        `income 7` IS 491
+        `has dependants 7` IS TRUE
+        `status 7` IS `Resident 7`
+
+§ `Part 8`
+
+DECLARE `Status 8` IS ONE OF
+    `Resident 8`, `Visitor 8`, `Citizen 8`
+
+DECLARE `Applicant 8`
+    HAS `full name 8` IS A STRING
+        `age 8` IS A NUMBER
+        `income 8` IS A NUMBER
+        `has dependants 8` IS A BOOLEAN
+        `status 8` IS A `Status 8`
+
+GIVEN a IS A `Applicant 8`
+GIVETH A BOOLEAN
+DECIDE `is eligible 8` a IF
+        a's `age 8` >= 21
+    AND a's `income 8` <= 8000
+    AND     a's `has dependants 8`
+        OR  a's `status 8` EQUALS `Citizen 8`
+
+GIVEN a IS A `Applicant 8`
+GIVETH A NUMBER
+`rate for 8` a MEANS
+    CONSIDER a's `status 8`
+    WHEN `Resident 8` THEN 8 PLUS 1
+    WHEN `Visitor 8` THEN 8 TIMES 2
+    WHEN `Citizen 8` THEN 0
+
+GIVEN a IS A `Applicant 8`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 8` a base MEANS
+    IF `is eligible 8` a
+    THEN (base TIMES `rate for 8` a) MINUS `deduction 8`
+    ELSE 0
+    WHERE
+        `deduction 8` MEANS
+            IF a's `income 8` GREATER THAN 500
+            THEN (a's `income 8` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 8` MEANS
+    `Applicant 8` WITH
+        `full name 8` IS "Sample 8"
+        `age 8` IS 21
+        `income 8` IS 504
+        `has dependants 8` IS TRUE
+        `status 8` IS `Resident 8`
+
+§ `Part 9`
+
+DECLARE `Status 9` IS ONE OF
+    `Resident 9`, `Visitor 9`, `Citizen 9`
+
+DECLARE `Applicant 9`
+    HAS `full name 9` IS A STRING
+        `age 9` IS A NUMBER
+        `income 9` IS A NUMBER
+        `has dependants 9` IS A BOOLEAN
+        `status 9` IS A `Status 9`
+
+GIVEN a IS A `Applicant 9`
+GIVETH A BOOLEAN
+DECIDE `is eligible 9` a IF
+        a's `age 9` >= 21
+    AND a's `income 9` <= 9000
+    AND     a's `has dependants 9`
+        OR  a's `status 9` EQUALS `Citizen 9`
+
+GIVEN a IS A `Applicant 9`
+GIVETH A NUMBER
+`rate for 9` a MEANS
+    CONSIDER a's `status 9`
+    WHEN `Resident 9` THEN 9 PLUS 1
+    WHEN `Visitor 9` THEN 9 TIMES 2
+    WHEN `Citizen 9` THEN 0
+
+GIVEN a IS A `Applicant 9`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 9` a base MEANS
+    IF `is eligible 9` a
+    THEN (base TIMES `rate for 9` a) MINUS `deduction 9`
+    ELSE 0
+    WHERE
+        `deduction 9` MEANS
+            IF a's `income 9` GREATER THAN 500
+            THEN (a's `income 9` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 9` MEANS
+    `Applicant 9` WITH
+        `full name 9` IS "Sample 9"
+        `age 9` IS 22
+        `income 9` IS 517
+        `has dependants 9` IS TRUE
+        `status 9` IS `Resident 9`
+
+§ `Part 10`
+
+DECLARE `Status 10` IS ONE OF
+    `Resident 10`, `Visitor 10`, `Citizen 10`
+
+DECLARE `Applicant 10`
+    HAS `full name 10` IS A STRING
+        `age 10` IS A NUMBER
+        `income 10` IS A NUMBER
+        `has dependants 10` IS A BOOLEAN
+        `status 10` IS A `Status 10`
+
+GIVEN a IS A `Applicant 10`
+GIVETH A BOOLEAN
+DECIDE `is eligible 10` a IF
+        a's `age 10` >= 21
+    AND a's `income 10` <= 10000
+    AND     a's `has dependants 10`
+        OR  a's `status 10` EQUALS `Citizen 10`
+
+GIVEN a IS A `Applicant 10`
+GIVETH A NUMBER
+`rate for 10` a MEANS
+    CONSIDER a's `status 10`
+    WHEN `Resident 10` THEN 10 PLUS 1
+    WHEN `Visitor 10` THEN 10 TIMES 2
+    WHEN `Citizen 10` THEN 0
+
+GIVEN a IS A `Applicant 10`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 10` a base MEANS
+    IF `is eligible 10` a
+    THEN (base TIMES `rate for 10` a) MINUS `deduction 10`
+    ELSE 0
+    WHERE
+        `deduction 10` MEANS
+            IF a's `income 10` GREATER THAN 500
+            THEN (a's `income 10` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 10` MEANS
+    `Applicant 10` WITH
+        `full name 10` IS "Sample 10"
+        `age 10` IS 23
+        `income 10` IS 530
+        `has dependants 10` IS TRUE
+        `status 10` IS `Resident 10`
+
+§ `Part 11`
+
+DECLARE `Status 11` IS ONE OF
+    `Resident 11`, `Visitor 11`, `Citizen 11`
+
+DECLARE `Applicant 11`
+    HAS `full name 11` IS A STRING
+        `age 11` IS A NUMBER
+        `income 11` IS A NUMBER
+        `has dependants 11` IS A BOOLEAN
+        `status 11` IS A `Status 11`
+
+GIVEN a IS A `Applicant 11`
+GIVETH A BOOLEAN
+DECIDE `is eligible 11` a IF
+        a's `age 11` >= 21
+    AND a's `income 11` <= 11000
+    AND     a's `has dependants 11`
+        OR  a's `status 11` EQUALS `Citizen 11`
+
+GIVEN a IS A `Applicant 11`
+GIVETH A NUMBER
+`rate for 11` a MEANS
+    CONSIDER a's `status 11`
+    WHEN `Resident 11` THEN 11 PLUS 1
+    WHEN `Visitor 11` THEN 11 TIMES 2
+    WHEN `Citizen 11` THEN 0
+
+GIVEN a IS A `Applicant 11`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 11` a base MEANS
+    IF `is eligible 11` a
+    THEN (base TIMES `rate for 11` a) MINUS `deduction 11`
+    ELSE 0
+    WHERE
+        `deduction 11` MEANS
+            IF a's `income 11` GREATER THAN 500
+            THEN (a's `income 11` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 11` MEANS
+    `Applicant 11` WITH
+        `full name 11` IS "Sample 11"
+        `age 11` IS 24
+        `income 11` IS 543
+        `has dependants 11` IS TRUE
+        `status 11` IS `Resident 11`
+
+§ `Part 12`
+
+DECLARE `Status 12` IS ONE OF
+    `Resident 12`, `Visitor 12`, `Citizen 12`
+
+DECLARE `Applicant 12`
+    HAS `full name 12` IS A STRING
+        `age 12` IS A NUMBER
+        `income 12` IS A NUMBER
+        `has dependants 12` IS A BOOLEAN
+        `status 12` IS A `Status 12`
+
+GIVEN a IS A `Applicant 12`
+GIVETH A BOOLEAN
+DECIDE `is eligible 12` a IF
+        a's `age 12` >= 21
+    AND a's `income 12` <= 12000
+    AND     a's `has dependants 12`
+        OR  a's `status 12` EQUALS `Citizen 12`
+
+GIVEN a IS A `Applicant 12`
+GIVETH A NUMBER
+`rate for 12` a MEANS
+    CONSIDER a's `status 12`
+    WHEN `Resident 12` THEN 12 PLUS 1
+    WHEN `Visitor 12` THEN 12 TIMES 2
+    WHEN `Citizen 12` THEN 0
+
+GIVEN a IS A `Applicant 12`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 12` a base MEANS
+    IF `is eligible 12` a
+    THEN (base TIMES `rate for 12` a) MINUS `deduction 12`
+    ELSE 0
+    WHERE
+        `deduction 12` MEANS
+            IF a's `income 12` GREATER THAN 500
+            THEN (a's `income 12` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 12` MEANS
+    `Applicant 12` WITH
+        `full name 12` IS "Sample 12"
+        `age 12` IS 25
+        `income 12` IS 556
+        `has dependants 12` IS TRUE
+        `status 12` IS `Resident 12`
+
+§ `Part 13`
+
+DECLARE `Status 13` IS ONE OF
+    `Resident 13`, `Visitor 13`, `Citizen 13`
+
+DECLARE `Applicant 13`
+    HAS `full name 13` IS A STRING
+        `age 13` IS A NUMBER
+        `income 13` IS A NUMBER
+        `has dependants 13` IS A BOOLEAN
+        `status 13` IS A `Status 13`
+
+GIVEN a IS A `Applicant 13`
+GIVETH A BOOLEAN
+DECIDE `is eligible 13` a IF
+        a's `age 13` >= 21
+    AND a's `income 13` <= 13000
+    AND     a's `has dependants 13`
+        OR  a's `status 13` EQUALS `Citizen 13`
+
+GIVEN a IS A `Applicant 13`
+GIVETH A NUMBER
+`rate for 13` a MEANS
+    CONSIDER a's `status 13`
+    WHEN `Resident 13` THEN 13 PLUS 1
+    WHEN `Visitor 13` THEN 13 TIMES 2
+    WHEN `Citizen 13` THEN 0
+
+GIVEN a IS A `Applicant 13`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 13` a base MEANS
+    IF `is eligible 13` a
+    THEN (base TIMES `rate for 13` a) MINUS `deduction 13`
+    ELSE 0
+    WHERE
+        `deduction 13` MEANS
+            IF a's `income 13` GREATER THAN 500
+            THEN (a's `income 13` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 13` MEANS
+    `Applicant 13` WITH
+        `full name 13` IS "Sample 13"
+        `age 13` IS 26
+        `income 13` IS 569
+        `has dependants 13` IS TRUE
+        `status 13` IS `Resident 13`
+
+§ `Part 14`
+
+DECLARE `Status 14` IS ONE OF
+    `Resident 14`, `Visitor 14`, `Citizen 14`
+
+DECLARE `Applicant 14`
+    HAS `full name 14` IS A STRING
+        `age 14` IS A NUMBER
+        `income 14` IS A NUMBER
+        `has dependants 14` IS A BOOLEAN
+        `status 14` IS A `Status 14`
+
+GIVEN a IS A `Applicant 14`
+GIVETH A BOOLEAN
+DECIDE `is eligible 14` a IF
+        a's `age 14` >= 21
+    AND a's `income 14` <= 14000
+    AND     a's `has dependants 14`
+        OR  a's `status 14` EQUALS `Citizen 14`
+
+GIVEN a IS A `Applicant 14`
+GIVETH A NUMBER
+`rate for 14` a MEANS
+    CONSIDER a's `status 14`
+    WHEN `Resident 14` THEN 14 PLUS 1
+    WHEN `Visitor 14` THEN 14 TIMES 2
+    WHEN `Citizen 14` THEN 0
+
+GIVEN a IS A `Applicant 14`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 14` a base MEANS
+    IF `is eligible 14` a
+    THEN (base TIMES `rate for 14` a) MINUS `deduction 14`
+    ELSE 0
+    WHERE
+        `deduction 14` MEANS
+            IF a's `income 14` GREATER THAN 500
+            THEN (a's `income 14` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 14` MEANS
+    `Applicant 14` WITH
+        `full name 14` IS "Sample 14"
+        `age 14` IS 20
+        `income 14` IS 582
+        `has dependants 14` IS TRUE
+        `status 14` IS `Resident 14`
+
+§ `Part 15`
+
+DECLARE `Status 15` IS ONE OF
+    `Resident 15`, `Visitor 15`, `Citizen 15`
+
+DECLARE `Applicant 15`
+    HAS `full name 15` IS A STRING
+        `age 15` IS A NUMBER
+        `income 15` IS A NUMBER
+        `has dependants 15` IS A BOOLEAN
+        `status 15` IS A `Status 15`
+
+GIVEN a IS A `Applicant 15`
+GIVETH A BOOLEAN
+DECIDE `is eligible 15` a IF
+        a's `age 15` >= 21
+    AND a's `income 15` <= 15000
+    AND     a's `has dependants 15`
+        OR  a's `status 15` EQUALS `Citizen 15`
+
+GIVEN a IS A `Applicant 15`
+GIVETH A NUMBER
+`rate for 15` a MEANS
+    CONSIDER a's `status 15`
+    WHEN `Resident 15` THEN 15 PLUS 1
+    WHEN `Visitor 15` THEN 15 TIMES 2
+    WHEN `Citizen 15` THEN 0
+
+GIVEN a IS A `Applicant 15`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 15` a base MEANS
+    IF `is eligible 15` a
+    THEN (base TIMES `rate for 15` a) MINUS `deduction 15`
+    ELSE 0
+    WHERE
+        `deduction 15` MEANS
+            IF a's `income 15` GREATER THAN 500
+            THEN (a's `income 15` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 15` MEANS
+    `Applicant 15` WITH
+        `full name 15` IS "Sample 15"
+        `age 15` IS 21
+        `income 15` IS 595
+        `has dependants 15` IS TRUE
+        `status 15` IS `Resident 15`
+
+§ `Part 16`
+
+DECLARE `Status 16` IS ONE OF
+    `Resident 16`, `Visitor 16`, `Citizen 16`
+
+DECLARE `Applicant 16`
+    HAS `full name 16` IS A STRING
+        `age 16` IS A NUMBER
+        `income 16` IS A NUMBER
+        `has dependants 16` IS A BOOLEAN
+        `status 16` IS A `Status 16`
+
+GIVEN a IS A `Applicant 16`
+GIVETH A BOOLEAN
+DECIDE `is eligible 16` a IF
+        a's `age 16` >= 21
+    AND a's `income 16` <= 16000
+    AND     a's `has dependants 16`
+        OR  a's `status 16` EQUALS `Citizen 16`
+
+GIVEN a IS A `Applicant 16`
+GIVETH A NUMBER
+`rate for 16` a MEANS
+    CONSIDER a's `status 16`
+    WHEN `Resident 16` THEN 16 PLUS 1
+    WHEN `Visitor 16` THEN 16 TIMES 2
+    WHEN `Citizen 16` THEN 0
+
+GIVEN a IS A `Applicant 16`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 16` a base MEANS
+    IF `is eligible 16` a
+    THEN (base TIMES `rate for 16` a) MINUS `deduction 16`
+    ELSE 0
+    WHERE
+        `deduction 16` MEANS
+            IF a's `income 16` GREATER THAN 500
+            THEN (a's `income 16` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 16` MEANS
+    `Applicant 16` WITH
+        `full name 16` IS "Sample 16"
+        `age 16` IS 22
+        `income 16` IS 608
+        `has dependants 16` IS TRUE
+        `status 16` IS `Resident 16`
+
+§ `Part 17`
+
+DECLARE `Status 17` IS ONE OF
+    `Resident 17`, `Visitor 17`, `Citizen 17`
+
+DECLARE `Applicant 17`
+    HAS `full name 17` IS A STRING
+        `age 17` IS A NUMBER
+        `income 17` IS A NUMBER
+        `has dependants 17` IS A BOOLEAN
+        `status 17` IS A `Status 17`
+
+GIVEN a IS A `Applicant 17`
+GIVETH A BOOLEAN
+DECIDE `is eligible 17` a IF
+        a's `age 17` >= 21
+    AND a's `income 17` <= 17000
+    AND     a's `has dependants 17`
+        OR  a's `status 17` EQUALS `Citizen 17`
+
+GIVEN a IS A `Applicant 17`
+GIVETH A NUMBER
+`rate for 17` a MEANS
+    CONSIDER a's `status 17`
+    WHEN `Resident 17` THEN 17 PLUS 1
+    WHEN `Visitor 17` THEN 17 TIMES 2
+    WHEN `Citizen 17` THEN 0
+
+GIVEN a IS A `Applicant 17`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 17` a base MEANS
+    IF `is eligible 17` a
+    THEN (base TIMES `rate for 17` a) MINUS `deduction 17`
+    ELSE 0
+    WHERE
+        `deduction 17` MEANS
+            IF a's `income 17` GREATER THAN 500
+            THEN (a's `income 17` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 17` MEANS
+    `Applicant 17` WITH
+        `full name 17` IS "Sample 17"
+        `age 17` IS 23
+        `income 17` IS 621
+        `has dependants 17` IS TRUE
+        `status 17` IS `Resident 17`
+
+§ `Part 18`
+
+DECLARE `Status 18` IS ONE OF
+    `Resident 18`, `Visitor 18`, `Citizen 18`
+
+DECLARE `Applicant 18`
+    HAS `full name 18` IS A STRING
+        `age 18` IS A NUMBER
+        `income 18` IS A NUMBER
+        `has dependants 18` IS A BOOLEAN
+        `status 18` IS A `Status 18`
+
+GIVEN a IS A `Applicant 18`
+GIVETH A BOOLEAN
+DECIDE `is eligible 18` a IF
+        a's `age 18` >= 21
+    AND a's `income 18` <= 18000
+    AND     a's `has dependants 18`
+        OR  a's `status 18` EQUALS `Citizen 18`
+
+GIVEN a IS A `Applicant 18`
+GIVETH A NUMBER
+`rate for 18` a MEANS
+    CONSIDER a's `status 18`
+    WHEN `Resident 18` THEN 18 PLUS 1
+    WHEN `Visitor 18` THEN 18 TIMES 2
+    WHEN `Citizen 18` THEN 0
+
+GIVEN a IS A `Applicant 18`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 18` a base MEANS
+    IF `is eligible 18` a
+    THEN (base TIMES `rate for 18` a) MINUS `deduction 18`
+    ELSE 0
+    WHERE
+        `deduction 18` MEANS
+            IF a's `income 18` GREATER THAN 500
+            THEN (a's `income 18` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 18` MEANS
+    `Applicant 18` WITH
+        `full name 18` IS "Sample 18"
+        `age 18` IS 24
+        `income 18` IS 634
+        `has dependants 18` IS TRUE
+        `status 18` IS `Resident 18`
+
+§ `Part 19`
+
+DECLARE `Status 19` IS ONE OF
+    `Resident 19`, `Visitor 19`, `Citizen 19`
+
+DECLARE `Applicant 19`
+    HAS `full name 19` IS A STRING
+        `age 19` IS A NUMBER
+        `income 19` IS A NUMBER
+        `has dependants 19` IS A BOOLEAN
+        `status 19` IS A `Status 19`
+
+GIVEN a IS A `Applicant 19`
+GIVETH A BOOLEAN
+DECIDE `is eligible 19` a IF
+        a's `age 19` >= 21
+    AND a's `income 19` <= 19000
+    AND     a's `has dependants 19`
+        OR  a's `status 19` EQUALS `Citizen 19`
+
+GIVEN a IS A `Applicant 19`
+GIVETH A NUMBER
+`rate for 19` a MEANS
+    CONSIDER a's `status 19`
+    WHEN `Resident 19` THEN 19 PLUS 1
+    WHEN `Visitor 19` THEN 19 TIMES 2
+    WHEN `Citizen 19` THEN 0
+
+GIVEN a IS A `Applicant 19`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 19` a base MEANS
+    IF `is eligible 19` a
+    THEN (base TIMES `rate for 19` a) MINUS `deduction 19`
+    ELSE 0
+    WHERE
+        `deduction 19` MEANS
+            IF a's `income 19` GREATER THAN 500
+            THEN (a's `income 19` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 19` MEANS
+    `Applicant 19` WITH
+        `full name 19` IS "Sample 19"
+        `age 19` IS 25
+        `income 19` IS 647
+        `has dependants 19` IS TRUE
+        `status 19` IS `Resident 19`
+
+§ `Part 20`
+
+DECLARE `Status 20` IS ONE OF
+    `Resident 20`, `Visitor 20`, `Citizen 20`
+
+DECLARE `Applicant 20`
+    HAS `full name 20` IS A STRING
+        `age 20` IS A NUMBER
+        `income 20` IS A NUMBER
+        `has dependants 20` IS A BOOLEAN
+        `status 20` IS A `Status 20`
+
+GIVEN a IS A `Applicant 20`
+GIVETH A BOOLEAN
+DECIDE `is eligible 20` a IF
+        a's `age 20` >= 21
+    AND a's `income 20` <= 20000
+    AND     a's `has dependants 20`
+        OR  a's `status 20` EQUALS `Citizen 20`
+
+GIVEN a IS A `Applicant 20`
+GIVETH A NUMBER
+`rate for 20` a MEANS
+    CONSIDER a's `status 20`
+    WHEN `Resident 20` THEN 20 PLUS 1
+    WHEN `Visitor 20` THEN 20 TIMES 2
+    WHEN `Citizen 20` THEN 0
+
+GIVEN a IS A `Applicant 20`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 20` a base MEANS
+    IF `is eligible 20` a
+    THEN (base TIMES `rate for 20` a) MINUS `deduction 20`
+    ELSE 0
+    WHERE
+        `deduction 20` MEANS
+            IF a's `income 20` GREATER THAN 500
+            THEN (a's `income 20` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 20` MEANS
+    `Applicant 20` WITH
+        `full name 20` IS "Sample 20"
+        `age 20` IS 26
+        `income 20` IS 660
+        `has dependants 20` IS TRUE
+        `status 20` IS `Resident 20`
+
+§ `Part 21`
+
+DECLARE `Status 21` IS ONE OF
+    `Resident 21`, `Visitor 21`, `Citizen 21`
+
+DECLARE `Applicant 21`
+    HAS `full name 21` IS A STRING
+        `age 21` IS A NUMBER
+        `income 21` IS A NUMBER
+        `has dependants 21` IS A BOOLEAN
+        `status 21` IS A `Status 21`
+
+GIVEN a IS A `Applicant 21`
+GIVETH A BOOLEAN
+DECIDE `is eligible 21` a IF
+        a's `age 21` >= 21
+    AND a's `income 21` <= 21000
+    AND     a's `has dependants 21`
+        OR  a's `status 21` EQUALS `Citizen 21`
+
+GIVEN a IS A `Applicant 21`
+GIVETH A NUMBER
+`rate for 21` a MEANS
+    CONSIDER a's `status 21`
+    WHEN `Resident 21` THEN 21 PLUS 1
+    WHEN `Visitor 21` THEN 21 TIMES 2
+    WHEN `Citizen 21` THEN 0
+
+GIVEN a IS A `Applicant 21`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 21` a base MEANS
+    IF `is eligible 21` a
+    THEN (base TIMES `rate for 21` a) MINUS `deduction 21`
+    ELSE 0
+    WHERE
+        `deduction 21` MEANS
+            IF a's `income 21` GREATER THAN 500
+            THEN (a's `income 21` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 21` MEANS
+    `Applicant 21` WITH
+        `full name 21` IS "Sample 21"
+        `age 21` IS 20
+        `income 21` IS 673
+        `has dependants 21` IS TRUE
+        `status 21` IS `Resident 21`
+
+§ `Part 22`
+
+DECLARE `Status 22` IS ONE OF
+    `Resident 22`, `Visitor 22`, `Citizen 22`
+
+DECLARE `Applicant 22`
+    HAS `full name 22` IS A STRING
+        `age 22` IS A NUMBER
+        `income 22` IS A NUMBER
+        `has dependants 22` IS A BOOLEAN
+        `status 22` IS A `Status 22`
+
+GIVEN a IS A `Applicant 22`
+GIVETH A BOOLEAN
+DECIDE `is eligible 22` a IF
+        a's `age 22` >= 21
+    AND a's `income 22` <= 22000
+    AND     a's `has dependants 22`
+        OR  a's `status 22` EQUALS `Citizen 22`
+
+GIVEN a IS A `Applicant 22`
+GIVETH A NUMBER
+`rate for 22` a MEANS
+    CONSIDER a's `status 22`
+    WHEN `Resident 22` THEN 22 PLUS 1
+    WHEN `Visitor 22` THEN 22 TIMES 2
+    WHEN `Citizen 22` THEN 0
+
+GIVEN a IS A `Applicant 22`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 22` a base MEANS
+    IF `is eligible 22` a
+    THEN (base TIMES `rate for 22` a) MINUS `deduction 22`
+    ELSE 0
+    WHERE
+        `deduction 22` MEANS
+            IF a's `income 22` GREATER THAN 500
+            THEN (a's `income 22` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 22` MEANS
+    `Applicant 22` WITH
+        `full name 22` IS "Sample 22"
+        `age 22` IS 21
+        `income 22` IS 686
+        `has dependants 22` IS TRUE
+        `status 22` IS `Resident 22`
+
+§ `Part 23`
+
+DECLARE `Status 23` IS ONE OF
+    `Resident 23`, `Visitor 23`, `Citizen 23`
+
+DECLARE `Applicant 23`
+    HAS `full name 23` IS A STRING
+        `age 23` IS A NUMBER
+        `income 23` IS A NUMBER
+        `has dependants 23` IS A BOOLEAN
+        `status 23` IS A `Status 23`
+
+GIVEN a IS A `Applicant 23`
+GIVETH A BOOLEAN
+DECIDE `is eligible 23` a IF
+        a's `age 23` >= 21
+    AND a's `income 23` <= 23000
+    AND     a's `has dependants 23`
+        OR  a's `status 23` EQUALS `Citizen 23`
+
+GIVEN a IS A `Applicant 23`
+GIVETH A NUMBER
+`rate for 23` a MEANS
+    CONSIDER a's `status 23`
+    WHEN `Resident 23` THEN 23 PLUS 1
+    WHEN `Visitor 23` THEN 23 TIMES 2
+    WHEN `Citizen 23` THEN 0
+
+GIVEN a IS A `Applicant 23`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 23` a base MEANS
+    IF `is eligible 23` a
+    THEN (base TIMES `rate for 23` a) MINUS `deduction 23`
+    ELSE 0
+    WHERE
+        `deduction 23` MEANS
+            IF a's `income 23` GREATER THAN 500
+            THEN (a's `income 23` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 23` MEANS
+    `Applicant 23` WITH
+        `full name 23` IS "Sample 23"
+        `age 23` IS 22
+        `income 23` IS 699
+        `has dependants 23` IS TRUE
+        `status 23` IS `Resident 23`
+
+§ `Part 24`
+
+DECLARE `Status 24` IS ONE OF
+    `Resident 24`, `Visitor 24`, `Citizen 24`
+
+DECLARE `Applicant 24`
+    HAS `full name 24` IS A STRING
+        `age 24` IS A NUMBER
+        `income 24` IS A NUMBER
+        `has dependants 24` IS A BOOLEAN
+        `status 24` IS A `Status 24`
+
+GIVEN a IS A `Applicant 24`
+GIVETH A BOOLEAN
+DECIDE `is eligible 24` a IF
+        a's `age 24` >= 21
+    AND a's `income 24` <= 24000
+    AND     a's `has dependants 24`
+        OR  a's `status 24` EQUALS `Citizen 24`
+
+GIVEN a IS A `Applicant 24`
+GIVETH A NUMBER
+`rate for 24` a MEANS
+    CONSIDER a's `status 24`
+    WHEN `Resident 24` THEN 24 PLUS 1
+    WHEN `Visitor 24` THEN 24 TIMES 2
+    WHEN `Citizen 24` THEN 0
+
+GIVEN a IS A `Applicant 24`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 24` a base MEANS
+    IF `is eligible 24` a
+    THEN (base TIMES `rate for 24` a) MINUS `deduction 24`
+    ELSE 0
+    WHERE
+        `deduction 24` MEANS
+            IF a's `income 24` GREATER THAN 500
+            THEN (a's `income 24` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 24` MEANS
+    `Applicant 24` WITH
+        `full name 24` IS "Sample 24"
+        `age 24` IS 23
+        `income 24` IS 712
+        `has dependants 24` IS TRUE
+        `status 24` IS `Resident 24`
+
+§ `Part 25`
+
+DECLARE `Status 25` IS ONE OF
+    `Resident 25`, `Visitor 25`, `Citizen 25`
+
+DECLARE `Applicant 25`
+    HAS `full name 25` IS A STRING
+        `age 25` IS A NUMBER
+        `income 25` IS A NUMBER
+        `has dependants 25` IS A BOOLEAN
+        `status 25` IS A `Status 25`
+
+GIVEN a IS A `Applicant 25`
+GIVETH A BOOLEAN
+DECIDE `is eligible 25` a IF
+        a's `age 25` >= 21
+    AND a's `income 25` <= 25000
+    AND     a's `has dependants 25`
+        OR  a's `status 25` EQUALS `Citizen 25`
+
+GIVEN a IS A `Applicant 25`
+GIVETH A NUMBER
+`rate for 25` a MEANS
+    CONSIDER a's `status 25`
+    WHEN `Resident 25` THEN 25 PLUS 1
+    WHEN `Visitor 25` THEN 25 TIMES 2
+    WHEN `Citizen 25` THEN 0
+
+GIVEN a IS A `Applicant 25`
+      base IS A NUMBER
+GIVETH A NUMBER
+`grant for 25` a base MEANS
+    IF `is eligible 25` a
+    THEN (base TIMES `rate for 25` a) MINUS `deduction 25`
+    ELSE 0
+    WHERE
+        `deduction 25` MEANS
+            IF a's `income 25` GREATER THAN 500
+            THEN (a's `income 25` DIVIDED BY 10) PLUS base
+            ELSE base DIVIDED BY 2
+
+`sample 25` MEANS
+    `Applicant 25` WITH
+        `full name 25` IS "Sample 25"
+        `age 25` IS 24
+        `income 25` IS 725
+        `has dependants 25` IS TRUE
+        `status 25` IS `Resident 25`

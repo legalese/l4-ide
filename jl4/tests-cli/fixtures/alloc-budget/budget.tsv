@@ -1,0 +1,19 @@
+# Allocation budgets for `l4`, checked by CliTest/AllocationBudget.hs.
+#
+# Each line: the command, the input beside this file, and the bytes that run
+# allocates (`+RTS -t`). The test fails when a run is more than 5% above or
+# below its figure.
+#
+# To record new figures, in the commit that causes them:
+#   L4_ALLOCATION_BUDGET=update cabal test l4-cli-test --test-options='--match "allocation budget"'
+#
+# The inputs are frozen: editing one changes what its figure means.
+# The figure for stdlib/stdlib.l4 also moves when prelude, daydate or
+# date-compat (which daydate imports) changes, because loading them is what it
+# measures.
+#
+# command	input	bytes allocated
+check	stdlib/stdlib.l4	3043006296
+check	rules/rules.l4	1435091376
+check	imports/root.l4	652311416
+run	evaluate/evaluate.l4	983880224

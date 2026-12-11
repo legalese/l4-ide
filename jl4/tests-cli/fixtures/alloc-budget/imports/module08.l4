@@ -1,0 +1,23 @@
+-- Part of the `imports` allocation budget. See ../budget.tsv.
+IMPORT module07
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`double 08` n MEANS n TIMES 2
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is small 08` n MEANS
+        n AT LEAST 0
+    AND n AT MOST 80
+
+DECLARE `Item 08`
+    HAS `label 08` IS A STRING
+        `weight 08` IS A NUMBER
+
+GIVEN x IS A `Item 08`
+GIVETH A NUMBER
+`cost 08` x MEANS
+    IF `is small 08` (x's `weight 08`)
+    THEN `double 08` (x's `weight 08`)
+    ELSE x's `weight 08`
