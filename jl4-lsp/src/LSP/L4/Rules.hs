@@ -57,6 +57,7 @@ import UnliftIO
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as TextEncoding
 import System.Directory
+import LSP.L4.FolderListing (cachedListing, newListingCache, readFolder)
 import System.Environment (getExecutablePath, lookupEnv)
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import qualified L4.Import.ModuleNameCase as ModuleNameCase
@@ -115,6 +116,26 @@ type instance RuleResult GetImports = [ImportResult]
 data GetImports = GetImports
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
+
+-- | What a first parse of a file finds, one that needs no mixfix hints:
+-- 'Nothing' when the file does not parse. 'GetMixfixRegistry' and
+-- 'GetImportEdges' both need it before there can be a full parse
+-- ('GetParsedAst'), so it is made here once for the two of them.
+type instance RuleResult GetFirstParse = Maybe FirstParse
+data GetFirstParse = GetFirstParse
+  deriving stock (Generic, Show, Eq)
+  deriving anyclass (NFData, Hashable)
+
+-- | What is read of the first parse afterwards, and no more, so that its syntax
+-- tree is not kept.
+data FirstParse = MkFirstParse
+  { ownMixfixHints :: Parser.MixfixHintRegistry
+    -- ^ the mixfix patterns the file itself declares
+  , importNames :: [(Maybe SrcRange, Name)]
+    -- ^ the modules it IMPORTs, each with the range of its @IMPORT@, as written
+  }
+  deriving stock (Show, Generic)
+  deriving anyclass NFData
 
 -- | The modules a file imports, each with the range of its @IMPORT@, from a
 -- first parse that needs no mixfix hints. Unlike 'GetImports', whose full parse
@@ -532,7 +553,7 @@ data LibraryProbe = LibraryProbe
 realLibraryProbe :: LibraryProbe
 realLibraryProbe = LibraryProbe
   { probeExists  = doesFileExist
-  , probeListing = \ dir -> either (\ (_ :: SomeException) -> Nothing) Just <$> tryAny (listDirectory dir)
+  , probeListing = readFolder
   }
 
 -- | What the existence probe and the folder's listing said about one file tier.
@@ -1052,7 +1073,8 @@ onImportRing uri = do
 -- both copies reached @--json@ diagnostics. The key is cleared when the import
 -- resolves, so breaking it again later warns again.
 resolveImportShared
-  :: Recorder (WithPriority Log)
+  :: LibraryProbe
+  -> Recorder (WithPriority Log)
   -> IORef (Set.Set (String, [Text]))
      -- ^ shadow configurations already warned about this session (warn-once)
   -> IORef (Set.Set (String, [Text]))
@@ -1064,8 +1086,8 @@ resolveImportShared
   -> NormalizedUri     -- ^ importing module
   -> String            -- ^ bare module name
   -> Action ImportOutcome
-resolveImportShared recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory importerUri modName = do
-  outcome <- resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName
+resolveImportShared probe recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory importerUri modName = do
+  outcome <- resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName
   let key = ((fromNormalizedUri importerUri).getUri, modName)
   case outcome.importUri of
     Just _ ->
@@ -1090,7 +1112,8 @@ instance IsIdeGlobal ImporterStandIns
 
 -- | 'resolveImportShared' without the not-found announcement.
 resolveImportQuietly
-  :: Recorder (WithPriority Log)
+  :: LibraryProbe
+  -> Recorder (WithPriority Log)
   -> IORef (Set.Set (String, [Text]))
   -> IORef (Set.Set (String, [Text]))
   -> LibraryScope
@@ -1098,7 +1121,7 @@ resolveImportQuietly
   -> NormalizedUri
   -> String
   -> Action ImportOutcome
-resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName = do
+resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName = do
   logWith recorder Info $ LogImportResolution $
     "Resolving import: " <> Text.pack modName <> " from " <> (fromNormalizedUri importerUri).getUri
 
@@ -1160,7 +1183,7 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
       ImporterStandIns standInsRef <- getIdeGlobalAction
       standIns <- UnliftIO.readIORef standInsRef
       let mSelf = (\ nfp -> Map.findWithDefault nfp nfp standIns) <$> mImportingNfp
-      res <- liftIO $ resolveLibraryFor realLibraryProbe scope rootDirectory mImportingNfp mSelf modName
+      res <- liftIO $ resolveLibraryFor probe scope rootDirectory mImportingNfp mSelf modName
 
       -- Only when a file was found and its folder could not be listed, which
       -- no ordinary run meets, so the logs the golden suite captures are
@@ -1562,8 +1585,13 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
   caseSkipWarnedRef <- UnliftIO.newIORef Set.empty
   -- ...and for its not-found warning, which two rules would otherwise each print.
   notFoundWarnedRef <- UnliftIO.newIORef Set.empty
+  -- Folder listings, shared by every import the session resolves
+  -- ('cachedListing').
+  listings <- newListingCache
   let resolveImport :: NormalizedUri -> String -> Action ImportOutcome
-      resolveImport = resolveImportShared recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory
+      resolveImport = resolveImportShared
+        realLibraryProbe { probeListing = cachedListing listings }
+        recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory
 
   define shakeRecorder $ \GetLexTokens uri -> do
     mRope <- runMaybeT $
@@ -1617,24 +1645,32 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
                 langHints = map (mkSimpleFileDiagnostic uri . mkRedundantLangEnHint) (Parser.redundantLangEnRanges ts)
             pure (map mk nbspRanges <> map ignoredAnnotation (IA.ignoredAnnotations ts) <> langHints, Just (ts, contents))
 
+  define shakeRecorder $ \GetFirstParse uri -> do
+    (tokens, contents) <- use_ GetLexTokens uri
+    let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
+        extractImport = \case
+          Import _ (MkImport a n _) -> [(rangeOf a, n)]
+          _ -> []
+        -- No diagnostics here: 'GetParsedAst' reports what does not parse.
+        found = case Parser.execProgramParserForTokens uri contents tokens of
+          Left _errs -> Nothing
+          Right (firstProg, _) -> Just MkFirstParse
+            { ownMixfixHints = Parser.buildMixfixHintRegistry firstProg
+              -- import syntax needs no mixfix hints
+            , importNames = foldTopDecls extractImport firstProg
+            }
+    pure ([], Just found)
+
   -- | GetMixfixRegistry collects mixfix hints from the current module AND all imports.
   -- This enables cross-module mixfix resolution.
-  define shakeRecorder $ \GetMixfixRegistry uri -> do
-    (tokens, contents) <- use_ GetLexTokens uri
-    case Parser.execProgramParserForTokens uri contents tokens of
-      Left _errs ->
+  define shakeRecorder $ \GetMixfixRegistry uri ->
+    use_ GetFirstParse uri >>= \case
+      Nothing ->
         -- If we can't parse at all, return empty registry
         pure ([], Just Parser.emptyMixfixHintRegistry)
-      Right (firstProg, _) -> do
+      Just parsed -> do
         -- Get local mixfix hints from this module
-        let localHints = Parser.buildMixfixHintRegistry firstProg
-
-        -- Extract imports from first-pass parse (import syntax doesn't need mixfix)
-        let extractImport :: TopDecl Name -> [Name]
-            extractImport = \case
-              Import _ (MkImport _ n _) -> [n]
-              _ -> []
-            importNames = foldTopDecls extractImport firstProg
+        let localHints = parsed.ownMixfixHints
 
         -- Resolve import URIs via the exact code path GetImports uses
         -- ('resolveImportShared'), so parser-hint resolution can never pick a
@@ -1646,7 +1682,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
               pure outcome.importUri
 
         -- Resolve all import URIs
-        resolvedUris <- catMaybes <$> traverse resolveImportUri importNames
+        resolvedUris <- catMaybes <$> traverse (resolveImportUri . snd) parsed.importNames
 
         -- Recursively get mixfix hints from imported modules
         importedHints <- mconcat . catMaybes <$> (uses GetMixfixRegistry =<< importsThatDoNotLeadBack uri resolvedUris)
@@ -1655,20 +1691,15 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         let combinedHints = localHints <> importedHints
         pure ([], Just combinedHints)
 
-  define shakeRecorder $ \GetImportEdges uri -> do
-    (tokens, contents) <- use_ GetLexTokens uri
-    case Parser.execProgramParserForTokens uri contents tokens of
-      Left _errs -> pure ([], Just [])
-      Right (firstProg, _) -> do
-        let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
-            extractImport = \case
-              Import _ (MkImport a n _) -> [(rangeOf a, n)]
-              _ -> []
-            resolveEdge (range, n) = do
+  define shakeRecorder $ \GetImportEdges uri ->
+    use_ GetFirstParse uri >>= \case
+      Nothing -> pure ([], Just [])
+      Just parsed -> do
+        let resolveEdge (range, n) = do
               let modName = takeBaseName $ Text.unpack $ rawNameToText $ rawName n
               outcome <- resolveImport uri modName
               pure (fmap (\u -> (range, u)) outcome.importUri)
-        edges <- catMaybes <$> traverse resolveEdge (foldTopDecls extractImport firstProg)
+        edges <- catMaybes <$> traverse resolveEdge parsed.importNames
         let selfImportDiags =
               [ mkSimpleFileDiagnostic uri
                   (mkSimpleDiagnostic "import/self-import" "import" "This IMPORT names the file it is in. A file cannot import itself." (fromSrcRange <$> range))

@@ -103,6 +103,7 @@ library
     LSP.L4.BuildInfo
     LSP.L4.DocumentSymbols
     LSP.L4.EmbeddedLibrary
+    LSP.L4.FolderListing
     LSP.L4.Inspector
     LSP.L4.SemanticTokens
     LSP.L4.Rules
@@ -177,6 +178,7 @@ test-suite jl4-lsp-test
     EmbeddedLibrarySpec
     ExportedDefaultsSpec
     FileCheckedSpec
+    FolderListingSpec
     HoverDisplaySpec
     ImportDiagnosticSpec
     ImportUriSpec
@@ -218,5 +220,7 @@ test-suite jl4-lsp-test
     mtl,
     optics,
     process,
+    temporary,
     text,
-    text-rope
+    text-rope,
+    time
