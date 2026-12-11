@@ -174,6 +174,11 @@ completeFunc st = completeWord Nothing " \t" $ \word -> do
         Nothing -> pure []
         Just fp -> do
           let contextUri = normalizedFilePathToUri (toNormalizedFilePath fp)
+          -- Completion runs the rules between two input lines, outside the pass
+          -- that 'loop' starts for a line. If it resolves an import, it must not
+          -- read a folder listing kept from an earlier line: it is a pass of its
+          -- own.
+          Rules.startListingPass st.ideState
           [mTc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck contextUri]
           case mTc of
             Nothing -> pure []
