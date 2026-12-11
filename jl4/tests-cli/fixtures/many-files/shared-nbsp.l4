@@ -1,0 +1,2 @@
+-- A no-break space inside ordinary white space: a warning of the lexer.
+`spaced`  MEANS 1

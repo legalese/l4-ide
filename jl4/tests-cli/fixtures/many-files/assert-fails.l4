@@ -1,0 +1,7 @@
+-- The #ASSERT is false, so `l4 run` fails this file and `l4 check` does not.
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`triple` x MEANS x TIMES 3
+
+#ASSERT `triple` 2 EQUALS 7
+#EVAL `triple` 3

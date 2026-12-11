@@ -1,16 +1,20 @@
--- | @l4 run FILE@ — typecheck and evaluate an L4 file, printing
+-- | @l4 run FILE...@ — typecheck and evaluate L4 files, printing
 -- diagnostics and the results of every @#EVAL@ / @#EVALTRACE@ directive.
 --
 -- Text output by default; @--json@ flips to a machine-readable envelope
--- suitable for editors, CI, and the writing-l4-rules skill.
+-- suitable for editors, CI, and the writing-l4-rules skill. Given several
+-- files, it checks and evaluates a module that several of them import once
+-- ('overSeveralFiles').
 module L4.Cli.Run
   ( RunOptions(..)
   , runOptionsParser
+  , bareRunOptionsParser
   , runCmd
   ) where
 
 import Base (for_, toList)
 import Data.IORef (readIORef)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isNothing)
 import Base.Text (Text)
 import qualified Base.Text as Text
@@ -21,9 +25,10 @@ import Options.Applicative
 import System.Exit (exitFailure, exitSuccess)
 import System.IO (stderr)
 
+import Development.IDE.Graph (Action)
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
-import Language.LSP.Protocol.Types (normalizedFilePathToUri)
+import Language.LSP.Protocol.Types (NormalizedFilePath, normalizedFilePathToUri)
 
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, prettyAssertionOutcome, prettyEvalException, prettyReductionOutcome, undeterminedJson)
 import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), UserEvalException (..), stopsTheRun)
@@ -37,7 +42,7 @@ import L4.Cli.Common
 ----------------------------------------------------------------------------
 
 data RunOptions = RunOptions
-  { runFile      :: FilePath
+  { runFiles     :: NonEmpty FilePath
   , runJsonOut   :: Bool
   , runTrace     :: TraceTextMode
   , runFixedNow  :: FixedNowOpt
@@ -45,9 +50,20 @@ data RunOptions = RunOptions
   }
 
 runOptionsParser :: Parser RunOptions
-runOptionsParser = RunOptions
-  <$> strArgument (metavar "FILE" <> help "Path to the .l4 file to evaluate")
-  <*> switch (long "json" <> help "Emit a JSON envelope instead of human text")
+runOptionsParser = runOptionsOver $
+  filesParser "Path to the .l4 file to evaluate. Give several to evaluate them in one run, which checks and evaluates a module that several of them import once"
+
+-- | The options of @l4 FILE@, with no subcommand, which takes one file. Were it
+-- to take several, a mistyped command followed by a file would be read as two
+-- files, and the file would be evaluated where there was a usage error before.
+bareRunOptionsParser :: Parser RunOptions
+bareRunOptionsParser = runOptionsOver $
+  (:| []) <$> strArgument (metavar "FILE" <> help "Path to the .l4 file to evaluate")
+
+runOptionsOver :: Parser (NonEmpty FilePath) -> Parser RunOptions
+runOptionsOver files = RunOptions
+  <$> files
+  <*> switch (long "json" <> help "Emit a JSON envelope instead of human text; with several files, one envelope a line")
   <*> option traceTextModeReader
         ( long "trace"
         <> short 't'
@@ -71,15 +87,39 @@ runCmd opts = do
   -- diagnostics). So --json asks for none.
   let traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
   evalConfig <- withEvalLimits opts.runLimits =<< makeRunEvalConfig traceMode opts.runFixedNow
-  (errs, diags, (mTc, mEval)) <- runOneshotWithDiagnostics evalConfig opts.runFile \nfp -> do
-    let uri = normalizedFilePathToUri nfp
-    _ <- Shake.addVirtualFileFromFS nfp
-    -- The export check's warnings, as @l4 check@ prints them, so an author who
-    -- only runs a file sees them too.
-    _     <- Shake.use Rules.ExportCheck uri
-    mtc   <- Shake.use Rules.SuccessfulTypeCheck uri
-    meval <- Shake.use Rules.EvaluateLazy uri
-    pure (mtc, meval)
+  case opts.runFiles of
+    file :| [] -> do
+      run <- runOneshotWithDiagnostics evalConfig file runFile
+      passed <- reportRun opts evalConfig file run
+      if passed then exitSuccess else exitFailure
+    files ->
+      -- One run stop for all the files: a time or memory limit stops the
+      -- command, as it stops a run of one file. The files done before it keep
+      -- their verdicts; the file where it happened and every later one fail
+      -- and say why. Later files are still type-checked (decided by Claude
+      -- 2026-12-11, pending Meng's review).
+      overSeveralFiles "l4 run" opts.runJsonOut evalConfig files runFile (reportRun opts evalConfig) \ file why ->
+        if opts.runJsonOut
+          then putEnvelope file False [why] []
+          else Text.hPutStrLn stderr why
+
+-- | What @l4 run@ asks of the pipeline about one file.
+runFile :: NormalizedFilePath -> Action (Maybe Rules.TypeCheckResult, Maybe [EvalDirectiveResult])
+runFile nfp = do
+  let uri = normalizedFilePathToUri nfp
+  _ <- Shake.addVirtualFileFromFS nfp
+  -- The export check's warnings, as @l4 check@ prints them, so an author who
+  -- only runs a file sees them too.
+  _     <- Shake.use Rules.ExportCheck uri
+  mtc   <- Shake.use Rules.SuccessfulTypeCheck uri
+  meval <- Shake.use Rules.EvaluateLazy uri
+  pure (mtc, meval)
+
+-- | Print what running one file gave, and say whether it passed. Call it before
+-- the next file is started, so that the run stop it reads is the one as this
+-- file left it.
+reportRun :: RunOptions -> EvalConfig -> FilePath -> FileRun (Maybe Rules.TypeCheckResult, Maybe [EvalDirectiveResult]) -> IO Bool
+reportRun opts evalConfig file (errs, diags, (mTc, mEval)) = do
   -- smucclaw/l4-ide#1075, ruling L2: a time or memory stop stops the run.
   -- When it was an imported file's own #EVAL that went over, no result of
   -- this file need say so (this file may have none), so the run fails here
@@ -131,34 +171,37 @@ runCmd opts = do
 
   if opts.runJsonOut
     then do
-      BSL8.putStrLn $ Aeson.encode $ Aeson.object
-        [ Key.fromString "file"        Aeson..= opts.runFile
-        , Key.fromString "ok"          Aeson..= overallOk
-        , Key.fromString "diagnostics" Aeson..= diagnosticsToJson errs
-        , Key.fromString "results"     Aeson..= map evalResultToJson evalResults
-        ]
+      putEnvelope file overallOk errs evalResults
       for_ stopUnsaid (Text.hPutStrLn stderr)
-      if overallOk then exitSuccess else exitFailure
     else do
       -- Plain text: diagnostics first (stderr), then eval results (stdout).
       putDiagnostics errs
       for_ (zip [1 :: Int ..] evalResults) \(idx, r) ->
         Text.putStrLn (renderEvalOutput opts.runTrace idx r <> "\n")
       if overallOk
-        then do
+        then
           -- Only say "success" when there are no eval results, so output
           -- stays grep-friendly and CI-readable.
           if null evalResults
             then Text.putStrLn "Checking succeeded."
             else pure ()
-          exitSuccess
-        else do
+        else
           case (stopUnsaid, errs) of
             (Just said, _) -> Text.hPutStrLn stderr said
             (Nothing, []) | null evalResults ->
                  Text.hPutStrLn stderr "Run failed (file may be empty, unparseable, or not found)"
             _ -> pure ()
-          exitFailure
+  pure overallOk
+
+-- | The @--json@ object of one file.
+putEnvelope :: FilePath -> Bool -> [Text] -> [EvalDirectiveResult] -> IO ()
+putEnvelope file ok errs results =
+  BSL8.putStrLn $ Aeson.encode $ Aeson.object
+    [ Key.fromString "file"        Aeson..= file
+    , Key.fromString "ok"          Aeson..= ok
+    , Key.fromString "diagnostics" Aeson..= diagnosticsToJson errs
+    , Key.fromString "results"     Aeson..= map evalResultToJson results
+    ]
 
 -- | Does this result say that the run stopped: it went over the time or
 -- memory limit, or was not evaluated because an earlier one did?

@@ -981,6 +981,36 @@ importClosure root = reverse . snd <$> go (Set.empty, []) root
           edges <- Maybe.fromMaybe [] <$> use GetImportEdges uri
           foldM go (Set.insert uri seen, uri : out) (map snd edges)
 
+-- | One step of the walk 'typeCheckWalk' makes.
+data TypeCheckStep
+  = EnterModule NormalizedUri
+    -- ^ the module is reached: it is parsed and its imports are resolved
+  | LeaveModule NormalizedUri
+    -- ^ the modules it imports are checked, and so now is it
+  deriving stock (Eq, Show)
+
+-- | The modules that type checking a file type-checks, depth first, in the order
+-- the imports are written: the file, and whatever each of them imports that a
+-- rule may follow ('importsThatDoNotLeadBack'). So a module reached only through
+-- a ring of imports, or only through a file that does not parse, is not among
+-- them, though 'importClosure' has it.
+typeCheckWalk :: NormalizedUri -> Action [TypeCheckStep]
+typeCheckWalk root = do
+  -- looked for once: with no ring anywhere below the file, there is none to
+  -- avoid at any module on the way
+  ring <- firstImportCycleFrom root
+  let follow uri imports
+        | Maybe.isNothing ring = pure imports
+        | otherwise = importsThatDoNotLeadBack uri imports
+      go acc@(seen, steps) uri
+        | uri `Set.member` seen = pure acc
+        | otherwise = do
+            imports <- maybe [] (map (.moduleUri)) <$> use GetImports uri
+            followed <- follow uri (filter (/= uri) imports)
+            (seen', steps') <- foldM go (Set.insert uri seen, EnterModule uri : steps) followed
+            pure (seen', LeaveModule uri : steps')
+  reverse . snd <$> go (Set.empty, []) root
+
 -- | Those of a file's imports that a rule may follow: the ones that do not lead
 -- back to the file.
 --

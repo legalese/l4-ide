@@ -1,0 +1,4 @@
+-- A module with a type error, imported by two files of the list.
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+`is wrong` x MEANS x

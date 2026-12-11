@@ -83,6 +83,7 @@ import qualified CliTest.DmnBpmn as DmnBpmn
 import qualified CliTest.Ledger as Ledger
 import qualified CliTest.Lint as Lint
 import qualified CliTest.Explore as Explore
+import qualified CliTest.ManyFiles as ManyFiles
 import qualified CliTest.RunImported as RunImported
 import qualified CliTest.Budgets as Budgets
 import qualified CliTest.Deploy as Deploy
@@ -1274,6 +1275,7 @@ runSuite = do
          , Ledger.fixtures
          , Lint.fixtures
          , RecordUpdate.fixtures
+         , ManyFiles.fixtures
          ]) \fp -> do
     ok <- doesFileExist fp
     unless ok $ do
@@ -9469,6 +9471,7 @@ spec bin = do
   BuildIdentity.spec
   Ledger.spec bin
   Lint.spec bin
+  ManyFiles.spec bin
   where
     for_ xs f = mapM_ f xs
 

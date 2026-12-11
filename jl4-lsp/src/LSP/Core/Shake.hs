@@ -49,6 +49,7 @@ module LSP.Core.Shake(
     getDiagnostics,
     getHiddenDiagnostics,
     getFileDiagnostics,
+    getFileDiagnosticsByRule,
     IsIdeGlobal, addIdeGlobal, addIdeGlobalExtras, getIdeGlobalState, getIdeGlobalAction,
     getIdeGlobalExtras,
     getIdeOptions,
@@ -1014,6 +1015,15 @@ getFileDiagnostics ShakeExtras{diagnostics} uri =
     maybe (Nothing, []) versioned <$> STM.lookup uri diagnostics
   where
     versioned item@(StoreItem' ver _) = (ver, getDiagnosticsFromStore item)
+
+-- | The diagnostics stored for one file, kept apart by the rule that published
+-- them (its key, as 'renderKey' writes it), in the order 'getFileDiagnostics'
+-- joins them.
+getFileDiagnosticsByRule :: ShakeExtras -> NormalizedUri -> STM [(Maybe T.Text, [FileDiagnostic])]
+getFileDiagnosticsByRule ShakeExtras{diagnostics} uri =
+    maybe [] byRule <$> STM.lookup uri diagnostics
+  where
+    byRule (StoreItem' _ stored) = Map.toList (SL.fromSortedList <$> stored)
 
 -- | Find and release old keys from the state Hashmap
 --   For the record, there are other state sources that this process does not release:

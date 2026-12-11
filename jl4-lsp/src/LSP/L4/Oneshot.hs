@@ -123,13 +123,18 @@ oneshotL4ActionWithDiagsIn
   -> (NormalizedFilePath -> Action b)
   -> IO ([FileDiagnostic], b)
 oneshotL4ActionWithDiagsIn scope recorder evalConfig fp act = do
-  let curDir = takeDirectory fp
-  state <- Shake.oneshotIdeState (cmapWithPrio ShakeLog recorder) curDir do
-    Store.fileStoreRules (cmapWithPrio StoreLog recorder) (const $ pure False)
-    Rules.jl4RulesIn scope evalConfig curDir (cmapWithPrio RulesLog recorder)
+  state <- newOneshotState scope recorder evalConfig (takeDirectory fp)
 
   let nfp = normalizeFilePath fp
 
   [res] <- shakeRunDatabase state.shakeDb [act nfp]
   diags <- atomically (Shake.getDiagnostics state)
   pure (diags, res)
+
+-- | A new engine with no editor behind it, whose @IMPORT@s are looked up from
+-- the given root directory.
+newOneshotState :: Rules.LibraryScope -> Recorder (WithPriority Log) -> EvalConfig -> FilePath -> IO Shake.IdeState
+newOneshotState scope recorder evalConfig rootDirectory =
+  Shake.oneshotIdeState (cmapWithPrio ShakeLog recorder) rootDirectory do
+    Store.fileStoreRules (cmapWithPrio StoreLog recorder) (const $ pure False)
+    Rules.jl4RulesIn scope evalConfig rootDirectory (cmapWithPrio RulesLog recorder)
