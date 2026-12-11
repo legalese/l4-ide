@@ -1143,6 +1143,45 @@ spec = do
           let src = Text.unlines (tbd1 ++ [""] ++ tbd2)
           fmap (assumeNames . (.tcdModule)) (checkWithImports emptyVFS src) `shouldBe` Right ["TBD1", "TBD2"]
 
+      -- An ASSUME written with neither IS A nor a GIVETH has no type to read.
+      -- The type checker infers one from how the file uses it, and the advice
+      -- for an ASSUME that an export reaches goes by that type. What is
+      -- published for one that an export reads itself is not decided.
+      describe "an ASSUME written with no type" $ do
+        let reachedThrough body =
+              Text.unlines
+                [ "ASSUME f"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helper n MEANS " <> body
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "viaF n MEANS helper n"
+                ]
+            kindsOf = fmap (map (\case ExportAssumeReached _ _ _ _ k -> Just k; _ -> Nothing))
+            wordsOf src = fmap (map prettyExportError) (exportProblems src)
+
+        it "is told to define it, when the checker infers a function and a helper applies it" $ do
+          let src = reachedThrough "f n"
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "@export takes only the ASSUMEs of its own file that its body reads, and does not take a function as an input. Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        it "as a control, is told to pass it in, when the checker infers a number" $ do
+          let src = reachedThrough "n PLUS f"
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedValue]
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "@export takes only the ASSUMEs of its own file that its body reads. Pass `f` in as a GIVEN."
+              ]
+            ]
+
     describe "which types have a shape" $ do
       it "accepts a record, an enumeration, a LIST OF, a MAYBE OF and a DATE" $ do
         let src = Text.unlines $ types ++

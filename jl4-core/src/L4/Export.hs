@@ -188,6 +188,16 @@ inferredReturnType entInfo name =
     Fun _ _ ret -> ret
     other -> other
 
+-- | The type the type checker inferred for an ASSUME, from how the rest of the
+-- file uses it. It is for the advice that goes with a refusal, for an ASSUME
+-- that is written with no type ('assumeType'): what an export publishes or
+-- refuses for such an ASSUME does not read it.
+inferredAssumeType :: EntityInfo -> Assume Resolved -> Maybe (Type' Resolved)
+inferredAssumeType entInfo (MkAssume _ _ (MkAppForm _ name _ _) _) =
+  case Map.lookup (getUnique name) entInfo of
+    Just (_, KnownTerm ty _) -> Just ty
+    _ -> Nothing
+
 buildExportedFunction
   :: TypeDescMap
   -> Map.Map Unique (Assume Resolved)
@@ -863,9 +873,12 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
   -- GIVEN" only when a GIVEN of its type would be accepted, as 'unsendable'
   -- asks it of one.
   assumeKind assume
-    | isFunctionAssume synonyms assume = AssumedFunction
-    | Just ty <- assumeType assume, Left why <- jsonShape envOfRule ty, not (isUnresolved why) = AssumedUnsendable why
+    | assumeTakesInputs assume || maybe False (isFunctionTypeExpanded synonyms) adviceType = AssumedFunction
+    | Just ty <- adviceType, Left why <- jsonShape envOfRule ty, not (isUnresolved why) = AssumedUnsendable why
     | otherwise = AssumedValue
+   where
+    -- The written type, and for an ASSUME with none the one the checker inferred.
+    adviceType = assumeType assume <|> inferredAssumeType env.entities assume
   unsendable site ty = case jsonShape envOfRule ty of
     Left why | not (isUnresolved why) -> [ExportUnsendable exportAt fnName site why]
     _ -> []
