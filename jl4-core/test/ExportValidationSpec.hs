@@ -949,6 +949,60 @@ spec = do
               ]
             ]
 
+        -- The same ASSUMEs read by the body of the exported rule itself: the
+        -- first line is the refusal of a GIVEN of that type, and the second
+        -- is to define the ASSUME, since an ASSUME is not passed in.
+        let readDirectly declares assumed call =
+              Text.unlines $
+                declares ++
+                [ ""
+                , "ASSUME " <> assumed
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "direct n MEANS " <> call
+                ]
+            define name = "Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+
+        it "says to define a record with a function in a field that the body reads itself" $ do
+          let src = readDirectly
+                [ "DECLARE R HAS g IS A FUNCTION FROM NUMBER TO NUMBER"
+                , ""
+                , "GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER"
+                , "GIVETH A NUMBER"
+                , "applyOne h MEANS h 1"
+                ]
+                "r IS AN R" "applyOne (r's g)"
+          wordsOf src `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `r` is of a record type `R` whose field `g` is a function."
+              , define "r"
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-function-input"]
+
+        it "says to define an EVENT that the body reads itself" $ do
+          let src = readDirectly
+                (partiesAndActs ++ ["", "GIVEN x IS AN EVENT Party Act", "GIVETH A NUMBER", "takesE x MEANS 1"])
+                "e IS AN EVENT Party Act" "takesE e"
+          wordsOf src `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `e` is an EVENT."
+              , define "e"
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-event-type"]
+
+        it "says to define a DEONTIC that the body reads itself" $ do
+          let src = readDirectly
+                (partiesAndActs ++ ["", "GIVEN x IS A DEONTIC Party Act", "GIVETH A NUMBER", "takesD x MEANS 1"])
+                "d IS A DEONTIC Party Act" "takesD d"
+          wordsOf src `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `d` is a DEONTIC, a contract rule."
+              , define "d"
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-deontic-type"]
+
       -- The type of an ASSUME is the one after IS A or, with none, the one in
       -- the GIVETH above it: the type checker reads the two as one. And a
       -- GIVEN that is a type (@GIVEN a IS A TYPE@) quantifies the ASSUME and is
