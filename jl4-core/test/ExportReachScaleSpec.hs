@@ -27,7 +27,7 @@ spec = describe "the export check over a chain of rules" $ do
   -- rules that one rule calls ('L4.Export.collectReachedUniques'), whatever the
   -- size of the rule: 40 exports over a chain of 60 one-line rules, with no
   -- ASSUME in sight, allocated 1,216 MB, and 1 export over the same chain 31 MB
-  -- (12e5ffad51, 2026-12-11).
+  -- (before this change, 2026-12-11).
   --
   -- Counted in the bytes this thread allocates, which nothing else running
   -- changes, for the export check alone: the file is checked first, and its
@@ -36,7 +36,7 @@ spec = describe "the export check over a chain of rules" $ do
   -- each rule, 40 exports cost 54 MB and 1 export 31 MB; with the cheaper search
   -- and a walk for each export, 49 MB and 2.0 MB. So the first bound fails if
   -- either is undone, and the second if the search is.
-  it "walks the rules that the exports call once, however many exports call them" $ do
+  it "reads the body of each rule once, however many exports call it" $ do
     -- Whatever the first check of a module computes once, it computes here.
     _ <- allocated (chain 1 5)
     (problems, bytes) <- allocated (chain 40 60)

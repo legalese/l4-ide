@@ -337,11 +337,11 @@ collectReferencedUniques =
 --
 -- It walks with 'cosmosExpr', which finds the same expressions in the same
 -- order as @cosmosOf (gplate \@(Expr Resolved))@ but does not pay what that
--- pays at each call, however small the expression. Measured on 12e5ffad51
--- (2026-12-11), @cosmosOf@ allocated 0.50 MB for a rule whose body is one name
--- and 0.50 MB for one of five nodes, and 'cosmosExpr' 19 KB on average for each
--- of 61 one-line rules. 'assumeReach' calls this for each rule that an @export
--- reaches, so the difference is the cost of an export check
+-- pays at each call, however small the expression. Measured before this
+-- change (2026-12-11), @cosmosOf@ allocated 0.50 MB for a rule whose body is
+-- one name and 0.50 MB for one of four nodes, and 'cosmosExpr' 19 KB on average
+-- for each of 61 one-line rules. 'assumeReach' calls this for each rule that an
+-- @export reaches, so the difference is the cost of an export check
 -- (@ExportReachScaleSpec@).
 collectReachedUniques :: Expr Resolved -> Set.Set Unique
 collectReachedUniques =

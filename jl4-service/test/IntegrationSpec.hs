@@ -4133,9 +4133,10 @@ spec = describe "integration" do
     -- follows every rule that an @export calls. It used to start that walk
     -- again for each @export, and to pay about half a megabyte for each rule it
     -- visited: 40 exports over a chain of 60 one-line rules, with no ASSUME in
-    -- sight, compiled with 1.2 GB where `main` takes 21 MB, and the deploy was
-    -- rejected as "compilation timed out or exceeded the memory limit"
-    -- (12e5ffad51, measured with the service's own limit on 2026-12-11).
+    -- sight, needed a limit of between 1,200 and 1,280 MB, where `main` needs
+    -- between 20 and 24, and the deploy was rejected as "compilation timed out
+    -- or exceeded the memory limit" at the default (found before this change,
+    -- on 2026-12-11, by trying limits on a local service).
     it "compiles 40 exports over a chain of 60 rules within the default compile memory" do
       logger <- newLogger False
       let rule i = "`helper " <> Text.pack (show i) <> "`"
