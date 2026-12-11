@@ -811,11 +811,15 @@ data ImportOutcome = ImportOutcome
     -- paths — so the one tier that can silently be empty was the one tier the
     -- error could not mention. See 'renderEmbedStatus'.
   , caseVariantNames :: ![Text]
-    -- ^ Module names that differ from the asked one only in capitals and that
-    -- an IMPORT could load: the base names of the @.l4@ entries in
-    -- 'caseVariantsFound', then 'embeddedCaseVariants'. What the not-found
-    -- diagnostic's hint names ('ModuleNameCase.caseVariantHint'); empty when
-    -- the import resolved, and when nothing is that close.
+    -- ^ The names, among those the import could have reached, that are close to
+    -- the asked one: the base names of the @.l4@ entries in
+    -- 'caseVariantsFound', which differ from it only in capitals and which an
+    -- IMPORT could load; the file names, ending included, of the other entries
+    -- there (@rates.L4@), which no IMPORT can load; then 'embeddedCaseVariants'.
+    -- What the not-found diagnostic's hints name
+    -- ('ModuleNameCase.caseVariantHint', 'ModuleNameCase.wrongEndingHint'), each
+    -- taking the names that concern it; empty when the import resolved, and
+    -- when nothing is that close.
   , ownModuleVariant :: !(Maybe Text)
     -- ^ The importing file's own module name (@Foo@) when its folder lists it
     -- as the asked module under other capitals ('importerCaseVariant'), and
@@ -1080,8 +1084,8 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
             , embedTried = embedStatus
             , caseVariantNames =
                 if Maybe.isJust mUri then [] else
-                  [ Text.pack (dropExtension e)
-                  | (_, _, es) <- res.caseVariantsFound, e <- es, takeExtension e == ".l4" ]
+                  [ Text.pack (if takeExtension e == ".l4" then dropExtension e else e)
+                  | (_, _, es) <- res.caseVariantsFound, e <- es ]
                   <> res.embeddedCaseVariants
             , ownModuleVariant =
                 if Maybe.isJust mUri then Nothing else
@@ -1235,16 +1239,9 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
 skippedCaseVariantMessage :: Text -> LibraryCandidate -> [([Text], FilePath)] -> Text
 skippedCaseVariantMessage modName chosen files = Text.unlines $ case files of
   [(lbls, f)]
-    | not (endsInL4 f) && stem f == modName ->
-        [ "`IMPORT " <> modName <> "` did not use " <> mention lbls f
-            <> ", because a module's file name must end in `.l4`, in small letters."
-        , "It used " <> used <> " instead."
-        , "To use that file, rename it to `" <> modName <> ".l4`."
-        ]
     | not (endsInL4 f) ->
         [ "`IMPORT " <> modName <> "` did not use " <> mention lbls f
-            <> ", because a module's file must be named exactly `" <> modName
-            <> ".l4`, and capitals count."
+            <> ", because " <> ModuleNameCase.wrongEndingReason modName (Text.pack (takeFileName f)) <> "."
         , "It used " <> used <> " instead."
         , "To use that file, rename it to `" <> modName <> ".l4`."
         ]
@@ -1533,9 +1530,14 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
                 -- When the only near match is the importing file itself, the line
                 -- says that instead of offering it (decided by Claude
                 -- 2026-11-21, pending Meng's review).
-                caseHint = Maybe.maybeToList $
-                  ModuleNameCase.caseVariantHint (Text.pack modName) outcome.caseVariantNames
-                    <|> (ModuleNameCase.selfImportHint (Text.pack modName) =<< outcome.ownModuleVariant)
+                caseHint =
+                  Maybe.maybeToList
+                    (ModuleNameCase.caseVariantHint (Text.pack modName) outcome.caseVariantNames
+                      <|> (ModuleNameCase.selfImportHint (Text.pack modName) =<< outcome.ownModuleVariant))
+                  -- A file such as @rates.L4@ that no IMPORT can reach: the
+                  -- line after, which says to rename it.
+                  <> Maybe.maybeToList
+                    (ModuleNameCase.wrongEndingHint (Text.pack modName) outcome.caseVariantNames)
                 diag = mkSimpleFileDiagnostic uri
                   $ mkSimpleDiagnostic
                     "import/module-not-found"

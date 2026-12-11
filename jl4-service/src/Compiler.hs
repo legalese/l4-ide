@@ -19,6 +19,7 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as Builder
 import qualified Data.ByteString.Lazy as LBS
 import Data.Aeson (toJSON)
+import Data.Foldable (toList)
 import Data.List (sortBy)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -36,9 +37,9 @@ import L4.Syntax (Resolved, Declare(..), Type'(..), RawName(..), getActual, rawN
 import Logging (Logger, logInfo, logWarn)
 import qualified LSP.L4.Rules as Rules
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
-import System.FilePath (normalise, takeBaseName, takeDirectory, takeExtension)
+import System.FilePath (normalise, takeBaseName, takeDirectory, takeExtension, takeFileName)
 import Control.Applicative ((<|>))
-import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint)
+import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint, wrongEndingHint)
 
 -- | Say, at WARN, which files of a bundle have the name of a standard library
 -- module and a different text.
@@ -92,17 +93,31 @@ logUnresolvedImports logger deployId bundlePaths unresolved =
       , ("file", toJSON path)
       , ("module", toJSON modName)
       ]
-      <> [ ("hint", toJSON h)
-         | Just h <- [ caseVariantHint modName (EmbeddedLibraries.embeddedLibraryNames <> reachableFrom path)
-                         <|> selfImportHint modName (Text.pack (takeBaseName path)) ] ]
+      <> [ ("hint", toJSON (Text.intercalate "\n" hints))
+         | let hints =
+                 toList (caseVariantHint modName (EmbeddedLibraries.embeddedLibraryNames <> reachableFrom path)
+                           <|> selfImportHint modName (Text.pack (takeBaseName path)))
+                 <> toList (wrongEndingHint modName (otherFilesReachableFrom path))
+         , not (null hints) ]
   where
     rootDir = case bundlePaths of
       (firstPath : _) -> [normalise (takeDirectory firstPath)]
       [] -> []
     reachableFrom importer =
       [ Text.pack (takeBaseName f)
-      | f <- bundlePaths
+      | f <- filesReachableFrom importer
       , takeExtension f == ".l4"
+      ]
+    -- The file names, ending included, of the bundle's other files in the same
+    -- folders: where a @rates.L4@ that no IMPORT can reach is found.
+    otherFilesReachableFrom importer =
+      [ Text.pack (takeFileName f)
+      | f <- filesReachableFrom importer
+      , takeExtension f /= ".l4"
+      ]
+    filesReachableFrom importer =
+      [ f
+      | f <- bundlePaths
       , normalise f /= normalise importer
       , normalise (takeDirectory f) `elem` (normalise (takeDirectory importer) : rootDir)
       ]

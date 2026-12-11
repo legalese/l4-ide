@@ -86,6 +86,8 @@ The service logs three `WARN` lines about this:
   When the module's name differs only in capital letters from a built-in standard library module, or from a bundle `.l4` file the importing file could have reached (other than itself), the line also has a `hint` field: ``Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?``.
   When the only near match is the importing file itself (`Foo.l4` that writes `IMPORT foo`), the `hint` is `` `foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT. ``
   For a name that differs by more than capitals in a way some disks ignore, such as `ß` for `ss`, the field begins `Module names must match exactly, letter for letter:` instead.
+  When a bundle file of the module's name ends in `.L4` rather than `.l4` (`rates.L4` for `IMPORT rates`), in a folder the importing file could have reached, the `hint` also says to rename it, on a line of its own: `` `IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`. ``
+  A restart compiles the `.l4` files of the store only, so the `hint` for such a file is on the deploy's line and not on the restart's.
 
 [Library Resolution](../doc/reference/libraries/resolution.md) has the whole order for the `l4` command and the editor.
 
