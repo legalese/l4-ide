@@ -24,6 +24,7 @@ module LateEventScaleSpec
   , HelperDeclaration (..)
   , counterPair
   , declaredHelperPair
+  , libraryHelperPair
   , guardedArguments
   , guardedPair
   , keptApartLets
@@ -311,6 +312,16 @@ spec = describe "a #TRACE whose event is many windows late" $ do
           out <- evalBounded (declaredHelperPair declaration windows)
           out `shouldSatisfy` Text.isInfixOf "\"success\":true"
           Text.count "MUST act" out `shouldBe` 2
+
+  -- A top-level function that is met only inside the body of a helper is read
+  -- again at each window unless its key is kept. Here 70 of them are, more
+  -- than the 64 functions one request may read, and the helper's body names
+  -- all of them: when the key of such a function is not kept, every window
+  -- reads 64 bodies again, 5.8 GB allocated at 1,000 windows against 1.3.
+  it "walks two rules whose helper calls 70 library functions, 1,000 windows" $ do
+    out <- evalBounded (libraryHelperPair 70 8 1000)
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    Text.count "MUST act" out `shouldBe` 2
 
   -- Working out a key evaluates nothing: the argument below is passed on and
   -- named in the rule's text, so the memo keys it, but the rule never reads
@@ -826,6 +837,41 @@ declaredHelperPair declaration windows = Text.unlines $
           , "  WHERE bump k MEANS IF k > 3 THEN k ELSE other (k + 1)"
           , "        other k MEANS IF k > 3 THEN k ELSE bump (k + 1)"
           ]
+
+-- | A pair of rules like 'declaredHelperPair' whose helper calls @lib0@, a
+-- top-level function that sums the calls of that many others, each a sum of
+-- that many products. None of them is met anywhere but in the helper's body.
+libraryHelperPair :: Int -> Int -> Int -> Text
+libraryHelperPair functions leaves windows = Text.unlines $
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  ] <> concat
+  [ [ "GIVEN k IS A NUMBER", "GIVETH A NUMBER"
+    , "lib" <> Text.pack (show i) <> " k MEANS " <> tree [ "k * " <> Text.pack (show (i * 1000 + j)) | j <- [0 .. leaves - 1] ]
+    , "" ]
+  | i <- [1 .. functions] ] <>
+  [ "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "lib0 k MEANS IF k > 0 - 1 THEN k + 1 ELSE " <> tree [ "lib" <> Text.pack (show i) <> " k" | i <- [1 .. functions] ]
+  , ""
+  ] <> rule "x" "Alice" <> [""] <> rule "y" "Bob" <>
+  [ ""
+  , "#TRACE `x` 1 AT 0 WITH"
+  , "  WAITUNTIL " <> Text.pack (show windows)
+  ]
+  where
+    tree = \ case
+      [x] -> x
+      xs -> let (a, b) = splitAt (length xs `div` 2) xs in "(" <> tree a <> " + " <> tree b <> ")"
+    rule name party =
+      [ "GIVEN n IS A NUMBER"
+      , "GIVETH A DEONTIC Person Action"
+      , "`" <> name <> "` n MEANS"
+      , "  PARTY " <> party <> " MUST act WITHIN 1"
+      , "  LEST (`x` (bump n) RAND `y` (bump n))"
+      , "  WHERE bump k MEANS lib0 k"
+      ]
 
 -- | A contract that applies @y@, a rule that reads its argument, to two
 -- arguments under a RAND, one written as the expression and one as the number

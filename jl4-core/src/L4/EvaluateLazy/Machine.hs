@@ -628,9 +628,17 @@ hashEventsKey = \ case
 -- A function met again while its own body is being read, which is one that
 -- calls itself or is called by one that it calls, is keyed by how many
 -- functions out it is, so that its key is finite and the same at every
--- application. A key that holds such a way back to a function still being read
--- is not the key of the function it is in alone, so only a key worked out from
--- outside every other function is kept for later requests.
+-- application. Such a key means what it does only inside the function it
+-- points at: a thunk or a record that is read in the body of @f@ and names @f@
+-- is keyed with a way back to @f@, and read from the body of another function,
+-- or from outside, that way back would point at something else. So a key is
+-- kept for later requests, for its reference and for the object that
+-- reference holds, only when it is closed: every way back in it points at a
+-- function that is inside the key itself ('closedSince'). Any other is the key
+-- it has where it was read, and is worked out again where it is read next. A
+-- function that is met only in the body of another is kept when its key is
+-- closed, which is the case of a function of the program that does not call
+-- the one it was met in.
 --
 -- Reading functions has a budget of its own ('maximumClosureNodes'), so that a
 -- function that names a library does not use up what the records of the same
@@ -660,7 +668,7 @@ hashEventsKey = \ case
 -- environment come to the same value, or both raise an error.
 referenceKey :: IORef ContractMemo -> Reference -> IO ValueKey
 referenceKey memoR rf0 = do
-  walk <- MkWalk <$> newIORef maximumValueNodes <*> newIORef maximumClosureNodes <*> newIORef []
+  walk <- MkWalk <$> newIORef maximumValueNodes <*> newIORef maximumClosureNodes <*> newIORef [] <*> newIORef maxBound
   go walk (8 :: Int) rf0
   where
     go walk d rf = do
@@ -686,7 +694,9 @@ referenceKey memoR rf0 = do
               -- a function met again inside its own body, or inside the body of
               -- one it is read from: by how many functions out it is, not by
               -- the function, so that a function that calls itself has a key
-              Just i -> internShape memoR (MkShapeNode "back" [] [KNumber (fromIntegral i)])
+              Just i -> do
+                atomicModifyIORef' walk.escape \ e -> (min e (length running - 1 - i), ())
+                internShape memoR (MkShapeNode "back" [] [KNumber (fromIntegral i)])
               Nothing -> do
                 known <- knownObject v
                 case known of
@@ -697,39 +707,30 @@ referenceKey memoR rf0 = do
                         locals = foldl' (\ l n -> Map.insert (getUnique n) (Map.size l, False) l) Map.empty parameters
                         byAddress = if null running then objectKey v (KAddress rf.address) else pure (KAddress rf.address)
                     if d <= 0 || left <= 0 then byAddress else do
-                      writeIORef walk.inProgress (rf.address : running)
-                      made <- shapeOf walk (d - 1) cenv locals body
-                      writeIORef walk.inProgress running
+                      (made, closed) <- closedSince walk do
+                        writeIORef walk.inProgress (rf.address : running)
+                        made <- shapeOf walk (d - 1) cenv locals (maximumShapeDepth, Nothing) body
+                        writeIORef walk.inProgress running
+                        pure made
                       case made of
                         Nothing -> byAddress
                         Just bk -> do
                           k <- internShape memoR (MkShapeNode "closure" [] [KNumber (fromIntegral (length parameters)), bk])
-                          -- A key that holds a way back to a function still being read is
-                          -- not the key of this function alone, so only one worked out
-                          -- from outside every other function is kept.
-                          if null running
-                            then do
-                              atomicModifyIORef' memoR \ m ->
-                                (m { referenceKeys = Map.insertWith (\ _new old -> old) rf.address k m.referenceKeys }, ())
-                              objectKey v k
-                            else pure k
+                          keepIf closed rf v k
           WHNF v -> do
             known <- knownObject v
             case known of
               Just k -> pure k
               Nothing -> do
-                made <- valueShape walk d v
+                (made, closed) <- closedSince walk (valueShape walk d v)
                 case made of
                   -- kept like the key of a reference not yet evaluated, so that
                   -- a value made of values made of values is read one step
                   -- deep, however many windows it has been passed through
-                  Just k -> do
-                    atomicModifyIORef' memoR \ m ->
-                      (m { referenceKeys = Map.insertWith (\ _new old -> old) rf.address k m.referenceKeys }, ())
-                    objectKey v k
+                  Just k -> keepIf closed rf v k
                   Nothing -> objectKey v (KAddress rf.address)
           Unevaluated tids e env -> do
-            k <- if Set.null tids && d > 0
+            (k, closed) <- closedSince walk $ if Set.null tids && d > 0
               then case e of
                 Lit _ (NumericLit _ n) -> pure (KNumber n)
                 Lit _ (StringLit _ t) -> pure (KString t)
@@ -739,11 +740,20 @@ referenceKey memoR rf0 = do
                   number <- numberOf walk (d - 1) env e
                   case number of
                     Just n -> pure (KNumber n)
-                    Nothing -> fromMaybe (KAddress rf.address) <$> shapeOf walk (d - 1) env Map.empty e
+                    Nothing -> fromMaybe (KAddress rf.address) <$> shapeOf walk (d - 1) env Map.empty (maximumShapeDepth, Nothing) e
               else pure (KAddress rf.address)
-            atomicModifyIORef' memoR \ m ->
+            when closed $ atomicModifyIORef' memoR \ m ->
               (m { referenceKeys = Map.insert rf.address k m.referenceKeys }, ())
             pure k
+    -- A key is kept, for this reference and for the object it holds, only when
+    -- it is closed (NOTE [Keying a function]); otherwise it is the key it has
+    -- in the function being read and nowhere else.
+    keepIf closed rf v k
+      | closed = do
+          atomicModifyIORef' memoR \ m ->
+            (m { referenceKeys = Map.insertWith (\ _new old -> old) rf.address k m.referenceKeys }, ())
+          objectKey v k
+      | otherwise = pure k
     atomic = \ case
       ValNumber _ -> True
       ValString _ -> True
@@ -816,10 +826,10 @@ referenceKey memoR rf0 = do
           | otherwise = pure Nothing
     -- The shape of an expression not yet evaluated, as NOTE [Keying an
     -- expression by its shape] says, or 'Nothing' for a form it does not cover.
-    shapeOf :: Walk -> Int -> Environment -> Locals -> Expr Resolved -> IO (Maybe ValueKey)
-    shapeOf walk d env locals0 e0 = do
-      budget <- newIORef maximumShapeNodes
-      either (const Nothing) Just <$> runExceptT (expr budget maximumShapeDepth locals0 e0)
+    shapeOf :: Walk -> Int -> Environment -> Locals -> (Int, Maybe (IORef Int)) -> Expr Resolved -> IO (Maybe ValueKey)
+    shapeOf walk d env locals0 (depth0, shared) e0 = do
+      budget <- maybe (newIORef maximumShapeNodes) pure shared
+      either (const Nothing) Just <$> runExceptT (expr budget depth0 locals0 e0)
       where
         refuse :: ExceptT () IO a
         refuse = throwError ()
@@ -1102,7 +1112,26 @@ data Walk = MkWalk
   { valueBudget :: !(IORef Int)
   , closureBudget :: !(IORef Int)
   , inProgress :: !(IORef [Address])
+  , escape :: !(IORef Int)
+    -- ^ the place, counted from the outermost function being read, of the
+    -- outermost function that a way back has pointed at since it was last
+    -- reset ('closedSince')
   }
+
+-- | Run a step of working out a key, and say whether the key it works out is
+-- closed: every way back in it points at a function that the step itself began
+-- reading, so that it means the same wherever it is read. A way back that
+-- points at a function that was already being read when the step began means
+-- what that function is, and nothing else. NOTE [Keying a function].
+closedSince :: Walk -> IO a -> IO (a, Bool)
+closedSince walk step = do
+  entered <- length <$> readIORef walk.inProgress
+  before <- readIORef walk.escape
+  writeIORef walk.escape maxBound
+  result <- step
+  pointed <- readIORef walk.escape
+  writeIORef walk.escape (min before pointed)
+  pure (result, pointed >= entered)
 
 -- | A number a key works out is small enough when it is smaller than
 -- 'numberLimit' and so is its denominator.
