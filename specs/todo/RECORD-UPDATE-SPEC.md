@@ -1445,6 +1445,8 @@ Both are refused with the same code, each with its own message.
   Only an input that is itself the update is refused.
   After an operator (`a EQUALS b BUT WITH …`), or further inside an input (the `ELSE` branch of an `IF`), `BUT WITH` copies the record just before it, as before.
 
+**Ruled by Meng, 2026-12-11: the bracket rules above stay as built**, including brackets around an inner comma list even when the outer list is one field per line, and the refusal of an unbracketed update given as an input after `OF`.
+
 **Printing and messages. (Claude)**
 The printer writes an update on one line with its fields separated by commas, as it writes a construction.
 A field value whose text would end in an update's comma list is bracketed, in a construction too, and so, inside an update, is one that would end in a record's, so that a printed module is accepted when it is read back.
