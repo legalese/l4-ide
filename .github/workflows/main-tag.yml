@@ -998,7 +998,7 @@ jobs:
             | `writing-l4-rules.skill` | The L4 authoring skill alone (SKILL.md and its references) |
             | `encoding-a-subject.skill` | The whole-Act encoding workflow skill alone: brief, coverage table, source-derived tests, the legalese/canon layout |
 
-            Install from the marketplace with `/plugin marketplace add legalese/l4-ide`, then `/plugin install l4-computational-law@legalese`; or extract each `.skill` into `~/.claude/skills/<skill-name>/`.
+            Install from the marketplace with `/plugin marketplace add legalese/l4-plugin`, then `/plugin install l4-computational-law@legalese`; or extract each `.skill` into `~/.claude/skills/<skill-name>/`.
 
             ### Installation
 
