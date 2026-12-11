@@ -39,6 +39,11 @@ fee MEANS 100
 #TRACE `late cure` AT 0 WITH
     PARTY Ann DOES sow AT 40
 
+-- stable: FULFILLED (the 14 days run from 40, the event that revealed the lapse, and not from 30)
+#TRACE `late cure` AT 0 WITH
+    WAITUNTIL 40
+    PARTY Ann DOES sow AT 50
+
 -- stable: breach by Ann, "HENCE was taken"
 #TRACE `unused permission` AT 0 WITH
     WAITUNTIL 9

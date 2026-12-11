@@ -1,6 +1,20 @@
   FULFILLED
 --
   DEONTIC BREACHED:
+    party
+      Ann
+    who did action
+      sow
+    at
+      50
+    surpassed the deadline of party
+      Ann
+    who had to do obligatory action
+      MUST sow
+    before their deadline, which was at
+      44
+--
+  DEONTIC BREACHED:
     BREACH
     BY Bob
     BECAUSE "LEST was taken"

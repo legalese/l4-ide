@@ -481,3 +481,16 @@ The paper no longer mentions it; it is still in the development branch, whose ow
 - A rule can supply the value for a fact left out: a `MAYBE` input and `fromMaybe`, and the value can depend on another fact. Check: `listings/absent-fact.l4`, 5 of 5 on the development build and on the `main` build named above. Outcome: verified; unmarked, because it is on both.
 - OpenFisca gives every variable a default value. Outcome: the older claim, reworded without the comparison with L4 defaults; not re-checked.
 - "A response carries the result, and on request the evaluation trace" drops the list of defaults. Outcome: true on both branches as far as it goes; on the development branch the list is still sent until the removal.
+
+## Independent review of the three changes above, 11 December 2026
+
+A second session read the whole paper against both branches, without being told the authors' reasons.
+Its `main` binary was built in a worktree on the branch `carve/export-reach`, whose changes to `main` are in `@export` handling and not in the parser, the type checker or the evaluator.
+
+- Features of the development branch were still unmarked in the abstract, Section 7.2, the opening of Section 10, the limits and the conclusion. Outcome: marked; the abstract names them in a sentence and carries no dagger.
+- On `main` the period of a `LEST` is counted from the event that reveals the missed deadline. Check: `listings/branches.l4`, second trace: a duty due at 30, cured at 50 by a `LEST` of 14 days, a clock moved to 40 first; breach on the development build, `FULFILLED` on `main`. Outcome: verified, and added to Section 7.1, which had missed it.
+- The totality analysis is called on `main` by the prover (`jl4-lsp/src/LSP/L4/Analysis/Prove.hs` imports `L4.Safety`) and, for want of exporters, by nothing else. Outcome: only "some exporters" is marked.
+- A `MAYBE` input may be left out by a caller. Check: `l4 batch` over an `@export` rule whose body is `fromMaybe 14` of that input, with a row that omits it, a row that sends `null` and a row that sends 30, gives 14, 14 and 30 on both builds; `jl4-service/README.md` on `main` says that such an input "may be left out or sent as `null`". In a file, a call that omits it is refused (`check/missing-named-arguments`). Outcome: verified for `l4 batch`; as documented for the service, which was not run.
+- A condition indented too little becomes an alternative to everything above it, with no message unless it lines up with a connective of the other kind. Check: the edit probes under "The introduction's principles", repeated by the reviewer on both builds. Outcome: verified, and now also in Section 5, because the introduction says that the sections it names list the silent failures.
+- "A model writes the first draft" has a counterpart in autoformalisation and is not said to come from it, since the citation shows only the first. Outcome: reworded.
+- Not adopted: removing the dagger from the table of continuations. On `main` a permission that lapses takes `HENCE` even where a `LEST` is written (`listings/branches.l4`, third trace), so that row of the table is the development branch's.
