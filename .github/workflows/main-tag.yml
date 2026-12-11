@@ -1031,7 +1031,7 @@ jobs:
             | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` skill and the plugin manifests |
             | `writing-l4-rules.skill` | The skill alone (SKILL.md and its references) |
 
-            Install from the marketplace with `/plugin marketplace add legalese/l4-ide`, then `/plugin install l4-computational-law@legalese`; or extract `writing-l4-rules.skill` into `~/.claude/skills/writing-l4-rules/`.
+            Install from the marketplace with `/plugin marketplace add legalese/l4-plugin`, then `/plugin install l4-computational-law@legalese`; or extract `writing-l4-rules.skill` into `~/.claude/skills/writing-l4-rules/`.
 
             ### Installation
 
