@@ -506,8 +506,10 @@ extractImplicitAssumeParams errors =
 
 -- | Where in an exported rule a type that cannot cross the boundary was found.
 data ExportSite
-  = -- | An input: a GIVEN, or an ASSUME the body reads.
+  = -- | An input: a GIVEN.
     ExportInput Resolved
+  | -- | An ASSUME that the body reads, which would be an input.
+    ExportAssumedInput Resolved
   | ExportResult
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -601,6 +603,7 @@ exportErrorCode = \case
     UEvent -> "check/export-event-type"
     UFunction -> case site of
       ExportInput _ -> "check/export-function-input"
+      ExportAssumedInput _ -> "check/export-function-input"
       ExportResult -> "check/export-function-result"
     UDeontic -> "check/export-deontic-type"
     UPolymorphic _ -> "check/export-unsupported-type"
@@ -611,7 +614,11 @@ prettyExportError :: ExportError -> [Text]
 prettyExportError = \case
   ExportUnsendable _ fn site why ->
     [ quoted fn <> " cannot be deployed, because its " <> siteText site <> " is " <> unsendableWhat why <> "."
-    , unsendableHint why
+    , case site of
+        -- The hint for a GIVEN says what to pass in. An ASSUME is not passed
+        -- in, and what is wrong with it is what it is: it is to be defined.
+        ExportAssumedInput n -> "Define " <> quoted n <> " with a DECIDE or MEANS instead of assuming it."
+        _ -> unsendableHint why
     ]
   ExportUntypedGiven _ fn input ->
     [ quoted fn <> " is published with @export, but its input " <> quoted input <> " has no written type."
@@ -637,6 +644,7 @@ prettyExportError = \case
   quoted r = "`" <> resolvedToText r <> "`"
   siteText = \case
     ExportInput n -> "input " <> quoted n
+    ExportAssumedInput n -> "input " <> quoted n
     ExportResult -> "result"
 
 -- | Is this the type of a contract rule's result: a DEONTIC itself (or
@@ -828,8 +836,8 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
     ]
   ++ concat
     [ if assumeTakesInputs assume
-        then [ExportUnsendable exportAt fnName (ExportInput paramName) UFunction]
-        else maybe [] (unsendable (ExportInput paramName)) (assumeType assume)
+        then [ExportUnsendable exportAt fnName (ExportAssumedInput paramName) UFunction]
+        else maybe [] (unsendable (ExportAssumedInput paramName)) (assumeType assume)
     | (uniq, assume@(MkAssume _ _ (MkAppForm _ paramName _ _) _)) <- Map.toList assumes
     , Set.member uniq bodyReads
     ]

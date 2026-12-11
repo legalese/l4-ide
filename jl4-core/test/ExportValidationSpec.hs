@@ -69,6 +69,7 @@ problemsIn vfs = fmap (map summarise) . exportProblemsIn vfs
   line = fmap (\rg -> rg.start.line)
   siteName = \case
     ExportInput n -> Just (nameToText (getActual n))
+    ExportAssumedInput n -> Just (nameToText (getActual n))
     ExportResult -> Nothing
 
 -- | The messages of every error (not warning) the type check gives a snippet.
@@ -830,12 +831,20 @@ spec = do
                 ++ exported "directG" "g n" )
           problems direct `shouldBe` Right [(Just 4, "directF", Just "f", "a function")]
           problems functionType `shouldBe` Right [(Just 3, "directG", Just "g", "a function")]
+          -- The rule applies the function already, so "apply the function inside
+          -- the rule" is no advice for an ASSUME: it is to be defined.
           fmap (map prettyExportError) (exportProblems direct) `shouldBe` Right
             [ [ "`directF` cannot be deployed, because its input `f` is a function."
-              , "Pass the values the function would work on, and apply the function inside the rule."
+              , "Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+          fmap (map prettyExportError) (exportProblems functionType) `shouldBe` Right
+            [ [ "`directG` cannot be deployed, because its input `g` is a function."
+              , "Define `g` with a DECIDE or MEANS instead of assuming it."
               ]
             ]
           fmap (map exportErrorCode) (exportProblems direct) `shouldBe` Right ["check/export-function-input"]
+          fmap (map exportErrorCode) (exportProblems functionType) `shouldBe` Right ["check/export-function-input"]
 
         it "refuses one with no written type that the body reads" $ do
           let src = Text.unlines (withH ++ exported "directH" "h n")
@@ -969,7 +978,7 @@ spec = do
           problems src `shouldBe` Right [(Just 4, "readsG", Just "g", "a function")]
           wordsOf src `shouldBe` Right
             [ [ "`readsG` cannot be deployed, because its input `g` is a function."
-              , "Pass the values the function would work on, and apply the function inside the rule."
+              , "Define `g` with a DECIDE or MEANS instead of assuming it."
               ]
             ]
 
@@ -1059,7 +1068,7 @@ spec = do
         it "is refused for its type, not as a function, whether the type is in a GIVETH or after IS A" $ do
           let refusal name =
                 [ [ "`reads` cannot be deployed, because its input `" <> name <> "` is of the type `a`."
-                  , "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
+                  , "Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
                   ]
                 ]
           wordsOf (readsIt "TBD1" tbd1) `shouldBe` Right (refusal "TBD1")
