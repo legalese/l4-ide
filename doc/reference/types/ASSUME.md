@@ -33,8 +33,8 @@ For a polymorphic assumed function, see [FOR ALL](for-all.md).
 
 ## ASSUME and `@export`
 
-When a function marked `@export` uses a top-level `ASSUME`, the assumed name becomes an input of the exported function, and the caller supplies it with the `GIVEN` inputs.
-An `ASSUME` that no exported function uses stays as it is.
+When a function marked `@export` reads a top-level `ASSUME` of its own file, the assumed name becomes an input of the exported function, and the caller supplies it with the `GIVEN` inputs.
+An `ASSUME` that no exported function reads stays as it is.
 
 ```l4
 ASSUME `the applicant's age` IS A NUMBER
@@ -48,7 +48,11 @@ Here `` `the applicant's age` `` is an input of `` `the applicant is an adult` `
 
 Only an `ASSUME` that the exported function reads itself, and that its own file declares, becomes an input.
 A request gives the inputs to the body of the exported function, and not to the functions that it calls.
-So an `ASSUME` that the exported function reaches only through another function, or reads from an imported file, would fail when evaluated with "I needed to know the value of … but it is an assumed term", so the `@export` gets a warning and the rule is not deployed; see [An @export that reaches an ASSUME it cannot be given](../errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given).
+So an `ASSUME` that the exported function reaches only through another function has no value there.
+Nor does an `ASSUME` that an imported file declares.
+`l4 check` warns at the `@export` of such a rule.
+The deploy leaves the rule out, with a warning.
+See [An @export that reaches an ASSUME it cannot be given](../errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given).
 The fix is to pass the value in as a `GIVEN`.
 
 ### Function-typed inputs are not supported yet for `@export`
