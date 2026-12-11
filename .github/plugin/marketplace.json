@@ -11,11 +11,7 @@
   "plugins": [
     {
       "name": "l4-computational-law",
-      "source": {
-        "source": "github",
-        "repo": "legalese/l4-ide",
-        "path": "."
-      },
+      "source": "./plugins/l4-computational-law",
       "description": "L4 programming language for computational law - encode contracts, regulations, and policies as executable, testable, verifiable programs",
       "version": "0.2.0",
       "author": {

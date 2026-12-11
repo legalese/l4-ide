@@ -20,12 +20,14 @@ A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pu
 
 1. Add the Legalese marketplace:
    ```
-   /plugin marketplace add legalese/l4-ide
+   claude plugin marketplace add legalese/l4-ide --sparse .claude-plugin
    ```
 2. Install the plugin:
    ```
-   /plugin install l4-computational-law@legalese
+   claude plugin install l4-computational-law@legalese
    ```
+
+`--sparse` keeps the download small: Claude Code fetches the marketplace catalog and this plugin's folder, not the whole repository. Inside Claude Code, `/plugin marketplace add legalese/l4-ide` also works, but downloads more.
 
 Once installed, Claude Code auto-loads the `writing-l4-rules` skill whenever the plugin is active.
 

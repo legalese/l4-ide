@@ -122,7 +122,7 @@ The reason is a string literal, written as a reader should see it; give it a def
 A refusal cannot be caught: whatever needs its value refuses with the same reason, `NOT`, `IF` and `CONSIDER` on it included, while `AND` and `OR` stay lazy and left to right, so `FALSE AND` a refusal is `FALSE`.
 A failed `#ASSERT` makes `l4 run` exit 1, but an `#ASSERT` that refuses prints `assertion refused:` and leaves the exit code at 0, so a check that relies on the exit code also looks for `assertion refused`.
 Every query planner declines a rule that may reach a `REFUSE`, through any rule it uses, in its own file or an imported one, whether or not the inputs reach it: such a rule gets no questionnaire.
-The reference is `doc/reference/control-flow/REFUSE.md`.
+The reference is <https://legalese.com/l4/reference/control-flow/REFUSE.md>.
 
 ### 4. Structure like the source
 
