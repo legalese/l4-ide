@@ -40,6 +40,9 @@
 -- otherwise say that module names must match letter for letter.
 module L4.Import.ModuleNameCase
   ( EntryMatch (..)
+  , Listing
+  , indexListing
+  , classifyIn
   , classifyEntry
   , caseVariants
   , differsOnlyInCapitals
@@ -51,6 +54,8 @@ module L4.Import.ModuleNameCase
 
 import Data.Char (toLower, toUpper)
 import Data.List (nub, sort)
+import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 
@@ -67,18 +72,40 @@ data EntryMatch
     -- normal form, which is not a case variant: see the module header.
   deriving stock (Eq, Show)
 
+-- | A directory's entries, indexed once so that many names can be classified
+-- against them without reading the folder again or folding every entry again.
+-- A folder of tens of thousands of files is listed and folded once per
+-- resolution pass, however many modules are looked up in it.
+data Listing = Listing
+  { exact  :: !(Set.Set FilePath)
+    -- ^ the entries as the folder spells them
+  , folded :: !(Map.Map Text [FilePath])
+    -- ^ the entries by their full case folding (each name once, unsorted)
+  }
+
+-- | Index a directory's entries for 'classifyIn'.
+indexListing :: [FilePath] -> Listing
+indexListing listing = Listing
+  { exact  = Set.fromList listing
+  , folded = Map.fromListWith (<>) [ (fold e, [e]) | e <- listing ]
+  }
+  where
+    fold = Text.toCaseFold . Text.pack
+
 -- | Classify the file name @wanted@ against a directory's entries.
 --
 -- An exact entry wins even when variants sit beside it, as they can on a
 -- case-sensitive disk (@Helper.l4@ and @helper.l4@ in one folder).
-classifyEntry :: [FilePath] -> FilePath -> EntryMatch
-classifyEntry listing wanted
-  | wanted `elem` listing = ExactEntry
-  | otherwise = case sort (nub [ e | e <- listing, folded e == folded wanted ]) of
+classifyIn :: Listing -> FilePath -> EntryMatch
+classifyIn listing wanted
+  | wanted `Set.member` listing.exact = ExactEntry
+  | otherwise = case sort (nub (Map.findWithDefault [] (Text.toCaseFold (Text.pack wanted)) listing.folded)) of
       [] -> NoEntry
       vs -> CaseVariantEntries vs
-  where
-    folded = Text.toCaseFold . Text.pack
+
+-- | 'classifyIn' for a listing that is classified against once.
+classifyEntry :: [FilePath] -> FilePath -> EntryMatch
+classifyEntry = classifyIn . indexListing
 
 -- | The names among @known@ that equal @asked@ under full case folding (see the
 -- module header), sorted, each once. @asked@ itself is never among them.

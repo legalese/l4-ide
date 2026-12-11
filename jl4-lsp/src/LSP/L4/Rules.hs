@@ -528,6 +528,57 @@ realLibraryProbe = LibraryProbe
   , probeListing = \ dir -> either (\ (_ :: SomeException) -> Nothing) Just <$> tryAny (listDirectory dir)
   }
 
+-- | The folders one resolution pass has listed, each read once, and indexed
+-- once ('ModuleNameCase.indexListing') so that the next module looked up in the
+-- folder costs a map lookup and not another pass over its entries.
+--
+-- A resolution lists the folder of every file tier ranked above the winner, so
+-- an import of a standard library module lists the project's own folder, and
+-- three rules resolve every @IMPORT@ of every file, again after every edit in a
+-- language server. Without a cache that shared the listing, one @l4 check@ of a
+-- file with six such imports read and folded a folder of 20,000 files dozens of
+-- times.
+--
+-- A cache goes stale silently when a file is added or renamed, so its lifetime
+-- is one pass and no longer: 'resolveLibraryWith' makes a fresh one for each
+-- resolution, and the rules hold one per Shake session ('SessionListings'),
+-- which is one @l4 check@ on the command line and, in a language server, the
+-- time between two edits.
+newtype ListingCache = ListingCache (IORef (Map.Map FilePath (MVar (Maybe ModuleNameCase.Listing))))
+
+newListingCache :: IO ListingCache
+newListingCache = ListingCache <$> UnliftIO.newIORef Map.empty
+
+-- | The listing of a folder, read through the probe the first time the pass
+-- asks and kept for the rest of the pass. Two resolutions that ask at once
+-- share one read: the second waits for the first. 'Nothing': the folder could
+-- not be listed.
+cachedListing :: LibraryProbe -> ListingCache -> FilePath -> IO (Maybe ModuleNameCase.Listing)
+cachedListing probe (ListingCache ref) dir = do
+  slot <- newEmptyMVar
+  (mv, mine) <- UnliftIO.atomicModifyIORef' ref \ m -> case Map.lookup dir m of
+    Just known -> (m, (known, False))
+    Nothing -> (Map.insert dir slot m, (slot, True))
+  if not mine then readMVar mv else do
+    l <- (probe.probeListing dir >>= traverse (evaluate . ModuleNameCase.indexListing))
+           `onException` putMVar mv Nothing
+    putMVar mv l
+    pure l
+
+-- | The listing cache of the Shake session the rules are running in, with the
+-- number ('sessionGeneration') of the session it belongs to. A new session
+-- gets a new cache.
+newtype SessionListings = SessionListings (IORef (Int, ListingCache))
+instance IsIdeGlobal SessionListings
+
+-- | The cache for session @generation@: the one the session already has, or a
+-- fresh one when the session is not the one that made the cache held.
+listingCacheFor :: IORef (Int, ListingCache) -> Int -> IO ListingCache
+listingCacheFor ref generation = do
+  fresh <- newListingCache
+  UnliftIO.atomicModifyIORef' ref \ held@(g, c) ->
+    if g == generation then (held, c) else ((generation, fresh), fresh)
+
 -- | What the existence probe and the folder's listing said about one file tier.
 data FileTierAnswer
   = TierPresent
@@ -584,16 +635,22 @@ resolveLibrary :: LibraryScope -> FilePath -> Maybe NormalizedFilePath -> String
 resolveLibrary = resolveLibraryWith realLibraryProbe
 
 -- | 'resolveLibrary' against a chosen 'LibraryProbe'.
+--
+-- A pass of its own: every folder it needs is listed anew. A host that
+-- resolves many imports in one pass uses 'resolveLibraryFor' with a shared
+-- 'ListingCache'.
 resolveLibraryWith :: LibraryProbe -> LibraryScope -> FilePath -> Maybe NormalizedFilePath -> String -> IO LibraryResolution
-resolveLibraryWith probe scope rootDirectory mImportingFile =
-  resolveLibraryFor probe scope rootDirectory mImportingFile mImportingFile
+resolveLibraryWith probe scope rootDirectory mImportingFile modName = do
+  cache <- newListingCache
+  resolveLibraryFor probe cache scope rootDirectory mImportingFile mImportingFile modName
 
 -- | 'resolveLibraryWith', told which file counts as the importing one when that
 -- is not the file that wrote the IMPORT ('ImporterStandIns'). It decides only
 -- which file is set apart in 'importerCaseVariant'; the folders searched are
--- still those of the file that wrote the IMPORT.
-resolveLibraryFor :: LibraryProbe -> LibraryScope -> FilePath -> Maybe NormalizedFilePath -> Maybe NormalizedFilePath -> String -> IO LibraryResolution
-resolveLibraryFor _probe EmbeddedStdlibOnly _rootDirectory _mImportingFile _mSelf modName =
+-- still those of the file that wrote the IMPORT. The 'ListingCache' is the
+-- pass's: resolutions that share one read each folder once between them.
+resolveLibraryFor :: LibraryProbe -> ListingCache -> LibraryScope -> FilePath -> Maybe NormalizedFilePath -> Maybe NormalizedFilePath -> String -> IO LibraryResolution
+resolveLibraryFor _probe _cache EmbeddedStdlibOnly _rootDirectory _mImportingFile _mSelf modName =
   pure LibraryResolution
     { winner = Maybe.listToMaybe present
     , existing = present
@@ -608,7 +665,7 @@ resolveLibraryFor _probe EmbeddedStdlibOnly _rootDirectory _mImportingFile _mSel
   where
     present = [ (1, EmbeddedCandidate)
               | Maybe.isJust (EmbeddedLibraries.lookupEmbeddedLibrary (Text.pack modName)) ]
-resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modName = do
+resolveLibraryFor probe cache AmbientLibraries rootDirectory mImportingFile mSelf modName = do
   mEnvPath <- lookupEnv "JL4_LIBRARY_PATH"
   xdgDataDir <- getXdgDirectory XdgData "jl4"
   exePath <- getExecutablePath
@@ -630,20 +687,12 @@ resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modN
            <> [xdgCand, bundledCand]
       indexed = zip [1 :: Int ..] cands
 
-  -- Each folder is listed at most once per resolution: from the CLI the
-  -- project root and the importer-relative tier are the same folder.
-  listingCache <- UnliftIO.newIORef (Map.empty :: Map.Map FilePath (Maybe [FilePath]))
-  let listingOf dir = do
-        cached <- Map.lookup dir <$> UnliftIO.readIORef listingCache
-        case cached of
-          Just l -> pure l
-          Nothing -> do
-            l <- probe.probeListing dir
-            UnliftIO.modifyIORef' listingCache (Map.insert dir l)
-            pure l
-      matchOf p =
-        fmap (\ entries -> ModuleNameCase.classifyEntry entries (takeFileName p))
-          <$> listingOf (takeDirectory p)
+  -- Each folder is listed at most once per pass ('ListingCache'): from the CLI
+  -- the project root and the importer-relative tier are the same folder, and
+  -- every import of a file asks about it.
+  let matchOf p =
+        fmap (\ listing -> ModuleNameCase.classifyIn listing (takeFileName p))
+          <$> cachedListing probe cache (takeDirectory p)
 
       -- Pass 1, the copies: what the operating system reports, minus the
       -- files whose folder spells them only with other capitals.
@@ -985,7 +1034,10 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
       ImporterStandIns standInsRef <- getIdeGlobalAction
       standIns <- UnliftIO.readIORef standInsRef
       let mSelf = (\ nfp -> Map.findWithDefault nfp nfp standIns) <$> mImportingNfp
-      res <- liftIO $ resolveLibraryFor realLibraryProbe scope rootDirectory mImportingNfp mSelf modName
+      SessionListings sessionListings <- getIdeGlobalAction
+      generation <- liftIO . readTVarIO . (.sessionGeneration) =<< getShakeExtras
+      listings <- liftIO $ listingCacheFor sessionListings generation
+      res <- liftIO $ resolveLibraryFor realLibraryProbe listings scope rootDirectory mImportingNfp mSelf modName
 
       -- Only when a file was found and its folder could not be listed, which
       -- no ordinary run meets, so the logs the golden suite captures are
@@ -1333,6 +1385,10 @@ jl4RulesIn :: LibraryScope -> EvaluateLazy.EvalConfig -> FilePath -> Recorder (W
 jl4RulesIn scope evalConfig rootDirectory recorder = do
   -- The files a host has made stand in for another importer (jl4-repl's).
   addIdeGlobal . ImporterStandIns =<< UnliftIO.newIORef Map.empty
+  -- The folder listings of the session ('SessionListings'); none yet.
+  addIdeGlobal . SessionListings =<< liftIO do
+    none <- newListingCache
+    UnliftIO.newIORef (-1, none)
   -- Session-scoped memory for 'resolveImportShared''s shadow warning, so a
   -- given shadow configuration is reported once, not on every re-resolution.
   shadowWarnedRef <- UnliftIO.newIORef Set.empty

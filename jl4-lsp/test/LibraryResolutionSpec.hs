@@ -14,8 +14,10 @@
 module LibraryResolutionSpec (spec) where
 
 import Control.Exception (IOException, bracket, finally, throwIO, try)
-import Control.Monad (forM_)
+import Control.Monad (forM, forM_)
 import Data.Char (toLower)
+import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.List (sort)
 import Data.Maybe (isNothing)
 import Data.Text (Text)
 import System.Directory
@@ -42,8 +44,11 @@ import LSP.L4.Rules
   , LibraryResolution (..)
   , LibraryScope (..)
   , distinctCopies
+  , listingCacheFor
+  , newListingCache
   , realLibraryProbe
   , resolveLibrary
+  , resolveLibraryFor
   , resolveLibraryWith
   )
 
@@ -412,6 +417,87 @@ spec = around withSandbox $
           (Just (toNormalizedFilePath (sb.siblingDir </> "Zzself.l4"))) "zzself"
         variantsByTier res `shouldBe` [("importer-relative", ["ZZSELF.l4"])]
         res.importerCaseVariant `shouldBe` Just "Zzself.l4"
+
+    -- The cost of a large project folder: every import of a file asks about
+    -- the project's own folder, and listing a folder of tens of thousands of
+    -- files for each of dozens of resolutions made `l4 check` several times
+    -- slower. A pass reads a folder once. The counts are of listings, not of
+    -- time, so they hold on a slow or a busy machine.
+    describe "a resolution pass reads each folder once" $ do
+      -- A probe that records each folder it is asked to list.
+      let counting inner = do
+            seen <- newIORef []
+            pure ( inner { probeListing = \ dir -> modifyIORef' seen (dir :) >> inner.probeListing dir }
+                 , reverse <$> readIORef seen )
+          importer sb = toNormalizedFilePath (sb.siblingDir </> "importer.l4")
+          -- Six imports of the embedded standard library, none of which has a
+          -- copy or a variant anywhere on disk.
+          stdlibImports = ["prelude", "daydate", "math", "time", "currency", "jurisdiction"]
+          inPass probe cache sb = resolveLibraryFor probe cache AmbientLibraries sb.rootDir
+            (Just (importer sb)) (Just (importer sb))
+          summary res =
+            ( res.winner, res.existing, res.caseVariantsFound, res.importerCaseVariant
+            , res.embeddedCaseVariants, res.unlistedFolders )
+
+      it "lists the project folder and the importer's folder once, for six imports that resolve to the standard library" $ \sb -> do
+        (probe, listed) <- counting caseSensitiveDisk
+        cache <- newListingCache
+        forM_ stdlibImports $ \ m -> do
+          res <- inPass probe cache sb m
+          winnerIsEmbedded res `shouldBe` True
+          res.caseVariantsFound `shouldBe` []
+        sort <$> listed `shouldReturn` sort [sb.rootDir, sb.siblingDir]
+
+      it "lists again for each import when each is a pass of its own" $ \sb -> do
+        (probe, listed) <- counting caseSensitiveDisk
+        forM_ stdlibImports $ \ m ->
+          resolveLibraryWith probe AmbientLibraries sb.rootDir (Just (importer sb)) m
+        length <$> listed `shouldReturn` 2 * length stdlibImports
+
+      it "gives the answers it gave when each import was a pass of its own, on either kind of disk" $ \sb -> do
+        _ <- plant sb.siblingDir "Zzmod"
+        _ <- plant sb.xdgLibs "zzmod"
+        _ <- plant sb.rootDir "zzcase"
+        self <- plant sb.siblingDir "Zzself"
+        let asked = ["zzmod", "zzCase", "zzself", "prelude", "dayDate", "zz-l4-libres-spec-not-embedded"]
+        forM_ [caseInsensitiveDisk, caseSensitiveDisk] $ \ probe -> do
+          shared <- newListingCache
+          together <- forM asked $ \ m ->
+            summary <$> resolveLibraryFor probe shared AmbientLibraries sb.rootDir
+              (Just (toNormalizedFilePath self)) (Just (toNormalizedFilePath self)) m
+          alone <- forM asked $ \ m ->
+            summary <$> resolveLibraryWith probe AmbientLibraries sb.rootDir
+              (Just (toNormalizedFilePath self)) m
+          together `shouldBe` alone
+
+      -- The lifetime is the pass. A cache that outlived it would not see a
+      -- file added or renamed since, and nothing would say so.
+      it "does not see a file added after the pass read the folder, and the next pass does" $ \sb -> do
+        _ <- plant sb.xdgLibs "zzmod"
+        (probe, _) <- counting caseSensitiveDisk
+        first <- newListingCache
+        firstRead <- inPass probe first sb "zzmod"
+        variantsByTier firstRead `shouldBe` []
+        _ <- plant sb.siblingDir "Zzmod"
+        sameCache <- inPass probe first sb "zzmod"
+        variantsByTier sameCache `shouldBe` []
+        second <- newListingCache
+        nextPass <- inPass probe second sb "zzmod"
+        variantsByTier nextPass `shouldBe` [("importer-relative", ["Zzmod.l4"])]
+
+      -- The rules hold one cache for each Shake session: the command line's
+      -- whole run, and a language server's time between two edits.
+      it "keeps one cache for a session and starts a new one for the next session" $ \sb -> do
+        (probe, listed) <- counting caseSensitiveDisk
+        held <- newListingCache >>= \ c -> newIORef (-1, c)
+        let inSession generation m = do
+              cache <- listingCacheFor held generation
+              inPass probe cache sb m
+        _ <- inSession 2 "prelude"
+        _ <- inSession 2 "math"
+        length <$> listed `shouldReturn` 2
+        _ <- inSession 4 "daydate"
+        length <$> listed `shouldReturn` 4
 
     -- A host that serves uploaded bundles must not let its own files or
     -- environment replace the stdlib (jl4-service). Every tier but the embedded
