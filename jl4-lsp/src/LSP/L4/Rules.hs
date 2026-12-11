@@ -116,6 +116,26 @@ data GetImports = GetImports
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
 
+-- | What a first parse of a file finds, one that needs no mixfix hints:
+-- 'Nothing' when the file does not parse. 'GetMixfixRegistry' and
+-- 'GetImportEdges' both need it before there can be a full parse
+-- ('GetParsedAst'), so it is made here once for the two of them.
+type instance RuleResult GetFirstParse = Maybe FirstParse
+data GetFirstParse = GetFirstParse
+  deriving stock (Generic, Show, Eq)
+  deriving anyclass (NFData, Hashable)
+
+-- | What is read of the first parse afterwards, and no more, so that its syntax
+-- tree is not kept.
+data FirstParse = MkFirstParse
+  { ownMixfixHints :: Parser.MixfixHintRegistry
+    -- ^ the mixfix patterns the file itself declares
+  , importNames :: [(Maybe SrcRange, Name)]
+    -- ^ the modules it IMPORTs, each with the range of its @IMPORT@, as written
+  }
+  deriving stock (Show, Generic)
+  deriving anyclass NFData
+
 -- | The modules a file imports, each with the range of its @IMPORT@, from a
 -- first parse that needs no mixfix hints. Unlike 'GetImports', whose full parse
 -- needs the hints of every imported module, this has an answer for a file in an
@@ -1617,24 +1637,32 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
                 langHints = map (mkSimpleFileDiagnostic uri . mkRedundantLangEnHint) (Parser.redundantLangEnRanges ts)
             pure (map mk nbspRanges <> map ignoredAnnotation (IA.ignoredAnnotations ts) <> langHints, Just (ts, contents))
 
+  define shakeRecorder $ \GetFirstParse uri -> do
+    (tokens, contents) <- use_ GetLexTokens uri
+    let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
+        extractImport = \case
+          Import _ (MkImport a n _) -> [(rangeOf a, n)]
+          _ -> []
+        -- No diagnostics here: 'GetParsedAst' reports what does not parse.
+        found = case Parser.execProgramParserForTokens uri contents tokens of
+          Left _errs -> Nothing
+          Right (firstProg, _) -> Just MkFirstParse
+            { ownMixfixHints = Parser.buildMixfixHintRegistry firstProg
+              -- import syntax needs no mixfix hints
+            , importNames = foldTopDecls extractImport firstProg
+            }
+    pure ([], Just found)
+
   -- | GetMixfixRegistry collects mixfix hints from the current module AND all imports.
   -- This enables cross-module mixfix resolution.
-  define shakeRecorder $ \GetMixfixRegistry uri -> do
-    (tokens, contents) <- use_ GetLexTokens uri
-    case Parser.execProgramParserForTokens uri contents tokens of
-      Left _errs ->
+  define shakeRecorder $ \GetMixfixRegistry uri ->
+    use_ GetFirstParse uri >>= \case
+      Nothing ->
         -- If we can't parse at all, return empty registry
         pure ([], Just Parser.emptyMixfixHintRegistry)
-      Right (firstProg, _) -> do
+      Just parsed -> do
         -- Get local mixfix hints from this module
-        let localHints = Parser.buildMixfixHintRegistry firstProg
-
-        -- Extract imports from first-pass parse (import syntax doesn't need mixfix)
-        let extractImport :: TopDecl Name -> [Name]
-            extractImport = \case
-              Import _ (MkImport _ n _) -> [n]
-              _ -> []
-            importNames = foldTopDecls extractImport firstProg
+        let localHints = parsed.ownMixfixHints
 
         -- Resolve import URIs via the exact code path GetImports uses
         -- ('resolveImportShared'), so parser-hint resolution can never pick a
@@ -1646,7 +1674,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
               pure outcome.importUri
 
         -- Resolve all import URIs
-        resolvedUris <- catMaybes <$> traverse resolveImportUri importNames
+        resolvedUris <- catMaybes <$> traverse (resolveImportUri . snd) parsed.importNames
 
         -- Recursively get mixfix hints from imported modules
         importedHints <- mconcat . catMaybes <$> (uses GetMixfixRegistry =<< importsThatDoNotLeadBack uri resolvedUris)
@@ -1655,20 +1683,15 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         let combinedHints = localHints <> importedHints
         pure ([], Just combinedHints)
 
-  define shakeRecorder $ \GetImportEdges uri -> do
-    (tokens, contents) <- use_ GetLexTokens uri
-    case Parser.execProgramParserForTokens uri contents tokens of
-      Left _errs -> pure ([], Just [])
-      Right (firstProg, _) -> do
-        let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
-            extractImport = \case
-              Import _ (MkImport a n _) -> [(rangeOf a, n)]
-              _ -> []
-            resolveEdge (range, n) = do
+  define shakeRecorder $ \GetImportEdges uri ->
+    use_ GetFirstParse uri >>= \case
+      Nothing -> pure ([], Just [])
+      Just parsed -> do
+        let resolveEdge (range, n) = do
               let modName = takeBaseName $ Text.unpack $ rawNameToText $ rawName n
               outcome <- resolveImport uri modName
               pure (fmap (\u -> (range, u)) outcome.importUri)
-        edges <- catMaybes <$> traverse resolveEdge (foldTopDecls extractImport firstProg)
+        edges <- catMaybes <$> traverse resolveEdge parsed.importNames
         let selfImportDiags =
               [ mkSimpleFileDiagnostic uri
                   (mkSimpleDiagnostic "import/self-import" "import" "This IMPORT names the file it is in. A file cannot import itself." (fromSrcRange <$> range))
