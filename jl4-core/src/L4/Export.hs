@@ -661,17 +661,23 @@ prettyExportError = \case
               _ -> "it reaches the ASSUME " <> quoted assume <> " through " <> Text.intercalate ", then " (map quoted via) <> ".")
     , case kind of
         AssumedValue ->
-          "@export takes only the ASSUMEs of its own file that its body reads. Pass " <> quoted assume <> " in as a GIVEN."
+          assumeSupply <> ". Pass " <> quoted assume <> " in as a GIVEN."
         AssumedFunction ->
-          "@export takes only the ASSUMEs of its own file that its body reads, and does not take a function as an input. Define "
+          assumeSupply <> "; it does not take a function as an input. Define "
             <> quoted assume <> " with a DECIDE or MEANS instead of assuming it."
         AssumedUnsendable why ->
-          "@export takes only the ASSUMEs of its own file that its body reads, and cannot take " <> quoted assume
+          assumeSupply <> "; it cannot take " <> quoted assume
             <> " as an input, because it is " <> unsendableWhat why <> ". Define "
             <> quoted assume <> " with a DECIDE or MEANS instead of assuming it."
     ]
  where
   quoted r = "`" <> resolvedToText r <> "`"
+  -- What the first clause of the advice says, and it is true of each way that
+  -- an ASSUME is reached: only through another rule; by the body and through
+  -- another rule; and by the body, from an imported file. A request gives the
+  -- inputs to the body of the exported rule, which reads only the ASSUMEs of
+  -- its own file.
+  assumeSupply = "An @export supplies an ASSUME only from its own file, and only where its own body reads it"
   siteText = \case
     ExportInput n -> "input " <> quoted n
     ExportAssumedInput n -> "input " <> quoted n
