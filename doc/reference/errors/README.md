@@ -1173,7 +1173,8 @@ GIVETH A NUMBER
 ```
 
 For a function, pass the values it would work on, and apply the function inside the rule.
-When the input is an `ASSUME` that the rule reads, and not a `GIVEN`, the second line says to define it ("Define `g` with a DECIDE or MEANS instead of assuming it."): an `ASSUME` is not passed in, and the rule applies the function already.
+When the input is an `ASSUME` that is a function, and not a `GIVEN`, the second line says to define it ("Define `g` with a DECIDE or MEANS instead of assuming it."): an `ASSUME` is not passed in, and the rule applies the function already.
+For an `ASSUME` of any other type that is refused, the second line is the hint for that type, as for a `GIVEN`.
 For a contract rule, remove the `@export`.
 For a generic rule, one written with `GIVEN a IS A TYPE`, write the type it is used at in its `GIVEN` and `GIVETH`, or publish a small rule that calls it at that type.
 
@@ -1222,11 +1223,12 @@ GIVETH A BOOLEAN
 
 ```
 `scaled again` cannot be deployed, because it reaches the ASSUME `rate` through `scaled`.
-@export takes only the ASSUMEs of its own file that its body reads. Pass `rate` in as a GIVEN.
+An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `rate` in as a GIVEN.
 ```
 
 When the `ASSUME` is further away, the first line names the functions in order: "through `middle`, then `inner`".
 When the exported function itself reads an `ASSUME` that an imported file declares, the first line says "it reads the ASSUME `rate`, which an imported module declares".
+The first sentence of the second line is true whether the exported function reads the `ASSUME` only through other functions, reads it itself and through other functions too, or reads it from an imported file: it gets the value only where its own body reads it, from its own file.
 
 **What you wrote:**
 
@@ -1273,14 +1275,14 @@ That is so for an `ASSUME` that is a function, whether its type is `FUNCTION FRO
 
 ```
 `apply it` cannot be deployed, because it reaches the ASSUME `the test` through `passes`.
-@export takes only the ASSUMEs of its own file that its body reads, and does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it.
+An @export supplies an ASSUME only from its own file, and only where its own body reads it; it does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it.
 ```
 
 It is so for an `ASSUME` of a type that has no form in JSON for another reason (a record with a function in a field, an `EVENT`, a `DEONTIC`, a type that stands for any type, as in `GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`), and then the line gives the reason in the words of [the refusal of an input](#an-export-with-an-input-or-result-that-cannot-be-sent-yet), as here for a record with a function in a field:
 
 ```
 `via` cannot be deployed, because it reaches the ASSUME `r` through `helper`.
-@export takes only the ASSUMEs of its own file that its body reads, and cannot take `r` as an input, because it is of a record type `R` whose field `g` is a function. Define `r` with a DECIDE or MEANS instead of assuming it.
+An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `r` as an input, because it is of a record type `R` whose field `g` is a function. Define `r` with a DECIDE or MEANS instead of assuming it.
 ```
 
 A function cannot be sent as JSON, so it cannot be passed in as a `GIVEN` either: [an @export with an input of function type is left out too](#an-export-with-an-input-or-result-that-cannot-be-sent-yet).

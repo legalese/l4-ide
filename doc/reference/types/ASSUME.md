@@ -59,12 +59,13 @@ The deploy leaves the rule out, with a warning.
 See [An @export that reaches an ASSUME it cannot be given](../errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given).
 The fix is to pass the value in as a `GIVEN`.
 An `@export` refuses a `GIVEN` of some types too: a function, a record with a function in a field, an `EVENT`, a `DEONTIC` and a type that stands for any type.
-For an `ASSUME` of one of those types, and for one that takes inputs of its own, the fix is to define it with a `DECIDE` or `MEANS` instead of assuming it.
+For an `ASSUME` that is a function, or takes inputs of its own, or is a record with a function in a field, the fix is to define it with a `DECIDE` or `MEANS` instead of assuming it.
+For an `EVENT`, a `DEONTIC` or a type that stands for any type, the warning gives the hint for that type, as it does for a `GIVEN`.
 
 ### Function-typed inputs are not supported yet for `@export`
 
 An exported function cannot take an input of function type yet, whether it is a `GIVEN` input or an `ASSUME` it uses.
-An `ASSUME` that takes inputs of its own is a function too: one written after a `GIVEN` of a value (`GIVEN x IS A NUMBER`, then `ASSUME f x IS A NUMBER`), or with its type in a `GIVETH` (`GIVEN x IS A NUMBER`, `GIVETH A NUMBER`, then `ASSUME h x`).
+An `ASSUME` that takes inputs of its own is a function too: one with a `GIVEN` of a value above it (`GIVEN x IS A NUMBER`, then `ASSUME f x IS A NUMBER`), whether its type comes after `IS A` or is in a `GIVETH` above it (`GIVEN x IS A NUMBER`, `GIVETH A NUMBER`, then `ASSUME h x`).
 A `GIVEN` of a type, as in `GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`, is not an input of the `ASSUME`: it makes the `ASSUME` hold for any type.
 Here is an `ASSUME` of function type:
 
