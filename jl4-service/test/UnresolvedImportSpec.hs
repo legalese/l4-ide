@@ -176,6 +176,21 @@ spec = describe "a bundle IMPORT that resolves to nothing is logged at WARN" do
             "`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`."
         other -> expectationFailure ("expected exactly one such line, got " <> show (length other))
 
+    -- Two files, each with its own fault: the capitals line comes first, then
+    -- the line for the ending, in the one hint.
+    it "puts the line for wrong capitals before the line for a wrong ending" do
+      let sources = Map.fromList
+            [ ("main.l4", importing ["rates"])
+            , ("RATES.l4", Text.unlines ["GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`plus two` n MEANS n PLUS 2"])
+            , ("rates.L4", Text.unlines ["GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`plus one` n MEANS n PLUS 1"])
+            ]
+      (_, logLines) <- withLog \logger -> compileBundle logger "spec" sources
+      case unresolvedLines logLines of
+        [line] -> line `shouldSatisfy` hasField "hint"
+          ( "Capital letters count in a module name: `rates` and `RATES` are different names. Did you mean `RATES`?\\n"
+          <> "`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`." )
+        other -> expectationFailure ("expected exactly one such line, got " <> show (length other))
+
     it "adds no hint when no module is that close" do
       (_, logLines) <- withLog \logger ->
         compileBundle logger "spec" (Map.singleton "main.l4" (importing ["zznope"]))

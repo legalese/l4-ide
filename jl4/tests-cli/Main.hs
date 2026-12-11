@@ -7381,8 +7381,10 @@ spec bin = do
         writeFile (store </> "RATES.l4") "DECIDE rate IS 4\n"
         Output code _ serr <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
         code `shouldNotBe` ExitSuccess
-        serr `shouldSatisfy` ("Capital letters count in a module name: `rates` and `RATES` are different names. Did you mean `RATES`?" `isInfixOf`)
-        serr `shouldSatisfy` ("`IMPORT rates` cannot use `Rates.L4`, because a module's file must be named exactly `rates.l4`, and capitals count. To use that file, rename it to `rates.l4`." `isInfixOf`)
+        -- the capitals line comes first, then the line for the ending (a
+        -- diagnostic's message is printed indented)
+        serr `shouldSatisfy` (("Capital letters count in a module name: `rates` and `RATES` are different names. Did you mean `RATES`?\n    \
+                              \`IMPORT rates` cannot use `Rates.L4`, because a module's file must be named exactly `rates.l4`, and capitals count. To use that file, rename it to `rates.l4`.") `isInfixOf`)
 
     -- The control: a file that is not a module file under any name says nothing.
     it "says nothing about a file with another ending" $
