@@ -453,3 +453,21 @@ The build is the one named under "Record update".
 - Autoformalisation. Check: the abstract of arXiv:2205.12615 ("the process of automatically translating from natural language mathematics to formal specifications and proofs"). Outcome: verified.
 - Tufte's "erase redundant data-ink" and the data-ink ratio. Check: two sets of university course notes that quote the book's list of principles. Outcome: verified at second hand; the book was not opened, so the paper gives no page number and quotes nothing.
 - "Review is untested" replaces "Authorability is untested" in the limits, and the proposed user study is now of reviewers, so that both agree with the first principle. Outcome: done; no new claim.
+
+## Main and unstable, 11 December 2026
+
+The author asked for a shorter version paragraph: name the two branches, say which features are on the development branch only, and let everything else be read as being on `main`.
+That makes every unmarked sentence about the implementation a claim about `main`, so the features were checked against it.
+The marker is a dagger, the macro `\dev`. Choosing a dagger is assumed, not ruled.
+
+The build of `main`: the `l4` in a worktree at `c0e72917f4` (the merge of #978), whose tree was clean; `git diff --name-only c0e72917f4 origin/main -- jl4-core jl4 jl4-lsp jl4-service jl4-query-plan jl4-mlir` is empty at `origin/main` `d908c38587`.
+The build of `unstable`: the one named under "Record update".
+To repeat before submission: `sh listings/check.sh <an l4 built from main>` and read each difference, then `grep -n '\\dev' l4-icail.tex`.
+
+- The listings on `main`. Of the 18 listings that predate record update, 8 give the paper's results (`asyndeton`, `bna`, `ditto`, `minor-duress`, `mixfix`, `proleg-modeb`, `risk`, `verify`). `modal` and `sale` differ only in the layout of a printed residual. `lease` gives two different verdicts. `every`, `every-noroll`, `sale-ledger`, `nonanswers`, `prove`, `time` and `unknowns` do not check there, because they use quantified obligations, the record, `TYPICALLY`, a section `GIVEN` or the temporal functions. Outcome: each is marked, or explained in Section 7.1.
+- The contract evaluator of `main` differs in the ways Section 7.1 lists. Check: `listings/branches.l4` on both builds (late event, unused permission, name in an act pattern, breach of a `RAND`); a `#TRACE` at a `DATE` is refused on `main` ("expected to be of type NUMBER"). Outcome: verified. The list is what the probes found and is not claimed to be complete. The old text said that the stable branch "has the basic deontic constructs", which was true of the constructs and silent about the outcomes.
+- Not on `main`, by running it or by its absence from the lexer or the command list: `BUT WITH`, `TYPICALLY`, `AFTER`, `BEFORE`, `EVERY`, `RECORD`, `COMMIT`, `RECALL`, evaluation with unknown inputs (`x AND FALSE` stops with `eval/stuck`), the step, time and memory limits, the temporal functions, `lts`, `explore`, `lint`, `export`, `import`, `state-graph --dominators`. Outcome: marked.
+- Not on `main`, by the absence of its files: contract instances in the decision service (`jl4-service/src/Ledger`), the relational representation, `jl4-proleg`, the Housing Act questionnaire (`ts-apps/housing-wizard`), the vendored corpus (`jl4/examples/canon`), and `paper/`. Outcome: marked.
+- On `main`, run there: `REFUSE` and `#ASSERT REFUSED`, the refusal of a same-line `NOT` over a connective, clauses, overloading by type, computed fields, exact arithmetic, the exhaustiveness warning, `holds` and `presumed`, `verify`, `coverage`, and `prove` with a name introduced by `ASSUME` (same verdicts as Figure "prove", other layout). Outcome: unmarked.
+- On `main`, by the presence of its files or its `--help` only, not run: the query planner, the ladder diagram, `nlg` with a language, `render` to Akoma Ntoso, the WebAssembly build, the MLIR backend, the totality analysis, the decision service with OpenAPI and MCP. Outcome: unmarked; run them before submission.
+- Not compared: how `ROR` steps its operands on `main`, and how its service reads a JSON `null`.

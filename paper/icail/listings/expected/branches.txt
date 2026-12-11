@@ -1,0 +1,40 @@
+  FULFILLED
+--
+  DEONTIC BREACHED:
+    BREACH
+    BY Bob
+    BECAUSE "LEST was taken"
+--
+  PARTY Ann MUST pay fee WITHIN 2 HENCE FULFILLED
+--
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Ann
+    who had to do obligatory action
+      MUST dig
+    before their deadline, which was at
+      5
+    and at the same instant
+      Bob
+        who had to do obligatory action
+          MUST sow
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      Ann
+        who had to do obligatory action
+          MUST dig
+        before their deadline, which was at
+          5
+      Bob
+        who had to do obligatory action
+          MUST sow
+        before their deadline, which was at
+          5
+--
