@@ -333,9 +333,18 @@ collectReferencedUniques =
 -- It is a separate function because 'collectReferencedUniques' is also what
 -- the service uses to choose the ASSUMEs that it publishes as inputs and binds
 -- ('extractAssumeParamResolveds'), and that choice is not changed here.
+--
+-- It walks with 'cosmosExpr', which finds the same expressions in the same
+-- order as @cosmosOf (gplate \@(Expr Resolved))@ but does not pay what that
+-- pays at each call, however small the expression. Measured on 12e5ffad51
+-- (2026-12-11), @cosmosOf@ allocated 0.50 MB for a rule whose body is one name
+-- and 0.50 MB for one of five nodes, and 'cosmosExpr' 19 KB on average for each
+-- of 61 one-line rules. 'assumeReach' calls this for each rule that an @export
+-- reaches, so the difference is the cost of an export check
+-- (@ExportReachScaleSpec@).
 collectReachedUniques :: Expr Resolved -> Set.Set Unique
 collectReachedUniques =
-  foldMapOf (cosmosOf (gplate @(Expr Resolved))) $ \case
+  foldMapOf cosmosExpr $ \case
     App _ (Ref _ uniq _) _ -> Set.singleton uniq
     AppNamed _ (Ref _ uniq _) _ _ -> Set.singleton uniq
     Proj _ _ (Ref _ uniq _) -> Set.singleton uniq
@@ -605,10 +614,13 @@ checkExports env imported mod' =
  where
   assumes = allAssumesFromModule mod'
   allAssumes = Map.unions (map allAssumesFromModule (mod' : imported))
+  -- Each rule keeps what its body calls, found the first time any export
+  -- reaches the rule and shared by every export after that: the rules of the
+  -- imported modules are only found when an export reaches them.
   rules = Map.fromList
-    [ (getUnique name, d)
+    [ (getUnique name, MkCalledRule name (collectReachedUniques body))
     | m <- mod' : imported
-    , d@(MkDecide _ _ (MkAppForm _ name _ _) _) <- allDecidesFromModule m
+    , MkDecide _ _ (MkAppForm _ name _ _) body <- allDecidesFromModule m
     ]
 
 -- | The exported rules that 'checkExports' does not refuse: the ones that are
@@ -687,6 +699,11 @@ isPreludeTbd (MkAssume _ _ (MkAppForm _ name _ _) _) =
   resolvedToText name == "TBD"
     && "/prelude.l4" `Text.isSuffixOf` (fromNormalizedUri (getUnique name).moduleUri).getUri
 
+-- | A rule that an @export may call: its name, and the names that its body
+-- calls ('collectReachedUniques'). The second is not worked out until it is
+-- asked for.
+data CalledRule = MkCalledRule Resolved (Set.Set Unique)
+
 -- | The ASSUMEs that a rule reaches, each with the rules it reaches it
 -- through, outermost first: none for an ASSUME its own body reads. Rules are
 -- followed breadth first, so the path is a shortest one, and a rule is followed
@@ -696,19 +713,23 @@ isPreludeTbd (MkAssume _ _ (MkAppForm _ name _ _) _) =
 -- It follows a call with named arguments and a computed field as well as a
 -- plain call ('collectReachedUniques'). The prelude's @TBD@ is not an ASSUME
 -- that it reports ('isPreludeTbd').
+--
+-- The rules to follow come with what each calls, which every export that
+-- reaches the rule shares ('checkExports'), so that a rule's body is read once
+-- for the whole file, and not once for each export that reaches it.
 assumeReach
-  :: Map.Map Unique (Decide Resolved)
+  :: Map.Map Unique CalledRule
   -> Map.Map Unique (Assume Resolved)
   -> Decide Resolved
   -> [(Assume Resolved, [Resolved])]
 assumeReach rules allAssumes (MkDecide _ _ (MkAppForm _ self _ _) body) =
-  go (Set.singleton (getUnique self)) Set.empty [([], body)]
+  go (Set.singleton (getUnique self)) Set.empty [([], collectReachedUniques body)]
  where
   go _ _ [] = []
-  go seen found ((path, expr) : queue) =
+  go seen found ((path, calls) : queue) =
     hits ++ go seen' found' (queue ++ next)
    where
-    refs = Set.toList (collectReachedUniques expr)
+    refs = Set.toList calls
     reached =
       [ (u, a)
       | u <- refs
@@ -718,18 +739,18 @@ assumeReach rules allAssumes (MkDecide _ _ (MkAppForm _ self _ _) body) =
     hits = [(a, path) | (u, a) <- reached, (u, null path) `Set.notMember` found]
     found' = found <> Set.fromList [(u, null path) | (u, _) <- reached]
     helpers =
-      [ d
+      [ (n, theirCalls)
       | u <- refs
       , u `Set.notMember` seen
-      , Just d <- [Map.lookup u rules]
+      , Just (MkCalledRule n theirCalls) <- [Map.lookup u rules]
       ]
-    seen' = seen <> Set.fromList [getUnique n | MkDecide _ _ (MkAppForm _ n _ _) _ <- helpers]
-    next = [(path ++ [n], b) | MkDecide _ _ (MkAppForm _ n _ _) b <- helpers]
+    seen' = seen <> Set.fromList [getUnique n | (n, _) <- helpers]
+    next = [(path ++ [n], theirCalls) | (n, theirCalls) <- helpers]
 
 checkOneExport
   :: ShapeEnv
   -> Map.Map Unique (Assume Resolved)
-  -> Map.Map Unique (Decide Resolved)
+  -> Map.Map Unique CalledRule
   -> Map.Map Unique (Assume Resolved)
   -> Decide Resolved
   -> [ExportError]

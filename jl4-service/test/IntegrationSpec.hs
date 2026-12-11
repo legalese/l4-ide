@@ -28,6 +28,9 @@ import Control.Concurrent (threadDelay)
 import Control.Concurrent.STM (atomically, modifyTVar', newTVarIO)
 import Control.Exception (bracket, finally, try)
 import System.Timeout (timeout)
+import Data.Int (Int64)
+import GHC.Conc (disableAllocationLimit, enableAllocationLimit, setAllocationCounter)
+import GHC.IO.Exception (AllocationLimitExceeded (..))
 import Data.Char (isSpace)
 import Data.Foldable (for_, toList)
 import Data.IORef (newIORef, readIORef, writeIORef)
@@ -4124,6 +4127,42 @@ spec = describe "integration" do
           expectationFailure $
             "Expected rejection, but published "
               <> show [fs.fsName | fs <- meta.metaFunctions]
+
+    -- The service refuses a deployment whose compile allocates more than
+    -- @--max-compile-memory-mb@ (256 MB by default), and the export check
+    -- follows every rule that an @export calls. It used to start that walk
+    -- again for each @export, and to pay about half a megabyte for each rule it
+    -- visited: 40 exports over a chain of 60 one-line rules, with no ASSUME in
+    -- sight, compiled with 1.2 GB where `main` takes 21 MB, and the deploy was
+    -- rejected as "compilation timed out or exceeded the memory limit"
+    -- (12e5ffad51, measured with the service's own limit on 2026-12-11).
+    it "compiles 40 exports over a chain of 60 rules within the default compile memory" do
+      logger <- newLogger False
+      let rule i = "`helper " <> Text.pack (show i) <> "`"
+          source = Text.unlines $
+            concat
+              [ ["", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", rule i <> " n MEANS " <> (if i < 60 then rule (i + 1) <> " n PLUS 1" else "n")]
+              | i <- [1 .. 60 :: Int]
+              ]
+            ++ concat
+              [ [ ""
+                , "@export Export " <> Text.pack (show j)
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`export " <> Text.pack (show j) <> "` n MEANS " <> rule (1 :: Int) <> " n PLUS " <> Text.pack (show j)
+                ]
+              | j <- [1 .. 40 :: Int]
+              ]
+          limit = 256 * 1024 * 1024 :: Int64
+      outcome <- try
+        ( (setAllocationCounter limit *> enableAllocationLimit *> compileBundle logger "test" (Map.singleton "chain.l4" source))
+            `finally` disableAllocationLimit
+        )
+      case outcome of
+        Left AllocationLimitExceeded ->
+          expectationFailure "The compile allocated more than the default 256 MB, which the service refuses."
+        Right (Left err) -> expectationFailure ("Expected the deploy to apply, got: " <> Text.unpack err)
+        Right (Right (fns, _meta)) -> Map.size fns `shouldBe` 40
 
     -- The prelude's TBD is exempt from the check ('isPreludeTbd' in L4/Export.hs),
     -- as it is on `main`. The service reads the prelude from its embedded copy,

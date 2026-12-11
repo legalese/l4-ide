@@ -237,6 +237,7 @@ test-suite jl4-core-test
     ProveSampleSpec
     ProveSmtSpec
     SafetySpec
+    ExportReachScaleSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:
