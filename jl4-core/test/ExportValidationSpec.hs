@@ -987,9 +987,10 @@ spec = do
 
         -- The same ASSUMEs read by the body of the exported rule itself: the
         -- first line is the refusal of a GIVEN of that type. The second is to
-        -- define the ASSUME when the reason is a function, since an ASSUME is
-        -- not passed in and the rule applies the function already, and is the
-        -- hint of the type otherwise, as a GIVEN of it gets.
+        -- define the ASSUME, since an ASSUME is not passed in, whatever the
+        -- reason, except for a type that stands for any type (@TBD1@), for
+        -- which no definition gives a value of every type and the hint of the
+        -- type is given, as a GIVEN of it gets.
         let readDirectly declares assumed call =
               Text.unlines $
                 declares ++
@@ -1019,27 +1020,67 @@ spec = do
             ]
           fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-function-input"]
 
-        it "gives an EVENT that the body reads itself the hint for an EVENT" $ do
+        it "says to define an EVENT that the body reads itself" $ do
           let src = readDirectly
                 (partiesAndActs ++ ["", "GIVEN x IS AN EVENT Party Act", "GIVETH A NUMBER", "takesE x MEANS 1"])
                 "e IS AN EVENT Party Act" "takesE e"
           wordsOf src `shouldBe` Right
             [ [ "`direct` cannot be deployed, because its input `e` is an EVENT."
-              , "Take the party, the action and the time as separate inputs, and build the event inside the rule."
+              , define "e"
               ]
             ]
           fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-event-type"]
 
-        it "gives a DEONTIC that the body reads itself the hint for a DEONTIC" $ do
+        it "says to define a DEONTIC that the body reads itself" $ do
           let src = readDirectly
                 (partiesAndActs ++ ["", "GIVEN x IS A DEONTIC Party Act", "GIVETH A NUMBER", "takesD x MEANS 1"])
                 "d IS A DEONTIC Party Act" "takesD d"
           wordsOf src `shouldBe` Right
             [ [ "`direct` cannot be deployed, because its input `d` is a DEONTIC, a contract rule."
-              , "Contract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE."
+              , define "d"
               ]
             ]
           fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-deontic-type"]
+
+        -- Defining the ASSUME is what makes the rule deployable, whenever its
+        -- result is not refused itself.
+        it "as a control, accepts the rule that reads a DEONTIC once the DEONTIC is defined" $ do
+          let src = Text.unlines $
+                partiesAndActs ++
+                [ ""
+                , "GIVETH A DEONTIC Party Act"
+                , "d MEANS PARTY alice MUST ping"
+                , ""
+                , "GIVEN x IS A DEONTIC Party Act"
+                , "GIVETH A NUMBER"
+                , "takesD x MEANS 1"
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "direct n MEANS takesD d"
+                ]
+          problems src `shouldBe` Right []
+
+        it "refuses a rule that returns a DEONTIC it reads, for its input and for its result, a line each" $ do
+          let src = Text.unlines $
+                partiesAndActs ++
+                [ ""
+                , "ASSUME d IS A DEONTIC Party Act"
+                , ""
+                , "@export Contract"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A DEONTIC Party Act"
+                , "c n MEANS d"
+                ]
+          wordsOf src `shouldBe` Right
+            [ [ "`c` cannot be deployed, because its input `d` is a DEONTIC, a contract rule."
+              , define "d"
+              ]
+            , [ "`c` cannot be deployed, because its result is a DEONTIC, a contract rule."
+              , "Contract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE."
+              ]
+            ]
 
       -- The type of an ASSUME is the one after IS A or, with none, the one in
       -- the GIVETH above it: the type checker reads the two as one. And a
@@ -1179,7 +1220,7 @@ spec = do
         it "gets the reason for its type, and not the advice for a function, when a helper reads it" $ do
           let refusal name =
                 [ [ "`via` cannot be deployed, because it reaches the ASSUME `" <> name <> "` through `helperT`."
-                  , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `" <> name <> "` as an input, because it is of the type `a`. Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+                  , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `" <> name <> "` as an input, because it is of the type `a`. Give `" <> name <> "` a type that can be sent, and pass it in as a GIVEN."
                   ]
                 ]
           wordsOf (viaHelper "TBD1" tbd1) `shouldBe` Right (refusal "TBD1")
