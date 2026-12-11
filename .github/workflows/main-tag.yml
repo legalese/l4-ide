@@ -996,7 +996,7 @@ jobs:
             |------|-------------|
             | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` and `encoding-a-subject` skills and the plugin manifests |
             | `writing-l4-rules.skill` | The L4 authoring skill alone (SKILL.md and its references) |
-            | `encoding-a-subject.skill` | The whole-Act encoding workflow skill alone: brief, coverage table, source-derived tests, the legalese/canon layout |
+            | `encoding-a-subject.skill` | The whole-Act encoding workflow skill alone: brief, coverage table, source-derived tests, the legalese/commons layout |
 
             Install from the marketplace with `/plugin marketplace add legalese/l4-plugin`, then `/plugin install l4-computational-law@legalese`; or extract each `.skill` into `~/.claude/skills/<skill-name>/`.
 

@@ -234,7 +234,7 @@ pointing into the middle of the row — a diagnostic that never says "your colum
 are misaligned". Compute the column widths and the ruler in the same code that
 lays out the rows, so the ruler cannot drift when a column widens. The Ofek
 Hadash encoding does this in a 93-line helper, `source/_tablefmt.py`; see
-`legalese/canon`, `subjects/il/ofek-hadash-2008/encodings/legalese/`, whose
+`legalese/commons`, `subjects/il/ofek-hadash-2008/encodings/legalese/`, whose
 `NOTES.md` §9 is the fullest write-up of this discipline, and §9.2 — "Ditto fails
 loudly when it hits nothing, and silently when it hits the wrong thing" — carries
 the failure modes with a separator-by-separator table.

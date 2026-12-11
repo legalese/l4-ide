@@ -618,7 +618,7 @@ quoted form is not used in `.l4` or `.md` at all**: there a double-quoted run is
 ordinary prose, not a reference to a field. It never enters `tests/`, because goldens are
 regenerated from swept sources and hand-editing one blesses output nothing produced. And it
 **refuses to write inside `jl4/examples/canon/`**, the vendored mirror: a sweep applied there makes
-the mirror disagree with the SHA in `etc/canon-pin.json`. Sweep in canon, then bump the pin. That
+the mirror disagree with the SHA in `etc/canon-pin.json`. Sweep in Commons, then bump the pin. That
 refusal resolves real paths and is checked per file, so passing a parent directory does not slip
 past it.
 
@@ -626,7 +626,7 @@ A rename whose target name is **already bound** is listed and held back, never f
 reports it as outstanding until a human decides. The collision domain is the directories you pass
 **plus `jl4-core/libraries`**, which nearly every module imports; a binding in a corpus nothing
 imports is not a collision, so it is deliberately not searched for. The run prints the domain size. That is not a limitation but the interesting case:
-in canon, `is the natural father` wanted a name already taken by a test fixture, and the resolution
+in Commons, `is the natural father` wanted a name already taken by a test fixture, and the resolution
 was to rename the fixture first.
 
 ### Field opening: drop the `f's` as well (experimental, target `unstable` only)

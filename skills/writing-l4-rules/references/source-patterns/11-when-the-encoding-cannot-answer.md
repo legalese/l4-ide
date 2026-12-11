@@ -682,7 +682,7 @@ section is a much smaller price.
 **But count the twins first, because the unit is rules-exercised, not sections.** The trade above
 holds when a Part has one operative test. It inverts on an arithmetic cascade, where every rule
 under the heading is separately asserted and some are called from other modules. Measured on the
-Israeli teachers' pay row in `legalese/canon` (`subjects/il/ofek-hadash-2008`, its `NOTES.md`
+Israeli teachers' pay row in `legalese/commons` (`subjects/il/ofek-hadash-2008`, its `NOTES.md`
 § 11, 2026-09-07): 263 `#ASSERT`s across its nine modules — 254 of them in the eight hand-written
 ones, the ninth being generated — each handing a case in explicitly, and five call sites in two
 other modules for the three rules under a single `§§` heading (`ofek-pay.l4:64,82,94,107`,
@@ -749,7 +749,7 @@ The statutory form is common:
 > `(a) to pay to the other party the sum which it is agreed in the contract by which the marriage was arranged is to be paid by the party in breach of the contract`
 >
 > — Administration of Muslim Law Act 1966 (Singapore) s 94(1)(a), at
-> `AMLA1966.txt:4166-4168` of the `pdftotext -layout` rendering that legalese/canon's `subjects/sg/succession/encodings/cleanroom-2026-08/source/fetch-sso.py` re-creates byte for byte
+> `AMLA1966.txt:4166-4168` of the `pdftotext -layout` rendering that legalese/commons's `subjects/sg/succession/encodings/cleanroom-2026-08/source/fetch-sso.py` re-creates byte for byte
 
 and the contract form — "the renewal fee shall be such amount as the parties may agree", "on terms
 to be agreed" — is the same words from the other side.
