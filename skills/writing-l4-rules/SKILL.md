@@ -354,11 +354,12 @@ reads from an imported file) fails with a stuck "assumed term" error whenever
 that read is evaluated. The `@export` gets a warning ("cannot be deployed,
 because it reaches the ASSUME `x` through `helper`") and the rule is not
 deployed: pass the value in as a `GIVEN` to the helper and the exported
-function. For an `ASSUME` that is a function (of function type, with inputs of
-its own, or a record with a function in a field) define it with a `DECIDE` or
-`MEANS` instead of assuming it. For an `EVENT`, a `DEONTIC` or a type that
-stands for any type, the warning gives the hint for that type, as it does for a
-`GIVEN`.
+function. For an `ASSUME` of a type that a `GIVEN` is refused for too (a
+function, one that takes inputs of its own, a record with a function in a field,
+an `EVENT`, a `DEONTIC`) define it with a `DECIDE` or `MEANS` instead of
+assuming it. For one of a type that stands for any type (`GIVEN a IS A TYPE`,
+`GIVETH a`, `ASSUME TBD1`) no definition gives a value of every type: give it a
+type that can be sent, and then pass it in as a `GIVEN`.
 
 **Only a type with a JSON form can cross the `@export` boundary.** Every
 input (a `GIVEN`, or a referenced `ASSUME`) and the result must be a `NUMBER`,

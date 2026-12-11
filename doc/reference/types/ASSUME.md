@@ -59,8 +59,8 @@ The deploy leaves the rule out, with a warning.
 See [An @export that reaches an ASSUME it cannot be given](../errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given).
 The fix is to pass the value in as a `GIVEN`.
 An `@export` refuses a `GIVEN` of some types too: a function, a record with a function in a field, an `EVENT`, a `DEONTIC` and a type that stands for any type.
-For an `ASSUME` that is a function, or takes inputs of its own, or is a record with a function in a field, the fix is to define it with a `DECIDE` or `MEANS` instead of assuming it.
-For an `EVENT`, a `DEONTIC` or a type that stands for any type, the warning gives the hint for that type, as it does for a `GIVEN`.
+For an `ASSUME` of one of the first four of those types, and for one that takes inputs of its own, the fix is to define it with a `DECIDE` or `MEANS` instead of assuming it.
+For an `ASSUME` of a type that stands for any type, as in `GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`, no definition gives a value of every type: give it a type that can be sent, and then pass it in as a `GIVEN`.
 
 ### Function-typed inputs are not supported yet for `@export`
 
