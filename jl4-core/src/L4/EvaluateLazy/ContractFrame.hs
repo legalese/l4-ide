@@ -95,13 +95,27 @@ instance Show RuleSyntax where
     "RuleSyntax " <> show [hashStableName a, hashStableName b, hashStableName c, hashStableName d, hashStableName e]
 
 -- | What a reference denotes, as far as can be told without evaluating it: a
--- number or a string by its value, anything else by a reference known to
--- denote the same (see 'L4.EvaluateLazy.Machine.referenceKey').
+-- number or a string by its value, an expression not yet evaluated by its
+-- shape, anything else by a reference known to denote the same (see
+-- 'L4.EvaluateLazy.Machine.referenceKey').
 data ValueKey
   = KNumber !Rational
   | KString !Text
   | KAddress !Address
-  deriving stock (Eq, Show)
+  | KShape !Int
+    -- ^ an expression not yet evaluated, by the number its 'ShapeNode' was
+    -- given. Two expressions with the same number are made of the same
+    -- operations on things with the same keys, so they come to the same value.
+  deriving stock (Eq, Ord, Show)
+
+-- | One node of the shape of an expression not yet evaluated: which kind of
+-- expression it is, the names it refers to by what they stand for (a
+-- constructor, a field), and the keys of its parts, in order. The names that
+-- the environment binds are not in it: each is replaced by the key of what it
+-- denotes, so that the same expression written in two rules, or applied in two
+-- environments that bind its names to the same values, has the same node.
+data ShapeNode = MkShapeNode !Text ![Unique] ![ValueKey]
+  deriving stock (Eq, Ord, Show)
 
 -- | A list of events, as far as can be told without evaluating it.
 data EventsKey
