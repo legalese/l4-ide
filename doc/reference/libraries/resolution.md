@@ -83,6 +83,14 @@ The limits of the rule:
   When it is passed over for a copy lower down, the warning names it and says to rename it.
 - **Unsaved changes in the editor.**
   The not-found error in the editor names only modules saved on disk or built in; a module that exists only in an unsaved editor tab is not suggested.
+- **A folder's list is kept while the folder stays the same.**
+  The editor, the REPL and `l4 check` read a folder's list of files once and use it again for every `IMPORT` that looks in that folder, so a file with many imports does not read a large folder again for each of them.
+  They read the folder again as soon as it changes: a file added, renamed or deleted shows at the next `IMPORT` that looks, with no restart.
+  Three cases are not covered.
+  A folder that changed in the last two seconds is read again by every `IMPORT`, so a check run right after files were written into a folder of tens of thousands of files is slower than one run a moment later.
+  On Windows no list is kept, and every folder is read each time.
+  On a disk formatted ExFAT or FAT32, a rename that changes only capitals, followed by putting the folder's modification time back as an unpacking or copying program that keeps times does, can leave the old list in a long-running editor or REPL until the folder changes again.
+  Network file systems have not been tested.
 
 **`jl4-service` uses a shorter ladder.** A service that runs bundles other
 people uploaded cannot let its own machine stand in for the standard library.
