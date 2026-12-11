@@ -43,6 +43,8 @@ module L4.Import.ModuleNameCase
   , caseVariants
   , differsOnlyInCapitals
   , caseVariantHint
+  , wrongEndingHint
+  , wrongEndingReason
   , selfImportHint
   , ownModuleDifference
   , selfImportAdvice
@@ -122,6 +124,46 @@ caseVariantHint asked known = case caseVariants asked known of
     reason vs
       | all (differsOnlyInCapitals asked) vs = "Capital letters count in a module name: "
       | otherwise = "Module names must match exactly, letter for letter: "
+
+-- | The line an unresolved @IMPORT@ gains when a file of the module's name
+-- exists but its name does not end in @.l4@ in small letters: @rates.L4@ for
+-- @IMPORT rates@. An @IMPORT@ names no ending, so no spelling of it reaches
+-- such a file, and 'caseVariantHint' cannot offer it; the only way to use it
+-- is to rename it. 'Nothing' when there is no such file.
+--
+-- @known@ is every name the host can see, as for 'caseVariantHint': the module
+-- names of its @.l4@ files, and the file names, ending included, of any other
+-- file, which is where a host that lists a folder or a bundle finds
+-- @rates.L4@. Only the entries that equal @asked@ plus @.l4@ under full case
+-- folding and do not end in @.l4@ are named, so the module names among them
+-- and the files whose ending is right, which are 'caseVariantHint''s, are not.
+-- The importing file is left out by the host, as for 'caseVariantHint':
+-- renaming it would make it import itself.
+wrongEndingHint :: Text -> [Text] -> Maybe Text
+wrongEndingHint asked known = case sort (nub (filter wrongEnding known)) of
+  [] -> Nothing
+  [f] -> Just $
+    "`IMPORT " <> asked <> "` cannot use " <> quoted f <> ", because "
+      <> wrongEndingReason asked f <> ". To use that file, rename it to " <> quoted wanted <> "."
+  fs -> Just $
+    "`IMPORT " <> asked <> "` cannot use these files, because a module's file must be named exactly "
+      <> quoted wanted <> ": " <> Text.intercalate ", " (map quoted fs)
+      <> ". To use one of them, rename it to " <> quoted wanted <> "."
+  where
+    wanted = asked <> ".l4"
+    quoted n = "`" <> n <> "`"
+    wrongEnding f = not (".l4" `Text.isSuffixOf` f) && Text.toCaseFold f == Text.toCaseFold wanted
+
+-- | Why the file named @file@ cannot be the module @asked@ when it is spelled
+-- as the module's file under other capitals and does not end in @.l4@ in small
+-- letters (@rates.L4@, @Rates.L4@): the reason, without a full stop, in
+-- 'wrongEndingHint' and in the warning for a file passed over. Only the ending
+-- is wrong when the rest of the name is @asked@; otherwise the capitals are
+-- wrong too, and the sentence says the file must be named exactly.
+wrongEndingReason :: Text -> Text -> Text
+wrongEndingReason asked file
+  | Text.dropEnd 3 file == asked = "a module's file name must end in `.l4`, in small letters"
+  | otherwise = "a module's file must be named exactly `" <> asked <> ".l4`, and capitals count"
 
 -- | The line an unresolved @IMPORT@ gains instead of 'caseVariantHint' when
 -- the only near match is the importing file's own module: @Foo.l4@ that

@@ -162,6 +162,20 @@ spec = describe "a bundle IMPORT that resolves to nothing is logged at WARN" do
         [line] -> line `shouldSatisfy` (not . BS8.isInfixOf "\"hint\"")
         other -> expectationFailure ("expected exactly one such line, got " <> show (length other))
 
+    -- A bundle file `rates.L4` that no IMPORT reaches: named, with what to do.
+    it "adds a hint naming a bundle file whose ending is capitalised" do
+      let sources = Map.fromList
+            [ ("main.l4", importing ["rates"])
+            , ("rates.L4", Text.unlines ["GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`plus one` n MEANS n PLUS 1"])
+            ]
+      (_, logLines) <- withLog \logger -> compileBundle logger "spec" sources
+      case unresolvedLines logLines of
+        [line] -> do
+          line `shouldSatisfy` hasField "module" "rates"
+          line `shouldSatisfy` hasField "hint"
+            "`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`."
+        other -> expectationFailure ("expected exactly one such line, got " <> show (length other))
+
     it "adds no hint when no module is that close" do
       (_, logLines) <- withLog \logger ->
         compileBundle logger "spec" (Map.singleton "main.l4" (importing ["zznope"]))

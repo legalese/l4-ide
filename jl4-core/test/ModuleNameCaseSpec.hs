@@ -52,6 +52,40 @@ spec = describe "L4.Import.ModuleNameCase (the case rule, #1080)" $ do
       -- answer leaves that yes standing.
       classifyEntry ["cafe\x301.l4"] "CAF\xc9.l4" `shouldBe` NoEntry
 
+  -- `rates.L4` beside `IMPORT rates`: the file is there, and no spelling of
+  -- the IMPORT reaches it, because an IMPORT names no ending. The line says so
+  -- and says to rename it.
+  describe "wrongEndingHint" $ do
+    it "names a file whose ending is capitalised and says to rename it" $
+      wrongEndingHint "rates" ["rates.L4"] `shouldBe` Just
+        "`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`."
+
+    it "says the file must be named exactly when its capitals are wrong too" $
+      wrongEndingHint "rates" ["Rates.L4"] `shouldBe` Just
+        "`IMPORT rates` cannot use `Rates.L4`, because a module's file must be named exactly `rates.l4`, and capitals count. To use that file, rename it to `rates.l4`."
+
+    it "names several, sorted, each once" $
+      wrongEndingHint "rates" ["rates.L4", "RATES.L4", "rates.L4", "Rates.L4"] `shouldBe` Just
+        "`IMPORT rates` cannot use these files, because a module's file must be named exactly `rates.l4`: `RATES.L4`, `Rates.L4`, `rates.L4`. To use one of them, rename it to `rates.l4`."
+
+    it "reads the names among everything a host can see, and picks out the files" $
+      wrongEndingHint "rates" ["prelude", "daydate", "prelude.L4", "rates.L4", "Rates", "notes.txt"]
+        `shouldBe` Just "`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`."
+
+    it "says nothing about module names, files whose ending is right, or other files" $
+      wrongEndingHint "rates" ["rates", "Rates", "RATES", "rates.l4", "Rates.l4", "prelude.L4", "rates.txt", "rates.l4.bak", "rates.L4x"]
+        `shouldBe` Nothing
+
+    it "says nothing for an empty list" $
+      wrongEndingHint "rates" [] `shouldBe` Nothing
+
+    it "is not the capitals line: caseVariantHint does not offer such a file" $
+      caseVariantHint "rates" ["rates.L4", "Rates.L4"] `shouldBe` Nothing
+
+    it "gives the reason the warning for a file passed over gives" $ do
+      wrongEndingReason "rates" "rates.L4" `shouldBe` "a module's file name must end in `.l4`, in small letters"
+      wrongEndingReason "rates" "Rates.L4" `shouldBe` "a module's file must be named exactly `rates.l4`, and capitals count"
+
   describe "caseVariants" $ do
     it "finds daydate among the embedded stdlib's names for dayDate" $
       caseVariants "dayDate" embeddedLibraryNames `shouldBe` ["daydate"]

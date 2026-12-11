@@ -720,13 +720,27 @@ I have tried the following locations:
 
 When several modules differ from your spelling only in capitals, the line lists them all: ``Did you mean one of: `DayDate`, `daydate`?``.
 When a name differs by more than capitals, in a way some disks ignore, such as `ß` for `ss`, the line begins `Module names must match exactly, letter for letter:` instead.
-The line never suggests the file you are in, and never a file whose name ends in `.L4` rather than `.l4`: no `IMPORT` can reach such a file until it is renamed.
+The line never suggests the file you are in, and never a file whose name ends in `.L4` rather than `.l4`: no `IMPORT` can reach such a file until it is renamed, so it gets a line of its own.
 When the only near match is the file you are in, as for `IMPORT foo` written in `Foo.l4`, the line says so instead: `` `foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT. ``
+
+When a file of the module's name is there but its name ends in `.L4` rather than `.l4`, as for `rates.L4` beside `IMPORT rates`, the error names that file and says to rename it, on a line after the one above when both apply:
+
+```
+I could not find a module with this name: rates
+`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`.
+Nothing it defines is in scope here; names you expected from it are reported as undefined.
+I have tried the following locations:
+...
+```
+
+When the capitals of the file's name are wrong as well, as for `Rates.L4`, the reason is ``a module's file must be named exactly `rates.l4`, and capitals count``, and when several files qualify the line names them all.
+The line never names the file you are in.
 
 **How to fix it:**
 
 - Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored, with a warning ([A folder in front of a module name](#import-folder-ignored)).
 - Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`.
+- If a file of the module's name ends in `.L4` rather than `.l4`, rename it to `daydate.l4`: no spelling of the `IMPORT` reaches it.
 - Put your own module in the project's root folder or beside the file that imports it.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
 

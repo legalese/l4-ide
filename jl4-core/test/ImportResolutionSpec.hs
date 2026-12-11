@@ -191,6 +191,13 @@ spec = describe "Import Resolution" $ do
       let vfs = vfsFromList [("helper.l4", "DECLARE y IS A NUMBER")]
       importErrors vfs "IMPORT HELPER\nDECLARE x IS A NUMBER" `shouldSatisfy` any ("Did you mean `helper`?" `Text.isInfixOf`)
 
+    -- A file `rates.L4` that no IMPORT reaches: named, with what to do.
+    it "names a file whose ending is capitalised and says to rename it" $ do
+      let vfs = vfsFromList [("rates.L4", "DECLARE y IS A NUMBER")]
+      importErrors vfs "IMPORT rates\nDECLARE x IS A NUMBER" `shouldBe`
+        [ "Module not found: rates (searched: embedded libraries, project VFS)\n\
+          \`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`." ]
+
     it "adds nothing when no module is that close" $
       importErrors emptyVFS "IMPORT nonexistent\nDECLARE x IS A NUMBER" `shouldBe`
         ["Module not found: nonexistent (searched: embedded libraries, project VFS)"]

@@ -7356,6 +7356,42 @@ spec bin = do
         code `shouldBe` ExitSuccess
         serr `shouldSatisfy` (not . ("did not use" `isInfixOf`))
 
+    -- `rates.L4` beside `IMPORT rates`: the file is there, and no spelling of
+    -- the IMPORT reaches it, because an IMPORT names no ending. The error
+    -- says so and says to rename it, on every disk: a case-insensitive disk
+    -- answers yes for `rates.l4` and the listing refuses it, a case-sensitive
+    -- one answers no and the listing finds it.
+    it "names a file whose name ends in .L4 and says to rename it" $
+      sandbox "l4-1080-wrong-ending" [("rates.L4", "DECIDE rate IS 3\n"), ("main.l4", "IMPORT rates\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: rates" `isInfixOf`)
+        serr `shouldSatisfy` ("`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`." `isInfixOf`)
+        serr `shouldSatisfy` (not . ("Capital letters count" `isInfixOf`))
+
+    -- The same, with capitals wrong too, and beside the line for a file that
+    -- only differs in its capitals: two lines, each for its own file. The
+    -- files are in two folders, because a case-insensitive disk holds only
+    -- one of `Rates.L4` and `RATES.l4` in one.
+    it "gives each its own line when one file has the wrong capitals and another the wrong ending" $
+      sandbox "l4-1080-two-lines" [("Rates.L4", "DECIDE rate IS 3\n"), ("main.l4", "IMPORT rates\n")] \dir -> do
+        absDir <- makeAbsolute dir
+        let store = absDir </> "xdg" </> "jl4" </> "libraries"
+        createDirectoryIfMissing True store
+        writeFile (store </> "RATES.l4") "DECIDE rate IS 4\n"
+        Output code _ serr <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("Capital letters count in a module name: `rates` and `RATES` are different names. Did you mean `RATES`?" `isInfixOf`)
+        serr `shouldSatisfy` ("`IMPORT rates` cannot use `Rates.L4`, because a module's file must be named exactly `rates.l4`, and capitals count. To use that file, rename it to `rates.l4`." `isInfixOf`)
+
+    -- The control: a file that is not a module file under any name says nothing.
+    it "says nothing about a file with another ending" $
+      sandbox "l4-1080-other-ending" [("rates.txt", "notes\n"), ("main.l4", "IMPORT rates\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: rates" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("cannot use" `isInfixOf`))
+
     -- The control: a name with no near twin gets the message it always had.
     it "adds nothing to the message when no module is that close" $
       sandbox "l4-1080-control" [("main.l4", "IMPORT zzNothingLikeIt\n")] \dir -> do

@@ -78,7 +78,8 @@ The limits of the rule:
   When the operating system says the file exists but the folder's list of files cannot be read, L4 cannot check the capitals, so it uses the file under any capitals.
   It notes this only in a Debug line, which the command line does not print.
 - **A file ending in `.L4`.**
-  A file such as `daydate.L4` is refused, because a module's file must end in `.l4`, but the not-found error does not suggest it: no spelling of the `IMPORT` would reach it.
+  A file such as `daydate.L4` is refused, because a module's file must end in `.l4`, and no spelling of the `IMPORT` would reach it, so the capitals line does not offer it.
+  The not-found error names it on a line of its own and says to rename it ([When only the capitals differ](#when-only-the-capitals-differ)).
   When it is passed over for a copy lower down, the warning names it and says to rename it.
 - **Unsaved changes in the editor.**
   The not-found error in the editor names only modules saved on disk or built in; a module that exists only in an unsaved editor tab is not suggested.
@@ -362,6 +363,20 @@ A name can also differ by more than capitals in a way the default Mac disk ignor
 ```
 Module names must match exactly, letter for letter: `strasse` and `straße` are different names. Did you mean `straße`?
 ```
+
+A file whose name ends in `.L4` rather than `.l4` is never offered, because no spelling of the `IMPORT` reaches it: an `IMPORT` names no ending.
+Beside `IMPORT rates`, a file `rates.L4` gets a line of its own, after the capitals line when there is one, that names the file and says to rename it:
+
+```
+I could not find a module with this name: rates
+`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`.
+Nothing it defines is in scope here; names you expected from it are reported as undefined.
+I have tried the following locations:
+...
+```
+
+When the capitals of the file's name are wrong as well, as for `Rates.L4`, the reason is ``a module's file must be named exactly `rates.l4`, and capitals count``, and when several files qualify the line names them all.
+The importing file is never named, because renaming it would make it import itself.
 
 The web playground gives the same sentence.
 Connected to a language server, it shows the message above.

@@ -61,7 +61,7 @@ import qualified Data.Set as Set
 import Control.Applicative ((<|>))
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint)
+import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint, wrongEndingHint)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Lexer (PError(..))
 import L4.Syntax
@@ -392,12 +392,16 @@ typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri sour
       
       case importResult of
         Left (ModuleNotFound modName searched importing) ->
-          pure $ Left
+          let reachable = filter (`notElem` importing) knownNames
+              -- The capitals line, or the line for the file whose name is the
+              -- module's own, then the line for a file that no IMPORT can reach.
+              hints = toList (caseVariantHint modName reachable
+                                <|> (if null importing then selfImportHint modName =<< ownName else Nothing))
+                        <> toList (wrongEndingHint modName reachable)
+          in pure $ Left
             ( rangeOfImportOf [modName]
             , [ "Module not found: " <> modName <> " (searched: " <> Text.intercalate ", " searched <> ")"
-                  <> maybe "" ("\n" <>)
-                       (caseVariantHint modName (filter (`notElem` importing) knownNames)
-                          <|> (if null importing then selfImportHint modName =<< ownName else Nothing))
+                  <> foldMap ("\n" <>) hints
               ]
             )
         Left (ParseError modName errs) ->
