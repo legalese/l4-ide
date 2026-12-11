@@ -170,7 +170,7 @@ None of these principles is new on its own, and Section~\ref{sec:ancestry} says 
 What is new in the system, and takes the largest part of this paper, is what supports such a reviewer: a set of checkers for L4 text, with a statement of what each one does and does not show (Section~\ref{sec:verify}).
 
 \paragraph{What is described, and at which version.}
-L4 is open source.\footnote{\url{https://github.com/legalese/l4-ide}; a web editor is at \url{https://play.legalese.com}. The corpus of encodings discussed in Section~\ref{sec:apps} is at \url{https://github.com/legalese/commons}. The commits and builds that the paper was checked against are in \nolinkurl{paper/icail/CLAIMS.md}.}
+L4 is open source.\footnote{\url{https://github.com/legalese/l4-ide}; a web editor is at \url{https://play.legalese.com}. The corpus of encodings discussed in Section~\ref{sec:apps} is at \url{https://github.com/legalese/commons}. The commits and builds that the paper was checked against are in \nolinkurl{paper/icail/CLAIMS.md} on the development branch.}
 It has two branches: a stable one, \code{main}, and a development one, \code{unstable}, where new features land first.
 What is marked \dev{} was on the development branch only when this was written, in December 2026; anything else that we describe as working is on the stable branch.
 The companion papers and design documents that we name by path are in the development branch.
@@ -279,7 +279,7 @@ People are right to be afraid of that.
 Programmers answered that fear with compilers that reject a malformed edit, editors that mark the error where it was made, and tests that fail when something that used to hold no longer does.
 L4 is meant to give the same confidence to a person changing a rule.
 It does not catch everything.
-In the rule of Figure~\ref{fig:bna}, a new condition with a misspelt name, or with no connective before it, is an error at that line; the same condition indented too little becomes a separate route to citizenship with no message at all, and only a test finds it.
+In the rule of Figure~\ref{fig:bna}, a new condition with a misspelt name, or with no connective before it, is an error at that line; the same condition, after an \code{OR} that is indented too little, becomes a separate route to citizenship with no message at all, and only a test finds it.
 
 % ===================================================================
 \section{Intellectual Ancestry}\label{sec:ancestry}
@@ -545,12 +545,13 @@ reforms of legislative drafting \cite{coode1843}, and an ordinary word processor
 already indents a statutory list the same way---L4 only makes that indentation
 carry the precedence.
 The cost is that a condition at the wrong depth makes a different rule.
-Indented too little, it becomes an alternative to everything above it, and the checker says nothing unless it lines up with a connective of the other kind.
+Indented too little, it joins everything above it: after an \code{OR} it is an alternative to all of it, and after an \code{AND} a further requirement on all of it.
+The checker says nothing unless the line is level with a connective of the other kind.
 
 \paragraph{A ``not'' that reaches too far is an error.}
 Layout settles the scope of \code{AND} and \code{OR}; negation needs its own rule, because a misplaced ``not'' is among the commonest ways for an encoding to say the opposite of its source.
 In L4, a \code{NOT} written on one line with a connective after it reaches to the end of the line.
-The type checker refuses such a line and prints both bracketings, so that the author must choose one; the property in Figure~\ref{fig:explore} was first written that way, and was refused.
+The type checker refuses such a line and prints both bracketings, so that the author must choose one; the property in Figure~\ref{fig:explore}\dev{} was first written that way, and was refused.
 This is a small instance of a general policy: where a construct has two plausible readings, the language declines to pick.
 
 \paragraph{Inert scaffolding and asyndeton.}
@@ -777,7 +778,7 @@ Events with the same time are taken in the order written, and that order can cha
 
 The rules below, and Table~\ref{tab:modal}, are those of the development branch\dev.
 The stable branch has the same core constructs and gives some contracts a different outcome.
-There the event that reveals a lapse is used up and is not offered to the continuation, whose own deadline is counted from that event and not from the one that was missed; a permission that lapses takes its \code{HENCE}, even where a \code{LEST} is written; a name in an act pattern always binds, whether or not it is already defined; a failed \code{RAND} names one breach and not all; and contract time is a number and not a date.
+There the event that reveals a lapse is used up and is not offered to the continuation, whose own deadline is counted from that event and not from the deadline that was missed; a permission that lapses takes its \code{HENCE}, even where a \code{LEST} is written; a name in an act pattern always binds, whether or not it is already defined; a failed \code{RAND} names one breach and not all; and contract time is a number and not a date.
 The lease of Figure~\ref{fig:lease} shows two of these: on the stable branch the late rent is not accepted, and the unused permission ends the lease.
 
 We give the rules for an obligation with a \code{WITHIN} and no \code{AFTER} or \code{BEFORE}.
@@ -928,7 +929,7 @@ Because the regulative layer is a transition system, some questions a lawyer ask
 The observation predates the tooling described here.
 In 2022, members of our group modelled a statutory notification duty by hand as interacting timed automata and found, by model checking, an interleaving of their model in which a party was both obliged to notify and forbidden to do so \cite{mahajan2022waicom}.
 That finding was made with a general-purpose model checker and a hand-built model, not with L4, and it is a property of the model; whether the statute admits that ordering of events is a question for a lawyer.
-Section~\ref{sec:explore} describes what the present toolchain does with a contract written in L4, which is narrower than that sentence might suggest and is stated there with its limits.
+Section~\ref{sec:explore} describes what the present toolchain\dev{} does with a contract written in L4, which is narrower than that sentence might suggest and is stated there with its limits.
 
 % ===================================================================
 \section{Two Readings of One Program: Functional and Relational}\label{sec:relational}
@@ -956,7 +957,7 @@ Uniform negation as failure would have been simpler and would have turned ``unan
 \paragraph{What is designed.}
 Emitters for Prolog, for grounded answer set programming, for Logical English and for PROLEG share the same intermediate representation in the design (\nolinkurl{specs/proposals/LOGIC-PROGRAMMING-BACKENDS-SPEC.md}) and are not built.
 The relational image of the \emph{regulative} layer is the event calculus \cite{kowalski1986events}: obligations as fluents initiated and terminated by events.
-That image is not built either; the relational representation rejects regulative constructs, and an attempt to export a contract rule is refused with the reason that a Horn clause says what holds and has no vocabulary for what a party must do by when.
+That image is not built either; the relational representation\dev{} rejects regulative constructs, and an attempt to export\dev{} a contract rule is refused with the reason that a Horn clause says what holds and has no vocabulary for what a party must do by when.
 
 \paragraph{Asking a rule questions.}
 The purpose of a second reading is analysis: not only ``what does this rule say of these facts'' but ``what would have to be true for it to say yes''.
@@ -989,7 +990,7 @@ We mark the silent ones.
 \midrule
 Typed functional core & Algebraic types, bidirectional checking, lazy evaluation with budgets\dev, traces & A soundness theorem; totality as a property of the language (it is a certificate for particular rules) & --- \\
 Unknown inputs\dev{} & Strong Kleene connectives with residual terms; undetermined outcomes name their inputs & Recognising tautologies; conditionals on an unknown & Exports: each target treats a missing input in its own way (silent on two targets, Section~\ref{sec:exports}) \\
-Refusal & \code{REFUSE}, uncatchable; \code{\#ASSERT REFUSED} & A construct for ``by any of these routes'' & \code{l4 verify}, which sees a refusal as an opaque leaf and reports a rule that can only refuse as clean (silent); the compiled WebAssembly backend; most exporters \\
+Refusal & \code{REFUSE}, uncatchable; \code{\#ASSERT REFUSED} & A construct for ``by any of these routes'' & \code{l4 verify}, which sees a refusal as an opaque leaf and reports a rule that can only refuse as clean (silent); the compiled WebAssembly backend; most exporters\dev{} \\
 Exceptions & \code{UNLESS} as \code{AND NOT}; first-match clauses & \code{SUBJECT TO}, \code{NOTWITHSTANDING}; priorities among rules & Mixfix rules cannot be written as several clauses \\
 Defaults & A record copied with changes (\code{BUT WITH}\dev); a value that the rule supplies for an absent \code{MAYBE} input & Presumption and assertion as modes of evaluation & \code{BUT WITH}: an input that a caller leaves out \\
 Deontic and temporal & \code{MUST}, \code{MAY}, \code{SHANT}, deadlines, reparations, \code{RAND}, \code{ROR}, residuals & \code{ROR} stepped on every event; an obligee; rules triggered by external events & \code{l4 prove}; publication as a stateless service function; the compiled WebAssembly backend; a name in an act pattern that is also defined elsewhere, which is then read as that value\dev{} (silent) \\
