@@ -528,8 +528,9 @@ realLibraryProbe = LibraryProbe
   , probeListing = \ dir -> either (\ (_ :: SomeException) -> Nothing) Just <$> tryAny (listDirectory dir)
   }
 
--- | The folders one resolution pass has listed, each read once, and indexed
--- once ('ModuleNameCase.indexListing') so that the next module looked up in the
+-- | The folders one resolution pass has listed, each read once (and again only
+-- where the disk contradicts the listing, 'rereadFolder'), and indexed once
+-- ('ModuleNameCase.indexListing') so that the next module looked up in the
 -- folder costs a map lookup and not another pass over its entries.
 --
 -- A resolution lists the folder of every file tier ranked above the winner, so
@@ -539,11 +540,14 @@ realLibraryProbe = LibraryProbe
 -- file with six such imports read and folded a folder of 20,000 files dozens of
 -- times.
 --
--- A cache goes stale silently when a file is added or renamed, so its lifetime
--- is one pass and no longer: 'resolveLibraryWith' makes a fresh one for each
+-- A cache goes stale when a file is added or renamed, so its lifetime is one
+-- pass and no longer: 'resolveLibraryWith' makes a fresh one for each
 -- resolution, and the rules hold one per Shake session ('SessionListings'),
 -- which is one @l4 check@ on the command line and, in a language server, the
--- time between two edits.
+-- time between two restarts of the session (opening, changing, saving or
+-- closing a document, a change of configuration). Within a pass a disk that
+-- contradicts a kept listing gets the folder read again; what it cannot catch
+-- is a file whose exact entry the disk and the listing agree is absent.
 newtype ListingCache = ListingCache (IORef (Map.Map FilePath (MVar (Maybe KeptListing))))
 
 -- | A folder's listing, and how many times the folder has been read in this

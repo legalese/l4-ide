@@ -77,6 +77,16 @@ spec = do
           , "To use that file, rename it to `math.l4`."
           ]
 
+    -- `straße` and `strasse` do not differ in capitals, so a file `strasse.L4`
+    -- is not told that capitals count.
+    it "does not say that capitals count when the name differs in more than capitals and the ending is wrong" $
+      skippedCaseVariantMessage "straße" EmbeddedCandidate [(["project root", "importer-relative"], "/w/strasse.L4")]
+        `shouldBe` Text.unlines
+          [ "`IMPORT straße` did not use `strasse.L4` beside the importing file, because a module's file must be named exactly `straße.l4`, letter for letter."
+          , "It used the standard library's `straße` instead."
+          , "To use that file, rename it to `straße.l4`."
+          ]
+
     -- `straße` and `strasse` do not differ in capitals.
     it "does not blame capitals for a name that differs by ß and ss" $
       skippedCaseVariantMessage "strasse" (FileCandidate "XDG data dir" "/home/dev/.local/share/jl4/libraries/strasse.l4")
