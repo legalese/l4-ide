@@ -236,9 +236,13 @@ runRepl replState = do
           -- the listings of folders. A module that has already been loaded is
           -- found in the engine's virtual file system before any folder is
           -- looked at, so a rename or deletion of its file is not seen at the
-          -- next line, whatever the pass; ':load' and ':reload' of the file
-          -- that imports it do not refresh it either, and ':reset' does
-          -- (specs/as-built/import-resolution.md).
+          -- next line, whatever the pass. ':load' and ':reload' of the file
+          -- that imports it do not refresh it, and neither does ':reset': it
+          -- drops the imports and loads the file again, so the next line fails
+          -- because the import is gone, but a fresh ':import' of the module
+          -- finds the module as it was loaded (measured 2026-12-12: it
+          -- answered as before the rename), so of those three commands none
+          -- refreshes a loaded module (specs/as-built/import-resolution.md).
           liftIO $ Rules.startListingPass st.ideState
           (output, newState, shouldQuit) <- liftIO $ processInput st (Text.pack input)
           unless (Text.null output) $ say (Text.unpack output)
