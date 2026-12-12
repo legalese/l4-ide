@@ -927,10 +927,29 @@ GIVETH A DEONTIC Role Act
 
 No `OF` is needed: under `HENCE` the next duty's window starts at the act that completed the one before ([regulative.md](../regulative.md), "`WITHIN` — deadlines").
 Invoice 10 May, payment 9 June: `FULFILLED`; payment 10 June: `DEONTIC BREACHED` (same probe).
-Prefer this shape.
+Use the chain when the first sentence makes the duty arise at the invoice, as "pay each invoice" does.
 The invoice is an act the contract takes for granted, and when another clause regulates invoicing (who may or must send it, by when, on what condition) the chain joins the two.
 Record the supplied act in the fork register with the words that presuppose it, so that a reviewer can see it was inferred and not stated; that is a record, not a reason to leave it out.
 Use the input-date shape when the case supplies the date from outside the contract.
+
+**The first sentence decides.**
+Had it said "The Buyer will pay the fees", the duty would exist whether or not anyone invoiced, and the invoice would only time it.
+The chain loses that duty when there is no invoice: the Buyer pays on 1 September with nothing invoiced, and the `MAY` is still waiting, so the Buyer is bound to nothing.
+Write the duty once, with a deadline when an invoice date is known:
+
+```l4
+GIVEN `invoice date` IS A MAYBE DATE
+GIVETH A DEONTIC Role Act
+`The Buyer pays the fees` MEANS
+  CONSIDER `invoice date`
+    WHEN JUST d THEN PARTY Buyer MUST `pay the fees` WITHIN `standard days to pay` OF d
+    WHEN NOTHING THEN PARTY Buyer MUST `pay the fees`
+```
+
+Invoiced 10 May: payment on 9 June is `FULFILLED` and on 10 June `DEONTIC BREACHED`.
+Never invoiced: the duty is still owed on 20 June, and payment on 1 September is `FULFILLED` ([5.9](#e5-9): a duty with no time stands until performed).
+(Probe `fees-debt.l4`, `l4 run` exit 0, no errors, `dev` build, 2026-12-12; `Role` and `Act` as above with `pay the fees` and `send an invoice`.)
+Supplying the invoice must not make a duty conditional on it unless the text does; where the text states the duty outright and uses the invoice only to time it, keep the duty outright and put the untimed case in the fork register.
 What may be supplied, and what may not, is in `encoding-a-subject` ("Supply what the text takes for granted").
 When another clause counts from the same invoice date (a dispute window, a late charge), take the date as an input in both clauses until a contract can read its own history; the norm log, `specs/todo/NORM-LOG-SPEC.md` in the l4-ide repository, is that work, and its status header says how much is built.
 

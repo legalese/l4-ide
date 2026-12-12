@@ -111,6 +111,7 @@ The rules that decide whether a reviewer can trust the result:
   Do not wait for the source to say it, and do not leave a name dangling to stay literal.
   Record each one in the fork register as inferred, with the words that presuppose it and the other reading (take it as an input), so a reviewer can see what was supplied and reverse it cheaply.
   The limit is the burden: entities, events, the order in which things happen, and the standing to perform an act the text itself relies on may be supplied; a duty, a liability or a right that changes who owes what needs words in the source, or a question to a person.
+  Supplying an event must not make a stated duty conditional on it: where the source states the duty outright and uses the event only to time it, keep the duty outright (source-patterns entry 5.12, "The first sentence decides").
   A round trip shows what you supplied: the regenerated text has a sentence the source lacks, and that sentence is the inference made visible, not an error.
   Meng put the principle on 2026-12-12 (the encoding skill has to trust its own model as much as we trust models to read between the lines); the limit and the wording are decided by Claude 2026-12-12, pending Meng's review.
 - **One leaf for each alternative the source lists**, including a list inside one phrase ("threatening, abusive or insulting words or behaviour"), in inert style, with the facts in a record so that a leaf reads as a path (`accused's intent's alarm`).
