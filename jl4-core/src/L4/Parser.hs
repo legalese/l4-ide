@@ -1330,6 +1330,8 @@ clauseBody col = memoGroupAt (unPos col) #clauseBodies (indentedExpr col)
 data GroupMemo = MkGroupMemo
   { exprGroups :: !(IntMap.IntMap (GroupReply (Expr Name)))
     -- ^ A bracketed expression ('parenExpr').
+  , patternGroups :: !(IntMap.IntMap (GroupReply (Pattern Name)))
+    -- ^ A bracketed pattern ('parenPattern').
   , clauseBodies :: !(IntMap.IntMap (GroupReply (Expr Name)))
     -- ^ The body of a @DECIDE@ or @MEANS@ clause ('clauseBody').
   , notClauseGroups :: !(IntMap.IntMap (ParseError TokenStream Void))
@@ -1343,7 +1345,7 @@ data GroupMemo = MkGroupMemo
   deriving stock Generic
 
 emptyGroupMemo :: GroupMemo
-emptyGroupMemo = MkGroupMemo IntMap.empty IntMap.empty IntMap.empty []
+emptyGroupMemo = MkGroupMemo IntMap.empty IntMap.empty IntMap.empty IntMap.empty []
 
 -- | Everything one parse of a group came to, as megaparsec reports it: the
 -- state it left (offset, input, delayed errors), whether it consumed input,
@@ -1356,14 +1358,21 @@ type GroupReply a = Megaparsec.Reply Void TokenStream (a, PState)
 parenExpr :: Parser (Expr Name)
 parenExpr = memoGroup #exprGroups (paren expr)
 
+-- | A bracketed pattern, @(p)@, parsed at most once per position: see
+-- 'memoGroup'.
+parenPattern :: Parser (Pattern Name)
+parenPattern = memoGroup #patternGroups (paren pattern')
+
 -- | @memoGroup table p@ behaves exactly as @p@, but parses at most once at
 -- each position (MATRYOSHKA, smucclaw/l4-ide#1017).
 --
 -- __Why.__ A bracketed group can be parsed more than once at the same
 -- position, by two alternatives that both start with it, and when the group
 -- holds the next group, that doubles with every level of nesting. Here the
--- second parse of a group at a position replays the first. Since
--- 'parenExprOrProjection' and 'postfixOrInfix' read a group once, few groups
+-- second parse of a group at a position replays the first. In pattern
+-- position a group is tried as a pattern and then as an expression
+-- ('parenPatternOrExpr'), so there it is read twice by design. Elsewhere
+-- 'parenExprOrProjection' and 'postfixOrInfix' read a group once, so few groups
 -- are reached twice; the memo bounds whatever alternatives still do.
 --
 -- __Why replaying is exact.__ The first parse runs @p@ to completion with
@@ -3100,14 +3109,40 @@ basePattern =
   patLit
   <|> patExpr
   <|> patApp
-  <|> paren pattern'
+  <|> parenPatternOrExpr
 
 atomicPattern :: Parser (Pattern Name)
 atomicPattern =
   patLit
   <|> patExpr
   <|> nameAsPatApp
-  <|> paren pattern'
+  <|> parenPatternOrExpr
+
+-- | A bracketed thing in pattern position: a pattern if it can be one, an
+-- expression otherwise (R2 of @specs\/todo\/PATTERN-REFERENCE-RULE-SPEC.md@).
+--
+-- This is what admits @MUST pay (price PLUS 50)@ and
+-- @MUST Deliver (t's landlord) what@ without the @EXACTLY@ keyword. The
+-- pattern reading is tried first, so @MUST pay (Money 1000 "USD")@ — a
+-- constructor application — keeps its existing pattern semantics exactly.
+--
+-- An unbracketed operator expression (@MUST pay price PLUS 50@) is still not
+-- admitted, and deliberately: argument juxtaposition would make it ambiguous.
+--
+-- __The cost__ (MATRYOSHKA). A group that is not a pattern is read twice,
+-- once as each. That compounded when the group holds a @CONSIDER@ or a
+-- @MUST@ whose own pattern slot holds the next bracket, as in
+-- @((CONSIDER x WHEN (…) THEN …) PLUS 1)@: the failed pattern attempt had
+-- already parsed the inner bracket, and the expression reading parsed it
+-- again, so the time doubled with every level. Both readings go through
+-- 'memoGroup', which keeps a separate table for each, so a bracket nested
+-- inside is parsed at most once as a pattern and at most once as an
+-- expression, and a later parse of it in the same reading replays the first. The two readings, their order, and so every
+-- parse and every error, are what they would be without the memo.
+parenPatternOrExpr :: Parser (Pattern Name)
+parenPatternOrExpr =
+  try parenPattern
+  <|> attachAnno (PatExpr emptyAnno <$> annoHole parenExpr)
 
 patLit :: Parser (Pattern Name)
 patLit = attachAnno $ PatLit emptyAnno <$> annoHole rawLit
