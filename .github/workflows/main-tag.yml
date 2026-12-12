@@ -817,50 +817,49 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The plugin keeps its own <major>.<minor> (from .claude-plugin/plugin.json)
+      # The plugin keeps its own <major>.<minor> (from its .claude-plugin/plugin.json)
       # and takes this build's run number as the patch, matching the
       # l4-ide-build-<run_number> tag it is released under.
       - name: Set the plugin version
         run: |
-          CURRENT=$(jq -r '.version' .claude-plugin/plugin.json)
+          PLUGIN_DIR=plugins/l4-computational-law
+          CURRENT=$(jq -r '.version' "$PLUGIN_DIR/.claude-plugin/plugin.json")
           VERSION="${CURRENT%.*}.${{ github.run_number }}"
           echo "Plugin version: $VERSION"
           # Both manifests: Claude Code's .claude-plugin/ and the portable
           # Agent Plugins 1.0 one at the plugin root.
-          for m in .claude-plugin/plugin.json plugin.json; do
+          for m in "$PLUGIN_DIR/.claude-plugin/plugin.json" "$PLUGIN_DIR/plugin.json"; do
             jq --arg ver "$VERSION" '.version = $ver' "$m" > "$m.tmp"
             mv "$m.tmp" "$m"
           done
-          # The marketplace catalog, published at .claude-plugin/ (Claude Code)
-          # and .github/plugin/ (Copilot CLI, VS Code); keep them byte-identical.
-          jq --arg ver "$VERSION" '.metadata.version = $ver | .plugins[0].version = $ver' \
-            .claude-plugin/marketplace.json > .claude-plugin/marketplace.json.tmp
-          mv .claude-plugin/marketplace.json.tmp .claude-plugin/marketplace.json
-          cp .claude-plugin/marketplace.json .github/plugin/marketplace.json
 
       - name: Create plugin packages
         run: |
-          # Skill only: SKILL.md and its references
+          # Skill only: SKILL.md, its example and its script
           (
-            cd skills/writing-l4-rules
+            cd plugins/l4-computational-law/skills/writing-l4-rules
             zip -r "$GITHUB_WORKSPACE/writing-l4-rules.skill" \
               assets/ \
-              references/ \
               scripts/ \
               SKILL.md \
               -x "*.DS_Store" \
               -x "*/__pycache__/*" \
               -x "*/node_modules/.cache/*"
           )
-          # Full plugin: both manifests, the skill and PLUGIN.md
-          zip -r l4-plugin.zip \
-            .claude-plugin/ \
-            plugin.json \
-            skills/writing-l4-rules/ \
-            PLUGIN.md \
-            -x "*.DS_Store" \
-            -x "*/__pycache__/*" \
-            -x "*/node_modules/.cache/*"
+          # Full plugin: the plugin folder (both manifests, the skill, the
+          # language-server configuration and README.md)
+          (
+            cd plugins/l4-computational-law
+            zip -r "$GITHUB_WORKSPACE/l4-plugin.zip" \
+              .claude-plugin/ \
+              plugin.json \
+              .lsp.json \
+              skills/ \
+              README.md \
+              -x "*.DS_Store" \
+              -x "*/__pycache__/*" \
+              -x "*/node_modules/.cache/*"
+          )
           ls -lh writing-l4-rules.skill l4-plugin.zip
           unzip -l l4-plugin.zip | head -30
 
@@ -1028,10 +1027,10 @@ jobs:
 
             | File | Description |
             |------|-------------|
-            | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` skill and the plugin manifests |
-            | `writing-l4-rules.skill` | The skill alone (SKILL.md and its references) |
+            | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` skill, the L4 language-server configuration and the plugin manifests |
+            | `writing-l4-rules.skill` | The skill alone (SKILL.md, its example and its script) |
 
-            Install from the marketplace with `/plugin marketplace add legalese/l4-ide`, then `/plugin install l4-computational-law@legalese`; or extract `writing-l4-rules.skill` into `~/.claude/skills/writing-l4-rules/`.
+            Install from the marketplace with `claude plugin marketplace add legalese/l4-ide --sparse .claude-plugin`, then `claude plugin install l4-computational-law@legalese`; or extract `writing-l4-rules.skill` into `~/.claude/skills/writing-l4-rules/`.
 
             ### Installation
 
