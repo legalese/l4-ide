@@ -949,7 +949,8 @@ GIVETH A DEONTIC Role Act
 Invoiced 10 May: payment on 9 June is `FULFILLED` and on 10 June `DEONTIC BREACHED`.
 Never invoiced: the duty is still owed on 20 June, and payment on 1 September is `FULFILLED` ([5.9](#e5-9): a duty with no time stands until performed).
 (Probe `fees-debt.l4`, `l4 run` exit 0, no errors, `dev` build, 2026-12-12; `Role` and `Act` as above with `pay the fees` and `send an invoice`.)
-Supplying the invoice must not make a duty conditional on it unless the text does; where the text states the duty outright and uses the invoice only to time it, keep the duty outright and put the untimed case in the fork register.
+Supplying the invoice must not make a duty conditional on it unless the text does; where the text states the duty outright and uses the invoice only to time it, keep the duty outright and leave the untimed case untimed.
+The text is silent there, so the encoding is silent, and the critique pass of `encoding-a-subject` (step 8) lists the gap as an opportunity for improvement.
 What may be supplied, and what may not, is in `encoding-a-subject` ("Supply what the text takes for granted").
 When another clause counts from the same invoice date (a dispute window, a late charge), take the date as an input in both clauses until a contract can read its own history; the norm log, `specs/todo/NORM-LOG-SPEC.md` in the l4-ide repository, is that work, and its status header says how much is built.
 

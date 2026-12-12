@@ -43,6 +43,22 @@ Lenses that have paid off:
 
 Then a repair session — or you — takes each finding, verifies it against the source, and either fixes the encoding and adds an assertion that would have caught it, or records why it does not hold.
 
+## A critique pass for opportunities (optional)
+
+The refuter looks for what the encoding got wrong.
+This pass looks for what the source left open, and it never changes the encoding.
+The encoder was told to stay silent where the text is silent, so the silences are in the fork register; this pass reads them against the source and says which are worth a person's attention.
+Run one session with the brief, the sources, the encoding and its `NOTES.md`, and:
+
+> You are a CRITIC. An L4 encoding of this subject is in `ENCODING_DIR` with its `NOTES.md`.
+> Do not edit anything under `ENCODING_DIR`, and do not state what the law is.
+> For each place where the source is silent, ambiguous, or has two provisions pulling in opposite directions, write one entry: the words (quoted, with the provision), what the encoding does there (it is silent), what a business would ordinarily do, and what a clearer clause would say.
+> Rank the entries by who would be treated differently if the gap were read one way or the other.
+> Say which gaps the encoding already records and which it does not.
+
+The output is a list for the person who owns the source, not a list of defects in the encoding.
+A gap in the source is a finding about the source.
+
 ## What not to expect
 
 In the comparison, a full pipeline of refuters, repairers and integrators cost about ten times a single encoder and produced no more faithful answers.
