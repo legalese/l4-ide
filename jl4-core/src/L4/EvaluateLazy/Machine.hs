@@ -444,10 +444,10 @@ resetContractMemo = do
 -- from that window's deadline, are different. 'sameRule' catches only the case
 -- where both operands are written as the same name; the memo also catches the
 -- same rule reached through a second name for it, through a parameter, and from
--- two or more rules that name each other, whatever they pass on as the
--- argument: a number, a date, a record built from the previous window's, a
--- call, an @IF@, a @CONSIDER@ (NOTE [Keying an expression by its shape] in
--- 'referenceKey' says which forms are read, and what happens to the others).
+-- two or more rules that name each other, when the argument they pass on is
+-- a form that NOTE [Keying an expression by its shape] in 'referenceKey' reads
+-- (a number, a date, a record, a call, an @IF@, a @CONSIDER@ and others); an
+-- argument in any other form is keyed by its reference and evaluated again.
 --
 -- The key ('AppliedKey') is the rule's syntax node by identity, what every
 -- name the rule uses denotes, the clock, and the events, each compared only
