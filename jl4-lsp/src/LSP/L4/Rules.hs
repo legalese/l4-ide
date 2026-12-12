@@ -1476,7 +1476,14 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         , _codeDescription = diagnosticCodeDescription code
         , _source = Just "check"
         , _message = Text.unlines (TypeCheck.prettyCheckError checkError.kind)
-        , _tags = Nothing
+          -- A deprecation warning is tagged so that editors render the retired
+          -- spelling the way they render any other deprecated one (typically
+          -- struck through), on top of the warning squiggle. The spelling
+          -- being retired is EXACTLY in a regulative action (R3 of
+          -- specs/todo/PATTERN-REFERENCE-RULE-SPEC.md).
+        , _tags = case checkError.kind of
+            TypeCheck.CheckWarning (TypeCheck.DeprecatedExactly {}) -> Just [LSP.DiagnosticTag_Deprecated]
+            _                                                       -> Nothing
         , _relatedInformation = Nothing
         , _data_ = Nothing
         }
