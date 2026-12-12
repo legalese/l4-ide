@@ -13,8 +13,9 @@
 %  as 178234bc5b (legalese/l4-ide#995) and checked with a build made
 %  after that merge.
 %  What is not on the stable branch (`main`) is marked \dev in the text;
-%  everything else is a claim about `main` too. Re-check both before
-%  submission: CLAIMS.md, "Main and unstable", says how.
+%  everything else is a claim about `main` too. By the author's decision
+%  of 12 December 2026 the text does not say how the branches differ:
+%  CLAIMS.md, "Main and unstable" and "Branch details", records that.
 %
 %  EDITORIAL TODOs (search "TODO"):
 %   - co-authors and affiliations
@@ -122,7 +123,6 @@ We state each of these as exactly as the implementation allows, with a runnable 
 The paper's largest new part is an account of verification: what the type checker, a propositional analyser, an SMT-backed prover, a coverage tool and an explicit-state explorer each report, on which layer, what each trusts, and where the toolchain only translates a rule into another tool's input (TLA+, NuSMV, mCRL2, DMN, BPMN, OpenFisca, Catala, s(CASP), docassemble).
 We also say what none of these tools establishes: that an encoding is faithful to its source text.
 The evidence base is stated with its limits: there is no semantics independent of the implementation and no soundness result, the claim that domain experts can read the notation has not been tested with users, and the public corpus of encodings consists of unreviewed drafts.
-Evaluation with unknown inputs, quantified obligations, the record, the explorer and the translations into other notations are on the development branch of L4 and not yet on its stable one.
 This paper is the introduction to a collection of companion papers, each of which treats one aspect at length; it points to them as it goes.
 \end{abstract}
 
@@ -170,10 +170,9 @@ None of these principles is new on its own, and Section~\ref{sec:ancestry} says 
 What is new in the system, and takes the largest part of this paper, is what supports such a reviewer: a set of checkers for L4 text, with a statement of what each one does and does not show (Section~\ref{sec:verify}).
 
 \paragraph{What is described, and at which version.}
-L4 is open source.\footnote{\url{https://github.com/legalese/l4-ide}; a web editor is at \url{https://play.legalese.com}. The corpus of encodings discussed in Section~\ref{sec:apps} is at \url{https://github.com/legalese/commons}. The commits and builds that the paper was checked against are in \nolinkurl{paper/icail/CLAIMS.md} on the development branch.}
+L4 is open source.\footnote{\url{https://github.com/legalese/l4-ide}; a web editor is at \url{https://play.legalese.com}. The corpus of encodings discussed in Section~\ref{sec:apps} is at \url{https://github.com/legalese/commons}. The commits and builds that the paper was checked against are recorded in \nolinkurl{paper/icail/CLAIMS.md}.}
 It has two branches: a stable one, \code{main}, and a development one, \code{unstable}, where new features land first.
-What is marked \dev{} was on the development branch only when this was written, in December 2026; anything else that we describe as working is on the stable branch.
-The companion papers and design documents that we name by path are in the development branch.
+What is marked \dev{} was on the development branch only when this was written, in December 2026, and we expect it to reach the stable branch in time; anything else that we describe as working is on the stable branch already.
 Where something is designed but not built, we say ``designed, not built'' and name the document that records the design.
 
 \paragraph{What the paper contains.}
@@ -762,7 +761,7 @@ Two contracts are combined with \code{RAND} (both must be kept) or \code{ROR} (o
 
 \begin{figure}[t]
 \lstinputlisting[lastline=21]{listings/lease.l4}
-\caption{A lease clause with a reparation, a prohibition and a permission. Late rent can be cured within fourteen days at a higher amount. Subletting within the year does not end the lease by itself: it gives the landlord a thirty-day permission to give notice, and only the notice ends it. Run on the file's traces, which are not printed and each of which advances the clock past the relevant deadline, the development branch\dev{} gives these outcomes: rent on day 20 and no subletting is \code{FULFILLED}; rent of 1100 on day 40 is \code{FULFILLED}; subletting on day 100 with no notice by day 130 is \code{FULFILLED}; with notice on day 110 it is a breach by the tenant. \code{FULFILLED} means only that nothing further is owed under the clause: the model has no outcome for a breach that was not enforced, and damages are outside it.}
+\caption{A lease clause with a reparation, a prohibition and a permission. Late rent can be cured within fourteen days at a higher amount. Subletting within the year does not end the lease by itself: it gives the landlord a thirty-day permission to give notice, and only the notice ends it. Run on the file's traces, which are not printed and each of which advances the clock past the relevant deadline, the evaluator gives these outcomes: rent on day 20 and no subletting is \code{FULFILLED}; rent of 1100 on day 40 is \code{FULFILLED}; subletting on day 100 with no notice by day 130 is \code{FULFILLED}; with notice on day 110 it is a breach by the tenant. \code{FULFILLED} means only that nothing further is owed under the clause: the model has no outcome for a breach that was not enforced, and damages are outside it.}
 \label{fig:lease}
 \end{figure}
 
@@ -777,9 +776,6 @@ Events with the same time are taken in the order written, and that order can cha
 \code{WAITUNTIL}~$t$ is a tick that matches no rule and only advances the clock.
 
 The rules below, and Table~\ref{tab:modal}, are those of the development branch\dev.
-The stable branch has the same core constructs and gives some contracts a different outcome.
-There the event that reveals a lapse is used up and is not offered to the continuation, whose own deadline is counted from that event and not from the deadline that was missed; a permission that lapses takes its \code{HENCE}, even where a \code{LEST} is written; a name in an act pattern binds even if it is already defined, unless it is marked \code{EXACTLY}; a failed \code{RAND} names one breach and not all; and contract time is a number and not a date.
-The lease of Figure~\ref{fig:lease} shows two of these: on the stable branch the late rent is not accepted, and the unused permission ends the lease.
 
 We give the rules for an obligation with a \code{WITHIN} and no \code{AFTER} or \code{BEFORE}.
 Let it have party $p$, modality $m$, act pattern $a$ with condition $g$, absolute deadline $\delta$ (its \code{WITHIN} added to the instant at which it was entered, or $\infty$ if it has none), and continuations $h$ (\code{HENCE}) and $\ell$ (\code{LEST}).
@@ -1014,7 +1010,6 @@ The companion paper \companion{Formal methods in law}{formal-methods-in-law} arg
 Its own map of what was built predates the explorer of Section~\ref{sec:explore}; the present section is the current one.
 
 Table~\ref{tab:verify} is the summary.
-The transcripts in this section are from the development branch; for a tool that is on both, the stable branch reports the same findings in another layout.
 Two facts organise it.
 Three commands consult an outside reasoner, an SMT solver: \code{prove}, \code{coverage}, and the Catala exporter\dev{} when it builds its tests. A model that the solver returns, whether a counterexample or a witness, is replayed on L4's own evaluator before it is believed; a claim of validity or of impossibility cannot be replayed and rests on the solver.
 And everything written for another tool\dev{}---a model for a model checker, a decision table for a rules engine---is a translation: \code{l4} writes the file and stops, and what the other tool then concludes is that tool's conclusion about the translation.
@@ -1091,7 +1086,7 @@ The tool does not say that a rule is right; it shows a reviewer every case the r
 
 \subsection{Assertions over all inputs: \texttt{l4 prove}}
 A constitutive rule can carry an assertion that is not about one input but about all of them: a refund never exceeds the price.
-In L4 such an assertion is an \code{\#ASSERT} that mentions an input declared for a whole section\dev{} (on the stable branch, a name introduced with \code{ASSUME}); the evaluator cannot decide it, because the input has no value.
+In L4 such an assertion is an \code{\#ASSERT} that mentions an input declared for a whole section\dev{}; the evaluator cannot decide it, because the input has no value.
 \code{l4 prove} sends each such assertion to an SMT solver \cite{demoura2008z3,barbosa2022cvc5}.
 It lowers the negation of the assertion to SMT-LIB, with L4's numbers as exact rationals, records and enumerations as datatypes, and each rule the assertion reaches unfolded; a point at which the rule would raise an error, such as a division by zero, counts against the assertion.
 
@@ -1505,7 +1500,6 @@ The limits stated along the way are collected here, because a reader deciding wh
 \item \emph{Verification is bounded at every level.} The propositional analyser cannot see arithmetic; the prover covers a fragment and trusts its solver; the explorer\dev{} checks a sampled and merged graph of positions, narrows the event space in ways it does not always report, and does not decide liveness; the cross-check of emitted models against other model checkers is not run automatically and has not been repeated on the current build; the further assurance tools that exist outside the open distribution (Section~\ref{sec:explore}) are not evaluated here.
 \item \emph{Exports weaken guarantees\dev.} Each target has its own treatment of missing inputs, and two of them answer where L4 would not.
 \item \emph{Review is untested.} That domain experts can read L4 is an observation from pilots. Whether they find the errors in a machine-written draft, and whether they can correct one, has not been studied.
-\item \emph{Two branches.} What is marked \dev{} is not on the stable branch, and the contract evaluator of the stable branch gives some contracts a different outcome from the one described here (Section~\ref{sec:lts}).
 \item \emph{An encoding is an interpretation.} It is its author's reading of a text. Where its output affects a person's rights, someone with authority has to adopt or review that reading, and nothing in the toolchain supplies that authority.
 \item \emph{No claim against the text-only model.} We have not shown that answering from an encoding is more accurate than a capable model answering from the text.
 \end{enumerate}

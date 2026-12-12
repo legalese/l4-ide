@@ -498,3 +498,11 @@ Its `main` binary was built in a worktree on the branch `carve/export-reach`, wh
 ## `EXACTLY` on the stable branch, 12 December 2026
 
 - On `main` a plain name in an act pattern matches anything, and `EXACTLY` before it compares. Check: a rule `MUST pay (EXACTLY fee)` with `fee` defined as 100 and an event `pay 200` leaves the duty open on both builds, where `MUST pay fee` is `FULFILLED` on `main`. Outcome: verified; Section 7.1 had said that a name "always" binds there. The development branch dropped the need for the marker on 16 September 2026 (#407, #409; `specs/todo/PATTERN-REFERENCE-RULE-SPEC.md`) and still accepts it with a notice.
+
+## Branch details, 12 December 2026
+
+The author's decision of 12 December 2026: "I feel like the paper should not spend too much time disclosing the minutiae of just which feature is on which branch and why; this paper is meant to be read over the next decade so these details will wash out in time. Let's just assume that features from unstable will land in main sooner or later. The dagger is good. But let's leave out the happenstances of each moment's turnings from the text."
+
+- The daggers and the version paragraph stay. The version paragraph now says that what is marked is expected to reach the stable branch in time.
+- Removed from the text: the sentence in the abstract that named the development-only features; the list in Section 7.1 of how the stable branch's contract evaluator differs, with the lease as its example, and the `EXACTLY` clause added to it on 12 December; the sentence opening Section 10 on the layout of the stable branch's transcripts; the stable branch's `ASSUME` form in the prover section; the limit "Two branches"; and the sentence naming where the companion papers and design documents are.
+- The evidence is kept: "Main and unstable" and the review entries above, and `listings/branches.l4`, which is still run by `listings/check.sh`. Sentences above that say "Section 7.1 lists" describe the text as it was before this decision.
