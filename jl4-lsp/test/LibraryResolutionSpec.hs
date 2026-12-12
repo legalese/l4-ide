@@ -51,8 +51,9 @@ import L4.EvaluateLazy (resolveEvalConfig)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import L4.TracePolicy (lspDefaultPolicy)
 import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
+import L4.Import.ModuleNameCase (indexListing)
 import qualified LSP.Core.Shake as Shake
-import LSP.L4.FolderListing (cachedListingWith, newListingCache, readFolder)
+import LSP.L4.FolderListing (cachedListingWith, newListingCache)
 import LSP.L4.Oneshot (oneshotL4ActionAndDiagnosticsOn)
 import LSP.L4.Rules
   ( LibraryCandidate (..)
@@ -61,6 +62,7 @@ import LSP.L4.Rules
   , LibraryScope (..)
   , distinctCopies
   , pattern TypeCheck
+  , readListing
   , realLibraryProbe
   , resolveLibrary
   , resolveLibraryWith
@@ -322,7 +324,7 @@ spec = around withSandbox $
       it "keeps a file whose listing spells the name in another Unicode normal form" $ \sb -> do
         let probe = LibraryProbe
               { probeExists  = \ _ -> pure True
-              , probeListing = \ _ -> pure (Just ["cafe\x301.l4"])
+              , probeListing = \ _ -> pure (Just (indexListing ["cafe\x301.l4"]))
               }
         res <- resolveWith probe sb "caf\xe9"
         winnerFile res `shouldBe` Just (sb.rootDir </> "caf\xe9.l4")
@@ -434,7 +436,7 @@ spec = around withSandbox $
       it "still names another variant beside the importing file" $ \sb -> do
         let probe = LibraryProbe
               { probeExists  = \ _ -> pure False
-              , probeListing = \ dir -> pure (Just (if dir == sb.siblingDir then ["Zzself.l4", "ZZSELF.l4"] else []))
+              , probeListing = \ dir -> pure (Just (indexListing (if dir == sb.siblingDir then ["Zzself.l4", "ZZSELF.l4"] else [])))
               }
         res <- resolveLibraryWith probe AmbientLibraries sb.rootDir
           (Just (toNormalizedFilePath (sb.siblingDir </> "Zzself.l4"))) "zzself"
@@ -460,7 +462,7 @@ spec = around withSandbox $
           keeping disk = do
             cache <- newListingCache
             seen <- newIORef []
-            let counted dir = modifyIORef' seen (dir :) >> readFolder dir
+            let counted dir = modifyIORef' seen (dir :) >> readListing dir
                 clock = (+ 60) <$> getPOSIXTime
             pure ( disk { probeListing = cachedListingWith clock counted cache }
                  , reverse <$> readIORef seen )
@@ -489,7 +491,7 @@ spec = around withSandbox $
         withTree "listing" [("main", T.unlines (["IMPORT " <> T.pack m | m <- stdlibImports] <> ["", "x MEANS 1", ""]))] \ dir -> do
           threadDelay 2200000
           seen <- newIORef []
-          let probe = realLibraryProbe { probeListing = \ d -> modifyIORef' seen (d :) >> readFolder d }
+          let probe = realLibraryProbe { probeListing = \ d -> modifyIORef' seen (d :) >> readListing d }
           evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
           (_, diags, _) <- oneshotL4ActionAndDiagnosticsOn probe AmbientLibraries evalConfig (dir </> "main.l4") \ nfp -> do
             _ <- Shake.addVirtualFileFromFS nfp
@@ -507,8 +509,8 @@ spec = around withSandbox $
       -- their length, times the number of questions. Measured 2026-12-12 on a
       -- Mac (GHC 9.10.3), for six standard-library imports and 3,000 names of
       -- 150 characters: 47 KB allocated for each name when the folder is folded
-      -- at each question, 8 KB when it is folded once for as long as its
-      -- listing is kept. The example checks one file in a folder of its own and
+      -- at each question, 8 to 10 KB (in this example alone, and in the whole
+      -- suite) when it is folded once for as long as its listing is kept. The example checks one file in a folder of its own and
       -- in a folder beside 3,000 such names, both still for two seconds, and
       -- bounds the difference at 25 KB a name. It reads the bytes the runtime
       -- allocated (the suite runs with +RTS -T) and not a count of folds, so
@@ -554,7 +556,7 @@ spec = around withSandbox $
         withTree "listing-skipped" [("Math", "DECIDE siblingMarker IS 11\n"), ("main", "IMPORT math\n#EVAL 1 PLUS 1\n")] \ dir -> do
           threadDelay 2200000
           seen <- newIORef []
-          let probe = caseSensitiveDisk { probeListing = \ d -> modifyIORef' seen (d :) >> readFolder d }
+          let probe = caseSensitiveDisk { probeListing = \ d -> modifyIORef' seen (d :) >> readListing d }
           evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
           (_, diags, _) <- oneshotL4ActionAndDiagnosticsOn probe AmbientLibraries evalConfig (dir </> "main.l4") \ nfp -> do
             _ <- Shake.addVirtualFileFromFS nfp

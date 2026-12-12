@@ -28,7 +28,7 @@ import Test.Hspec
 import LSP.L4.FolderListing (ListingCache, cachedListingWith, newListingCache, readFolder)
 
 -- | A cache, and how many times it has read a folder.
-data Watched = Watched ListingCache (IORef Int)
+data Watched = Watched (ListingCache [FilePath]) (IORef Int)
 
 watched :: IO Watched
 watched = Watched <$> newListingCache <*> newIORef 0
