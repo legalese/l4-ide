@@ -210,7 +210,12 @@ instance LayoutPrinterWithName a => LayoutPrinter (GivenSig a) where
   printWithLayout = \ case
     MkGivenSig _ ns -> case ns of
       [] -> mempty
-      names@(_:_) -> "GIVEN" <+> align (vsep (fmap printWithLayout names))
+      -- `vcatHard`, not `vsep`: the inputs of a lambda in a result are printed
+      -- inside a `group` ('prettyResidualObligation'), which flattens a `vsep`
+      -- to spaces and printed `GIVEN x IS NUMBER y IS NUMBER YIELD ...`, where
+      -- each input has to be on a line of its own to be read. Outside a group
+      -- the text is the same.
+      names@(_:_) -> "GIVEN" <+> align (vcatHard (fmap printWithLayout names))
 
 instance LayoutPrinterWithName a => LayoutPrinter (GivethSig a) where
   printWithLayout = \ case
@@ -593,11 +598,16 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     Percent    _ expr -> parensIfNeeded expr <+> "%"
     List       _ exprs ->
       "LIST" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
+    -- `vcatHard`, not `vcat`: an obligation that is a result prints inside a
+    -- `group` ('prettyResidualObligation'), which flattens a plain `vcat` to
+    -- nothing under the Unbounded layout and printed `HENCE   zWHERE  DECIDE z
+    -- IS  b`. A hard break fails the flattening, so the group keeps the lines.
+    -- Outside a group the text is the same as before.
     Where      _ e1 decls ->
-      vcat
+      vcatHard
         [ indent 2 (printWithLayout e1)
         , "WHERE"
-        , indent 2 (vsep $ fmap printWithLayout decls)
+        , indent 2 (vcatHard $ fmap printWithLayout decls)
         ]
     -- `align` and `vcatHard`: 'L4.Parser.letInExpr' reads the bindings and the
     -- body from the LET keyword's own column, so an inline LET (`1 PLUS (LET
@@ -612,8 +622,9 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
         , "IN"
         , indent 2 (printWithLayout e1)
         ]
+    -- `vcatHard`, not `vcat`, for the reason given at `Where`.
     Event _ MkEvent {timestamp, party, action} ->
-      vcat
+      vcatHard
         [ "PARTY" <+> printWithLayout party
         , "DOES" <+> printWithLayout action
         , "AT" <+> printWithLayout timestamp -- TODO: better timestamp rendering
@@ -751,8 +762,55 @@ prettyObligation
 -- another, or the arm of a BRANCH. Printed at the enclosing column they did not
 -- parse. An obligation that starts its line prints as before; one that does not
 -- changes in indentation, which shows in the text `#EVAL` prints for it.
-prettyObligation p a t f l =
-  align $ vcatHard $
+prettyObligation = prettyObligationWith (align . vcatHard)
+
+-- | An obligation that is a value, a result: the residual of a @#TRACE@, or an
+-- obligation inside a constructor or a list. It prints on ONE line when it
+-- can, which is how @unstable@'s @prettyObligation@ prints every obligation
+-- (@group (hang 2 (vsep …))@). When a part of it holds a hard line break of
+-- its own (a BRANCH in its HENCE, an obligation in its HENCE or LEST, which
+-- the source printer 'prettyObligation' lays out on lines), 'Prettyprinter.group'
+-- cannot take the flat form, and it keeps the lines and the @align@ of
+-- 'prettyObligation', so that such an obligation prints as it did. (@hang 2@ is
+-- not taken over from unstable, for the same reason.)
+--
+-- Why not the lines of 'prettyObligation' for every value. Its @align@
+-- (af90dee38e) keeps the lines of an obligation under its own PARTY, wherever on
+-- its line that is. In a result the obligations follow one another partway
+-- along a line: after the @AND@ or @OR@ of a 'Lazy.ValROp' ("HENCE FULFILLED AND
+-- PARTY Alice" and then the lines of that second obligation, under its PARTY),
+-- or after the comma of a list. So each is indented by the width of the line
+-- it follows, and a chain of N takes N-squared characters. Taking the @align@
+-- out of main's 'prettyObligation' and nothing else made the text linear again
+-- (measured). Measured with @l4 run@, a @RAND@ of N copies of @PARTY Alice MUST
+-- act WITHIN 5@ after one @WAITUNTIL 1@ printed 2,238 bytes at 8 copies,
+-- 31,663 at 32, 494,962 at 128 and 7,877,746 at 512; on one line, 510, 1,711,
+-- 6,514 and 25,714. A line has no column to keep. The 'Lazy.ValROp' that joins
+-- the obligations does the same for those that cannot go on one line: see
+-- there. A list of obligations is not changed, and stays N-squared when each
+-- holds an obligation in its HENCE or LEST (664,699 bytes at 128 copies).
+--
+-- A part of an obligation that has to stay on lines (a WHERE, an event or the
+-- inputs of a lambda, which the parser needs on lines; a breach value, a string
+-- with a line break in it)
+-- has to be laid out with hard line breaks, 'vcatHard' or 'prettyTextHard' and
+-- not @vcat@ or 'pretty': the 'Prettyprinter.group' here, and the one round a
+-- 'Lazy.ValROp', flatten every soft break inside them, and a hard one fails the
+-- flattening and keeps the lines. (A plain @vcat@ in a WHERE in a HENCE printed
+-- @HENCE   zWHERE  DECIDE z IS  b@; in a breach that is an operand of an OR,
+-- @NEVERMATCHESPARTYwho did action@; a string @"Al\nice"@ printed @"Al ice"@.)
+prettyResidualObligation
+  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
+  => p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
+prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . vsep)
+
+-- | The parts of an obligation (its PARTY, action, WITHIN, HENCE and LEST),
+-- joined by the given layout.
+prettyObligationWith
+  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
+  => ([Doc ann] -> Doc ann) -> p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
+prettyObligationWith joinParts p a t f l =
+  joinParts $
     [ "PARTY" <+> printWithLayout p
     , printWithLayout a
     ]
@@ -844,7 +902,7 @@ instance (LayoutPrinter a, LayoutPrinter b) => LayoutPrinter (Either a b) where
 instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
   printWithLayout = \ case
     Lazy.ValNumber i               -> pretty (prettyRatio i)
-    Lazy.ValString t               -> surround (pretty $ escapeStringLiteral t) "\"" "\""
+    Lazy.ValString t               -> surround (prettyTextHard $ escapeStringLiteral t) "\"" "\""
     Lazy.ValDate day               ->
       let (y, m, d) = toGregorian day
       in "DATE OF" <+> hsep [pretty d <> ",", pretty m <> ",", pretty y]
@@ -868,14 +926,30 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
       [] -> mempty
       vals@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded vals))
     Lazy.ValEnvironment _env       -> "<environment>"
-    Lazy.ValBreached reason        -> vcat
+    -- `vcatHard`, not `vcat`, here and in the 'ReasonForBreach' printer: an
+    -- operand of a 'Lazy.ValROp' is printed inside a `group`, which flattens a
+    -- plain `vcat` to nothing (`NEVERMATCHESPARTYwho did action`).
+    Lazy.ValBreached reason        -> vcatHard
       [ "DEONTIC BREACHED:"
       , indent 2 $ printWithLayout reason
       ]
     Lazy.ValObligation _env p a t f l -> case t of
-      Left te -> prettyObligation p a te (Just f) l
-      Right tv -> prettyObligation p a (Just tv) (Just f) l
-    Lazy.ValROp _env op l r -> hsep
+      Left te -> prettyResidualObligation p a te (Just f) l
+      Right tv -> prettyResidualObligation p a (Just tv) (Just f) l
+    -- The operands of an @AND@ or @OR@ go on one line when they can, as
+    -- @l AND r@. When one of them holds a line break, each goes on a line of
+    -- its own, at the column of the enclosing layout and not of the operand
+    -- before: a column to keep, taken from where the operand before ended, was
+    -- what made a chain of N operands take N-squared characters when its
+    -- links hold an obligation in a HENCE or LEST (783,795 bytes at 128 copies
+    -- of @PARTY Alice MUST act WITHIN 5 HENCE PARTY Bob MUST pay WITHIN 3@;
+    -- 12,143 with this layout). Each operand then starts at the column of the
+    -- enclosing layout, so an obligation nested in a HENCE stays under its
+    -- HENCE and the @AND@ or @OR@ stands at the outer column. What the layout
+    -- does not show, here or before, is how @AND@ and @OR@ group: `(n RAND n)
+    -- ROR n` and `n RAND (n ROR n)` printed the same text in a probe, on this
+    -- branch and on unstable.
+    Lazy.ValROp _env op l r -> Prettyprinter.group $ vsep
       [ printWithLayout l
       , case op of ValROr -> "OR"; ValRAnd -> "AND"
       , printWithLayout r
@@ -977,7 +1051,7 @@ instance LayoutPrinter BinOp where
 
 instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
   printWithLayout = \ case
-    DeadlineMissed ev'party ev'action ev'time party action deadline -> vcat
+    DeadlineMissed ev'party ev'action ev'time party action deadline -> vcatHard
       [ "party"
       , i2 $ printWithLayout ev'party
       , "who did action"
@@ -992,7 +1066,7 @@ instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
       , i2 $ pretty (prettyRatio deadline)
       ]
       where i2 = indent 2
-    ExplicitBreach mParty mReason -> vcat $
+    ExplicitBreach mParty mReason -> vcatHard $
       [ "BREACH" ]
       <> maybe [] (\p -> [ "BY" <+> printWithLayout p ]) mParty
       <> maybe [] (\r -> [ "BECAUSE" <+> printWithLayout r ]) mReason
@@ -1100,6 +1174,15 @@ prettyConj cnj (d:ds) =
 -- turns into a failure, so 'group' keeps the vertical rendering.
 vcatHard :: [Doc ann] -> Doc ann
 vcatHard = concatWith (\ x y -> x <> hardline <> y)
+
+-- | 'pretty' for a text that may hold line breaks, which keeps them under a
+-- 'Prettyprinter.group'. 'pretty' turns each line break in a text into a
+-- @line@, and a group flattens that to a space, so a string with a line break
+-- in it, printed inside the group of 'prettyResidualObligation' or of a
+-- 'Lazy.ValROp', lost its line break. A hard line break fails the flattening, so
+-- the group keeps its lines. Outside a group the text is the same as 'pretty''s.
+prettyTextHard :: Text -> Doc ann
+prettyTextHard = vcatHard . fmap pretty . Text.splitOn "\n"
 
 
 escapeStringLiteral :: Text -> Text
