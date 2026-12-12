@@ -64,6 +64,7 @@ import L4.Nlg (Linearize, daydateLiteral, markedLinearizer, markFrame, possessiv
 import qualified L4.Nlg as Nlg
 import L4.Syntax
 import L4.Names (stripSectionBinderElaborations)
+import L4.TypeCheck.Environment (booleanUnique, datetimeUnique, dateUnique, listUnique, maybeUnique, numberUnique, stringUnique, timeUnique)
 import L4.TypeCheck.Types (CheckInfo (..), FunTypeSig (..), MixfixRegistry (..))
 import L4.Utils.Ratio (prettyRatio)
 
@@ -699,7 +700,7 @@ toDocSection imported rankOf bmap (MkSection _ mName _ mgiven decls) =
 -- elaborates each input into an ASSUME, which the document strips
 -- ('stripSectionBinderElaborations'), so without this the inputs were stated
 -- nowhere. Each reads as an ASSUME does: its name, or its @\@nlg@ wording, and
--- its type in brackets. Assumed, not ruled (2026-11-01): a TYPICALLY default is
+-- its built-in type in brackets. Assumed, not ruled (2026-11-01): a TYPICALLY default is
 -- not stated.
 givenBlocks :: Bool -> Maybe (GivenSig Resolved) -> [Block]
 givenBlocks imported = \case
@@ -724,21 +725,25 @@ givenBlocks imported = \case
 -- | What follows an input's name: its type, in brackets, in the reader's words.
 -- An input is declared by its type and answered for each case, so its line says
 -- what kind of thing it is and does not say that it holds (smucclaw/l4-ide#1156).
--- Only a built-in scalar type, or a MAYBE or LIST of one, gets brackets: "yes or no",
--- "number", "list of text". A record or enumeration, a function, a predicate written
--- with arguments (@ASSUME p n IS A BOOLEAN@), a type variable and the type of types
--- keep their bare name, since "a function" or "t" would be programming jargon to the
--- reader and says nothing of what the input takes or tells. Assumed, not ruled
--- (2026-12-12).
+-- Only a built-in scalar type, or a MAYBE or LIST of one such type, gets brackets:
+-- "yes or no", "number", "list of text". It is the built-in itself that is tested,
+-- by its unique, and not a name: a record that happens to be called MONEY is not one.
+-- A record or enumeration, an alias, a function, a predicate written with arguments
+-- (@ASSUME p n IS A BOOLEAN@), a type variable, the type of types and a nested
+-- MAYBE or LIST (whose words would be ambiguous) keep their bare name: "a function"
+-- or "t" would be programming jargon to the reader and says nothing of what the
+-- input takes or tells. Assumed, not ruled (2026-12-12).
 inputTypeBody :: Maybe (Type' Resolved) -> Clause
 inputTypeBody = \case
-  Just t | isScalar t -> CLeaf ("(" <> typeText t <> ")")
-  _                   -> CLeaf ""
+  Just t | shown t -> CLeaf ("(" <> typeText t <> ")")
+  _                -> CLeaf ""
  where
-  isScalar = \case
-    TyApp _ n []                                       -> resolvedText n `Map.member` builtinTypeGloss
-    TyApp _ n [t] | resolvedText n `elem` ["MAYBE", "LIST"] -> isScalar t
-    _                                                  -> False
+  shown = \case
+    TyApp _ n [t] | getUnique n `elem` [listUnique, maybeUnique] -> scalar t
+    t                                                          -> scalar t
+  scalar = \case
+    TyApp _ n [] -> getUnique n `elem` [booleanUnique, numberUnique, stringUnique, dateUnique, timeUnique, datetimeUnique]
+    _            -> False
 
 -- | The type an ASSUME's input is written with: after IS A, or else in its GIVETH.
 -- An ASSUME with arguments (a head such as @p n@, or a GIVEN) is a predicate, not a

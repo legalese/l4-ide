@@ -7620,7 +7620,8 @@ spec bin = do
       out `shouldSatisfy` ("2. The person's names (list of text)." `isInfixOf`)
       out `shouldSatisfy` ("3. The person's age in years (number, if any)." `isInfixOf`)
       out `shouldSatisfy` ("4. The applicant." `isInfixOf`)
-      out `shouldSatisfy` ("5. N is licensed." `isInfixOf`)
+      out `shouldSatisfy` ("5. The person's scores." `isInfixOf`)
+      out `shouldSatisfy` ("6. N is licensed." `isInfixOf`)
 
     -- The lead and the type words are the renderer's, so --lang he translates them
     -- once the module has any Hebrew wording. "list of" read "the list" before.

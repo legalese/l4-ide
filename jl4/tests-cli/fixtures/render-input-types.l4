@@ -1,7 +1,7 @@
 -- Inputs of several types under the lead "The following are supplied for each case:"
 -- (smucclaw/l4-ide#1156). A section GIVEN names its inputs; the brackets after a name
--- say a built-in type in the reader's words, and are left off a predicate, a record
--- and a function. One rule carries a Hebrew wording, so that --lang he reaches the lead.
+-- say a built-in type in the reader's words, and are left off a predicate, a record,
+-- a function and a nested MAYBE or LIST. One rule carries a Hebrew wording, so that --lang he reaches the lead.
 IMPORT prelude
 
 DECLARE Applicant HAS
@@ -12,6 +12,7 @@ DECLARE Applicant HAS
         `the person's names` IS A LIST OF STRING
         `the person's age in years` IS A MAYBE NUMBER
         `the applicant` IS AN Applicant
+        `the person's scores` IS A MAYBE (LIST OF NUMBER)
 
 GIVEN n IS A NUMBER
 ASSUME `n is licensed` n IS A BOOLEAN
