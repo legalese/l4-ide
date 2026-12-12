@@ -909,7 +909,7 @@ When the capitals are all that is wrong, the error names the spelling to use: ``
 This holds on every computer and everywhere L4 runs, with three limits.
 In a name with accented letters, such as `café`, a disk that stores those letters taken apart (the older Mac HFS+ format) may still accept `` IMPORT `CAFÉ` ``.
 And when L4 cannot list a folder to check the capitals, it uses the file the operating system reports, under any capitals.
-And on a disk formatted ExFAT or FAT32, a rename that changes only capitals can go unseen by a long-running editor or REPL, or between the files of one `l4 check` or `l4 run` that is given several, until the folder changes again.
+And on a disk formatted ExFAT or FAT32, a rename that changes only capitals, if the folder's modification time is then put back as an unpacking or copying program that keeps times does, can go unseen by a long-running editor or REPL, or between the files of one `l4 check` or `l4 run` that is given several, until the folder changes again.
 
 ---
 

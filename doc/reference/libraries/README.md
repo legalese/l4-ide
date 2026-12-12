@@ -61,7 +61,7 @@ IMPORT `legal-persons`
 - One limit to the capitals rule: in a name with accented letters, such as `café`, L4 cannot compare the capitals on a disk that stores those letters taken apart into a plain letter and an accent, which the older Mac OS Extended (HFS+) format does.
   There, `` IMPORT `CAFÉ` `` may still find `café.l4`; on other disks it does not.
   Write the name with the file's own capitals and the limit never matters.
-  The rule has four smaller limits: a folder whose list of files L4 cannot read still accepts any capitals; a file ending in `.L4` is refused under every spelling of the `IMPORT`, and the error says to rename it; on a disk formatted ExFAT or FAT32, a rename that changes only capitals can go unseen by a long-running editor or REPL, or between the files of one `l4 check` or `l4 run` that is given several, until the folder changes again; and in the editor, a module in an unsaved tab is not suggested. [Capitals count on every tier](resolution.md#the-resolution-order) explains each.
+  The rule has four smaller limits: a folder whose list of files L4 cannot read still accepts any capitals; a file ending in `.L4` is refused under every spelling of the `IMPORT`, and the error says to rename it; on a disk formatted ExFAT or FAT32, a rename that changes only capitals, if the folder's modification time is then put back as an unpacking or copying program that keeps times does, can go unseen by a long-running editor or REPL, or between the files of one `l4 check` or `l4 run` that is given several, until the folder changes again; and in the editor, a module in an unsaved tab is not suggested. [Capitals count on every tier](resolution.md#the-resolution-order) explains each.
 
 ### Files cannot import each other in a ring
 
