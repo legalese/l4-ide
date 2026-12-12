@@ -645,19 +645,29 @@ hashEventsKey = \ case
 -- is read next. A function that is met only in the body of another is kept
 -- when its key is closed, which is not the case of one that leads back to the
 -- function it was met in, whether it calls that function or names a constant
--- or a record that does (@c MEANS f 5@ with @f x MEANS ... c@).
+-- or a record that does: @g@ met in the body of @f@, with @g y MEANS ... c@
+-- and @c MEANS f 5@, has a key whose way back points at @f@.
 --
--- Within one request a key that is not closed is worked out once for each
--- stack of functions being read when it is met, and remembered for that stack
--- ('Walk'). Under one stack a way back points at the same function wherever it
--- is met, so the key means the same. The place a way back in it pointed at is
--- remembered with it and passed on at every read, so that a key built from it
--- is not closed either, as it was not the first time. Without that, a constant
--- that is a sum of copies of the next, seven levels down, was worked out at
--- every place it was named: 12^6 places at a width of 12, 4.2 s, and 22 s at
--- 16. A request reads at most 64 functions ('maximumClosureNodes'), so it has
--- at most 64 stacks, and it works out each reference at most once under each:
--- its work is in proportion to the references it reaches.
+-- Within one request a key that is not closed is remembered for the stack of
+-- functions being read when it is met, so that it is worked out once for each
+-- stack ('Walk'). Under one stack a way back points at the same function
+-- wherever it is met, so the key means the same. The place a way back in it
+-- pointed at is remembered with it and passed on at every read, so that a key
+-- built from it is closed exactly when working it out again would make it
+-- closed (the key of @f@, built from the key of a constant that leads back to
+-- @f@, is closed). Without the cache, a constant that is a sum of copies of
+-- the next, seven levels down, was worked out at every place it was named:
+-- 12^6 places at a width of 12, 4.2 s, and 22 s at 16. A cache that did not
+-- pass the place on would not be slow but unsound: a key built from a
+-- remembered one would test as closed and be kept with a way back to a
+-- function it does not contain. A request reads at most 64 functions
+-- ('maximumClosureNodes'), so it has at most 64 stacks, and it works out each
+-- reference once under each, except a function whose body cannot be read
+-- under a stack (past a budget, or in a form the shape does not cover): that
+-- is keyed by its address, which is neither remembered nor kept, so it is read
+-- again each time it is met, until the 64 functions of the request are spent.
+-- That costs time and no verdict. The work of a request is in proportion to
+-- the references it reaches.
 --
 -- Reading functions has budgets of its own, so that a function that names a
 -- library does not use up what the records of the same request have: 64
@@ -725,7 +735,8 @@ referenceKey memoR rf0 = do
                 pure k
               Nothing -> afresh walk d rf thunk running
     -- the key of a reference not yet worked out in this request under these
-    -- functions being read, which the request then remembers
+    -- functions being read, which the request then remembers unless it is
+    -- closed or is that of a function whose body could not be read
     afresh walk d rf thunk running = case thunk of
           WHNF v@(ValClosure (MkGivenSig _ takes) body cenv) -> do
             case lookup rf.address (zip running [0 :: Int ..]) of
@@ -1176,7 +1187,9 @@ data Walk = MkWalk
     -- ^ the key worked out in this request for each reference under each
     -- stack of functions being read, with the place a way back met while it
     -- was worked out pointed at ('closedSince'); only a key that is not closed
-    -- is here, as a closed one is kept in the memo
+    -- is here, as a closed one is kept in the memo, and not that of a function
+    -- whose body could not be read under the stack, which is read again each
+    -- time it is met
   , escape :: !(IORef Int)
     -- ^ the place, counted from the outermost function being read, of the
     -- outermost function that a way back has pointed at since it was last
