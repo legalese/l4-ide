@@ -1,0 +1,11 @@
+§ `S`
+    GIVEN limit IS A NUMBER TYPICALLY 18
+
+DECLARE Person HAS
+  age IS A NUMBER
+  adult IS A BOOLEAN MEANS age AT LEAST limit
+
+#EVAL (Person WITH age IS 20)'s adult
+GIVETH A BOOLEAN
+ok MEANS (Person WITH age IS 20)'s adult
+#EVAL ok WITH limit IS 21

@@ -1,0 +1,15 @@
+§ `Fees`
+    GIVEN `the fee` IS A NUMBER
+
+GIVETH A NUMBER
+`the application fee payable` MEANS `the fee`
+
+GIVETH A NUMBER
+`the refund` MEANS `the application fee payable` TIMES 0.5
+
+§ `Elsewhere`
+
+GIVETH A NUMBER
+`a refund on a ten-dollar fee` MEANS LET `the fee` = 10 IN `the refund`
+
+#EVAL `a refund on a ten-dollar fee` WITH `the fee` IS 100

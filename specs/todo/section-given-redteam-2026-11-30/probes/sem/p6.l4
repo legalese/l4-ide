@@ -1,0 +1,6 @@
+§ `S`
+    GIVEN rate
+
+GIVETH A NUMBER
+base MEANS rate TIMES 10
+#EVAL base WITH rate IS 2

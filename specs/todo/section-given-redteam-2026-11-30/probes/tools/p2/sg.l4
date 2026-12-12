@@ -1,0 +1,9 @@
+§ `Fees`
+    GIVEN `annual income` IS A NUMBER
+          `net worth` IS A NUMBER
+
+GIVETH A NUMBER
+`the lesser` MEANS IF `annual income` < `net worth` THEN `annual income` ELSE `net worth`
+
+GIVETH A NUMBER
+`the limit` MEANS IF `the lesser` < 124000 THEN 2500 ELSE `the lesser` TIMES 0.05

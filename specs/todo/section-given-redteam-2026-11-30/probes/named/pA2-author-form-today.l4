@@ -1,0 +1,14 @@
+IMPORT prelude
+DECLARE Person HAS
+  name          IS A STRING
+  `parent name` IS A STRING
+GIVEN parent IS A Person
+      child  IS A Person
+GIVETH A BOOLEAN
+`is a parent of` parent child MEANS child's `parent name` EQUALS parent's name
+
+-- what an author would write under named-only + F6 "value of the remainder"
+GIVEN child  IS A Person
+      people IS A LIST OF Person
+GIVETH A LIST OF Person
+`the children of this child` child people MEANS filter `is a parent of` people

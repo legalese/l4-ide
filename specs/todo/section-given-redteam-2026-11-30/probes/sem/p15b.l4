@@ -1,0 +1,6 @@
+DECLARE Person HAS name IS A STRING
+DECLARE Firm HAS name IS A STRING
+
+GIVEN p IS A Person, firm IS A Firm
+GIVETH A STRING
+f p firm MEANS name
