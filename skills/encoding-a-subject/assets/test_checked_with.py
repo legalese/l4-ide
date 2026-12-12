@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -319,6 +320,21 @@ class CheckedWith(unittest.TestCase):
             self.assertIn("checked_with: no row written:", r.stderr, enc)
             self.assertEqual(self.lines(r), [], enc)
             self.assertEqual(r.returncode, 0)
+
+    def test_without_python3_nothing_is_written_and_the_run_still_ends_normally(self):
+        # a PATH that holds only the tools check.sh needs for an `unstable` run, and no python3
+        bindir = os.path.join(self.tmp, "nopython")
+        os.mkdir(bindir)
+        for tool in ("dirname", "basename", "grep", "tr", "head", "date"):
+            os.symlink(shutil.which(tool), os.path.join(bindir, tool))
+        d = self.folder()
+        before = self.read(d)
+        env = {"PATH": bindir, "HOME": self.tmp, "TMPDIR": self.tmp, "L4": self.l4(UNSTABLE), "L4_TARGET": "unstable"}
+        r = subprocess.run([shutil.which("bash"), CHECK, d], env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.read(d), before)
+        self.assertIn("checked_with: no row written: python3 is needed", r.stderr)
+        self.assertEqual(self.lines(r), [])
 
     def test_an_early_exit_writes_nothing(self):
         # target main with L4_MAIN naming an unstable build: check.sh exits 2 before it checks anything
