@@ -102,12 +102,12 @@ written, before Option B′ and the case rule, and says so where it matters.
 | What                                                                                                       | Location                                                          |
 | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `data LibraryResolution { winner, existing, candidates, searchedPaths, hasExplicitPath, ... }`             | `Rules.hs:490-540`                                                |
-| `resolveLibraryFor` (the single filesystem resolver; `resolveLibraryFromFilesystem` when this was written) | `Rules.hs:628-752` (`resolveLibraryFor`)                          |
-| priority list assembly (`cands = envCands <> [rootCand] <> siblingCands <> ...`)                           | `Rules.hs:655-670` (`cands`)                                      |
-| `xdgCand`, `bundledCand` (`discoverPaths = [xdgPath, bundledPath]` when this was written)                  | `Rules.hs:659-660` (`xdgCand`, `bundledCand`)                     |
-| **Resolver #1** — inline `resolveImportUri` inside `GetMixfixRegistry`                                     | `Rules.hs:1686-1692`                                              |
-| **Resolver #2** — `mkImportPath` inside `GetImports`                                                       | `Rules.hs:1735-1742`                                              |
-| `hasExplicitPath` gate on the embedded fallback                                                            | `Rules.hs:1217`, `Rules.hs:1229`                                  |
+| `resolveLibraryFor` (the single filesystem resolver; `resolveLibraryFromFilesystem` when this was written) | `Rules.hs:635-759` (`resolveLibraryFor`)                          |
+| priority list assembly (`cands = envCands <> [rootCand] <> siblingCands <> ...`)                           | `Rules.hs:662-677` (`cands`)                                      |
+| `xdgCand`, `bundledCand` (`discoverPaths = [xdgPath, bundledPath]` when this was written)                  | `Rules.hs:666-667` (`xdgCand`, `bundledCand`)                     |
+| **Resolver #1** — inline `resolveImportUri` inside `GetMixfixRegistry`                                     | `Rules.hs:1693-1699`                                              |
+| **Resolver #2** — `mkImportPath` inside `GetImports`                                                       | `Rules.hs:1742-1749`                                              |
+| `hasExplicitPath` gate on the embedded fallback                                                            | `Rules.hs:1224`, `Rules.hs:1236`                                  |
 | `LogImportResolution` log payload                                                                          | `Rules.hs:427`                                                    |
 | Embedded-library lookup (TH-compiled stdlib)                                                               | `jl4-core/src/L4/API/EmbeddedLibraries.hs`                        |
 | TH embed + `addDependentFile` (build-time datadir)                                                         | `jl4-core/src/L4/API/EmbeddedLibraries/TH.hs` (`embedOneLibrary`) |
@@ -118,7 +118,7 @@ written, before Option B′ and the case rule, and says so where it matters.
 For a bare module name `<mod>`, each resolver tries, **first match wins**:
 
 1. **VFS** candidates (web/editor in-memory): `project:/<mod>.l4`, importer-dir
-   relative, root-dir relative (`Rules.hs:1146-1179`, built once since the two resolvers share it).
+   relative, root-dir relative (`Rules.hs:1153-1186`, built once since the two resolvers share it).
 2. **Filesystem** via `resolveLibraryFromFilesystem`, in this order:
    1. `$JL4_LIBRARY_PATH/<mod>.l4` — only if the env var is set
    2. `<rootDirectory>/<mod>.l4` — project root
@@ -131,7 +131,7 @@ For a bare module name `<mod>`, each resolver tries, **first match wins**:
 Note two things the folklore gets wrong:
 
 - The runtime filesystem search has **five** locations, not more. `discoverPaths`
-  is exactly `[xdgCand, bundledCand]` (`Rules.hs:659-660`; `discoverPaths` when this was written).
+  is exactly `[xdgCand, bundledCand]` (`Rules.hs:666-667`; `discoverPaths` when this was written).
 - The Cabal `getDataDir`/`Paths_jl4_core` path is **not** a runtime search
   location. It appears only in the **compile-time** TH splice
   (`EmbeddedLibraries.hs:62-122`) that populates the embedded map. Do not add it to
@@ -182,11 +182,11 @@ without keeping a local copy beside them.
 ### 3.2 Logging exists but does not surface the shadow
 
 `GetImports`/`mkImportPath` **already** logs resolution at `Info`
-(`Rules.hs:1217-1275`, `LogImportResolution`). It did not prevent either incident,
+(`Rules.hs:1224-1282`, `LogImportResolution`). It did not prevent either incident,
 for three compounding reasons:
 
 1. **Wrong resolver.** The `GetMixfixRegistry` inline resolver
-   (`resolveImportUri`, `Rules.hs:1686-1692`) — which decides parser/fixity hints —
+   (`resolveImportUri`, `Rules.hs:1693-1699`) — which decides parser/fixity hints —
    logs **nothing**. So the very resolution that mattered in the fixity incident
    was silent.
 2. **Below the surfaced threshold.** `Info` is filtered out in practice: `jl4-repl`
@@ -206,7 +206,7 @@ same `resolveLibraryFromFilesystem`, so they pick the **same source** given the
 same inputs — they are not currently observed to disagree. But:
 
 - Their VFS candidate construction and embedded-fallback handling are **copy-pasted**
-  (as the code was when this was written; since Option D both call `resolveImportShared`, `Rules.hs:1068-1111`), so they could **drift** on the next edit.
+  (as the code was when this was written; since Option D both call `resolveImportShared`, `Rules.hs:1075-1118`), so they could **drift** on the next edit.
 - Only one of them logs.
 
 A future divergence here produces the worst possible symptom class: a module that
@@ -393,7 +393,7 @@ ambient tier is one path or two.
 - Changing VFS (web/editor in-memory) resolution — that layer is orthogonal and
   correct; the shadow is entirely in the filesystem tier.
 - Supporting relative/absolute import paths (still bare module names only, per the
-  `GetImports` NOTE at `Rules.hs:1735`).
+  `GetImports` NOTE at `Rules.hs:1742`).
 - Redesigning the embedded-library mechanism or the TH embed. §3.4 is a
   documentation item, not a rework.
 - A package manager / versioned library store. Out of scope; if it ever lands it
@@ -609,24 +609,32 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
   An instrumented build of the `main` port listed the project folder 33 times and probed 117 paths for one such `l4 check`.
   Measured by the review on 2026-11-21, `l4 check` of a file with 11 stdlib `IMPORT`s: 2.06 s with 2 entries in the root, 2.45 s with 5,000, about 8.2 s with 100,000, and within noise at 350.
   The largest folder of this tree that holds `.l4` files, `jl4/examples/ok`, has 344 entries (`ls -A | wc -l`, 2026-11-21 UTC; the review counted 346).
-  The fix is `FolderListing` (`jl4-lsp/src/LSP/L4/FolderListing.hs`, `unstable`'s change "l4: read a folder's listing once, not for every IMPORT" and its note "l4: say in FolderListing that ExFAT and FAT32 can still serve a stale listing"): a listing is kept for as long as the engine lives and is used again only while the folder is unchanged.
+  The fix is `FolderListing` (`jl4-lsp/src/LSP/L4/FolderListing.hs`, `unstable`'s change "l4: read a folder's listing once, not for every IMPORT" and its note "l4: say in FolderListing that ExFAT and FAT32 can still serve a stale listing", with one change that a later round of the review made, below): a listing is kept for as long as the engine lives and is used again only while the folder is unchanged.
   A listing is kept with the folder's device, its inode, its modification time and its status-change time, and answered from memory only while all four are as they were.
   A program cannot set the status-change time, so a modification time put back by `tar`, `unzip`, `rsync -a` or `cp -p` does not hide a change, and a symbolic link moved to another folder that carries the same modification time, as every folder in the Nix store does, leads to another inode.
   The stamp is taken before the folder is read, so a change made while it is being read shows at the next resolution.
   A listing is kept only if the folder had been still for two seconds when it was read, because some filesystems keep times to the whole second (HFS+), where a folder changed twice within one second carries one time for both.
   On Windows nothing is kept and every folder is read each time.
-  `jl4RulesWith` makes the cache once, when the rules are installed (`jl4-lsp/src/LSP/L4/Rules.hs:1598-1601`), and `shakeOpen` installs the rules once (`jl4-lsp/src/LSP/Core/Shake.hs:740`, called by `initialise` in `jl4-lsp/src/LSP/Core/Service.hs:71` and by `oneshotIdeState`): so the cache lives as long as the engine does, which is one `l4 check`, one `jl4-repl` session, or one language server process, across the restarts of the Shake session that an edit causes (`newSession` takes the database `shakeOpen` made, `jl4-lsp/src/LSP/Core/Shake.hs:877`; read from the code, not measured with a running language server).
+  What is kept with the folder's stamp is the listing together with its index for the case rule (`ModuleNameCase.Listing`, made by `readListing`), so that a folder is folded once per read and not once for each question put to it.
+  Comparing capitals folds every entry of the folder (`Text.pack` and `Text.toCaseFold` of each name), and each of the three rules asks several questions of the importer's folder for every `IMPORT`; before the index, a kept listing was folded again at each question, which on the `main` port cost 1.82 s against 0.54 s on `main`, which lists nothing, for six standard-library imports in a folder of 20,000 names of 150 characters, and 0.63 s against 0.54 s for 20,000 short names (timings below).
+  `FolderListing` keeps whatever its reading function returns, so `ListingCache` takes a type parameter and `cachedListingWith` a reading function of that type: that is the one change this branch makes to `unstable`'s module, and `FolderListingSpec` changes by one type (`Watched` holds a `ListingCache [FilePath]`).
+  `jl4RulesWith` makes the cache once, when the rules are installed (`jl4-lsp/src/LSP/L4/Rules.hs:1605-1608`), and `shakeOpen` installs the rules once (`jl4-lsp/src/LSP/Core/Shake.hs:740`, called by `initialise` in `jl4-lsp/src/LSP/Core/Service.hs:71` and by `oneshotIdeState`): so the cache lives as long as the engine does, which is one `l4 check`, one `jl4-repl` session, or one language server process, across the restarts of the Shake session that an edit causes (`newSession` takes the database `shakeOpen` made, `jl4-lsp/src/LSP/Core/Shake.hs:877`; read from the code, not measured with a running language server).
   Inside one resolution `resolveLibraryFor` still asks each folder once (the project's folder and the importer's are the same folder on the command line).
   What it gives: a file added, renamed or deleted since the folder was listed is seen by the next resolution that asks, with no restart.
-  That includes a variant created on a case-sensitive disk, a variant deleted, and `rates.l4` renamed to `Rates.l4` on a disk that ignores capitals (the disk says yes to `rates.l4` before and after, so only the listing can tell), and the three rules that resolve one `IMPORT` see one listing, so they answer alike.
+  That includes a variant created on a case-sensitive disk, a variant deleted, and `rates.l4` renamed to `Rates.l4` on a disk that ignores capitals (the disk says yes to `rates.l4` before and after, so only the listing can tell), and the rules that resolve one `IMPORT` see one listing, so they answer alike ("gives the rules one answer to an import after the folder changed", through `GetImports` and `GetImportEdges`).
   The language server does not handle `workspace/didChangeWatchedFiles` (`jl4-lsp/src/LSP/Core/FileStore.hs:247` registers for the notification, and `git grep -n SMethod_WorkspaceDidChangeWatchedFiles -- '*.hs'` finds only that registration, and no handler; `unstable` has no agreement tests), so nothing tells it that a file changed outside the editor; the stamp is how a resolution finds out.
   Pinned in `jl4-lsp/test/LibraryResolutionSpec.hs`, "a listing the session keeps follows its folder": real folders, listed through the cache on a clock a minute ahead, changed after a pause of just over a second (the filesystem may keep times to the whole second), and resolved again, with a case-insensitive and a case-sensitive disk stood in for, so that each example runs on every operating system; and in `FolderListingSpec`, for the stamp itself.
+  The index is pinned by "folds a kept listing once, not once for each import that looks in it": the bytes the runtime allocated for one check of the six-import file in a folder of its own and in a folder beside 3,000 names of 150 characters, both still for two seconds, bounded at 25 KB a name.
+  Measured 2026-12-12 on a Mac: 47,051 bytes a name before the index was kept with the listing (the example fails), about 10 KB with it, and 316,842 when nothing is kept (it fails again).
+  It needs the runtime's statistics, which the suite turns on (`-with-rtsopts=-T` in the test-suite stanza of `jl4-lsp/jl4-lsp.cabal`); without them the example is pending, as it is on Windows.
   Measured 2026-12-12 with the `jl4-repl` built from this tree, on an HFS+ volume: `main.l4` imports `helper`, `zzmod.l4` is there and is not imported, the folder is left alone for three seconds, the REPL starts, `1 PLUS 1` is sent, `zzmod.l4` is renamed to `Zzmod.l4`, and `:import zzmod` answers "Module not found: zzmod".
   `jl4/tests-cli/Main.hs`, "refuses a file renamed to other capitals after the folder was listed at the load", pins it; it was not run on a case-sensitive disk, where the disk's own answer is a refusal.
+  The example makes the folder still for three seconds before the REPL starts, because a listing is kept only for a folder that has been still for two seconds and the harness would otherwise change the folder (it creates a log file there) just before the load: with the folder left as it was, the load read a folder that had been still for 0.04 to 0.36 s, and the example passed whatever the cache did; as it is, 3.2 to 6.6 s.
+  It is pending on Windows, where nothing is kept.
   What it still misses, or costs:
-  A folder that changed in the last two seconds before it is read is not kept, so every resolution that asks reads it again; with a file created in or removed from the 20,000-file folder just before each run, `l4 check` of the six-import file took 1.02 s, against 0.65 s when the folder had been still (measured on the `main` port, below).
+  A folder that changed in the last two seconds before it is read is not kept, so every resolution that asks reads it again; with a file created in or removed from the 20,000-file folder just before each run, `l4 check` of the six-import file took 1.22 s, against 0.56 s when the folder had been still (measured on the `main` port, below).
   On Windows nothing is kept.
-  ExFAT and FAT32 report no status-change time of their own, so on those disks a rename that changes only capitals, followed by putting the folder's modification time back, leaves the old listing in a long-running engine until the folder changes again (measured in review on disk images, as `FolderListing.hs` says; not re-run here).
+  ExFAT and FAT32 report no status-change time of their own, so on those disks a rename that changes only capitals, followed by putting the folder's modification time back, leaves the old listing in a long-running engine until the folder changes again, and across the files of one `l4 check` or `l4 run` that is given several (measured in review on disk images, as `FolderListing.hs` says, and for the second case with `l4 run` of two files on an ExFAT image; not re-run here).
   Network file systems were not tested.
   A folder that does not exist (the XDG store, the extension's folder) cannot be stamped and is read again at each resolution that reaches it, one failed `listDirectory` each time.
   A listing that fails to read is not kept.
@@ -634,11 +642,13 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
   The warning's own text is pinned twice on Linux and macOS alike: through a folder that was just made, so that its listing is read afresh (`SkippedVariantDiagnosticSpec`, and "warns, once, when a file is passed over because of its capitals" in `jl4/tests-cli/Main.hs`), and through a kept listing, on a disk that says no ("gives the skipped-variant warning once for a whole check, from the kept listing, on a disk that says no": the warning once, and the folder read once).
   A module that the REPL has loaded is found in the engine's virtual file system before any folder tier is looked at (`checkVfsUri` in `resolveImportQuietly`, fed by `addVirtualFileFromFS` in the `GetLexTokens` rule), so a rename or a deletion of its file is not seen at the next line, whatever a folder's listing says.
   Measured 2026-12-12 with the `jl4-repl` built from this tree and a module imported with `:import zzmod`, used (it answered 5), then its file renamed from `zzmod.l4` to `Zzmod.l4`: the next line still answered 5, and after `:reload`, `:load main.l4` or `:reset` the module was refused, "Module not found: zzmod" (after `:reset` the line failed because the import had been dropped, and a fresh `:import zzmod` was refused the same way).
-  The cache is reached only through `probeListing`, which `resolveLibraryFor` alone calls (`jl4-lsp/src/LSP/L4/Rules.hs:680`), and the virtual file system check (`checkVfsUri`, `jl4-lsp/src/LSP/L4/Rules.hs:1167-1179`) does not call it.
-  Timings, measured on the `main` port (whose rules and cache are the same here): `l4 check` of a file with `prelude`, `daydate`, `math`, `time`, `currency` and `jurisdiction`, on a Mac, on an HFS+ volume, median of 7 wall seconds with a warm-up run first, load average about 3.
-  In the order `main` (the merge base), the port as it was pushed and reviewed (a listing kept for one resolution only), and the port with this cache: 0.54, 0.55 and 0.53 in a folder with only the file; 0.54, 0.57 and 0.55 with 2,000 other files; 0.55, 1.06 and 0.65 with 20,000 other files; 0.54, 0.99 and 0.62 with 20,000 files named `Case-NNNNN.l4`.
-  With a file created in or removed from the folder just before each run, in a folder of 20,000 other files: 0.58, 1.04 and 1.02.
-  So with 20,000 files the cache is about 0.1 s slower than `main`, which lists nothing, when the folder is still; each resolution still folds every entry of the listing to compare capitals (`ModuleNameCase.classifyEntry`), and that this is the whole of the 0.1 s is not measured here.
+  The cache is reached only through `probeListing`, which `resolveLibraryFor` alone calls (`jl4-lsp/src/LSP/L4/Rules.hs:687`), and the virtual file system check (`checkVfsUri`, `jl4-lsp/src/LSP/L4/Rules.hs:1174-1186`) does not call it.
+  Timings, measured on the `main` port (whose rules, index and cache are the same here): `l4 check` of a file with `prelude`, `daydate`, `math`, `time`, `currency` and `jurisdiction`, on a Mac, on an HFS+ volume, median of 7 wall seconds with a warm-up run first, load average 2.4 to 3.9 on 10 cores.
+  In the order `main` (the merge base), the port before the index was kept with the listing, and the port as it is, with the folder still for more than two seconds: 0.54, 0.53 and 0.56 in a folder with only the file; 0.55, 0.55 and 0.55 with 2,000 other files; 0.54, 0.63 and 0.56 with 20,000 other files; 0.56, 0.63 and 0.55 with 2,000 names of 150 characters; 0.54, 1.82 and 0.67 with 20,000 names of 150 characters.
+  With a file created in or removed from the folder just before each run, in the same order: 0.54, 0.54 and 0.54; 0.54, 0.57 and 0.59; 0.55, 1.03 and 1.22; 0.54, 0.97 and 0.94; 0.56, 2.97 and 1.99.
+  So a still folder of 20,000 short names costs what it costs on `main` (0.56 against 0.54), and one of 20,000 names of 150 characters 0.13 s more (0.67 against 0.54), which is the read of the folder, the fold and the index (the split is not measured).
+  A folder that has just changed is not kept, so every resolution reads it again and builds an index that one or two questions use: that costs 0.19 s more than not building it for 20,000 short names (1.22 against 1.03), and saves 0.98 s for 20,000 names of 150 characters (1.99 against 2.97); `main`, which lists nothing, takes 0.55 and 0.56 s.
+  These were not taken on this branch.
   `jl4-lsp/test/LibraryResolutionSpec.hs`, "reads each folder once for a whole check of a file with six standard-library imports", counts the folders the rules read for one such `l4 check`, after waiting for the folder to have been still for two seconds by the real clock, and "reads the project folder and the importer's folder once, for six imports that resolve to the standard library" does so for the resolver; neither measures time.
   Where nothing is kept, on Windows, a folder is read at each resolution and a count of reads is not one: these two, the warning example above, the last line of "still records the skipped variant above the winner, from a kept listing, on a disk that says no" and the count in `FolderListingSpec` are pending there (that guard was not itself run on Windows).
 - **A folder that cannot be listed** keeps the disk's answer, so on a case-insensitive disk it still accepts any capitalisation; the only sign is a Debug line, which the CLI does not print.
