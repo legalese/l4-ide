@@ -1,0 +1,28 @@
+-- Ruling R7 sets the prelude's TBD apart, and every decision that reaches it
+-- is warned of, whatever becomes of the decision: analysed (through an import,
+-- and through a helper in this file), skipped (one that does not return a
+-- BOOLEAN), or declined (one that reaches another refusal too, and is
+-- declined with that refusal's reason only).
+
+IMPORT prelude
+IMPORT `verify-refuse-tbd-lib`
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads TBD through an import` y z IF z AND `the lib rule reads TBD` y
+
+GIVETH A BOOLEAN
+`the helper` MEANS TBD
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads TBD through a helper` y IF y AND `the helper`
+
+GIVEN y IS A BOOLEAN
+GIVETH A NUMBER
+`a number that reads TBD` y MEANS `the lib number reads TBD` y
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads TBD and a refusal in numbers` y IF `the lib number reads TBD` y > `the lib number refuses` y

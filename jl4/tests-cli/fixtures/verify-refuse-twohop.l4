@@ -1,0 +1,17 @@
+-- A refusal two imports away: this file imports verify-refuse-mid.l4, which
+-- imports verify-refuse-lib.l4, where the REFUSE is. Neither this file nor the
+-- one it imports writes a REFUSE, so a rule here may refuse only if the
+-- modules read are every module reached, not only the ones imported directly.
+-- `reads the plain rule` reaches no refusal and is analysed as before.
+
+IMPORT `verify-refuse-mid`
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads the age limit, two imports away` y z IF y AND `the age limit, by way of the middle` z
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads the plain rule, two imports away` y z IF y AND `the plain rule, by way of the middle` z

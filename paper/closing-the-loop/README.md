@@ -149,6 +149,9 @@ is a leaf rather than an inlined body. A clean result from it is the weak statem
 house style — that is most of the corpus, and it is why a clean run over such a file is a weak
 statement"_ — and we do not dress it up as more. It did not touch the off-by-one, and could not
 have.
+Remeasured on 2026-12-04, after `l4 verify` began to decline a rule that may refuse: 10 decisions analysed, 77 skipped, 0 findings, 16 further decisions nested in a `WHERE` clause still not visited, and the largest formula still 2 atoms.
+Five of the 77 are declined, not merely skipped: each is a boolean rule that reaches `YMD`, which refuses an out-of-range month or day, so it is no longer analysed, and the 15 analysed on 2026-09-14 included them.
+The finding count did not move.
 
 ## Files
 

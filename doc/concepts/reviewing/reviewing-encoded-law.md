@@ -120,6 +120,30 @@ So is a bare word with a `WHERE` or a `LET`, even one it does not use: `DECIDE x
 A finding on a rule that reads through a constant names the constant when it is inside the reported condition and has the finding’s sign: a `FALSE` one for a finding that something can never hold, a `TRUE` one for a finding that something always holds, each the other way round under a `NOT` or in the scope of an `IMPLIES`.
 It says “which is the constant `FALSE`” when the rule called is itself listed as a constant, and “whose meaning is `FALSE`” when that rule comes out `FALSE` only once it is read through.
 
+A rule that may refuse is **declined**: `l4 verify` does not analyse it.
+`REFUSE` is not a condition but a stop, and the boolean skeleton this command reads has no place for one.
+A check that read it as one more opaque leaf would find nothing wrong with a rule that can only refuse or be false, such as ``DECIDE `combo` y IF `eligible` y AND REFUSE "minors are not modelled"``.
+It would say so in the same words as for a rule that has nothing wrong with it.
+So the rule is listed as `NOT ANALYSED (declined)` with each reason it may refuse with, and is never reported as clean.
+In the JSON report its entry has `"declined": true` and a `refusals` list, and `summary.declined` counts these rules, which `summary.skipped` counts too.
+A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one.
+That is read off what is written, so a `REFUSE` on one path only, or one no input reaches, still declines the rule.
+A rule that `l4 verify` could not read for another reason, such as one that does not return a boolean, is listed with that reason, whether or not it may refuse.
+A rule that writes a date with `YMD` from the `daydate` library is declined, even when the date is valid, as `YMD 2026 5 1` is.
+`YMD` refuses an out-of-range month or day, and `l4 verify` reads what is written, not what the inputs are, so any rule that reaches `YMD` may refuse.
+You will then see `YMD refused an out-of-range month or day` as the reason beside a date that is plainly in range, and the rule gets no check.
+The prelude's `TBD`, the placeholder for a rule not yet written, is the exception, by ruling R7: a refusal is reported per reason, with `TBD` excluded and warned separately.
+A rule whose only refusal in reach is `TBD` is checked as before, with `TBD` as one more opaque leaf.
+Every rule that reaches `TBD`, whether it was checked, declined or skipped, gets a warning that it reaches a placeholder which refuses with `TBD: this rule has not been written yet`.
+In the JSON report its entry has a `placeholders` list, and `summary.placeholders` counts these rules.
+Warning on every rule that reaches `TBD`, and not only on the ones that were checked, is an assumption, not a ruling.
+A rule with any other refusal in reach is declined, and the reasons listed for it do not include `TBD`'s.
+`TBD` is recognised by its name and by where it is defined, not by what it says, so a `TBD` of your own, or a `REFUSE` worded like the prelude's, is a refusal like any other.
+It is the prelude's only when `l4` reads the prelude built into it, or the one in the `jl4-core/libraries` directory of a checkout of the L4 source.
+A copy of the prelude that `l4` loads from another directory, such as one that `JL4_LIBRARY_PATH` names, is not recognised, so its `TBD` counts as an ordinary refusal and the rule that reaches it is declined.
+A declined rule has no finding, and it does not change the exit code, any more than a skipped one does: a run that ends `0 finding(s)` with a declined rule in it has not looked at that rule, so read the count as well as the exit code.
+See [`REFUSE`](../../reference/control-flow/REFUSE.md) for what a refusal is.
+
 What it is _not_, stated plainly because the tool says so itself: the analysis is propositional. Every other leaf is opaque, so `x > 5 AND x < 3` is invisible to it — no numeric, date or string contradiction is in range. **Findings are sound, with one exception; silence is not a consistency proof.** The exception is the limit stated above for a local definition used more than once: a condition inside it can be reported because another use repeats it, although deleting it would change the rule. On the Reg CF corpus it reports zero findings, and three numbers bound what that is worth (measured 2026-09-29): 25 of 43 analysed rules have exactly one condition (for 11 of them that condition is a call, now read through), 66 of 109 are outside the analysis entirely for not returning a boolean, and 5 more are nested where the analysis does not reach. Those are counted and named on the receipt rather than folded into the word “clean”. You will meet this style everywhere here — a green result that tells you what it did not look at.
 
 Where `l4 verify` stops at the boolean skeleton, [`l4 prove FILE`](proving-assertions.md) goes into the arithmetic: it takes each `#ASSERT` that reads a section `GIVEN`, which `l4 run` cannot decide, and asks an SMT solver whether any input makes it false. It answers `proved`, `refuted` with a counterexample the evaluator has confirmed, or `unknown` with the reason, and it ends with a coverage line of the same kind.
