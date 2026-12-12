@@ -867,6 +867,7 @@ It is one of three things:
    Find the party who does the act and attach the sentence to that duty: its `WITHIN`, its `AFTER`, its condition or its exception.
 2. **A state that other rules read.**
    Nobody's omission turns on it, so it is a `DECIDE` (a date function such as `payment due date`, or a predicate), by the three questions of entry [5.2](#e5-2).
+   A deeming is this case: "notices will be deemed given upon receipt if by personal delivery" is a function from the method and the dates to the date the notice is given, entry [7.1](07-presumptions-and-defaults.md#e7-1), and not an obligation of the notice.
 3. **A duty whose agent the passive hides**: "no invoice shall be issued before acceptance" is a prohibition on whoever issues invoices.
    Recover that party from the contract and write the duty on them (entry [5.3](#e5-3)).
 
