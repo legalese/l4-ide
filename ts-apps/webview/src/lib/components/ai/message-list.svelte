@@ -283,12 +283,18 @@
           onclick={() => onApproveTool(pendingApproval!.callId, 'allow')}
           >Accept</button
         >
-        <button
-          class="approve-btn always"
-          title="Always allow this category of tool"
-          onclick={() => onApproveTool(pendingApproval!.callId, 'alwaysAllow')}
-          >Always accept</button
-        >
+        <!-- Left out when accepting always would save nothing: the
+             call asks because of where it writes, whatever the
+             settings say. -->
+        {#if pendingApproval.alwaysAllow !== false}
+          <button
+            class="approve-btn always"
+            title="Always allow this category of tool"
+            onclick={() =>
+              onApproveTool(pendingApproval!.callId, 'alwaysAllow')}
+            >Always accept</button
+          >
+        {/if}
         <button
           class="approve-btn deny"
           onclick={() => onApproveTool(pendingApproval!.callId, 'deny')}

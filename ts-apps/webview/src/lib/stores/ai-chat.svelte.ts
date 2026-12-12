@@ -248,6 +248,9 @@ export interface RenderedToolCall {
    *  straight from the deployment instead of the IDE MCP map. */
   deploymentId?: string
   ruleFnName?: string
+  /** While pending approval: false when "Always accept" would save
+   *  nothing, so the bar leaves it out. */
+  alwaysAllow?: boolean
 }
 
 interface ConversationState {
@@ -1673,6 +1676,7 @@ export function createAiChatStore(
     ruleFnName?: string
     /** Deployment id parsed from the MCP description trailer. */
     deploymentId?: string
+    alwaysAllow?: boolean
   }): void {
     if (
       (params.status === 'done' || params.status === 'error') &&
@@ -1703,6 +1707,7 @@ export function createAiChatStore(
       if (params.ruleFnName !== undefined) c.ruleFnName = params.ruleFnName
       if (params.deploymentId !== undefined)
         c.deploymentId = params.deploymentId
+      if (params.alwaysAllow !== undefined) c.alwaysAllow = params.alwaysAllow
       return true
     }
 
@@ -1760,6 +1765,9 @@ export function createAiChatStore(
           : {}),
         ...(params.deploymentId !== undefined
           ? { deploymentId: params.deploymentId }
+          : {}),
+        ...(params.alwaysAllow !== undefined
+          ? { alwaysAllow: params.alwaysAllow }
           : {}),
       },
     })
@@ -1976,6 +1984,7 @@ export function createAiChatStore(
       'fs.read': 'always',
       'fs.create': 'always',
       'fs.edit': 'always',
+      'fs.move': 'ask',
       'fs.delete': 'always',
       'l4.evaluate': 'always',
       'l4.refactor': 'always',
@@ -3123,6 +3132,7 @@ export type AiChatStore = {
     errorMessage?: string
     ruleFnName?: string
     deploymentId?: string
+    alwaysAllow?: boolean
   }) => void
   onToolActivity: (params: {
     conversationId: string

@@ -68,7 +68,6 @@ import {
   MCP_L4_RULES_PREFIX,
   categoriesForCall,
   proposedChange,
-  categoryForTool,
   type AiClient,
   type AppliedEditSnapshot,
   type ChatService,
@@ -195,6 +194,17 @@ export function registerAiChatHandlers(deps: {
    *  thinking blocks never reach it. */
   const seenToolActivity = new Set<string>()
 
+  /** The categories a call asks for: what "Always accept" turns on.
+   *  Empty when it asks for another reason (a path the workspace wants
+   *  confirmed), in which case the button would save nothing. */
+  const askingCategories = (
+    name: string,
+    argsJson: string
+  ): PermissionCategory[] =>
+    categoriesForCall(name, argsOf(argsJson)).filter(
+      (c) => permissions.getPermission(c) === 'ask'
+    )
+
   // ── Forward chat service events to the webview as typed notifications.
   //
   // `sendNow` does the actual postMessage. When the webview is
@@ -294,6 +304,12 @@ export function registerAiChatHandlers(deps: {
           errorMessage: event.error,
           ruleFnName: event.ruleFnName,
           deploymentId: event.deploymentId,
+          ...(event.status === 'pending-approval'
+            ? {
+                alwaysAllow:
+                  askingCategories(event.name, event.argsJson).length > 0,
+              }
+            : {}),
         })
         break
       case 'turn-spawn':
@@ -477,18 +493,9 @@ export function registerAiChatHandlers(deps: {
     if (decision === 'alwaysAllow') {
       const meta = callArgs.get(callId)
       if (meta) {
-        // The categories that asked. A move's delete isn't among them:
-        // deletes stay guarded unless allowed for fs__delete_file itself
-        // or in settings.
-        const asked = categoriesForCall(
-          meta.name,
-          argsOf(meta.argsJson)
-        ).filter(
-          (c) =>
-            permissions.getPermission(c) === 'ask' &&
-            (c !== 'fs.delete' || categoryForTool(meta.name) === 'fs.delete')
-        )
-        for (const category of asked) {
+        // The categories that asked. A move asks for moves, not
+        // deletes, so allowing it leaves deletes guarded.
+        for (const category of askingCategories(meta.name, meta.argsJson)) {
           void (
             permissions.setPermission?.(category, 'always') ?? Promise.resolve()
           ).catch((err) =>
@@ -670,6 +677,7 @@ export function registerAiChatHandlers(deps: {
     'fs.read',
     'fs.create',
     'fs.edit',
+    'fs.move',
     'fs.delete',
     'l4.evaluate',
     'l4.refactor',
@@ -683,6 +691,7 @@ export function registerAiChatHandlers(deps: {
       'fs.read': 'always',
       'fs.create': 'always',
       'fs.edit': 'always',
+      'fs.move': 'ask',
       'fs.delete': 'always',
       'l4.evaluate': 'always',
       'l4.refactor': 'always',
