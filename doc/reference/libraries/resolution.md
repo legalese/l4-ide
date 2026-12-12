@@ -89,7 +89,7 @@ The limits of the rule:
   Three cases are not covered.
   A folder that changed in the last two seconds is read again by every `IMPORT`, so a check run right after files were written into a folder of tens of thousands of files is slower than one run a moment later.
   On Windows no list is kept, and every folder is read each time.
-  On a disk formatted ExFAT or FAT32, a rename that changes only capitals, followed by putting the folder's modification time back as an unpacking or copying program that keeps times does, can leave the old list in a long-running editor or REPL until the folder changes again.
+  On a disk formatted ExFAT or FAT32, a rename that changes only capitals, followed by putting the folder's modification time back as an unpacking or copying program that keeps times does, can leave the old list in a long-running editor or REPL, or across the files of one `l4 check` or `l4 run` that is given several, until the folder changes again.
   Network file systems have not been tested.
 
 **`jl4-service` uses a shorter ladder.** A service that runs bundles other
