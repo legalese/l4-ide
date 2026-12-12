@@ -2,7 +2,8 @@
 --
 -- The MAY keyword expresses permissions, rights, and options - actions that a
 -- party is permitted (but not required) to perform. Unlike MUST (obligation),
--- MAY creates no duty, and failure to exercise a MAY right is not a breach.
+-- MAY creates no duty, and failure to exercise a MAY right is not a breach
+-- unless the rule says so with a LEST BREACH.
 --
 -- Key Concepts:
 --   • MAY creates a permission or option to perform an action
@@ -10,7 +11,8 @@
 --   • HENCE specifies what follows once the option is exercised in time; when the
 --     deadline passes without it, the rule continues with LEST, or ends in
 --     FULFILLED if there is no LEST
---   • Unlike MUST, not exercising a MAY option is never a breach
+--   • Unlike MUST, not exercising a MAY option is no breach unless a LEST BREACH
+--     makes it one
 --
 -- Common Legal Uses:
 --   • Early termination rights (lease agreements, employment contracts)
