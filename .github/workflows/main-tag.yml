@@ -846,12 +846,14 @@ jobs:
               -x "*/__pycache__/*" \
               -x "*/node_modules/.cache/*"
           )
-          # Full plugin: the plugin folder (both manifests, the skill and README.md)
+          # Full plugin: the plugin folder (both manifests, the skill, the
+          # language-server configuration and README.md)
           (
             cd plugins/l4-computational-law
             zip -r "$GITHUB_WORKSPACE/l4-plugin.zip" \
               .claude-plugin/ \
               plugin.json \
+              .lsp.json \
               skills/ \
               README.md \
               -x "*.DS_Store" \
@@ -1025,7 +1027,7 @@ jobs:
 
             | File | Description |
             |------|-------------|
-            | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` skill and the plugin manifests |
+            | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` skill, the L4 language-server configuration and the plugin manifests |
             | `writing-l4-rules.skill` | The skill alone (SKILL.md, its example and its script) |
 
             Install from the marketplace with `claude plugin marketplace add legalese/l4-ide --sparse .claude-plugin`, then `claude plugin install l4-computational-law@legalese`; or extract `writing-l4-rules.skill` into `~/.claude/skills/writing-l4-rules/`.

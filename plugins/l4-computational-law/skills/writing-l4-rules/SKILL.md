@@ -112,7 +112,7 @@ Each of these fails or reads wrong in a first draft. The slug after it is the se
 - Layout matters. `IF … THEN … ELSE` steps in line by line. In a `BRANCH`, each `IF` and the `OTHERWISE` line up in one column, indented further than `BRANCH`. `reference/control-flow/BRANCH`
 - A function has one `GIVEN`. Further inputs follow on the same line after commas, or on the lines below, lined up under the first name. `reference/functions/GIVEN#given`
 - On one line, `NOT` covers the rest of the line, so `NOT a AND b` is refused. Write `(NOT a) AND b` or `NOT (a AND b)`. `reference/errors#not-followed-by-and-or-implies-or-unless-on-one-line`
-- `'s` binds looser than a function's arguments: `f r's foo` is `(f r)'s foo`. `reference/errors#field-access-as-an-argument`
+- A field access next to a function's arguments needs brackets, either way round: `f (r's foo)` passes a field to `f`, and `(f r)'s foo` reads a field of what `f` returns. Without brackets, both fail. `reference/errors#field-access-as-an-argument`
 - Nothing converts implicitly. Use `TOSTRING`, `TONUMBER`, `TODATE` and the others. `reference/types/coercions`
 - `IMPORT` lines come first, and the prelude needs one too: `IMPORT prelude`. A name with a hyphen is backticked: ``IMPORT `excel-date` ``. `reference/libraries#import`
 - After `IMPORT daydate`, a date is `Date 15 1 2025` (day, month, year) or `YMD 2025 1 15`. `Date` rolls an impossible date forward; `YMD` refuses it. `TODAY` needs a `TIMEZONE IS "…"` in scope. `reference/libraries/daydate#building-a-date`
