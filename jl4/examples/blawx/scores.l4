@@ -5,9 +5,9 @@
 -- constraint 6 names: the prelude has `count`, not `length` (prelude.l4:122),
 -- and has no `average` at all — `RAvg` exists only for the composite idiom
 -- `sum xs DIVIDED BY count xs` over one and the same list, which is what
--- `average score` writes. `max`/`min` (prelude.l4:305,312) are the BINARY
+-- `average score` writes. `max`/`min` (prelude.l4:305,321) are the BINARY
 -- combinators and are deliberately NOT aggregates; the list forms are
--- `maximum`/`minimum` (:339,348).
+-- `maximum`/`minimum` (:348,357).
 --
 -- Two lowerings to read in the golden, because they differ on purpose:
 --
