@@ -120,11 +120,11 @@ Definitions:
 
 Assumptions:
 
-The following are taken as given:
+The following are supplied for each case:
 
-1. Na N.
+1. Na N (number).
 
-2. NO COLLATERAL.
+2. NO COLLATERAL (text).
 
 
 2.2  Useful Functions
