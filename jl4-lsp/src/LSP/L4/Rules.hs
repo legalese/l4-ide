@@ -550,16 +550,23 @@ data LibraryProbe = LibraryProbe
   { probeExists  :: FilePath -> IO Bool
     -- ^ does a file exist at this path (the operating system's answer, which
     -- ignores capitals on a case-insensitive disk)
-  , probeListing :: FilePath -> IO (Maybe [FilePath])
-    -- ^ the entries of a folder, 'Nothing' when it cannot be listed
+  , probeListing :: FilePath -> IO (Maybe ModuleNameCase.Listing)
+    -- ^ the entries of a folder, indexed for the case rule ('readListing'),
+    -- 'Nothing' when it cannot be listed. The session keeps the index with the
+    -- listing ('cachedListingWith'), so a folder is folded once per read.
   }
 
 -- | The real disk.
 realLibraryProbe :: LibraryProbe
 realLibraryProbe = LibraryProbe
   { probeExists  = doesFileExist
-  , probeListing = readFolder
+  , probeListing = readListing
   }
+
+-- | 'readFolder', with the entries indexed for 'ModuleNameCase.classifyIn'. The
+-- index is built when it is first asked, once for each listing that is kept.
+readListing :: FilePath -> IO (Maybe ModuleNameCase.Listing)
+readListing dir = fmap ModuleNameCase.indexListing <$> readFolder dir
 
 -- | What the existence probe and the folder's listing said about one file tier.
 data FileTierAnswer
@@ -671,7 +678,7 @@ resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modN
 
   -- Each folder is listed at most once per resolution: from the CLI the
   -- project root and the importer-relative tier are the same folder.
-  listingCache <- UnliftIO.newIORef (Map.empty :: Map.Map FilePath (Maybe [FilePath]))
+  listingCache <- UnliftIO.newIORef (Map.empty :: Map.Map FilePath (Maybe ModuleNameCase.Listing))
   let listingOf dir = do
         cached <- Map.lookup dir <$> UnliftIO.readIORef listingCache
         case cached of
@@ -681,7 +688,7 @@ resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modN
             UnliftIO.modifyIORef' listingCache (Map.insert dir l)
             pure l
       matchOf p =
-        fmap (\ entries -> ModuleNameCase.classifyEntry entries (takeFileName p))
+        fmap (\ listing -> ModuleNameCase.classifyIn listing (takeFileName p))
           <$> listingOf (takeDirectory p)
 
       -- Pass 1, the copies: what the operating system reports, minus the

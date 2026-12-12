@@ -9,6 +9,8 @@
 -- or not the rule exists: Linux already refuses it.
 module ModuleNameCaseSpec (spec) where
 
+import Data.List (nub, sort)
+import qualified Data.Text as Text
 import Test.Hspec
 
 import L4.API.EmbeddedLibraries (embeddedLibraryNames)
@@ -51,6 +53,34 @@ spec = describe "L4.Import.ModuleNameCase (the case rule, #1080)" $ do
       -- normalisation library: on HFS+ the disk would answer yes, and this
       -- answer leaves that yes standing.
       classifyEntry ["cafe\x301.l4"] "CAF\xc9.l4" `shouldBe` NoEntry
+
+  -- One folder is indexed once per resolution pass and asked about many names.
+  -- The oracle is the rule as it was written before the index: scan every
+  -- entry, fold it, compare. Its answers must not move.
+  describe "indexListing and classifyIn" $ do
+    let oracle entries wanted
+          | wanted `elem` entries = ExactEntry
+          | otherwise = case sort (nub [ e | e <- entries, fold e == fold wanted ]) of
+              [] -> NoEntry
+              vs -> CaseVariantEntries vs
+        fold = Text.toCaseFold . Text.pack
+        listing =
+          [ "daydate.l4", "Daydate.L4", "DAYDATE.l4", "daydate.l4", "prelude.l4", "Math.l4"
+          , "Helper.l4", "helper.l4", "notes.txt", "cafe\x301.l4", "stra\xdfe.l4", "ODOS.l4" ]
+        asked =
+          [ "daydate.l4", "dayDate.l4", "daydate.L4", "prelude.l4", "PRELUDE.l4", "math.l4"
+          , "helper.l4", "Helper.l4", "HELPER.l4", "notes.txt", "NOTES.TXT", "caf\xe9.l4"
+          , "CAF\xc9.l4", "strasse.l4", "STRASSE.l4", "stra\xdfe.l4", "zzz.l4", "", "odos.l4" ]
+        index = indexListing listing
+
+    it "answers every name as the scan did, against the same entries" $
+      [ (w, classifyIn index w) | w <- asked ] `shouldBe` [ (w, oracle listing w) | w <- asked ]
+
+    it "keeps classifyEntry the same as the scan" $
+      [ (w, classifyEntry listing w) | w <- asked ] `shouldBe` [ (w, oracle listing w) | w <- asked ]
+
+    it "answers from an empty folder" $
+      [ classifyIn (indexListing []) w | w <- asked ] `shouldBe` map (const NoEntry) asked
 
   -- `rates.L4` beside `IMPORT rates`: the file is there, and no spelling of
   -- the IMPORT reaches it, because an IMPORT names no ending. The line says so
