@@ -2946,7 +2946,7 @@ spec bin = do
     -- `Zzmod.l4` as `zzmod`. The rename changes the folder's times, so the next
     -- resolution reads it again. On a case-sensitive disk (Linux) the disk says
     -- no to `zzmod.l4`, and the answer is a refusal whatever the listing says:
-    -- there the example is a guard, and it was not run there. It guards only
+    -- there it cannot fail for a stale listing. It guards only
     -- where listings are kept: on Windows nothing is kept, and it is pending.
     it "refuses a file renamed to other capitals after the folder was listed at the load" $ withRepl \repl ->
       if Info.os == "mingw32" then pendingWith "nothing is kept on Windows" else
