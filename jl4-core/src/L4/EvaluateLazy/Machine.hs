@@ -678,7 +678,8 @@ data EvalState =
       -- from birth, without reporting it. The peeks feed only the deontic log and
       -- a note's wording: the answer forces an event's party and action.
     , recordDefaults :: Map Unique (Map Text (Expr Resolved))
-      -- ^ Each record type's field defaults, keyed by the type's 'Unique' and
+      -- ^ Each constructor's field defaults, a record's and an enum
+      -- constructor's payload fields', keyed by the constructor's 'Unique' and
       -- then by field name, from the @DECLARE@s of the evaluated module and of
       -- whatever modules the caller passed beside it. The JSON decoder fills an
       -- absent field from here (T1b). Static for the run, and deliberately
@@ -7017,7 +7018,7 @@ jsonValueToDeclared at tyRef args jsonValue = do
               | ctors <- [ (u, n, instantiate args t) | (u, n, t) <- constructorsOf entityInfo tyRef ]
               , any (\(_, _, conType) -> not (isNullaryConstructorReturning conType tyRef)) ctors
               , not (isRecordShaped typeNameRef ctors) ->
-                  jsonValueToTagged at (getUnique tyRef) typeNameRef ctors jsonValue
+                  jsonValueToTagged at typeNameRef ctors jsonValue
             -- A type none of whose constructors carries fields, other than a
             -- type with one constructor named like it (DECLARE Unit IS ONE OF
             -- Unit, read below), is an enumeration: it is written as the name
@@ -7055,7 +7056,7 @@ jsonValueToDeclared at tyRef args jsonValue = do
                   -- Construct a Resolved reference for the constructor
                   let conRef = Def conUnique conName
                   case jsonValue of
-                    Aeson.Object obj -> decodeConstructorFields at (getUnique tyRef) conRef conType obj
+                    Aeson.Object obj -> decodeConstructorFields at conRef conType obj
                     -- A constructor that carries no fields, named like its
                     -- type, is also read as its name, which is how JSONENCODE
                     -- writes it and the schemas publish one declared IS ONE OF
@@ -7171,8 +7172,8 @@ jsonValueToEnumeration at typeName ctors jsonValue = case jsonValue of
 -- | A value of a type written tagged (see 'jsonValueToWHNFTyped'). The fields
 -- of a constructor are read as a record's are ('decodeConstructorFields'), at
 -- the path of the constructor's key.
-jsonValueToTagged :: DecodeAt -> Unique -> Name -> [(Unique, Name, Type' Resolved)] -> Aeson.Value -> Machine WHNF
-jsonValueToTagged at tyUnique typeName ctors jsonValue = case jsonValue of
+jsonValueToTagged :: DecodeAt -> Name -> [(Unique, Name, Type' Resolved)] -> Aeson.Value -> Machine WHNF
+jsonValueToTagged at typeName ctors jsonValue = case jsonValue of
   Aeson.String s
     | Just (u, n, conType) <- byName s ->
         if carriesFields conType
@@ -7188,7 +7189,7 @@ jsonValueToTagged at tyUnique typeName ctors jsonValue = case jsonValue of
         _ -> Nothing
     , Just (u, n, conType) <- byName (Key.toText key)
     , carriesFields conType ->
-        decodeConstructorFields at { fieldPath = at.fieldPath <> [Key.toText key] } tyUnique (Def u n) conType inner
+        decodeConstructorFields at { fieldPath = at.fieldPath <> [Key.toText key] } (Def u n) conType inner
   _ -> userException $ UserError $
     "Expected a `" <> nameToText (TypeCheck.getName typeName) <> "`" <> atField at <> " written as the name of a constructor that carries no fields ("
       <> Text.intercalate ", " [ jsonConName n | (_, n, t) <- ctors, not (carriesFields t) ]
@@ -7234,9 +7235,11 @@ jsonInMessageLimit = 200
 -- | A constructor's fields, read by name from a JSON object, each by its type:
 -- a record's, and those of a constructor written tagged. What a field left out
 -- or sent as null comes to is decided by 'fillDecision'; the defaults are those
--- declared on the type with the given unique ('EvalState.recordDefaults').
-decodeConstructorFields :: DecodeAt -> Unique -> Resolved -> Type' Resolved -> Aeson.Object -> Machine WHNF
-decodeConstructorFields at tyUnique conRef conType obj = do
+-- declared on the constructor ('EvalState.recordDefaults', keyed by the
+-- constructor's own unique, since two constructors of one type may share a
+-- field name; card L7R, option A, condition 4).
+decodeConstructorFields :: DecodeAt -> Resolved -> Type' Resolved -> Aeson.Object -> Machine WHNF
+decodeConstructorFields at conRef conType obj = do
   -- Extract BOTH field names AND types from the constructor type
   fieldNamesAndTypes <- extractFieldNamesAndTypes conType
   -- Decode each field from the JSON object WITH TYPE INFORMATION.
@@ -7247,7 +7250,7 @@ decodeConstructorFields at tyUnique conRef conType obj = do
   -- defaults, because no request can supply them (T4b).
   presumeOn <- if at.isRequest then asks (.presume) else pure True
   declared <- asks (.recordDefaults)
-  let defaults = Map.findWithDefault Map.empty tyUnique declared
+  let defaults = Map.findWithDefault Map.empty (getUnique conRef) declared
       origin | at.isRequest = FromRequest
              | otherwise    = FromDecode at.decodeFrom
   fields <- forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
@@ -7317,14 +7320,6 @@ decodeConstructorFields at tyUnique conRef conType obj = do
              "decoder: no value for field '" <> fieldTxt <> "'"
   -- Construct the record with the decoded fields
   pure $ ValConstructor conRef fieldRefs
-
--- | The error for the fields an object leaves out that nothing fills. One
--- field keeps the message the documentation quotes; several are listed in it.
-missingFieldsMessage :: [(Text, Text)] -> Text
-missingFieldsMessage = \ case
-  [(f, why)] -> "Missing required field '" <> f <> "' in JSON object" <> why
-  fs -> "Missing required fields " <> Text.intercalate ", " [ "'" <> f <> "'" <> why | (f, why) <- fs ]
-          <> " in JSON object"
 
 -- | What a JSON value says about a field or a list element
 -- ('L4.Presumption.Supplied'). @{}@ means "not known", exactly like @null@
