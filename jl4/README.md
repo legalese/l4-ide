@@ -83,11 +83,10 @@ aContract MEANS
     -- event arrived after the deadline.
     LEST -- after a LEST, something of type DEONTIC Person Action has to follow, again
       PARTY B
-      MUST EXACTLY payment fine 
-      -- EXACTLY is a keyword in patterns that makes them a boolean guard using equality, i.e. the pattern matches iff the 
-      -- expression after EXACTLY is equal to the value that is being strutinised. Mind that this means that we can use values
-      -- in patterns where normally "fine" would just be bound as a new variable and brought into scope for the HENCE and PROVIDED
-      -- parts of the obligation
+      MUST payment fine 
+      -- "fine" is defined in the WHERE below, so a name in an action refers to it: the action matches iff the amount in the
+      -- event is equal to it. A name that nothing else defines, like "price" above, is a new variable instead, which matches
+      -- any value and is brought into scope for the HENCE and PROVIDED parts of the obligation
       WITHIN 3
   WHERE
   fine MEANS 10
