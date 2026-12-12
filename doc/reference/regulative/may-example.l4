@@ -7,8 +7,9 @@
 -- Key Concepts:
 --   • MAY creates a permission or option to perform an action
 --   • WITHIN specifies the time period during which the option can be exercised
---   • HENCE specifies what follows, whether or not the option is exercised:
---     when the deadline passes without it, the rule also continues with HENCE
+--   • HENCE specifies what follows once the option is exercised in time; when the
+--     deadline passes without it, the rule continues with LEST, or ends in
+--     FULFILLED if there is no LEST
 --   • Unlike MUST, not exercising a MAY option is never a breach
 --
 -- Common Legal Uses:
