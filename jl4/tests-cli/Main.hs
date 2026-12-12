@@ -8018,6 +8018,14 @@ spec bin = do
       rowOf "With a deadline and a chain" >>= (`shouldSatisfy` ("(a) Once that is done, the Landlord must repair the roof within 30." `isInfixOf`))
       rowOf "With a deadline and a chain" >>= (`shouldSatisfy` ("(b) Failing that, the Tenant is in breach." `isInfixOf`))
 
+    -- A permission continues with HENCE only if it is used in time, and with LEST if
+    -- its deadline passes unused (smucclaw/l4-ide#1157): the old text said the duty
+    -- under HENCE followed "whether or not that is done".
+    it "says a permission's HENCE follows its use, and its LEST follows its lapse" $ do
+      rowOf "A permission with a chain" >>= (`shouldSatisfy` ("(a) If that is done, the Landlord must repair the roof within 30." `isInfixOf`))
+      rowOf "A permission with a chain" >>= (`shouldSatisfy` ("(b) Failing that, the Tenant must pay the rent within 7." `isInfixOf`))
+      rowOf "A permission with a chain" >>= (`shouldNotSatisfy` ("Whether or not" `isInfixOf`))
+
     it "reads a day that exists as that day, and no other as a day" $ do
       rowOf "A real date" >>= (`shouldSatisfy` ("29 February 2024" `isInfixOf`))
       rowOf "A date that rolls over" >>= (`shouldNotSatisfy` ("29 February 2025" `isInfixOf`))
