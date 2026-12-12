@@ -118,9 +118,9 @@ We present \emph{L4}, a statically typed, lazy functional programming language f
 L4 separates two readings of legal text that the literature has long distinguished.
 \emph{Constitutive} rules---what counts as what---are typed functions over algebraic data types, in the lineage of Haskell-style functional programming, and every evaluation of such a rule can be returned with its trace.
 \emph{Regulative} rules---who must do what, by when, and what happens otherwise---are written in a deontic and temporal layer whose operational meaning is a transition system over timed events, defined by the reference evaluator; the layer borrows heavily from Hvitved's Contract Specification Language (CSL) and, through it, from the trace models of process algebra.
-Around these two layers the language has grown several smaller logics, each added to repair a specific failure of the one before: a way for a rule to say that an answer is unknown or refused rather than false; quantified obligations; and an append-only record that rules can write and read.
+Around these two layers the language has grown several smaller logics, each added to repair a specific failure of the one before: a way for a rule to say that an answer is unknown\dev{} or refused rather than false; quantified obligations\dev{}; and an append-only record\dev{} that rules can write and read.
 We state each of these as exactly as the implementation allows, with a runnable example, and we say for each whether it is implemented, designed only, or known not to compose with another.
-The paper's largest new part is an account of verification: what the type checker, a propositional analyser, an SMT-backed prover, a coverage tool and an explicit-state explorer each report, on which layer, what each trusts, and where the toolchain only translates a rule into another tool's input (TLA+, NuSMV, mCRL2, DMN, BPMN, OpenFisca, Catala, s(CASP), docassemble).
+The paper's largest new part is an account of verification: what the type checker, a propositional analyser, an SMT-backed prover, a coverage tool and an explicit-state explorer\dev{} each report, on which layer, what each trusts, and where the toolchain only translates a rule into another tool's input\dev{} (TLA+, NuSMV, mCRL2, DMN, BPMN, OpenFisca, Catala, s(CASP), docassemble).
 We also say what none of these tools establishes: that an encoding is faithful to its source text.
 The evidence base is stated with its limits: there is no semantics independent of the implementation and no soundness result, the claim that domain experts can read the notation has not been tested with users, and the public corpus of encodings consists of unreviewed drafts.
 This paper is the introduction to a collection of companion papers, each of which treats one aspect at length; it points to them as it goes.
@@ -172,7 +172,7 @@ What is new in the system, and takes the largest part of this paper, is what sup
 \paragraph{What is described, and at which version.}
 L4 is open source.\footnote{\url{https://github.com/legalese/l4-ide}; a web editor is at \url{https://play.legalese.com}. The corpus of encodings discussed in Section~\ref{sec:apps} is at \url{https://github.com/legalese/commons}. The commits and builds that the paper was checked against are recorded in \nolinkurl{paper/icail/CLAIMS.md}.}
 It has two branches: a stable one, \code{main}, and a development one, \code{unstable}, where new features land first.
-What is marked \dev{} was on the development branch only when this was written, in December 2026, and we expect it to reach the stable branch in time; anything else that we describe as working is on the stable branch already.
+What is marked \dev{} was, when this was written in December 2026, only on the development branch, and we expect it to reach the stable branch in due course; anything else that we describe as working was already on the stable branch.
 Where something is designed but not built, we say ``designed, not built'' and name the document that records the design.
 
 \paragraph{What the paper contains.}
@@ -761,7 +761,7 @@ Two contracts are combined with \code{RAND} (both must be kept) or \code{ROR} (o
 
 \begin{figure}[t]
 \lstinputlisting[lastline=21]{listings/lease.l4}
-\caption{A lease clause with a reparation, a prohibition and a permission. Late rent can be cured within fourteen days at a higher amount. Subletting within the year does not end the lease by itself: it gives the landlord a thirty-day permission to give notice, and only the notice ends it. Run on the file's traces, which are not printed and each of which advances the clock past the relevant deadline, the evaluator gives these outcomes: rent on day 20 and no subletting is \code{FULFILLED}; rent of 1100 on day 40 is \code{FULFILLED}; subletting on day 100 with no notice by day 130 is \code{FULFILLED}; with notice on day 110 it is a breach by the tenant. \code{FULFILLED} means only that nothing further is owed under the clause: the model has no outcome for a breach that was not enforced, and damages are outside it.}
+\caption{A lease clause with a reparation, a prohibition and a permission. Late rent can be cured within fourteen days at a higher amount. Subletting within the year does not end the lease by itself: it gives the landlord a thirty-day permission to give notice, and only the notice ends it. Run on the file's traces, which are not printed and each of which advances the clock past the relevant deadline, the evaluator gives these outcomes\dev{}: rent on day 20 and no subletting is \code{FULFILLED}; rent of 1100 on day 40 is \code{FULFILLED}; subletting on day 100 with no notice by day 130 is \code{FULFILLED}; with notice on day 110 it is a breach by the tenant. \code{FULFILLED} means only that nothing further is owed under the clause: the model has no outcome for a breach that was not enforced, and damages are outside it.}
 \label{fig:lease}
 \end{figure}
 
